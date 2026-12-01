@@ -1,9 +1,32 @@
 # key	entry	version
+# Served from BC 28 on (corpus PR 1749 measured BC 28.4 and BC 29); BC 27 keeps main's refusal.
 NS8 N1 One Next::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
 NS8 N2 Two Nexts::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
 NS8 N3 Three Nexts::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
 NS8 C1 Chained Next::B_ChangesAgain	ASSUMED runner-function-no-commit (corpus PR 1749)	28
+NS8 C1 Chained Next::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
 NS8 T1 Try Next::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
 NS8 R1 Range::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
+NS8 D1 Default Two Nexts::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
+NS8 D2 Default One Next::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
+NS8 X1 CS Two Nexts::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
+NS8 X9 Chain Second Takes Two::B_TakesTwo	ASSUMED runner-function-no-commit (corpus PR 1749)	28
+NS8 XA Chain Third Changes::B_ChangesAgain	ASSUMED runner-function-no-commit (corpus PR 1749)	28
+NS8 XA Chain Third Changes::C_ChangesAgain	ASSUMED runner-function-no-commit (corpus PR 1749)	28
 NS8 K4 SetEncrypted::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
 NS8 K5 Company Set::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
+NS8 N1 One Next::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+NS8 N2 Two Nexts::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+NS8 N3 Three Nexts::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+NS8 C1 Chained Next::B_ChangesAgain	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+NS8 C1 Chained Next::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+NS8 T1 Try Next::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+NS8 R1 Range::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+NS8 D1 Default Two Nexts::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+NS8 D2 Default One Next::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+NS8 X1 CS Two Nexts::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+NS8 X9 Chain Second Takes Two::B_TakesTwo	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+NS8 XA Chain Third Changes::B_ChangesAgain	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+NS8 XA Chain Third Changes::C_ChangesAgain	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+NS8 K4 SetEncrypted::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+NS8 K5 Company Set::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29

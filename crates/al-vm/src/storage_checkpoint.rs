@@ -144,10 +144,10 @@ impl Session {
     /// as kept (`runner_rollback.rs`). `end`: how the test ended, under a runner the probe ran (`None` otherwise, and then
     /// nothing is measured). A key or sequence `cp` already held that the test changed in a measured way gets assumption
     /// `runner-function-storage` for the next test (`served_*`). `None`: nothing else changed since `cp`; otherwise the keys
-    /// and sequences `cp` already held that changed or went away in a way no cell measures (put back too). First the marks
-    /// the test before this one served end ([`Session::end_next_test_marks`]).
+    /// and sequences `cp` already held that changed or went away in a way no cell measures (put back too). Then the marks
+    /// the test before this one served end ([`Session::end_next_test_marks`]), but on a sequence this test served again.
     pub fn restore_storage_checkpoint(&mut self, cp: &StorageCheckpoint, end: Option<TestEnd>) -> Option<Unkept> {
-        self.end_next_test_marks();
+        let ending = std::mem::take(&mut self.unmeasured.next_refusals);
         // What the later tests start from: the checkpoint, with the sequences earlier tests kept.
         let mut sequences = cp.sequences.clone();
         let mut test = None;
@@ -159,14 +159,20 @@ impl Session {
         if self.isolated_storage != cp.isolated || self.sequences != sequences {
             changes.isolated = unkept(&cp.isolated, &self.isolated_storage);
             changes.sequences = unkept(&sequences, &self.sequences);
-            // corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`).
-            let measured = self.engine.target.as_ref().map(|t| t.bc.major) == Some(28);
-            if let (Some(end), Some(test), true) = (end, &test, measured) {
-                self.serve_measured(&mut changes, &mut sequences, &cp.isolated, end, test);
+            // corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`), corpus PR 1749 on BC 28.4 and 29
+            // (assumption `runner-function-no-commit`).
+            let target = self.engine.target.as_ref();
+            let majors = (
+                target.map(|t| t.bc.major) == Some(28),
+                al_version::runner_function_no_commit_measured(target),
+            );
+            if let (Some(end), Some(test), true) = (end, &test, majors.0 || majors.1) {
+                self.serve_measured(&mut changes, &mut sequences, &cp.isolated, end, test, majors);
             }
         }
+        self.end_next_test_marks(ending, &changes.served_sequences);
         if let Some(log) = &mut self.unmeasured.runner_log {
-            log.note_ended();
+            log.note_ended(test);
         }
         self.isolated_storage = cp.isolated.clone();
         self.isolated_committed = cp.isolated.clone();
@@ -174,9 +180,9 @@ impl Session {
         (changes != Unkept::default()).then_some(changes)
     }
 
-    /// Moves out of `changes` into its `served_*` lists what corpus PR 1624 measures (`runner_rollback::left`): a kept
-    /// sequence goes into `sequences` as the test left it, and every served key and sequence gets assumption
-    /// `runner-function-storage`. `checkpoint`: the slots at the checkpoint.
+    /// Moves out of `changes` into its `served_*` lists what corpus PRs 1624 and 1749 measure (`runner_rollback::left`): a
+    /// kept sequence goes into `sequences` as the test left it, and every served key and sequence gets the assumption of its
+    /// cell. `checkpoint`: the slots at the checkpoint; `e_cells`, `no_commit_cells`: the target is a major each PR ran on.
     fn serve_measured(
         &mut self,
         changes: &mut Unkept,
@@ -184,6 +190,7 @@ impl Session {
         checkpoint: &HashMap<Key, (String, bool, bool)>,
         end: TestEnd,
         test: &runner_rollback::Stretch,
+        (e_cells, no_commit_cells): (bool, bool),
     ) {
         use runner_rollback::{Facts, Kind, Left, Scope};
         let company = self.cx.company.to_string();
@@ -199,7 +206,11 @@ impl Session {
                 scope,
                 plain,
                 first_test: log.first_test(),
+                first: log.first_when_second(),
+                kept_before: log.kept(key),
                 end,
+                e_cells,
+                no_commit_cells,
             };
             runner_rollback::left(&facts, log.on_run(), test)
         };
@@ -274,9 +285,13 @@ impl Session {
     /// A test of the running codeunit ended: what the test before it served for the next test only
     /// ([`Session::refuse_key_after_next_test`]) loses its assumption and is refused from now on. Only al-runner's own
     /// runner is served (al-testrun `isolation::runner_function_measured`), and it skips no test, so each test ends here.
-    fn end_next_test_marks(&mut self) {
-        for (kind, key, reason) in std::mem::take(&mut self.unmeasured.next_refusals) {
+    /// `served_again`: the sequences the test that ended served for the test after it (C1 of corpus PR 1749), whose marks
+    /// last one more test.
+    fn end_next_test_marks(&mut self, ending: Vec<(runner_rollback::Kind, Key, String)>, served_again: &[Key]) {
+        let again: Vec<Key> = served_again.iter().map(|k| loose(&k.0, &k.1)).collect();
+        for (kind, key, reason) in ending {
             match kind {
+                runner_rollback::Kind::Sequence if again.contains(&key) => {}
                 runner_rollback::Kind::Storage => {
                     self.unmeasured.assumed_keys.remove(&key);
                     self.unmeasured.isolated.insert(key, reason);

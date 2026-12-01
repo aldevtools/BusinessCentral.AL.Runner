@@ -31,6 +31,15 @@ pub fn web_service_session_measured(target: Option<&Target>) -> bool {
     matches!(target.map(|t| t.bc.major), Some(28))
 }
 
+/// Whether `target` is a major on which open corpus PR 1749 (tests/al-language-isolation-probe/src/SqNextNoCommit.al, al-runner
+/// issue 8002) measured what a test runner codeunit with TestIsolation = Function leaves of a number sequence or an isolated
+/// storage key a test changed without a Commit(): BC 28.4 and BC 29.0, the same in every cell, on BC on Linux with an OData
+/// test-suite driver. `true` on 28 and 29; 27 and no target are not measured (assumption `runner-function-no-commit`, al-vm
+/// `storage_checkpoint/runner_rollback.rs`).
+pub fn runner_function_no_commit_measured(target: Option<&Target>) -> bool {
+    matches!(target.map(|t| t.bc.major), Some(28 | 29))
+}
+
 /// Whether `Base64Convert.ToBase64(InStream, true)` of a temporary table's own Blob field is measured on the target's major:
 /// the reporter of al-runner issue 9322 ran the repro on BC 28.4 (a CR LF at position 77, 138 characters, as the Temp Blob
 /// stream of tests/al-language/streams/Base64LineBreaks.al:120-134 gives). `true` on 28 only; the probe that measures 27, 28
@@ -153,6 +162,17 @@ mod tests {
             assert!(!http_probe_1424_measured(Some(&target(v))), "{v}");
         }
         assert!(!http_probe_1424_measured(None));
+    }
+
+    #[test]
+    fn the_no_commit_runner_cells_are_measured_on_28_and_29() {
+        for v in ["28.4", "28.5", "29.0", "29.1"] {
+            assert!(runner_function_no_commit_measured(Some(&target(v))), "{v}");
+        }
+        for v in ["27.5", "30.0"] {
+            assert!(!runner_function_no_commit_measured(Some(&target(v))), "{v}");
+        }
+        assert!(!runner_function_no_commit_measured(None));
     }
 
     #[test]

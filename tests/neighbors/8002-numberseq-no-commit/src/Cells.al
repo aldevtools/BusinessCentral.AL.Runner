@@ -1,7 +1,7 @@
-// The cells of corpus PR 1749 (tests/al-language-isolation-probe/src/SqNextNoCommit.al, SQF N1-N3, C1, T1, R1, K4, K5)
-// and their neighbours. Every sequence and key exists before the tests (install), and OnRun only reads it, as in the probe
-// ('found'). Test a changes it and passes; the next test reads it and asserts the reading of the probe on a local BC 29
-// (TestRunnerHub with RequiredTestIsolation = Function): a Next or Range is kept, a key change is undone.
+// The cells of corpus PR 1749 (tests/al-language-isolation-probe/src/SqNextNoCommit.al, SQF N1-N3, C1, T1, R1, K4, K5, D1, D2)
+// and their neighbours. Every sequence and key exists before the tests (install), and OnRun only reads it, as
+// in the probe ('found'). Test a changes it and passes; the next test reads it and asserts the probe's reading under runner
+// 61300 (TestIsolation = Function) on BC 28.4 and 29: a Next or Range is kept, a key change is undone. A neighbour only reads.
 codeunit 55100 "NS8 Install"
 {
     Subtype = Install;
@@ -11,13 +11,16 @@ codeunit 55100 "NS8 Install"
         Name: Text;
     begin
         // Each sequence has taken one number, so Current is the last number taken (as the 'found' fixture of the probe).
-        foreach Name in 'NSN1|NSN2|NSN3|NSC1|NST1|NSR1|NSX2|NSX7'.Split('|') do begin
+        foreach Name in 'NSN1|NSN2|NSN3|NSC1|NST1|NSR1|NSX2|NSX7|NSC2|NSC3'.Split('|') do begin
             NumberSequence.Insert(Name, 100, 1, false);
             if NumberSequence.Next(Name, false) = 0 then;
         end;
-        // As No. Series' CreateNewSequence: no CompanySpecific argument, StartingNo - IncrementBy.
-        NumberSequence.Insert('B7E2C4A1-3D5F-4E6A-9C8B-1A2B3C4D5E6F', 99, 1);
-        if NumberSequence.Next('B7E2C4A1-3D5F-4E6A-9C8B-1A2B3C4D5E6F') = 0 then;
+        // As No. Series' CreateNewSequence: no CompanySpecific argument (company-specific), StartingNo - IncrementBy; one
+        // Next so that Current is the last number taken.
+        foreach Name in 'B7E2C4A1-3D5F-4E6A-9C8B-1A2B3C4D5E6F|NSD1|NSD2|NSX8'.Split('|') do begin
+            NumberSequence.Insert(Name, 99, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
         NumberSequence.Insert('NSX1', 100, 1, true);
         if NumberSequence.Next('NSX1', true) = 0 then;
         IsolatedStorage.Set('NSK4', 'v0', DataScope::Module);
@@ -300,8 +303,182 @@ codeunit 55108 "NS8 L1 NoSeries Shape"
     end;
 }
 
-// Neighbour: N2 on a company-specific sequence (no cell).
-codeunit 55109 "NS8 X1 CS Two Nexts"
+// SQF D1: two Nexts through a TryFunction with the overloads without CompanySpecific (company-specific), no Commit(); kept.
+codeunit 55109 "NS8 D1 Default Two Nexts"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NSD1', true) then;
+    end;
+
+    var
+        Calls: Codeunit "NS8 Calls";
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NSD1', true);
+        if not Calls.TryNextDefaultOk('NSD1') then
+            Error('try');
+        if not Calls.TryNextDefaultOk('NSD1') then
+            Error('try');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Expect(NumberSequence.Current('NSD1', true) - Base, 2, 'current');
+        Calls.Expect(NumberSequence.Next('NSD1', true) - Base, 3, 'next');
+    end;
+}
+
+// SQF D2: one Next through a TryFunction with the overloads without CompanySpecific, no Commit(); kept.
+codeunit 55110 "NS8 D2 Default One Next"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NSD2', true) then;
+    end;
+
+    var
+        Calls: Codeunit "NS8 Calls";
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NSD2', true);
+        if not Calls.TryNextDefaultOk('NSD2') then
+            Error('try');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Expect(NumberSequence.Current('NSD2', true) - Base, 1, 'current');
+        Calls.Expect(NumberSequence.Next('NSD2', true) - Base, 2, 'next');
+    end;
+}
+
+// Neighbour: C1 whose second test takes two Nexts (no cell).
+codeunit 55111 "NS8 X9 Chain Second Takes Two"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NSC2', false) then;
+    end;
+
+    var
+        Calls: Codeunit "NS8 Calls";
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NSC2', false);
+        if NumberSequence.Next('NSC2', false) = 0 then;
+    end;
+
+    [Test]
+    procedure B_TakesTwo()
+    begin
+        if NumberSequence.Next('NSC2', false) = 0 then;
+        if NumberSequence.Next('NSC2', false) = 0 then;
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        if NumberSequence.Current('NSC2', false) = 0 then;
+        if NumberSequence.Next('NSC2', false) = 0 then;
+    end;
+}
+
+// Neighbour: C1 whose third test takes one more Next, and a fourth test reads (no cell).
+codeunit 55112 "NS8 XA Chain Third Changes"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NSC3', false) then;
+    end;
+
+    var
+        Calls: Codeunit "NS8 Calls";
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NSC3', false);
+        if NumberSequence.Next('NSC3', false) = 0 then;
+    end;
+
+    [Test]
+    procedure B_ChangesAgain()
+    begin
+        if NumberSequence.Next('NSC3', false) = 0 then;
+    end;
+
+    [Test]
+    procedure C_ChangesAgain()
+    begin
+        if NumberSequence.Next('NSC3', false) = 0 then;
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        if NumberSequence.Current('NSC3', false) = 0 then;
+        if NumberSequence.Next('NSC3', false) = 0 then;
+    end;
+}
+
+// Neighbour: R1 on a company-specific sequence (no cell).
+codeunit 55113 "NS8 XB Range CompanySpecific"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NSX8', true) then;
+    end;
+
+    var
+        Calls: Codeunit "NS8 Calls";
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NSX8', true);
+        Commit();
+        if NumberSequence.Range('NSX8', 5, true) = 0 then;
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        if NumberSequence.Current('NSX8', true) = 0 then;
+        if NumberSequence.Next('NSX8', true) = 0 then;
+    end;
+}
+
+// N2 on a company-specific sequence with CompanySpecific true, no TryFunction: the calls of D1.
+codeunit 55114 "NS8 X1 CS Two Nexts"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -332,7 +509,7 @@ codeunit 55109 "NS8 X1 CS Two Nexts"
 }
 
 // Neighbour: N2 with a Commit() after the Nexts (no cell).
-codeunit 55110 "NS8 X2 Nexts Then Commit"
+codeunit 55115 "NS8 X2 Nexts Then Commit"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -364,7 +541,7 @@ codeunit 55110 "NS8 X2 Nexts Then Commit"
 }
 
 // Neighbour: a Next, then a Restart (no cell).
-codeunit 55111 "NS8 X7 Next Then Restart"
+codeunit 55116 "NS8 X7 Next Then Restart"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -395,7 +572,7 @@ codeunit 55111 "NS8 X7 Next Then Restart"
 }
 
 // Neighbour: a sequence the test itself inserts (main: a new Insert is rolled back).
-codeunit 55112 "NS8 X6 Made In Test"
+codeunit 55117 "NS8 X6 Made In Test"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -425,7 +602,7 @@ codeunit 55112 "NS8 X6 Made In Test"
 }
 
 // SQF K4: SetEncrypted of a Module key set with Set; undone (v0).
-codeunit 55113 "NS8 K4 SetEncrypted"
+codeunit 55118 "NS8 K4 SetEncrypted"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -457,7 +634,7 @@ codeunit 55113 "NS8 K4 SetEncrypted"
 }
 
 // SQF K5: Set of a Company key; undone (v0).
-codeunit 55114 "NS8 K5 Company Set"
+codeunit 55119 "NS8 K5 Company Set"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -489,7 +666,7 @@ codeunit 55114 "NS8 K5 Company Set"
 }
 
 // Neighbour: K5 with DataScope User (no cell).
-codeunit 55115 "NS8 X3 User Set"
+codeunit 55120 "NS8 X3 User Set"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -521,7 +698,7 @@ codeunit 55115 "NS8 X3 User Set"
 }
 
 // Neighbour: SetEncrypted then Delete of a Module key (no cell).
-codeunit 55116 "NS8 X4 Encrypted Delete"
+codeunit 55121 "NS8 X4 Encrypted Delete"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -554,7 +731,7 @@ codeunit 55116 "NS8 X4 Encrypted Delete"
 }
 
 // Neighbour: SetEncrypted of a Company key (no cell).
-codeunit 55117 "NS8 X5 Company SetEncrypted"
+codeunit 55122 "NS8 X5 Company SetEncrypted"
 {
     Subtype = Test;
     TestPermissions = Disabled;
