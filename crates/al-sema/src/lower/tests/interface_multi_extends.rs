@@ -242,6 +242,38 @@ fn a_base_from_another_app_is_served_without_default_members_and_refused_with_th
         "{:?}",
         reasons(&l)
     );
+    // Review round 3, HIGH 1: the default member sits on the local base, called through that base. The family is the
+    // connected one (`XFirst` of the dependency app is a base of `XBoth`, a derived interface of `XDef`).
+    let l = dep_apps(
+        dep,
+        "interface XDef { procedure BaseDef(): Integer begin exit(3); end; } interface XBoth extends XFirst, XDef { } \
+         codeunit 50000 XImpl implements XBoth { procedure First(): Integer begin exit(1); end; } \
+         codeunit 50001 U { procedure Run() var B: Interface XDef; I: Codeunit XImpl; begin B := I; B.BaseDef(); end; }",
+    );
+    assert!(
+        reasons(&l).iter().any(|r| r.contains("another app")),
+        "{:?}",
+        reasons(&l)
+    );
+}
+
+/// Review round 3, HIGH 1: a List of one base whose sibling base has a default member is a List of a family with default
+/// members (IxMultiExtendsDefaults.al header), filled from a codeunit or from a base variable.
+#[test]
+fn a_list_of_a_base_whose_sibling_base_has_a_default_member_is_refused() {
+    for body in ["L.Add(I); L.Get(1, F); F.First();", "F := I; L.Add(F);"] {
+        let l = lower_one(&format!(
+            "interface SFirst {{ procedure First(): Integer; }} interface SSecond {{ procedure SDef(): Integer begin exit(2); end; }} \
+             interface SBoth extends SFirst, SSecond {{ }} \
+             codeunit 50000 SImpl implements SBoth {{ procedure First(): Integer begin exit(1); end; }} \
+             codeunit 50001 U {{ procedure Run() var L: List of [Interface SFirst]; F: Interface SFirst; I: Codeunit SImpl; begin {body} end; }}"
+        ));
+        assert!(
+            reasons(&l).iter().any(|r| r.contains("builtin List")),
+            "{body}: {:?}",
+            reasons(&l)
+        );
+    }
 }
 
 #[test]

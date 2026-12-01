@@ -10,15 +10,15 @@
 use super::*;
 
 impl<'a> Lowerer<'a> {
-    /// Marks the flagged pass of assumption `interface-multi-extends` when interface `iface` is one of its shapes. A family
-    /// that holds an interface of a dependency app and a default member is refused: the header of IxMultiExtends.al lists "an
+    /// Marks the flagged pass of assumption `interface-multi-extends` when interface `iface` is one of its shapes. A connected
+    /// family (`connected_family`) that holds an interface of a dependency app and a default member is refused: the header of IxMultiExtends.al lists "an
     /// interface that extends an interface of another app and has default members" as not measured (cell
     /// `BaseFromAnotherApp` measures it without default members).
     pub(crate) fn mark_multi_extends(&self, iface: usize) -> L<()> {
         if !self.ws.interface_multi_extends(iface) {
             return Ok(());
         }
-        let reach = self.multi_family(iface);
+        let reach = self.connected_family(iface);
         if reach.iter().any(|&k| self.ws.is_dependency(k))
             && reach.iter().any(|&k| self.ws.interface_has_default_member(k))
         {
@@ -39,10 +39,26 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    /// Interface `i`, the interfaces that extend it and the interfaces it extends.
-    fn multi_family(&self, i: usize) -> Vec<usize> {
-        let mut out = self.ws.interface_family(i);
-        out.extend(self.ws.interface_bases(i));
+    /// The connected family of interface `i`: every interface reachable from `i` over `extends`, in both directions, so a
+    /// sibling base (another base of an interface that extends `i`) and its bases count too. The family the headers of
+    /// IxMultiExtends.al and IxMultiExtendsDefaults.al judge for default members and interfaces of another app.
+    fn connected_family(&self, i: usize) -> Vec<usize> {
+        let mut out = vec![i];
+        let mut next = 0;
+        while next < out.len() {
+            let k = out[next];
+            for n in self
+                .ws
+                .interface_family(k)
+                .into_iter()
+                .chain(self.ws.interface_bases(k))
+            {
+                if !out.contains(&n) {
+                    out.push(n);
+                }
+            }
+            next += 1;
+        }
         out
     }
 
@@ -84,7 +100,7 @@ impl<'a> Lowerer<'a> {
 
     /// Builtin `id` on `receiver` with `args`, where the receiver is a List or Dictionary of an interface of a family with a
     /// list of bases, or an argument is such an interface. Measured, so served: `Add`, `Get(Index, var Item)` and `Count` of a
-    /// List of an interface of the family, filled from the derived interface, in a family without default members
+    /// List of an interface of the family, filled from the derived interface, in a connected family without default members
     /// (IxMultiExtends.al and IxMultiExtendsShapes.al `Derived_AsParameterReturnValueAndListItem`). Everything else is refused:
     /// a Dictionary, a List of Variant, another method, and a family with default members (headers of both files).
     pub(crate) fn multi_extends_builtin(&self, id: &str, receiver: Option<&SyntaxNode>, args: &[SyntaxNode]) -> L<()> {
@@ -111,7 +127,7 @@ impl<'a> Lowerer<'a> {
         let measured = element.is_some()
             && matches!(id, "List.Add#1" | "List.Get#2" | "List.Count#1")
             && reached.iter().all(|&i| {
-                self.multi_family(i)
+                self.connected_family(i)
                     .iter()
                     .all(|&k| !self.ws.interface_has_default_member(k))
             });
