@@ -5,7 +5,8 @@
 //! the key nor the buffer ([`Session::appended_key_record_op`], [`Session::appended_key_ref_op`]), and a builtin that takes
 //! such a buffer as an argument (a Page, Report, XmlPort, Codeunit or native that reads the key itself) refuses
 //! ([`Session::appended_key_args`]). A write of the field drops it. The gates scan a buffer only once an Insert marked one
-//! (`Session::appended_key_marked`). Entry points: [`Session::mark_appended_key`], the three gates.
+//! (`Session::appended_key_marked`). Only an Insert whose whole key the counter gave marks ([`counter_gave_the_key`]).
+//! Entry points: [`Session::mark_appended_key`], the three gates.
 
 use super::*;
 use al_builtins::builtin_id::BuiltinId;
@@ -43,6 +44,14 @@ fn holds_marked_buffer(v: &Value) -> bool {
         Value::Array(a) => a.borrow().iter().any(holds_marked_buffer),
         _ => false,
     }
+}
+
+/// Whether an Insert into `t` is an append for the store's watch ([`al_data::memory::MemStore::insert_appending`]): the
+/// AutoIncrement counter gave (`taken`) the value of `auto`, and `auto` is the whole primary key, as in the pin
+/// (corpus:"LT DJ Isol After Rollback"/S5_AutoIncrementNotReset, table "LT DJ Isol Counter Row": key(PK; "Entry No.")).
+/// Any other key holds a value the test chose, which may meet a row of the login: that Insert reads the table.
+pub(super) fn counter_gave_the_key(t: &TableDef, auto: Option<usize>, taken: bool) -> bool {
+    taken && auto.is_some_and(|a| t.keys[0] == [a])
 }
 
 impl Session {

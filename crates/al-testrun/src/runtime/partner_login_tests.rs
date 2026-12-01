@@ -886,17 +886,21 @@ fn own_session_open_code_after_the_login_that_reads_its_table_refuses_the_codeun
     );
 }
 
-/// The partner app with tables `Log Row` and `Unique Log` (a unique secondary key) whose keys are AutoIncrement fields;
-/// its subscriber adds a row to each and to `Other` (the shape of a change log a partner login turns on, al-runner issue
+/// The partner app with tables `Log Row` and `Unique Log` (a unique secondary key) whose keys are AutoIncrement fields, and
+/// `Non-Key Log` and `Pair Log`, whose AutoIncrement field is outside the key or one of two key fields; its subscriber adds a row to each and to `Other` (the shape of a change log a partner login turns on, al-runner issue
 /// 9699).
 fn run_appends(tests: &str) -> OutcomesAndHits {
-    let login = "var L: Record \"Log Row\"; U: Record \"Unique Log\"; O: Record Other; begin L.Note := 'login'; L.Insert(); U.Note := 'login' + Format(U.Count()); if U.Insert() then; O.No := Format(O.Count()); if O.Insert() then; end;";
+    let login = "var L: Record \"Log Row\"; U: Record \"Unique Log\"; O: Record Other; N: Record \"Non-Key Log\"; P: Record \"Pair Log\"; begin L.Note := 'login'; L.Insert(); U.Note := 'login' + Format(U.Count()); if U.Insert() then; O.No := Format(O.Count()); if O.Insert() then; N.No := Format(N.Count()); if N.Insert() then; P.No := 'login'; P.Insert(); end;";
     let dep2 = format!(
         "{}
         table 60920 \"Log Row\" {{ fields {{ field(1; \"Entry No.\"; Integer) {{ AutoIncrement = true; }} field(2; Note; Text[20]) {{ }} }}
             keys {{ key(PK; \"Entry No.\") {{ }} }} }}
         table 60921 \"Unique Log\" {{ fields {{ field(1; \"Entry No.\"; Integer) {{ AutoIncrement = true; }} field(2; Note; Text[20]) {{ }} }}
-            keys {{ key(PK; \"Entry No.\") {{ }} key(N; Note) {{ Unique = true; }} }} }}",
+            keys {{ key(PK; \"Entry No.\") {{ }} key(N; Note) {{ Unique = true; }} }} }}
+        table 60922 \"Non-Key Log\" {{ fields {{ field(1; No; Code[20]) {{ }} field(2; \"Entry No.\"; Integer) {{ AutoIncrement = true; }} }}
+            keys {{ key(PK; No) {{ }} }} }}
+        table 60923 \"Pair Log\" {{ fields {{ field(1; No; Code[20]) {{ }} field(2; \"Entry No.\"; Integer) {{ AutoIncrement = true; }} }}
+            keys {{ key(PK; No, \"Entry No.\") {{ }} }} }}",
         partner(login)
     );
     outcomes_and_hits_with(
@@ -959,6 +963,22 @@ fn an_append_to_a_table_the_partner_login_wrote_runs_and_other_accesses_stay_ref
         );
     }
     assert!(clean(&hits), "{hits:?}");
+}
+
+// An AutoIncrement field that is not the whole primary key (outside it, or one of two key fields): the test chooses the key,
+// or part of it, so whether the Insert meets a row of the login depends on what the login wrote. The Insert is no append;
+// it reads the table and keeps main's refusal (the pin's key is the AutoIncrement field alone, `counter_gave_the_key`).
+#[test]
+fn an_insert_into_a_table_whose_auto_increment_field_is_not_the_key_stays_refused() {
+    let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60912 T { Subtype = Test;
+            [Test] procedure NonKey() var N: Record \"Non-Key Log\"; begin N.No := 'T'; N.Insert(); end;
+            [Test] procedure PairKey() var P: Record \"Pair Log\"; begin P.No := 'login'; P.Insert(); end; }";
+    let (o, _) = run_appends(tests);
+    assert_eq!(o.len(), 2, "{o:?}");
+    for (name, outcome) in &o {
+        assert!(not_run_for(outcome, "partner dependency apps"), "{name}: {o:?}");
+    }
 }
 
 const KEY_READER_TESTS: &str = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
@@ -1095,9 +1115,11 @@ fn a_user_name_fieldref_on_the_appended_buffer_runs_only_what_reads_no_field() {
         let (o, _) = run_appends(&tests);
         assert_eq!(o[0].1, Outcome::Pass, "{body}: {o:?}");
     }
-    let get = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+    // The id is of a row of `Mine`, a table no login wrote, so only the gate of `R.Get` can refuse.
+    let get = "table 60913 Mine { fields { field(1; No; Code[10]) { } } keys { key(PK; No) { } } }
+        codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
         codeunit 60912 T { Subtype = Test;
-            [Test] procedure Shape() var L: Record \"Log Row\"; R: RecordRef; I: RecordId; begin L.Insert(); R.GetTable(L); I := L.RecordId(); R.Get(I); end; }";
+            [Test] procedure Shape() var L: Record \"Log Row\"; M: Record Mine; R: RecordRef; I: RecordId; begin M.No := 'A'; M.Insert(); I := M.RecordId(); L.Insert(); R.GetTable(L); if R.Get(I) then; end; }";
     let (o, _) = run_appends(get);
     assert!(not_run_for(&o[0].1, "AutoIncrement key of a row appended"), "{o:?}");
 }

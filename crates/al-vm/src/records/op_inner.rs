@@ -627,10 +627,10 @@ impl Session {
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
-                // A key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
+                // A whole key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
                 match self
                     .store_for(rec)?
-                    .insert_appending(&cx, &t, stored, taken)
+                    .insert_appending(&cx, &t, stored, appended_key::counter_gave_the_key(&t, auto, taken))
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
                     (InsertOutcome::Inserted, appended) => {

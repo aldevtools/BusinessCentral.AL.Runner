@@ -170,12 +170,16 @@ codeunit 61928 "NC R6 RecordRef Get RecordId"
     procedure MarkedBuffer_RecordRefGetByRecordId()
     var
         L: Record "NC Log";
+        K: Record "NC R6 Own";
         R: RecordRef;
         Id: RecordId;
     begin
+        // The id is of a row of "NC R6 Own", a table no login wrote: only the gate of R.Get on the marked ref refuses.
+        K.K := 'G';
+        K.Insert();
+        Id := K.RecordId();
         L.Insert();
         R.GetTable(L);
-        Id := R.RecordId();
         if not R.Get(Id) then
             Error('get');
     end;

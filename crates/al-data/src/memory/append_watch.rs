@@ -1,4 +1,4 @@
-//! Appends for the watch of [`MemStore::watch`]: an Insert whose key an AutoIncrement counter gave, which finds no row it
+//! Appends for the watch of [`MemStore::watch`]: an Insert whose whole key an AutoIncrement counter gave, which finds no row it
 //! could meet and reads no row ([`MemStore::insert_appending`]). [`MemStore::watch_reads`] gives the watched tables
 //! accessed in any other way. The one reader is al-testrun `partner_login.rs` (`PartnerLogin::test_hit`).
 
@@ -6,8 +6,8 @@ use super::MemStore;
 use crate::{AccessContext, InsertOutcome, Row, Store, StoreError, TableDef};
 
 impl MemStore {
-    /// [`Store::insert`] of `row`; with `taken`, whose AutoIncrement key the caller took from the session's counter (al-vm
-    /// `take_auto_increment`), the watch counts it as an append, no read, when it inserted the row into a table the store
+    /// [`Store::insert`] of `row`; with `taken`, whose whole primary key is an AutoIncrement value the caller took from the
+    /// session's counter (al-vm `counter_gave_the_key`), the watch counts it as an append, no read, when it inserted the row into a table the store
     /// holds (not a provider's, [`MemStore::virtual_of`]); any other outcome is a read of the table. The flag answers whether
     /// it counted an append to a table of [`MemStore::watch_appends`]: the key it took is then not measured (the caller marks it, al-vm
     /// `Session::mark_appended_key`).
