@@ -50,6 +50,51 @@ codeunit 50483 "NLJ Neighbors"
         Check(Format(L.IndexOf(A2)), '0');
     end;
 
+    // Review of PR 9804 round 3: the cells measure an object token stored against an array token searched, not this order.
+    [Test]
+    procedure Token_ArrayStoredObjectSearched_Unmeasured()
+    var
+        L: List of [JsonToken];
+        A: JsonArray;
+        O: JsonObject;
+    begin
+        A.Add(1);
+        L.Add(A.AsToken());
+        O.Add('a', 1);
+        Check(Format(L.IndexOf(O.AsToken())), '0');
+    end;
+
+    // Review of PR 9804 round 3: the shorter array holds an object; the cells hold integer numbers or nothing.
+    [Test]
+    procedure Array_ShorterHoldsObject_Unmeasured()
+    var
+        L: List of [JsonArray];
+        A: JsonArray;
+        A2: JsonArray;
+        O: JsonObject;
+    begin
+        O.Add('a', 1);
+        A.Add(O);
+        L.Add(A);
+        A2.Add(O);
+        A2.Add(O);
+        Check(Format(L.IndexOf(A2)), '0');
+    end;
+
+    // Review of PR 9804 round 3: a number read from text against null; the cell (:653) has an added number.
+    [Test]
+    procedure Value_ReadNumberAgainstNull_Unmeasured()
+    var
+        L: List of [JsonValue];
+        V: JsonValue;
+        V2: JsonValue;
+    begin
+        V.ReadFrom('1');
+        L.Add(V);
+        V2.SetValueToNull();
+        Check(Format(L.IndexOf(V2)), '0');
+    end;
+
     [Test]
     procedure Token_OfDecimal_Unmeasured()
     var

@@ -1,6 +1,6 @@
 //! Whether two JSON values are equal for a search of a List of JsonObject, JsonArray, JsonValue or JsonToken
 //! (`List.Contains`, `IndexOf`, `LastIndexOf`, `Remove`; the call site is `collections.rs`). Measured by corpus PR 1742
-//! (open; collections/ListSearchJson.al, assumption `list-search-json`): BC compares the content, not the handle. The
+//! (merged 2026-12-01, not in the pinned corpus yet; collections/ListSearchJson.al, assumption `list-search-json`): BC compares the content, not the handle. The
 //! cells below cite its lines. Every pair no cell measures answers `None`, and the search refuses as main did.
 //! Entry: `list_search_equal`.
 
@@ -62,7 +62,7 @@ fn served_state(h: &Handle) -> bool {
 /// The pairs only a search of the element type itself measures, for the whole element and not for a part of an object or
 /// array: a Boolean true against true (:792 JsonToken, :1014 JsonValue), a Boolean false against the number 0 (:1015), the
 /// empty Text against null (:795, :1013), an array shorter than the one searched ([1] against [1,1] :862 in a List of
-/// JsonToken; [] against [null] :951 in a List of JsonArray), and, in a List of JsonToken, tokens of different kinds: an
+/// JsonToken; [] against [null] :951 in a List of JsonArray; only the elements of those cells, see `measured_lengths`), and, in a List of JsonToken, tokens of different kinds: an
 /// object against an array (:913, :918) or against null (:915), an array against null (:914) or against a number
 /// (:917), a number against an array (:916). Everything else: `None`.
 fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<bool> {
@@ -87,7 +87,9 @@ fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<bool> {
         (S(Scalar::Val(Value::Text(t))), S(Scalar::Null)) if t.is_empty() && (token || *kind == K::JsonValue) => {
             Some(false)
         }
-        (Array(p), Array(q)) if p.len() < q.len() && (token || *kind == K::JsonArray) => Some(false),
+        (Array(p), Array(q)) if p.len() < q.len() && (token || *kind == K::JsonArray) && measured_lengths(p, q) => {
+            Some(false)
+        }
         (Object(_), Array(_) | S(Scalar::Null)) | (Array(_), S(Scalar::Null | Scalar::Val(Value::BigInteger(_))))
             if token =>
         {
@@ -96,6 +98,21 @@ fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<bool> {
         (S(Scalar::Val(Value::BigInteger(_))), Array(_)) if token => Some(false),
         _ => None,
     }
+}
+
+/// The elements of the cells of an array shorter than the one searched ([1] against [1,1] :862, [] against [null] :951): the
+/// shorter array holds integer numbers only (none when empty), the longer one integer numbers or null. An object, a text,
+/// a Decimal, a Boolean or a nested array in either has no cell: the pair answers `None`.
+fn measured_lengths(shorter: &[Handle], longer: &[Handle]) -> bool {
+    let element = |h: &Handle| match &*h.borrow() {
+        LibraryValue::Json(c) if c.unpinned.is_none() => match &c.node {
+            JsonNode::Scalar(Scalar::Val(Value::Integer(_) | Value::BigInteger(_))) => Some(false),
+            JsonNode::Scalar(Scalar::Null) => Some(true),
+            _ => None,
+        },
+        _ => None,
+    };
+    shorter.iter().all(|h| element(h) == Some(false)) && longer.iter().all(|h| element(h).is_some())
 }
 
 /// Two nodes by content; `None` when a part of them is in no cell.
@@ -214,6 +231,41 @@ mod tests {
             (r#"{"n":{}}"#, r#"{"n":[]}"#),
         ] {
             assert_eq!(eq(a, b), None, "{a} {b}");
+        }
+    }
+
+    /// The array child `n` of `{"n": text}` as a JsonArray or a JsonToken value.
+    fn child(text: &str, kind: K) -> Value {
+        let o = obj(&format!(r#"{{"n":{text}}}"#));
+        let h = handle_of(&o).unwrap();
+        let LibraryValue::Json(c) = &*h.borrow() else {
+            panic!("not json")
+        };
+        let JsonNode::Object(fields) = &c.node else {
+            panic!("not an object")
+        };
+        Value::Library(kind, fields[0].1.clone())
+    }
+
+    /// An array shorter than the one searched is not equal to it only in the elements of the cells ([1] against [1,1],
+    /// [] against [null]); a shorter array holding anything else, or a longer one holding anything else, has no answer.
+    #[test]
+    fn shorter_array_is_not_equal_in_the_measured_elements_only() {
+        for kind in [K::JsonArray, K::JsonToken] {
+            let eq = |a: &str, b: &str| list_search_equal(&child(a, kind.clone()), &child(b, kind.clone())).unwrap();
+            assert_eq!(eq("[1]", "[1,1]"), Some(false));
+            assert_eq!(eq("[]", "[null]"), Some(false));
+            for (a, b) in [
+                (r#"[{"a":1}]"#, r#"[{"a":1},{"a":1}]"#),
+                ("[1.5]", "[1.5,1.5]"),
+                ("[[1]]", "[[1],[1]]"),
+                ("[true]", "[true,true]"),
+                (r#"["x"]"#, r#"["x","x"]"#),
+                ("[1]", r#"[1,{"a":1}]"#),
+                ("[]", "[1.5]"),
+            ] {
+                assert_eq!(eq(a, b), None, "{a} {b}");
+            }
         }
     }
 
