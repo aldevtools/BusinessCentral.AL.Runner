@@ -1,0 +1,9 @@
+# key	entry
+# Served by by-value-hand-on-view: the measured views and callers (main refuses the copy's first view read).
+NB HV A_CallOwn_Group0_Flagg::A_CallOwn_Group0_Flagged	ASSUMED by-value-hand-on-view (corpus PR 1604 A_OwnProcedure_Proc_Group0FindFirst)
+NB HV A_SecondaryKeyDescendi::A_SecondaryKeyDescending_Flagged	ASSUMED by-value-hand-on-view (corpus PR 1604 A_Validate_Proc_SecondaryKeyDescending, A_OwnProcedure_*)
+NB HV E_Table_Group0_Flagged::E_Table_Group0_Flagged	ASSUMED by-value-hand-on-view (corpus PR 1604 E_OwnProcedure_Proc_Group0Init)
+NB HV E_Table_SecondaryKeyDe::E_Table_SecondaryKeyDescending_Flagged	ASSUMED by-value-hand-on-view (corpus PR 1604 E_OwnProcedure_Proc_SecondaryKeyDescending)
+NB HV E_Ext_TwoGroup0Filters::E_Ext_TwoGroup0FiltersInit_Flagged	ASSUMED by-value-hand-on-view (corpus PR 1729 TableExtProc_TwoGroup0Filters_Init)
+# Keep main's answer (refused, not measured): secondary key ascending and primary key descending (A, E), a local helper
+# called from OnValidate (A), MarkedOnly (A), a table extension's local in group 2, after FindFirst or on a secondary key (E).
