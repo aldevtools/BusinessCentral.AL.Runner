@@ -105,6 +105,7 @@ plan() {
 }
 
 # The al-runner of the working tree, copied to $1 so a later main build in the same target folder cannot replace it.
+# The CI job `neighbors` runs the same build in its own step first (same flags, `-q` aside; ci_neighbors.rs pins it).
 build_head() {
   (cd "$root" && cap 6G env CARGO_BUILD_JOBS="$jobs" "${CARGO:-cargo}" build --release -q -p alrunner-cli) >&2 || return 2
   cp "${CARGO_TARGET_DIR:-$root/target}/release/al-runner" "$1"

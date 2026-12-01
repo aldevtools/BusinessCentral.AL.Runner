@@ -1872,7 +1872,7 @@ impl Steps<'_> {
             !self.moved_in,
         );
         // What install code wrote is known only in part (ADR-046): the tests read it through the facts of this engine.
-        crate::install::ensure_facts(self.engine, self.lowered);
+        crate::install::ensure_facts(self.engine, self.lowered, scratch.perturb.install_order);
         enter_test_codeunit(session, scratch, self.object, self.isolation);
         skipped
     }
