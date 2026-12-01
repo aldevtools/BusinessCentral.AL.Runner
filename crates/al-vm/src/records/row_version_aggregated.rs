@@ -10,8 +10,8 @@
 //! FieldRef) counts for every table.
 
 use super::*;
-use crate::install_footprint_row_version::Scan;
-use al_ir::{Arg, Const, Expr};
+use al_builtins::value::RtType;
+use al_ir::{Arg, Const, Expr, Place, Routine};
 use std::collections::BTreeSet;
 
 /// The tables (object indexes) whose row version some FlowField or CalcSums aggregates; `all`: a call the scan could not
@@ -41,14 +41,13 @@ impl Session {
                 }
             }
         }
-        let scan = Scan::new(engine);
         for (o, object) in engine.program.objects.iter().enumerate() {
             for r in &object.routines {
                 r.body.read(|stmts| {
                     al_ir::types::for_each_expr_post(stmts, &mut |e| {
                         if let Expr::Builtin { id, receiver, args, .. } = e {
                             let table = receiver.as_deref().and_then(|a| match a {
-                                Arg::Ref(p) | Arg::Value(Expr::Load(p)) => scan.record_table(o, r, p),
+                                Arg::Ref(p) | Arg::Value(Expr::Load(p)) => record_table(engine, o, r, p),
                                 Arg::Value(_) => None,
                             });
                             self.note_calc_sums(id.name(), table, args, &mut found);
@@ -77,5 +76,25 @@ impl Session {
             (Some("Record.CalcSums" | "FieldRef.CalcSum"), _) => found.all = true,
             _ => {}
         }
+    }
+}
+
+/// The table (object index) of the record `p` of routine `r` of object `o` holds, when its declared type says it.
+fn record_table(engine: &crate::Engine, o: usize, r: &Routine, p: &Place) -> Option<usize> {
+    match place_type(engine, o, r, p)? {
+        RtType::Record(t, _) => Some(t as usize),
+        _ => None,
+    }
+}
+
+fn place_type(engine: &crate::Engine, o: usize, r: &Routine, p: &Place) -> Option<RtType> {
+    match p {
+        Place::Local(i) => r.locals.get(*i).map(|s| s.ty.clone()),
+        Place::Global(g) => engine.program.objects.get(o)?.globals.get(*g).map(|s| s.ty.clone()),
+        Place::Index(base, _) => match place_type(engine, o, r, base)? {
+            RtType::Array(_, elem) => Some(*elem),
+            _ => None,
+        },
+        _ => None,
     }
 }
