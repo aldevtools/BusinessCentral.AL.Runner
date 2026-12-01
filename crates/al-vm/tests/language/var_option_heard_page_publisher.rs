@@ -1,7 +1,7 @@
 //! A page that raises its own event publisher with a `var` Option parameter and hands it an Option variable of another member
 //! list, which a subscriber hears (al-runner issue 9838, assumption `var-option-heard-page-publisher`): BC answers as for a
 //! codeunit publisher raised from a codeunit (OptionVarMemberlessHeard.al), from the page's OnOpenPage, OnAfterGetRecord, an
-//! action's OnAction, a local procedure and a global procedure called on a page variable. Measured on a local BC 29.0 by the
+//! action's OnAction, a local procedure and a global procedure called on a page variable. Measured on a local BC of the newest supported major by the
 //! corpus probe tests/al-language/types/enum-option/OptionVarMemberlessHeardPage.al (OVHP, corpus PR 1779). Base
 //! Application's shape: page 99000887 "Work Center Load" OnOpenPage hands its memberless PeriodTypeInt to OnBeforeOpenPage.
 
