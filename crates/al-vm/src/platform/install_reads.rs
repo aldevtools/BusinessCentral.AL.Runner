@@ -107,9 +107,7 @@ impl OwnedRead {
 
     fn is(&self, read: &Read<'_>) -> bool {
         match (self, read) {
-            (OwnedRead::Key(a), Read::Key(b)) => {
-                a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.identical(y))
-            }
+            (OwnedRead::Key(a), Read::Key(b)) => Value::all_identical(a, b),
             (OwnedRead::Filtered(a), Read::Filtered(b)) => {
                 a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.identical(y))
             }
@@ -229,23 +227,20 @@ impl InstallListing {
             unknown: kept.iter().any(Option::is_none),
             own: None,
         };
-        let mut left_out = false;
-        for r in kept.iter().flatten() {
-            let app = self.row_app(t, app_col, r);
-            met.apps.extend(app);
-            left_out |= app.is_some_and(|a| view.not_installed.contains(&a));
-        }
+        let rows: Vec<(&Row, Option<u32>)> = kept
+            .iter()
+            .flatten()
+            .map(|r| (*r, self.row_app(t, app_col, r)))
+            .collect();
+        met.apps.extend(rows.iter().filter_map(|(_, app)| *app));
+        let left_out = |app: &Option<u32>| app.is_some_and(|a| view.not_installed.contains(&a));
         // The rows of an app not installed yet are left out. Only the kept rows are needed to answer the read; each keeps
         // the marks of its entry in the listing.
-        if !met.unknown && left_out {
-            let entries = kept
+        if !met.unknown && rows.iter().any(|(_, app)| left_out(app)) {
+            let entries = rows
                 .iter()
-                .flatten()
-                .filter(|r| {
-                    self.row_app(t, app_col, r)
-                        .is_none_or(|a| !view.not_installed.contains(&a))
-                })
-                .filter_map(|r| self.full.entry_of(t, &t.primary_key(r)))
+                .filter(|(_, app)| !left_out(app))
+                .filter_map(|(r, _)| self.full.entry_of(t, &t.primary_key(r)))
                 .collect();
             met.own = Some(Listed::Own(Rc::new(Mat::new(t, entries))));
         }
