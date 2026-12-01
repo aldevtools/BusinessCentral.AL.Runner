@@ -82,7 +82,8 @@ pub(crate) struct LiveCall {
 }
 
 impl LiveCall {
-    /// Records that the call serves an xRec: a test that can read it passes flagged (`xrec-insert-delete-call`).
+    /// Records that the call serves an unmarked xRec that may differ from main's: a test that can read it passes flagged
+    /// (`xrec-insert-delete-call`). A marked xRec flags on its reads instead ([`served_xrec_read`]).
     fn serve(&self) {
         if self.xrec_named {
             assume(Assumption::XRecInsertDeleteCall);
@@ -104,6 +105,12 @@ impl Drop for CallXRec {
             .borrow_mut()
             .retain(|(_, t)| !Rc::ptr_eq(t, &self.live.touched));
     }
+}
+
+/// A field read, `Format` or a measured method of an xRec marked [`XREC_OF_INSERT_DELETE_CALL`] (`records.rs`
+/// `buffer_read_refused`, `Session::insert_delete_xrec_op`): the test reads the served xRec, so it passes flagged.
+pub(crate) fn served_xrec_read() {
+    assume(Assumption::XRecInsertDeleteCall);
 }
 
 /// The filters the probe sets before the call: `SetRange` with both ends, in filter group 0 (XRecInsDelTests.al:240, :788,
@@ -210,13 +217,18 @@ impl Session {
     }
 
     /// The xRec of the table's own `OnInsert` or `OnDelete` in a measured call: the fields at the call, Rec's view, unmarked
-    /// (XRecInsDelTests.al:69 `T.OnInsert`, :694, :1217, :573). `None`: main's xRec.
-    pub(crate) fn insert_delete_table_xrec(call: Option<&CallXRec>, rec: &Rec) -> Option<Rec> {
+    /// (XRecInsDelTests.al:69 `T.OnInsert`, :694, :1217, :573). `None`: main's xRec. `main`: the xRec main gives the trigger
+    /// unflagged (`None` where part (2) of the assumption, `xrec_after_ext_before`, would answer); the call flags unless the
+    /// served xRec is exactly that one in fields and view.
+    pub(crate) fn insert_delete_table_xrec(call: Option<&CallXRec>, rec: &Rec, main: Option<&Rec>) -> Option<Rec> {
         let live = &call?.live;
-        Self::call_measured_now(live, rec).then(|| {
+        if !Self::call_measured_now(live, rec) {
+            return None;
+        }
+        if !main.is_some_and(|m| Self::xrec_as_given(live, m)) {
             live.serve();
-            Self::xrec_handle(rec, live.fields.clone())
-        })
+        }
+        Some(Self::xrec_handle(rec, live.fields.clone()))
     }
 
     /// Runs the table extension trigger `name` of every extension of `t`: in a measured call each gets its own xRec of the call
@@ -238,7 +250,6 @@ impl Session {
         for (o, r) in triggers {
             let measured = Self::call_measured_now(live, rec);
             let x = if measured {
-                live.serve();
                 Self::xrec_handle(rec, live.fields.clone())
             } else {
                 Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec())
@@ -289,13 +300,18 @@ impl Session {
                 method.name()
             )));
         }
+        if !metadata {
+            served_xrec_read();
+        }
         self.record_op_unflagged(method, rec, args)
     }
 
-    /// Whether xRec `x` a trigger got still holds the fields and view it got.
+    /// Whether xRec `x` holds exactly the fields (`Value::identical`, so a Blob compares too) and the view of the call.
     fn xrec_as_given(live: &LiveCall, x: &Rec) -> bool {
         let x = x.borrow();
-        Self::same_values(&x.fields, &live.fields) && XrecView::of(&x).same(&live.view)
+        x.fields.len() == live.fields.len()
+            && x.fields.iter().zip(&live.fields).all(|(a, b)| a.identical(b))
+            && XrecView::of(&x).same(&live.view)
     }
 
     /// The xRec of a procedure of table `object` called on `rc` from frame `f` in a measured call, in the two chains the probe
@@ -332,10 +348,7 @@ impl Session {
             let (_, r, x) = self.instance_rec_xrec(f)?;
             let served = x.borrow().unpinned_buffer == Some(XREC_OF_INSERT_DELETE_CALL);
             let shared = Rc::ptr_eq(&r, rc) && served && Self::xrec_as_given(&live, &x);
-            return shared.then(|| {
-                live.serve();
-                ProcXrec::Shared(x)
-            });
+            return shared.then_some(ProcXrec::Shared(x));
         }
         let events = live.kind.events();
         let subscribed = self.engine.events.subscriptions_of(below_o, below.routine);

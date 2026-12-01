@@ -208,11 +208,15 @@ pub(crate) fn media_key_marked(rec: &Rec) -> bool {
 }
 
 /// The mark of `rec` that refuses a read of its buffer: a field read (`interp.rs` `read_record_field`) and `Format(Rec)`
-/// (`recmeta.rs` `format_composite_value`), which reads every field.
+/// (`recmeta.rs` `format_composite_value`), which reads every field. A read of an xRec marked
+/// [`XREC_OF_INSERT_DELETE_CALL`] runs and flags the test (`insert_delete_xrec::served_xrec_read`).
 pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
-    rec.borrow().unpinned_buffer.filter(|w| {
-        !run_page_link_fields_read(w) && *w != HELD_PART_REC && *w != XREC_OF_INSERT_DELETE_CALL && !by_value_mark(w)
-    })
+    let why = rec.borrow().unpinned_buffer;
+    if why == Some(XREC_OF_INSERT_DELETE_CALL) {
+        insert_delete_xrec::served_xrec_read();
+        return None;
+    }
+    why.filter(|w| !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w))
 }
 
 /// Whether field reads of a record whose buffer has the reason `why` run.
@@ -1153,8 +1157,11 @@ impl Session {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
             self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.as_ref())?;
-            let x = Self::insert_delete_table_xrec(call.as_ref(), rec)
-                .unwrap_or_else(|| at_call.map_or(x, |at| Self::xrec_after_ext_before(at, rec)));
+            let clean = if at_call.is_none() { Some(&x) } else { None };
+            let x = match Self::insert_delete_table_xrec(call.as_ref(), rec, clean) {
+                Some(served) => served,
+                None => at_call.map_or(x, |at| Self::xrec_after_ext_before(at, rec)),
+            };
             if let Some(tr) = self.table_trigger(t, "OnDelete") {
                 self.run_trigger(t.object as usize, tr, rec, Some(&x))?;
             }
