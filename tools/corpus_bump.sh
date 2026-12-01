@@ -152,7 +152,9 @@ pending_file="$(mktemp)"
 # and updates one runner issue per area from the "pending-serve <area>:" lines, after the bump commits (the
 # script prints the command; the bot path, CORPUS_BUMP_LISTS=0, runs it in its workflow once the pull request is
 # open). It runs before the list passes: their pass-loss tables read its BLOCK verdicts, the assumptions the new pin
-# contradicts (--pass-loss-awaiting, ADR-081 decision 1). Without the list step it runs after it.
+# contradicts (--pass-loss-awaiting, ADR-081 decision 1). Without the list step (CORPUS_BUMP_LISTS=0, the bot) it does
+# not run here at all: the bot (tools/corpus_bump_bot.sh) runs it once, keeps its log through the commit (its
+# `applied:` paths authorize the removed files) and stops itself on a BLOCK verdict, after its report.
 awaiting_check() {
   echo "assumptions waiting for a corpus pin:"
   local awaiting_rc=0
@@ -259,9 +261,10 @@ PY
   }
 fi
 
-[ "${CORPUS_BUMP_LISTS:-1}" != 0 ] || awaiting_check
-echo "serving pending, per area (one runner issue per area):"
-grep -E "^pending-serve " "$pending_file" | sed 's/^/  /' || echo "  none"
+if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
+  echo "serving pending, per area (one runner issue per area):"
+  grep -E "^pending-serve " "$pending_file" | sed 's/^/  /' || echo "  none"
+fi
 if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
   # The area issues follow only a committed bump (ADR-081 decision 2): keep the output, print the command.
   kept="$HOME/.cache/al-runtime/corpus-bump/awaiting-${sha:0:12}.txt"

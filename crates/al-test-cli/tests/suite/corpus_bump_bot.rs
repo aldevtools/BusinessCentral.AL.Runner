@@ -505,6 +505,11 @@ fn commit(r: &Runner, sha: &str) -> Output {
 /// `commit`, with a stand-in for `al-test-cli --list-changes HEAD` that exits with `cli_code` (1: a list gained a
 /// line for a case the base oracle had).
 fn commit_with(r: &Runner, sha: &str, cli_code: i32) -> Output {
+    commit_in(r, sha, cli_code, None)
+}
+
+/// `commit_with`, run as the end of `bump` runs it: `out` is the bump's output folder (the script reads `$out`).
+fn commit_in(r: &Runner, sha: &str, cli_code: i32, out: Option<&Path>) -> Output {
     // Inside .git, so the status of the repository does not see it.
     let cli = r.dir.path().join(".git/fake-cli.sh");
     std::fs::write(&cli, format!("#!/bin/sh\necho \"list changes $*\"\nexit {cli_code}\n")).unwrap();
@@ -516,6 +521,7 @@ fn commit_with(r: &Runner, sha: &str, cli_code: i32) -> Output {
             .arg(r.dir.path())
             .args([sha, "77"])
             .env("CORPUS_BUMP_BOT_CLI", &cli)
+            .envs(out.map(|o| ("out", o)))
             .env("CORPUS_BUMP_BOT_NAME", "t")
             .env("CORPUS_BUMP_BOT_EMAIL", "t@t")
             .env("GIT_CONFIG_COUNT", "1")
@@ -1063,4 +1069,56 @@ fn report_stays_under_the_pull_request_body_limit() {
         "says how many there are: {}",
         &body[..2000.min(body.len())]
     );
+}
+
+/// The bump's output folder: the old pin's report of BC 27 (`--all-versions` names it pass-rate-<major>.json) and the
+/// diff run's text and exit code, which `keep` stores whatever it was.
+fn bump_out(table: &str, diff_code: i32, before: bool) -> tempfile::TempDir {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("before")).unwrap();
+    if before {
+        std::fs::write(d.path().join("before/pass-rate-27.json"), "{}").unwrap();
+    }
+    std::fs::write(d.path().join("diff.txt"), table).unwrap();
+    std::fs::write(d.path().join("diff.code"), format!("{diff_code}\n")).unwrap();
+    d
+}
+
+const LOSS_BLOCKING: &str = "BC 29.1: 1 regression\nPass loss, BC 29.1: 1 blocking (1 true pass(es), 0 pass(es) the pin does not show wrong; must be 0)\n| case | area | before | after |\n| --- | --- | --- | --- |\n| 100 A | x | true pass | not run: r |\n\n";
+const LOSS_NONE: &str = "BC 29.1: 1 regression\nPass loss, BC 29.1: 0 blocking (0 true pass(es), 0 pass(es) the pin does not show wrong; must be 0)\n\n";
+
+/// Owner rule: a true pass never becomes not run in a bump. A blocking loss changes no list line, so `--list-changes`
+/// cannot see it; the diff run's table (exit 1, which `keep` swallows) stops the commit.
+#[test]
+fn commit_refuses_a_blocking_pass_loss_of_the_diff_run_with_no_list_change() {
+    let r = runner();
+    bump_files(&r);
+    let out = bump_out(LOSS_BLOCKING, 1, true);
+    let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(text(&o).contains("Pass loss, BC 29.1: 1 blocking"), "{}", text(&o));
+    assert_eq!(commits(&r), 1, "nothing committed");
+}
+
+#[test]
+fn commit_takes_a_bump_whose_diff_run_has_no_blocking_loss() {
+    let r = runner();
+    bump_files(&r);
+    let out = bump_out(LOSS_NONE, 1, true);
+    let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(commits(&r), 2);
+}
+
+/// Without the old pin's report the pass-loss check would silently not run: the commit stops.
+#[test]
+fn commit_refuses_a_bump_without_the_old_pin_report_or_with_a_setup_error_diff() {
+    for (code, before) in [(1, false), (2, true)] {
+        let r = runner();
+        bump_files(&r);
+        let out = bump_out(LOSS_NONE, code, before);
+        let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+        assert!(!o.status.success(), "{}", text(&o));
+        assert_eq!(commits(&r), 1, "nothing committed");
+    }
 }

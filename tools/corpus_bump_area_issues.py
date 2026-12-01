@@ -7,7 +7,9 @@ Two steps, which never share a fact:
       Reads the output of `al-test-cli --awaiting-assumptions` (its `pending-serve <area>: <cases> (assumption
       `<id>`)` lines, with any leading `  ` or `- `) and, per area, updates the open issue whose title is the
       area's stable title, or opens one. The body lists every pending line of the area, so an update replaces the
-      old list. It never closes an issue: a run that aborted, a BLOCK verdict or a bump pull request closed
+      old list, except that a row whose id the run omits stays (a BLOCK verdict or an aborted run names no
+      `pending-serve` line while the assumption is still on main; only `--close-served` drops an id, with the
+      whole issue). It never closes an issue: a run that aborted, a BLOCK verdict or a bump pull request closed
       unmerged leaves no `pending-serve` line, and none of them means the work is done. SHA is the new corpus
       pin, named in each body. --dry-run prints the title and body of each area and calls nothing.
 
@@ -51,7 +53,7 @@ def areas(text):
     return out
 
 
-def body(area, rows, pin):
+def body(area, rows, pin, kept=()):
     lines = [
         f"The corpus pinned these awaited tests of area `{area}`, at corpus pin {pin[:12]}, but the runtime does not",
         "run them yet. They are on the not-passing lists, and each assumption stays until its tests run (ADR-081",
@@ -60,8 +62,18 @@ def body(area, rows, pin):
         "",
     ]
     lines += [f"- {cases} (assumption `{aid}`)" for cases, aid in rows]
+    lines += list(kept)
     lines += ["", "The corpus bump updates this list at each new pin.", "", FOOTER, ""]
     return "\n".join(lines)
+
+
+ROW = re.compile(r"^- .*\(assumption `([^`]+)`\)\s*$")
+
+
+def kept_rows(old_body, rows):
+    """The `- ... (assumption `id`)` lines of `old_body` whose id no row of `rows` names, verbatim."""
+    now = {aid for _, aid in rows}
+    return [line for line in old_body.splitlines() if (m := ROW.match(line)) and m.group(1) not in now]
 
 
 def gh_and_repo():
@@ -121,8 +133,14 @@ def main(argv):
     gh, repo = gh_and_repo()
     open_by_title = open_area_issues(gh, repo)
     for area, rows in found.items():
-        t, b = title(area), body(area, rows, pin)
+        t = title(area)
         n = open_by_title.get(t)
+        old = ""
+        if n is not None:
+            viewed = subprocess.run([gh, "issue", "view", str(n), "--repo", repo, "--json", "body"],
+                                    check=True, capture_output=True, text=True).stdout
+            old = json.loads(viewed)["body"]
+        b = body(area, rows, pin, kept_rows(old, rows))
         if n is None:
             subprocess.run([gh, "issue", "create", "--repo", repo, "--title", t, "--body-file", "-"],
                            input=b, check=True, text=True, stdout=subprocess.DEVNULL)

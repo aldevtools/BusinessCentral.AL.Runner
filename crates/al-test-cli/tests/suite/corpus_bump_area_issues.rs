@@ -41,6 +41,10 @@ fn run(dir: &Path, args: &[&str]) -> (i32, String) {
 fn run_on(dir: &Path, args: &[&str], pending_text: &str) -> (i32, String) {
     let pending = dir.join("pending.txt");
     std::fs::write(&pending, pending_text).unwrap();
+    // The update reads the open issue's body to keep its ids; an issue not set by the test has an empty one.
+    if !dir.join("view-42").exists() {
+        std::fs::write(dir.join("view-42"), "{\"body\": \"\"}").unwrap();
+    }
     let out = Command::new("python3")
         .arg("-I")
         .arg(script())
@@ -64,7 +68,7 @@ fn an_open_issue_of_the_area_is_updated_and_a_new_area_gets_one_and_none_is_clos
     assert_eq!(code, 0, "{out}");
     let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
     let calls: Vec<&str> = calls.lines().collect();
-    assert_eq!(calls.len(), 3, "{calls:#?}");
+    assert_eq!(calls.len(), 4, "{calls:#?}");
     assert!(
         calls[0].starts_with("issue list --repo aldevtools/BusinessCentral.AL.Runner --state open"),
         "{calls:#?}"
@@ -72,10 +76,14 @@ fn an_open_issue_of_the_area_is_updated_and_a_new_area_gets_one_and_none_is_clos
     // Areas in the order they first appear; the issue titled `... streams (ADR-081) old` is another title.
     assert_eq!(
         calls[1],
-        "issue edit 42 --repo aldevtools/BusinessCentral.AL.Runner --body-file -"
+        "issue view 42 --repo aldevtools/BusinessCentral.AL.Runner --json body"
     );
     assert_eq!(
         calls[2],
+        "issue edit 42 --repo aldevtools/BusinessCentral.AL.Runner --body-file -"
+    );
+    assert_eq!(
+        calls[3],
         "issue create --repo aldevtools/BusinessCentral.AL.Runner --title Serve the awaited corpus tests of area records (ADR-081) --body-file -"
     );
     // An area with nothing pending at this pin keeps its issue: only the registry of main closes one.
@@ -217,6 +225,42 @@ fn an_issue_closes_only_when_every_id_of_its_body_is_gone_from_the_registry() {
 fn a_body_without_an_id_stays_open() {
     let dir = tempfile::tempdir().unwrap();
     let (code, out) = close(dir.path(), REGISTRY, "no ids here", "none either");
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        !calls(dir.path()).iter().any(|l| l.starts_with("issue close")),
+        "{:#?}",
+        calls(dir.path())
+    );
+}
+
+/// A run that reports BLOCK `a` (no `pending-serve` line) and pending `b` must not drop `a` from the issue: `a` is
+/// still on main, so removing `b` later must not close the issue (Copilot review of the merge train).
+#[test]
+fn an_update_keeps_the_ids_a_run_omits_until_main_confirms_their_removal() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("view-42"),
+        "{\"body\": \"intro\\n\\n- `\\\"A\\\"/One` (assumption `a`)\\n- `\\\"B\\\"/Two` (assumption `b`)\\n\\nfooter\"}",
+    )
+    .unwrap();
+    let only_b = "assumption `a` (al-runner #1, waiting since 2026-11-01): the pin contradicts the assumption\n\
+contradicted-by-pin a\n\
+pending-serve streams: \"B\"/Two (assumption `b`)\n";
+    let (code, out) = run_on(dir.path(), &["--pin", PIN], only_b);
+    assert_eq!(code, 0, "{out}");
+    let bodies = std::fs::read_to_string(dir.path().join("bodies")).unwrap();
+    assert!(
+        bodies.contains("(assumption `a`)") && bodies.contains("(assumption `b`)"),
+        "{bodies}"
+    );
+    // The issue now holds both ids; `b` is gone from main's registry, `a` is not: nothing closes.
+    let body = bodies
+        .split("_Generated")
+        .next()
+        .unwrap()
+        .replace('\n', "\\n")
+        .replace('"', "\\\"");
+    let (code, out) = close(dir.path(), REGISTRY.replace("still-there", "a").as_str(), &body, "none");
     assert_eq!(code, 0, "{out}");
     assert!(
         !calls(dir.path()).iter().any(|l| l.starts_with("issue close")),

@@ -16,7 +16,8 @@
 #       one runner issue per area of tests not run yet once the pull request is open), the
 #       gate, harness and golden-file tests. Writes the pull request body to OUT/body.md
 #       (tools/corpus_bump_report.py) and commits with `commit`. What needs judgment does not stop it: the
-#       body lists it. It exits nonzero only when the bump itself or the commit is refused.
+#       body lists it. It exits nonzero only when the bump itself or the commit is refused,
+#       and the commit is refused on any blocking pass loss of the diff run (after the report is written).
 #   tools/corpus_bump_bot.sh commit REPO SHA RUN
 #       Commits the bump in REPO: only the corpus submodule (at SHA), oracle/, the harness counts and the not-passing
 #       lists metrics/*/not-passing*.txt (and the strict-order lists, whose renamed lines a bump moves), and files of
@@ -162,8 +163,19 @@ commit_bump() { # repository, commit, run
   # amendment 1, item 2).
   local cli="${CORPUS_BUMP_BOT_CLI:-$r/target/release/al-test-cli}" changes
   local loss=()
-  [ -z "${out:-}" ] || [ ! -f "$out/before/pass-rate-27.json" ] \
-    || loss=(--pass-loss-before "$out/before/pass-rate.json" --pass-loss-awaiting "$out/awaiting.txt")
+  if [ -n "${out:-}" ]; then
+    # Owner rule (ADR-081): a true pass never becomes failed or not run in a bump. `keep` lets the diff run end in any
+    # exit code (a plain regression is reported in the body), so the blocking losses of its pass-loss table stop the
+    # commit here, and so does a run without the old pin's report (--all-versions names it pass-rate-<major>.json):
+    # without it the pass-loss check would silently not run.
+    [ -f "$out/before/pass-rate-27.json" ] || die "$out/before/pass-rate-27.json is missing: the pass-loss check cannot run; nothing committed"
+    [ "$(cat "$out/diff.code" 2>/dev/null || echo 0)" -le 1 ] || die "the --baseline-diff run exited above 1 (setup error, $out/diff.txt); nothing committed"
+    if grep -Eq '^Pass loss, BC .*: [1-9][0-9]* blocking' "$out/diff.txt" 2>/dev/null; then
+      sed -n '/^Pass loss, BC /,/^$/p' "$out/diff.txt" >&2
+      die "a pass the pin does not show wrong became failed or not run (table above): a bump never takes one; nothing committed"
+    fi
+    loss=(--pass-loss-before "$out/before/pass-rate.json" --pass-loss-awaiting "$out/awaiting.txt")
+  fi
   changes="$("$cli" --root "$r" --list-changes HEAD "${loss[@]}" 2>&1)" || {
     printf '%s\n' "$changes" >&2
     die "a not-passing list gained a line for a case the base oracle had (a regression; exit 6 with the pin moved, 5: a pass the pin does not show wrong, ADR-081), a strict-order list gained a line, or the rename map sends a passing case to no oracle; nothing committed"

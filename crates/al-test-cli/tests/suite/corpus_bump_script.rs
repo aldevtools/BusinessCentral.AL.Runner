@@ -550,8 +550,10 @@ fn the_bump_adds_lines_only_for_cases_the_base_oracle_lacks() {
 }
 
 /// ADR-081 decision 1: the bump runs the awaiting check (`al-test-cli --awaiting-assumptions`) before the list passes,
-/// so their pass-loss tables know the assumptions the new pin contradicts; with `CORPUS_BUMP_LISTS=0` it runs after
-/// the list step. A nonzero answer of that check does not stop the bump.
+/// so their pass-loss tables know the assumptions the new pin contradicts. With `CORPUS_BUMP_LISTS=0` the script does
+/// not run it: the bot runs it once and keeps its log (a manual REMOVE verdict must not abort the bot before its
+/// report, and an automatic removal's `applied:` paths must reach the bot's commit check). A nonzero answer of that
+/// check does not stop the bump.
 #[test]
 fn the_bump_runs_the_awaiting_check_before_the_list_passes() {
     let script = std::fs::read_to_string(root().join("tools/corpus_bump.sh")).unwrap();
@@ -563,7 +565,15 @@ fn the_bump_runs_the_awaiting_check_before_the_list_passes() {
     assert!(defined < check);
     let lists = at("list_pass --list-new-cases HEAD --prune-not-passing");
     assert!(defined < at("  awaiting_check\n") && at("  awaiting_check\n") < lists);
-    assert!(lists < at("[ \"${CORPUS_BUMP_LISTS:-1}\" != 0 ] || awaiting_check"));
+    assert_eq!(
+        script.matches("awaiting_check\n").count(),
+        1,
+        "only the list step calls it"
+    );
+    assert!(
+        !script.contains("|| awaiting_check"),
+        "bot mode (CORPUS_BUMP_LISTS=0) leaves the check to the bot"
+    );
 }
 
 /// ADR-081: the bump writes the old pin's pass-rate report before either mode moves the pin, gives it to every list
