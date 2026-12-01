@@ -1,2 +1,6 @@
 # key	entry
-# Shapes main compiles (one base): no test differs.
+# Every shape here has one base or none, so main compiles and runs it as head does: no test differs from main.
+# The list shapes cannot sit in a neighbor app (main fails the parse, so it has no JUnit file to compare); they run in
+# crates/alrunner-cli/tests/interface_multi_extends.rs. The refused shapes (AL0867, AL0582, AL0185, AL0852, AL0587,
+# AL0868) cannot sit here either: a compile error fails the whole app. They are Rust tests in
+# crates/al-sema/src/alcodes/tests/interface_extends.rs and must-not-compile cases of the probe pull request.
