@@ -85,6 +85,10 @@ pub struct DataAccess {
     /// Frames of triggers, event subscribers, handlers and routines of pages and page extensions entered inside test
     /// bodies, and what a `[PageHandler]` does there beside closing its page: no cell has such code (`side_code.rs`).
     pub side_code_effects: u64,
+    /// A gauge, not a counter: the frames of a trigger, subscriber, handler or page routine open now that were entered inside a
+    /// test body. A snapshot of it with a counter's snapshot says which side code was already running when the snapshot was
+    /// taken, which the counter's difference between two snapshots cannot see (`side_code.rs`).
+    pub side_frames_open: u64,
     /// Calls from AL code of any other RecordRef, FieldRef or KeyRef method, of one on a temporary RecordRef or one of
     /// another company, of a Query method, and of a session builtin other than NumberSequence and CompanyName
     /// (IsolatedStorage, CompanyProperty, UserId, ...).
@@ -107,6 +111,7 @@ impl DataAccess {
             unmeasured_page_calls: 0,
             unmeasured_stretch_page_calls: 0,
             side_code_effects: 0,
+            side_frames_open: 0,
             unmeasured_kind_calls: 0,
             runs_begun: 0,
             runs_ended: 0,
@@ -398,7 +403,8 @@ impl Session {
             if matches!(kind, TableCall::Record { temporary: false, .. }) {
                 access.record_writes += written;
             }
-            self.note_in_page_handler(written);
+            // Every outermost table call counts while a handler runs, a read too: EG's handler only closes its page.
+            self.note_in_page_handler(1);
         }
         out
     }
@@ -467,6 +473,7 @@ impl Session {
             return;
         }
         self.access_notes.access.other_calls += 1;
+        self.note_in_page_handler(1);
     }
 
     /// AL code called the session builtin `id`: NumberSequence methods are not counted, CompanyName has its own count
@@ -480,6 +487,7 @@ impl Session {
         }
         if !(self.access_notes.table_depth > 0 && self.running_microsoft_code()) {
             self.access_notes.access.company_name_calls += 1;
+            self.note_in_page_handler(1);
         }
     }
 
@@ -488,6 +496,9 @@ impl Session {
     /// in [`Session::note_other_access`].
     #[inline]
     pub(crate) fn note_builtin_kind(&mut self, measured: bool) {
+        if !measured {
+            self.note_in_page_handler(1);
+        }
         if measured || (self.access_notes.table_depth > 0 && self.running_microsoft_code()) {
             return;
         }

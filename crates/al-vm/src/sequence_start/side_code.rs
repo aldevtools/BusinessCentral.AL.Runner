@@ -11,7 +11,12 @@
 //! (:536), which only closes its page. So every frame entered inside a test body whose routine is a trigger other than
 //! a codeunit's OnRun, an event subscriber, a handler or a routine of a page or page extension counts; a codeunit's OnRun
 //! is judged by what it does, as a procedure is; a `[PageHandler]` does not count, and instead every frame entered,
-//! Record write, AL Commit(), Page or TestPage call other than Close and error leaving a frame while it runs counts.
+//! table call, AL Commit(), builtin call of a kind outside `stretch_kinds.rs`, session call, RecordRef or Query call other
+//! than the measured ones, Page or TestPage call other than Close and error leaving a frame while it runs counts.
+//!
+//! The count is a difference of two snapshots, so it does not see side code that was already running at the first one.
+//! `side_frames_open` (a gauge of the frames above) is read at the insert: a sequence inserted inside such a frame is not
+//! measured, however the frame ends before the Commit().
 //!
 //! Between the tests the cells run only code of Microsoft's Test Runner app (runner 130450, or the `Test Runner - Mgt`
 //! calls of the probe's runner 61301, IsolProbeRunnerCodeunit.Codeunit.al:25-37) and of its Permissions Mock app
@@ -96,11 +101,18 @@ impl Session {
             self.note_in_page_handler(1);
         }
         self.access_notes.page_handlers += u32::from(side == SideCode::PageHandler);
+        if side != SideCode::Plain && self.access_notes.in_body {
+            self.access_notes.access.side_frames_open += 1;
+        }
     }
 
     /// The frame of a routine of kind `side` is left, normally or by an error.
     #[inline]
     pub(crate) fn note_frame_left(&mut self, side: SideCode) {
+        if side != SideCode::Plain && self.access_notes.in_body {
+            let open = &mut self.access_notes.access.side_frames_open;
+            *open = open.saturating_sub(1);
+        }
         if side == SideCode::PageHandler {
             self.access_notes.page_handlers = self.access_notes.page_handlers.saturating_sub(1);
         }

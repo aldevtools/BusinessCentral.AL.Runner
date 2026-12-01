@@ -371,9 +371,10 @@ impl CodeunitSequences {
     /// begun (CL, open at the Commit()) or ended (CR, CQ) between the insert and the Commit(), the sequence made in the
     /// failed test that way (CF), the failed test or a test that passes posting again (CJ, CK). Not measured: a
     /// Commit() in a handler or an event subscriber, in a guarded run that fails or in a guarded run inside another, or
-    /// on a frame sequence no cell has (in count or in order); another builtin kind or run between the insert and the Commit(); another Page or
+    /// on a frame sequence no cell has (in count or in order), or a NumberSequence.Insert inside a trigger, subscriber or handler frame
+    /// (no cell inserts in one); another builtin kind or run between the insert and the Commit(); another Page or
     /// TestPage call or page type; a trigger other than a codeunit's OnRun, event subscriber, handler or page code
-    /// inside a test body between the insert and the rollback but EG's PageHandler that only closes its page, and any
+    /// inside a test body between the insert and the rollback but EG's PageHandler that only closes its page (a table call, builtin or session call of its own counts), and any
     /// frame entered between the test bodies then but the code of Microsoft's Test Runner and Permissions Mock apps
     /// (al-vm `sequence_start/side_code.rs`); a failed test that writes no Record after the Commit(). `None`: a shape
     /// they do not measure, which [`CodeunitSequences::measured_leaves`] or main's rule answers.
@@ -418,6 +419,9 @@ impl CodeunitSequences {
                         && commit.access.unmeasured_kind_calls == insert.unmeasured_kind_calls
                         && failure.access.unmeasured_page_calls == commit.access.unmeasured_page_calls
                         && failure.access.side_code_effects == insert.side_code_effects
+                        // The insert ran in a procedure (or OnRun) frame chain: a trigger, subscriber or handler frame
+                        // already open at the insert is in both snapshots of the count above, and returns before the Commit().
+                        && insert.side_frames_open == 0
                         && failure.access.record_writes > failed_test_writes
                 }) && in_body
             });
