@@ -1,15 +1,18 @@
-//! xRec of an `Insert(true)` or `Delete(true)` statement on a table with one or two table extensions, in the shape corpus PR 1794
-//! measures (assumption `xrec-insert-delete-call`, table-objects/extensions/xrec-insert-delete/XRecInsDelTests.al and
-//! XRecInsDelTwoTests.al, not yet pinned): in the table's `OnInsert` or `OnDelete`, in every extension's `OnBefore...`, `On...` and
-//! `OnAfter...` trigger, and in a procedure of the table those call, xRec holds the record as it was at the call (the caller's
-//! buffer, not the stored row; `SystemId` as `insert_xrec` gives it) with Rec's filters, marks and key. A write of an `OnBefore...`
-//! trigger or event subscriber to Rec does not reach it (XRecInsDelTests.al:694, :1217; XRecInsDelTwoTests.al:199).
+//! xRec of an `Insert(true)`, `Delete(true)` or `DeleteAll(true)` statement on a table with one to four table extensions, in the
+//! shapes corpus PRs 1794 and 1812 (with its base 1802) measure (assumption `xrec-insert-delete-call`,
+//! table-objects/extensions/xrec-insert-delete/, not yet pinned): in the table's `OnInsert` or `OnDelete`, in every extension's
+//! `OnBefore...`, `On...` and `OnAfter...` trigger, and in a procedure of the table those call, xRec holds the record as it was
+//! at the call (the caller's buffer, not the stored row; `SystemId` as `insert_xrec` gives it; per row of a `DeleteAll`, the row
+//! with the caller's filters) with Rec's filters, marks and key. A write of an `OnBefore...` trigger or event subscriber to Rec
+//! does not reach it (XRecInsDelTests.al:694, :1217; XRecInsDelTwoTests.al:199; XRecPartialDepTests.al `*_SubscriberWrites`).
 //!
-//! The call shape is one allowlist predicate (`Session::insert_delete_call`), every fact by equality: among them, each extension
-//! is in the app under test and declares the six insert and delete triggers, the record had no `Record.Copy` into it, and the
-//! call stands in a test method or procedures without attributes it called (no handler). Every other shape keeps main's
-//! xRec: the blank marked xRec of `ext_trigger_xrec.rs` in the extension's triggers, and the table's own xRec of the insert or
-//! delete arm (with the rule of corpus PR 1611 there, `Session::xrec_after_ext_before`).
+//! The call shape is one allowlist predicate (`Session::insert_delete_call`), every fact by equality: among them, the table and
+//! each extension sit in apps as in a measured cell (`Session::placement_measured`: extensions in the app under test or in
+//! dependency apps outside Microsoft's, declaring any of the six insert and delete triggers or none), the record had no
+//! `Record.Copy` into it, and the call stands in a test method or procedures without attributes it called (no handler). Every
+//! other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in the extension's triggers, and the table's
+//! own xRec of the insert or delete arm (with the rule of corpus PR 1611 there, `Session::xrec_after_ext_before`); on a
+//! Microsoft table the table's own trigger always keeps it.
 //!
 //! In an extension's trigger the xRec carries [`XREC_OF_INSERT_DELETE_CALL`]: its fields and `Format` read, and only the record
 //! methods the probe runs on it (`GetFilters`, `MarkedOnly`, `CurrentKey`, `Count`, `Get`, `xRec := Rec`, :240-306) run; a field
@@ -24,14 +27,14 @@
 //! XRecInsDelObjects.al:552-562) it gets the fields at the call ([`Session::insert_delete_proc_xrec`]).
 //!
 //! Entry points: `Session::insert_delete_call`, `Session::run_insert_delete_ext_trigger`, `Session::insert_delete_table_xrec`,
-//! `Session::insert_delete_proc_xrec`.
+//! `Session::run_insert_delete_table_trigger`, `Session::insert_delete_proc_xrec`.
 
 use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, WatchedBy, XREC_OF_EXT_INSERT_DELETE_TRIGGER};
 use super::nested_validate::ProcXrec;
 use crate::records::{Rec, XrecView};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::filter::FilterExpr;
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
@@ -42,15 +45,14 @@ use std::rc::Rc;
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger of a measured call.
 pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's insert or delete trigger: only its fields, Format, GetFilters, MarkedOnly, CurrentKey, Count, Get and an assignment of Rec into it are measured";
 
-/// The table extension triggers every extension of XRecInsDelObjects.al declares.
-const INSERT_DELETE_TRIGGERS: [&str; 6] = [
-    "OnBeforeInsert",
-    "OnInsert",
-    "OnAfterInsert",
-    "OnBeforeDelete",
-    "OnDelete",
-    "OnAfterDelete",
-];
+/// The Microsoft tables whose extensions' insert and delete triggers the probes measure, by id: Customer (18), Payment Terms (3)
+/// and Payment Method (289) (corpus PR 1812, XRecPartialMsTests.al), Standard Text (7), Warehouse Class (7304) and Special
+/// Equipment (7305) (corpus PR 1802, XRecMsMultiCustTests.al and XRecMsMultiAppsTests.al).
+const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
+
+/// The most extensions a measured table has: four (corpus PR 1802, "XA XRM Multi4", and Customer with the extensions of XApp B,
+/// C, D and the main app).
+const MOST_EXTENSIONS: usize = 4;
 
 /// The measured calls still running (`Session::insert_delete_calls`), newest last. A [`CallXRec`] removes its own entry when
 /// it is dropped.
@@ -83,6 +85,13 @@ pub(crate) struct LiveCall {
     fields: Vec<Value>,
     /// Rec's view at the call.
     view: XrecView,
+    /// xRec's view at the call: Rec's, or for a row of a `DeleteAll` the caller's filters (XRecPartialDepTests.al `DepBI_DeleteAll_True`).
+    xview: XrecView,
+    /// The filters xRec gets: Rec's, or for a row of a `DeleteAll` the caller's.
+    xfilters: Vec<FieldFilter>,
+    /// The table is not Microsoft's: its own `OnInsert`/`OnDelete` and its procedures are measured (Microsoft's are not,
+    /// XRecPartialMsTests.al header "Not measured").
+    own_table: bool,
     /// `Session::call_stack` length at the call: the frames of the subscribers and triggers the call runs start there.
     depth: usize,
     /// A record method other than the measured ones ran on Rec since the call (`ext_trigger_xrec.rs` `note_ext_before_touch`).
@@ -100,6 +109,13 @@ impl LiveCall {
         if self.xrec_named {
             assume(Assumption::XRecInsertDeleteCall);
         }
+    }
+
+    /// A new xRec of the call for `rec`: the fields and xRec's filters at the call, Rec's other state.
+    fn xrec(&self, rec: &Rec) -> Rec {
+        let x = Session::xrec_handle(rec, self.fields.clone());
+        x.borrow_mut().filters = self.xfilters.clone();
+        x
     }
 }
 
@@ -125,20 +141,31 @@ pub(crate) fn served_xrec_read() {
     assume(Assumption::XRecInsertDeleteCall);
 }
 
-/// The filters the probe sets before the call: `SetRange` with both ends, in filter group 0 (XRecInsDelTests.al:240, :788,
-/// :810, :1012).
-fn filters_as_measured(r: &RecordState) -> bool {
-    r.filter_group == 0
-        && r.filters
-            .iter()
-            .all(|f| f.group == 0 && matches!(f.expr, FilterExpr::Range(Some(_), Some(_))))
+/// Whether record `x` holds exactly `fields` (`Value::identical`, so a Blob compares too) and `view`.
+fn holds(x: &RecordState, fields: &[Value], view: &XrecView) -> bool {
+    x.fields.len() == fields.len() && x.fields.iter().zip(fields).all(|(a, b)| a.identical(b)) && XrecView::of(x).same(view)
+}
+
+/// The filters the probe sets before the call, in filter group 0: `SetRange` with both ends (XRecInsDelTests.al:240, :788,
+/// :810, :1012); before a `DeleteAll` (`delete_all`) also the `SetFilter` forms of its cells: a range `1..2`
+/// (XRecPartialDepTests.al `DepBI_DeleteAll_True`), `A|B` of two values (XRecPartialMsTests.al `Cust_DeleteAll_True`) and a
+/// wildcard `XRM*` or `B*` (XRecMsMultiAppsTests.al `StdText_DeleteAll_True_SetFilter`, XRecMsMultiThreeTests.al
+/// `DeleteAll_True_ThreeExt_SetFilter_Filters`).
+fn filters_as_measured(r: &RecordState, delete_all: bool) -> bool {
+    let form = |e: &FilterExpr| match e {
+        FilterExpr::Range(Some(_), Some(_)) => true,
+        FilterExpr::Like(_, false) => delete_all,
+        FilterExpr::Or(v) => delete_all && v.len() == 2 && v.iter().all(|e| matches!(e, FilterExpr::Eq(_))),
+        _ => false,
+    };
+    r.filter_group == 0 && r.filters.iter().all(|f| f.group == 0 && form(&f.expr))
 }
 
 /// The record facts of the measured calls: no mark, fields of its own (no `:=`, `TransferFields`, `RecordRef.SetTable`,
 /// `Page.GetRecord`, `Page.SetSelectionFilter` and no `Copy` into it since the last `Clear`), no
 /// `SetLoadFields`, the session company (also after `ChangeCompany(CompanyName())`, :765, :1079), normal or temporary (:329,
 /// :740, :1100), marks only with `MarkedOnly` (:856, :1055), a declared key (:881) in ascending order.
-fn record_as_measured(r: &RecordState) -> bool {
+fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
     r.unpinned_buffer.is_none()
         && !r.fields_from_other
         && !r.copied_in
@@ -149,37 +176,32 @@ fn record_as_measured(r: &RecordState) -> bool {
         && r.adhoc.is_none()
         && r.ascending
         && r.field_descending == 0
-        && filters_as_measured(r)
+        && filters_as_measured(r, delete_all)
 }
 
 impl Session {
     /// The measured call of statement `kind` on `rec` (table `t`), taken before the `OnBefore...Event` subscribers run, or `None`
     /// (main's xRec everywhere). `Insert(true)` and `Delete(true)` (:69, :513) as `Insert(false)` and `Delete(false)`, which run
     /// no trigger but the events, where a subscriber's `Rec.ReadXRec()` reads Rec at the call too (XRecInsDelTwoTests.al:179,
-    /// :482). `of_al`: the statement of AL code on a Record variable (not RecordRef, a page, a report or an
-    /// XmlPort). xRec gets Rec's fields as they are now (for an insert, before `assign_system_id`).
+    /// :482). `of_al`: the statement of AL code on a Record variable (not RecordRef, a page, a report or an XmlPort);
+    /// `delete_all`: the record of such a `DeleteAll` whose row `rec` is (per row xRec is the row as read with the caller's
+    /// filters and key, XRecPartialDepTests.al `DepBI_DeleteAll_True`). xRec gets Rec's fields as they are now (for an insert,
+    /// before `assign_system_id`).
     pub(crate) fn insert_delete_call(
         &mut self,
         t: &TableDef,
         kind: CallKind,
         of_al: bool,
         rec: &Rec,
+        delete_all: Option<&Rec>,
     ) -> Option<CallXRec> {
         let table = t.object as usize;
-        let objects = &self.engine.program.objects;
-        let exts = objects[table].table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
-        // XRecInsDelObjects.al: one extension (76381, and 76384 of a table in another app, issue 8986) or two (76386, 76389),
-        // each in the app under test, the table in a known app outside Microsoft's (the app under test or XApp A).
-        let apps_measured = (exts.len() == 1 || exts.len() == 2)
-            && self.engine.program.apps.get(objects[table].app as usize).is_some()
-            && !self.of_microsoft_app(objects[table].app)
-            && exts.iter().all(|&e| self.of_app_under_test(objects[e].app));
+        let caller = delete_all.unwrap_or(rec);
         let measured = of_al
-            && apps_measured
+            && self.placement_measured(table)
             && self.tx.try_depth == 0
             && self.no_trigger_frame()
-            && record_as_measured(&rec.borrow())
-            && self.each_ext_declares_all_six(t, exts);
+            && record_as_measured(&caller.borrow(), delete_all.is_some());
         if !measured {
             return None;
         }
@@ -189,12 +211,21 @@ impl Session {
         self.ext_before_watch
             .borrow_mut()
             .push((handle, touched.clone(), WatchedBy::InsertDeleteCall));
+        let xfilters = caller.borrow().filters.clone();
+        let xview = {
+            let mut x = rec.borrow().clone();
+            x.filters = xfilters.clone();
+            XrecView::of(&x)
+        };
         let live = Rc::new(LiveCall {
             kind,
             handle,
             table,
             fields: rec.borrow().fields.to_vec(),
             view: XrecView::of(&rec.borrow()),
+            xview,
+            xfilters,
+            own_table: !self.of_microsoft_app(self.engine.program.objects[table].app),
             depth: self.call_stack.len(),
             touched,
             changed: Cell::new(false),
@@ -208,13 +239,23 @@ impl Session {
         })
     }
 
-    /// Every extension of the table declares the six insert and delete triggers, as each extension of XRecInsDelObjects.al does
-    /// (76381 :61-94, 76384 :187-213, 76386 :274-307, 76389 :330-363): `ext_triggers` finds each extension once per trigger.
-    fn each_ext_declares_all_six(&self, t: &TableDef, exts: &[usize]) -> bool {
-        INSERT_DELETE_TRIGGERS.iter().all(|name| {
-            let found = self.ext_triggers(t, name);
-            found.len() == exts.len() && exts.iter().all(|e| found.iter().any(|(o, _)| o == e))
-        })
+    /// The table and its extensions are placed as in a measured cell: the table in a known app, outside Microsoft's apps
+    /// (XApp A or the app under test: XRecInsDelObjects.al, XRecPartialObjects.al, XrwXaObjects.al) or one of
+    /// [`MEASURED_MICROSOFT_TABLES`]; one to [`MOST_EXTENSIONS`] extensions, each in a known app outside Microsoft's (the app
+    /// under test, or a dependency app: XApp B, C and D, XRecPartialDepTests.al). Each extension may declare any of the six
+    /// insert and delete triggers or none (XRecPartialDepTests.al header: one, none, some or all six give the same xRec).
+    fn placement_measured(&self, table: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let known_outside_microsoft = |app: u32| {
+            self.engine.program.apps.get(app as usize).is_some() && !self.of_microsoft_app(app)
+        };
+        let o = &objects[table];
+        let table_measured = known_outside_microsoft(o.app)
+            || (self.of_microsoft_app(o.app) && o.id.is_some_and(|id| MEASURED_MICROSOFT_TABLES.contains(&id)));
+        let exts = o.table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
+        table_measured
+            && (1..=MOST_EXTENSIONS).contains(&exts.len())
+            && exts.iter().all(|&e| known_outside_microsoft(objects[e].app))
     }
 
     /// The call runs in a `[Test]` method or in procedures it called: from the newest `[Test]` method frame up, every frame runs a
@@ -246,21 +287,23 @@ impl Session {
         !live.touched.get() && !live.changed.get() && XrecView::of(&rec.borrow()).same(&live.view)
     }
 
-    /// The xRec of the table's own `OnInsert` or `OnDelete`. In a measured call: the fields at the call, Rec's view, unmarked
-    /// (XRecInsDelTests.al:69 `T.OnInsert`, :694, :1217, :573); the call flags unless the served xRec is exactly `main`, the
-    /// xRec main gives the trigger unflagged, in fields and view (it always flags where part (2) of the assumption, `at_call`,
-    /// would answer). Else part (2) (`xrec_after_ext_before`) where it answers, else `main`.
+    /// The xRec of the table's own `OnInsert` or `OnDelete`. In a measured call on a table outside Microsoft's apps: the fields
+    /// at the call, xRec's view at the call, unmarked (XRecInsDelTests.al:69 `T.OnInsert`, :694, :1217, :573; XRecPartialDepTests.al
+    /// `T.I`, `T.D`); the call flags unless the served xRec is exactly `main`, the xRec main gives the trigger unflagged, in
+    /// fields and view (it always flags where part (2) of the assumption, `at_call`, would answer). Else part (2)
+    /// (`xrec_after_ext_before`) where it answers, else `main` (also on a Microsoft table, whose own trigger is not measured).
     pub(crate) fn insert_delete_table_xrec(
         call: Option<&CallXRec>,
         at_call: Option<AtCall>,
         rec: &Rec,
         main: Option<Rec>,
     ) -> Option<Rec> {
-        if let Some(live) = call.map(|c| &c.live).filter(|live| Self::call_measured_now(live, rec)) {
+        let measured = |live: &&Rc<LiveCall>| live.own_table && Self::call_measured_now(live, rec);
+        if let Some(live) = call.map(|c| &c.live).filter(measured) {
             if at_call.is_some() || !main.as_ref().is_some_and(|m| Self::xrec_as_given(live, m)) {
                 live.serve();
             }
-            return Some(Self::xrec_handle(rec, live.fields.clone()));
+            return Some(live.xrec(rec));
         }
         at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(main)
     }
@@ -284,7 +327,7 @@ impl Session {
         for (o, r) in triggers {
             let measured = Self::call_measured_now(live, rec);
             let x = if measured {
-                Self::xrec_handle(rec, live.fields.clone())
+                live.xrec(rec)
             } else {
                 Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec())
             };
@@ -340,12 +383,33 @@ impl Session {
         self.record_op_unflagged(method, rec, args)
     }
 
-    /// Whether xRec `x` holds exactly the fields (`Value::identical`, so a Blob compares too) and the view of the call.
+    /// Whether xRec `x` holds exactly the fields and xRec's view of the call.
     fn xrec_as_given(live: &LiveCall, x: &Rec) -> bool {
-        let x = x.borrow();
-        x.fields.len() == live.fields.len()
-            && x.fields.iter().zip(&live.fields).all(|(a, b)| a.identical(b))
-            && XrecView::of(&x).same(&live.view)
+        holds(&x.borrow(), &live.fields, &live.xview)
+    }
+
+    /// Runs the table's own trigger `name` (`OnInsert`, `OnDelete`) with xRec `x`. In a measured call, a write of the trigger to
+    /// that xRec ends the measured shape for the triggers after it: in BC the triggers that run after a write to xRec see it
+    /// (XRecMsMultiAppsTests.al header, for a write in an extension), and no cell measures such a write in the table's trigger.
+    pub(crate) fn run_insert_delete_table_trigger(
+        &mut self,
+        t: &TableDef,
+        name: &str,
+        rec: &Rec,
+        x: Option<&Rec>,
+        call: Option<&CallXRec>,
+    ) -> Result<(), Signal> {
+        let Some(tr) = self.table_trigger(t, name) else {
+            return Ok(());
+        };
+        let before = call.and(x).map(|x| (x.borrow().fields.to_vec(), XrecView::of(&x.borrow())));
+        self.run_trigger(t.object as usize, tr, rec, x)?;
+        if let (Some(c), Some(x), Some((fields, view))) = (call, x, before)
+            && !holds(&x.borrow(), &fields, &view)
+        {
+            c.live.changed.set(true);
+        }
+        Ok(())
     }
 
     /// The xRec of a procedure of table `object` called on `rc` from frame `f` in a measured call, in the two chains the probe
@@ -353,7 +417,8 @@ impl Session {
     /// - `f` is a procedure of a table extension, no trigger, on the instance whose trigger runs right below it, directly under
     ///   the call, with the measured xRec it got unchanged: that xRec, shared (XRecInsDelObjects.al:103-110, 312-319, 371-378).
     /// - `f` is a procedure of the codeunit of a subscriber of the call's table events, called by that subscriber, which runs
-    ///   right under the call, with `rc` as a `var` parameter: the fields at the call (XRecInsDelObjects.al:504-562).
+    ///   right under the call, with `rc` as a `var` parameter, on a table outside Microsoft's apps: the fields at the call
+    ///   (XRecInsDelObjects.al:504-562).
     pub(super) fn insert_delete_proc_xrec(&self, object: usize, rc: &Rec, f: &Frame) -> Option<ProcXrec> {
         let handle = Rc::as_ptr(rc) as usize;
         let live = self
@@ -392,7 +457,7 @@ impl Session {
             routine.by_var.get(i) == Some(&true)
                 && matches!(f.locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
         });
-        let plain = subscriber && rec_by_var && self.engine.events.subscriptions_of(here_o, here.routine).is_empty();
+        let plain = live.own_table && subscriber && rec_by_var && self.engine.events.subscriptions_of(here_o, here.routine).is_empty();
         plain.then(|| {
             live.serve();
             ProcXrec::PlainWith(live.fields.clone().into())

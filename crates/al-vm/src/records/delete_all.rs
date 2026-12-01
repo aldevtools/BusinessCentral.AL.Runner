@@ -17,7 +17,7 @@ impl Session {
         run: bool,
     ) -> Result<Value, Signal> {
         let cascade = self.tenant_set_delete_one(cx, t, rec)?;
-        let deleted = self.delete_row(t, rec, run)?;
+        let deleted = self.delete_row(t, rec, run, None)?;
         if let Some(c) = cascade {
             self.tenant_set_cascade_apply(cx, t, c)?;
         }
@@ -34,9 +34,10 @@ impl Session {
         run: bool,
     ) -> Result<Value, Signal> {
         // The platform takes no delete on Tenant License State (record/TestPlatformTablesWritableContracts.al:96-101).
-        // The rows of a DeleteAll statement of AL code on a Record variable without filters run as Delete statements for
-        // `insert_delete_xrec.rs` (corpus PR 1794, XRecInsDelTests.al:1146: per row, xRec is that row).
-        let rows_of_al = self.take_write_of_al(crate::state::WriteOfAl::DeleteAll) && rec.borrow().filters.is_empty();
+        // The rows of a DeleteAll statement of AL code on a Record variable run as Delete statements for `insert_delete_xrec.rs`
+        // (corpus PR 1794, XRecInsDelTests.al:1146, and PR 1812, XRecPartialDepTests.al `DepBI_DeleteAll_True`: per row, xRec
+        // is that row with the caller's filters and key).
+        let rows_of_al = self.take_write_of_al(crate::state::WriteOfAl::DeleteAll);
         self.tenant_license_state_refuses(t, "delete")?;
         self.document_service_trigger_refused(t, rec, run, "DeleteAll")?;
         // A stored Tenant Permission Set row takes its permission rows with it (tenant_set_delete.rs).
@@ -171,10 +172,7 @@ impl Session {
                     // record/crud/DeleteAllSkipsDeleted.al:DeleteAllTrue_FirstDeletesAnEarlierSibling_NoneEarlier.
                     continue;
                 }
-                if rows_of_al {
-                    self.tx.write_of_al = Some(crate::state::WriteOfAl::Delete);
-                }
-                self.delete_row(t, &row_record(rec, row, &shared), run)?;
+                self.delete_row(t, &row_record(rec, row, &shared), run, rows_of_al.then_some(rec))?;
             }
             return Ok(Value::Null);
         }

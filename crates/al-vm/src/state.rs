@@ -219,8 +219,8 @@ pub(crate) enum WriteOfAl {
     ModifyAll,
     /// Taken by `Session::delete_row` (records.rs) for `records/insert_delete_xrec.rs`.
     Delete,
-    /// Taken by `Session::delete_all` (records/delete_all.rs), which hands each row's `delete_row` a [`WriteOfAl::Delete`] when
-    /// the caller's record has no filter (corpus PR 1794, XRecInsDelTests.al:1146).
+    /// Taken by `Session::delete_all` (records/delete_all.rs), which hands each row's `delete_row` the caller's record
+    /// (`insert_delete_xrec.rs`).
     DeleteAll,
     /// The Modify of one row by ModifyAll(.., true) of such a statement.
     ModifyAllRow,

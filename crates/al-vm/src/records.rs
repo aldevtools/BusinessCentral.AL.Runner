@@ -1077,8 +1077,9 @@ impl Session {
     }
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
-    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool) -> Result<Value, Signal> {
-        let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete);
+    /// `delete_all`: the caller's record when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`).
+    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<&Rec>) -> Result<Value, Signal> {
+        let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
         let cx = self.cx_for(rec, t)?;
         // A Delete through a stale buffer follows the rule of a Modify (record/TestRecordStaleBufferWrite.al:662, :676); with
         // triggers or events, where the check falls among them is pinned for the shapes below only.
@@ -1151,16 +1152,14 @@ impl Session {
             }
         }
         let at_call = self.rec_at_ext_before_call(t, run, "OnBeforeDelete", "OnDelete", true, rec);
-        let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec);
+        let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all);
         self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
         if run {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
             self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.as_ref())?;
             let x = Self::insert_delete_table_xrec(call.as_ref(), at_call, rec, Some(x));
-            if let Some(tr) = self.table_trigger(t, "OnDelete") {
-                self.run_trigger(t.object as usize, tr, rec, x.as_ref())?;
-            }
+            self.run_insert_delete_table_trigger(t, "OnDelete", rec, x.as_ref(), call.as_ref())?;
             self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
