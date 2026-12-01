@@ -93,6 +93,9 @@ depend on.
    Review and the merge train: `docs/agents/workflow.md`, "Draft pull requests and merge trains".
 9. Stop every monitor and background process you started.
 
+Outside contributors work from the list in `CONTRIBUTING.md`, "Before you ask for review". It is the short form of
+the self-check and the gates above; when one changes, check that the list still matches.
+
 ## Pull request body and final report (the same content)
 - Line 1: `[al-runtime-rs / <task> / DONE | WAITING | HANDOFF | BLOCKED]`
 - `Fixes #N`, one per line, when the reporter's repro passes, also when the pass is flagged (it runs through

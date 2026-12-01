@@ -142,18 +142,21 @@ pub(super) fn before_run<'t>(table: &'t [Cell], facts: &Facts) -> Before<'t> {
 }
 
 /// The assumption every row the run can end in marks, when they all mark the same one: the rows the lookup after the run
-/// answers for each value of the run facts.
-pub(super) fn one_mark_after_any_run(table: &[Cell], facts: &Facts) -> Option<al_builtins::assumptions::Assumption> {
+/// answers for each value of the run facts (`empty_tree`: the data items of a run with no dataset row, `Facts::with_rows`).
+pub(super) fn one_mark_after_any_run(
+    table: &[Cell],
+    facts: &Facts,
+    empty_tree: Option<super::facts::DataItems>,
+) -> Option<al_builtins::assumptions::Assumption> {
     use super::facts::Rows;
     let mut marks = Vec::new();
     for rows in [Rows::Zero, Rows::Some] {
         for named in [false, true] {
             for dataset_rgba in [false, true] {
                 let after = Facts {
-                    rows: Some(rows),
                     named: Some(named),
                     dataset_rgba: Some(dataset_rgba),
-                    ..*facts
+                    ..facts.with_rows(rows, empty_tree)
                 };
                 if let Ok(c) = after_run(table, &after) {
                     marks.push(c.evidence.marks());
