@@ -192,7 +192,12 @@ impl ChainWalk<'_> {
                     let plain = self.sequential && super::strict_walk::leaves_nothing(&units[k]);
                     if self.sequential {
                         let dropped = held && !super::strict_walk::singles_held();
-                        super::strict_walk::after_run(&mut taint, &lowered.program.objects[units[k].oi].name, &mut r, dropped);
+                        super::strict_walk::after_run(
+                            &mut taint,
+                            &lowered.program.objects[units[k].oi].name,
+                            &mut r,
+                            dropped,
+                        );
                         // A codeunit whose tests roll back and whose OnRun cannot write leaves nothing in the database even
                         // when it was not run: the later codeunits are flagged when they can read what it changed, not refused.
                         if plain && left.is_none() {

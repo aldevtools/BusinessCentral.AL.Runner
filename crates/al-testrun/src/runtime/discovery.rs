@@ -568,6 +568,14 @@ pub(super) fn not_known(why: &str) -> Carried {
     }
 }
 
+/// The reach of everything test codeunit `oi` runs: its OnRun trigger, its test methods and their handler functions, in
+/// one walk.
+pub(super) fn unit_facts(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> super::written::ReachFacts {
+    let index = engine.derived(|| super::written::ReachIndex::new(&engine.events, lowered));
+    let roots = super::handlers::unit_roots(lowered, oi, true);
+    super::written::union_reach_facts_skipping(&engine.events, lowered, &index, &roots, &[])
+}
+
 #[cfg(test)]
 mod tests {
     use super::TestDriver;
@@ -586,12 +594,4 @@ mod tests {
         assert!(TestDriver::BcLinux.has_hub() && !TestDriver::BcContainerHelper.has_hub());
         assert!(TestDriver::BcLinux.run_onrun_carries() && !TestDriver::BcContainerHelper.run_onrun_carries());
     }
-}
-
-/// The reach of everything test codeunit `oi` runs: its OnRun trigger, its test methods and their handler functions, in
-/// one walk.
-pub(super) fn unit_facts(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> super::written::ReachFacts {
-    let index = engine.derived(|| super::written::ReachIndex::new(&engine.events, lowered));
-    let roots = super::handlers::unit_roots(lowered, oi, true);
-    super::written::union_reach_facts_skipping(&engine.events, lowered, &index, &roots, &[])
 }

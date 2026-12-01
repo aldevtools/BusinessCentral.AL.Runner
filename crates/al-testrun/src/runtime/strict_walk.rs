@@ -106,7 +106,9 @@ pub(super) fn flag_after_refused(r: &mut UnitResult, step: &super::after_refused
             if let Outcome::Fail(m) = outcome {
                 *m = format!("{m}\n{}", super::after_refused::line(steps));
             } else {
-                done.5.after_refused.push((test.clone(), super::after_refused::line(steps)));
+                done.5
+                    .after_refused
+                    .push((test.clone(), super::after_refused::line(steps)));
             }
             match done.3.iter_mut().find(|(t, _)| t == test) {
                 Some((_, hits)) => {
@@ -133,7 +135,8 @@ pub(super) struct Stopped(Option<super::after_refused::Step>);
 impl Stopped {
     /// Notes that codeunit `name` stopped the session for reason `why`, unless one stopped before.
     pub(super) fn note(&mut self, name: &str, why: &str) {
-        self.0.get_or_insert_with(|| super::after_refused::Step::new(&format!("codeunit {name}"), why));
+        self.0
+            .get_or_insert_with(|| super::after_refused::Step::new(&format!("refused codeunit {name}"), why));
     }
 }
 

@@ -85,8 +85,9 @@ fn refused(o: &OutcomesAndHits, why: &str) {
         matches!(&o[0].1, Outcome::NotRun(r) if r.contains(why)),
         "{o:?} {hits:?}"
     );
+    // ADR-083 decision 1: the test after the refused one runs, flagged.
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
-    assert!(hits.iter().all(|(_, h)| h.is_empty()), "{hits:?}");
+    assert_eq!(hits, &[(o[1].0.clone(), vec!["ran-after-refused-step"])], "{hits:?}");
 }
 
 // Cell "LT UL XA Filter": the login sets one Boolean and leaves the List of [Enum] untouched; the test reads Decided true and

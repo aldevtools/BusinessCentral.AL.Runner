@@ -63,25 +63,6 @@ pub(crate) mod state {
     pub const TRANSACTION_TYPE: u16 = 1 << 11;
     /// [`OTHER`] as every reader of it but the watched login takes it: with [`SERVER_ANSWER`].
     pub const MAY_LEAVE: u16 = OTHER | SERVER_ANSWER;
-    /// State every test is taken to read: what AL code reads without naming it (the posting date defaults to
-    /// `WorkDate`, `Format` follows the language, any event can reach a bound subscriber).
-    pub const READ_BY_ALL: u16 = WORK_DATE | LANGUAGE | BINDING | MAY_LEAVE;
-
-    pub fn name(bit: u16) -> &'static str {
-        match bit {
-            RANDOM => "the Random sequence",
-            WORK_DATE => "WorkDate",
-            LANGUAGE => "the session language",
-            NUMBER_SEQUENCE => "a number sequence",
-            ISOLATED_STORAGE => "isolated storage",
-            BINDING => "the bound event subscribers",
-            FILES => "files",
-            HTTP => "what an HTTP server received",
-            RANDOM_SEED => "the Random seed",
-            TRANSACTION_TYPE => "the transaction type",
-            _ => "session state the analysis does not follow",
-        }
-    }
 }
 
 /// What [`Walk::entered`] notes besides the bits of [`ops`].
@@ -172,6 +153,7 @@ pub(crate) struct ReachFacts {
 }
 
 impl ReachFacts {
+    #[cfg(test)]
     /// Adds what `other` holds: the reach of two routines taken together (the first reason of `unknown` stays).
     pub fn absorb(&mut self, other: &ReachFacts) {
         self.touched.extend(other.touched.iter().copied());
@@ -196,64 +178,6 @@ impl ReachFacts {
     /// Whether the reach can draw from or reseed the session's `Random` sequence.
     pub fn random(&self) -> bool {
         self.state_writes & state::RANDOM != 0 || self.unknown.is_some()
-    }
-
-    /// What this reach (of a test that did not run to its end) can change that the reach `later` reads, named for the
-    /// reason text; `None` when nothing. `tables` is false under Function isolation, which restores the database after
-    /// each test. `drew` says whether the later test drew numbers from the `Random` sequence it found.
-    /// `settled` lists globals that hold, when the later test starts, the only value any earlier test can have left in
-    /// them ([`settled_flags`]): they do not count.
-    pub fn changes_read_by(
-        &self,
-        later: &ReachFacts,
-        tables: bool,
-        drew: bool,
-        settled: &BTreeSet<(usize, usize)>,
-        lowered: &Lowered,
-    ) -> Option<String> {
-        let objs = &lowered.program.objects;
-        if let Some(why) = &self.unknown {
-            return Some(format!(
-                "part of its reach is not known ({why}), so it may change anything"
-            ));
-        }
-        let shared = self.state_writes & (state::READ_BY_ALL | later.state_reads);
-        if shared != 0 {
-            let bit = 1 << shared.trailing_zeros();
-            return Some(format!("it can change {}", state::name(bit)));
-        }
-        if drew && self.state_writes & state::RANDOM != 0 {
-            return Some(format!("it can draw numbers from {}", state::name(state::RANDOM)));
-        }
-        if let Some(&(o, g)) = self
-            .globals_written
-            .intersection(&later.globals_read)
-            .find(|g| !settled.contains(g))
-        {
-            return Some(format!(
-                "it can change the global variable {}.{} that this test reads",
-                objs[o].name, objs[o].globals[g].name
-            ));
-        }
-        if tables {
-            let met = if self.writes_any {
-                later.touched.iter().next()
-            } else {
-                self.writes.intersection(&later.touched).next()
-            };
-            if let Some(&t) = met {
-                return Some(format!(
-                    "it can write the table {} that this test reads",
-                    objs.get(t as usize).map_or("?", |o| o.name.as_str())
-                ));
-            }
-            // A RecordRef, FieldRef or KeyRef of the later test may open any table, which `touched` does not show
-            // (al-runner issue 9005).
-            if later.reads_any && (self.writes_any || !self.writes.is_empty()) {
-                return Some("it can write a table that this test may read through a RecordRef".into());
-            }
-        }
-        None
     }
 }
 
@@ -2333,27 +2257,5 @@ mod tests {
         let body = format!("G := G.GraphQuery(); U := G.GetCurrentUser(); Q(G); {LOOP}");
         let extra = "procedure Q(var G: DotNet \"GQ\") begin end;";
         assert!(!null_user_of(LOCALS, &body, extra));
-    }
-
-    /// A later test that reads through a RecordRef may open the table an earlier test wrote, which `touched` does not
-    /// show (al-runner issue 9005).
-    #[test]
-    fn a_write_reaches_a_later_test_that_reads_through_a_recordref() {
-        let src = "
-            table 50100 T { fields { field(1; K; Integer) { } } }
-            codeunit 50103 Tests { Subtype = Test;
-                [Test] procedure A() var R: Record T; begin R.Insert(); end;
-                [Test] procedure B() var RR: RecordRef; begin RR.Open(50100); RR.FindFirst(); end;
-                [Test] procedure C() begin end; }";
-        let l = lowered(src);
-        let events = al_vm::events::Registry::build(&l.program);
-        let index = ReachIndex::new(&events, &l);
-        let (o, a) = routine(&l, "Tests", "A");
-        let facts = |name| reach_facts(&events, &l, &index, o, routine(&l, "Tests", name).1);
-        let (fa, fb, fc) = (reach_facts(&events, &l, &index, o, a), facts("B"), facts("C"));
-        assert!(fa.changes_read_by(&fb, true, false, &Default::default(), &l).is_some());
-        // A test that reads nothing, and Function isolation, which restores the tables.
-        assert_eq!(fa.changes_read_by(&fc, true, false, &Default::default(), &l), None);
-        assert_eq!(fa.changes_read_by(&fb, false, false, &Default::default(), &l), None);
     }
 }

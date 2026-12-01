@@ -64,6 +64,18 @@ impl OutcomesAndHitsByName {
     fn marked(&self, name: &str) -> bool {
         self.h.iter().any(|(n, h)| n == name && h.contains(&ASSUMED))
     }
+    /// Test `name` touched a table the stopped install code touches: it ran after that refused step (ADR-083 decision
+    /// 2), a pass flagged `ran-after-refused-step`, a failure with the reporter line.
+    fn after_install(&self, name: &str) -> bool {
+        match self.outcome(name) {
+            Outcome::Pass => self
+                .h
+                .iter()
+                .any(|(n, h)| n == name && h.contains(&"ran-after-refused-step")),
+            Outcome::Fail(m) => m.contains("\nran after refused install code ("),
+            Outcome::NotRun(_) => false,
+        }
+    }
 }
 
 fn not_run(o: &Outcome) -> bool {
@@ -79,7 +91,7 @@ fn a_test_that_reads_only_what_a_table_event_subscriber_would_write_runs_marked(
     let r = run(&app(COMPANY, IS_EMPTY, ""));
     assert_eq!(r.outcome("ReadsOpenRow"), &Outcome::Pass, "{:?}", r.o);
     assert!(r.marked("ReadsOpenRow"), "{:?}", r.h);
-    assert!(not_run(r.outcome("ReadsInstallRow")), "{:?}", r.o);
+    assert!(r.after_install("ReadsInstallRow"), "{:?}", r.o);
     assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{:?}", r.o);
     assert!(!r.marked("NoTable"), "{:?}", r.h);
 }
@@ -94,7 +106,7 @@ fn an_unmeasured_use_of_the_table_keeps_the_full_reach() {
         (COMPANY, "if Company.Get('X') then Company.Delete();"),
     ] {
         let r = run(&app(var, body, ""));
-        assert!(not_run(r.outcome("ReadsOpenRow")), "{var} {body}: {:?}", r.o);
+        assert!(r.after_install("ReadsOpenRow"), "{var} {body}: {:?}", r.o);
         assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{var} {body}: {:?}", r.o);
     }
 }
@@ -121,7 +133,7 @@ fn a_company_open_subscriber_that_reads_an_assumed_table_marks_every_test() {
     let r = run(&app(COMPANY, IS_EMPTY, open));
     assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{:?}", r.o);
     assert!(r.marked("NoTable"), "{:?}", r.h);
-    assert!(not_run(r.outcome("ReadsInstallRow")), "{:?}", r.o);
+    assert!(r.after_install("ReadsInstallRow"), "{:?}", r.o);
 }
 
 // Install code that runs after the stopped routine and reads a table only the left-out subscriber writes is refused, as
@@ -136,7 +148,7 @@ fn later_install_code_that_reads_an_assumed_table_is_refused_as_before() {
         "[Test] procedure NoTable() begin end; [Test] procedure ReadsSeen() var S: Record Seen; begin if S.Get() then; end;",
     );
     let r = run(&a);
-    assert!(not_run(r.outcome("ReadsSeen")), "{:?}", r.o);
+    assert!(r.after_install("ReadsSeen"), "{:?}", r.o);
     assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{:?}", r.o);
 }
 
@@ -149,7 +161,7 @@ fn assert_full_reach(vars: &str, body: &str, extra: &str) {
         &format!("{IS_EMPTY_THEN} {body}"),
         extra,
     ));
-    assert!(not_run(r.outcome("ReadsOpenRow")), "{vars} {body}: {:?}", r.o);
+    assert!(r.after_install("ReadsOpenRow"), "{vars} {body}: {:?}", r.o);
     assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{vars} {body}: {:?}", r.o);
 }
 

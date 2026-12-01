@@ -73,6 +73,16 @@ fn run(publisher: &str, dependency: bool) -> (Outcome, bool) {
 /// The outcome of test `test` of a run of `apps` (of the kinds `kinds`) and whether it ran through
 /// `subscriber-publisher-by-id`.
 pub(super) fn run_apps(apps: Vec<AppSource>, kinds: Vec<al_sema::AppKind>, test: &str) -> (Outcome, bool) {
+    let r = result_of(apps, kinds, test);
+    (r.outcome, r.assumptions.contains(&Assumption::SubscriberPublisherById))
+}
+
+/// The result of test `test` of a run of `apps`.
+pub(super) fn result_of(
+    apps: Vec<AppSource>,
+    kinds: Vec<al_sema::AppKind>,
+    test: &str,
+) -> al_testrun::runtime::TestResult {
     let manifests = vec![Manifest::default(); apps.len()];
     let rt = CorpusRuntime::try_run_suites_with(
         apps,
@@ -85,13 +95,11 @@ pub(super) fn run_apps(apps: Vec<AppSource>, kinds: Vec<al_sema::AppKind>, test:
         &RunOptions::default(),
     )
     .expect("runs");
-    let r = rt
-        .results()
+    rt.results()
         .iter()
         .find(|t| t.test == test)
         .expect("the test ran")
-        .clone();
-    (r.outcome, r.assumptions.contains(&Assumption::SubscriberPublisherById))
+        .clone()
 }
 
 const NAME: &str = "Codeunit::\"Extension Triggers\"";

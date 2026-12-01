@@ -1315,6 +1315,7 @@ impl<T: Send + 'static> Drop for Retiring<T> {
 
 #[cfg(test)]
 mod absent_publisher_tests;
+mod after_refused;
 mod al_runner;
 #[cfg(test)]
 mod al_runner_tests;
@@ -1394,7 +1395,6 @@ pub(crate) mod session_flags;
 mod single_fresh;
 mod single_lane;
 mod stop;
-mod after_refused;
 mod strict_walk;
 mod suite_rows;
 #[cfg(test)]

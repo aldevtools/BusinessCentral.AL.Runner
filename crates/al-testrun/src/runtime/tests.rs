@@ -129,12 +129,31 @@ pub(super) fn after_refused_of(src: &str, codeunit: &str) -> Vec<(String, Outcom
     let (mut stacks, mut times, mut hits) = (Vec::new(), Vec::new(), Vec::new());
     let mut scratch = Scratch::new(crate::host::RunClock::begin());
     let out = run_codeunit_core(
-        &engine, &l, oi, None, TestIsolation::Codeunit, None, &mut stacks, &mut times, &mut hits, &mut scratch, None, false,
+        &engine,
+        &l,
+        oi,
+        None,
+        TestIsolation::Codeunit,
+        None,
+        &mut stacks,
+        &mut times,
+        &mut hits,
+        &mut scratch,
+        None,
+        false,
     );
     out.into_iter()
         .map(|(n, o)| {
-            let ids = hits.iter().find(|(t, _)| *t == n).map(|(_, h)| h.clone()).unwrap_or_default();
-            let line = scratch.after_refused.iter().find(|(t, _)| *t == n).map(|(_, l)| l.clone());
+            let ids = hits
+                .iter()
+                .find(|(t, _)| *t == n)
+                .map(|(_, h)| h.clone())
+                .unwrap_or_default();
+            let line = scratch
+                .after_refused
+                .iter()
+                .find(|(t, _)| *t == n)
+                .map(|(_, l)| l.clone());
             (n, o, ids, line)
         })
         .collect()

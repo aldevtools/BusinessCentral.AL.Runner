@@ -2,12 +2,12 @@
 //!
 //! Entry points: `run_codeunit`, `run_codeunit_isolated`, `run_codeunit_observed`,
 //! `run_codeunit_core`.
+use super::after_refused;
 use super::al_runner::run_unit;
 use super::held_login::{
     self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_once_on_hub,
     login_rows_as_held, own_session_id, thaw_held,
 };
-use super::after_refused;
 use super::written::{ReachIndex, test_reach_facts};
 use super::*;
 // What a reader of a table a skipped install holds on assumption gets (`blocked.rs` `Assumed`).
@@ -533,7 +533,6 @@ fn run_codeunit_checked(
     }
     let refusal = (engine.events)
         .absent_publisher_subscriber(&lowered.program.objects[object], object)
-        .or_else(|| engine.events.dependency_platform_by_id())
         .or_else(|| super::test_handlers::refusal(lowered, object));
     match refusal {
         Some(why) => {
@@ -606,10 +605,16 @@ fn run_codeunit_inner(
             .map(|&r| (obj.routines[r].name.clone(), o.clone()))
             .collect::<Vec<_>>()
     };
-    // The company the tests run in is not the one asked for (`--company-data demotool` whose codeunit stopped): no test
-    // runs against a part of it.
+    // ADR-083 decision 2 (owner answer 4): the refused steps every test of the codeunit runs after
+    // (`after_refused.rs`). The company the tests run in is not the one asked for (`--company-data demotool` whose
+    // codeunit stopped); a dependency app's platform subscriber by bare id that is registered nowhere
+    // (`Registry::dependency_platform_by_id`).
+    let mut codeunit_steps: Vec<after_refused::Step> = Vec::new();
     if let Some(why) = &engine.company_refusal {
-        return all(Outcome::NotRun(why.clone()));
+        codeunit_steps.push(after_refused::Step::new("refused company data", why));
+    }
+    if let Some(why) = engine.events.dependency_platform_by_id() {
+        codeunit_steps.push(after_refused::Step::new("refused dependency subscriber", &why));
     }
     // A test runner codeunit with TestIsolation = Disabled (al-runner --isolation disabled) runs: what it keeps between
     // tests and for the later codeunits is the probe of corpus writer SD (tests/al-language-isolation-probe/src, runner 61304,
@@ -842,8 +847,6 @@ fn run_codeunit_inner(
         // Every earlier test of the codeunit that did not run to its end: refused before it started, refused while it ran,
         // or failed (ADR-083: the tests after it name it).
         let mut unfinished: Vec<Unfinished> = Vec::new();
-        // ADR-083: the refused steps every test of the codeunit ran after (`after_refused.rs`).
-        let codeunit_steps: Vec<after_refused::Step> = Vec::new();
         // Built once per engine, as it depends on the program only.
         let mut reach_index: Option<Arc<ReachIndex>> = None;
         let mut panicked = false;
@@ -1220,7 +1223,12 @@ fn run_codeunit_inner(
             // this test touches. A failed earlier test counts for a failure only, through a manual binding it left that
             // this test started with or through the `Random` sequence when this test drew.
             let mut steps: Vec<after_refused::Step> = codeunit_steps.clone();
-            steps.extend(unfinished.iter().filter(|u| u.ended != Ended::Failed).map(|u| u.step.clone()));
+            steps.extend(
+                unfinished
+                    .iter()
+                    .filter(|u| u.ended != Ended::Failed)
+                    .map(|u| u.step.clone()),
+            );
             if matches!(outcome, Outcome::Fail(_)) {
                 let failed = unfinished.iter().filter(|u| u.ended == Ended::Failed);
                 steps.extend(
@@ -1230,7 +1238,7 @@ fn run_codeunit_inner(
                 );
             }
             if let Some(why) = install_touched.or_else(|| skipped_hit.map(|(_, why)| why.clone())) {
-                steps.push(after_refused::Step::new("install code", &why));
+                steps.push(after_refused::Step::new("refused install code", &why));
             }
             let outcome = after_refused::mark(&name, outcome, &steps, &mut scratch.after_refused);
             let ended = ended_of(&outcome, began);
@@ -2070,7 +2078,7 @@ impl Unfinished {
     /// A runner step around test `name` that did not run to its end: a refused step for every later test.
     fn runner_step(name: &str, why: &str) -> Unfinished {
         Unfinished {
-            step: after_refused::Step::new(&format!("runner step around test {name}"), why),
+            step: after_refused::Step::new(&format!("refused runner step around test {name}"), why),
             ended: Ended::RefusedMidRun,
             bindings: LeftBindings::default(),
         }
