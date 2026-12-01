@@ -4,5 +4,3 @@ NHL Cells::MessageThenError	ASSUMED shadowed-ui-handler (corpus PR 1710)
 NHL Cells::MixedKinds_NoneRaised	ASSUMED shadowed-ui-handler (corpus PR 1710)
 NHL Cells::MixedKinds_OneOfEach	ASSUMED shadowed-ui-handler (corpus PR 1710)
 NHL Cells::ThreeHandlers_OneMessage	ASSUMED shadowed-ui-handler (corpus PR 1710)
-# Not told apart from the plain text: the same reading as the cell MessageThenError.
-NHL N16::Err_WithArgument	ASSUMED shadowed-ui-handler (corpus PR 1710)

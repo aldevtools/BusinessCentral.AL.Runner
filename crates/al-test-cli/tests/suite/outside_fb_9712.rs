@@ -242,6 +242,10 @@ fn issue_9864_neighbors_keep_main() {
         (13, "Err_HandlerError", ends),
         (14, "Err_ConfirmThenError", ends),
         (15, "Err_AutoRollback", ends),
+        // An Error call with a format argument (a number, a Text) or a percent sign is not the cell's `Error('boom')`.
+        (16, "Err_WithArgument", ends),
+        (32, "Err_WithTextArgument", ends),
+        (33, "Err_PercentOnly", ends),
         (17, "Mixed_TwoMessagesAndAConfirm", ends),
         (18, "Mixed_ConfirmBeforeTheMessage", ends),
         (19, "Mixed_NoDialogs", ends),
@@ -255,8 +259,6 @@ fn issue_9864_neighbors_keep_main() {
             other => panic!("{test}: {other:?}"),
         }
     }
-    // An Error call with a format argument is not told apart from the cell's plain text.
-    assert_eq!(go(16, "Err_WithArgument").1, Outcome::Fail("boom 1".into()));
     // Two handlers of two kinds that are not the cell end as on main: names joined by a comma and a space, unflagged.
     for (n, test, names) in [
         (24, "Kinds_ConfirmListedFirst", "CfmYes, MsgH1"),
@@ -264,6 +266,9 @@ fn issue_9864_neighbors_keep_main() {
         (26, "Kinds_AutoRollback", "MsgH1, CfmYes"),
         (27, "Kinds_ThreeKinds", "MsgH1, CfmYes, MenuA"),
         (28, "Kinds_MessageAndMenu", "MsgH1, MenuA"),
+        (29, "Kinds_ConfirmRaised", "MsgH1"),
+        (30, "Kinds_ConfirmFirstMessageRaised", "CfmYes"),
+        (31, "Kinds_ConfirmFirstConfirmRaised", "MsgH1"),
     ] {
         let (_, outcome, marks) = go(n, test);
         assert_eq!(outcome, Outcome::Fail(format!("{NOT_EXECUTED}{names}")), "{test}");

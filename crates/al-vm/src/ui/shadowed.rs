@@ -66,7 +66,7 @@ pub enum End {
 impl End {
     /// The end of a test that ended with `result`: the test method's own error is a text-constant `Error` statement whose
     /// stack holds the test method's frame alone (the error is raised there, not in a procedure it calls, a handler, or by a
-    /// runtime error).
+    /// runtime error), with one literal text and no format argument (`Error('boom')`, the cell; an Error with arguments is not measured).
     pub fn of<T>(result: &Result<T, Signal>) -> End {
         match result {
             Ok(_) => End::Clean,
@@ -76,7 +76,10 @@ impl End {
     }
 
     fn raised_by_the_test_method(e: &AlError) -> bool {
-        e.code == "Dialog" && e.exception == ExceptionKind::Dialog && e.call_stack.lines().count() == 1
+        e.code == "Dialog"
+            && e.exception == ExceptionKind::Dialog
+            && e.bare_literal
+            && e.call_stack.lines().count() == 1
     }
 }
 
