@@ -418,6 +418,21 @@ fn keep_skip_marks(hits: &mut Vec<(String, Vec<Assumption>)>, method: &str) {
     }
 }
 
+/// The impact trace of the method `name` (`--affected`, ADR-050): the workspace objects it entered and the keys it touched.
+fn record_trace(session: &mut Session, lowered: &Lowered, scratch: &mut Scratch, name: &str) {
+    if scratch.trace {
+        let touched = scratch.note_reads(session.take_impact_trace());
+        scratch.entered.push((
+            name.to_string(),
+            crate::affected::entered_keys(&lowered.program, &touched, &lowered.dependency),
+            touched.dotnet,
+        ));
+        scratch
+            .traces
+            .push((name.to_string(), crate::impact_trace::keys(&lowered.program, &touched)));
+    }
+}
+
 /// The tables `watched` and those of `skipped_installs` (`skipped_install_tables`), for the store's watch.
 fn with_skipped<'a>(
     watched: impl Iterator<Item = &'a u32>,
@@ -1232,6 +1247,8 @@ fn run_codeunit_inner(
             if skipped {
                 session.store_mut().watch(Default::default());
                 keep_skip_marks(hits, &routine.name);
+                // What the skip decision entered (its OnBeforeTestRun and what that called) is the skipped method's trace.
+                record_trace(session, lowered, scratch, &routine.name);
                 continue;
             }
             session.test_method_ended();
@@ -1446,18 +1463,7 @@ fn run_codeunit_inner(
             }
             times.push((name.clone(), took));
             let cov = if covering { session.take_coverage() } else { Vec::new() };
-            if scratch.trace {
-                let touched = scratch.note_reads(session.take_impact_trace());
-                scratch.entered.push((
-                    routine.name.clone(),
-                    crate::affected::entered_keys(&lowered.program, &touched, &lowered.dependency),
-                    touched.dotnet,
-                ));
-                scratch.traces.push((
-                    routine.name.clone(),
-                    crate::impact_trace::keys(&lowered.program, &touched),
-                ));
-            }
+            record_trace(session, lowered, scratch, &routine.name);
             if crate::events::wants_events() {
                 crate::events::report(crate::events::TestEvent {
                     codeunit: obj.id.unwrap_or(0),

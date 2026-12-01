@@ -158,3 +158,60 @@ fn a_skip_decided_through_an_assumption_keeps_its_mark() {
     let a = row("A_Passes").expect("a row");
     assert!(a.assumptions.is_empty(), "{:?}", a.assumptions);
 }
+
+/// A codeunit whose every method the runner skips still has its impact trace: the workspace object its OnBeforeTestRun
+/// entered is among what the Skipped row entered, so `--affected` does not store the codeunit as complete with no
+/// dependencies (review of PR 9933).
+#[test]
+fn a_skipped_method_keeps_the_objects_its_skip_decision_entered() {
+    const EXTRA: &str = r#"
+codeunit 50820 "Skip Policy" { procedure Allowed(): Boolean begin exit(false); end; }
+codeunit 50821 "Policy Runner"
+{
+    Subtype = TestRunner;
+    TableNo = "Test Method Line";
+    trigger OnRun() begin Codeunit.Run(Rec."Test Codeunit"); end;
+    trigger OnBeforeTestRun(CodeunitId: Integer; CodeunitName: Text; FunctionName: Text; FunctionTestPermissions: TestPermissions): Boolean
+    var P: Codeunit "Skip Policy";
+    begin
+        if FunctionName = '' then
+            exit(true);
+        exit(P.Allowed());
+    end;
+}
+codeunit 50822 "All Skipped" { Subtype = Test; [Test] procedure A() begin end; [Test] procedure B() begin end; }
+"#;
+    let rt = CorpusRuntime::run_suites_with(
+        vec![AppSource {
+            id: "main".into(),
+            name: "main".into(),
+            dependencies: vec![],
+            files: vec![("main.al".into(), format!("{SRC}\n{EXTRA}"))],
+        }],
+        vec![al_sema::AppKind::Workspace],
+        &[],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        &RunOptions {
+            test_runner: TestRunner::Codeunit(50821),
+            object_hashes: true,
+            impact_trace: true,
+            ..RunOptions::default()
+        },
+    );
+    for name in ["A", "B"] {
+        let t = rt
+            .results()
+            .iter()
+            .find(|t| t.codeunit == 50822 && t.test == name)
+            .expect("a row");
+        assert!(matches!(t.outcome, Outcome::Skipped(_)), "{:?}", t.outcome);
+        assert!(
+            t.entered.contains(&"main/codeunit 50820".to_string()),
+            "{name}: {:?}",
+            t.entered
+        );
+    }
+}

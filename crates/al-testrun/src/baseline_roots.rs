@@ -92,6 +92,7 @@ impl RootRun<'_> {
             .filter(|(a, _)| install_session && *a == app)
         {
             self.notes.push(format!("{label} was not run: {why}"));
+            self.stopped_roots.insert(k);
             self.stopped.push(StoppedRoot {
                 tables: crate::baseline::tables_written_or_loaded(self.lowered, oi, ri),
                 kept: false,
@@ -339,6 +340,8 @@ impl RootRun<'_> {
                     }
                 }
                 Err(stopped) => {
+                    // Its roots did not run in this company: they are not complete, whatever they did in another.
+                    self.stopped_roots.extend(company_roots.iter().copied());
                     let mut why = stopped.why.clone();
                     let mut tables = BTreeSet::new();
                     for (oi, ri) in self.installed_company_open_subscribers(session) {
