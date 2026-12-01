@@ -2430,7 +2430,7 @@ impl Session {
             if row_of_al {
                 self.tx.write_of_al = Some(crate::state::WriteOfAl::ModifyAllRow);
             }
-            let outer = std::mem::replace(&mut self.modify_all_pk_xrec, row_of_al && pk_xrec);
+            let outer = std::mem::replace(&mut self.modify_all_pk_xrec, pk_xrec);
             let r = self.record_op(RecordOp::Modify, &copy, &mut [Value::Boolean(run_trigger)]);
             self.modify_all_pk_xrec = outer;
             self.tx.write_of_al = None;
