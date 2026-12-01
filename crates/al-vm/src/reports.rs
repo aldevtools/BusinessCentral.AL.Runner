@@ -5,6 +5,7 @@
 //! (`Signal::Unsupported`) and listed in docs/probes-needed.md. In particular a run whose request
 //! page would open is refused: request pages arrive with the page work.
 
+use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
 use crate::transactions::TxModel;
@@ -3708,10 +3709,7 @@ impl Session {
         let (schema_type, data) = match crate::data_file_types::of_value(&value, major) {
             Some((ty, d)) if schema_type.is_none() && !regional && !media => (Some(ty), d),
             // An empty Media or MediaSet field: the Guid type, the element left out (Y67SaveAsXmlColumns.al:388).
-            _ if media => (
-                Some(crate::data_file_types::guid_type(major)),
-                dataset::DataFileText::Omit,
-            ),
+            _ if media => (Some(guid_type(major)), dataset::DataFileText::Omit),
             _ => (schema_type.or_else(|| self.data_file_member_type(&value, &text)), data),
         };
         Ok(Column {
