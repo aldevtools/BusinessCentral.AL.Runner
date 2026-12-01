@@ -82,7 +82,12 @@ impl Session {
         }
         // A Skip of OnAfterInitRecord stands until the save's OnBeforeInsertRecord site answers it (`Saved::InsertSkipped`).
         let init_skip = Self::xp_flow(inst) == Some(Flow::Skip);
-        let held = skipped_again::hold_init_skip(inst, init_skip && under_skipped);
+        // Below a row skipped as the pin's suite, a child row skipped by its OnAfterInitRecord is skipped whole (`skipped_again`).
+        if init_skip && under_skipped && skipped_again::skips_whole_row(schema, node, view_const.is_some()) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportStoredAgainAssignTriggers);
+            Self::xp_drop_flow(inst);
+            return Ok(Row::InitSkipped);
+        }
         Self::xp_linked_view_after_init(inst, &view_const)?;
         // Whether a trigger of a field attribute or field element asked for Skip, Break or BreakUnbound, which the import does
         // not act on there: read by the second save of a row stored before its linked child rows (`Save::Again`).
@@ -188,18 +193,16 @@ impl Session {
                         );
                     }
                     if save_first && !saved {
-                        skipped_again::release_init_skip(inst, held);
                         first_saved = self.xp_save_record(inst, schema, node, &assigned, Save::Once)?;
                         saved = true;
                         saved_before_tables = true;
                     }
                     let first = !linked.contains(&child);
                     linked.push(child);
-                    // The child rows of a row skipped in a measured shape hold their OnAfterInitRecord Skip (`hold_init_skip`).
-                    let skipped = match skipped_again::skipped_by(first_saved, field_flow, init_skip, under_skipped) {
-                        Some(by) => self.xp_skip_measured(inst, schema, node, by)?,
-                        None => false,
-                    };
+                    // The child rows of a row skipped as the pin's suite are skipped whole by their OnAfterInitRecord Skip
+                    // (`skips_whole_row`).
+                    let skipped = skipped_again::key_attr_skipped(first_saved, field_flow, init_skip)
+                        && self.xp_skip_measured(inst, schema, node)?;
                     let row = self.xp_import_record(
                         inst,
                         schema,
@@ -280,23 +283,16 @@ impl Session {
             }
         }
         seq.finish(schema)?;
-        // The row is `Row::InitSkipped` when its only save was skipped that way, or its second save was the measured one that
-        // stores nothing again (`Saved::SkippedAgain`).
-        let mut skipped = false;
         if let Some(c) = &view_const {
             self.xp_save_view_const(inst, schema, node, c, &assigned)?;
         } else if !saved {
-            skipped_again::release_init_skip(inst, held);
-            let only = self.xp_save_record(inst, schema, node, &assigned, Save::Once)?;
-            skipped = FirstSave::of(only, field_flow, init_skip, under_skipped, below_skipped)
-                == FirstSave::Skipped(SkippedBy::InitRecord);
+            self.xp_save_record(inst, schema, node, &assigned, Save::Once)?;
         } else if saved_before_tables {
-            let first = FirstSave::of(first_saved, field_flow, init_skip, under_skipped, below_skipped);
-            let again = self.xp_save_again(inst, schema, node, &assigned, first)?;
-            skipped = first == FirstSave::Skipped(SkippedBy::InitRecord) && again == Saved::SkippedAgain;
+            let first = FirstSave::of(first_saved, field_flow, init_skip, below_skipped);
+            self.xp_save_again(inst, schema, node, &assigned, first)?;
         }
         self.xp_import_view_after_row(inst, schema, node)?;
-        Ok(if skipped { Row::InitSkipped } else { Row::Other })
+        Ok(Row::Other)
     }
 
     /// The second save of a row stored before its linked child rows (`Save::Again`), after them.
@@ -604,16 +600,16 @@ impl Session {
         let stored_again = stored_again_assigned(schema, node, again, temporary);
         // A row whose first save a trigger skipped is not stored again in the measured shapes (`skipped_again`).
         if let Save::Again {
-            first: FirstSave::Skipped(by),
+            first: FirstSave::Skipped,
         } = save
-            && self.xp_skipped_not_stored_again(inst, schema, node, by)?
+            && self.xp_skipped_not_stored_again(inst, schema, node)?
         {
             return Ok(Saved::SkippedAgain);
         }
         // What follows a first save that stored nothing otherwise, or a request of a field trigger the import does not act
         // on, is not pinned where triggers assign fields.
         if let Save::Again {
-            first: FirstSave::Skipped(_) | FirstSave::Other,
+            first: FirstSave::Skipped | FirstSave::Other,
         } = save
             && has_assign_trigger
             && stored_again
@@ -807,7 +803,7 @@ pub(super) struct RowAt {
     pub(super) first_of_node: bool,
     /// As Init: the primary key of the row before stays (`xp_import_linked_container`).
     pub(super) keep_key: bool,
-    /// The row above it was skipped in a measured shape: its OnAfterInitRecord Skip is held (`skipped_again`).
+    /// The row above it was skipped as the pin's suite: an OnAfterInitRecord Skip skips it whole (`skipped_again`).
     pub(super) under_skipped: bool,
 }
 

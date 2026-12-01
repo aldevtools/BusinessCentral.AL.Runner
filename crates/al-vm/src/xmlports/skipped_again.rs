@@ -7,6 +7,14 @@
 //! `code:A////No/0;bi:A/db///Yes/0;` then the next suite: no `bm:A`, `am:A`; rows `SA/da/app1/h1/No/7;...NA/10000/5;` (the
 //! suite and its line as stored before, no Language, Line or Evaluator row of the second import). Assumption
 //! `xmlport-stored-again-assign-triggers` until the corpus is bumped past it.
+//!
+//! A child row skipped by its OnAfterInitRecord runs no further trigger of its own or of any element below it, and
+//! nothing of it or below it is stored (corpus PR 1765, XpAutoUpdateAssign.al:2068 SkipChild_TriggersLog `li:A;ni:A;ni:A;`:
+//! no Language text attribute trigger, no Line field attribute trigger or OnBefore/OnAfterInsertRecord, nothing of the
+//! Evaluator below the Line; the same with a suite Evaluator with a SourceTableView const :2087, a stored Language key
+//! :2114, UseTemporary :2144, AutoReplace :2176 and :2204, AutoUpdate :2234 and :2262, and a Break, Quit or BreakUnbound
+//! in the text attribute trigger, which never runs, :2292, :2344, :2396). Same assumption, until the corpus is bumped past
+//! PR 1765.
 
 use super::import_record::stored_again_assigned;
 use super::*;
@@ -60,9 +68,8 @@ pub(super) enum Saved {
 /// What `xp_import_record` did with one element of a table element.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Row {
-    /// It stands below a skipped row, its OnAfterInitRecord asked Skip, no field trigger asked anything, nothing was stored
-    /// for it, and every row below it was skipped the same way: the child rows of the measured skipped suite (Language, Line,
-    /// Evaluator).
+    /// Its OnAfterInitRecord asked Skip below a row skipped in the measured shape, in a measured child shape
+    /// (`skips_whole_row`): nothing of it was read or stored (module header).
     InitSkipped,
     /// Anything else.
     Other,
@@ -73,87 +80,73 @@ pub(super) enum Row {
 pub(super) enum FirstSave {
     /// It stored the row, and no trigger of a field attribute or field element of the row asked for Skip, Break or BreakUnbound.
     Stored,
-    /// It stored nothing in a measured way, and every linked row below was `Row::InitSkipped`.
-    Skipped(SkippedBy),
+    /// The key attribute's OnAfterAssignField asked Skip (`FieldFlow::KeyAttrSkip`), OnBeforeInsertRecord then asked Skip
+    /// itself (the suite `A` of the pin), and every linked row below was `Row::InitSkipped`.
+    Skipped,
     /// Anything else.
     Other,
 }
 
-/// Which trigger skipped the first save (`FirstSave::Skipped`).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum SkippedBy {
-    /// The key attribute's OnAfterAssignField asked Skip (`FieldFlow::KeyAttrSkip`), then OnBeforeInsertRecord asked Skip
-    /// itself: the suite `A` of the pin.
-    KeyAttrThenBeforeInsert,
-    /// The row's OnAfterInitRecord asked Skip and nothing else asked anything: the line `Cu="6"` of the pin, whose
-    /// Evaluator row below is skipped too.
-    InitRecord,
-}
-
-/// Which measured skip ended the first save of a row (module header), before the rows below it are read: `saved` is the
-/// first save, `field_flow` the requests of the row's field triggers, `init_skip` whether its OnAfterInitRecord asked Skip,
-/// `under_skipped` whether the row above it was skipped this way. The rows below a row skipped this way are read with
-/// `under_skipped`.
-pub(super) fn skipped_by(
-    saved: Saved,
-    field_flow: FieldFlow,
-    init_skip: bool,
-    under_skipped: bool,
-) -> Option<SkippedBy> {
-    match (saved, field_flow, init_skip, under_skipped) {
-        (Saved::InsertSkipped { pending: None }, FieldFlow::KeyAttrSkip, false, _) => {
-            Some(SkippedBy::KeyAttrThenBeforeInsert)
-        }
-        (
-            Saved::InsertSkipped {
-                pending: Some(Flow::Skip),
-            },
-            FieldFlow::None,
-            true,
-            true,
-        ) => Some(SkippedBy::InitRecord),
-        _ => None,
-    }
+/// Whether the first save of a row was skipped as the pin's suite (module header), before the rows below it are read: `saved`
+/// is the first save, `field_flow` the requests of the row's field triggers, `init_skip` whether its OnAfterInitRecord asked
+/// Skip. The rows below a row skipped this way, in its measured shape (`Session::xp_skip_measured`), are read with
+/// `RowAt::under_skipped`.
+pub(super) fn key_attr_skipped(saved: Saved, field_flow: FieldFlow, init_skip: bool) -> bool {
+    matches!(
+        (saved, field_flow, init_skip),
+        (Saved::InsertSkipped { pending: None }, FieldFlow::KeyAttrSkip, false)
+    )
 }
 
 impl FirstSave {
-    /// The first save as `skipped_by` reads it; `below_skipped`: every linked row below it was `Row::InitSkipped`.
-    pub(super) fn of(
-        saved: Saved,
-        field_flow: FieldFlow,
-        init_skip: bool,
-        under_skipped: bool,
-        below_skipped: bool,
-    ) -> FirstSave {
-        match (
-            saved,
-            field_flow,
-            skipped_by(saved, field_flow, init_skip, under_skipped),
-            below_skipped,
-        ) {
-            (Saved::Stored, FieldFlow::None, _, _) => FirstSave::Stored,
-            (_, _, Some(by), true) => FirstSave::Skipped(by),
+    /// The first save as `key_attr_skipped` reads it; `below_skipped`: every linked row below it was `Row::InitSkipped`.
+    pub(super) fn of(saved: Saved, field_flow: FieldFlow, init_skip: bool, below_skipped: bool) -> FirstSave {
+        match (saved, field_flow) {
+            (Saved::Stored, FieldFlow::None) => FirstSave::Stored,
+            _ if below_skipped && key_attr_skipped(saved, field_flow, init_skip) => FirstSave::Skipped,
             _ => FirstSave::Other,
         }
     }
 }
 
-/// A Skip that OnAfterInitRecord of a row below a skipped row asked for (`hold`): the import holds it past the triggers of
-/// the row's attributes and elements (which would otherwise answer it, `xp_site`) and hands it to the row's
-/// OnBeforeInsertRecord site, so the row is not stored (the Language, Line and Evaluator rows of the pin: none is stored).
-/// Returns whether it holds one.
-pub(super) fn hold_init_skip(inst: &Inst, hold: bool) -> bool {
-    if hold {
-        Session::xp_drop_flow(inst);
-    }
-    hold
+/// The triggers of a skipped child row and of the elements below it whose not running the probe measured (module header):
+/// OnAfterInitRecord runs, the others do not.
+const MEASURED_CHILD_TRIGGERS: [&str; 6] = [
+    "onafterinitrecord",
+    "onafterassignfield",
+    "onafterassignvariable",
+    "onbeforeinsertrecord",
+    "onafterinsertrecord",
+    "onbeforemodifyrecord",
+];
+
+/// Whether child row `node`, whose OnAfterInitRecord asked Skip below a row skipped in the measured shape, is skipped whole
+/// in a measured shape (module header): a table element right below that row that names it in LinkTable with LinkFields,
+/// AutoSave with or without AutoUpdate, AutoReplace or UseTemporary, without a SourceTableView or with the measured const
+/// one (`view_const`), whose triggers and whose descendants' triggers are measured ones (`MEASURED_CHILD_TRIGGERS`), and
+/// whose descendants are field attributes, text attributes and table elements. Every other row keeps main's path.
+pub(super) fn skips_whole_row(schema: &Schema, node: usize, view_const: bool) -> bool {
+    let n = schema.node(node);
+    nested_table(schema, node)
+        && n.link_node == n.parent
+        && !n.link_fields.is_empty()
+        && n.auto_save
+        && (n.source_view.is_none() || view_const)
+        && measured_below(schema, node)
 }
 
-/// Hands the held Skip back before the row's save (`hold_init_skip`), when `held`.
-pub(super) fn release_init_skip(inst: &Inst, held: bool) {
-    if held {
-        Session::xp_set_flow(inst, Flow::Skip);
-    }
+/// Whether `node` and every node below it are field attributes, text attributes or table elements with measured triggers
+/// (`skips_whole_row`).
+fn measured_below(schema: &Schema, node: usize) -> bool {
+    let n = schema.node(node);
+    matches!(
+        n.kind,
+        ir::XmlNodeKind::Table | ir::XmlNodeKind::FieldAttr | ir::XmlNodeKind::TextAttr
+    ) && n
+        .triggers
+        .iter()
+        .all(|(t, _)| MEASURED_CHILD_TRIGGERS.contains(&t.as_str()))
+        && schema.children(node).iter().all(|&c| measured_below(schema, c))
 }
 
 impl Session {
@@ -182,57 +175,31 @@ impl Session {
         }
     }
 
-    /// Whether row `node`, whose first save was skipped by `by`, stands in a measured shape (module header). Read before its
-    /// linked child rows (whose OnAfterInitRecord Skip is held only below such a row, `hold_init_skip`) and at its second
-    /// save (`xp_skipped_not_stored_again`). Every other shape keeps the path of main.
-    /// - `KeyAttrThenBeforeInsert`: the suite of the pin, a table element right below the root text element with AutoSave and
-    ///   without AutoUpdate, AutoReplace or UseTemporary, a real table (`stored_again_assigned`), a trigger of a child that
-    ///   assigns fields (`assign_trigger`), its key stored;
-    /// - `InitRecord`: the line of the pin, a table element right below another one that names it in LinkTable with
-    ///   LinkFields, the same AutoSave, a real table, its key not stored.
-    pub(super) fn xp_skip_measured(
-        &mut self,
-        inst: &Inst,
-        schema: &Schema,
-        node: usize,
-        by: SkippedBy,
-    ) -> Result<bool, Signal> {
-        let n = schema.node(node);
-        let rec = self.xp_record(inst, n)?;
+    /// Whether row `node`, whose first save was skipped as the pin's suite (`key_attr_skipped`), stands in its measured shape
+    /// (module header). Read before its linked child rows (which are skipped whole only below such a row, `skips_whole_row`)
+    /// and at its second save (`xp_skipped_not_stored_again`): a table element right below the root text element with
+    /// AutoSave and without AutoUpdate, AutoReplace or UseTemporary, a real table (`stored_again_assigned`), a trigger of a
+    /// child that assigns fields (`assign_trigger`), its key stored. Every other shape keeps the path of main.
+    pub(super) fn xp_skip_measured(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<bool, Signal> {
+        let rec = self.xp_record(inst, schema.node(node))?;
         let temporary = rec.borrow().temporary;
-        let shape = match by {
-            SkippedBy::KeyAttrThenBeforeInsert => {
-                stored_again_assigned(schema, node, true, temporary)
-                    && schema.children(node).iter().any(|&c| assign_trigger(schema.node(c)))
-            }
-            SkippedBy::InitRecord => {
-                nested_table(schema, node)
-                    && n.link_node == n.parent
-                    && !n.link_fields.is_empty()
-                    && plain_autosave(n)
-                    && !temporary
-            }
-        };
-        if !shape {
+        if !(stored_again_assigned(schema, node, true, temporary)
+            && schema.children(node).iter().any(|&c| assign_trigger(schema.node(c))))
+        {
             return Ok(false);
         }
-        let stored = self.xp_stored_row(&rec)?.is_some();
-        Ok(match by {
-            SkippedBy::KeyAttrThenBeforeInsert => stored,
-            SkippedBy::InitRecord => !stored,
-        })
+        Ok(self.xp_stored_row(&rec)?.is_some())
     }
 
-    /// Whether the second save of row `node`, whose first save was skipped by `by`, is a measured shape in which the row is
-    /// not stored again: no OnBeforeModifyRecord, no OnAfterModifyRecord, no write (`xp_skip_measured`).
+    /// Whether the second save of row `node`, whose first save was skipped as the pin's suite, is the measured shape in which
+    /// the row is not stored again: no OnBeforeModifyRecord, no OnAfterModifyRecord, no write (`xp_skip_measured`).
     pub(super) fn xp_skipped_not_stored_again(
         &mut self,
         inst: &Inst,
         schema: &Schema,
         node: usize,
-        by: SkippedBy,
     ) -> Result<bool, Signal> {
-        let measured = self.xp_skip_measured(inst, schema, node, by)?;
+        let measured = self.xp_skip_measured(inst, schema, node)?;
         if measured {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportStoredAgainAssignTriggers);
         }

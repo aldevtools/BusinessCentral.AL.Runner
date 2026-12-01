@@ -84,7 +84,7 @@ use self::value::*;
 use self::wraps::*;
 
 use import_record::{RowAt, Save};
-use skipped_again::{FieldFlow, FirstSave, Row, Saved, SkippedBy};
+use skipped_again::{FieldFlow, FirstSave, Row, Saved};
 
 type Inst = Rc<RefCell<Instance>>;
 

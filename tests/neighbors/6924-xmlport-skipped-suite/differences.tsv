@@ -1,4 +1,16 @@
 # key	entry
-NB SKS Tests::Skips_SameAppSameHash	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1550, Suite_SameAppSameHash_Skips)
-NB SKS Tests::Skips_OneLine	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1550)
-NB SKS Tests::Skips_TenLinesSameCu	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1550)
+# The skipped suite of the pin (corpus PR 1550, Suite_SameAppSameHash_Skips) and its child rows skipped whole by their
+# OnAfterInitRecord (corpus PR 1765, XpAutoUpdateAssign.al:2068-2423). Row count and extra field attributes
+# (Skips_TenLinesSameCu, the issue 6924 report) are not in the probes: the gate reads the measured suite and child shapes.
+NB SKS Tests::Skips_SameAppSameHash	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1550, PR 1765)
+NB SKS Tests::Skips_OneLine	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1550, PR 1765)
+NB SKS Tests::Skips_TenLinesSameCu	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1550, PR 1765; ten lines from the issue 6924 report)
+NB SKS Hold Quiet Tests::Hold_QuietChildren	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1550, PR 1765)
+NB SKS Hold Tests::Skips_LangKeyStored	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1765 :2114)
+NB SKS Hold Tests::Skips_TempLeafChild	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1765 :2144)
+NB SKS Hold Tests::Skips_AutoReplaceLeafChild	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1765 :2176)
+NB SKS Hold Tests::Skips_ChildTextAttrBreak	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1765 :2292)
+NB SKS Hold Tests::Skips_ChildTextAttrQuit	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1765 :2344)
+NB SKS Hold Tests::Skips_ChildTriggersLog	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1765 :2068)
+NB SKS Hold Tests::Skips_SuiteEvaluator	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1765 :2087)
+NB SKS Hold Break Tests::Skips_LaterChildBreak	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1765 :2068; the later Break P112_Import_Break)
