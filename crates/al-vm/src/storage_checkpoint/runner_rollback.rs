@@ -213,11 +213,26 @@ pub(crate) struct Facts<'a> {
     /// al-version `runner_function_no_commit_measured`).
     pub e_cells: bool,
     pub no_commit_cells: bool,
+    /// The key is there after the test, and was there at the checkpoint (with the sequences earlier tests kept).
+    pub now_present: bool,
+    pub then_present: bool,
 }
 
 /// What the rollback leaves of a key: by the cells of corpus PR 1749 ([`no_commit_cells`], first), else by those of corpus
-/// PR 1624 (module header). `on_run` and `test`: the calls of the codeunit's OnRun and of the test that ended.
+/// PR 1624 (module header). `on_run` and `test`: the calls of the codeunit's OnRun and of the test that ended. In every
+/// cell the key was there at the checkpoint, and after the test it is there, but after a Delete (E5, K2): a key a test
+/// removed otherwise (a Next past the BigInteger range removes the sequence, and a TryFunction can catch its error, so the
+/// test passes) is no cell's shape.
 pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
+    let deleted = test.writes(f.kind, f.key).last().map(|c| c.method) == Some("Delete");
+    match cells(f, on_run, test) {
+        served @ (Left::Kept(_) | Left::Restored(_)) if f.then_present && f.now_present == !deleted => served,
+        _ => Left::Unmeasured,
+    }
+}
+
+/// [`left`] before the presence check.
+fn cells(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
     let on_run_writes: Vec<&str> = on_run.writes(f.kind, f.key).iter().map(|c| c.method).collect();
     let test_writes = test.writes(f.kind, f.key);
     if let Some(left) = no_commit_cells(f, &on_run_writes, on_run, test) {
@@ -352,6 +367,16 @@ mod tests {
             end,
             e_cells: true,
             no_commit_cells: true,
+            now_present: true,
+            then_present: true,
+        }
+    }
+
+    /// `f` with the key gone after the test (a Delete, or a Next past the BigInteger range).
+    fn gone<'a>(f: Facts<'a>) -> Facts<'a> {
+        Facts {
+            now_present: false,
+            ..f
         }
     }
 
@@ -431,11 +456,14 @@ mod tests {
         let delete = |k: &Key| stretch(seq, k, &[("Delete", 1)], 1);
         assert_eq!(left(&facts(seq, &all, p), &found(&all), &restart(&all)), BACK);
         assert_eq!(left(&facts(seq, &all, f), &found(&all), &restart(&all)), BACK);
-        assert_eq!(left(&facts(seq, &all, p), &found(&all), &delete(&all)), BACK);
+        assert_eq!(left(&gone(facts(seq, &all, p)), &found(&all), &delete(&all)), BACK);
+        // E5 with the sequence still there after its Delete; E4 with the sequence gone: not the cells.
+        unmeasured(&facts(seq, &all, p), &found(&all), &delete(&all));
+        unmeasured(&gone(facts(seq, &all, p)), &found(&all), &restart(&all));
         unmeasured(&facts(seq, &own, p), &found(&own), &restart(&own));
         unmeasured(&facts(seq, &own, f), &found(&own), &restart(&own));
-        unmeasured(&facts(seq, &own, p), &found(&own), &delete(&own));
-        unmeasured(&facts(seq, &all, f), &found(&all), &delete(&all));
+        unmeasured(&gone(facts(seq, &own, p)), &found(&own), &delete(&own));
+        unmeasured(&gone(facts(seq, &all, f)), &found(&all), &delete(&all));
         unmeasured(
             &facts(seq, &all, p),
             &found(&all),
@@ -476,10 +504,10 @@ mod tests {
         // K1, K3, K2.
         assert_eq!(left(&facts(st, &k, p), &found, &set), BACK);
         assert_eq!(left(&facts(st, &k, f), &found, &set), BACK);
-        assert_eq!(left(&facts(st, &k, p), &found, &delete), BACK);
+        assert_eq!(left(&gone(facts(st, &k, p)), &found, &delete), BACK);
         // Flipped: a failed Delete; another scope; an encrypted or secret value at the checkpoint; SetEncrypted; a Set of
         // a value that is not a Text; no Commit() before; a Commit() after; OnRun set it; not the codeunit's first test.
-        unmeasured(&facts(st, &k, f), &found, &delete);
+        unmeasured(&gone(facts(st, &k, f)), &found, &delete);
         let flip = |module_scope: bool, plain, first_test| Facts {
             scope: if module_scope { Scope::Module } else { Scope::Other },
             plain,
@@ -584,6 +612,42 @@ mod tests {
         unmeasured(&with(Scope::Company, true), &kfound, &set_enc);
         unmeasured(&with(Scope::Module, false), &kfound, &set_enc);
         unmeasured(&with(Scope::Company, true), &kfound, &stretch(st, &k, &[("Set", 0)], 0));
+    }
+
+    #[test]
+    fn a_kept_or_put_back_key_needs_the_key_at_both_ends() {
+        let seq = Kind::Sequence;
+        let (all, own) = (key(""), key("c"));
+        let found = |k: &Key| stretch(seq, k, &[("Exists", 0)], 0);
+        let p = TestEnd::Passed;
+        // N1 whose Next overflowed and removed the sequence (a TryFunction caught the error): not N1.
+        let next = stretch(seq, &all, &[("Next", 0)], 0);
+        unmeasured(&gone(facts(seq, &all, p)), &found(&all), &next);
+        // D2 the same, R1 the same, E1 (corpus PR 1624) the same.
+        let next_own = stretch(seq, &own, &[("Next", 0)], 0);
+        unmeasured(&gone(facts(seq, &own, p)), &found(&own), &next_own);
+        unmeasured(
+            &gone(facts(seq, &all, p)),
+            &found(&all),
+            &stretch(seq, &all, &[("Range", 1)], 1),
+        );
+        unmeasured(
+            &gone(facts(seq, &all, p)),
+            &found(&all),
+            &stretch(seq, &all, &[("Next", 1)], 1),
+        );
+        // Not there at the checkpoint.
+        let absent = Facts {
+            then_present: false,
+            ..facts(seq, &all, p)
+        };
+        unmeasured(&absent, &found(&all), &next);
+        // K4 and K5 with the key gone after the test.
+        let k = ("app1".to_string(), "k".to_string());
+        let st = Kind::Storage;
+        let kfound = stretch(st, &k, &[("Contains", 0)], 0);
+        let set_enc = stretch(st, &k, &[("SetEncrypted", 1)], 1);
+        unmeasured(&gone(facts(st, &k, p)), &kfound, &set_enc);
     }
 
     #[test]

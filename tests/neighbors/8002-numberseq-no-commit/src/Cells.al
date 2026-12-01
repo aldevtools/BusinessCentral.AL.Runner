@@ -21,6 +21,9 @@ codeunit 55100 "NS8 Install"
             NumberSequence.Insert(Name, 99, 1);
             if NumberSequence.Next(Name) = 0 then;
         end;
+        // At the top of the BigInteger range: its one Next is taken here, so the next Next overflows.
+        NumberSequence.Insert('NSXI', 9223372036854775807L, 1, false);
+        if NumberSequence.Next('NSXI', false) = 0 then;
         NumberSequence.Insert('NSX1', 100, 1, true);
         if NumberSequence.Next('NSX1', true) = 0 then;
         IsolatedStorage.Set('NSK4', 'v0', DataScope::Module);
@@ -573,8 +576,38 @@ codeunit 55116 "NS8 XF Range No Commit"
     end;
 }
 
+// Neighbour: N1 whose Next overflows the BigInteger range, which raises and removes the sequence; a TryFunction catches it, so test a passes (no cell).
+codeunit 55117 "NS8 XI Next Overflows"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NSXI', false) then;
+    end;
+
+    var
+        Calls: Codeunit "NS8 Calls";
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NSXI', false);
+        if Calls.TryNextOk('NSXI') then
+            Error('the Next did not overflow');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        if NumberSequence.Exists('NSXI', false) then;
+    end;
+}
+
 // N2 on a company-specific sequence with CompanySpecific true, no TryFunction: the calls of D1.
-codeunit 55117 "NS8 X1 CS Two Nexts"
+codeunit 55118 "NS8 X1 CS Two Nexts"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -605,7 +638,7 @@ codeunit 55117 "NS8 X1 CS Two Nexts"
 }
 
 // Neighbour: N2 with a Commit() after the Nexts (no cell).
-codeunit 55118 "NS8 X2 Nexts Then Commit"
+codeunit 55119 "NS8 X2 Nexts Then Commit"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -637,7 +670,7 @@ codeunit 55118 "NS8 X2 Nexts Then Commit"
 }
 
 // Neighbour: a Next, then a Restart (no cell).
-codeunit 55119 "NS8 X7 Next Then Restart"
+codeunit 55120 "NS8 X7 Next Then Restart"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -668,7 +701,7 @@ codeunit 55119 "NS8 X7 Next Then Restart"
 }
 
 // Neighbour: a sequence the test itself inserts (main: a new Insert is rolled back).
-codeunit 55120 "NS8 X6 Made In Test"
+codeunit 55121 "NS8 X6 Made In Test"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -698,7 +731,7 @@ codeunit 55120 "NS8 X6 Made In Test"
 }
 
 // SQF K4: SetEncrypted of a Module key set with Set; undone (v0).
-codeunit 55121 "NS8 K4 SetEncrypted"
+codeunit 55122 "NS8 K4 SetEncrypted"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -730,7 +763,7 @@ codeunit 55121 "NS8 K4 SetEncrypted"
 }
 
 // SQF K5: Set of a Company key; undone (v0).
-codeunit 55122 "NS8 K5 Company Set"
+codeunit 55123 "NS8 K5 Company Set"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -762,7 +795,7 @@ codeunit 55122 "NS8 K5 Company Set"
 }
 
 // Neighbour: K4 without the Commit() before the change (no cell).
-codeunit 55123 "NS8 XG K4 No Commit"
+codeunit 55124 "NS8 XG K4 No Commit"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -793,7 +826,7 @@ codeunit 55123 "NS8 XG K4 No Commit"
 }
 
 // Neighbour: K5 without the Commit() before the change (no cell).
-codeunit 55124 "NS8 XH K5 No Commit"
+codeunit 55125 "NS8 XH K5 No Commit"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -824,7 +857,7 @@ codeunit 55124 "NS8 XH K5 No Commit"
 }
 
 // Neighbour: K5 with DataScope User (no cell).
-codeunit 55125 "NS8 X3 User Set"
+codeunit 55126 "NS8 X3 User Set"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -856,7 +889,7 @@ codeunit 55125 "NS8 X3 User Set"
 }
 
 // Neighbour: SetEncrypted then Delete of a Module key (no cell).
-codeunit 55126 "NS8 X4 Encrypted Delete"
+codeunit 55127 "NS8 X4 Encrypted Delete"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -889,7 +922,7 @@ codeunit 55126 "NS8 X4 Encrypted Delete"
 }
 
 // Neighbour: SetEncrypted of a Company key (no cell).
-codeunit 55127 "NS8 X5 Company SetEncrypted"
+codeunit 55128 "NS8 X5 Company SetEncrypted"
 {
     Subtype = Test;
     TestPermissions = Disabled;

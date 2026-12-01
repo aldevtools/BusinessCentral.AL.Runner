@@ -198,7 +198,8 @@ impl Session {
         let Some(log) = &mut self.unmeasured.runner_log else {
             return;
         };
-        let left = |log: &runner_rollback::Log, kind, key: &Key, scope, plain| {
+        // `present`: the key is there after the test, and was there at the checkpoint.
+        let left = |log: &runner_rollback::Log, kind, key: &Key, scope, plain, present: (bool, bool)| {
             let loose = loose(&key.0, &key.1);
             let facts = Facts {
                 kind,
@@ -212,6 +213,8 @@ impl Session {
                 end,
                 e_cells,
                 no_commit_cells,
+                now_present: present.0,
+                then_present: present.1,
             };
             runner_rollback::left(&facts, log.on_run(), test)
         };
@@ -223,9 +226,11 @@ impl Session {
             _ => Scope::Other,
         };
         let (mut served_sequences, mut served_slots) = (Vec::new(), Vec::new());
-        changes
-            .sequences
-            .retain(|key| match left(log, Kind::Sequence, key, Scope::Other, false) {
+        changes.sequences.retain(|key| {
+            let present = (self.sequences.contains_key(key), sequences.contains_key(key));
+            match left(log, Kind::Sequence, key, Scope::Other, false, present) {
+                // `left` serves a kept or put-back sequence only when it was there at the checkpoint and is there
+                // after the test (gone after its own Delete for E5): a missing value is no cell's shape.
                 Left::Kept(a) => {
                     if let (Some(now), Some(then)) = (self.sequences.get(key), sequences.get(key)) {
                         log.keep(key.clone(), now.clone(), then.clone());
@@ -239,12 +244,14 @@ impl Session {
                     false
                 }
                 Left::Unmeasured => true,
-            });
+            }
+        });
         changes.isolated.retain(|slot| {
             let plain = checkpoint
                 .get(slot)
                 .is_some_and(|(_, enc, secret)| (*enc, *secret) == (false, false));
-            match left(log, Kind::Storage, slot, scope_of(&slot.0), plain) {
+            let present = (self.isolated_storage.contains_key(slot), checkpoint.contains_key(slot));
+            match left(log, Kind::Storage, slot, scope_of(&slot.0), plain, present) {
                 Left::Restored(a) => {
                     served_slots.push((slot.clone(), a));
                     false
