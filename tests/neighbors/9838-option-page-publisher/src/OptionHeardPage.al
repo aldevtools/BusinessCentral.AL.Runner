@@ -2677,3 +2677,27 @@ codeunit 79093 "OVHP N Update"
         UCard.Close();
     end;
 }
+
+codeunit 79094 "OVHP N Next Then First"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OnAfterGetRecordAfterNextThenFirst_Refused()
+    var
+        Row: Record "OVHP Row";
+        Card: TestPage "OVHP Manual Card";
+        Manual: Codeunit "OVHP Manual Card Subscribers";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Row.Id := 2;
+        Row.Insert();
+        BindSubscription(Manual);
+        Card.OpenView();
+        Card.Next();
+        Card.First();
+        Card.Close();
+    end;
+}

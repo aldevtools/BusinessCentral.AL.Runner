@@ -623,21 +623,21 @@ impl crate::Session {
             .then_some(place)
     }
 
-    /// The place, of those corpus PR 1779 (merged) and its follow-up PR 1798 (open, whose lines these are) measure, from which page `object` raises its own event
-    /// (tests/al-language/types/enum-option/OptionVarMemberlessHeardPage.al, OVHP; al-runner issue 9838; Base Application's
-    /// page 99000887 "Work Center Load", a ListPlus page, OnOpenPage hands its memberless PeriodTypeInt to
-    /// OnBeforeOpenPage), every fact by equality with a cell; `None` for any other place. The page is opened on a route a
-    /// cell has (`PageState::opened_by_a_cell_route`): OpenView (OVHP:350-438), OpenEdit, `Page.Run(Id, Rec)` behind
-    /// TestPage.Trap or under a PageHandler, and `Page.RunModal(Id, Rec)` under a ModalPageHandler (the route cells of OVHP
-    /// Page Route Tests, the same answers on every route; OnAfterGetRecord after TestPage.Next too), or the procedure is
-    /// called on a page variable that is not open (:409).
-    /// - A Card: its OnOpenPage (:346) or OnAfterGetRecord trigger (:362, after TestPage.Next :1121), an action's OnAction (:376)
-    ///   ([`HeardPlace::CardTrigger`]); a global procedure without attributes (RaiseAll) that a local procedure without
-    ///   parameters calls, which the page's own OnOpenPage calls (:395, [`HeardPlace::CardViaLocalFromOpenPage`]), or that
-    ///   a codeunit calls on a page variable (:409, [`HeardPlace::CardGlobalFromCodeunit`]); a local procedure without
-    ///   parameters or attributes that an action's OnAction calls (:1113, al-runner issue 9838's repro,
-    ///   [`HeardPlace::CardLocalFromAction`]).
-    /// - A ListPlus page: its OnOpenPage ([`HeardPlace::ListPlusOpen`], :977-1044, :1092).
+    /// The place, of those corpus PR 1779 (merged) and its follow-up PR 1798 (open, whose lines these are) measure, from
+    /// which page `object` raises its own event (tests/al-language/types/enum-option/OptionVarMemberlessHeardPage.al, OVHP;
+    /// al-runner issue 9838; Base Application's page 99000887 "Work Center Load", a ListPlus page, OnOpenPage hands its
+    /// memberless PeriodTypeInt to OnBeforeOpenPage), every fact by equality with a cell; `None` for any other place. The
+    /// page is open on a route a cell has (`PageState::opened_by_a_cell_route`): OpenView (OVHP:350-438), OpenEdit
+    /// (:726), `Page.Run(Id, Rec)` behind TestPage.Trap (:1127) or under a PageHandler (:1183), and
+    /// `Page.RunModal(Id, Rec)` under a ModalPageHandler (:1157), the same answers on every route; or the procedure is
+    /// called on a page variable that never ran (:409).
+    /// - A Card: its OnOpenPage (:350) or OnAfterGetRecord trigger (:366, after TestPage.Next :1320), an
+    ///   action's OnAction (:380) ([`HeardPlace::CardTrigger`]); a global procedure without attributes (RaiseAll)
+    ///   that a local procedure without parameters calls, which the page's own OnOpenPage calls (:395,
+    ///   [`HeardPlace::CardViaLocalFromOpenPage`]), or that a codeunit calls on a page variable (:409,
+    ///   [`HeardPlace::CardGlobalFromCodeunit`]); a local procedure without parameters or attributes that an action's
+    ///   OnAction calls on OpenView (:1113, al-runner issue 9838's repro, [`HeardPlace::CardLocalFromAction`]).
+    /// - A ListPlus page: its OnOpenPage ([`HeardPlace::ListPlusOpen`], :984-1051, :1099, :1271-1306).
     ///
     /// Such a call runs under `var-option-heard-page-publisher` (`heard_publisher_caller`).
     fn heard_page_place(&self, object: usize, f: &crate::Frame) -> Option<HeardPlace> {
