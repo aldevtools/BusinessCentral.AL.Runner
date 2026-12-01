@@ -177,7 +177,7 @@ const KEYED_FACADES: &[(u32, &str)] = &[(1990, "Guided Experience"), (1992, "Che
 /// subscriber `InitCompany` raises the login: the apps under test's own login subscribers run where it runs, among the
 /// `OnCompanyOpenCompleted` subscribers in codeunit id order, the order the Raise path runs them in
 /// (`install::test_session_company_open`).
-pub(crate) const LOGIN_RAISER: u32 = 151;
+pub(crate) const LOGIN_RAISER: u32 = al_ir::SYSTEM_INITIALIZATION_IMPL;
 
 /// Why what the login does in a session without a client is not known ([`Login::Own`]).
 pub(crate) const NO_CLIENT: &str = "the login was not raised for this test codeunit, and which login events BC raises in a session without a client (--no-client) is not pinned";

@@ -20,6 +20,15 @@ codeunit 50160 "IE WorkDate Tests"
     begin
         Assert.Equal(Format(20300101D), Format(WorkDate()), 'WorkDate');
     end;
+
+    // Review of PR 9925, H1: a test that does not read WorkDate.
+    [Test]
+    procedure DoesNotReadWorkDate()
+    var
+        Assert: Codeunit "IE Assert";
+    begin
+        Assert.Equal('a', 'a', 'nothing of the raise');
+    end;
 }
 
 codeunit 50165 "IE Assert"

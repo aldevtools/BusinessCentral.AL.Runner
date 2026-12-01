@@ -1453,11 +1453,11 @@ fn open_test_session_company(
                 continue;
             }
             OpenStep::Init => {
-                let Some(event) = &init else { continue };
-                let changed = crate::login_init::raise(lowered, session, event)?;
+                let Some(init) = &init else { continue };
+                let changed = crate::login_init::raise(lowered, session, init)?;
                 if !changed.is_empty() {
                     wrote.tables.extend(changed);
-                    let (o, r) = event.subscribers[0];
+                    let (o, r) = init.event.subscribers[0];
                     wrote
                         .who
                         .get_or_insert_with(|| format!("{} (OnAfterInitialization)", label(lowered, o, r)));

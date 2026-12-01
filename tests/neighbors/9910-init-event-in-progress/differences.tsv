@@ -1,4 +1,2 @@
 # key	entry
 IE Progress Tests::InitSubscriber_ReadsInProgress	ASSUMED test-session-after-initialization (corpus PR 1803, SiInitEventTests.al:52)
-IE Progress Tests::CompanyOpenSubscriber_ReadsNotInProgress	ASSUMED test-session-after-initialization (corpus PR 1803, SiInitEventTests.al:52; the session open read the served global)
-IE Progress Tests::Test_ReadsNotInProgress	ASSUMED test-session-after-initialization (corpus PR 1803, SiInitEventTests.al:51; the session open read the served global)

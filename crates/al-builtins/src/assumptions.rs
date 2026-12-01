@@ -144,6 +144,15 @@ impl HitBits {
         HitBits(w)
     }
 
+    /// The bit set with the mark of `a` removed.
+    #[inline]
+    pub fn without(self, a: Assumption) -> HitBits {
+        let mut w = self.0;
+        let i = a as usize;
+        w[i / 64] &= !(1u64 << (i % 64));
+        HitBits(w)
+    }
+
     /// Whether the mark of `a` is set.
     #[inline]
     pub fn has(self, a: Assumption) -> bool {

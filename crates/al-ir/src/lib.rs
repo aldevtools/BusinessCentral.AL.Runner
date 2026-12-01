@@ -146,6 +146,10 @@ pub const LOGIN_EVENTS: &[(u32, &str, &str)] = &[
 /// PR 1803, al-testrun `login_init.rs`).
 pub const AFTER_INITIALIZATION: (u32, &str, &str) = (150, "System Initialization", "onafterinitialization");
 
+/// System Application's "System Initialization Impl.", whose Company Triggers `OnCompanyOpen` subscriber raises
+/// [`AFTER_INITIALIZATION`] and whose `OnCompanyOpenCompleted` subscriber raises the login.
+pub const SYSTEM_INITIALIZATION_IMPL: u32 = 151;
+
 /// Whether `EventSubscriber` attribute text `text` names one of the [`LOGIN_EVENTS`] or [`AFTER_INITIALIZATION`]: its
 /// codeunit as `Codeunit::"Name"` or as the bare id (`Codeunit::<id>` does not compile, corpus PR 1466 must-not-compile
 /// 3216), and its event.
