@@ -1,8 +1,8 @@
 # ADR-083: Tests after a refused step run and are reported flagged, not hidden
 
-- Status: Proposed (direction agreed by the project owner on 2026-12-01; needs acceptance)
+- Status: Accepted (by the project owner, 2026-12-01; answers to the open questions at the end)
 - Date: 2026-12-01
-- Would supersede: ADR-064 (on acceptance)
+- Supersedes: ADR-064
 
 ## Context
 
@@ -131,7 +131,7 @@ refused for a value that is not pinned yet (a `Report.SaveAs` with `FormatRegion
 `Media Resources` count): 66, 32 and 27 of the 980 on BC 29.0.
 
 Under the lost-pass rule each downward row is a lost clean pass. The passes that are already flagged today stay
-flagged; under decision 4 they also leave the headline number. Decision 8 grants a one-time exception for them.
+flagged. Decision 8 grants a one-time exception for them.
 
 ## Decision
 
@@ -166,18 +166,20 @@ tables stays clean, as on main. Install code that runs after it also runs; the t
 
 The test codeunit's `OnRun`: when it is refused, its tests run, each flagged with the `OnRun` refusal.
 
+The two whole-run setup refusals follow the same rule (owner answer 4): `engine.company_refusal`
+(`--company-data demotool`) and `dependency_platform_by_id`. When one of them is refused, the tests run, each flagged
+with that refusal as the refused step. Neither refuses the whole run any more.
+
 ### 3. When a result is clean
 
 A result is clean only when no refused step came earlier in the same shared state.
 
 - **Earlier tests of the codeunit, `TestIsolation = Codeunit` or `Disabled`:** any refused earlier test flags every
   later test of the codeunit. No reach check.
-- **`TestIsolation = Function`** (the hub's `RequiredTestIsolation = Function`, and `--isolation test`): the database is
-  restored between tests, so it does not count. Globals and session state still do. A later test stays clean when every
-  global of the test codeunit is a settled flag (`written.rs` `settled_flags`, one pass per codeunit) and the refused
-  test's write side (the existing walk `unfinished_reach_facts`, write facts only) is fully known and writes no session
-  state and no global of a single-instance codeunit. Otherwise it is flagged. Cost: one walk of about 150 ms per refused
-  test, only under Function isolation. See open question 3.
+- **`TestIsolation = Function`** (the hub's `RequiredTestIsolation = Function`, and `--isolation test`): the same rule,
+  every later test of the codeunit is flagged (owner answer 3). The database is restored between tests, but globals and
+  session state carry over, and the runner measures none of that state. A narrowing (for example "every global is a
+  settled flag") can come back later with a probe that measures it.
 - **Install code:** per table, as in decision 2.
 
 ### 4. The flag and how it is counted
@@ -189,23 +191,15 @@ goes into the test's assumption list, so the JUnit property `assumptions`, the J
 
 Counting:
 
-- A pass whose assumption list holds `ran-after-refused-step` is **not** counted in the headline pass number. One
-  predicate in `al-testrun/src/flagged.rs` (`after_refused(&[Assumption]) -> bool`) decides it for every reader
-  (alrunner summary and JSON, `al-test-cli` report and markdown, serve). The summary line shows them apart:
-  `Tests: 41357 total, 6038 passed (… flagged), 7969 passed after a refused step, …`. The existing `flagged` count keeps
-  its meaning (passes with any assumption id). One count is added to the summary JSON: `passedAfterRefusal`.
-- Passes flagged only by other assumption ids stay inside the headline number, as today (open question 1).
-- **Ratchet (ADR-065):** a pass after a refused step counts as a pass for an unlisted case (no regression, as for a
-  flagged pass today). For a listed case it is **not** a stale line: the line stays until the case passes clean. So
-  `--prune-not-passing` never removes a line on the strength of such a pass, and a later fix of the refused step that
-  makes the case fail does not need to add a line back.
-- **Bump (ADR-081):** the old pin's `flagged_passes` already list these tests with the id. A lost pass whose ids include
-  `ran-after-refused-step` counts as "a flagged pass of an assumption the pin contradicts" when the refused step it named
-  now runs to its end, or when the case was not a pass in the ratchet before (it was listed). Otherwise it blocks as
-  every other lost flagged pass does. `pass_loss.rs` reads the step names from the reason line.
-- At rollout: corpus cases that pass today after a refused test become flagged passes. They stay passes for the
-  ratchet, so no list changes. The headline corpus pass number falls by the count in the table above (about 2 600 per
-  version, 948 to 980 of them clean today: Movements, list 2).
+A pass flagged `ran-after-refused-step` follows the one existing rule for flagged passes (owner answer 1). There is no
+second rule:
+
+- It counts inside the headline pass number and in the `flagged` count, as every flagged pass does today.
+- **Ratchet (ADR-065):** it is a pass, as every flagged pass: an unlisted case may pass this way, a listed case that
+  passes this way is a stale line.
+- **Bump (ADR-081):** a lost pass flagged this way is a lost flagged pass, as for any other id.
+- At rollout: corpus cases that pass clean today after a refused test become flagged passes (Movements, list 2). The
+  headline number does not change for them; the flagged count rises by the same number.
 
 ### 5. One line per affected test for reporters
 
@@ -236,16 +230,17 @@ Rough line counts on main eadb977af7; tests that pin the old outcome are rewritt
 | Refusal of later install code | `install.rs:2046-2070` | about 25 |
 | ADR-064 unit and suite tests of the "not trusted" outcome | `runtime/tests.rs` near 2782, `al_runner_tests.rs:593-653`, `written.rs:2590-2600`, `written/builtin_class.rs:652` | rewritten |
 
-Total: about 650 lines removed, about 150 added. `settled_flags` and `unfinished_reach_facts` (write side) stay only for
-decision 3's Function-isolation case; if open question 3 is answered "always flag", they go too (about 100 more lines).
+| Function-isolation narrowing: `settled_flags`, `unfinished_reach_facts` (owner answer 3) | `written.rs` | about 100 |
+| Whole-run refusals `company_refusal` and `dependency_platform_by_id` (owner answer 4) | `run.rs` | replaced by the mark |
+
+Total: about 750 lines removed, about 150 added.
 
 `Session::transaction_type_unknown` after a refused test (`type_left_unknown`) goes: the later test runs with the type
 it has and is flagged.
 
 ### 7. The false-pass hole is closed
 
-Every pass after a refused shared-state step is flagged. It no longer counts in the headline number, and it does not
-prune a not-passing line. A false pass can only be a flagged pass, never a clean one.
+Every pass after a refused shared-state step is flagged. A false pass can only be a flagged pass, never a clean one.
 
 ### 8. One-time exception to the lost-pass rule
 
@@ -256,7 +251,8 @@ flagged pass and does not count as a lost pass. That pull request lists the rows
 is a lost pass as usual.
 
 Once that pull request lands, the exception ends. Any later change of a clean pass to a flagged pass, including by
-`ran-after-refused-step`, is a lost pass under the usual rule.
+`ran-after-refused-step`, is a lost pass under the usual rule. Even in that pull request, the lost-pass gate (the
+best-ever check and the ledger) treats every clean to flagged change outside the listed rows as a loss (owner answer 5).
 
 ## Not addressed: silent state divergence
 
@@ -285,8 +281,8 @@ measured).
 
 - Failures are shown. About 1 280 Microsoft tests and about 280 corpus tests per version move from "not run" to a
   flagged failure; the reporter sees the error and the refused step.
-- The headline pass number falls by the passes after a refused step (about 7 970 Microsoft, about 2 600 corpus per
-  version, about 280 NP). The pass rate measures what the runtime proved, not what it ran.
+- The headline pass number does not fall; the flagged count rises by the clean passes that become flagged (Movements,
+  list 2).
 - Install-refused corpus tests (12 to 252 per version) run and report. The 15 install refusals per version among the
   blocking regressions of bump 9764 become flagged passes or flagged failures.
 - Less code: no reads-side reach walk, no "not trusted" outcome, one mark for all after-refusal shapes.
@@ -294,17 +290,17 @@ measured).
 - Risk: under decision 2 a test that touches no install table stays clean; if the install code's table list is
   incomplete, a test can read wrong rows unmarked. This is main's behavior today (it refuses on the same list).
 
-## Open questions for the owner
+## Owner answers (2026-12-01)
 
-1. Should **all** flagged passes leave the headline number (assumption-flagged too), or only `ran-after-refused-step`?
-   Today almost every Microsoft pass is flagged by `test-codeunit-onrun-rows`, so "all" would show near zero passes for
-   Microsoft until that entry is pinned.
-2. Rename `strict-after-refused` to `ran-after-refused-step` (one bump sees the old id in the old pin's report), or keep
-   the old id?
-3. Function isolation: keep the settled-global narrowing of decision 3 (keeps about 100 lines and one walk per refused
-   test), or flag always and delete it? The count of tests it keeps clean is not measured.
-4. Two whole-run refusals are setup steps too: `engine.company_refusal` (`--company-data demotool`, `run.rs` near 603)
-   and `dependency_platform_by_id` (`run.rs:537`). Bring them under decision 2 (run, flagged), or keep them refusing?
+1. **Headline:** a pass flagged `ran-after-refused-step` follows the one existing rule for flagged passes. No second
+   rule (decision 4).
+2. **Name:** `strict-after-refused` is renamed `ran-after-refused-step`.
+3. **Function isolation:** always flag; the settled-globals narrowing is deleted. Only global and session state carry
+   over under Function isolation, and the runner measures none of it. A narrowing can come back with a probe.
+4. **Whole-run refusals:** `company_refusal` and `dependency_platform_by_id` follow decision 2: the tests run flagged,
+   never a whole-run refusal.
+5. **One-time exception:** decision 8 covers only the clean to flagged rows the implementing pull request lists. The
+   lost-pass gate (best-ever check and ledger) still treats any other clean to flagged change as a loss.
 
 ## Conformance
 
@@ -312,10 +308,9 @@ measured).
   after one is a failure with the report line; a pass after a failed (not refused) test is clean.
 - Red first: install code that stops; a test that touches its table runs flagged; one that does not is clean.
 - Red first: `OnRun` refused; its tests run flagged.
-- Report tests: the headline count excludes these passes in alrunner text and JSON, in the `al-test-cli` markdown and
-  in serve; the ratchet keeps a listed case listed when it passes only flagged this way; `pass_loss` lets such a lost
-  pass through when its step now runs.
+- Report tests: the reporter line in JUnit, `--output-json` and serve; the lost-pass gate counts a clean to flagged
+  change as a loss.
 - Differential: a full BC 29 Microsoft run before and after differs only in tests after a refused step (not run to
   flagged failure, clean to flagged pass). Zero lost clean passes.
 - Neighbor apps under `tests/neighbors/report-after-refusal/`: one test per row of the table in Context, plus Function
-  isolation with and without a settled global.
+  isolation.
