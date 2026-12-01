@@ -1063,7 +1063,9 @@ fn a_user_name_fieldref_on_the_appended_buffer_runs_only_what_reads_no_field() {
                 [Test] procedure Shape() var L: Record \"Log Row\"; R: RecordRef; F: FieldRef; V: Variant; I: RecordId; begin L.Insert(); R.GetTable(L); {body} end; }}"
         )
     };
-    let runs = ["F := R.Field(2000000006); if (F.Number() <> 2000000006) or (F.Name() = '') or (F.Length() <> 80) then Error('m');"];
+    let runs = [
+        "F := R.Field(2000000006); if (F.Number() <> 2000000006) or (F.Name() = '') or (F.Length() <> 80) then Error('m');",
+    ];
     let refuses = [
         "F := R.Field(2000000006); F.CalcField(); V := F.Value();",
         "F := R.Field(2000000006); V := F.GetFilter();",
@@ -1074,9 +1076,16 @@ fn a_user_name_fieldref_on_the_appended_buffer_runs_only_what_reads_no_field() {
     }
     for body in refuses {
         let (o, _) = run_appends(&shape(body));
-        assert!(not_run_for(&o[0].1, "AutoIncrement key of a row appended"), "{body}: {o:?}");
+        assert!(
+            not_run_for(&o[0].1, "AutoIncrement key of a row appended"),
+            "{body}: {o:?}"
+        );
     }
-    let moves = ["R.Close();", "S.GetTable(K);", "S.Open(Database::\"Log Row\"); R.Copy(S);"];
+    let moves = [
+        "R.Close();",
+        "S.GetTable(K);",
+        "S.Open(Database::\"Log Row\"); R.Copy(S);",
+    ];
     for body in moves {
         let tests = format!(
             "codeunit 60911 Inst {{ Subtype = Install; trigger OnInstallAppPerCompany() begin end; }}
