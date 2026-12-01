@@ -201,8 +201,10 @@ impl Session {
                         && triggers("onvalidate")
                         // The literals only on a control bound to a field of Rec, with or without an OnValidate of its own
                         // (ListNewLineExtraCodeCodedLiteralPropertiesValidate.al, corpus pull request 1754, merged at 00ce4f82; review of
-                        // al-runner PR 9666, 2026-11-30 09:17Z): a variable's control keeps main's way.
-                        && (!Self::carries_literal(c) || matches!(c.binding, ir::Binding::Field(_)))
+                        // al-runner PR 9666, 2026-11-30 09:17Z): a variable's control keeps main's way, and so does a control
+                        // with a TableRelation, which no cell gives a literal (LiteralRelationNeighbors.al; review of al-runner
+                        // PR 9666, 2026-12-01 04:39Z).
+                        && (!Self::carries_literal(c) || (matches!(c.binding, ir::Binding::Field(_)) && !related))
                         && (!related
                             || (!wide && Self::coded_related_value_field(&engine, c, &table))
                             || (Self::coded_landing_related_field(&engine, c, &table) && related_wide(RELATED_WIDE.0))

@@ -23,6 +23,10 @@ const VALIDATE: &str =
 /// The neighbors the review of PR 9666 asks for, each with BC's answer (BC 29.1).
 const REVIEW: &str = include_str!("../../../../tests/neighbors/9655-literal-properties/src/ReviewNeighbors.al");
 
+/// The neighbor of a literal on a related control (review of PR 9666, 2026-12-01 04:39Z), with BC's answer (BC 29.1).
+const RELATION: &str =
+    include_str!("../../../../tests/neighbors/9655-literal-properties/src/LiteralRelationNeighbors.al");
+
 /// Every cell passes, flagged with the new entry: both controls of the repro, and each literal alone.
 #[test]
 fn issue_9655_literal_property_cells() {
@@ -95,5 +99,23 @@ fn issue_9666_review_neighbors() {
             "a SetValue into a control of a List page of the shape of the page with code that carries"
         };
         assert!(why.starts_with(want), "{name}: {why}");
+    }
+}
+
+/// The literal Editable = true on the related later control of corpus pull request 1737, in place of its Editable expression,
+/// with the test writing only the landing control, keeps main's refusal at the landing's refresh: no cell gives a control with
+/// a TableRelation a literal (review of PR 9666, 2026-12-01 04:39Z).
+#[test]
+fn issue_9666_literal_on_a_related_control_keeps_main() {
+    let o = super::outside_fb_8712::outcomes(RELATION, "LT NT3 Nb Tests");
+    assert_eq!(o.len(), 1);
+    for (name, r, _) in &o {
+        match r {
+            Outcome::NotRun(why) => assert!(
+                why.starts_with("CurrPage.Update on a page that shows no row"),
+                "{name}: {why}"
+            ),
+            _ => panic!("{name}: {r:?}"),
+        }
     }
 }
