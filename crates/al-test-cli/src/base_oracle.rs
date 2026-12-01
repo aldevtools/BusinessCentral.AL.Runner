@@ -54,6 +54,24 @@ impl Base {
         &self.rev
     }
 
+    /// Whether the working tree keeps the revision's corpus pin (ADR-081 decision 1b): the same `corpus_commit` in
+    /// `oracle/oracle.toml` as `head`, and the same gitlink of the corpus checkout in the revision's tree as in HEAD's
+    /// (in PR CI HEAD is the merge commit). A revision without an oracle does not keep it.
+    pub fn keeps_corpus_pin(&self, head: &OracleFile) -> Result<bool, String> {
+        let Some(cfg) = &self.cfg else {
+            return Ok(false);
+        };
+        let link = |rev: &str| -> Result<Option<String>, String> {
+            let spec = format!("{rev}:{}", head.corpus_repo);
+            let out = git(&self.root, &["rev-parse", "-q", "--verify", &spec])?;
+            Ok(out
+                .status
+                .success()
+                .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string()))
+        };
+        Ok(cfg.corpus_commit == head.corpus_commit && link(&self.rev)? == link("HEAD")?)
+    }
+
     /// The file at the revision, `None` when the revision does not have it.
     pub fn show(&self, path: &str) -> Result<Option<String>, String> {
         let spec = format!("{}:{path}", self.rev);
