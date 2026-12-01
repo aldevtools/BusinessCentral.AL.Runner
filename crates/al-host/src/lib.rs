@@ -229,6 +229,25 @@ impl Companies {
         }
     }
 
+    /// The list of a run whose session company is renamed to `name` (ADR-058 `company.name`): `name` takes the place of
+    /// the first company, the others keep theirs, so install code, the Company table and `CompanyName()` agree (BC opens
+    /// a company the database holds: `events/platform-triggers/PeVTests.al:303` EventLog_InstallRowCompany,
+    /// `install-upgrade/TestInstallEnvVisible_Tests.al:52`). A name another company of the list has is an error. One
+    /// company and `All` name no other company here: the session company is the only one the rename touches.
+    pub fn with_session_renamed(&self, name: &str) -> Result<Companies, String> {
+        match self {
+            Companies::List(names) if names.iter().skip(1).any(|n| n == name) => {
+                Err(format!("the company `{name}` is already in the list"))
+            }
+            Companies::List(names) => Ok(Companies::List(
+                std::iter::once(name.to_string())
+                    .chain(names.iter().skip(1).cloned())
+                    .collect(),
+            )),
+            Companies::One | Companies::All => Ok(self.clone()),
+        }
+    }
+
     /// The text of the setting, for keys and messages: empty for one company.
     pub fn key_text(&self) -> String {
         match self {
@@ -991,6 +1010,17 @@ impl Default for Host {
 mod tests {
     // ADR-046 decision 2: `--companies NAME[,NAME...]` or `all`; a name given twice is a usage error, and the first name
     // must be the session company.
+    #[test]
+    fn a_renamed_session_company_takes_the_place_of_the_first_company() {
+        use super::Companies;
+        let l = Companies::parse("A,B").unwrap();
+        assert_eq!(l.with_session_renamed("S").unwrap().key_text(), "S,B");
+        assert_eq!(l.with_session_renamed("A").unwrap(), l);
+        assert!(l.with_session_renamed("B").unwrap_err().contains("`B`"));
+        assert_eq!(Companies::One.with_session_renamed("S").unwrap(), Companies::One);
+        assert_eq!(Companies::All.with_session_renamed("S").unwrap(), Companies::All);
+    }
+
     #[test]
     fn companies_parse_a_list_or_all_and_check_the_session_company_comes_first() {
         use super::Companies;
