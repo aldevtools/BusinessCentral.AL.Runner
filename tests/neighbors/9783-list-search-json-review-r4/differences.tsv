@@ -1,3 +1,12 @@
 # key	entry
 # Every test keeps main's refusal: an object or array that holds a child no cell measures (the copy of a never-assigned
 # JsonToken, a raw number) refuses before the same-handle, key-set, kind and length shortcuts.
+# An AL assignment clears the mark of the null this runtime wrote (json/unassigned_null.rs): the search then compares the
+# assigned value as any other. A failed read keeps the mark (Token_FailedRead* rows: refused on both).
+NLJ Review Neighbors::Token_UnassignedSharedThenRead_Runs	ASSUMED list-search-json (corpus PR 1742)
+NLJ Review Neighbors::Token_UnassignedThenRead_Runs	ASSUMED list-search-json (corpus PR 1742)
+NLJ Review Neighbors::Token_UnassignedWrittenAndReadBack_Runs	ASSUMED list-search-json (corpus PR 1742)
+NLJ Review Neighbors::Value_AsValueOfUnassignedToken_SetValueToNull_Runs	ASSUMED list-search-json (corpus PR 1742)
+NLJ Review Neighbors::Value_AsValueOfUnassignedToken_SetValue_Runs	ASSUMED list-search-json (corpus PR 1742)
+NLJ Review Neighbors::Value_CloneOfUnassignedToken_SetValueToNull_Runs	ASSUMED list-search-json (corpus PR 1742)
+NLJ Review Neighbors::Value_CloneOfUnassignedToken_SetValue_Runs	ASSUMED list-search-json (corpus PR 1742)
