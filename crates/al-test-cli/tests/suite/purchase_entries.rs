@@ -115,35 +115,36 @@ fn purchase_entries_serve_the_deep_cells_of_microsoft_code_only() {
         "Standin_Doc_Invoice_PartnerSubscriberNoRecord",
         "Standin_Doc_Invoice_LedgerUsesPreviewSet",
         "Standin_Post_LedgerUsesPostSet",
+        "Standin_Doc_Invoice_OtherFieldAssign",
+        "Standin_Post_OtherFieldAssign",
     ];
     let results = run_all("Microsoft");
-    assert_eq!(results.len(), 31, "{results:?}");
+    assert_eq!(results.len(), 41, "{results:?}");
+    let mut wrong = Vec::new();
     for (name, outcome, marks) in &results {
         if served.contains(&name.as_str()) {
-            assert_eq!(outcome, &Outcome::Pass, "{name}");
-            assert!(
-                marks.contains(&Assumption::GuardedRunConsistentPreviewPurchase),
-                "{name}: {marks:?}"
-            );
+            if outcome != &Outcome::Pass || !marks.contains(&Assumption::GuardedRunConsistentPreviewPurchase) {
+                wrong.push(format!("{name}: served expected, got {outcome:?} {marks:?}"));
+            }
         } else {
             let table = if name.starts_with("Standin_Post_") {
                 "GRV W"
             } else {
                 "GRV X"
             };
-            assert!(
-                matches!(outcome, Outcome::NotRun(why) if why.starts_with(&unmeasured(table))),
-                "{name}: {outcome:?}"
-            );
+            if !matches!(outcome, Outcome::NotRun(why) if why.starts_with(&unmeasured(table))) {
+                wrong.push(format!("{name}: refusal expected, got {outcome:?}"));
+            }
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// The same apps with the stand-in published by another publisher: its code is not Microsoft's, every test is refused.
 #[test]
 fn purchase_entries_refuse_the_deep_cells_of_another_publisher() {
     let results = run_all("YN Neighbors");
-    assert_eq!(results.len(), 31, "{results:?}");
+    assert_eq!(results.len(), 41, "{results:?}");
     for (name, outcome, _) in &results {
         assert!(
             matches!(outcome, Outcome::NotRun(why) if why.contains("Consistent(false)")),

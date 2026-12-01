@@ -228,16 +228,18 @@ impl Lifted {
 }
 
 /// Whether the DocView arm serves a run whose other variables did `other_use`, on the arm's `path` (the cells measure
-/// `OtherUse::Measured` on that path only; `OtherUse::Unmeasured` and `OtherUse::Stream` nowhere). The purchase entries
+/// `OtherUse::Measured` on that path only; `OtherUse::Unmeasured` and `OtherUse::Unnamed` nowhere). The purchase entries
 /// serve the record methods and field writes of the variables that never mark (`Measured`, `Unmeasured`) with the lifts of
-/// their evidence only (`EachBySetter`, the deep cells); every other lift shape keeps main's answer. A stream write is
-/// neither a record method nor a field write, which the evidence names: refused on every path.
+/// their evidence only (`EachBySetter`, the deep cells); every other lift shape keeps main's answer. A use of a kind the
+/// text does not name (`Unnamed`: stream write, record assignment, SetTable, Evaluate, write-back, a
+/// setter's use before its own mark) is refused on every path. Every `OtherUse` has its own arm: a kind the text refuses
+/// cannot be served by an arm of another.
 fn other_uses_served(other_use: OtherUse, path: bool, purchase: bool, each_by_setter: bool) -> bool {
     match other_use {
         OtherUse::None => true,
         OtherUse::Measured if path => true,
         OtherUse::Measured | OtherUse::Unmeasured => purchase && each_by_setter,
-        OtherUse::Stream => false,
+        OtherUse::Unnamed => false,
     }
 }
 
@@ -452,7 +454,23 @@ impl Session {
                 Vec::new()
             }
         };
-        let other_use = start.other_uses.map_or(OtherUse::None, |u| u.except(&judged));
+        let mut other_use = start.other_uses.map_or(OtherUse::None, |u| u.except(&judged));
+        // The variables that set the marks of this lift shape inside the run (the lifted marks and the end mark of their
+        // table) ran no use of their own before their first mark in the evidence (the deep cells' holders mark first; the
+        // Microsoft tests' G/L Entry global runs its uses after its mark, `PURCHASE_MARKER_USES`): `other_uses` holds what
+        // such a variable ran before its mark, which no cell measures and the text does not name. The marks held before the
+        // run started (other tables) are not set inside it.
+        if let (Lifted::EachBySetter { .. }, Some(first)) = (lifted, start.lifted.first()) {
+            let setters: Vec<_> = start
+                .lifted
+                .iter()
+                .chain(self.tx.open.inconsistent.iter().filter(|m| m.table == first.table))
+                .map(|m| m.by.as_ptr())
+                .collect();
+            if start.other_uses.is_some_and(|u| u.of(&setters) != OtherUse::None) {
+                other_use = other_use.max(OtherUse::Unnamed);
+            }
+        }
         // Whether the purchase entry served what the cells do not measure: the flag of its assumption.
         let purchase_used = std::cell::Cell::new(matches!(lifted, Lifted::EachBySetter { .. }));
         let others_measured_on = |path: bool| {
@@ -467,7 +485,7 @@ impl Session {
         let posting_used = std::cell::Cell::new(false);
         let posting_others = || match other_use {
             OtherUse::None => true,
-            OtherUse::Measured | OtherUse::Unmeasured | OtherUse::Stream => {
+            OtherUse::Measured | OtherUse::Unmeasured | OtherUse::Unnamed => {
                 let from_entry = arg
                     .posting_entry()
                     .is_some_and(|entry| self.posting_entry(start) == Some(entry));
@@ -604,9 +622,9 @@ mod tests {
     /// A stream write is neither a record method nor a field write: refused on every path, also where main serves an
     /// `Unmeasured` use (the purchase entries' lifts).
     #[test]
-    fn a_stream_write_is_served_nowhere() {
+    fn a_use_the_text_does_not_name_is_served_nowhere() {
         for (path, purchase, each_by_setter) in [(true, true, true), (false, true, true), (true, false, false)] {
-            assert!(!other_uses_served(OtherUse::Stream, path, purchase, each_by_setter));
+            assert!(!other_uses_served(OtherUse::Unnamed, path, purchase, each_by_setter));
         }
     }
 

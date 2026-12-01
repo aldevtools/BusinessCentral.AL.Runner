@@ -25,9 +25,12 @@ pub(crate) enum OtherUse {
     Measured,
     /// A use no cell measures.
     Unmeasured,
-    /// A write to an OutStream: it reaches a Blob buffer no cell measures and no record method or field write names it. The
-    /// purchase entries refuse it too (`preview_args.rs`, `other_uses_served`); elsewhere it counts as `Unmeasured`.
-    Stream,
+    /// A use of a kind the text of `guarded-run-consistent-preview-purchase` does not name, because it is not a record method
+    /// or a field assignment: a write to an OutStream (it reaches a Blob buffer no cell measures), a record assignment,
+    /// `RecordRef.SetTable`, `Evaluate` and a `var` argument's write-back (`BufferWrite`), and any use
+    /// a variable made before its own first mark of a run that lifts by setter (`OtherUses::of`). The purchase entries refuse
+    /// it on every path (`preview_args.rs`, `other_uses_served`); elsewhere it counts as `Unmeasured`.
+    Unnamed,
 }
 
 impl OtherUse {
@@ -58,6 +61,14 @@ impl OtherUses {
                 entry.1 = entry.1.and(use_);
             }
         }
+    }
+
+    /// The uses of the variables at `vars` (`Weak::as_ptr` of a mark's setter) before their own marks, as the run noted them.
+    pub(crate) fn of(&self, vars: &[*const RefCell<RecordState>]) -> OtherUse {
+        self.named
+            .values()
+            .filter(|(w, _)| vars.contains(&w.as_ptr()))
+            .fold(OtherUse::None, |u, (_, next)| u.and(*next))
     }
 
     /// Every use, but those of the variables at `judged` (`Weak::as_ptr` of a mark's setter).
@@ -123,13 +134,17 @@ impl Session {
     /// AL code wrote the buffer of `rec`, a variable that set, released and marked again no mark, inside a guarded run
     /// (`note_write_after_consistent`).
     pub(super) fn note_other_write(&mut self, rec: &Rec, write: BufferWrite) {
-        self.note_other_use(rec, write == BufferWrite::FieldAssign);
+        match write {
+            BufferWrite::FieldAssign => self.note_other_use(rec, true),
+            // Write kinds the text of `guarded-run-consistent-preview-purchase` does not name: no cell measures them.
+            BufferWrite::RecordAssign | BufferWrite::Other => self.note_use_in_window(Some(rec), OtherUse::Unnamed),
+        }
     }
 
     /// A builtin with an OutStream operand (`OutStream.Write`, `WriteText`, `CopyStream` and every other) runs inside a guarded
     /// run: a stream write reaches a Blob buffer whose record no cell measures (a stream made on a Blob field before a mark
     /// writes that field after it with no write site of the record), so after the run's first mark it is a use no cell
-    /// measures (`OtherUse::Stream`).
+    /// measures (`OtherUse::Unnamed`).
     #[inline]
     pub(crate) fn note_stream_write(&mut self, recv: Option<&Value>, values: &[Value]) {
         if self.tx.guarded_bodies.is_empty() {
@@ -137,7 +152,7 @@ impl Session {
         }
         let stream = |v: &Value| matches!(v, Value::Library(al_builtins::library_kind::LibraryKind::OutStream, _));
         if recv.is_some_and(stream) || values.iter().any(stream) {
-            self.note_use_in_window(None, OtherUse::Stream);
+            self.note_use_in_window(None, OtherUse::Unnamed);
         }
     }
 
@@ -234,8 +249,8 @@ mod tests {
         assert_eq!(u, OtherUse::Measured);
         assert_eq!(u.and(OtherUse::Unmeasured), OtherUse::Unmeasured);
         assert_eq!(OtherUse::Unmeasured.and(OtherUse::Measured), OtherUse::Unmeasured);
-        assert_eq!(OtherUse::Unmeasured.and(OtherUse::Stream), OtherUse::Stream);
-        assert_eq!(OtherUse::Stream.and(OtherUse::Unmeasured), OtherUse::Stream);
+        assert_eq!(OtherUse::Unmeasured.and(OtherUse::Unnamed), OtherUse::Unnamed);
+        assert_eq!(OtherUse::Unnamed.and(OtherUse::Unmeasured), OtherUse::Unnamed);
     }
 
     #[test]

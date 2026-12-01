@@ -1113,6 +1113,17 @@ codeunit 88470 "GRV GL Post"
         GlobalW.Modify();
     end;
 
+    // The step 'wpre' (codeunit 90 below): the global, a later setter, runs Modify before its own first mark, while an earlier
+    // setter's mark is held.
+    procedure ModifyBeforeMark()
+    begin
+        GlobalW.Init();
+        GlobalW.Id := 50;
+        GlobalW.Insert();
+        GlobalW.Name := 'before';
+        GlobalW.Modify();
+    end;
+
     // The steps 'lu=<uses>' (Lift) and 'hu=<uses>' (no lift) of codeunit 90 below: the global marks, runs the uses named in
     // Uses (joined by +) in that order, then lifts its mark when Lift is set. A stand-in for the use Microsoft's code makes of
     // its G/L Entry global: id = Id := 300, name = Name := 'ledger', init = Init(), ins = Insert(), ins1 = Insert(true),
@@ -1728,6 +1739,8 @@ codeunit 90 "Purch.-Post"
         Mode: Codeunit "GRV Mode";
         YA: Record "GRV Y";
         WA: Record "GRV W";
+        WB: Record "GRV W";
+        WRef: RecordRef;
         Step: Text;
     begin
         InvoicePosting := Enum::"GRV Inv Posting"::Default;
@@ -1757,6 +1770,21 @@ codeunit 90 "Purch.-Post"
                     OnAfterPostInvoiceLinesHeader(D);
                 'wlift':
                     WA.Consistent(true);
+                'wpre':
+                    GLPost.ModifyBeforeMark();
+                'ora':
+                    WB := WA;
+                'ost':
+                    begin
+                        WRef.GetTable(WA);
+                        WRef.SetTable(WB);
+                    end;
+                'oev':
+                    Evaluate(WB.Name, 'evaluated');
+                'ovr':
+                    WriteBack(WB.Name);
+                'ofa':
+                    WB.Name := 'field';
                 'sopen':
                     GLPost.OpenStream();
                 'swrite':
@@ -1777,6 +1805,11 @@ codeunit 90 "Purch.-Post"
                         if Step.StartsWith('hu=') then
                             GLPost.UseEntry(CopyStr(Step, 4), false);
             end;
+    end;
+
+    local procedure WriteBack(var NewName: Text[30])
+    begin
+        NewName := 'written back';
     end;
 
     local procedure CheckAndUpdate()

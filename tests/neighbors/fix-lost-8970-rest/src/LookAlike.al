@@ -140,6 +140,9 @@ codeunit 90 "Purch.-Post"
         SeqMgt: Codeunit "GRV Seq Mgt";
         Mode: Codeunit "GRV Mode";
         YA: Record "GRV Y";
+        WA: Record "GRV W";
+        WB: Record "GRV W";
+        WRef: RecordRef;
         Step: Text;
     begin
         InvoicePosting := Enum::"GRV Inv Posting"::Default;
@@ -163,6 +166,21 @@ codeunit 90 "Purch.-Post"
                     PostLedgerEntry();
                 'evh':
                     OnAfterPostInvoiceLinesHeader(D);
+                'wpre':
+                    GLPost.ModifyBeforeMark();
+                'ora':
+                    WB := WA;
+                'ost':
+                    begin
+                        WRef.GetTable(WA);
+                        WRef.SetTable(WB);
+                    end;
+                'oev':
+                    Evaluate(WB.Name, 'evaluated');
+                'ovr':
+                    WriteBack(WB.Name);
+                'ofa':
+                    WB.Name := 'field';
                 'sopen':
                     GLPost.OpenStream();
                 'swrite':
@@ -183,6 +201,11 @@ codeunit 90 "Purch.-Post"
                         if Step.StartsWith('hu=') then
                             GLPost.UseEntry(CopyStr(Step, 4), false);
             end;
+    end;
+
+    local procedure WriteBack(var NewName: Text[30])
+    begin
+        NewName := 'written back';
     end;
 
     local procedure CheckAndUpdate()

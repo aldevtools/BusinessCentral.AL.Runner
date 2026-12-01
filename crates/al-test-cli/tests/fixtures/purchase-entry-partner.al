@@ -329,6 +329,100 @@ codeunit 88491 "Partner Purchase Tests"
         ExpectDeepPost(Observer);
     end;
 
+    // Variables that never mark, after the run's first mark: a field assignment is a use the text names (served, flagged);
+    // a record assignment, SetTable, Evaluate, a var argument's write-back are write kinds it does not
+    // name (refused). A later setter's Modify before its own first mark, while an earlier setter's mark is held, is a use of
+    // a variable that marks: no cell measures it (refused).
+    [Test]
+    procedure Standin_Doc_Invoice_OtherFieldAssign()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,ofa,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Post_OtherFieldAssign()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,deferred,blf,ofa,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_OtherRecordAssign()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,ora,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Post_OtherRecordAssign()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,deferred,blf,ora,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_OtherSetTable()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,ost,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Post_OtherSetTable()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,deferred,blf,ost,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_OtherEvaluate()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,oev,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_OtherWriteBack()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,ovr,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_SetterModifyBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,wpre,blf,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Post_SetterModifyBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,deferred,wpre,blf,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
     // The values of the deep preview cells of corpus PR 1709 (Doc_*_DeepHolders).
     procedure ExpectDeepPreview(var Observer: Codeunit "Probe Observer"; Member: Text; Count: Integer; RowName: Text)
     var

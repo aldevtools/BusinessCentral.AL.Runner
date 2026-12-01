@@ -1137,6 +1137,17 @@ codeunit 88470 "GRV GL Post"
             GlobalW.Consistent(true);
     end;
 
+    // The step 'wpre' (LookAlike.al): the global, a later setter, runs Modify before its own first mark, while an earlier
+    // setter's mark is held.
+    procedure ModifyBeforeMark()
+    begin
+        GlobalW.Init();
+        GlobalW.Id := 50;
+        GlobalW.Insert();
+        GlobalW.Name := 'before';
+        GlobalW.Modify();
+    end;
+
     // The steps 'sopen' and 'swrite': a stream made on the Blob of the global before any mark, written after one.
     procedure OpenStream()
     begin
@@ -1958,6 +1969,129 @@ codeunit 88466 "GRV Tests"
         Reader: Codeunit "LA Header Reader";
     begin
         LookAlikeDeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,sopen,deferred,blf,swrite,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_OtherFieldAssign()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,ofa,bl,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_OtherRecordAssign()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,ora,bl,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Post_OtherRecordAssign()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,deferred,blf,ora,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_OtherSetTable()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,ost,bl,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Post_OtherSetTable()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,deferred,blf,ost,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_OtherEvaluate()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,oev,bl,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_OtherWriteBack()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,ovr,bl,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_SetterModifyBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,wpre,blf,bl,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Post_SetterModifyBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,deferred,wpre,blf,ferr');
         ExpectDeepPost(Observer);
     end;
 
