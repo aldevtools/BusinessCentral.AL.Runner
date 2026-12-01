@@ -13,7 +13,8 @@
 //! Company Triggers rule (`CompanyOpenWrites`). For the raise only, 151's `InitializationInProgress` holds true on a
 //! marked instance, so `IsInProgress()` reads true there and false after it (SiInitEventTests.al:51-59); that read flags
 //! nothing by itself ([`raise`]). A subscriber that fails while it runs leaves its codeunits' state refused to their
-//! readers; a change of other session state that the static reach did not show refuses the codeunit.
+//! readers; a change of other session state that the static reach did not show opens the codeunit again on a new session
+//! that does not raise the event (main's result).
 //! Entry points: [`step`], [`raise`].
 
 use crate::install::{NotOpened, call_before_first_test};
@@ -125,16 +126,21 @@ pub(crate) fn raise(
     );
     add_hit_bits(outside | take_hit_bits().without(Assumption::TestSessionAfterInitialization));
     let change = at.changed(&session.left_stamp());
-    // Static reach facts showed no change of session state ([`measured`]); the code they do not follow (Microsoft's event
-    // subscribers a write reaches) still may.
-    if let Some(state) = change.session {
-        return Err(format!("{what} changed {state}: what BC leaves there is not measured (corpus PR 1803)").into());
-    }
-    if change.number_sequences || change.isolated_storage || change.random {
-        return Err(format!(
-            "{what} changed a number sequence, isolated storage or Random: what BC leaves there is not measured (corpus PR 1803)"
-        )
-        .into());
+    // Static reach facts showed no change of session state ([`measured`]); the code they do not follow (the apps under
+    // test's subscribers of a dependency app's event) still may. Every test reads WorkDate, the language and the bindings
+    // (`state::READ_BY_ALL`), and a refusal of the readers of the other kinds would refuse tests main runs: the codeunit
+    // opens again on a new session that does not raise the event, main's result (`install::Reopen::without_init`).
+    let other = [
+        (change.number_sequences, "a number sequence"),
+        (change.isolated_storage, "isolated storage"),
+        (change.random, "Random"),
+    ];
+    if let Some(state) = (change.session).or_else(|| other.iter().find(|(c, _)| *c).map(|&(_, what)| what)) {
+        return Err(NotOpened {
+            why: format!("{what} changed {state}, which its static reach did not show"),
+            retry_without_init: true,
+            ..NotOpened::default()
+        });
     }
     session.mark_declared_form(&change);
     match ran {

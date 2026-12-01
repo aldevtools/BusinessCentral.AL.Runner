@@ -95,7 +95,10 @@ fn run(body: &str) -> super::tests::OutcomesAndHits {
 
 /// The hits of test `name`.
 fn hits_of(hits: &[(String, Vec<&'static str>)], name: &str) -> Vec<&'static str> {
-    hits.iter().find(|(t, _)| t == name).map(|(_, h)| h.clone()).unwrap_or_default()
+    hits.iter()
+        .find(|(t, _)| t == name)
+        .map(|(_, h)| h.clone())
+        .unwrap_or_default()
 }
 
 /// Main's result (the event is not raised): the counter reads 0, and the test that reads nothing is a clean pass.
@@ -115,7 +118,13 @@ fn assert_not_raised((o, hits): super::tests::OutcomesAndHits) {
 #[test]
 fn the_test_session_raises_on_after_initialization_once_before_the_first_test() {
     let (o, hits) = run("begin end;");
-    assert_eq!(o, vec![("CounterReadsOne".to_string(), Outcome::Pass), ("ReadsNothing".to_string(), Outcome::Pass)]);
+    assert_eq!(
+        o,
+        vec![
+            ("CounterReadsOne".to_string(), Outcome::Pass),
+            ("ReadsNothing".to_string(), Outcome::Pass)
+        ]
+    );
     assert_eq!(hits_of(&hits, "CounterReadsOne"), vec![ENTRY], "{hits:?}");
     assert_eq!(hits_of(&hits, "ReadsNothing"), Vec::<&str>::new(), "{hits:?}");
 }
@@ -137,7 +146,13 @@ fn a_subscriber_that_asks_is_in_progress_reads_true_and_the_test_false() {
         "var C: Codeunit \"IE Counter\"; S: Codeunit \"System Initialization\";\n    begin\n        if C.SeenText",
     );
     let (o, hits) = run_over(DEP, &src);
-    assert_eq!(o, vec![("CounterReadsOne".to_string(), Outcome::Pass), ("ReadsNothing".to_string(), Outcome::Pass)]);
+    assert_eq!(
+        o,
+        vec![
+            ("CounterReadsOne".to_string(), Outcome::Pass),
+            ("ReadsNothing".to_string(), Outcome::Pass)
+        ]
+    );
     assert_eq!(hits_of(&hits, "CounterReadsOne"), vec![ENTRY], "{hits:?}");
     assert_eq!(hits_of(&hits, "ReadsNothing"), Vec::<&str>::new(), "{hits:?}");
 }
@@ -182,7 +197,10 @@ fn an_own_company_open_subscriber_below_151_keeps_mains_result() {
 // Codeunit 151 without its Boolean InitializationInProgress (another shape of System Application) keeps main's result.
 #[test]
 fn codeunit_151_without_its_in_progress_global_keeps_mains_result() {
-    assert_not_raised(run_over(&DEP.replace("InitializationInProgress", "Busy"), &main("begin end;")));
+    assert_not_raised(run_over(
+        &DEP.replace("InitializationInProgress", "Busy"),
+        &main("begin end;"),
+    ));
 }
 
 // Review of PR 9925, H1: a subscriber that fails while it runs does not refuse the codeunit. What the raise changed is
@@ -190,15 +208,18 @@ fn codeunit_151_without_its_in_progress_global_keeps_mains_result() {
 #[test]
 fn a_subscriber_that_fails_refuses_only_the_readers_of_what_the_raise_left() {
     let (o, hits) = run("begin Error('boom'); end;");
-    assert!(matches!(&o[0], (n, Outcome::NotRun(why)) if n == "CounterReadsOne" && why.contains("boom")), "{o:?}");
+    assert!(
+        matches!(&o[0], (n, Outcome::NotRun(why)) if n == "CounterReadsOne" && why.contains("boom")),
+        "{o:?}"
+    );
     assert_eq!(o[1], ("ReadsNothing".to_string(), Outcome::Pass), "{o:?}");
     assert_eq!(hits_of(&hits, "ReadsNothing"), Vec::<&str>::new(), "{hits:?}");
 }
 
 // The static reach does not follow the apps under test's subscribers of a dependency app's event: a session state change
-// made there shows only in the run, and refuses the codeunit (login_init.rs `raise`).
-#[test]
-fn a_session_state_change_the_static_reach_does_not_show_refuses_the_codeunit() {
+// made there shows only in the run. The codeunit opens again on a new session without the raise: main's result
+// (login_init.rs `raise`, `install::NotOpened::retry_without_init`).
+fn dependency_event_subscriber_does(body: &str) -> super::tests::OutcomesAndHits {
     let dep = format!(
         "{DEP}
 codeunit 152 \"IE Dep Publisher\"
@@ -208,12 +229,20 @@ codeunit 152 \"IE Dep Publisher\"
 }}"
     );
     let src = main("var P: Codeunit \"IE Dep Publisher\"; begin P.Fire(); end;")
-        + "codeunit 51103 \"IE Dep Event Subs\" {
+        + &format!(
+            "codeunit 51103 \"IE Dep Event Subs\" {{
     [EventSubscriber(ObjectType::Codeunit, Codeunit::\"IE Dep Publisher\", 'OnFired', '', false, false)]
-    local procedure OnFired() begin WorkDate(20300101D); end; }";
-    let (o, _) = run_over(&dep, &src);
-    assert!(
-        o.iter().all(|(_, r)| matches!(r, Outcome::NotRun(why) if why.contains("OnAfterInitialization") && why.contains("WorkDate"))),
-        "{o:?}"
-    );
+    local procedure OnFired() begin {body} end; }}"
+        );
+    run_over(&dep, &src)
+}
+
+#[test]
+fn a_session_state_change_the_static_reach_does_not_show_keeps_mains_result() {
+    assert_not_raised(dependency_event_subscriber_does("WorkDate(20300101D);"));
+}
+
+#[test]
+fn a_random_reseed_the_static_reach_does_not_show_keeps_mains_result() {
+    assert_not_raised(dependency_event_subscriber_does("Randomize(7);"));
 }

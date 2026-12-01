@@ -1,0 +1,1 @@
+# No difference expected: the raise changed session state its static reach did not show; the codeunit opens again without it (main's result).
