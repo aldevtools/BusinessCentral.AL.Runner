@@ -11,9 +11,14 @@
 //! company (E2 :193). Put back: a `Restart` (E4 :326; F4 :722 fails) or `Delete` (E5 :392) of a sequence of every company,
 //! a `Next` on a sequence OnRun deleted and inserted again (O1 :525, O2 :590), an `IsolatedStorage.Set` of a Text (K1 :789;
 //! K3 :905 fails) and `Delete` (K2 :847) of a key with DataScope Module set with a plain Set. Every other shape is
-//! [`Left::Unmeasured`]. Entry points: `Log`, `left`, `TestEnd`.
+//! [`Left::Unmeasured`]. Served on the major the probe ran on ([`Facts::e_cells`]).
+//!
+//! Corpus PR 1749 (open; assumption `runner-function-no-commit`), the cells of SqNextNoCommit.al without a Commit() before
+//! the change ([`no_commit_cells`]), measured on BC 28.4 and BC 29 ([`Facts::no_commit_cells`]). Entry points: `Log`,
+//! `left`, `TestEnd`.
 
 use crate::sessionops::Sequence;
+use al_builtins::assumptions::Assumption;
 use std::collections::HashMap;
 
 type Key = (String, String);
@@ -81,6 +86,8 @@ pub(crate) struct Log {
     tests_ended: u32,
     /// The sequences an earlier test kept, by exact key: their state as kept and at the checkpoint.
     kept_values: HashMap<Key, (Sequence, Sequence)>,
+    /// The calls of the codeunit's first test, once it ended.
+    first: Option<Stretch>,
 }
 
 impl Log {
@@ -118,9 +125,22 @@ impl Log {
         std::mem::take(&mut self.test)
     }
 
-    /// A test of the codeunit ended: the tests after it are not the codeunit's first.
-    pub(crate) fn note_ended(&mut self) {
+    /// A test of the codeunit ended, with its calls `test`: the tests after it are not the codeunit's first.
+    pub(crate) fn note_ended(&mut self, test: Option<Stretch>) {
+        if self.tests_ended == 0 {
+            self.first = test;
+        }
         self.tests_ended += 1;
+    }
+
+    /// The calls of the codeunit's first test, when the test that ends now is its second.
+    pub(crate) fn first_when_second(&self) -> Option<&Stretch> {
+        self.first.as_ref().filter(|_| self.tests_ended == 1)
+    }
+
+    /// An earlier test of the codeunit kept sequence `key` (its exact key, as [`Log::keep`] holds it).
+    pub(crate) fn kept(&self, key: &Key) -> bool {
+        self.kept_values.contains_key(key)
     }
 
     pub(crate) fn on_run(&self) -> &Stretch {
@@ -150,15 +170,25 @@ impl Log {
     }
 }
 
-/// What the rollback leaves of a key the checkpoint held and the test changed.
+/// What the rollback leaves of a key the checkpoint held and the test changed, and the assumption its cell runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Left {
     /// As the test left it.
-    Kept,
+    Kept(Assumption),
     /// As at the checkpoint after OnRun.
-    Restored,
+    Restored(Assumption),
     /// No cell measures it.
     Unmeasured,
+}
+
+/// The data scope of an isolated storage slot, as [`left`] reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Scope {
+    Module,
+    /// DataScope::Company of the session's company.
+    Company,
+    /// User, CompanyAndUser, or a sequence (no scope).
+    Other,
 }
 
 /// The facts of one key [`left`] reads.
@@ -168,27 +198,43 @@ pub(crate) struct Facts<'a> {
     pub key: &'a Key,
     /// The session's company.
     pub company: &'a str,
-    /// For a slot: its data scope is Module, and the checkpoint holds a plain value (set with Set, not SetEncrypted or as
+    /// For a slot: its data scope, and whether the checkpoint holds a plain value (set with Set, not SetEncrypted or as
     /// a SecretText).
-    pub module_scope: bool,
+    pub scope: Scope,
     pub plain: bool,
     /// The test that ended is the codeunit's first ([`Log::first_test`]), as test a of every cell.
     pub first_test: bool,
+    /// The calls of the codeunit's first test, when the test that ended is its second ([`Log::first_when_second`]); and
+    /// whether an earlier test kept this sequence ([`Log::kept`]).
+    pub first: Option<&'a Stretch>,
+    pub kept_before: bool,
     pub end: TestEnd,
+    /// The target is a major corpus PR 1624 ran on (BC 28.4), and one corpus PR 1749 ran on (BC 28.4 and BC 29,
+    /// al-version `runner_function_no_commit_measured`).
+    pub e_cells: bool,
+    pub no_commit_cells: bool,
 }
 
-/// What the rollback leaves of a key, by the cells of corpus PR 1624 (module header). `on_run` and `test`: the calls of
-/// the codeunit's OnRun and of the test that ended.
+/// What the rollback leaves of a key: by the cells of corpus PR 1749 ([`no_commit_cells`], first), else by those of corpus
+/// PR 1624 (module header). `on_run` and `test`: the calls of the codeunit's OnRun and of the test that ended.
 pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
     let on_run_writes: Vec<&str> = on_run.writes(f.kind, f.key).iter().map(|c| c.method).collect();
     let test_writes = test.writes(f.kind, f.key);
+    if let Some(left) = no_commit_cells(f, &on_run_writes, on_run, test) {
+        return left;
+    }
     // The one write of the test, and the AL Commit() statements of the test before and after it.
-    let ([only], true) = (test_writes.as_slice(), f.first_test) else {
+    let ([only], true, true) = (test_writes.as_slice(), f.first_test, f.e_cells) else {
         return Left::Unmeasured;
     };
     let (before, after) = (only.commits_before, test.commits - only.commits_before);
     let (passed, failed) = (f.end == TestEnd::Passed, f.end == TestEnd::FailedTrusted);
     let (every, company) = (f.key.0.is_empty(), f.key.0 == f.company);
+    let module_scope = f.scope == Scope::Module;
+    let (kept, restored) = (
+        Left::Kept(Assumption::RunnerFunctionStorage),
+        Left::Restored(Assumption::RunnerFunctionStorage),
+    );
     // The E, F and K cells: OnRun read it at most and committed nothing ('found' path); test a ran one Commit()
     // (Initialize) before its write.
     let e_shape = on_run_writes.is_empty() && on_run.commits == 0 && before == 1;
@@ -202,27 +248,80 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
                     || (every && after == 1 && passed)
                     || (company && after == 0 && passed)) =>
         {
-            Left::Kept
+            kept
         }
         // E4, F4 (test a fails): every company, put back.
-        (Kind::Sequence, "Restart") if e_shape && every && after == 0 && (passed || failed) => Left::Restored,
+        (Kind::Sequence, "Restart") if e_shape && every && after == 0 && (passed || failed) => restored,
         // E5: every company, put back.
-        (Kind::Sequence, "Delete") if e_shape && every && after == 0 && passed => Left::Restored,
+        (Kind::Sequence, "Delete") if e_shape && every && after == 0 && passed => restored,
         // O1 (every company), O2 (the company): put back.
-        (Kind::Sequence, "Next") if o_shape && (every || company) && passed => Left::Restored,
+        (Kind::Sequence, "Next") if o_shape && (every || company) && passed => restored,
         // K1, K3 (test a fails): put back.
-        (Kind::Storage, "Set") if e_shape && f.module_scope && f.plain && after == 0 && (passed || failed) => {
-            Left::Restored
-        }
+        (Kind::Storage, "Set") if e_shape && module_scope && f.plain && after == 0 && (passed || failed) => restored,
         // K2: put back.
-        (Kind::Storage, "Delete") if e_shape && f.module_scope && f.plain && after == 0 && passed => Left::Restored,
+        (Kind::Storage, "Delete") if e_shape && module_scope && f.plain && after == 0 && passed => restored,
         _ => Left::Unmeasured,
+    }
+}
+
+/// The cells of corpus PR 1749 (open; assumption `runner-function-no-commit`), SqNextNoCommit.al, measured under runner 61300
+/// (TestIsolation = Function) on BC 28.4 and BC 29, the same on both; each reading test asserts its runner's reading. In each
+/// cell the sequence or key was there before the run of the codeunit (made outside any test isolation) and its OnRun only
+/// read it ('found') and made no Commit(), and test a is the codeunit's first test and passed. Kept, the next test reads
+/// `b_start = a_changed`: one, two or three Next on a sequence of every company (CompanySpecific false) with no Commit() in
+/// the test (N1b :137, N2b :211, N3b :286; T1b :446, whose test a takes its two through a TryFunction); one or two Next on a
+/// sequence of the company made and read with the overloads without CompanySpecific, no Commit() (D2b :839, D1b :732, both
+/// through a TryFunction); a Range after the one Commit() of Initialize (R1b :519); and C1c :371: test a took one Next on a
+/// sequence of every company, test b, the codeunit's second, takes one more, no Commit() in either, and test c reads it
+/// kept. Put back, test b reads `v0`: an IsolatedStorage.SetEncrypted of a Module key (K4b :592) or a Set of a Text of a
+/// Company key (K5b :657), each set with a plain Set at the checkpoint, after the one Commit() of Initialize. `None`: no cell
+/// of the PR; [`left`] reads the cells of corpus PR 1624.
+fn no_commit_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretch) -> Option<Left> {
+    let (kept, restored) = (
+        Some(Left::Kept(Assumption::RunnerFunctionNoCommit)),
+        Some(Left::Restored(Assumption::RunnerFunctionNoCommit)),
+    );
+    let found = on_run_writes.is_empty() && on_run.commits == 0;
+    let (true, true, TestEnd::Passed) = (f.no_commit_cells, found, f.end) else {
+        return None;
+    };
+    let writes = test.writes(f.kind, f.key);
+    let methods: Vec<&str> = writes.iter().map(|c| c.method).collect();
+    let (every, company, none) = (f.key.0.is_empty(), f.key.0 == f.company, test.commits == 0);
+    // C1's test b: the first test kept the sequence with one Next and no Commit() (C1a, the N1 shape).
+    if let Some(first) = f.first {
+        let first_one_next = first.writes(f.kind, f.key).iter().map(|c| c.method).eq(["Next"]) && first.commits == 0;
+        return match (f.kind, methods.as_slice()) {
+            (Kind::Sequence, ["Next"]) if every && none && f.kept_before && first_one_next => kept,
+            _ => None,
+        };
+    }
+    let true = f.first_test else {
+        return None;
+    };
+    // The one Commit() of Initialize, before the write, and none after it.
+    let after_initialize = test.commits == 1 && writes.first().map(|c| c.commits_before) == Some(1);
+    match (f.kind, methods.as_slice()) {
+        // N1, N2, N3, T1, C1a.
+        (Kind::Sequence, ["Next"] | ["Next", "Next"] | ["Next", "Next", "Next"]) if every && none => kept,
+        // D2, D1.
+        (Kind::Sequence, ["Next"] | ["Next", "Next"]) if company && none => kept,
+        // R1.
+        (Kind::Sequence, ["Range"]) if every && after_initialize => kept,
+        // K4, K5.
+        (Kind::Storage, ["SetEncrypted"]) if f.scope == Scope::Module && f.plain && after_initialize => restored,
+        (Kind::Storage, ["Set"]) if f.scope == Scope::Company && f.plain && after_initialize => restored,
+        _ => None,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    const KEPT: Left = Left::Kept(Assumption::RunnerFunctionStorage);
+    const BACK: Left = Left::Restored(Assumption::RunnerFunctionStorage);
+    const KEPT_NC: Left = Left::Kept(Assumption::RunnerFunctionNoCommit);
+    const BACK_NC: Left = Left::Restored(Assumption::RunnerFunctionNoCommit);
 
     fn key(company: &str) -> Key {
         (company.into(), "s".into())
@@ -245,10 +344,14 @@ mod tests {
             kind,
             key: k,
             company: "c",
-            module_scope: true,
+            scope: Scope::Module,
             plain: true,
             first_test: true,
+            first: None,
+            kept_before: false,
             end,
+            e_cells: true,
+            no_commit_cells: true,
         }
     }
 
@@ -264,10 +367,10 @@ mod tests {
         let next = |k: &Key, commits| stretch(seq, k, &[("Exists", 1), ("Current", 1), ("Next", 1)], commits);
         let (p, f) = (TestEnd::Passed, TestEnd::FailedTrusted);
         // E1, F1, E3 (every company), E2 (the company): kept.
-        assert_eq!(left(&facts(seq, &all, p), &found(&all), &next(&all, 1)), Left::Kept);
-        assert_eq!(left(&facts(seq, &all, f), &found(&all), &next(&all, 1)), Left::Kept);
-        assert_eq!(left(&facts(seq, &all, p), &found(&all), &next(&all, 2)), Left::Kept);
-        assert_eq!(left(&facts(seq, &own, p), &found(&own), &next(&own, 1)), Left::Kept);
+        assert_eq!(left(&facts(seq, &all, p), &found(&all), &next(&all, 1)), KEPT);
+        assert_eq!(left(&facts(seq, &all, f), &found(&all), &next(&all, 1)), KEPT);
+        assert_eq!(left(&facts(seq, &all, p), &found(&all), &next(&all, 2)), KEPT);
+        assert_eq!(left(&facts(seq, &own, p), &found(&own), &next(&own, 1)), KEPT);
         // Flipped: F1, E3 of the company; F1 with a Commit() after; another company; no Commit() before; two before;
         // two Nexts; a Range; not the codeunit's first test; OnRun took a Next; OnRun committed; a test refused.
         unmeasured(&facts(seq, &own, f), &found(&own), &next(&own, 1));
@@ -275,10 +378,14 @@ mod tests {
         unmeasured(&facts(seq, &all, f), &found(&all), &next(&all, 2));
         let other = key("d");
         unmeasured(&facts(seq, &other, p), &found(&other), &next(&other, 1));
-        unmeasured(
-            &facts(seq, &all, p),
-            &found(&all),
-            &stretch(seq, &all, &[("Next", 0)], 0),
+        // No Commit() at all: N1 of corpus PR 1749 (no_commit_cells).
+        assert_eq!(
+            left(
+                &facts(seq, &all, p),
+                &found(&all),
+                &stretch(seq, &all, &[("Next", 0)], 0)
+            ),
+            KEPT_NC
         );
         unmeasured(
             &facts(seq, &all, p),
@@ -290,10 +397,14 @@ mod tests {
             &found(&all),
             &stretch(seq, &all, &[("Next", 1), ("Next", 1)], 1),
         );
-        unmeasured(
-            &facts(seq, &all, p),
-            &found(&all),
-            &stretch(seq, &all, &[("Range", 1)], 1),
+        // A Range after one Commit(): R1 of corpus PR 1749 (no_commit_cells).
+        assert_eq!(
+            left(
+                &facts(seq, &all, p),
+                &found(&all),
+                &stretch(seq, &all, &[("Range", 1)], 1)
+            ),
+            KEPT_NC
         );
         let later = Facts {
             first_test: false,
@@ -318,9 +429,9 @@ mod tests {
         // E4, F4, E5 (every company): put back. Flipped: the company; a failed Delete; a Commit() after; not the first test.
         let restart = |k: &Key| stretch(seq, k, &[("Restart", 1)], 1);
         let delete = |k: &Key| stretch(seq, k, &[("Delete", 1)], 1);
-        assert_eq!(left(&facts(seq, &all, p), &found(&all), &restart(&all)), Left::Restored);
-        assert_eq!(left(&facts(seq, &all, f), &found(&all), &restart(&all)), Left::Restored);
-        assert_eq!(left(&facts(seq, &all, p), &found(&all), &delete(&all)), Left::Restored);
+        assert_eq!(left(&facts(seq, &all, p), &found(&all), &restart(&all)), BACK);
+        assert_eq!(left(&facts(seq, &all, f), &found(&all), &restart(&all)), BACK);
+        assert_eq!(left(&facts(seq, &all, p), &found(&all), &delete(&all)), BACK);
         unmeasured(&facts(seq, &own, p), &found(&own), &restart(&own));
         unmeasured(&facts(seq, &own, f), &found(&own), &restart(&own));
         unmeasured(&facts(seq, &own, p), &found(&own), &delete(&own));
@@ -339,8 +450,8 @@ mod tests {
         // test.
         let fresh = |k: &Key| stretch(seq, k, &[("Exists", 0), ("Delete", 0), ("Insert", 0)], 0);
         let next_o = |k: &Key| stretch(seq, k, &[("Next", 0)], 0);
-        assert_eq!(left(&facts(seq, &all, p), &fresh(&all), &next_o(&all)), Left::Restored);
-        assert_eq!(left(&facts(seq, &own, p), &fresh(&own), &next_o(&own)), Left::Restored);
+        assert_eq!(left(&facts(seq, &all, p), &fresh(&all), &next_o(&all)), BACK);
+        assert_eq!(left(&facts(seq, &own, p), &fresh(&own), &next_o(&own)), BACK);
         unmeasured(
             &facts(seq, &all, p),
             &fresh(&all),
@@ -363,14 +474,14 @@ mod tests {
         let delete = stretch(st, &k, &[("Delete", 1)], 1);
         let (p, f) = (TestEnd::Passed, TestEnd::FailedTrusted);
         // K1, K3, K2.
-        assert_eq!(left(&facts(st, &k, p), &found, &set), Left::Restored);
-        assert_eq!(left(&facts(st, &k, f), &found, &set), Left::Restored);
-        assert_eq!(left(&facts(st, &k, p), &found, &delete), Left::Restored);
+        assert_eq!(left(&facts(st, &k, p), &found, &set), BACK);
+        assert_eq!(left(&facts(st, &k, f), &found, &set), BACK);
+        assert_eq!(left(&facts(st, &k, p), &found, &delete), BACK);
         // Flipped: a failed Delete; another scope; an encrypted or secret value at the checkpoint; SetEncrypted; a Set of
         // a value that is not a Text; no Commit() before; a Commit() after; OnRun set it; not the codeunit's first test.
         unmeasured(&facts(st, &k, f), &found, &delete);
-        let flip = |module_scope, plain, first_test| Facts {
-            module_scope,
+        let flip = |module_scope: bool, plain, first_test| Facts {
+            scope: if module_scope { Scope::Module } else { Scope::Other },
             plain,
             first_test,
             ..facts(st, &k, p)
@@ -379,11 +490,156 @@ mod tests {
         unmeasured(&flip(true, false, true), &found, &set);
         unmeasured(&flip(true, false, true), &found, &delete);
         unmeasured(&flip(true, true, false), &found, &set);
-        unmeasured(&facts(st, &k, p), &found, &stretch(st, &k, &[("SetEncrypted", 1)], 1));
+        // SetEncrypted after the Commit() of Initialize: K4 of corpus PR 1749 (no_commit_cells).
+        assert_eq!(
+            left(&facts(st, &k, p), &found, &stretch(st, &k, &[("SetEncrypted", 1)], 1)),
+            BACK_NC
+        );
         unmeasured(&facts(st, &k, p), &found, &stretch(st, &k, &[("SetNotText", 1)], 1));
         unmeasured(&facts(st, &k, p), &found, &stretch(st, &k, &[("Set", 0)], 0));
         unmeasured(&facts(st, &k, p), &found, &stretch(st, &k, &[("Set", 1)], 2));
         unmeasured(&facts(st, &k, p), &stretch(st, &k, &[("Set", 0)], 0), &set);
+    }
+
+    #[test]
+    fn the_no_commit_cells_and_one_fact_flipped_each() {
+        let seq = Kind::Sequence;
+        let (all, own) = (key(""), key("c"));
+        let found = |k: &Key| stretch(seq, k, &[("Exists", 0)], 0);
+        let nexts = |k: &Key, n: usize| {
+            let calls: Vec<(&'static str, u32)> = std::iter::repeat_n(("Next", 0), n).collect();
+            stretch(seq, k, &calls, 0)
+        };
+        let p = TestEnd::Passed;
+        // N1, N2, N3, T1: one to three Nexts on every company, no Commit(); D2, D1: one or two on the company; R1: Range
+        // after Initialize's Commit().
+        for n in 1..=3 {
+            assert_eq!(left(&facts(seq, &all, p), &found(&all), &nexts(&all, n)), KEPT_NC);
+        }
+        for n in 1..=2 {
+            assert_eq!(left(&facts(seq, &own, p), &found(&own), &nexts(&own, n)), KEPT_NC);
+        }
+        let range = stretch(seq, &all, &[("Range", 1)], 1);
+        assert_eq!(left(&facts(seq, &all, p), &found(&all), &range), KEPT_NC);
+        // Flipped: four Nexts; three on the company; another company; a Commit() after; a failed test; not the
+        // codeunit's first test; OnRun took a Next; a Range without Initialize's Commit(); Next then Range; a major corpus
+        // PR 1749 did not run on.
+        unmeasured(&facts(seq, &all, p), &found(&all), &nexts(&all, 4));
+        unmeasured(&facts(seq, &own, p), &found(&own), &nexts(&own, 3));
+        let other = key("d");
+        unmeasured(&facts(seq, &other, p), &found(&other), &nexts(&other, 1));
+        unmeasured(
+            &facts(seq, &all, p),
+            &found(&all),
+            &stretch(seq, &all, &[("Next", 0), ("Next", 0)], 1),
+        );
+        unmeasured(&facts(seq, &all, TestEnd::FailedTrusted), &found(&all), &nexts(&all, 2));
+        let later = Facts {
+            first_test: false,
+            ..facts(seq, &all, p)
+        };
+        unmeasured(&later, &found(&all), &nexts(&all, 2));
+        unmeasured(
+            &facts(seq, &all, p),
+            &stretch(seq, &all, &[("Next", 0)], 0),
+            &nexts(&all, 2),
+        );
+        unmeasured(
+            &facts(seq, &all, p),
+            &found(&all),
+            &stretch(seq, &all, &[("Range", 0)], 0),
+        );
+        unmeasured(
+            &facts(seq, &all, p),
+            &found(&all),
+            &stretch(seq, &all, &[("Next", 0), ("Range", 0)], 0),
+        );
+        let unmeasured_major = Facts {
+            e_cells: false,
+            no_commit_cells: false,
+            ..facts(seq, &all, p)
+        };
+        unmeasured(&unmeasured_major, &found(&all), &nexts(&all, 2));
+        // On BC 29 (no_commit_cells alone) the cells of corpus PR 1624 are not served: E1.
+        let only_1749 = Facts {
+            e_cells: false,
+            ..facts(seq, &all, p)
+        };
+        unmeasured(&only_1749, &found(&all), &stretch(seq, &all, &[("Next", 1)], 1));
+        // K4 (Module, SetEncrypted), K5 (Company, Set). Flipped: User scope; Company SetEncrypted; encrypted at the
+        // checkpoint; no Commit() before.
+        let k = ("app1".to_string(), "k".to_string());
+        let st = Kind::Storage;
+        let kfound = stretch(st, &k, &[("Contains", 0)], 0);
+        let with = |scope, plain| Facts {
+            scope,
+            plain,
+            ..facts(st, &k, p)
+        };
+        let set_enc = stretch(st, &k, &[("SetEncrypted", 1)], 1);
+        let set = stretch(st, &k, &[("Set", 1)], 1);
+        assert_eq!(left(&with(Scope::Module, true), &kfound, &set_enc), BACK_NC);
+        assert_eq!(left(&with(Scope::Company, true), &kfound, &set), BACK_NC);
+        unmeasured(&with(Scope::Other, true), &kfound, &set);
+        unmeasured(&with(Scope::Company, true), &kfound, &set_enc);
+        unmeasured(&with(Scope::Module, false), &kfound, &set_enc);
+        unmeasured(&with(Scope::Company, true), &kfound, &stretch(st, &k, &[("Set", 0)], 0));
+    }
+
+    #[test]
+    fn the_chained_cell_and_one_fact_flipped_each() {
+        let seq = Kind::Sequence;
+        let (all, own) = (key(""), key("c"));
+        let found = |k: &Key| stretch(seq, k, &[("Exists", 0)], 0);
+        let one = |k: &Key| stretch(seq, k, &[("Current", 0), ("Next", 0)], 0);
+        let p = TestEnd::Passed;
+        // C1: test a kept the sequence with one Next, no Commit(); test b, the second, takes one more.
+        let first_a = one(&all);
+        let b = |k, first, kept_before| Facts {
+            first_test: false,
+            first: Some(first),
+            kept_before,
+            ..facts(seq, k, p)
+        };
+        assert_eq!(left(&b(&all, &first_a, true), &found(&all), &one(&all)), KEPT_NC);
+        // Flipped: not kept by test a; test a took two Nexts; test b took two; a Commit() in test b; the company; test b
+        // failed; a third test (no first-test calls handed over).
+        unmeasured(&b(&all, &first_a, false), &found(&all), &one(&all));
+        let two = stretch(seq, &all, &[("Next", 0), ("Next", 0)], 0);
+        unmeasured(&b(&all, &two, true), &found(&all), &one(&all));
+        unmeasured(&b(&all, &first_a, true), &found(&all), &two);
+        unmeasured(
+            &b(&all, &first_a, true),
+            &found(&all),
+            &stretch(seq, &all, &[("Next", 0)], 1),
+        );
+        let first_own = one(&own);
+        unmeasured(&b(&own, &first_own, true), &found(&own), &one(&own));
+        let failed = Facts {
+            end: TestEnd::FailedTrusted,
+            ..b(&all, &first_a, true)
+        };
+        unmeasured(&failed, &found(&all), &one(&all));
+        let third = Facts {
+            first_test: false,
+            kept_before: true,
+            ..facts(seq, &all, p)
+        };
+        unmeasured(&third, &found(&all), &one(&all));
+    }
+
+    #[test]
+    fn only_the_second_test_sees_the_first_tests_calls() {
+        let mut log = Log::default();
+        log.begin_tests();
+        log.call(Kind::Sequence, "Next", key(""));
+        assert!(log.first_when_second().is_none());
+        let a = log.end_test();
+        log.note_ended(Some(a));
+        assert!(log.first_when_second().is_some());
+        let b = log.end_test();
+        log.note_ended(Some(b));
+        assert!(log.first_when_second().is_none());
     }
 
     #[test]
@@ -393,8 +649,8 @@ mod tests {
         assert!(log.first_test());
         // A test that only read a sequence ended: the next test is not the first.
         log.call(Kind::Sequence, "Current", key(""));
-        log.end_test();
-        log.note_ended();
+        let test = log.end_test();
+        log.note_ended(Some(test));
         assert!(!log.first_test());
     }
 }
