@@ -2,7 +2,7 @@
 //! Every test codeunit of a BC session runs one after the other in BC's order on one thread; the single instances, rows,
 //! number sequence values and storage move along (P7: corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft against corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows).
 //! BC sessions are the suite and hub leg, or each line of `--test-suites`. A later codeunit of a session that ran after a
-//! test refused while it ran is flagged (`Assumption::StrictAfterRefused`).
+//! test refused while it ran is flagged (`Assumption::RanAfterRefusedStep`).
 
 use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppSource;
@@ -340,7 +340,7 @@ codeunit {id} "Seq Flag Reader {id}"
 }
 
 fn flagged(rt: &CorpusRuntime, t: &str) -> bool {
-    result(rt, t).assumptions.contains(&Assumption::StrictAfterRefused)
+    result(rt, t).assumptions.contains(&Assumption::RanAfterRefusedStep)
 }
 
 /// A test refused while it ran may have left state BC would not have: a later codeunit of its session whose reach can read
@@ -448,7 +448,7 @@ codeunit 60672 "Seq After Slow"
     );
     let after = result(&rt, "RunsAfterTheTimeLimitStop");
     assert_eq!(after.outcome, Outcome::Pass);
-    assert!(after.assumptions.contains(&Assumption::StrictAfterRefused));
+    assert!(after.assumptions.contains(&Assumption::RanAfterRefusedStep));
 }
 
 /// A codeunit that is not run as a whole but could leave nothing in the database (its tests roll back, its OnRun cannot
@@ -474,7 +474,7 @@ codeunit 60682 "Seq Reads Numbers After"
     let rt = run(src, &strict());
     let after = result(&rt, "TakesANumberAfterTheRefusedCodeunit");
     assert_eq!(after.outcome, Outcome::Pass, "{:?}", after.outcome);
-    assert!(after.assumptions.contains(&Assumption::StrictAfterRefused));
+    assert!(after.assumptions.contains(&Assumption::RanAfterRefusedStep));
 }
 
 /// Review of the draft (finding 1): what ran before a test was refused ran on BC too, so the single instances move on

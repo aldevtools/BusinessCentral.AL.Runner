@@ -7,9 +7,8 @@ use super::held_login::{
     self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_once_on_hub,
     login_rows_as_held, own_session_id, thaw_held,
 };
-use super::written::{
-    self, ReachFacts, ReachIndex, remainder_reach_facts, settled_flags, test_reach_facts, unfinished_reach_facts,
-};
+use super::after_refused;
+use super::written::{ReachIndex, test_reach_facts};
 use super::*;
 // What a reader of a table a skipped install holds on assumption gets (`blocked.rs` `Assumed`).
 use super::Assumed::{Marked, Refused};
@@ -841,12 +840,12 @@ fn run_codeunit_inner(
         };
         let mut out: Vec<(String, Outcome)> = Vec::new();
         // Every earlier test of the codeunit that did not run to its end: refused before it started, refused while it ran,
-        // or failed. A later failure is not trusted when such a test could have changed what it reads (`written.rs`).
+        // or failed (ADR-083: the tests after it name it).
         let mut unfinished: Vec<Unfinished> = Vec::new();
-        // Taken at the first failure that has an unfinished test before it; built once per engine, as it depends on the
-        // program only.
+        // ADR-083: the refused steps every test of the codeunit ran after (`after_refused.rs`).
+        let codeunit_steps: Vec<after_refused::Step> = Vec::new();
+        // Built once per engine, as it depends on the program only.
         let mut reach_index: Option<Arc<ReachIndex>> = None;
-        let flags = settled_flags(lowered, object);
         let mut panicked = false;
         // The refusals of the keys and sequences an earlier codeunit's tests changed (isolation::after_test) end here: this
         // codeunit runs on what the earlier one left, as main ran it; whether BC leaves the same is not measured.
@@ -896,27 +895,16 @@ fn run_codeunit_inner(
             let test_no = test_begins(scratch, session);
             let test_started = std::time::Instant::now();
             let draws_before = session.inherited_random_draws();
-            let carried_before = session.carried_random_draws();
             let bound_before = session.bound_subscriptions();
-            // The flags of the codeunit that already hold their only value when this test starts.
-            let settled: BTreeSet<(usize, usize)> =
-                {
-                    let inst = instance.borrow();
-                    flags
-                .iter()
-                .filter(|(g, v)| matches!(inst.globals.get(*g), Some(al_builtins::value::Value::Boolean(b)) if b == v))
-                .map(|(g, _)| (object, *g))
-                .collect()
-                };
             let routine = &obj.routines[r];
             let handlers = resolve_handlers(lowered, object, r);
             let (mut failure, mut refused_in): (Option<AlError>, Option<(usize, usize)>) = (None, None);
+            // Install code that did not run to its end wrote a table this test's record variables touch (ADR-083
+            // decision 2: the test runs, flagged).
+            let install_touched = skipped_install_touching(&skipped_installs, lowered, object, r, Marked).cloned();
             // Why a step of the test runner around this test was refused or failed (runner_reset.rs): what it left is not
             // known, so a later failure of the codeunit is not trusted.
             let mut runner_refused: Option<String> = None;
-            // A refusal raised by a statement of the test method itself: the statement's index in the body and the tables
-            // the test wrote before the refusal (al-runner issue 5961), for the trust of later failures.
-            let mut refused_rest: Option<Rest> = None;
             session.clear_fault_site();
             session.report_refusal_after_denial = refusal_after_denial(engine, lowered, &mut reach_index, object, r);
             al_builtins::assumptions::clear_hits();
@@ -938,8 +926,6 @@ fn run_codeunit_inner(
             } else if let Some(b) = blocked_site(lowered, object, r) {
                 refused_in = Some((b.object, b.routine));
                 Outcome::NotRun(b.text)
-            } else if let Some(reason) = skipped_install_touching(&skipped_installs, lowered, object, r, Marked) {
-                Outcome::NotRun(reason.clone())
             } else if let Some(reason) = company_open_refuses(r) {
                 Outcome::NotRun(reason)
             } else {
@@ -973,8 +959,6 @@ fn run_codeunit_inner(
                             perturb.host_seed.is_none(),
                             perturb.guid_seed.is_none(),
                         );
-                        // What the test (and the runner's steps around it) writes counts from here.
-                        let changes_from = session.store_mut().change_counter();
                         // The session language and WorkDate a refusal while the test runs puts back.
                         let carried = session.carried_state();
                         // A runner codeunit's OnBeforeTestRun that answers false skips the method: no body, no row
@@ -992,7 +976,6 @@ fn run_codeunit_inner(
                         if let (Ok(()), Some(seed)) = (&reset, library_seed) {
                             reset = runner_reset::library_seed(session, seed);
                         }
-                        let reset_ok = reset.is_ok();
                         if let (Err(why), false) = (&reset, skipped) {
                             runner_refused = Some(why.clone());
                         }
@@ -1082,25 +1065,6 @@ fn run_codeunit_inner(
                         session.set_runner_frames(String::new());
                         let timed_out = watchdog.and_then(Watchdog::finish);
                         let slept_out = session.sleep_budget_passed();
-                        // A refusal the method's call raised, whose innermost frame is the method: the statement it came
-                        // from. The writes are read before the rollback below undoes them.
-                        if reset_ok
-                            && !panicked
-                            && timed_out.is_none()
-                            && !slept_out
-                            && matches!(result, Err(Signal::Unsupported(_)))
-                        {
-                            refused_rest = session
-                                .refusal_site()
-                                .and_then(|site| site.last().copied())
-                                .filter(|f| f.object == object && f.routine == r)
-                                .and_then(|f| written::statement_at(lowered, object, r, f.pos))
-                                .map(|from| Rest {
-                                    from,
-                                    handlers: bound.handlers.iter().map(|&(_, h)| h).collect(),
-                                    written: session.store_mut().tables_changed_since(changes_from),
-                                });
-                        }
                         session.end_sleep_budget();
                         // The reason names the limit; the VM only knows that it was stopped. Both reasons start with the
                         // same words, which the outputs turn into the timeout row (`Test exceeded <N>s timeout.`).
@@ -1225,23 +1189,9 @@ fn run_codeunit_inner(
             // The test failed, taken before the checks below report a failure as not trusted or not run: its transaction was
             // rolled back either way, and the end of the test puts back what that rollback covers (isolation::after_test).
             let failed = matches!(outcome, Outcome::Fail(_));
-            // A test that did not run to its end (refused before it started, refused while it ran, failed) left the state the
-            // tests of the codeunit share other than BC did: the database (under TestIsolation = Codeunit), the globals of the
-            // codeunit and of the codeunits it holds, single-instance codeunits, and session state such as the `Random`
-            // sequence. A failure of a later test is not trusted when an unfinished test's static reach can change what the
-            // failing test reads (Tests-ERM "Discount Setup Notifications": the refused test would have reset the posting
-            // setups the test before it left blank). A refused test's partial run counts as its whole reach, except for one a
-            // statement of its own body refused: what it wrote before the refusal and the reach of the statements from that one
-            // on count (`remainder_reach_facts`, al-runner issue 5961). A failed test counts only through the `Random`
-            // sequence: its draws are not rolled back, while its database writes are, as they are in BC when the test fails
-            // there too. A failure judged not trusted may pass on BC and leave its writes and globals: it counts with its whole
-            // reach, as a test refused while it ran (`Ended::Untrusted`).
             // The numbers this test drew from a sequence it did not seed itself: they depend on what earlier tests drew
             // (Tests-SCM-Planning CalcPlanReqWkshForTransferLFLItem: a random end date before a random receipt date).
             let drew = session.inherited_random_draws() > draws_before;
-            // Of those, the numbers the run seed did not restart either (ADR-061): only they depend on an earlier test that
-            // cannot seed the sequence with `Randomize(n)`.
-            let drew_carried = session.carried_random_draws() > carried_before;
             // A test that read or wrote, while it ran, a table a Company Triggers subscriber wrote before the first test
             // (al-runner issue 5641), or one a watched login wrote (`login.rs`): what it found there is not pinned.
             // A read or write of any table an earlier Disabled codeunit left rows in is noted in `leak_hits`, whatever watched
@@ -1249,14 +1199,12 @@ fn run_codeunit_inner(
             let touched = session.store_mut().watch_hits();
             let hit = company_open.watch_hit(&touched, began);
             // A test that read or wrote a table install code that could not run touches, through a path its record
-            // variables do not show (a RecordRef): not run, as the static check does for a record variable (al-runner
-            // issue 8115, scenario s03b).
+            // variables do not show (a RecordRef): flagged, as for the static check of a record variable (al-runner issue
+            // 8115, scenario s03b; ADR-083 decision 2).
             let skipped_hit = began
                 .then(|| skipped_install_hit(&skipped_installs, &touched, Marked))
                 .flatten();
-            let outcome = match (hit.and_then(|t| company_open.touched(t, lowered)))
-                .or_else(|| skipped_hit.map(|(_, why)| why.clone()))
-            {
+            let outcome = match hit.and_then(|t| company_open.touched(t, lowered)) {
                 Some(why) => Outcome::NotRun(why),
                 None => {
                     if began {
@@ -1267,109 +1215,40 @@ fn run_codeunit_inner(
             };
             session.store_mut().watch(Default::default());
             let hit_time_limit = began && matches!(&outcome, Outcome::NotRun(m) if is_time_limit(m));
-            // A test the time limit stopped started from the same state as a failure does, so it is judged alike (al-runner
-            // issue 5776): `kind` names it in the reason.
-            let judged = match outcome {
-                Outcome::Fail(m) if !unfinished.is_empty() => Ok(("failure", m)),
-                Outcome::NotRun(m) if !unfinished.is_empty() && is_time_limit(&m) => Ok(("timeout", m)),
-                o => Err(o),
-            };
-            // `untrusted`: this test's failure was judged not trusted just above; it holds the failure's own error.
-            let (outcome, untrusted) = match judged {
-                Ok((kind, m)) => {
-                    let engine = session.engine.clone();
-                    let index: &ReachIndex =
-                        reach_index.get_or_insert_with(|| engine.derived(|| ReachIndex::new(&engine.events, lowered)));
-                    // This test's reach is walked only when an unfinished test's reach is fully known: an unknown part
-                    // decides alone (`changes_read_by`), and a walk costs about 150 ms with Microsoft's apps.
-                    let mut mine: Option<ReachFacts> = None;
-                    let found = unfinished.iter_mut().find_map(|u| {
-                    // A failed test counts through a manual binding it left that this test started with, and through the
-                    // `Random` sequence, which matters only when this test drew.
-                    if let Some(why) = u.left_binding_reason(&bound_before) {
-                        return Some(why);
-                    } else if u.ended == Ended::Failed && !drew {
-                        return None;
-                    }
-                    u.work_out_facts(&engine.events, lowered, index, object);
-                    let facts = u.facts.as_ref().expect("worked out");
-                    // ADR-061: each test restarts `Random` from the run seed, so an earlier test's draws matter only when
-                    // the sequence goes on past that restart, after a `Randomize(n)`; an earlier test that can call
-                    // `Randomize(n)` may have left that state, so every draw counts.
-                    let drew = if facts.seeds_random() { drew } else { drew_carried };
-                    match u.ended {
-                        Ended::Failed => (drew && facts.random()).then(|| {
-                            format!(
-                                "a test before this one in the codeunit did not pass ({}) and could draw random numbers, and this test draws random numbers: the shared sequence is not BC's",
-                                u.what
-                            )
-                        }),
-                        Ended::RefusedBeforeStart | Ended::RefusedMidRun | Ended::Untrusted => {
-                            // An unknown part of the earlier reach answers without this test's reach.
-                            let later = match facts.unknown {
-                                Some(_) => &ReachFacts::default(),
-                                None => mine.get_or_insert_with(|| test_reach_facts(&engine.events, lowered, index, object, r)),
-                            };
-                            facts.changes_read_by(later, checkpoint.is_none(), drew, &settled, lowered).map(|what| {
-                                let how = match u.ended {
-                                    Ended::RefusedMidRun => "was refused while it ran",
-                                    Ended::Untrusted => "failed and its failure is not trusted",
-                                    _ => "was refused before it started",
-                                };
-                                format!(
-                                    "an earlier test of this codeunit {how} ({}): {what}, so the state it would have left is not BC's",
-                                    u.what
-                                )
-                            })
-                        }
-                    }
-                });
-                    match found {
-                        Some(why) => {
-                            let untrusted = (kind == "failure").then(|| m.clone());
-                            (
-                                Outcome::NotRun(format!("{why}; this {kind} is not trusted: {m}")),
-                                untrusted,
-                            )
-                        }
-                        None if kind == "timeout" => (Outcome::NotRun(m), None),
-                        None => (Outcome::Fail(m), None),
-                    }
-                }
-                Err(o) => (o, None),
-            };
-            let ended = ended_of(&outcome, began, untrusted.is_some());
+            // ADR-083 decisions 1 and 2: the refused steps this test ran after. An earlier test refused before it started
+            // or while it ran (or a runner step around it), and install code that did not run to its end and wrote a table
+            // this test touches. A failed earlier test counts for a failure only, through a manual binding it left that
+            // this test started with or through the `Random` sequence when this test drew.
+            let mut steps: Vec<after_refused::Step> = codeunit_steps.clone();
+            steps.extend(unfinished.iter().filter(|u| u.ended != Ended::Failed).map(|u| u.step.clone()));
+            if matches!(outcome, Outcome::Fail(_)) {
+                let failed = unfinished.iter().filter(|u| u.ended == Ended::Failed);
+                steps.extend(
+                    failed
+                        .filter(|u| drew || u.bindings.untrusted.iter().any(|b| bound_before.contains(b)))
+                        .map(|u| u.step.clone()),
+                );
+            }
+            if let Some(why) = install_touched.or_else(|| skipped_hit.map(|(_, why)| why.clone())) {
+                steps.push(after_refused::Step::new("install code", &why));
+            }
+            let outcome = after_refused::mark(&name, outcome, &steps, &mut scratch.after_refused);
+            let ended = ended_of(&outcome, began);
             if stopped.is_none() {
                 let row = (obj.id.unwrap_or(0), name.as_str(), routine.name.as_str());
                 stopped = scratch.stopped_after(&outcome, hit_time_limit, row);
             }
             note_test_ended(scratch, session, ended, runner_refused.is_some(), test_no, &name);
-            let ended_from = unfinished.len();
             if let (Some(ended), Outcome::NotRun(why) | Outcome::Fail(why)) = (ended, &outcome) {
                 unfinished.push(Unfinished {
-                    routine: r,
-                    what: what_of(&routine.name, ended, why, untrusted.as_deref()),
+                    step: step_of(&routine.name, ended, why),
                     bindings: left_bindings(session, &bound_before, ended, measured_bindings, sequences.as_ref()),
                     ended,
-                    facts: None,
-                    rest: if ended == Ended::RefusedMidRun {
-                        refused_rest.take()
-                    } else {
-                        None
-                    },
                 });
             }
             if let Some(why) = runner_refused {
-                unfinished.push(Unfinished::runner_step(r, &routine.name, &why));
+                unfinished.push(Unfinished::runner_step(&routine.name, &why));
             }
-            type_left_unknown(
-                session,
-                &mut unfinished[ended_from..],
-                engine,
-                lowered,
-                &mut reach_index,
-                object,
-            );
             // A Commit() inside a test under Function isolation is rolled back with the rest of the test: under BC's
             // TestRunnerHub with RequiredTestIsolation = Function (corpus:"LT QU Function A"/QU_F05_WriteTxAroundCommit, corpus:"LT QU Function A"/QU_F06_CodeunitRunAfterCommit QU_F04_NextTestSees, corpus:"LT QU Function A"/QU_F09_LaterTestSeesCommittedRows
             // QU_F09_LaterTestSeesCommittedRows), and under a runner codeunit's TestIsolation = Function, the part before the
@@ -2140,31 +2019,6 @@ impl Watchdog {
     }
 }
 
-/// Tests that did not run to their end here and may have on BC (refused before or while they ran, a failure not trusted, a
-/// runner step around them) may have set the transaction type the next test method starts with
-/// (session-system/TxTypeNextTestMethod.al): when the reach of one can set it, or is not known, the type is not known
-/// (`Session::transaction_type_unknown`). A trusted failure stops on BC where it stops here, with the type it had.
-fn type_left_unknown(
-    session: &mut Session,
-    ended: &mut [Unfinished],
-    engine: &Arc<Engine>,
-    lowered: &Lowered,
-    reach_index: &mut Option<Arc<ReachIndex>>,
-    object: usize,
-) {
-    for u in ended.iter_mut().filter(|u| u.ended != Ended::Failed) {
-        if !session.transaction_type_known() {
-            return;
-        }
-        let index = reach_index.get_or_insert_with(|| engine.derived(|| ReachIndex::new(&engine.events, lowered)));
-        u.work_out_facts(&engine.events, lowered, index, object);
-        let facts = u.facts.as_ref().expect("worked out");
-        if facts.unknown.is_some() || facts.state_writes & written::state::TRANSACTION_TYPE != 0 {
-            session.transaction_type_unknown();
-        }
-    }
-}
-
 /// Test `test_no` ended. Notes it in `Scratch::unfinished_at` when it started and did not run to its end, or a runner
 /// step around it did not (ADR-066 amendment 7, option 1); notes the numbers it took (ADR-070 decision 3) and, in a
 /// watched codeunit, its number (ADR-070 decision 4).
@@ -2190,22 +2044,14 @@ fn note_test_ended(
 enum Ended {
     RefusedBeforeStart,
     RefusedMidRun,
-    /// It failed and the failure was judged not trusted: on BC it may have passed, so it counts with its whole reach, as
-    /// a test refused while it ran does. It is not one for `Ends::refused_mid_run`.
-    Untrusted,
     Failed,
 }
 
-/// A test of the codeunit that did not run to its end, for the trust of later failures.
+/// A test of the codeunit that did not run to its end, for the tests after it (ADR-083).
 struct Unfinished {
-    routine: usize,
-    /// Its name and how it ended, for the reason text.
-    what: String,
+    /// The step a later test names in its reporter line.
+    step: after_refused::Step,
     ended: Ended,
-    /// Its reach facts, worked out at the first later failure that asks.
-    facts: Option<ReachFacts>,
-    /// For a test refused by a statement of its own body: what it did not run (al-runner issue 5961).
-    rest: Option<Rest>,
     /// For a failed test: the manual bindings (`BindSubscription`) it made and left alive, for example on a global of the
     /// test codeunit, because it failed before its `UnbindSubscription` (al-runner issue 6924).
     bindings: LeftBindings,
@@ -2221,61 +2067,13 @@ struct LeftBindings {
 }
 
 impl Unfinished {
-    /// Works out [`Self::facts`] once: for a test a statement of its own body refused, what it did not run
-    /// ([`remainder_reach_facts`]), else its whole reach.
-    fn work_out_facts(
-        &mut self,
-        events: &al_vm::events::Registry,
-        lowered: &Lowered,
-        index: &ReachIndex,
-        object: usize,
-    ) {
-        let (rest, routine) = (&self.rest, self.routine);
-        self.facts.get_or_insert_with(|| {
-            rest.as_ref()
-                .and_then(|rest| {
-                    remainder_reach_facts(
-                        events,
-                        lowered,
-                        index,
-                        object,
-                        routine,
-                        rest.from,
-                        &rest.handlers,
-                        &rest.written,
-                    )
-                })
-                .unwrap_or_else(|| unfinished_reach_facts(events, lowered, index, object, routine))
-        });
-    }
-
-    /// A runner step around test `routine` (`name`) that did not run to its end may have left anything (decision
-    /// 2026-10-19: a refused construct in an earlier test's reach counts as "may change anything").
-    fn runner_step(routine: usize, name: &str, why: &str) -> Unfinished {
+    /// A runner step around test `name` that did not run to its end: a refused step for every later test.
+    fn runner_step(name: &str, why: &str) -> Unfinished {
         Unfinished {
-            routine,
-            what: format!("{name}: {why}").chars().take(120).collect(),
+            step: after_refused::Step::new(&format!("runner step around test {name}"), why),
             ended: Ended::RefusedMidRun,
             bindings: LeftBindings::default(),
-            rest: None,
-            facts: Some(ReachFacts {
-                unknown: Some("a step of the test runner around it did not run to its end".into()),
-                ..Default::default()
-            }),
         }
-    }
-
-    /// Why a later failure is not trusted when this failed test left a manual binding that the later test started with.
-    /// The binding outlives the test (corpus:"Test Event Manual Binding"/ManualSubscriber_Test09a_BindsAndDeliberatelyNeverUnbinds, corpus:"Test Event Manual Binding"/ManualSubscriber_Test09b_RebindOnSameInstanceAfterPriorTestNeverUnbound, Contract 9), and a second
-    /// `BindSubscription` of the instance raises "already been bound" (corpus:"Test Event Manual Binding"/BindSubscription_StatementForm_AlreadyBoundInstance_Raises, Contract 8). On BC
-    /// the earlier test may pass and unbind, so the later test would start without it.
-    fn left_binding_reason(&self, bound_at_start: &[usize]) -> Option<String> {
-        self.bindings.untrusted.iter().any(|b| bound_at_start.contains(b)).then(|| {
-            format!(
-                "a test before this one in the codeunit did not pass ({}) and left a manual event subscription bound that it would have unbound later: the bindings this test starts with are not BC's",
-                self.what
-            )
-        })
     }
 }
 
@@ -2294,7 +2092,7 @@ fn left_bindings(
     sequences: Option<&crate::isolation::CodeunitSequences>,
 ) -> LeftBindings {
     use al_builtins::value::Value;
-    if !matches!(ended, Ended::Failed | Ended::Untrusted) {
+    if ended != Ended::Failed {
         return LeftBindings::default();
     }
     let left = session
@@ -2336,33 +2134,18 @@ fn assume_kept_bindings(unfinished: &[Unfinished], bound: &[usize]) {
     }
 }
 
-/// What a test refused by a statement of its own body left undone, for [`remainder_reach_facts`].
-struct Rest {
-    /// The index in the body of the statement it was refused in.
-    from: usize,
-    /// Its handler functions (routines of the test codeunit).
-    handlers: Vec<usize>,
-    /// The tables it wrote before the refusal, which the rollback undid.
-    written: BTreeSet<u32>,
-}
-
-/// The name of test `name` and how it ended, for a later reason text, cut at 120 characters. `why` is its outcome's
-/// text; `untrusted` the failure's own error when it was judged not trusted. An untrusted failure names that error, not
-/// the reason it is not trusted, so a chain of them does not nest.
-fn what_of(name: &str, ended: Ended, why: &str, untrusted: Option<&str>) -> String {
-    let (how, why) = match (ended, untrusted) {
-        (Ended::RefusedBeforeStart, _) => ("not run", why),
-        (Ended::RefusedMidRun, _) => ("did not run", why),
-        (Ended::Untrusted, Some(error)) => ("failed, not trusted", error),
-        (Ended::Failed | Ended::Untrusted, _) => ("failed", why),
+/// The step test `name` is for a later test: how it ended and `why` (its outcome's text).
+fn step_of(name: &str, ended: Ended, why: &str) -> after_refused::Step {
+    let what = match ended {
+        Ended::Failed => format!("failed test {name}"),
+        Ended::RefusedBeforeStart | Ended::RefusedMidRun => format!("refused test {name}"),
     };
-    format!("{name}: {how} ({why})").chars().take(120).collect()
+    after_refused::Step::new(&what, why)
 }
 
-/// How a test that did not pass ended (`None`: it passed or was skipped). `untrusted`: its failure was judged not trusted.
-fn ended_of(outcome: &Outcome, began: bool, untrusted: bool) -> Option<Ended> {
+/// How a test that did not pass ended (`None`: it passed or was skipped).
+fn ended_of(outcome: &Outcome, began: bool) -> Option<Ended> {
     match outcome {
-        Outcome::NotRun(_) if untrusted => Some(Ended::Untrusted),
         Outcome::NotRun(_) if !began => Some(Ended::RefusedBeforeStart),
         Outcome::NotRun(_) => Some(Ended::RefusedMidRun),
         Outcome::Fail(_) => Some(Ended::Failed),
@@ -2454,7 +2237,7 @@ fn mark_test_start_assumptions(
 
 #[cfg(test)]
 mod tests {
-    use super::{Ended, LeftBindings, Stopped, Unfinished, WATCHDOG_POLL, Watchdog, ends_of, stop_by};
+    use super::{Stopped, WATCHDOG_POLL, Watchdog, stop_by};
     use std::sync::Arc;
 
     /// The limit counts the CPU time of the test thread: a thread that waits is not stopped at the
@@ -2551,26 +2334,5 @@ mod tests {
             assert!(x > 0);
             assert_eq!(w.finish(), None, "test {n} was stopped under 60 % of the limit");
         }
-    }
-
-    fn unfinished(ended: Ended) -> Unfinished {
-        Unfinished {
-            routine: 0,
-            what: String::new(),
-            ended,
-            facts: None,
-            rest: None,
-            bindings: LeftBindings::default(),
-        }
-    }
-
-    /// An untrusted failure counts as a test that started and did not run to its end, as a trusted failure does, but it
-    /// is not a test refused while it ran: the strict-order taint and the hand-on of single instances read only that.
-    #[test]
-    fn an_untrusted_failure_is_unfinished_after_start_but_not_refused_mid_run() {
-        let e = ends_of(&[unfinished(Ended::Untrusted)], false);
-        assert!(e.unfinished_after_start && !e.refused_mid_run);
-        let e = ends_of(&[unfinished(Ended::Untrusted), unfinished(Ended::RefusedMidRun)], false);
-        assert!(e.refused_mid_run);
     }
 }

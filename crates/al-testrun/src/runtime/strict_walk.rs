@@ -7,7 +7,7 @@
 //! codeunit to codeunit as `chain_walk.rs` carries them (`ChainWalk::sequential`); there is no run ahead and no run
 //! again. The result is exact by construction (P7: `corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft` against
 //! `corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows`), except after a test the runtime could not run to its end: the later codeunits of that
-//! session are flagged (`Assumption::StrictAfterRefused`), as their state is no longer BC's.
+//! session are flagged (`Assumption::RanAfterRefusedStep`), as their state is no longer BC's.
 //!
 //! A suite's hub leg and the codeunits runner 130450 runs share one database in BC, so they are one walk: the hub leg
 //! first, then the rest, the single instances starting fresh at that boundary (`chain_walk.rs` `starts_fresh`). That
@@ -24,7 +24,7 @@
 //! parallel, one thread per walk (`threads::run_parallel`), and merges results, details and the chain report.
 //! `stops_session`/`after_run`: a test refused while it ran, a time-limit stop, a codeunit none of whose tests ran or a
 //! panic stops the session; `strict_taint.rs` (`Taint`, `unit_facts`) flags a later codeunit
-//! `Assumption::StrictAfterRefused` only when its reach can read what the stopped (or flagged) codeunits' reach could
+//! `Assumption::RanAfterRefusedStep` only when its reach can read what the stopped (or flagged) codeunits' reach could
 //! have changed (`ReachFacts::changes_read_by`; an unknown reach on either side flags, a panic, a codeunit refused as a
 //! whole after its session started or a codeunit that is not run drops the single instances and flags all later ones
 //! (`strict_walk::singles_held` before and after each run, `Scratch::hands_on_none`); after a test refused while it ran
@@ -94,18 +94,28 @@ pub(super) fn stops_session(r: &UnitResult) -> bool {
     }
 }
 
-/// Marks every test of the unit's run: it started from state that is not BC's.
-pub(super) fn flag_after_refused(r: &mut UnitResult) {
+/// Marks every test of the unit's run that ran after `step` (ADR-083): it started from state that is not BC's. A pass is
+/// flagged with its reporter line, a failure gets the line; a test not run keeps its own reason.
+pub(super) fn flag_after_refused(r: &mut UnitResult, step: &super::after_refused::Step) {
     if let Ok(done) = &mut r.result {
-        for (test, _) in &done.0 {
+        let steps = std::slice::from_ref(step);
+        for (test, outcome) in &mut done.0 {
+            if matches!(outcome, Outcome::NotRun(_)) {
+                continue;
+            }
+            if let Outcome::Fail(m) = outcome {
+                *m = format!("{m}\n{}", super::after_refused::line(steps));
+            } else {
+                done.5.after_refused.push((test.clone(), super::after_refused::line(steps)));
+            }
             match done.3.iter_mut().find(|(t, _)| t == test) {
                 Some((_, hits)) => {
-                    if !hits.contains(&Assumption::StrictAfterRefused) {
-                        hits.push(Assumption::StrictAfterRefused);
+                    if !hits.contains(&Assumption::RanAfterRefusedStep) {
+                        hits.push(Assumption::RanAfterRefusedStep);
                         hits.sort();
                     }
                 }
-                None => done.3.push((test.clone(), vec![Assumption::StrictAfterRefused])),
+                None => done.3.push((test.clone(), vec![Assumption::RanAfterRefusedStep])),
             }
         }
     }
@@ -116,34 +126,40 @@ pub(super) fn singles_held() -> bool {
     super::run::LANE_SINGLES.with(|c| matches!(*c.borrow(), Some(Some(_))))
 }
 
-/// A unit of a sequential walk ran (`r`): flags it when it can read what the stopped or flagged units before it could have
-/// changed (`strict_taint.rs`), and notes it there when it stopped the session or was flagged. `dropped`: the unit was
-/// handed single instances and handed none on ([`singles_held`] before and after its run). That happens when it panicked,
-/// when a test of it panicked (`Scratch::hands_on_none`), and when it was refused as a whole after its session started (the
-/// early returns of `run.rs` `run_codeunit_inner`; second review, findings A and B): every later unit is flagged.
-pub(super) fn after_run(
-    taint: &mut super::strict_taint::Taint,
-    engine: &Arc<al_vm::Engine>,
-    lowered: &al_sema::lower::Lowered,
-    u: &Unit,
-    r: &mut UnitResult,
-    dropped: bool,
-) {
-    let stops = stops_session(r) || dropped;
-    if !stops && !taint.active() {
-        return;
+/// The first codeunit of a sequential walk that stopped its BC session (ADR-083): every codeunit after it is flagged.
+#[derive(Default)]
+pub(super) struct Stopped(Option<super::after_refused::Step>);
+
+impl Stopped {
+    /// Notes that codeunit `name` stopped the session for reason `why`, unless one stopped before.
+    pub(super) fn note(&mut self, name: &str, why: &str) {
+        self.0.get_or_insert_with(|| super::after_refused::Step::new(&format!("codeunit {name}"), why));
     }
-    let facts = super::strict_taint::unit_facts(engine, lowered, u.oi);
-    let flagged = taint.active() && taint.reaches(&facts, lowered);
-    if flagged {
-        flag_after_refused(r);
+}
+
+/// A unit of a sequential walk ran (`r`): flags it when a unit before it stopped the session, and notes it when it stopped
+/// the session itself. `dropped`: the unit was handed single instances and handed none on ([`singles_held`] before and
+/// after its run): it panicked, a test of it panicked (`Scratch::hands_on_none`), or it was refused as a whole after its
+/// session started.
+pub(super) fn after_run(stopped: &mut Stopped, name: &str, r: &mut UnitResult, dropped: bool) {
+    if let Some(step) = &stopped.0 {
+        flag_after_refused(r, step);
     }
-    if stops || flagged {
-        taint.add(&facts, !leaves_nothing(u));
+    if stops_session(r) || dropped {
+        stopped.note(name, &stop_reason(r));
     }
-    // After the unit's own check: a unit does not flag itself.
-    if dropped {
-        taint.singles_lost();
+}
+
+/// Why a unit stopped its session, for the reporter line of the codeunits after it.
+fn stop_reason(r: &UnitResult) -> String {
+    match &r.result {
+        Err(why) => why.to_string(),
+        Ok(done) => (done.0.iter())
+            .find_map(|(t, o)| match o {
+                Outcome::NotRun(why) => Some(format!("{t}: {why}")),
+                _ => None,
+            })
+            .unwrap_or_else(|| "a test panicked".into()),
     }
 }
 

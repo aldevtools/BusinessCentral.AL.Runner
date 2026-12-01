@@ -139,7 +139,7 @@ Where AL Runner cannot follow that order:
   limit stopped, a codeunit none of whose tests ran, or a panic: Business Central
   ran that work to its end, and what it left is not known here. A later codeunit
   of the session whose reach can read what the stopped codeunit could have changed
-  is a flagged pass (or flagged failure) with the assumption `strict-after-refused`.
+  is a flagged pass (or flagged failure) with the assumption `ran-after-refused-step`.
 - **A runner 130450 codeunit next to the TestRunnerHub's writers.** Whether
   Business Central runs the codeunits of runner 130450 before or after those of
   the TestRunnerHub is not measured. A runner 130450 codeunit is not run, with

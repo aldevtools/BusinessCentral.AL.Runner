@@ -122,32 +122,68 @@ fn with_rows(body: &str) -> String {
 const ROWS: &str = "table 60900 S { fields { field(1; K; Code[10]) { } } }
         codeunit 60910 Inserter { trigger OnRun() var R: Record S; begin R.K := 'RUN'; R.Insert(); end; }";
 
+/// Runs codeunit `codeunit` of `src` and gives each test's outcome, its assumption ids and its reporter line (ADR-083).
+pub(super) fn after_refused_of(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>, Option<String>)> {
+    let (l, engine) = engine_for(src);
+    let oi = l.program.objects.iter().position(|o| o.name == codeunit).unwrap();
+    let (mut stacks, mut times, mut hits) = (Vec::new(), Vec::new(), Vec::new());
+    let mut scratch = Scratch::new(crate::host::RunClock::begin());
+    let out = run_codeunit_core(
+        &engine, &l, oi, None, TestIsolation::Codeunit, None, &mut stacks, &mut times, &mut hits, &mut scratch, None, false,
+    );
+    out.into_iter()
+        .map(|(n, o)| {
+            let ids = hits.iter().find(|(t, _)| *t == n).map(|(_, h)| h.clone()).unwrap_or_default();
+            let line = scratch.after_refused.iter().find(|(t, _)| *t == n).map(|(_, l)| l.clone());
+            (n, o, ids, line)
+        })
+        .collect()
+}
+
+/// ADR-083 decision 1: a test after a test refused while it ran still runs. A pass is flagged `ran-after-refused-step`
+/// and names the refused test; a failure stays a failure with the reporter line; a test of another codeunit is clean.
 #[test]
-fn a_failure_after_a_test_that_was_refused_mid_run_is_not_trusted() {
-    // A refused test stops half way: it may have set globals the next tests rely on (an
-    // "initialized" flag whose setup was rolled back). A failure that reads what it can change
-    // is then not BC's answer, and is reported as not run; passes are kept, and a failure that
-    // reads nothing the refused test can change stays a failure.
+fn a_test_after_a_test_refused_mid_run_runs_and_is_flagged() {
     let src = "table 60901 T9 { fields { field(1; K; Code[10]) { } } }
             codeunit 60103 T { Subtype = Test; var Flag: Boolean; Count: Integer;
                 [Test] procedure T1() var R: Record T9; begin Flag := true; R.LockTable(true, true); Count += 1; end;
                 [Test] procedure T2() begin if not Flag then Error('flag lost'); end;
-                [Test] procedure T3() begin if Count = 0 then Error('real failure'); end;
-                [Test] procedure T4() begin Error('real failure'); end; }
+                [Test] procedure T3() begin if Count = 0 then Error('real failure'); end; }
             codeunit 60104 U { Subtype = Test;
-                [Test] procedure U1() begin Error('real failure'); end; }";
-    let o = outcomes_of(src, "T");
-    let by = |n: &str| o.iter().find(|(x, _)| x == n).map(|(_, x)| x.clone()).unwrap();
-    assert!(matches!(by("T1"), Outcome::NotRun(_)), "{:?}", by("T1"));
-    assert_eq!(by("T2"), Outcome::Pass);
+                [Test] procedure U1() begin end; }";
+    let o = after_refused_of(src, "T");
+    let by = |n: &str| o.iter().find(|(x, ..)| x == n).cloned().unwrap();
+    assert!(matches!(by("T1").1, Outcome::NotRun(_)), "{:?}", by("T1"));
+    assert!(by("T1").3.is_none(), "{:?}", by("T1"));
+    let t2 = by("T2");
+    assert_eq!(t2.1, Outcome::Pass);
+    assert!(t2.2.contains(&Assumption::RanAfterRefusedStep), "{t2:?}");
+    let line = t2.3.expect("a reporter line");
     assert!(
-        matches!(by("T3"), Outcome::NotRun(r) if r.contains("earlier test") && r.contains("LockTable") && r.contains("Count")),
-        "{:?}",
-        by("T3")
+        line.starts_with("ran after refused test T1 (") && line.ends_with("); the missing state may cause this"),
+        "{line}"
     );
-    assert_eq!(by("T4"), Outcome::Fail("real failure".into()));
-    let u = outcomes_of(src, "U");
-    assert_eq!(u[0].1, Outcome::Fail("real failure".into()));
+    let t3 = by("T3");
+    assert!(
+        matches!(&t3.1, Outcome::Fail(m) if m.starts_with("real failure\nran after refused test T1 (")),
+        "{t3:?}"
+    );
+    assert!(t3.2.contains(&Assumption::RanAfterRefusedStep), "{t3:?}");
+    let u = after_refused_of(src, "U");
+    assert_eq!(u[0].1, Outcome::Pass);
+    assert!(u[0].2.is_empty() && u[0].3.is_none(), "{:?}", u[0]);
+}
+
+/// ADR-083 decision 1: a failed test that was not refused is no refused step. A pass after it stays clean.
+#[test]
+fn a_pass_after_a_failed_test_stays_clean() {
+    let src = "codeunit 60107 T { Subtype = Test;
+                [Test] procedure A() begin Error('fails'); end;
+                [Test] procedure B() begin end; }";
+    let o = after_refused_of(src, "T");
+    assert_eq!(o[0].1, Outcome::Fail("fails".into()));
+    assert_eq!(o[1].1, Outcome::Pass);
+    assert!(o[1].2.is_empty() && o[1].3.is_none(), "{:?}", o[1]);
 }
 
 /// A test refused while it ran leaves the session language and WorkDate as they were when it started, as its database

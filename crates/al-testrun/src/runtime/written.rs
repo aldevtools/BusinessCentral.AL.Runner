@@ -22,7 +22,7 @@
 use super::*;
 use al_builtins::value::RtType;
 use al_ir::{Arg, Const, Expr, ObjKind, Place, Stmt};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 /// Session state that lasts from one test of a codeunit to the next, as bits of [`ReachFacts::state_reads`] and
@@ -196,12 +196,6 @@ impl ReachFacts {
     /// Whether the reach can draw from or reseed the session's `Random` sequence.
     pub fn random(&self) -> bool {
         self.state_writes & state::RANDOM != 0 || self.unknown.is_some()
-    }
-
-    /// Whether the reach can seed the session's `Random` sequence (`Randomize(n)`), so that a later test goes on with it
-    /// instead of the run seed's restart (ADR-061).
-    pub fn seeds_random(&self) -> bool {
-        self.state_writes & state::RANDOM_SEED != 0 || self.unknown.is_some()
     }
 
     /// What this reach (of a test that did not run to its end) can change that the reach `later` reads, named for the
@@ -683,23 +677,6 @@ pub(crate) fn report_that_cannot_run(
     walk.out.report_cannot_run
 }
 
-/// The reach facts of unfinished test `routine` of `object` and the handler functions it names (`handlers::test_roots`;
-/// the earlier side of [`ReachFacts::changes_read_by`]): the walk stops at
-/// the first part of the reach that is not known, because that alone decides both questions asked of it
-/// (`changes_read_by` and `random` answer from `unknown` before anything else). The rest of the facts are then
-/// incomplete and must not be read. A walk of the whole reach visits about 49 000 routines with Microsoft's apps
-/// (150 ms), once per unfinished test of a codeunit.
-pub(crate) fn unfinished_reach_facts(
-    events: &al_vm::events::Registry,
-    lowered: &Lowered,
-    index: &ReachIndex,
-    object: usize,
-    routine: usize,
-) -> ReachFacts {
-    let roots = super::handlers::test_roots(lowered, object, routine);
-    walk_reach(events, lowered, index, &roots, &|f| f.unknown.is_some())
-}
-
 /// The index in the body of test routine `routine` of `object` of the statement that holds the statement position
 /// `pos` (a [`Stmt::Pos`] at the top level or inside a compound statement); `None` when no statement does.
 pub(crate) fn statement_at(lowered: &Lowered, object: usize, routine: usize, pos: u32) -> Option<usize> {
@@ -827,135 +804,6 @@ fn globals_named(obj: &al_ir::Object, rt: &al_ir::Routine, body: &[Stmt]) -> Opt
         }
     });
     (!alias).then_some(named)
-}
-
-/// The reach facts of a test refused while it ran, when the refusal came from a statement of the test method itself
-/// (al-runner issue 5961): what it wrote while it ran (`written`: our run rolls those writes back, BC keeps them), and
-/// the static reach of what it did not run: the statements of its body from the one at index `from` (the statement it
-/// was refused in, which may have run in part) to the end, and its handler functions `handlers`. What it changed
-/// outside the database before the refusal (globals, single-instance codeunits, session state) is what BC's run
-/// changed too: the code before the refusal is the code BC ran. A test page it still holds closes when the test ends:
-/// a state whose end is not pinned refuses there (al-vm `end_unpinned_page_scope`, which `run.rs` sees), else the close
-/// changes nothing in our model, and the page's triggers and events are taken into the reach anyway.
-///
-/// `None` when the rest cannot be bounded this way and the whole routine counts ([`unfinished_reach_facts`]): the
-/// routine has a lowering refusal, or the rest uses a page, test page, report or xmlport variable for anything but
-/// reading a test page's filter (`TestPage.Filter.GetFilter`, which runs no code). What such a variable drives
-/// (`Lowered::calls_into`) is known only for the whole routine.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn remainder_reach_facts(
-    events: &al_vm::events::Registry,
-    lowered: &Lowered,
-    index: &ReachIndex,
-    object: usize,
-    routine: usize,
-    from: usize,
-    handlers: &[usize],
-    written: &BTreeSet<u32>,
-) -> Option<ReachFacts> {
-    let objs = &lowered.program.objects;
-    let obj = &objs[object];
-    let rt = obj.routines.get(routine)?;
-    if !lowered.unsupported[object][routine].is_empty() {
-        return None;
-    }
-    let rest = rt.body.get(from..)?;
-    // Per slot (global or not, index) the rest names: how often, and how often as the test page of a filter read.
-    let mut named: BTreeMap<(bool, usize), (usize, usize)> = BTreeMap::new();
-    fn note(named: &mut BTreeMap<(bool, usize), (usize, usize)>, p: &Place) {
-        if let Some(k) = root(p) {
-            named.entry(k).or_default().0 += 1;
-        }
-    }
-    body_places(rest, &mut |p| note(&mut named, p));
-    let mut calls = Vec::new();
-    al_ir::types::for_each_expr_post(rest, &mut |e| {
-        match e {
-            Expr::Call { object, routine, .. } => calls.push((*object, *routine)),
-            Expr::InterfaceCall { targets, .. } => calls.extend(al_ir::walk::interface_routines(targets)),
-            // `TP.Filter.GetFilter(..)`: the use of `TP` under it, counted already, is a filter read.
-            Expr::Builtin { id, receiver, .. } if id.name().split('#').next() == Some("TestFilter.GetFilter") => {
-                if let Some(Arg::Value(Expr::Builtin {
-                    id: filter,
-                    receiver: Some(page),
-                    ..
-                })) = receiver.as_deref()
-                {
-                    if let (true, Arg::Ref(p) | Arg::Value(Expr::Load(p))) = (
-                        filter.name().split('#').next() == Some("TestPage.Filter"),
-                        page.as_ref(),
-                    ) {
-                        if let Some(e) = root(p).and_then(|k| named.get_mut(&k)) {
-                            e.0 = e.0.saturating_sub(1);
-                            e.1 += 1;
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-    });
-    let mut rec = Rec {
-        events,
-        lowered,
-        index,
-        out: ReachFacts::default(),
-        summary: Summary::default(),
-        unknown: false,
-        unrun: HashSet::new(),
-    };
-    for (&(global, i), &(uses, _)) in &named {
-        let slot = if global { obj.globals.get(i) } else { rt.locals.get(i) };
-        let slot = slot?;
-        let ty = crate::impact_static::element_type(&slot.ty);
-        match ty {
-            // Only filter reads: the page runs no code for them.
-            RtType::Page(_) | RtType::TestPage(_) if uses == 0 => {}
-            RtType::Page(_) | RtType::TestPage(_) => return None,
-            RtType::Codeunit(c) if objs[*c as usize].kind != ObjKind::Codeunit => return None,
-            _ => rec.slot(ty),
-        }
-    }
-    // A test page the test holds is closed at its end: the page's triggers and the subscribers of its events.
-    for s in rt.locals.iter().chain(&obj.globals) {
-        if let RtType::Page(p) | RtType::TestPage(p) = &s.ty {
-            rec.events(*p as usize);
-            let page = &objs[*p as usize];
-            let extensions = page
-                .id
-                .and_then(|id| index.extensions.get(&(ObjKind::Page, id)))
-                .cloned()
-                .unwrap_or_default();
-            for x in std::iter::once(*p as usize).chain(extensions) {
-                rec.push(
-                    objs[x]
-                        .routines
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, r)| r.is_trigger && r.name.to_ascii_lowercase().contains("close"))
-                        .map(|(r, _)| (x, r)),
-                );
-            }
-        }
-    }
-    rec.places(object, routine, rest);
-    al_ir::types::for_each_expr_post(rest, &mut |e| rec.expr(object, routine, e));
-    rec.push(calls);
-    rec.push(handlers.iter().map(|&h| (object, h)));
-    let summary = rec.finish();
-    let mut walk = Walk::new(events, lowered, index);
-    walk.apply(&summary);
-    while let Some((o, r)) = walk.stack.pop() {
-        if walk.out.unknown.is_some() {
-            break;
-        }
-        if walk.first_visit(o, r) {
-            walk.routine(o, r);
-        }
-    }
-    walk.out.writes.extend(written.iter().copied());
-    walk.out.touched.extend(written.iter().copied());
-    Some(walk.out)
 }
 
 /// The facts of the routines `routines` themselves, without what they reach: for a set of routines that ran, which
@@ -2075,97 +1923,6 @@ impl Rec<'_> {
             self.out.state_reads |= state::FILES;
         }
     }
-}
-
-/// Boolean globals of codeunit `object` that every statement of the codeunit that changes them sets to the same
-/// constant (`IsInitialized := true`), with that constant. Once such a global holds its constant, every earlier
-/// test that ran in BC left it so too: the code before the point where a test here stopped is what BC ran, and BC
-/// can only have set it to the same value after that point. A global that is cleared, handed to a `var` parameter,
-/// used as the receiver of a method or set to anything else is not one.
-pub(crate) fn settled_flags(lowered: &Lowered, object: usize) -> Vec<(usize, bool)> {
-    let obj = &lowered.program.objects[object];
-    // Per global: Some(value) while every write seen sets that constant; None once another write is seen.
-    let mut seen: HashMap<usize, Option<bool>> = HashMap::new();
-    let spoil = |seen: &mut HashMap<usize, Option<bool>>, p: &Place| {
-        let mut p = p;
-        while let Place::Index(b, _) | Place::Field(b, _) = p {
-            p = b;
-        }
-        if let Place::Global(g) = p {
-            seen.insert(*g, None);
-        }
-    };
-    fn stmts(body: &[Stmt], f: &mut dyn FnMut(&Stmt)) {
-        for s in body {
-            f(s);
-            match s {
-                Stmt::If(_, a, b) => {
-                    stmts(a, f);
-                    stmts(b, f);
-                }
-                Stmt::While(_, b)
-                | Stmt::Repeat(b, _)
-                | Stmt::AssertError(b)
-                | Stmt::For { body: b, .. }
-                | Stmt::Foreach { body: b, .. } => stmts(b, f),
-                Stmt::Case {
-                    branches, otherwise, ..
-                } => {
-                    for (_, b) in branches {
-                        stmts(b, f);
-                    }
-                    stmts(otherwise, f);
-                }
-                _ => {}
-            }
-        }
-    }
-    let mut clear_all = false;
-    for rt in &obj.routines {
-        // One read of each body, kept by nothing (`Body::read`).
-        rt.body.read(|body| {
-            stmts(body, &mut |s| match s {
-                Stmt::Assign(Place::Global(g), Expr::Const(Const::Boolean(v))) => {
-                    let e = seen.entry(*g).or_insert(Some(*v));
-                    if *e != Some(*v) {
-                        *e = None;
-                    }
-                }
-                Stmt::Assign(p, _) | Stmt::For { var: p, .. } | Stmt::Foreach { var: p, .. } => spoil(&mut seen, p),
-                _ => {}
-            });
-            al_ir::types::for_each_expr_post(body, &mut |e| {
-                let (args, receiver) = match e {
-                    Expr::Call { args, .. } | Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => {
-                        (args, None)
-                    }
-                    Expr::Builtin { id, args, receiver, .. } => {
-                        if id.name().starts_with("System.ClearAll") {
-                            clear_all = true;
-                        }
-                        (args, receiver.as_deref())
-                    }
-                    _ => return,
-                };
-                for a in args.iter().chain(receiver) {
-                    match a {
-                        Arg::Ref(p) | Arg::Value(Expr::Load(p)) if receiver.is_some_and(|r| std::ptr::eq(r, a)) => {
-                            spoil(&mut seen, p)
-                        }
-                        Arg::Ref(p) => spoil(&mut seen, p),
-                        _ => {}
-                    }
-                }
-            });
-        });
-    }
-    if clear_all {
-        return Vec::new();
-    }
-    seen.into_iter()
-        .filter_map(|(g, v)| Some((g, v?)))
-        .filter(|(g, _)| matches!(obj.globals.get(*g).map(|s| &s.ty), Some(RtType::Boolean)))
-        .collect()
 }
 
 #[cfg(test)]

@@ -861,6 +861,8 @@ pub(crate) struct Scratch {
     /// Each test that began, with the number `Session::single_test_begins` gave it (watched codeunits only; ADR-070
     /// decision 4: which SingleInstance reads count for a passing test).
     pub(crate) test_numbers: Vec<(u32, String)>,
+    /// ADR-083: each test that passed after a refused step, with its reporter line (`after_refused.rs`).
+    pub(crate) after_refused: Vec<(String, String)>,
 }
 
 /// How the tests of a codeunit ended (`Scratch::note_ended`).
@@ -921,6 +923,7 @@ impl Scratch {
             carry_from: None,
             carry_at: None,
             test_numbers: Default::default(),
+            after_refused: Default::default(),
         }
     }
 
@@ -1391,7 +1394,7 @@ pub(crate) mod session_flags;
 mod single_fresh;
 mod single_lane;
 mod stop;
-mod strict_taint;
+mod after_refused;
 mod strict_walk;
 mod suite_rows;
 #[cfg(test)]
