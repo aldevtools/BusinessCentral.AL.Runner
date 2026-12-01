@@ -627,12 +627,13 @@ impl Session {
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
+                // A whole key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
                 match self
                     .store_for(rec)?
-                    .insert(&cx, &t, stored)
+                    .insert_appending(&cx, &t, stored, appended_key::counter_gave_the_key(&t, auto, taken))
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
-                    InsertOutcome::Inserted => {
+                    (InsertOutcome::Inserted, appended) => {
                         if let Some(ops) = pre_ops {
                             let plain = !run && auto.is_none() && rec.borrow().company.is_none();
                             self.sql.pre_insert(t.object, plain, ops);
@@ -646,6 +647,7 @@ impl Session {
                         if let (Some(a), false) = (auto, taken) {
                             self.note_explicit_key(&t, a, &row, &cx.company);
                         }
+                        self.mark_appended_key(rec, auto, appended);
                         if user_row {
                             self.user_after_insert(&t, rec)?;
                         }
@@ -655,7 +657,7 @@ impl Session {
                         self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                         Ok(Value::Boolean(true))
                     }
-                    InsertOutcome::AlreadyExists => {
+                    (InsertOutcome::AlreadyExists, _) => {
                         // A duplicate key in Active Session: Insert with a return value answers false and leaves an error whose
                         // text is not pinned (metadata/platform-tables/RvActiveSessionWrites.al:136-171, "Error code:
                         // 85132273" on Linux, a suspect). Its statement form is not pinned.
