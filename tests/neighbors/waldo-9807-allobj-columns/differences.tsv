@@ -1,9 +1,0 @@
-# key	entry
-# Four apps with no dependency path read AllObj and AllObjWithCaption in install code: Waldo's ModuleOwnsTable and IsAllowedTable
-# shapes (Get of the own Table row, Object Name, App Runtime Package ID), the TableData row's columns and the platform's AllObj and Company
-# rows (al-runner issue 9807). Main cannot prove the order; head serves every column of these rows (corpus PR 1756) and meets only their apps.
-<baseline>	ASSUMED allobj-in-install (corpus PR 1608; columns: corpus PR 1756)
-AOC Tests::TiedInstallReadsTheOwnTableDataCaptionColumns	ASSUMED allobj-in-install (corpus PR 1608; columns: corpus PR 1756)
-AOC Tests::TiedInstallReadsTheOwnTableNameAndRuntimePackage	ASSUMED allobj-in-install (corpus PR 1608; columns: corpus PR 1756)
-AOC Tests::TiedInstallReadsThePlatformAllObjTableRow	ASSUMED allobj-in-install (corpus PR 1608; columns: corpus PR 1756)
-AOC Tests::TiedInstallReadsThePlatformCompanyCaption	ASSUMED allobj-in-install (corpus PR 1608; columns: corpus PR 1756)

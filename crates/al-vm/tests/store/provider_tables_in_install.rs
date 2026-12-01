@@ -1,8 +1,8 @@
 //! CodeUnit Metadata (2000000137) and Feature Key (2000000211) read in an app's install session (al-runner issue 6924;
-//! corpus PR 1730, CmFkInstallTests.al, assumptions `codeunit-metadata-in-install` and `feature-key-in-install`), against
-//! fixture tables with the platform's ids and field ids. Apps: 0 installs, 1 was installed before it, 2 is installed after
-//! it, 3 has no known order to it, 4 is the platform's System app. The columns PR 1730 does not read are served as corpus
-//! PR 1752 measures them; the other unmeasured shapes keep main's answer (assumption `provider-tables-in-install-unmeasured`).
+//! corpus PR 1730, CmFkInstallTests.al, and PR 1752, CmFkInstallUnmeasured.al), against fixture tables with the platform's
+//! ids and field ids. Apps: 0 installs, 1 was installed before it, 2 is installed after it, 3 has no known order to it, 4
+//! is the platform's System app. Every read there is the test session's but for the rows of an app not installed yet
+//! (ADR-079 amendment 3, assumption `install-platform-tables-as-session`).
 
 const SRC: &str = r#"
 table 2000000137 "CodeUnit Metadata"
@@ -336,7 +336,7 @@ fn codeunit_metadata_in_an_install_lists_the_installing_app_and_the_apps_install
         got,
         [test_own.as_str(), "Before|Normal|0", "No", "50101;50102;", "1", "1"]
     );
-    assert!(marks.contains(&Assumption::CodeunitMetadataInInstall), "{marks:?}");
+    assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
     // The install ends: every app has its rows again, and nothing is marked.
     install_ends(&mut b);
     b.session.set_installing_app(None);
@@ -346,7 +346,10 @@ fn codeunit_metadata_in_an_install_lists_the_installing_app_and_the_apps_install
             "After|Normal|0"
         )
     });
-    assert!(!marks.contains(&Assumption::CodeunitMetadataInInstall), "{marks:?}");
+    assert!(
+        !marks.contains(&Assumption::InstallPlatformTablesAsSession),
+        "{marks:?}"
+    );
 }
 
 /// A read that finds no row rests on the assumption too (the row could be missing only because of the install).
@@ -355,7 +358,7 @@ fn a_codeunit_metadata_read_in_an_install_that_finds_no_row_marks_the_assumption
     let mut b = built();
     installing(&mut b);
     let marks = hits(|| assert_eq!(al_testkit::text(int_args(&mut b, "GetName", &[59999])), "No"));
-    assert!(marks.contains(&al_builtins::assumptions::Assumption::CodeunitMetadataInInstall));
+    assert!(marks.contains(&al_builtins::assumptions::Assumption::InstallPlatformTablesAsSession));
 }
 
 /// CmFkInstallTests.al (FK1, FK2): the Feature Key rows and their Enabled values are the test session's in every install
@@ -368,7 +371,7 @@ fn feature_key_in_an_install_has_the_test_sessions_rows() {
     let mut got = String::new();
     let marks = hits(|| got = al_testkit::text(b.run_in("C", "Keys")));
     assert_eq!(got, test);
-    assert!(marks.contains(&Assumption::FeatureKeyInInstall), "{marks:?}");
+    assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
 }
 
 /// What `f` answers outside an install session (main's answer there too), and in one: its answer, the assumptions it
@@ -393,60 +396,47 @@ fn outside_and_in<T>(
     (want, got.unwrap(), marks, fp.touches_everything())
 }
 
-/// A read whose shape corpus PR 1730 does not measure keeps main's answer and main's footprint (it touches everything)
-/// and marks `provider-tables-in-install-unmeasured`, not the measured entry (owner 2026-11-30).
-fn keeps_mains_answer<T: PartialEq + std::fmt::Debug>(f: impl Fn(&mut al_testkit::Built) -> T, measured: Assumption) {
+/// A read is served as in the test session: main's answer, the default marked, and a footprint that does not touch
+/// everything (ADR-079 amendment 3).
+fn served_as_session<T: PartialEq + std::fmt::Debug>(f: impl Fn(&mut al_testkit::Built) -> T) {
     let (want, got, marks, everything) = outside_and_in_install(f);
     assert_eq!(got, want);
-    assert!(
-        marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
-        "{marks:?}"
-    );
-    assert!(!marks.contains(&measured), "{marks:?}");
-    assert!(everything);
+    assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
+    assert!(!everything);
 }
 
-/// A read that could reach a row of an app with no known install order keeps main's answer; one whose filters leave it
-/// out is served from the install listing.
+/// A read that keeps a row of an app with no known install order is served, and meets that app so the order proof runs
+/// the other order too.
 #[test]
-fn a_codeunit_metadata_read_that_reaches_an_app_of_unknown_order_keeps_mains_answer() {
-    let measured = Assumption::CodeunitMetadataInInstall;
-    keeps_mains_answer(|b| text_get(b, 50104), measured);
-    keeps_mains_answer(|b| al_testkit::int(b.run_in("C", "Total")), measured);
+fn a_codeunit_metadata_read_that_reaches_an_app_of_unknown_order_is_served_and_meets_it() {
+    served_as_session(|b| text_get(b, 50104));
     let mut b = built();
     installing(&mut b);
-    assert_eq!(
-        al_testkit::text(int_args(&mut b, "InRange", &[50101, 50103])),
-        "50101;50102;"
-    );
+    b.session.install_footprint_start();
+    text_get(&mut b, 50104);
+    let fp = b.session.install_footprint_take().unwrap();
+    assert!(fp.apps_met.contains(&3), "{:?}", fp.apps_met);
+    let (want, got, _, everything) = outside_and_in_install(|b| al_testkit::int(b.run_in("C", "Total")));
+    assert_eq!(got, want - 2, "the two rows of the app installed later are left out");
+    assert!(!everything);
 }
 
-/// CmFkInstallTests.al does not assert the rows of the platform's System app (App ID blank) in an install session: a
-/// read whose filters keep one keeps main's answer; one whose filters leave them out is served from the install listing.
+/// A read that keeps a row of the platform's System app (App ID blank) is served.
 #[test]
-fn a_codeunit_metadata_read_that_keeps_a_platform_row_keeps_mains_answer() {
-    let measured = Assumption::CodeunitMetadataInInstall;
-    keeps_mains_answer(|b| text_get(b, 50106), measured);
-    keeps_mains_answer(|b| al_testkit::text(int_args(b, "InRange", &[50105, 50106])), measured);
-    let mut b = built();
-    installing(&mut b);
-    assert_eq!(al_testkit::int(int_args(&mut b, "TestsInRange", &[50101, 50106])), 2);
+fn a_codeunit_metadata_read_that_keeps_a_platform_row_is_served() {
+    served_as_session(|b| text_get(b, 50106));
+    served_as_session(|b| al_testkit::text(int_args(b, "InRange", &[50105, 50106])));
 }
 
 /// Corpus PR 1752 (CmFkInstallUnmeasured.al, "Results"): in every install session the unmeasured columns hold the test
 /// session's values, and a filter on one keeps exactly the test session's rows of the apps that have rows. A read of one
 /// from a served row has the test session's value; a filter on one is served from the install listing (no row of the app
-/// installed later). Both mark the unmeasured entry and keep the served footprint.
+/// installed later). Both mark the default and keep the served footprint.
 #[test]
 fn a_codeunit_metadata_column_the_probe_did_not_measure_is_served_from_the_install_listing() {
     let (want, got, marks, everything) = outside_and_in_install(|b| al_testkit::int(b.run_in("C", "ByTestType")));
     assert_eq!((want, got), (1, 1));
-    for m in [
-        Assumption::CodeunitMetadataInInstall,
-        Assumption::ProviderTablesInInstallUnmeasured,
-    ] {
-        assert!(marks.contains(&m), "{marks:?}");
-    }
+    assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
     assert!(
         !everything,
         "a filter on an unmeasured column meets only the apps of the rows it keeps"
@@ -458,15 +448,12 @@ fn a_codeunit_metadata_column_the_probe_did_not_measure_is_served_from_the_insta
         al_testkit::text(int_args(b, "TestTypeOf", &[50101]))
     });
     assert_eq!((want.as_str(), got.as_str()), ("UnitTest", "UnitTest"));
-    assert!(
-        marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
-        "{marks:?}"
-    );
+    assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
 }
 
 /// Corpus PR 1752: the unmeasured columns hold the test session's values in the install of each of two apps with no
 /// dependency path, in the one install order the host picks, for the app installed first and the app installed
-/// second. So in a tie (the install order of an app is not known) every reader of such a column gets the test session's value, marks the unmeasured entry, and the read keeps the served footprint: a field
+/// second. So in a tie (the install order of an app is not known) every reader of such a column gets the test session's value, marks the default, and the read keeps the served footprint: a field
 /// read, a copy by `:=`, a read after the key changed, TransferFields, a temporary by-value parameter and a query column.
 #[test]
 fn an_unmeasured_column_read_in_a_tie_install_has_the_test_sessions_value_and_the_served_footprint() {
@@ -481,7 +468,7 @@ fn an_unmeasured_column_read_in_a_tie_install_has_the_test_sessions_value_and_th
         let (want, got, marks, everything) = outside_and_in_install(|b| al_testkit::text(int_args(b, routine, args)));
         assert_eq!((want.as_str(), got.as_str()), ("UnitTest", "UnitTest"), "{routine}");
         assert!(
-            marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
+            marks.contains(&Assumption::InstallPlatformTablesAsSession),
             "{routine}: {marks:?}"
         );
         assert!(!everything, "{routine}: the served footprint");
@@ -494,25 +481,16 @@ fn an_unmeasured_column_read_in_a_tie_install_has_the_test_sessions_value_and_th
     );
 }
 
-/// Only ID and Enabled of Feature Key are measured in an install session: a filter on another column keeps main's
-/// answer; a read of one from a served row has main's value and marks the unmeasured entry.
+/// A Feature Key filter on any column is served as in the test session.
 #[test]
-fn a_feature_key_column_the_probe_did_not_measure_keeps_mains_answer() {
-    keeps_mains_answer(
-        |b| al_testkit::int(b.run_in("C", "CanTryCount")),
-        Assumption::FeatureKeyInInstall,
-    );
-    let (want, got, marks, _) = outside_and_in(installing_in_order, |b| al_testkit::text(b.run_in("C", "KeyCanTry")));
-    assert_eq!((want.as_str(), got.as_str()), ("No", "No"));
-    assert!(
-        marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
-        "{marks:?}"
-    );
+fn a_feature_key_filter_on_any_column_is_served() {
+    served_as_session(|b| al_testkit::int(b.run_in("C", "CanTryCount")));
+    served_as_session(|b| al_testkit::text(b.run_in("C", "KeyCanTry")));
 }
 
 /// FK3 (a Modify of Enabled in install code) is not measured: a read in an install session after one keeps main's answer
 /// (the stored row; the Modify marks `feature-key-enabled-modify`, the read marks what it marks outside an install, not
-/// `feature-key-in-install`) and main's footprint (it touches everything), as a read outside an install session does
+/// `install-platform-tables-as-session`) and main's footprint (it touches everything), as a read outside an install session does
 /// (owner 2026-11-30: no new refusal of a shape main runs).
 #[test]
 fn a_feature_key_read_in_an_install_after_a_modify_keeps_mains_answer() {

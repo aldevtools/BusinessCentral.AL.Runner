@@ -1,4 +1,0 @@
-# key	entry
-# Two apps with no dependency path; D1's install reads Object Name of its own Table row (RetenPolAllowedTblImpl.ModuleOwnsTable).
-# Corpus PR 1756 measures every column of a Table row: head serves it in the tie, the tie is proved, the test passes on both.
-<baseline>	ASSUMED allobj-in-install (corpus PR 1608; columns: corpus PR 1756)
