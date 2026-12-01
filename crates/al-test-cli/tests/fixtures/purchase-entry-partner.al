@@ -9,6 +9,9 @@
 //     after its Consistent, a lift by another variable, the Post shape with one or three Commits.
 // The values each test expects are those of the deep cells; the refused shapes are not measured.
 
+// The tests that bind the subscriber and are refused run in a codeunit of their own: a refused test is not run to its
+// UnbindSubscription, and a session whose subscriber stays bound would fail the next BindSubscription (al-test-cli
+// tests/suite/purchase_entries.rs runs each codeunit in a session of its own).
 // The partner subscriber: with ReadRecord it reads GRV Y row 1 through a local, else it only counts.
 codeunit 88490 "Partner Post Subscriber"
 {
@@ -83,30 +86,6 @@ codeunit 88491 "Partner Purchase Tests"
     end;
 
     [Test]
-    procedure Standin_Doc_Invoice_PartnerSubscriberReadsRecord()
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        Subscriber.SetReadRecord(true);
-        BindSubscription(Subscriber);
-        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,evt,bl,err');
-        UnbindSubscription(Subscriber);
-        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
-    end;
-
-    [Test]
-    procedure Standin_Post_PartnerSubscriberReadsRecord()
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        Subscriber.SetReadRecord(true);
-        BindSubscription(Subscriber);
-        DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,deferred,blf,evt,ferr');
-        UnbindSubscription(Subscriber);
-        ExpectDeepPost(Observer);
-    end;
-
-    [Test]
     procedure Standin_Doc_Invoice_ModifyAfterConsistent()
     var
         Observer: Codeunit "Probe Observer";
@@ -152,7 +131,7 @@ codeunit 88491 "Partner Purchase Tests"
     end;
 
     // The values of the deep preview cells of corpus PR 1709 (Doc_*_DeepHolders).
-    local procedure ExpectDeepPreview(var Observer: Codeunit "Probe Observer"; Member: Text; Count: Integer; RowName: Text)
+    procedure ExpectDeepPreview(var Observer: Codeunit "Probe Observer"; Member: Text; Count: Integer; RowName: Text)
     var
         Arg: Text;
     begin
@@ -168,7 +147,7 @@ codeunit 88491 "Partner Purchase Tests"
     end;
 
     // The values of the deep Post cell of corpus PR 1709 (Post_InvoiceCard_DeepHoldersCommitsThenFieldError).
-    local procedure ExpectDeepPost(var Observer: Codeunit "Probe Observer")
+    procedure ExpectDeepPost(var Observer: Codeunit "Probe Observer")
     begin
         Observer.Expect('run end|text', 'END');
         Observer.Expect('run end|code', 'TestWrapped:Dialog');
@@ -267,7 +246,7 @@ codeunit 88491 "Partner Purchase Tests"
     end;
 
     // The deep cell from the stand-in entries: the Document page's Preview, or the Invoice card's PostDeep action.
-    local procedure DeepCell(var Observer: Codeunit "Probe Observer"; Shape: Text; Steps: Text)
+    procedure DeepCell(var Observer: Codeunit "Probe Observer"; Shape: Text; Steps: Text)
     var
         SeqMgt: Codeunit "GRV Seq Mgt";
     begin
@@ -613,4 +592,70 @@ table 69162 "Probe Observer Entry"
     {
         key(PK; "Entry No.") { Clustered = true; }
     }
+}
+
+codeunit 88492 "Partner Purchase Reads Doc Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Cells: Codeunit "Partner Purchase Tests";
+        Subscriber: Codeunit "Partner Post Subscriber";
+
+    [Test]
+    procedure Standin_Doc_Invoice_PartnerSubscriberReadsRecord()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Subscriber.SetReadRecord(true);
+        BindSubscription(Subscriber);
+        Cells.DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,evt,bl,err');
+        UnbindSubscription(Subscriber);
+        Cells.ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+}
+
+codeunit 88493 "Partner Purchase Reads Post Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Cells: Codeunit "Partner Purchase Tests";
+        Subscriber: Codeunit "Partner Post Subscriber";
+
+    [Test]
+    procedure Standin_Post_PartnerSubscriberReadsRecord()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Subscriber.SetReadRecord(true);
+        BindSubscription(Subscriber);
+        Cells.DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,deferred,blf,evt,ferr');
+        UnbindSubscription(Subscriber);
+        Cells.ExpectDeepPost(Observer);
+    end;
+}
+
+codeunit 88494 "Partner Purchase Reads No Lift Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Cells: Codeunit "Partner Purchase Tests";
+        Subscriber: Codeunit "Partner Post Subscriber";
+
+    [Test]
+    procedure Standin_Doc_Invoice_PartnerSubscriberReadsRecordNoLift()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Subscriber.SetReadRecord(true);
+        BindSubscription(Subscriber);
+        Cells.DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,evt,err');
+        UnbindSubscription(Subscriber);
+        Cells.ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
 }

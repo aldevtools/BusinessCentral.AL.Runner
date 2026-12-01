@@ -227,6 +227,17 @@ impl Lifted {
     }
 }
 
+/// Whether the DocView arm serves a run whose other variables did `other_use`, on the arm's `path` (the cells measure
+/// `OtherUse::Measured` on that path only; `OtherUse::Unmeasured` nowhere). The purchase entries serve the rest with the
+/// lifts of their evidence only (`EachBySetter`, the deep cells); every other lift shape keeps main's answer.
+fn other_uses_served(other_use: OtherUse, path: bool, purchase: bool, each_by_setter: bool) -> bool {
+    match other_use {
+        OtherUse::None => true,
+        OtherUse::Measured if path => true,
+        OtherUse::Measured | OtherUse::Unmeasured => purchase && each_by_setter,
+    }
+}
+
 /// The two DocView arms the purchase entries serve.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum PurchaseArm {
@@ -441,13 +452,12 @@ impl Session {
         let other_use = start.other_uses.map_or(OtherUse::None, |u| u.except(&judged));
         // Whether the purchase entry served what the cells do not measure: the flag of its assumption.
         let purchase_used = std::cell::Cell::new(matches!(lifted, Lifted::EachBySetter { .. }));
-        let others_measured_on = |path: bool| match other_use {
-            OtherUse::None => true,
-            OtherUse::Measured if path => true,
-            OtherUse::Measured | OtherUse::Unmeasured => {
-                purchase_used.set(purchase_used.get() || purchase);
-                purchase
+        let others_measured_on = |path: bool| {
+            let served = other_uses_served(other_use, path, purchase, matches!(lifted, Lifted::EachBySetter { .. }));
+            if served && other_use != OtherUse::None && !(other_use == OtherUse::Measured && path) {
+                purchase_used.set(true);
             }
+            served
         };
         // The ThreeKey, CodeKeyFirst and NoFilter cells use no other variable; with such uses these arms are served only from
         // the posting entry point of the Microsoft tests that reach the arm (`posting_entry.rs`).
@@ -562,7 +572,20 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use super::{PostingEntry, PreviewArg};
+    use super::{OtherUse, PostingEntry, PreviewArg, other_uses_served};
+
+    /// The purchase entries' allowance for uses of other variables is for the `EachBySetter` lifts of their evidence; the
+    /// other lift shapes (no marker use, `Lifted::None`) keep main's answer: `Measured` off the path and `Unmeasured` refused.
+    #[test]
+    fn other_uses_beyond_the_cells_are_served_for_each_by_setter_only() {
+        for use_ in [OtherUse::Measured, OtherUse::Unmeasured] {
+            assert!(other_uses_served(use_, false, true, true), "{use_:?}");
+            assert!(!other_uses_served(use_, false, true, false), "{use_:?}");
+            assert!(!other_uses_served(use_, false, false, true), "{use_:?}");
+        }
+        assert!(other_uses_served(OtherUse::Measured, true, false, false));
+        assert!(other_uses_served(OtherUse::None, false, false, false));
+    }
 
     /// With uses of variables that never mark, the ThreeKey arm is served from the 7323 entry only for Invt. Put-away
     /// (ordinal 4), the member of the Microsoft tests of codeunit 134779 and of the `OVP_A3Invt_*` cells; Put-away

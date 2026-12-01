@@ -60,6 +60,8 @@ pub(crate) struct SetSite {
     /// `Session::frames` length: the frame is at index `depth - 1`.
     depth: usize,
     frame: Option<FrameKey>,
+    /// The frame's object is a codeunit (the instances the purchase entries' evidence has: `GRV GL Post`, ConsistentGuardedRunPreviewArgs.al :1075).
+    in_codeunit: bool,
     below: Option<FrameKey>,
     var: SiteVar,
     row: SiteRow,
@@ -74,9 +76,10 @@ impl SetSite {
     /// Whether `lift` stands in the routine of the same codeunit instance as `self`, at any depth: a posting codeunit's
     /// procedure that marks its global entry record in one call and lifts it in a later one reached by a shorter call chain
     /// (`GRV GL Post.FinishPosting` of holder B, marked from step `blf` and lifted from step `bl`, one frame less;
-    /// ConsistentGuardedRunPreviewArgs.al :1037-:1349).
+    /// ConsistentGuardedRunPreviewArgs.al :1037-:1349). A table or page routine is not such an instance: the evidence
+    /// has codeunit instances only, so those frames keep main's refusal.
     pub(super) fn same_routine_of_instance(&self, lift: &SetSite) -> bool {
-        self.frame.is_some() && self.frame == lift.frame
+        self.in_codeunit && self.frame.is_some() && self.frame == lift.frame
     }
 }
 
@@ -285,9 +288,11 @@ impl Session {
         let r = rec.borrow();
         let var = self.site_var(r.table, frame, below);
         let row = site_row(&r);
+        let in_codeunit = frame.is_some_and(|f| self.engine.program.objects[f.object].kind == al_ir::ObjKind::Codeunit);
         SetSite {
             depth,
             frame,
+            in_codeunit,
             below,
             var,
             row,
@@ -380,4 +385,34 @@ fn site_row(r: &RecordState) -> SiteRow {
 /// A routine's parameter slots and its declared locals (`Routine::locals` holds the parameters first).
 fn params_and_locals(routine: &al_ir::Routine) -> (&[al_ir::Slot], &[al_ir::Slot]) {
     routine.locals.split_at(routine.params.min(routine.locals.len()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FrameKey, SetSite, SiteRow, SiteVar};
+
+    fn site(in_codeunit: bool) -> SetSite {
+        SetSite {
+            depth: 3,
+            frame: Some(FrameKey {
+                instance: 7,
+                object: 1,
+                routine: 2,
+            }),
+            in_codeunit,
+            below: None,
+            var: SiteVar::Other,
+            row: SiteRow::Other,
+            calls: 0,
+            peer_alive: false,
+        }
+    }
+
+    /// The purchase entries' `EachBySetter` lift is measured on codeunit instances (`GRV GL Post`); a set and a lift in one
+    /// routine of a table or page frame are not that shape and keep main's refusal.
+    #[test]
+    fn the_same_routine_of_instance_is_a_codeunit_instance() {
+        assert!(site(true).same_routine_of_instance(&site(true)));
+        assert!(!site(false).same_routine_of_instance(&site(false)));
+    }
 }

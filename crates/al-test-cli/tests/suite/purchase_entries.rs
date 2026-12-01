@@ -13,9 +13,10 @@ use al_vm::Engine;
 const BASE_APPLICATION: &str = "437dbf0e-84ff-417a-965d-ed2bb9650972";
 const PARTNER: &str = "8d1a2b3c-0000-4000-8000-000000089702";
 
-/// Runs the partner app's test codeunit over the stand-in, published by `publisher`: each test's outcome and the
-/// assumptions it passed through.
-fn run(publisher: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
+/// Runs the partner app's test codeunit `codeunit` over the stand-in, published by `publisher`, in a session of its own:
+/// each test's outcome and the assumptions it passed through. The tests that bind the subscriber and are refused sit in
+/// codeunits of their own, since a refused test leaves its subscriber bound for the next test of the session.
+fn run(publisher: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let app = |id: &str, deps: Vec<String>, file: &str, src: &str| AppSource {
         id: id.into(),
         name: id.into(),
@@ -52,12 +53,7 @@ fn run(publisher: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
         a.publisher = publisher.into();
     }
     let engine = Engine::new(std::sync::Arc::new(program), blocked);
-    let oi = l
-        .program
-        .objects
-        .iter()
-        .position(|o| o.name == "Partner Purchase Tests")
-        .unwrap();
+    let oi = l.program.objects.iter().position(|o| o.name == codeunit).unwrap();
     let mut hits = Vec::new();
     let out = al_testrun::runtime::run_codeunit_full(
         &engine,
@@ -84,10 +80,28 @@ fn run(publisher: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
         .collect()
 }
 
+const CODEUNITS: [&str; 4] = [
+    "Partner Purchase Tests",
+    "Partner Purchase Reads Doc Tests",
+    "Partner Purchase Reads Post Tests",
+    "Partner Purchase Reads No Lift Tests",
+];
+
+/// Every test of the partner app, each codeunit in a session of its own.
+fn run_all(publisher: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
+    CODEUNITS.iter().flat_map(|cu| run(publisher, cu)).collect()
+}
+
+/// The refusal of a guarded run that ends with `Consistent(false)` marks of `table` in a shape no probe measured.
+fn unmeasured(table: &str) -> String {
+    format!("A guarded Codeunit.Run ends while Consistent(false) marks table {table} in a shape no probe measured")
+}
+
 /// The deep cells of corpus PR 1709 from the stand-in entries pass, flagged; a partner subscriber that runs no record
 /// method inside the run does not change that. A partner subscriber that reads a record while a mark is held, `Modify` on
 /// the marking global after its `Consistent`, a lift by another variable and the Post shape with one or three Commits
-/// are refused, as on main.
+/// are refused, as on main, each with the refusal of its own table (the Document shapes mark GRV X, the Post shapes GRV W:
+/// a reason of inherited session state would name neither).
 #[test]
 fn purchase_entries_serve_the_deep_cells_of_microsoft_code_only() {
     let served = [
@@ -96,8 +110,8 @@ fn purchase_entries_serve_the_deep_cells_of_microsoft_code_only() {
         "Standin_Post_DeepHoldersTwoCommitsThenFieldError",
         "Standin_Doc_Invoice_PartnerSubscriberNoRecord",
     ];
-    let results = run("Microsoft");
-    assert_eq!(results.len(), 11, "{results:?}");
+    let results = run_all("Microsoft");
+    assert_eq!(results.len(), 12, "{results:?}");
     for (name, outcome, marks) in &results {
         if served.contains(&name.as_str()) {
             assert_eq!(outcome, &Outcome::Pass, "{name}");
@@ -106,8 +120,13 @@ fn purchase_entries_serve_the_deep_cells_of_microsoft_code_only() {
                 "{name}: {marks:?}"
             );
         } else {
+            let table = if name.starts_with("Standin_Post_") {
+                "GRV W"
+            } else {
+                "GRV X"
+            };
             assert!(
-                matches!(outcome, Outcome::NotRun(why) if why.contains("Consistent(false)")),
+                matches!(outcome, Outcome::NotRun(why) if why.starts_with(&unmeasured(table))),
                 "{name}: {outcome:?}"
             );
         }
@@ -117,9 +136,11 @@ fn purchase_entries_serve_the_deep_cells_of_microsoft_code_only() {
 /// The same apps with the stand-in published by another publisher: its code is not Microsoft's, every test is refused.
 #[test]
 fn purchase_entries_refuse_the_deep_cells_of_another_publisher() {
-    for (name, outcome, _) in run("YN Neighbors") {
+    let results = run_all("YN Neighbors");
+    assert_eq!(results.len(), 12, "{results:?}");
+    for (name, outcome, _) in &results {
         assert!(
-            matches!(&outcome, Outcome::NotRun(why) if why.contains("Consistent(false)")),
+            matches!(outcome, Outcome::NotRun(why) if why.contains("Consistent(false)")),
             "{name}: {outcome:?}"
         );
     }
