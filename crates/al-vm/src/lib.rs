@@ -1047,6 +1047,9 @@ pub struct Session {
     /// Per record handle, the `touched` flag of an `Insert(true)` or `Delete(true)` of the measured shape whose subscribers
     /// or extension trigger may still run (`records/ext_trigger_xrec.rs` `AtCall`, which drops its entry when the call ends).
     pub(crate) ext_before_watch: crate::records::ext_trigger_xrec::ExtBeforeWatch,
+    /// The measured `Insert(true)` and `Delete(true)` calls still running, newest last (`records/insert_delete_xrec.rs`
+    /// `CallXRec`, which drops its entry when the call ends).
+    pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
     /// Per running row of a descending DeleteAll, whether its row code read a stored row or wrote a temporary table (`records/delete_all_order.rs`).
     pub(crate) row_code_unmeasured: crate::records::delete_all_order::RowCodeUnmeasured,
     /// The xRecs of the table procedures that run on a record with an xRec they share with their caller or a running call
@@ -1504,6 +1507,7 @@ impl Session {
             plain_proc_xrec: Vec::new(),
             ext_xrec_triggers: 0,
             ext_before_watch: Default::default(),
+            insert_delete_calls: Default::default(),
             row_code_unmeasured: Default::default(),
             shared_proc_xrec: Vec::new(),
             iface_frames: Vec::new(),

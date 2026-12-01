@@ -476,6 +476,8 @@ impl Session {
                     .position(|f| f.id == 2_000_000_000)
                     .map(|i| rec.borrow().fields[i].clone());
                 let at_call = self.rec_at_ext_before_call(&t, run, "OnBeforeInsert", "OnInsert", false, rec);
+                let fields = rec.borrow().fields.to_vec();
+                let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec, fields);
                 self.assign_system_id(&t, rec, keep_id);
                 let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
                 // The id the platform gave the row, before any event or trigger could change it.
@@ -491,13 +493,16 @@ impl Session {
                 if run {
                     // The extension's triggers bracket the base table's own (tableextensiontrigger/
                     // TestTableExtensionTableTriggers_Tests.al); Insert(false) runs none of them.
-                    self.run_ext_trigger_unmeasured_xrec(&t, "OnBeforeInsert", rec)?;
-                    let insert_xrec = at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(insert_xrec);
+                    self.run_insert_delete_ext_trigger(&t, "OnBeforeInsert", rec, call.as_ref())?;
+                    let insert_xrec = match Self::insert_delete_table_xrec(call.as_ref(), rec) {
+                        Some(x) => Some(x),
+                        None => at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(insert_xrec),
+                    };
                     if let Some(tr) = self.table_trigger(&t, "OnInsert") {
                         self.run_trigger(t.object as usize, tr, rec, insert_xrec.as_ref())?;
                     }
                     self.document_service_insert(&t, rec)?;
-                    self.run_ext_trigger_unmeasured_xrec(&t, "OnInsert", rec)?;
+                    self.run_insert_delete_ext_trigger(&t, "OnInsert", rec, call.as_ref())?;
                 }
                 // The SystemId the OnBeforeInsertEvent subscribers and the insert triggers left in the buffer.
                 let mut set_by_code = id_slot.map(|i| rec.borrow().fields[i].clone());
@@ -650,7 +655,7 @@ impl Session {
                             self.user_after_insert(&t, rec)?;
                         }
                         if run {
-                            self.run_ext_trigger_unmeasured_xrec(&t, "OnAfterInsert", rec)?;
+                            self.run_insert_delete_ext_trigger(&t, "OnAfterInsert", rec, call.as_ref())?;
                         }
                         self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                         Ok(Value::Boolean(true))
@@ -715,7 +720,7 @@ impl Session {
                             // DK_AfterEvent_InsertFalse, DK_ExtAfterTrigger_Statement, DK_AfterEvent_ReadInsideSubscriber;
                             // events/binding-senders/DbtEvents.al:347 Insert_DuplicateKey).
                             if run {
-                                self.run_ext_trigger_unmeasured_xrec(&t, "OnAfterInsert", rec)?;
+                                self.run_insert_delete_ext_trigger(&t, "OnAfterInsert", rec, call.as_ref())?;
                             }
                             self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                             return Ok(Value::Boolean(true));

@@ -180,6 +180,7 @@ impl Session {
             plain_proc_xrec: _,
             ext_xrec_triggers: _,
             ext_before_watch: _,
+            insert_delete_calls: _,
             row_code_unmeasured: _,
             shared_proc_xrec: _,
             iface_frames: _,
