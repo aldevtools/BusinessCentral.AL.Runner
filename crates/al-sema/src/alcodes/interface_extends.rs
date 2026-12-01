@@ -84,7 +84,14 @@ fn interface(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnos
     let own = ws.objects[oi].name.clone();
     if trailing_comma(obj) {
         // alc points at the comma; the parser rejects the file too.
-        push(out, ws, file, at, "AL0301", "A list must end with a member; not a separator ,.".into());
+        push(
+            out,
+            ws,
+            file,
+            at,
+            "AL0301",
+            "A list must end with a member; not a separator ,.".into(),
+        );
     }
     let names = obj.extends_all_parts();
     let mut seen: Vec<usize> = Vec::new();
@@ -122,7 +129,9 @@ fn interface(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnos
             }
             // A name of another kind of object (a codeunit) is certain; a name nobody declares is judged only where no
             // dependency app is absent (`names_object`).
-            Resolution::Missing if !ws.names_object(file, ObjKind::Interface, parts) || names_other_kind(ws, file, parts) => {
+            Resolution::Missing
+                if !ws.names_object(file, ObjKind::Interface, parts) || names_other_kind(ws, file, parts) =>
+            {
                 push(out, ws, file, at, "AL0185", format!("Interface '{shown}' is missing"));
             }
             _ => {}
@@ -148,9 +157,11 @@ fn interface(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnos
 fn redeclared(ws: &Workspace, oi: usize, closure: &[usize], at: usize, out: &mut Vec<Diagnostic>) {
     let file = ws.objects[oi].file;
     for mine in signatures(ws, oi) {
-        let hit = closure
-            .iter()
-            .find(|&&b| signatures(ws, b).iter().any(|s| s.name == mine.name && s.params == mine.params));
+        let hit = closure.iter().find(|&&b| {
+            signatures(ws, b)
+                .iter()
+                .any(|s| s.name == mine.name && s.params == mine.params)
+        });
         if let Some(&b) = hit {
             push(
                 out,
@@ -160,9 +171,7 @@ fn redeclared(ws: &Workspace, oi: usize, closure: &[usize], at: usize, out: &mut
                 "AL0867",
                 format!(
                     "The method '{}' is already declared in the interface '{}' in the extension '{}'.",
-                    mine.declared_as,
-                    ws.objects[b].name,
-                    ws.apps[ws.objects[oi].app].name
+                    mine.declared_as, ws.objects[b].name, ws.apps[ws.objects[oi].app].name
                 ),
             );
         }
@@ -171,18 +180,30 @@ fn redeclared(ws: &Workspace, oi: usize, closure: &[usize], at: usize, out: &mut
 
 /// AL0868, one diagnostic per direct base that declares a procedure itself that an interface of `closure` that is no base of
 /// it and not it declares in the same name and parameter types.
-fn same_in_two_bases(ws: &Workspace, oi: usize, direct: &[usize], closure: &[usize], at: usize, out: &mut Vec<Diagnostic>) {
+fn same_in_two_bases(
+    ws: &Workspace,
+    oi: usize,
+    direct: &[usize],
+    closure: &[usize],
+    at: usize,
+    out: &mut Vec<Diagnostic>,
+) {
     let file = ws.objects[oi].file;
     for &d in direct {
         let bases_of_d = ws.interface_bases(d);
         let conflict = signatures(ws, d).into_iter().find_map(|s| {
-            closure.iter().copied().find(|&e| {
-                e != d
-                    && !bases_of_d.contains(&e)
-                    && !ws.interface_bases(e).contains(&d)
-                    && signatures(ws, e).iter().any(|t| t.name == s.name && t.params == s.params)
-            })
-            .map(|e| (s, e))
+            closure
+                .iter()
+                .copied()
+                .find(|&e| {
+                    e != d
+                        && !bases_of_d.contains(&e)
+                        && !ws.interface_bases(e).contains(&d)
+                        && signatures(ws, e)
+                            .iter()
+                            .any(|t| t.name == s.name && t.params == s.params)
+                })
+                .map(|e| (s, e))
         });
         if let Some((s, _)) = conflict {
             push(
@@ -193,9 +214,7 @@ fn same_in_two_bases(ws: &Workspace, oi: usize, direct: &[usize], closure: &[usi
                 "AL0868",
                 format!(
                     "The method '{}' from this interface is already declared in the interface '{}' in the extension '{}'. It will not be possible to invoke this method via this interface.",
-                    s.declared_as,
-                    ws.objects[d].name,
-                    ws.apps[ws.objects[oi].app].name
+                    s.declared_as, ws.objects[d].name, ws.apps[ws.objects[oi].app].name
                 ),
             );
         }
@@ -236,7 +255,11 @@ fn implementations(ws: &Workspace, oi: usize, out: &mut Vec<Diagnostic>) {
         }
         for &j in &family {
             for member in ast::routines_in(ws.object_ast(j).syntax()) {
-                if member.body().is_some() || routines.iter().any(|r| r.name().eq_ignore_ascii_case(&member.name()) && counts_as(r, &member)) {
+                if member.body().is_some()
+                    || routines
+                        .iter()
+                        .any(|r| r.name().eq_ignore_ascii_case(&member.name()) && counts_as(r, &member))
+                {
                     continue;
                 }
                 push(
@@ -272,15 +295,30 @@ fn differs_for_certain(r: &ast::Routine, member: &ast::Routine) -> bool {
         return true;
     }
     let temporary = |p: &ast::Param| type_key(p.type_ref()).ends_with("temporary");
-    if a.iter().zip(&b).any(|(x, y)| x.is_var() != y.is_var() || temporary(x) != temporary(y)) {
+    if a.iter()
+        .zip(&b)
+        .any(|(x, y)| x.is_var() != y.is_var() || temporary(x) != temporary(y))
+    {
         return true;
     }
     let scalar = |t: Option<ast::TypeRef>| {
         let k = type_key(t);
         let base = k.split('[').next().unwrap_or("").to_string();
         const SCALARS: [&str; 14] = [
-            "integer", "text", "code", "boolean", "decimal", "date", "time", "datetime", "biginteger", "guid", "char",
-            "byte", "duration", "option",
+            "integer",
+            "text",
+            "code",
+            "boolean",
+            "decimal",
+            "date",
+            "time",
+            "datetime",
+            "biginteger",
+            "guid",
+            "char",
+            "byte",
+            "duration",
+            "option",
         ];
         SCALARS.contains(&base.as_str()).then_some(base)
     };

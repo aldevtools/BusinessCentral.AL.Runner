@@ -1350,7 +1350,11 @@ tableextension 50100 Ext extends "Sales Header" { fields { field(50100; F; Integ
             vec![vec!["IFirst".to_string()], vec!["I Second".to_string()]]
         );
         // Another object kind keeps the one target: the comma is still an error there.
-        assert!(!crate::parse("tableextension 1 X extends A, B { }", &Default::default()).errors.is_empty());
+        assert!(
+            !crate::parse("tableextension 1 X extends A, B { }", &Default::default())
+                .errors
+                .is_empty()
+        );
     }
 
     #[test]

@@ -17,6 +17,9 @@ fn the_list_shapes_run_and_every_pass_is_flagged() {
         .output()
         .expect("run al-runner");
     let t = text(&o);
-    assert!(t.contains("Tests: 7 total, 7 passed (7 flagged: rely on unprobed assumptions), 0 failed, 0 not run"), "{t}");
+    assert!(
+        t.contains("Tests: 7 total, 7 passed (7 flagged: rely on unprobed assumptions), 0 failed, 0 not run"),
+        "{t}"
+    );
     assert_eq!(o.status.code(), Some(0), "{t}");
 }

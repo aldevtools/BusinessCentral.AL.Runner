@@ -547,11 +547,15 @@ mod tests {
     #[test]
     fn an_interface_extends_a_list_of_names() {
         // al-runner issue 9865: the names after the first go to `extends_more`.
-        let f = s("interface \"IBoth\" extends \"IFirst\", Ns.\"ISecond\", IThird { }\ninterface IOne extends IFirst { }");
+        let f =
+            s("interface \"IBoth\" extends \"IFirst\", Ns.\"ISecond\", IThird { }\ninterface IOne extends IFirst { }");
         assert_eq!(f.objects[0].extends, Some(vec!["IFirst".to_string()]));
         assert_eq!(
             f.objects[0].extends_more,
-            vec![vec!["Ns".to_string(), "ISecond".to_string()], vec!["IThird".to_string()]]
+            vec![
+                vec!["Ns".to_string(), "ISecond".to_string()],
+                vec!["IThird".to_string()]
+            ]
         );
         assert!(f.objects[1].extends_more.is_empty());
     }

@@ -20,7 +20,10 @@ fn a_diamond_lists_each_base_once_nearest_first() {
         "interface Top { } interface Left extends Top { } interface Right extends Top { } \
          interface Both extends Left, Right { }",
     );
-    assert_eq!(names(&ws, ws.interface_bases(idx(&ws, "Both"))), ["Left", "Right", "Top"]);
+    assert_eq!(
+        names(&ws, ws.interface_bases(idx(&ws, "Both"))),
+        ["Left", "Right", "Top"]
+    );
     let family = ws.interface_family(idx(&ws, "Top"));
     assert_eq!(names(&ws, family), ["Top", "Left", "Right", "Both"]);
     assert!(ws.interface_multi_extends(idx(&ws, "Top")));
