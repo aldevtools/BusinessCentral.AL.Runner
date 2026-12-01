@@ -383,7 +383,7 @@ mod tests {
         assert!(answered.is_empty(), "answered without the child: {answered:?}");
     }
 
-    /// The same handle is equal without a look at its content.
+    /// The same handle is equal without a comparison of its values (a Decimal pair has no cell), once its tree is measured.
     #[test]
     fn the_same_handle_is_equal() {
         let o = obj(r#"{"a":1.5}"#);
