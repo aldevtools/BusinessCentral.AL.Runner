@@ -160,6 +160,19 @@ page 79055 "REC BVPP Item Card"
         area(Content)
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Probe; ProbeText)
+            {
+                ApplicationArea = All;
+
+                trigger OnValidate()
+                var
+                    LocalItem: Record "REC BVPP Item";
+                begin
+                    LocalItem.SetFilter("Group Code", 'A');
+                    LocalItem.FindSet();
+                    Log.SetSlot('validate local', DescribeOwn(LocalItem));
+                end;
+            }
             part(Lines; "REC BVPP Lines Part")
             {
                 ApplicationArea = All;
@@ -227,6 +240,37 @@ page 79055 "REC BVPP Item Card"
                     LocalItem.FindSet();
                     Log.SetSlot('local to codeunit', Callee.DescribeByValue(LocalItem));
                     Log.SetSlot('local to codeunit caller', Callee.CallerView(LocalItem));
+                end;
+            }
+            action(XRecToOwn)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    xRec.SetFilter("Group Code", 'A');
+                    Log.SetSlot('xrec to own', DescribeOwn(xRec));
+                end;
+            }
+            action(GlobalArrayToOwn)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    GlobalItems[1].SetFilter("Group Code", 'A');
+                    GlobalItems[1].FindSet();
+                    Log.SetSlot('array to own', DescribeOwn(GlobalItems[1]));
+                end;
+            }
+            action(OtherTableGlobalToOwn)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    GlobalEntry.SetFilter("Location Code", 'L2');
+                    Log.SetSlot('other table to own', DescribeEntry(GlobalEntry));
                 end;
             }
             action(RecToOwn)
@@ -314,6 +358,17 @@ page 79055 "REC BVPP Item Card"
         }
     }
 
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        LocalItem: Record "REC BVPP Item";
+    begin
+        if Log.GetMode() = 7 then begin
+            LocalItem.SetFilter("Group Code", 'A');
+            LocalItem.FindSet();
+            Log.SetSlot('new record local', DescribeOwn(LocalItem));
+        end;
+    end;
+
     trigger OnOpenPage()
     var
         Callee: Codeunit "REC BVPP Callee";
@@ -345,6 +400,7 @@ page 79055 "REC BVPP Item Card"
     trigger OnAfterGetRecord()
     var
         Callee: Codeunit "REC BVPP Callee";
+        LocalItem: Record "REC BVPP Item";
     begin
         case Log.GetMode() of
             1:
@@ -352,6 +408,13 @@ page 79055 "REC BVPP Item Card"
                     CurrPage.Lines.Page.SetSlot('get record');
                     CurrPage.Lines.Page.DescribeItem(Rec);
                     Log.SetSlot('get record caller', Callee.CallerView(Rec));
+                end;
+            6:
+                begin
+                    LocalItem.SetFilter("Group Code", 'A');
+                    LocalItem.FindSet();
+                    CurrPage.Lines.Page.SetSlot('get record local');
+                    CurrPage.Lines.Page.DescribeItem(LocalItem);
                 end;
             2:
                 begin
@@ -366,6 +429,14 @@ page 79055 "REC BVPP Item Card"
     var
         Log: Codeunit "REC BVPP Log";
         GlobalItem: Record "REC BVPP Item";
+        GlobalItems: array[2] of Record "REC BVPP Item";
+        GlobalEntry: Record "REC BVPP Entry";
+        ProbeText: Text;
+
+    local procedure DescribeEntry(Copy: Record "REC BVPP Entry"): Text
+    begin
+        exit(Copy.GetFilters() + ' n=' + Format(Copy.Count()));
+    end;
 
     local procedure DescribeOwnTwo(Copy: Record "REC BVPP Item"; Tag: Integer): Text
     var
@@ -635,6 +706,152 @@ codeunit 79057 "BVPP N Probe Cells"
         Check(Got, 'caller', 'grp=0 -1={} 0={Group Code: A} 1={} 2={} 3={} 4={} 5={} 6={} n=3');
     end;
 
+    [Test]
+    procedure ByValue_Route_OpenView_HostRecToPartProc_FromOnAfterGetRecord_FlowFilterSetInTrigger()
+    var
+        Got: Dictionary of [Text, Text];
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Initialize();
+        Log.Arm(2);
+        Card.OpenView();
+        Card.Close();
+        Got.Set('callee', Log.GetSlot('get record'));
+        Got.Set('caller', Log.GetSlot('get record caller'));
+        Check(Got, 'callee', 'grp=0 key=No. asc=Yes -1={} 0={} 1={} 2={} 3={} 4={} 5={} 6={} n=5 holds=I1 inv=7 nB=2');
+        Check(Got, 'caller', 'grp=0 -1={} 0={Location Filter: L1} 1={} 2={} 3={} 4={} 5={} 6={} n=5');
+    end;
+
+    [Test]
+    procedure ByValue_Route_OpenEdit_HostRecToPartProc_FromOnAfterGetRecord_FlowFilterSetInTrigger()
+    var
+        Got: Dictionary of [Text, Text];
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Initialize();
+        Log.Arm(2);
+        Card.OpenEdit();
+        Card.Close();
+        Got.Set('callee', Log.GetSlot('get record'));
+        Got.Set('caller', Log.GetSlot('get record caller'));
+        Check(Got, 'callee', 'grp=0 key=No. asc=Yes -1={} 0={} 1={} 2={} 3={} 4={} 5={} 6={} n=5 holds=I1 inv=7 nB=2');
+        Check(Got, 'caller', 'grp=0 -1={} 0={Location Filter: L1} 1={} 2={} 3={} 4={} 5={} 6={} n=5');
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseCardModal')]
+    procedure ByValue_Route_RunModal_HostRecToPartProc_FromOnAfterGetRecord_FlowFilterSetInTrigger()
+    var
+        Got: Dictionary of [Text, Text];
+        Item: Record "REC BVPP Item";
+    begin
+        Initialize();
+        Log.Arm(2);
+        Item.Get('I1');
+        Item.SetRange("No.", 'I1');
+        Page.RunModal(Page::"REC BVPP Item Card", Item);
+        Got.Set('callee', Log.GetSlot('get record'));
+        Got.Set('caller', Log.GetSlot('get record caller'));
+        Check(Got, 'callee', 'grp=0 key=No. asc=Yes -1={} 0={} 1={} 2={} 3={} 4={} 5={} 6={} n=5 holds=I1 inv=7 nB=2');
+        Check(Got, 'caller', 'grp=0 -1={} 0={No.: I1, Location Filter: L1} 1={} 2={} 3={} 4={} 5={} 6={} n=1');
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseCard')]
+    procedure ByValue_Route_RunPageHandler_HostRecToPartProc_FromOnAfterGetRecord_FlowFilterSetInTrigger()
+    var
+        Got: Dictionary of [Text, Text];
+        Item: Record "REC BVPP Item";
+    begin
+        Initialize();
+        Log.Arm(2);
+        Item.Get('I1');
+        Item.SetRange("No.", 'I1');
+        Page.Run(Page::"REC BVPP Item Card", Item);
+        Got.Set('callee', Log.GetSlot('get record'));
+        Got.Set('caller', Log.GetSlot('get record caller'));
+        Check(Got, 'callee', 'grp=0 key=No. asc=Yes -1={} 0={} 1={} 2={} 3={} 4={} 5={} 6={} n=5 holds=I1 inv=7 nB=2');
+        Check(Got, 'caller', 'grp=0 -1={} 0={No.: I1, Location Filter: L1} 1={} 2={} 3={} 4={} 5={} 6={} n=1');
+    end;
+
+    [Test]
+    procedure ByValue_Route_OpenView_PageLocalRecToOwnProc_FromOnOpenPage()
+    var
+        Got: Dictionary of [Text, Text];
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Initialize();
+        Log.Arm(4);
+        Card.OpenView();
+        Card.Close();
+        Got.Set('callee', Log.GetSlot('open page local'));
+        Got.Set('caller', Log.GetSlot('open page local caller'));
+        Check(Got, 'callee', 'grp=0 key=No. asc=Yes -1={} 0={} 1={} 2={} 3={} 4={} 5={} 6={} n=5 holds=I1 inv=7 nB=2');
+        Check(Got, 'caller', 'grp=0 -1={} 0={Group Code: A} 1={} 2={} 3={} 4={} 5={} 6={} n=3');
+    end;
+
+    [Test]
+    procedure ByValue_Route_OpenEdit_PageLocalRecToOwnProc_FromOnOpenPage()
+    var
+        Got: Dictionary of [Text, Text];
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Initialize();
+        Log.Arm(4);
+        Card.OpenEdit();
+        Card.Close();
+        Got.Set('callee', Log.GetSlot('open page local'));
+        Got.Set('caller', Log.GetSlot('open page local caller'));
+        Check(Got, 'callee', 'grp=0 key=No. asc=Yes -1={} 0={} 1={} 2={} 3={} 4={} 5={} 6={} n=5 holds=I1 inv=7 nB=2');
+        Check(Got, 'caller', 'grp=0 -1={} 0={Group Code: A} 1={} 2={} 3={} 4={} 5={} 6={} n=3');
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseCardModal')]
+    procedure ByValue_Route_RunModal_PageLocalRecToOwnProc_FromOnOpenPage()
+    var
+        Got: Dictionary of [Text, Text];
+        Item: Record "REC BVPP Item";
+    begin
+        Initialize();
+        Log.Arm(4);
+        Item.Get('I1');
+        Item.SetRange("No.", 'I1');
+        Page.RunModal(Page::"REC BVPP Item Card", Item);
+        Got.Set('callee', Log.GetSlot('open page local'));
+        Got.Set('caller', Log.GetSlot('open page local caller'));
+        Check(Got, 'callee', 'grp=0 key=No. asc=Yes -1={} 0={} 1={} 2={} 3={} 4={} 5={} 6={} n=5 holds=I1 inv=7 nB=2');
+        Check(Got, 'caller', 'grp=0 -1={} 0={Group Code: A} 1={} 2={} 3={} 4={} 5={} 6={} n=3');
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseCard')]
+    procedure ByValue_Route_RunPageHandler_PageLocalRecToOwnProc_FromOnOpenPage()
+    var
+        Got: Dictionary of [Text, Text];
+        Item: Record "REC BVPP Item";
+    begin
+        Initialize();
+        Log.Arm(4);
+        Item.Get('I1');
+        Item.SetRange("No.", 'I1');
+        Page.Run(Page::"REC BVPP Item Card", Item);
+        Got.Set('callee', Log.GetSlot('open page local'));
+        Got.Set('caller', Log.GetSlot('open page local caller'));
+        Check(Got, 'callee', 'grp=0 key=No. asc=Yes -1={} 0={} 1={} 2={} 3={} 4={} 5={} 6={} n=5 holds=I1 inv=7 nB=2');
+        Check(Got, 'caller', 'grp=0 -1={} 0={Group Code: A} 1={} 2={} 3={} 4={} 5={} 6={} n=3');
+    end;
+
+    [ModalPageHandler]
+    procedure CloseCardModal(var Card: TestPage "REC BVPP Item Card")
+    begin
+    end;
+
+    [PageHandler]
+    procedure CloseCard(var Card: TestPage "REC BVPP Item Card")
+    begin
+    end;
+
     local procedure Check(Got: Dictionary of [Text, Text]; Name: Text; Expected: Text)
     begin
         if Got.Get(Name) <> Expected then
@@ -790,6 +1007,420 @@ codeunit 79064 "BVPP N Other Page"
         Card.LocalToOtherPage.Invoke();
         Card.Close();
         if Log.GetSlot('other page') = '(not logged)' then
+            Error('the callee did not run');
+    end;
+}
+
+// Hosts outside the measured part and page: a ListPart with a stored source table, a ListPart over the Card's own table,
+// a part in the FactBox area, a Card with a SourceTableView, and a List page.
+page 79073 "BVPP N Stored Lines"
+{
+    PageType = ListPart;
+    SourceTable = "REC BVPP Line";
+    ApplicationArea = All;
+
+    layout { area(Content) { repeater(Rows) { field("Line No."; Rec."Line No.") { ApplicationArea = All; } } } }
+
+    procedure DescribeItem(Copy: Record "REC BVPP Item")
+    var
+        Callee: Codeunit "REC BVPP Callee";
+        Log: Codeunit "REC BVPP Log";
+    begin
+        Log.SetSlot('variant', Callee.Describe(Copy));
+    end;
+}
+
+page 79074 "BVPP N Item Lines"
+{
+    PageType = ListPart;
+    SourceTable = "REC BVPP Item";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+
+    layout { area(Content) { repeater(Rows) { field("No."; Rec."No.") { ApplicationArea = All; } } } }
+
+    procedure DescribeItem(Copy: Record "REC BVPP Item")
+    var
+        Callee: Codeunit "REC BVPP Callee";
+        Log: Codeunit "REC BVPP Log";
+    begin
+        Log.SetSlot('variant', Callee.Describe(Copy));
+    end;
+}
+
+page 79075 "BVPP N Stored Host"
+{
+    PageType = Card;
+    SourceTable = "REC BVPP Item";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "BVPP N Stored Lines") { ApplicationArea = All; }
+        }
+    }
+
+    actions { area(Processing) { action(RecToPart) { ApplicationArea = All; trigger OnAction() begin Rec.SetFilter("Location Filter", 'L1'); CurrPage.Lines.Page.DescribeItem(Rec); end; } } }
+}
+
+page 79076 "BVPP N Item Host"
+{
+    PageType = Card;
+    SourceTable = "REC BVPP Item";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "BVPP N Item Lines") { ApplicationArea = All; }
+        }
+    }
+
+    actions { area(Processing) { action(RecToPart) { ApplicationArea = All; trigger OnAction() begin Rec.SetFilter("Location Filter", 'L1'); CurrPage.Lines.Page.DescribeItem(Rec); end; } } }
+}
+
+page 79077 "BVPP N FactBox Host"
+{
+    PageType = Card;
+    SourceTable = "REC BVPP Item";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "REC BVPP Lines Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions { area(Processing) { action(RecToPart) { ApplicationArea = All; trigger OnAction() begin Rec.SetFilter("Location Filter", 'L1'); CurrPage.Lines.Page.SetSlot('variant'); CurrPage.Lines.Page.DescribeItem(Rec); end; } } }
+}
+
+page 79078 "BVPP N View Card"
+{
+    PageType = Card;
+    SourceTable = "REC BVPP Item";
+    SourceTableView = sorting("No.");
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } } }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(LocalToOwn)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    LocalItem: Record "REC BVPP Item";
+                    Log: Codeunit "REC BVPP Log";
+                begin
+                    LocalItem.SetFilter("Group Code", 'A');
+                    LocalItem.FindSet();
+                    Log.SetSlot('variant', DescribeOwn(LocalItem));
+                end;
+            }
+        }
+    }
+
+    local procedure DescribeOwn(Copy: Record "REC BVPP Item"): Text
+    var
+        Callee: Codeunit "REC BVPP Callee";
+    begin
+        exit(Callee.Describe(Copy));
+    end;
+}
+
+page 79079 "BVPP N List"
+{
+    PageType = List;
+    SourceTable = "REC BVPP Item";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout { area(Content) { repeater(Rows) { field("No."; Rec."No.") { ApplicationArea = All; } } } }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(LocalToOwn)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    LocalItem: Record "REC BVPP Item";
+                    Log: Codeunit "REC BVPP Log";
+                begin
+                    LocalItem.SetFilter("Group Code", 'A');
+                    LocalItem.FindSet();
+                    Log.SetSlot('variant', DescribeOwn(LocalItem));
+                end;
+            }
+        }
+    }
+
+    local procedure DescribeOwn(Copy: Record "REC BVPP Item"): Text
+    var
+        Callee: Codeunit "REC BVPP Callee";
+    begin
+        exit(Callee.Describe(Copy));
+    end;
+}
+
+codeunit 79080 "BVPP N XRec"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure XRecToOwnProc_Refused()
+    var
+        Setup: Codeunit "BVPP N Setup";
+        Log: Codeunit "REC BVPP Log";
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Setup.Initialize();
+        Setup.OpenCard(Card);
+        Card.XRecToOwn.Invoke();
+        Card.Close();
+        if Log.GetSlot('xrec to own') = '(not logged)' then
+            Error('the callee did not run');
+    end;
+}
+
+codeunit 79081 "BVPP N Array"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure GlobalArrayElementToOwnProc_Refused()
+    var
+        Setup: Codeunit "BVPP N Setup";
+        Log: Codeunit "REC BVPP Log";
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Setup.Initialize();
+        Setup.OpenCard(Card);
+        Card.GlobalArrayToOwn.Invoke();
+        Card.Close();
+        if Log.GetSlot('array to own') = '(not logged)' then
+            Error('the callee did not run');
+    end;
+}
+
+codeunit 79082 "BVPP N Other Table"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure GlobalOfAnotherTableToOwnProc_Refused()
+    var
+        Setup: Codeunit "BVPP N Setup";
+        Log: Codeunit "REC BVPP Log";
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Setup.Initialize();
+        Setup.OpenCard(Card);
+        Card.OtherTableGlobalToOwn.Invoke();
+        Card.Close();
+        if Log.GetSlot('other table to own') = '(not logged)' then
+            Error('the callee did not run');
+    end;
+}
+
+codeunit 79083 "BVPP N Get Record Local"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure LocalToPartProc_FromOnAfterGetRecord_Refused()
+    var
+        Setup: Codeunit "BVPP N Setup";
+        Log: Codeunit "REC BVPP Log";
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Setup.Initialize();
+        Log.Arm(6);
+        Setup.OpenCard(Card);
+        Card.Close();
+        if Log.GetSlot('get record local') = '(not logged)' then
+            Error('the callee did not run');
+    end;
+}
+
+codeunit 79084 "BVPP N New Record"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure LocalToOwnProc_FromOnNewRecord_Refused()
+    var
+        Setup: Codeunit "BVPP N Setup";
+        Log: Codeunit "REC BVPP Log";
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Setup.Initialize();
+        Log.Arm(7);
+        Card.OpenNew();
+        Card.Close();
+        if Log.GetSlot('new record local') = '(not logged)' then
+            Error('the callee did not run');
+    end;
+}
+
+codeunit 79085 "BVPP N Validate"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure LocalToOwnProc_FromFieldOnValidate_Refused()
+    var
+        Setup: Codeunit "BVPP N Setup";
+        Log: Codeunit "REC BVPP Log";
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Setup.Initialize();
+        Setup.OpenCard(Card);
+        Card.Probe.SetValue('x');
+        Card.Close();
+        if Log.GetSlot('validate local') = '(not logged)' then
+            Error('the callee did not run');
+    end;
+}
+
+codeunit 79086 "BVPP N Open New"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure LocalToOwnProc_FromOnOpenPage_OpenNew_Refused()
+    var
+        Setup: Codeunit "BVPP N Setup";
+        Log: Codeunit "REC BVPP Log";
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Setup.Initialize();
+        Log.Arm(4);
+        Card.OpenNew();
+        Card.Close();
+        if Log.GetSlot('open page local') = '(not logged)' then
+            Error('the callee did not run');
+    end;
+}
+
+codeunit 79087 "BVPP N Stored Part"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure RecToStoredListPartProc_Refused()
+    var
+        Setup: Codeunit "BVPP N Setup";
+        Log: Codeunit "REC BVPP Log";
+        Host: TestPage "BVPP N Stored Host";
+    begin
+        Setup.Initialize();
+        Host.OpenView();
+        Host.RecToPart.Invoke();
+        Host.Close();
+        if Log.GetSlot('variant') = '(not logged)' then
+            Error('the callee did not run');
+    end;
+}
+
+codeunit 79088 "BVPP N Same Table Part"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure RecToListPartOfTheCardsTableProc_Refused()
+    var
+        Setup: Codeunit "BVPP N Setup";
+        Log: Codeunit "REC BVPP Log";
+        Host: TestPage "BVPP N Item Host";
+    begin
+        Setup.Initialize();
+        Host.OpenView();
+        Host.RecToPart.Invoke();
+        Host.Close();
+        if Log.GetSlot('variant') = '(not logged)' then
+            Error('the callee did not run');
+    end;
+}
+
+codeunit 79089 "BVPP N FactBox"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure RecToFactBoxPartProc_Refused()
+    var
+        Setup: Codeunit "BVPP N Setup";
+        Log: Codeunit "REC BVPP Log";
+        Host: TestPage "BVPP N FactBox Host";
+    begin
+        Setup.Initialize();
+        Host.OpenView();
+        Host.RecToPart.Invoke();
+        Host.Close();
+        if Log.GetSlot('variant') = '(not logged)' then
+            Error('the callee did not run');
+    end;
+}
+
+codeunit 79090 "BVPP N View"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure LocalToOwnProc_CardWithSourceTableView_Refused()
+    var
+        Setup: Codeunit "BVPP N Setup";
+        Log: Codeunit "REC BVPP Log";
+        Host: TestPage "BVPP N View Card";
+    begin
+        Setup.Initialize();
+        Host.OpenView();
+        Host.LocalToOwn.Invoke();
+        Host.Close();
+        if Log.GetSlot('variant') = '(not logged)' then
+            Error('the callee did not run');
+    end;
+}
+
+codeunit 79091 "BVPP N List Page"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure LocalToOwnProc_FromAListPage_Refused()
+    var
+        Setup: Codeunit "BVPP N Setup";
+        Log: Codeunit "REC BVPP Log";
+        Host: TestPage "BVPP N List";
+    begin
+        Setup.Initialize();
+        Host.OpenView();
+        Host.LocalToOwn.Invoke();
+        Host.Close();
+        if Log.GetSlot('variant') = '(not logged)' then
             Error('the callee did not run');
     end;
 }

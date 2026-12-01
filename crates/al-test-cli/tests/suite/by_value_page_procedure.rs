@@ -1,4 +1,4 @@
-//! A record handed by value from a Card page to a procedure of its ListPart or of the Card itself (al-runner issue 9839):
+//! A record handed by value from a Card to a procedure of its ListPart or of the Card itself (al-runner issue 9839):
 //! the copy has the view of a fresh record in the shapes corpus PR 1780 (record/filters/ByValuePagePartProcedureView.al,
 //! open) measures, flagged by `by-value-page-procedure`. The shapes it does not measure keep main's refusal. The AL is the
 //! neighbor app's (tests/neighbors/9839-byvalue-page-procedure), one copy.
@@ -10,8 +10,8 @@ const SRC: &str = include_str!("../../../../tests/neighbors/9839-byvalue-page-pr
 #[test]
 fn a_record_handed_from_a_card_to_a_page_procedure_gets_a_fresh_view_in_the_measured_shapes() {
     let o = run(SRC, "BVPP N Probe Cells");
+    // No filter (nothing to drop) and the codeunit control (pinned by ByValueRecordView.al) are not flagged.
     let want = [
-        // No filter: nothing to drop, main's answer, not flagged.
         (
             "ByValue_HostRecToPartProc_FromOnAfterGetRecord_HostOpenedWithoutFilter",
             PASS,
@@ -31,10 +31,49 @@ fn a_record_handed_from_a_card_to_a_page_procedure_gets_a_fresh_view_in_the_meas
         ("ByValue_PageLocalRecToOwnProc", PASS, true),
         ("ByValue_PageGlobalRecToOwnProc", PASS, true),
         ("ByValue_PageLocalRecToPartProc", PASS, true),
+        ("ByValue_PageLocalRecToCodeunitProc_Control", PASS, false),
         ("ByValue_HostRecToPartProc_FromOnOpenPage", PASS, true),
         ("ByValue_PageLocalRecToOwnProc_FromOnOpenPage", PASS, true),
-        // A codeunit callee is pinned (record/filters/ByValueRecordView.al).
-        ("ByValue_PageLocalRecToCodeunitProc_Control", PASS, false),
+        (
+            "ByValue_Route_OpenView_HostRecToPartProc_FromOnAfterGetRecord_FlowFilterSetInTrigger",
+            PASS,
+            true,
+        ),
+        (
+            "ByValue_Route_OpenEdit_HostRecToPartProc_FromOnAfterGetRecord_FlowFilterSetInTrigger",
+            PASS,
+            true,
+        ),
+        (
+            "ByValue_Route_RunModal_HostRecToPartProc_FromOnAfterGetRecord_FlowFilterSetInTrigger",
+            PASS,
+            true,
+        ),
+        (
+            "ByValue_Route_RunPageHandler_HostRecToPartProc_FromOnAfterGetRecord_FlowFilterSetInTrigger",
+            PASS,
+            true,
+        ),
+        (
+            "ByValue_Route_OpenView_PageLocalRecToOwnProc_FromOnOpenPage",
+            PASS,
+            true,
+        ),
+        (
+            "ByValue_Route_OpenEdit_PageLocalRecToOwnProc_FromOnOpenPage",
+            PASS,
+            true,
+        ),
+        (
+            "ByValue_Route_RunModal_PageLocalRecToOwnProc_FromOnOpenPage",
+            PASS,
+            true,
+        ),
+        (
+            "ByValue_Route_RunPageHandler_PageLocalRecToOwnProc_FromOnOpenPage",
+            PASS,
+            true,
+        ),
     ];
     check(&o, &want);
 }
@@ -49,6 +88,21 @@ fn the_page_procedure_shapes_no_cell_measures_keep_the_refusal() {
         ("BVPP N Secondary Key", "SecondaryKeyToOwnProc_Refused"),
         ("BVPP N Two Params", "OwnProcWithTwoParams_Refused"),
         ("BVPP N Other Page", "ProcOfAPageThatIsNoPart_Refused"),
+        ("BVPP N XRec", "XRecToOwnProc_Refused"),
+        ("BVPP N Array", "GlobalArrayElementToOwnProc_Refused"),
+        ("BVPP N Other Table", "GlobalOfAnotherTableToOwnProc_Refused"),
+        (
+            "BVPP N Get Record Local",
+            "LocalToPartProc_FromOnAfterGetRecord_Refused",
+        ),
+        ("BVPP N New Record", "LocalToOwnProc_FromOnNewRecord_Refused"),
+        ("BVPP N Validate", "LocalToOwnProc_FromFieldOnValidate_Refused"),
+        ("BVPP N Open New", "LocalToOwnProc_FromOnOpenPage_OpenNew_Refused"),
+        ("BVPP N Stored Part", "RecToStoredListPartProc_Refused"),
+        ("BVPP N Same Table Part", "RecToListPartOfTheCardsTableProc_Refused"),
+        ("BVPP N FactBox", "RecToFactBoxPartProc_Refused"),
+        ("BVPP N View", "LocalToOwnProc_CardWithSourceTableView_Refused"),
+        ("BVPP N List Page", "LocalToOwnProc_FromAListPage_Refused"),
     ];
     let outcomes: Vec<_> = neighbors.iter().flat_map(|(codeunit, _)| run(SRC, codeunit)).collect();
     let want: Vec<_> = neighbors.iter().map(|&(_, test)| (test, VIEW_REFUSED, false)).collect();
