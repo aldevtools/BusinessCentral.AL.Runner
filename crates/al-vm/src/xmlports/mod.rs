@@ -426,9 +426,6 @@ impl Session {
         if let (Dir::Import, Some(why)) = (dir, schema.xp().import_unsupported.first()) {
             return unsupported(format!("XmlPort \"{}\": {why}", schema.name()));
         }
-        for a in &schema.xp().assumes {
-            al_builtins::assumptions::assume(*a);
-        }
         // ADR-062: an export reads its table elements with the xmlport's own Permissions (Y24PermObjectReads.al Y24_P16_*).
         if dir == Dir::Export && self.permission_checks() {
             let mut tables = Vec::new();

@@ -1497,10 +1497,9 @@ fn declares_latin1(bytes: &[u8]) -> bool {
             .is_some_and(|(decl, _)| decl.contains("encoding=\"iso-8859-1\"") || decl.contains("encoding='iso-8859-1'"))
 }
 
-/// A port whose Namespaces no element uses, in a layout corpus PR 1663 measures (al-sema xmlports/measured_shapes.rs
-/// `unused_prefixes`, which gives the port this assumption): its import reads only the documents
-/// XpUnusedNsPrefix.al XUP_Both_ExportImport :486 measures (`xml::read_tree_in`) and refuses every error after the root.
+/// A port whose Namespaces no element uses, in a layout xmlports/shapes-properties/XpUnusedNsPrefix.al measures (al-sema
+/// xmlports/measured_shapes.rs `unused_prefixes`): its import reads only the documents XUP_Both_ExportImport :486 measures
+/// (`xml::read_tree_in`) and refuses every error after the root.
 fn unused_prefix_port(xp: &ir::XmlPort) -> bool {
-    xp.assumes
-        .contains(&al_builtins::assumptions::Assumption::XmlportUnusedNamespacePrefix)
+    xp.unused_prefixes
 }

@@ -110,7 +110,7 @@ pub(crate) struct ValidateRun {
     pub(crate) kept_by_before_event: bool,
     /// Whether another record's fields replaced the record's own since the Validate started
     /// (`Session::note_fields_from_other_record`: an assignment or a write-back, `RecordRef.SetTable`, `Page.GetRecord`,
-    /// `Page.SetSelectionFilter`, `TransferFields`); no cell of assumption `xrec-table-proc-routes` measures those writers.
+    /// `Page.SetSelectionFilter`, `TransferFields`); no cell of record/validate/XRecTableProcRoutes.al measures those writers.
     pub(crate) whole_write: bool,
     /// The source of the row version the record's buffer held when the Validate started (`HeldVersion::source`): a nested
     /// Validate shares the xRec only while the buffer still holds it (`Session::nested_validate_xrec`).
@@ -304,7 +304,7 @@ impl Session {
     /// running Validate of that record counts as touched. The calls: `Blob.CreateOutStream`, `Blob.Import` (review of PR
     /// 9063, round 3); `Media.ImportStream`, `Media.ImportFile`, `MediaSet.ImportStream`, `MediaSet.ImportFile`,
     /// `MediaSet.Insert`, `MediaSet.Remove` (issue 9161). A list, because a receiver is written back after every method, a
-    /// reading one (`HasValue`, `Count`) too. No cell of assumption `xrec-table-proc-routes` writes a field these ways.
+    /// reading one (`HasValue`, `Count`) too. No cell of record/validate/XRecTableProcRoutes.al writes a field these ways.
     pub(crate) fn note_builtin_field_write(
         &mut self,
         site: &crate::exec::BuiltinSite,
@@ -335,7 +335,7 @@ impl Session {
     /// `Clear`, `InStream.ReadText`, `Dictionary.Get` into a field and the like), a builtin's receiver
     /// (`note_builtin_field_write`), and a DotNet member's `var` arguments (`dotnet/mod.rs`: a registry member with
     /// `call_ref` such as `Dictionary.TryGetValue`, and the by-reference values the .NET sidecar returns such as
-    /// `Int32.TryParse`) (issue 9161, reviews of PR 9163). No cell of assumption `xrec-table-proc-routes` writes a field
+    /// `Int32.TryParse`) (issue 9161, reviews of PR 9163). No cell of record/validate/XRecTableProcRoutes.al writes a field
     /// through one.
     /// It also marks a bound `var` Decimal parameter written (`var_decimal_field::mark_place_written`, issue 9548).
     pub(crate) fn note_by_ref_write(&mut self, place: &al_ir::Place, f: &mut Frame) -> Result<(), Signal> {

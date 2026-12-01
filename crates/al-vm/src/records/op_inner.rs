@@ -272,7 +272,7 @@ impl Session {
                     | RecordOp::CalcFields
                     | RecordOp::CalcSums
             )
-            && !self.install_blank_company_read(method, &t)
+            && !self.install_blank_company_read(method, &t, args)
         {
             return unsupported(format!(
                 "{method} on the per-company table {} with no company chosen (BC: \"You must choose a company before you can access the ...\")",

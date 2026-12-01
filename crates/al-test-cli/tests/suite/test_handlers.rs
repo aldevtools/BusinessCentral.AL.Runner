@@ -653,3 +653,44 @@ fn a_default_handler_reading_success_in_a_before_callback_flags_no_test() {
         assert!(hits.iter().all(|(_, h)| h.is_empty()), "{hits:?}");
     }
 }
+
+// OnBeforeTestCaseRun of a default handler: corpus:"LT BI HS Pass"/BiTs_Z_Zz_DefaultHandlerSuccess leaves the data-driven
+// procedure out of its log, so no corpus test reads Success there. The read refuses; no pass on main reaches it (corpus
+// handlers skip Success in bC, Microsoft's apps and the partner suites declare no default handler).
+#[test]
+fn a_default_handler_reading_success_in_on_before_test_case_run_is_refused() {
+    let got = outcomes(
+        &format!(
+            r#"
+codeunit 50153 "TH Case Reader" implements ITestHandler
+{{
+    procedure OnBeforeTestCodeunitRun(Context: TestHandlerContext) begin end;
+    procedure OnAfterTestCodeunitRun(Context: TestHandlerContext) begin end;
+    procedure OnBeforeTestProcedureRun(Context: TestHandlerContext) begin end;
+    procedure OnAfterTestProcedureRun(Context: TestHandlerContext) begin end;
+    procedure OnBeforeTestCaseRun(Context: TestHandlerContext) var Log: Codeunit "TH Log"; begin Log.Add(Format(Context.Success())); end;
+    procedure OnAfterTestCaseRun(Context: TestHandlerContext) begin end;
+}}
+{}
+codeunit 50155 "TH DD Case"
+{{
+    Subtype = Test;
+
+    [TestDataSource(Codeunit::"TH Source", 'Set1')]
+    procedure Rows(Context: Interface ITestContext)
+    begin
+    end;
+}}
+"#,
+            default_ext(50154, "TH Case Reader")
+        ),
+        "TH DD Case",
+    );
+    assert!(!got.is_empty(), "{got:?}");
+    for (n, o) in &got {
+        assert!(
+            matches!(o, Outcome::NotRun(w) if w.contains("OnBeforeTestCaseRun of a default handler")),
+            "{n}: {got:?}"
+        );
+    }
+}

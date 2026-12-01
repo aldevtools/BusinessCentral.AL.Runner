@@ -16,7 +16,6 @@
 
 use crate::records::{Rec, ValidateRun, ValidateSite};
 use crate::{Frame, Session};
-use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
@@ -36,8 +35,9 @@ pub(crate) struct ValidateEvent {
     field_measured: bool,
     /// The event is the OnAfterValidateEvent.
     after: bool,
-    /// The event has one subscriber for the field, as the probe's OnAfterValidateEvent of Mode (assumption
-    /// `xrec-table-proc-routes`; review of PR 9063, 2026-11-25: a second subscriber is a writer no cell measures).
+    /// The event has one subscriber for the field, as the OnAfterValidateEvent of Mode in every cell of
+    /// record/validate/XRecTableProcRoutes.al (:482-:594; review of PR 9063, 2026-11-25: a second subscriber is a writer no
+    /// cell measures).
     sole_subscriber: bool,
 }
 
@@ -114,8 +114,8 @@ impl Session {
     /// subscriber that does not declare xRec), pinned at corpus 8fcde9a6. Every fact by equality:
     /// - the innermost event being raised is a validate event of `rc`, and the subscriber's frame is the one the event put
     ///   right above the code that called the Validate (table events put no frame of their own between them); `f` is that
-    ///   frame, or, through assumption `xrec-table-proc-routes`, one helper procedure of its codeunit right above it
-    ///   (`through_helper`; the subscriber then declares xRec);
+    ///   frame, or one helper procedure of its codeunit right above it (`through_helper`; the subscriber then declares xRec;
+    ///   record/validate/XRecTableProcRoutes.al:510, :524, :538, :552);
     /// - the subscriber runs an event subscriber of a codeunit that is neither bound manually nor SingleInstance; it declares
     ///   Rec by `var`, holding `rc`, alone or with xRec by `var` and CurrFieldNo, as the probe's subscribers do;
     /// - the validated field is one of the base table with its own OnValidate trigger (`ValidateEvent::field_measured`);
@@ -124,11 +124,11 @@ impl Session {
     /// - no record method ran on the record since the Validate started and its fields are as they were then
     ///   (`ValidateRun::touched`, `ValidateRun::entered`), and its buffer came from no TransferFields: the cells hold a record
     ///   after Insert (:633), Get (:935), FindFirst (:1025), its own Modify (:1294), fresh (:952) and temporary (:1011). Or,
-    ///   through assumption `xrec-table-proc-routes`, in an OnAfterValidateEvent, the fields changed only after the
-    ///   OnBeforeValidateEvent returned, by no record method (`changed_after_before_event`);
-    /// - on the routes of that assumption (a changed record or the helper), also: the event has one subscriber for the field
+    ///   in an OnAfterValidateEvent, the fields changed only after the OnBeforeValidateEvent returned, by no record method
+    ///   (`changed_after_before_event`; record/validate/XRecTableProcRoutes.al:482, :496, :566, :580, :594);
+    /// - on those routes (a changed record or the helper), also: the event has one subscriber for the field
     ///   (`ValidateEvent::sole_subscriber`) and the Validate is a `Record.Validate` from a test codeunit's own procedures, as
-    ///   in every cell of record/validate/XRecTableProcRoutes.al (corpus PR 1583);
+    ///   in every cell of record/validate/XRecTableProcRoutes.al:482-:594;
     /// - no trigger or procedure of the record's table or of its table extensions runs on the record (`running_xrecs`): the
     ///   Validate called from one of them was not measured.
     ///
@@ -155,7 +155,7 @@ impl Session {
             && sub.by_var.get(1) == Some(&true)
             && matches!(sub.locals.get(1).map(|l| &l.ty), Some(RtType::Record(t, _)) if *t as usize == table);
         // The subscriber calls the procedure itself (`n == depth + 1`, frame `f` is the subscriber's), or, from an
-        // OnAfterValidateEvent, through one helper procedure of its codeunit (`through_helper`, assumed).
+        // OnAfterValidateEvent, through one helper procedure of its codeunit (`through_helper`).
         let (calls, helper) = match n.checked_sub(*depth) {
             Some(1) => (
                 (sub.params == 1 || declares_xrec)
@@ -188,16 +188,12 @@ impl Session {
             && (untouched || (ev.after && self.changed_after_before_event(run, rc)))
             && self.measured_validate_caller(*handle, *depth, table)
             && self.running_xrecs(table, rc).is_empty();
-        // Every cell of assumption `xrec-table-proc-routes` validates by `Record.Validate` from its test codeunit's own
-        // procedures, with one subscriber of the event (review of PR 9063, 2026-11-25).
-        let routes = helper || !untouched;
+        // Every routes cell (record/validate/XRecTableProcRoutes.al:482-:594) validates by `Record.Validate` from its test
+        // codeunit's own procedures, with one subscriber of the event (review of PR 9063, 2026-11-25).
         let routes_measured = ev.sole_subscriber
             && run.site == Some(ValidateSite::AlRecordValidate)
             && self.only_test_codeunit_frames(0, n - run.depth);
         let measured = measured && (untouched && !helper || routes_measured);
-        if measured && routes {
-            assumptions::assume(Assumption::XrecTableProcRoutes);
-        }
         measured.then(|| xrec.clone())
     }
 
@@ -205,8 +201,7 @@ impl Session {
     /// no trigger and has no attributes, called directly (not as an event, not through an interface), whose parameters are the
     /// record `rc` by `var`, then optionally the event's xRec `xrec` by `var` (a record of table `table`) and a Boolean by
     /// value: the reporter's `Helper(var Line; var xLine)` (al-runner issue 8974), the probe's `Helper(var Line; var xLine;
-    /// Ext: Boolean)` and `HelperRecOnly(var Line)` (record/validate/XRecTableProcRoutes.al, corpus PR 1583, assumption
-    /// `xrec-table-proc-routes`).
+    /// Ext: Boolean)` and `HelperRecOnly(var Line)` (record/validate/XRecTableProcRoutes.al:510, :524, :538, :552).
     fn through_helper(&self, sub_o: usize, rc: &Rec, xrec: &Rec, table: usize, f: &Frame) -> bool {
         let n = self.frames.len();
         let cf = self.call_stack[n - 1];
@@ -244,8 +239,8 @@ impl Session {
     /// the record (CalcSums among them), CalcFields loaded no Blob field of it and no builtin wrote into a field of it (through
     /// its receiver or a by-reference operand: `ValidateRun::touched`) since the Validate started, and its buffer came from no
     /// TransferFields. The probe changed it by an assignment in the field's OnValidate trigger, in a table procedure and in a
-    /// codeunit that trigger calls, and in the subscriber before the call (assumption `xrec-table-proc-routes`:
-    /// record/validate/XRecTableProcRoutes.al, corpus PR 1583; al-runner issue 8974). Writers no cell measures refuse (review of PR 9063, 2026-11-25): a table extension
+    /// codeunit that trigger calls, and in the subscriber before the call (record/validate/XRecTableProcRoutes.al:482, :566,
+    /// :580, :594; al-runner issue 8974). Writers no cell measures refuse (review of PR 9063, 2026-11-25): a table extension
     /// OnBeforeValidate or OnAfterValidate of the field (`kept_by_before_event` is then false), another record's fields put into
     /// the record (`ValidateRun::whole_write`: an assignment, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter,
     /// TransferFields), and a change of a field that is no Normal field (CalcFields of a FlowField). Also read by `cell_facts`

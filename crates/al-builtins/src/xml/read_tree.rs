@@ -123,8 +123,7 @@ pub(crate) fn read_tree(text: &str) -> Result<Result<crate::xmlport::Elem, Optio
 /// root's first child in no namespace. Anything else in another namespace, and any other namespace declaration, is refused.
 ///
 /// `root_decls`: the prefixes of a port whose Namespaces no element uses (al-sema xmlports/measured_shapes.rs
-/// `unused_prefixes`, assumption `xmlport-unused-namespace-prefix`, corpus PR 1663 XpUnusedNsPrefix.al XUP_Both_ExportImport
-/// :486). Then only the documents of that cell are read: a root in `want` that declares exactly these prefixes, in this order,
+/// `unused_prefixes`, xmlports/shapes-properties/XpUnusedNsPrefix.al XUP_Both_ExportImport :486). Then only the documents of that cell are read: a root in `want` that declares exactly these prefixes, in this order,
 /// with every element in `want` (the port's own export), and a root in no namespace without attributes (`RootElsewhere`).
 /// Every other document is refused. Empty: the rule above.
 pub(crate) fn read_tree_in(

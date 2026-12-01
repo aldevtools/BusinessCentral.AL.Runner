@@ -211,7 +211,7 @@ fn measured_attr_field(cx: &Context, layout: &Layout, attr: usize, t: usize, wit
         })
 }
 
-/// The schema layouts of xmlports/shapes-properties/XpUnusedNsPrefix.al (corpus PR 1663, not pinned yet). Every node
+/// The schema layouts of xmlports/shapes-properties/XpUnusedNsPrefix.al. Every node
 /// declares nothing unless named here.
 #[derive(Clone, Copy, PartialEq)]
 enum NsLayout {
@@ -260,8 +260,7 @@ const UNUSED_PREFIX_CELLS: &[(NsLayout, NsDefault, &str, &str, usize)] = &[
     (NsLayout::TableAttrField, NsDefault::DnUdn, "utf8", "both", 2),
 ];
 
-/// The port is a cell of xmlports/shapes-properties/XpUnusedNsPrefix.al (corpus PR 1663, assumption
-/// `xmlport-unused-namespace-prefix`): Format = Xml, Namespaces of named prefixes only, no element and no field attribute
+/// The port is a cell of xmlports/shapes-properties/XpUnusedNsPrefix.al: Format = Xml, Namespaces of named prefixes only, no element and no field attribute
 /// with NamespacePrefix (a text attribute in `NsLayout::TextAttrLeaf` only), no port trigger and no request page, and its
 /// layout, default namespace, Encoding, Direction and prefix count are one row of `UNUSED_PREFIX_CELLS`. Besides those the
 /// port declares only what `port_properties` lets through. `default_namespace` is the port's DefaultNamespace as declared,
@@ -298,15 +297,6 @@ fn measured_prefix_uris(layout: &Layout, default_namespace: Option<&str>, id: Op
     uris.iter()
         .enumerate()
         .all(|(i, u)| !u.is_empty() && *u != own && Some(*u) != default_namespace && !uris[..i].contains(u))
-}
-
-/// The port's assumption when it is such a cell (`ir::XmlPort::assumes`; al-vm reads it to know the port's import).
-pub(super) fn unused_prefixes_assumes(layout: &Layout) -> Vec<al_builtins::assumptions::Assumption> {
-    layout
-        .unused_prefixes
-        .then_some(al_builtins::assumptions::Assumption::XmlportUnusedNamespacePrefix)
-        .into_iter()
-        .collect()
 }
 
 fn ns_port_properties(layout: &Layout, default: NsDefault, encoding: &str, direction: &str) -> bool {

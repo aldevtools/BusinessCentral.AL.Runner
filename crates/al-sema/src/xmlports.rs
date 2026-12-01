@@ -538,8 +538,8 @@ fn bc_default_namespace(out: &mut Layout, own_namespace: Option<String>, utf8: b
         Some("a text format")
     } else if out.unused_prefixes {
         // Namespaces that no element uses: the elements are in the port's namespace and the root declares the prefixes
-        // before it (`declare_namespaces`; corpus PR 1663, xmlports/shapes-properties/XpUnusedNsPrefix.al
-        // XUP_TwoUnused_Export :359, XUP_UdnNoDn_Export :444; assumption `xmlport-unused-namespace-prefix`).
+        // before it (`declare_namespaces`; xmlports/shapes-properties/XpUnusedNsPrefix.al XUP_TwoUnused_Export :359,
+        // XUP_UdnNoDn_Export :444).
         None
     } else if named_prefixes_on_fields {
         None
@@ -1336,9 +1336,9 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
         import_unsupported: import_reasons,
         // A linked table element with MaxOccurs = Unbounded and a root text element with MinOccurs = Once are pinned by
         // xmlports/shapes-properties/QrXpContainerOccurs.al TS_Linked_Unbounded_* and TS_RootOnce_* (were assumptions
-        // `xmlport-linked-max-unbounded`, `xmlport-root-min-occurs-once`). A port whose Namespaces no element uses rests on one
-        // (`measured_shapes::unused_prefixes`); al-vm reads it to know the port's import.
-        assumes: measured_shapes::unused_prefixes_assumes(layout),
+        // `xmlport-linked-max-unbounded`, `xmlport-root-min-occurs-once`). A port whose Namespaces no element uses
+        // (`measured_shapes::unused_prefixes`, XpUnusedNsPrefix.al:351-:486); al-vm reads it to know the port's import.
+        unused_prefixes: layout.unused_prefixes,
         request_page: layout.request_page,
     }
 }
@@ -1347,7 +1347,7 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
 /// NodeProperties_Export_NamesPrefixesAutoCalc); beside a used one or the empty prefix `""`, also a namespace no element uses:
 /// the root still declares it (xmlports/shapes-properties/BdXmlPort.al:407 `q`; xmlports/shapes-properties/
 /// Y17XmlPortNamespacesTests.al:60 `u`). Every namespace unused runs in the layouts `measured_shapes::unused_prefixes` names
-/// (corpus PR 1663, an assumption) and is refused elsewhere; a prefix that is not declared is not pinned. A prefix on a
+/// (xmlports/shapes-properties/XpUnusedNsPrefix.al) and is refused elsewhere; a prefix that is not declared is not pinned. A prefix on a
 /// field attribute alone is pinned (xmlports/shapes-properties/Y83XpNsTests.al:Ns_PrefixAttrOnly, needs the corpus bump).
 fn namespace_reasons(layout: &Layout, nodes: &[ir::XmlNode], run_reasons: &mut Vec<String>) {
     let used: Vec<&str> = nodes.iter().filter_map(|n| n.ns_prefix.as_deref()).collect();
@@ -1359,7 +1359,7 @@ fn namespace_reasons(layout: &Layout, nodes: &[ir::XmlNode], run_reasons: &mut V
             ) && n.ns_prefix.as_deref() == Some(prefix)
         })
     };
-    // A measured layout whose Namespaces no element uses (corpus PR 1663, assumption `xmlport-unused-namespace-prefix`).
+    // A measured layout whose Namespaces no element uses (xmlports/shapes-properties/XpUnusedNsPrefix.al:351-:486).
     let any_used = layout.unused_prefixes || layout.namespaces.iter().any(|(p, _)| p.is_empty() || element_uses(p));
     for (prefix, _) in &layout.namespaces {
         if !any_used && !element_uses(prefix) {
@@ -1567,7 +1567,7 @@ mod tests {
 
     #[test]
     fn namespaces_no_element_uses_run_in_the_measured_layouts_only() {
-        // Corpus PR 1663, XpUnusedNsPrefix.al: the reporter's port (:54) and one fact flipped at a time.
+        // XpUnusedNsPrefix.al: the reporter's port (:54) and one fact flipped at a time.
         let port = |props: &str, schema: &str| {
             layout_of(&format!(
                 "xmlport 7 X {{ Format = Xml; UseRequestPage = false; {props} schema {{ {schema} }} }}"

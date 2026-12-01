@@ -274,13 +274,16 @@ impl Session {
     /// subscription, and the session language is the default one (`s` at :622), 1033. The pin ran in a session whose login
     /// bound one subscription of its own: Base Application's codeunit 5153 "API - Upd. Ref. Fields Binder" binds its
     /// "API - Update Referenced Fields" in OnAfterLogin while ApiServicesEnabled is true (the server default,
-    /// dotnet/server_classes.rs), so a session with that binding alone, or with none, is the pinned one.
+    /// dotnet/server_classes.rs), so a session with that binding alone, or with none, is the pinned one. The corpus CI database
+    /// also installs XApp A, whose login subscriber "LT LW XA Login One" binds its "LT LW XA Kept Wrapper" for the session when
+    /// GuiAllowed (al-language-xapp-a/LwXaLoginWrapper.al:645-662, :186, corpus bc9a9d49); the pins ran with both bindings, so
+    /// exactly that set is pinned too.
     fn own_area_session_pinned(&self) -> bool {
         if self.global_language() != 1033 {
             return false;
         }
         let engine = self.engine();
-        let bound: Vec<(String, String)> = self
+        let mut bound: Vec<(String, String)> = self
             .events
             .bindings
             .iter()
@@ -295,12 +298,13 @@ impl Session {
                 (o.name.clone(), app)
             })
             .collect();
-        bound.is_empty()
-            || bound
-                == [(
-                    "API - Update Referenced Fields".to_string(),
-                    "Base Application".to_string(),
-                )]
+        bound.sort();
+        let api = ("API - Update Referenced Fields", "Base Application");
+        let kept = ("LT LW XA Kept Wrapper", "AL Language XApp A");
+        let is = |want: &[(&str, &str)]| {
+            bound.len() == want.len() && bound.iter().zip(want).all(|((o, a), (wo, wa))| o == wo && a == wa)
+        };
+        is(&[]) || is(&[api]) || is(&[api, kept])
     }
 
     /// Whether the test calls on page `st` since it opened, the running one last, are a prefix of `pinned` and every one before

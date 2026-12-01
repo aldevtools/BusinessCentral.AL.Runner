@@ -1137,9 +1137,10 @@ pub struct XmlPort {
     /// pinned).
     #[serde(default)]
     pub import_unsupported: Vec<String>,
-    /// The unprobed assumptions the port's layout rests on; the VM marks them when the port runs.
+    /// The port is a layout of xmlports/shapes-properties/XpUnusedNsPrefix.al whose Namespaces no element uses (al-sema
+    /// `measured_shapes::unused_prefixes`): its import reads only the documents XUP_Both_ExportImport :486 measures.
     #[serde(default)]
-    pub assumes: Vec<al_builtins::assumptions::Assumption>,
+    pub unused_prefixes: bool,
     /// The port declares a request page with content (controls, triggers): Export and Import from code never open it, a Run
     /// with the request window does (al-vm `xmlports.rs`, `XMLPORT_RUN_1`).
     #[serde(default)]

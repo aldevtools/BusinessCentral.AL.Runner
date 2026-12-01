@@ -17,8 +17,8 @@
 //! Every such chain also needs the facts its cells share (`cell_facts`); the Validate called by other code than a test
 //! procedure, and an event with two subscribers, run through assumption `xrec-table-proc-callers-subscribers`
 //! (`callers_assumed`, `subscribers_measured`). A record changed after its OnBeforeValidateEvent returned on the two chains of
-//! al-runner issue 8284 runs through assumption `xrec-table-proc-routes` (al-runner issue 8974), as do the other combinations of
-//! record state and callers `xrec_route_cells.rs` lists (al-runner issue 9498).
+//! al-runner issue 8284 (al-runner issue 8974), and the other combinations of record state and callers `xrec_route_cells.rs`
+//! lists (al-runner issue 9498), are the cells of record/validate/XRecTableProcRoutes.al.
 //!
 //! Under a write trigger of `write_trigger_below` (the table's OnInsert, OnModify or OnDelete, or a table extension's
 //! OnBeforeModify, record/validate/XRecTableProcThroughCodeunit.al), through a codeunit (`through_write_trigger`) and as
@@ -61,8 +61,7 @@ pub(super) const AFTER_GET: OriginFacts = (true, true, false, false, false, al_b
 /// shares (the table, or the table extension whose trigger runs); when a Validate the table's own code nested runs, that
 /// Validate's xRec; whether the procedure shares the xRec for reading only, or gets a copy of its values; whether a fact of the
 /// chain is only measured by the open probe of assumption `xrec-table-proc-callers-subscribers` (`cell_facts`,
-/// `subscribers_measured`), and whether the record changed since its Validate started, only by assumption
-/// `xrec-table-proc-routes` (`cell_facts`).
+/// `subscribers_measured`).
 struct Chain {
     trigger_object: usize,
     nested: Option<Rec>,
@@ -72,7 +71,6 @@ struct Chain {
     /// Under a write trigger (`through_write_trigger`): the procedure gets a copy of the xRec's values.
     copy: bool,
     assumed: bool,
-    routes: bool,
 }
 
 impl Chain {
@@ -84,7 +82,6 @@ impl Chain {
             read_only: false,
             copy: false,
             assumed: false,
-            routes: false,
         }
     }
 }
@@ -203,7 +200,6 @@ impl Session {
             && not_blank(x)
             && chain.nested.as_ref().is_none_or(|inner| Rc::ptr_eq(inner, x))
             && (!chain.assumed || assumptions::hit(Assumption::XrecTableProcCallersSubscribers))
-            && (!chain.routes || assumptions::hit(Assumption::XrecTableProcRoutes))
         {
             return match (chain.copy, chain.read_only) {
                 (true, _) => ProcXrec::PlainWith(x.borrow().fields.clone()),
@@ -306,10 +302,9 @@ impl Session {
                 ..Chain::pinned(trigger_object)
             });
         }
-        let (trigger_object, assumed, routes) = self.straight_from_trigger(object, table, rc)?;
+        let (trigger_object, assumed) = self.straight_from_trigger(object, table, rc)?;
         Some(Chain {
             assumed,
-            routes,
             ..Chain::pinned(trigger_object)
         })
     }
@@ -369,7 +364,7 @@ impl Session {
     /// only assumed (`cell_facts`). Or the OnValidate of a field of a table extension calls the codeunit, which calls a
     /// procedure of the table, the facts all pinned (`ExtField_Codeunit_BaseProc` :669, `ValidateExtAndObserve` :657): the
     /// extension's xRec. The object whose trigger runs, and which facts are only assumed.
-    fn straight_from_trigger(&self, object: usize, table: usize, rc: &Rec) -> Option<(usize, bool, bool)> {
+    fn straight_from_trigger(&self, object: usize, table: usize, rc: &Rec) -> Option<(usize, bool)> {
         let n = self.frames.len();
         let trigger_object = self.frames[n - 2];
         let ext_field = object == table && self.ext_field_on_validate_at(table, n - 2);
@@ -385,7 +380,7 @@ impl Session {
         if ext_field && (assumed || routes) {
             return None;
         }
-        Some((trigger_object, assumed, routes))
+        Some((trigger_object, assumed))
     }
 
     /// Whether frame `i` runs the OnValidate trigger of a field of a table extension of table `table`, not as an event.
@@ -479,10 +474,10 @@ impl Session {
     ///   called the outermost Validate, whose trigger runs in frame `caller` (`validate_callers`), are a combination
     ///   `measured_cell` lists (records/xrec_route_cells.rs): the record untouched from a test codeunit's own procedures, as
     ///   every pinned cell (`ValidateModeAndObserve` and the like), or from the callers `callers_assumed` lists (assumed); the
-    ///   other combinations through assumption `xrec-table-proc-routes` (record/validate/XRecTableProcRoutes.al, corpus PR
-    ///   1583).
+    ///   other combinations of record/validate/XRecTableProcRoutes.al.
     ///
-    /// Whether a fact is only assumed by `xrec-table-proc-callers-subscribers`, and whether by `xrec-table-proc-routes`.
+    /// Whether a fact is only assumed by `xrec-table-proc-callers-subscribers`, and whether the combination is one of the routes
+    /// cells (record/validate/XRecTableProcRoutes.al).
     fn cell_facts(&self, rc: &Rec, cu: usize, trigger: usize, caller: usize, chain: CellChain) -> Option<(bool, bool)> {
         let handle = Rc::as_ptr(rc) as usize;
         let run = self
@@ -569,8 +564,8 @@ impl Session {
         }
     }
 
-    /// `[Scope('OnPrem')]` on the test procedure (record/validate/XRecTableProcRoutes.al, corpus PR 1583, merged on 2026-11-26,
-    /// not pinned yet: `Caller_ScopeOnPremTest_IntegrationEvent`, `Caller_ScopeOnPremTestWithHandler_Nested`).
+    /// `[Scope('OnPrem')]` on the test procedure (record/validate/XRecTableProcRoutes.al:693
+    /// `Caller_ScopeOnPremTest_IntegrationEvent`, :709 `Caller_ScopeOnPremTestWithHandler_Nested`).
     fn scope_on_prem(a: &al_ir::Attribute) -> bool {
         a.name.eq_ignore_ascii_case("Scope") && a.args == [al_ir::Const::Text("OnPrem".to_string())]
     }
@@ -648,22 +643,20 @@ impl Session {
             true => Subscribers::Two,
         });
         if self.sole_validate_from_al_at(handle, n - 3) {
-            let (assumed, routes) = self.cell_facts(rc, cu, n - 3, n - 3, chain)?;
+            let (assumed, _) = self.cell_facts(rc, cu, n - 3, n - 3, chain)?;
             return Some(Chain {
                 assumed: assumed || two_subscribers,
-                routes,
                 ..Chain::pinned(table)
             });
         }
         let (outer, inner) = self.nested_by_own_code(table, handle, n - 3)?;
-        let (assumed, routes) = self.cell_facts(rc, cu, n - 3, outer.depth, chain)?;
+        let (assumed, _) = self.cell_facts(rc, cu, n - 3, outer.depth, chain)?;
         // One xRec for both Validates (`nested_validate_xrec`): shared as a non-nested one is.
         let one_xrec = Rc::ptr_eq(&outer.xrec, &inner.xrec);
         (one_xrec || self.nested_xrecs_untouched(handle, &outer.xrec, &inner.xrec)).then(|| Chain {
             nested: Some(inner.xrec.clone()),
             read_only: !one_xrec,
             assumed: assumed || two_subscribers,
-            routes,
             ..Chain::pinned(table)
         })
     }

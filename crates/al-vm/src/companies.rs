@@ -33,6 +33,9 @@ const USER_LOGIN: u32 = 9008;
 /// The platform's Windows Language table.
 const WINDOWS_LANGUAGE: u32 = 2_000_000_045;
 
+/// The platform's AllObjWithCaption table.
+const ALL_OBJ_WITH_CAPTION: u32 = 2_000_000_058;
+
 /// Base Application's Company Information table.
 const COMPANY_INFORMATION: u32 = 79;
 
@@ -296,14 +299,62 @@ impl Session {
             && self.is_table_of_app(t, WINDOWS_LANGUAGE, crate::platform::objects::al_sema_platform_app_id())
     }
 
-    /// Whether `method` on `t` with no company chosen is an operation the install session's Windows Language read
-    /// measures there (`install_reads_windows_language`): Count, Get, FindSet and Next (WlInstallWindowsLanguage.al:84-133).
-    pub(crate) fn install_blank_company_read(&self, method: al_builtins::record_op::RecordOp, t: &TableDef) -> bool {
+    /// Whether `method` on `t` with no company chosen (`args` its arguments) is an operation the install session measures
+    /// there: on the platform's Windows Language Count, Get, FindSet and Next (`install_reads_windows_language`,
+    /// WlInstallWindowsLanguage.al:84-133); on a table of an app, CalcFields of lookup FlowFields into AllObjWithCaption
+    /// (`install_blank_company_lookup`).
+    pub(crate) fn install_blank_company_read(
+        &self,
+        method: al_builtins::record_op::RecordOp,
+        t: &TableDef,
+        args: &[Value],
+    ) -> bool {
         use al_builtins::record_op::RecordOp;
-        matches!(
-            method,
-            RecordOp::Count | RecordOp::Get | RecordOp::FindSet | RecordOp::Next
-        ) && self.install_reads_windows_language("", t)
+        match method {
+            RecordOp::Count | RecordOp::Get | RecordOp::FindSet | RecordOp::Next => {
+                self.install_reads_windows_language("", t)
+            }
+            RecordOp::CalcFields => self.install_blank_company_lookup(t, args),
+            _ => false,
+        }
+    }
+
+    /// Whether a CalcFields of the field positions `args` on a record of the per-company table `t`, in OnInstallAppPerDatabase
+    /// (no company chosen), is the one the corpus measures: each asked field a FlowField `lookup` of "Object Caption" or
+    /// "Object Name" of the platform's AllObjWithCaption `where("Object Type" = const(Codeunit), "Object ID" = field(..))`.
+    /// BC calculates them there as the test session does (install-upgrade/install-triggers/AllObjInstallColumns.al:485-540 `CheckCu` 'db', fixture
+    /// xapp-a/AllObjInstallXa.al:48-66 table 94698 and :386-394 `TryCuDescribe`). Without test data only, as the probe ran.
+    fn install_blank_company_lookup(&self, t: &TableDef, args: &[Value]) -> bool {
+        let program = &self.engine.program;
+        let platform = crate::platform::objects::al_sema_platform_app_id();
+        let looks_up_caption_or_name = |a: &Value| {
+            let Value::Integer(p) = a else { return false };
+            let own = program.objects[t.object as usize].table.as_ref();
+            let Some(calc) = own.and_then(|d| d.fields.get(*p as usize)).and_then(|f| f.calc.as_ref()) else {
+                return false;
+            };
+            let source = &program.objects[calc.table];
+            let name_of = |f: usize| source.table.as_ref().and_then(|d| d.fields.get(f)).map(|f| f.name.as_str());
+            let codeunit = |v: &al_ir::CalcValue| {
+                matches!(v, al_ir::CalcValue::Const(al_ir::Const::Option(i, names))
+                    if names.get(*i as usize).map(String::as_str) == Some("Codeunit"))
+            };
+            let conds = &calc.conds;
+            calc.method == al_ir::CalcMethod::Lookup
+                && !calc.negate
+                && source.id == Some(ALL_OBJ_WITH_CAPTION)
+                && program.apps.get(source.app as usize).is_some_and(|a| a.id.eq_ignore_ascii_case(platform))
+                && matches!(calc.field.and_then(name_of), Some("Object Caption" | "Object Name"))
+                && conds.len() == 2
+                && name_of(conds[0].field) == Some("Object Type")
+                && codeunit(&conds[0].value)
+                && name_of(conds[1].field) == Some("Object ID")
+                && matches!(conds[1].value, al_ir::CalcValue::Field(_))
+        };
+        self.install_scope
+            && self.engine.test_data.is_none()
+            && !args.is_empty()
+            && args.iter().all(looks_up_caption_or_name)
     }
 
     /// Whether `t` is table `id` of the app `app_id`.

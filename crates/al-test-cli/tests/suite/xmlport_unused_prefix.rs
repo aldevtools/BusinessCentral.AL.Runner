@@ -1,5 +1,5 @@
-//! An xmlport whose Namespaces no element uses, in the Direction = Both table layout of corpus PR 1663
-//! (xmlports/shapes-properties/XpUnusedNsPrefix.al XUP_Both_ExportImport :486, assumption `xmlport-unused-namespace-prefix`):
+//! An xmlport whose Namespaces no element uses, in the Direction = Both table layout of
+//! xmlports/shapes-properties/XpUnusedNsPrefix.al XUP_Both_ExportImport :486:
 //! the import of its own export and of a plain document run; every other document and every error after the root is read
 //! are refused.
 

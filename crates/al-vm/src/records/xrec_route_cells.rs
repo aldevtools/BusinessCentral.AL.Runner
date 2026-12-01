@@ -1,5 +1,4 @@
-//! The cells of record/validate/XRecTableProcRoutes.al (corpus PR 1583, merged, not pinned yet; assumption
-//! `xrec-table-proc-routes`) that `cell_facts` in `running_call_xrec.rs` serves beyond the untouched record and the record
+//! The cells of record/validate/XRecTableProcRoutes.al that `cell_facts` in `running_call_xrec.rs` serves beyond the untouched record and the record
 //! changed by assignments: what happened to the record since its Validate started (`RecordSince`), who called the outermost
 //! Validate (`Callers`), what the outer trigger ran before a nest (`Nest`), which subscribers the event has (`Subscribers`),
 //! and the table of the measured combinations (`measured_cell`).
@@ -91,8 +90,9 @@ pub(super) enum Callers {
     EventSubscriber,
 }
 
-/// The measured combinations: whether a fact is only assumed by `xrec-table-proc-callers-subscribers`, and whether by
-/// `xrec-table-proc-routes`. `None`: not measured.
+/// The measured combinations: whether a fact is only assumed by `xrec-table-proc-callers-subscribers`, and whether the
+/// combination is one of the routes cells of record/validate/XRecTableProcRoutes.al (`straight_from_trigger` refuses those on a
+/// table extension field). `None`: not measured.
 pub(super) fn measured_cell(
     chain: CellChain,
     since: RecordSince,
@@ -458,7 +458,7 @@ mod tests {
     use super::{Nest, measured_cell};
 
     /// The combinations main served keep their answer: the untouched record from test code (pinned) or from the assumed callers,
-    /// the record changed by assignments from test code with one subscriber (`xrec-table-proc-routes`).
+    /// the record changed by assignments from test code with one subscriber (record/validate/XRecTableProcRoutes.al).
     #[test]
     fn main_combinations_keep_their_answer() {
         for chain in [Straight, Subscriber(One), Subscriber(Two)] {
@@ -478,7 +478,7 @@ mod tests {
         }
     }
 
-    /// The ten cells of record/validate/XRecTableProcRoutes.al main refused, each through `xrec-table-proc-routes`.
+    /// The ten cells of record/validate/XRecTableProcRoutes.al main refused (the routes rows of `measured_cell`).
     #[test]
     fn the_measured_cells_run_through_the_routes_entry() {
         let routes = Some((false, true));

@@ -436,7 +436,7 @@ mod tests {
             parse_in_namespace("<p:a xmlns:p=\"urn:n\" p:V=\"1\"><p:b p:W=\"2\"/></p:a>", ns, &[]),
             Ok(InNamespace::RootAttributeInNamespace("V".into()))
         );
-        // A port whose Namespaces no element uses (corpus PR 1663, XpUnusedNsPrefix.al:486): its own export and a plain root
+        // A port whose Namespaces no element uses (xmlports/shapes-properties/XpUnusedNsPrefix.al:486): its own export and a plain root
         // are read; any other document is refused.
         let decls = [
             ("xsd".to_string(), "urn:xsd".to_string()),
