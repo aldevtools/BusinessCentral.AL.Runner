@@ -1,5 +1,5 @@
 //! The interface cells of `ClearAll()` over a wide codeunit tree that a SingleInstance session shares
-//! ([`super::Store::IfaceTree`], assumption clear-all-interface-tree, open corpus PR 1805,
+//! ([`super::Store::IfaceTree`], assumption clear-all-interface-tree, merged corpus PR 1805, awaiting pin,
 //! tests/al-language/codeunits/clear-instance/ClearSharedCodeunitTreeIface.al, ClearSharedCodeunitTreeIfaceVar.al and
 //! ClearSharedCodeunitTreeIfaceTestGlobal.al; al-runner issue 9512): the tree of `sale_tree.rs` whose nodes implement
 //! interfaces, hold Interface globals, or both, and whose owner holds Interface globals.

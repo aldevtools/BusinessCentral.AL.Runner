@@ -1492,10 +1492,10 @@ fn measured(owner: Owner, store: Store, holding: Holding, hold: TempHold) -> boo
         // Tree_SecondSetup_SharedAgain), the tree written before, or reset by an earlier ClearAll and called since
         // (the session's ClearAll in Setup() of Tree_ClearAllSameTest, :699). Never called: not measured, refused.
         (Test | SingleInstance, SaleTree, Shared | SharedUnwritten) => true,
-        // Open corpus PR 1805 (assumption clear-all-interface-tree): the test codeunit (ClearSharedCodeunitTreeIface.al
-        // ClearAllAtEnd :392, ClearAllSameTest :422, ClearAllInHelper :449) and the SingleInstance session
-        // (SessionClearAll_OverDirtyTree :467), the tree written before, or reset by an earlier ClearAll and called since
-        // (the session's ClearAll in Setup()). Never called: not measured, refused.
+        // Corpus PR 1805, merged, awaiting pin (assumption clear-all-interface-tree): the test codeunit
+        // (ClearSharedCodeunitTreeIface.al ClearAllAtEnd :392, ClearAllSameTest :422, ClearAllInHelper :449) and the
+        // SingleInstance session (SessionClearAll_OverDirtyTree :467), the tree written before, or reset by an earlier
+        // ClearAll and called since (the session's ClearAll in Setup()). Never called: not measured, refused.
         (Test | SingleInstance, IfaceTree, Shared | SharedUnwritten) => true,
         _ => false,
     }
@@ -1773,8 +1773,9 @@ enum Store {
     /// A codeunit of the wide tree with a SingleInstance session two levels down of open corpus PR 1789
     /// ([`Session::sale_tree`], assumption clear-all-sale-tree); [`Session::measured_cell`] gives it only when no store above serves the instance.
     SaleTree,
-    /// A [`Store::SaleTree`] whose nodes implement interfaces or hold Interface globals, of open corpus PR 1805
-    /// ([`Session::iface_tree`], assumption clear-all-interface-tree); [`Session::measured_cell`] gives it in its place.
+    /// A [`Store::SaleTree`] whose nodes implement interfaces or hold Interface globals, of corpus PR 1805 (merged,
+    /// awaiting pin; [`Session::iface_tree`], assumption clear-all-interface-tree); [`Session::measured_cell`] gives
+    /// it in its place.
     IfaceTree,
 }
 

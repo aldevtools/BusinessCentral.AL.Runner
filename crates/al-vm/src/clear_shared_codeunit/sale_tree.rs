@@ -8,8 +8,9 @@
 //! identity of every instance (`Session::reset_once` does this); a SingleInstance node keeps its state and so do the nodes
 //! only it holds. The owner is a Test codeunit whose `[Test]` method runs the `ClearAll`, or the SingleInstance session
 //! itself (its own globals and the nodes only it holds are reset the way main does it).
-//! A tree whose nodes implement interfaces or hold Interface globals is served by the cells of open corpus PR 1805 instead
-//! (`iface_tree.rs`, [`super::Store::IfaceTree`]): the walk, the holders and the stack below read the few facts that differ.
+//! A tree whose nodes implement interfaces or hold Interface globals is served by the cells of corpus PR 1805 (merged,
+//! awaiting pin) instead (`iface_tree.rs`, [`super::Store::IfaceTree`]): the walk, the holders and the stack below read
+//! the few facts that differ.
 //! A RecordRef array element the tree holds is served only in the state the cells measure ([`record_refs_as_measured`]); any
 //! other state refuses.
 //! Which codeunits form the tree is [`Session::sale_tree`]'s, which holders the cells measure
