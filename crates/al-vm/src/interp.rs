@@ -1882,8 +1882,13 @@ impl Session {
     fn write_as_general(&mut self, p: &ir::Place, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
         let assign = how.assigns();
         // A column a platform row leaves unknown never reaches a variable: every read of one is refused where it happens; this
-        // catches a reader that missed it.
-        if let Value::Unknown(why) = &v {
+        // catches a reader that missed it. An unread error text (`native::unread_error_text`) moves into a variable of the
+        // codeunit or the routine whose type is an unbounded Text.
+        if let Value::Unknown(why) = &v
+            && !(al_builtins::native::is_unread_error_text(&v)
+                && matches!(p, ir::Place::Local(_) | ir::Place::Global(_))
+                && matches!(self.place_type(p, f), RtType::Text(None)))
+        {
             return Err(Signal::unsupported(why.to_string()));
         }
         // A counter value in a field would reach the database and every reader of the row (`al_builtins::sqlcount`).

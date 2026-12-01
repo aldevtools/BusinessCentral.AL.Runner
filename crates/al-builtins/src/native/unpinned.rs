@@ -71,16 +71,43 @@ pub fn text_unpinned(e: &AlError) -> bool {
 }
 
 pub(super) fn unpinned_refusal(e: &AlError, what: &str) -> Signal {
+    Signal::unsupported(unpinned_reason(e, what))
+}
+
+/// Why a read `what` of the text of `e` (not pinned) is refused; it names the probe when the error carries one.
+fn unpinned_reason(e: &AlError, what: &str) -> String {
     let probe = e
         .message
         .strip_prefix(UNPINNED_ERROR)
         .map(|p| p.trim_start_matches(PINNED_CODE));
     match probe.filter(|p| !p.is_empty()) {
-        Some(probe) => Signal::unsupported(format!(
-            "{what} of an error whose text is not pinned (probe wanted: {probe}, docs/probes-needed.md)"
-        )),
-        None => Signal::unsupported(format!("{what} of an error whose text is not pinned")),
+        Some(probe) => {
+            format!("{what} of an error whose text is not pinned (probe wanted: {probe}, docs/probes-needed.md)")
+        }
+        None => format!("{what} of an error whose text is not pinned"),
     }
+}
+
+/// The start of the reason of [`unread_error_text`]: the one test of the kind ([`is_unread_error_text`]).
+const UNREAD_ERROR_TEXT: &str = "GetLastErrorText of an error whose text is not pinned";
+
+/// What `GetLastErrorText` gives for an error whose text is not pinned: a `Value::Unknown` that names the probe. Holding it
+/// or moving it into an unbounded Text slot does not read it (`ops::convert`), so code that never reads the text runs (owner
+/// rule "refuse only observable use"); every read of it (a comparison, `Message`, `Error`, `Format`, a text function, a
+/// bounded Text, a field) refuses with that reason. `+` and `CopyStr` keep it unknown ([`fresh_unread_error_text`]).
+pub fn unread_error_text(e: &AlError) -> Value {
+    Value::Unknown(unpinned_reason(e, "GetLastErrorText").into())
+}
+
+/// Whether `v` is a text [`unread_error_text`] gave, or one `+` or `CopyStr` made from it.
+pub fn is_unread_error_text(v: &Value) -> bool {
+    matches!(v, Value::Unknown(why) if why.starts_with(UNREAD_ERROR_TEXT))
+}
+
+/// A new unknown text made from the unread error text `from` (`+`, `CopyStr`): its own allocation, so it equals only its own
+/// copies (`ops::compare`), not `from`.
+pub fn fresh_unread_error_text(from: &str) -> Value {
+    Value::Unknown(std::sync::Arc::from(from))
 }
 
 /// The start of the failure message of a test [`unpinned_failure_text`] reports.

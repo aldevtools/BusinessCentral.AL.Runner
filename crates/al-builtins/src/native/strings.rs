@@ -99,6 +99,15 @@ pub(super) fn copystr(c: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]
     ) {
         return v;
     }
+    // `CopyStr(T, P[, L])` of an unread error text with P at least 1 and L not negative: unknown too. Other arguments keep the
+    // refusal of `text_arg`.
+    if let Some(Value::Unknown(why)) = args.first()
+        && is_unread_error_text(&args[0])
+        && matches!(args.get(1), Some(Value::Integer(p)) if *p >= 1)
+        && matches!(args.get(2), None | Some(Value::Integer(0..)))
+    {
+        return Ok(fresh_unread_error_text(why));
+    }
     let whole = text_arg(args, 0)?;
     // A Decimal position or length: `textfns::decimal_as_int`, the position first (corpus:"LT TxB CopyStr" CopyStrDecimalPosLen1
     // `c2_2.5_3.4` names 2.5, on writer TG's branch).

@@ -2,7 +2,9 @@ use super::*;
 
 pub(super) fn get_last_error_text(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let e = ctx.last_error();
-    refuse_unpinned_text(&e, "GetLastErrorText")?;
+    if text_unpinned(&e) {
+        return Ok(unread_error_text(&e));
+    }
     Ok(Value::Text(e.message.into()))
 }
 

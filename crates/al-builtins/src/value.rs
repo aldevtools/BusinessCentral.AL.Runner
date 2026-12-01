@@ -172,7 +172,9 @@ pub enum Value {
     /// provider leaves it unknown instead of giving it a default. It only ever sits in a record buffer or a
     /// listed row; every read of it is refused with the reason it holds, and writing the field replaces it.
     /// An event argument the platform leaves unknown (RequestPageXml of SubstituteReport for an Html SaveAs) is
-    /// the one exception: it sits in a by-value parameter, can be passed on by value, and any other use is refused.
+    /// one exception: it sits in a by-value parameter, can be passed on by value, and any other use is refused.
+    /// The text `GetLastErrorText` gives for an error whose text is not pinned is the other
+    /// (`native::unread_error_text`): it also moves between unbounded Text slots, and `+` and `CopyStr` keep it unknown.
     Unknown(std::sync::Arc<str>),
     /// A value read from `SessionInformation.SqlStatementsExecuted()` or `SqlRowsRead()`, or computed from such reads
     /// (issue 5580): a BigInteger whose number is the runtime's model, so only the uses `sqlcount` lists are answered.

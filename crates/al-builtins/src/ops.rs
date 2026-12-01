@@ -941,6 +941,15 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
     }
     // Text concatenation.
     if op == Arith::Add {
+        // A text joined to an unread error text stays unknown, a new one (`native::fresh_unread_error_text`).
+        for (u, other) in [(l, r), (r, l)] {
+            if let V::Unknown(why) = u
+                && crate::native::is_unread_error_text(u)
+                && (text_like(other).is_some() || crate::native::is_unread_error_text(other))
+            {
+                return Ok(crate::native::fresh_unread_error_text(why));
+            }
+        }
         if let (Some(a), Some(b)) = (text_like(l), text_like(r)) {
             // A side with half of a surrogate pair joins by its units, and halves that meet merge (ADR-068;
             // corpus:"LT Foreach Text"/Foreach_Text_SurrogatePair).
@@ -1633,7 +1642,12 @@ pub fn compare(l: &Value, r: &Value) -> Result<Ordering, Signal> {
         (V::Option(a, _), V::Option(b, _)) => return Ok(a.cmp(b)),
         // A column a platform row leaves unknown equals itself (a Modify that writes the row back unchanged, `IsDirty` of an
         // untouched field); any other comparison would read it.
-        (V::Unknown(a), V::Unknown(b)) if a == b => return Ok(Ordering::Equal),
+        // An unread error text equals only its own copies (`native::fresh_unread_error_text`).
+        (V::Unknown(a), V::Unknown(b))
+            if a == b && (std::sync::Arc::ptr_eq(a, b) || !crate::native::is_unread_error_text(l)) =>
+        {
+            return Ok(Ordering::Equal);
+        }
         (V::Unknown(why), _) | (_, V::Unknown(why)) => return Err(Signal::unsupported(why.to_string())),
         (V::SqlCount(_), _) | (_, V::SqlCount(_)) => return crate::sqlcount::order(l, r),
         (V::PlaceholderSize(..), _) | (_, V::PlaceholderSize(..)) => {
