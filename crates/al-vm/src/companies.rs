@@ -330,11 +330,20 @@ impl Session {
         let looks_up_caption_or_name = |a: &Value| {
             let Value::Integer(p) = a else { return false };
             let own = program.objects[t.object as usize].table.as_ref();
-            let Some(calc) = own.and_then(|d| d.fields.get(*p as usize)).and_then(|f| f.calc.as_ref()) else {
+            let Some(calc) = own
+                .and_then(|d| d.fields.get(*p as usize))
+                .and_then(|f| f.calc.as_ref())
+            else {
                 return false;
             };
             let source = &program.objects[calc.table];
-            let name_of = |f: usize| source.table.as_ref().and_then(|d| d.fields.get(f)).map(|f| f.name.as_str());
+            let name_of = |f: usize| {
+                source
+                    .table
+                    .as_ref()
+                    .and_then(|d| d.fields.get(f))
+                    .map(|f| f.name.as_str())
+            };
             let codeunit = |v: &al_ir::CalcValue| {
                 matches!(v, al_ir::CalcValue::Const(al_ir::Const::Option(i, names))
                     if names.get(*i as usize).map(String::as_str) == Some("Codeunit"))
@@ -343,7 +352,10 @@ impl Session {
             calc.method == al_ir::CalcMethod::Lookup
                 && !calc.negate
                 && source.id == Some(ALL_OBJ_WITH_CAPTION)
-                && program.apps.get(source.app as usize).is_some_and(|a| a.id.eq_ignore_ascii_case(platform))
+                && program
+                    .apps
+                    .get(source.app as usize)
+                    .is_some_and(|a| a.id.eq_ignore_ascii_case(platform))
                 && matches!(calc.field.and_then(name_of), Some("Object Caption" | "Object Name"))
                 && conds.len() == 2
                 && name_of(conds[0].field) == Some("Object Type")

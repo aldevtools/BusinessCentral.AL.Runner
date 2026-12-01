@@ -17,9 +17,9 @@
 //! is a warning, and so are landed test codeunits, tests or must-not-compile cases that no oracle or case header of the
 //! selected versions covers (the entry stays). `--summary` prints one line for a
 //! status report, the oldest entry first. `tools/corpus_bump.sh` prints it after the baselines;
-//! `tests/awaiting_assumptions.rs` runs it in the normal suite (`AL_AWAITING_EXTRA` injects entries for its tests).
+//! `tests/awaiting_assumptions.rs` runs it in the normal suite (`AL_AWAITING_FIXTURE` replaces the registry for its tests).
 //! A BLOCK message ends with `contradicted-by-pin <id>`; `contradicted` reads those ids back for the pass-loss table.
-//! Entry points: `with_extra`, `Pin`, `presence`, `keys`, `compiled`, `verdict`, `message`, `contradicted`, `summary`.
+//! Entry points: `registry`, `Pin`, `presence`, `keys`, `compiled`, `verdict`, `message`, `contradicted`, `summary`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -57,12 +57,16 @@ pub fn entries() -> Vec<Entry> {
     )
 }
 
-/// [`entries`] plus the entries of `extra` (the value of `AL_AWAITING_EXTRA`, for the tests of this check):
-/// `id;issue,issue;since;case,case`, entries joined by `|`.
-pub fn with_extra(extra: Option<&str>) -> Result<Vec<Entry>, String> {
-    let mut v = entries();
-    for e in extra.unwrap_or("").split('|').filter(|e| !e.is_empty()) {
-        let bad = || format!("AL_AWAITING_EXTRA: `{e}` is not `id;issue,issue;since;case,case`");
+/// The entries the check reads: [`entries`], or with `fixture` (the value of `AL_AWAITING_FIXTURE`, for the tests of
+/// this check) only its entries, so that real entries a bump lands never reach those tests:
+/// `id;issue,issue;since;case,case`, entries joined by `|`; empty is an empty registry.
+pub fn registry(fixture: Option<&str>) -> Result<Vec<Entry>, String> {
+    let Some(fixture) = fixture else {
+        return Ok(entries());
+    };
+    let mut v = Vec::new();
+    for e in fixture.split('|').filter(|e| !e.is_empty()) {
+        let bad = || format!("AL_AWAITING_FIXTURE: `{e}` is not `id;issue,issue;since;case,case`");
         let [id, issues, since, cases] = e.split(';').collect::<Vec<_>>()[..] else {
             return Err(bad());
         };

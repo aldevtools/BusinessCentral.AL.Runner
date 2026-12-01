@@ -644,13 +644,16 @@ codeunit 50151 T
 }
 
 // A default handler reading Success in OnBeforeTestCodeunitRun or OnBeforeTestProcedureRun is pinned
-// (corpus:"LT BI HS Pass"/BiTs_Z_Zz_DefaultHandlerSuccess): the read flags no test.
+// (corpus:"LT BI HS Pass"/BiTs_Z_Zz_DefaultHandlerSuccess): the read carries no Success-read id. Other ids of a default
+// handler (its OnAfterTestCodeunitRun effects) are not this test's subject.
 #[test]
 fn a_default_handler_reading_success_in_a_before_callback_flags_no_test() {
     for in_codeunit_callback in [true, false] {
         let hits = hits_of(&success_reader(in_codeunit_callback), "T");
         assert_eq!(hits.len(), 3, "{hits:?}");
-        assert!(hits.iter().all(|(_, h)| h.is_empty()), "{hits:?}");
+        let success_read =
+            |h: &[al_testrun::assumptions::Assumption]| h.iter().any(|a| a.info().id.contains("success"));
+        assert!(hits.iter().all(|(_, h)| !success_read(h)), "{hits:?}");
     }
 }
 

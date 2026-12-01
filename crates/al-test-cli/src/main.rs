@@ -312,7 +312,7 @@ fn awaiting_assumptions(
     let corpus_root = root.join(&cfg.corpus_repo);
     let pin = awaiting::Pin::at_checkout(&corpus_root)?;
     let mut list: Vec<(awaiting::Entry, Presence)> = Vec::new();
-    for e in awaiting::with_extra(std::env::var("AL_AWAITING_EXTRA").ok().as_deref())? {
+    for e in awaiting::registry(std::env::var("AL_AWAITING_FIXTURE").ok().as_deref())? {
         let p = awaiting::presence(&pin, &e.awaiting).map_err(|r| format!("assumption `{}`: {r}", e.id))?;
         list.push((e, p));
     }
@@ -432,7 +432,7 @@ fn awaiting_assumptions(
 fn remove(args: &Args, root: &Path, e: &al_test_cli::awaiting::Entry, m: &str) -> Result<bool, String> {
     let file = root.join(awaiting_remove::ENTRY_DIR).join(format!("{}.rs", e.id));
     let text = std::fs::read_to_string(&file).unwrap_or_default();
-    // An entry of `AL_AWAITING_EXTRA` has no file: its edits name the id.
+    // An entry of `AL_AWAITING_FIXTURE` may have no file: its edits name the id.
     let variant = awaiting_remove::variant(&text).unwrap_or(e.id);
     // Read the texts now: an earlier removal of this run may have rewritten a file this entry shares with it.
     let (plan, edits) = awaiting_remove::plan_now(root, e, variant)?;
