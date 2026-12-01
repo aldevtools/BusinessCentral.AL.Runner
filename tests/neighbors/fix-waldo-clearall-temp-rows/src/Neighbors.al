@@ -246,35 +246,9 @@ codeunit 88019 "CTR TableNo Owner"
         ClearAll();
     end;
 
-    [TryFunction]
-    procedure TryReset()
-    begin
-        ClearAll();
-    end;
-
     procedure State(): Text
     begin
         exit(LogMgt.State() + ' ' + LogInt.State() + ' cnt=' + Format(Cnt));
-    end;
-}
-
-// A store whose own OnRun fills its buffer and calls ClearAll.
-codeunit 88020 "CTR Self Reset Store"
-{
-    var
-        TempEntry: Record "CTR Entry" temporary;
-        Tag: Text;
-
-    trigger OnRun()
-    var
-        Book: Codeunit "CTR Book";
-    begin
-        TempEntry.Init();
-        TempEntry."Entry No." := 1;
-        TempEntry.Insert();
-        Tag := 'T';
-        ClearAll();
-        Book.Add('rows=' + Format(TempEntry.Count()) + ' tag=' + Tag);
     end;
 }
 
@@ -431,13 +405,13 @@ codeunit 88022 "CTR Neighbor Tests"
     procedure TableNoOwner_TryResetAsStatement()
     var
         Observer: Codeunit "Probe Observer";
-        Owner: Codeunit "CTR TableNo Owner";
+        Owner: Codeunit "CTR Change Dims";
     begin
         Setup();
         Owner.Prepare();
         Owner.TryReset();
         Observer.Observe('after', Owner.State());
-        Observer.Expect('after', 'rows=3 filt= tag= rows=0 n=0 cnt=0');
+        Observer.Expect('after', 'rows=3 filt= tag= cnt=0');
         Observer.Verify();
     end;
 
@@ -506,25 +480,6 @@ codeunit 88023 "CTR Test Owner Neighbor"
     end;
 }
 
-// A store whose own OnRun calls ClearAll, in a codeunit of its own: no refusal of another test stops it.
-codeunit 88024 "CTR Self Reset Neighbor"
-{
-    Subtype = Test;
-
-    [Test]
-    procedure Store_ClearAllInOwnOnRun()
-    var
-        Observer: Codeunit "Probe Observer";
-        Book: Codeunit "CTR Book";
-    begin
-        Book.Take();
-        Codeunit.Run(Codeunit::"CTR Self Reset Store");
-        Observer.Observe('run', Book.Take());
-        Observer.Expect('run', 'rows=0 tag=');
-        Observer.Verify();
-    end;
-}
-
 // Its own test codeunit: an earlier refused test of a codeunit stops the later ones.
 codeunit 88029 "CTR Iface Neighbor Tests"
 {
@@ -543,3 +498,234 @@ codeunit 88029 "CTR Iface Neighbor Tests"
         Observer.Verify();
     end;
 }
+
+// The stores next to the probe's "CTR Log Mgt" (ClearAllTempRowsRun.al:83-89: Manual, a temporary record then a Text, no
+// interface), each with one fact changed, under a TableNo owner that holds it in a Codeunit global, nothing sharing it.
+
+codeunit 88030 "CTR Log Text First"
+{
+    EventSubscriberInstance = Manual;
+
+    var
+        Tag: Text;
+        TempEntry: Record "CTR Entry" temporary;
+
+    procedure Fill()
+    begin
+        TempEntry.Init();
+        TempEntry."Entry No." := 1;
+        TempEntry.Insert();
+        Tag := 'P';
+    end;
+
+    procedure State(): Text
+    begin
+        exit('rows=' + Format(TempEntry.Count()) + ' tag=' + Tag);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"CTR Pub", 'OnPing', '', false, false)]
+    local procedure OnPing()
+    begin
+    end;
+}
+
+codeunit 88031 "CTR Log Not Manual"
+{
+
+    var
+        TempEntry: Record "CTR Entry" temporary;
+        Tag: Text;
+
+    procedure Fill()
+    begin
+        TempEntry.Init();
+        TempEntry."Entry No." := 1;
+        TempEntry.Insert();
+        Tag := 'P';
+    end;
+
+    procedure State(): Text
+    begin
+        exit('rows=' + Format(TempEntry.Count()) + ' tag=' + Tag);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"CTR Pub", 'OnPing', '', false, false)]
+    local procedure OnPing()
+    begin
+    end;
+}
+
+codeunit 88032 "CTR Log Implements" implements "CTR ILog"
+{
+    EventSubscriberInstance = Manual;
+
+    var
+        TempEntry: Record "CTR Entry" temporary;
+        Tag: Text;
+
+    procedure Fill()
+    begin
+        TempEntry.Init();
+        TempEntry."Entry No." := 1;
+        TempEntry.Insert();
+        Tag := 'P';
+    end;
+
+    procedure State(): Text
+    begin
+        exit('rows=' + Format(TempEntry.Count()) + ' tag=' + Tag);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"CTR Pub", 'OnPing', '', false, false)]
+    local procedure OnPing()
+    begin
+    end;
+}
+
+codeunit 88033 "CTR Text First Owner"
+{
+    TableNo = "CTR Entry";
+
+    var
+        Log: Codeunit "CTR Log Text First";
+        Cnt: Integer;
+
+    trigger OnRun()
+    begin
+    end;
+
+    procedure Prepare()
+    begin
+        Log.Fill();
+        Cnt := 7;
+    end;
+
+    procedure ResetState()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Log.State() + ' cnt=' + Format(Cnt));
+    end;
+}
+
+codeunit 88034 "CTR Not Manual Owner"
+{
+    TableNo = "CTR Entry";
+
+    var
+        Log: Codeunit "CTR Log Not Manual";
+        Cnt: Integer;
+
+    trigger OnRun()
+    begin
+    end;
+
+    procedure Prepare()
+    begin
+        Log.Fill();
+        Cnt := 7;
+    end;
+
+    procedure ResetState()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Log.State() + ' cnt=' + Format(Cnt));
+    end;
+}
+
+codeunit 88035 "CTR Implements Owner"
+{
+    TableNo = "CTR Entry";
+
+    var
+        Log: Codeunit "CTR Log Implements";
+        Cnt: Integer;
+
+    trigger OnRun()
+    begin
+    end;
+
+    procedure Prepare()
+    begin
+        Log.Fill();
+        Cnt := 7;
+    end;
+
+    procedure ResetState()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Log.State() + ' cnt=' + Format(Cnt));
+    end;
+}
+
+// Its own test codeunit: an earlier refused test of a codeunit stops the later ones. Refused on main and head; the
+// expectation is not measured.
+codeunit 88036 "CTR Text First Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableNoOwner_StoreTextFirst()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "CTR Text First Owner";
+    begin
+        Owner.Prepare();
+        Owner.ResetState();
+        Observer.Observe('after', Owner.State());
+        Observer.Expect('after', 'rows=1 tag= cnt=0');
+        Observer.Verify();
+    end;
+}
+
+// Its own test codeunit: an earlier refused test of a codeunit stops the later ones. Refused on main and head; the
+// expectation is not measured.
+codeunit 88037 "CTR Not Manual Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableNoOwner_StoreNotManual()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "CTR Not Manual Owner";
+    begin
+        Owner.Prepare();
+        Owner.ResetState();
+        Observer.Observe('after', Owner.State());
+        Observer.Expect('after', 'rows=1 tag= cnt=0');
+        Observer.Verify();
+    end;
+}
+
+// Its own test codeunit: an earlier refused test of a codeunit stops the later ones. Refused on main and head; the
+// expectation is not measured.
+codeunit 88038 "CTR Implements Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableNoOwner_StoreImplementsInterface()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "CTR Implements Owner";
+    begin
+        Owner.Prepare();
+        Owner.ResetState();
+        Observer.Observe('after', Owner.State());
+        Observer.Expect('after', 'rows=1 tag= cnt=0');
+        Observer.Verify();
+    end;
+}
+

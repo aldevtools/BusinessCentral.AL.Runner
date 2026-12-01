@@ -817,7 +817,8 @@ impl Session {
                     .to_string()
             }
             (Some(Owner::TableNo), Some(Store::Kinds)) if holding == Holding::Written && !self.temp_text_store(store) => {
-                "the owner with a TableNo is measured with a store of one temporary record and one Text"
+                "the owner with a TableNo is measured with a store of one temporary record then one Text, \
+                 EventSubscriberInstance = Manual and no interface"
                     .to_string()
             }
             (_, Some(Store::Kinds)) if !self.kinds_instances(rc, 0) => {
@@ -1437,11 +1438,11 @@ fn measured(owner: Owner, store: Store, holding: Holding, hold: TempHold) -> boo
         // Open corpus PR 1800 (assumption clear-all-unshared-temp-store), ClearAllTempRowsRun.al: the owner with a TableNo
         // "CTR Change Dims" over the store nothing else holds, rows now; ClearAll in OnRun of a Codeunit.Run
         // (RunUnbound_ClearAllInOnRun :354, a variable run twice :369, bound :335), in a procedure called directly
-        // (Procedure_ResetState_Unbound :389, bound :416, marks and key :438) and in a TryFunction (:491 :506): the rows
-        // stay, the filters, marks, key and every other global reset. Which stores: `Session::temp_text_store`. The plain
-        // owner over such a store keeps main's refusal: ClearSharedCodeunitStoreShapes.al lists price stores of this
-        // holding as not measured (a Label with no Comment, one more global; al-vm test
-        // clear_all_of_a_price_store_in_an_unmeasured_shape_refuses).
+        // (Procedure_ResetState_Unbound :389, bound :416, marks and key :438, record buffer :466) and in a TryFunction
+        // (:491 :506): the rows stay, the filters, marks, key and every other global reset. Which stores:
+        // `Session::temp_text_store`. The plain owner over such a store keeps main's refusal:
+        // ClearSharedCodeunitStoreShapes.al lists price stores of this holding as not measured (a Label with no Comment,
+        // one more global; al-vm test clear_all_of_a_price_store_in_an_unmeasured_shape_refuses).
         (TableNo, Kinds, Written) => hold == TempHold::Rows,
         // Merged corpus PR 1596 (assumption clear-all-tableno-register), ClearSharedCodeunitTableNoRegister.al: the owner
         // with a TableNo, the register written (TableNoReg_Primed_OwnerRun :654, TableNoReg_RunBeforeShare_OwnerRun :697,
