@@ -410,7 +410,12 @@ fn item_row_subscriber_attribute(a: &ir::Attribute) -> bool {
 /// ([`EventPublisher::item_row`]); the event's only subscriber, in a codeunit that states no property, a `local` procedure with
 /// exactly two by-value parameters, a Record of the publisher's parameter's table taking the publisher's parameter and the
 /// sender, under `[EventSubscriber(.., '', true, false)]`.
-fn item_row_event(session: &Session, publisher: &EventPublisher, (s, subscribers): (&Subscriber, usize), map: &[Option<usize>]) -> bool {
+fn item_row_event(
+    session: &Session,
+    publisher: &EventPublisher,
+    (s, subscribers): (&Subscriber, usize),
+    map: &[Option<usize>],
+) -> bool {
     let engine = &session.engine;
     let objects = &engine.program.objects;
     let publisher_object = &objects[publisher.object];
@@ -422,10 +427,17 @@ fn item_row_event(session: &Session, publisher: &EventPublisher, (s, subscribers
         && p.params == 1
         && p.by_var == [false]
         && matches!(p.locals[0].ty, RtType::Record(t, false) if !engine.object_facts[t as usize].temporary())
-        && engine.routine_facts(publisher.object, publisher.routine).commit_behavior.is_none()
-        && engine.events.publishers.get(&(publisher.object, publisher.routine)).is_some_and(|e| {
-            e.kind == EventKind::Integration && e.include_sender && !e.global_var_access && !e.isolated
-        })
+        && engine
+            .routine_facts(publisher.object, publisher.routine)
+            .commit_behavior
+            .is_none()
+        && engine
+            .events
+            .publishers
+            .get(&(publisher.object, publisher.routine))
+            .is_some_and(|e| {
+                e.kind == EventKind::Integration && e.include_sender && !e.global_var_access && !e.isolated
+            })
         && subscribers == 1
         && sub.kind == ObjKind::Codeunit
         && sub.properties.is_empty()
@@ -718,8 +730,7 @@ impl Session {
             && r.params == 1
             && s.element.is_empty()
             && r.attributes.iter().any(cell_subscriber_attribute);
-        let item_row = publisher.item_row
-            && item_row_event(self, publisher, (s, subscribers), map);
+        let item_row = publisher.item_row && item_row_event(self, publisher, (s, subscribers), map);
         map.iter()
             .enumerate()
             .map(|(i, m)| match *m {

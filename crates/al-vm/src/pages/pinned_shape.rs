@@ -578,7 +578,9 @@ impl Session {
                 ir::ControlKind::Repeater | ir::ControlKind::Group => c.binding == ir::Binding::None,
                 ir::ControlKind::Field => matches!(c.binding, ir::Binding::Field(_)),
                 ir::ControlKind::Action => pin.action_props.is_some() && c.binding == ir::Binding::None,
-                ir::ControlKind::ActionGroup => pin.action_props.is_some() && pin.action_groups && c.binding == ir::Binding::None,
+                ir::ControlKind::ActionGroup => {
+                    pin.action_props.is_some() && pin.action_groups && c.binding == ir::Binding::None
+                }
                 ir::ControlKind::Part => pin.part_props.is_some() && c.binding == ir::Binding::None,
                 _ => false,
             };

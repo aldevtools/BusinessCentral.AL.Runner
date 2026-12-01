@@ -36,9 +36,10 @@ impl Session {
     fn measured_test_method(&self, o: &ir::Object, r: &ir::Routine) -> bool {
         let named = |a: &ir::Attribute, n: &str| a.name.eq_ignore_ascii_case(n);
         let confirm_handler = |a: &ir::Attribute| match a.args.as_slice() {
-            [ir::Const::Text(name)] => o.routines.iter().any(|h| {
-                h.name.eq_ignore_ascii_case(name) && h.attributes.iter().any(|x| named(x, "ConfirmHandler"))
-            }),
+            [ir::Const::Text(name)] => o
+                .routines
+                .iter()
+                .any(|h| h.name.eq_ignore_ascii_case(name) && h.attributes.iter().any(|x| named(x, "ConfirmHandler"))),
             _ => false,
         };
         let count = |n: &str| r.attributes.iter().filter(|a| named(a, n)).count();
@@ -84,7 +85,10 @@ impl Session {
         // trigger running in the caller's frame: a TestPage control's write is another site (review of PR 9775, round 2).
         // The Validate runs on the instance's Rec; `source` is Rec or xRec of it (`DeleteTranslationsConditionally(xRec, ..)`
         // of table 7501 in the local probe, R01-R06: xRec's copy is fresh too).
-        let handle = match callee.rec_slot.and_then(|s| call.instance.borrow().globals.get(s).cloned()) {
+        let handle = match callee
+            .rec_slot
+            .and_then(|s| call.instance.borrow().globals.get(s).cloned())
+        {
             Some(Value::Record(r)) => Rc::as_ptr(&r) as usize,
             _ => return None,
         };
@@ -128,9 +132,9 @@ impl Session {
     ///   ByValueOwnTableOtherRecView.al): filters on Normal fields in group 0, the caller in group 0, the primary key
     ///   ascending, no row read, no marks and MarkedOnly off.
     /// - Group A of a TestPage list line ([`RowOrigin::ListLine`]): filters on Normal fields in groups 0 and 2 (`R04`, `R05` of the
-///   local probe: the filter of `Page.Run(Page::X, Filtered)` in group 0, the page's OnOpenPage filter in group 2), the
-///   caller in group 0, the primary key ascending, no marks, MarkedOnly off.
-/// - Groups A and E: the primary key ascending, or a declared secondary key descending (`_SecondaryKeyDescending` of
+    ///   local probe: the filter of `Page.Run(Page::X, Filtered)` in group 0, the page's OnOpenPage filter in group 2), the
+    ///   caller in group 0, the primary key ascending, no marks, MarkedOnly off.
+    /// - Groups A and E: the primary key ascending, or a declared secondary key descending (`_SecondaryKeyDescending` of
     ///   both groups); no SetLoadFields, SetAutoCalcFields, ReadIsolation, ad hoc key or field sorted by SetAscending.
     pub(super) fn hand_on_view(&self, s: &RecordState, shape: HandOn) -> bool {
         let table = self.engine.program.objects[s.table as usize].table.as_ref();
@@ -143,8 +147,7 @@ impl Session {
         };
         let groups = match shape {
             HandOn::OwnRec(RowOrigin::CodeunitRead) => {
-                s.filters.iter().all(|f| matches!(f.group, -1 | 0 | 2 | 4))
-                    && matches!(s.filter_group, 0 | 2)
+                s.filters.iter().all(|f| matches!(f.group, -1 | 0 | 2 | 4)) && matches!(s.filter_group, 0 | 2)
             }
             HandOn::OwnRec(RowOrigin::ListLine) => {
                 s.filters.iter().all(|f| matches!(f.group, 0 | 2)) && s.filter_group == 0 && !s.codeunit_read.0
