@@ -10,8 +10,9 @@
 //! - **Kept by an in-place write**: `SetValue`, `SetValueToNull`, `SetValueToUndefined` and a `ReadFrom` that reads
 //!   (also into a JsonToken whose first use is that read), on a cell outside a container, change the cell in place. A
 //!   variable that shares it (`T2 := T`, `V := T.AsValue()`) sees the write in this runtime; no cell measures whether it
-//!   does in BC (the pinned container cases give the writer a node of its own: corpus:"LT JsT WriteTo
-//!   Streams"/ModifyNestedThroughToken). So the mark stays and a search on the cell stays refused, as on main.
+//!   does in BC (the pinned container cases give the writer a node of its own:
+//!   corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken).
+//!   So the mark stays and a search on the cell stays refused, as on main.
 //! - **Copied by `SetValue(JsonValue)`**: the receiver takes the source's mark (`assigned_from`).
 //! - **Cleared**: only where the writer gets a cell of its own that no other variable holds: a `ReadFrom` that reads into
 //!   a variable it moved off a container (`read_into_own_cell`; corpus:"LT P101 Array Add"/P101_Add_JsonToken), and
