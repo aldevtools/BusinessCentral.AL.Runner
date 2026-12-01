@@ -513,11 +513,29 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
             ..after(items, AnswerForm::Used)
         };
         assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
-        let f = Facts {
-            kind: Kind::Rdlc,
-            layout: Layout::Rdlc,
-            ..after(items, AnswerForm::Used)
-        };
+    }
+    // An RDLC copy of the two-level tree whose parent breaks answers true and writes nothing, as Pdf and as Word, in both forms
+    // (al-runner issue 9798; corpus pull request 1717, "RPT SaveNest Rdlc Tests"). Html of RDLC, the three-level tree and the
+    // empty view or table with RDLC are not measured: none answers with these rows.
+    let rdlc = |items, format, form| Facts {
+        kind: Kind::Rdlc,
+        layout: Layout::Rdlc,
+        format,
+        ..after(items, form)
+    };
+    for format in [Format::Pdf, Format::Word] {
+        for form in [AnswerForm::Used, AnswerForm::Statement] {
+            let f = rdlc(DataItems::ParentAndChildTopBreaks, format, form);
+            assert!(matches!(lookup::before_run(&CELLS, &f), Before::Run(_)), "{f:?}");
+            assert_eq!(answer(&f).ok(), Some((Answer::TrueNothing, marks)), "{f:?}");
+        }
+    }
+    for f in [
+        rdlc(DataItems::ThreeLevelsTopBreaks, Format::Pdf, AnswerForm::Used),
+        rdlc(DataItems::ParentAndChildTopEmpty, Format::Pdf, AnswerForm::Used),
+        rdlc(DataItems::ParentAndChildTopBreaks, Format::Html, AnswerForm::Used),
+        rdlc(DataItems::ParentAndChildTopBreaks, Format::Excel, AnswerForm::Used),
+    ] {
         assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
     }
     // With a row (not reachable for these reports, whose top item always breaks) the Pdf placeholder of main.
