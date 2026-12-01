@@ -1,0 +1,19 @@
+# key	entry
+CSI A Tests::ClearAllAtEnd	ASSUMED clear-all-interface-tree (open corpus PR 1805, ClearSharedCodeunitTreeIface.al)
+CSI A Tests::ClearAllSameTest	ASSUMED clear-all-interface-tree (open corpus PR 1805, ClearSharedCodeunitTreeIface.al)
+CSI A Tests::ClearAllInHelper	ASSUMED clear-all-interface-tree (open corpus PR 1805, ClearSharedCodeunitTreeIface.al)
+CSI A Tests::SessionClearAll_OverDirtyTree	ASSUMED clear-all-interface-tree (open corpus PR 1805, ClearSharedCodeunitTreeIface.al)
+CSI B Tests::ClearAllAtEnd	ASSUMED clear-all-interface-tree (open corpus PR 1805, ClearSharedCodeunitTreeIfaceVar.al)
+CSI B Tests::ClearAllSameTest	ASSUMED clear-all-interface-tree (open corpus PR 1805, ClearSharedCodeunitTreeIfaceVar.al)
+CSI B Tests::ClearAllInHelper	ASSUMED clear-all-interface-tree (open corpus PR 1805, ClearSharedCodeunitTreeIfaceVar.al)
+CSI B Tests::SessionClearAll_OverDirtyTree	ASSUMED clear-all-interface-tree (open corpus PR 1805, ClearSharedCodeunitTreeIfaceVar.al)
+CSI C Tests::ClearAllAtEnd	ASSUMED clear-all-interface-tree (open corpus PR 1805, ClearSharedCodeunitTreeIfaceTestGlobal.al)
+CSI C Tests::ClearAllSameTest	ASSUMED clear-all-interface-tree (open corpus PR 1805, ClearSharedCodeunitTreeIfaceTestGlobal.al)
+CSI C Tests::SessionClearAll_OverDirtyTree	ASSUMED clear-all-interface-tree (open corpus PR 1805, ClearSharedCodeunitTreeIfaceTestGlobal.al)
+NI T 91101::Base_TestClearAll	ASSUMED clear-all-interface-tree (open corpus PR 1805) base shape of ClearSharedCodeunitTreeIfaceTestGlobal.al
+NI T 91105::Depth4_IfaceAtL3	ASSUMED clear-all-interface-tree (open corpus PR 1805) interface node at level 4, as "CSI B Low" IV4
+NI T 91107::OwnerListOfIface	REFUSED ClearAll over a codeunit tree that uses interfaces, of an owner whose List, Dictionary or Variant global holds an interface or a codeunit
+NI T 91108::OwnerDictOfIface	REFUSED ClearAll over a codeunit tree that uses interfaces, of an owner whose List, Dictionary or Variant global holds an interface or a codeunit
+NI T 91109::OwnerVariantHoldsIface	REFUSED ClearAll over a codeunit tree that uses interfaces, of an owner whose List, Dictionary or Variant global holds an interface or a codeunit
+NI T 91110::OwnerIfaceUnsharedNotLeaf	REFUSED ClearAll over a codeunit tree that uses interfaces, of a global interface variable that holds a codeunit with globals other than Integers
+NI T 91115::TwoIfaceGlobalsShareOutside	REFUSED ClearAll of a global interface variable whose codeunit instance another variable shares

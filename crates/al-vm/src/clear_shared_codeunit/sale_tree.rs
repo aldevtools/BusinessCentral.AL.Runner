@@ -8,6 +8,8 @@
 //! identity of every instance (`Session::reset_once` does this); a SingleInstance node keeps its state and so do the nodes
 //! only it holds. The owner is a Test codeunit whose `[Test]` method runs the `ClearAll`, or the SingleInstance session
 //! itself (its own globals and the nodes only it holds are reset the way main does it).
+//! A tree whose nodes implement interfaces or hold Interface globals is served by the cells of open corpus PR 1805 instead
+//! (`iface_tree.rs`, [`super::Store::IfaceTree`]): the walk, the holders and the stack below read the few facts that differ.
 //! A RecordRef array element the tree holds is served only in the state the cells measure ([`record_refs_as_measured`]); any
 //! other state refuses.
 //! Which codeunits form the tree is [`Session::sale_tree`]'s, which holders the cells measure
@@ -20,7 +22,7 @@ use al_builtins::library_kind::LibraryKind as K;
 
 /// The deepest level (shortest path from the store) a node of the tree sits at: "CSB Refresh Leaf" below "CSB Sess" below
 /// "CSB Front" below "CSB Sale" (ClearSharedCodeunitSaleTree.al:233-236, :499).
-const MAX_DEPTH: usize = 4;
+pub(super) const MAX_DEPTH: usize = 4;
 
 /// The level of the one SingleInstance codeunit of the tree: "CSB Sess" under "CSB Front" under "CSB Sale"
 /// (ClearSharedCodeunitSaleTree.al Tree_ClearAllAtEnd), "CSB S1 Node" to "CSB S3 Node" under "Mid" under "Store"
@@ -42,7 +44,8 @@ impl Session {
     /// a tree corpus PR 1789 measures and no other store shape names. The root is `store` for a Test codeunit owner, and
     /// for the SingleInstance session the one codeunit global of it from which the session is reached [`SINGLE_INSTANCE_LEVEL`]
     /// levels down. The tree is every codeunit reached through codeunit globals from the root, at most [`MAX_DEPTH`]
-    /// levels deep, and each of them: has no TableNo, lists no interface, declares only globals of a [`sale_kind`], is not
+    /// levels deep, and each of them (or each passes [`Session::iface_tree_node`]): has no TableNo, lists no interface,
+    /// declares only globals of a [`sale_kind`], is not
     /// SingleInstance, or is the one SingleInstance codeunit of the tree, at level [`SINGLE_INSTANCE_LEVEL`] (the owner,
     /// when the owner is the session); and the nodes other than the root and that SingleInstance codeunit hold no cycle
     /// among themselves (every cell of the corpus cycles through the root, a self link or a back link, or through the
@@ -84,7 +87,7 @@ impl Session {
         (self.plain_codeunit(root)
             && single_ok
             && levels.values().all(|d| *d <= MAX_DEPTH)
-            && levels.keys().all(|o| self.sale_node(*o))
+            && (levels.keys().all(|o| self.sale_node(*o)) || levels.keys().all(|o| self.iface_tree_node(*o, root)))
             && self.sale_plain_acyclic(root, &levels))
         .then_some(root)
     }
@@ -112,7 +115,7 @@ impl Session {
 
     /// The codeunits reached from `root` through codeunit globals, each with its shortest distance from `root` (0 for the
     /// root).
-    fn tree_levels(&self, root: usize) -> std::collections::BTreeMap<usize, usize> {
+    pub(super) fn tree_levels(&self, root: usize) -> std::collections::BTreeMap<usize, usize> {
         let objects = &self.engine.program.objects;
         let mut levels = std::collections::BTreeMap::from([(root, 0)]);
         let mut next = vec![root];
@@ -135,7 +138,7 @@ impl Session {
 
     /// Whether codeunit `object` may be a node of a [`Session::sale_tree`]: no TableNo, no interface, and every global one
     /// of [`sale_kind`].
-    fn sale_node(&self, object: usize) -> bool {
+    pub(super) fn sale_node(&self, object: usize) -> bool {
         let o = &self.engine.program.objects[object];
         o.kind == al_ir::ObjKind::Codeunit
             && o.rec_slot.is_none()
@@ -199,17 +202,30 @@ impl Session {
         }];
         let mut singles = Vec::new();
         let mut ref_unmeasured = false;
-        if !self.sale_tree_walk(&root_rc, &mut reached, &mut singles, &mut ref_unmeasured) || ref_unmeasured {
+        let iface = self.iface_tree(root).then(|| self.tree_levels(root));
+        let walk = Walk {
+            root,
+            iface: iface.as_ref(),
+        };
+        if !self.sale_tree_walk(&root_rc, &walk, &mut reached, &mut singles, &mut ref_unmeasured) || ref_unmeasured {
             return false;
         }
-        let Some(outside) = self.sale_tree_outside(&reached, &singles, site.instance) else {
+        let Some(outside) = self.sale_tree_outside(&reached, &singles, site.instance, iface.is_some()) else {
             return false;
         };
+        // Every tree of PR 1805 has a SingleInstance session: a node of the tree ("CSI A Sess", "CSI B Sess"), or one that
+        // holds the root ("CSI C Sess"), or the owner itself. A tree with none is one no cell measures.
+        let si_owner = self.engine.object_facts[site.object].single_instance;
+        if iface.is_some() && singles.is_empty() && outside[0][2] == 0 && !si_owner {
+            return false;
+        }
         let objects = &self.engine.program.objects;
         let test = self.is_test_method(site.object, site.routine);
-        // A test owner runs the `ClearAll` in the `[Test]` method itself in every cell (a helper routine of the test codeunit
-        // is one no cell measures); the session runs it in its own routine.
-        if !test && !self.engine.object_facts[site.object].single_instance {
+        // A test owner runs the `ClearAll` in the `[Test]` method itself in every cell of PR 1789 (a helper routine of the
+        // test codeunit is one none of them measures), or in a tree of PR 1805 also in a routine of the test codeunit that
+        // the method calls (the stack below); the session runs it in its own routine.
+        let helper = iface.is_some() && !test && self.owner_kind(site.object) == Some(Owner::Test);
+        if !test && !helper && !si_owner {
             return false;
         }
         let slots = &objects[site.object].routines[site.routine].locals;
@@ -217,9 +233,7 @@ impl Session {
             let held_by = |g: &Value| matches!(g, Value::Codeunit(m) if Rc::as_ptr(m) == r.at);
             let copy = site.globals.iter().filter(|g| held_by(g)).count();
             let locals = (site.locals.iter().zip(slots))
-                .filter(|(v, slot)| {
-                    test && matches!(slot.ty, RtType::Codeunit(c) if c as usize == r.object) && held_by(v)
-                })
+                .filter(|(v, slot)| (test || helper) && declared_as(&slot.ty, r.object, iface.is_some()) && held_by(v))
                 .count();
             let running = usize::from(r.at == Rc::as_ptr(site.instance));
             if *ext > 1
@@ -242,11 +256,21 @@ impl Session {
             return false;
         };
         let (frames, calls) = (&self.frames[start..], &self.call_stack[start..]);
+        // In a tree of PR 1805 no routine on the stack is a trigger: an `OnRun` that `Codeunit.Run` runs is one no cell
+        // measures.
+        if iface.is_some() && (frames.iter().zip(calls)).any(|(o, f)| objects[*o].routines[f.routine].is_trigger) {
+            return false;
+        }
         match (frames, calls) {
             ([t], [f]) => test && *t == site.object && f.routine == site.routine,
-            ([_, s], [_, _]) => !test && *s == site.object,
+            // A helper of the test codeunit that the `[Test]` method calls on its own instance (ClearSharedCodeunitTreeIface.al
+            // ClearAllInHelper :449, ClearSharedCodeunitTreeIfaceVar.al :480).
+            ([t, h], [ft, fh]) if helper => {
+                *t == site.object && *h == site.object && fh.instance == ft.instance && fh.routine == site.routine
+            }
+            ([_, s], [_, _]) => !test && !helper && *s == site.object,
             ([_, h, s], [t, f, _]) => {
-                !test && *s == site.object && f.instance == t.instance && !self.is_test_method(*h, f.routine)
+                !test && !helper && *s == site.object && f.instance == t.instance && !self.is_test_method(*h, f.routine)
             }
             _ => false,
         }
@@ -257,14 +281,19 @@ impl Session {
     fn sale_tree_walk(
         &self,
         rc: &Rc<RefCell<Instance>>,
+        walk: &Walk<'_>,
         reached: &mut Vec<Reached>,
         singles: &mut Vec<*const RefCell<Instance>>,
         ref_unmeasured: &mut bool,
     ) -> bool {
         let Ok(inst) = rc.try_borrow() else { return false };
-        for g in &inst.globals {
+        let slots = &self.engine.program.objects[inst.object as usize].globals;
+        for (g, slot) in inst.globals.iter().zip(slots) {
             *ref_unmeasured |= !record_refs_as_measured(g);
             let Value::Codeunit(m) = g else { continue };
+            if matches!(slot.ty, RtType::Interface(_)) {
+                *ref_unmeasured |= !self.iface_slot_as_measured(walk, inst.object as usize, m);
+            }
             // A SingleInstance codeunit variable stands for the session's one instance, whose globals are walked too; no
             // reference to it is counted.
             let object = m.borrow().object as usize;
@@ -274,7 +303,7 @@ impl Session {
                 };
                 if !singles.contains(&Rc::as_ptr(single)) {
                     singles.push(Rc::as_ptr(single));
-                    if !self.sale_tree_walk(single, reached, singles, ref_unmeasured) {
+                    if !self.sale_tree_walk(single, walk, reached, singles, ref_unmeasured) {
                         return false;
                     }
                 }
@@ -293,7 +322,7 @@ impl Session {
             });
             let called = held.initialized;
             drop(held);
-            if called && !self.sale_tree_walk(m, reached, singles, ref_unmeasured) {
+            if called && !self.sale_tree_walk(m, walk, reached, singles, ref_unmeasured) {
                 return false;
             }
         }
@@ -310,6 +339,7 @@ impl Session {
         reached: &[Reached],
         singles: &[*const RefCell<Instance>],
         me: &Rc<RefCell<Instance>>,
+        iface: bool,
     ) -> Option<Vec<[usize; 4]>> {
         let objects = &self.engine.program.objects;
         let test = self.running_test();
@@ -340,12 +370,15 @@ impl Session {
                 let Some(i) = reached.iter().position(|r| r.at == Rc::as_ptr(m)) else {
                     continue;
                 };
-                let declared = matches!(slot.ty, RtType::Codeunit(c) if c as usize == reached[i].object);
+                let declared = declared_as(&slot.ty, reached[i].object, iface);
                 if is_me && declared {
                     outside[i][0] += 1;
                 } else if is_test && declared {
                     outside[i][1] += 1;
-                } else if i == 0 && declared && self.session_holder(inst.object as usize, reached[0].object) {
+                } else if i == 0
+                    && matches!(slot.ty, RtType::Codeunit(c) if c as usize == reached[0].object)
+                    && self.session_holder(inst.object as usize, reached[0].object)
+                {
                     outside[i][2] += 1;
                 } else {
                     known = false;
@@ -354,6 +387,20 @@ impl Session {
         });
         known.then_some(outside)
     }
+}
+
+/// What [`Session::sale_tree_walk`] reads besides the instances: the codeunit of the root and, in a tree of corpus PR 1805
+/// ([`Session::iface_tree`]), the level of each codeunit of the tree ([`Session::tree_levels`]).
+pub(super) struct Walk<'a> {
+    pub(super) root: usize,
+    pub(super) iface: Option<&'a std::collections::BTreeMap<usize, usize>>,
+}
+
+/// Whether a global or a local declared as `ty` counts as a holder of an instance of codeunit `object`: declared as that
+/// codeunit, or as an Interface in a tree of corpus PR 1805 (`iface`; ClearSharedCodeunitTreeIfaceTestGlobal.al "CSI C
+/// Tests" TI :218-276, ClearSharedCodeunitTreeIface.al ClearAllSameTest local IL :425).
+fn declared_as(ty: &RtType, object: usize, iface: bool) -> bool {
+    matches!(ty, RtType::Codeunit(c) if *c as usize == object) || iface && matches!(ty, RtType::Interface(_))
 }
 
 /// Whether the RecordRefs of global `g` are in a state corpus PR 1789 measures before the `ClearAll()`: none open, or the

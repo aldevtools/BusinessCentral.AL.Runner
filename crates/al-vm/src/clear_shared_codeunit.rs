@@ -14,6 +14,7 @@
 //! `state_stamp.rs`). Entry points: `Session::clear_shared_codeunit` (from the `Clear` site, `exec/run.rs`) and
 //! `Session::clear_all_in_place` (from `clear_all`).
 
+mod iface_tree;
 mod sale_tree;
 mod self_tree;
 mod temp_rows;
@@ -46,8 +47,9 @@ impl Session {
     /// instances in a plain codeunit resets each element in place ([`Session::clear_all_store_array`]). Any other global
     /// nothing else holds keeps main's answer.
     ///
-    /// Only a global declared as a codeunit takes this path. One declared as an interface whose instance another holder
-    /// shares refuses; any other (an interface nothing else holds, a Variant) keeps main's answer.
+    /// Only a global declared as a codeunit takes this path. One declared as an interface is decided after them by
+    /// [`Session::clear_all_iface_globals`] (kept when a tree of corpus PR 1805 holds it, else a shared one refuses); any
+    /// other (a Variant) keeps main's answer.
     ///
     /// `ClearAll` takes a copy of the globals, so the instance of a global nothing shares has two holders; an element of an
     /// array of codeunits has one, the array.
@@ -59,6 +61,9 @@ impl Session {
     ) -> Result<Vec<usize>, Signal> {
         let globals = site.globals;
         let mut kept = Vec::new();
+        // The Interface globals, decided once every codeunit global is ([`Session::clear_all_iface_globals`]), and the
+        // instances of the trees of corpus PR 1805 reset in place so far ([`Store::IfaceTree`]).
+        let (mut ifaces, mut iface_reset) = (Vec::new(), Vec::new());
         for (i, v) in globals.iter().enumerate() {
             if keep.contains(&i) {
                 continue;
@@ -69,14 +74,9 @@ impl Session {
                     let shared = holders > 2;
                     match self.engine.program.objects[owner].globals.get(i).map(|g| &g.ty) {
                         Some(RtType::Codeunit(_)) => {}
-                        // BC resets the shared instance in place for another store only (corpus PR 1564
-                        // ClearSharedCodeunitStoreShapes.al Whse_InterfaceHolder_HolderClearAll :2001); main clears the
-                        // interface and leaves the instance as it was.
-                        Some(RtType::Interface(_)) if shared => {
-                            return Err(Signal::unsupported(
-                                "ClearAll of a global interface variable whose codeunit instance another variable \
-                                 shares, in a shape the corpus does not pin",
-                            ));
+                        Some(RtType::Interface(_)) => {
+                            ifaces.push(i);
+                            continue;
                         }
                         _ => continue,
                     }
@@ -139,9 +139,14 @@ impl Session {
                         Some(Store::UncalledTree) => Assumption::ClearAllUncalledRegisterTree,
                         Some(Store::SelfTree) => Assumption::ClearAllSelfHoldingTree,
                         Some(Store::SaleTree) => Assumption::ClearAllSaleTree,
+                        Some(Store::IfaceTree) => Assumption::ClearAllInterfaceTree,
                         _ => Assumption::ClearSharedCodeunit,
                     });
-                    self.reset_keeping_rows(rc);
+                    if served == Store::IfaceTree {
+                        self.reset_once(rc, &mut iface_reset);
+                    } else {
+                        self.reset_keeping_rows(rc);
+                    }
                     kept.push(i);
                 }
                 Value::Array(items)
@@ -156,6 +161,7 @@ impl Session {
                 _ => {}
             }
         }
+        kept.extend(self.clear_all_iface_globals(owner, globals, &ifaces, &mut iface_reset)?);
         Ok(kept)
     }
 
@@ -870,10 +876,9 @@ impl Session {
             .filter(|s| self.store_cell(o, *s, owner, v, holding, hold, site));
         main.or_else(|| {
             let root = self.sale_tree(owner, store)?;
-            (measured(o, Store::SaleTree, holding, hold)
-                && self.sale_tree_as_measured(root, rc, site)
-                && !self.holds_bound_codeunit(v))
-            .then_some(Store::SaleTree)
+            let s = if self.iface_tree(root) { Store::IfaceTree } else { Store::SaleTree };
+            (measured(o, s, holding, hold) && self.sale_tree_as_measured(root, rc, site) && !self.holds_bound_codeunit(v))
+                .then_some(s)
         })
     }
 
@@ -1480,6 +1485,11 @@ fn measured(owner: Owner, store: Store, holding: Holding, hold: TempHold) -> boo
         // Tree_SecondSetup_SharedAgain), the tree written before, or reset by an earlier ClearAll and called since
         // (the session's ClearAll in Setup() of Tree_ClearAllSameTest, :699). Never called: not measured, refused.
         (Test | SingleInstance, SaleTree, Shared | SharedUnwritten) => true,
+        // Open corpus PR 1805 (assumption clear-all-interface-tree): the test codeunit (ClearSharedCodeunitTreeIface.al
+        // ClearAllAtEnd :392, ClearAllSameTest :422, ClearAllInHelper :449) and the SingleInstance session
+        // (SessionClearAll_OverDirtyTree :467), the tree written before, or reset by an earlier ClearAll and called since
+        // (the session's ClearAll in Setup()). Never called: not measured, refused.
+        (Test | SingleInstance, IfaceTree, Shared | SharedUnwritten) => true,
         _ => false,
     }
 }
@@ -1756,6 +1766,9 @@ enum Store {
     /// A codeunit of the wide tree with a SingleInstance session two levels down of open corpus PR 1789
     /// ([`Session::sale_tree`], assumption clear-all-sale-tree); [`Session::measured_cell`] gives it only when no store above serves the instance.
     SaleTree,
+    /// A [`Store::SaleTree`] whose nodes implement interfaces or hold Interface globals, of open corpus PR 1805
+    /// ([`Session::iface_tree`], assumption clear-all-interface-tree); [`Session::measured_cell`] gives it in its place.
+    IfaceTree,
 }
 
 /// How the instance of a store global is held when `ClearAll()` runs in its owner.
@@ -1809,6 +1822,7 @@ impl Store {
             Store::UncalledTree => "a never-called Whse. Jnl.-Register Line tree",
             Store::SelfTree => "a self-holding",
             Store::SaleTree => "a wide sale",
+            Store::IfaceTree => "an interface",
         }
     }
 }

@@ -374,8 +374,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `clear_shared_codeunit.rs`: Clear and ClearAll of a codeunit variable another holder shares. Entry: `clear_shared_codeunit`.
 - `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree shared into a TableNo owner, on the call paths of corpus PRs 1650 and 1723. Entry: `uncalled_tree_pair`, `uncalled_tree_path`, `codeunit_run_noting_caller`, `codeunit_run_by_id_noting_caller`.
 - `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding store tree (open corpus PR 1672). Entry: `self_tree`.
+- `clear_shared_codeunit/iface_tree.rs`: ClearAll of a sale tree that uses interfaces (open corpus PR 1805). Entry: `iface_tree`.
 - `clear_shared_codeunit/sale_tree.rs`: ClearAll of a wide tree shared with a SingleInstance session (open corpus PR 1789). Entry: `sale_tree`.
-- `clear_shared_codeunit/temp_rows.rs`: ClearAll of an unshared store with temporary rows, bound or not (open corpus PR 1800), and the refusal that names such a shape. Entry: `bound_temp_stores`, `temp_rows_refusal`.
+- `clear_shared_codeunit/temp_rows.rs`: ClearAll of an unshared store with temporary rows, bound or not (open corpus PR 1800) and its refusal. Entry: `bound_temp_stores`, `temp_rows_refusal`.
 - `crm.rs`: A `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
