@@ -498,9 +498,9 @@ fn a_table_a_flowfield_aggregates_keeps_mains_numbering() {
 /// decided CalcSums aggregates gives its measured values (RowVersionWrites.al:392 InsertTwoTables `row/other` greater). A
 /// CalcSum or CalcSums that sums or filters the row version of a table with an unsent or moved row of the open transaction
 /// takes main's numbering first, so it shows main's stored value, and a later read of a row main refused to show (sent after
-/// a higher row version) keeps main's refusal, as after any other switch to main's numbering; one over a row an earlier
-/// transaction's send moved is refused (issue 9859); a filter on it compares the shown values, as a find's does; one over
-/// another field sums as before.
+/// a higher row version) keeps main's refusal, as after any other switch to main's numbering; a sum of the row version whose
+/// rows, after the call's filters, include a row an earlier transaction's send moved is refused (issue 9859); a filter on it
+/// compares the shown values, as a find's does; one over another field sums as before.
 const UNDECIDED_SRC: &str = r#"
 table 69945 "RD Row"
 {
