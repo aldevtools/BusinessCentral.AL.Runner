@@ -1,0 +1,15 @@
+{
+  "id": "8d1a2b3c-0000-4000-8000-000000692414",
+  "name": "CMFK D4",
+  "publisher": "CMFK Nb",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 69440,
+      "to": 69449
+    }
+  ],
+  "dependencies": []
+}
