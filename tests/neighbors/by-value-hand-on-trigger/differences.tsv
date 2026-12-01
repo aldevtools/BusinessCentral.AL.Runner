@@ -1,5 +1,5 @@
 # key	entry
-# No row: N01-N07 (two handlers, another test attribute, TryFunction callee, TestField from the test codeunit, page filter group 3, two subscribers, another subscriber attribute) refuse on main and on head.
+# No row: N01-N13 (two handlers, another test attribute, TryFunction callee, TestField from the test codeunit, page filter group 3, two subscribers, another subscriber attribute, two inserts, an insert then a modify, a modify of the same table or of a row of the view, a delete, a ModifyAll between New and SetValue) refuse on main and on head.
 NB BHT Tests::R01_Direct_Scope_Handler	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
 NB BHT Tests::R02_Direct_Scope_NoHandler	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
 NB BHT Tests::R03_Direct_Handler_Only	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
@@ -8,3 +8,6 @@ NB BHT Tests::R05_Page_DrillDown_Card	ASSUMED by-value-hand-on-view (corpus PR 1
 NB BHT Tests::R06_Page_Plain_DrillDown_List	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
 NB BHT Tests::B01_Sender_RunModal_Handler	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
 NB BHT Tests::B02_Sender_Run_Plain	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
+NB BHT Tests::W01_Full_InsertUnrelatedTable	ASSUMED by-value-hand-on-view (corpus PR 1790 :720/:736/:752, one Insert between New and SetValue)
+NB BHT Tests::W02_Full_InsertSameTable	ASSUMED by-value-hand-on-view (corpus PR 1790 :720/:736/:752, one Insert between New and SetValue)
+NB BHT Tests::W03_Plain_InsertUnrelatedTable	ASSUMED by-value-hand-on-view (corpus PR 1790 :720/:736/:752, one Insert between New and SetValue)
