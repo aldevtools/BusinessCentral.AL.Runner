@@ -55,6 +55,7 @@ mod consistent_guarded_fail;
 mod consistent_guarded_run;
 mod control_add_in_calls;
 mod conversions;
+mod corpus_bump_area_issues;
 mod corpus_bump_bot;
 mod corpus_bump_combined;
 mod corpus_bump_from_pr;
