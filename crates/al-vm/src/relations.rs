@@ -445,6 +445,24 @@ impl Session {
         let source = rec.borrow();
         let default_buffer = ops::compare(&source.fields[field], &default)?.is_eq();
         let mut filters = source.filters.iter().filter(|filter| filter.field == field);
+        let on_trapped_card = |site| {
+            matches!(
+                site,
+                Some(ValidateSite::TestPageControl {
+                    trapped_multi_part_card_new_edit: true,
+                    ..
+                })
+            )
+        };
+        // A control's table trigger may validate another field on the same record.
+        let nested_on_trapped_card = site == Some(ValidateSite::AlRecordValidate)
+            && self
+                .validate_sites
+                .last()
+                .is_some_and(|outer| outer.handle == Rc::as_ptr(rec) as usize && on_trapped_card(outer.site));
+        let local_trapped = (on_trapped_card(site) || nested_on_trapped_card)
+            && !source.temporary
+            && matches!(table.fields[field].ty, RtType::Enum(_));
         let exact = match (filters.next(), filters.next()) {
             (None, _) if !default_buffer => return Ok(None),
             (None, _) if source.filter_group == 0 => None,
@@ -461,9 +479,15 @@ impl Session {
                 if default_buffer
                     && source.filter_group == 0
                     && filter.group == 2
-                    && self.group_two_enum_pinned(&source, &table.fields[field].ty, site) =>
+                    && (local_trapped || self.group_two_enum_pinned(&source, &table.fields[field].ty, site)) =>
             {
+                if local_trapped {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::LocalTrappedCardEnumFlowFilter,
+                    );
+                }
                 match &filter.expr {
+                    FilterExpr::Eq(value) if local_trapped => Some(value.clone()),
                     FilterExpr::Range(Some(lower), Some(upper)) if ops::compare(lower, upper)?.is_eq() => {
                         Some(lower.clone())
                     }

@@ -1902,6 +1902,12 @@ impl Session {
     fn test_page_control_site(&self, st: &St) -> ValidateSite {
         ValidateSite::TestPageControl {
             new_line_of_trapped_static_card: self.new_line_of_trapped_static_card(st),
+            trapped_multi_part_card_new_edit: self.trapped_card_with_linked_parts(st)
+                && st.borrow().new_by_call
+                && Self::test_calls_all_succeeded(st).is_some_and(|calls| {
+                    matches!(calls.split_first(), Some((TestCall::Page(PageMethod::New), edits))
+                        if edits.iter().all(|edit| matches!(edit, TestCall::Read | TestCall::Write(_))))
+                }),
             after_go_to_key_on_card: self.write_after_go_to_key_on_card(st),
         }
     }

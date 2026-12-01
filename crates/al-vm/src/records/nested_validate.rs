@@ -77,6 +77,8 @@ pub(crate) enum ValidateSite {
     /// `GoToKey`, the test's only call since the open (`Session::write_after_go_to_key_on_card`).
     TestPageControl {
         new_line_of_trapped_static_card: bool,
+        /// Direct control edit on the row created by New on a trapped Card with multiple parts.
+        trapped_multi_part_card_new_edit: bool,
         after_go_to_key_on_card: bool,
     },
     /// The field element or attribute of an XmlPort import.

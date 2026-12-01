@@ -20,6 +20,29 @@ pub(super) fn blank_part_host_refusal<T>(m: PageMethod) -> Result<T, Signal> {
 }
 
 impl Session {
+    /// The local multi-part Card path: AL opened the host with Page.Run(Id, Rec), and the test trapped it.
+    pub(in crate::pages) fn trapped_card_with_linked_parts(&self, st: &St) -> bool {
+        let page = st.borrow();
+        page.caught_by_trap
+            && page.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord)
+            && !page.modal
+            && page.host.is_none()
+            && page.parts.len() > 1
+            && self.engine.object_facts[page.object as usize].page_type == Some(ir::PageType::Card)
+            && self.declares(st, "onnewrecord")
+            && self.declares(st, "onaftergetcurrrecord")
+    }
+
+    /// The unsaved draft created by TestPage.New on that trapped host.
+    pub(super) fn trapped_linked_card_draft(&self, st: &St) -> bool {
+        let page = st.borrow();
+        page.draft
+            && !page.draft_from_open
+            && !page.draft_stored
+            && page.new_by_call
+            && self.trapped_card_with_linked_parts(st)
+    }
+
     /// Whether SetValue of control `index` is the measured edit of the module doc.
     pub(super) fn trapped_card_blank_part_set_value(&self, st: &St, index: usize) -> Result<bool, Signal> {
         let engine = self.engine();
@@ -38,6 +61,17 @@ impl Session {
             return Ok(false);
         }
         let [(control, part)] = page.parts.as_slice() else {
+            drop(page);
+            let layout = page_of(&engine, st);
+            let ir::Binding::Field(field) = layout.controls[index].binding else {
+                return Ok(false);
+            };
+            let rec = self.page_rec(st);
+            let table = self.table(&rec)?;
+            if self.trapped_linked_card_draft(st) && !rec.borrow().temporary && !table.keys[0].contains(&field) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LocalTrappedLinkedCardSetValue);
+                return Ok(true);
+            }
             return Ok(false);
         };
         let control = *control;

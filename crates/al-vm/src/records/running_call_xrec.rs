@@ -355,6 +355,7 @@ impl Session {
             Some(ValidateSite::TestPageControl {
                 new_line_of_trapped_static_card: false,
                 after_go_to_key_on_card: true,
+                ..
             }) => from_test() && self.buffer_of_test_page(&r),
             _ => false,
         }

@@ -64,11 +64,23 @@ impl Session {
                         effective_prop(&self.engine(), object, name)
                             .is_ok_and(|v| v.is_none_or(|v| v.trim().eq_ignore_ascii_case("false")))
                     })
-                    && host.is_some_and(|(host, control)| {
+                    && host.as_ref().is_some_and(|(host, control)| {
                         self.engine.object_facts[host.borrow().object as usize].page_type_lower() == "card"
                             && host.borrow().test_open_edit()
-                            && self.page_editable(&host)
-                            && self.unextended_unsubscribed(&host)
+                            && self.page_editable(host)
+                            && self.unextended_unsubscribed(host)
+                            && page_of(&self.engine, host).controls[*control]
+                                .part_link
+                                .as_ref()
+                                .is_some_and(|link| {
+                                    link.provider.is_none()
+                                        && matches!(link.entries.as_slice(), [ir::LinkEntry::Field(_, _)])
+                                })
+                    });
+                let local_trapped = !measured
+                    && self.engine.object_facts[object].page_type_lower() == "listpart"
+                    && host.is_some_and(|(host, control)| {
+                        self.trapped_card_with_linked_parts(&host)
                             && page_of(&self.engine, &host).controls[control]
                                 .part_link
                                 .as_ref()
@@ -77,7 +89,9 @@ impl Session {
                                         && matches!(link.entries.as_slice(), [ir::LinkEntry::Field(_, _)])
                                 })
                     });
-                if !measured {
+                if local_trapped {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LocalTrappedCardEmptyPart);
+                } else if !measured {
                     return unsupported(
                         "OnAfterGetCurrRecord of an empty part while its host runs New() (whether and how often BC runs it is not pinned)",
                     );
