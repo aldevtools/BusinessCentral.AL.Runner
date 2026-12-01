@@ -17,8 +17,11 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/9733-later-relatio
 /// The neighbors just past the cells, each with BC's answer (BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9733-later-relation-six/src/Neighbors.al");
 
-/// Every cell passes, flagged with the new entry and 9606's: six conditions with no row (the repro), the line's row, that
-/// row filtered out by the extra field or by an extra const condition, and seven other counts of conditions.
+/// The neighbors the review of PR 9739 (2026-12-01 04:45Z) asks for, each with BC's answer (BC 29.1).
+const EXACT: &str = include_str!("../../../../tests/neighbors/9733-later-relation-six/src/ExactNeighbors.al");
+
+/// Every cell passes, flagged with the new entry and 9606's: six conditions with no row (the repro), the line's row,
+/// that row filtered out by the extra field or by an extra const condition, and seven other counts of conditions.
 #[test]
 fn issue_9733_later_relation_cells() {
     let o = super::outside_fb_8712::outcomes(PROBE, "LT NX5 Tests");
@@ -48,5 +51,22 @@ fn issue_9733_later_relation_neighbors() {
             ),
             _ => panic!("{name}: {r:?}"),
         }
+    }
+}
+
+/// 2/1 with a field condition outside the keys, and the 3/3 relation with the page properties, keep main's refusal
+/// (review of PR 9739, 2026-12-01 04:45Z).
+#[test]
+fn issue_9739_exact_neighbors_keep_main() {
+    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{EXACT}"), "LT NX5 Exact Nb Tests");
+    assert_eq!(o.len(), 2);
+    for (name, r, _) in &o {
+        let Outcome::NotRun(why) = r else {
+            panic!("{name}: {r:?}");
+        };
+        assert!(
+            why.starts_with("CurrPage.Update on a page that shows no row"),
+            "{name}: {why}"
+        );
     }
 }

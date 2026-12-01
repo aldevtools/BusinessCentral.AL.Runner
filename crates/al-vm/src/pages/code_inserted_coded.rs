@@ -202,7 +202,11 @@ impl Session {
                         && (!related
                             || (!wide && Self::coded_related_value_field(&engine, c, &table))
                             || (Self::coded_landing_related_field(&engine, c, &table) && related_wide(RELATED_WIDE.0))
-                            || (Self::coded_later_related_with_code(&engine, c, &table)
+                            // Under the page properties only the relation of
+                            // ListNewLineExtraCodeCodedPagePropertiesRelation.al:1164-:1241, 2/1 by key links; the other
+                            // counts are measured on the plain page only (review of al-runner PR 9739, 2026-12-01 04:45Z;
+                            // the neighbor NewLine_LaterSetValueRelationThreeFieldThreeConstWithPageProperties).
+                            || (Self::later_relation_exact(&engine, c, &table).is_some_and(|exact| exact || !wide)
                                 && related_wide(RELATED_WIDE.1)))
                 }
                 ir::ControlKind::Action => props(&["applicationarea"], Place::HostAction) && triggers("onaction"),
@@ -1020,14 +1024,14 @@ impl Session {
             && matches!((conditions.as_slice(), c_conditions.as_slice()), ([one], [c_one]) if one.1 == "const" && same_condition(one, c_one))
     }
 
-    /// Whether a control with a TableRelation is the measured relation shape of the later SetValue over a table field with an
-    /// OnValidate of its own (ListNewLineExtraCodeCodedLaterRelationCode.al, corpus pull request 1681, merged, not pinned yet): the field shape
-    /// of `later_value_field` over a Text field whose OnValidate is its own, and exactly the cells' relation (:430-:507,
-    /// review of al-runner PR 9612, 07:42Z): a Text field of the related table's primary key, with a `where` part of two
-    /// `field` conditions, each from a field of the related table's primary key to a field of the page table's primary key,
-    /// and one `const` condition. Another relation, a table field without code (`coded_related_value_field`) and a Code
-    /// field are other shapes. The value typed is never looked up (:430 no row, :460 the row inactive, :475 another line's
-    /// row, :491 the line's row in another case, :507 a row that starts with it: BC shows and saves what was typed).
+    /// Whether a control with a TableRelation is a measured relation shape of the later SetValue over a table field with
+    /// an OnValidate of its own: the field shape of `later_value_field` over a Text field whose OnValidate is its own, and
+    /// a relation `later_relation_exact` takes, the exact one of ListNewLineExtraCodeCodedLaterRelationCode.al (corpus pull
+    /// request 1681, merged, not pinned yet, :430-:507; review of al-runner PR 9612, 07:42Z) or another count of
+    /// conditions the cells of corpus pull request 1722 measure. A table field without code (`coded_related_value_field`)
+    /// and a Code field are other shapes. The value typed is never looked up (:430 no row, :460 the row inactive, :475
+    /// another line's row, :491 the line's row in another case, :507 a row that starts with it: BC shows and saves what
+    /// was typed).
     fn coded_later_related_with_code(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> bool {
         Self::later_relation_exact(engine, control, table).is_some()
     }
@@ -1084,9 +1088,13 @@ impl Session {
         if !MEASURED_RELATION_COUNTS.contains(&counts) {
             return None;
         }
-        let exact = conditions.len() == 3
-            && conditions.iter().filter(|c| key_link(c)).count() == 2
-            && conditions.iter().filter(|c| constant(c)).count() == 1;
+        // 2/1 only as the key links of corpus pull request 1681 (:430-:507); a `field` condition outside the keys there is
+        // the neighbor NewLine_LaterSetValueRelationTwoFieldOneConstOneFieldOutsideTheKeys (review of al-runner PR 9739,
+        // 2026-12-01 04:45Z).
+        let exact = counts == (2, 1);
+        if exact && conditions.iter().filter(|c| key_link(c)).count() != 2 {
+            return None;
+        }
         Some(exact)
     }
 
