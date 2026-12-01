@@ -177,7 +177,7 @@ codeunit 50483 "NLJ Neighbors"
         T: JsonToken;
     begin
         L.Add(T);
-        if T.IsNull() then;
+        if T.IsObject() then;
         Check(Format(L.Contains(T)), 'Yes');
     end;
 
