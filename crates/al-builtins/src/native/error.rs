@@ -16,17 +16,23 @@ pub struct AlError {
     /// not see: the failure text a TestRunner's OnAfterTestRun reads (`read_after_test_run`; assumption
     /// `errorinfo-internal-text`). `None`: it is `message`.
     pub main_text: Option<String>,
+    /// How main raised the error where `origin` is a measured one that a reader the probes did not measure must not see (the same
+    /// reader as `main_text`). `None`: it is `origin`.
+    pub main_origin: Option<ErrorOrigin>,
 }
 
 impl AlError {
     /// The last error a TestRunner's OnAfterTestRun reads for a test method that failed with this error
-    /// (corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun P2): the error itself, with main's text where `main_text` holds it (the uncaught failure
-    /// text of an Internal ErrorInfo was not measured, corpus PR 1674).
+    /// (corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun P2): the error itself, with main's text and origin where `main_text`
+    /// and `main_origin` hold them (the uncaught failure text of an Internal ErrorInfo was not measured, corpus PR 1674).
     pub fn read_after_test_run(&self) -> AlError {
         let mut e = self.clone();
         if let Some(text) = e.main_text.take() {
             e.message = text;
             e.exception_message = None;
+        }
+        if let Some(origin) = e.main_origin.take() {
+            e.origin = origin;
         }
         e
     }
@@ -102,7 +108,7 @@ pub fn raise_redacted<T>(message: impl Into<String>, code: &str, redacted: impl 
 }
 
 /// The text `GetLastErrorText(true)` answers for an error .NET raised without a privacy classification
-/// (corpus:"ERR LastErr Codes Test"/ArgumentOutOfRange_ExcludeFlag, corpus:"ERR LastErr Codes Test"/Dictionary_ExcludeFlag). Only the raise sites that file measured carry it.
+/// (corpus:"ERR LastErr Codes Test"/ArgumentOutOfRange_ExcludeFlag, corpus:"ERR LastErr Codes Test"/Dictionary_ExcludeFlag). Only measured raise sites carry it.
 pub const NOT_CLASSIFIED: &str =
     "Message not shown because the NavBaseException constructor was used without privacy classification";
 
