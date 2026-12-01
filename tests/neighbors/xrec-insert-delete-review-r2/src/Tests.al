@@ -149,7 +149,7 @@ codeunit 50968 "NXR Dep_ExtensionInDependency"
     var
         Row: Record "NXR Dep Row";
     begin
-        // Table and extension in a non-Microsoft dependency app: corpus PR 1794 has extensions in the app under test only.
+        // Table and extension in one non-Microsoft dependency app (issue 6924): corpus PR 1812 XRecSameDepTests.al cells SameA_*.
         Row."Entry No." := 1;
         Row.Name := 'A';
         Row.Insert(true);

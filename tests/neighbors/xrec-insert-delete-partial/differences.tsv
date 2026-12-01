@@ -1,1 +1,4 @@
 # key	entry
+NXP Order Tests::Order_Insert_ExtInTableApp	ASSUMED table-ext-same-dependency-app (corpus PR 1812, XRecSameDepTests.al:24-26 cell SameAM_Insert_True: the table's app's extension first; main ran the id order)
+NXP Order Tests::Order_Delete_ExtInTableApp	ASSUMED table-ext-same-dependency-app (corpus PR 1812, XRecSameDepTests.al:24-26 cell SameAM_Delete_True: the table's app's extension first; main ran the id order)
+NXP Order Tests::Order_Modify_ExtInTableApp	ASSUMED table-ext-same-dependency-app (corpus PR 1812, XRecSameDepTests.al:24-26 cell SameAM_Modify_True: the table's app's extension first; main ran the id order)
