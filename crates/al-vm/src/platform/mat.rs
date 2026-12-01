@@ -469,11 +469,6 @@ impl Mat {
         self.rows.get(i)
     }
 
-    /// Whether row `i` in key order is poisoned (its values beyond the known key are not real).
-    pub(crate) fn poisoned_at(&self, i: usize) -> bool {
-        self.poison.get(i).is_some_and(Option::is_some)
-    }
-
     pub(crate) fn get(&self, t: &TableDef, pk: &[Value]) -> Result<Option<Row>, StoreError> {
         self.refuse_unordered()?;
         // A poisoned row known only by a key prefix stands for every key that starts with it: a Get of such a key cannot

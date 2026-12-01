@@ -145,7 +145,7 @@ fn during_an_install_the_own_app_and_the_apps_after_it_have_no_row() {
     b.session.set_installing_app(Some(0));
     assert_eq!(al_testkit::int(b.run_in("C", "Total")), 1);
     assert_eq!(al_testkit::text(b.run_in("C", "OwnRow")), "No");
-    b.session.set_apps_install_order_unknown(None);
+    b.session.set_installing_app(None);
     b.session.set_apps_not_installed(None);
     assert_eq!(al_testkit::int(b.run_in("C", "Total")), 3);
 }

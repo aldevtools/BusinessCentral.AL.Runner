@@ -2,7 +2,7 @@
 //! thread (al-vm `Baseline::to_bytes`, `Baseline::from_bytes`). The rows, the tables a DeleteAll without filters
 //! emptied ([`MemStore::emptied`]) and the companies deleted with their rows
 //! ([`MemStore::committed_deleted_companies`]) travel: a store made from the export holds what the exported one held,
-//! marks included. Each export marks a recorded install session as reading everything (`footprint.rs`).
+//! marks included.
 
 use super::{Key, MemStore, PkStorage, Row, Slot, Table, Tables, next_stamp, slot, table_storage};
 use crate::{AccessContext, Store, TableDef, Value};
@@ -42,14 +42,12 @@ impl MemStore {
     /// (`with_backing`). The record of changes to restored rows is a log and is not exported.
     /// Changes that are not committed are not exported.
     pub fn export_committed(&self) -> Option<Vec<ExportedTable>> {
-        self.footprint_everything("an export of the store");
         Some(Self::export(&self.committed))
     }
 
     /// The tables the store holds now, uncommitted changes included, as [`MemStore::export_committed`] gives the committed
     /// ones (a temporary table's store, which never commits; al-vm `Session::state_lines`). Counts no store operation.
     pub fn export_current(&self) -> Vec<ExportedTable> {
-        self.footprint_everything("an export of the store");
         Self::export(&self.tables)
     }
 
@@ -68,7 +66,6 @@ impl MemStore {
 
     /// The committed tables (company, object) a DeleteAll without filters emptied ([`MemStore::emptied`]), sorted.
     pub fn committed_emptied(&self) -> Vec<(String, u32)> {
-        self.footprint_everything("an export of the store");
         let mut emptied: Vec<(String, u32)> = self.committed_emptied.keys().map(|s| (s.0.to_string(), s.1)).collect();
         emptied.sort();
         emptied
@@ -79,7 +76,6 @@ impl MemStore {
     /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:352, :356, :449, :456), so every copy of the store carries
     /// the list (issue 9233): the export ([`MemStore::from_exported`]) and the frozen store (`frozen.rs`).
     pub fn committed_deleted_companies(&self) -> Vec<String> {
-        self.footprint_everything("an export of the store");
         let mut deleted: Vec<String> = (self.committed_dropped_backed_companies.keys())
             .map(|c| c.to_string())
             .collect();
@@ -159,7 +155,6 @@ impl MemStore {
     /// The committed rows of table `object` in `company` that the store holds, and whether a DeleteAll without filters
     /// emptied it ([`MemStore::emptied`]); `None` when the store holds no entry for it.
     pub fn committed_table(&self, company: &str, object: u32) -> Option<(ExportedTable, bool)> {
-        self.footprint_everything("an export of the store");
         let slot = slot_of(company, object);
         let table = self.committed.get(&slot)?;
         Some((
