@@ -173,7 +173,6 @@ pub(crate) struct RunSettings {
     server_url: (String, bool),
     companies: al_host::Companies,
     company_name: Option<String>,
-    publish_order_known: bool,
 }
 
 impl RunSettings {
@@ -183,7 +182,6 @@ impl RunSettings {
             server_url: crate::host::server_url(),
             companies: crate::host::companies(),
             company_name: crate::host::company_name(),
-            publish_order_known: crate::host::publish_order_known(),
         }
     }
 }
@@ -1072,7 +1070,6 @@ mod tests {
                 server_url: ("http://localhost:8080/BC".into(), true),
                 companies: Default::default(),
                 company_name: None,
-                publish_order_known: false,
             },
             emit_version: EmitKey(Default::default()),
             refused_reads: digest(&[]),
@@ -1128,10 +1125,8 @@ mod tests {
             server_url,
             companies,
             company_name,
-            publish_order_known,
         } = run;
-        let _: (&(String, bool), &al_host::Companies, &Option<String>, &bool) =
-            (server_url, companies, company_name, publish_order_known);
+        let _: (&(String, bool), &al_host::Companies, &Option<String>) = (server_url, companies, company_name);
         for d in digests {
             assert_eq!(std::mem::size_of_val(&d.0), 32);
         }
