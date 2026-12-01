@@ -326,7 +326,7 @@ jobs:
       - uses: ./.github/actions/setup
         if: steps.plan.outputs.apps == 'true'
       # The head binary, built here so it can be uploaded before the neighbor apps run; the build of neighbor-diff.sh
-      # below then finds it up to date. The artifact is the release al-runner of the merge commit this run checks out
+      # below then finds it up to date (same command and flags as its build_head; a Rust test pins that). The artifact is the release al-runner of the merge commit this run checks out
       # (github.sha, not the pull request head), with commit.txt: that commit, its tree and its parents (main first, the
       # pull request head second). The local edge gate downloads it instead of building the same tree (owner decision
       # 2026-12-01). No apps, no build and no artifact.
@@ -346,6 +346,8 @@ jobs:
           path: ${{ runner.temp }}/al-runner-bin/
           retention-days: 3
           compression-level: 6
+          # A re-run of the job uploads the same name again (upload-artifact v4 refuses that without overwrite).
+          overwrite: true
       - name: Neighbor apps on the main binary and the head binary
         if: steps.plan.outputs.apps == 'true'
         env:
