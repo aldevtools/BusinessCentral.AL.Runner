@@ -10,6 +10,16 @@ codeunit 50500 "NLJ Review Neighbors"
             Error('got [%1], want [%2]', Got, Want);
     end;
 
+    // Control: runs on main and head, so the app is compared (every other test here is refused on both).
+    [Test]
+    procedure Control_ObjectReadFromHasKey_Runs()
+    var
+        O: JsonObject;
+    begin
+        O.ReadFrom('{"a":1}');
+        Check(Format(O.Contains('a')), 'Yes');
+    end;
+
     [Test]
     procedure Object_HoldsUnassignedToken_SameContainer_StillRefused()
     var
