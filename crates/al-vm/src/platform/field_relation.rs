@@ -163,8 +163,8 @@ struct Shape {
 const INT_CODE: &[Measured] = &[Measured::Integer, Measured::Code20];
 const CODE_INT: &[Measured] = &[Measured::Code20, Measured::Integer];
 const CODE: &[Measured] = &[Measured::Code20];
-/// The source key of corpus PR 1745 (open; table 75935 "MD RelFieldNo IntKey Src", FieldRelationFieldNoIntKeySource.al:21-43
-/// at 759ce566), also a target key of corpus PR 1688.
+/// The source key of corpus PR 1745 (merged as d52e2063, not yet pinned; table 75935 "MD RelFieldNo IntKey Src",
+/// FieldRelationFieldNoIntKeySource.al:21-43), also a target key of corpus PR 1688.
 const INT: &[Measured] = &[Measured::Integer];
 /// The other target key of the probes.
 const CODE_TEXT: &[Measured] = &[Measured::Code20, Measured::Text30];
@@ -188,12 +188,11 @@ const fn shape(
 /// The shapes corpus PR 1546 (merged, not yet pinned; FieldRelationFieldNo.al:382-447, tables :516-591) and corpus PR
 /// 1688 (open; the named tests of FieldRelationFieldNo.al at a05f12d6) measured, each 0. The controls (:371 of 1546,
 /// `FieldTable_NoField_CodeIntegerKeyedControlOutsideKey` of 1688: a Code[20] field outside its key onto one Code[20]
-/// key field) are pinned shapes of [`no_field_measured`]. Corpus PR 1745 (open; FieldRelationFieldNoIntKeySource.al at
-/// 759ce566, codeunit 75936) measured the last twelve, each 0; its control (:78 `FieldTable_IntKeySource_NoField_ControlCodeKey`,
-/// a Code[20] field onto one Code[20] key field) is a pinned shape too. The control of its key-field cells (:201
-/// `FieldTable_KeyField_Integer_NoField_ControlKeyFive`, an Integer whole key onto one Integer key field) is no row: it
-/// stays refused, as on main.
-const ASSUMED_SHAPES: [Shape; 22] = [
+/// key field) are pinned shapes of [`no_field_measured`]. Corpus PR 1745 (merged as d52e2063, not yet pinned;
+/// FieldRelationFieldNoIntKeySource.al, codeunit 75936) measured the last thirteen, each 0, the last one the control of
+/// its key-field cells (:201, an Integer whole key onto one Integer key field); its other control (:78
+/// `FieldTable_IntKeySource_NoField_ControlCodeKey`, a Code[20] field onto one Code[20] key field) is a pinned shape too.
+const ASSUMED_SHAPES: [Shape; 23] = [
     // 1546 :382, the second field of its own (Integer, Code[20]) key.
     shape(INT_CODE, Some(1), Measured::Code20, None, CODE),
     // 1546 :393
@@ -238,6 +237,8 @@ const ASSUMED_SHAPES: [Shape; 22] = [
     shape(CODE, Some(0), Measured::Code20, Some(false), INT_CODE),
     // 1745 :221 FieldTable_KeyField_Code_NoField_ToCodeIntegerKey
     shape(CODE, Some(0), Measured::Code20, Some(false), CODE_INT),
+    // 1745 :201 FieldTable_KeyField_Integer_NoField_ControlKeyFive, onto 75921 keyed by one Integer field (field 5).
+    shape(INT, Some(0), Measured::Integer, Some(false), INT),
 ];
 
 /// Whether `f` has `NotBlank = true` (`Some(true)`), the default (`Some(false)`: no property, or `false`), or another value.

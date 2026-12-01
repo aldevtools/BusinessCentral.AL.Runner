@@ -72,6 +72,12 @@ table 50120 "NBK IntPK KeyFive"
     keys { key(PK; KeyField) { Clustered = true; } }
 }
 
+table 50119 "NBK IntPK KeyFive NB"
+{
+    fields { field(1; KeyField; Integer) { NotBlank = true; TableRelation = "NBK Key Five"; } field(2; Info; Text[30]) { } }
+    keys { key(PK; KeyField) { Clustered = true; } }
+}
+
 table 50121 "NBK BigIntPK IntCode"
 {
     fields { field(1; KeyField; BigInteger) { TableRelation = "NBK Int Code"; } field(2; Info; Text[30]) { } }
