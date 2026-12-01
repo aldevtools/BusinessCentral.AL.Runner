@@ -787,7 +787,7 @@ impl Session {
 
     #[inline(never)]
     fn op_dotnet(&mut self, site: &DotNetSite, f: &mut Frame, d: u16, nl: u16) -> Result<(), Signal> {
-        self.note_builtin_kind(false);
+        self.note_builtin_kind(crate::sequence_start::Measured::NONE);
         let v = self.run_dotnet(site, f, nl)?;
         set(&mut f.locals[d as usize], v);
         Ok(())

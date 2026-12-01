@@ -436,7 +436,7 @@ State the pin's lines (`pinned_body::page_lines`, `table_lines`) and require the
   statement; the entry said so, the gate did not read it. `if TrySetTo(Row.Amount, 1e16) then` was served with no cell.
   Fix: `decimal_fields_of` requires `try_call` false for a TryFunction callee.
 
-## 41. A count stands for one composition: read the order too (al-runner PR 9722 rounds 6 to 8)
+## 42. A count stands for one composition: read the order too (al-runner PR 9722 rounds 6 to 8)
 
 - Round 6: the gate read the frame depth alone. A chain of six procedure calls (D6, depth 7, the depth of the poster
   cells CD-CK that have a Codeunit.Run in the chain) was served with no cell.
@@ -446,3 +446,15 @@ State the pin's lines (`pinned_body::page_lines`, `table_lines`) and require the
   with one run frame) was served with (4, 1), though CL has a procedure above its Run and CR has the Run last. Fix: the
   gate compares the whole frame sequence by equality with the cells' own (`PPRP` for CL, `PPPR` for CR, `PPPRPPP` for
   CD-CK); R3 and R7 (a Run first, then a chain to depth 7) keep main's answer.
+
+## 43. A counter gate compares two snapshots and does not see what a frame or handler does outside them (al-runner PR 9722, Copilot round, train 9880)
+
+- Comment 2: a table OnInsert trigger takes the sequence and returns. The body writes and commits, the failed test closes a
+  page. Served, because the open trigger frame sits in both snapshots of the side-code count. Fix: `side_frames_open`, a
+  gauge read at the insert, must be 0 (neighbor app `9473-seq-insert-in-trigger`, TI1, TI3-TI6).
+- Comment 3: `IsolatedStorage.Set` before `P.Close()` in a PageHandler after the Commit(). Served, because
+  `unmeasured_kind_calls` was read only from the insert to the Commit(). Fix: a handler counts every call kind
+  (`9473-seq-pagehandler-extra-call`, PH2-PH6; PH6 is `NumberSequence.Next`, which `note_session_call` returned on early).
+- Review high: the failed test's own body after the Commit() calls `IsolatedStorage.Set`, `UserId`, a DotNet method or
+  `Codeunit.Run` on a record. Served, because no counter read builtin kinds in that window. Fix: `Measured::after_commit`
+  with its own counter, an allowlist of what the cells' failed tests do there (`9473-seq-failed-body-extra-call`, F1-F4).

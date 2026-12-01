@@ -26,6 +26,12 @@ codeunit 53400 "Z Lib"
         R.Insert();
     end;
 
+    procedure Take(N: Text)
+    begin
+        NumberSequence.Insert(N, 1, 1);
+        NumberSequence.Next(N);
+    end;
+
     procedure State(N: Text): Text
     begin
         if not NumberSequence.Exists(N) then
@@ -178,4 +184,177 @@ table 53402 "Z Sub Row"
 {
     fields { field(1; K; Code[30]) { } }
     keys { key(PK; K) { Clustered = true; } }
+}
+
+// TI4: the trigger calls a library procedure that inserts the sequence (an insert in a procedure below a trigger).
+table 53404 "Z Proc Row"
+{
+    fields { field(1; K; Code[30]) { } }
+    keys { key(PK; K) { Clustered = true; } }
+
+    trigger OnInsert()
+    var
+        L: Codeunit "Z Lib";
+    begin
+        L.Take('ZTI4');
+    end;
+}
+
+// TI4: insert in a procedure below a trigger
+codeunit 53404 "TI4 Procedure Below Trigger"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+
+    [Test]
+    procedure A_Inserts()
+    var
+        T: Record "Z Proc Row";
+    begin
+        T.K := 'TI4';
+        T.Insert(true);
+        L.Put('TI4-B1');
+        Commit();
+    end;
+
+    [Test]
+    [HandlerFunctions('Close')]
+    procedure B_WritesFails()
+    begin
+        L.Put('ZTI4-C1');
+        Page.Run(Page::"Z Page");
+        Error('B deliberate');
+    end;
+
+    [PageHandler]
+    procedure Close(var P: TestPage "Z Page")
+    begin
+        P.Close();
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Error('OBS %1', L.State('ZTI4'));
+    end;
+}
+
+// TI5: the sequence is inserted in a [PageHandler] of the body that runs before the Commit().
+table 53405 "Z Plain Row"
+{
+    fields { field(1; K; Code[30]) { } }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+// TI5: insert in a PageHandler
+codeunit 53405 "TI5 PageHandler Insert"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+
+    [Test]
+    [HandlerFunctions('TakeAndClose')]
+    procedure A_Inserts()
+    var
+        T: Record "Z Plain Row";
+    begin
+        Page.Run(Page::"Z Page");
+        L.Put('TI5-B1');
+        Commit();
+    end;
+
+    [Test]
+    [HandlerFunctions('Close')]
+    procedure B_WritesFails()
+    begin
+        L.Put('ZTI5-C1');
+        Page.Run(Page::"Z Page");
+        Error('B deliberate');
+    end;
+
+    [PageHandler]
+    procedure Close(var P: TestPage "Z Page")
+    begin
+        P.Close();
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Error('OBS %1', L.State('ZTI5'));
+    end;
+
+    [PageHandler]
+    procedure TakeAndClose(var P: TestPage "Z Page")
+    begin
+        L.Take('ZTI5');
+        P.Close();
+    end;
+}
+
+// TI6: the trigger runs a codeunit by Codeunit.Run whose OnRun inserts the sequence.
+codeunit 53407 "Z Taker"
+{
+    trigger OnRun()
+    var
+        L: Codeunit "Z Lib";
+    begin
+        L.Take('ZTI6');
+    end;
+}
+
+table 53406 "Z Run Row"
+{
+    fields { field(1; K; Code[30]) { } }
+    keys { key(PK; K) { Clustered = true; } }
+
+    trigger OnInsert()
+    begin
+        Codeunit.Run(Codeunit::"Z Taker");
+    end;
+}
+
+// TI6: insert below Codeunit.Run below a trigger
+codeunit 53406 "TI6 Run Below Trigger"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+
+    [Test]
+    procedure A_Inserts()
+    var
+        T: Record "Z Run Row";
+    begin
+        T.K := 'TI6';
+        T.Insert(true);
+        L.Put('TI6-B1');
+        Commit();
+    end;
+
+    [Test]
+    [HandlerFunctions('Close')]
+    procedure B_WritesFails()
+    begin
+        L.Put('ZTI6-C1');
+        Page.Run(Page::"Z Page");
+        Error('B deliberate');
+    end;
+
+    [PageHandler]
+    procedure Close(var P: TestPage "Z Page")
+    begin
+        P.Close();
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Error('OBS %1', L.State('ZTI6'));
+    end;
 }

@@ -418,6 +418,8 @@ impl CodeunitSequences {
                         && commit.access.unmeasured_stretch_page_calls == insert.unmeasured_stretch_page_calls
                         && commit.access.unmeasured_kind_calls == insert.unmeasured_kind_calls
                         && failure.access.unmeasured_page_calls == commit.access.unmeasured_page_calls
+                        && failure.access.unmeasured_after_commit_kind_calls
+                            == commit.access.unmeasured_after_commit_kind_calls
                         && failure.access.side_code_effects == insert.side_code_effects
                         // The insert ran in a procedure (or OnRun) frame chain: a trigger, subscriber or handler frame
                         // already open at the insert is in both snapshots of the count above, and returns before the Commit().

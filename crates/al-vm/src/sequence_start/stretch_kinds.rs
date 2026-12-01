@@ -13,17 +13,23 @@
 //! `committed_after_insert` from `DataAccess::runs_begun` and `runs_ended`). Every other builtin, a DotNet call among
 //! them, is a kind no cell has between the insert and the Commit() (a Report, XMLport, another Codeunit.Run,
 //! IsolatedStorage, HttpClient, ...).
+//!
+//! The failed test's own body after its Commit() is a second window with its own, shorter list (`Measured::after_commit`,
+//! [`DataAccess::unmeasured_after_commit_kind_calls`](super::DataAccess::unmeasured_after_commit_kind_calls)): the failed
+//! tests of SqEarlierCommit.al EC-EF, SqTestPageAfterCommit.al TA-TM and SqCalledCommit.al CA-CR do Record writes, Page and
+//! TestPage calls, a guarded run by id (EB) and an error there, and builtins on AL values alone. No session builtin,
+//! RecordRef or Query call, DotNet call, unguarded run or other builtin, and no number-sequence-free kind else, is measured
+//! there, wherever it runs (body, trigger, subscriber or handler).
 
 use al_builtins::builtin_id::{BuiltinId, ids};
 
-/// The families whose every method is of a measured kind: Record (writes, the temporary Record), RecordRef, FieldRef,
-/// KeyRef, Query, NumberSequence, and the types of AL values alone.
+/// The families the insert stretch alone reaches (SqMixedAccessFixture.al RecordRefExtra :439, QueryRead :426).
+const STRETCH_FAMILIES: &[&str] = &["RecordRef", "FieldRef", "KeyRef", "Query"];
+
+/// The families whose every method is of a measured kind in both stretches: Record (writes, the temporary Record),
+/// NumberSequence, and the types of AL values alone.
 const FAMILIES: &[&str] = &[
     "Record",
-    "RecordRef",
-    "FieldRef",
-    "KeyRef",
-    "Query",
     "NumberSequence",
     "Text",
     "TextBuilder",
@@ -80,11 +86,32 @@ const SYSTEM_VALUES: &[&str] = &[
     "Variant",
 ];
 
+/// Where a call of a builtin is of a kind the cells reach: between the sequence's insert and the Commit() (`stretch`), and in
+/// the failed test's body after that Commit() (`after_commit`). A call off either list counts into the matching field of
+/// [`DataAccess`](super::DataAccess) wherever it runs, in the body, a trigger, a subscriber or a handler.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Measured {
+    pub stretch: bool,
+    pub after_commit: bool,
+}
+
+impl Measured {
+    pub(crate) const BOTH: Measured = Measured {
+        stretch: true,
+        after_commit: true,
+    };
+    pub(crate) const NONE: Measured = Measured {
+        stretch: false,
+        after_commit: false,
+    };
+}
+
 /// Whether a call of builtin `id` with `args` operands, whose value is used (`ret_used`) or not, is of a kind the cells'
-/// stretch reaches.
-pub(crate) fn of_measured_kind(id: BuiltinId, args: usize, ret_used: bool) -> bool {
+/// stretches reach.
+pub(crate) fn of_measured_kind(id: BuiltinId, args: usize, ret_used: bool) -> Measured {
     // The session builtins of Builtins (SqMixedAccessFixture.al:420-421), WorkDate and GlobalLanguage as readers only, and
-    // the Commit() that ends the stretch.
+    // the Commit() that ends the stretch: none in a failed test's body after its Commit() (EC-EF, TA-TM, CA-CR do Record
+    // writes, Page and TestPage calls, a guarded run and an error there).
     let session = match id {
         ids::DATABASE_COMPANYNAME_1
         | ids::DATABASE_USERID_1
@@ -95,28 +122,43 @@ pub(crate) fn of_measured_kind(id: BuiltinId, args: usize, ret_used: bool) -> bo
         | ids::SESSION_CURRENTCLIENTTYPE_1
         | ids::DATABASE_COMMIT_1 => true,
         ids::SYSTEM_WORKDATE_1 | ids::SYSTEM_GLOBALLANGUAGE_1 => args == 0,
-        // CL: `Codeunit.Run(Codeunit::"LT SQC Committer")`, by id, one operand, its value not used.
-        ids::CODEUNIT_RUN_3 => (args, ret_used) == (1, false),
         _ => false,
+    };
+    // CL: `Codeunit.Run(Codeunit::"LT SQC Committer")`, by id, one operand, its value not used (the stretch). EB: the
+    // same run guarded, its value used (after the Commit()).
+    let (run_stretch, run_after) = match id {
+        ids::CODEUNIT_RUN_3 => ((args, ret_used) == (1, false), (args, ret_used) == (1, true)),
+        _ => (false, false),
     };
     let name = id.name();
     let (family, method) = name.split_once('.').unwrap_or((name, ""));
     let method = method.split_once('#').map_or(method, |(m, _)| m);
     // A Page or TestPage method: `Session::note_page_call` counts it by `PageCallKind`.
     let page = al_builtins::pagebuiltins::REGISTRY.iter().any(|(n, _)| *n == name);
-    session
-        || page
+    let values = page
         || FAMILIES.contains(&family)
-        || (family == "System" && (SYSTEM_VALUES.contains(&method) || method.starts_with("Evaluate")))
+        || (family == "System" && (SYSTEM_VALUES.contains(&method) || method.starts_with("Evaluate")));
+    Measured {
+        stretch: values || session || run_stretch || STRETCH_FAMILIES.contains(&family),
+        after_commit: values || run_after,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn stretch(id: BuiltinId, args: usize, ret_used: bool) -> bool {
+        of_measured_kind(id, args, ret_used).stretch
+    }
+
+    fn after_commit(id: BuiltinId, args: usize, ret_used: bool) -> bool {
+        of_measured_kind(id, args, ret_used).after_commit
+    }
+
     #[test]
     fn the_four_kinds_and_values_are_measured_and_the_rest_is_not() {
-        let measured = |name: &str, args| of_measured_kind(BuiltinId::of(name).unwrap(), args, false);
+        let measured = |name: &str, args| stretch(BuiltinId::of(name).unwrap(), args, false);
         for name in [
             "Record.Insert#1",
             "RecordRef.FieldCount#1",
@@ -130,9 +172,9 @@ mod tests {
         assert!(measured("Page.Run#2", 0), "judged by page_kinds");
         assert!(!measured("System.WorkDate#1", 1));
         let run = BuiltinId::of("Codeunit.Run#3").unwrap();
-        assert!(of_measured_kind(run, 1, false), "CL: by id, unguarded");
-        assert!(!of_measured_kind(run, 2, false), "on a record");
-        assert!(!of_measured_kind(run, 1, true), "guarded");
+        assert!(stretch(run, 1, false), "CL: by id, unguarded");
+        assert!(!stretch(run, 2, false), "on a record");
+        assert!(!stretch(run, 1, true), "guarded");
         for name in [
             "IsolatedStorage.Set#1",
             "Codeunit.Run#1",
@@ -141,5 +183,34 @@ mod tests {
         ] {
             assert!(!measured(name, 0), "{name}");
         }
+    }
+
+    #[test]
+    fn after_the_commit_only_records_pages_values_and_a_guarded_run_by_id_are_measured() {
+        let after = |name: &str, args| after_commit(BuiltinId::of(name).unwrap(), args, false);
+        for name in [
+            "Record.Insert#1",
+            "NumberSequence.Next#1",
+            "Text.CopyStr#1",
+            "System.Format#1",
+            "Page.Run#2",
+        ] {
+            assert!(after(name, 0), "{name}");
+        }
+        for name in [
+            "IsolatedStorage.Set#1",
+            "Database.UserId#1",
+            "Database.Commit#1",
+            "System.Sleep#1",
+            "RecordRef.FieldCount#1",
+            "Query.Read#1",
+            "System.WorkDate#1",
+        ] {
+            assert!(!after(name, 0), "{name}");
+        }
+        let run = BuiltinId::of("Codeunit.Run#3").unwrap();
+        assert!(after_commit(run, 1, true), "EB: guarded, by id");
+        assert!(!after_commit(run, 1, false), "unguarded");
+        assert!(!after_commit(run, 2, true), "on a record");
     }
 }

@@ -196,6 +196,27 @@ mod tests {
     }
 
     #[test]
+    fn the_open_frames_gauge_pairs_enters_and_leaves_and_a_new_body_resets_it() {
+        let l = al_testkit::compile("codeunit 50100 Probe { }");
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        s.note_body(true);
+        let open = |s: &Session| s.access_notes.access.side_frames_open;
+        s.note_frame_entered(SideCode::Counted, false);
+        assert_eq!(open(&s), 1);
+        s.note_frame_entered(SideCode::Plain, false);
+        s.note_frame_entered(SideCode::PageHandler, false);
+        assert_eq!(open(&s), 2, "a Plain frame adds nothing");
+        s.note_frame_left(SideCode::PageHandler);
+        s.note_frame_left(SideCode::Plain);
+        s.note_frame_left(SideCode::Counted);
+        assert_eq!(open(&s), 0);
+        s.note_frame_entered(SideCode::Counted, false);
+        s.note_body(false);
+        s.note_body(true);
+        assert_eq!(open(&s), 0, "a leaked frame does not move into the next test");
+    }
+
+    #[test]
     fn only_the_test_runner_and_permissions_mock_packages_are_runner_apps() {
         let app = |id: &str, dependency: bool| ir::AppInfo {
             id: id.into(),

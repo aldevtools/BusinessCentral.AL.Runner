@@ -26,7 +26,7 @@ mod tx_changes;
 pub use interval::{Interval, Reached};
 pub(crate) use page_kinds::PageCallKind;
 pub(crate) use side_code::{SideCode, runner_app};
-pub(crate) use stretch_kinds::of_measured_kind;
+pub(crate) use stretch_kinds::{Measured, of_measured_kind};
 pub(crate) use tx_changes::{RollbackBy, SequenceStep};
 
 type Key = (String, String);
@@ -96,6 +96,9 @@ pub struct DataAccess {
     /// Calls from AL code of a builtin of a kind the stretch of the committed-before-failure cells does not reach
     /// (`stretch_kinds.rs`), a DotNet call among them; read only between a sequence's insert and the Commit() after it.
     pub unmeasured_kind_calls: u64,
+    /// Calls from AL code of a builtin of a kind no failed test of the cells calls after its Commit() (`stretch_kinds.rs`,
+    /// `Measured::after_commit`), a DotNet call among them; read only between that Commit() and the rollback.
+    pub unmeasured_after_commit_kind_calls: u64,
     /// `Codeunit.Run` calls begun, and the ones of them that ended (normally or by an error; a codeunit without OnRun ends
     /// as it begins): read only between a sequence's insert and the Commit() after it.
     pub runs_begun: u64,
@@ -113,6 +116,7 @@ impl DataAccess {
             side_code_effects: 0,
             side_frames_open: 0,
             unmeasured_kind_calls: 0,
+            unmeasured_after_commit_kind_calls: 0,
             runs_begun: 0,
             runs_ended: 0,
             ..*self
@@ -480,6 +484,8 @@ impl Session {
     /// (Library - Utility.GetNewLineNo passes it to RecordRef.Open, SqRecordRefFail.al:80), any other is other access.
     pub(crate) fn note_session_call(&mut self, id: al_ir::BuiltinId) {
         if crate::sessionops::number_sequence_method(id).is_some() {
+            // A `[PageHandler]` that takes a number is no handler of the cells (EG's only closes its page).
+            self.note_in_page_handler(1);
             return;
         }
         if id != al_builtins::builtin_id::ids::DATABASE_COMPANYNAME_1 {
@@ -491,18 +497,21 @@ impl Session {
         }
     }
 
-    /// AL code called a builtin; `measured`: of a kind [`of_measured_kind`] names ([`DataAccess::unmeasured_kind_calls`]).
+    /// AL code called a builtin; `measured`: where the call is of a kind [`of_measured_kind`] names ([`DataAccess::unmeasured_kind_calls`],
+    /// [`DataAccess::unmeasured_after_commit_kind_calls`]).
     /// A call that code of Microsoft's apps makes while a Record call from AL code runs counts with that Record call, as
     /// in [`Session::note_other_access`].
     #[inline]
-    pub(crate) fn note_builtin_kind(&mut self, measured: bool) {
-        if !measured {
+    pub(crate) fn note_builtin_kind(&mut self, measured: Measured) {
+        if !measured.stretch || !measured.after_commit {
             self.note_in_page_handler(1);
         }
-        if measured || (self.access_notes.table_depth > 0 && self.running_microsoft_code()) {
+        if measured == Measured::BOTH || (self.access_notes.table_depth > 0 && self.running_microsoft_code()) {
             return;
         }
-        self.access_notes.access.unmeasured_kind_calls += 1;
+        let access = &mut self.access_notes.access;
+        access.unmeasured_kind_calls += u64::from(!measured.stretch);
+        access.unmeasured_after_commit_kind_calls += u64::from(!measured.after_commit);
     }
 
     /// A `Codeunit.Run` begins; `on_run`: its codeunit has an OnRun, else it ends here too ([`DataAccess::runs_begun`]).
@@ -621,6 +630,8 @@ impl Session {
         self.access_notes.between_tests = !start && self.access_notes.tx_log.is_some();
         if start {
             self.access_notes.held_at_rollback = None;
+            // A frame leaked from the last test cannot count in this one.
+            self.access_notes.access.side_frames_open = 0;
             self.access_notes.body_base = (self.call_stack.len(), self.tx.guarded_runs.len());
         }
         self.note_tx_point(match start {

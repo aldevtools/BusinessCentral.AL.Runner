@@ -235,3 +235,41 @@ codeunit 53455 "PH5 Record Read"
         Error('OBS %1', L.State('ZPH5'));
     end;
 }
+
+// PH6: the handler calls NumberSequence.Next, then closes.
+codeunit 53457 "PH6 Sequence Call"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+
+    [Test]
+    procedure A_Inserts()
+    begin
+        L.Make('ZPH6');
+    end;
+
+    [Test]
+    [HandlerFunctions('CallAndClose')]
+    procedure B_WritesFails()
+    begin
+        L.Put('ZPH6-C1');
+        Page.Run(Page::"Z Page");
+        L.Put('ZPH6-C2');
+        Error('B deliberate');
+    end;
+
+    [PageHandler]
+    procedure CallAndClose(var P: TestPage "Z Page")
+    begin
+        NumberSequence.Next('ZPH6');
+        P.Close();
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Error('OBS %1', L.State('ZPH6'));
+    end;
+}

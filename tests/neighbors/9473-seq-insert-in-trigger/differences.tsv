@@ -1,3 +1,4 @@
 # key	entry	version
 TI2 Body Insert::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al EA-EG; corpus PR 1647 SqMixedAccess.al MA)
 # Keep main answer (no row): TI1 (a table OnInsert trigger takes the sequence and returns before the body's stretch and Commit()) and TI3 (an event subscriber does): the insert ran inside a trigger or subscriber frame, no cell has one (al-testrun committed_after_insert reads side_frames_open at the insert).
+# Keep main answer (no row): TI4 (the trigger calls a procedure that inserts), TI5 (a PageHandler inserts) and TI6 (the trigger runs a codeunit whose OnRun inserts): a trigger, handler or page-routine frame is open at the insert (side_frames_open), however deep.
