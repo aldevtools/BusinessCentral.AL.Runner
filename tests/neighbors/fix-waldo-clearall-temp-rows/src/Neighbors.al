@@ -80,6 +80,57 @@ codeunit 88018 "CTR Log Int"
     end;
 }
 
+// A store with the temporary buffer alone: the globals of Microsoft's "Change Global Dim. Log Mgt.". Corpus PR 1800
+// measures the buffer with a Text; this store is refused until a probe measures it.
+codeunit 88025 "CTR Log Only"
+{
+    var
+        TempEntry: Record "CTR Entry" temporary;
+
+    procedure Fill()
+    begin
+        TempEntry.Init();
+        TempEntry."Entry No." := 1;
+        TempEntry.Insert();
+        TempEntry.SetRange("Entry No.", 1);
+    end;
+
+    procedure State(): Text
+    begin
+        exit('rows=' + Format(TempEntry.Count()) + ' filt=' + TempEntry.GetFilters());
+    end;
+}
+
+// The TableNo owner over the store with the temporary buffer alone.
+codeunit 88026 "CTR TableNo Only Owner"
+{
+    TableNo = "CTR Entry";
+
+    var
+        LogOnly: Codeunit "CTR Log Only";
+        Cnt: Integer;
+
+    trigger OnRun()
+    begin
+    end;
+
+    procedure Prepare()
+    begin
+        LogOnly.Fill();
+        Cnt := 7;
+    end;
+
+    procedure ResetState()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(LogOnly.State() + ' cnt=' + Format(Cnt));
+    end;
+}
+
 // The TableNo owner of the neighbors: the store of corpus PR 1800 and the store with an Integer.
 codeunit 88019 "CTR TableNo Owner"
 {
@@ -320,6 +371,20 @@ codeunit 88022 "CTR Neighbor Tests"
         Owner.TryReset();
         Observer.Observe('after', Owner.State());
         Observer.Expect('after', 'rows=3 filt= tag= rows=0 n=0 cnt=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure TableNoOwner_StoreTempOnly()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "CTR TableNo Only Owner";
+    begin
+        Setup();
+        Owner.Prepare();
+        Owner.ResetState();
+        Observer.Observe('after', Owner.State());
+        Observer.Expect('after', 'rows=1 filt= cnt=0');
         Observer.Verify();
     end;
 

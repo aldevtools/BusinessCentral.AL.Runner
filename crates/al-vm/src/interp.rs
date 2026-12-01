@@ -353,7 +353,11 @@ impl Session {
             globals: &globals,
         };
         // A bound store with temporary rows in a measured cell is reset in place by `clear_all_in_place`.
-        let in_place: Vec<usize> = keep.iter().copied().chain(self.bound_temp_stores(object, &site, &keep)).collect();
+        let in_place: Vec<usize> = keep
+            .iter()
+            .copied()
+            .chain(self.bound_temp_stores(object, &site, &keep))
+            .collect();
         let bound = self.clear_all_bound_globals(&globals, &in_place, true)?;
         let mut keep: Vec<usize> = keep.into_iter().chain(bound).collect();
         keep.extend(self.clear_all_in_place(object, &site, &keep)?);

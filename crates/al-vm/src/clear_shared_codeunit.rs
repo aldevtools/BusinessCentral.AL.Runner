@@ -806,7 +806,7 @@ impl Session {
                     .to_string()
             }
             (Some(Owner::TableNo), Some(Store::Kinds)) if holding == Holding::Written && !self.temp_text_store(store) => {
-                "the owner with a TableNo is measured with a store of one temporary record and at most one Text"
+                "the owner with a TableNo is measured with a store of one temporary record and one Text"
                     .to_string()
             }
             (_, Some(Store::Kinds)) if !self.kinds_instances(rc, 0) => {
