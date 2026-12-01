@@ -1,6 +1,6 @@
 // al-runner issue 9712: the shapes next to the cells of Cells.al, which the probe (corpus PR 1710) does not measure. Each keeps
-// main's result: main refuses every test that binds two handlers of one kind, and the runner keeps that refusal. "THK Two Kinds"
-// binds handlers of two kinds and ends as on main.
+// main's result: main refuses every test that binds two handlers of one kind, and the runner keeps that refusal. The shapes of
+// three handlers, of handlers of two kinds and of a test that ends with its own error are in tests/neighbors/9864-handler-lists.
 codeunit 97121 "THK Neighbors"
 {
     Subtype = Test;
@@ -29,14 +29,6 @@ codeunit 97121 "THK Neighbors"
     local procedure RaiseInTry()
     begin
         Message('m1');
-    end;
-
-    // Three handlers of one kind.
-    [Test]
-    [HandlerFunctions('MsgH1,MsgH2,MsgH3')]
-    procedure ThreeMessageHandlers()
-    begin
-        RaiseLocal();
     end;
 
     // Two handlers of a kind the probe does not measure.
@@ -128,15 +120,6 @@ codeunit 97121 "THK Neighbors"
         if RaiseInTry() then;
     end;
 
-    // The test ends with an error after the first handler ran.
-    [Test]
-    [HandlerFunctions('MsgH1,MsgH2')]
-    procedure PairThenOwnError()
-    begin
-        RaiseLocal();
-        Error('own error');
-    end;
-
     // The pair under TransactionModel AutoRollback.
     [Test]
     [TransactionModel(TransactionModel::AutoRollback)]
@@ -156,12 +139,6 @@ codeunit 97121 "THK Neighbors"
     procedure MsgH2(Msg: Text[1024])
     begin
         Hits += 10;
-    end;
-
-    [MessageHandler]
-    procedure MsgH3(Msg: Text[1024])
-    begin
-        Hits += 100;
     end;
 
     [MessageHandler]
@@ -230,31 +207,6 @@ codeunit 97122 "THK Raiser"
 page 97123 "THK Card"
 {
     PageType = Card;
-}
-
-// Handlers of two kinds, neither called: main's answer, the names joined by a comma and a space. A codeunit of its own, without
-// globals, so that no refused test before it can change what it reads.
-codeunit 97124 "THK Two Kinds"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    [Test]
-    [HandlerFunctions('MsgH1,CfmYes')]
-    procedure TwoKindsNeitherCalled()
-    begin
-    end;
-
-    [MessageHandler]
-    procedure MsgH1(Msg: Text[1024])
-    begin
-    end;
-
-    [ConfirmHandler]
-    procedure CfmYes(Question: Text[1024]; var Reply: Boolean)
-    begin
-        Reply := true;
-    end;
 }
 
 // The callers the other way round from the cells: the cells raise the Messages from a local procedure of the test codeunit
