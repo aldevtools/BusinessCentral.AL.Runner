@@ -130,7 +130,9 @@ impl Session {
         top: usize,
         root: &Elem,
     ) -> Result<(), Signal> {
-        let result = self.xp_import_record(inst, schema, top, root, true, false);
+        let result = self
+            .xp_import_record(inst, schema, top, root, RowAt::new(true))
+            .map(|_| ());
         if let Err(Signal::Error(_)) = &result {
             for node in schema.xp().nodes.iter().filter(|n| n.kind == ir::XmlNodeKind::Table) {
                 let rec = self.xp_record(inst, node)?;
