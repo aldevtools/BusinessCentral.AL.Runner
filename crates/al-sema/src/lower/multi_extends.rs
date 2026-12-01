@@ -3,7 +3,8 @@
 //!
 //! A shape of such a family runs as a flagged pass (`mark_multi_extends`). The shapes the probe headers of corpus pull
 //! request 1786 list as not measured are refused here, each by the facts its cell measures: IxMultiExtends.al (a Variant,
-//! a Dictionary, a List beyond the measured methods, a base of another app with default members) and IxMultiExtendsDefaults.al
+//! a Dictionary, a List beyond the measured methods, a base of another app with default members; of another app, only cell
+//! `BaseFromAnotherApp` is measured) and IxMultiExtendsDefaults.al
 //! (an omitted default member called through the derived interface when a base has a default member). Entry points:
 //! `mark_multi_extends`, `omitted_default_left_off`, `this_call_reaches`, `multi_extends_builtin`, `multi_extends_foreach`,
 //! `multi_extends_into_variant`.
@@ -11,24 +12,42 @@ use super::*;
 
 impl<'a> Lowerer<'a> {
     /// Marks the flagged pass of assumption `interface-multi-extends` when interface `iface` is one of its shapes. A connected
-    /// family (`connected_family`) that holds an interface of a dependency app and a default member is refused: the header of IxMultiExtends.al lists "an
-    /// interface that extends an interface of another app and has default members" as not measured (cell
-    /// `BaseFromAnotherApp` measures it without default members).
+    /// family (`connected_family`) that holds an interface of a dependency app is served only in the shape of cell
+    /// `BaseFromAnotherApp` of IxMultiExtends.al (`measured_dependency_base`, and no default member in the family: the header
+    /// lists "an interface that extends an interface of another app and has default members" as not measured); every other
+    /// family with an interface of another app is refused.
     pub(crate) fn mark_multi_extends(&self, iface: usize) -> L<()> {
         if !self.ws.interface_multi_extends(iface) {
             return Ok(());
         }
         let reach = self.connected_family(iface);
-        if reach.iter().any(|&k| self.ws.is_dependency(k))
-            && reach.iter().any(|&k| self.ws.interface_has_default_member(k))
-        {
+        let measured = reach.iter().all(|&k| self.ws.is_workspace(k))
+            || (reach
+                .iter()
+                .all(|&k| self.ws.is_workspace(k) || self.measured_dependency_base(k))
+                && reach.iter().all(|&k| !self.ws.interface_has_default_member(k)));
+        if !measured {
             return Err(format!(
-                "interface \"{}\" is in a family with a list of bases, an interface of another app and a default member: not measured (assumption interface-multi-extends)",
+                "interface \"{}\" is in a family with a list of bases and an interface of another app in a shape other than a base without bases or default members of local interfaces with a list: not measured (assumption interface-multi-extends)",
                 self.ws.objects[iface].name
             ));
         }
         self.assume(al_builtins::assumptions::Assumption::InterfaceMultiExtends);
         Ok(())
+    }
+
+    /// Whether interface `k` of a dependency app has the facts of cell `BaseFromAnotherApp` of IxMultiExtends.al
+    /// (`IALTCrossCompute` of the internals fixture app, a direct base of the local `LT IX IXApp extends IALTCrossCompute,
+    /// "LT IX ISecond"`): it has no bases and no default member, and every interface that extends it is of the workspace and
+    /// lists two or more bases.
+    fn measured_dependency_base(&self, k: usize) -> bool {
+        self.ws.interface_direct_bases(k).is_empty()
+            && !self.ws.interface_has_default_member(k)
+            && self
+                .ws
+                .interface_direct_extenders(k)
+                .iter()
+                .all(|&d| self.ws.is_workspace(d) && self.ws.interface_direct_bases(d).len() >= 2)
     }
 
     /// Marks it for the interface the expression `node` is typed as, when it is an interface variable.
@@ -101,7 +120,8 @@ impl<'a> Lowerer<'a> {
     /// Builtin `id` on `receiver` with `args`, where the receiver is a List or Dictionary of an interface of a family with a
     /// list of bases, or an argument is such an interface. Measured, so served: `Add`, `Get(Index, var Item)` and `Count` of a
     /// List of an interface of the family, filled from the derived interface, in a connected family without default members
-    /// (IxMultiExtends.al and IxMultiExtendsShapes.al `Derived_AsParameterReturnValueAndListItem`). Everything else is refused:
+    /// (IxMultiExtends.al and IxMultiExtendsShapes.al `Derived_AsParameterReturnValueAndListItem`), through `mark_multi_extends`.
+    /// Everything else is refused:
     /// a Dictionary, a List of Variant, another method, and a family with default members (headers of both files).
     pub(crate) fn multi_extends_builtin(&self, id: &str, receiver: Option<&SyntaxNode>, args: &[SyntaxNode]) -> L<()> {
         let recv = receiver.map(|r| self.ty_of(r));
@@ -132,7 +152,9 @@ impl<'a> Lowerer<'a> {
                     .all(|&k| !self.ws.interface_has_default_member(k))
             });
         if measured {
-            return Ok(());
+            // The family gate of `mark_multi_extends` (an interface of another app) and the flagged mark, also when only a
+            // codeunit goes into the List.
+            return reached.iter().try_for_each(|&i| self.mark_multi_extends(i));
         }
         Err(format!(
             "builtin {id} with an interface of a family with a list of bases: not measured (assumption interface-multi-extends)"

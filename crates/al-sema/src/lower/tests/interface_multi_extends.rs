@@ -195,6 +195,17 @@ fn the_measured_list_methods_of_a_list_family_are_served() {
     assert!(assumes(&l));
 }
 
+/// A codeunit added to a List of the family runs through the assumption too: it is flagged, not a clean pass.
+#[test]
+fn a_codeunit_added_to_a_list_of_a_list_family_is_flagged() {
+    let l = lower_one(&format!(
+        "{IFACES} codeunit 50101 Impl implements IBoth {{ procedure First() begin end; procedure Second() begin end; }} \
+         codeunit 50102 User {{ procedure Run() var I: Codeunit Impl; LB: List of [Interface IBoth]; begin LB.Add(I); end; }}"
+    ));
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    assert!(assumes(&l));
+}
+
 /// IxMultiExtendsDefaults.al header: a List holding the derived interface of a family with default members is not measured.
 #[test]
 fn a_list_of_a_family_with_default_members_is_refused() {
@@ -255,6 +266,60 @@ fn a_base_from_another_app_is_served_without_default_members_and_refused_with_th
         "{:?}",
         reasons(&l)
     );
+}
+
+/// Review round 4, HIGH 1: cell `BaseFromAnotherApp` of IxMultiExtends.al measures one shape of another app: an interface
+/// with no bases and no default member, a direct base of a local interface with a list of bases. Every other shape with an
+/// interface of another app is refused: a list declared in the dependency (through a base, through the list interface, a
+/// List of it), a local interface extending that list, a chain of the dependency under a local list, and a dependency root
+/// under a local interface with one base.
+#[test]
+fn only_a_dependency_root_as_a_direct_base_of_a_local_list_is_served() {
+    let dep = "interface DL1 { procedure L1(): Integer; } interface DL2 { procedure L2(): Integer; } \
+               interface DLBoth extends DL1, DL2 { } \
+               interface DA { procedure A(): Integer; } interface DB extends DA { } interface DTop { procedure Top(): Integer; }";
+    let refused = |main: &str| {
+        let l = dep_apps(dep, main);
+        assert!(
+            reasons(&l).iter().any(|r| r.contains("another app")),
+            "{main}: {:?}",
+            reasons(&l)
+        );
+    };
+    let impl_both = "codeunit 50000 Impl implements DLBoth { procedure L1(): Integer begin exit(1); end; procedure L2(): Integer begin exit(2); end; }";
+    for body in [
+        "var F: Interface DL1; I: Codeunit Impl; begin F := I; F.L1(); end;",
+        "var B: Interface DLBoth; I: Codeunit Impl; begin B := I; B.L2(); end;",
+        "var L: List of [Interface DLBoth]; I: Codeunit Impl; begin L.Add(I); end;",
+    ] {
+        refused(&format!("{impl_both} codeunit 50001 U {{ procedure Run() {body} }}"));
+    }
+    let over = "interface OverDL extends DLBoth { } \
+        codeunit 50000 Impl implements OverDL { procedure L1(): Integer begin exit(1); end; procedure L2(): Integer begin exit(2); end; }";
+    for body in [
+        "var O: Interface OverDL; I: Codeunit Impl; begin O := I; O.L1(); end;",
+        "var O: Interface OverDL; S: Interface DL2; I: Codeunit Impl; begin O := I; S := O; S.L2(); end;",
+    ] {
+        refused(&format!("{over} codeunit 50001 U {{ procedure Run() {body} }}"));
+    }
+    refused(
+        "interface LocC { procedure C(): Integer; } interface X extends DB, LocC { } \
+         codeunit 50000 Impl implements X { procedure A(): Integer begin exit(1); end; procedure C(): Integer begin exit(2); end; } \
+         codeunit 50001 U { procedure Run() var X: Interface X; I: Codeunit Impl; begin X := I; X.C(); end; }",
+    );
+    refused(
+        "interface LocC { procedure C(): Integer; } interface Y extends DTop { } interface X extends Y, LocC { } \
+         codeunit 50000 Impl implements X { procedure Top(): Integer begin exit(1); end; procedure C(): Integer begin exit(2); end; } \
+         codeunit 50001 U { procedure Run() var X: Interface X; I: Codeunit Impl; begin X := I; X.C(); end; }",
+    );
+    // The cell's shape stays served.
+    let l = dep_apps(
+        dep,
+        "interface LocC { procedure C(): Integer; } interface X extends DTop, LocC { } \
+         codeunit 50000 Impl implements X { procedure Top(): Integer begin exit(1); end; procedure C(): Integer begin exit(2); end; } \
+         codeunit 50001 U { procedure Run() var X: Interface X; T: Interface DTop; I: Codeunit Impl; begin X := I; T := X; T.Top(); X.C(); end; }",
+    );
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
 }
 
 /// Review round 3, HIGH 1: a List of one base whose sibling base has a default member is a List of a family with default

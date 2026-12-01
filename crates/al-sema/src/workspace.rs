@@ -858,7 +858,7 @@ impl Workspace {
         let mut next = 0;
         let mut at = vec![i];
         while next < at.len() {
-            for &b in self.iface_base.get(&at[next]).map_or(&[][..], Vec::as_slice) {
+            for &b in self.interface_direct_bases(at[next]) {
                 if b != i && !out.contains(&b) {
                     out.push(b);
                     at.push(b);
@@ -875,7 +875,17 @@ impl Workspace {
         self.interface_family(i)
             .into_iter()
             .chain(self.interface_bases(i))
-            .any(|k| self.iface_base.get(&k).is_some_and(|b| b.len() >= 2))
+            .any(|k| self.interface_direct_bases(k).len() >= 2)
+    }
+
+    /// The interfaces of the `extends` list of interface `i` that resolve, in its order.
+    pub fn interface_direct_bases(&self, i: usize) -> &[usize] {
+        self.iface_base.get(&i).map_or(&[], Vec::as_slice)
+    }
+
+    /// The interfaces whose `extends` list names interface `i`.
+    pub fn interface_direct_extenders(&self, i: usize) -> &[usize] {
+        self.iface_derived.get(&i).map_or(&[], Vec::as_slice)
     }
 
     /// Whether interface `i` declares a member with a body (a default member, runtime 18).
@@ -890,7 +900,7 @@ impl Workspace {
         let mut out = vec![i];
         let mut next = 0;
         while next < out.len() {
-            for &d in self.iface_derived.get(&out[next]).map_or(&[][..], Vec::as_slice) {
+            for &d in self.interface_direct_extenders(out[next]) {
                 if !out.contains(&d) {
                     out.push(d);
                 }
@@ -1619,6 +1629,11 @@ impl Workspace {
     /// Whether object `i` belongs to a dependency app.
     pub fn is_dependency(&self, i: usize) -> bool {
         self.kinds[self.objects[i].app] == AppKind::Dependency
+    }
+
+    /// Whether object `i` is declared by an app of the workspace (not a dependency app).
+    pub fn is_workspace(&self, i: usize) -> bool {
+        self.kinds[self.objects[i].app] == AppKind::Workspace
     }
 
     /// The syntax node of object `i`.
