@@ -1,0 +1,2 @@
+# key	entry
+# No difference expected: the shape is outside the allow-list of the raise (login_init.rs), so it keeps main's result (not raised).

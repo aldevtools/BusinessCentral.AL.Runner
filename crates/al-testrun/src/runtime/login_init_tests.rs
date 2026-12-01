@@ -85,8 +85,20 @@ codeunit 51110 "IE Tests"
 
 const ENTRY: &str = "test-session-after-initialization";
 
+/// The run of `main` over the stand-in `dep`, which takes System Application's app id.
 fn run_over(dep: &str, main: &str) -> super::tests::OutcomesAndHits {
-    super::tests::outcomes_and_hits_of_apps(&[("dep", &[], dep), ("main", &["dep"], main)], "IE Tests")
+    run_over_as(dep, main, al_ir::SYSTEM_APPLICATION_APP_ID)
+}
+
+/// The run of `main` over the stand-in `dep`, which takes the app id `id`.
+fn run_over_as(dep: &str, main: &str, id: &str) -> super::tests::OutcomesAndHits {
+    super::app_outcomes_tests::outcomes_and_hits_as(
+        &[("dep", &[], dep), ("main", &["dep"], main)],
+        &[],
+        &[("dep", id)],
+        "IE Tests",
+        TestIsolation::Codeunit,
+    )
 }
 
 fn run(body: &str) -> super::tests::OutcomesAndHits {
@@ -226,17 +238,82 @@ codeunit 152 \"IE Dep Publisher\"
         + &format!(
             "codeunit 51103 \"IE Dep Event Subs\" {{
     [EventSubscriber(ObjectType::Codeunit, Codeunit::\"IE Dep Publisher\", 'OnFired', '', false, false)]
-    local procedure OnFired() begin {body} end; }}"
+    local procedure OnFired() {body} }}"
         );
     run_over(&dep, &src)
 }
 
 #[test]
 fn a_session_state_change_the_static_reach_does_not_show_keeps_mains_result() {
-    assert_not_raised(dependency_event_subscriber_does("WorkDate(20300101D);"));
+    assert_not_raised(dependency_event_subscriber_does("begin WorkDate(20300101D); end;"));
 }
 
 #[test]
 fn a_random_reseed_the_static_reach_does_not_show_keeps_mains_result() {
-    assert_not_raised(dependency_event_subscriber_does("Randomize(7);"));
+    assert_not_raised(dependency_event_subscriber_does("begin Randomize(7); end;"));
+}
+
+// Review of PR 9925 (merge train 9939, Copilot P1): a subscriber that reads a table through a RecordRef may read what
+// codeunit 151 wrote before the raise; its reach is not one the entry names, so it keeps main's result.
+#[test]
+fn a_subscriber_that_reads_through_a_record_ref_keeps_mains_result() {
+    assert_not_raised(run(
+        "var R: RecordRef; C: Codeunit \"IE Counter\"; begin R.Open(1799); if not R.IsEmpty() then C.Saw(true); end;",
+    ));
+}
+
+// Review of PR 9925 (Copilot P1): the apps under test's subscriber of a dependency app's event reads what codeunit 151
+// wrote before the raise and keeps it in a SingleInstance codeunit; the full static reach shows it.
+#[test]
+fn a_dependency_event_subscriber_that_reads_what_151_wrote_keeps_mains_result() {
+    assert_not_raised(dependency_event_subscriber_does(
+        "var S: Record \"IE Signup Context Values\"; C: Codeunit \"IE Counter\"; begin if S.Get() then C.Saw(true); end;",
+    ));
+}
+
+// Review of PR 9925 (Copilot P1): a dependency app's event subscriber that writes a file.
+#[test]
+fn a_dependency_event_subscriber_that_writes_a_file_keeps_mains_result() {
+    assert_not_raised(dependency_event_subscriber_does(
+        "var F: File; begin F.TextMode(true); F.Create('ie9910.txt'); F.Write('a'); F.Close(); end;",
+    ));
+}
+
+// Review of PR 9925 (Copilot P1): a subscriber that sets a filter in filter group 1, which the static reach does not
+// show and the session keeps: the run shows it, and the codeunit opens again without the raise.
+#[test]
+fn a_subscriber_that_sets_a_group_one_filter_keeps_mains_result() {
+    let src = main("var G: Record \"IE Group One\"; begin G.FilterGroup(1); G.SetRange(K, 'X'); end;")
+        + "table 51120 \"IE Group One\" { fields { field(1; K; Code[10]) { } } }";
+    assert_not_raised(run_over(DEP, &src));
+}
+
+// Review of PR 9925 (Copilot P2): codeunits 150 and 151 of an app other than System Application keep main's result.
+#[test]
+fn a_stand_in_outside_system_application_keeps_mains_result() {
+    assert_not_raised(run_over_as(DEP, &main("begin end;"), "dep"));
+}
+
+// Review of PR 9925 (merge train 9939, Copilot): the raise runs every subscriber in one call and only the union of their
+// writes comes back, so the refusal of a reader of a row names every subscriber, not the first one alone.
+#[test]
+fn the_refusal_of_a_row_reader_names_every_subscriber() {
+    let src = main("var S: Record \"IE Init Row\"; begin S.Insert(); end;")
+        .replace(
+            "if C.Count() <> 1 then Error('count %1', C.Count());",
+            "if C.Count() <> 1 then Error('count %1', C.Count()); if R.IsEmpty() then Error('no row');",
+        )
+        .replace(
+            "var C: Codeunit \"IE Counter\";\n    begin\n        if C.Count",
+            "var C: Codeunit \"IE Counter\"; R: Record \"IE Init Row\";\n    begin\n        if C.Count",
+        )
+        + "table 51121 \"IE Init Row\" { fields { field(1; K; Integer) { } } }";
+    let (o, hits) = run_over(DEP, &src);
+    let Some((_, Outcome::NotRun(why))) = o.iter().find(|(t, _)| t == "CounterReadsOne") else {
+        panic!("{o:?} {hits:?}");
+    };
+    assert!(
+        why.contains("codeunit \"IE Counter\".OnAfterInitialization or codeunit \"IE Other\".OnAfterInitialization (OnAfterInitialization)"),
+        "{why}"
+    );
 }

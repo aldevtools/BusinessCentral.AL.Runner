@@ -61,7 +61,7 @@ codeunit 50160 "IE R2 Tests"
     var
         Assert: Codeunit "IE Assert";
     begin
-        Assert.Equal('false', Format(NumberSequence.Exists('IE9910R2')), 'number sequence made by the dependency event subscriber');
+        Assert.Equal('false', Format(NumberSequence.Exists('IE9910R2'), 0, 9), 'number sequence made by the dependency event subscriber');
     end;
 
     // Reads nothing of the raise.

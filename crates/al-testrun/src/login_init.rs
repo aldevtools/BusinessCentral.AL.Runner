@@ -12,19 +12,25 @@
 //! in SingleInstance codeunits: those are marked, and every read of them is a flagged pass. Rows they write go through the
 //! Company Triggers rule (`CompanyOpenWrites`). For the raise only, 151's `InitializationInProgress` holds true on a
 //! marked instance, so `IsInProgress()` reads true there and false after it (SiInitEventTests.al:51-59); that read flags
-//! nothing by itself ([`raise`]). A subscriber that fails while it runs leaves its codeunits' state refused to their
-//! readers; a change of other session state that the static reach did not show opens the codeunit again on a new session
-//! that does not raise the event (main's result).
+//! nothing by itself ([`raise`]).
+//!
+//! The raise is an allow-list, checked twice: before it, the subscribers' full static reach (a dependency app's events
+//! and their subscribers included) holds only SingleInstance globals and rows of known tables ([`only_measured_kinds`]);
+//! after it, the session holds no change other than those ([`left_other_than_singles`]: a filter in filter group 1 is not
+//! a fact of the static reach). A subscriber that fails, or a raise that left anything else, opens the codeunit again on
+//! a new session that does not raise the event; every shape outside the allow-list keeps main's result (not raised).
 //! Entry points: [`step`], [`raise`].
 
 use crate::install::{NotOpened, call_before_first_test};
 use crate::login::{LOGIN_RAISER, OwnEvent, own_event};
-use crate::runtime::written::{ReachFacts, ReachIndex, login_subscriber_reach_facts};
+use crate::runtime::written::{
+    ReachFacts, ReachIndex, login_subscriber_reach_facts, state, union_reach_facts_skipping,
+};
 use al_builtins::assumptions::{Assumption, add_hit_bits, take_hit_bits};
 use al_builtins::value::{RtType, Value};
-use al_ir::AFTER_INITIALIZATION;
+use al_ir::{AFTER_INITIALIZATION, SYSTEM_APPLICATION_APP_ID};
 use al_sema::lower::Lowered;
-use al_vm::{Engine, Session};
+use al_vm::{Engine, LeftChange, Session};
 
 /// The global of "System Initialization Impl." that `IsInProgress()` returns (System Application's code).
 const IN_PROGRESS: &str = "InitializationInProgress";
@@ -56,21 +62,24 @@ pub(crate) fn step(lowered: &Lowered, session: &Session) -> Option<InitRaise> {
 /// Codeunit 151's global `IsInProgress()` returns, when the raise of `event` has the shape corpus PR 1803 measures
 /// (SiInitEventObjects.al: subscribers that count calls and keep what they saw in a SingleInstance codeunit, apps whose
 /// codeunit ids are above 151):
-/// - codeunit 151 is System Application's shape: a Boolean global `InitializationInProgress` and one automatic Company
-///   Triggers `OnCompanyOpen` subscriber, the code that raises the event;
+/// - the publisher (codeunit 150) and codeunit 151 are System Application's ([`is_system_application`]), and 151 has
+///   System Application's shape: a Boolean global `InitializationInProgress` and one automatic Company Triggers
+///   `OnCompanyOpen` subscriber, the code that raises the event;
 /// - every Company Triggers `OnCompanyOpen` subscriber of the apps under test is in a codeunit whose id is above 151 (the
 ///   order the probe measures);
-/// - no subscriber is refused at lowering, and their static reach is fully known (`ReachFacts::unknown` none), changes no
-///   session state (`state_writes` zero: WorkDate, language, bindings, number sequences, isolated storage, Random, files,
-///   code the analysis does not follow) and touches no table that 151's subscriber writes before it raises the event
-///   (System Application's Signup Context Values and login-time rows, review of PR 9925, H3).
+/// - no subscriber is refused at lowering, and their full static reach holds only what the entry names
+///   ([`only_measured_kinds`]).
 fn measured(lowered: &Lowered, engine: &Engine, event: &OwnEvent) -> Option<(usize, usize)> {
     let objects = &lowered.program.objects;
     let raiser = (0..objects.len()).find(|&i| {
         lowered.dependency.get(i).copied().unwrap_or(false)
             && objects[i].is_kind(al_ir::ObjKind::Codeunit)
             && objects[i].id == Some(LOGIN_RAISER)
+            && is_system_application(lowered, i)
     })?;
+    if !is_system_application(lowered, event.publisher.0) {
+        return None;
+    }
     let is_flag = |s: &al_ir::Slot| s.name.eq_ignore_ascii_case(IN_PROGRESS) && s.ty == RtType::Boolean;
     let global = objects[raiser].globals.iter().position(is_flag)?;
     let events = &engine.events;
@@ -91,14 +100,59 @@ fn measured(lowered: &Lowered, engine: &Engine, event: &OwnEvent) -> Option<(usi
         return None;
     }
     let index = engine.derived(|| ReachIndex::new(events, lowered));
-    let mut left = ReachFacts::default();
-    for &(o, r) in &event.subscribers {
-        left.absorb(&login_subscriber_reach_facts(events, lowered, &index, o, r));
-    }
+    let left = union_reach_facts_skipping(events, lowered, &index, &event.subscribers, &[]);
     let before = login_subscriber_reach_facts(events, lowered, &index, init.object, init.routine);
-    let reads_before = left.touched.iter().any(|t| before.writes.contains(t));
-    (left.unknown.is_none() && left.state_writes == 0 && before.unknown.is_none() && !reads_before)
-        .then_some((raiser, global))
+    only_measured_kinds(&left, &before).then_some((raiser, global))
+}
+
+/// Whether object `o` belongs to System Application (its app id, [`al_ir::SYSTEM_APPLICATION_APP_ID`]): a dependency
+/// app's own codeunits 150 and 151 may never raise the event (review of PR 9925, merge train 9939).
+fn is_system_application(lowered: &Lowered, o: usize) -> bool {
+    let app = lowered.program.objects.get(o).map(|h| h.app as usize);
+    (app.and_then(|a| lowered.program.apps.get(a)))
+        .is_some_and(|a| a.id.eq_ignore_ascii_case(SYSTEM_APPLICATION_APP_ID))
+}
+
+/// The allow-list of the raise: `left`, the full static reach of the subscribers (their calls, the objects they run, the
+/// triggers and the subscribers of every event that reach raises, a dependency app's included), holds only the kinds of
+/// state the entry names, and `before`, the reach of 151's `OnCompanyOpen` subscriber, is known:
+/// - the reach is fully known (no refused routine, no run by an id known only at run time);
+/// - it changes no session state and reads none (language, WorkDate, bindings, number sequences, isolated storage,
+///   Random, files, HTTP, code the analysis does not follow), but the transaction type, which every row write reads
+///   (a write the transaction type does not allow fails, and a failing subscriber keeps main's result, [`raise`]);
+/// - it opens no `RecordRef`, `FieldRef` or `KeyRef` (it may read or write any table) and writes no table that is known
+///   only at run time;
+/// - the tables it reads or writes are known, and 151's subscriber writes none of them before the raise (System
+///   Application's Signup Context Values and login-time rows, review of PR 9925, H3).
+///
+/// Codeunit globals and rows of known tables are what the entry names: SingleInstance globals are marked (`raise`), rows
+/// go through the Company Triggers rule (`install::CompanyOpenWrites`). Every field of [`ReachFacts`] is named here, so a
+/// new kind of fact fails to compile until it is judged.
+fn only_measured_kinds(left: &ReachFacts, before: &ReachFacts) -> bool {
+    let ReachFacts {
+        touched,
+        writes: _,
+        inserts: _,
+        writes_any,
+        persistent_writes: _,
+        recordref_writes,
+        reads_any,
+        globals_read: _,
+        globals_written: _,
+        state_reads,
+        state_writes,
+        unknown,
+        report_cannot_run,
+    } = left;
+    unknown.is_none()
+        && report_cannot_run.is_none()
+        && (*state_reads == 0 || *state_reads == state::TRANSACTION_TYPE)
+        && *state_writes == 0
+        && !reads_any
+        && !writes_any
+        && !recordref_writes
+        && before.unknown.is_none()
+        && touched.is_disjoint(&before.writes)
 }
 
 /// Raises `OnAfterInitialization` to the apps under test's own subscribers ([`step`]). Returns the tables they changed
@@ -125,21 +179,11 @@ pub(crate) fn raise(
         |s| call_before_first_test(lowered, s, what, |s| s.raise_to(po, pr, &event.subscribers)),
     );
     add_hit_bits(outside | take_hit_bits().without(Assumption::TestSessionAfterInitialization));
-    let change = at.changed(&session.left_stamp());
-    // Two run-time findings keep main's result, by the codeunit opening again on a new session that does not raise the
-    // event (`install::Reopen::without_init`): a subscriber that failed (what BC does then is not measured), and a change
-    // of session state the static reach did not show ([`measured`]; the code it does not follow, the apps under test's
-    // subscribers of a dependency app's event, still may). Every test reads WorkDate, the language and the bindings
-    // (`state::READ_BY_ALL`); refusing the readers would refuse tests main runs.
-    let other = [
-        (change.number_sequences, "a number sequence"),
-        (change.isolated_storage, "isolated storage"),
-        (change.random, "Random"),
-    ];
+    let after = session.left_stamp();
+    let change = at.changed(&after);
     let why = match &ran {
         Err(failed) => Some(format!("{what} failed: {}", failed.why)),
-        Ok(()) => (change.session)
-            .or_else(|| other.iter().find(|(c, _)| *c).map(|&(_, what)| what))
+        Ok(()) => left_other_than_singles(&change, !at.group1_changed(&after).is_empty())
             .map(|state| format!("{what} changed {state}, which its static reach did not show")),
     };
     if let Some(why) = why {
@@ -154,4 +198,30 @@ pub(crate) fn raise(
         session.mark_single_assumed(o, Assumption::TestSessionAfterInitialization);
     }
     Ok(session.store_mut().tables_changed_since(since))
+}
+
+/// The run-time allow-list of the raise: what it left (`change`, and `group1`: a filter in filter group 1 changed) other
+/// than the globals of SingleInstance codeunits (and rows, which the caller takes), named for the reason text; `None`
+/// when nothing else.
+/// Anything else keeps main's result, by the codeunit opening again on a new session that does not raise the event
+/// (`install::Reopen::without_init`): every test reads WorkDate, the language and the bindings (`state::READ_BY_ALL`), and
+/// a filter in filter group 1 holds on every record of its table, so refusing the readers would refuse tests main runs.
+/// The static allow-list ([`only_measured_kinds`]) keeps these out already; this catches what the static reach does not
+/// show (a filter in filter group 1 is not a fact of the reach).
+fn left_other_than_singles(change: &LeftChange, group1: bool) -> Option<&'static str> {
+    let LeftChange {
+        session,
+        number_sequences,
+        isolated_storage,
+        random,
+        singles: _,
+        declared_form: _,
+    } = change;
+    let other = [
+        (*number_sequences, "a number sequence"),
+        (*isolated_storage, "isolated storage"),
+        (*random, "Random"),
+        (group1, "a filter in filter group 1"),
+    ];
+    session.or_else(|| other.iter().find(|(c, _)| *c).map(|&(_, what)| what))
 }

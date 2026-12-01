@@ -1459,10 +1459,14 @@ fn open_test_session_company(
                 let changed = crate::login_init::raise(lowered, session, init)?;
                 if !changed.is_empty() {
                     wrote.tables.extend(changed);
-                    let (o, r) = init.event.subscribers[0];
+                    // The raise runs every subscriber in one call and only the union of their writes comes back: the
+                    // reason names them all (review of PR 9925, merge train 9939).
+                    let subscribers: Vec<String> = (init.event.subscribers.iter())
+                        .map(|&(o, r)| label(lowered, o, r))
+                        .collect();
                     wrote
                         .who
-                        .get_or_insert_with(|| format!("{} (OnAfterInitialization)", label(lowered, o, r)));
+                        .get_or_insert_with(|| format!("{} (OnAfterInitialization)", subscribers.join(" or ")));
                 }
                 continue;
             }
@@ -1532,8 +1536,8 @@ pub(crate) struct NotOpened {
     /// Microsoft's login code, raised with `login::Login::Raise { fallback: true }`, refused in Microsoft's code: the
     /// codeunit runs again from a new session with the apps under test's own login (`runtime::run`).
     pub retry_own_login: bool,
-    /// OnAfterInitialization, raised to the apps under test's subscribers, changed session state its static reach did not
-    /// show (`login_init::raise`): the codeunit runs again from a new session that does not raise it, main's result
+    /// OnAfterInitialization, raised to the apps under test's subscribers, failed or left state other than what the entry
+    /// names (`login_init::raise`): the codeunit runs again from a new session that does not raise it, main's result
     /// (`runtime::run`).
     pub retry_without_init: bool,
 }

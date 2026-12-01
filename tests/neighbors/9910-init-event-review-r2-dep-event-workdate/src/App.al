@@ -61,7 +61,7 @@ codeunit 50160 "IE R2 Tests"
     var
         Assert: Codeunit "IE Assert";
     begin
-        Assert.Equal('false', Format(WorkDate() = 20300101D), 'WorkDate set by the dependency event subscriber');
+        Assert.Equal('false', Format(WorkDate() = 20300101D, 0, 9), 'WorkDate set by the dependency event subscriber');
     end;
 
     // Reads nothing of the raise.

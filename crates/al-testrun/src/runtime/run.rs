@@ -641,8 +641,9 @@ fn run_codeunit_inner(
     let mut reopen = crate::install::Reopen::default();
     let mut opened = start.open(&mut session, scratch, &perturb, reopen);
     // An open that ended with a retry (`install::Reopen::after`: Microsoft's login code refused where only System
-    // Application's login memos made it decide, or OnAfterInitialization changed state its static reach did not show): the
-    // codeunit starts again from a new session, opened the other way. Each retry sets one more flag, so this ends.
+    // Application's login memos made it decide, or an OnAfterInitialization subscriber failed or left state the entry
+    // does not name, `login_init::raise`): the codeunit starts again from a new session, opened the other way. Each
+    // retry sets one more flag, so this ends.
     while let Some(next) = opened.as_ref().err().and_then(|not| reopen.after(not)) {
         reopen = next;
         session = start.again(scratch, moved.as_ref());

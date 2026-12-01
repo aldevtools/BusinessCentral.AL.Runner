@@ -19,7 +19,19 @@ pub(super) fn outcomes_and_hits_with(
     codeunit: &str,
     isolation: TestIsolation,
 ) -> OutcomesAndHits {
-    let (engine, l) = compiled_apps(apps, publishers);
+    outcomes_and_hits_as(apps, publishers, &[], codeunit, isolation)
+}
+
+/// [`outcomes_and_hits_with`], with the app ids that `ids` names (app id in `apps`, app id of the compiled program) set
+/// after the compile, as [`compiled_apps_as`] does.
+pub(super) fn outcomes_and_hits_as(
+    apps: &[(&str, &[&str], &str)],
+    publishers: &[(&str, &str)],
+    ids: &[(&str, &str)],
+    codeunit: &str,
+    isolation: TestIsolation,
+) -> OutcomesAndHits {
+    let (engine, l) = compiled_apps_as(apps, publishers, ids);
     let oi = l.program.objects.iter().position(|o| o.name == codeunit).unwrap();
     let mut hits = Vec::new();
     let done = run_codeunit_full(
@@ -45,6 +57,16 @@ pub(super) fn outcomes_and_hits_with(
 /// The engine and the compile of a program of several apps (id, dependencies, source), with the manifest publisher of
 /// the apps named in `publishers`; an app whose id starts with `dep` is a dependency app (ADR-013).
 pub(super) fn compiled_apps(apps: &[(&str, &[&str], &str)], publishers: &[(&str, &str)]) -> (Arc<Engine>, Lowered) {
+    compiled_apps_as(apps, publishers, &[])
+}
+
+/// [`compiled_apps`], with the id of each app `ids` names (app id in `apps`, the id the program gets) set after the
+/// compile: a dependency app that stands in for a Microsoft app (System Application's id).
+pub(super) fn compiled_apps_as(
+    apps: &[(&str, &[&str], &str)],
+    publishers: &[(&str, &str)],
+    ids: &[(&str, &str)],
+) -> (Arc<Engine>, Lowered) {
     let (ws, mut l) = al_sema::lower::compile_apps(
         apps.iter()
             .map(|(id, deps, src)| AppSource {
@@ -68,6 +90,9 @@ pub(super) fn compiled_apps(apps: &[(&str, &[&str], &str)], publishers: &[(&str,
     for app in &mut std::sync::Arc::make_mut(&mut l.program).apps {
         if let Some((_, p)) = publishers.iter().find(|(id, _)| *id == app.id) {
             app.publisher = (*p).into();
+        }
+        if let Some((_, id)) = ids.iter().find(|(id, _)| *id == app.id) {
+            app.id = (*id).into();
         }
     }
     assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
