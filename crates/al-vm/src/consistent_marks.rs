@@ -393,9 +393,7 @@ impl Session {
             let r = rec.borrow();
             (r.table, r.temporary)
         };
-        if !self.tx.guarded_bodies.is_empty() {
-            self.note_use_frames();
-        }
+        self.note_use_frames();
         if temporary {
             assume(Assumption::GuardedRunConsistentEnd);
         }

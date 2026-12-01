@@ -388,6 +388,7 @@ impl Session {
             return false;
         };
         // Uses of the variables that mark: none, or with the purchase entries' lifts the kinds of `PURCHASE_MARKER_USES`.
+        let no_marker_use = start.marker_uses == MarkerUses::NONE;
         let marker_uses_of = |arm: PurchaseArm| match lifted {
             Lifted::EachBySetter { .. } => {
                 purchase
@@ -395,7 +396,7 @@ impl Session {
                         .iter()
                         .any(|&(of, uses)| of == arm && uses == start.marker_uses)
             }
-            _ => start.marker_uses == MarkerUses::NONE,
+            _ => no_marker_use,
         };
         // The DocView argument is the Rec of a Document page, or a Record.Copy of a Variant parameter's copy of it
         // (`PageRecFacts`), with the view and the group-0 filters the page's open and the TestPage filter left, run while an
@@ -504,13 +505,13 @@ impl Session {
                     && others_measured_on(order_path)
             }
             (PreviewArg::ThreeKey { ordinal: 1 | 4 }, [R, M], RunEnd::Failed("Dialog")) => {
-                preview && lifted == Lifted::None && start.marker_uses == MarkerUses::NONE && posting_others()
+                preview && lifted == Lifted::None && no_marker_use && posting_others()
             }
             (PreviewArg::CodeKeyFirst, [A, M], RunEnd::Failed("Dialog")) => {
-                preview && lifted == Lifted::None && start.marker_uses == MarkerUses::NONE && posting_others()
+                preview && lifted == Lifted::None && no_marker_use && posting_others()
             }
             (PreviewArg::NoFilter, [M, M], RunEnd::Failed("DB:Ok")) => {
-                preview && lifted == Lifted::None && start.marker_uses == MarkerUses::NONE && posting_others()
+                preview && lifted == Lifted::None && no_marker_use && posting_others()
             }
             (
                 PreviewArg::DocView {
