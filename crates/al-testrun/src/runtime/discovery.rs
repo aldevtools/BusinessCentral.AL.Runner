@@ -523,6 +523,7 @@ pub(super) fn run_pass(
         storage_why: unfinished.clone().filter(|_| everything),
         unfinished,
         everything,
+        after_refused: None,
         as_started: false,
     };
     super::run::CARRIED.with(|c| *c.borrow_mut() = Some(carried));
@@ -564,6 +565,7 @@ pub(super) fn not_known(why: &str) -> Carried {
         unfinished: Some(why.clone()),
         everything: true,
         storage_why: Some(why),
+        after_refused: None,
         as_started: false,
     }
 }

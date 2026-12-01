@@ -33,7 +33,6 @@
 use super::chain_walk::{ChainWalk, Link};
 use super::single_lane::{Stream, keyed_streams};
 use super::*;
-use al_builtins::assumptions::Assumption;
 
 /// One member of a walk, as `ChainWalk::walk` takes it: (suite, leg, codeunit id, what to do). The leg is the carry chain's
 /// (`corpus.rs`): 0 on the TestRunnerHub, 1 under runner 130450.
@@ -94,30 +93,6 @@ pub(super) fn stops_session(r: &UnitResult) -> bool {
     }
 }
 
-/// Marks every test of the unit's run that ran after `step` (ADR-083): it started from state that is not BC's. A pass is
-/// flagged with its reporter line, a failure gets the line; a test not run keeps its own reason.
-pub(super) fn flag_after_refused(r: &mut UnitResult, step: &super::after_refused::Step) {
-    if let Ok(done) = &mut r.result {
-        let steps = std::slice::from_ref(step);
-        for (test, outcome) in &mut done.0 {
-            if matches!(outcome, Outcome::NotRun(_)) {
-                continue;
-            }
-            *outcome = super::after_refused::with_line(std::mem::replace(outcome, Outcome::Pass), steps);
-            super::after_refused::note(&mut done.5.after_refused, test, steps);
-            match done.3.iter_mut().find(|(t, _)| t == test) {
-                Some((_, hits)) => {
-                    if !hits.contains(&Assumption::RanAfterRefusedStep) {
-                        hits.push(Assumption::RanAfterRefusedStep);
-                        hits.sort();
-                    }
-                }
-                None => done.3.push((test.clone(), vec![Assumption::RanAfterRefusedStep])),
-            }
-        }
-    }
-}
-
 /// Whether the walk's slot holds single instances to hand to the next unit (`run.rs` `LANE_SINGLES`).
 pub(super) fn singles_held() -> bool {
     super::run::LANE_SINGLES.with(|c| matches!(*c.borrow(), Some(Some(_))))
@@ -141,7 +116,7 @@ impl Stopped {
 /// session started.
 pub(super) fn after_run(stopped: &mut Stopped, name: &str, r: &mut UnitResult, dropped: bool) {
     if let Some(step) = &stopped.0 {
-        flag_after_refused(r, step);
+        super::after_refused::mark_unit(r, step);
     }
     if stops_session(r) || dropped {
         stopped.note(name, &stop_reason(r));
@@ -156,6 +131,11 @@ fn stop_reason(r: &UnitResult) -> String {
             .find_map(|(t, o)| match o {
                 Outcome::NotRun(why) => Some(format!("{t}: {why}")),
                 _ => None,
+            })
+            // Its tests ran after a refused step of its own (its OnRun, a runner step, install code): name the first.
+            .or_else(|| {
+                let (t, steps) = done.5.after_refused.first()?;
+                Some(format!("{t}: ran after {}", steps.first()?.text()))
             })
             .unwrap_or_else(|| "a test panicked".into()),
     }
@@ -372,5 +352,29 @@ mod tests {
         assert!(scratch(true, true, true).hands_on_none(), "a panic: they are dropped");
         assert!(scratch(false, true, false).hands_on_none(), "not past a stop (R3)");
         assert!(!scratch(true, false, false).hands_on_none());
+    }
+
+    /// Review of PR 9938, L1: a codeunit whose tests all passed after its refused OnRun stopped the session; the codeunits
+    /// after it name that step, not a panic.
+    #[test]
+    fn a_codeunit_stopped_by_its_refused_on_run_names_that_step() {
+        use super::super::after_refused::Step;
+        use crate::Outcome;
+        let mut s = scratch(true, true, false);
+        let step = Step::new("refused OnRun", "Evaluate into a Date");
+        s.after_refused.push(("T1".into(), vec![step]));
+        let r = super::super::UnitResult {
+            si: 0,
+            oi: 0,
+            id: 50100,
+            result: Ok((vec![("T1".into(), Outcome::Pass)], vec![], vec![], vec![], vec![], s)),
+            took: std::time::Duration::ZERO,
+            sidecar_start: std::time::Duration::ZERO,
+        };
+        assert!(super::stops_session(&r));
+        assert_eq!(
+            super::stop_reason(&r),
+            "T1: ran after refused OnRun (Evaluate into a Date)"
+        );
     }
 }

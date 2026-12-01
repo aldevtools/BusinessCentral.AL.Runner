@@ -236,9 +236,13 @@ impl ChainWalk<'_> {
                         // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
                         let unpinned = (self.unpinned.and_then(|u| u.get(&id)))
                             .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, &r));
-                        let why = after.refusal(&r).cloned().or(unpinned);
-                        if let (Some(why), Ok(done)) = (why, &mut r.result) {
-                            refuse_all(&mut done.0, &why);
+                        match after.refusal(&r).cloned().or(unpinned) {
+                            Some(why) => {
+                                if let Ok(done) = &mut r.result {
+                                    refuse_all(&mut done.0, &why);
+                                }
+                            }
+                            None => after.mark(&mut r),
                         }
                     }
                     if !self.sequential {
@@ -283,6 +287,7 @@ impl ChainWalk<'_> {
             if let Some((_, _, _, b)) = before {
                 left.tables.extend(b.tables.iter().copied());
                 left.unfinished = left.unfinished.or_else(|| b.unfinished.clone());
+                left.after_refused = left.after_refused.or_else(|| b.after_refused.clone());
                 left.storage_why = left.storage_why.or_else(|| b.storage_why.clone());
                 left.everything |= b.everything;
                 if left.baseline.is_none() {

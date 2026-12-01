@@ -123,6 +123,7 @@ pub fn run_codeunit_limited(
 /// for each), in declaration order: no test runs after another test of the codeunit, so none is marked
 /// `ran-after-refused-step` (ADR-083) for an earlier test's refusal. For tests whose point is the result of one test,
 /// not the run order.
+#[doc(hidden)]
 pub fn run_codeunit_each_test_alone(
     engine: &Arc<Engine>,
     lowered: &Lowered,
@@ -912,6 +913,8 @@ fn run_codeunit_inner(
         // Built once per engine, as it depends on the program only.
         let mut reach_index: Option<Arc<ReachIndex>> = None;
         let mut panicked = false;
+        // A test ran after refused install code it touched (ADR-083 decision 2).
+        let mut ran_after_install = false;
         // The refusals of the keys and sequences an earlier codeunit's tests changed (isolation::after_test) end here: this
         // codeunit runs on what the earlier one left, as main ran it; whether BC leaves the same is not measured.
         session.clear_earlier_unmeasured();
@@ -1318,6 +1321,9 @@ fn run_codeunit_inner(
             }
             if let Some(why) = install_touched.or_else(|| skipped_hit.map(|(_, why)| why.clone())) {
                 steps.push(after_refused::Step::new("refused install code", &why));
+                // What this test leaves is not BC's either: the session stops as after a test refused while it ran
+                // (`Ends::refused_mid_run`, main's outcome for this test).
+                ran_after_install = true;
             }
             let outcome = after_refused::mark(&name, outcome, &steps, &mut scratch.after_refused);
             let ended = ended_of(&outcome, began);
@@ -1329,7 +1335,7 @@ fn run_codeunit_inner(
             if let (Some(ended), Outcome::NotRun(why) | Outcome::Fail(why)) = (ended, &outcome) {
                 unfinished.push(Unfinished {
                     step: step_of(&routine.name, ended, why),
-                    routine: r,
+                    routine: Some(r),
                     bindings: left_bindings(session, &bound_before, ended, measured_bindings, sequences.as_ref()),
                     ended,
                 });
@@ -1353,7 +1359,7 @@ fn run_codeunit_inner(
             }
             let ending = match (failed, &outcome) {
                 (true, _) => crate::isolation::TestEnding::Failed {
-                    trusted: ended == Some(Ended::Failed),
+                    trusted: ended == Some(Ended::Failed) && steps.is_empty(),
                 },
                 (false, Outcome::Pass) => crate::isolation::TestEnding::Passed,
                 (false, _) => crate::isolation::TestEnding::NotRun,
@@ -1446,7 +1452,7 @@ fn run_codeunit_inner(
         }
         session.clear_unmeasured();
         session.stop_noting_tx_ends();
-        ends.set(ends_of(&unfinished, panicked));
+        ends.set(ends_of(&unfinished, panicked, ran_after_install));
         th.end_codeunit(session, lowered, &mut out);
         Ok(out)
     };
@@ -1485,6 +1491,7 @@ fn run_codeunit_inner(
             tests.iter().chain(&data_driven).copied(),
             changes_from,
             &skipped_installs,
+            &scratch.after_refused,
         );
     }
     super::numbers_taken::carry_left(&session, obj, onrun_left, onrun_from, &skipped_installs);
@@ -1583,8 +1590,14 @@ fn carry_disabled(
     routines: impl Iterator<Item = usize> + Clone,
     changes_from: u64,
     skipped_installs: &[al_vm::SkippedInstall],
+    ran: &[(String, Vec<after_refused::Step>)],
 ) {
     let obj = &lowered.program.objects[object];
+    // The first refused step a test of it ran after (its OnRun, a runner step, an earlier refused test, install code).
+    let after_refused = (out.iter())
+        .find_map(|(name, _)| ran.iter().find(|(n, _)| n == name))
+        .and_then(|(_, steps)| steps.first())
+        .map(|step| step.in_codeunit(&obj.name));
     let mode = if runner_disabled {
         "a test runner's TestIsolation = Disabled"
     } else {
@@ -1630,6 +1643,7 @@ fn carry_disabled(
         unfinished,
         storage_why,
         everything,
+        after_refused,
         as_started: false,
     };
     CARRIED.with(|c| *c.borrow_mut() = Some(carried));
@@ -1654,11 +1668,12 @@ fn ended(
     out.filter(|_| scratch.watch)
 }
 
-/// How the tests of a codeunit ended, from the tests that did not run to their end and whether one panicked.
-fn ends_of(unfinished: &[Unfinished], test_panicked: bool) -> super::Ends {
+/// How the tests of a codeunit ended, from the tests that did not run to their end, whether one panicked and whether one
+/// ran after refused install code it touched (`ran_after_install`, which counts as refused while it ran).
+fn ends_of(unfinished: &[Unfinished], test_panicked: bool, ran_after_install: bool) -> super::Ends {
     super::Ends {
-        unfinished_after_start: unfinished.iter().any(|u| u.ended != Ended::RefusedBeforeStart),
-        refused_mid_run: unfinished.iter().any(|u| u.ended == Ended::RefusedMidRun),
+        unfinished_after_start: ran_after_install || unfinished.iter().any(|u| u.ended != Ended::RefusedBeforeStart),
+        refused_mid_run: ran_after_install || unfinished.iter().any(|u| u.ended == Ended::RefusedMidRun),
         test_panicked,
     }
 }
@@ -1934,6 +1949,9 @@ pub(crate) struct Carried {
     pub everything: bool,
     /// Why what it left there is not followed (set with `everything`): such a later codeunit is not run.
     pub storage_why: Option<String>,
+    /// A test of it ran after a refused step (ADR-083): what it left is not BC's. A later codeunit that reads `tables`
+    /// runs, its tests flagged `ran-after-refused-step` with this step (`carry_after.rs` `After::mark`).
+    pub after_refused: Option<after_refused::Step>,
     /// What its `OnRun` left is exactly the state the codeunit started from (`Session::holds_what_it_started_from`, and
     /// the same workspace installs): a session started from `baseline` starts as one started from that state.
     pub as_started: bool,
@@ -1949,6 +1967,7 @@ impl Carried {
             unfinished: None,
             everything: false,
             storage_why: None,
+            after_refused: None,
             as_started: false,
         }
     }
@@ -2142,9 +2161,8 @@ struct Unfinished {
     /// The step a later test names in its reporter line.
     step: after_refused::Step,
     ended: Ended,
-    /// The test method (an index into the codeunit's routines); `usize::MAX` for OnRun and a runner step, which never
-    /// end as `Ended::Failed`.
-    routine: usize,
+    /// The test method (an index into the codeunit's routines); `None` for OnRun and a runner step.
+    routine: Option<usize>,
     /// For a failed test: the manual bindings (`BindSubscription`) it made and left alive, for example on a global of the
     /// test codeunit, because it failed before its `UnbindSubscription` (al-runner issue 6924).
     bindings: LeftBindings,
@@ -2165,7 +2183,7 @@ impl Unfinished {
         Unfinished {
             step: after_refused::Step::new("refused OnRun", why),
             ended: Ended::RefusedMidRun,
-            routine: usize::MAX,
+            routine: None,
             bindings: LeftBindings::default(),
         }
     }
@@ -2182,7 +2200,10 @@ impl Unfinished {
         object: usize,
         drew_carried: bool,
     ) -> bool {
-        let facts = test_reach_facts(events, lowered, index, object, self.routine);
+        let Some(routine) = self.routine else {
+            return false;
+        };
+        let facts = test_reach_facts(events, lowered, index, object, routine);
         facts.random() && (drew_carried || facts.seeds_random())
     }
 
@@ -2191,7 +2212,7 @@ impl Unfinished {
         Unfinished {
             step: after_refused::Step::new(&format!("refused runner step around test {name}"), why),
             ended: Ended::RefusedMidRun,
-            routine: usize::MAX,
+            routine: None,
             bindings: LeftBindings::default(),
         }
     }

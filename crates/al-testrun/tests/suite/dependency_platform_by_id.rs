@@ -1,6 +1,7 @@
 //! A dependency app's subscriber written with the bare id of Global Triggers 2000000002, Caption Class 42, Company Triggers
 //! 2000000003 or Extension Triggers 2000000010: corpus PR 1466 (SbiSubscriberByIdTests.al) measured bare-id subscribers of the
-//! app under test only, so every test of the run refuses (al-vm `Registry::dependency_platform_by_id`). The same subscriber in
+//! app under test only, so every test of the run runs after it as a refused step, flagged `ran-after-refused-step` (ADR-083;
+//! al-vm `Registry::dependency_platform_by_id`). The same subscriber in
 //! the app under test, and the name form in a dependency, keep main's pass. Extension Triggers: `install_subscriber_by_id`.
 
 use super::install_subscriber_by_id::{app, result_of};

@@ -101,6 +101,7 @@ pub(super) fn not_run_link(
         unfinished: Some(reason.clone()),
         everything: storage,
         storage_why: storage.then_some(reason),
+        after_refused: None,
         as_started: false,
     }
 }

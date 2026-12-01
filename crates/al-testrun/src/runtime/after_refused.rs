@@ -5,7 +5,8 @@
 //! The steps (`run.rs` `run_codeunit_inner`, `strict_walk.rs` `after_run`): install code of an app under test that did not
 //! run to its end and wrote a table the test touches, the test codeunit's OnRun, an earlier test of the codeunit refused
 //! before it started or while it ran (or a runner step around it), and in a `--strict-order` session an earlier codeunit
-//! that stopped. Entry: [`mark`].
+//! that stopped, or that ran after a refused step and left what a later codeunit read (`carry_after.rs`). Entry: [`mark`],
+//! and [`mark_unit`] for the tests of a later codeunit.
 
 use crate::Outcome;
 use al_builtins::assumptions::{Assumption, assume};
@@ -18,6 +19,16 @@ impl Step {
     /// The step `what` (for example `refused test T1`), refused for reason `why`.
     pub(crate) fn new(what: &str, why: &str) -> Step {
         Step(format!("{what} ({})", why.chars().take(120).collect::<String>()))
+    }
+
+    /// This step as a later codeunit names it: a test of codeunit `codeunit` ran after it.
+    pub(crate) fn in_codeunit(&self, codeunit: &str) -> Step {
+        Step(format!("{} in codeunit {codeunit}", self.0))
+    }
+
+    /// The step's text, as the reporter line names it.
+    pub(crate) fn text(&self) -> &str {
+        &self.0
     }
 }
 
@@ -67,4 +78,28 @@ pub(crate) fn take_line(ran: &mut Vec<(String, Vec<Step>)>, name: &str) -> Optio
 /// The reporter line of test `name`, left in `ran` (for the event reported when the test ends).
 pub(crate) fn line_of(ran: &[(String, Vec<Step>)], name: &str) -> Option<String> {
     ran.iter().find(|(n, _)| n == name).map(|(_, s)| line(s))
+}
+
+/// Marks every test of the unit's run that ran after `step` (ADR-083): it started from state that is not BC's. A pass is
+/// flagged with its reporter line, a failure gets the line; a test not run keeps its own reason.
+pub(super) fn mark_unit(r: &mut super::UnitResult, step: &Step) {
+    if let Ok(done) = &mut r.result {
+        let steps = std::slice::from_ref(step);
+        for (test, outcome) in &mut done.0 {
+            if matches!(outcome, Outcome::NotRun(_)) {
+                continue;
+            }
+            *outcome = with_line(std::mem::replace(outcome, Outcome::Pass), steps);
+            note(&mut done.5.after_refused, test, steps);
+            match done.3.iter_mut().find(|(t, _)| t == test) {
+                Some((_, hits)) => {
+                    if !hits.contains(&Assumption::RanAfterRefusedStep) {
+                        hits.push(Assumption::RanAfterRefusedStep);
+                        hits.sort();
+                    }
+                }
+                None => done.3.push((test.clone(), vec![Assumption::RanAfterRefusedStep])),
+            }
+        }
+    }
 }
