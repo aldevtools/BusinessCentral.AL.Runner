@@ -93,6 +93,52 @@ table 50180 "HV Row"
     begin
         exit('f={' + L.GetFilters() + '} n=' + Format(L.Count()) + ' key=' + L.CurrentKey() + ' asc=' + Format(L.Ascending()));
     end;
+
+    // An attribute on the caller or the callee: no cell has one (review of PR 9775, round 5).
+    [TryFunction]
+    procedure TryCallOwn()
+    begin
+        Check(Rec);
+    end;
+
+    procedure CallOwnTryCallee()
+    begin
+        if TryCheck(Rec) then;
+    end;
+
+    [TryFunction]
+    local procedure TryCheck(R: Record "HV Row")
+    var
+        Log: Codeunit "HV Log";
+    begin
+        Log.Put('f={' + R.GetFilters() + '} n=' + Format(R.Count()) + ' key=' + R.CurrentKey() + ' asc=' + Format(R.Ascending()));
+    end;
+
+    [TryFunction]
+    procedure TryApplyLocal()
+    var
+        L: Record "HV Line";
+        Log: Codeunit "HV Log";
+    begin
+        L.SetRange(Doc, 'D1');
+        Log.Put(GetNext(L));
+    end;
+
+    procedure ApplyLocalTryCallee()
+    var
+        L: Record "HV Line";
+    begin
+        L.SetRange(Doc, 'D1');
+        if TryGetNext(L) then;
+    end;
+
+    [TryFunction]
+    local procedure TryGetNext(L: Record "HV Line")
+    var
+        Log: Codeunit "HV Log";
+    begin
+        Log.Put('f={' + L.GetFilters() + '} n=' + Format(L.Count()) + ' key=' + L.CurrentKey() + ' asc=' + Format(L.Ascending()));
+    end;
 }
 
 table 50181 "HV Line"
@@ -345,6 +391,52 @@ codeunit 50184 "HV Test"
         R.FindFirst();
         R.CallOwn();
         ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
+    [Test]
+    procedure A_TryFunctionCaller_Refused()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.TryCallOwn();
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
+    [Test]
+    procedure A_TryFunctionCallee_Refused()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.CallOwnTryCallee();
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
+    [Test]
+    procedure E_TryFunctionCaller_Refused()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.Get(1);
+        R.TryApplyLocal();
+        ExpectLogged('f={} n=3 key=Doc,Line No. asc=Yes');
+    end;
+
+    [Test]
+    procedure E_TryFunctionCallee_Refused()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.Get(1);
+        R.ApplyLocalTryCallee();
+        ExpectLogged('f={} n=3 key=Doc,Line No. asc=Yes');
     end;
 
     // Group A, measured: a declared secondary key descending (A_Validate_Proc_SecondaryKeyDescending).
@@ -701,6 +793,10 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
     let want = [
         ("A_CallOwn_Group0_Flagged", PASS, true),
         ("A_SecondaryKeyDescending_Flagged", PASS, true),
+        ("A_TryFunctionCaller_Refused", VIEW_REFUSED, false),
+        ("A_TryFunctionCallee_Refused", VIEW_REFUSED, false),
+        ("E_TryFunctionCaller_Refused", VIEW_REFUSED, false),
+        ("E_TryFunctionCallee_Refused", VIEW_REFUSED, false),
         ("A_SecondaryKeyAscending_Refused", VIEW_REFUSED, false),
         ("A_PrimaryKeyDescending_Refused", VIEW_REFUSED, false),
         ("A_LocalHelperFromTrigger_Refused", VIEW_REFUSED, false),
