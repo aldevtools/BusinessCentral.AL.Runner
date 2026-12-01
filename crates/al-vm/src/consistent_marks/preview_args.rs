@@ -9,8 +9,8 @@
 use super::page_args::ArgFields;
 use super::page_view::PageRecFacts;
 use super::posting_entry::PostingEntry;
-use super::set_site::Setters;
-use super::{ArgFacts, ArgTable, ConsistentMark, MarkState, OtherUse, RunArg, RunEnd, RunStart};
+use super::set_site::{MarkerUse, Setters};
+use super::{ArgFacts, ArgTable, ConsistentMark, MarkState, MarkerUses, OtherUse, RunArg, RunEnd, RunStart};
 use crate::Session;
 use crate::transactions::CommitBehavior;
 use al_builtins::assumptions::{Assumption, assume};
@@ -54,7 +54,8 @@ impl PreviewArg {
             PreviewArg::ThreeKey { ordinal: 4 } => Some(PostingEntry::WhseActivity),
             PreviewArg::CodeKeyFirst => Some(PostingEntry::WhseShipment),
             PreviewArg::NoFilter => Some(PostingEntry::Sales),
-            PreviewArg::ThreeKey { .. } | PreviewArg::DocView { .. } => None,
+            PreviewArg::DocView { .. } => Some(PostingEntry::Purchase),
+            PreviewArg::ThreeKey { .. } => None,
         }
     }
 
@@ -136,6 +137,13 @@ enum Lifted {
     /// holder's global, marked again by another's, then lifted by the setter and by the other in that order
     /// (`_AgainLiftedTwoHoldersInterleaved` steps `hfa,hfb,hta,htb`): BC ends the run as when both lifted.
     Interleaved { at: usize },
+    /// One or more marks of one table, each set by a database variable and lifted by it from the routine of the same
+    /// codeunit instance it set it from, one after the other (a table holds one mark at a time), and that table named by
+    /// no end mark (`end_table` false) or by the one end mark, set by a database variable (`end_table` true): the deep
+    /// cells' holders A and B (steps `deferred,blf,bl`, `deferred,blf`; GRV GL Post.FinishPosting :1037-:1349) and the
+    /// purchase posting of the Microsoft tests of assumption `guarded-run-consistent-preview-purchase`. Read only from the
+    /// purchase entries.
+    EachBySetter { end_table: bool },
 }
 
 impl Lifted {
@@ -154,7 +162,7 @@ impl Lifted {
         let lifted_there =
             |s: Setters, m: &ConsistentMark| m.lift_site.as_ref().is_some_and(|l| s.lifted_there(&m.site, l));
         let named_at_end = |table: u32| end.iter().filter(|m| m.table == table).count();
-        match (lifted, end) {
+        let named = match (lifted, end) {
             ([], _) => {
                 let interleaved = |m: &ConsistentMark| {
                     let (Some(again), [(true, by_setter), (false, by_again)]) =
@@ -183,20 +191,86 @@ impl Lifted {
                 }
             }
             ([a, b], _) if a.table == b.table && by_setter(a) && by_setter(b) && named_at_end(a.table) == 0 => {
-                let s = setters(a, b)?;
-                (lifted_there(s, a) && lifted_there(s, b)).then_some(Lifted::TwiceOtherTable(s))
+                setters(a, b)
+                    .filter(|&s| lifted_there(s, a) && lifted_there(s, b))
+                    .map(Lifted::TwiceOtherTable)
             }
-            ([a], [m]) if a.table == m.table && by_setter(a) && by_setter(m) => {
-                let s = setters(a, m)?;
+            ([a], [m]) if a.table == m.table && by_setter(a) && by_setter(m) => setters(a, m).and_then(|s| {
                 lifted_there(s, a).then_some(Lifted::OnceEndTable {
                     commits_before: a.commits_at_set.checked_sub(start_commits)?,
                     setters: s,
                 })
-            }
+            }),
             _ => None,
-        }
+        };
+        named.or_else(|| {
+            let [first, ..] = lifted else {
+                return None;
+            };
+            let each = |m: &ConsistentMark| {
+                m.table == first.table
+                    && by_setter(m)
+                    && m.lift_site.as_ref().is_some_and(|l| m.site.same_routine_of_instance(l))
+            };
+            let end_table = match end
+                .iter()
+                .filter(|m| m.table == first.table)
+                .collect::<Vec<_>>()
+                .as_slice()
+            {
+                [] => false,
+                [m] if by_setter(m) => true,
+                _ => return None,
+            };
+            lifted.iter().all(each).then_some(Lifted::EachBySetter { end_table })
+        })
     }
 }
+
+/// The two DocView arms the purchase entries serve.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum PurchaseArm {
+    Preview,
+    Post,
+}
+
+/// The uses of the variables that mark, after their `Consistent`, that the evidence of `guarded-run-consistent-preview-purchase`
+/// measures, each list exactly as a run made it:
+/// - the deep cells (both arms): the holders' `FinishPosting` runs `Init`, field assignments and `Insert()` on its global
+///   entry record (codeunit 88470 GRV GL Post, within :1037-:1349; Doc_*_DeepHolders, Post_InvoiceCard_DeepHoldersCommitsThenFieldError);
+/// - the Microsoft previews of codeunit 134762 (preview arm) and DeleteNonPostedInvoice of codeunit 134328 (Post arm), on
+///   their G/L Entry record: `Insert(RunTrigger)`, `TestField(Field)`, `RecordId`, `CopyLinks(Rec)`, field and record
+///   assignments, and in the previews `IsTemporary`.
+const PURCHASE_MARKER_USES: [(PurchaseArm, MarkerUses); 4] = {
+    use MarkerUse::*;
+    [
+        (PurchaseArm::Preview, MarkerUses::of(&[Init, Insert, FieldAssign])),
+        (PurchaseArm::Post, MarkerUses::of(&[Init, Insert, FieldAssign])),
+        (
+            PurchaseArm::Preview,
+            MarkerUses::of(&[
+                InsertRunTrigger,
+                IsTemporary,
+                RecordId,
+                TestField,
+                CopyLinks,
+                FieldAssign,
+                RecordAssign,
+            ]),
+        ),
+        (
+            PurchaseArm::Post,
+            MarkerUses::of(&[
+                InsertRunTrigger,
+                RecordId,
+                TestField,
+                CopyLinks,
+                FieldAssign,
+                RecordAssign,
+            ]),
+        ),
+    ]
+};
 
 /// Who called `Codeunit.Run`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -259,6 +333,11 @@ impl Session {
     ///   from a table procedure under CommitBehavior Allow, with one Commit since the start,
     ///   before the lifted mark was set (Post_InvoiceCard_CommitThenFieldError :2416), or two, both before it
     ///   (_TwoCommitsThenFieldError :2431) or one before and one after the lift (_CommitAfterLiftThenFieldError :2446).
+    ///
+    /// The two DocView arms opened from a purchase entry (`posting_entry.rs`), when only Microsoft's code made the run's
+    /// marks and uses (`RunStart::microsoft_code_only`), are served also with the lift shape `Lifted::EachBySetter` (the
+    /// Post arm then with two Commits), the sets of uses of the variables that mark in `PURCHASE_MARKER_USES` and any use
+    /// of other variables (the deep cells and the Microsoft tests, assumption `guarded-run-consistent-preview-purchase`).
     pub(super) fn preview_run_end(
         &self,
         start: &RunStart,
@@ -277,7 +356,6 @@ impl Session {
         let run_shape = top_level
             && start.marks.is_empty()
             && !start.runs_inside
-            && !start.marker_used
             && !start.marks_dropped_inside
             && facts.table == ArgTable::Unmarked
             && facts.kept_and_passive()
@@ -287,19 +365,39 @@ impl Session {
         }
         let r = record.rec.borrow();
         let fields = ArgFields::of(r.table, &self.engine.field_facts, &self.engine.tables);
-        let (Some(arg), Some(lifted), Some(caller)) = (
-            PreviewArg::of(&r, &fields),
-            Lifted::of(
-                start.lifted,
-                &self.tx.open.inconsistent,
-                start.commits,
-                start.caller_frame,
-            ),
-            self.run_caller(start),
-        ) else {
+        let (Some(arg), Some(caller)) = (PreviewArg::of(&r, &fields), self.run_caller(start)) else {
             return false;
         };
         drop(r);
+        // The purchase entries (`posting_entry.rs`) serve the DocView arms also with the lifts, the uses of the variables
+        // that mark and the uses of other variables of their evidence, when only Microsoft's code made the run's marks and
+        // uses (`RunStart::microsoft_code_only`): the preview arm from `PostingEntry::Purchase`, the Post arm from
+        // `purchase_post_entry`.
+        let purchase = start.microsoft_code_only
+            && match (arg, caller) {
+                (PreviewArg::DocView { .. }, RunCaller::Subscriber) => arg.posting_entry() == self.posting_entry(start),
+                (PreviewArg::DocView { .. }, RunCaller::TableProcedure) => self.purchase_post_entry(start),
+                _ => false,
+            };
+        let Some(lifted) = Lifted::of(
+            start.lifted,
+            &self.tx.open.inconsistent,
+            start.commits,
+            start.caller_frame,
+        ) else {
+            return false;
+        };
+        // Uses of the variables that mark: none, or with the purchase entries' lifts the kinds of `PURCHASE_MARKER_USES`.
+        let no_marker_use = start.marker_uses == MarkerUses::NONE;
+        let marker_uses_of = |arm: PurchaseArm| match lifted {
+            Lifted::EachBySetter { .. } => {
+                purchase
+                    && PURCHASE_MARKER_USES
+                        .iter()
+                        .any(|&(of, uses)| of == arm && uses == start.marker_uses)
+            }
+            _ => no_marker_use,
+        };
         // The DocView argument is the Rec of a Document page, or a Record.Copy of a Variant parameter's copy of it
         // (`PageRecFacts`), with the view and the group-0 filters the page's open and the TestPage filter left, run while an
         // action of that page runs.
@@ -336,13 +434,20 @@ impl Session {
         // uses of other variables.
         let judged: Vec<_> = match lifted {
             Lifted::TwiceOtherTable(_) => start.lifted.iter().map(|m| m.by.as_ptr()).collect(),
-            Lifted::None | Lifted::OnceEndTable { .. } | Lifted::Interleaved { .. } => Vec::new(),
+            Lifted::None | Lifted::OnceEndTable { .. } | Lifted::Interleaved { .. } | Lifted::EachBySetter { .. } => {
+                Vec::new()
+            }
         };
         let other_use = start.other_uses.map_or(OtherUse::None, |u| u.except(&judged));
+        // Whether the purchase entry served what the cells do not measure: the flag of its assumption.
+        let purchase_used = std::cell::Cell::new(matches!(lifted, Lifted::EachBySetter { .. }));
         let others_measured_on = |path: bool| match other_use {
             OtherUse::None => true,
-            OtherUse::Measured => path,
-            OtherUse::Unmeasured => false,
+            OtherUse::Measured if path => true,
+            OtherUse::Measured | OtherUse::Unmeasured => {
+                purchase_used.set(purchase_used.get() || purchase);
+                purchase
+            }
         };
         // The ThreeKey, CodeKeyFirst and NoFilter cells use no other variable; with such uses these arms are served only from
         // the posting entry point of the Microsoft tests that reach the arm (`posting_entry.rs`).
@@ -387,20 +492,26 @@ impl Session {
                         trapped || tp_filter
                     }
                     Lifted::TwiceOtherTable(Setters::TwoLocalsTwoRows) | Lifted::Interleaved { .. } => invoice_trapped,
-                    Lifted::OnceEndTable { .. } => false,
+                    Lifted::OnceEndTable { .. } | Lifted::EachBySetter { end_table: true } => false,
+                    // The purchase preview entry: the deep cells' holders (Doc_*_DeepHolders), the Microsoft previews.
+                    Lifted::EachBySetter { end_table: false } => purchase && (trapped || tp_filter),
                 };
                 // The Order card's Preview action: the page run with a record under Trap, member Order.
                 let order_path = trapped && ordinal == 1;
-                preview && lifts && doc_view(date_end) && others_measured_on(order_path)
+                preview
+                    && lifts
+                    && marker_uses_of(PurchaseArm::Preview)
+                    && doc_view(date_end)
+                    && others_measured_on(order_path)
             }
             (PreviewArg::ThreeKey { ordinal: 1 | 4 }, [R, M], RunEnd::Failed("Dialog")) => {
-                preview && lifted == Lifted::None && posting_others()
+                preview && lifted == Lifted::None && no_marker_use && posting_others()
             }
             (PreviewArg::CodeKeyFirst, [A, M], RunEnd::Failed("Dialog")) => {
-                preview && lifted == Lifted::None && posting_others()
+                preview && lifted == Lifted::None && no_marker_use && posting_others()
             }
             (PreviewArg::NoFilter, [M, M], RunEnd::Failed("DB:Ok")) => {
-                preview && lifted == Lifted::None && posting_others()
+                preview && lifted == Lifted::None && no_marker_use && posting_others()
             }
             (
                 PreviewArg::DocView {
@@ -413,18 +524,21 @@ impl Session {
             ) => {
                 // The end mark set by the variable that set the lifted one, by another local or by another holder
                 // (Post_InvoiceCard_* :2416-:2446, *OtherVariable and *OtherHolder :2641-:2716).
-                let Lifted::OnceEndTable {
-                    commits_before,
-                    setters: Setters::One | Setters::TwoLocals | Setters::TwoHolders,
-                } = lifted
-                else {
-                    return false;
-                };
                 // Commits since the start, and before the lifted mark was set: (1, 1) commit,fwa,twa,fwa; (2, 2)
-                // commit,commit,fwa,twa,fwa; (2, 1) commit,fwa,twa,commit,fwa.
-                let commits_measured = matches!((commits, commits_before), (1, 1) | (2, 2) | (2, 1));
+                // commit,commit,fwa,twa,fwa; (2, 1) commit,fwa,twa,commit,fwa. The purchase Post entry: two Commits, as the
+                // deep Post cell (Post_InvoiceCard_DeepHoldersCommitsThenFieldError, steps seqstop,commit,commit,deferred,
+                // blf,ferr), its lifts `Lifted::EachBySetter` with the end table.
+                let commits_measured = match lifted {
+                    Lifted::OnceEndTable {
+                        commits_before,
+                        setters: Setters::One | Setters::TwoLocals | Setters::TwoHolders,
+                    } => matches!((commits, commits_before), (1, 1) | (2, 2) | (2, 1)),
+                    Lifted::EachBySetter { end_table: true } => purchase && commits == 2,
+                    _ => false,
+                };
                 // The page's Rec itself, the page opened by OpenEdit and GoToRecord (Post_InvoiceCard_* :2416-:2446).
                 caller == RunCaller::TableProcedure
+                    && marker_uses_of(PurchaseArm::Post)
                     && others_measured_on(true)
                     && page_measured(PageViewOpen::TestOpenEdit, (true, false), &[])
                     && behavior == CommitBehavior::Allow
@@ -437,6 +551,9 @@ impl Session {
             assume(Assumption::GuardedRunConsistentPreview);
             if posting_used.get() {
                 assume(Assumption::GuardedRunConsistentPreviewPosting);
+            }
+            if purchase_used.get() {
+                assume(Assumption::GuardedRunConsistentPreviewPurchase);
             }
         }
         measured
@@ -462,5 +579,11 @@ mod tests {
             Some(PostingEntry::WhseShipment)
         );
         assert_eq!(PreviewArg::NoFilter.posting_entry(), Some(PostingEntry::Sales));
+        let doc_view = PreviewArg::DocView {
+            ordinal: 2,
+            no_filter: false,
+            date_end: 0,
+        };
+        assert_eq!(doc_view.posting_entry(), Some(PostingEntry::Purchase));
     }
 }

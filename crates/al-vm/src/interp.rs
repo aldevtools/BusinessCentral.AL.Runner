@@ -1945,7 +1945,7 @@ impl Session {
                             self.marked_wrote(&f.instance);
                             self.single_replaced(&f.instance, *i);
                         }
-                        self.note_write_after_consistent(&dst, crate::consistent_marks::BufferWrite::Other);
+                        self.note_write_after_consistent(&dst, crate::consistent_marks::BufferWrite::RecordAssign);
                         // A source whose buffer is not pinned and must not be copied (records.rs `copy_refused_mark`).
                         if let Some(why) = crate::records::copy_refused_mark(src) {
                             return Err(Signal::unsupported(format!("an assignment from a record: {why}")));
