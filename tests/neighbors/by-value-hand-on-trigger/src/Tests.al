@@ -158,6 +158,147 @@ codeunit 50110 "NB BHT Tests"
         Observe('R06_Page_Plain_DrillDown_List');
     end;
 
+    local procedure WriteGap(Kind: Integer)
+    var
+        M: Record "NB BHT Map";
+        V: Record "NB BHT Value";
+    begin
+        case Kind of
+            1:
+                begin
+                    M."Attribute ID" := 9;
+                    M."Value ID" := 9;
+                    M.Insert();
+                end;
+            2:
+                begin
+                    V."Attribute ID" := 2;
+                    V.ID := 2;
+                    V.Value := 'epsilon';
+                    V.Insert(false);
+                end;
+            3:
+                begin
+                    M."Attribute ID" := 9;
+                    M."Value ID" := 9;
+                    M.Insert();
+                    M."Value ID" := 10;
+                    M.Insert();
+                end;
+            4:
+                begin
+                    M."Attribute ID" := 9;
+                    M."Value ID" := 9;
+                    M.Insert();
+                    M.Modify();
+                end;
+            5:
+                begin
+                    V.Get(2, 1);
+                    V.Value := 'changed';
+                    V.Modify();
+                end;
+            6:
+                begin
+                    V.Get(2, 1);
+                    V.Delete();
+                end;
+            7:
+                M.ModifyAll("Value ID", 8);
+            8:
+                begin
+                    V.Get(1, 1);
+                    V.Value := 'changed';
+                    V.Modify();
+                end;
+        end;
+    end;
+
+    local procedure DrillDownWithWrite(Cell: Text; Mode: Text; Kind: Integer)
+    var
+        M: Record "NB BHT Map";
+        Attrs: TestPage "NB BHT Attrs";
+        Values: TestPage "NB BHT Values";
+    begin
+        Setup(Mode, false);
+        M."Attribute ID" := 7;
+        M."Value ID" := 7;
+        M.Insert();
+        Attrs.OpenEdit();
+        Attrs.GotoKey(1);
+        Values.Trap();
+        Attrs.Values.DrillDown();
+        Values.New();
+        WriteGap(Kind);
+        Values.Value.SetValue('pagenew');
+        Values.Close();
+        Attrs.Close();
+        Observe(Cell);
+    end;
+
+    [Test]
+    [Scope('OnPrem')]
+    procedure W01_Full_InsertUnrelatedTable()
+    begin
+        DrillDownWithWrite('W01_Full_InsertUnrelatedTable', 'full', 1);
+    end;
+
+    [Test]
+    [Scope('OnPrem')]
+    procedure W02_Full_InsertSameTable()
+    begin
+        DrillDownWithWrite('W02_Full_InsertSameTable', 'full', 2);
+    end;
+
+    [Test]
+    [Scope('OnPrem')]
+    procedure W03_Plain_InsertUnrelatedTable()
+    begin
+        DrillDownWithWrite('W03_Plain_InsertUnrelatedTable', 'plain', 1);
+    end;
+
+    [Test]
+    [Scope('OnPrem')]
+    procedure N08_TwoInsertsBetween_Refused()
+    begin
+        DrillDownWithWrite('N08_TwoInsertsBetween_Refused', 'full', 3);
+    end;
+
+    [Test]
+    [Scope('OnPrem')]
+    procedure N09_InsertThenModifyBetween_Refused()
+    begin
+        DrillDownWithWrite('N09_InsertThenModifyBetween_Refused', 'full', 4);
+    end;
+
+    [Test]
+    [Scope('OnPrem')]
+    procedure N10_ModifySameTableBetween_Refused()
+    begin
+        DrillDownWithWrite('N10_ModifySameTableBetween_Refused', 'full', 5);
+    end;
+
+    [Test]
+    [Scope('OnPrem')]
+    procedure N11_DeleteBetween_Refused()
+    begin
+        DrillDownWithWrite('N11_DeleteBetween_Refused', 'full', 6);
+    end;
+
+    [Test]
+    [Scope('OnPrem')]
+    procedure N12_ModifyAllBetween_Refused()
+    begin
+        DrillDownWithWrite('N12_ModifyAllBetween_Refused', 'full', 7);
+    end;
+
+    [Test]
+    [Scope('OnPrem')]
+    procedure N13_ModifyRowOfTheViewBetween_Refused()
+    begin
+        DrillDownWithWrite('N13_ModifyRowOfTheViewBetween_Refused', 'full', 8);
+    end;
+
     local procedure RunSender(Cell: Text; Direct: Boolean)
     var
         V: Record "NB BHT Value";

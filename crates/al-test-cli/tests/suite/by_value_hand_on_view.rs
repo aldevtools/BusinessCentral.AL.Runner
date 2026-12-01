@@ -788,6 +788,134 @@ codeunit 50184 "HV Test"
     end;
 
     [Test]
+    procedure A_PageNewLine_InsertUnrelatedBetween_Flagged()
+    var
+        R: Record "HV Row";
+        L: Record "HV Line";
+        Rows: TestPage "HV Rows";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        Rows.Trap();
+        Page.Run(Page::"HV Rows", R);
+        Rows.New();
+        AddLine('D9', 10000, 'K9');
+        Rows.Code.SetValue('X');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
+    [Test]
+    procedure A_PageNewLine_InsertSameTableBetween_Flagged()
+    var
+        R: Record "HV Row";
+        L: Record "HV Line";
+        Rows: TestPage "HV Rows";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        Rows.Trap();
+        Page.Run(Page::"HV Rows", R);
+        Rows.New();
+        AddRow(9, 'Z', 0);
+        Rows.Code.SetValue('X');
+        ExpectLogged('f={} n=4 key=Id asc=Yes');
+    end;
+
+    [Test]
+    procedure A_PageNewLine_TwoInsertsBetween_Refused()
+    var
+        R: Record "HV Row";
+        L: Record "HV Line";
+        Rows: TestPage "HV Rows";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        Rows.Trap();
+        Page.Run(Page::"HV Rows", R);
+        Rows.New();
+        AddLine('D9', 10000, 'K9');
+        AddLine('D9', 20000, 'K9');
+        Rows.Code.SetValue('X');
+        ExpectLogged('');
+    end;
+
+    [Test]
+    procedure A_PageNewLine_ModifyBetween_Refused()
+    var
+        R: Record "HV Row";
+        L: Record "HV Line";
+        Rows: TestPage "HV Rows";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        Rows.Trap();
+        Page.Run(Page::"HV Rows", R);
+        Rows.New();
+        L.Get('D1', 10000);
+        L.Kind := 'ZZ';
+        L.Modify();
+        Rows.Code.SetValue('X');
+        ExpectLogged('');
+    end;
+
+    [Test]
+    procedure A_PageNewLine_ModifySameTableBetween_Refused()
+    var
+        R: Record "HV Row";
+        L: Record "HV Line";
+        Rows: TestPage "HV Rows";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        Rows.Trap();
+        Page.Run(Page::"HV Rows", R);
+        Rows.New();
+        R.Get(3);
+        R.Name := 'Q';
+        R.Modify();
+        Rows.Code.SetValue('X');
+        ExpectLogged('');
+    end;
+
+    [Test]
+    procedure A_PageNewLine_DeleteBetween_Refused()
+    var
+        R: Record "HV Row";
+        L: Record "HV Line";
+        Rows: TestPage "HV Rows";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        Rows.Trap();
+        Page.Run(Page::"HV Rows", R);
+        Rows.New();
+        L.Get('D1', 10000);
+        L.Delete();
+        Rows.Code.SetValue('X');
+        ExpectLogged('');
+    end;
+
+    [Test]
+    procedure A_PageNewLine_InsertThenModifyBetween_Refused()
+    var
+        R: Record "HV Row";
+        L: Record "HV Line";
+        Rows: TestPage "HV Rows";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        Rows.Trap();
+        Page.Run(Page::"HV Rows", R);
+        Rows.New();
+        AddLine('D9', 10000, 'K9');
+        L.Get('D9', 10000);
+        L.Kind := 'ZZ';
+        L.Modify();
+        Rows.Code.SetValue('X');
+        ExpectLogged('');
+    end;
+
+    [Test]
     procedure A_MarkedOnly_Refused()
     var
         R: Record "HV Row";
@@ -909,6 +1037,13 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
         ("A_InitAfterRead_Validate_Refused", VIEW_REFUSED, false),
         ("A_InitAfterRead_Insert_Refused", VIEW_REFUSED, false),
         ("A_PageNewLine_SetValue_Flagged", PASS, true),
+        ("A_PageNewLine_InsertUnrelatedBetween_Flagged", PASS, true),
+        ("A_PageNewLine_InsertSameTableBetween_Flagged", PASS, true),
+        ("A_PageNewLine_TwoInsertsBetween_Refused", VIEW_REFUSED, false),
+        ("A_PageNewLine_ModifyBetween_Refused", VIEW_REFUSED, false),
+        ("A_PageNewLine_ModifySameTableBetween_Refused", VIEW_REFUSED, false),
+        ("A_PageNewLine_DeleteBetween_Refused", VIEW_REFUSED, false),
+        ("A_PageNewLine_InsertThenModifyBetween_Refused", VIEW_REFUSED, false),
         ("A_ReadInSubscriber_Validate_Refused", VIEW_REFUSED, false),
         ("A_ValidateInSubscriber_Refused", VIEW_REFUSED, false),
         ("A_CallOwnInSubscriber_Refused", VIEW_REFUSED, false),

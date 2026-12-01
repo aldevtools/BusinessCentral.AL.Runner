@@ -364,6 +364,7 @@ mod shown;
 pub(crate) mod state;
 mod table_values_allowed;
 mod temp_list_gone_row;
+pub(crate) mod tree_gap;
 mod temp_list_refill;
 mod test_end;
 mod typed_handler_temp;

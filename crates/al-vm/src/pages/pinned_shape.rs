@@ -322,7 +322,12 @@ impl Session {
         let nested = root.borrow().host.is_some();
         let mark = self.write_mark();
         let mut r = root.borrow_mut();
-        if nested || r.tree_calls.len() >= KEPT_TREE_CALLS || r.tree_calls_mark.is_some_and(|m| m != mark) {
+        if r.tree_calls_mark.is_some_and(|m| m != mark) {
+            let inserts_only = r.tree_call_end.is_some_and(|end| self.inserts_only_since(end));
+            r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only);
+            r.tree_calls_unknown = true;
+        }
+        if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
         }
         if r.tree_calls.len() < KEPT_TREE_CALLS {
@@ -340,6 +345,7 @@ impl Session {
         let (root, _) = Self::tree_root(st);
         let mut r = root.borrow_mut();
         r.tree_calls_mark = Some(self.write_mark());
+        r.tree_call_end = Some(self.call_end());
         if result.is_err()
             && let Some(last) = r.tree_calls.last_mut()
         {
@@ -527,8 +533,21 @@ impl Session {
     /// `TreeCall::failed`). `None` for a part, after a call on a part, and when the calls do not tell what the page shows
     /// (`PageState::tree_calls_unknown`: test code wrote to the store between two calls, or too many calls to keep).
     pub(super) fn test_calls_all_succeeded(st: &St) -> Option<Vec<TestCall>> {
+        Self::calls_all_succeeded(st, false)
+    }
+
+    /// [`Session::test_calls_all_succeeded`] for the one reader of `trapped_static_list_line`: two calls, with the Insert of
+    /// one gap after a `New()` between them (`TreeGap::OneInsert`, `tree_gap.rs`) no longer making the calls unknown.
+    pub(super) fn test_calls_all_succeeded_over_inserts(st: &St) -> Option<Vec<TestCall>> {
+        Self::calls_all_succeeded(st, true)
+    }
+
+    fn calls_all_succeeded(st: &St, over_inserts: bool) -> Option<Vec<TestCall>> {
         let s = st.borrow();
-        if s.host.is_some() || s.tree_calls_unknown {
+        let gap_only = over_inserts
+            && matches!(s.tree_calls.as_slice(), [first, _] if first.call == TestCall::Page(PageMethod::New))
+            && s.tree_gap == super::tree_gap::TreeGap::OneInsert { after: 1 };
+        if s.host.is_some() || (s.tree_calls_unknown && !gap_only) {
             return None;
         }
         let (_, earlier) = s.tree_calls.split_last()?;

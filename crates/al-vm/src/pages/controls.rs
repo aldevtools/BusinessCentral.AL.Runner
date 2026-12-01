@@ -1937,7 +1937,7 @@ impl Session {
             s.caught_by_trap && s.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord) && !s.modal
         };
         let line = matches!(
-            Self::test_calls_all_succeeded(st).as_deref(),
+            Self::test_calls_all_succeeded_over_inserts(st).as_deref(),
             Some([TestCall::Page(PageMethod::New | PageMethod::First), TestCall::Write(_)])
         );
         trapped_static
