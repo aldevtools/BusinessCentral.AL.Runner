@@ -1,1 +1,4 @@
 # key	entry	version
+ASS S1 Install Watch::S1_ReadsInstallTableThenSetsSingle	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
+ASS S2 Reads Single::S2_ReadsSingle	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
+ASS S3 Reads Nothing::S3_ReadsNothing	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)

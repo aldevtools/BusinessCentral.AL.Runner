@@ -5,3 +5,5 @@ ARS After Refused Install::ReadsTheInstallTable	ASSUMED ran-after-refused-step A
 ARS After Refused OnRun::PassAfterRefusedOnRun	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
 ARS After Refused Test::B_PassAfterRefusedTest	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
 ARS After Refused Test::C_FailAfterRefusedTest	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
+ARS After Failed Binding::B_FailsWhileBound	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
+ARS After Failed Random::B_DrawsAndFails	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
