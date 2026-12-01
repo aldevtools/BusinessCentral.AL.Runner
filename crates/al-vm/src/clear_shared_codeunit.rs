@@ -1396,11 +1396,11 @@ fn measured(owner: Owner, store: Store, holding: Holding, hold: TempHold) -> boo
         // "CTR Change Dims" over the store nothing else holds, rows now; ClearAll in OnRun of a Codeunit.Run
         // (RunUnbound_ClearAllInOnRun :354, a variable run twice :369, bound :335), in a procedure called directly
         // (Procedure_ResetState_Unbound :389, bound :416, marks and key :438) and in a TryFunction (:491 :506): the rows
-        // stay, the filters, marks, key and every other global reset. Which stores: `Session::temp_text_store`. Merged
-        // corpus PR 1564, ClearSharedCodeunitStoreShapes.al: the plain owner over a store of the global kinds nothing else
-        // holds, rows now, ClearAll in a procedure (Late_SevenTemps_Reset :1447) or one called through an interface
-        // (Union_ViaInterface_Filled_SetLine :1350).
-        (Plain | TableNo, Kinds, Written) => hold == TempHold::Rows,
+        // stay, the filters, marks, key and every other global reset. Which stores: `Session::temp_text_store`. The plain
+        // owner over such a store keeps main's refusal: ClearSharedCodeunitStoreShapes.al lists price stores of this
+        // holding as not measured (a Label with no Comment, one more global; al-vm test
+        // clear_all_of_a_price_store_in_an_unmeasured_shape_refuses).
+        (TableNo, Kinds, Written) => hold == TempHold::Rows,
         // Merged corpus PR 1596 (assumption clear-all-tableno-register), ClearSharedCodeunitTableNoRegister.al: the owner
         // with a TableNo, the register written (TableNoReg_Primed_OwnerRun :654, TableNoReg_RunBeforeShare_OwnerRun :697,
         // TableNoReg_RunThenPrimed_OwnerRun :711, DeepReg_Primed_OwnerRun :767, CycReg_Primed_OwnerRun :824), only read

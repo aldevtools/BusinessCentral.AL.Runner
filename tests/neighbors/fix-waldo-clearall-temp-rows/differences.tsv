@@ -8,5 +8,4 @@ CTR ClearAll Temp Tests::TempMarksKeyAuto_ClearAll	ASSUMED clear-all-unshared-te
 CTR ClearAll Temp Tests::TempAutoIncrement_ClearAll	ASSUMED clear-all-unshared-temp-store (open corpus PR 1800, ClearAllTempRowsRun.al)
 CTR ClearAll Temp Tests::TryFunction_ClearAll	ASSUMED clear-all-unshared-temp-store (open corpus PR 1800, ClearAllTempRowsRun.al)
 CTR ClearAll Temp Tests::TryFunction_ClearAllThenError	ASSUMED clear-all-unshared-temp-store (open corpus PR 1800, ClearAllTempRowsRun.al)
-CTR Neighbor Tests::PlainOwner_ProcedureReset	ASSUMED clear-all-unshared-temp-store (merged corpus PR 1564, ClearSharedCodeunitStoreShapes.al Late_SevenTemps_Reset :1447, not pinned)
 CTR Neighbor Tests::TableNoOwner_TryResetAsStatement	ASSUMED clear-all-unshared-temp-store (open corpus PR 1800, a TryFunction whose result is unused is a plain procedure call, Procedure_ResetState_Unbound :389)
