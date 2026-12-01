@@ -84,6 +84,24 @@ impl Session {
             })
     }
 
+    /// A `Consistent` call or a use noted after a mark happens now: each running guarded run with a frame of an app other
+    /// than Microsoft's (`Session::of_microsoft_app`) above its start notes that not only Microsoft's code made its marks
+    /// and uses (`GuardedBody::microsoft_code_only`). The purchase entries serve only runs where Microsoft's code made them:
+    /// their evidence runs Microsoft's apps only.
+    pub(crate) fn note_use_frames(&mut self) {
+        let objects = &self.engine.program.objects;
+        for i in 0..self.tx.guarded_bodies.len() {
+            let body = &self.tx.guarded_bodies[i];
+            if !body.microsoft_code_only {
+                continue;
+            }
+            let run_frames = self.frames.get(body.frames_at_start..).unwrap_or_default();
+            if run_frames.iter().any(|&o| !self.of_microsoft_app(objects[o].app)) {
+                self.tx.guarded_bodies[i].microsoft_code_only = false;
+            }
+        }
+    }
+
     /// Whether the guarded run `start` is the Post action's run of codeunit 91 "Purch.-Post (Yes/No)" by the procedure
     /// `SendToPosting` of table 38 "Purchase Header", not called as an event subscriber, every object of Microsoft's Base
     /// Application.

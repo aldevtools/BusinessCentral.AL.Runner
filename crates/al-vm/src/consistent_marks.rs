@@ -47,6 +47,7 @@ pub(crate) use page_view::{
     page_view_copied, page_view_ended, page_view_group0_follow, page_view_group0_kept, page_view_into_variant,
     page_view_opened,
 };
+pub(crate) use set_site::MarkerUses;
 use set_site::SetSite;
 
 /// How the variables of a table have called `Consistent` on its mark.
@@ -237,9 +238,10 @@ pub(crate) struct RunStart<'a> {
     pub(crate) marks_dropped_inside: bool,
     /// A guarded run started inside this one (`GuardedBody::runs_inside`).
     pub(crate) runs_inside: bool,
-    /// A variable that had called `Consistent` on a mark ran another record method or had its buffer written after it
-    /// (`GuardedBody::marker_used`).
-    pub(crate) marker_used: bool,
+    /// What variables that had called `Consistent` on a mark did after it (`GuardedBody::marker_uses`).
+    pub(crate) marker_uses: MarkerUses,
+    /// Only Microsoft's code made the run's `Consistent` calls and noted uses (`GuardedBody::microsoft_code_only`).
+    pub(crate) microsoft_code_only: bool,
     /// What variables that never marked did after a mark was set in the run (`GuardedBody::other_uses`).
     pub(crate) other_uses: Option<&'a OtherUses>,
     /// The marks a `Consistent(true)` lifted while the run ran (`GuardedBody::lifted`).
@@ -391,6 +393,9 @@ impl Session {
             let r = rec.borrow();
             (r.table, r.temporary)
         };
+        if !self.tx.guarded_bodies.is_empty() {
+            self.note_use_frames();
+        }
         if temporary {
             assume(Assumption::GuardedRunConsistentEnd);
         }

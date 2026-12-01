@@ -46,9 +46,14 @@ pub(crate) struct GuardedBody {
     /// The Consistent(false) marks a `Consistent(true)` lifted while this run ran (`Session::set_consistent`), with who set,
     /// released and marked them again: `consistent_marks/arg_facts.rs` reads what the record argument did to them.
     pub(crate) lifted: Vec<crate::consistent_marks::ConsistentMark>,
-    /// A variable that had called `Consistent` on a mark ran another record method or had its buffer written after it while
-    /// this run ran (`consistent_marks/set_site.rs`, `note_method_after_consistent`, `note_write_after_consistent`).
-    pub(crate) marker_used: bool,
+    /// What variables that had called `Consistent` on a mark did after it while this run ran: record methods and buffer
+    /// writes (`consistent_marks/set_site.rs`, `note_method_after_consistent`, `note_write_after_consistent`).
+    pub(crate) marker_uses: crate::consistent_marks::MarkerUses,
+    /// `Session::frames` length as this run began: the frames from there up are the run's.
+    pub(crate) frames_at_start: usize,
+    /// Every `Consistent` call and every noted use while this run ran was made with only frames of Microsoft's apps above
+    /// its start (`consistent_marks/posting_entry.rs`, `note_use_frames`).
+    pub(crate) microsoft_code_only: bool,
     /// What variables that never marked did after a mark was set in this run (`consistent_marks/other_vars.rs`).
     pub(crate) other_uses: crate::consistent_marks::OtherUses,
 }
@@ -80,7 +85,9 @@ impl Session {
                 commit_behavior_at_start: self.tx.commit_behavior,
                 runs_inside: false,
                 lifted: Vec::new(),
-                marker_used: false,
+                marker_uses: crate::consistent_marks::MarkerUses::NONE,
+                frames_at_start: self.frames.len(),
+                microsoft_code_only: true,
                 other_uses: Default::default(),
             });
         }

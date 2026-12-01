@@ -70,6 +70,15 @@ pub(crate) struct SetSite {
     peer_alive: bool,
 }
 
+impl SetSite {
+    /// Whether `lift` stands in the routine of the same codeunit instance and at the same depth as `self`: a posting
+    /// codeunit's procedure that marks its global entry record in one call and lifts it in a later one (`GRV GL
+    /// Post.FinishPosting`, ConsistentGuardedRunPreviewArgs.al :1037-:1349).
+    pub(super) fn same_routine_of_instance(&self, lift: &SetSite) -> bool {
+        self.frame.is_some() && self.frame == lift.frame && self.depth == lift.depth
+    }
+}
+
 /// How the variables of a run's marks relate, as the cells measure them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Setters {
@@ -147,6 +156,70 @@ impl Setters {
     }
 }
 
+/// What a variable that set, released or marked again a mark did after its `Consistent`: a record method with this
+/// argument count, or a write of its buffer (`BufferWrite`). The kinds the purchase entries read (`preview_args.rs`); every
+/// other method and write is `Other`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum MarkerUse {
+    Init,
+    Insert,
+    InsertRunTrigger,
+    IsTemporary,
+    RecordId,
+    TestField,
+    CopyLinks,
+    FieldAssign,
+    RecordAssign,
+    Other,
+}
+
+impl MarkerUse {
+    fn of_method(method: RecordOp, args: &[Value]) -> MarkerUse {
+        use RecordOp as R;
+        match (method, args.len()) {
+            (R::Init, 0) => MarkerUse::Init,
+            (R::Insert, 0) => MarkerUse::Insert,
+            (R::Insert, 1) => MarkerUse::InsertRunTrigger,
+            (R::IsTemporary, 0) => MarkerUse::IsTemporary,
+            (R::RecordId, 0) => MarkerUse::RecordId,
+            (R::TestField, 1) => MarkerUse::TestField,
+            (R::CopyLinks, 1) => MarkerUse::CopyLinks,
+            _ => MarkerUse::Other,
+        }
+    }
+
+    fn of_write(write: BufferWrite) -> MarkerUse {
+        match write {
+            BufferWrite::FieldAssign => MarkerUse::FieldAssign,
+            BufferWrite::RecordAssign => MarkerUse::RecordAssign,
+            BufferWrite::Other => MarkerUse::Other,
+        }
+    }
+}
+
+/// The set of [`MarkerUse`] kinds a guarded run saw (`GuardedBody::marker_uses`, `RunStart::marker_uses`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) struct MarkerUses(u16);
+
+impl MarkerUses {
+    /// No variable that marked ran a record method or had its buffer written after its `Consistent`.
+    pub(crate) const NONE: MarkerUses = MarkerUses(0);
+
+    pub(crate) const fn of(uses: &[MarkerUse]) -> MarkerUses {
+        let mut bits = 0;
+        let mut i = 0;
+        while i < uses.len() {
+            bits |= 1 << uses[i] as u16;
+            i += 1;
+        }
+        MarkerUses(bits)
+    }
+
+    fn with(self, use_: MarkerUse) -> MarkerUses {
+        MarkerUses(self.0 | 1 << use_ as u16)
+    }
+}
+
 impl Session {
     /// A record method `method` of `rec` ended inside a guarded run (`guarded_body_record_op`). When it is not `Consistent`
     /// it is noted (`note_marker_used`): no cell runs a record method on a variable after its `Consistent` (the steps that
@@ -157,7 +230,7 @@ impl Session {
         if method == RecordOp::Consistent {
             return;
         }
-        if !self.note_marker_used(rec) {
+        if !self.note_marker_used(rec, MarkerUse::of_method(method, args)) {
             self.note_other_method(method, rec, args);
         }
     }
@@ -169,14 +242,15 @@ impl Session {
     /// `GRV W Holder` :838-:852). On any other variable it is a use `other_vars.rs` judges.
     #[inline]
     pub(crate) fn note_write_after_consistent(&mut self, rec: &Rec, write: BufferWrite) {
-        if !self.tx.guarded_bodies.is_empty() && !self.note_marker_used(rec) {
+        if !self.tx.guarded_bodies.is_empty() && !self.note_marker_used(rec, MarkerUse::of_write(write)) {
             self.note_other_write(rec, write);
         }
     }
 
     /// When `rec` set, released or marked again a mark of the open transaction or one a running guarded run saw lifted,
-    /// every running guarded run notes it (`GuardedBody::marker_used`) and this answers true.
-    fn note_marker_used(&mut self, rec: &Rec) -> bool {
+    /// every running guarded run notes `use_` (`GuardedBody::marker_uses`) and who made it (`note_use_frames`), and this
+    /// answers true.
+    fn note_marker_used(&mut self, rec: &Rec, use_: MarkerUse) -> bool {
         let at = std::rc::Rc::as_ptr(rec);
         // A mark's `Weak` keeps the variable's allocation, so its address names no other variable.
         let marked_by =
@@ -185,8 +259,9 @@ impl Session {
             || self.tx.guarded_bodies.iter().any(|b| b.lifted.iter().any(marked_by));
         if marker {
             for body in &mut self.tx.guarded_bodies {
-                body.marker_used = true;
+                body.marker_uses = body.marker_uses.with(use_);
             }
+            self.note_use_frames();
         }
         marker
     }
