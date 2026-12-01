@@ -45,7 +45,6 @@ impl Session {
     pub(crate) fn cleared_slot_defaults(&mut self, slots: &[al_ir::Slot]) -> Vec<Value> {
         let fresh = self.slot_defaults(slots);
         fresh.iter().for_each(al_builtins::xml::mark_cleared);
-        fresh.iter().for_each(|v| self.note_cleared_reports(v));
         fresh
     }
 }

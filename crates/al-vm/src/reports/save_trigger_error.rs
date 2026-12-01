@@ -281,31 +281,49 @@ impl Session {
             .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
     }
 
-    /// Whether `inst`, the instance a report variable holds, is the fresh variable the SaveAs cells save through: a local
-    /// declared in the routine whose first use is the SaveAs (corpus pull request 1747, SaveAsTriggerErrorsReportExt.al at
-    /// f19b3ef7: `SRX Mode` Save and SaveStatement :85-122, the `_VariableAssigned_Pdf` tests :569-608). Nothing used it (not
-    /// initialized, no report method ran on it), and no `Clear` or `ClearAll` made it (`report_cleared`): no cell clears the
-    /// variable before the save.
-    pub(crate) fn report_variable_fresh(&self, inst: &Inst) -> bool {
-        !inst.borrow().initialized
-            && !self.report_method_ran_on(inst)
-            && !(self.report.report_cleared.iter()).any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
+    /// Whether `inst`, the receiver `receiver` of a report method in frame `f`, is the fresh variable the SaveAs cells save
+    /// through: a local the routine declares, holding the instance its declaration made (`Frame::declared_reports`), whose
+    /// first use is the SaveAs (corpus pull request 1747, SaveAsTriggerErrorsReportExt.al at f19b3ef7: `SRX Mode` Save and
+    /// SaveStatement :85-122, the `_VariableAssigned_Pdf` tests :569-608). Nothing used it (not initialized, no report method
+    /// ran on it). A global, a parameter, a local that holds another instance (an assignment) and one handed by reference before
+    /// (`Clear`, a `var` argument: `forget_declared_reports`) are not fresh.
+    pub(crate) fn report_variable_fresh(&self, inst: &Inst, receiver: Option<&ir::Arg>, f: &crate::Frame) -> bool {
+        let declared = match receiver {
+            Some(ir::Arg::Ref(ir::Place::Local(slot))) => {
+                (f.declared_reports.iter()).any(|(s, w)| s == slot && w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
+            }
+            _ => false,
+        };
+        declared && !inst.borrow().initialized && !self.report_method_ran_on(inst)
     }
 
-    /// Notes the report instances `v` holds, the value a `Clear` (`interp.rs` `builtin_write_back`) or a `ClearAll`
-    /// (`slot_default.rs` `cleared_slot_defaults`) left in a variable or an array of them (`report_cleared`).
-    pub(crate) fn note_cleared_reports(&mut self, v: &Value) {
-        match v {
-            Value::Array(a) => a.borrow().iter().for_each(|e| self.note_cleared_reports(e)),
-            Value::Codeunit(rc)
-                if self.engine.program.objects[rc.borrow().object as usize].is_kind(al_ir::ObjKind::Report) =>
-            {
-                let list = &mut self.report.report_cleared;
-                list.retain(|w| w.strong_count() > 0);
-                list.push(Rc::downgrade(rc));
-            }
-            _ => {}
-        }
+    /// The report variables the routine of `chunk` declares (`Chunk::report_locals`), by slot, with the instance each
+    /// declaration made in `locals`, its slots as the frame starts (`Frame::declared_reports`). None for a routine that runs
+    /// without a chunk.
+    pub(crate) fn declared_reports(
+        chunk: Option<&crate::exec::Chunk>,
+        locals: &[Value],
+    ) -> Vec<(usize, std::rc::Weak<RefCell<Instance>>)> {
+        let Some(c) = chunk.filter(|c| !c.report_locals.is_empty()) else {
+            return Vec::new();
+        };
+        (c.report_locals.iter())
+            .filter_map(|&i| match locals.get(i) {
+                Some(Value::Codeunit(rc)) => Some((i, Rc::downgrade(rc))),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A declared report local handed by reference to a builtin (`Clear`) or a procedure (a `var` argument) no longer counts
+    /// as declared (`Frame::declared_reports`): no cell passes the variable on before the save, and `Clear` of an unused
+    /// instance keeps it.
+    pub(crate) fn forget_declared_reports(args: &[ir::Arg], f: &mut crate::Frame) {
+        let by_ref = |slot: usize| {
+            args.iter()
+                .any(|a| matches!(a, ir::Arg::Ref(ir::Place::Local(l)) if *l == slot))
+        };
+        f.declared_reports.retain(|(s, _)| !by_ref(*s));
     }
 
     /// Notes that a report method ran on the instance it was called on, or for a `CurrReport` call on the running one

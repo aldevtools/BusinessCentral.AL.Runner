@@ -851,9 +851,6 @@ pub(crate) struct ReportState {
     /// Report instances a report method ran on (`reports/excel_sheets.rs` `report_call`, after the call): an instance that is
     /// not listed had only procedure calls since it was made, the one instance fact of the measured RunRequestPage.
     pub(crate) report_methods_ran: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// Report instances a `Clear` or `ClearAll` left in a variable (`reports/save_trigger_error.rs` `note_cleared_reports`):
-    /// a listed instance is not the fresh variable of the SaveAs cells (`report_variable_fresh`).
-    pub(crate) report_cleared: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The report method running now (`reports/excel_sheets.rs` `report_call`) was called on a report variable that is
     /// fresh (`report_variable_fresh`). Read by the SaveAs gate at the start of its run.
     pub(crate) fresh_receiver: bool,
