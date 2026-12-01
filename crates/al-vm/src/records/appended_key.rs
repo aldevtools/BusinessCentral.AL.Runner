@@ -78,8 +78,8 @@ impl Session {
         unsupported(format!("Record.{}(): {APPENDED_KEY}", method.name()))
     }
 
-    /// Before `kind` (`RecordRef` or `FieldRef`) `method` on the buffer `rec` (`refs.rs` `open_ref_by_value`,
-    /// `fieldref_op`): as [`Session::appended_key_record_op`]. A FieldRef's `Value` runs: a read of the marked field refuses
+    /// Before `kind` (`RecordRef` or `FieldRef`) `method` on the buffer `rec` (`refs.rs` `recordref_op_inner`,
+    /// `fieldref_op`: each runs it before its first early return): as [`Session::appended_key_record_op`]. A FieldRef's `Value` runs: a read of the marked field refuses
     /// the unknown value, a read of another field is that field's, a write of the marked field drops the mark.
     pub(crate) fn appended_key_ref_op(&self, kind: &str, method: &str, rec: &Rec) -> Result<(), Signal> {
         if !self.appended_key_marked {
@@ -99,6 +99,12 @@ impl Session {
                     | "FieldExist"
                     | "ReadPermission"
                     | "WritePermission"
+                    // Open, Close, GetTable and Copy replace the ref's buffer and read none of the marked one (a Copy or GetTable
+                    // source keeps its mark through `appended_key_args`).
+                    | "Open"
+                    | "Close"
+                    | "GetTable"
+                    | "Copy"
             ),
             "FieldRef" => matches!(
                 method,

@@ -1048,3 +1048,47 @@ fn a_host_that_takes_a_ref_to_the_appended_buffer_refuses() {
         );
     }
 }
+
+// The gate of the appended key runs before every early return of `fieldref_op` and `recordref_op_inner` (review round 6 of
+// the change log pull request): a user-name FieldRef (`LibraryValue::UserNameFieldRef`, which shares the marked buffer) answers
+// Number, Class, Type, Length and Name, as every FieldRef does on a marked buffer, and refuses CalcField and GetFilter (Value
+// passes the gate and keeps its own refusal before CalcField);
+// RecordRef Open, Close, GetTable and Copy move the buffer and run, Get(RecordId) reads it and refuses.
+#[test]
+fn a_user_name_fieldref_on_the_appended_buffer_runs_only_what_reads_no_field() {
+    let shape = |body: &str| {
+        format!(
+            "codeunit 60911 Inst {{ Subtype = Install; trigger OnInstallAppPerCompany() begin end; }}
+            codeunit 60912 T {{ Subtype = Test;
+                [Test] procedure Shape() var L: Record \"Log Row\"; R: RecordRef; F: FieldRef; V: Variant; I: RecordId; begin L.Insert(); R.GetTable(L); {body} end; }}"
+        )
+    };
+    let runs = ["F := R.Field(2000000006); if (F.Number() <> 2000000006) or (F.Name() = '') or (F.Length() <> 80) then Error('m');"];
+    let refuses = [
+        "F := R.Field(2000000006); F.CalcField(); V := F.Value();",
+        "F := R.Field(2000000006); V := F.GetFilter();",
+    ];
+    for body in runs {
+        let (o, _) = run_appends(&shape(body));
+        assert_eq!(o[0].1, Outcome::Pass, "{body}: {o:?}");
+    }
+    for body in refuses {
+        let (o, _) = run_appends(&shape(body));
+        assert!(not_run_for(&o[0].1, "AutoIncrement key of a row appended"), "{body}: {o:?}");
+    }
+    let moves = ["R.Close();", "S.GetTable(K);", "S.Open(Database::\"Log Row\"); R.Copy(S);"];
+    for body in moves {
+        let tests = format!(
+            "codeunit 60911 Inst {{ Subtype = Install; trigger OnInstallAppPerCompany() begin end; }}
+            codeunit 60912 T {{ Subtype = Test;
+                [Test] procedure Shape() var L: Record \"Log Row\"; K: Record Other; R: RecordRef; S: RecordRef; begin L.Insert(); R.GetTable(L); {body} end; }}"
+        );
+        let (o, _) = run_appends(&tests);
+        assert_eq!(o[0].1, Outcome::Pass, "{body}: {o:?}");
+    }
+    let get = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60912 T { Subtype = Test;
+            [Test] procedure Shape() var L: Record \"Log Row\"; R: RecordRef; I: RecordId; begin L.Insert(); R.GetTable(L); I := L.RecordId(); R.Get(I); end; }";
+    let (o, _) = run_appends(get);
+    assert!(not_run_for(&o[0].1, "AutoIncrement key of a row appended"), "{o:?}");
+}

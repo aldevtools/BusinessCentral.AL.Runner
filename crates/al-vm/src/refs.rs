@@ -485,11 +485,10 @@ impl Session {
     }
 
     /// The open record of a RecordRef method that is no early arm of `recordref_op_inner`, past the by-value view gate
-    /// (`records/by_value_view.rs` `by_value_ref_runs`).
+    /// (`records/by_value_view.rs` `by_value_ref_runs`). The appended-key gate ran before, at the top of `recordref_op_inner`.
     fn open_ref_by_value(&self, lib: &Lib, method: &str) -> Result<Rec, Signal> {
         let rec = Self::open_ref(lib, &format!("RecordRef.{method}"))?;
         Self::by_value_ref_runs("RecordRef", method, &rec)?;
-        self.appended_key_ref_op("RecordRef", method, &rec)?;
         Ok(rec)
     }
 
@@ -994,6 +993,14 @@ impl Session {
     }
 
     fn recordref_op_inner(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
+        // The appended-key gate first, before any early arm below returns (a gate after an early return never sees its method).
+        let buffer = match &*lib.borrow() {
+            LibraryValue::RecordRef(r) => Some(r.clone()),
+            _ => None,
+        };
+        if let Some(rec) = buffer {
+            self.appended_key_ref_op("RecordRef", method, &rec)?;
+        }
         match method {
             "Open" => return self.rr_open(lib, args),
             "Get" if matches!(args.first(), Some(Value::Library(n, _)) if n.eq_ignore_ascii_case("RecordId")) => {
@@ -1553,7 +1560,13 @@ impl Session {
     }
 
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
-        if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
+        // The appended-key gate before the user-name arm returns: that FieldRef shares the buffer of its record.
+        let user_name = match &*lib.borrow() {
+            LibraryValue::UserNameFieldRef { rec, .. } => Some(rec.clone()),
+            _ => None,
+        };
+        if let Some(rec) = user_name {
+            self.appended_key_ref_op("FieldRef", method, &rec)?;
             return self.user_name_fieldref_op(method, lib, args);
         }
         let (rec, pos) = match &*lib.borrow() {
