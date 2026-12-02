@@ -664,7 +664,8 @@ fn empty_list_part_rec_holds_the_link_values() {
 /// Shapes probe 1335 does not measure: a link to a field outside the key, PopulateAllFields, a SourceTableView, an OnNewRecord, a
 /// filter the part sets itself, an unlinked part, a List or ListPlus host, a host moved by Next() or New(). The Card and ListPlus
 /// shapes keep the blank Rec the runtime gave before the change (`act=0//0/`); these are not BC's values, they guard against the
-/// rule reaching a shape nobody measured. On the List host the blank Rec was a wrong result (al-runner issue 6924): the read of
+/// rule reaching a shape nobody measured (the link outside the key and the SourceTableView on a Card are measured since, see
+/// `empty_list_part_rec_outside_the_measured_shape`). On the List host the blank Rec was a wrong result (al-runner issue 6924): the read of
 /// a field the part's filters name is refused there. The List host's part has no OnAfterGetCurrRecord, a trigger set no
 /// List-host probe cell holds (`pages/empty_part_rec_list.rs`).
 const UNMEASURED_SRC: &str = r#"
@@ -774,21 +775,29 @@ codeunit 75191 "PG EPU Tests"
 
 /// Every unmeasured shape of a Card or ListPlus host reads the blank record, as before the change; on the List host the read
 /// is refused, with the fact that left the measured cells. Each test raises what the part's action logged.
+///
+/// Two of these shapes on a Card host are measured since (al-runner issue 10025, corpus pull request 1844,
+/// pages/parts/EmptyPartRecLinkView.al) and read BC's values under assumption `empty-part-rec-view-or-non-key-link`: the link to
+/// a field outside the key puts only its key value on Rec (`act=75180//0/`; :1575 a field() outside the key leaves it blank),
+/// and the SourceTableView const on a key field puts its value on Rec next to the link's (`act=75180/A/5/`; :1620 `A/7`).
 #[test]
 fn empty_list_part_rec_outside_the_measured_shape() {
     // Each test alone: the test pins each shape's own result, not what an earlier refused one leaves (ADR-083).
     let o = outcomes_alone_in(UNMEASURED_SRC, "PG EPU Tests");
     assert_eq!(o.len(), 18, "{o:?}");
+    let reads = |outcome: &Outcome, want: &str| {
+        matches!(outcome, Outcome::Fail(m) if m == want)
+            || matches!(outcome, Outcome::NotRun(m) if m.ends_with(&format!("this failure is not trusted: {want}")))
+    };
     let wrong: Vec<_> = o
         .iter()
         .filter(|(name, outcome)| match name.as_str() {
             "ListView" | "ListEdit" => !matches!(outcome, Outcome::NotRun(m)
                 if m.starts_with("a read of Rec of a part that shows no row")
                     && m.contains("(the part page has a property, a trigger")),
-            _ => {
-                !matches!(outcome, Outcome::Fail(m) if m == "act=0//0/")
-                    && !matches!(outcome, Outcome::NotRun(m) if m.ends_with("this failure is not trusted: act=0//0/"))
-            }
+            "CardView_NonKeyLink" | "CardEdit_NonKeyLink" => !reads(outcome, "act=75180//0/"),
+            "CardView_SourceTableView" | "CardEdit_SourceTableView" => !reads(outcome, "act=75180/A/5/"),
+            _ => !reads(outcome, "act=0//0/"),
         })
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");

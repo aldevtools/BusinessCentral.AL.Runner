@@ -1,0 +1,12 @@
+# key	entry
+NB EPV Tests::ViewAndNonKeyConst_Served	ASSUMED empty-part-rec-view-or-non-key-link (corpus PR 1844, open: EmptyPartRecLinkView.al:1305)
+NB EPV Tests::ViewOnly_Served	ASSUMED empty-part-rec-view-or-non-key-link (corpus PR 1844, open: EmptyPartRecLinkView.al:1350)
+NB EPV Tests::NonKeyConst_Served	ASSUMED empty-part-rec-view-or-non-key-link (corpus PR 1844, open: EmptyPartRecLinkView.al:1395)
+NB EPV Tests::NonKeyField_Served	ASSUMED empty-part-rec-view-or-non-key-link (corpus PR 1844, open: EmptyPartRecLinkView.al:1575)
+NB EPV Tests::KeyViewConst_Served	ASSUMED empty-part-rec-view-or-non-key-link (corpus PR 1844, open: EmptyPartRecLinkView.al:1620)
+NB EPV Tests::KeyViewRange_Served	ASSUMED empty-part-rec-view-or-non-key-link (corpus PR 1844, open: EmptyPartRecLinkView.al:1845)
+NB EPV Tests::SortedView_Served	ASSUMED empty-part-rec-view-or-non-key-link (corpus PR 1844, open: EmptyPartRecLinkView.al:1665)
+NB EPV Tests::EveryLinkFieldOutsideKey_Served	ASSUMED empty-part-rec-view-or-non-key-link (corpus PR 1844, open: EmptyPartRecLinkView.al:1710)
+NB EPV Tests::DocumentHost_Served	ASSUMED empty-part-rec-view-or-non-key-link (corpus PR 1844, open: EmptyPartRecLinkView.al:2089)
+NB EPV Tests::CardOpenEdit_ViewAndNonKeyConst_Served	ASSUMED empty-part-rec-view-or-non-key-link (corpus PR 1844, open: EmptyPartRecLinkView.al:1320)
+NB EPV Tests::CardNext_ViewAndNonKeyConst_KeepsMain	ASSUMED empty-part-rec-view-or-non-key-link (the landing as the host opens, corpus PR 1844; after Next the part keeps main's blank Rec: Next is no measured landing)

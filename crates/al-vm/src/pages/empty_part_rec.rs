@@ -11,14 +11,25 @@
 //! (:634). The fields outside the link stay blank. The part's OnAfterGetCurrRecord sees the same values
 //! (pages/parts/SelectionFilterLinkedPartNoRow.al:153).
 //!
-//! Only that shape is changed. Every link field is a key field and the link is the part's only filter; the part has no
-//! SourceTableView, no PopulateAllFields and no OnNewRecord (trigger or subscriber); the host is a top-level Card or Document
-//! page; the part lands as the host opens or after a GoToRecord of a host opened for view. The values are those
-//! `stamp_from_filters` puts on a new line, which in that shape are exactly the link's single values on key fields. A part of
-//! a top-level List host outside the cells gets the fields its filters name unknown, and a read of one is refused (al-runner
-//! issue 6924: the blank record there was a wrong result on a List host whose part control has UpdatePropagation = Both).
-//! Every other part keeps the blank record it had before (`suite/empty_part_rec_link.rs`
-//! `empty_list_part_rec_outside_the_measured_shape`).
+//! A SourceTableView on the part and a link on a field outside the key change nothing of that rule, measured on BC 29 by corpus
+//! pull request 1844, pages/parts/EmptyPartRecLinkView.al (al-runner issue 10025; served under assumption
+//! `empty-part-rec-view-or-non-key-link` until a corpus bump pins it): Rec holds the single values of the part's filters on
+//! key fields, from the SubPageLink and from the SourceTableView alike, and a field outside the key stays blank, linked or not
+//! (:1305 view and const outside the key `act=A/0/false/`, :1395 const outside the key, :1575 field() outside the key, :1620
+//! view const on a key field `act=A/7/false/`, :1800 view filter() of one value, :1845 view range `act=A/0/false/`, :1665 view
+//! that only sorts, :1710 every link field outside the key `act=0//`); temporary and stored (:1485), InsertAllowed at its
+//! default (:1755), read by a host action through `CurrPage.<part>.Page` (:1335) and on the repro's route, Page.Run after
+//! SetTableView and SetRecord behind TestPage.Trap (:1890), after GoToRecord (:1949), on OpenNew (:1967) and on a Document
+//! host (:2089).
+//!
+//! Only those shapes are changed (`card_part_shape`). The part has no PopulateAllFields and no OnNewRecord (trigger or
+//! subscriber); its control has no SubPageView and no Provider; every filter is its SubPageLink, or exactly its SourceTableView
+//! in filter group 2; a filter outside the key has one value, a view filter on a key field is a const, a filter() of one value
+//! or a range; the host is a top-level Card or Document page; the part lands as the host opens or after a GoToRecord of a host
+//! opened for view. The values are those `stamp_from_filters` puts on a new line (key fields only). A part of a top-level List
+//! host outside the cells gets the fields its filters name unknown, and a read of one is refused (al-runner issue 6924: the
+//! blank record there was a wrong result on a List host whose part control has UpdatePropagation = Both). Every other part
+//! keeps the blank record it had before (`suite/empty_part_rec_link.rs` `empty_list_part_rec_outside_the_measured_shape`).
 //!
 //! The List host (al-runner issue 6924, comment 6822249976: the reporter's host is a List page) is pinned by
 //! tests/al-language/pages/parts/EmptyPartRecLinkList.al in the cells that file measures; its allowlist is
@@ -26,32 +37,22 @@
 //! only while a read the cell measured runs: a test Invoke of an action of the part right after the landing, which ends at
 //! any other test call on the host or its parts that starts inside it (`Session::reading_empty_list_rec`,
 //! `Session::end_read_at_test_call`). Code that the Invoke runs itself (the action body and what it calls) reads the values.
+//! The List-host part keeps the shape of probe 1335: no SourceTableView, the link its only filter, every link field in the key.
+//! The read is a test call on a control (`reading_empty_list_rec`, called by `dirty_step.rs`) with the landing's facts unchanged
+//! (`measured_read`; `PageState::empty_list_landing`, `EmptyListLanding`: the landing's step count, measured reads and store
+//! state, which is the store's change counter and `Session::rollbacks`); the landing ends when the part reads its view again and
+//! at a page-code call on the part (`end_empty_list_landing`).
 //!
-//! What Rec of a ListPart that shows no row holds after it read its empty view: the single values of
-//! its SubPageLink on key fields (const, field, a filter of one value; not a range; stamped by
-//! `stamp_from_filters`), only for the measured shape: link fields all in the key and the link the
-//! part's only filter, no SourceTableView, PopulateAllFields or OnNewRecord, a top-level Card or
-//! Document host on a stored row or the OpenNew row, the part landing as the host opens or after a
-//! GoToRecord of a host opened for view that left the row (al-runner issue 6924, page 1178's
-//! OpenInDetail; corpus pull request 1335 pages/parts/EmptyPartRecLink.al), or a List-host cell
-//! (`empty_part_rec_list.rs`). A part of a top-level List host outside the cells gets the fields its
-//! filters name as `Value::Unknown` (a read is refused with the first fact outside the cells); in a
-//! cell the fields the filters name are unknown too, and Rec holds the values only while a read the
-//! cell measured runs (`reading_empty_list_rec`, called by `dirty_step.rs` around a test call on a
-//! control: a test Invoke of an action of the part right after the landing, with the landing's facts
-//! unchanged, `measured_read`; `PageState::empty_list_landing`, `EmptyListLanding`: the landing's
-//! step count, measured reads and store state, which is the store's change counter and
-//! `Session::rollbacks`; the landing ends when the part reads its view again and at a page-code call
-//! on the part, `end_empty_list_landing`); every other part keeps the blank record. Entry points:
-//! `empty_part_rec` (by `page_first_row_from` and, for a part of a List host, by `filter.rs`);
+//! Entry points: `empty_part_rec` (by `page_first_row_from` and, for a part of a List host, by `filter.rs`);
 //! `reading_empty_list_rec`; `Session::host_move_running` (`HostMove`, set in `pageops.rs`).
 
 use super::empty_part_rec_list::ListCell;
 use super::parts::LINK_GROUP;
 use super::pinned_shape::{PartStep, TestCall};
 use super::*;
-use al_builtins::filter::FilterExpr;
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
+use al_data::TableDef;
 
 impl Session {
     /// Rec of part `st`, which shows no row, is the blank record with the single values of its SubPageLink on it (see the
@@ -276,13 +277,22 @@ impl Session {
         }
         let engine = self.engine();
         let object = st.borrow().object as usize;
-        let own_view = engine.program.objects[object].properties.iter().any(|(k, v)| {
-            k.eq_ignore_ascii_case("SourceTableView") || (k.eq_ignore_ascii_case("PopulateAllFields") && is_true(v))
-        });
-        if own_view || self.declares(st, "onnewrecord") || engine.events.is_subscribed(object, "onnewrecordevent") {
-            return Ok(Shape::Miss(
-                "the part has a SourceTableView, PopulateAllFields or an OnNewRecord",
-            ));
+        let properties = &engine.program.objects[object].properties;
+        let populate_all = properties
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("PopulateAllFields") && is_true(v));
+        if populate_all || self.declares(st, "onnewrecord") || engine.events.is_subscribed(object, "onnewrecordevent") {
+            return Ok(Shape::Miss("the part has PopulateAllFields or an OnNewRecord"));
+        }
+        let view = properties
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("SourceTableView"))
+            .map(|(_, v)| v.clone());
+        let Ok(cell) = list_cell else {
+            return self.card_part_shape(st, view.as_deref());
+        };
+        if view.is_some() {
+            return Ok(Shape::Miss("the part has a SourceTableView"));
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
@@ -296,9 +306,6 @@ impl Session {
                 "a filter of the part that is not its SubPageLink on a key field",
             ));
         }
-        let Ok(cell) = list_cell else {
-            return Ok(Shape::Measured);
-        };
         // Every List-host cell that runs links a host value that is not blank (EmptyPartRecLinkList.al: heads A, B, RA..RC;
         // the cell with no host row, :1322, does not run).
         let blank_link = r.filters.iter().any(|f| {
@@ -309,6 +316,118 @@ impl Session {
             return Ok(Shape::Miss("a field link whose host value is blank"));
         }
         Ok(Shape::ListCell(cell))
+    }
+
+    /// The shape of part `st` of a top-level Card or Document host (see the module). Probe 1335's shape (no SourceTableView,
+    /// every filter the SubPageLink on a key field) is pinned; a SourceTableView or a link filter outside the key runs under
+    /// assumption `empty-part-rec-view-or-non-key-link` in the forms corpus PR 1844 measures, and every other filter is a miss.
+    fn card_part_shape(&mut self, st: &St, view: Option<&str>) -> Result<Shape, Signal> {
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let view_filters = match view {
+            Some(raw) => match self.view_group_filters(&rec, &table, raw)? {
+                Some(filters) => Some(filters),
+                None => return Ok(Shape::Miss("a SourceTableView with an Enum const or a blank date")),
+            },
+            None => None,
+        };
+        let key = &table.keys[0];
+        let r = rec.borrow();
+        let mut beyond_1335 = view.is_some();
+        for f in &r.filters {
+            let in_key = key.contains(&f.field);
+            let measured = match f.group {
+                LINK_GROUP if in_key => true,
+                // EmptyPartRecLinkView.al:1395 const, :1575 field(), :1710 every link field outside the key.
+                LINK_GROUP => single_value(&f.expr),
+                // :1620 const and :1800 filter() of one value (stamped), :1845 a range (not stamped); :1305 const outside the key.
+                SOURCE_VIEW_GROUP if view_filters.is_some() => {
+                    if in_key {
+                        matches!(&f.expr, FilterExpr::Eq(_) | FilterExpr::Range(Some(_), Some(_)))
+                    } else {
+                        single_value(&f.expr)
+                    }
+                }
+                _ => false,
+            };
+            if !measured {
+                return Ok(Shape::Miss(
+                    "a filter of the part that is not its SubPageLink or its SourceTableView in a form the probes measure",
+                ));
+            }
+            beyond_1335 |= !in_key;
+        }
+        if let Some(filters) = &view_filters {
+            let in_view: Vec<_> = r
+                .filters
+                .iter()
+                .filter(|f| f.group == SOURCE_VIEW_GROUP)
+                .cloned()
+                .collect();
+            if !crate::records::same_filters(filters, &in_view) {
+                return Ok(Shape::Miss(
+                    "filter group 2 of the part holds more than its SourceTableView",
+                ));
+            }
+        }
+        drop(r);
+        if beyond_1335 {
+            if !self.part_link_plain(st) {
+                return Ok(Shape::Miss("the part control has a SubPageView or a Provider"));
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EmptyPartRecViewOrNonKeyLink);
+        }
+        Ok(Shape::Measured)
+    }
+
+    /// The filters SourceTableView `raw` of a part over `table` puts in filter group 2 as the page applies it at its open
+    /// (`page_open.rs`), built on a copy of `rec`; `None` for a view with an Enum const or a blank date, which the page holds
+    /// in other forms and no probe cell has.
+    fn view_group_filters(
+        &mut self,
+        rec: &Rec,
+        table: &TableDef,
+        raw: &str,
+    ) -> Result<Option<Vec<FieldFilter>>, Signal> {
+        let source = crate::views::page_source_view(table, &crate::views::property_view(raw.trim()))?;
+        if !source.enum_consts.is_empty() || !source.blank_dates.is_empty() {
+            return Ok(None);
+        }
+        let copy: Rec = Rc::new(RefCell::new(rec.borrow().clone()));
+        copy.borrow_mut().filters.clear();
+        self.set_view_in(&copy, table, &source.view, Some(SOURCE_VIEW_GROUP), false, false, false)?;
+        let filters = copy.borrow().filters.clone();
+        Ok(Some(filters))
+    }
+
+    /// Whether the control that shows part `st` has neither a SubPageView nor a Provider: no probe cell of the part outside
+    /// probe 1335's shape has one.
+    fn part_link_plain(&self, st: &St) -> bool {
+        let Some((host, control)) = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)))
+        else {
+            return false;
+        };
+        page_of(&self.engine(), &host).controls[control]
+            .part_link
+            .as_ref()
+            .is_some_and(|l| l.view.is_none() && l.provider.is_none())
+    }
+}
+
+/// The filter group a page's SourceTableView lands in (corpus testpage/TestPageSourceTableView.al:
+/// FiltersAreInFilterGroup2WhenOnOpenPageRuns; `page_open.rs`).
+const SOURCE_VIEW_GROUP: i32 = 2;
+
+/// Whether `expr` keeps one value: the form of every filter outside the key a probe cell has (a const or a field()).
+fn single_value(expr: &FilterExpr) -> bool {
+    match expr {
+        FilterExpr::Eq(_) => true,
+        FilterExpr::Range(Some(a), Some(b)) => ops::compare(a, b).is_ok_and(|o| o.is_eq()),
+        _ => false,
     }
 }
 
