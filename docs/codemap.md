@@ -372,11 +372,11 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear and ClearAll of a codeunit variable another holder shares. Entry: `clear_shared_codeunit`.
-- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree shared into a TableNo owner. Entry: `uncalled_tree_pair`, `uncalled_tree_path`, `codeunit_run_noting_caller`, `codeunit_run_by_id_noting_caller`.
-- `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding store tree (open corpus PR 1672). Entry: `self_tree`.
-- `clear_shared_codeunit/iface_tree.rs`: ClearAll of a sale tree that uses interfaces (merged corpus PR 1805, awaiting pin). Entry: `iface_tree`.
-- `clear_shared_codeunit/sale_tree.rs`: ClearAll of a wide tree shared with a SingleInstance session (open corpus PR 1789), and with view nodes (merged corpus PR 1810, awaiting pin). Entry: `sale_tree`.
-- `clear_shared_codeunit/temp_rows.rs`: ClearAll of an unshared store with temporary rows, bound or not (open corpus PR 1800) and its refusal. Entry: `bound_temp_stores`, `temp_rows_refusal`.
+- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree in a TableNo owner. Entry: `uncalled_tree_pair`.
+- `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding tree (corpus PR 1672). Entry: `self_tree`.
+- `clear_shared_codeunit/iface_tree.rs`: ClearAll of a sale tree with interface nodes (corpus PR 1805). Entry: `iface_tree`.
+- `clear_shared_codeunit/sale_tree.rs`: ClearAll of a tree a SingleInstance session shares (corpus PRs 1789, 1810). Entry: `sale_tree`.
+- `clear_shared_codeunit/temp_rows.rs`: ClearAll of an unshared store with temporary rows (corpus PR 1800). Entry: `bound_temp_stores`.
 - `crm.rs`: A `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
