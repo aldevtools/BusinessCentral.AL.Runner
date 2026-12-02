@@ -43,12 +43,15 @@ pub(crate) use insert_buffer::{DeferredInsert, InsertKind, InsertQueue};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
+pub(crate) mod insert_delete_xrec;
 mod nested_validate;
 mod running_call_xrec;
+pub(crate) mod same_dep_cell;
 mod validate_event_xrec;
 mod xrec_route_cells;
 pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
+use insert_delete_xrec::{CallKind, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 pub(crate) use validate_event_xrec::ValidateEvent;
@@ -125,11 +128,12 @@ pub(crate) fn unmeasured_xrec_mark(why: &str) -> bool {
 }
 
 /// A field write on a record whose buffer is `why`: on Rec of a held part it runs and marks the assumption (not measured); on
-/// a mark of [`every_method_refuses`] it refuses. Every other buffer writes as before.
+/// a mark of [`every_method_refuses`] and on [`XREC_OF_INSERT_DELETE_CALL`] (no cell writes a field of that xRec) it refuses.
+/// Every other buffer writes as before.
 pub(crate) fn held_part_field_write(why: &str) -> Result<(), Signal> {
     if why == HELD_PART_REC {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HeldPagePartAfterTestPageClose);
-    } else if every_method_refuses(why) {
+    } else if every_method_refuses(why) || why == XREC_OF_INSERT_DELETE_CALL {
         return Err(Signal::unsupported(why));
     }
     Ok(())
@@ -170,6 +174,7 @@ pub(crate) fn copy_refused_mark(rec: &Rec) -> Option<&'static str> {
             || *w == XP_BUFFER_AFTER_EXPORT
             || *w == al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER
             || unmeasured_xrec_mark(w)
+            || *w == XREC_OF_INSERT_DELETE_CALL
     })
 }
 
@@ -213,11 +218,15 @@ pub(crate) fn media_key_marked(rec: &Rec) -> bool {
 }
 
 /// The mark of `rec` that refuses a read of its buffer: a field read (`interp.rs` `read_record_field`) and `Format(Rec)`
-/// (`recmeta.rs` `format_composite_value`), which reads every field.
+/// (`recmeta.rs` `format_composite_value`), which reads every field. A read of an xRec marked
+/// [`XREC_OF_INSERT_DELETE_CALL`] runs and flags the test (`insert_delete_xrec::served_xrec_read`).
 pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
-    rec.borrow()
-        .unpinned_buffer
-        .filter(|w| !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w))
+    let why = rec.borrow().unpinned_buffer;
+    if why == Some(XREC_OF_INSERT_DELETE_CALL) {
+        insert_delete_xrec::served_xrec_read();
+        return None;
+    }
+    why.filter(|w| !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w))
 }
 
 /// Whether field reads of a record whose buffer has the reason `why` run.
@@ -773,7 +782,7 @@ impl Session {
     }
 
     /// The table-level trigger `name` (`OnBeforeInsert`, `OnInsert`, ...) of every table extension that declares it,
-    /// in the order of the extensions' object ids: two extensions run the same trigger one after the other
+    /// in the order of the extensions' object ids (the order they run in: `Session::ext_triggers_in_order`): two extensions run the same trigger one after the other
     /// (corpus events/TestProbeEventContracts.al:ExtensionTriggers_TwoExtensionsSameTrigger_Order, ids 69800 and 69801).
     /// A table extension of an app that is not installed yet (an app installs after the one whose install code runs) is not
     /// active: its table triggers do not run (install-upgrade/install-order/Y8InstallOrderTests.al:88-110, row 1 that XApp A's
@@ -798,9 +807,7 @@ impl Session {
 
     /// Runs the extension trigger `name`, if any, with the record and `xrec`.
     fn run_ext_trigger(&mut self, t: &TableDef, name: &str, rec: &Rec, xrec: Option<&Rec>) -> Result<(), Signal> {
-        let triggers = self.ext_triggers(t, name);
-        self.note_same_app_ext_order(t, name, &triggers);
-        for (o, r) in triggers {
+        for (o, r) in self.ext_triggers_in_order(t, name) {
             self.run_trigger(o, r, rec, xrec)?;
         }
         Ok(())
@@ -1078,7 +1085,9 @@ impl Session {
     }
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
-    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool) -> Result<Value, Signal> {
+    /// `delete_all`: the caller's record when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`).
+    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<&Rec>) -> Result<Value, Signal> {
+        let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
         let cx = self.cx_for(rec, t)?;
         // A Delete through a stale buffer follows the rule of a Modify (record/TestRecordStaleBufferWrite.al:662, :676); with
         // triggers or events, where the check falls among them is pinned for the shapes below only.
@@ -1151,16 +1160,14 @@ impl Session {
             }
         }
         let at_call = self.rec_at_ext_before_call(t, run, "OnBeforeDelete", "OnDelete", true, rec);
+        let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all);
         self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
         if run {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
-            self.run_ext_trigger_unmeasured_xrec(t, "OnBeforeDelete", rec)?;
-            let x = at_call.map_or(x, |at| Self::xrec_after_ext_before(at, rec));
-            if let Some(tr) = self.table_trigger(t, "OnDelete") {
-                self.run_trigger(t.object as usize, tr, rec, Some(&x))?;
-            }
-            self.run_ext_trigger_unmeasured_xrec(t, "OnDelete", rec)?;
+            self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.as_ref())?;
+            self.run_insert_delete_table_trigger(t, "OnDelete", rec, call.as_ref(), at_call, Some(x))?;
+            self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
         let user_row = self.is_user_row(t, rec.borrow().temporary);
@@ -1255,7 +1262,7 @@ impl Session {
                     self.user_after_delete(t, rec)?;
                 }
                 if run {
-                    self.run_ext_trigger_unmeasured_xrec(t, "OnAfterDelete", rec)?;
+                    self.run_insert_delete_ext_trigger(t, "OnAfterDelete", rec, call.as_ref())?;
                 }
                 self.table_event(t, "onafterdeleteevent", rec, None, run, None)?;
                 Ok(Value::Boolean(true))
@@ -2257,6 +2264,9 @@ impl Session {
         // The table's metadata: these read neither the buffer nor the view of the xRec of `ext_trigger_xrec.rs`.
         if unmeasured_trigger_xrec(why) && reads_table_metadata(method) {
             return self.record_op_unflagged(method, rec, args);
+        }
+        if why == XREC_OF_INSERT_DELETE_CALL {
+            return self.insert_delete_xrec_op(method, rec, args, reads_table_metadata(method));
         }
         if every_method_refuses(why) {
             return unsupported(format!("Record.{}(): {why}", method.name()));

@@ -1088,6 +1088,8 @@ impl<'a> Compiler<'a> {
         self.emit(Op::ForeachInit { s: site });
         let top = self.here();
         let next = self.emit(Op::ForeachNext { s: site, t: 0 });
+        // Each round, as the other loops (al-runner issue 9941: nested `foreach` ran past the time limit).
+        self.emit(Op::CheckStop);
         self.loops.push(LoopCtx {
             depth: self.cap_depth,
             brk: Vec::new(),

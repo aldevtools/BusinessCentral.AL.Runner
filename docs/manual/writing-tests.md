@@ -151,7 +151,8 @@ al-runner test ./MyApp ./MyApp.Test --exclude-test Slow
 - `--exclude-test-exact NAME`: leaves out the test whose method name or `Codeunit<ID>.<Method>` is exactly NAME (any case). It wins over every selecting option.
 
 `--filter` and `--test-exact` together select only the tests both match. All of them can be repeated. A selected test's codeunit runs whole, because the
-tests of a codeunit share state. Only the selected tests are reported, and only
+tests of a codeunit share state. A test that `--exclude-test` or `--exclude-test-exact` leaves out does not run at
+all: it takes no time, and what it would change does not reach the later tests. Only the selected tests are reported, and only
 the selected codeunits are compiled. If the selection matches no test, the run
 exits with 6.
 

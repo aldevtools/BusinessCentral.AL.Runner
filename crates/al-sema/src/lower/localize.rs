@@ -176,6 +176,7 @@ pub(crate) enum Expanded {
         interface: usize,
         name: String,
         params: Vec<String>,
+        omitters_left_off: bool,
         targets: Vec<(usize, usize)>,
     },
     InterfaceTest {
@@ -199,11 +200,13 @@ impl Expanded {
                 interface,
                 name,
                 params,
+                omitters_left_off,
                 ..
             } => Expansion::InterfaceCall {
                 interface: keys[*interface].clone(),
                 name: name.clone(),
                 params: params.clone(),
+                omitters_left_off: *omitters_left_off,
             },
             Expanded::InterfaceTest { interface, .. } => Expansion::InterfaceTest {
                 interface: keys[*interface].clone(),
