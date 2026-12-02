@@ -740,11 +740,12 @@ fn run_codeunit_inner(
     // meet the ones carried over is not pinned, except for the run's one login on the hub (`login_once_on_hub`).
     let carries = isolation == TestIsolation::Disabled && !execute;
     let held = session.login_held().is_some();
+    // Every test of the codeunit also starts with the marks of the install of its app (`app_install_marks`).
     let company_open_marks = match carried_company_open(held, scratch.hub, isolation, execute, carries, &company_open) {
         Ok(true) => company_open_marks.with(al_builtins::assumptions::Assumption::HubDisabledLoginOnce),
         Ok(false) => company_open_marks,
         Err(why) => return all(Outcome::NotRun(why.into())),
-    };
+    } | app_install_marks(engine, lowered, object, scratch.perturb.install_order);
     let changes_from = session.store_mut().change_counter();
     let row_versions_from = session.row_versions_handed_out();
     let carried_from = carries.then(|| session.capture_baseline());
@@ -1062,12 +1063,7 @@ fn run_codeunit_inner(
                             .watch_appends(company_open.partner_login.tables.clone());
                         session.last_error = Default::default();
                         al_builtins::assumptions::clear_hits();
-                        mark_test_start_assumptions(
-                            lowered,
-                            on_run_shape_assumed,
-                            company_open_marks | on_run_marks,
-                            &app_install_marks(engine, lowered, object),
-                        );
+                        mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.
@@ -2415,19 +2411,15 @@ fn start_min_row_version(session: &mut Session, isolation: TestIsolation, hub: b
 }
 
 /// The marks every test of the codeunit starts with: the program's own (`ir::Program::assumes`: it compiled only through
-/// them), the marks of the install of the codeunit's app (`app_install`, [`app_install_marks`]), when the codeunit's OnRun shape is assumed `TestCodeunitOnRunRows`, and `company_open`, the marks of the login
+/// them), when the codeunit's OnRun shape is assumed `TestCodeunitOnRunRows`, and `company_open`, the marks of the login
 /// and Company Triggers step that opened the company for this session before its first test (orchestrator decision
 /// 2026-11-15, al-runner issue 8060: every test of the session runs on what that step left).
 fn mark_test_start_assumptions(
     lowered: &Lowered,
     on_run_shape_assumed: bool,
     company_open: al_builtins::assumptions::HitBits,
-    app_install: &[Assumption],
 ) {
     al_builtins::assumptions::add_hit_bits(company_open);
-    for &a in app_install {
-        al_builtins::assumptions::assume(a);
-    }
     if on_run_shape_assumed {
         al_builtins::assumptions::assume(Assumption::TestCodeunitOnRunRows);
     }
@@ -2436,13 +2428,18 @@ fn mark_test_start_assumptions(
     }
 }
 
-/// The assumptions the install of the app of test codeunit `object` rests on (`InstallFacts::assumed_apps`, set by
-/// al-testrun `install::ensure_facts` before the codeunit's first test).
-fn app_install_marks(engine: &Engine, lowered: &Lowered, object: usize) -> Vec<Assumption> {
+/// The assumptions the install of the app of test codeunit `object` rests on, in the install order `order`
+/// (`InstallFacts::assumed_apps`); every test of the codeunit starts with them.
+fn app_install_marks(
+    engine: &Engine,
+    lowered: &Lowered,
+    object: usize,
+    order: crate::stability::MethodOrder,
+) -> al_builtins::assumptions::HitBits {
+    let facts = crate::install::ensure_facts(engine, lowered, order);
     let app = lowered.program.objects.get(object).map(|o| o.app);
-    (engine.install_facts.get())
-        .and_then(|f| f.assumed_apps.get(&app?))
-        .map_or_else(Vec::new, |s| s.iter().copied().collect())
+    let marks = app.and_then(|a| facts.assumed_apps.get(&a)).into_iter().flatten();
+    marks.fold(al_builtins::assumptions::HitBits::EMPTY, |bits, &a| bits.with(a))
 }
 
 #[cfg(test)]

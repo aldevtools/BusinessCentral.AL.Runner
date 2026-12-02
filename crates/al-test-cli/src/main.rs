@@ -1614,10 +1614,7 @@ fn run_version_inner(
             &pass.extra_apps,
         )?;
         // A corpus app with only floors sees what they imply, as the dependency packages do (al-runner issue 10028).
-        let implied = deps.add_implied_to_folders(&mut apps, &app_dirs)?;
-        for (m, ids) in manifests.iter_mut().zip(implied) {
-            m.implied_dependencies = ids;
-        }
+        runtime::Manifest::set_implied_dependencies(&mut manifests, deps.add_implied_to_folders(&mut apps, &app_dirs)?);
         deps
     };
     deps.log.iter().for_each(|line| eprintln!("{line}"));

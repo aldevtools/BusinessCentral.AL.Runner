@@ -814,13 +814,11 @@ impl CorpusRuntime {
                         // ADR-063: the kept compile grown by this run's other apps, which follow its apps. The kept
                         // apps' sources are not read again: the kept compile has them.
                         Grow::From(kept, keep) => {
-                            let apps = std::mem::take(&mut apps);
-                            let implied = internals_grant::implied_dependencies(&apps, manifests);
                             let (ws, lowered, kept) = grow_from_kept(
                                 *kept,
                                 keep,
-                                implied,
-                                apps,
+                                manifests,
+                                std::mem::take(&mut apps),
                                 &kinds,
                                 &dep_symbols,
                                 symbols,
@@ -2581,7 +2579,7 @@ pub(super) fn observed_detail(lowered: &Lowered, seen: &Observed) -> explain::Te
 fn grow_from_kept(
     mut kept: KeptCompile,
     keep: bool,
-    implied: Vec<(String, Vec<String>)>,
+    manifests: &[Manifest],
     mut apps: Vec<al_sema::workspace::AppSource>,
     kinds: &[al_sema::AppKind],
     dep_symbols: &[Option<BTreeSet<String>>],
@@ -2591,7 +2589,8 @@ fn grow_from_kept(
 ) -> Result<(al_sema::Workspace, al_sema::lower::Lowered, Option<GrowKept>), String> {
     let n_kept = kept.ws.apps.len();
     // The grown compile's implied dependencies are this pass's (al-sema `workspace/implied_use.rs`).
-    kept.ws.set_implied_dependencies(implied);
+    kept.ws
+        .set_implied_dependencies(internals_grant::implied_dependencies(&apps, manifests));
     let more = apps.split_off(n_kept);
     retire(apps);
     let grow = if keep { al_sema::lower::grow_growable } else { grow_only };
