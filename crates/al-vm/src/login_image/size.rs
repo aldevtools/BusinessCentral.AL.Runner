@@ -169,6 +169,7 @@ fn library_heap(l: &LibraryNode) -> usize {
         | LibraryNode::HandedContext
         | LibraryNode::XmlNameTable
         | LibraryNode::SystemTable(_)
+        | LibraryNode::RecordIdNoTable(_)
         | LibraryNode::Version(_)
         | LibraryNode::RecordRef(_)
         | LibraryNode::FieldRef(..)

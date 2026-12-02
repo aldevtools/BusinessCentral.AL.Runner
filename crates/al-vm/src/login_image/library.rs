@@ -30,6 +30,8 @@ pub(crate) enum LibraryNode {
     Text(Txt),
     TextCap(Txt, i32),
     SystemTable(i64),
+    /// `LibraryValue::RecordIdNoTable`: the table number no table has.
+    RecordIdNoTable(u32),
     Version([i32; 4]),
     RecordId {
         table: u32,
@@ -120,6 +122,7 @@ impl Walker<'_> {
             L::Text(t) => N::Text(t.clone()),
             L::TextCap(t, n) => N::TextCap(t.clone(), *n),
             L::SystemTable(n) => N::SystemTable(*n),
+            L::RecordIdNoTable(n) => N::RecordIdNoTable(*n),
             L::Version(v) => N::Version(*v),
             L::RecordId {
                 table,
@@ -243,6 +246,7 @@ impl Maker<'_> {
             N::Text(t) => L::Text(t.clone()),
             N::TextCap(t, n) => L::TextCap(t.clone(), *n),
             N::SystemTable(n) => L::SystemTable(*n),
+            N::RecordIdNoTable(n) => L::RecordIdNoTable(*n),
             N::Version(v) => L::Version(*v),
             N::RecordId {
                 table,
