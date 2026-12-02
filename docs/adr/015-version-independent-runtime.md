@@ -7,15 +7,15 @@
   (staging, bump pull request, merge commit) is in `docs/agents/corpus-writer.md`, "How a bump lands on master".
 - Amended by [ADR-078](078-latest-released-minor-as-oracle.md) (2026-11-23): 3.9 `corpus_symbols` takes a version and adds `BC<n>_<m>PLUS`; 3.4
   gates may key on a minor; the drift check of Q1 is the corpus's weekly sweep.
+- Date: 2026-10-13
+- Amends: ADR-007 (one oracle, one baseline, BC 27.5 only), ADR-008
+  (catalog has no version data), ADR-013 (Layer A, floor below BC 27)
 - Amendment, 2026-12-01, owner: per-version value tables follow rule 2 of 3.4. An unmeasured version (a major, a minor or a
   platform build) inherits the value of the nearest measured version at or below it, the oldest when it is older than all,
   and never gets a refusal for it. `al-version/src/inherit.rs` is the one resolver; each table is a list of (measured
   version, value). A read of an inherited value marks the assumption `version-inherits-nearest-measured`, so a test that
   reads one is a flagged pass, and the run summary names which builds took which measured version's values. The weekly
   all-minors corpus sweep that measures the build retires the flag.
-- Date: 2026-10-13
-- Amends: ADR-007 (one oracle, one baseline, BC 27.5 only), ADR-008
-  (catalog has no version data), ADR-013 (Layer A, floor below BC 27)
 
 ## Context
 

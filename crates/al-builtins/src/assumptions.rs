@@ -203,7 +203,7 @@ pub fn take_hits() -> Vec<Assumption> {
     Assumption::ALL.iter().copied().filter(|a| bits.has(*a)).collect()
 }
 
-pub use crate::inherited::{inherited, inherited_in, inherited_summary};
+pub use crate::inherited::{inherited_in, inherited_summary, measured_in};
 
 /// The entry with this id.
 pub fn by_id(id: &str) -> Option<Assumption> {

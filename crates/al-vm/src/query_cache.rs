@@ -181,16 +181,16 @@ enum Holds {
     Unknown,
 }
 
-/// Whether an entry taken at `then` still holds `now`; `bulk_ends`: per `BulkWrite`, whether a commit of that write of another
-/// row of the table ends it on the target (`al_version::bulk_commit_ends_cached_row`). A commit that wrote the row ends it, also
+/// Whether an entry taken at `then` still holds `now`; `bulk_ends(k)`, read only for a `BulkWrite` kind `k` a commit wrote in
+/// between: whether a commit of that write of another row of the table ends it on the target (`al_version::bulk_commit_ends_cached_row`). A commit that wrote the row ends it, also
 /// when no commit held the row before or after (an insert and a delete, each committed: corpus PR 1495,
 /// BgTaskQueryCache.al:1207), and so does a worker's SelectLatestVersion of the table (:6730, :6737, :6786, :6845; another
 /// table's, :6744, does not).
-fn holds(then: Committed, now: Committed, bulk_ends: [Option<bool>; 3]) -> Holds {
+fn holds(then: Committed, now: Committed, bulk_ends: impl Fn(usize) -> Option<bool>) -> Holds {
     if then.version != now.version || then.writes != now.writes || then.selects != now.selects {
         return Holds::No;
     }
-    let bulk = (0..3).filter(|&k| then.bulk[k] != now.bulk[k]).map(|k| bulk_ends[k]);
+    let bulk = (0..3).filter(|&k| then.bulk[k] != now.bulk[k]).map(bulk_ends);
     let mut unknown = false;
     for ends in bulk {
         match ends {
@@ -748,12 +748,12 @@ impl Session {
         self.pages.query_cache.al_record_read_field_ref = prior.1;
     }
 
-    fn bulk_ends(&self) -> [Option<bool>; 3] {
+    /// `al_version::bulk_commit_ends_cached_row` of the `k`th bulk kind (`Committed::bulk`), read by `holds` only for a kind a
+    /// commit wrote between two reads: a value a minor no cell measured inherits marks that read.
+    fn bulk_ends(&self, k: usize) -> Option<bool> {
         let target = self.engine.target.as_ref();
-        [BulkWrite::ModifyAll, BulkWrite::DeleteAll, BulkWrite::Truncate].map(|kind| {
-            al_version::bulk_commit_ends_cached_row(target, kind)
-                .map(|r| al_builtins::assumptions::inherited_in(target, r))
-        })
+        let kind = [BulkWrite::ModifyAll, BulkWrite::DeleteAll, BulkWrite::Truncate][k];
+        al_version::bulk_commit_ends_cached_row(target, kind).map(|r| al_builtins::assumptions::inherited_in(target, r))
     }
 
     fn in_worker(&self) -> bool {
@@ -1263,11 +1263,15 @@ impl Session {
         let answer = match cache
             .rows
             .get(&at)
-            .map(|(then, row)| (holds(*then, now, self.bulk_ends()), row))
+            .map(|(then, row)| (holds(*then, now, |k| self.bulk_ends(k)), row))
         {
             Some((Holds::Yes, row)) => row.clone(),
             Some((Holds::Unknown, row)) if !same_row(row, &fresh) => return unsupported(Self::UNKNOWN_ROW),
-            _ => match cache.test_rows.get(&at).map(|then| holds(*then, now, self.bulk_ends())) {
+            _ => match cache
+                .test_rows
+                .get(&at)
+                .map(|then| holds(*then, now, |k| self.bulk_ends(k)))
+            {
                 Some(Holds::Yes) => self.store_for(rec)?.committed_get(cx, t, pk),
                 Some(Holds::Unknown) => return unsupported(Self::UNKNOWN_ROW),
                 _ => fresh.clone(),
@@ -1297,7 +1301,7 @@ impl Session {
             return Ok(fresh);
         }
         if let Some((then, row)) = self.pages.query_cache.rows.get(at)
-            && holds(*then, now, self.bulk_ends()) != Holds::No
+            && holds(*then, now, |k| self.bulk_ends(k)) != Holds::No
             && !same_row(row, &fresh)
         {
             return unsupported(TEST_READ_REFUSAL);

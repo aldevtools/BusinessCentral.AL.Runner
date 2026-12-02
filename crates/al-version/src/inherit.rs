@@ -4,7 +4,7 @@
 //! ([`Source::Measured`]). A target no span holds inherits the value of the nearest measured version at or below it
 //! ([`Source::Inherited`]); one older than every span inherits the oldest. The answer is never "none" for a known target:
 //! an unmeasured version runs with measured values and the caller marks the pass as flagged
-//! (`al_builtins::assumptions::inherited`).
+//! (`al_builtins::assumptions::inherited_in`).
 //!
 //! Entry points: `Key`, `Span`, `Source`, `Resolved`, `resolve`, `resolve_for`.
 

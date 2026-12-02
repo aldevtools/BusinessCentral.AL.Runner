@@ -966,10 +966,29 @@ mod tests {
             let r = run_temporary_table(28, "Base64Convert.ToBase64#stream", &mut args);
             assert!(matches!(r, Err(Signal::Unsupported(_))), "{} bytes: {r:?}", bytes.len());
         }
+        // Another major inherits the 28 answer (owner 2026-12-01, ADR-015 amendment), flagged twice; another content there still
+        // refuses, and the inherited answer was not read, so nothing is marked.
         for major in [27, 29] {
             let mut args = [in_stream(&[b'A'; 100]), Value::Boolean(true)];
             let r = run_temporary_table(major, "Base64Convert.ToBase64#stream", &mut args);
+            let Ok(Value::Text(t)) = r else {
+                panic!("BC {major}: {r:?}")
+            };
+            assert_eq!((t.find("\r\n").map(|i| i + 1), t.len()), (Some(77), 138), "BC {major}");
+            use crate::assumptions::Assumption::{
+                BaseConvertLineBreaksTemporaryTableBlob, VersionInheritsNearestMeasured,
+            };
+            let mut hits = take_hits();
+            hits.sort_by_key(|a| format!("{a:?}"));
+            assert_eq!(
+                hits,
+                [BaseConvertLineBreaksTemporaryTableBlob, VersionInheritsNearestMeasured],
+                "BC {major}"
+            );
+            let mut args = [in_stream(&[b'A'; 57]), Value::Boolean(true)];
+            let r = run_temporary_table(major, "Base64Convert.ToBase64#stream", &mut args);
             assert!(matches!(r, Err(Signal::Unsupported(_))), "BC {major}: {r:?}");
+            assert_eq!(take_hits(), [], "BC {major}");
         }
         let s = in_stream(&digits(100));
         read_text_len(&s, 10);

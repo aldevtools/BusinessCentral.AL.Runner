@@ -1852,14 +1852,10 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let first = (0..page.controls.len()).find_map(|i| self.visible_row_field_on_card(st, i));
-        let reads_yes = al_builtins::assumptions::inherited_in(
-            self.engine.target.as_ref(),
-            al_version::visible_names_row_field_reads_yes(self.engine.target.as_ref()),
-        );
-        match (first, reads_yes) {
-            (None, _) => {}
-            (Some(_), true) => st.borrow_mut().visible_route_unmeasured = !self.visible_route_measured(st, true),
-            (Some(field), false) if self.visible_route_measured(st, false) => {
+        match first.map(|field| (field, self.visible_row_field_reads_yes())) {
+            None => {}
+            Some((_, true)) => st.borrow_mut().visible_route_unmeasured = !self.visible_route_measured(st, true),
+            Some((field, false)) if self.visible_route_measured(st, false) => {
                 // Not pinned yet: the probe's open PR is the only evidence, so a test that expects this error is a flagged pass.
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::VisibleNamesRowFieldReadsYes);
                 return Err(error_code(
@@ -1867,7 +1863,7 @@ impl Session {
                     "Expression:Argument",
                 ));
             }
-            (Some(_), _) => {
+            Some(_) => {
                 return unsupported(UNMEASURED_ROUTE);
             }
         }
@@ -1901,8 +1897,14 @@ impl Session {
 
     /// Whether control `idx` reads Yes by `Control::visible_row_field` on this page and BC major.
     fn visible_reads_row(&self, st: &St, idx: usize) -> bool {
-        self.visible_row_field_on_card(st, idx).is_some()
-            && al_version::visible_names_row_field_reads_yes(self.engine.target.as_ref()).value
+        self.visible_row_field_on_card(st, idx).is_some() && self.visible_row_field_reads_yes()
+    }
+
+    /// `al_version::visible_names_row_field_reads_yes` on the run's target, read only for a Card with such a control: a value a
+    /// major the probe did not measure inherits marks the read (`al_builtins::assumptions::inherited_in`).
+    fn visible_row_field_reads_yes(&self) -> bool {
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::inherited_in(target, al_version::visible_names_row_field_reads_yes(target))
     }
 
     fn visible_row_field_on_card(&self, st: &St, idx: usize) -> Option<String> {

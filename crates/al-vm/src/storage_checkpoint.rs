@@ -159,9 +159,12 @@ impl Session {
         if self.isolated_storage != cp.isolated || self.sequences != sequences {
             changes.isolated = unkept(&cp.isolated, &self.isolated_storage);
             changes.sequences = unkept(&sequences, &self.sequences);
-            // corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`).
-            let measured = self.engine.target.as_ref().map(|t| t.bc.major) == Some(28);
-            if let (Some(end), Some(test), true) = (end, &test, measured) {
+            // corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`); another major inherits it, marked
+            // here, where the answer is served.
+            let target = self.engine.target.as_ref();
+            if let (Some(end), Some(test)) = (end, &test)
+                && al_builtins::assumptions::measured_in(target, al_version::runner_function_storage_measured(target))
+            {
                 self.serve_measured(&mut changes, &mut sequences, &cp.isolated, end, test);
             }
         }

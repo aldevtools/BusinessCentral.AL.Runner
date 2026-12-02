@@ -1901,15 +1901,17 @@ fn after_the_turn_only_the_measured_steps_run() {
 }
 
 /// A major the probe did not measure (30.0) takes the answer of the nearest measured one (29), a flagged pass (owner
-/// 2026-12-01, ADR-015 amendment): the turn answers as on 29, marked `version-inherits-nearest-measured`.
+/// 2026-12-01, ADR-015 amendment): the turn answers as on 29. Only the temporary part reads the per-major value, so only it is
+/// marked `version-inherits-nearest-measured`; the stored part's turn reads none (review of al-runner PR 9886, round 1).
 #[test]
 fn unmeasured_major_inherits_the_nearest_measured_shape() {
-    for routine in ["WorksheetSendVal", "WorksheetStoredSendVal"] {
+    for (routine, marked) in [("WorksheetSendVal", true), ("WorksheetStoredSendVal", false)] {
         let (out, hits) = run_on("30.0", routine);
         let (out29, _) = run_on("29.0", routine);
         assert_eq!(format!("{out:?}"), format!("{out29:?}"), "{routine}");
-        assert!(
+        assert_eq!(
             hits.contains(&Assumption::VersionInheritsNearestMeasured),
+            marked,
             "{routine}: {hits:?}"
         );
     }
