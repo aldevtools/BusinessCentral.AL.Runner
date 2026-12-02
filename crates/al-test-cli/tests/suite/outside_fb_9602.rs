@@ -50,7 +50,7 @@ fn issue_9602_probe_cells() {
 /// refusal at the landing's refresh. Visible as the literal false on a control the handler reads is a literal of
 /// ListNewLineExtraCodeCodedLiteralProperties.al (issue 9655): the page takes the steps and the read raises BC's error.
 #[test]
-fn issue_9602_neighbors_keep_main() {
+fn issue_9602_neighbors_keep_main_and_the_hidden_literal_runs() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NZ5 Nb Tests");
     assert_eq!(o.len(), 4);
     for (name, r, marks) in &o {

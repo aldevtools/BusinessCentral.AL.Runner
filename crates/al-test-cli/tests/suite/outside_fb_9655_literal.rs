@@ -6,6 +6,7 @@
 
 use al_builtins::assumptions::Assumption::{
     ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLiteralProperties,
+    ListNewLineExtraCodeCodedPageProperties,
 };
 use al_test_cli::report::Outcome;
 
@@ -83,8 +84,9 @@ fn issue_9666_validate_cells() {
     }
 }
 
-/// A SetValue into the landing or the later control that carries a literal is refused at the call; the literal on a control bound
-/// to a variable keeps main's refusal at the landing's refresh (review of PR 9666, 2026-11-30 09:17Z).
+/// A literal on the landing or the later control beside 1692's pair (three literal controls), and the literal on a control
+/// bound to a variable, keep main's refusal at the landing's refresh (reviews of PR 9666, 2026-11-30 09:17Z and 2026-12-02:
+/// three literal controls are no cell's).
 #[test]
 fn issue_9666_review_neighbors() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{REVIEW}"), "LT NZ6 Review Nb Tests");
@@ -93,12 +95,10 @@ fn issue_9666_review_neighbors() {
         let Outcome::NotRun(why) = r else {
             panic!("{name}: {r:?}");
         };
-        let want = if name.contains("VariableControl") {
-            "CurrPage.Update on a page that shows no row"
-        } else {
-            "a SetValue into a control of a List page of the shape of the page with code that carries"
-        };
-        assert!(why.starts_with(want), "{name}: {why}");
+        assert!(
+            why.starts_with("CurrPage.Update on a page that shows no row"),
+            "{name}: {why}"
+        );
     }
 }
 
@@ -121,6 +121,83 @@ fn keeps_main_refusal(source: &str, codeunit: &str) {
                 "{name}: {why}"
             ),
             _ => panic!("{name}: {r:?}"),
+        }
+    }
+}
+
+/// The probe of corpus pull request 1852 (open), whole: 1692's literal controls on the page with every property kind.
+const EVERY_KIND: &str =
+    include_str!("../../../../tests/neighbors/9655-literal-properties/src/ProbeLiteralEveryKind.al");
+
+/// The probe of corpus pull request 1857 (open), whole: a literal control beside a control with a TableRelation.
+const BESIDE_RELATION: &str =
+    include_str!("../../../../tests/neighbors/9655-literal-properties/src/ProbeLiteralBesideRelation.al");
+
+/// Literal sets no cell measures, a literal Style beside a StyleExpr, and literals beside an array-element control or a
+/// cue-group part (review of PR 9666, 2026-12-02), each with BC's answer (BC 29.1).
+const SET_NEIGHBORS: &str =
+    include_str!("../../../../tests/neighbors/9655-literal-properties/src/LiteralSetNeighbors.al");
+
+/// The cells of corpus pull request 1852 pass, flagged with the literal and page-properties entries: each shape of the literal
+/// controls on the page with every property kind (the copied base cell of 1682 carries no literal).
+#[test]
+fn issue_9666_literal_every_kind_cells() {
+    let o = super::outside_fb_8712::outcomes(EVERY_KIND, "LT NQ6 Tests");
+    assert_eq!(o.len(), 7);
+    for (name, r, marks) in &o {
+        assert_eq!(*r, Outcome::Pass, "{name}");
+        assert!(
+            marks.contains(&ListNewLineExtraCodeCodedPageProperties),
+            "{name}: {marks:?}"
+        );
+        let base = name == "NewLine_PageWithCaptionsStylesAndPropertyExpressions_ShowsAndSavesTheRow";
+        assert_eq!(
+            marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+            !base,
+            "{name}: {marks:?}"
+        );
+    }
+}
+
+/// The literal control beside a landing or a later control with a TableRelation passes, flagged (corpus pull request 1857,
+/// LT NJ1 and LT NJ2; its sorted half LT NJ3 needs the sorted literals and the Editable-only relation of later pull requests).
+#[test]
+fn issue_9666_literal_beside_relation_cells() {
+    for codeunit in ["LT NJ1 Tests", "LT NJ2 Tests"] {
+        let o = super::outside_fb_8712::outcomes(BESIDE_RELATION, codeunit);
+        assert_eq!(o.len(), 6, "{codeunit}");
+        for (name, r, marks) in &o {
+            assert_eq!(*r, Outcome::Pass, "{name}");
+            assert!(
+                marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+                "{name}: {marks:?}"
+            );
+        }
+    }
+}
+
+/// Visible = false with Style = None, all three literals on one control, Style = None beside a StyleExpr, two literal
+/// controls in another pairing than 1692 :826 gives (Editable alone with Style alone), Visible = false with Editable = true
+/// alone on the page (1692 gives it only beside the Remark pair), and a literal
+/// control beside an array-element control or a cue-group part keep main's refusal at the landing's refresh.
+#[test]
+fn issue_9666_literal_set_neighbors_keep_main() {
+    for (codeunit, n) in [
+        ("LT NK1 Nb Tests", 4),
+        ("LT NK2 Nb Tests", 1),
+        ("LT NK3 Nb Tests", 1),
+        ("LT NK4 Nb Tests", 1),
+    ] {
+        let o = super::outside_fb_8712::outcomes(SET_NEIGHBORS, codeunit);
+        assert_eq!(o.len(), n, "{codeunit}");
+        for (name, r, _) in &o {
+            match r {
+                Outcome::NotRun(why) => assert!(
+                    why.starts_with("CurrPage.Update on a page that shows no row"),
+                    "{name}: {why}"
+                ),
+                _ => panic!("{name}: {r:?}"),
+            }
         }
     }
 }
