@@ -1,6 +1,4 @@
 # key	entry	version
 # One session for every codeunit, in order, under a runner with TestIsolation = Function: what a later codeunit sees of a
-# sequence an earlier codeunit's test kept is refused, as on main (not measured). On BC 27 and 29 main also marked the
-# refusal strict-after-refused; under ADR-083 a test refused itself keeps its own reason with no mark. BC 28: no difference.
-Nb8002S B Later Codeunit::Reads	REFUSED the tests of an earlier test codeunit	27
-Nb8002S B Later Codeunit::Reads	REFUSED the tests of an earlier test codeunit	29
+# sequence an earlier codeunit's test kept is refused, on main and on head alike (not measured). No difference on BC 27, 28 and 29;
+# the strict-after-refused mark main once put on the refusal is gone with ADR-083 (a test refused itself keeps its own reason).
