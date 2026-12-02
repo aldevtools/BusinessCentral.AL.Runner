@@ -186,6 +186,7 @@ impl Session {
             shared_proc_xrec: _,
             iface_frames: _,
             run_callers: _,
+            walk_test_locals: _,
             cx: _,
             // Carried: `Baseline::install_rows` (the session has no baseline, so it is empty).
             baseline_rows: _,

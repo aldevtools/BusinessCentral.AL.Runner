@@ -278,6 +278,7 @@ fn run_with(opts: &RunOptions) -> CorpusRuntime {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,
