@@ -2060,7 +2060,8 @@ impl Session {
                 Value::Record(rc) => {
                     // A write of chain A of corpus PR 1837 to a served xRec (`records/partner_chain_xrec.rs`).
                     let chain_write = matches!(how, Store::Assign)
-                        && rc.borrow().unpinned_buffer == Some(crate::records::insert_delete_xrec::XREC_OF_INSERT_DELETE_CALL)
+                        && rc.borrow().unpinned_buffer
+                            == Some(crate::records::insert_delete_xrec::XREC_OF_INSERT_DELETE_CALL)
                         && self.partner_chain_xrec_write(&rc, *pos, base, f);
                     self.write_record_field(&rc, *pos, v, how, chain_write)
                 }

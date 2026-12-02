@@ -37,6 +37,11 @@ use al_builtins::value::{RecordState, RtType, Value};
 use al_ir::{ObjKind, Routine};
 use std::rc::Rc;
 
+/// Every parameter of routine `r` is `var`.
+pub(super) fn all_params_by_var(r: &Routine) -> bool {
+    (0..r.params).all(|i| r.by_var.get(i) == Some(&true))
+}
+
 /// How many procedures of the table record/validate/XRecTableProcThroughSubscriber.al measured between the trigger that nests a
 /// Validate and the Validate (none, one, two and three: `Subscriber_VarRec_NestedValidateInTrigger` :663,
 /// `..._NestedValidateInFirstTableProcedure` :691, `..._NestedValidateInTableProcedure` :590,
@@ -635,25 +640,25 @@ impl Session {
         let (pub_o, pub_frame) = (self.frames[n - 2], self.call_stack[n - 2]);
         let subscriber = &objects[cu].routines[sub_frame.routine];
         let publisher = &objects[pub_o].routines[pub_frame.routine];
-        let all_var = |r: &Routine| (0..r.params).all(|i| r.by_var.get(i) == Some(&true));
         let second_is_other_table = publisher.params < 2
             || matches!(publisher.locals.get(1).map(|s| &s.ty), Some(RtType::Record(t, _)) if *t as usize != table);
         let shape = pub_o == table
             && pub_frame.event
             && Self::integration_event_measured(publisher)
             && (1..=2).contains(&publisher.params)
-            && all_var(publisher)
+            && all_params_by_var(publisher)
             && second_is_other_table
             && !self.engine.object_facts[cu].manual_subscriber
             && subscriber.params == publisher.params
-            && all_var(subscriber)
+            && all_params_by_var(subscriber)
             && matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
             && self.field_on_validate_at(table, n - 3);
         if !shape {
             // Chain B of corpus PR 1837: the event raised by a procedure the OnValidate called, on an untouched record whose
             // Validate the test codeunit's own procedures called (the cells, XRecChainsTests.al:406-560).
             let at = self.vat_registration_chain(object, table, rc, f)?;
-            let untouched_from_test = self.cell_facts(rc, cu, at, at, CellChain::Subscriber(Subscribers::One)) == Some((false, false));
+            let untouched_from_test =
+                self.cell_facts(rc, cu, at, at, CellChain::Subscriber(Subscribers::One)) == Some((false, false));
             return untouched_from_test.then(|| Chain {
                 partner: true,
                 ..Chain::pinned(table)
@@ -703,7 +708,7 @@ impl Session {
                 && !self.engine.object_facts[s.object].manual_subscriber
                 && !self.engine.object_facts[s.object].single_instance
                 && (r.params == publisher.params || self.only_the_record(s, publisher_o))
-                && (0..r.params).all(|i| r.by_var.get(i) == Some(&true))
+                && all_params_by_var(r)
         };
         match subscribers.len() {
             1 => Some(false),

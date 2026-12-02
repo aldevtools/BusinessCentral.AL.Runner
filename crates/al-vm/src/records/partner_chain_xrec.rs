@@ -18,6 +18,7 @@
 //! since the Validate started (`cell_facts`), the Validate called by the test codeunit's own procedures.
 
 use super::insert_delete_xrec::CallKind;
+use super::running_call_xrec::all_params_by_var;
 use crate::records::Rec;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, hit};
@@ -112,7 +113,10 @@ impl Session {
         let Some(def) = self.engine.program.objects[table].id.and_then(|id| self.table_def(id)) else {
             return false;
         };
-        let typed = matches!(def.fields.get(pos).map(|f| &f.ty), Some(RtType::Text(_) | RtType::Decimal));
+        let typed = matches!(
+            def.fields.get(pos).map(|f| &f.ty),
+            Some(RtType::Text(_) | RtType::Decimal)
+        );
         typed && def.keys.first().is_some_and(|pk| !pk.contains(&pos))
     }
 
@@ -135,8 +139,11 @@ impl Session {
         let (cu, sub) = (self.frames[n - 1], self.call_stack[n - 1]);
         let (pub_o, pub_frame) = (self.frames[n - 2], self.call_stack[n - 2]);
         let (proc_o, proc_frame) = (self.frames[n - 3], self.call_stack[n - 3]);
-        let (subscriber, publisher, proc) = (self.routine_at(n - 1).1, self.routine_at(n - 2).1, self.routine_at(n - 3).1);
-        let all_var = |r: &al_ir::Routine| (0..r.params).all(|i| r.by_var.get(i) == Some(&true));
+        let (subscriber, publisher, proc) = (
+            self.routine_at(n - 1).1,
+            self.routine_at(n - 2).1,
+            self.routine_at(n - 3).1,
+        );
         let param_is = |i: usize, ty: &dyn Fn(&RtType) -> bool| publisher.locals.get(i).is_some_and(|l| ty(&l.ty));
         let one_subscriber = self
             .subscribers_of(pub_o, publisher)
@@ -146,7 +153,7 @@ impl Session {
             && publisher.name.eq_ignore_ascii_case(CHAIN_B_EVENT)
             && Self::integration_event_measured(publisher)
             && publisher.params == 2
-            && all_var(publisher)
+            && all_params_by_var(publisher)
             && param_is(0, &|t| matches!(t, RtType::Record(tb, _) if *tb as usize == table))
             && param_is(1, &|t| matches!(t, RtType::Boolean));
         let subscriber_measured = f.object == cu
@@ -155,7 +162,7 @@ impl Session {
             && objects[cu].kind == ObjKind::Codeunit
             && !self.engine.object_facts[cu].manual_subscriber
             && subscriber.params == 2
-            && all_var(subscriber)
+            && all_params_by_var(subscriber)
             && matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
             && one_subscriber;
         let procedure_measured = proc_o == table
@@ -166,7 +173,11 @@ impl Session {
             && proc_frame.instance == self.call_stack[n - 4].instance;
         let field = self.routine_at(n - 4).1.field;
         let field_measured = self.field_on_validate_at(table, n - 4)
-            && field.is_some_and(|pos| self.table_def(CHAIN_B_TABLE).and_then(|d| d.fields.get(pos).map(|f| f.id)) == Some(CHAIN_B_FIELD))
+            && field.is_some_and(|pos| {
+                self.table_def(CHAIN_B_TABLE)
+                    .and_then(|d| d.fields.get(pos).map(|f| f.id))
+                    == Some(CHAIN_B_FIELD)
+            })
             && self.sole_validate_from_al_at(Rc::as_ptr(rc) as usize, n - 4);
         (ext && publisher_measured && subscriber_measured && procedure_measured && field_measured).then_some(n - 4)
     }
