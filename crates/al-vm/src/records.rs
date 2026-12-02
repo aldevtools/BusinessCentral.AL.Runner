@@ -1161,13 +1161,14 @@ impl Session {
         }
         // The one xRec of the operation, every trigger gets it (XRecWholeTests.al Row_Fresh_DeleteTrue:284).
         let xrec = self.delete_xrec(rec);
+        let ext_xrec = self.ext_insert_delete_xrec(t, &xrec, false);
         self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
         if run {
-            self.run_ext_insert_delete_trigger(t, "OnBeforeDelete", rec, Some(&xrec))?;
+            self.run_ext_insert_delete_trigger(t, "OnBeforeDelete", rec, ext_xrec.as_ref())?;
             if let Some(tr) = self.table_trigger(t, "OnDelete") {
                 self.run_trigger(t.object as usize, tr, rec, Some(&xrec))?;
             }
-            self.run_ext_insert_delete_trigger(t, "OnDelete", rec, Some(&xrec))?;
+            self.run_ext_insert_delete_trigger(t, "OnDelete", rec, ext_xrec.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
         let user_row = self.is_user_row(t, rec.borrow().temporary);
@@ -1262,7 +1263,7 @@ impl Session {
                     self.user_after_delete(t, rec)?;
                 }
                 if run {
-                    self.run_ext_insert_delete_trigger(t, "OnAfterDelete", rec, Some(&xrec))?;
+                    self.run_ext_insert_delete_trigger(t, "OnAfterDelete", rec, ext_xrec.as_ref())?;
                 }
                 self.table_event(t, "onafterdeleteevent", rec, None, run, None)?;
                 Ok(Value::Boolean(true))

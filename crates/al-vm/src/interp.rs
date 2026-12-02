@@ -866,12 +866,6 @@ impl Session {
                         (crate::records::ProcXrec::PlainWith(fields), Some(Some(x))) => {
                             x.borrow_mut().fields.clone_from(fields);
                         }
-                        (crate::records::ProcXrec::PlainCopyOf(of), Some(Some(x))) => {
-                            let of = of.borrow();
-                            let mut x = x.borrow_mut();
-                            x.fields.clone_from(&of.fields);
-                            x.unpinned_buffer = of.unpinned_buffer;
-                        }
                         _ => {}
                     }
                     let pushed = if let Some(Some(x)) = plain {

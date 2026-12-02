@@ -18,8 +18,8 @@
 //! `Session::xrec_rest` (the xRec a Rename left on a variable). Each entry holds the record `Rc`, so a copy of the record (another
 //! `Rc`) never matches: it keeps the blank xRec of a plain call.
 //!
-//! Not served here, kept on main's path (one hook each, `serves_base_app_insert` and `serves_proc_xrec_assignment`): an
-//! `Insert` called from Base Application code, and an assignment to a table procedure's implicit xRec under a write trigger.
+//! Not served here, kept on main's path (one hook, `keeps_main_ext_xrec`): the measured shapes whose cells the runner cannot
+//! reproduce for another reason.
 //!
 //! Entry points: `Session::xrec_op_begin`, `Session::xrec_ops_end`, `Session::xrec_for_table_call`,
 //! `Session::xrec_note_record_method`, `Session::xrec_after_rename`, `Session::run_ext_insert_delete_trigger`.
@@ -56,18 +56,6 @@ pub(crate) struct XrecRest {
     xrec: Rec,
     /// Another record method ran on the variable, or a whole record was written into it, since the Rename.
     touched: bool,
-}
-
-/// Whether an `Insert` that Base Application code calls gets the one xRec (XRecWholeTests.al header: not measured; corpus PR
-/// 1864 adds it). `false` keeps main's path.
-pub(crate) const fn serves_base_app_insert() -> bool {
-    false
-}
-
-/// Whether a table procedure's assignment to its implicit xRec under a write trigger reaches the operation's xRec (not
-/// measured; corpus PR 1864 adds it). `false` keeps main's path.
-pub(crate) const fn serves_proc_xrec_assignment() -> bool {
-    false
 }
 
 impl Session {
@@ -144,7 +132,9 @@ impl Session {
     /// `None`: main's path.
     pub(crate) fn xrec_for_table_call(&self, rec: &Rec) -> Option<ProcXrec> {
         if let Some(o) = self.xrec_ops.iter().rev().find(|o| Rc::ptr_eq(&o.rec, rec)) {
-            return (o.validates == self.validates_of(rec)).then(|| Self::op_xrec_for_table_call(&o.xrec));
+            // Its assignment to xRec is what the later sites of the operation read (XRecWholeTests.al Row_Mutate_TableProcInInsert:10164,
+            // Row_Mutate_TableProcInModify:10194, Row_Mutate_TableProcInDelete:10226, Row_Mutate_TableProcInRename:10253).
+            return (o.validates == self.validates_of(rec)).then(|| ProcXrec::Shared(o.xrec.clone()));
         }
         let rest = self
             .xrec_rest
@@ -158,27 +148,12 @@ impl Session {
         Some(ProcXrec::Shared(rest.xrec.clone()))
     }
 
-    /// The xRec a table procedure called on the record of a running operation gets: the operation's `xrec`, shared, when
-    /// [`serves_proc_xrec_assignment`]; else main's copy of its values and mark (`ProcXrec::PlainCopyOf`), so a read gets the
-    /// operation's values (record/validate/XRecTableProcThroughCodeunit.al "Facts": a procedure reached from OnInsert, OnModify
-    /// and OnDelete reads the trigger's xRec) and an assignment to the procedure's xRec stays in the procedure.
-    fn op_xrec_for_table_call(xrec: &Rec) -> ProcXrec {
-        if serves_proc_xrec_assignment() {
-            ProcXrec::Shared(xrec.clone())
-        } else {
-            ProcXrec::PlainCopyOf(xrec.clone())
-        }
-    }
-
-    /// The xRec an `Insert`'s table extension triggers get: the operation's `xrec`, or `None` (main's refusing xRec,
-    /// `run_ext_trigger_unmeasured_xrec`) when code of one of Microsoft's apps calls the Insert ([`serves_base_app_insert`]).
-    pub(crate) fn insert_ext_xrec(&self, xrec: &Rec) -> Option<Rec> {
-        let objects = &self.engine.program.objects;
-        let microsoft = self
-            .frames
-            .last()
-            .is_some_and(|&o| self.of_microsoft_app(objects[o].app));
-        (serves_base_app_insert() || !microsoft).then(|| xrec.clone())
+    /// The xRec the table extension insert or delete triggers of an operation get: the operation's `xrec`, or `None` (main's
+    /// refusing xRec, `run_ext_trigger_unmeasured_xrec`) for the shapes [`keeps_main_ext_xrec`] names.
+    pub(crate) fn ext_insert_delete_xrec(&self, t: &TableDef, xrec: &Rec, insert: bool) -> Option<Rec> {
+        let o = &self.engine.program.objects[t.object as usize];
+        let contact_update = o.id.is_some_and(|id| CONTACT_UPDATE_TABLES.contains(&id)) && self.of_microsoft_app(o.app);
+        (!keeps_main_ext_xrec(insert, contact_update, xrec.borrow().load.partial)).then(|| xrec.clone())
     }
 
     /// Runs the table extension triggers `name` (an insert or delete trigger) with the operation's `xrec`, marked
@@ -203,6 +178,22 @@ impl Session {
         Ok(())
     }
 }
+
+/// The shapes whose table extension insert or delete triggers keep main's refusing xRec, though corpus PR 1864 measures them,
+/// because the runner does not reproduce another part of the cell:
+/// - an Insert of Base Application's Customer or Vendor ([`CONTACT_UPDATE_TABLES`]): its OnInsert runs the contact update,
+///   which inserts a Contact in BC's company and none in the runner's (XRecWholeTests.al Cust_Fresh_InsertTrue:7201,
+///   BaseApp_CustInsertTrue:10335, Cust_LoadFields_InsertTrue:9048);
+/// - a Delete of a partially loaded buffer: BC's read of an unloaded field of a copy of the xRec loads it from the row, and
+///   raises the JIT error once the row is gone; the runner's RecordRef read loads nothing (Row_LoadFields_DeleteTrue:4962,
+///   Cust_LoadFields_DeleteTrue:9145).
+pub(crate) const fn keeps_main_ext_xrec(insert: bool, contact_update: bool, partial: bool) -> bool {
+    if insert { contact_update } else { partial }
+}
+
+/// The Base Application tables whose OnInsert inserts a Contact through the contact update: Customer (18) and Vendor (23)
+/// (XRecWholeTests.al BaseApp_CustInsertTrue:10335, BaseApp_VendInsertTrue:10407).
+const CONTACT_UPDATE_TABLES: [u32; 2] = [18, 23];
 
 /// A read of an xRec marked [`XREC_OF_OPERATION`]: it runs and flags the test.
 pub(crate) fn served_operation_xrec_read() {
