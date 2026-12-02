@@ -23,7 +23,7 @@ pub fn journal_temp_part_reads_after_refresh(target: Option<&Target>) -> Option<
 }
 
 /// Whether the test session under `al-runner test --no-client` (a web-service session: Microsoft's test runner called over
-/// OData) is measured on the target's major: the reporter's cells of al-runner issues 8154, 8158 and 8028 ran on Business Central 28.4, and
+/// OData) is measured on the target's major: the reporter's cells of al-runner issues 8154, 8158 and 8028 ran on BC 28.4, and
 /// the probe that measures them on each major (open corpus PR 1420, tests/al-language-webservice-probe/src/WsSessionDialogs.al)
 /// cannot run in corpus CI. `true` on 28 only; on every other major, and with no target, the answers of that session are not
 /// measured (assumption `no-client-session`, al-vm `clientless.rs`).
@@ -40,8 +40,18 @@ pub fn system_table_reads_measured(target: Option<&Target>) -> bool {
     matches!(target.map(|t| t.bc.major), Some(28 | 29))
 }
 
+/// Whether `target` is a major on which open corpus PR 1749 (tests/al-language-isolation-probe/src/SqNextNoCommit.al, al-runner
+/// issue 8002) measured what a test runner codeunit with TestIsolation = Function leaves of a number sequence or an isolated
+/// storage key a test changed without a Commit(): BC 28.4 and BC 29.0, the same in every cell, on BC on Linux with an OData
+/// test-suite driver (corpus PR 1749, its comment of 2026-12-01 with the runner readings,
+/// https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/1749#issuecomment-7301977897). `true` on 28 and 29; 27 and no target are not measured (assumption `runner-function-no-commit`, al-vm
+/// `storage_checkpoint/runner_rollback.rs`).
+pub fn runner_function_no_commit_measured(target: Option<&Target>) -> bool {
+    matches!(target.map(|t| t.bc.major), Some(28 | 29))
+}
+
 /// Whether `Base64Convert.ToBase64(InStream, true)` of a temporary table's own Blob field is measured on the target's major:
-/// the reporter of al-runner issue 9322 ran the repro on Business Central 28.4 (a CR LF at position 77, 138 characters, as the Temp Blob
+/// the reporter of al-runner issue 9322 ran the repro on BC 28.4 (a CR LF at position 77, 138 characters, as the Temp Blob
 /// stream of tests/al-language/streams/Base64LineBreaks.al:120-134 gives). `true` on 28 only; the probe that measures 27, 28
 /// and 29 is still to come (assumption `base-convert-line-breaks-temporary-table-blob`, al-builtins `stream_line_breaks`).
 pub fn temporary_table_blob_line_breaks_measured(target: Option<&Target>) -> bool {
@@ -186,6 +196,17 @@ mod tests {
             assert!(!system_table_reads_measured(Some(&target(v))), "{v}");
         }
         assert!(!system_table_reads_measured(None));
+    }
+
+    #[test]
+    fn the_no_commit_runner_cells_are_measured_on_28_and_29() {
+        for v in ["28.4", "28.5", "29.0", "29.1"] {
+            assert!(runner_function_no_commit_measured(Some(&target(v))), "{v}");
+        }
+        for v in ["27.5", "30.0"] {
+            assert!(!runner_function_no_commit_measured(Some(&target(v))), "{v}");
+        }
+        assert!(!runner_function_no_commit_measured(None));
     }
 
     #[test]
