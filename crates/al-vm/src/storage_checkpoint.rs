@@ -184,7 +184,9 @@ impl Session {
 
     /// Moves out of `changes` into its `served_*` lists what corpus PRs 1624 and 1749 measure (`runner_rollback::left`): a
     /// kept sequence goes into `sequences` as the test left it, and every served key and sequence gets the assumption of its
-    /// cell. `checkpoint`: the slots at the checkpoint; `e_measured`, `no_commit_measured`: where the target stands to the majors each PR ran on (`None`: not served); on a major that inherits it, a served cell's reader takes the inherited mark too.
+    /// cell. `checkpoint`: the slots at the checkpoint; `e_measured`, `no_commit_measured`: where the target stands to the
+    /// majors each PR ran on (`None`: not served); on a major that inherits it, a served cell's reader takes the inherited
+    /// mark too.
     fn serve_measured(
         &mut self,
         changes: &mut Unkept,
