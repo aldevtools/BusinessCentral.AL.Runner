@@ -1,4 +1,4 @@
-// Neighbours of the L1 shape (al-runner issue 8002; corpus probe SeqNextTryDefault.al, cells L1-L6). Every sequence is
+// Neighbours of the L1 shape (al-runner issue 8002; corpus PR 1841, SqNextThree.al cells T1-T6 under runner 61300). Every sequence is
 // made by install code with Insert(Name, 1, 1) and no Next (company-specific, the overloads of No. Series' Sequence
 // implementation), so the first Next returns 1. Test a takes numbers and passes; the next test reads Current and Next.
 // Served cells assert the probe's reading (no Next is undone); the others keep main's refusal at the read.

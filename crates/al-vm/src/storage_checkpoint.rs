@@ -7,7 +7,7 @@
 //! What the rollback of a runner codeunit's Function isolation leaves of a key or sequence the test changed is decided by
 //! `runner_rollback.rs` from the calls of OnRun and of the test (`begin_runner_log`): a measured one is kept or put back
 //! and its later readers pass through the assumption of its cell (`runner-function-storage`, corpus PR 1624;
-//! `runner-function-no-commit`, corpus PR 1749; `runner-function-company-three-nexts`, the L1 probe); the rest is put back and refused (al-runner issue 8002). Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`,
+//! `runner-function-no-commit`, corpus PR 1749; `runner-function-company-three-nexts`, corpus PR 1841); the rest is put back and refused (al-runner issue 8002). Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`,
 //! `refuse_unmeasured_key`, `refuse_unmeasured_sequence`, `clear_unmeasured`, `mark_numbers_unmeasured`.
 
 pub(crate) mod runner_rollback;

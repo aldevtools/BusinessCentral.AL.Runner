@@ -15,7 +15,7 @@
 //!
 //! Corpus PR 1749 (open; assumption `runner-function-no-commit`), the cells of SqNextNoCommit.al without a Commit() before
 //! the change ([`no_commit_cells`]), measured on BC 28.4 and BC 29 ([`Facts::no_commit_cells`]), and there the three-Next
-//! cells of SeqNextTryDefault.al (assumption `runner-function-company-three-nexts`). Entry points: `Log`,
+//! cells of corpus PR 1841 SqNextThree.al (assumption `runner-function-company-three-nexts`). Entry points: `Log`,
 //! `left`, `TestEnd`.
 
 use crate::sessionops::Sequence;
@@ -307,8 +307,8 @@ fn cells(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 /// sequence of every company, test b, the codeunit's second, takes one more, no Commit() in either, and test c reads it
 /// kept. Put back, test b reads `v0`: an IsolatedStorage.SetEncrypted of a Module key (K4b :592) or a Set of a Text of a
 /// Company key (K5b :657), each set with a plain Set at the checkpoint, after the one Commit() of Initialize. `None`: no cell
-/// of the PR; [`left`] reads the cells of corpus PR 1624. Three Next on a sequence of the company: the L1 and L5 cells of
-/// SeqNextTryDefault.al (assumption `runner-function-company-three-nexts`), measured on the same majors.
+/// of the PR; [`left`] reads the cells of corpus PR 1624. Three Next on a sequence of the company, kept: corpus PR 1841
+/// (assumption `runner-function-company-three-nexts`), SqNextThree.al T1 :97, T4 :250, T5 :301, T6 :352 under runner 61300.
 fn no_commit_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretch) -> Option<Left> {
     let (kept, restored) = (
         Some(Left::Kept(Assumption::RunnerFunctionNoCommit)),
@@ -339,8 +339,8 @@ fn no_commit_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &S
         (Kind::Sequence, ["Next"] | ["Next", "Next"] | ["Next", "Next", "Next"]) if every && none => kept,
         // D2, D1.
         (Kind::Sequence, ["Next"] | ["Next", "Next"]) if company && none => kept,
-        // L1 (through a TryFunction) and L5 (direct) of SeqNextTryDefault.al (corpus PR 1841, assumption
-        // `runner-function-company-three-nexts`): three Next on a sequence of the company, no Commit(), kept.
+        // Corpus PR 1841 SqNextThree.al under runner 61300: T1 :97 (a TryFunction that succeeds), T4 :250 (Error after
+        // them in the TryFunction), T5 :301 (direct), T6 :352 (Error after them in asserterror); the same reading in all four.
         (Kind::Sequence, ["Next", "Next", "Next"]) if company && none => {
             Some(Left::Kept(Assumption::RunnerFunctionCompanyThreeNexts))
         }
@@ -554,7 +554,7 @@ mod tests {
 
     #[test]
     fn three_nexts_on_the_company_and_one_fact_flipped_each() {
-        // L1 and L5 of SeqNextTryDefault.al (corpus PR 1841): three Next on a sequence of the company that
+        // T1, T4, T5, T6 of SqNextThree.al (corpus PR 1841): three Next on a sequence of the company that
         // was there before the codeunit, OnRun only read it, no Commit(), the codeunit's first test passed: kept.
         let seq = Kind::Sequence;
         let own = key("c");
@@ -562,19 +562,20 @@ mod tests {
         let three = stretch(seq, &own, &[("Next", 0), ("Next", 0), ("Next", 0)], 0);
         let kept = Left::Kept(Assumption::RunnerFunctionCompanyThreeNexts);
         let p = TestEnd::Passed;
-        assert_eq!(left(&facts(seq, &own, p), &found, &three), kept);
+        let passed = facts(seq, &own, p);
+        assert_eq!(left(&passed, &found, &three), kept);
         // Flipped, one fact each: a Commit() before or after the Nexts; a Range or Restart after them; a failed test; not the
         // codeunit's first test; OnRun took a Next; OnRun committed; a major neither probe ran on; the sequence gone after.
         let calls = |c: &[(&'static str, u32)], commits| stretch(seq, &own, c, commits);
         let n = ("Next", 0);
-        unmeasured(&facts(seq, &own, p), &found, &calls(&[n, n, n], 1));
+        unmeasured(&passed, &found, &calls(&[n, n, n], 1));
         unmeasured(
             &facts(seq, &own, p),
             &found,
             &calls(&[("Next", 1), ("Next", 1), ("Next", 1)], 1),
         );
-        unmeasured(&facts(seq, &own, p), &found, &calls(&[n, n, n, ("Range", 0)], 0));
-        unmeasured(&facts(seq, &own, p), &found, &calls(&[n, n, n, ("Restart", 0)], 0));
+        unmeasured(&passed, &found, &calls(&[n, n, n, ("Range", 0)], 0));
+        unmeasured(&passed, &found, &calls(&[n, n, n, ("Restart", 0)], 0));
         unmeasured(&facts(seq, &own, TestEnd::FailedTrusted), &found, &three);
         unmeasured(&facts(seq, &own, TestEnd::Other), &found, &three);
         let later = Facts {
@@ -582,8 +583,8 @@ mod tests {
             ..facts(seq, &own, p)
         };
         unmeasured(&later, &found, &three);
-        unmeasured(&facts(seq, &own, p), &calls(&[("Next", 0)], 0), &three);
-        unmeasured(&facts(seq, &own, p), &calls(&[("Exists", 0)], 1), &three);
+        unmeasured(&passed, &calls(&[("Next", 0)], 0), &three);
+        unmeasured(&passed, &calls(&[("Exists", 0)], 1), &three);
         let unmeasured_major = Facts {
             e_cells: false,
             no_commit_cells: false,
