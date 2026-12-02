@@ -1722,6 +1722,7 @@ impl CorpusRuntime {
                         cells: None,
                         skipped_by_option: false,
                         ran_after_refused: None,
+                        refusal: None,
                     })
                 };
                 match r.result {
