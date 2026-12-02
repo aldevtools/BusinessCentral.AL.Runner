@@ -1,1 +1,14 @@
 # key	entry	version
+NXI Invalid Chars::Invalid_AttributeValueInElementWriteTo	ASSUMED xml-invalid-chars (corpus PR 1856, al-runner issue 10038)
+NXI Invalid Chars::Invalid_DocumentWriteToOutStream	ASSUMED xml-invalid-chars (corpus PR 1856, al-runner issue 10038)
+NXI Invalid Chars::Invalid_DocumentWriteToText	ASSUMED xml-invalid-chars (corpus PR 1856, al-runner issue 10038)
+NXI Invalid Chars::Invalid_ElementWriteToText	ASSUMED xml-invalid-chars (corpus PR 1856, al-runner issue 10038)
+NXI Invalid Chars::Invalid_TextNodeWriteTo	ASSUMED xml-invalid-chars (corpus PR 1856, al-runner issue 10038)
+NXI Invalid Chars::Invalid_ReadFromText	ASSUMED xml-invalid-chars (corpus PR 1856, al-runner issue 10038)
+NXI Invalid Chars::Invalid_ReadFromTextAttribute	ASSUMED xml-invalid-chars (corpus PR 1856, al-runner issue 10038)
+NXI Invalid Chars::Invalid_ReadFromInStream	REFUSED XmlDocument.ReadFrom(InStream) of text with a character XML does not allow
+NXI List Get::AttrGet_NoAttrs_Out_Statement	ASSUMED xml-attrs-get-out-of-range (corpus PR 1856, al-runner issue 10044)
+NXI List Get::AttrGet_TwoAttrs_Out_Statement	ASSUMED xml-attrs-get-out-of-range (corpus PR 1856, al-runner issue 10044)
+NXI List Get::ListGet_ChildElements_Out_Statement	ASSUMED xml-list-get-out-of-range (corpus PR 1856, al-runner issue 10044)
+NXI List Get::ListGet_ChildElements_Zero_Statement	ASSUMED xml-list-get-out-of-range (corpus PR 1856, al-runner issue 10044)
+NXI List Get::ListGet_SelectNodes_NoMatch_Statement	ASSUMED xml-list-get-out-of-range (corpus PR 1856, al-runner issue 10044)
