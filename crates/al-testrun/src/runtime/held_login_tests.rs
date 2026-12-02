@@ -293,3 +293,90 @@ fn only_the_runner_login_without_an_image_keeps_its_data() {
     let image = session.login_image(&session.login_base()).expect("an image");
     assert!(runner_login_data(&held_runner(Ok(image)), true).is_none());
 }
+
+const MARKS_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    table 50101 Other { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    codeunit 50102 Memo { SingleInstance = true; var N: Integer; procedure Get(): Integer begin exit(N); end; }
+    codeunit 50103 T { Subtype = Test;
+        [Test] procedure ReadsNothing() var N: Integer; begin N := 1 + 2; end;
+        [Test] procedure ReadsOther() var R: Record Other; begin R.FindFirst(); end;
+        [Test] procedure ReadsLoginRow() var R: Record \"Login Row\"; begin R.FindFirst(); end;
+        [Test] procedure ReadsMemo() var M: Codeunit Memo; begin M.Get(); end;
+        [Test] procedure UsesRecordRef() var R: RecordRef; begin R.Open(50101); end;
+        [Test] procedure RunsByRuntimeId() var Id: Integer; begin Id := 50102; Codeunit.Run(Id); end;
+        [Test] procedure ReadsSessionId() var N: Integer; begin N := SessionId(); end;
+        [Test] procedure AsksIsSessionActive() begin if Session.IsSessionActive(1) then; end; }";
+
+/// The marks `held_marks` moves into `HeldMarks`, and which tests of codeunit T carry them in a session that is (`own`)
+/// or is not the one runner 130450 runs its codeunits in.
+fn marked_tests(own: bool) -> Vec<(String, bool)> {
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let (l, engine) = super::tests::engine_for(MARKS_SRC);
+    let held = held_in(&l, &mut Session::new(engine.clone()));
+    let hits = HitBits::EMPTY
+        .with(Assumption::HubDisabledLoginOnce)
+        .with(Assumption::HubLoginLaterRunners)
+        .with(Assumption::TestCodeunitOnRunRows);
+    let mut wrote = CompanyOpenWrites::default();
+    let left = super::held_login::held_marks(Some(&held), own, hits, &mut wrote, Vec::new());
+    // The session keeps every other mark; the two of the held login move.
+    assert_eq!(left, HitBits::EMPTY.with(Assumption::TestCodeunitOnRunRows));
+    let marks = wrote.held_marks.expect("held marks");
+    let index = written::ReachIndex::new(&engine.events, &l);
+    let t = object(&l, "T");
+    let o = &l.program.objects[t];
+    (0..o.routines.len())
+        .map(|r| {
+            let facts = written::test_reach_facts(&engine.events, &l, &index, t, r);
+            let got = marks.at_start(&facts, &l);
+            assert!(got == HitBits::EMPTY || got == hits.without(left), "{got:?}");
+            (o.routines[r].name.clone(), got != HitBits::EMPTY)
+        })
+        .collect()
+}
+
+// Runner issue 10078: a test that can see nothing of the held login runs as main ran it, without its marks; one that reads
+// a table the login wrote, a SingleInstance codeunit it left, any table by RecordRef, or has a reach that is not known
+// keeps them. The session's identity counts only in the session runner 130450 runs its codeunits in, whose id is its own.
+#[test]
+fn only_a_test_that_can_see_the_held_login_carries_its_marks() {
+    let marked = |own| {
+        let mut out: Vec<String> = marked_tests(own)
+            .into_iter()
+            .filter(|(_, m)| *m)
+            .map(|(n, _)| n)
+            .collect();
+        out.sort();
+        out
+    };
+    let seen = ["ReadsLoginRow", "ReadsMemo", "RunsByRuntimeId", "UsesRecordRef"];
+    assert_eq!(marked(false), seen);
+    let mut own: Vec<&str> = seen.to_vec();
+    own.extend(["AsksIsSessionActive", "ReadsSessionId"]);
+    own.sort();
+    assert_eq!(marked(true), own);
+}
+
+// A session whose held login the runner noted nothing of, or that holds no login, keeps its marks as they are.
+#[test]
+fn without_a_noted_held_login_the_session_keeps_its_marks() {
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let hits = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+    let mut wrote = CompanyOpenWrites::default();
+    assert_eq!(
+        super::held_login::held_marks(None, false, hits, &mut wrote, Vec::new()),
+        hits
+    );
+    let unnoted = al_vm::HeldLogin {
+        image: Err("none".into()),
+        singles: Vec::new(),
+        opened: Box::new(()),
+        own_session_starts: Default::default(),
+        ran_on: None,
+    };
+    assert_eq!(
+        super::held_login::held_marks(Some(&unnoted), true, hits, &mut wrote, Vec::new()),
+        hits
+    );
+    assert!(wrote.held_marks.is_none());
+}

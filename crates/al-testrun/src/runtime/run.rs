@@ -302,7 +302,9 @@ fn open_company(
         }
         LoginPlan::Run => login(session)?,
     };
+    let mut wrote = wrote;
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
+    let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, session.single_instances());
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.
     if let Some(shift) = perturb.work_date {
@@ -761,6 +763,15 @@ fn run_codeunit_inner(
         let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
         company_open.refuses(&test_reach_facts(&engine.events, lowered, &index, object, r), lowered)
     };
+    // The marks of a held login a test (or the OnRun, for every test) carries when its reach can see that login
+    // (`held_login::held_marks`).
+    let held_marks = |r: usize| match &company_open.held_marks {
+        Some(m) => {
+            let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+            m.at_start(&test_reach_facts(&engine.events, lowered, &index, object, r), lowered)
+        }
+        None => al_builtins::assumptions::HitBits::EMPTY,
+    };
     // A test codeunit with SingleInstance = true runs its tests on the session's single instance: a variable of its own type
     // and its manual subscriber share its globals, and the second test sees what the first left
     // (corpus:"LT QI SI Manual Test"/QI_SI_1_OwnTypeVariableAndManualSubscriber QI_SI_1_OwnTypeVariableAndManualSubscriber, corpus:"LT QI SI Manual Test"/QI_SI_2_SecondTestSeesTheFirst QI_SI_2_SecondTestSeesTheFirst).
@@ -923,7 +934,7 @@ fn run_codeunit_inner(
                     }
                     Err(_) => {}
                 }
-                on_run_marks = al_builtins::assumptions::take_hit_bits();
+                on_run_marks = al_builtins::assumptions::take_hit_bits() | held_marks(on_run);
                 on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
                 None
             };
@@ -1062,7 +1073,11 @@ fn run_codeunit_inner(
                             .watch_appends(company_open.partner_login.tables.clone());
                         session.last_error = Default::default();
                         al_builtins::assumptions::clear_hits();
-                        mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
+                        mark_test_start_assumptions(
+                            lowered,
+                            on_run_shape_assumed,
+                            company_open_marks | on_run_marks | held_marks(r),
+                        );
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.

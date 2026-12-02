@@ -1,0 +1,195 @@
+// Hub, Disabled: holds the run's one login. Every test of it stays flagged (the Disabled carry, run.rs `carried_company_open`).
+codeunit 52710 "SR A Disabled"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure A_Commits()
+    var
+        Other: Record "SR Other";
+    begin
+        Other.Code := 'A';
+        Other.Insert();
+        Commit();
+    end;
+
+    [Test]
+    procedure A_ReadsNothing()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(3, Lib.Sum(1, 2), 'sum');
+    end;
+}
+
+// Hub, Codeunit isolation (no property): takes the held login.
+codeunit 52711 "SR H Codeunit"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure H_ReadsNothing()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(3, Lib.Sum(1, 2), 'sum');
+    end;
+
+    // The row A committed: the Disabled carry, not the login.
+    [Test]
+    procedure H_ReadsOtherTable()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(1, Lib.OtherRows(), 'rows A left');
+    end;
+
+    // The session's id on the hub is the hub session's, as on main.
+    [Test]
+    procedure H_SessionId()
+    begin
+        if SessionId() = 0 then
+            Error('no session id');
+    end;
+
+    [Test]
+    procedure H_ReadsLoginTable()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(1, Lib.LoginRows(), 'login rows');
+    end;
+
+    [Test]
+    procedure H_RecordRef()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(1, Lib.RefRows(Database::"SR Other"), 'rows by RecordRef');
+    end;
+
+    [Test]
+    procedure H_RunByRuntimeId()
+    var
+        Id: Integer;
+    begin
+        Id := Codeunit::"SR Noop";
+        Codeunit.Run(Id);
+    end;
+}
+
+// Hub, Function isolation: takes the held login (`hub-login-later-runners`).
+codeunit 52712 "SR F Function"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure F_ReadsNothing()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(3, Lib.Sum(1, 2), 'sum');
+    end;
+
+    [Test]
+    procedure F_ReadsLoginTable()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(1, Lib.LoginRows(), 'login rows');
+    end;
+}
+
+// Hub, Disabled after A: keeps the mark on every test (the carry it starts from holds the login).
+codeunit 52713 "SR D Disabled"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure D_ReadsNothing()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(3, Lib.Sum(1, 2), 'sum');
+    end;
+}
+
+// Runner 130450 (NonRestrictive): its own session after the hub codeunits.
+codeunit 52720 "SR R Runner"
+{
+    Subtype = Test;
+    TestPermissions = NonRestrictive;
+
+    [Test]
+    procedure R_ReadsNothing()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(3, Lib.Sum(1, 2), 'sum');
+    end;
+
+    [Test]
+    procedure R_ReadsOtherTable()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(1, Lib.OtherRows(), 'rows A left');
+    end;
+
+    [Test]
+    procedure R_SessionId()
+    begin
+        if SessionId() = 0 then
+            Error('no session id');
+    end;
+
+    [Test]
+    procedure R_IsSessionActive()
+    begin
+        if not Session.IsSessionActive(SessionId()) then
+            Error('own session not active');
+    end;
+
+    [Test]
+    procedure R_ActiveSessionTable()
+    var
+        ActiveSession: Record "Active Session";
+    begin
+        ActiveSession.SetRange("Session ID", SessionId());
+        if ActiveSession.IsEmpty() then
+            Error('no Active Session row');
+    end;
+
+    [Test]
+    procedure R_SessionTable()
+    var
+        Sessions: Record Session;
+    begin
+        if Sessions.IsEmpty() then
+            Error('no Session row');
+    end;
+
+    [Test]
+    procedure R_ReadsLoginTable()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        if Lib.LoginRows() = 0 then
+            Error('no login rows');
+    end;
+
+    [Test]
+    procedure R_RecordRef()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(1, Lib.RefRows(Database::"SR Other"), 'rows by RecordRef');
+    end;
+}

@@ -211,6 +211,48 @@ pub(super) fn held_reads(
     (!reads.tables.is_empty() || !reads.singles.is_empty()).then_some(reads)
 }
 
+/// The marks of the run's one login that a later codeunit takes (`HubDisabledLoginOnce`, from [`HeldOpened::taken`] or a
+/// login run again; `HubLoginLaterRunners`, [`later_runner_marks`]), moved from the session, whose every test carried
+/// them, into `wrote.held_marks` (install.rs `HeldMarks`): only a test that can see what the logins did carries them.
+/// That is a test whose static reach touches a table the held login or this session's login wrote, or reads a global of a
+/// SingleInstance codeunit the session holds after it opened the company (`singles`), whose reach is not known or uses a
+/// `RecordRef`, in the session runner 130450 runs its codeunits in (`own_login`) one that reads the session's identity
+/// (written.rs `ReachFacts::reads_session`: that session's id is its own, al-vm held_login.rs `OwnLogin`), or a test that
+/// touched such a table while it ran. A test that can see none of it sees what main, with a login of its own per
+/// codeunit, gave it: the rows an earlier Disabled codeunit committed, which a later codeunit sees whatever the login
+/// (QuCommitIsolation.al:711-760, corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees), and session state that lasts for
+/// the session (TestCuP7BReader.al:24-37). Not moved, the session keeps them: a login of which the runner noted nothing
+/// (`held_opened` `None`); a later codeunit under Disabled isolation takes the mark again for every test (run.rs
+/// `carried_company_open`).
+pub(super) fn held_marks(
+    held: Option<&al_vm::HeldLogin>,
+    own_login: bool,
+    hits: al_builtins::assumptions::HitBits,
+    wrote: &mut crate::install::CompanyOpenWrites,
+    singles: Vec<usize>,
+) -> al_builtins::assumptions::HitBits {
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let Some((held, opened)) = held.and_then(|held| Some((held, held_opened(held)?))) else {
+        return hits;
+    };
+    let marks = [Assumption::HubDisabledLoginOnce, Assumption::HubLoginLaterRunners]
+        .into_iter()
+        .filter(|a| hits.has(*a))
+        .fold(HitBits::EMPTY, HitBits::with);
+    if marks == HitBits::EMPTY {
+        return hits;
+    }
+    let mut tables = written(&opened.wrote);
+    tables.extend(written(wrote));
+    wrote.held_marks = Some(crate::install::HeldMarks {
+        tables,
+        singles: held.singles.iter().copied().chain(singles).collect(),
+        session: own_login,
+        marks,
+    });
+    hits.without(marks)
+}
+
 /// How what the session wrote when it opened the company meets what a Disabled codeunit carries: `Ok(true)` when the
 /// run's one login on the hub is held (`login_once_on_hub`, `open_company`), `Ok(false)` when nothing is carried or the
 /// session opened without writes, `Err` for the shapes not pinned: among them a session that starts from what another

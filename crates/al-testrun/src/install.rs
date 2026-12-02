@@ -1178,6 +1178,9 @@ pub(crate) struct CompanyOpenWrites {
     /// What a test may not read in a session that starts from the run's one login a Disabled codeunit on the hub held
     /// (al-testrun runtime/held_login.rs `held_reads`).
     pub held: Option<HeldReads>,
+    /// The marks of that login, and of the login of the session runner 130450 runs its codeunits in after it, that a
+    /// test carries only when it can see what the login did (al-testrun runtime/held_login.rs `held_marks`).
+    pub held_marks: Option<HeldMarks>,
     /// The apps under test's own login subscribers ran where what BC's login does is not known (`login::Login::Own`):
     /// the tables they wrote, and why.
     pub watched_login: Option<(BTreeSet<u32>, &'static str)>,
@@ -1231,6 +1234,7 @@ impl CompanyOpenWrites {
         out.extend(self.held.iter().flat_map(|held| held.tables.iter().copied()));
         out.extend(self.watched_login.iter().flat_map(|(t, _)| t.iter().copied()));
         out.extend(self.own_login.iter().copied());
+        out.extend(self.held_marks.iter().flat_map(|m| m.tables.iter().copied()));
         out.extend(self.partner_login.watched());
         out
     }
@@ -1246,6 +1250,9 @@ impl CompanyOpenWrites {
         }
         if !self.own_login.is_disjoint(hits) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LoginOwnRegistrationReadsAlone);
+        }
+        if let Some(m) = self.held_marks.as_ref().filter(|m| !m.tables.is_disjoint(hits)) {
+            al_builtins::assumptions::add_hit_bits(m.marks);
         }
         let partner = self.partner_login.test_hit(read);
         (hits.iter())
@@ -1319,6 +1326,41 @@ impl HeldReads {
             self.tables_why,
             CompanyOpenWrites::table_name(lowered, *t)
         ))
+    }
+}
+
+/// The marks of a held login a test carries only when it can see what that login did (al-testrun runtime/held_login.rs
+/// `held_marks`): a test whose static reach touches one of `tables` or reads a global of one of `singles`, uses a
+/// `RecordRef` (any table), whose reach is not known, in the session runner 130450 runs its codeunits in (`session`) one
+/// that reads the session's identity ([`HeldMarks::at_start`]), or a test that touched one of `tables` while it ran
+/// ([`CompanyOpenWrites::watch_hit`]).
+#[derive(Debug, Clone)]
+pub(crate) struct HeldMarks {
+    /// The tables the logins wrote.
+    pub tables: BTreeSet<u32>,
+    /// The SingleInstance codeunits (object index) the session held an instance of after it opened the company.
+    pub singles: BTreeSet<usize>,
+    /// The session is the one runner 130450 runs its codeunits in after the held login: its id is its own.
+    pub session: bool,
+    pub marks: al_builtins::assumptions::HitBits,
+}
+
+impl HeldMarks {
+    /// The marks of a test whose static reach is `facts`, before it starts.
+    pub(crate) fn at_start(
+        &self,
+        facts: &crate::runtime::written::ReachFacts,
+        lowered: &Lowered,
+    ) -> al_builtins::assumptions::HitBits {
+        let sees = facts.unknown.is_some()
+            || facts.reads_any
+            || !self.tables.is_disjoint(&facts.touched)
+            || facts.globals_read.iter().any(|(o, _)| self.singles.contains(o))
+            || self.session && facts.reads_session(lowered);
+        match sees {
+            true => self.marks,
+            false => al_builtins::assumptions::HitBits::EMPTY,
+        }
     }
 }
 
@@ -1923,7 +1965,7 @@ fn memo_key(session: &mut Session) -> Option<MemoKey> {
 
 /// The globals of LogInManagement a run may have changed and their values after it, when the run can be replayed: it raised no event, wrote nothing,
 /// used no page, report or .NET, read only stored tables, and the routines it called read no session state but
-/// WorkDate, change none, are all known, and name no global of another codeunit; the globals they may change hold Dates.
+/// WorkDate and the session's id (`state::SESSION`), change none, are all known, and name no global of another codeunit; the globals they may change hold Dates.
 fn replayable(
     engine: &Engine,
     lowered: &Lowered,
@@ -1950,7 +1992,7 @@ fn replayable(
         && facts.writes.is_empty()
         && !facts.writes_any
         && facts.state_writes == 0
-        && facts.state_reads & !state::WORK_DATE == 0
+        && facts.state_reads & !(state::WORK_DATE | state::SESSION) == 0
         && facts
             .globals_read
             .iter()

@@ -406,7 +406,7 @@ const OTHER_DATABASE: &[&str] = &[
     "SetDefaultTableConnection",
 ];
 
-/// `Database` methods that read the session or the database, or commit (the database is a table fact).
+/// `Database` methods that read the session (but its id: `state::SESSION`) or the database, or commit (the database is a table fact).
 const NEUTRAL_DATABASE: &[&str] = &[
     "CheckLicenseFile",
     "Commit",
@@ -421,14 +421,13 @@ const NEUTRAL_DATABASE: &[&str] = &[
     "SelectLatestVersion",
     "SerialNumber",
     "ServiceInstanceId",
-    "SessionId",
     "SID",
     "TenantId",
     "UserId",
     "UserSecurityId",
 ];
 
-/// `Session` methods that read the session or send telemetry.
+/// `Session` methods that read the session (but its id: `state::SESSION`) or send telemetry.
 const NEUTRAL_SESSION: &[&str] = &[
     "ApplicationArea",
     "ApplicationIdentifier",
@@ -439,12 +438,10 @@ const NEUTRAL_SESSION: &[&str] = &[
     "GetCurrentModuleExecutionContext",
     "GetExecutionContext",
     "GetModuleExecutionContext",
-    "IsSessionActive",
     "LogAuditMessage",
     "LogMessage",
     "LogSecurityAudit",
     "SendTraceTag",
-    "StopSession",
 ];
 
 /// `NavApp` methods that read the app, its resources or archive.
@@ -548,6 +545,7 @@ pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool
         "Session" => match method {
             "BindSubscription" | "UnbindSubscription" => state(0, BINDING),
             "StartSession" => StartSession,
+            "IsSessionActive" | "StopSession" => state(SESSION, 0),
             "SetDocumentServiceToken" => state(0, OTHER),
             _ if listed(NEUTRAL_SESSION) => Neutral,
             _ => Unlisted,
@@ -566,6 +564,7 @@ pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool
         "Database" if listed(OTHER_DATABASE) || method == "LockTimeout" && has_args => state(0, OTHER),
         "Database" if method == "CurrentTransactionType" && has_args => state(0, TRANSACTION_TYPE),
         "Database" if method == "CurrentTransactionType" => state(TRANSACTION_TYPE, 0),
+        "Database" if method == "SessionId" => state(SESSION, 0),
         "Database" if listed(NEUTRAL_DATABASE) || method == "LockTimeout" => Neutral,
         "TaskScheduler" => Task {
             write: matches!(method, "CreateTask" | "CancelTask" | "SetTaskReady"),
@@ -579,6 +578,21 @@ pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The readers of the session's id read `SESSION` and nothing else (runner issue 10078); `StartSession` keeps its own
+    /// class (the walk adds the bit, written.rs).
+    #[test]
+    fn the_readers_of_the_session_id_read_session() {
+        let session = Class::State {
+            reads: state::SESSION,
+            writes: 0,
+        };
+        assert_eq!(class("Database", "SessionId", false, false), session);
+        assert_eq!(class("Session", "IsSessionActive", true, false), session);
+        assert_eq!(class("Session", "StopSession", true, false), session);
+        assert_eq!(class("Session", "StartSession", true, false), Class::StartSession);
+        assert_eq!(class("Database", "ServiceInstanceId", false, false), Class::Neutral);
+    }
 
     /// Every id of the generated builtin table has a class in every call form (al-runner issue 8773). A failure names
     /// the ids: classify each in this file. The gate of `methods.rs` can only answer `Unlisted`, so this test also shows
