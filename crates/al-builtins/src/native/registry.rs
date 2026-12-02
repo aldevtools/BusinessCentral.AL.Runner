@@ -440,12 +440,13 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
                 Value::Text(source),
                 Value::Boolean(true),
                 members @ ..,
-            ] if members.len() <= 1 => {
+            ] if members.len() <= 2 => {
+                let reads = matches!(members.get(1), Some(Value::Boolean(true)));
                 let members = match members.first() {
                     Some(Value::Text(m)) => Some(m.as_str()),
                     _ => None,
                 };
-                return translated_option(c, value, (what, *table, *field, source), members);
+                return translated_option(c, value, (what, *table, *field, source), members, reads);
             }
             [value, Value::Text(app), Value::Text(what), Value::Text(xliff), max @ ..] if max.len() <= 1 => {
                 let max = match max.first() {
@@ -722,47 +723,34 @@ fn label_within_max_length(c: &dyn Ctx, text: String, max: Option<usize>) -> Str
 /// gives in the language in force come from `Ctx::translated_option_caption` (the one owner); with none, `value` stays. With
 /// one, an Option value takes the translated captions (corpus:"LT TA Xliff Tests"/TA_Captions_And_Options, Format `Tweede` and `Derde` under 1043); with the
 /// field's `members`, `value` is the text an Evaluate reads: a translated caption becomes its member's name, and a member
-/// name that is also its source caption stays (corpus:"LT TA Xliff Tests"/TA_Captions_And_Options: `Tweede` true|1, `Alpha` true|0). Refused: a caption
-/// list of another length than the members, and any other text (a member name that is not its source caption, the source
-/// caption, an ordinal: not pinned).
+/// name that is also its source caption stays (`evaluate::translated_member_text`). With `evaluate_reads_them` (the lowering
+/// marks an Evaluate that reads the translated captions itself) the text stays under the probe language.
 fn translated_option(
     c: &mut dyn Ctx,
     value: &Value,
     (what, table, field, source): (&str, i32, i32, &str),
     members: Option<&str>,
+    evaluate_reads_them: bool,
 ) -> Result<Value, Signal> {
     let Some(list) = c.translated_option_caption(table, field)? else {
         return Ok(value.clone());
     };
     let captions: Vec<String> = list.split(',').map(str::to_string).collect();
-    let length = || {
-        unsupported(format!(
-            "{what} translated with another number of entries than the members (not pinned)"
-        ))
-    };
     match (value, members) {
         (Value::Option(o, current), None) => {
             if captions.len() != current.len() {
-                return length();
+                return unsupported(format!(
+                    "{what} translated with another number of entries than the members (not pinned)"
+                ));
             }
             Ok(Value::Option(*o, captions.into()))
         }
-        (Value::Text(text), Some(members)) => {
-            let names: Vec<&str> = members.split(',').collect();
-            let source: Vec<&str> = source.split(',').collect();
-            if captions.len() != names.len() || source.len() != names.len() {
-                return length();
-            }
-            let t = text.trim();
-            let by_caption = captions.iter().position(|c| !t.is_empty() && c.eq_ignore_ascii_case(t));
-            let by_name = names.iter().position(|n| !t.is_empty() && n.eq_ignore_ascii_case(t));
-            match (by_caption, by_name) {
-                (Some(i), None) => Ok(Value::Text(names[i].to_string().into())),
-                (None, Some(j)) if names[j].eq_ignore_ascii_case(source[j]) => Ok(value.clone()),
-                _ => unsupported(format!(
-                    "Evaluate of `{t}` into an Option field whose OptionCaption a translation file changes (only a translated caption, or a member name that is its source caption, is pinned)"
-                )),
-            }
+        // The Evaluate reads the translated captions itself under the probe language (`evaluate::translated_caption`).
+        (Value::Text(_), Some(_)) if evaluate_reads_them && c.language() == crate::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE => {
+            Ok(value.clone())
+        }
+        (Value::Text(_), Some(members)) => {
+            crate::evaluate::translated_member_text(value, &captions, members, source)
         }
         _ => unsupported(format!("{what} translated, read from this kind of value (not pinned)")),
     }

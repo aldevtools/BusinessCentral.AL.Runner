@@ -5,7 +5,7 @@ XliffImplicitFieldCaption => {
     probe: "corpus PR 1862 (branch probe-sshadows-t2, tests/al-language/localization/app-xliff/TranslatedCaptionsDa.al and Translations/AL Language Coverage Tests.da-DK.xlf), measured on BC 27.5, 28.5 and 29.0 by a standalone app, the same results on all three. FieldCaptions: FieldCaption and FieldRef.Caption of NoCap, Opt and St under 1030 give the unit's target; FieldRef.Name stays the field name; under 1033 the field name.",
     awaiting: Awaiting {
         issues: &[10063],
-        cases: &[r#"corpus-pr1862:"LT TC Tests"/FieldCaptions"#],
+        cases: &[r#"corpus-pr1862:"LT DK Tests"/FieldCaptions"#],
         since: "2026-12-02",
     },
 }

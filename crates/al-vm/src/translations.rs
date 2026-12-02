@@ -510,6 +510,37 @@ impl Session {
         Some(text)
     }
 
+    /// The members (ordinal, name, caption) of Enum field `pos` of `t` for `FieldRef.OptionCaption`, `GetEnumValueCaption` and
+    /// `GetEnumValueCaptionFromOrdinalValue` under [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`], when the app's file gives a unit
+    /// target for the caption of every value of the enum (assumption `xliff-enum-fieldref-captions`, corpus PR 1862
+    /// TranslatedCaptionsDa.al EnumFieldCaptions: `Lav,Høj`). `None` keeps main's refusal: any other language, a value without a
+    /// caption or a unit, an enum with a CaptionML value, an extended enum, and every other reader.
+    pub(crate) fn enum_field_captions_translated(&self, t: &al_data::TableDef, pos: usize) -> Option<Vec<(i32, String, String)>> {
+        let RtType::Enum(id) = &t.fields[pos].ty else {
+            return None;
+        };
+        let o = self.engine.program.objects.get(*id as usize)?;
+        let shape = al_builtins::format::FormatCtx::language(self) == TRANSLATED_CAPTIONS_PROBE_LANGUAGE
+            && o.kind == al_ir::ObjKind::Enum
+            && o.enum_captions_ml.is_empty()
+            && o.enum_captions.len() == o.enum_values.len()
+            && self.enum_caption_refusal(*id, None).is_some();
+        if !shape {
+            return None;
+        }
+        let members = o
+            .enum_values
+            .iter()
+            .map(|(ord, name)| match self.enum_caption_translated(*id, *ord) {
+                Ok(Some(caption)) => Some((*ord, name.clone(), caption)),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?;
+        self.note_enum(*id);
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffEnumFieldRefCaptions);
+        Some(members)
+    }
+
     /// Whether object `object` (a table, enum or page of an app that does not translate into the language in force, such as
     /// Base Application) is extended by apps that do translate into it, and none of those extensions can change what a
     /// caption read of it gives: BC then leaves the object's captions alone, `modify`d ones included. Pinned for the table
@@ -725,6 +756,31 @@ impl Session {
             return Err(why);
         }
         Ok(unit)
+    }
+
+    /// The captions `FieldRef.Value` of Option field `pos` of `t` carries under [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`] when the
+    /// app's file translates its literal OptionCaption (no OptionCaptionML): the unit's list, one entry per member (assumption
+    /// `xliff-option-value-carriers`, corpus PR 1862 TranslatedCaptionsDa.al OptionFieldFormats: Format(FieldRef.Value) and a
+    /// Variant holding it give `Bogført`, formats 2 and 9 `1`). `None` keeps main's value: any other language, no unit, a unit
+    /// the lookup refuses, and a list of another length.
+    pub(crate) fn fieldref_value_option_captions(&self, t: &al_data::TableDef, pos: usize) -> Option<Arc<[String]>> {
+        let RtType::Option(names) = &t.fields[pos].ty else {
+            return None;
+        };
+        let shape = al_builtins::format::FormatCtx::language(self) == TRANSLATED_CAPTIONS_PROBE_LANGUAGE
+            && self.field_property(t, pos, "OptionCaption").is_some()
+            && self.field_property(t, pos, "OptionCaptionML").is_none();
+        if !shape {
+            return None;
+        }
+        let why = self.translated_read_refusal(t.object as usize, String::new)?;
+        let list = self.option_caption_translation(t, pos, why).ok()??;
+        let captions: Vec<String> = list.split(',').map(str::to_string).collect();
+        if captions.len() != names.len() {
+            return None;
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffOptionValueCarriers);
+        Some(captions.into())
     }
 
     /// [`Self::option_caption_translation`] of field number `field` of table number `table`, for Format and Evaluate: `None`

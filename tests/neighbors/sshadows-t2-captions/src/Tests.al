@@ -293,26 +293,6 @@ codeunit 50505 "NB TC Tests"
     end;
 
     [Test]
-    procedure En_CaptionML_DeuOnly()
-    var
-        Row: Record "NB TC Row";
-    begin
-        GlobalLanguage(1033);
-        Check(Row.FieldCaption(MLDeuOnly), 'MLDeuOnly');
-        GlobalLanguage(1033);
-    end;
-
-    [Test]
-    procedure Nb_Da_CaptionML_WithUnit()
-    var
-        Row: Record "NB TC Row";
-    begin
-        GlobalLanguage(1030);
-        Check(Row.FieldCaption(MLWithUnit), 'ML Enhed');
-        GlobalLanguage(1033);
-    end;
-
-    [Test]
     procedure Da_Enum_FieldRefOptionCaption()
     var
         RR: RecordRef;
@@ -332,9 +312,7 @@ codeunit 50505 "NB TC Tests"
         GlobalLanguage(1030);
         RR.Open(Database::"NB TC Row");
         FR := RR.Field(7);
-        Check(FR.GetEnumValueCaption(2), 'Høj');
-        Check(FR.GetEnumValueCaption(1), 'Lav');
-        Check(FR.GetEnumValueCaption(3), '');
+        Check(FR.GetEnumValueCaption(2) + '|' + FR.GetEnumValueCaption(1) + '|' + FR.GetEnumValueCaption(3), 'Høj|Lav|');
         GlobalLanguage(1033);
     end;
 
@@ -347,46 +325,7 @@ codeunit 50505 "NB TC Tests"
         GlobalLanguage(1030);
         RR.Open(Database::"NB TC Row");
         FR := RR.Field(7);
-        Check(FR.GetEnumValueCaptionFromOrdinalValue(1), 'Høj');
-        Check(FR.GetEnumValueCaptionFromOrdinalValue(0), 'Lav');
-        Check(FR.GetEnumValueCaptionFromOrdinalValue(5), '5');
-        GlobalLanguage(1033);
-    end;
-
-    [Test]
-    procedure Da_Enum_FormatVariable()
-    var
-        K: Enum "NB TC Kind";
-    begin
-        GlobalLanguage(1030);
-        K := K::High;
-        Check(Format(K), 'Høj');
-        GlobalLanguage(1033);
-    end;
-
-    [Test]
-    procedure En_Enum_GetEnumValueCaption()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-    begin
-        GlobalLanguage(1033);
-        RR.Open(Database::"NB TC Row");
-        FR := RR.Field(7);
-        Check(FR.GetEnumValueCaption(2), 'High Cap');
-        GlobalLanguage(1033);
-    end;
-
-    [Test]
-    procedure Nb_Da_Enum_GetEnumValueName()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-    begin
-        GlobalLanguage(1030);
-        RR.Open(Database::"NB TC Row");
-        FR := RR.Field(7);
-        Check(FR.GetEnumValueName(2), 'High');
+        Check(FR.GetEnumValueCaptionFromOrdinalValue(1) + '|' + FR.GetEnumValueCaptionFromOrdinalValue(0) + '|' + FR.GetEnumValueCaptionFromOrdinalValue(5), 'Høj|Lav|5');
         GlobalLanguage(1033);
     end;
 
@@ -412,19 +351,6 @@ codeunit 50505 "NB TC Tests"
         GlobalLanguage(1030);
         Row.Opt := Row.Opt::Draft;
         Ok := Evaluate(Row.Opt, 'Posted');
-        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '1|1');
-        GlobalLanguage(1033);
-    end;
-
-    [Test]
-    procedure Da_Evaluate_TranslatedCaption()
-    var
-        Row: Record "NB TC Row";
-        Ok: Boolean;
-    begin
-        GlobalLanguage(1030);
-        Row.Opt := Row.Opt::Draft;
-        Ok := Evaluate(Row.Opt, 'Bogført');
         Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '1|1');
         GlobalLanguage(1033);
     end;
@@ -456,6 +382,79 @@ codeunit 50505 "NB TC Tests"
     end;
 
     [Test]
+    procedure Da_Evaluate_SourceCaptionFirst()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, 'Draft Cap');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '0|0');
+        GlobalLanguage(1033);
+    end;
+}
+
+// Cells main and head answer the same, apart so the refusals of main above do not mark them as run after a refusal.
+codeunit 50507 "NB TC Same Tests"
+{
+    Subtype = Test;
+
+    local procedure Check(Actual: Text; Expected: Text)
+    begin
+        GlobalLanguage(1033);
+        if Actual <> Expected then
+            Error('Expected <%1>, got <%2>', Expected, Actual);
+    end;
+
+    [Test]
+    procedure En_CaptionML_DeuOnly()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1033);
+        Check(Row.FieldCaption(MLDeuOnly), 'MLDeuOnly');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Enum_FormatVariable()
+    var
+        K: Enum "NB TC Kind";
+    begin
+        GlobalLanguage(1030);
+        K := K::High;
+        Check(Format(K), 'Høj');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure En_Enum_GetEnumValueCaption()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        GlobalLanguage(1033);
+        RR.Open(Database::"NB TC Row");
+        FR := RR.Field(7);
+        Check(FR.GetEnumValueCaption(2), 'High Cap');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Evaluate_TranslatedCaption()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, 'Bogført');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '1|1');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
     procedure Da_Evaluate_LowercaseTranslated()
     var
         Row: Record "NB TC Row";
@@ -482,19 +481,6 @@ codeunit 50505 "NB TC Tests"
     end;
 
     [Test]
-    procedure Da_Evaluate_SourceCaptionFirst()
-    var
-        Row: Record "NB TC Row";
-        Ok: Boolean;
-    begin
-        GlobalLanguage(1030);
-        Row.Opt := Row.Opt::Draft;
-        Ok := Evaluate(Row.Opt, 'Draft Cap');
-        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '0|0');
-        GlobalLanguage(1033);
-    end;
-
-    [Test]
     procedure En_Evaluate_SourceCaption()
     var
         Row: Record "NB TC Row";
@@ -517,6 +503,54 @@ codeunit 50505 "NB TC Tests"
         Row.Opt := Row.Opt::Draft;
         Ok := Evaluate(Row.Opt, 'Bogført');
         Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '0|0');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_De_FieldRefValue()
+    var
+        Row: Record "NB TC Row";
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1031);
+        Row.Opt := Row.Opt::Posted;
+        RR.GetTable(Row);
+        Check(Format(RR.Field(3).Value), 'Posted Cap');
+    end;
+}
+
+// Nb_ shapes the head refuses (main's answer), apart so their refusals do not mark the tests above as run after a refusal.
+codeunit 50506 "NB TC Refused Tests"
+{
+    Subtype = Test;
+
+    local procedure Check(Actual: Text; Expected: Text)
+    begin
+        GlobalLanguage(1033);
+        if Actual <> Expected then
+            Error('Expected <%1>, got <%2>', Expected, Actual);
+    end;
+
+    [Test]
+    procedure Nb_Da_CaptionML_WithUnit()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1030);
+        Check(Row.FieldCaption(MLWithUnit), 'ML Enhed');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_Enum_GetEnumValueName()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        GlobalLanguage(1030);
+        RR.Open(Database::"NB TC Row");
+        FR := RR.Field(7);
+        Check(FR.GetEnumValueName(2), 'High');
         GlobalLanguage(1033);
     end;
 
@@ -571,4 +605,15 @@ codeunit 50505 "NB TC Tests"
         GlobalLanguage(1033);
     end;
 
+    [Test]
+    procedure Nb_Da_Evaluate_OrdinalOutOfRange()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, '5');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '1|5');
+    end;
 }

@@ -5,7 +5,7 @@ XliffLabelCutToMaxLength => {
     probe: "corpus PR 1862 (branch probe-sshadows-t2, tests/al-language/localization/app-xliff/TranslatedCaptionsDa.al and Translations/AL Language Coverage Tests.da-DK.xlf), measured on BC 27.5, 28.5 and 29.0 by a standalone app, the same results on all three. LabelsWithMaxLength: MaxLength 3 with `Abcdef` gives `Abc`, MaxLength 6 with a 7-character target gives its first 6, exactly 6 and shorter targets stay, a Label without a unit keeps its source; under 1033 the sources.",
     awaiting: Awaiting {
         issues: &[10065],
-        cases: &[r#"corpus-pr1862:"LT TC Tests"/LabelsWithMaxLength"#],
+        cases: &[r#"corpus-pr1862:"LT DK Tests"/LabelsWithMaxLength"#],
         since: "2026-12-02",
     },
 }
