@@ -167,6 +167,12 @@ pub(crate) enum ArgOrigin {
     OwnLocal,
     /// The `Rec` of the page whose code makes the call (the caller frame's own instance).
     CallerPageRec,
+    /// A plain local Record variable (not a parameter) of the page routine that makes the call, which hands no `Rec`
+    /// (`CallSite::local_values`).
+    PageLocal,
+    /// A global Record variable of the page whose code makes the call, held in a slot of its own (not `Rec` or `xRec`,
+    /// not an element of an array), in a call that hands no `Rec`.
+    PageGlobal,
     /// Any other argument.
     Other,
 }
@@ -555,6 +561,14 @@ const ADHOC_FILTERS: &[Option<AdhocFilter>] = &[
     Some(AdhocFilter::PrimaryKey(0)),
 ];
 
+/// The value of property `name` of object `object`, trimmed and in lower case; `None` when it states none.
+fn page_property(o: &ir::Object, name: &str) -> Option<String> {
+    o.properties
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.trim().to_ascii_lowercase())
+}
+
 /// Whether `r` is trigger `name` of the page object (`section` `None`) or of a control of `section`.
 fn page_trigger(r: &ir::Routine, name: &str, section: Option<&str>) -> bool {
     r.is_trigger && r.name.eq_ignore_ascii_case(name) && r.container.as_ref().map(|(sec, _)| sec.as_str()) == section
@@ -688,7 +702,36 @@ impl Session {
             };
             let is_rec = |v: &Value| matches!(v, Value::Record(r) if Rc::ptr_eq(r, rec));
             if !values.iter().any(is_rec) {
-                return Vec::new();
+                let own_global = |v: &Value| {
+                    let Value::Record(r) = v else {
+                        return false;
+                    };
+                    instance.globals.iter().enumerate().any(|(slot, g)| {
+                        Some(slot) != caller.rec_slot
+                            && Some(slot) != caller.xrec_slot
+                            && matches!(g, Value::Record(gr) if Rc::ptr_eq(gr, r))
+                    })
+                };
+                let mut origins: Vec<ArgOrigin> = values
+                    .iter()
+                    .map(|v| {
+                        if own_global(v) {
+                            ArgOrigin::PageGlobal
+                        } else {
+                            ArgOrigin::Other
+                        }
+                    })
+                    .collect();
+                for &i in &site.local_values {
+                    if let Some(o) = origins.get_mut(usize::from(i)) {
+                        *o = ArgOrigin::PageLocal;
+                    }
+                }
+                return if origins.iter().all(|o| *o == ArgOrigin::Other) {
+                    Vec::new()
+                } else {
+                    origins
+                };
             }
             return values
                 .iter()
@@ -819,9 +862,12 @@ impl Session {
                         .then_some(Evidence::Assumed(Assumption::ByValuePageRec))
                 }
             }
+            (Dispatch::Direct, ObjKind::Page) if self.page_rec_own_procedure(call, source, index) => {
+                Some(Evidence::Assumed(Assumption::ByValuePageRec))
+            }
             (Dispatch::Direct, ObjKind::Page) => self
-                .page_rec_own_procedure(call, source, index)
-                .then_some(Evidence::Assumed(Assumption::ByValuePageRec)),
+                .page_procedure_from_card(call, source, index)
+                .then_some(Evidence::Assumed(Assumption::ByValuePageProcedure)),
             _ => None,
         }
     }
@@ -998,6 +1044,128 @@ impl Session {
             && call.rec_is(page.rec_slot, source)
             && callee.local
             && !self.engine.routine_facts(call.callee, call.routine).publisher
+    }
+
+    /// `by-value-page-procedure` (corpus PR 1780, merged, and its follow-up PR 1799, merged; lines as in corpus PR 1808, open;
+    /// record/filters/ByValuePagePartProcedureView.al; al-runner issue 9839):
+    /// a Card page hands a record of its own source table by value to a one-parameter procedure, not an event publisher, of
+    /// a page, every fact by equality with a cell. The copy gets the view of a fresh record in every cell (`grp=0 key=No.
+    /// asc=Yes`, no filter in groups -1 to 6, Count over every row) and keeps the No. the caller's record held.
+    /// - The callee is the page of a ListPart of the Card in its content area (not a FactBox), whose source table is
+    ///   temporary and another table than the Card's: the Card's own `Rec` ([`ArgOrigin::CallerPageRec`]) from its
+    ///   OnAfterGetRecord (:469, :486, :503, the last with a FlowFilter the trigger set), from an action's OnAction (:520)
+    ///   or from its OnOpenPage (:605), or a local record ([`ArgOrigin::PageLocal`]) from an action's OnAction (:571).
+    /// - The callee is a procedure of the Card itself, on the Card's own instance: a local record (:537) or a global record
+    ///   ([`ArgOrigin::PageGlobal`], :554) from an action's OnAction, or a local record from its OnOpenPage (:622, al-runner
+    ///   issue 9839's repro).
+    ///
+    /// The Card states no SourceTableView and is open on a route a cell has (`PageState::opened_by_a_cell_route`): the cells
+    /// open it by `Page.Run(Id, Rec)` behind TestPage.Trap, and the route cells (:639-1113) by OpenView, OpenEdit,
+    /// `Page.RunModal(Id, Rec)` under a ModalPageHandler and `Page.Run(Id, Rec)` under a PageHandler, every place on every
+    /// route, with the same readings, OnAfterGetRecord also after TestPage.Next. The Card's own procedure is a local
+    /// (`DescribeOwn`) or a global one (`DescribeOwnGlobal`, corpus PR 1808, open: a local record from an action and from
+    /// OnOpenPage on every route, :1224-1390) without attributes; the part's procedure has no attributes. The caller's record in every cell: filters in filter
+    /// group 0 only, on Normal fields or FlowFilters, standing in group 0 on the primary key, ascending, no marks, no
+    /// SetLoadFields, SetAutoCalcFields or ReadIsolation ([`group0_view`]).
+    fn page_procedure_from_card(&self, call: &ByValueCall, source: &Rec, index: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let (Some(&page), Some(frame)) = (self.frames.last(), self.call_stack.last()) else {
+            return false;
+        };
+        let r = &objects[page].routines[frame.routine];
+        let from_action = page_trigger(r, "OnAction", Some("action"));
+        let from_get_record = page_trigger(r, "OnAfterGetRecord", None);
+        let from_open_page = page_trigger(r, "OnOpenPage", None);
+        let callee = &objects[call.callee].routines[call.routine];
+        let facts = &self.engine.object_facts;
+        let s = source.borrow();
+        let table = objects[s.table as usize].table.as_ref();
+        let filter_fields = s.filters.iter().all(|f| {
+            table
+                .and_then(|t| t.fields.get(f.field))
+                .is_some_and(|d| d.stored || d.calc.is_none())
+        });
+        let measured_view = filter_fields && group0_view(&s) && s.unpinned_buffer.is_none();
+        let source_table = |o: usize| match objects[o].rec_slot.and_then(|slot| objects[o].globals.get(slot)) {
+            Some(slot) => match slot.ty {
+                RtType::Record(t, _) => Some(t),
+                _ => None,
+            },
+            None => None,
+        };
+        let card_table = source_table(page) == Some(s.table);
+        let origin = call.origin(index);
+        let (rec, local, global) = (
+            origin == ArgOrigin::CallerPageRec,
+            origin == ArgOrigin::PageLocal,
+            origin == ArgOrigin::PageGlobal,
+        );
+        let own_instance = std::ptr::eq(Rc::as_ptr(call.instance), frame.instance);
+        // OnAfterGetRecord: the cells read the host's rows by the open and TestPage.Next, never by `CurrPage.Update` or
+        // another row move (`PageState::rows_read_by_open_or_next`).
+        let callee_is_part = call.callee != page
+            && callee.attributes.is_empty()
+            && self.content_part_of(call.instance, frame.instance, from_get_record)
+            && facts[call.callee].page_type_lower() == "listpart"
+            && page_property(&objects[call.callee], "sourcetabletemporary").as_deref() == Some("true")
+            && source_table(call.callee).is_some_and(|t| t != s.table)
+            && ((rec && (from_get_record || from_action || from_open_page)) || (local && from_action));
+        let callee_is_card = call.callee == page
+            && own_instance
+            && callee.attributes.is_empty()
+            && self.opened_by_a_cell_route(call.instance)
+            // A global record goes to the local `DescribeOwn` only (:554); the global `DescribeOwnGlobal` gets local records.
+            && ((from_action && (local || (global && callee.local))) || (from_open_page && local));
+        objects[page].kind == ObjKind::Page
+            && facts[page].page_type_lower() == "card"
+            && !facts[page].has_source_table_view
+            && card_table
+            && measured_view
+            && callee.params == 1
+            && index == 0
+            && !self.engine.routine_facts(call.callee, call.routine).publisher
+            && (callee_is_part || callee_is_card)
+    }
+
+    /// Whether the page that runs on `instance` is open on a route the cells have (`PageState::opened_by_a_cell_route`).
+    fn opened_by_a_cell_route(&self, instance: &Rc<RefCell<Instance>>) -> bool {
+        let object = instance.borrow().object as usize;
+        let Some(page) = self.engine.program.objects[object].page.as_ref() else {
+            return false;
+        };
+        match instance.borrow().globals.get(page.curr_page_slot) {
+            Some(Value::TestPage(st)) => crate::pages::st_of(st).borrow().opened_by_a_cell_route(),
+            _ => false,
+        }
+    }
+
+    /// Whether page instance `part` runs as a part (`CurrPage.<part>.Page`) in the content area (not a FactBox) of the page
+    /// that runs on `host`, and that page is open on a route the cells have (`PageState::opened_by_a_cell_route`), its rows
+    /// read by the open and Next only when `get_record` (`PageState::rows_read_by_open_or_next`): the part's page state's
+    /// host is that page. A `Page` variable of the part's page object is not.
+    fn content_part_of(&self, part: &Rc<RefCell<Instance>>, host: *const RefCell<Instance>, get_record: bool) -> bool {
+        let objects = &self.engine.program.objects;
+        let object = part.borrow().object as usize;
+        let Some(page) = objects[object].page.as_ref() else {
+            return false;
+        };
+        let Some(Value::TestPage(st)) = part.borrow().globals.get(page.curr_page_slot).cloned() else {
+            return false;
+        };
+        let st = crate::pages::st_of(&st).clone();
+        let Some((hosted, control)) = st.borrow().host.as_ref().and_then(|(h, c)| Some((h.upgrade()?, *c))) else {
+            return false;
+        };
+        let h = hosted.borrow();
+        let content = objects[h.object as usize]
+            .page
+            .as_ref()
+            .and_then(|p| p.controls.get(control))
+            .is_some_and(|c| !c.factbox);
+        content
+            && h.opened_by_a_cell_route()
+            && (!get_record || h.rows_read_by_open_or_next(false))
+            && h.instance.as_ref().is_some_and(|i| std::ptr::eq(Rc::as_ptr(i), host))
     }
 
     /// `by-value-page-rec`, shape 3 (corpus PR 1691, record/filters/ByValuePageProcedureView.al at corpus commit 535d9a0d,

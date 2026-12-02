@@ -124,12 +124,15 @@ impl Selection {
         };
         let included = self.includes_none() || self.codeunits.contains(&codeunit) || by_name;
         included
-            && !self.excludes.iter().any(|x| Self::matches(x, codeunit, test))
-            && !self
-                .excludes_exact
-                .iter()
-                .any(|x| Self::matches_exact(x, codeunit, test))
+            && !self.leaves_out(codeunit, test)
             && !self.parity.as_ref().is_some_and(|d| d.is_disabled(codeunit, test))
+    }
+
+    /// Whether `--exclude-test` or `--exclude-test-exact` leaves out test `test` of codeunit `codeunit`. Such a test is
+    /// not picked, and does not run either (issue 9941, `left_out`).
+    fn leaves_out(&self, codeunit: u32, test: &str) -> bool {
+        self.excludes.iter().any(|x| Self::matches(x, codeunit, test))
+            || (self.excludes_exact.iter()).any(|x| Self::matches_exact(x, codeunit, test))
     }
 }
 
@@ -752,6 +755,33 @@ fn run_only_picks(
     (selected_only(a) || (a.single_test_alone && picked.len() == 1)).then(|| Arc::new(picked))
 }
 
+/// The options of `RunOptions` that say which tests of a codeunit run; the others at their defaults.
+fn selection_options(a: &TestArgs, selection: &Selection, found: &[Found]) -> RunOptions {
+    RunOptions {
+        // `--run-selected-only` (issue 5611): the selected tests of the selected codeunits; the rest do not run.
+        run_only: run_only_picks(a, selection, found),
+        // `--exclude-test` and `--exclude-test-exact` (issue 9941): the excluded tests do not run.
+        left_out: left_out(a, selection),
+        // `--parity` (issue 9744): the tests on Microsoft's list do not run, in every entry.
+        disabled_tests: selection.parity.clone(),
+        ..Default::default()
+    }
+}
+
+/// Issue 9941: the tests `--exclude-test` and `--exclude-test-exact` leave out (`Selection::leaves_out`) do not run, also
+/// of a codeunit that otherwise runs whole (`RunOptions::left_out`, matched against the program's test methods): an
+/// excluded test costs no time, and its state does not reach the later tests, as BC's test tool skips a test method
+/// that is not enabled (issue 5611, `--run-selected-only`). `None` without an exclusion, and in a scratch run.
+fn left_out(a: &TestArgs, selection: &Selection) -> Option<al_testrun::runtime::LeftOut> {
+    if a.execute || (selection.excludes.is_empty() && selection.excludes_exact.is_empty()) {
+        return None;
+    }
+    let selection = selection.clone();
+    Some(al_testrun::runtime::LeftOut(Arc::new(move |id, test| {
+        selection.leaves_out(id, test)
+    })))
+}
+
 /// The tests of `found` that `selection` picks, as (codeunit id, test name in lower case).
 fn picked_tests(selection: &Selection, found: &[Found]) -> std::collections::BTreeSet<(u32, String)> {
     found
@@ -918,6 +948,7 @@ fn entry_runs(
             al_testrun::runtime::EntryRun {
                 only: Some(units),
                 run_only,
+                left_out: left_out(a, sel),
                 hooks: al_testrun::events::Hooks {
                     on_test: forward.map(|f| {
                         Arc::new(move |mut e: al_testrun::events::TestEvent| {
@@ -1417,7 +1448,7 @@ fn test_inner(
     let driver = a.test_driver.unwrap_or_default();
     // `--stability-replay` (ADR-058): one variant as a normal run, in the order of its stability run (ADR-070 decision 7).
     let cell = format!("{}.{}-{}", chosen.target.bc.major, chosen.target.bc.minor, country);
-    let replayed = crate::stability::replay(a, &cell)?;
+    let replayed = crate::stability::replay(a, &cell, test_data.is_some())?;
     let (bc_order, order_mode) = crate::order_mode::OrderMode::of_run(a, driver, replayed.as_ref());
     if a.required_isolation && driver == al_testrun::runtime::TestDriver::BcContainerHelper {
         return Err("--isolation required follows the TestRunnerHub of the bc-linux driver; --test-driver bccontainerhelper has no hub".into());
@@ -1698,16 +1729,13 @@ fn test_inner(
         memory: crate::memory_budget::budget(a.max_memory, warm.is_none() && debug.is_none()), // `--max-memory`
         private_baseline: std::env::var_os("AL_PRIVATE_BASELINE").is_some(), // ADR-069 decision 11
         test_driver: driver,
-        // `--run-selected-only` (issue 5611): the selected tests of the selected codeunits; the rest do not run.
-        run_only: run_only_picks(a, &selection, &found),
-        // `--parity` (issue 9744): the tests on Microsoft's list do not run, in every entry.
-        disabled_tests: selection.parity.clone(),
         test_data: test_data.as_ref().map(|(d, _)| d.clone()),
         company_data: company_data.clone(),
         workspace_cache: crate::workspace_layer::options(a, &inputs),
         compile_cache: compile_cache_on.then(|| compile_cache(a, &country)),
-        // Left at their defaults: `perturb` (set per variant in stability mode), `check_baseline_rule`.
-        ..Default::default()
+        // The tests that run (`selection_options`); left at their defaults: `perturb` (set per variant in stability mode),
+        // `check_baseline_rule`.
+        ..selection_options(a, &selection, &found)
     };
     login_replay.apply(&mut opts);
     laps.lap(Part::Prepare);
@@ -1733,7 +1761,7 @@ fn test_inner(
     };
     // `--stability` (ADR-058): the variants of the config, run over one compile; `--stability-replay`: one variant as a
     // normal run.
-    let stability_plan = crate::stability::plan(a, &cell)?;
+    let stability_plan = crate::stability::plan(a, &cell, test_data.is_some())?;
     if let Some(v) = replayed {
         opts.perturb = v.perturb;
     }
