@@ -818,6 +818,80 @@ fn execute_checks_its_request_and_says_what_it_does_not_do_yet() {
     s.line();
 }
 
+const PARITY_LIB: &str = r#"
+codeunit 50100 "Parity Lib"
+{
+    trigger OnRun()
+    begin
+        Message('lib ran');
+    end;
+
+    procedure Answer(): Integer
+    begin
+        exit(42);
+    end;
+}
+"#;
+
+/// Issue 9987: inline `code` with `sourcePaths` is compiled as an app of its own that depends on each app under
+/// `sourcePaths`, and only the inline object's `OnRun` runs.
+#[test]
+fn execute_runs_inline_code_against_the_apps_under_source_paths() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = app(d.path(), "lib", PARITY_LIB);
+    let second = app(
+        d.path(),
+        "lib2",
+        "codeunit 50000 \"Second Lib\" { procedure Name(): Text begin exit('second'); end; }",
+    );
+    // An app beside them that no request names.
+    app(d.path(), "other", "codeunit 50500 \"Other Lib\" { }");
+    let mut s = started();
+    // An object: it calls into the app, and its values and coverage come back as for inline code alone.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib], "captureValues": true, "coverage": true,
+        "code": "codeunit 50101 Scratch { trigger OnRun() var L: Codeunit \"Parity Lib\"; X: Integer; begin X := L.Answer(); Message(Format(X)); end; }"
+    }));
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    let tests = r["tests"].as_array().unwrap();
+    // Only the inline object's OnRun ran: not the one of the app under `sourcePaths`.
+    assert_eq!(tests.len(), 1, "{r}");
+    assert_eq!(
+        (tests[0]["name"].as_str(), tests[0]["status"].as_str()),
+        (Some("Scratch.OnRun"), Some("pass")),
+        "{r}"
+    );
+    assert_eq!(tests[0]["messages"], json!(["42"]), "{r}");
+    let x = tests[0]["capturedValues"].as_array().unwrap();
+    assert!(x.iter().any(|v| v["variableName"] == "X" && v["value"] == 42), "{r}");
+    let files: Vec<&str> = (r["coverage"].as_array().unwrap().iter())
+        .filter_map(|c| c["file"].as_str())
+        .collect();
+    assert!(files.iter().any(|f| f.ends_with("/Inline.al")), "{files:?}");
+    // A statement list over two apps: the codeunit it is wrapped in takes an id neither app declares (50100 and 50000
+    // are theirs), and it sees the objects of both.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib, second],
+        "code": "Message('%1 %2 %3', Codeunit::\"Parity Lib\", Codeunit::\"Second Lib\", Codeunit::\"AL Runner Inline Execute\");"
+    }));
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    assert_eq!(r["tests"].as_array().unwrap().len(), 1, "{r}");
+    assert_eq!(r["tests"][0]["name"], "AL Runner Inline Execute.OnRun", "{r}");
+    assert_eq!(r["tests"][0]["messages"], json!(["50100 50000 50001"]), "{r}");
+    // The app no request names is not in the workspace: code that names its object does not pass.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "codeunit 50101 Outside { trigger OnRun() var O: Codeunit \"Other Lib\"; begin Message('ran'); end; }"
+    }));
+    let r = s.line();
+    assert_ne!(r["exitCode"], 0, "{r}");
+    assert_ne!(r["tests"][0]["status"], "pass", "{r}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
 #[test]
 fn execute_and_runtests_share_the_server() {
     let d = tempfile::tempdir().unwrap();
