@@ -58,13 +58,13 @@ codeunit 50010 "NXR Tests"
     end;
 }
 
-// The shapes that keep main's answer (not run), apart so the served rows above carry no ran-after-refused-step.
+// The shapes that keep main's answer (most not run), apart so the served rows above carry no ran-after-refused-step.
 codeunit 50011 "NXR Kept Tests"
 {
     Subtype = Test;
 
-    // One main-app extension on a table 18 of another app than Base Application: main served it as Microsoft's Customer
-    // (by id and publisher); the gate now reads Base Application's app id (recurring-findings item 25), so it refuses.
+    // One main-app extension on a table 18 of another app than Base Application: served as Microsoft's Customer by id
+    // and publisher, as on main (runner issue 10027 tracks the app-id match).
     [Test]
     procedure MsCustomerStandIn_Insert()
     var
