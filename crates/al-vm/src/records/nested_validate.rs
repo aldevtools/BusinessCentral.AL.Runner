@@ -47,8 +47,9 @@ pub(crate) enum ProcXrec {
     Shared(Rec),
     /// The running trigger's xRec handle, shared for reading: a Validate the table's own code nested runs, whose xRec here is a
     /// copy of the outer Validate's, so an assignment to it or a filter on it refuses when the call returns
-    /// (`running_call_xrec.rs` `XREC_CHANGED_UNDER_NESTED_VALIDATE`).
-    SharedReadOnly(Rec),
+    /// (`running_call_xrec.rs` `XREC_CHANGED_UNDER_NESTED_VALIDATE`); or chain B of corpus PR 1837, whose cells only read
+    /// (`partner_chain_xrec.rs` `XREC_CHANGED_IN_PARTNER_CHAIN`). The refusal text is the second field.
+    SharedReadOnly(Rec, &'static str),
     /// The blank xRec of a plain call (`enter_record`).
     Plain,
     /// The xRec of a plain call holding a copy of the running write trigger's xRec values (`running_call_xrec.rs`

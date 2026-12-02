@@ -37,6 +37,11 @@ use al_builtins::value::{RecordState, RtType, Value};
 use al_ir::{ObjKind, Routine};
 use std::rc::Rc;
 
+/// Every parameter of routine `r` is `var`.
+pub(super) fn all_params_by_var(r: &Routine) -> bool {
+    (0..r.params).all(|i| r.by_var.get(i) == Some(&true))
+}
+
 /// How many procedures of the table record/validate/XRecTableProcThroughSubscriber.al measured between the trigger that nests a
 /// Validate and the Validate (none, one, two and three: `Subscriber_VarRec_NestedValidateInTrigger` :663,
 /// `..._NestedValidateInFirstTableProcedure` :691, `..._NestedValidateInTableProcedure` :590,
@@ -73,6 +78,8 @@ struct Chain {
     copy: bool,
     assumed: bool,
     routes: bool,
+    /// The chain of `partner_chain_xrec.rs`: measured by open probes only (assumption `xrec-partner-chains`, marked there).
+    partner: bool,
 }
 
 impl Chain {
@@ -85,6 +92,7 @@ impl Chain {
             copy: false,
             assumed: false,
             routes: false,
+            partner: false,
         }
     }
 }
@@ -214,9 +222,14 @@ impl Session {
             && (!chain.assumed || assumptions::hit(Assumption::XrecTableProcCallersSubscribers))
             && (!chain.routes || assumptions::hit(Assumption::XrecTableProcRoutes))
         {
+            let changed = if chain.partner {
+                super::partner_chain_xrec::XREC_CHANGED_IN_PARTNER_CHAIN
+            } else {
+                XREC_CHANGED_UNDER_NESTED_VALIDATE
+            };
             return match (chain.copy, chain.read_only) {
                 (true, _) => ProcXrec::PlainWith(x.borrow().fields.clone()),
-                (false, true) => ProcXrec::SharedReadOnly(x.clone()),
+                (false, true) => ProcXrec::SharedReadOnly(x.clone(), changed),
                 (false, false) => ProcXrec::Shared(x.clone()),
             };
         }
@@ -631,22 +644,26 @@ impl Session {
         let (pub_o, pub_frame) = (self.frames[n - 2], self.call_stack[n - 2]);
         let subscriber = &objects[cu].routines[sub_frame.routine];
         let publisher = &objects[pub_o].routines[pub_frame.routine];
-        let all_var = |r: &Routine| (0..r.params).all(|i| r.by_var.get(i) == Some(&true));
         let second_is_other_table = publisher.params < 2
             || matches!(publisher.locals.get(1).map(|s| &s.ty), Some(RtType::Record(t, _)) if *t as usize != table);
         let shape = pub_o == table
             && pub_frame.event
             && Self::integration_event_measured(publisher)
             && (1..=2).contains(&publisher.params)
-            && all_var(publisher)
+            && all_params_by_var(publisher)
             && second_is_other_table
             && !self.engine.object_facts[cu].manual_subscriber
             && subscriber.params == publisher.params
-            && all_var(subscriber)
+            && all_params_by_var(subscriber)
             && matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
             && self.field_on_validate_at(table, n - 3);
         if !shape {
-            return None;
+            // The event raised by `VATRegistrationValidation`, which the OnValidate called (`partner_chain_xrec.rs`).
+            return self.vat_registration_chain(object, table, rc, f).then(|| Chain {
+                partner: true,
+                read_only: true,
+                ..Chain::pinned(table)
+            });
         }
         let two_subscribers = self.subscribers_measured(pub_o, publisher)?;
         let handle = Rc::as_ptr(rc) as usize;
@@ -692,7 +709,7 @@ impl Session {
                 && !self.engine.object_facts[s.object].manual_subscriber
                 && !self.engine.object_facts[s.object].single_instance
                 && (r.params == publisher.params || self.only_the_record(s, publisher_o))
-                && (0..r.params).all(|i| r.by_var.get(i) == Some(&true))
+                && all_params_by_var(r)
         };
         match subscribers.len() {
             1 => Some(false),
@@ -852,7 +869,7 @@ impl Session {
     /// assignments; the record the OnInsert cells :567-587 insert, `InsertWith` :527): not temporary, no row origin, no position
     /// (`RecordState::position`), no row version, and no `:=`, TransferFields or other copy of another record's fields
     /// (`RecordState::fields_from_other`).
-    fn never_read_record(&self, r: &RecordState) -> bool {
+    pub(super) fn never_read_record(&self, r: &RecordState) -> bool {
         (
             r.temporary,
             r.row_origin,
@@ -865,21 +882,21 @@ impl Session {
     /// Whether the open transaction inserted the row of the buffer `r` and wrote nothing to it since: every store write since
     /// the last Commit or rollback is noted (`stale_writes_noted`: a DeleteAll the store did in one step counts as its own note,
     /// and the cells' `AfterInsert` starts with `Item.DeleteAll()`, :336-345), and `write_notes::inserted_unwritten` holds.
-    fn inserted_unwritten_in_tx(&self, r: &RecordState) -> bool {
+    pub(super) fn inserted_unwritten_in_tx(&self, r: &RecordState) -> bool {
         self.row_writes(r, super::write_notes::inserted_unwritten)
     }
 
     /// `test` on the open transaction's writes, the table object, the company and the primary key of the buffer `r`, when every
-    /// store write since the last Commit or rollback is noted (`stale_writes_noted`).
-    pub(super) fn row_writes(
+    /// store write since the last Commit or rollback is noted (`stale_writes_noted`); otherwise `T::default()` (false, `None`).
+    pub(super) fn row_writes<T: Default>(
         &self,
         r: &RecordState,
-        test: impl Fn(&[crate::state::TxWrite], u32, &Option<String>, &[Value]) -> bool,
-    ) -> bool {
-        let Some(t) = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref()) else {
-            return false;
-        };
-        self.stale_writes_noted() && test(&self.tx.open.writes, t.object, &r.company, &t.primary_key(&r.fields))
+        test: impl Fn(&[crate::state::TxWrite], u32, &Option<String>, &[Value]) -> T,
+    ) -> T {
+        match self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref()) {
+            Some(t) if self.stale_writes_noted() => test(&self.tx.open.writes, t.object, &r.company, &t.primary_key(&r.fields)),
+            _ => T::default(),
+        }
     }
 
     /// The facts of a buffer's origin that tell the measured buffers apart: own write, read in the write transaction, lock rule,

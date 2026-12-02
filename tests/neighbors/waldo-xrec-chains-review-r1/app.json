@@ -1,0 +1,35 @@
+{
+  "id": "7a2e4c10-55d1-4f6a-9c3b-0e8d1f2a6b00",
+  "name": "Neighbors xRec chains r1",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 54900,
+      "to": 54929
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "7a2e4c10-55d1-4f6a-9c3b-0e8d1f2a6b01",
+      "name": "Neighbors xRec chains r1 XApp A",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "7a2e4c10-55d1-4f6a-9c3b-0e8d1f2a6b02",
+      "name": "Neighbors xRec chains r1 XApp B",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "7a2e4c10-55d1-4f6a-9c3b-0e8d1f2a6b03",
+      "name": "Neighbors xRec chains r1 Base",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}

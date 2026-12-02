@@ -79,3 +79,47 @@ pub(crate) fn inserted_unwritten(writes: &[TxWrite], table: u32, company: &Optio
     });
     last.is_some_and(|w| w.kind == TxWriteKind::Insert && same_key(&w.pk, pk))
 }
+
+/// Whether the open transaction wrote the row of `pk` in `table` and `company` only by an Insert or a Modify of it, then
+/// Modifies of it, as far as `writes` tell: the writes to that key or to the whole table (as in [`inserted_unwritten`]) are,
+/// in order, one Insert or Modify of the key and then Modifies of the key only. Whether every store write is in `writes` is
+/// the caller's question.
+pub(crate) fn inserted_or_modified(writes: &[TxWrite], table: u32, company: &Option<String>, pk: &[Value]) -> bool {
+    let mut row = writes.iter().filter(|w| {
+        w.table == table
+            && w.company == *company
+            && (same_key(&w.pk, pk)
+                || !matches!(w.kind, TxWriteKind::Insert | TxWriteKind::Modify | TxWriteKind::Delete))
+    });
+    row.next()
+        .is_some_and(|w| matches!(w.kind, TxWriteKind::Insert | TxWriteKind::Modify) && same_key(&w.pk, pk))
+        && row.all(|w| w.kind == TxWriteKind::Modify && same_key(&w.pk, pk))
+}
+
+/// The number of Modifies of the row of `pk` in `table` and `company` by the record variable `writer` after its own Insert of
+/// the row, when that is all the open transaction wrote to the row since, as far as `writes` tell: the last write to that key
+/// or to the whole table (as in [`inserted_unwritten`]) that is not a Modify of the key is an Insert of it by `writer`, and
+/// every Modify after it is by `writer` (`None` otherwise). What the transaction wrote before that Insert (a DeleteAll, a
+/// Delete of the row) does not reach the row the Insert wrote. Whether every store write is in `writes` is the caller's
+/// question.
+pub(crate) fn own_modifies_since_own_insert(
+    writes: &[TxWrite],
+    (table, company, pk): (u32, &Option<String>, &[Value]),
+    writer: usize,
+) -> Option<usize> {
+    let row = |w: &&TxWrite| {
+        w.table == table
+            && w.company == *company
+            && (same_key(&w.pk, pk) || !matches!(w.kind, TxWriteKind::Insert | TxWriteKind::Modify | TxWriteKind::Delete))
+    };
+    let by_writer = |w: &TxWrite| w.by.as_ref().is_some_and(|b| b.writer == writer);
+    let mut modifies = 0;
+    for w in writes.iter().rev().filter(row) {
+        match (w.kind, same_key(&w.pk, pk) && by_writer(w)) {
+            (TxWriteKind::Modify, true) => modifies += 1,
+            (TxWriteKind::Insert, true) => return Some(modifies),
+            _ => return None,
+        }
+    }
+    None
+}

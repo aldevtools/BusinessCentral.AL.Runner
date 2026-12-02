@@ -1,0 +1,5 @@
+# key	entry
+# No test of this app differs from main. Since round 3 of PR 9999 only the VAT registration chain of records/partner_chain_xrec.rs
+# is served (Base Application's Customer, Vendor and Contact), and the tables here are stand-ins under ids 37 and 18 in another
+# app (A_StandInSalesLineTable37, B_StandInCustomerTable18). The chain A tests (Sales Line writes) keep main's answer: that chain
+# is no longer served.
