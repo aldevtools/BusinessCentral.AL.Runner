@@ -366,7 +366,7 @@ impl Session {
         {
             return Ok(None);
         }
-        match self.evaluate_record_id_text(body, 0, false) {
+        match self.evaluate_record_id_text(body, 0, false, false) {
             Ok(Some(id)) => {
                 let v = handle("RecordId", id);
                 Ok(Some(Ok(if ne { FilterExpr::Ne(v) } else { FilterExpr::Eq(v) })))
@@ -388,12 +388,14 @@ impl Session {
 
     /// `Evaluate(RecordId, text)`: see `al_builtins::evaluate`. A one-field key is pinned; a composite key is an assumption.
     /// `prefix`: a prefix of a table name and the name in quotes name the table (`recordid_table_name`; Evaluate only, a filter
-    /// text is not pinned).
+    /// text is not pinned). `by_number`: a table number names the table when nothing else does (`table_by_number`; Evaluate
+    /// into a variable only).
     pub(crate) fn evaluate_record_id_text(
         &mut self,
         text: &str,
         number: i64,
         prefix: bool,
+        by_number: bool,
     ) -> Result<Option<LibraryValue>, Signal> {
         let (name, key_text) = match text.split_once(':') {
             Some((n, k)) => (n.trim(), Some(k)),
@@ -444,6 +446,10 @@ impl Session {
             self.record_id_tables_by_prefix(name)?
         } else {
             tables
+        };
+        let tables = match (by_number, tables.is_empty(), qualified) {
+            (true, true, None) => self.table_by_number(name),
+            _ => tables,
         };
         let object = match tables.as_slice() {
             [] => return Ok(None),

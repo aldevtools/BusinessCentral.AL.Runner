@@ -308,6 +308,15 @@ pub trait Ctx: FormatCtx {
     ) -> Option<Result<Option<crate::value::LibraryValue>, Signal>> {
         None
     }
+    /// [`Ctx::evaluate_record_id`] into a RecordId variable of the routine's `var` section or `var` parameter
+    /// (`System.EvaluateLocalVariable#1`), where a table number may stand in place of the name (corpus PR 1863).
+    fn evaluate_record_id_variable(
+        &mut self,
+        text: &str,
+        number: i64,
+    ) -> Option<Result<Option<crate::value::LibraryValue>, Signal>> {
+        self.evaluate_record_id(text, number)
+    }
     /// `Evaluate` into a TableFilter: the table `table` names (its name in any casing, or its number), with its fields.
     /// `Some(Ok(None))` where no single table has that name, `None` where the context has no program.
     fn table_filter_table(&mut self, _table: &str) -> Option<Result<Option<TableFilterTable>, Signal>> {

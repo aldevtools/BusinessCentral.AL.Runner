@@ -3,8 +3,8 @@
 //! WA_Evaluate_FieldRef_RecordId_Statement_TableNamePrefix, waldo run 2 of al-runner issue 6924, corpus master 176baa02).
 //!
 //! the table a RecordId text names beyond the exact name: quoted, a prefix, and the bracketed
-//! `[NS.Name]` form of format 9 (al-runner issue 7326). Entry points: `record_id_tables_bracketed`,
-//! `record_id_tables_by_prefix`.
+//! `[NS.Name]` form of format 9 (al-runner issue 7326), and a table number into a variable (al-runner issue 10050).
+//! Entry points: `record_id_tables_bracketed`, `record_id_tables_by_prefix`, `table_by_number`.
 
 use crate::Session;
 use al_builtins::native::Signal;
@@ -19,6 +19,37 @@ pub(crate) fn unquoted(name: &str) -> &str {
 }
 
 impl Session {
+    /// The table a table NUMBER names, for `Evaluate` into a RecordId variable when no table has that text as its name or a
+    /// name that starts with it (corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumber.al:98-262, assumption
+    /// `evaluate-record-id-table-number`): `97411`, `097411`, `+97411`, ` 97411 ` and `"97411"` name table 97411 (the
+    /// blanks and the quotes are gone before this); a table named `97414` wins over table 97414 (:194). A decimal point, a
+    /// minus sign and zero name no table (:98, :144), nor does a number no table has: BC gives `Table 99999` there, which
+    /// is not served (the empty answer of the name form stays).
+    pub(crate) fn table_by_number(&self, name: &str) -> Vec<usize> {
+        let digits = name.strip_prefix('+').unwrap_or(name);
+        let Some(id) = (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| digits.parse::<u32>().ok())
+            .flatten()
+            .filter(|id| *id >= 1)
+        else {
+            return Vec::new();
+        };
+        let found: Vec<usize> = self
+            .engine
+            .program
+            .objects
+            .heads()
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| o.table.is_some() && o.id == Some(id))
+            .map(|(i, _)| i)
+            .collect();
+        if !found.is_empty() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
+        }
+        found
+    }
+
     /// The tables whose name starts with `name` (any case), for a text that names no table exactly. One such table is that
     /// table (N582EvalFieldRefUnused.al:147-148 `LT WA RecId R` with and without a key, :152-157). Several: BC took 97240
     /// "LT WA RecId Row" for `LT WA RecId` over 97241 "LT WA RecId Two" (:149, :158-160), the table with the lowest id and the

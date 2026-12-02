@@ -58,6 +58,18 @@ impl Lowerer<'_> {
                 return "System.EvaluateEnumField#1";
             }
         }
+        // A Guid or a RecordId variable of the routine's `var` section or `var` parameter: the hex-group text of a Guid and the
+        // table number of a RecordId were measured on these targets only (corpus PR 1863, EvaluateGuidHexGroups.al:15-50,
+        // EvaluateRecordIdTableNumber.al:65-90; al-builtins `evaluate/guid_hex_groups.rs`, al-vm `recordid_table_name.rs`).
+        // A field, a global, a value parameter, a return value and an array element keep the plain id.
+        let guid_or_record_id = match self.ty_of(a) {
+            Ty::Guid => true,
+            Ty::Builtin(b) => b.eq_ignore_ascii_case("RecordId"),
+            _ => false,
+        };
+        if guid_or_record_id && (self.declared_local(a) || self.var_parameter(a)) {
+            return "System.EvaluateLocalVariable#1";
+        }
         if matches!(self.ty_of(a), Ty::Text(Some(_)) | Ty::Code(Some(_))) {
             return "System.EvaluateBounded#1";
         }
@@ -72,6 +84,16 @@ impl Lowerer<'_> {
         self.locals
             .get(n)
             .is_some_and(|&slot| slot >= self.var_params.len() && Some(slot) != self.named_ret)
+    }
+
+    /// `a` names a `var` parameter of the routine.
+    fn var_parameter(&self, a: &SyntaxNode) -> bool {
+        let Some(Res::Local(n)) = (a.kind() == SyntaxKind::NameRef).then(|| self.res(a)).flatten() else {
+            return false;
+        };
+        self.locals
+            .get(n)
+            .is_some_and(|&slot| self.var_params.get(slot) == Some(&true))
     }
 
     /// The target is a `var` parameter declared `Option` without members, or an element of a `var` array parameter of such

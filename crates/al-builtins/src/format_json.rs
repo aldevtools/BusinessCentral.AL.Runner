@@ -17,6 +17,9 @@ pub(crate) fn format_json(name: &str, l: &Handle, standard: i32) -> Result<Strin
     }
     let container = matches!(&*l.borrow(), LibraryValue::Json(c)
         if matches!(&c.node, JsonNode::Object(k) if !k.is_empty()) || matches!(&c.node, JsonNode::Array(_)));
+    if let Some(answer) = standard_1_2_or_9(name, l, standard, container) {
+        return answer;
+    }
     if container {
         return write(l);
     }
@@ -67,6 +70,34 @@ pub(crate) fn format_json(name: &str, l: &Handle, standard: i32) -> Result<Strin
         _ => return Err(format!("Format of a {name} (standard format {standard}) is not pinned yet").into()),
     };
     Ok(out)
+}
+
+/// Standard formats 1, 2 and 9 of a JsonObject, a JsonArray or a JsonToken (json/FormatVariantJson.al:54-269, corpus PR 1863,
+/// assumption `format-json-standard-formats`): 1 and 2 give the text of 0, 9 raises InvalidStandardFormat naming the declared
+/// type. Measured on: an object or an array with members, a JsonObject or a JsonArray never touched, a JsonToken holding an
+/// object, an array or a whole number. `None`: another shape, which keeps the arms of [`format_json`].
+fn standard_1_2_or_9(name: &str, l: &Handle, standard: i32, container: bool) -> Option<Result<String, FormatFail>> {
+    if !matches!(standard, 1 | 2 | 9) {
+        return None;
+    }
+    let measured = match (&*l.borrow(), name) {
+        (LibraryValue::Json(_), "JsonObject" | "JsonArray" | "JsonToken") if container => true,
+        (LibraryValue::Json(c), "JsonObject") => matches!(&c.node, JsonNode::Object(k) if k.is_empty()),
+        (LibraryValue::Json(c), "JsonToken") => matches!(c.node, JsonNode::Scalar(Scalar::Val(Value::Integer(_)))),
+        (LibraryValue::Empty, "JsonObject") => true,
+        // Format 9 of a JsonArray never touched is pinned (the `LibraryValue::Empty` arm of `format_json`).
+        (LibraryValue::Empty, "JsonArray") => matches!(standard, 1 | 2),
+        _ => false,
+    };
+    if !measured {
+        return None;
+    }
+    crate::assumptions::assume(crate::assumptions::Assumption::FormatJsonStandardFormats);
+    Some(if standard == 9 {
+        Err(crate::format::no_such_format(9, name))
+    } else {
+        format_json(name, l, 0)
+    })
 }
 
 /// A JsonValue that holds a value (or was set to null) formats as its WriteTo text at standard formats 0, 1 and 2,
