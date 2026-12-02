@@ -57,9 +57,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 ### al-bcdb-cli
 
-- `cmd.rs`: al-bcdb commands. Entry: `run`.
+- `cmd.rs`: al-bcdb commands.
 - `main.rs`: al-bcdb binary: reads BC database backups. Entry: `main`.
-- `opts.rs`: Option parsing, strict the way bcdb's is. Entry: `command_keys`.
+- `opts.rs`: Option parsing, strict the way bcdb's is.
 
 ### al-bcdb-std
 
@@ -101,6 +101,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `format/length.rs`: What a length does in `Format`.
 - `format_json.rs`: `Format` of a JsonObject, JsonArray, JsonValue or JsonToken. Entry: `format_json`.
 - `formatstr.rs`: `Format(Value, Length, FormatString)`. Entry: `format_with_string`.
+- `formatstr/comma_point.rs`: `<Comma,x>` at the end of a string.
 - `http/mod.rs`: HttpClient, HttpRequestMessage, HttpResponseMessage. Entry: `native_for`.
 - `iso.rs`: ISO 8601 text to AL date/time values. Entry: `days_in_month`.
 - `json.rs`: JsonObject, JsonArray, JsonToken and JsonValue. Entry: `Handle`.
@@ -337,7 +338,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recipe.rs`: BCApps' settings as lanes. Entry: `Recipe::load`.
 - `recipe_run.rs`: `al-runner test --recipe microsoft`. Entry: `test`.
 - `sources.rs`: Test sources (ADR-052). Entry: `test_microsoft`.
-- `matrix.rs`: Matrix runs: `cells`, `stability_cells`. Entry: `run`.
+- `matrix.rs`: Matrix runs: `cells`, `stability_cells`.
 - `sources_report.rs`: The exit code shared by runs of several parts (`worst`.
 - `stability.rs`: `al-runner test --stability`. Entry: `plan`.
 - `stability_si.rs`: The order dependence part of a stability report.
@@ -345,7 +346,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `test_suites.rs`: `--test-suites FILE` and serve `testSuites`. Entry: `load`.
 - `testdata.rs`: Which demo backup a run restores: disk, cache. Entry: `locate`.
 - `debug/mod.rs`: `debug/wire.rs`, `debug/breakpoints.rs`. Entry: `debug::run`.
-- `impact.rs`: `al-runner test --impact-of APP`. Entry: `run`.
+- `impact.rs`: `al-runner test --impact-of APP`.
 - `impact_index.rs`: The impact index: format, cache key and path. Entry: `Index`.
 - `run_inputs.rs`: The inputs of a run, classified once.
 - `workspace_layer.rs`: The workspace layer's options and report. Entry: `options`.
