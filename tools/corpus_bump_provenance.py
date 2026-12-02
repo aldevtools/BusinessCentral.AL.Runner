@@ -51,9 +51,15 @@ MODES = ("full", "subset")
 APPS = ("full", "partial")
 # The jobs of corpus ci.yml a nightly run may skip: the coverage job runs only for pull_request (its "if").
 NIGHTLY_SKIPPED = ("Coverage facts must not shrink",)
-# The corpus writes a manifest for push runs (ci.yml, job "Results manifest") and for the nightly run (decision 6); the
-# bump bot lists both (tools/corpus_bump_bot.sh find).
-EVENTS = ("push", "schedule")
+# The corpus writes a manifest for push runs (ci.yml, job "Results manifest", until 2026-12-02), for the nightly run
+# (decision 6) and for a full run started by hand on master (FULL_EVENTS); the bump bot lists all three
+# (tools/corpus_bump_bot.sh find).
+EVENTS = ("push", "schedule", "workflow_dispatch")
+# The full master runs that run the job "Nightly comparison": every scheduled run, and since the owner decision of
+# 2026-12-02 ("Cron plus a run per bump") a workflow_dispatch on master without inputs, which the orchestrator starts when
+# master's head has no green full run (corpus PR 1828 "CI: test master four times a day, not on every push", branch
+# ci-master-batched-schedule, ci.yml job prepare, output full_master). A dispatch with an input writes no manifest.
+FULL_EVENTS = ("schedule", "workflow_dispatch")
 # Decision 5: the corpus script whose --check-reuse mode answers whether a reused result still holds at the new pin. The
 # whole scripts folder is taken from the pin, so that a later import of a sibling script still works.
 SELECT_TESTS = ".github/scripts/select-tests.py"
@@ -173,7 +179,7 @@ def check_green(repo, run_id, run, manifest):
         refuse("run %s is not completed (status: %s)" % (run_id, status or "none"))
     if conclusion == "success":
         return "green"
-    if manifest is not None and run.get("event") == "schedule" and conclusion == "failure" and is_full(manifest):
+    if manifest is not None and run.get("event") in FULL_EVENTS and conclusion == "failure" and is_full(manifest):
         jobs = json.loads(gh("run", "view", str(run_id), "-R", repo, "--attempt", str(run.get("attempt")), "--json", "jobs"))
         if nightly_jobs_ok(jobs.get("jobs", [])):
             print("run %s: the nightly full run, only its job %r failed (ADR-077 decision 6)" % (run_id, COMPARISON_JOB))
@@ -197,15 +203,20 @@ def is_ancestor(corpus, a, b):
     return p.returncode == 0
 
 
-def list_nightlies(repo, run_id, run, completed):
-    """The nightly runs of the run's workflow on master, the newest NIGHTLY_LIMIT; with completed only ended ones."""
+def list_nightlies(repo, run_id, run, completed, events=("schedule",)):
+    """The runs of the run's workflow on master of each of events, the newest NIGHTLY_LIMIT of each; with completed only
+    ended ones. Each run gets its event as key "event"."""
     wf = run.get("workflowDatabaseId")
     if not wf:
         refuse("run %s: gh named no workflow, so its nightly runs cannot be listed" % run_id)
     status = ["--status", "completed"] if completed else []
-    return json.loads(gh("run", "list", "-R", repo, "--workflow", str(wf), "--event", "schedule", "--branch", BRANCH,
-                         *status, "-L", str(NIGHTLY_LIMIT),
-                         "--json", "databaseId,headSha,attempt,status,conclusion,createdAt"))
+    out = []
+    for e in events:
+        runs = json.loads(gh("run", "list", "-R", repo, "--workflow", str(wf), "--event", e, "--branch", BRANCH,
+                             *status, "-L", str(NIGHTLY_LIMIT),
+                             "--json", "databaseId,headSha,attempt,status,conclusion,createdAt"))
+        out += [dict(r, event=e) for r in runs]
+    return out
 
 
 def check_nightly_identical(repo, run_id, n, versions, which, decision):
@@ -229,11 +240,28 @@ def check_nightly_identical(repo, run_id, n, versions, which, decision):
     return nm
 
 
+def compared_nothing(repo, n):
+    """A nightly that was cancelled, or a run started by hand, that has no results-manifest artifact (download_manifest
+    finds none). A cancelled nightly can still hold the manifest of an earlier attempt, and that manifest may report a
+    difference. A run started by hand with an input writes no manifest (FULL_EVENTS); one without inputs that ended red
+    before its manifest compared nothing either."""
+    if n.get("conclusion") != "cancelled" and n.get("event") != "workflow_dispatch":
+        return False
+    arts = json.loads(gh("api", "repos/%s/actions/runs/%s/artifacts?per_page=100" % (repo, n["databaseId"])))
+    return download_manifest(repo, arts) is None
+
+
 def check_nightly_comparison(repo, corpus, run_id, run, manifest):
     """Decision 5: the newest nightly run at or before the run's commit does not report a difference
     (check_nightly_identical, for every BC version of the run's manifest). With no nightly at or before the commit, a
-    full run passes (no comparison is open) and a run that reuses results is refused (nothing compared them)."""
-    nightlies = list_nightlies(repo, run_id, run, completed=True)
+    full run passes (no comparison is open) and a run that reuses results is refused (nothing compared them).
+    The nightly runs here are the full master runs of FULL_EVENTS. A cancelled nightly or a run started by hand without
+    a results manifest compared nothing and is passed over (compared_nothing): since the
+    corpus owner decision of 2026-12-02 (corpus PR 1828 "CI: test master four times a day, not on every push", branch
+    ci-master-batched-schedule, job prepare) a scheduled run of a commit that already has a green scheduled run cancels
+    itself before any leg. A cancelled nightly with a manifest stays, so check_nightly_identical refuses it."""
+    nightlies = [n for n in list_nightlies(repo, run_id, run, completed=True, events=FULL_EVENTS)
+                 if not compared_nothing(repo, n)]
     before = [n for n in nightlies if is_ancestor(corpus, n["headSha"], run["headSha"])]
     if not before:
         if is_full(manifest):
@@ -301,6 +329,9 @@ def cmd_run(a):
         if run.get("event") == "schedule":
             refuse("run %s is a nightly (schedule) run without a results manifest; the corpus writes one for every "
                    "nightly (ADR-077 decision 4)" % run_id)
+        if run.get("event") == "workflow_dispatch":
+            refuse("run %s was started by hand (workflow_dispatch) and has no results manifest; the corpus writes one only "
+                   "for a dispatch on master without inputs (ADR-077 decision 4)" % run_id)
         kind = check_green(a.repo, run_id, run, None)
         print("run %s: no results manifest, a full run from before ADR-077 only if no suite carries provenance" % run_id)
     else:
