@@ -5,7 +5,7 @@ NoClientCurrentIsOData => {
     probe: "Written: corpus PR 1718 (branch probe-geturl-current-noclient-9707), tests/al-language-webservice-geturl: an app of its own with a Base Application dependency; codeunit 97414 is published as the web service LTWSUGetUrlProbe (its Observe returns every cell, its RunTests runs the test codeunit 97416 under test runner 97403); 97416 asserts every cell, generated from the observed cells. Run on local Business Central of the three supported majors: every test passes. Corpus CI cannot run it: its sessions have a client.",
     awaiting: Awaiting {
         issues: &[9707],
-        cases: &[r#"corpus-pr1718:"LT WSU GetUrl Tests""#, r#"corpus-pr1718:codeunit:"LT WSU GetUrl Probe""#],
+        cases: &[r#"corpus-pr1718:"LT WSU GetUrl Tests""#, r#"corpus-pr1718:"LT WSU GetUrl Probe""#],
         since: "2026-11-29",
     },
 }
