@@ -582,7 +582,7 @@ impl Session {
                 }
                 self.check_code_storage(&t, rec, false)?;
                 self.sql_timestamp_before(&t, rec, None)?;
-                let old_version = self.bump_row_version(&t, rec);
+                let (old_version, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 self.sql_timestamp_after(&t, rec);
                 let stamped = self.stamp_insert(&t, rec);
                 // The key is chosen below the trigger: OnInsert starts with it still 0 and a
@@ -641,18 +641,16 @@ impl Session {
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
+                let store = self.store_for(rec)?;
+                store.mark_next_write(mark);
                 // A whole key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
-                match self
-                    .store_for(rec)?
+                match store
                     .insert_appending(&cx, &t, stored, appended_key::counter_gave_the_key(&t, auto, taken))
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
                     (InsertOutcome::Inserted, appended) => {
-                        if let Some(ops) = pre_ops {
-                            let plain = !run && auto.is_none() && rec.borrow().company.is_none();
-                            self.sql.pre_insert(t.object, plain, ops);
-                            self.sql.pre_inserted(al_data::memory::store_ops());
-                        }
+                        let plain = !run && auto.is_none() && rec.borrow().company.is_none();
+                        self.sql.pre_insert(t.object, plain, pre_ops);
                         self.note_insert(rec, &t, before, run);
                         self.queue_stored_row(rec, &t);
                         Self::blobs_after_insert(rec, &t, empty_blob, &never_loaded);
@@ -871,7 +869,7 @@ impl Session {
                 self.check_code_storage(&t, rec, true)?;
                 self.check_failed_insert_stale(&t, rec, stored_row.as_deref())?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
-                let old_version = self.modify_row_version(&t, rec, stored_row.as_deref());
+                let (old_version, mark) = self.marked(|s| s.modify_row_version(&t, rec, stored_row.as_deref()));
                 self.sql_timestamp_after(&t, rec);
                 let keeps_assigned = stored_row.as_deref().is_some_and(|s| {
                     crate::assigned_audit::modify_keeps_assigned_modified(&t, s, &rec.borrow().fields, &audit)
@@ -920,8 +918,9 @@ impl Session {
                 }
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
                 let before = self.store.change_counter();
-                match self
-                    .store_for(rec)?
+                let store = self.store_for(rec)?;
+                store.mark_next_write(mark);
+                match store
                     .modify(&cx, &t, stored)
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
@@ -2022,7 +2021,7 @@ impl Session {
                 self.run_ext_trigger(&t, "OnRename", rec, Some(&xrec))?;
                 self.raise_deferred_auto_increment(&cx, &t, rec, &xrec, (&old_pk, &old), auto_increment_refusal)?;
                 self.blank_key_rename_raise(&t, rec, blank_key, &old)?;
-                let _ = self.bump_row_version(&t, rec);
+                let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
                 if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
@@ -2058,6 +2057,7 @@ impl Session {
                 // stamps it (record/TestRecordSystemId.al:752-775).
                 let same_key = ops::compare_keys(&old_pk, &Self::sql_key(rec, &t, &row))?;
                 let before_store = self.store.change_counter();
+                self.store_for(rec)?.mark_next_write(mark);
                 let outcome = if same_key {
                     match self
                         .store_for(rec)?

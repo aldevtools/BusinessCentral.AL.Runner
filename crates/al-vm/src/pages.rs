@@ -443,9 +443,9 @@ impl Session {
         (r, origin)
     }
 
-    /// A mark that changes with every insert, modify and delete the store takes (SystemRowVersion and the delete count).
+    /// A mark that changes with every write that stamps a row and every delete (the write clock, al-data `row_writes.rs`).
     fn write_mark(&self) -> (i64, u64) {
-        (self.next_row_version, self.deletes)
+        self.writes.mark()
     }
 
     /// Whether the page is of type Card.

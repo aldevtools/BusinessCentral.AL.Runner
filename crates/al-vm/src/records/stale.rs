@@ -295,6 +295,7 @@ impl Session {
             self.tx.open.row_versions.sent_by.raise(false);
         } else {
             self.next_row_version += 1;
+            self.writes.write();
             self.tx.open.row_versions.sent = self.next_row_version;
             self.tx.open.row_versions.sent_by.raise(false);
         }
@@ -515,6 +516,7 @@ impl Session {
             return None;
         }
         self.next_row_version += 1;
+        self.writes.write();
         if !rec.borrow().temporary {
             self.tx.open.row_versions.handed_out += 1;
             self.tx.open.row_versions.last = self.next_row_version;

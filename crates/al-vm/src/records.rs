@@ -1238,7 +1238,7 @@ impl Session {
             .map_err(|e| Signal::unsupported(format!("{e}")))?
         {
             WriteOutcome::Done => {
-                self.deletes += 1;
+                self.writes.delete();
                 self.note_write(rec, t, crate::state::TxWriteKind::Delete, &pk, before, None);
                 for (i, g) in media {
                     self.release_media(&cx, t, i, g)?;
