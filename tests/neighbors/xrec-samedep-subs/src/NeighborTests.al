@@ -249,4 +249,40 @@ codeunit 78311 "LT NB Bulk Tests"
         if Log.Get() <> 'BD rf=Entry No.: 1..2;BD rf=Entry No.: 1..2;' then
             Error('log %1', Log.Get());
     end;
+
+    [Test]
+    procedure Bulk_DeleteAll_True_OrFilter()
+    var
+        Row: Record "XA NB Bulk";
+    begin
+        SeedBulk(Row);
+        Row.SetFilter("Entry No.", '1|2');
+        Row.DeleteAll(true);
+        if Log.Get() <> 'BD rf=;BD rf=;' then
+            Error('log %1', Log.Get());
+    end;
+
+    [Test]
+    procedure Bulk_DeleteAll_True_WildcardFilter()
+    var
+        Row: Record "XA NB Bulk";
+    begin
+        SeedBulk(Row);
+        Row.SetFilter(Name, '@?');
+        Row.DeleteAll(true);
+        if Log.Get() <> 'BD rf=;BD rf=;' then
+            Error('log %1', Log.Get());
+    end;
+
+    [Test]
+    procedure Bulk_DeleteAll_True_NoRowMatches()
+    var
+        Row: Record "XA NB Bulk";
+    begin
+        SeedBulk(Row);
+        Row.SetFilter("Entry No.", '8..9');
+        Row.DeleteAll(true);
+        if Log.Get() <> '' then
+            Error('log %1', Log.Get());
+    end;
 }

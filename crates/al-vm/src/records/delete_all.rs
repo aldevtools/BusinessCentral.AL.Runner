@@ -162,7 +162,7 @@ impl Session {
             // Each row's record keeps the caller's filters in the placement of `same_dep_cell.rs`
             // (`Session::same_dep_bulk_row`); every other one clears them (`row_record`).
             let keep_filters =
-                rows_of_al && self.same_dep_bulk_row(t.object as usize, &rec.borrow(), BulkRow::DeleteAll);
+                rows_of_al && self.same_dep_bulk_row(t, &rec.borrow(), BulkRow::DeleteAll, (rows.len(), run))?;
             for row in rows {
                 // A row an earlier row's OnDelete deleted is not visited: BC finds the next row of the table as
                 // it is then. Not pinned; Requisition Line's OnDelete deletes the lines that follow it

@@ -2390,9 +2390,10 @@ impl Session {
         let row_of_al = of_al && run_trigger;
         // Each row's record has the primary key as its current key in the placement of `records/same_dep_cell.rs`, so the
         // Rec and xRec of its modify events and triggers have it (`Session::same_dep_bulk_row`). A bulk write raises none.
-        let pk_row = of_al
-            && !self.bulk_modify
-            && self.same_dep_bulk_row(rec.borrow().table as usize, &rec.borrow(), BulkRow::ModifyAll);
+        let pk_row = of_al && !self.bulk_modify && {
+            let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");
+            self.same_dep_bulk_row(&t, &rec.borrow(), BulkRow::ModifyAll, (rows.len(), run_trigger))?
+        };
         for mut row in rows {
             // ModifyAll(Field, 00:00:00) over a row whose Field is held past the day: whether it writes 00:00:00 is not probed.
             if crate::sqltime::is_rolled(&row[pos]) && matches!(value, Value::Time(1)) {

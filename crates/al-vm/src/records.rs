@@ -893,8 +893,7 @@ impl Session {
         };
         // A by-value subscriber of a measured table event takes Rec as `blob_transfer::Argument` says.
         self.events.blob_publisher = crate::blob_transfer::measured_table_event(event, rec.borrow().temporary);
-        let raised = self.raise(&call, &mut args);
-        self.same_dep_subscriber_error(t.object as usize, raised)
+        self.raise(&call, &mut args)
     }
 
     /// The Before event, the field's OnValidate and the After event of a `Validate`.

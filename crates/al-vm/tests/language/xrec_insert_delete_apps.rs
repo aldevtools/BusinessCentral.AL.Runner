@@ -253,21 +253,28 @@ fn a_subscriber_in_a_second_app_under_test_keeps_the_id_order() {
     assert_eq!(run(shape), ("W;A;B;".into(), None));
 }
 
-/// A subscriber that raises an error, on a table placed as in the cell: refused (XRecSameDepSubTests.al header "Not
-/// measured"); without the placement main's error stays.
+/// An OnAfterInsert subscriber that raises an error keeps main's answer, the error, on a table placed as in the cell (owner
+/// rule: a fix never adds a refusal; review of PR 9954 r1). The extensions' triggers ran before it, so the order they ran in
+/// is flagged by the entry of its placement.
 #[test]
-fn a_subscriber_that_raises_is_refused_only_in_the_cell() {
+fn a_subscriber_that_raises_keeps_the_error_in_the_cell() {
     let shape = Shape {
         in_a: true,
         subscriber: Sub::RaisingInW,
         ..SHAPE
     };
-    assert_eq!(run(shape).0, "refused");
+    assert_eq!(
+        run(shape),
+        ("error".into(), Some(Assumption::TableExtSameDependencyApp))
+    );
     let shape = Shape {
         subscriber: Sub::RaisingInW,
         ..SHAPE
     };
-    assert_eq!(run(shape).0, "error");
+    assert_eq!(
+        run(shape),
+        ("error".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// An extension in a Microsoft app: no order cell has one, so main's id order runs, unflagged (review of PR 9915 r5, H2),

@@ -11,13 +11,14 @@
 //!   key, not the caller's `SetCurrentKey` (header "ModifyAll(true)", cells `Same*_ModifyAll_True` `xk=Entry No.`,
 //!   `Sub*_ModifyAll_*` `rk=Entry No.`), and the caller's filters on the rows of a `DeleteAll` (`Sub*_DeleteAll_*`).
 //!
-//! Entry points: `Session::same_dep_cell`, `Session::same_dep_bulk_row`, `Session::same_dep_subscriber_error`.
+//! Entry points: `Session::same_dep_cell`, `Session::same_dep_bulk_row`.
 
 use super::insert_delete_xrec::record_as_measured;
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::{Signal, unsupported};
+use al_builtins::native::Signal;
 use al_builtins::value::RecordState;
+use al_data::TableDef;
 
 /// The most extensions a table of the cell has: three, one per app ("XA XSD SameABM": XApp A, XApp B and the test app).
 const MOST_EXTENSIONS: usize = 3;
@@ -39,45 +40,63 @@ impl Session {
     }
 
     /// Whether each row of the `ModifyAll` or `DeleteAll` (`bulk`) of AL code on `caller`, a Record variable of table object
-    /// `table`, runs on a record as in the cells: the table is placed as in the cell, the call is in a test method or the
-    /// procedures it called outside a TryFunction, and the caller's record is as measured (a normal record with a `SetFilter`
-    /// range `1..2` in filter group 0, no marks, `SetCurrentKey(Name)`: cells `Same*_ModifyAll_True`, `Sub*_ModifyAll_*`,
-    /// `Sub*_DeleteAll_*`). Then the row's record differs from main's in one fact, and the test passes flagged:
+    /// `t`, runs on a record as in the cells: `rows` rows run, the table is placed as in the cell, the call is in a test
+    /// method or the procedures it called outside a TryFunction, the caller's record is as measured (a normal record with
+    /// `SetFilter` ranges with both ends in filter group 0, no marks, `SetCurrentKey(Name)`: cells `Same*_ModifyAll_True`,
+    /// `Sub*_ModifyAll_*`, `Sub*_DeleteAll_*`; the `A|B` and wildcard forms of a DeleteAll's xRec are not measured here) and
+    /// something observes the row's record: a subscriber of the bulk statement's table events, or, with `run`, a trigger of
+    /// the table or an extension. Then the row's record differs from main's in one fact, and the test passes flagged:
     /// - `ModifyAll` (true and false): its current key is the primary key, so the Rec and the xRec of the row's modify
     ///   events and triggers have it (`xk=Entry No.`, `rk=Entry No.`). Only when the caller's key is another one.
     /// - `DeleteAll` (true and false): it keeps the caller's filters, so the Rec of the row's delete events and triggers
     ///   has them (`rf=[Entry No.: 1..2]`; main clears them). Only when the caller has filters.
     ///
-    /// Every other bulk call keeps main's row record.
-    pub(crate) fn same_dep_bulk_row(&self, table: usize, caller: &RecordState, bulk: BulkRow) -> bool {
+    /// Every other bulk call keeps main's row record, and runs clean.
+    pub(crate) fn same_dep_bulk_row(
+        &mut self,
+        t: &TableDef,
+        caller: &RecordState,
+        bulk: BulkRow,
+        (rows, run): (usize, bool),
+    ) -> Result<bool, Signal> {
         let differs = match bulk {
             BulkRow::ModifyAll => caller.key != 0,
             BulkRow::DeleteAll => !caller.filters.is_empty(),
         };
-        let measured = differs
+        let table = t.object as usize;
+        let measured = rows > 0
+            && differs
             && !caller.temporary
             && caller.marks.is_empty()
             && !caller.marked_only
-            && record_as_measured(caller, bulk == BulkRow::DeleteAll)
+            && record_as_measured(caller, false)
             && self.tx.try_depth == 0
             && self.no_trigger_frame()
             && self.same_dep_cell(table);
-        if measured {
+        if !measured {
+            return Ok(false);
+        }
+        let (before, after, triggers) = match bulk {
+            BulkRow::ModifyAll => (
+                "onbeforemodifyevent",
+                "onaftermodifyevent",
+                ["OnBeforeModify", "OnModify", "OnAfterModify"],
+            ),
+            BulkRow::DeleteAll => (
+                "onbeforedeleteevent",
+                "onafterdeleteevent",
+                ["OnBeforeDelete", "OnDelete", "OnAfterDelete"],
+            ),
+        };
+        let mut observed = self.listened(t, before, None)? || self.listened(t, after, None)?;
+        if run {
+            observed |= self.table_trigger(t, triggers[1]).is_some()
+                || triggers.iter().any(|n| !self.ext_triggers(t, n).is_empty());
+        }
+        if observed {
             assume(Assumption::TableExtSameDependencyApp);
         }
-        measured
-    }
-
-    /// `raised`, what the subscribers of an event of table object `table` gave, or a refusal when they raised an error and the
-    /// table is placed as in the cell: no cell has a subscriber that raises (XRecSameDepSubTests.al header "Not measured").
-    pub(super) fn same_dep_subscriber_error(&self, table: usize, raised: Result<(), Signal>) -> Result<(), Signal> {
-        match raised {
-            Err(Signal::Error(_)) if self.same_dep_cell(table) => unsupported(
-                "an error raised by a subscriber of a table event of a table placed as in corpus PR 1812 \
-                 XRecSameDepSubTests.al (a table and a table extension in one dependency app): not measured",
-            ),
-            other => other,
-        }
+        Ok(observed)
     }
 }
 
