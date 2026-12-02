@@ -183,7 +183,7 @@ impl MemStore {
             }
         }
         // A small table in another key: every row is looked at, without building its position (a copy of the key fields).
-        let rows = table.values().filter(|r| passes(r, scan.filters));
+        let rows = table.rows().filter(|r| passes(r, scan.filters));
         KeyOrder::of(t, scan).first_of(rows, scan.after).cloned()
     }
 
@@ -194,9 +194,9 @@ impl MemStore {
         if !order_fits(&order, table) {
             return None;
         }
-        let row_at = |k: &Key| table.get(k);
+        let row_at = |k: &Key| table.row(k);
         let mut band = 0..order.len();
-        if let Some(seek) = Seek::of(t, scan.key, scan.filters, table.values().next()) {
+        if let Some(seek) = Seek::of(t, scan.key, scan.filters, table.rows().next()) {
             // Rows that do not compare: the order cannot be trusted, so the whole of it is looked at.
             if let Some(b) = band::band(&order, |k| row_at(k), &seek) {
                 band = b;
@@ -248,10 +248,10 @@ impl MemStore {
             Some(alt_cache::AltStep::Sorted(list)) => return Some(search_sorted(table, &list, scan, by)),
             _ => {}
         }
-        if own.is_none() && Seek::of(t, scan.key, scan.filters, table.values().next()).is_some() {
+        if own.is_none() && Seek::of(t, scan.key, scan.filters, table.rows().next()).is_some() {
             return None;
         }
-        let sample = table.values().next();
+        let sample = table.rows().next();
         if !(0..t.keys.len()).any(|j| j != scan.key && Seek::of(t, j, scan.filters, sample).is_some()) {
             return None;
         }
@@ -287,7 +287,7 @@ fn pk_step(t: &TableDef, scan: &Scan, table: &Table) -> Option<Row> {
     let k = t.keys[0].len();
     let after = scan.after.map(|a| Key::of(t, a[..k.min(a.len())].to_vec()));
     if scan.ascending {
-        let seek = Seek::of(t, 0, scan.filters, table.values().next());
+        let seek = Seek::of(t, 0, scan.filters, table.rows().next());
         let from = seek
             .as_ref()
             .filter(|s| !s.lo.is_empty())
@@ -299,8 +299,7 @@ fn pk_step(t: &TableDef, scan: &Scan, table: &Table) -> Option<Row> {
             (None, None) => Unbounded,
         };
         return table
-            .range((lower, Unbounded))
-            .map(|(_, r)| r)
+            .rows_in((lower, Unbounded))
             // Past the last row the filters allow (a row that does not compare is looked at).
             .take_while(|r| seek.as_ref().is_none_or(|s| s.after(r) != Some(true)))
             .find(|r| passes(r, scan.filters))
@@ -308,9 +307,8 @@ fn pk_step(t: &TableDef, scan: &Scan, table: &Table) -> Option<Row> {
     }
     let upper = after.map_or(Unbounded, Excluded);
     table
-        .range((Unbounded, upper))
+        .rows_in((Unbounded, upper))
         .rev()
-        .map(|(_, r)| r)
         .find(|r| passes(r, scan.filters))
         .cloned()
 }
@@ -334,6 +332,6 @@ fn search_sorted(table: &Table, list: &[Placed], scan: &Scan, by: KeyOrder) -> O
     });
     by.first_in(&list[past], Some).and_then(|p| {
         looked_up();
-        table.get(&p.key).cloned()
+        table.row(&p.key).cloned()
     })
 }
