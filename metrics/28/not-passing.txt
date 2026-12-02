@@ -2832,10 +2832,7 @@
 82435 TGPrice_TwoVariantLocal_Never
 82437 TGPrice_TwoGlobalPair_Never
 82441 PlainCLX_HcaIfaceGlobal_Never
-82441 PlainCLX_HcaIfaceGlobal_Written
 82456 SICLX_HcaIfaceGlobal_Never
-82456 SICLX_HcaIfaceGlobal_Written
-82462 TGCLX_HcaIfaceGlobal_Written
 82469 TGCLX_HcaIfaceGlobal_Never
 82475 PlainCLB_HcaIfaceGlobal_Never
 82475 PlainCLB_HcaIfaceGlobal_Rows
