@@ -53,6 +53,9 @@ pub(crate) enum WatchedBy {
     /// A call of `insert_delete_xrec.rs` (corpus PR 1794): also `GetFilters`, `MarkedOnly`, `CurrentKey` and `Count`
     /// (XRecInsDelTests.al:240, :262, after which the table's `OnInsert` reads xRec).
     InsertDeleteCall,
+    /// The same call while the table's own `OnInsert` or `OnDelete` runs (`insert_delete_xrec.rs`
+    /// `Session::run_insert_delete_table_trigger`): also the methods of `insert_delete_cells.rs` `own_trigger_method`.
+    OwnTrigger(super::insert_delete_xrec::CallKind),
 }
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger.
@@ -203,7 +206,14 @@ impl Session {
         );
         let handle = Rc::as_ptr(rec) as usize;
         for (h, touched, by) in self.ext_before_watch.borrow().iter() {
-            let measured_read = read && *by == WatchedBy::InsertDeleteCall;
+            let measured_read = match by {
+                WatchedBy::ExtBeforeCall => false,
+                WatchedBy::InsertDeleteCall => read || super::insert_delete_cells::identity_read(method),
+                WatchedBy::OwnTrigger(kind) => {
+                    read || super::insert_delete_cells::identity_read(method)
+                        || super::insert_delete_cells::own_trigger_method(*kind, method)
+                }
+            };
             if *h == handle && !measured_read {
                 touched.set(true);
             }
