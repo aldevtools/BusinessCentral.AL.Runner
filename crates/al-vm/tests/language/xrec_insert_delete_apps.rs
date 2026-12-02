@@ -39,6 +39,15 @@ fn ext(id: u32, tag: &str) -> String {
     )
 }
 
+/// B's extension with the triggers of [`ext`], their bodies empty.
+const EMPTY_B_EXT: &str = r#"
+tableextension 50200 "XO Ext B" extends "XO Row"
+{
+    trigger OnInsert() begin end;
+    trigger OnModify() begin end;
+}
+"#;
+
 const RUN: &str = r#"
 codeunit 50051 "XO Run"
 {
@@ -97,6 +106,8 @@ struct Shape {
     b_publisher: &'static str,
     go: &'static str,
     subscriber: Sub,
+    /// B's extension declares the triggers with empty bodies.
+    empty_b: bool,
 }
 
 const SHAPE: Shape = Shape {
@@ -105,6 +116,7 @@ const SHAPE: Shape = Shape {
     b_publisher: "Partner",
     go: "Go",
     subscriber: Sub::None,
+    empty_b: false,
 };
 
 /// Runs `go` (an `Insert(true)`, or a `Modify(true)`) on "XO Row" (table of dependency app A) with an extension in A when
@@ -117,6 +129,7 @@ fn run(s: Shape) -> (String, Option<Assumption>) {
         b_publisher,
         go,
         subscriber,
+        empty_b,
     } = s;
     let app = |id: &str, deps: &[&str], src: String| AppSource {
         id: id.into(),
@@ -125,7 +138,11 @@ fn run(s: Shape) -> (String, Option<Assumption>) {
         files: vec![(format!("{id}.al"), src)],
     };
     let a_src = format!("{TABLE}{}", if in_a { ext(50102, "A") } else { String::new() });
-    let mut b_src = if in_b { ext(50200, "B") } else { String::new() };
+    let mut b_src = match (in_b, empty_b) {
+        (true, false) => ext(50200, "B"),
+        (true, true) => EMPTY_B_EXT.to_string(),
+        (false, _) => String::new(),
+    };
     let mut w_src = format!("{}{RUN}", ext(50050, "W"));
     match subscriber {
         Sub::None => {}
@@ -292,4 +309,19 @@ fn an_extension_in_a_microsoft_app_keeps_the_id_order() {
         ..SHAPE
     };
     assert_eq!(run(shape), ("W;A;B;".into(), None));
+}
+
+/// An extension whose trigger body is empty cannot show the order it runs in: where the extensions with code run in main's id
+/// order, main's order runs, unflagged (owner rule "refuse only observable use"; review of PR 9954 r2, H2), for both order
+/// entries. Two bodies with code in an order other than the id order stay flagged.
+#[test]
+fn an_order_that_moves_only_empty_bodies_keeps_the_id_order_unflagged() {
+    let shape = Shape { empty_b: true, ..SHAPE };
+    assert_eq!(run(shape), ("W;".into(), None));
+    let shape = Shape {
+        in_a: true,
+        empty_b: true,
+        ..SHAPE
+    };
+    assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::TableExtSameDependencyApp)));
 }

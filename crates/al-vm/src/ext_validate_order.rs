@@ -20,15 +20,15 @@
 //! - The table-level insert and delete triggers of extensions of two to four apps, one extension per app, run in that visit
 //!   order too (assumption `cross-app-table-ext-trigger-order`, `Session::ext_triggers_in_order`), and so do the insert,
 //!   modify, delete and rename triggers of a table placed as in `records/same_dep_cell.rs` (its own app first; assumption
-//!   `table-ext-same-dependency-app`); where its readings differ, and for every other table-level shape across apps, main's
-//!   id order runs, unflagged.
+//!   `table-ext-same-dependency-app`); where its readings differ, where the order moves only extensions whose trigger body
+//!   is empty, and for every other table-level shape across apps, main's id order runs, unflagged.
 
 use crate::Session;
 use crate::dispatch::visit_orders;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_data::TableDef;
-use al_ir::Objects;
+use al_ir::{Objects, Stmt};
 
 type Triggers = Vec<(usize, usize)>;
 
@@ -136,7 +136,8 @@ impl Session {
     ///   of Validate ([`agreed_visit_order`]), where its readings agree (assumption `cross-app-table-ext-trigger-order`,
     ///   corpus PR 1812 XRecPartialDepTests.al header "Extensions of different apps run in the order XApp B, D, C", cells
     ///   `DepSame3_*`; corpus PR 1802 XRecMsMultiAppsTests.al header and `Multi3_*`/`Multi4_*`: B, D, C, then the test
-    ///   app, whose extension ids are lower than B's). Flagged only where that order differs from the id order.
+    ///   app, whose extension ids are lower than B's). Flagged only where that order differs from the id order for the
+    ///   triggers whose body holds code ([`Self::order_of_code`]); else main's id order runs.
     /// - The table placed as in `records/same_dep_cell.rs`, on an insert, modify, delete or rename trigger every extension declares:
     ///   the same visit order, the table's own app first (assumption `table-ext-same-dependency-app`), flagged likewise.
     /// - Every other shape: main's id order, unflagged.
@@ -145,6 +146,7 @@ impl Session {
         self.note_same_app_ext_order(t, name, &triggers);
         if let Some((order, assumption)) = self.cross_app_order(t, name, &triggers)
             && order != triggers
+            && self.order_of_code(&order) != self.order_of_code(&triggers)
         {
             assume(assumption);
             triggers = order;
@@ -203,6 +205,24 @@ impl Session {
                 || SAME_DEP_RENAME_TRIGGERS
                     .iter()
                     .all(|n| self.ext_triggers(t, n).len() == extensions))
+    }
+
+    /// `triggers` without those whose body holds no statement: an empty body cannot show the order it runs in (owner rule
+    /// "refuse only observable use"; review of PR 9954 r2, H2, `Rename_True_NoOrderRead`). Where two orders keep the
+    /// triggers with code in one order, they run the same code: main's order runs, unflagged.
+    fn order_of_code(&self, triggers: &[(usize, usize)]) -> Triggers {
+        let objects = &self.engine.program.objects;
+        triggers
+            .iter()
+            .copied()
+            .filter(|&(o, r)| {
+                objects[o].routines[r]
+                    .body
+                    .stmts()
+                    .iter()
+                    .any(|s| !matches!(s, Stmt::Pos(_)))
+            })
+            .collect()
     }
 
     /// Notes the assumption when `triggers` (table-level trigger `name` of the table extensions of table `t`, in id order:
