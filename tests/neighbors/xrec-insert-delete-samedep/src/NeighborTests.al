@@ -23,6 +23,22 @@ codeunit 78295 "LT XSD Neighbor Tests"
         Log.SetMode('');
     end;
 
+    // Extensions in the table's app and in two other dependency apps (XApp B, XApp C), none in the app under test: no cell
+    // measures it, main's xRec and id order.
+    [Test]
+    procedure ThreeDepApps_Insert_True()
+    var
+        Row: Record "XA XSD Three";
+    begin
+        Log.Reset();
+        Row.DeleteAll();
+        Row."Entry No." := 1;
+        Row.Name := 'NEW';
+        Log.SetMode('on');
+        Row.Insert(true);
+        Log.SetMode('');
+    end;
+
     // Rename in the cell's placement: not served, main's xRec and order.
     [Test]
     procedure Rename_True()

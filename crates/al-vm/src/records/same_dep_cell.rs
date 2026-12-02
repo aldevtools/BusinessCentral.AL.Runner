@@ -28,8 +28,8 @@ pub(crate) type SameDepCell = std::sync::OnceLock<bool>;
 impl Session {
     /// Whether table object `table` is placed as in the cell: the table in a known dependency app outside Microsoft's apps
     /// (XApp A); exactly one extension in that app; one to [`MOST_EXTENSIONS`] extensions, each in an app of its own, the
-    /// others in the app under test or in another known dependency app outside Microsoft's (XApp B); no subscriber of any
-    /// event of the table (the cells declare none; the header lists subscribers as not measured).
+    /// others in the app under test and at most one in another known dependency app outside Microsoft's (XApp B); no
+    /// subscriber of any event of the table (the cells declare none; the header lists subscribers as not measured).
     pub(crate) fn same_dep_cell(&self, table: usize) -> bool {
         let (program, events) = (&self.engine.program, &self.engine.events);
         *self.engine.table_facts[table].same_dep_cell.get_or_init(|| {
@@ -80,10 +80,13 @@ fn same_dep_cell(program: &al_ir::Program, table: usize, microsoft: impl Fn(u32)
     let mut apps: Vec<u32> = exts.iter().map(|&e| objects[e].app).collect();
     apps.sort_unstable();
     apps.dedup();
+    // The cells measure A, A+main, A+B and A+B+main: at most one extension in a dependency app other than the table's.
+    let other_dependencies = apps.iter().filter(|&&a| a != o.app && !under_test(a)).count();
     partner_dependency(o.app)
         && (1..=MOST_EXTENSIONS).contains(&exts.len())
         && apps.len() == exts.len()
         && apps.contains(&o.app)
+        && other_dependencies <= 1
         && apps
             .iter()
             .all(|&a| a == o.app || under_test(a) || partner_dependency(a))

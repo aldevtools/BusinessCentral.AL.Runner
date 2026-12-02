@@ -101,3 +101,24 @@ tableextension 78361 "XA XSD Part Ext" extends "XA XSD Part"
         Log.Add('A.M');
     end;
 }
+
+table 78362 "XA XSD Three"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+}
+
+tableextension 78363 "XA XSD Three Ext" extends "XA XSD Three"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "XA XSD Log";
+    begin
+        Log.Add('A.I x=' + xRec.Name);
+    end;
+}
