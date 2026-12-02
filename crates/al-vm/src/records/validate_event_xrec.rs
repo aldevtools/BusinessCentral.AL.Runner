@@ -39,6 +39,9 @@ pub(crate) struct ValidateEvent {
     /// The event has one subscriber for the field, as the probe's OnAfterValidateEvent of Mode (assumption
     /// `xrec-table-proc-routes`; review of PR 9063, 2026-11-25: a second subscriber is a writer no cell measures).
     pub(super) sole_subscriber: bool,
+    /// The one subscriber outside Base Application of Base Application's Sales Line "No." OnAfterValidateEvent beside
+    /// subscribers of Base Application (`Session::sales_line_no_partner`, assumption `xrec-validate-changes`).
+    pub(super) sales_line_partner: Option<(usize, usize)>,
 }
 
 impl Session {
@@ -74,6 +77,7 @@ impl Session {
                     .count()
                     == 1
             });
+        let sales_line_partner = self.sales_line_no_partner(t, field, event);
         self.validate_events.push(ValidateEvent {
             handle,
             xrec: xrec.clone(),
@@ -81,6 +85,7 @@ impl Session {
             field_measured,
             after: !before,
             sole_subscriber,
+            sales_line_partner,
         });
         let r = self.table_event(t, event, rec, Some(xrec), false, Some(&field.name));
         self.validate_events.pop();

@@ -87,6 +87,40 @@ codeunit 50411 "Repro XRec Subscriber"
                     Line.SetExtProfileThroughCodeunit();
                     Line.ExtProcReadsExtField();
                 end;
+            10:
+                // neighbor: Init then Modify, a two-step sequence no cell measures
+                begin
+                    Line.Init();
+                    Line.Modify();
+                    Line.ExtProc();
+                end;
+            11:
+                // neighbor: three changes
+                begin
+                    Setter.ValidateQty(Line);
+                    Line.Modify();
+                    Line.Get(Line."Entry No.");
+                    Line.ExtProc();
+                end;
+            12:
+                // neighbor: Find, a touch no cell measures
+                begin
+                    Line.Find('=');
+                    Line.ExtProc();
+                end;
+            13:
+                // neighbor: Delete then Insert, a measured two-step sequence
+                begin
+                    Line.Delete();
+                    Line.Insert();
+                    Line.ExtProc();
+                end;
+            14:
+                // neighbor: a Validate without a value
+                begin
+                    Line.Validate(Qty);
+                    Line.ExtProc();
+                end;
         end;
     end;
 }
@@ -141,6 +175,36 @@ codeunit 50412 "Repro XRec Variant Tests"
     procedure V7_ExtProcPassesRecThenReadsExtField()
     begin
         RunRoute(9, 0);
+    end;
+
+    [Test]
+    procedure N1_InitThenModify()
+    begin
+        RunRoute(10, 0);
+    end;
+
+    [Test]
+    procedure N2_ThreeChanges()
+    begin
+        RunRoute(11, 0);
+    end;
+
+    [Test]
+    procedure N3_Find()
+    begin
+        RunRoute(12, 0);
+    end;
+
+    [Test]
+    procedure N4_DeleteThenInsert()
+    begin
+        RunRoute(13, 0);
+    end;
+
+    [Test]
+    procedure N5_ValidateWithoutValue()
+    begin
+        RunRoute(14, 0);
     end;
 
     local procedure RunRoute(NewRoute: Integer; TriggerMode: Integer)

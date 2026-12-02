@@ -123,12 +123,28 @@ pub(crate) struct ValidateRun {
     pub(crate) raises: Vec<(usize, usize, u32)>,
     /// The position of the validated field.
     pub(crate) field: usize,
-    /// Every kind of touch since the Validate started, each once, none dropped (`touches` keeps the first few in order);
-    /// read by `validate_changes_xrec.rs`.
-    pub(crate) kinds: Vec<TouchKind>,
+    /// The changes since the Validate started: the touches by code of an app other than Base Application, in order, the
+    /// first [`CHANGES_KEPT`] of them, and whether code of Base Application touched the record; read by
+    /// `validate_changes_xrec.rs`.
+    pub(crate) changes: Changes,
 }
 
-/// The kind of a touch of a record while a Validate of it runs (`ValidateRun::kinds`).
+/// The touches of a record while a Validate of it runs, by the app of the code that made them (`ValidateRun::changes`).
+#[derive(Debug, Default)]
+pub(crate) struct Changes {
+    /// The touches by code of an app other than Base Application, in order, the first [`CHANGES_KEPT`].
+    pub(crate) sequence: Vec<TouchKind>,
+    /// Code of Base Application touched the record.
+    pub(crate) by_base_application: bool,
+    /// A Validate of the run's own field ran on the record (a nested Validate of the same field).
+    pub(crate) same_field_validate: bool,
+}
+
+/// How many changes `Changes::sequence` keeps: one more than the longest sequence a cell of `validate_changes_xrec.rs`
+/// measured, so a longer sequence matches none.
+const CHANGES_KEPT: usize = 6;
+
+/// The kind of a touch of a record while a Validate of it runs (`Changes::sequence`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TouchKind {
     /// A record method other than Validate.
@@ -178,10 +194,16 @@ impl ValidateRun {
         !self.touches.is_empty()
     }
 
-    /// Notes `kind` in `kinds`, once.
-    fn note_kind(&mut self, kind: TouchKind) {
-        if !self.kinds.contains(&kind) {
-            self.kinds.push(kind);
+    /// Notes the touch `kind`, made by code of Base Application (`by_base_application`) or of another app.
+    fn note_change(&mut self, kind: TouchKind, by_base_application: bool, validated: Option<usize>) {
+        let c = &mut self.changes;
+        if validated == Some(self.field) {
+            c.same_field_validate = true;
+        }
+        if by_base_application {
+            c.by_base_application = true;
+        } else if c.sequence.len() < CHANGES_KEPT {
+            c.sequence.push(kind);
         }
     }
 
@@ -268,7 +290,7 @@ impl Session {
             version_at_start: rec.borrow().version_entry.0.as_ref().map(|h| Rc::clone(&h.source)),
             raises: Vec::new(),
             field,
-            kinds: Vec::new(),
+            changes: Changes::default(),
         });
         let r = hooks(self);
         self.validate_sites.pop();
@@ -444,11 +466,12 @@ impl Session {
             (Some(op), _) => TouchKind::Op(op),
             (None, _) => TouchKind::FieldWrite,
         };
+        let by_base = self.code_of_base_application_runs();
         for v in self.validate_sites.iter_mut().filter(|v| v.handle == handle) {
             if v.touches.len() < TOUCHES_KEPT {
                 v.touches.push(touch);
             }
-            v.note_kind(kind);
+            v.note_change(kind, by_base, validate.map(|(field, _, _)| field));
         }
     }
 
@@ -470,8 +493,9 @@ impl Session {
 
     fn replace_record_fields_from(&mut self, by: FieldsFrom, rec: &Rec, d: &mut RecordState, fields: Fields) -> Fields {
         let handle = Rc::as_ptr(rec) as usize;
+        let by_base = self.code_of_base_application_runs();
         for v in self.validate_sites.iter_mut().filter(|v| v.handle == handle) {
-            v.note_kind(TouchKind::Fields(by));
+            v.note_change(TouchKind::Fields(by), by_base, None);
         }
         self.note_fields_from_other_record(rec, d);
         self.end_codeunit_read_in(None, d);
