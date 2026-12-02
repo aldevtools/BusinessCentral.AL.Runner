@@ -183,6 +183,9 @@ pub struct RunOptions {
     /// Microsoft's Test Runner then sets `Run = false` on the method line (page 130455 `FindAndDisableTestMethod`), which
     /// codeunit "Test Runner - Mgt" skips (`if not TestMethodLineFunction.Run then exit(false)`). `None`: no list.
     pub disabled_tests: Option<Arc<crate::disabled::DisabledTests>>,
+    /// `al-runner test --exclude-test` and `--exclude-test-exact` (al-runner issue 9941): a test it holds for does not run,
+    /// as BC's test tool skips a test method that is not enabled (`disabled_tests`). `None`: no exclusion.
+    pub left_out: Option<LeftOut>,
     /// A dependency codeunit that builds the company's data in the install baseline, after Company-Initialize
     /// (`al-runner test --company-data demotool`, `company_data.rs`). The baseline then always runs, and a codeunit that
     /// does not run to its end leaves every test not run. `None`: the company is what the installs leave.
@@ -320,6 +323,8 @@ pub struct EntryRun {
     pub only: Option<Vec<(usize, u32)>>,
     /// As `RunOptions::run_only`, for this entry.
     pub run_only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
+    /// As `RunOptions::left_out`, for this entry.
+    pub left_out: Option<LeftOut>,
     /// The callbacks of this entry's tests.
     pub hooks: crate::events::Hooks,
     /// The resource files this entry replaces in some apps: (app as the caller numbered it, the replaced files only).
@@ -334,12 +339,28 @@ pub struct EntryRun {
     pub stop_group: Option<String>,
 }
 
+/// Whether a test (codeunit id, test method name as the program declares it) is left out of the run
+/// (`RunOptions::left_out`). The caller owns the match.
+#[derive(Clone)]
+pub struct LeftOut(pub Arc<LeftOutFn>);
+
+/// The match of [`LeftOut`]: (codeunit id, test method name) to whether the test is left out.
+pub type LeftOutFn = dyn Fn(u32, &str) -> bool + Send + Sync;
+
+impl std::fmt::Debug for LeftOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LeftOut")
+    }
+}
+
 /// The test methods of a codeunit that run: those `only` names (`RunOptions::run_only`, `EntryRun::run_only`; `None`:
-/// every one) that `disabled` does not name (`RunOptions::disabled_tests`). The one reader of both ([`RunOnly::keeps`]).
+/// every one) that `disabled` does not name (`RunOptions::disabled_tests`) and `left_out` does not hold for
+/// (`RunOptions::left_out`, `EntryRun::left_out`). The one reader of all three ([`RunOnly::keeps`]).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct RunOnly {
     pub(crate) only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
     pub(crate) disabled: Option<Arc<crate::disabled::DisabledTests>>,
+    pub(crate) left_out: Option<LeftOut>,
 }
 
 impl RunOnly {
@@ -348,6 +369,7 @@ impl RunOnly {
         RunOnly {
             only: Some(Arc::new(std::collections::BTreeSet::new())),
             disabled: None,
+            left_out: None,
         }
     }
 
@@ -357,6 +379,7 @@ impl RunOnly {
             .as_ref()
             .is_none_or(|k| k.contains(&(codeunit, name.to_lowercase())))
             && !self.disabled.as_ref().is_some_and(|d| d.is_disabled(codeunit, name))
+            && !self.left_out.as_ref().is_some_and(|l| (l.0)(codeunit, name))
     }
 }
 
@@ -393,6 +416,7 @@ impl Pass {
                 run_only: RunOnly {
                     only: opts.run_only.clone(),
                     disabled: opts.disabled_tests.clone(),
+                    left_out: opts.left_out.clone(),
                 },
                 hooks: memory.hooks(&opts.hooks),
                 resources: Default::default(),
@@ -416,6 +440,7 @@ impl Pass {
                 run_only: RunOnly {
                     only: e.run_only.clone(),
                     disabled: opts.disabled_tests.clone(),
+                    left_out: e.left_out.clone(),
                 },
                 hooks: memory.hooks(&e.hooks),
                 resources: resources(e),
