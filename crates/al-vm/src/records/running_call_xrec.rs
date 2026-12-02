@@ -662,7 +662,6 @@ impl Session {
             // Chain B of corpus PR 1837: the event raised by a procedure the OnValidate called, on an untouched record whose
             // Validate the test codeunit's own procedures called (the cells, XRecChainsTests.al:406-560).
             let at = self.vat_registration_chain(object, routine, table, rc, f)?;
-            { let r = rc.borrow(); eprintln!("DBGB origin={:?} temp={} view={}", Self::origin_facts(&r), r.temporary, XrecView::of(&r).untouched()); }
             let untouched_from_test =
                 self.cell_facts(rc, cu, at, at, CellChain::Subscriber(Subscribers::One)) == Some((false, false));
             return untouched_from_test.then(|| Chain {

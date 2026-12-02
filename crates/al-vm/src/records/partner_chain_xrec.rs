@@ -3,7 +3,7 @@
 //! issue 6924), each fact of a measured cell by equality. Every other shape keeps main's answer.
 //!
 //! Both chains run on Base Application's tables only (its app id and the table id, never the id or a name alone), with the
-//! extension and its codeunit in one app that is neither the test codeunit's app nor Microsoft's (XApp A in the cells).
+//! extension and its codeunit in one app laid out against the test codeunit's app as XApp A (`partner_app_pair`).
 //!
 //! Chain A, a field write to the xRec of an `Insert(true)` or `Delete(true)` of a Sales Line (table 37) that
 //! `insert_delete_xrec.rs` serves marked `XREC_OF_INSERT_DELETE_CALL` ([`Session::partner_chain_xrec_write`]): the table
@@ -72,10 +72,8 @@ impl Session {
         };
         let objects = &self.engine.program.objects;
         let (d, n) = (t.depth, self.call_stack.len());
-        { let ap = |o: usize| { let a = &self.engine.program.apps[self.engine.program.objects[o].app as usize]; format!("{}:{}:{}:{}", self.engine.program.objects[o].app, a.name, a.publisher, a.dependency) }; eprintln!("DBGA table={} ext={} test={:?} base={} pair={}", ap(t.table), ap(t.ext), self.test_app(), self.base_application_table(t.table, CHAIN_A_TABLE), self.partner_app_pair(t.ext, t.ext)); }
-        let shape = self.base_application_table(t.table, CHAIN_A_TABLE)
-            && self.frames.len() == n
-            && (n == d + 3 || n == d + 4);
+        let shape =
+            self.base_application_table(t.table, CHAIN_A_TABLE) && self.frames.len() == n && (n == d + 3 || n == d + 4);
         if !shape {
             return false;
         }
@@ -131,7 +129,9 @@ impl Session {
 
     /// Whether field `pos` of table object `table` is one of the two fields the cells write (`CHAIN_A_FIELDS`), a Normal field.
     fn chain_a_field(&self, table: usize, pos: usize) -> bool {
-        let field = self.engine.program.objects[table].id.and_then(|id| self.table_def(id)?.fields.get(pos).cloned());
+        let field = self.engine.program.objects[table]
+            .id
+            .and_then(|id| self.table_def(id)?.fields.get(pos).cloned());
         field.is_some_and(|f| f.stored && CHAIN_A_FIELDS.contains(&f.id))
     }
 
@@ -154,13 +154,30 @@ impl Session {
         self.frames.get(self.test_frame_base()).map(|&o| objects[o].app)
     }
 
-    /// Whether objects `ext` and `cu` are in one app, neither the test codeunit's app nor one of Microsoft's: the placement of
-    /// the table extensions and codeunits of corpus PR 1837 (XApp A, WxcXaObjects.al:1-6; the tests in the main app,
-    /// XRecChainsTests.al:39). Its header lists the extension and the codeunit in different apps as not measured.
+    /// Whether objects `ext` and `cu` are in one app, placed as XApp A of corpus PR 1837 against the test codeunit's app (the
+    /// tests in the main app, XRecChainsTests.al:39; the extensions and codeunits in XApp A, WxcXaObjects.al:1-6), every fact
+    /// of the manifests by equality:
+    /// - the test codeunit's app declares that app as a dependency (tests/al-language/app.json:22-27);
+    /// - that app declares exactly System Application and Base Application (tests/al-language-xapp-a/app.json:14-27);
+    /// - it is not the test codeunit's app, and not one of Microsoft's (`of_microsoft_app`; AL Language, app.json:4).
+    ///
+    /// The manifests, not how the runner loaded the app: the corpus harness compiles XApp A beside the test app, so
+    /// `AppInfo::dependency` is false for it in the cells. The header of XRecChainsTests.al lists the extension and the
+    /// codeunit in different apps as not measured.
     fn partner_app_pair(&self, ext: usize, cu: usize) -> bool {
-        let objects = &self.engine.program.objects;
-        let app = objects[ext].app;
-        objects[cu].app == app && self.test_app().is_some_and(|t| t != app) && !self.of_microsoft_app(app)
+        let program = &self.engine.program;
+        let app = program.objects[ext].app;
+        let (Some(x), Some(t)) = (program.apps.get(app as usize), self.test_app()) else {
+            return false;
+        };
+        let declares = |a: &al_ir::AppInfo, id: &str| a.dependencies.iter().any(|d| d.eq_ignore_ascii_case(id));
+        let mut deps: Vec<String> = x.dependencies.iter().map(|d| d.to_ascii_lowercase()).collect();
+        deps.sort();
+        program.objects[cu].app == app
+            && t != app
+            && program.apps.get(t as usize).is_some_and(|ta| declares(ta, &x.id))
+            && deps == [al_ir::BASE_APPLICATION_APP_ID, al_ir::SYSTEM_APPLICATION_APP_ID]
+            && !self.of_microsoft_app(app)
     }
 
     /// Whether every procedure routine `r` of object `o` calls by name is of an object in `o`'s app, and it calls none through
@@ -177,6 +194,26 @@ impl Session {
         own
     }
 
+    /// Whether the Customer buffer `rc` is one the chain B cells made, read when the subscriber calls the extension procedure:
+    /// not temporary, no filter, mark, key or sort set (`XrecView::untouched`), and its origin one of four:
+    /// - none: `Init` and assignments, never in the database (XRecChainsTests.al:503 `B_Validate_NotInDatabase`);
+    /// - its own `Insert(true)` or `Insert(false)`, nothing after it (:461, :482; `buffer_of_own_insert`);
+    /// - a `Get` of the row the open transaction inserted, then its own `Modify(true)` or `Modify(false)` (:423, :442);
+    /// - a `Get` of the row the open transaction inserted, nothing after it but assignments and earlier Validates of the field
+    ///   (:406, :523, :541, :560; `SeedCust`, :97-106).
+    ///
+    /// A Find, FindFirst, Next, Rename, a Get of a committed row and a temporary record were not run on this chain.
+    fn measured_customer_buffer(rc: &Rec) -> bool {
+        use al_builtins::value::ReadBy::Get;
+        let r = rc.borrow();
+        let origin = Self::origin_facts(&r);
+        let measured_origin = origin.is_none()
+            || Self::buffer_of_own_insert(&r)
+            || origin == Some((true, false, false, true, false, Get))
+            || origin == Some((true, true, false, false, false, Get));
+        !r.temporary && super::XrecView::of(&r).untouched() && measured_origin
+    }
+
     /// The frame of the field OnValidate when a call of procedure `object` on `rc` from the subscriber in frame `f` (the
     /// innermost one) is chain B, every fact by equality:
     /// - `object` is a table extension of Base Application's Customer, in a partner app (`partner_app_pair`), whose procedure
@@ -187,13 +224,21 @@ impl Session {
     ///   `var` a Customer and `var` a Boolean; below that `VATRegistrationValidation` of Customer, no trigger, no parameter,
     ///   on the instance of the OnValidate below it; below that the OnValidate of field 86, the trigger of the one
     ///   `Record.Validate` from AL code that runs on the record.
-    pub(super) fn vat_registration_chain(&self, object: usize, routine: usize, table: usize, rc: &Rec, f: &Frame) -> Option<usize> {
+    pub(super) fn vat_registration_chain(
+        &self,
+        object: usize,
+        routine: usize,
+        table: usize,
+        rc: &Rec,
+        f: &Frame,
+    ) -> Option<usize> {
         let n = self.frames.len();
         let objects = &self.engine.program.objects;
         if n < 5 || self.call_stack.len() != n || !self.base_application_table(table, CHAIN_B_TABLE) {
             return None;
         }
         let ext = object != table
+            && Self::measured_customer_buffer(rc)
             && self.table_or_its_extension(object, table)
             && self.partner_app_pair(object, object)
             && self.callees_in_own_app(object, routine);
