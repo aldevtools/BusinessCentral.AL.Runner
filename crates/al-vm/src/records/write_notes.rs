@@ -15,20 +15,20 @@ impl Session {
                 TxWriteKind::Insert,
                 &pk,
                 before,
-                (Some(WriteBy::of(rec, run)), Vec::new()),
+                Some(WriteBy::of(rec, run)),
             );
         }
     }
 
     /// Records a single-row Modify of `rec` (the row of `pk`) for `stale_verdict`, with its writer and RunTrigger argument
-    /// `run` (`TxWrite::by`) and the fields it changed (`TxWrite::changed`, `modified_fields`).
+    /// `run` (`TxWrite::by`).
     pub(super) fn note_modify(
         &mut self,
         rec: &Rec,
         t: &TableDef,
         pk: &[Value],
         before: u64,
-        (run, changed): (bool, Vec<u32>),
+        run: bool,
     ) {
         self.note_write(
             rec,
@@ -36,23 +36,8 @@ impl Session {
             TxWriteKind::Modify,
             pk,
             before,
-            (Some(WriteBy::of(rec, run)), changed),
+            Some(WriteBy::of(rec, run)),
         );
-    }
-
-    /// The ids of the stored fields below the system range (2000000000) whose value differs between the stored row `old` and
-    /// the row `new` a Modify writes (`TxWrite::changed`; none without a stored row). A pair of values that does not compare
-    /// counts as changed.
-    pub(super) fn modified_fields(t: &TableDef, old: Option<&[Value]>, new: &[Value]) -> Vec<u32> {
-        let Some(old) = old else { return Vec::new() };
-        t.fields
-            .iter()
-            .zip(old.iter().zip(new))
-            .filter(|(f, (a, b))| {
-                f.stored && f.id < 2_000_000_000 && !al_builtins::ops::compare(a, b).is_ok_and(|o| o.is_eq())
-            })
-            .map(|(f, _)| f.id)
-            .collect()
     }
 }
 

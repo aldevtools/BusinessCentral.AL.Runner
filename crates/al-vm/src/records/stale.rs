@@ -29,7 +29,7 @@ impl Session {
         kind: crate::state::TxWriteKind,
         pk: &[Value],
         before: u64,
-        (by, changed): (Option<crate::state::WriteBy>, Vec<u32>),
+        by: Option<crate::state::WriteBy>,
     ) {
         if rec.borrow().temporary {
             return;
@@ -39,7 +39,7 @@ impl Session {
         if kind == crate::state::TxWriteKind::Insert {
             self.note_row_version_buffer(rec, t.object, &company);
         }
-        self.push_write(t, company, kind, pk, before, (Default::default(), by, changed));
+        self.push_write(t, company, kind, pk, before, (Default::default(), by));
         // After a page-with-code save only (`OpenTx::writers_kept`), a Modify keeps its record, for
         // `extra_coded_other_row_modified` to tell two records from one (review of al-runner PR 9721, 2026-11-30 16:19Z): no walk of
         // the write log, so every write costs what it does on main.
@@ -59,7 +59,7 @@ impl Session {
         kind: crate::state::TxWriteKind,
         pk: &[Value],
         before: u64,
-        (bulk_shape, by, changed): (crate::state::BulkShape, Option<crate::state::WriteBy>, Vec<u32>),
+        (bulk_shape, by): (crate::state::BulkShape, Option<crate::state::WriteBy>),
     ) {
         self.note_row_lock_write(t.object, &company, kind, pk);
         let verdict = crate::version_entry::write_verdict(kind, self.through_recordref);
@@ -77,7 +77,6 @@ impl Session {
             through_recordref: self.through_recordref,
             bulk_shape,
             by,
-            changed,
             writer_ref: None,
         });
     }
@@ -384,7 +383,7 @@ impl Session {
                 argument,
             }
         };
-        self.push_write(t, company, kind, &[], now, (bulk_shape, by, Vec::new()));
+        self.push_write(t, company, kind, &[], now, (bulk_shape, by));
         Some(BulkMark {
             at: self.tx.open.writes.len() - 1,
             before: now,

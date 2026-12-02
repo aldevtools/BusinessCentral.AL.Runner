@@ -1033,14 +1033,10 @@ pub struct Session {
     pub(crate) validating: Vec<(usize, crate::records::BeforeImage)>,
     /// The records (by handle) whose `validating` entry a part's link stamp pushed (`stamp_from_filters_seen_as`): the platform validates the link value, so the entry holds whatever code runs at that moment.
     pub(crate) stamp_validating: Vec<usize>,
-    /// The OnBeforeValidateEvent or OnAfterValidateEvent being raised now, innermost last (`records/validate_event_xrec.rs`).
-    pub(crate) validate_events: Vec<crate::records::ValidateEvent>,
     /// The call site named for the Validate about to start, with its record's handle (`Session::validate_at`).
     pub(crate) validate_site: Option<(usize, crate::records::ValidateSite)>,
     /// The Validates running now, innermost last (`Session::while_validating`).
     pub(crate) validate_sites: Vec<crate::records::ValidateRun>,
-    /// The insert, modify and delete triggers running now, innermost last (`records/running_call_xrec.rs` `WriteTriggerRun`).
-    pub(crate) write_trigger_runs: Vec<crate::records::WriteTriggerRun>,
     /// The table procedures that run on a record by a plain call (no operation of the record called them), innermost
     /// last: the record's handle, the depth of `call_stack` inside the procedure and its blank xRec. A Validate of that
     /// record in the procedure's own body passes this xRec (`RecordOp::Validate`).
@@ -1054,7 +1050,7 @@ pub struct Session {
     /// Per running row of a descending DeleteAll, whether its row code read a stored row or wrote a temporary table (`records/delete_all_order.rs`).
     pub(crate) row_code_unmeasured: crate::records::delete_all_order::RowCodeUnmeasured,
     /// The xRecs of the table procedures that run on a record with an xRec they share with their caller or a running call
-    /// (`ProcXrec::Shared` and `ProcXrec::SharedReadOnly`), innermost last.
+    /// (`ProcXrec::Shared`), innermost last.
     pub(crate) shared_proc_xrec: Vec<crate::records::Rec>,
     /// The Insert, Modify, Delete and Rename operations running now, innermost last (`records/xrec.rs`).
     pub(crate) xrec_ops: Vec<crate::records::xrec::XrecOpRun>,
@@ -1516,10 +1512,8 @@ impl Session {
             truncate_undo: Default::default(),
             validating: Vec::new(),
             stamp_validating: Vec::new(),
-            validate_events: Vec::new(),
             validate_site: None,
             validate_sites: Vec::new(),
-            write_trigger_runs: Vec::new(),
             plain_proc_xrec: Vec::new(),
             ext_xrec_triggers: 0,
             modify_all_pk_xrec: false,

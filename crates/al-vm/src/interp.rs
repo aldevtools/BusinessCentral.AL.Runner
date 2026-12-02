@@ -827,26 +827,9 @@ impl Session {
                 Value::Record(rc) => {
                     // The caller's xRec the procedure shares (`table_proc_xrec`: the page's, the field trigger's or the running
                     // call's), else none.
-                    let proc_xrec = self.table_proc_xrec(object, &rc, f);
+                    let proc_xrec = self.table_proc_xrec(&rc, f);
                     let caller_xrec = match &proc_xrec {
-                        crate::records::ProcXrec::Shared(x) | crate::records::ProcXrec::SharedReadOnly(x) => {
-                            Some(x.clone())
-                        }
-                        _ => None,
-                    };
-                    // Under a nested Validate the procedure may read the shared xRec, not change it: other values, another view
-                    // (`XrecView`: filters, marks, key, sort), or a first assignment (the `assigned` mark set where it was clear,
-                    // which `AreFieldsLoaded` reads) refuse on every way out.
-                    let read_only = match &proc_xrec {
-                        crate::records::ProcXrec::SharedReadOnly(x) => {
-                            let xs = x.borrow();
-                            Some((
-                                x.clone(),
-                                xs.fields.clone(),
-                                crate::records::XrecView::of(&xs),
-                                xs.assigned,
-                            ))
-                        }
+                        crate::records::ProcXrec::Shared(x) => Some(x.clone()),
                         _ => None,
                     };
                     let handle = Rc::as_ptr(&rc) as usize;
@@ -859,14 +842,8 @@ impl Session {
                             _ => None,
                         }
                     });
-                    match (&proc_xrec, &plain) {
-                        (crate::records::ProcXrec::PlainUnpinned(mark), Some(Some(x))) => {
-                            x.borrow_mut().unpinned_buffer = Some(mark);
-                        }
-                        (crate::records::ProcXrec::PlainWith(fields), Some(Some(x))) => {
-                            x.borrow_mut().fields.clone_from(fields);
-                        }
-                        _ => {}
+                    if let (crate::records::ProcXrec::PlainUnpinned(mark), Some(Some(x))) = (&proc_xrec, &plain) {
+                        x.borrow_mut().unpinned_buffer = Some(mark);
                     }
                     let pushed = if let Some(Some(x)) = plain {
                         self.plain_proc_xrec.push((handle, self.call_stack.len() + 1, x));
@@ -885,15 +862,6 @@ impl Session {
                         self.shared_proc_xrec.pop();
                     }
                     Self::leave_record(&inst, saved);
-                    if let Some((x, fields, view, assigned)) = read_only {
-                        let xs = x.borrow();
-                        if (xs.assigned && !assigned)
-                            || !crate::records::XrecView::of(&xs).same(&view)
-                            || !Self::same_values(&xs.fields, &fields)
-                        {
-                            return Err(Signal::unsupported(crate::records::XREC_CHANGED_UNDER_NESTED_VALIDATE));
-                        }
-                    }
                     return r;
                 }
                 // A query procedure runs with the query it was called on as its own state.

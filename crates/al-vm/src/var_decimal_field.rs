@@ -175,7 +175,7 @@ pub(crate) fn mark_written_back(f: &Frame, args: &[ir::Arg]) {
 }
 
 /// Marks the parameter of frame `f` that `place` names written. The one mark of every by-reference write of a native pass
-/// (`Session::note_by_ref_write`: a builtin's operands and receiver, a DotNet member's `var` arguments) and of a call's
+/// (`Session::note_by_ref_write`: a builtin's operands, a DotNet member's `var` arguments) and of a call's
 /// write-back ([`mark_written_back`]).
 pub(crate) fn mark_place_written(f: &Frame, place: &ir::Place) {
     if let (Some(bound), ir::Place::Local(i)) = (f.decimal_fields.as_deref(), place) {

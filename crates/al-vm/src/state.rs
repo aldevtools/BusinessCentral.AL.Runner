@@ -463,9 +463,6 @@ pub(crate) struct TxWrite {
     /// A single-row Insert or Modify, or a DeleteAll, of a Record: the variable that wrote and its RunTrigger argument. `None`
     /// for other writes.
     pub(crate) by: Option<WriteBy>,
-    /// A single-row Modify of a Record: the ids of the stored fields below the system range (2000000000) whose value it
-    /// changed (`Session::modified_fields`). Empty for other writes.
-    pub(crate) changed: Vec<u32>,
     /// A single-row Modify of a Record after a page-with-code save (`OpenTx::writers_kept`): the record variable that wrote
     /// (`Session::note_write`). `WriteBy::writer` is its address, which a later variable may take once it is gone; while this
     /// Weak lives the allocation stays, so `Weak::ptr_eq` of two entries tells two variables from one

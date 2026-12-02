@@ -3,7 +3,7 @@
 //! record/filters/ByValueHandOnView.al, open: every `A_*` cell reads with `Row.Get(1)` or `Row.FindFirst()` in the test
 //! codeunit, then calls `Validate`, `Insert(true)`, `Modify(true)` or a table procedure on it). Set by
 //! `Session::note_codeunit_read` (from `insert_buffer.rs` `record_op_of_al`), ended by `Session::end_codeunit_read` (from
-//! `running_call_xrec.rs` `note_record_touch`) and `Session::end_codeunit_read_in` (from `nested_validate.rs`
+//! `records.rs` `record_op` and `recmeta.rs` `CopyFilter`) and `Session::end_codeunit_read_in` (from `nested_validate.rs`
 //! `replace_record_fields`), read by `by_value_view.rs` `hand_on_view`.
 
 use crate::Session;
