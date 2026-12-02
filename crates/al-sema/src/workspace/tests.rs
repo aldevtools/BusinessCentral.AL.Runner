@@ -182,6 +182,7 @@ fn a_table_moved_to_another_app_does_not_make_its_name_ambiguous() {
     }
 }
 
+mod interface_bases;
 mod relation_target;
 
 /// Issue 15: one eager run of Microsoft's apps reported a parse error in a report that parsed fine in every
