@@ -7,7 +7,7 @@
 //! What the rollback of a runner codeunit's Function isolation leaves of a key or sequence the test changed is decided by
 //! `runner_rollback.rs` from the calls of OnRun and of the test (`begin_runner_log`): a measured one is kept or put back
 //! and its later readers pass through the assumption of its cell (`runner-function-storage`, corpus PR 1624;
-//! `runner-function-no-commit`, corpus PR 1749); the rest is put back and refused (al-runner issue 8002). Under BC's TestRunnerHub with
+//! `runner-function-no-commit`, corpus PR 1749; `runner-function-company-three-nexts`, corpus PR 1841); the rest is put back and refused (al-runner issue 8002). Under BC's TestRunnerHub with
 //! RequiredTestIsolation = Function the same log decides which keys the end of a test puts back (`hub_rollback.rs`, assumption
 //! `hub-function-storage`, al-runner issue 9815); every other key stays as the test left it. Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`, `restore_hub_keys`,
 //! `refuse_unmeasured_key`, `refuse_unmeasured_sequence`, `clear_unmeasured`, `mark_numbers_unmeasured`.
@@ -169,6 +169,15 @@ impl Session {
         }
     }
 
+    /// AL code ran builtin `id` ([`runner_rollback::Log::op`]), or an operation that is no builtin call (`None`: a DotNet
+    /// call, an event subscriber).
+    #[inline]
+    pub(crate) fn runner_log_op(&mut self, id: Option<al_builtins::builtin_id::BuiltinId>) {
+        if let Some(log) = &mut self.unmeasured.runner_log {
+            log.op(id);
+        }
+    }
+
     /// Puts the isolated storage and the number sequences back as they were at `cp`, but a sequence corpus PR 1624 or 1749
     /// measured as kept (`runner_rollback.rs`). `end`: how the test ended, under a runner the probes ran (`None` otherwise,
     /// and then nothing is measured). A key or sequence `cp` already held that the test changed in a measured way gets the
@@ -297,11 +306,11 @@ impl Session {
             };
             (
                 served(Assumption::RunnerFunctionStorage) && noted(e_measured),
-                served(Assumption::RunnerFunctionNoCommit) && noted(no_commit_measured),
+                runner_rollback::NO_COMMIT_MAJORS.into_iter().any(served) && noted(no_commit_measured),
             )
         };
         let inherited = |a: Assumption| {
-            if a == Assumption::RunnerFunctionNoCommit {
+            if runner_rollback::NO_COMMIT_MAJORS.contains(&a) {
                 no_commit_inherited
             } else {
                 e_inherited
@@ -358,9 +367,9 @@ impl Session {
                 }
                 runner_rollback::Kind::Sequence => {
                     if let Some(marks) = self.unmeasured.assumed.get_mut(&key) {
-                        marks.remove(&Assumption::RunnerFunctionStorage);
-                        marks.remove(&Assumption::RunnerFunctionNoCommit);
-                        marks.remove(&Assumption::VersionInheritsNearestMeasured);
+                        for a in &runner_rollback::NEXT_TEST_MARKS {
+                            marks.remove(a);
+                        }
                         if marks.is_empty() {
                             self.unmeasured.assumed.remove(&key);
                         }
