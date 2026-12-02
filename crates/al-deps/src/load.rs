@@ -357,6 +357,23 @@ impl Loaded {
         }
         v
     }
+
+    /// The one rule for every app, workspace app or dependency package (al-runner issue 10028): appends to the
+    /// `dependencies` of app `id` the [`implied_dependencies`](Self::implied_dependencies) of its floors that it does not
+    /// declare. Which apps get it is the caller's: al-testrun `Dependencies::add_implied_to_folders` for the corpus apps.
+    pub fn add_implied_dependencies(
+        &self,
+        id: &str,
+        dependencies: &mut Vec<String>,
+        platform: bool,
+        application: bool,
+    ) {
+        for d in self.implied_dependencies(platform, application) {
+            if !d.eq_ignore_ascii_case(id) && !dependencies.iter().any(|x| x.eq_ignore_ascii_case(&d)) {
+                dependencies.push(d);
+            }
+        }
+    }
 }
 
 pub struct Request<'a> {
@@ -861,11 +878,8 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
         };
         let mut dependencies: Vec<String> = manifest.dependencies.iter().map(|d| d.id.clone()).collect();
         if req.application_implies_dependencies {
-            for id in loaded.implied_dependencies(manifest.platform.is_some(), manifest.application.is_some()) {
-                if !id.eq_ignore_ascii_case(&manifest.id) && !dependencies.contains(&id) {
-                    dependencies.push(id);
-                }
-            }
+            let (platform, application) = (manifest.platform.is_some(), manifest.application.is_some());
+            loaded.add_implied_dependencies(&manifest.id, &mut dependencies, platform, application);
         }
         loaded.apps.push(DependencyApp {
             app: AppSource {

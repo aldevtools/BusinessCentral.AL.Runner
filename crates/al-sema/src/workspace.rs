@@ -1880,7 +1880,7 @@ fn pick(c: Vec<usize>) -> Resolution {
 
 /// Id of Microsoft's `Application` aggregate: a package without source or objects that only depends on System
 /// Application, Business Foundation and Base Application (al-deps `select::APPLICATION_APP_ID`).
-pub const APPLICATION_AGGREGATE_APP_ID: &str = "c1335042-3002-4257-bf8a-75c898ccb1b8";
+pub const APPLICATION_AGGREGATE_APP_ID: &str = al_builtins::moduleinfo::APPLICATION_APP_ID;
 
 /// Id of Microsoft's Base Application.
 pub const BASE_APPLICATION_APP_ID: &str = "437dbf0e-84ff-417a-965d-ed2bb9650972";
