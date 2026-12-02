@@ -55,7 +55,7 @@ pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{CallKind, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
-pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
+pub(crate) use running_call_xrec::{WriteTriggerRun, XrecView};
 pub(crate) use validate_event_xrec::ValidateEvent;
 mod by_value_view;
 mod codeunit_read;

@@ -184,7 +184,7 @@ impl Session {
     /// - Any other shape, when one of those xRecs holds other values than the blank record a plain call gets: the blank xRec
     ///   marked `XREC_OF_RUNNING_CALL`, so a read of it refuses.
     /// - Else, and when no call on the record runs: a plain call (record/PWTableGlobals.al:196-260 XRecPlainProc_*).
-    pub(super) fn running_call_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
+    pub(super) fn running_call_xrec(&mut self, object: usize, routine: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         let table = rc.borrow().table as usize;
         // The chains of a measured Insert(true) or Delete(true) (`insert_delete_xrec.rs`).
         if let Some(x) = self.insert_delete_proc_xrec(object, rc, f) {
@@ -215,7 +215,7 @@ impl Session {
         if !running.iter().any(|(_, x)| not_blank(x)) && !event.as_ref().is_some_and(not_blank) {
             return ProcXrec::Plain;
         }
-        if let Some(chain) = self.measured_chain(object, table, rc, f)
+        if let Some(chain) = self.measured_chain(object, routine, table, rc, f)
             && let Some((_, x)) = running.iter().find(|(o, _)| *o == chain.trigger_object)
             && not_blank(x)
             && chain.nested.as_ref().is_none_or(|inner| Rc::ptr_eq(inner, x))
@@ -223,9 +223,14 @@ impl Session {
             && (!chain.routes || assumptions::hit(Assumption::XrecTableProcRoutes))
             && (!chain.partner || assumptions::hit(Assumption::XrecPartnerChains))
         {
+            let changed = if chain.partner {
+                super::partner_chain_xrec::XREC_CHANGED_IN_PARTNER_CHAIN
+            } else {
+                XREC_CHANGED_UNDER_NESTED_VALIDATE
+            };
             return match (chain.copy, chain.read_only) {
                 (true, _) => ProcXrec::PlainWith(x.borrow().fields.clone()),
-                (false, true) => ProcXrec::SharedReadOnly(x.clone()),
+                (false, true) => ProcXrec::SharedReadOnly(x.clone(), changed),
                 (false, false) => ProcXrec::Shared(x.clone()),
             };
         }
@@ -286,7 +291,7 @@ impl Session {
     /// The chain of calls below a call of a procedure of `object` on `rc` (a record of table `table`) from frame `f`, when it is
     /// one the corpus measured, every fact by equality; `None` for any other chain. The innermost frame `f` runs a procedure of a
     /// codeunit, called directly, that has `rc` as a `var` parameter.
-    fn measured_chain(&self, object: usize, table: usize, rc: &Rec, f: &Frame) -> Option<Chain> {
+    fn measured_chain(&self, object: usize, routine: usize, table: usize, rc: &Rec, f: &Frame) -> Option<Chain> {
         let n = self.frames.len();
         if n < 2 || self.call_stack.len() != n {
             return None;
@@ -301,7 +306,7 @@ impl Session {
             .attributes
             .iter()
             .any(|a| a.name.eq_ignore_ascii_case("EventSubscriber"));
-        if subscriber && let Some(chain) = self.through_subscriber(object, table, rc, f) {
+        if subscriber && let Some(chain) = self.through_subscriber(object, routine, table, rc, f) {
             return Some(chain);
         }
         let var_param = (0..callee.params).any(|i| {
@@ -630,7 +635,7 @@ impl Session {
     /// of a committed row and of a row the open transaction modified).
     ///
     /// The chain, with the nested Validate's xRec in the second case.
-    fn through_subscriber(&self, object: usize, table: usize, rc: &Rec, f: &Frame) -> Option<Chain> {
+    fn through_subscriber(&self, object: usize, routine: usize, table: usize, rc: &Rec, f: &Frame) -> Option<Chain> {
         let n = self.frames.len();
         if n < 3 || !self.table_or_its_extension(object, table) {
             return None;
@@ -656,11 +661,13 @@ impl Session {
         if !shape {
             // Chain B of corpus PR 1837: the event raised by a procedure the OnValidate called, on an untouched record whose
             // Validate the test codeunit's own procedures called (the cells, XRecChainsTests.al:406-560).
-            let at = self.vat_registration_chain(object, table, rc, f)?;
+            let at = self.vat_registration_chain(object, routine, table, rc, f)?;
+            { let r = rc.borrow(); eprintln!("DBGB origin={:?} temp={} view={}", Self::origin_facts(&r), r.temporary, XrecView::of(&r).untouched()); }
             let untouched_from_test =
                 self.cell_facts(rc, cu, at, at, CellChain::Subscriber(Subscribers::One)) == Some((false, false));
             return untouched_from_test.then(|| Chain {
                 partner: true,
+                read_only: true,
                 ..Chain::pinned(table)
             });
         }

@@ -1,4 +1,5 @@
-// Neighbors of the two chains of corpus PR 1837 (al-runner issue 6924): served cells first, then one fact flipped per test.
+// Neighbors of the two chains of corpus PR 1837 (al-runner issue 6924) on stand-in tables 37 and 18 of a dependency app that is not
+// Base Application: the tests that run a measured cell there keep main's answer since review round 1 (H1, H2); then one fact flipped per test.
 codeunit 54880 "NWC Tests"
 {
     Subtype = Test;
@@ -36,7 +37,7 @@ codeunit 54880 "NWC Tests"
     end;
 
     [Test]
-    procedure A_Insert_VarChangesXRec()
+    procedure A_StandInSalesLineTable37()
     var
         L: Record "NWC Line";
     begin
@@ -285,7 +286,7 @@ codeunit 54881 "NWC B Tests"
     end;
 
     [Test]
-    procedure B_Validate_AfterGet()
+    procedure B_StandInCustomerTable18()
     var
         C: Record "NWC Cust";
     begin

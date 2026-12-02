@@ -47,8 +47,9 @@ pub(crate) enum ProcXrec {
     Shared(Rec),
     /// The running trigger's xRec handle, shared for reading: a Validate the table's own code nested runs, whose xRec here is a
     /// copy of the outer Validate's, so an assignment to it or a filter on it refuses when the call returns
-    /// (`running_call_xrec.rs` `XREC_CHANGED_UNDER_NESTED_VALIDATE`).
-    SharedReadOnly(Rec),
+    /// (`running_call_xrec.rs` `XREC_CHANGED_UNDER_NESTED_VALIDATE`); or chain B of corpus PR 1837, whose cells only read
+    /// (`partner_chain_xrec.rs` `XREC_CHANGED_IN_PARTNER_CHAIN`). The refusal text is the second field.
+    SharedReadOnly(Rec, &'static str),
     /// The blank xRec of a plain call (`enter_record`).
     Plain,
     /// The xRec of a plain call holding a copy of the running write trigger's xRec values (`running_call_xrec.rs`
@@ -477,14 +478,14 @@ impl Session {
     /// OnRename, OnBeforeValidate, another record variable, a table extension's own procedure, a table extension's trigger at a
     /// call site that is not measured). A subscriber of a validate event calling it on Rec: [`Session::validate_event_xrec`].
     /// A call from other code: [`Session::running_call_xrec`].
-    pub(crate) fn table_proc_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
+    pub(crate) fn table_proc_xrec(&mut self, object: usize, routine: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         if let Some(x) = self.frame_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
         }
         if let Some(x) = self.validate_event_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
         }
-        self.running_call_xrec(object, rc, f)
+        self.running_call_xrec(object, routine, rc, f)
     }
 
     /// The caller's xRec of [`Session::table_proc_xrec`] that the code running in frame `f` holds (the cases listed there).

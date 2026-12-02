@@ -1,11 +1,4 @@
 # key	entry
-# Chain A of corpus PR 1837 (XApp A on Sales Line, here a stand-in table 37): a var parameter bound to the trigger's xRec
-# changes xRec; a by-value copy in a codeunit stays a copy. Every other A test flips one fact and keeps main's refusal.
-NWC Tests::A_Insert_VarChangesXRec	ASSUMED xrec-insert-delete-call,xrec-partner-chains (corpus PR 1837)
-NWC Tests::A_Delete_VarChangesXRec	ASSUMED xrec-insert-delete-call,xrec-partner-chains (corpus PR 1837)
-NWC Tests::A_Insert_CodeunitChangesCopy	ASSUMED xrec-insert-delete-call,xrec-partner-chains (corpus PR 1837)
-NWC Tests::A_Delete_CodeunitChangesCopy	ASSUMED xrec-insert-delete-call,xrec-partner-chains (corpus PR 1837)
-# Chain B of corpus PR 1837 (Customer VAT Registration No. Validate, here a stand-in table 18): the subscriber's table
-# extension procedure reads the record as it was before the Validate.
-NWC B Tests::B_Validate_AfterGet	ASSUMED xrec-partner-chains (corpus PR 1837)
-NWC B Tests::B_Validate_Twice	ASSUMED xrec-partner-chains (corpus PR 1837)
+# Since review round 1 of PR 9999 no test of this app differs from main: the chains of corpus PR 1837 are served on Base
+# Application's Sales Line and Customer only, and the tables here are stand-ins under ids 37 and 18 in another app
+# (A_StandInSalesLineTable37, B_StandInCustomerTable18 and the other cells keep main's refusal).

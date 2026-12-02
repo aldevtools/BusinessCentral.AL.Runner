@@ -2,10 +2,13 @@
 //! XRecChainsObjects.al, the extensions and codeunits in XApp A WxcXaObjects.al; assumption `xrec-partner-chains`, al-runner
 //! issue 6924), each fact of a measured cell by equality. Every other shape keeps main's answer.
 //!
+//! Both chains run on Base Application's tables only (its app id and the table id, never the id or a name alone), with the
+//! extension and its codeunit in one app that is neither the test codeunit's app nor Microsoft's (XApp A in the cells).
+//!
 //! Chain A, a field write to the xRec of an `Insert(true)` or `Delete(true)` of a Sales Line (table 37) that
 //! `insert_delete_xrec.rs` serves marked `XREC_OF_INSERT_DELETE_CALL` ([`Session::partner_chain_xrec_write`]): the table
 //! extension's `OnInsert` or `OnDelete` calls a local procedure of the extension, which calls a procedure of the extension with
-//! xRec as a `var` parameter. An assignment to a Text or Decimal field of that parameter changes xRec itself: the codeunit it
+//! xRec as a `var` parameter. An assignment to "Description 2" or Quantity of that parameter changes xRec itself: the codeunit it
 //! hands the record to by value, a second procedure and the trigger read the new values, Rec keeps its own
 //! (XRecChainsTests.al:344 `A_Insert_VarChangesXRec`, :386 `A_Delete_VarChangesXRec`). An assignment in a codeunit procedure that
 //! procedure calls, to its by-value copy, stays in the copy (:276 `A_Insert_CodeunitChangesCopy`, :322
@@ -14,8 +17,10 @@
 //! Chain B, the xRec of a table extension procedure that the one subscriber of Customer's `OnBeforeVATRegistrationValidation`
 //! calls on its `var Customer` ([`Session::vat_registration_chain`], read by `through_subscriber` in `running_call_xrec.rs`):
 //! the Validate of "VAT Registration No." (field 86) runs its OnValidate, which calls `VATRegistrationValidation`, which raises
-//! the event; the procedure shares the OnValidate's xRec, the record before the Validate (:406-560). The record untouched
-//! since the Validate started (`cell_facts`), the Validate called by the test codeunit's own procedures.
+//! the event; the procedure shares the OnValidate's xRec for reading, the record before the Validate (:406-560): every cell
+//! only reads it, so a change refuses (`XREC_CHANGED_IN_PARTNER_CHAIN`). The record untouched since the Validate started
+//! (`cell_facts`), the Validate called by the test codeunit's own procedures, the buffer one the cells made
+//! (`measured_customer_buffer`). The subscriber is in the test codeunit's app (XRecChainsObjects.al).
 
 use super::insert_delete_xrec::CallKind;
 use super::running_call_xrec::all_params_by_var;
@@ -32,6 +37,9 @@ const CHAIN_A_TABLE: u32 = 37;
 /// Customer, the table of chain B (XRecChainsTests.al:85-103).
 const CHAIN_B_TABLE: u32 = 18;
 
+/// The two fields of Sales Line the chain A cells write: "Description 2" and Quantity (WxcXaObjects.al:62-63, :120-121).
+const CHAIN_A_FIELDS: [u32; 2] = [12, 15];
+
 /// The field whose Validate starts chain B: "VAT Registration No." (XRecChainsTests.al:406-560).
 const CHAIN_B_FIELD: u32 = 86;
 
@@ -39,25 +47,36 @@ const CHAIN_B_FIELD: u32 = 86;
 const CHAIN_B_PROCEDURE: &str = "VATRegistrationValidation";
 const CHAIN_B_EVENT: &str = "OnBeforeVATRegistrationValidation";
 
+/// The refusal when the extension procedure of chain B, or code it hands xRec to, changed the xRec it shares with the OnValidate
+/// (an assignment, a filter or another view of it): every chain B cell only reads it (XRecChainsTests.al:406-611).
+pub(crate) const XREC_CHANGED_IN_PARTNER_CHAIN: &str = "a change to xRec (an assignment, a filter or another view of it) in a table extension procedure the subscriber of Customer's OnBeforeVATRegistrationValidation calls: the measured chain only reads it";
+
 impl Session {
     /// Whether an assignment to field `pos` of `rc` (`base` is the place that holds `rc` in frame `f`, the innermost one) is
     /// a write of chain A: `rc` carries `XREC_OF_INSERT_DELETE_CALL` (the caller checks it), the newest measured call is an
     /// `Insert(true)` or `Delete(true)` of a Sales Line in its measured shape, and below `f` run, on one instance of one
-    /// table extension: its `OnInsert` or `OnDelete` trigger, a procedure that is no trigger, a procedure that is no trigger.
+    /// table extension of a partner app (`partner_app_pair`): its `OnInsert` or `OnDelete` trigger, a `local` procedure that is
+    /// no trigger (`ChainWxc`, WxcXaObjects.al:90), a procedure that is no trigger.
     /// - `f` is the last of these, `base` its `var` parameter, `rc` the trigger's xRec (`HandleSalesLineWxc` mode `varchg`,
     ///   WxcXaObjects.al:118-121);
-    /// - or `f` is a procedure of a codeunit called directly by it (no trigger, no attribute, no interface, the codeunit neither
-    ///   a test codeunit nor SingleInstance), `base` its by-value parameter, `rc` not the trigger's xRec, and the procedure
-    ///   below has a `var` parameter of the table (`ReadAndChangeSalesLine`, WxcXaObjects.al:58-65).
+    /// - or `f` is a procedure of a codeunit of the extension's app called directly by it (no trigger, no attribute, no
+    ///   interface, the codeunit neither a test codeunit nor SingleInstance), `base` its by-value parameter, `rc` not the
+    ///   trigger's xRec, and the procedure below has a `var` parameter of the table (`ReadAndChangeSalesLine`,
+    ///   WxcXaObjects.al:58-65). Which record that procedure passed is not read: `rc` carries the call's mark, so it is a copy
+    ///   of the call's xRec, and a write to a by-value copy stays in it.
     ///
-    /// The field is a Text or Decimal field outside the primary key ("Description 2", Quantity). Marks the assumption.
+    /// The field is one the cells write, a Normal field (`chain_a_field`). Marks the assumption.
     pub(crate) fn partner_chain_xrec_write(&self, rc: &Rec, pos: usize, base: &al_ir::Place, f: &Frame) -> bool {
         let Some(t) = self.running_ext_trigger() else {
             return false;
         };
         let objects = &self.engine.program.objects;
         let (d, n) = (t.depth, self.call_stack.len());
-        if objects[t.table].id != Some(CHAIN_A_TABLE) || self.frames.len() != n || !(n == d + 3 || n == d + 4) {
+        { let ap = |o: usize| { let a = &self.engine.program.apps[self.engine.program.objects[o].app as usize]; format!("{}:{}:{}:{}", self.engine.program.objects[o].app, a.name, a.publisher, a.dependency) }; eprintln!("DBGA table={} ext={} test={:?} base={} pair={}", ap(t.table), ap(t.ext), self.test_app(), self.base_application_table(t.table, CHAIN_A_TABLE), self.partner_app_pair(t.ext, t.ext)); }
+        let shape = self.base_application_table(t.table, CHAIN_A_TABLE)
+            && self.frames.len() == n
+            && (n == d + 3 || n == d + 4);
+        if !shape {
             return false;
         }
         let trigger = match t.kind {
@@ -75,6 +94,7 @@ impl Session {
         let chain = ext_frame(d, true)
             && self.routine_at(d).1.name.eq_ignore_ascii_case(trigger)
             && ext_frame(d + 1, false)
+            && self.routine_at(d + 1).1.local
             && ext_frame(d + 2, false);
         let top = self.frames[n - 1] == f.object && self.call_stack[n - 1].routine == f.routine;
         if !chain || !top || !self.chain_a_field(t.table, pos) {
@@ -86,7 +106,7 @@ impl Session {
             _ => None,
         };
         let measured = if n == d + 3 {
-            param_by_var == Some(true) && Rc::ptr_eq(rc, &t.xrec)
+            param_by_var == Some(true) && Rc::ptr_eq(rc, &t.xrec) && self.partner_app_pair(t.ext, t.ext)
         } else {
             let cu = &objects[f.object];
             let caller = self.routine_at(d + 2).1;
@@ -95,6 +115,7 @@ impl Session {
                     && matches!(caller.locals.get(i).map(|l| &l.ty), Some(RtType::Record(tb, _)) if *tb as usize == t.table)
             });
             cu.kind == ObjKind::Codeunit
+                && self.partner_app_pair(t.ext, f.object)
                 && !Self::is_test_codeunit(cu)
                 && !self.engine.object_facts[f.object].single_instance
                 && !self.call_stack[n - 1].event
@@ -108,34 +129,74 @@ impl Session {
         measured && hit(Assumption::XrecPartnerChains)
     }
 
-    /// Whether field `pos` of table object `table` is a Text or Decimal field outside the primary key.
+    /// Whether field `pos` of table object `table` is one of the two fields the cells write (`CHAIN_A_FIELDS`), a Normal field.
     fn chain_a_field(&self, table: usize, pos: usize) -> bool {
-        let Some(def) = self.engine.program.objects[table].id.and_then(|id| self.table_def(id)) else {
-            return false;
-        };
-        let typed = matches!(
-            def.fields.get(pos).map(|f| &f.ty),
-            Some(RtType::Text(_) | RtType::Decimal)
-        );
-        typed && def.keys.first().is_some_and(|pk| !pk.contains(&pos))
+        let field = self.engine.program.objects[table].id.and_then(|id| self.table_def(id)?.fields.get(pos).cloned());
+        field.is_some_and(|f| f.stored && CHAIN_A_FIELDS.contains(&f.id))
+    }
+
+    /// Whether table object `table` is Base Application's table `id`: its app is a dependency with Base Application's app id
+    /// (the tables of corpus PR 1837, XRecChainsTests.al:5; review of PR 9999 round 1: a table of another app under the same
+    /// id is not the one measured).
+    fn base_application_table(&self, table: usize, id: u32) -> bool {
+        let program = &self.engine.program;
+        let o = &program.objects[table];
+        o.id == Some(id)
+            && program
+                .apps
+                .get(o.app as usize)
+                .is_some_and(|a| a.dependency && a.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID))
+    }
+
+    /// The app of the test codeunit whose test procedure runs (`test_frame_base`).
+    fn test_app(&self) -> Option<u32> {
+        let objects = &self.engine.program.objects;
+        self.frames.get(self.test_frame_base()).map(|&o| objects[o].app)
+    }
+
+    /// Whether objects `ext` and `cu` are in one app, neither the test codeunit's app nor one of Microsoft's: the placement of
+    /// the table extensions and codeunits of corpus PR 1837 (XApp A, WxcXaObjects.al:1-6; the tests in the main app,
+    /// XRecChainsTests.al:39). Its header lists the extension and the codeunit in different apps as not measured.
+    fn partner_app_pair(&self, ext: usize, cu: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let app = objects[ext].app;
+        objects[cu].app == app && self.test_app().is_some_and(|t| t != app) && !self.of_microsoft_app(app)
+    }
+
+    /// Whether every procedure routine `r` of object `o` calls by name is of an object in `o`'s app, and it calls none through
+    /// an interface: the extension procedure of chain B calls its codeunit in XApp A (WxcXaObjects.al:160-165).
+    fn callees_in_own_app(&self, o: usize, r: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let app = objects[o].app;
+        let mut own = true;
+        al_ir::types::for_each_expr_post(objects[o].routines[r].body.stmts(), &mut |e| match e {
+            al_ir::Expr::Call { object, .. } => own &= objects[*object].app == app,
+            al_ir::Expr::InterfaceCall { .. } => own = false,
+            _ => {}
+        });
+        own
     }
 
     /// The frame of the field OnValidate when a call of procedure `object` on `rc` from the subscriber in frame `f` (the
     /// innermost one) is chain B, every fact by equality:
-    /// - `object` is a table extension of Customer, not the table;
-    /// - `f` runs the one subscriber of the event, of a codeunit not bound manually, with the event's two parameters by `var`,
+    /// - `object` is a table extension of Base Application's Customer, in a partner app (`partner_app_pair`), whose procedure
+    ///   `routine` calls procedures of its own app only (`callees_in_own_app`);
+    /// - `f` runs the one subscriber of the event, of a codeunit of the test codeunit's app not bound manually, with the event's two parameters by `var`,
     ///   calling the procedure on its first, `rc`;
     /// - below it the event frame: Customer's `OnBeforeVATRegistrationValidation`, `[IntegrationEvent(false, false)]`, with
     ///   `var` a Customer and `var` a Boolean; below that `VATRegistrationValidation` of Customer, no trigger, no parameter,
     ///   on the instance of the OnValidate below it; below that the OnValidate of field 86, the trigger of the one
     ///   `Record.Validate` from AL code that runs on the record.
-    pub(super) fn vat_registration_chain(&self, object: usize, table: usize, rc: &Rec, f: &Frame) -> Option<usize> {
+    pub(super) fn vat_registration_chain(&self, object: usize, routine: usize, table: usize, rc: &Rec, f: &Frame) -> Option<usize> {
         let n = self.frames.len();
         let objects = &self.engine.program.objects;
-        if n < 5 || self.call_stack.len() != n || objects[table].id != Some(CHAIN_B_TABLE) {
+        if n < 5 || self.call_stack.len() != n || !self.base_application_table(table, CHAIN_B_TABLE) {
             return None;
         }
-        let ext = object != table && self.table_or_its_extension(object, table);
+        let ext = object != table
+            && self.table_or_its_extension(object, table)
+            && self.partner_app_pair(object, object)
+            && self.callees_in_own_app(object, routine);
         let (cu, sub) = (self.frames[n - 1], self.call_stack[n - 1]);
         let (pub_o, pub_frame) = (self.frames[n - 2], self.call_stack[n - 2]);
         let (proc_o, proc_frame) = (self.frames[n - 3], self.call_stack[n - 3]);
@@ -160,6 +221,7 @@ impl Session {
             && f.routine == sub.routine
             && !sub.event
             && objects[cu].kind == ObjKind::Codeunit
+            && self.test_app() == Some(objects[cu].app)
             && !self.engine.object_facts[cu].manual_subscriber
             && subscriber.params == 2
             && all_params_by_var(subscriber)
