@@ -1,0 +1,17 @@
+# key	entry	version
+# BC 27 inherits the answers corpus PR 1749 measured on 28.4 (main refused them on 27); the mark is on the reader only.
+NS8 C1 Chained Next::B_ChangesAgain	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+NS8 C1 Chained Next::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+NS8 D1 Default Two Nexts::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+NS8 D2 Default One Next::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+NS8 K4 SetEncrypted::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+NS8 K5 Company Set::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+NS8 N1 One Next::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+NS8 N2 Two Nexts::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+NS8 N3 Three Nexts::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+NS8 R1 Range::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+NS8 T1 Try Next::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+NS8 X1 CS Two Nexts::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+NS8 X9 Chain Second Takes Two::B_TakesTwo	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+NS8 XA Chain Third Changes::B_ChangesAgain	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+NS8 XA Chain Third Changes::C_ChangesAgain	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27

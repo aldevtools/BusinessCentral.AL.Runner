@@ -1900,24 +1900,23 @@ fn after_the_turn_only_the_measured_steps_run() {
     assert!(refused(&out, end), "{out:?}");
 }
 
-/// A major the probe did not measure is outside the shape for the temporary and for the stored part: the turn is refused as
-/// main refuses it, before the part reads, and a move keeps main's path (review of al-runner PR 7939, MED-5).
+/// A major the probe did not measure (30.0) takes the answer of the nearest measured one (29), a flagged pass (owner
+/// 2026-12-01, ADR-015 amendment): the turn answers as on 29. Only the temporary part reads the per-major value, so only it is
+/// marked `version-inherits-nearest-measured`; the stored part's turn reads none (review of al-runner PR 9886, round 1).
 #[test]
-fn unmeasured_major_is_outside_the_shape() {
-    for routine in ["WorksheetSendVal", "WorksheetStoredSendVal"] {
+fn unmeasured_major_inherits_the_nearest_measured_shape() {
+    for (routine, marked) in [("WorksheetSendVal", true), ("WorksheetStoredSendVal", false)] {
         let (out, hits) = run_on("30.0", routine);
-        assert!(
-            refused(
-                &out,
-                "the probe of the journal shape did not measure this BC major (not pinned)"
-            ),
-            "{routine}: {out:?}"
+        let (out29, _) = run_on("29.0", routine);
+        assert_eq!(format!("{out:?}"), format!("{out29:?}"), "{routine}");
+        assert_eq!(
+            hits.contains(&Assumption::VersionInheritsNearestMeasured),
+            marked,
+            "{routine}: {hits:?}"
         );
-        assert!(only_other_rules(&hits), "{routine}");
     }
-    let (out, hits) = run_on("30.0", "WorksheetRequestBeforeOpen");
+    let (out, _) = run_on("30.0", "WorksheetRequestBeforeOpen");
     assert!(out.is_ok(), "{out:?}");
-    assert!(only_other_rules(&hits), "{hits:?}");
 }
 
 /// `SRC` with `from` replaced by `to` in its first place after the header `object`.

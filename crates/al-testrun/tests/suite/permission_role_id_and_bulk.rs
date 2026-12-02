@@ -109,19 +109,6 @@ codeunit 51620 "RI Tests"
         PermissionsMock.Stop();
     end;
 
-    // Set of the first 20 characters of a longer set's name: no set has that Role ID. Main took the longer set.
-    [Test]
-    procedure SetOfTheFirst20CharactersOfALongerName()
-    var
-        ItemA: Record "RI Item A";
-    begin
-        PermissionsMock.Start();
-        PermissionsMock.Set('RI Long Role Name Se');
-        ItemA.Code := 'A2';
-        ItemA.Insert();
-        PermissionsMock.Stop();
-    end;
-
     local procedure SeedOther(Rows: Integer)
     var
         ReproOther: Record "Repro Other";
@@ -133,34 +120,6 @@ codeunit 51620 "RI Tests"
             ReproOther."Parent Code" := 'X';
             ReproOther.Insert();
         end;
-    end;
-
-    // The reporter's ModifyAll made by the test codeunit itself, not by a trigger: not measured.
-    [Test]
-    procedure ModifyAllOfTheFilterFieldInTheTest()
-    var
-        ReproOther: Record "Repro Other";
-    begin
-        PermissionsMock.Start();
-        SeedOther(1);
-        PermissionsMock.Set('Repro Parent Edit');
-        ReproOther.SetRange("Parent Code", 'P1');
-        ReproOther.ModifyAll("Parent Code", '');
-        PermissionsMock.Stop();
-    end;
-
-    // A non-key filter in the test codeunit, a field outside the filter written, two rows: the filter is not the pinned one.
-    [Test]
-    procedure DeleteAllOnANonKeyFilterInTheTest()
-    var
-        ReproOther: Record "Repro Other";
-    begin
-        PermissionsMock.Start();
-        SeedOther(2);
-        PermissionsMock.Set('Repro Parent Edit');
-        ReproOther.SetRange("Parent Code", 'P1');
-        asserterror ReproOther.ModifyAll(Note, 'N');
-        PermissionsMock.Stop();
     end;
 
     // A filter that matches rows keeps main's denial.
@@ -213,6 +172,50 @@ codeunit 51620 "RI Tests"
     begin
         Row.SetRange(Id, 100);
         Row.ModifyAll(Value, 99);
+    end;
+
+    // The refused shapes come after the measured ones: every test after a refused test of the codeunit is flagged
+    // (ADR-083 decision 3), and the measured ones are checked clean.
+
+    // Set of the first 20 characters of a longer set's name: no set has that Role ID. Main took the longer set.
+    [Test]
+    procedure SetOfTheFirst20CharactersOfALongerName()
+    var
+        ItemA: Record "RI Item A";
+    begin
+        PermissionsMock.Start();
+        PermissionsMock.Set('RI Long Role Name Se');
+        ItemA.Code := 'A2';
+        ItemA.Insert();
+        PermissionsMock.Stop();
+    end;
+
+    // The reporter's ModifyAll made by the test codeunit itself, not by a trigger: not measured.
+    [Test]
+    procedure ModifyAllOfTheFilterFieldInTheTest()
+    var
+        ReproOther: Record "Repro Other";
+    begin
+        PermissionsMock.Start();
+        SeedOther(1);
+        PermissionsMock.Set('Repro Parent Edit');
+        ReproOther.SetRange("Parent Code", 'P1');
+        ReproOther.ModifyAll("Parent Code", '');
+        PermissionsMock.Stop();
+    end;
+
+    // A non-key filter in the test codeunit, a field outside the filter written, two rows: the filter is not the pinned one.
+    [Test]
+    procedure DeleteAllOnANonKeyFilterInTheTest()
+    var
+        ReproOther: Record "Repro Other";
+    begin
+        PermissionsMock.Start();
+        SeedOther(2);
+        PermissionsMock.Set('Repro Parent Edit');
+        ReproOther.SetRange("Parent Code", 'P1');
+        asserterror ReproOther.ModifyAll(Note, 'N');
+        PermissionsMock.Stop();
     end;
 
     // The pinned shape through a RecordRef: not measured.
