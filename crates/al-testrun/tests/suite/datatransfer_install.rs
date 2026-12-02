@@ -217,11 +217,12 @@ fn join_outcome(source_field: &str, dest_field: &str) -> Outcome {
 }
 
 #[test]
+// ADR-083 decision 2: the install code is refused; the test that reads its table runs after it and names it.
 fn a_datatransfer_join_of_two_fields_of_different_types_is_refused() {
     for (s, d) in [("Id", "\"Code\""), ("Txt", "\"Code\"")] {
         let o = join_outcome(s, d);
         assert!(
-            matches!(&o, Outcome::NotRun(why) if why.contains("AddJoin")),
+            matches!(&o, Outcome::Fail(why) if why.contains("\nran after refused install code (") && why.contains("AddJoin")),
             "{s} against {d}: {o:?}"
         );
     }

@@ -605,8 +605,24 @@ fn flagged(rt: &CorpusRuntime, test: &str) -> bool {
     result(rt, test).assumptions.contains(&Assumption::NoClientSession)
 }
 
+/// Test `test` fails with `text`. A test after a refused test of the codeunit (the unpinned Confirm and StrMenu shapes
+/// are refused) gets the reporter line as its last line and is flagged (ADR-083 decisions 1 and 4).
 fn fails_with(rt: &CorpusRuntime, test: &str, text: &str) {
-    assert_eq!(result(rt, test).outcome, Outcome::Fail(text.into()), "{test}");
+    let r = result(rt, test);
+    let Outcome::Fail(m) = &r.outcome else {
+        panic!("{test}: {:?}", r.outcome)
+    };
+    if m == text {
+        return;
+    }
+    let line = m
+        .strip_prefix(&format!("{text}\n"))
+        .unwrap_or_else(|| panic!("{test}: {m:?}"));
+    assert!(
+        line.starts_with("ran after refused test ") && line.ends_with("; the missing state may cause this"),
+        "{test}: {m:?}"
+    );
+    assert!(r.assumptions.contains(&Assumption::RanAfterRefusedStep), "{test}");
 }
 
 // GuiAllowed answers false in a web-service session (al-runner issue 8028, the reporter's measurement on BC: GuiAllowed

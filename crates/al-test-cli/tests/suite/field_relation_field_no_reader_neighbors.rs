@@ -5,7 +5,7 @@
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
-use super::field_extension_package_ids::run;
+use super::field_extension_package_ids::run_alone;
 use super::field_relation_field_no::{assert_clean_pass, assert_refused, outcome};
 use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppKind;
@@ -364,7 +364,7 @@ fn assert_flagged_pass(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str])
 /// shape refuses; a named field and another column keep main's clean result.
 #[test]
 fn issue_8249_relation_field_no_reader_neighbors() {
-    let o = run(&[(APP_ID, AppKind::Workspace, SRC)]);
+    let o = run_alone(&[(APP_ID, AppKind::Workspace, SRC)]);
     assert_flagged_pass(&o, &["ScanValue", "GetTableAndRecordIdValue", "SetViewCount"]);
     assert_refused(
         &o,

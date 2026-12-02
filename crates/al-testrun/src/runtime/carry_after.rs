@@ -5,7 +5,8 @@
 //! QU_D11_NextCodeunitSees, corpus:"LT RQ Disabled B" RQ_D11_NextCodeunitSees). What a member left when a test of it
 //! did not pass or was not run, or when it changed isolated storage or a number sequence, is not known or not followed
 //! (`run.rs` `carry_disabled`, [`Carried::unfinished`], [`Carried::storage_why`]): a later codeunit that reads it is
-//! refused.
+//! refused. What a member left after a test of it ran after a refused step is not BC's ([`Carried::after_refused`]): a
+//! later codeunit that reads it runs flagged (ADR-083 decision 7, `After::mark`).
 //!
 //! A codeunit that comes after a carry-chain member, one rule for the walk (`chain_walk.rs`) and the re-run after the
 //! parallel part (`corpus.rs`): `After` (whether a run read what the carry left, `read`; the refusal when that is not
@@ -30,6 +31,7 @@ pub(super) struct After {
     storage: bool,
     storage_why: Option<String>,
     unfinished: Option<String>,
+    after_refused: Option<super::after_refused::Step>,
     /// A codeunit outside the chain with handlers after a member on the TestRunnerHub ([`handlers_unpinned`]).
     handlers: Option<String>,
 }
@@ -41,6 +43,7 @@ impl After {
             storage: carry.everything && super::corpus::reaches_session_storage(engine, lowered, oi),
             storage_why: carry.storage_why.clone(),
             unfinished: carry.unfinished.clone(),
+            after_refused: carry.after_refused.clone(),
             handlers: handlers_unpinned(lowered, oi, leg),
         }
     }
@@ -60,6 +63,22 @@ impl After {
     pub(super) fn refusal(&self, r: &UnitResult) -> Option<&String> {
         let storage = if self.storage { self.storage_why.as_ref() } else { None };
         storage.or(if self.read(r) { self.unfinished.as_ref() } else { None })
+    }
+
+    /// Marks the tests of run `r` when it read what the carry left ([`After::read`]) and a test of a member ran after a
+    /// refused step (ADR-083): each runs flagged with that step. Call it for a run that is not refused.
+    pub(super) fn mark(&self, r: &mut UnitResult) {
+        if self.read(r) {
+            self.mark_read(r);
+        }
+    }
+
+    /// [`After::mark`] for run `r` of a codeunit an earlier run of which read what the carry left: the run again from
+    /// the carry (`corpus.rs`) watches no table, so its own `read` is not known.
+    pub(super) fn mark_read(&self, r: &mut UnitResult) {
+        if let Some(step) = &self.after_refused {
+            super::after_refused::mark_unit(r, step);
+        }
     }
 
     /// [`After::refusal`] for a codeunit outside the chain whose run `r` read what the carry left; such a codeunit with
