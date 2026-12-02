@@ -1,0 +1,2 @@
+# key	entry
+NSR2 Tests::TestPageActionAssertError	ASSUMED set-view-malformed-record (corpus PR 1838, SetView_EmptyWhere)

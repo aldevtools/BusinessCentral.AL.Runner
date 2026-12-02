@@ -21,8 +21,8 @@
 //!   `view_empty::empty_filter_keeps_every_row`).
 //!
 //! Every other view, a temporary record, RecordRef.SetView, FilterPageBuilder.SetView and an object's view keep main's
-//! reading (`views::set_view_in`); so does a raising shape while a TryFunction whose result is used or a guarded
-//! Codeunit.Run runs.
+//! reading (`views::set_view_in`); so does a raising shape while a TryFunction whose result is used (also one set aside
+//! for a TestPage operation or a report merger) or a guarded Codeunit.Run runs.
 
 use crate::Session;
 use crate::view_empty::empty_filter_keeps_every_row;
@@ -59,9 +59,10 @@ impl Session {
             false => self.measured_view(t, view),
             true => None,
         };
-        // The raising cells run under `asserterror` with no other catcher: a used TryFunction or a guarded Codeunit.Run
-        // that could trap the error keeps main's reading.
-        let no_catcher = self.tx.used_tries.is_empty() && self.tx.guarded_runs.is_empty();
+        // The raising cells run under `asserterror` with no other catcher: a used TryFunction (also one set aside for a
+        // TestPage operation or a report merger, `used_try_running`) or a guarded Codeunit.Run that could trap the error
+        // keeps main's reading.
+        let no_catcher = !self.used_try_running() && self.tx.guarded_runs.is_empty();
         let measured = match measured {
             Some(Measured::Invalid) if !no_catcher => None,
             other => other,
