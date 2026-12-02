@@ -1237,10 +1237,11 @@ OTHER
                          with dynamicsnav://. They need an http address; with https only Web, Current,
                          Background, Management and NAS answer, the other forms are refused.
     --environment ENV    The server Environment Information describes: `saas` (default; the probed
-                         sandbox: IsSaaS and IsSandbox Yes) or `onprem` (IsSaaS and IsSandbox No
-                         until a test library's SetTestability* calls change them; Microsoft's own
-                         test suites expect this, for example codeunit 134614). The on-prem values
-                         are an unprobed assumption (docs/probes-needed.md).
+                         sandbox container: IsSaaS and IsSandbox Yes, and IsOnPrem Yes as well, as
+                         there) or `onprem` (IsSaaS and IsSandbox No until a test library's
+                         SetTestability* calls change them; Microsoft's own test suites expect this,
+                         for example codeunit 134614). The on-prem values are an unprobed assumption
+                         (docs/probes-needed.md). Business Central online is not measured.
     --companies NAMES    The companies of the database, comma separated, the session company first, or
                          `all` (every company of the restored test data, the session company first). The
                          per-company install code of the apps under test runs once in each company, then
