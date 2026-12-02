@@ -781,6 +781,11 @@ fn run_codeunit_inner(
     // Corpus PR 1465 measured what a failed test leaves under this runner (isolation::failed_test_runner_measured).
     let runner = runner_key(lowered, al_runner_object);
     let measured_runner = crate::isolation::failed_test_runner_measured(isolation, runner, scratch.hub, execute);
+    // BcContainerHelper's route: the codeunit's transaction, and with it that of its number sequences, begins before OnRun
+    // (corpus PR 1713 PB3n, PB4n, SqPlainRow.al:48-49; al-vm `sequence_tx.rs`).
+    if measured_runner && scratch.driver.one_session() {
+        session.begin_sequence_tx(crate::isolation::runner_commit_measured(runner), false);
+    }
     // Corpus PR 1624 ran under this runner with TestIsolation = Function (isolation::runner_function_measured).
     let runner_function_measured = crate::isolation::runner_function_measured(runner);
     // The test codeunit run: called here, or from the OnRun of the test runner codeunit `al_runner_object` when it runs
@@ -1497,6 +1502,7 @@ fn run_codeunit_inner(
         }
         session.clear_unmeasured();
         session.stop_noting_tx_ends();
+        session.end_sequence_tx();
         ends.set(ends_of(&unfinished, panicked, ran_after_install));
         th.end_codeunit(session, lowered, &mut out);
         Ok(out)

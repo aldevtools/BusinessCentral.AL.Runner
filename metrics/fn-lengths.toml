@@ -8,7 +8,7 @@
 "crates/al-builtins/src/ops.rs::arith_general" = 261
 "crates/al-deps/src/artifact.rs::load_with_artifacts" = 432
 "crates/alrunner-cli/src/args.rs::parse" = 403
-"crates/alrunner-cli/src/run.rs::test_inner" = 1316
+"crates/alrunner-cli/src/run.rs::test_inner" = 1310
 "crates/al-sema/src/check/infer.rs::infer" = 473
 "crates/al-sema/src/check/mod.rs::check_inner" = 257
 "crates/al-sema/src/lower/assemble.rs::build_shared" = 574
@@ -18,7 +18,7 @@
 "crates/al-sema/src/lower/pages.rs::page" = 472
 "crates/al-sema/src/lower/shared.rs::lower_object" = 450
 "crates/al-sema/src/lower/stmt.rs::assign" = 406
-"crates/al-test-cli/src/main.rs::run_version_inner" = 712
+"crates/al-test-cli/src/main.rs::run_version_inner" = 711
 "crates/al-testrun/src/impact_static.rs::build" = 332
 "crates/al-testrun/src/reach.rs::report" = 315
 "crates/al-testrun/src/runtime/corpus.rs::compile_suites_once" = 428
@@ -32,9 +32,9 @@
 "crates/al-vm/src/pages/controls.rs::test_control_op" = 429
 "crates/al-vm/src/pages/open/page_open.rs::open_page_as_inner" = 299
 "crates/al-vm/src/pages/pageops.rs::test_page_op" = 264
-"crates/al-vm/src/pages/pageops.rs::test_page_op_inner" = 528
+"crates/al-vm/src/pages/pageops.rs::test_page_op_inner" = 526
 "crates/al-vm/src/recmeta.rs::record_meta_op" = 401
-"crates/al-vm/src/records/op_inner.rs::record_op_inner" = 1762
+"crates/al-vm/src/records/op_inner.rs::record_op_inner" = 1760
 "crates/al-vm/src/refs.rs::recordref_op_inner" = 321
 "crates/al-vm/src/reports.rs::report_builtin" = 464
-"crates/al-vm/src/reports.rs::report_save_core" = 255
+"crates/al-vm/src/reports.rs::report_save_core" = 254

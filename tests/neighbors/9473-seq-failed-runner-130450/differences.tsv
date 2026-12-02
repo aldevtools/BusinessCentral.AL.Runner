@@ -1,0 +1,3 @@
+# key	entry
+# Head = BC (RC27), main = not run: the control that the arm is reached under runner 130450 on BcContainerHelper's route. R2 (SetFilter alone) and R3 (RecordRef FindFirst) differ the same way, as the former FF4 and FF6 rows of 9473-seq-review-r1 showed; their cascade of main's refusal makes them unfit for one app.
+R1 Bare FindFirst::C_Reads	ASSUMED sequence-after-failed-test (RC27 Rc27.Codeunit.al:25 of corpus PR 1833 open: B's one FindFirst opens the transaction, gone)

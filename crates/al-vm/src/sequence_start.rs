@@ -6,9 +6,9 @@
 //! al-data `MemStore::accesses` and `writes`, the part of them inside table calls from AL code,
 //! `al_table_call` for Record calls in `ctx.rs` and `counted_ref_op` for the RecordRef, FieldRef and
 //! KeyRef methods of `measured_ref_method`, CompanyName calls, and other RecordRef, Query and session
-//! builtin calls other than NumberSequence, `note_session_call`) with the commit count at each
-//! `NumberSequence.Insert` (`sequence_inserted_at`), for al-testrun `isolation/failed_test.rs`. Entry
-//! points: `SequenceStart`, `DataAccess`, `data_access`, `sequence_inserted_at`.
+//! builtin calls other than NumberSequence, `note_session_call`) with the point of the transaction log at each
+//! `NumberSequence.Insert` (for `tx_changes.rs`), for al-testrun `isolation/failed_test.rs` and the model of
+//! `sequence_tx.rs`. Entry points: `SequenceStart`, `DataAccess`, `data_access`.
 
 use crate::Session;
 use crate::recmeta::{ISOLATION_READ_UNCOMMITTED, ISOLATION_UPDLOCK};
@@ -52,15 +52,26 @@ pub struct DataAccess {
     pub find_first_calls: u64,
     /// Outermost Record.ReadIsolation calls from AL code that set IsolationLevel::UpdLock.
     pub upd_lock_calls: u64,
+    /// Outermost Record.SetFilter calls from AL code.
+    pub set_filter_calls: u64,
     /// Calls of a method of a Record variable from AL code, a temporary one too.
     pub record_calls: u64,
     /// Outermost calls of a method of a temporary Record variable from AL code (one that a trigger or subscriber of a table
     /// call makes counts with that call).
     pub temporary_record_calls: u64,
+    /// The Record.Init and Record.Insert calls of `temporary_record_calls`.
+    pub temporary_insert_calls: u64,
     /// Calls of a RecordRef, FieldRef or KeyRef method [`measured_ref_method`] names from AL code.
     pub ref_calls: u64,
     /// The RecordRef.Open and RecordRef.Close calls of `ref_calls`.
     pub ref_open_close_calls: u64,
+    /// The RecordRef.Close calls of `ref_open_close_calls`.
+    pub ref_close_calls: u64,
+    /// The RecordRef.FindFirst calls of `other_calls` from AL code outside a table call, on a RecordRef of the session's
+    /// company that is not temporary, that did not fail (cells RC5 and RC29-RC30 of corpus PRs 1827 and 1833).
+    pub ref_find_first_calls: u64,
+    /// The reads of `store` inside the calls of `ref_find_first_calls`.
+    pub ref_find_first_store: u64,
     /// Calls of the session builtin CompanyName from AL code.
     pub company_name_calls: u64,
     /// The RecordRef calls of `other_calls` that the helper of corpus PR 1572 makes (GetLastEntryNoFromTable,
@@ -75,7 +86,7 @@ pub struct DataAccess {
     pub other_calls: u64,
 }
 
-/// The counts behind [`DataAccess`] and when each number sequence was inserted ([`Session::sequence_inserted_at`]).
+/// The counts behind [`DataAccess`] and when each number sequence was inserted (`tx_changes.rs`).
 #[derive(Debug, Default)]
 pub(crate) struct Notes {
     access: DataAccess,
@@ -95,9 +106,6 @@ pub(crate) struct Notes {
     rollback_by: Option<RollbackBy>,
     /// Sequences whose step an asserterror kept, until the next commit or rollback outside a run.
     held: HashSet<Key>,
-    /// The point of `tx_log` of the last rollback outside a run, and the sequences of `held` then, until the next test
-    /// body starts ([`Session::sequences_held_at_rollback`]).
-    held_at_rollback: Option<(usize, Vec<Key>)>,
     /// Sequences whose Delete an asserterror undid, until al-testrun reads them at the test's end
     /// ([`Session::take_deletes_undone`]).
     deletes_undone: Vec<Key>,
@@ -238,8 +246,11 @@ pub(crate) enum RecordCall {
     FindLast,
     FindFirst,
     SetRange,
+    SetFilter,
     /// Record.ReadIsolation setting IsolationLevel::UpdLock.
     UpdLock,
+    /// Record.Init or Record.Insert, counted only on a temporary Record (`DataAccess::temporary_insert_calls`).
+    InitOrInsert,
     Other,
 }
 
@@ -251,7 +262,9 @@ impl RecordCall {
             RecordOp::FindLast => RecordCall::FindLast,
             RecordOp::FindFirst => RecordCall::FindFirst,
             RecordOp::SetRange => RecordCall::SetRange,
+            RecordOp::SetFilter => RecordCall::SetFilter,
             RecordOp::ReadIsolation if is_level(args, ISOLATION_UPDLOCK) => RecordCall::UpdLock,
+            RecordOp::Init | RecordOp::Insert => RecordCall::InitOrInsert,
             _ => RecordCall::Other,
         }
     }
@@ -283,18 +296,19 @@ impl Session {
             TableCall::Record { op, temporary } => {
                 access.record_calls += 1;
                 access.temporary_record_calls += u64::from(temporary && outermost);
+                access.temporary_insert_calls += u64::from(temporary && outermost && op == RecordCall::InitOrInsert);
                 access.find_last_calls += u64::from(op == RecordCall::FindLast && outermost);
                 access.find_first_calls += u64::from(op == RecordCall::FindFirst && outermost);
                 access.set_range_calls += u64::from(op == RecordCall::SetRange && outermost);
                 access.upd_lock_calls += u64::from(op == RecordCall::UpdLock && outermost);
+                access.set_filter_calls += u64::from(op == RecordCall::SetFilter && outermost);
             }
             TableCall::Ref(id) => {
                 access.ref_calls += 1;
                 // The calls of OpenOnly (SqRecordRefFail.al:141), the one cell of corpus PR 1468 whose RecordRef calls read no table.
-                access.ref_open_close_calls += u64::from(matches!(
-                    id.split('#').next(),
-                    Some("RecordRef.Open" | "RecordRef.Close")
-                ));
+                let method = id.split('#').next();
+                access.ref_open_close_calls += u64::from(matches!(method, Some("RecordRef.Open" | "RecordRef.Close")));
+                access.ref_close_calls += u64::from(method == Some("RecordRef.Close"));
             }
         }
         let (store, writes) = (self.store.accesses(), self.store.writes());
@@ -356,7 +370,17 @@ impl Session {
                     Some("RecordRef.ReadIsolation") => Some(|l| &mut l.other_isolation),
                     _ => None,
                 };
+            let (outermost, store) = (self.access_notes.table_depth == 0, self.store.accesses());
             let out = self.ref_op(id, receiver.as_deref_mut(), args);
+            if crate::setrange_convert::catalog_id(id).0.split('#').next() == Some("RecordRef.FindFirst")
+                && outermost
+                && out.is_ok()
+                && self.ref_of_session_table(receiver.as_deref())
+            {
+                let access = &mut self.access_notes.access;
+                access.ref_find_first_calls += 1;
+                access.ref_find_first_store += self.store.accesses().saturating_sub(store);
+            }
             if let Some(count) = load.filter(|_| out.is_ok() && self.ref_of_session_table(receiver.as_deref())) {
                 *count(&mut self.access_notes.access.ref_loads) += 1;
             }
@@ -413,6 +437,15 @@ impl Session {
         }
     }
 
+    /// The rollback about to run is a failed run's ([`RollbackBy::GuardedRun`], [`RollbackBy::OtherInRun`]), not an
+    /// asserterror's or the runner's.
+    pub(crate) fn rollback_by_failed_run(&self) -> bool {
+        matches!(
+            self.access_notes.rollback_by,
+            Some(RollbackBy::GuardedRun | RollbackBy::OtherInRun)
+        )
+    }
+
     /// AL code called a Page or TestPage method ([`DataAccess::page_calls`]).
     pub(crate) fn note_page_call(&mut self) {
         self.access_notes.access.page_calls += 1;
@@ -425,12 +458,7 @@ impl Session {
             .is_some_and(|o| self.of_microsoft_app(self.engine.program.objects[*o].app))
     }
 
-    /// How many points [`Session::tx_log`] held when the sequence `key` (company, name) was last inserted while it was kept.
-    pub fn sequence_inserted_at(&self, key: &Key) -> Option<usize> {
-        self.access_notes.inserted_at.get(key).copied()
-    }
-
-    /// `NumberSequence.Insert` makes the sequence `key`, and notes when ([`Session::sequence_inserted_at`]).
+    /// `NumberSequence.Insert` makes the sequence `key`, and notes where in the transaction log.
     pub(crate) fn insert_sequence(&mut self, key: Key, sequence: Sequence) {
         if let Some(log) = &self.access_notes.tx_log {
             self.access_notes.inserted_at.insert(key.clone(), log.len());
@@ -450,7 +478,7 @@ impl Session {
         std::mem::take(&mut self.access_notes.taken)
     }
 
-    /// From now on every transaction end and test method body is noted ([`Session::tx_log`]), and every
+    /// From now on every transaction end and test method body is noted (`Notes::tx_log`), and every
     /// `NumberSequence.Insert`, until [`Session::stop_noting_tx_ends`]; `measured`: the runner is one al-testrun
     /// `failed_test_runner_measured` names.
     pub fn note_tx_ends(&mut self, measured: bool) {
@@ -464,7 +492,6 @@ impl Session {
         self.access_notes.tx_log = None;
         self.access_notes.measured = false;
         self.access_notes.deletes_undone.clear();
-        self.access_notes.held_at_rollback = None;
         self.access_notes.inserted_at.clear();
     }
 
@@ -475,21 +502,14 @@ impl Session {
         self.engine.target.as_ref().map_or(29, |t| t.bc.major) == 29
     }
 
-    /// Every point noted since [`Session::note_tx_ends`], in order.
-    pub fn tx_log(&self) -> Option<&[TxPoint]> {
-        self.access_notes.tx_log.as_deref()
-    }
-
     /// A test method body begins (`start`) or ends: noted while [`Session::note_tx_ends`] notes.
     pub fn note_body(&mut self, start: bool) {
         self.end_body_refusals();
-        if start {
-            self.access_notes.held_at_rollback = None;
-        }
         self.note_tx_point(match start {
             true => TxPointKind::BodyStart,
             false => TxPointKind::BodyEnd,
         });
+        self.note_sequence_tx_body(start);
     }
 
     /// Commits the open transaction as the commit of `by` (an AL `Commit()`, a guarded `Codeunit.Run`, an isolated
@@ -520,25 +540,6 @@ impl Session {
         if let Some(log) = &mut self.access_notes.tx_log {
             log.push(TxPoint { kind, access });
         }
-    }
-
-    /// The sequences `keys` (company, name) are gone, as a failed test's rollback takes their `NumberSequence.Insert` back.
-    pub fn drop_sequences(&mut self, keys: &[Key]) {
-        for key in keys {
-            self.sequences.remove(key);
-        }
-    }
-
-    /// The sequences `start` did not hold that were restarted or deleted since, or inserted while [`Session::tx_log`] was
-    /// kept and gone now, sorted.
-    pub fn new_sequences_changed_since(&self, start: &SequenceStart) -> Vec<Key> {
-        let flagged = (self.sequences_changed.keys()).filter(|k| !start.holds(k) && !start.changed.contains_key(*k));
-        let removed =
-            (self.access_notes.inserted_at.keys()).filter(|k| !start.holds(k) && !self.sequences.contains_key(*k));
-        let mut keys: Vec<Key> = flagged.chain(removed).cloned().collect();
-        keys.sort();
-        keys.dedup();
-        keys
     }
 
     /// The number sequences now, for [`Session::drop_sequences_inserted_since`].

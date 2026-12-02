@@ -126,6 +126,8 @@ impl Session {
             sequences_changed: _,
             // Counts and insert stamps al-testrun compares within one test only (`sequence_start.rs`).
             access_notes: _,
+            // Begun by al-testrun when a test codeunit begins (`sequence_tx.rs`).
+            sequence_tx: _,
             // Set by the caller after the install code, from the run's order (al-testrun `order_hint.rs`).
             numbers_unmeasured: _,
             singletons: _,
@@ -450,6 +452,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         try_depth,
         assert_frames,
         used_tries,
+        set_aside_tries,
         guarded_runs,
         guarded_bodies,
         xp_export_try_world,
@@ -484,6 +487,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         reads::as_new(*try_depth == 0, "tx.try_depth"),
         reads::as_new(assert_frames.is_empty(), "tx.assert_frames"),
         reads::as_new(used_tries.is_empty(), "tx.used_tries"),
+        reads::as_new(*set_aside_tries == 0, "tx.set_aside_tries"),
         reads::as_new(guarded_runs.is_empty(), "tx.guarded_runs"),
         reads::as_new(guarded_bodies.is_empty(), "tx.guarded_bodies"),
         reads::as_new(xp_export_try_world.is_none(), "tx.xp_export_try_world"),
