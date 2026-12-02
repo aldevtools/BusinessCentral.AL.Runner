@@ -451,8 +451,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `report_save/`: Answer of a rendering save as one table of cells.
 - `sessionops.rs`: Builtins that act on session state. Entry: `Sequence`.
 - `raise_to.rs`: `Session::raise_to`, an event raised to some…
-- `storage_checkpoint.rs`: Isolated storage and number sequences at a test… Entry: `storage_checkpoint`.
-- `storage_checkpoint/runner_rollback.rs`: Keys, sequences a runner's rollback leaves. Entry: `left`.
+- `storage_checkpoint.rs`: Isolated storage and number sequences at a test…
+- `storage_checkpoint/` (2 files): what Function rollback leaves. Files: `runner_rollback.rs`, `hub_rollback.rs`
 - `sequence_start.rs`: Number sequences as a test codeunit's tests… Entry: `SequenceStart`.
 - `sequence_tx.rs`: Number sequences as transactional state. Entry: `Session::begin_sequence_tx`.
 - `sequence_tx/commit_site.rs`: Where a commit in a test body ran; the measured sites on BC 27, 28. Entry: `CommitSite::fit`.
