@@ -689,3 +689,45 @@ codeunit 53420 "DM1 Delete Missing"
         Error('OBS %1', L.State('ZDM1'));
     end;
 }
+
+// OC1: A runs under TransactionModel None a codeunit whose OnRun inserts the sequence and writes; the run's end commits
+// (not an AL Commit(), a guarded run or an isolated event's subscriber): no cell, main's answer.
+codeunit 53421 "OC1 Maker"
+{
+    trigger OnRun()
+    var
+        L: Codeunit "Z Lib";
+    begin
+        L.Put('ZOC1-INIT');
+        NumberSequence.Insert('ZOC1', 1, 1);
+        L.Put('ZOC1-A');
+    end;
+}
+
+codeunit 53422 "OC1 Run Under None"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Makes()
+    begin
+        Codeunit.Run(Codeunit::"OC1 Maker");
+    end;
+
+    [Test]
+    procedure B_Fails()
+    begin
+        L.Put('ZOC1-B');
+        Error('B deliberate');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Error('OBS %1', L.State('ZOC1'));
+    end;
+}

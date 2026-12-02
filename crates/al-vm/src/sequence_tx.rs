@@ -1,37 +1,44 @@
 //! The number sequences of a test codeunit under TestIsolation = Codeunit as transactional state (runner issue 9473):
-//! one owner for what a commit, a rollback and the end of the codeunit leave of them.
+//! the owner of what a commit, a failed test's rollback and the end of the codeunit leave of them. Not here: what an
+//! asserterror's rollback undoes of a Restart or Delete (`sequence_start/tx_changes.rs`) and what the codeunit leaves for
+//! the later codeunits (al-testrun `runtime/numbers_taken.rs`).
 //!
-//! The model (corpus PRs 1465, 1468, 1572, 1647, 1713 and 1827, measured under runner 130450 with discovery and run in one
-//! session, the route of BcContainerHelper, on BC 27.5, 28.5 and 29.0; owner decision 2026-12-02):
+//! The model (corpus PRs 1465, 1468, 1572, 1647, 1713 and 1827, merged, and 1833, open, measured under runner 130450 with
+//! discovery and run in one session, the route of BcContainerHelper, on BC 27.5, 28.5 and 29.0; owner decision 2026-12-02):
 //! - The existence of a sequence (its Insert, Restart or Delete) is an entry of the open transaction, like a row.
 //! - Its counter (`Next`, `Range`) is never rolled back: no entry.
 //! - What AL code of the test bodies reached since the last transaction end is one al-vm `Interval` (the runner's own
-//!   steps between the bodies do not count, S1R of PR 1572). An interval that reached a table (a Record write, the
-//!   measured Record.FindLast and FindFirst reads, RecordRef table calls, the helper of PR 1572) opens the transaction;
-//!   nothing, or RecordRef.Open and Close alone, does not.
+//!   steps between the bodies do not count, S1R of PR 1572). Each site has its own list of the intervals that open the
+//!   transaction, each arm citing its cell: an AL Commit() in a body ([`SequenceTx::opens_at_body_commit`]), the runner's
+//!   commit after a passing test ([`SequenceTx::opens_at_runner_commit`]) and a failed test's rollback
+//!   ([`SequenceTx::opens_at_failure`]). Any other interval at a site gives up.
 //! - A commit with the transaction open keeps the entries (C1 SqCommitFail.al:31, S1X SqFailedSeq.al:2451); with none
 //!   open it keeps nothing and the entries stay pending (S1R :1411, C2 SqCommitFail.al:64). The runner's commit after a
 //!   passing test keeps them as an AL Commit() does, under runner 130450 and al-runner's own runner only (PR 1827 RC1-RC20).
+//!   On BC 27 and 28 a commit in a body keeps only where a cell has it (`sequence_tx/commit_site.rs`).
 //! - A failed test's rollback with the transaction open undoes the pending entries at once (C2, PB3 SqPlainRow.al:46);
 //!   without one they stay pending until the end of the codeunit (C13 SqCommitFail.al:541, B3 :1051, D1 :758).
-//! - What the codeunit leaves for the later codeunits is the carry's (al-testrun `runtime/numbers_taken.rs`).
 //!
 //! Every shape outside these cells gives up ([`SequenceTx::give_up`]): from then on main's rule answers the codeunit's failed
 //! tests (al-testrun `isolation/failed_test.rs`). Given up: an interval no cell measures (al-vm `Interval::Unknown`) with
-//! entries pending, a rollback that is not a failed test's (asserterror, a failed guarded run, AutoRollback) after a table
-//! was reached, with entries pending after it, a second failed test with entries an earlier one left pending, a sequence changed twice while pending,
+//! entries pending, a rollback that is not a failed test's (asserterror, AutoRollback) after a table was reached, with
+//! entries pending after it, the rollback of a failed run with entries pending or kept, a keeping commit in a body on BC 27
+//! or 28 at a site no cell has, a second failed test with entries an earlier one left pending, a sequence changed twice while pending,
 //! a Restart or Delete pending from another body than a failed one that reached no table, a Page or TestPage call since the first entry, and
 //! what the two readings of a commit no cell measures (the runner's, of the runners PR 1827 does not measure) disagree on.
 //!
-//! Wired by `sessionops.rs` (the changes), `sequence_start.rs` (`note_body`), `transactions.rs` (commits), `lib.rs`
+//! Wired by `sessionops.rs` (the changes), `sequence_start.rs` (`note_body`), `transactions.rs` (commits, Codeunit.Run), `lib.rs`
 //! (rollbacks) and al-testrun `isolation/failed_test.rs` (begin, failed tests). Entry points: [`Session::begin_sequence_tx`],
 //! [`Session::sequence_tx_failed_test`].
 
 use std::collections::{BTreeSet, HashMap};
 
 use crate::sessionops::Sequence;
-use crate::{DataAccess, Interval, Session};
+use crate::{CommitBy, DataAccess, Interval, Session};
 use al_builtins::assumptions::Assumption;
+
+mod commit_site;
+use commit_site::{CommitSite, Fit};
 
 type Key = (String, String);
 
@@ -96,6 +103,13 @@ pub(crate) struct SequenceTx {
     /// failed test's rollback before al-testrun reports the failure (`isolation/failed_test.rs` `after_test`). They are
     /// replayed in their order after the answer ([`SequenceTx::replay_deferred`]).
     deferred: Vec<Interval>,
+    /// The call stack's length and the guarded runs running when the current body began ([`Session::commit_site`]).
+    body_base: (usize, usize),
+    /// The `Codeunit.Run` calls begun, and the ones of them that ended, since the first pending change ([`CommitSite::fit`]).
+    runs: Option<(u64, u64)>,
+    /// A commit inside one guarded run kept on BC 27 or 28: the frames its own commit must end the next transaction at
+    /// ([`Fit::WhenRunEndsAt`]).
+    run_end_due: Option<&'static str>,
 }
 
 /// What a failed test's rollback leaves.
@@ -185,6 +199,7 @@ impl SequenceTx {
         match self.pending.contains_key(key) {
             true => self.rechanged = true,
             false => {
+                self.runs.get_or_insert((0, 0));
                 let entry = Entry {
                     before: before.cloned(),
                     body: self.body,
@@ -196,16 +211,28 @@ impl SequenceTx {
         self.pending_unmeasured_origin |= !self.in_body;
     }
 
+    /// A `Codeunit.Run` began or ended ([`SequenceTx::runs`]).
+    fn note_run(&mut self, begun: bool, ended: bool) {
+        if let Some((b, e)) = &mut self.runs {
+            (*b, *e) = (*b + u64::from(begun), *e + u64::from(ended));
+        }
+    }
+
     /// Reads the rollbacks since the last answer: any of them is not a failed test's.
     fn settle_rollbacks(&mut self) {
         self.foreign_rollback |= std::mem::take(&mut self.unanswered).contains(&false);
     }
 
-    /// A commit, inside a body or the runner's.
-    fn commit(&mut self) {
+    /// A commit, inside a body (`site`: where it ran) or the runner's (`None`).
+    fn commit(&mut self, site: Option<CommitSite>) {
         if !self.in_body && !self.unanswered.is_empty() {
             let reached = std::mem::take(&mut self.reached);
             return self.deferred.push(reached);
+        }
+        if let Some(end) = self.run_end_due.take()
+            && !site.as_ref().is_some_and(|s| s.ends_guarded_run_at(end))
+        {
+            return self.give_up();
         }
         self.settle_rollbacks();
         let reached = std::mem::take(&mut self.reached);
@@ -226,13 +253,39 @@ impl SequenceTx {
         };
         match opens {
             Some(true) if self.in_body && !body_keeps => self.give_up(),
-            Some(true) if self.in_body || runner_keeps => self.keep(),
+            Some(true) if self.in_body => self.keep_in_body(site),
+            Some(true) if runner_keeps => self.keep(),
             Some(true) => self.ambiguous = true,
             None => self.give_up(),
             Some(false) => {
                 self.pending_unmeasured_origin |= self.in_body;
                 self.through_end = true;
             }
+        }
+    }
+
+    /// An AL commit in a body at `site` keeps every pending entry: on BC 29 wherever it ran (the earlier tests' commits of
+    /// corpus PR 1572), on BC 27 and 28 where a cell measures it ([`CommitSite::fit`]); else main's rule answers. A commit
+    /// in a body by anything else (an unguarded run under TransactionModel None) no cell measures.
+    fn keep_in_body(&mut self, site: Option<CommitSite>) {
+        let Some(site) = site.filter(|s| {
+            matches!(
+                s.by,
+                CommitBy::Statement | CommitBy::GuardedRun | CommitBy::IsolatedEvent
+            )
+        }) else {
+            return self.give_up();
+        };
+        if self.newest {
+            return self.keep();
+        }
+        match site.fit(self.runs.unwrap_or_default()) {
+            Fit::Measured => self.keep(),
+            Fit::WhenRunEndsAt(end) => {
+                self.keep();
+                self.run_end_due = Some(end);
+            }
+            Fit::Unmeasured => self.give_up(),
         }
     }
 
@@ -244,6 +297,7 @@ impl SequenceTx {
 
     fn clear_pending_marks(&mut self) {
         (self.pending_unmeasured_origin, self.ambiguous, self.through_end) = (false, false, false);
+        self.runs = None;
     }
 
     /// Main's rule answers the codeunit's failed tests from now on.
@@ -263,7 +317,7 @@ impl SequenceTx {
         let now = std::mem::take(&mut self.reached);
         for reached in std::mem::take(&mut self.deferred) {
             self.reached = reached;
-            self.commit();
+            self.commit(None);
         }
         self.reached = now;
     }
@@ -272,7 +326,8 @@ impl SequenceTx {
     /// ([`Session::rollback_by_failed_run`]), which no cell measures after a sequence change.
     fn rollback_seen(&mut self, failed_run: bool) {
         self.replay_deferred();
-        if self.active && failed_run && !(self.pending.is_empty() && self.kept.is_empty()) {
+        let run_end_due = self.run_end_due.take().is_some();
+        if self.active && (run_end_due || failed_run && !(self.pending.is_empty() && self.kept.is_empty())) {
             self.give_up();
         }
         if self.active {
@@ -397,8 +452,10 @@ impl Session {
     pub(crate) fn note_sequence_tx_body(&mut self, start: bool) {
         self.fold_sequence_tx_chunk();
         let now = self.data_access();
+        let base = (self.call_stack.len(), self.tx.guarded_runs.len());
         let tx = &mut self.sequence_tx;
         if start {
+            tx.body_base = base;
             tx.replay_deferred();
         }
         tx.in_body = start;
@@ -415,7 +472,15 @@ impl Session {
     /// `transactions.rs`: the session commits.
     pub(crate) fn sequence_tx_commit(&mut self) {
         self.fold_sequence_tx_chunk();
-        self.sequence_tx.commit();
+        let by = self.access_notes.commit_by.unwrap_or(CommitBy::Other);
+        let site = (self.sequence_tx.in_body).then(|| self.commit_site(by, self.sequence_tx.body_base));
+        self.sequence_tx.commit(site);
+    }
+
+    /// `transactions.rs` `codeunit_run`: a `Codeunit.Run` begins (`begun`) or its OnRun returned, normally or by an error; a
+    /// codeunit without OnRun ends as it begins ([`CommitSite::fit`]).
+    pub(crate) fn note_sequence_tx_run(&mut self, begun: bool, ended: bool) {
+        self.sequence_tx.note_run(begun, ended);
     }
 
     /// `lib.rs` `rollback_transaction`: the session rolls back.
@@ -455,6 +520,8 @@ mod tests {
         ("CRONUS".into(), "S".into())
     }
 
+    use commit_site::tests::site;
+
     fn seq(last: Option<i64>) -> Sequence {
         Sequence {
             increment: 1,
@@ -466,7 +533,10 @@ mod tests {
     /// A codeunit began with no sequence; then `steps` ran: `(` and `)` a test body begins and ends, `i` insert, `n`
     /// next, `r` restart to 500, `d` delete, `w` a table reached, `t` a temporary Record insert, `c` commit, `x` the
     /// rollback of a failed test; `b` that rollback and `f` its answer apart, `o` an access no cell measures; `g` one
-    /// Record.FindFirst, `u` one after ReadIsolation(UpdLock), `l` SetRange and FindLast; `F` a failed run's rollback.
+    /// Record.FindFirst, `u` one after ReadIsolation(UpdLock), `l` SetRange and FindLast; `F` a failed run's rollback. A
+    /// commit in a body is an AL Commit() in the body's own frame; `C` one in a procedure of the OnRun of a codeunit the body
+    /// runs (frames PR, no cell), `R` a Codeunit.Run that begins and ends, `G` an AL Commit() inside a guarded run (frames
+    /// PPPRPPP, CP), `E` the own commit of that run (frames PPP).
     fn run(steps: &str) -> (SequenceTx, HashMap<Key, Sequence>) {
         run_with(steps, true, true)
     }
@@ -516,7 +586,14 @@ mod tests {
                 }
                 'w' if tx.in_body => tx.reached = tx.reached.then(Interval::RecordWrite),
                 'w' => {}
-                'c' => tx.commit(),
+                'c' => {
+                    let site = tx.in_body.then(|| site(CommitBy::Statement, 0, "P"));
+                    tx.commit(site)
+                }
+                'C' => tx.commit(Some(site(CommitBy::Statement, 0, "PR"))),
+                'G' => tx.commit(Some(site(CommitBy::Statement, 1, "PPPRPPP"))),
+                'E' => tx.commit(Some(site(CommitBy::GuardedRun, 1, "PPP"))),
+                'R' => tx.note_run(true, true),
                 'x' => {
                     tx.rollback_seen(false);
                     tx.failed_test(&mut s, 0);
@@ -641,6 +718,28 @@ mod tests {
         assert!(run("(iwcF)(w)x").0.gave_up);
         // With no sequence changed, nothing to answer.
         assert!(!run("(F)(iw)x").0.gave_up);
+    }
+
+    #[test]
+    fn on_bc_27_and_28_an_earlier_tests_commit_keeps_only_where_a_cell_measures_it() {
+        // C1 (SqCommitFail.al:31) and the Initialize of RC17 (PR 1827): kept on every major.
+        for newest in [true, false] {
+            assert!(run_on("(iwc)(w)x", newest).1.contains_key(&key()), "{newest}");
+        }
+        // UG of the neighbor app 9473-seq-called-commit: a Commit() in the OnRun of a codeunit the body runs, no cell on
+        // BC 27 and 28; on BC 29 the earlier tests' commits of PR 1572 keep wherever they ran.
+        assert!(run_on("(iwC)(w)x", false).0.gave_up);
+        assert!(run_on("(iwC)(w)x", true).1.contains_key(&key()));
+        // TR, NO, RB, VR, RR: a Codeunit.Run that begins and ends between the change and the Commit().
+        assert!(run_on("(iwRc)(w)x", false).0.gave_up);
+        assert!(run_on("(iwRRc)(w)x", false).0.gave_up);
+        // CP: a Commit() in one guarded run, then the run's own commit at the measured frames: kept.
+        assert!(run_on("(iwGE)(w)x", false).1.contains_key(&key()));
+        // The same Commit(), then another transaction end: no cell.
+        assert!(run_on("(iwGc)(w)x", false).0.gave_up);
+        assert!(run_on("(iwG)(w)x", false).0.gave_up);
+        // CQ: the own commit of one guarded run at its measured frames.
+        assert!(run_on("(iwE)(w)x", false).1.contains_key(&key()));
     }
 
     #[test]

@@ -1,3 +1,2 @@
 # key	entry	version
-# Head = BC, main = not run. Every other test: head = main on BC 27, 28 and 29 (tools/neighbor-diff.sh, 2026-12-02).
-F7 Body Call::D_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps, and a later rollback does not undo it (C1 SqCommitFail.al:31, C6 guarded run of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)
+# Every test: head = main on BC 27, 28 and 29 (tools/neighbor-diff.sh, 2026-12-02). F7 (the posting preview form of SqEarlierCommit.al EB) takes main's answer: the rollback of its failed guarded run comes after the entries were kept, which gives up (al-vm sequence_tx.rs `rollback_seen`).

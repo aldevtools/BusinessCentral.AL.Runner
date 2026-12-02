@@ -1,47 +1,24 @@
 # key	entry	version
-# Head = BC, main = not run. Every other test: head = main on BC 27, 28 and 29 (tools/neighbor-diff.sh, 2026-12-02).
-CA Local::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:40 CA of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-CA Local::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:40 CA of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-CB Other Codeunit::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:115 CB of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-CB Other Codeunit::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:115 CB of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-CD Post By Id::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:260 CD of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-CD Post By Id::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:260 CD of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-CE Post By Variable::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:334 CE of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-CE Post By Variable::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:334 CE of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-CJ Posts Again::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:722 CJ of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-CJ Posts Again::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:722 CJ of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-CL Run In Stretch::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:892 CL of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-CL Run In Stretch::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:892 CL of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-CN Two Levels::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1044 CN of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-CN Two Levels::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1044 CN of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-CO Guarded In Unguarded::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1124 CO of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-CO Guarded In Unguarded::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1124 CO of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-CP Guarded::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1198 CP of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-CP Guarded::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1198 CP of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-CQ Guarded Own Commit::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1272 CQ of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-CQ Guarded Own Commit::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1272 CQ of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-CR Nested Run::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1346 CR of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-CR Nested Run::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1346 CR of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-FG Guarded Fails::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps, and a later rollback does not undo it (C1 SqCommitFail.al:31, C6 guarded run of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)
-GR Guarded No Row::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-GR Guarded No Row::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-HA Handler::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-HA Handler::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-NG Nested Guarded::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-NG Nested Guarded::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-NO No OnRun::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-NO No OnRun::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-RB Run Returns::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-RB Run Returns::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-RR Row Run::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-RR Row Run::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-SB Subscriber::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-SB Subscriber::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-TR Two Runs::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-TR Two Runs::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-TT Table Trigger::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-TT Table Trigger::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-UG Commit In OnRun::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-UG Commit In OnRun::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
-VR Variable Run::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-VR Variable Run::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
+# Head = BC, main = not run. Every other test: head = main on BC 27, 28 and 29 (tools/neighbor-diff.sh, 2026-12-02); on BC 27 and 28 a Commit() keeps only at the frames SqCalledCommit.al measures (al-vm sequence_tx/commit_site.rs).
+CA Local::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:40 CA of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	27
+CA Local::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:40 CA of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	28
+CB Other Codeunit::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:115 CB of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	27
+CB Other Codeunit::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:115 CB of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	28
+CD Post By Id::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:260 CD of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	27
+CD Post By Id::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:260 CD of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	28
+CE Post By Variable::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:334 CE of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	27
+CE Post By Variable::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:334 CE of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	28
+CJ Posts Again::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:722 CJ of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	27
+CJ Posts Again::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:722 CJ of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	28
+CL Run In Stretch::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:892 CL of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	27
+CL Run In Stretch::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:892 CL of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	28
+CN Two Levels::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1044 CN of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	27
+CN Two Levels::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1044 CN of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	28
+CO Guarded In Unguarded::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1124 CO of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	27
+CO Guarded In Unguarded::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1124 CO of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	28
+CP Guarded::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1198 CP of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	27
+CP Guarded::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1198 CP of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	28
+CQ Guarded Own Commit::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1272 CQ of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	27
+CQ Guarded Own Commit::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1272 CQ of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	28
+CR Nested Run::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1346 CR of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	27
+CR Nested Run::C_Reads	ASSUMED sequence-after-failed-test (SqCalledCommit.al:1346 CR of corpus PR 1713: kept; model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	28

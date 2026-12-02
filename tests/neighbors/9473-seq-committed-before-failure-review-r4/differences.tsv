@@ -1,4 +1,4 @@
 # key	entry	version
-# Head = BC, main = not run. Every other test: head = main on BC 27, 28 and 29 (tools/neighbor-diff.sh, 2026-12-02).
-PM Earlier Commit::C_Reads	ASSUMED sequence-after-failed-test (Permissions Mock installed changes nothing the model reads (corpus PR 1713 cells read the same with it); model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
-PM Earlier Commit::C_Reads	ASSUMED sequence-after-failed-test (Permissions Mock installed changes nothing the model reads (corpus PR 1713 cells read the same with it); model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
+# Head = BC, main = not run. Every other test: head = main on BC 27, 28 and 29 (tools/neighbor-diff.sh, 2026-12-02); on BC 27 and 28 a Commit() keeps only at the frames SqCalledCommit.al measures (al-vm sequence_tx/commit_site.rs).
+PM Earlier Commit::C_Reads	ASSUMED sequence-after-failed-test (Permissions Mock installed changes nothing the model reads (corpus PR 1713 cells read the same with it); model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	27
+PM Earlier Commit::C_Reads	ASSUMED sequence-after-failed-test (Permissions Mock installed changes nothing the model reads (corpus PR 1713 cells read the same with it); model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	28

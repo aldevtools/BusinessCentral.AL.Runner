@@ -454,6 +454,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `storage_checkpoint/runner_rollback.rs`: Keys, sequences a runner's rollback leaves. Entry: `left`.
 - `sequence_start.rs`: Number sequences as a test codeunit's tests… Entry: `SequenceStart`.
 - `sequence_tx.rs`: Number sequences as transactional state. Entry: `Session::begin_sequence_tx`.
+- `sequence_tx/commit_site.rs`: Where a commit in a test body ran; the measured sites on BC 27, 28. Entry: `CommitSite::fit`.
 - `setrange_convert.rs`: SetRange/SetFilter values of another type. Entries: `fieldref_setrange_convert`, `record_setrange_convert`.
 - `state_stamp.rs`: Session language, WorkDate. Entry: `Session::state_stamp`.
 - `state_render.rs`: One owner of how a value reads… Entry: `Render::new`.
