@@ -166,7 +166,10 @@ impl Session {
                 !g.label
                     && matches!(
                         g.ty,
-                        RtType::Library(K::JsonObject | K::JsonArray) | RtType::Guid | RtType::Boolean | RtType::Enum(_)
+                        RtType::Library(K::JsonObject | K::JsonArray)
+                            | RtType::Guid
+                            | RtType::Boolean
+                            | RtType::Enum(_)
                     )
             })
     }
