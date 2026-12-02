@@ -1606,13 +1606,17 @@ fn run_version_inner(
     let deps = if args.no_deps {
         deps::load_platform(Some(&provision))?
     } else {
-        deps::load_corpus(
+        let deps = deps::load_corpus(
             &root.join(&cfg.corpus_app),
             &corpus_deps,
             &args.deps,
             Some(&provision),
             &pass.extra_apps,
-        )?
+        )?;
+        // The corpus apps see what their `application` and `platform` floors imply, as the dependency packages do
+        // (al-runner issue 10028).
+        deps.add_implied_to_folders(&mut apps, &app_dirs)?;
+        deps
     };
     deps.log.iter().for_each(|line| eprintln!("{line}"));
     deps::require_platform(&deps)?;
@@ -1626,18 +1630,9 @@ fn run_version_inner(
             // ADR-084: `--no-deps` keeps main's missing-object text, whose emit version the run does not know (a reader of
             // the text refuses, al-vm missing_object.rs). It never takes the number through assumption
             // `missing-object-emit-version-from-artifact`, which only a run with the app layers did before.
-            emit_version = if args.no_deps {
-                al_vm::emit_version::EmitVersion::default()
-            } else {
-                run_emit_version
-            };
+            emit_version = (!args.no_deps).then_some(run_emit_version).unwrap_or_default();
         }
         None => println!("bc build: none needed (every dependency came from --deps)"),
-    }
-    // The corpus apps see what their `application` and `platform` floors imply, as the dependency packages do
-    // (al-runner issue 10028). `--no-deps` has no app layer to imply (ADR-084).
-    if !args.no_deps {
-        deps.add_implied_to_folders(&mut apps, &app_dirs)?;
     }
     kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
     let layout_sources = deps.layout_sources();
