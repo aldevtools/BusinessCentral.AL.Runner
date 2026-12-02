@@ -404,6 +404,8 @@ fn one_id(found: &[(u32, bool)]) -> Option<Result<u32, ()>> {
     Some(if ids.all(|id| id == first) { Ok(first) } else { Err(()) })
 }
 
+/// The id of Microsoft's `System` app. A copy of `al_sema::workspace::PLATFORM_APP_ID`, because al-sema is only a
+/// dev-dependency of al-vm; the test `the_platform_app_id_is_al_semas` keeps the two equal (ADR-084 section 7).
 pub(crate) fn al_sema_platform_app_id() -> &'static str {
     "8874ed3a-0643-4247-9ced-7a7002f7135d"
 }
@@ -971,6 +973,11 @@ pub(super) fn table_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_platform_app_id_is_al_semas() {
+        assert_eq!(al_sema_platform_app_id(), al_sema::workspace::PLATFORM_APP_ID);
+    }
 
     /// Two catalogs of one engine share one set of lookups: a page with guarded controls asks for a guard's object
     /// id once per control, and building the lookups walks every object of the program.

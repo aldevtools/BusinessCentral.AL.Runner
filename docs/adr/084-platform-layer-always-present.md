@@ -34,9 +34,10 @@ Measured on the corpus bump of PR 9764 (BC 29, `--no-deps`, head binary, log `~/
 - The other 1 946 name objects of higher layers (Temp Blob 1 368, Permissions Mock 201, Table Filter 53, ...). They are
   correctly refused under `--no-deps`.
 
-`al-runner` already always asks for `System` (`crates/alrunner-cli/src/apps.rs:201`). Only `al-test-cli --no-deps`
-drops it. One more gap: the implicit `System` root is optional, and only added when `app.json` has a `platform`
-floor; a missing `System.app` is "a note, not an error" (`crates/al-deps/src/select.rs:255-276`).
+`al-runner` asks for `System` as a required dependency only when a project's `app.json` has a `platform` floor
+(`crates/alrunner-cli/src/apps.rs:201-212`); a project without one runs without `System.app` (follow-up issue 9930).
+`al-test-cli --no-deps` drops it. One more gap: the implicit `System` root is optional, and only added when
+`app.json` has a `platform` floor; a missing `System.app` is "a note, not an error" (`crates/al-deps/src/select.rs:255-276`).
 
 ## Decision
 
@@ -115,7 +116,9 @@ this one, because its blocker is a missing platform table, not a remaining refus
 
 - `al-test-cli --no-deps`: loads layer 1 (`main.rs:1596`). The flag's meaning changes from "no Microsoft apps" to
   "no app layers". `--no-deps` runs need the artifact cache or the network.
-- `al-deps` select: `System` is a required root of every resolution, not an optional note (`select.rs:255-276`).
+- Corpus resolution: `System` is a required root of every corpus run, not an optional note. The corpus loaders add
+  it (al-testrun `deps::load_app_dir` and `deps::load_platform`); the resolver's implicit root in `al-deps`
+  (`select.rs:255-276`) stays optional for its other callers (`al-runner`: issue 9930).
 - CI `test` job: the artifact cache holds every pinned major.
 - `PLATFORM_APP_ID` (`al-sema/src/workspace.rs:1845`) and `SYSTEM_APP_ID` (`al-deps/src/select.rs:13`) are one id
   twice; the implementation keeps one.
@@ -131,6 +134,8 @@ this one, because its blocker is a missing platform table, not a remaining refus
 
 - A Rust test in `al-test-cli`: a `--no-deps` run of a codeunit that reads `Integer` and `Windows Language` resolves
   both, and an object of System Application stays "outside the workspace".
-- A Rust test in `al-deps`: a resolution without `System.app` is an error, with and without a `platform` floor.
+- Rust tests in `al-testrun` (the owner of the corpus loaders): a corpus run without `System.app` is an error, with
+  and without a `platform` floor; a corpus app with no Microsoft dependency gets `System.app` from the artifact cache
+  with downloads off; the platform layer of `--no-deps` is the `System.app` of the run's build alone.
 - `corpus_harness` (`--no-deps`, release-tests job) passes with the pruned lists; `--baseline-diff` on 27, 28, 29 shows
   0 lost passes.

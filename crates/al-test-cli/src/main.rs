@@ -1604,7 +1604,7 @@ fn run_version_inner(
     // ADR-084: `--no-deps` drops the app layers, never the platform layer (`deps::load_platform`).
     // ADR-013 amendment of 2026-11-10: the corpus tree's `.alpackages` is not searched (`deps::load_corpus`).
     let deps = if args.no_deps {
-        deps::load_platform(&args.deps, Some(&provision))?
+        deps::load_platform(Some(&provision))?
     } else {
         deps::load_corpus(
             &root.join(&cfg.corpus_app),
