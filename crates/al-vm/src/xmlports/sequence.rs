@@ -23,6 +23,8 @@ pub(super) struct Sequence {
     names: Vec<String>,
     /// The name as an error lists it, quoted: `'Name'`, or `'Name' in namespace 'uri'` for a prefixed element.
     shown: Vec<String>,
+    /// How a measured prefixed layout names the parent and an invalid child (`prefixed_import.rs`).
+    naming: super::prefixed_import::Naming,
 }
 
 impl Sequence {
@@ -43,13 +45,15 @@ impl Sequence {
             .clone()
             .filter(|_| !schema.xp().namespaces.is_empty());
         let qualify_for_shown = qualify.clone();
+        let naming = super::prefixed_import::Naming::of(schema, node);
         Sequence {
             lax: schema.xp().use_lax,
-            parent: match &qualify {
+            parent: match qualify.as_ref().or(naming.parent_ns.as_ref()) {
                 // read as `'{parent}'`: `'Item' in namespace 'uri'`
                 Some(ns) => format!("{}' in namespace '{ns}", schema.node(node).xml_name),
                 None => schema.node(node).xml_name.clone(),
             },
+            naming,
             qualify,
             pos: 0,
             seen: 0,
@@ -153,6 +157,11 @@ impl Sequence {
                 }
                 return Ok(None);
             }
+            if self.naming.all_prefixed {
+                return unsupported(
+                    "XmlPort import of an element that declares a default namespace into a port whose every element has a prefix (not pinned)",
+                );
+            }
             return Err(schema_error(self.list(format!(
                 "The element '{}' has invalid child element '{name}' in namespace '{ns}'.",
                 self.parent
@@ -161,9 +170,14 @@ impl Sequence {
         if let Some(found) = self.accept_name(schema, name)? {
             return Ok(Some(found));
         }
-        let shown_name = match &self.qualify {
-            Some(ns) => format!("{name}' in namespace '{ns}"),
-            None => name.to_string(),
+        let shown_name = match (&self.qualify, self.naming.child(name)) {
+            (Some(ns), _) => format!("{name}' in namespace '{ns}"),
+            (None, Some(shown)) => shown,
+            (None, None) => {
+                return unsupported(
+                    "XmlPort import of a prefixed element where another is expected, into a port whose every element has a prefix (not pinned)",
+                );
+            }
         };
         Err(schema_error(self.list(format!(
             "The element '{}' has invalid child element '{shown_name}'.",
@@ -204,6 +218,11 @@ impl Sequence {
         let done = self.seen >= 1 || self.optional[self.pos];
         if done && (self.pos + 1..self.decl.len()).all(|j| self.optional[j]) {
             return Ok(());
+        }
+        if self.naming.all_prefixed {
+            return unsupported(
+                "XmlPort import of an element with incomplete content into a port whose every element has a prefix (not pinned)",
+            );
         }
         Err(schema_error(self.list(format!(
             "The element '{}' has incomplete content.",

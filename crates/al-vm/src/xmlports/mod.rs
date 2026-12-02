@@ -56,6 +56,7 @@ mod legacy_guid;
 mod linked_view;
 mod pass;
 mod plain_tree;
+mod prefixed_import;
 mod root_nested;
 mod run_request;
 mod sequence;

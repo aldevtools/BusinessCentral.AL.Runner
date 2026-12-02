@@ -98,19 +98,20 @@ pub enum ReadFailure {
     Malformed(Option<String>),
     /// Well-formed, but uses something the runtime does not read yet.
     Unsupported(String),
+    /// Well-formed, with the root element in namespace `ns` (by a prefix or by default), which the port reports
+    /// (al-vm xmlports/import_xml.rs).
+    RootInNamespace { local: String, ns: String },
 }
-
-/// The start of the `ReadFailure::Unsupported` text for a root element in a namespace; the local name follows.
-pub const ROOT_IN_NAMESPACE: &str = "a root element in a namespace: ";
 
 /// Reads the root element of `text`.
 pub fn parse(text: &str) -> Result<Elem, ReadFailure> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    match crate::xml::read_tree(text) {
-        Ok(Ok(e)) => Ok(e),
-        Ok(Err(message)) => Err(ReadFailure::Malformed(message)),
-        Err(why) => Err(ReadFailure::Unsupported(why)),
-    }
+    crate::xml::read_tree(text.strip_prefix('\u{feff}').unwrap_or(text), None)
+}
+
+/// Reads the root element of `text` as `parse` does, and a root written with `prefix` in namespace `uri` as well: its name
+/// keeps the prefix (`p:Items`) and its declaration of the prefix stays an attribute (al-vm xmlports/prefixed_import.rs).
+pub fn parse_prefixed_root(text: &str, prefix: &str, uri: &str) -> Result<Elem, ReadFailure> {
+    crate::xml::read_tree(text.strip_prefix('\u{feff}').unwrap_or(text), Some((prefix, uri)))
 }
 
 /// What an import into a port whose elements are all in one namespace (`UseDefaultNamespace = true`) finds in a document.
@@ -507,9 +508,22 @@ mod tests {
         ));
         // A root element in a namespace is told apart for the port to report (al-vm xmlports.rs); an empty default namespace
         // is none.
-        assert!(
-            matches!(parse("<a xmlns=\"u\"/>"), Err(ReadFailure::Unsupported(w)) if w == format!("{ROOT_IN_NAMESPACE}a"))
+        assert_eq!(
+            parse("<a xmlns=\"u\"/>"),
+            Err(ReadFailure::RootInNamespace { local: "a".into(), ns: "u".into() })
         );
+        // A root in the namespace of the port's prefix, written with that prefix, is read with its prefix; any other root in a
+        // namespace stays told apart.
+        let Ok(e) = parse_prefixed_root("<p:a xmlns:p=\"u\"><p:b/></p:a>", "p", "u") else {
+            panic!()
+        };
+        assert_eq!((e.name.as_str(), e.attr("xmlns:p")), ("p:a", Some("u")));
+        for doc in ["<x:a xmlns:x=\"u\"/>", "<p:a xmlns:p=\"v\"/>", "<a xmlns=\"u\"/>"] {
+            assert!(
+                matches!(parse_prefixed_root(doc, "p", "u"), Err(ReadFailure::RootInNamespace { .. })),
+                "{doc}"
+            );
+        }
         assert!(matches!(parse("<a xmlns=\"\"/>"), Ok(e) if e.attr("xmlns") == Some("")));
         assert!(parse("<a><b xmlns=\"u\"/></a>").is_ok());
     }

@@ -10,11 +10,13 @@ pub(super) fn closed_in_start_tag(h: &Handle) -> bool {
     )
 }
 
-/// The element tree of a document, for XmlPort import (`xmlport.rs`). `Ok(None)`: not
-/// well-formed; `Err`: well-formed but uses namespaces or other features the reader does not
-/// carry over.
-pub(crate) fn read_tree(text: &str) -> Result<Result<crate::xmlport::Elem, Option<String>>, String> {
-    use crate::xmlport::{Elem, Node};
+/// The element tree of a document, for XmlPort import (`xmlport.rs`). A root in a namespace is
+/// `RootInNamespace`, unless `prefixed_root` names its prefix and namespace.
+pub(crate) fn read_tree(
+    text: &str,
+    prefixed_root: Option<(&str, &str)>,
+) -> Result<crate::xmlport::Elem, crate::xmlport::ReadFailure> {
+    use crate::xmlport::{Elem, Node, ReadFailure};
     fn convert(h: &Handle) -> Result<Elem, String> {
         let (prefix, local, ns, attrs) = with(h, |d| match d {
             XData::Element {
@@ -98,23 +100,23 @@ pub(crate) fn read_tree(text: &str) -> Result<Result<crate::xmlport::Elem, Optio
     }
     let doc = match parse_document_detail(text, false) {
         Ok(Ok(d)) => d,
-        Ok(Err(f)) => return Ok(Err(f.map(|f| f.message))),
-        Err(Signal::Unsupported(why)) => return Err(why.into_reason()),
-        Err(other) => return Err(other.describe()),
+        Ok(Err(f)) => return Err(ReadFailure::Malformed(f.map(|f| f.message))),
+        Err(Signal::Unsupported(why)) => return Err(ReadFailure::Unsupported(why.into_reason())),
+        Err(other) => return Err(ReadFailure::Unsupported(other.describe())),
     };
     let root = children_of(&doc)
         .into_iter()
         .find(|c| with(c, |d| matches!(d, XData::Element { .. })))
-        .ok_or("a document without a root element")?;
-    // The import of a port without namespaces fails on a root element in a namespace (al-vm xmlports.rs, ROOT_IN_NAMESPACE).
-    let (local, ns) = with(&root, |d| match d {
-        XData::Element { local, ns, .. } => (local.clone(), ns.clone()),
+        .ok_or_else(|| ReadFailure::Unsupported("a document without a root element".into()))?;
+    // The import of a port without namespaces fails on a root element in a namespace (al-vm xmlports/import_xml.rs).
+    let (prefix, local, ns) = with(&root, |d| match d {
+        XData::Element { prefix, local, ns, .. } => (prefix.clone(), local.clone(), ns.clone()),
         _ => unreachable!("the root is an element"),
     });
-    if !ns.is_empty() {
-        return Err(format!("{}{local}", crate::xmlport::ROOT_IN_NAMESPACE));
+    if !ns.is_empty() && prefixed_root != Some((prefix.as_str(), ns.as_str())) {
+        return Err(ReadFailure::RootInNamespace { local, ns });
     }
-    convert(&root).map(Ok)
+    convert(&root).map_err(ReadFailure::Unsupported)
 }
 
 /// The element tree of a document for an import into a port whose elements are all in namespace `want`

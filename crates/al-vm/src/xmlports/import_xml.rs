@@ -225,6 +225,9 @@ impl Session {
             return self.xp_import_text(inst, schema, top, &text);
         }
 
+        if let Some(prefixed_import::Layout::AllPrefixed { prefix, uri }) = prefixed_import::layout(xp) {
+            return self.xp_import_all_prefixed(inst, schema, top, &text, (prefix, uri));
+        }
         // PreserveWhiteSpace with a default namespace imports as without one (corpus PR 896, streams/Np4XmlPort.al
         // Y9_XmlPort_Import_PreserveWhiteSpace_WithNamespace).
         let parsed = match &xp.default_ns {
@@ -233,19 +236,17 @@ impl Session {
         };
         let root = match parsed {
             Ok(r) => r,
-            Err(ReadFailure::Malformed(Some(message))) => return Err(xerr(message, "XmlPortImport:Xml")),
-            Err(ReadFailure::Malformed(None)) => {
-                return unsupported("XmlPort import of a malformed document whose error text is not pinned");
-            }
             // A port without namespaces does not find a root element that is in one, by a default namespace or a prefix
             // (xmlports/import/XpTNamespaces.al:Import_NoNamespaceXmlportWithNamespacedInput and, for a
             // port whose DefaultNamespace is not used, Import_DefaultNsMatching, _DefaultNsWrong, _DefaultNsViaPrefixDeclaration;
             // xmlports/shapes-properties/BdXmlPort.al:315 BdDefaultNamespace_OnRoot, strict and lax; pages/properties/
             // 06-xmlport-dnsfalse.al:45). Pinned for a text element root of the document's local name.
-            Err(ReadFailure::Unsupported(why)) => {
-                if let Some(local) = why.strip_prefix(al_builtins::xmlport::ROOT_IN_NAMESPACE) {
-                    if prefixed_root_and_table(xp, top) {
-                        return Err(prefixed_import_error());
+            Err(ReadFailure::RootInNamespace { local, ns }) => {
+                    if prefixed_import::empty_prefix_port(xp, top)? {
+                        return Err(prefixed_import::empty_prefix_error());
+                    }
+                    if let Some(e) = prefixed_import::fields_only_root(xp, top, &local, &ns) {
+                        return Err(e);
                     }
                     // Named prefixes on field elements do not change it (xmlports/shapes-properties/Y83XpNsTests.al:Ns_DnNsprefix,
                     // Ns_PwsPrefix `import dn`, needs the corpus bump).
@@ -265,9 +266,8 @@ impl Session {
                     return unsupported(
                         "XmlPort import of a document whose root element is in a namespace (not pinned)",
                     );
-                }
-                return unsupported(format!("XmlPort import of {why}"));
             }
+            Err(failure) => return Err(read_failure(failure)),
         };
         // InlineSchema changes nothing for an import of a document without a schema element (Y83XpNsTests.al:Ns_DnInline,
         // Ns_UdnInline `import plain`, `import own ns`, needs the corpus bump). A document that carries a schema element is not
@@ -283,17 +283,6 @@ impl Session {
         // XmlVersionNo = V11 imports as V10 does: a `1.1` declaration is refused by the reader, a control character reference
         // under `1.0` is imported (Y83XpMiscTests.al:Xml_ControlChar_Declarations, Ns_DnV11, Ns_UdnV11, needs the corpus bump;
         // YXmlPortProps.al:621).
-        // Only the prefixes the port declares are pinned (YXmlPortProps.al:NodeProperties_Import_NamesPrefixes).
-        fn foreign_prefix(e: &Elem, declared: &[(String, String)]) -> bool {
-            e.name
-                .split_once(':')
-                .is_some_and(|(p, _)| !declared.iter().any(|(q, _)| q == p))
-                || e.attrs.iter().any(|(n, _)| {
-                    n.strip_prefix("xmlns:")
-                        .is_some_and(|p| !declared.iter().any(|(q, _)| q == p))
-                })
-                || e.elements().any(|c| foreign_prefix(c, declared))
-        }
         // With PreserveWhiteSpace, white space between elements is passed over (corpus PR 896, streams/Np4XmlPort.al
         // Y9_XmlPort_Import_PreserveWhiteSpace_NoNamespace: indented rows import as `rows=3`); other text between them is not
         // pinned.
@@ -322,8 +311,8 @@ impl Session {
         // A prefix on both the root text element and a table element fails every import with an empty prefix in the text
         // (XpTNamespaces.al:44-97 Import_Prefixed*, :231 Import_PrefixedAsExported); other layouts are pinned for the export only
         // (Y17XmlPortNamespacesTests.al:60).
-        if prefixed_root_and_table(xp, top) {
-            return Err(prefixed_import_error());
+        if prefixed_import::empty_prefix_port(xp, top)? {
+            return Err(prefixed_import::empty_prefix_error());
         }
         if xp
             .nodes
@@ -1450,24 +1439,32 @@ pub(super) fn utf16_declared_utf8(text: String) -> Result<String, Signal> {
     ))
 }
 
-/// Whether the root text element and a table element below it both carry a NamespacePrefix that the port declares.
-fn prefixed_root_and_table(xp: &ir::XmlPort, top: usize) -> bool {
-    let declared = |n: &ir::XmlNode| {
-        n.ns_prefix
-            .as_ref()
-            .is_some_and(|p| xp.namespaces.iter().any(|(q, _)| q == p))
-    };
-    xp.nodes[top].kind == ir::XmlNodeKind::Text
-        && declared(&xp.nodes[top])
-        && xp.nodes.iter().any(|n| n.kind == ir::XmlNodeKind::Table && declared(n))
+/// Only the prefixes the port declares are pinned (YXmlPortProps.al:NodeProperties_Import_NamesPrefixes): whether an
+/// element or a declaration of the tree uses another.
+pub(super) fn foreign_prefix(e: &Elem, declared: &[(String, String)]) -> bool {
+    e.name
+        .split_once(':')
+        .is_some_and(|(p, _)| !declared.iter().any(|(q, _)| q == p))
+        || e.attrs.iter().any(|(n, _)| {
+            n.strip_prefix("xmlns:")
+                .is_some_and(|p| !declared.iter().any(|(q, _)| q == p))
+        })
+        || e.elements().any(|c| foreign_prefix(c, declared))
 }
 
-/// XpTNamespaces.al:52: the prefix in the text is empty whatever the document holds.
-fn prefixed_import_error() -> Signal {
-    xerr(
-        "The prefix  is not defined in the Namespaces property of the XMLPort.".to_string(),
-        "XmlPortNodeProcess",
-    )
+/// The signal of a document the import cannot read: the .NET message of a malformed one
+/// (xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_MalformedXml_Throws), else a refusal.
+pub(super) fn read_failure(failure: ReadFailure) -> Signal {
+    match failure {
+        ReadFailure::Malformed(Some(message)) => xerr(message, "XmlPortImport:Xml"),
+        ReadFailure::Malformed(None) => {
+            Signal::unsupported("XmlPort import of a malformed document whose error text is not pinned")
+        }
+        ReadFailure::Unsupported(why) => Signal::unsupported(format!("XmlPort import of {why}")),
+        ReadFailure::RootInNamespace { .. } => Signal::unsupported(
+            "XmlPort import of a document whose root element is in a namespace (not pinned)",
+        ),
+    }
 }
 
 pub(super) fn root_type_error() -> Signal {
