@@ -407,6 +407,7 @@ impl Session {
                     seed,
                     last: None,
                 };
+                self.note_sequence_tx_change(&key);
                 self.insert_sequence(key, sequence);
                 Ok(Value::Null)
             }
@@ -490,9 +491,11 @@ impl Session {
 }
 
 impl Session {
-    /// Removes `key`, noting the change for the one-owner model.
+    /// Removes `key`, noting the change for the one-owner model when there was one.
     fn remove_sequence(&mut self, key: &(String, String)) -> Option<Sequence> {
-        self.note_sequence_tx_change(key);
+        if self.sequences.contains_key(key) {
+            self.note_sequence_tx_change(key);
+        }
         self.sequences.remove(key)
     }
 

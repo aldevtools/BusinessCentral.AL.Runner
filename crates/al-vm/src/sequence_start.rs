@@ -52,6 +52,8 @@ pub struct DataAccess {
     pub find_first_calls: u64,
     /// Outermost Record.ReadIsolation calls from AL code that set IsolationLevel::UpdLock.
     pub upd_lock_calls: u64,
+    /// Outermost Record.SetFilter calls from AL code.
+    pub set_filter_calls: u64,
     /// Calls of a method of a Record variable from AL code, a temporary one too.
     pub record_calls: u64,
     /// Outermost calls of a method of a temporary Record variable from AL code (one that a trigger or subscriber of a table
@@ -63,6 +65,13 @@ pub struct DataAccess {
     pub ref_calls: u64,
     /// The RecordRef.Open and RecordRef.Close calls of `ref_calls`.
     pub ref_open_close_calls: u64,
+    /// The RecordRef.Close calls of `ref_open_close_calls`.
+    pub ref_close_calls: u64,
+    /// The RecordRef.FindFirst calls of `other_calls` from AL code outside a table call, on a RecordRef of the session's
+    /// company that is not temporary, that did not fail (cells RC5 and RC29-RC30 of corpus PRs 1827 and 1833).
+    pub ref_find_first_calls: u64,
+    /// The reads of `store` inside the calls of `ref_find_first_calls`.
+    pub ref_find_first_store: u64,
     /// Calls of the session builtin CompanyName from AL code.
     pub company_name_calls: u64,
     /// The RecordRef calls of `other_calls` that the helper of corpus PR 1572 makes (GetLastEntryNoFromTable,
@@ -237,6 +246,7 @@ pub(crate) enum RecordCall {
     FindLast,
     FindFirst,
     SetRange,
+    SetFilter,
     /// Record.ReadIsolation setting IsolationLevel::UpdLock.
     UpdLock,
     /// Record.Init or Record.Insert, counted only on a temporary Record (`DataAccess::temporary_insert_calls`).
@@ -252,6 +262,7 @@ impl RecordCall {
             RecordOp::FindLast => RecordCall::FindLast,
             RecordOp::FindFirst => RecordCall::FindFirst,
             RecordOp::SetRange => RecordCall::SetRange,
+            RecordOp::SetFilter => RecordCall::SetFilter,
             RecordOp::ReadIsolation if is_level(args, ISOLATION_UPDLOCK) => RecordCall::UpdLock,
             RecordOp::Init | RecordOp::Insert => RecordCall::InitOrInsert,
             _ => RecordCall::Other,
@@ -290,14 +301,14 @@ impl Session {
                 access.find_first_calls += u64::from(op == RecordCall::FindFirst && outermost);
                 access.set_range_calls += u64::from(op == RecordCall::SetRange && outermost);
                 access.upd_lock_calls += u64::from(op == RecordCall::UpdLock && outermost);
+                access.set_filter_calls += u64::from(op == RecordCall::SetFilter && outermost);
             }
             TableCall::Ref(id) => {
                 access.ref_calls += 1;
                 // The calls of OpenOnly (SqRecordRefFail.al:141), the one cell of corpus PR 1468 whose RecordRef calls read no table.
-                access.ref_open_close_calls += u64::from(matches!(
-                    id.split('#').next(),
-                    Some("RecordRef.Open" | "RecordRef.Close")
-                ));
+                let method = id.split('#').next();
+                access.ref_open_close_calls += u64::from(matches!(method, Some("RecordRef.Open" | "RecordRef.Close")));
+                access.ref_close_calls += u64::from(method == Some("RecordRef.Close"));
             }
         }
         let (store, writes) = (self.store.accesses(), self.store.writes());
@@ -359,7 +370,17 @@ impl Session {
                     Some("RecordRef.ReadIsolation") => Some(|l| &mut l.other_isolation),
                     _ => None,
                 };
+            let (outermost, store) = (self.access_notes.table_depth == 0, self.store.accesses());
             let out = self.ref_op(id, receiver.as_deref_mut(), args);
+            if crate::setrange_convert::catalog_id(id).0.split('#').next() == Some("RecordRef.FindFirst")
+                && outermost
+                && out.is_ok()
+                && self.ref_of_session_table(receiver.as_deref())
+            {
+                let access = &mut self.access_notes.access;
+                access.ref_find_first_calls += 1;
+                access.ref_find_first_store += self.store.accesses().saturating_sub(store);
+            }
             if let Some(count) = load.filter(|_| out.is_ok() && self.ref_of_session_table(receiver.as_deref())) {
                 *count(&mut self.access_notes.access.ref_loads) += 1;
             }
@@ -414,6 +435,15 @@ impl Session {
         if !(self.access_notes.table_depth > 0 && self.running_microsoft_code()) {
             self.access_notes.access.company_name_calls += 1;
         }
+    }
+
+    /// The rollback about to run is a failed run's ([`RollbackBy::GuardedRun`], [`RollbackBy::OtherInRun`]), not an
+    /// asserterror's or the runner's.
+    pub(crate) fn rollback_by_failed_run(&self) -> bool {
+        matches!(
+            self.access_notes.rollback_by,
+            Some(RollbackBy::GuardedRun | RollbackBy::OtherInRun)
+        )
     }
 
     /// AL code called a Page or TestPage method ([`DataAccess::page_calls`]).

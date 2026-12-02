@@ -108,17 +108,72 @@ pub(crate) enum Rollback {
 }
 
 impl SequenceTx {
-    /// Whether `reached` opens the transaction; `None`: no cell measures it. Nothing, or RecordRef.Open and Close alone
-    /// (R14N, R2N of PR 1468), does not; a Record write (C2 SqCommitFail.al:64), Record.SetRange and FindLast (R14R, R2R),
-    /// RecordRef table calls (PR 1468; RecordRef.FindFirst RC5, RcFixture.al:133) do, on BC 27.5, 28.5 and 29.0; the
-    /// helper of PR 1572 (S1V :2232) does, measured on BC 29.0 alone. One Record.FindFirst does on all three: RC4 and RC15
-    /// of corpus PR 1827 (RcFixture.al:124), S1X SqFailedSeq.al:2451.
-    fn opens(&self, reached: Interval) -> Option<bool> {
+    /// Whether `reached` had opened the transaction at an AL Commit() in a body; `None`: no cell measures it. Nothing does
+    /// not (S1R SqFailedSeq.al:1411); a Record write does (C1 SqCommitFail.al:31), on BC 27.5, 28.5 and 29.0; one
+    /// Record.FindFirst alone or after ReadIsolation(UpdLock) (S1X :2451, S1Y :2519) and the helper (S1V :2232) do,
+    /// measured on BC 29.0 alone.
+    fn opens_at_body_commit(&self, reached: Interval) -> Option<bool> {
+        match reached {
+            Interval::Untouched => Some(false),
+            Interval::RecordWrite => Some(true),
+            Interval::FindFirst {
+                set_filters: 0,
+                finds: 1,
+                ..
+            }
+            | Interval::Helper { .. } => self.newest.then_some(true),
+            _ => None,
+        }
+    }
+
+    /// Whether `reached` had opened the transaction at the runner's commit after a passing test; `None`: no cell measures
+    /// it. Nothing does not (RC7 of corpus PR 1827, D1 SqCommitFail.al:758), nor RecordRef.Open and Close (RC28,
+    /// Rc28.Codeunit.al:21 of corpus PR 1833); a Record write does (RC1-RC3, RC8-RC11, RC18). Under the runners PR 1827
+    /// measures (`runner_keeps`) also: a temporary Record insert (RC6) or one Record.SetFilter (RC21, Rc21.Codeunit.al:21)
+    /// does not; Record.FindFirst, found or not, with one SetFilter or none (RC4 Rc04.Codeunit.al:21, RC22 :21, RC23 :21), one
+    /// SetFilter and two FindFirst (RC24 :21), RecordRef.Open and FindFirst with Close (RC5 Rc05.Codeunit.al:21) or without
+    /// (RC29 :22) do. All on BC 27.5, 28.5 and 29.0.
+    fn opens_at_runner_commit(&self, reached: Interval, runner_keeps: bool) -> Option<bool> {
         match reached {
             Interval::Untouched | Interval::OpenClose => Some(false),
-            Interval::RecordWrite | Interval::FindLast | Interval::FindFirst | Interval::Ref => Some(true),
-            Interval::Helper { .. } => self.newest.then_some(true),
-            Interval::TemporaryInsert | Interval::Unknown => None,
+            Interval::RecordWrite => Some(true),
+            Interval::TemporaryInsert | Interval::FilterOnly => runner_keeps.then_some(false),
+            Interval::FindFirst {
+                set_filters: 0 | 1,
+                finds: 1,
+                upd_lock: false,
+            }
+            | Interval::FindFirst {
+                set_filters: 1,
+                finds: 2,
+                upd_lock: false,
+            }
+            | Interval::RefFindFirst { .. } => runner_keeps.then_some(true),
+            _ => None,
+        }
+    }
+
+    /// Whether `reached` had opened the transaction at a failed test's rollback; `None`: no cell measures it. Nothing (C13
+    /// SqCommitFail.al:541), RecordRef.Open and Close alone (R14N, R2N of PR 1468; RC31 Rc31.Codeunit.al:29 of corpus PR
+    /// 1833) and one Record.SetFilter (RC26 :29) do not; a Record write (C2 SqCommitFail.al:64), Record.SetRange and FindLast
+    /// (R14R, R2R), RecordRef table calls (PR 1468), one Record.FindFirst, found or not, with one SetFilter or none (RC15
+    /// Rc15.Codeunit.al:27 of PR 1827; RC25 Rc25.Codeunit.al:28, RC27 :29 of PR 1833) and RecordRef.Open, FindFirst and
+    /// Close (RC30 Rc30.Codeunit.al:28) do; all on BC 27.5, 28.5 and 29.0. The helper and a Record write do, measured on BC
+    /// 29.0 alone (S2E SqFailedSeq.al:2031).
+    fn opens_at_failure(&self, reached: Interval) -> Option<bool> {
+        match reached {
+            Interval::Untouched | Interval::OpenClose | Interval::FilterOnly => Some(false),
+            Interval::RecordWrite
+            | Interval::FindLast
+            | Interval::Ref
+            | Interval::FindFirst {
+                set_filters: 0 | 1,
+                finds: 1,
+                upd_lock: false,
+            }
+            | Interval::RefFindFirst { closed: true } => Some(true),
+            Interval::Helper { writes: true } => self.newest.then_some(true),
+            _ => None,
         }
     }
 
@@ -162,24 +217,12 @@ impl SequenceTx {
         if self.foreign_rollback || self.rechanged {
             return self.give_up();
         }
-        // An AL Commit() keeps after a Record write (C1 SqCommitFail.al:31), one Record.FindFirst (S1X SqFailedSeq.al:2451)
-        // or the helper of PR 1572 (S1V :2232); after an end that kept nothing, after a Record write alone (S1J :1118, S1I
-        // :1034, S1K :1192), both measured on BC 29.0 alone.
-        let body_keeps = match reached {
-            Interval::RecordWrite | Interval::FindFirst | Interval::Helper { .. }
-                if !(self.through_end || self.ambiguous) =>
-            {
-                true
-            }
-            Interval::RecordWrite => self.newest,
-            _ => false,
-        };
-        // RC6 of corpus PR 1827 (Rc06.Codeunit.al, RcFixture.al:126-133): a passing body that inserted into a temporary
-        // Record alone opens nothing for the runner's commit after it; the entry stays pending and the failed test that
-        // writes undoes it. Only that commit is measured.
-        let opens = match reached {
-            Interval::TemporaryInsert if !self.in_body && runner_keeps => Some(false),
-            reached => self.opens(reached),
+        // After an end that kept nothing, an AL Commit() keeps after a Record write alone (S1J SqFailedSeq.al:1118, S1I
+        // :1034, S1K :1192), measured on BC 29.0 alone.
+        let body_keeps = !(self.through_end || self.ambiguous) || (reached == Interval::RecordWrite && self.newest);
+        let opens = match self.in_body {
+            true => self.opens_at_body_commit(reached),
+            false => self.opens_at_runner_commit(reached, runner_keeps),
         };
         match opens {
             Some(true) if self.in_body && !body_keeps => self.give_up(),
@@ -225,12 +268,16 @@ impl SequenceTx {
         self.reached = now;
     }
 
-    /// A rollback of the session's transaction (the failed test's, or another).
-    fn rollback_seen(&mut self) {
+    /// A rollback of the session's transaction (the failed test's, or another); `failed_run`: a failed run's
+    /// ([`Session::rollback_by_failed_run`]), which no cell measures after a sequence change.
+    fn rollback_seen(&mut self, failed_run: bool) {
         self.replay_deferred();
+        if self.active && failed_run && !(self.pending.is_empty() && self.kept.is_empty()) {
+            self.give_up();
+        }
         if self.active {
             self.rollback_reached = std::mem::take(&mut self.reached);
-            let left = self.opens(self.rollback_reached) == Some(false);
+            let left = matches!(self.rollback_reached, Interval::Untouched | Interval::OpenClose);
             self.unanswered.push(left);
         }
     }
@@ -250,25 +297,26 @@ impl SequenceTx {
         let reached = std::mem::take(&mut self.rollback_reached);
         let pending = !self.pending.is_empty();
         let failed_body = self.body;
+        let opens = self.opens_at_failure(reached);
         let unmeasured = (pending
             && (self.foreign_rollback
                 || self.rechanged
                 || self.left_by_failure
-                || self.opens(reached).is_none()
-                || (self.ambiguous && self.opens(reached) == Some(true))
+                || opens.is_none()
+                || (self.ambiguous && opens == Some(true))
                 // The RecordRef cells of PR 1468 follow a Commit() (SqRecordRefFail.al); without one main's rule answers.
-                || (matches!(reached, Interval::Ref | Interval::OpenClose) && !self.body_commit)
-                || (self.opens(reached) == Some(true)
+                || (matches!(reached, Interval::Ref | Interval::OpenClose | Interval::RefFindFirst { .. }) && !self.body_commit)
+                || (opens == Some(true)
                     && self.late_existing.as_ref().is_some_and(|e| self.pending.keys().any(|k| e.contains(k))))
                 // S2G (SqFailedSeq.al:2383): an insert, the failed test's own Commit() that kept nothing, then nothing;
                 // measured on BC 29.0 alone.
                 || (!self.newest
                     && self.through_end
-                    && self.opens(reached) == Some(false)
+                    && opens == Some(false)
                     && self.pending.values().any(|e| e.body == failed_body))
                 // RC16, RC17 of PR 1827 measure a Restart or Delete of an earlier body only before a failed test that
                 // reached a table.
-                || (self.opens(reached) == Some(false)
+                || (opens == Some(false)
                     && self.pending.values().any(|e| e.before.is_some() && e.body != failed_body))))
             || self.pages_at_first.is_some_and(|p| pages > p);
         if unmeasured {
@@ -279,7 +327,7 @@ impl SequenceTx {
         }
         let mut keys: Vec<Key> = self.pending.keys().chain(&self.kept).cloned().collect();
         keys.sort();
-        let open = self.opens(reached) == Some(true);
+        let open = opens == Some(true);
         let new_undone = open && self.kept.is_empty() && self.pending.values().all(|e| e.before.is_none());
         match open {
             true => {
@@ -373,7 +421,8 @@ impl Session {
     /// `lib.rs` `rollback_transaction`: the session rolls back.
     pub(crate) fn sequence_tx_rollback(&mut self) {
         self.fold_sequence_tx_chunk();
-        self.sequence_tx.rollback_seen();
+        let failed_run = self.rollback_by_failed_run();
+        self.sequence_tx.rollback_seen(failed_run);
     }
 
     /// Main's rule answers the codeunit's failed tests from now on.
@@ -416,18 +465,28 @@ mod tests {
 
     /// A codeunit began with no sequence; then `steps` ran: `(` and `)` a test body begins and ends, `i` insert, `n`
     /// next, `r` restart to 500, `d` delete, `w` a table reached, `t` a temporary Record insert, `c` commit, `x` the
-    /// rollback of a failed test; `b` that rollback and `f` its answer apart, `o` an access no cell measures.
+    /// rollback of a failed test; `b` that rollback and `f` its answer apart, `o` an access no cell measures; `g` one
+    /// Record.FindFirst, `u` one after ReadIsolation(UpdLock), `l` SetRange and FindLast; `F` a failed run's rollback.
     fn run(steps: &str) -> (SequenceTx, HashMap<Key, Sequence>) {
-        run_under(steps, true)
+        run_with(steps, true, true)
     }
 
     /// [`run`], under a runner whose commit after a passing test is measured or not.
     fn run_under(steps: &str, runner_commit_measured: bool) -> (SequenceTx, HashMap<Key, Sequence>) {
+        run_with(steps, runner_commit_measured, true)
+    }
+
+    /// [`run`] on BC 29 (`newest`) or on BC 27 or 28.
+    fn run_on(steps: &str, newest: bool) -> (SequenceTx, HashMap<Key, Sequence>) {
+        run_with(steps, true, newest)
+    }
+
+    fn run_with(steps: &str, runner_commit_measured: bool, newest: bool) -> (SequenceTx, HashMap<Key, Sequence>) {
         let (mut tx, mut s) = (
             SequenceTx {
                 active: true,
                 runner_commit_measured,
-                newest: true,
+                newest,
                 ..SequenceTx::default()
             },
             HashMap::new(),
@@ -459,14 +518,24 @@ mod tests {
                 'w' => {}
                 'c' => tx.commit(),
                 'x' => {
-                    tx.rollback_seen();
+                    tx.rollback_seen(false);
                     tx.failed_test(&mut s, 0);
                 }
-                'b' => tx.rollback_seen(),
+                'b' => tx.rollback_seen(false),
                 'f' => {
                     tx.failed_test(&mut s, 0);
                 }
                 't' if tx.in_body => tx.reached = tx.reached.then(Interval::TemporaryInsert),
+                'g' | 'u' => {
+                    let read = Interval::FindFirst {
+                        set_filters: 0,
+                        finds: 1,
+                        upd_lock: step == 'u',
+                    };
+                    tx.reached = tx.reached.then(read);
+                }
+                'l' => tx.reached = tx.reached.then(Interval::FindLast),
+                'F' => tx.rollback_seen(true),
                 'o' => tx.reached = Interval::Unknown,
                 _ => unreachable!(),
             }
@@ -514,7 +583,7 @@ mod tests {
 
     #[test]
     fn the_runners_commit_after_a_body_that_reached_a_table_keeps_the_entries() {
-        // Corpus PR 1827 (RcFixture.al header): RC1 insert then a row, RC8 a row then insert, RC4 a read after: kept.
+        // Corpus PR 1827 (RcFixture.al header): RC1 insert then a row, RC8 a row then insert: kept.
         assert!(run("(iw)c(w)x").1.contains_key(&key()));
         assert!(run("(wi)c(w)x").1.contains_key(&key()));
         // RC7: the passing test reached no table: still pending, undone by the failed test that writes.
@@ -549,6 +618,29 @@ mod tests {
         assert!(run("(iwo)c").0.gave_up);
         // D1 (PR 1465): the passing test wrote and changed no sequence.
         assert!(!run("(w)c").0.gave_up);
+    }
+
+    #[test]
+    fn only_the_measured_reads_open_the_transaction_at_each_site() {
+        // The runner's commit: one FindFirst (RC23 of corpus PR 1833) keeps; SetRange and FindLast, or UpdLock and
+        // FindFirst, no cell: main's rule.
+        assert!(run("(ig)c(w)x").1.contains_key(&key()));
+        assert!(run("(il)c(w)x").0.gave_up);
+        assert!(run("(iu)c(w)x").0.gave_up);
+        // An AL Commit() after one FindFirst keeps on BC 29 alone (S1X of corpus PR 1572).
+        assert!(run_on("(igc)(w)x", true).1.contains_key(&key()));
+        assert!(run_on("(igc)(w)x", false).0.gave_up);
+        // The failed test: one FindFirst undoes (RC27 of corpus PR 1833); UpdLock and FindFirst, no cell: main's rule.
+        assert!(run("(i)c(g)x").1.is_empty());
+        assert!(run("(i)c(u)x").0.gave_up);
+    }
+
+    #[test]
+    fn a_failed_run_after_a_sequence_change_gives_up() {
+        // FG of the neighbor app 9473-seq-called-commit: a guarded run commits, then fails; no cell.
+        assert!(run("(iwcF)(w)x").0.gave_up);
+        // With no sequence changed, nothing to answer.
+        assert!(!run("(F)(iw)x").0.gave_up);
     }
 
     #[test]
