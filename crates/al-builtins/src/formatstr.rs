@@ -11,6 +11,7 @@
 //!
 //! Entry points: `format_with_string`.
 
+mod comma_point;
 mod second_dec;
 mod separators;
 mod std_comma;
@@ -227,7 +228,24 @@ fn format_codes(
     v: &Value,
     length: i32,
     template: &str,
+    places: (u32, bool),
+    ctx: &dyn FormatCtx,
+) -> Result<String, String> {
+    // The `<Comma,x>` cells of corpus PR 1842 that the strings below refuse (owner: `comma_point`).
+    if let Some(r) = comma_point::serve(v, length, template, places, ctx) {
+        return r;
+    }
+    format_pieces(v, length, template, places, &[], ctx)
+}
+
+/// [`format_codes`] without the `comma_point` cells. `precision_pairs`: the `<Precision,A:B>` pairs its one caller
+/// (`comma_point`) takes on top of the pinned ones below; empty for every other caller.
+fn format_pieces(
+    v: &Value,
+    length: i32,
+    template: &str,
     (min_decimals, negative_zero): (u32, bool),
+    precision_pairs: &[(u32, u32)],
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
     // A Guid takes no format string without codes: the platform asks for the standard format number -1
@@ -358,7 +376,7 @@ fn format_codes(
             )),
         };
     }
-    let numeric = numeric_of(v, &pieces, min_decimals, negative_zero).map_err(|e| {
+    let numeric = numeric_of(v, &pieces, min_decimals, negative_zero, precision_pairs).map_err(|e| {
         if e == INVALID_FORMAT_MARK {
             format!("{INVALID_FORMAT_MARK}{template}")
         } else {
@@ -478,6 +496,16 @@ fn separators_template(v: &Value, length: i32, template: &str) -> Option<Result<
     })
 }
 
+/// `out` with its decimal point written as `point`. The strings of the callers write no point before the decimal one (their
+/// digits carry no grouping or group with commas, their text has no `.`), so the first point is the decimal one.
+fn write_point(out: String, point: char) -> String {
+    if point == '.' {
+        out
+    } else {
+        out.replacen('.', &point.to_string(), 1)
+    }
+}
+
 /// The format strings with a `<Comma,...>` element that the corpus pins (format-evaluate/
 /// FormatCommaFormatString.al): any other string with a `<Comma` element, or a value of another type, is refused.
 /// On a Decimal, `<Comma,.>` and `<Comma,,>` set the character that `<Decimals>` writes and write nothing themselves
@@ -591,13 +619,7 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
                 }
             };
             let out = format_with_string(v, 0, plain, ctx)?;
-            // The digits before the point carry no grouping or group with commas, so the first point is the decimal one.
-            let out = if point == '.' {
-                out
-            } else {
-                out.replacen('.', &point.to_string(), 1)
-            };
-            Ok(crate::format::pad(out, length))
+            Ok(crate::format::pad(write_point(out, point), length))
         }
         Value::Integer(_) if separators_template(v, length, template).is_some() => {
             separators_template(v, length, template).expect("checked")
@@ -697,6 +719,7 @@ fn numeric_of(
     pieces: &[(bool, &str)],
     min_decimals: u32,
     negative_zero: bool,
+    precision_pairs: &[(u32, u32)],
 ) -> Result<Option<Numeric>, String> {
     let value = match v {
         Value::Integer(i) => Decimal::from(*i),
@@ -802,7 +825,11 @@ fn numeric_of(
             // _SignPositions_IntegerThousand corpus:"LT FCF Format Comma String"/Vq_Precision25_SignPositions_IntegerThousand, the VariableAndFields tests corpus:"LT FCF Format Comma String"/Vq_Precision25_VariableAndFields_A on). Other pairs stay refused.
             let has_sign = pieces.iter().any(|(is_code, t)| *is_code && t.starts_with("Sign"));
             let vq_pinned = (min, max) == (2, 5) || (!has_sign && matches!((min, max), (0, 5) | (1, 5) | (4, 6)));
-            if !precision_2_4 && !vq_pinned && !matches!((min, max), (0, 0) | (0, 3) | (1, 3) | (2, 2) | (3, 3)) {
+            if !precision_2_4
+                && !vq_pinned
+                && !precision_pairs.contains(&(min, max))
+                && !matches!((min, max), (0, 0) | (0, 3) | (1, 3) | (2, 2) | (3, 3))
+            {
                 return Err(format!(
                     "code `<Precision,{min}:{max}>` first without a standard format (not pinned)"
                 ));
