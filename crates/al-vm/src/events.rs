@@ -117,9 +117,9 @@ pub struct Registry {
     /// object, built at the first [`Registry::subscribers_of`]. The registry does not change once the engine holds it
     /// (ADR-001).
     by_publisher: std::sync::OnceLock<HashMap<usize, Vec<(usize, usize)>>>,
-    /// `depends[i][j]`: app `i` of the program depends on app `j`, directly or through other apps (by app id). The
-    /// subscriber order across apps reads it (`dispatch.rs`).
-    pub depends: Vec<Vec<bool>>,
+    /// Which app of the program depends on which (`app_graph.rs`). The subscriber order across apps reads it
+    /// (`dispatch.rs`).
+    pub apps: crate::app_graph::AppGraph,
 }
 
 /// A subscriber of a platform event the runtime does not raise.
@@ -262,7 +262,7 @@ impl Default for Registry {
             absent: Vec::new(),
             install_subscribers: Vec::new(),
             by_publisher: Default::default(),
-            depends: Vec::new(),
+            apps: Default::default(),
         }
     }
 }
@@ -512,33 +512,6 @@ pub const COMPANY_TRIGGERS: usize = usize::MAX - 4;
 /// registered: the `CaptionClassTranslate` statement raises it (events/platform-triggers/P114GlobalTriggerEvents.al:309-330,
 /// `pages/ui_caption_translate.rs`). The other events of that codeunit stay in `Registry::unraised`.
 pub const UI_HELPER_TRIGGERS: usize = usize::MAX - 5;
-
-/// `out[i][j]`: app `i` depends on app `j`, directly or through other apps of `apps` (dependencies named by app id).
-fn app_dependencies(apps: &[ir::AppInfo]) -> Vec<Vec<bool>> {
-    let n = apps.len();
-    let mut out = vec![vec![false; n]; n];
-    for (i, a) in apps.iter().enumerate() {
-        for d in &a.dependencies {
-            for (j, b) in apps.iter().enumerate() {
-                if j != i && b.id.eq_ignore_ascii_case(d) {
-                    out[i][j] = true;
-                }
-            }
-        }
-    }
-    // Transitive closure (Floyd-Warshall); a program holds tens of apps.
-    for k in 0..n {
-        let via = out[k].clone();
-        for row in out.iter_mut() {
-            if row[k] {
-                for (cell, &v) in row.iter_mut().zip(&via) {
-                    *cell |= v;
-                }
-            }
-        }
-    }
-    out
-}
 
 /// The publisher argument `written` of a subscriber when it is a bare object id (`50100`). `Codeunit::50100` does not compile
 /// (AL0104, corpus PR 1466 must-not-compile 3216-3218).
@@ -902,7 +875,7 @@ impl Registry {
                 why: MissingWhy::NotCompiled,
             });
         }
-        reg.depends = app_dependencies(&program.apps);
+        reg.apps = crate::app_graph::AppGraph::new(&program.apps);
         reg
     }
 

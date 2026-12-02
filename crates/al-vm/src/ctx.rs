@@ -515,6 +515,7 @@ impl al_builtins::native::Ctx for Session {
                     version: None,
                     dependencies: Vec::new(),
                     synthesized: true,
+                    dependencies_assume: None,
                 })),
             }
         }
@@ -541,6 +542,7 @@ impl al_builtins::native::Ctx for Session {
             version: Some([major, minor, build, revision]),
             dependencies: Vec::new(),
             synthesized: true,
+            dependencies_assume: None,
         }
     }
     fn module_by_id(&self, id: &[u8; 16]) -> al_builtins::native::ModuleLookup {
@@ -562,10 +564,11 @@ impl al_builtins::native::Ctx for Session {
                 return ModuleLookup::Found(m);
             }
         }
-        if apps
-            .iter()
-            .any(|a| a.dependencies.iter().any(|d| parse(d).as_ref() == Some(id)))
-        {
+        // An app names it as a dependency (`app_graph.rs`: the answer rests on an implied one where it differs without them).
+        let named = |graph: crate::app_graph::View<'_>| {
+            (0..apps.len()).any(|a| graph.ids(a).iter().any(|d| parse(d).as_ref() == Some(id)))
+        };
+        if self.engine.events.apps.answer(named) {
             return ModuleLookup::OutsideWorkspace;
         }
         ModuleLookup::NotInstalled

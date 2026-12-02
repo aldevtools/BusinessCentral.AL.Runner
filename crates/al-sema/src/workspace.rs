@@ -301,6 +301,14 @@ pub struct Workspace {
     implied: implied_use::ImpliedUse,
 }
 
+/// What a load is given besides the apps' files ([`Workspace::load_given`]).
+enum Given {
+    /// A fresh load: per app id, the dependency ids the caller added for its floors (`implied_use.rs`).
+    Fresh(Vec<(String, Vec<String>)>),
+    /// A stored workspace's load: its diagnostics, so its references are not resolved again (`stored.rs`).
+    Stored(Vec<Diagnostic>),
+}
+
 /// The gate that says from which BC major every table has the user-name system FlowFields.
 const USER_NAME_FIELDS_GATE: al_version::Gate = al_version::Gate::PlatformMetadataColumnsFrom29;
 
@@ -411,11 +419,20 @@ impl Workspace {
             .into_iter()
             .map(|l| l.map(|l| l.index.into_iter().map(GivenFile::scanned).collect()))
             .collect();
-        Workspace::load_given(apps, kinds, symbols, symbols_of, loaders, indexes, None, implied)
+        Workspace::load_given(
+            apps,
+            kinds,
+            symbols,
+            symbols_of,
+            loaders,
+            indexes,
+            Given::Fresh(implied),
+        )
     }
 
-    /// The load of [`load_apps_symbols`](Self::load_apps_symbols), with the files of some apps given (`indexes`, by app)
-    /// and, with `diagnostics`, the references not resolved again (`stored.rs`).
+    /// The load of [`load_apps_symbols`](Self::load_apps_symbols), with the files of some apps given (`indexes`, by app):
+    /// a fresh load names the implied dependencies, a stored one gives the diagnostics instead of resolving the references
+    /// again (`stored.rs`).
     fn load_given(
         apps: Vec<AppSource>,
         kinds: Vec<AppKind>,
@@ -423,8 +440,7 @@ impl Workspace {
         symbols_of: Vec<BTreeSet<String>>,
         loaders: Vec<Option<std::sync::Arc<dyn SourceLoader>>>,
         indexes: Vec<Option<Vec<GivenFile>>>,
-        diagnostics: Option<Vec<Diagnostic>>,
-        implied: Vec<(String, Vec<String>)>,
+        given: Given,
     ) -> Workspace {
         let indexes = indexes.into_iter().map(|l| l.map(Vec::into_iter)).collect();
         let mut ws = Workspace {
@@ -458,7 +474,13 @@ impl Workspace {
         };
         let all: Vec<&AppSource> = apps.iter().collect();
         ws.visible = (0..apps.len()).map(|i| visible_from(&all, i)).collect();
-        ws.set_implied_dependencies(implied);
+        let diagnostics = match given {
+            Given::Fresh(implied) => {
+                ws.set_implied_dependencies(implied);
+                None
+            }
+            Given::Stored(diagnostics) => Some(diagnostics),
+        };
         ws.ingest(apps, indexes, diagnostics);
         ws
     }
@@ -1305,7 +1327,11 @@ impl Workspace {
                 .iter()
                 .position(|d| d.app == a && d.decl.alias.eq_ignore_ascii_case(name) && in_namespace(d))
         };
-        find(app).or_else(|| self.visible[app].iter().find_map(|&a| find(a).filter(|_| self.sees(app, a))))
+        find(app).or_else(|| {
+            self.visible[app]
+                .iter()
+                .find_map(|&a| find(a).filter(|_| self.sees(app, a)))
+        })
     }
 
     fn add_object(&mut self, o: ObjectSym) {
@@ -1348,12 +1374,13 @@ impl Workspace {
     /// Whether `app` is a dependency app that stands on a workspace app, directly or through other dependency apps
     /// (al-runner issue 6044: a `--dep` app on a workspace app).
     pub fn dependency_on_workspace(&self, app: usize) -> bool {
-        self.kinds.get(app) == Some(&AppKind::Dependency)
-            && {
-                let on_workspace =
-                    |v: &BTreeSet<usize>| v.iter().any(|&a| self.kinds.get(a).is_some_and(|k| *k != AppKind::Dependency));
-                self.record_if_differs(app, on_workspace(&self.visible[app]), on_workspace)
-            }
+        self.kinds.get(app) == Some(&AppKind::Dependency) && {
+            let on_workspace = |v: &BTreeSet<usize>| {
+                v.iter()
+                    .any(|&a| self.kinds.get(a).is_some_and(|k| *k != AppKind::Dependency))
+            };
+            self.record_if_differs(app, on_workspace(&self.visible[app]), on_workspace)
+        }
     }
 
     /// Whether `app` sees `other`: itself or one of its dependencies, directly or through others.
@@ -1520,8 +1547,7 @@ impl Workspace {
         let certain_only = tiers == Tiers::Certain;
         let f = &self.files[file];
         let visible = |i: &usize| {
-            self.sees(f.app, self.objects[*i].app)
-                && (!check_usable || (self.in_compile(*i) && self.usable(*i)))
+            self.sees(f.app, self.objects[*i].app) && (!check_usable || (self.in_compile(*i) && self.usable(*i)))
         };
         let Some(name) = parts.last() else {
             return Resolution::Missing;
@@ -1635,9 +1661,7 @@ impl Workspace {
     /// Resolves a reference as seen from `from_app` (None = from anywhere).
     pub fn lookup(&self, from_app: Option<usize>, kind: ObjKind, name_or_id: &str) -> Option<usize> {
         let visible = |i: &&usize| {
-            from_app.is_none_or(|a| self.sees(a, self.objects[**i].app))
-                && self.in_compile(**i)
-                && self.usable(**i)
+            from_app.is_none_or(|a| self.sees(a, self.objects[**i].app)) && self.in_compile(**i) && self.usable(**i)
         };
         let hits = match name_or_id.parse::<u32>() {
             Ok(id) => self.by_id.get(&(kind, id)),

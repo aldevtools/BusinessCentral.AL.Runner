@@ -9,14 +9,30 @@ use crate::workspace::{ObjKind, Workspace};
 /// the implied dependencies named (`Workspace::load_apps_implied`).
 fn floor_and_plain(floor_src: &str) -> Workspace {
     let apps = vec![
-        app("base", &[], &[("Base.al", "table 18 \"Base Customer\" { fields { field(1; \"No.\"; Code[20]) { } } }")]),
+        app(
+            "base",
+            &[],
+            &[(
+                "Base.al",
+                "table 18 \"Base Customer\" { fields { field(1; \"No.\"; Code[20]) { } } }",
+            )],
+        ),
         app("floor", &["base"], &[("Floor.al", floor_src)]),
         app("plain", &[], &[("Plain.al", "codeunit 50200 \"Plain Cu\" { }")]),
     ];
-    let symbols =
-        al_version::corpus_symbols(&al_version::BcVersion::new(27, 0), &al_version::ReleasedMinors::NotRecorded);
+    let symbols = al_version::corpus_symbols(
+        &al_version::BcVersion::new(27, 0),
+        &al_version::ReleasedMinors::NotRecorded,
+    );
     let kinds = vec![AppKind::Workspace; apps.len()];
-    Workspace::load_apps_implied(apps, kinds, &symbols, &[], Vec::new(), vec![("floor".into(), vec!["base".into()])])
+    Workspace::load_apps_implied(
+        apps,
+        kinds,
+        &symbols,
+        &[],
+        Vec::new(),
+        vec![("floor".into(), vec!["base".into()])],
+    )
 }
 
 const OWN_ROW: &str = "table 50100 \"Own Row\" { fields { field(1; Id; Integer) { } } }";
