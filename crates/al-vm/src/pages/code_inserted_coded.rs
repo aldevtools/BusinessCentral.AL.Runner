@@ -1185,8 +1185,8 @@ impl Session {
         let named = |def: &al_data::TableDef, n: &str| def.fields.iter().position(|d| d.name.eq_ignore_ascii_case(n));
         // Each condition only in the role the cells give it (review of al-runner PR 9739, 2026-12-02): the `field`
         // conditions first, the first two linking the first and second field of the related table's primary key to those of
-        // the page table's ("Group Code" and "Line Entry No." = field("Entry No."): the relations of 1681 :308 and 1722
-        // :313-:1307), every further one an Integer field outside both keys to the page table's field of the same name
+        // the page table's ("Group Code" and "Line Entry No." = field("Entry No."): ListNewLineExtraCodeCodedLaterRelationCode.al:308
+        // and the relations of ListNewLineExtraCodeCodedLaterRelationSixConditions.al:313-:1307), every further one an Integer field outside both keys to the page table's field of the same name
         // ("Slot No.", "Bin No."), and every `const` on a Boolean or Option field outside the related key (Active, Blocked,
         // "Choice Type"); so no condition is on the target. Other roles are the neighbors (RoleNeighbors.al).
         let link = |i: usize, (field, kind, value): &super::relation_lookup::RelationCondition| {
@@ -1206,11 +1206,7 @@ impl Session {
         let constant = |(field, kind, _): &super::relation_lookup::RelationCondition| {
             kind == "const"
                 && named(&related, field).is_some_and(|a| {
-                    !related.keys[0].contains(&a)
-                        && matches!(
-                            related.fields[a].ty,
-                            RtType::Boolean | RtType::Option(..) | RtType::Enum(_)
-                        )
+                    !related.keys[0].contains(&a) && matches!(related.fields[a].ty, RtType::Boolean | RtType::Option(_))
                 })
         };
         // The target is the third and last field of a three-field related key, as in every cell (1722 and 1681: "Group
