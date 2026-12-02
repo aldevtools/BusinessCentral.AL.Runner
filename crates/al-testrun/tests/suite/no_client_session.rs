@@ -769,7 +769,7 @@ fn a_report_run_the_reporter_did_not_measure_is_not_run() {
 }
 
 // The reporter measured the web-service session on BC 28.4 only. 27 and 29 inherit its answers under --no-client (owner
-// 2026-12-01, ADR-015 amendment): the dialogs (with or without a handler), the skipped request page, CurrentClientType and the
+// 2026-12-01, ADR-015 amendment): the dialogs (with or without a handler), the skipped request page and the
 // RequestPageHandler that takes a TestRequestPage give the 28.4 result, flagged `no-client-session` and
 // `version-inherits-nearest-measured`. GuiAllowed keeps its earlier answer, false and flagged (the page background task worker's
 // pin on every major, the file header of corpus:"LT BJ NoGui Tests"), and so does WorkDate.
@@ -789,7 +789,6 @@ fn on_the_majors_not_measured_the_answers_of_28_are_inherited() {
             "ReportRunSkipsRequestPage",
             "ReportRunModalSkipsRequestPage",
             "ReportRunWithReportHandler",
-            "ClientTypeIsODataV4",
             "ReportRunWithRequestPageHandler",
         ] {
             assert_eq!(result(&rt, test).outcome, result(&rt28, test).outcome, "{bc} {test}");
@@ -805,6 +804,11 @@ fn on_the_majors_not_measured_the_answers_of_28_are_inherited() {
             assert_eq!(result(&rt, test).outcome, Outcome::Pass, "{bc} {test}");
             assert!(flagged(&rt, test), "{bc} {test}");
         }
+        // CurrentClientType is ODataV4 in a web-service session on 27.5 and 29.0 too (the probe of al-runner issue 9707,
+        // tests/al-language-webservice-geturl, cell clienttype; assumption `no-client-current-is-odata`).
+        let t = result(&rt, "ClientTypeIsODataV4");
+        assert_eq!(t.outcome, Outcome::Pass, "{bc}");
+        assert!(t.assumptions.contains(&Assumption::NoClientCurrentIsOData), "{bc}");
     }
 }
 
