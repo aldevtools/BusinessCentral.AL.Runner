@@ -453,36 +453,14 @@ impl Session {
         }
     }
 
-    /// The caller's xRec that a procedure of table `object`, called on the record `rc` from the code running in frame `f`,
-    /// shares: the caller's own xRec handle when the call is one of these, `None` otherwise (a plain call, whose xRec is the
-    /// blank record `enter_record` makes: record/PWTableGlobals.al:196-260 XRecPlainProc_*).
-    /// - Page code calls it on the page's Rec (`Rec.InitType()`): the page's xRec, as the page's triggers see it (Sales
+    /// The xRec a procedure of table `object`, called on the record `rc` from the code running in frame `f`, runs with:
+    /// - page code calls it on the page's Rec (`Rec.InitType()`): the page's xRec, shared, as the page's triggers see it (Sales
     ///   Invoice Subform.OnNewRecord calls Rec.InitType, which copies xRec.Type; pages/xrec-in-table-procedure/
-    ///   XRecTableProcedure.al `proc xRec=2/22/two`).
-    /// - Measured, for the call site `ValidateSite::AlRecordValidate` alone (`sole_validate_from_al`): a field OnValidate of the
-    ///   table, or a field OnValidate or OnAfterValidate of one of its table extensions, calls a procedure of the base table on
-    ///   Rec (`Rec.Proc()`, `this.Proc()` or unqualified): the trigger's xRec, on a stored and on a fresh record; what the
-    ///   procedure assigns to xRec shows in the trigger after the call (record/validate/XRecTableProcCalls.al:186-339, al-runner
-    ///   issues 7785 and 7792; the unqualified call from the table: record/TestXRecContracts.al:52, :255).
-    /// - Not measured, at every other call site of the Validate (a TestPage write, FieldRef.Validate, a Variant value, an XmlPort
-    ///   field, a part's link, an action's stamp, a Validate nested in another of the record, a site that names none): the same
-    ///   call from the table's own field OnValidate. Microsoft's Subscription Billing test Service Object
-    ///   Test.CheckChangeServiceObjectSN needs the trigger's xRec, so it is taken on assumption
-    ///   `xrec-table-proc-from-field-validate` (al-runner issue 7785), and only when that xRec holds other values than the blank
-    ///   record a plain call gets (else the two read the same).
-    ///
-    /// A call from the table's own OnInsert, OnModify or OnDelete or a table extension's OnBeforeModify, in the chains
-    /// record/validate/XRecTableProcThroughCodeunit.al pins (`Rec.Proc()`, :577-647, :722-737): a copy of the trigger's xRec
-    /// values (`running_call_xrec.rs` `write_trigger_own_call_xrec`). Every other call from the table's or a table extension's
-    /// own code keeps the blank xRec of a plain call, unprobed (those triggers on other buffers or through other procedures,
-    /// OnRename, OnBeforeValidate, another record variable, a table extension's own procedure, a table extension's trigger at a
-    /// call site that is not measured). A subscriber of a validate event calling it on Rec: [`Session::validate_event_xrec`].
-    /// A call from other code: [`Session::running_call_xrec`].
+    ///   XRecTableProcedure.al `proc xRec=2/22/two`);
+    /// - an operation runs on `rc`, or a Rename left its xRec: `records/xrec.rs` `xrec_for_table_call`;
+    /// - else [`Session::running_call_xrec`]: a plain call, or a refusal when a call on `rc` runs with an xRec that is not blank.
     pub(crate) fn table_proc_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
-        if let Some(x) = self.frame_xrec(object, rc, f) {
-            return ProcXrec::Shared(x);
-        }
-        if let Some(x) = self.validate_event_xrec(object, rc, f) {
+        if let Some(x) = self.page_rec_xrec(rc, f) {
             return ProcXrec::Shared(x);
         }
         if let Some(x) = self.xrec_for_table_call(rc) {
@@ -491,47 +469,18 @@ impl Session {
         self.running_call_xrec(object, rc, f)
     }
 
-    /// The caller's xRec of [`Session::table_proc_xrec`] that the code running in frame `f` holds (the cases listed there).
-    fn frame_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> Option<Rec> {
-        let from_al_validate = self.sole_validate_from_al(Rc::as_ptr(rc) as usize);
-        let (caller_xrec, measured) = {
-            let fi = f.instance.borrow();
-            let objects = &self.engine.program.objects;
-            let o = &objects[fi.object as usize];
-            let (Value::Record(caller_rec), Value::Record(caller_xrec)) =
-                (&fi.globals[o.rec_slot?], &fi.globals[o.xrec_slot?])
-            else {
-                return None;
-            };
-            if !Rc::ptr_eq(caller_rec, rc) {
-                return None;
-            }
-            if o.kind == ObjKind::Page {
-                return Some(caller_xrec.clone());
-            }
-            let trigger = objects[f.object].routines.get(f.routine).filter(|r| r.is_trigger)?;
-            let field_on_validate = trigger.field.is_some() && trigger.name.eq_ignore_ascii_case("OnValidate");
-            // The table's own field OnValidate.
-            let own =
-                o.kind == ObjKind::Table && f.object == object && fi.object as usize == object && field_on_validate;
-            let owner = |x: usize| self.table_or_its_extension(x, object);
-            let modify = trigger.container.as_ref().is_some_and(|(sec, _)| sec == "modify");
-            let measured = from_al_validate
-                && objects[object].kind == ObjKind::Table
-                && owner(f.object)
-                && owner(fi.object as usize)
-                && (field_on_validate || (modify && trigger.name.eq_ignore_ascii_case("OnAfterValidate")));
-            if !measured && !own {
-                return None;
-            }
-            (caller_xrec.clone(), measured)
-        };
-        if measured {
-            return Some(caller_xrec);
+    /// The page's xRec, when the code running in frame `f` is page code and `rc` is the page's Rec.
+    fn page_rec_xrec(&self, rc: &Rec, f: &Frame) -> Option<Rec> {
+        let fi = f.instance.borrow();
+        let o = &self.engine.program.objects[fi.object as usize];
+        if o.kind != ObjKind::Page {
+            return None;
         }
-        let blank = self.initial_fields(rc.borrow().table as usize);
-        let differs = !Self::same_values(&caller_xrec.borrow().fields, &blank);
-        (differs && assumptions::hit(Assumption::XrecTableProcFromFieldValidate)).then_some(caller_xrec)
+        let (Value::Record(caller_rec), Value::Record(caller_xrec)) = (&fi.globals[o.rec_slot?], &fi.globals[o.xrec_slot?])
+        else {
+            return None;
+        };
+        Rc::ptr_eq(caller_rec, rc).then(|| caller_xrec.clone())
     }
 
     /// Whether object `x` is table `object` itself or one of its table extensions.
