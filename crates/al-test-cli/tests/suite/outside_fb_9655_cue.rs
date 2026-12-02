@@ -4,9 +4,7 @@
 //! `coded_cue_group_part`), a cuegroup and fields with DrillDown = true and Style = Unfavorable in the third FactBox. The probe
 //! and the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedCueGroupPart,
-};
+use al_builtins::assumptions::Assumption::{ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedCueGroupPart};
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it.
@@ -32,10 +30,7 @@ fn issue_9655_cue_group_cells() {
     assert_eq!(o.len(), 5);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        for id in [
-            ListNewLineExtraCodeCodedCueGroupPart,
-            ListNewLineExtraCodeCoded,
-        ] {
+        for id in [ListNewLineExtraCodeCodedCueGroupPart, ListNewLineExtraCodeCoded] {
             assert!(marks.contains(&id), "{name}: {marks:?}");
         }
     }

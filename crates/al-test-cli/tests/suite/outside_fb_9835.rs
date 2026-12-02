@@ -7,10 +7,9 @@
 //! probe and the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingFieldRelation,
-    ListNewLineExtraCodeCodedLandingRelation, ListNewLineExtraCodeCodedLaterRelationCode,
-    ListNewLineExtraCodeCodedPageProperties, ListNewLineExtraCodeCodedSortedView,
-    ListNewLineExtraCodeCodedSortedViewPageProperties,
+    ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingFieldRelation, ListNewLineExtraCodeCodedLandingRelation,
+    ListNewLineExtraCodeCodedLaterRelationCode, ListNewLineExtraCodeCodedPageProperties,
+    ListNewLineExtraCodeCodedSortedView, ListNewLineExtraCodeCodedSortedViewPageProperties,
 };
 use al_test_cli::report::Outcome;
 

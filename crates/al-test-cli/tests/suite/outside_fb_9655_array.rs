@@ -5,9 +5,7 @@
 //! pages/code_inserted_coded.rs `coded_array_element_binding`), a read-only field control bound to `Extra[1]`. The
 //! probe and the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedArrayElementControl,
-};
+use al_builtins::assumptions::Assumption::{ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedArrayElementControl};
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it.
@@ -35,10 +33,7 @@ fn issue_9655_array_element_cells() {
     assert_eq!(o.len(), 7);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        for id in [
-            ListNewLineExtraCodeCodedArrayElementControl,
-            ListNewLineExtraCodeCoded,
-        ] {
+        for id in [ListNewLineExtraCodeCodedArrayElementControl, ListNewLineExtraCodeCoded] {
             assert!(marks.contains(&id), "{name}: {marks:?}");
         }
     }
