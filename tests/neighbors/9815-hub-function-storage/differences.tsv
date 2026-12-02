@@ -69,6 +69,7 @@ N15 K5 Past Cap::T30_Reads	ASSUMED hub-function-storage (test 30, corpus PR 1836
 N15 K5 Past Cap::T31_GetRefused	REFUSED a read of isolated storage key 'nb39' in a test after the 30th of this codeunit	29
 N15 K5 Past Cap::T32_Contains	ASSUMED ran-after-refused-step (runs after T31's refused Get of the same codeunit)	29
 N15 K5 Past Cap::T33_SetThenGet	ASSUMED ran-after-refused-step (runs after T31's refused Get of the same codeunit)	29
+N15 K5 Past Cap::T34_GetAfterEarlierWrite	ASSUMED ran-after-refused-step (runs after T31's refused Get of the same codeunit)	29
 # Past the 30th test, a Get of a key a later test rewrote (test 10): main's value, unmarked, so T31_GetRewritten has no row.
 N15 K5 Past Cap Rewritten::T10_Writes	ASSUMED hub-function-storage (main's value; the mark is new)	29
 # Past the 30th test, a Get whose value does not decide the result: main passes, BC would pass (v0 is not empty); refused.
