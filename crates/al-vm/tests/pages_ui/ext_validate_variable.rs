@@ -278,7 +278,7 @@ fn refused(routine: &str) {
     }
 }
 
-/// ModifyVariableControlPageTypes.al:647 ModifyVariableControl_ListPlus_OpenEdit_TwoExtensions_BeforePageAfter: the
+/// ModifyVariableControlPageTypes.al:647 ModifyVariableControl_ListPlus_OpenEdit_BeforePageAfterInExtensionOrder: the
 /// extensions' OnBeforeValidate, the control's own OnValidate, the extensions' OnAfterValidate in extension order, each
 /// reading the new value (Low has both triggers, High OnAfterValidate alone: the reported extension of Work Center Load).
 #[test]
