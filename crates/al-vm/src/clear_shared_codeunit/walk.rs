@@ -56,12 +56,11 @@ impl Session {
     /// ClearSharedCodeunitSaleTreeIfaceViewIfaceVar.al Tree_SessionClearAll_OverDirtyTree :454): the binding is what AL
     /// code reads, so that reset is always observable.
     pub(super) fn clear_all_walk_in_place(&mut self, owner: usize, root: &Rc<RefCell<Instance>>, iface: bool) -> bool {
-        let mut walk = Walk::default();
         // The owners of open corpus PR 1824 (ClearSharedCodeunitWalkFacts.al C12_Owner_Plain :810, _Normal :833,
         // _TableNo :856, _Report :879, _SingleInstanceNotSession :902) and of corpus PR 1810 (a test codeunit,
         // ClearSharedCodeunitSaleTreeIfaceView.al Tree_ClearAllAtEnd :655, and the SingleInstance session,
         // Tree_SessionClearAll_OverDirtyTree :685) reset the same instances.
-        walk.unmeasured = self.owner_kind(owner).is_none();
+        let mut walk = Walk { unmeasured: self.owner_kind(owner).is_none(), ..Walk::default() };
         walk.link(root, 2);
         self.walk_reach(root, &mut walk);
         // A temporary table that holds rows or that a record outside shares, in an instance the walk reaches: no probe of
