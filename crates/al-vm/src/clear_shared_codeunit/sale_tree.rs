@@ -11,12 +11,14 @@
 //! A tree whose nodes implement interfaces or hold Interface globals is served by the cells of corpus PR 1805 (merged,
 //! awaiting pin) instead (`iface_tree.rs`, [`super::Store::IfaceTree`]): the walk, the holders and the stack below read
 //! the few facts that differ.
-//! A tree of PR 1789 with view nodes ([`Session::view_node`], "CSX View": one interface, JSON, Guid, Boolean and Enum
-//! globals) is one of corpus PR 1810 (merged, awaiting pin; [`super::Store::ViewTree`], assumption
-//! clear-all-sale-tree-view): the same cells, holders and stack, with the same values (ClearSharedCodeunitSaleTreeIfaceView.al).
+//! A tree of PR 1789 with one view codeunit ([`Session::view_node`], "CSX View": one interface, JSON, Guid, Boolean and
+//! Enum globals) in one of the three positions corpus PR 1810 measures ([`Session::view_as_measured`]) is one of PR 1810
+//! (merged, awaiting pin; [`super::Store::ViewTree`], assumption clear-all-sale-tree-view): the same cells, holders and
+//! stack, with the same values (ClearSharedCodeunitSaleTreeIfaceView.al). The fact a refused tree fails is named by
+//! `sale_tree_why.rs`.
 //! A RecordRef array element the tree holds is served only in the state the cells measure ([`record_refs_as_measured`]); any
 //! other state refuses.
-//! Which codeunits form the tree is [`Session::sale_tree`]'s, which holders the cells measure
+//! Which codeunits form the tree, and its store kind, is [`Session::sale_tree_checked`]'s, which holders the cells measure
 //! [`Session::sale_tree_as_measured`]'s; the (owner, holding) cell is [`super::measured`]'s.
 //! Entry points: `Session::sale_tree` (from `Session::measured_cell`, after the cells of the other stores) and `Session::sale_tree_as_measured` (from
 //! `Session::measured_cell`).
@@ -44,22 +46,31 @@ struct Reached {
 }
 
 impl Session {
-    /// The codeunit of the root of the tree `ClearAll()` in `owner` resets for its global `store`, when `store` is a node of
-    /// a tree corpus PR 1789 measures and no other store shape names. The root is `store` for a Test codeunit owner, and
-    /// for the SingleInstance session the one codeunit global of it from which the session is reached [`SINGLE_INSTANCE_LEVEL`]
-    /// levels down. The tree is every codeunit reached through codeunit globals from the root, at most [`MAX_DEPTH`]
-    /// levels deep, and each of them (or each passes [`Session::iface_tree_node`]; a [`Session::view_node`] may stand for
-    /// one): has no TableNo, lists no interface,
-    /// declares only globals of a [`sale_kind`], is not
-    /// SingleInstance, or is the one SingleInstance codeunit of the tree, at level [`SINGLE_INSTANCE_LEVEL`] (the owner,
-    /// when the owner is the session); and the nodes other than the root and that SingleInstance codeunit hold no cycle
-    /// among themselves (every cell of the corpus cycles through the root, a self link or a back link, or through the
-    /// SingleInstance codeunit: "CSB Front" and "CSB Sess").
-    pub(super) fn sale_tree(&self, owner: usize, store: usize) -> Option<usize> {
+    /// The root of the tree `ClearAll()` in `owner` resets for its global `store` and the store kind of the tree, when
+    /// `store` is a node of a tree corpus PR 1789, PR 1805 or PR 1810 measures and no other store shape names
+    /// ([`Session::sale_tree_checked`]).
+    pub(super) fn sale_tree(&self, owner: usize, store: usize) -> Option<(usize, Store)> {
+        self.sale_tree_checked(owner, store).ok()
+    }
+
+    /// [`Session::sale_tree`], or the first fact of the rule the tree fails (for the refusal text). The root is `store` for
+    /// a Test codeunit owner, and for the SingleInstance session the one codeunit global of it from which the session is
+    /// reached [`SINGLE_INSTANCE_LEVEL`] levels down. The tree is every codeunit reached through codeunit globals from the
+    /// root ([`Session::tree_levels`]). The rule:
+    /// - the root is not SingleInstance; at most one node is, at level [`SINGLE_INSTANCE_LEVEL`] (the owner, when the owner
+    ///   is the session); no node is deeper than [`MAX_DEPTH`];
+    /// - every node is a [`Session::sale_node`] ([`Store::SaleTree`]); or every node passes [`Session::iface_tree_node`]
+    ///   and one is no sale node ([`Store::IfaceTree`], PR 1805); or every node is a sale node or a
+    ///   [`Session::view_node`], one codeunit is a view node, and it sits where [`Session::view_as_measured`] says
+    ///   ([`Store::ViewTree`], PR 1810);
+    /// - the nodes other than the root and the SingleInstance node hold no cycle among themselves (every cell of the
+    ///   corpus cycles through the root, a self link or a back link, or through the SingleInstance node: "CSB Front" and
+    ///   "CSB Sess").
+    pub(super) fn sale_tree_checked(&self, owner: usize, store: usize) -> Result<(usize, Store), TreeFail> {
         let program = &self.engine.program;
-        let root = match self.owner_kind(owner)? {
-            Owner::Test => store,
-            Owner::SingleInstance => {
+        let root = match self.owner_kind(owner) {
+            Some(Owner::Test) => store,
+            Some(Owner::SingleInstance) => {
                 let mut roots = (program.objects[owner].globals.iter())
                     .filter_map(|g| match g.ty {
                         RtType::Codeunit(c) => Some(c as usize),
@@ -72,30 +83,106 @@ impl Session {
                                 None => self.session_holder(owner, *c),
                             }
                     });
-                let root = roots.next()?;
+                let root = roots.next().ok_or(TreeFail::Root)?;
                 if roots.any(|c| c != root) || !self.tree_levels(root).contains_key(&store) {
-                    return None;
+                    return Err(TreeFail::Root);
                 }
                 root
             }
-            _ => return None,
+            _ => return Err(TreeFail::Owner),
         };
         let levels = self.tree_levels(root);
         let singles: Vec<usize> = (levels.keys().copied())
             .filter(|o| self.engine.object_facts[*o].single_instance)
             .collect();
-        let single_ok = match singles.as_slice() {
+        if !self.plain_codeunit(root) {
+            return Err(TreeFail::RootSingle { root });
+        }
+        if !match singles.as_slice() {
             [] => true,
             [s] => levels[s] == SINGLE_INSTANCE_LEVEL,
             _ => false,
+        } {
+            return Err(TreeFail::Singles { root });
+        }
+        if let Some((object, level)) = levels.iter().find(|(_, l)| **l > MAX_DEPTH) {
+            return Err(TreeFail::Depth {
+                object: *object,
+                level: *level,
+            });
+        }
+        let sale_or_view = |o: &usize| self.sale_node(*o) || self.view_node(*o);
+        let kind =
+            if !levels.keys().all(|o| self.sale_node(*o)) && levels.keys().all(|o| self.iface_tree_node(*o, root)) {
+                Store::IfaceTree
+            } else if levels.keys().all(sale_or_view) {
+                let views: Vec<usize> = levels.keys().copied().filter(|o| self.view_node(*o)).collect();
+                match views.as_slice() {
+                    [] => Store::SaleTree,
+                    [view] if self.view_as_measured(*view, root, &levels, &singles) => Store::ViewTree,
+                    [view] => return Err(TreeFail::ViewPosition { view: *view }),
+                    _ => return Err(TreeFail::Views { root }),
+                }
+            } else {
+                let first = |ok: &dyn Fn(&usize) -> bool| levels.iter().find(|(o, _)| !ok(o)).map(|(o, l)| (*o, *l));
+                return Err(match first(&|o| sale_or_view(o) || self.iface_tree_node(*o, root)) {
+                    Some((object, level)) => TreeFail::Node {
+                        object,
+                        level,
+                        fact: self.node_fact(object),
+                    },
+                    None => TreeFail::Mixed {
+                        sale: first(&sale_or_view).map_or(root, |(o, _)| o),
+                        iface: first(&|o| self.iface_tree_node(*o, root)).map_or(root, |(o, _)| o),
+                    },
+                });
+            };
+        if !self.sale_plain_acyclic(root, &levels) {
+            return Err(TreeFail::Cycle { root });
+        }
+        Ok((root, kind))
+    }
+
+    /// Whether view codeunit `view` of the tree of `root` (levels `levels`, SingleInstance nodes `singles`) sits where a
+    /// file of corpus PR 1810 (merged, awaiting pin; assumption clear-all-sale-tree-view) measures one: it is not the root,
+    /// the tree has one SingleInstance node, held by one node of the tree, at level 1 ("CSX Front"), and the view's holders
+    /// among the nodes, each through one codeunit global, are exactly
+    /// - the SingleInstance node ("CSX Sess" View, ClearSharedCodeunitSaleTreeIfaceView.al:351);
+    /// - the SingleInstance node and that level-1 node ("CSX1 Sess" View and "CSX1 Front" View,
+    ///   ClearSharedCodeunitSaleTreeIfaceViewShared.al); or
+    /// - one codeunit at level 2 that the level-1 node alone holds, through two globals ("CSX3 Stack" View, held by
+    ///   "CSX3 Front" StackA and StackB, ClearSharedCodeunitSaleTreeIfaceViewDeep.al).
+    fn view_as_measured(
+        &self,
+        view: usize,
+        root: usize,
+        levels: &std::collections::BTreeMap<usize, usize>,
+        singles: &[usize],
+    ) -> bool {
+        let objects = &self.engine.program.objects;
+        let holds = |h: usize, o: usize| {
+            (objects[h].globals.iter())
+                .filter(|g| matches!(g.ty, RtType::Codeunit(c) if c as usize == o))
+                .count()
         };
-        (self.plain_codeunit(root)
-            && single_ok
-            && levels.values().all(|d| *d <= MAX_DEPTH)
-            && (levels.keys().all(|o| self.sale_node(*o) || self.view_node(*o))
-                || levels.keys().all(|o| self.iface_tree_node(*o, root)))
-            && self.sale_plain_acyclic(root, &levels))
-        .then_some(root)
+        let holders = |o: usize| -> Vec<usize> { levels.keys().copied().filter(|h| holds(*h, o) > 0).collect() };
+        let ([single], false) = (singles, view == root) else {
+            return false;
+        };
+        let [front] = holders(*single)[..] else {
+            return false;
+        };
+        let viewers = holders(view);
+        levels[&front] == 1
+            && viewers.iter().all(|h| holds(*h, view) == 1)
+            && match viewers[..] {
+                [s] if s == *single => true,
+                [a, b] => (a, b) == (*single, front) || (b, a) == (*single, front),
+                [stack] => {
+                    stack != front && levels[&stack] == 2 && holders(stack) == [front] && holds(front, stack) == 2
+                }
+                _ => false,
+            }
     }
 
     /// Whether `object` is a SingleInstance codeunit with no TableNo and no interface whose globals are Integers and one
@@ -106,7 +193,7 @@ impl Session {
         self.engine.object_facts[object].single_instance
             && o.kind == al_ir::ObjKind::Codeunit
             && o.rec_slot.is_none()
-            && self.implements_no_interface(object)
+            && self.implemented_interfaces(object) == 0
             && (o
                 .globals
                 .iter()
@@ -142,44 +229,40 @@ impl Session {
         levels
     }
 
-    /// Whether codeunit `object` may be a node of a [`Session::sale_tree`]: no TableNo, no interface, and every global one
-    /// of [`sale_kind`].
+    /// Whether codeunit `object` may be a node of a [`Session::sale_tree`] (corpus PR 1789): a codeunit with no TableNo,
+    /// no interface, and every global one of [`sale_kind`].
     pub(super) fn sale_node(&self, object: usize) -> bool {
-        let o = &self.engine.program.objects[object];
-        o.kind == al_ir::ObjKind::Codeunit
-            && o.rec_slot.is_none()
-            && self.implements_no_interface(object)
-            && o.globals.iter().all(sale_kind)
+        self.implemented_interfaces(object) == 0 && self.node_fact(object).is_none()
     }
 
     /// Whether codeunit `object` is a view node of corpus PR 1810 (merged, awaiting pin; assumption clear-all-sale-tree-view):
-    /// "CSX View" (ClearSharedCodeunitSaleTreeIfaceView.al:101-135, NP's "NPR POS View"): no TableNo, not SingleInstance,
-    /// exactly one interface after `implements`, and every global a JsonObject, JsonArray, Guid, Boolean or Enum, so it
-    /// holds no codeunit and nothing back. Two interfaces, other kinds, SingleInstance and a back link are not measured.
+    /// "CSX View" (ClearSharedCodeunitSaleTreeIfaceView.al:101-135, NP's "NPR POS View"): a codeunit with no TableNo, not
+    /// SingleInstance, exactly one interface after `implements`, and every global one of [`view_kind`], so it holds no
+    /// codeunit and nothing back.
     pub(super) fn view_node(&self, object: usize) -> bool {
+        self.implemented_interfaces(object) == 1 && self.node_fact(object).is_none()
+    }
+
+    /// What makes codeunit `object` neither a [`Session::sale_node`] nor a [`Session::view_node`], `None` when it is one of
+    /// them: the one place both rules are read.
+    pub(super) fn node_fact(&self, object: usize) -> Option<NodeFact> {
         let o = &self.engine.program.objects[object];
-        o.kind == al_ir::ObjKind::Codeunit
-            && o.rec_slot.is_none()
-            && !self.engine.object_facts[object].single_instance
-            && self.implements_one_interface(object)
-            && (o.globals.iter()).all(|g| {
-                !g.label
-                    && matches!(
-                        g.ty,
-                        RtType::Library(K::JsonObject | K::JsonArray)
-                            | RtType::Guid
-                            | RtType::Boolean
-                            | RtType::Enum(_)
-                    )
-            })
+        if !self.codeunit_no_tableno(object) {
+            return Some(NodeFact::TableNo);
+        }
+        match self.implemented_interfaces(object) {
+            0 => (o.globals.iter().position(|g| !sale_kind(g))).map(|slot| NodeFact::Global { slot, view: false }),
+            1 if self.engine.object_facts[object].single_instance => Some(NodeFact::SingleInstanceView),
+            1 => (o.globals.iter().position(|g| !view_kind(g))).map(|slot| NodeFact::Global { slot, view: true }),
+            n => Some(NodeFact::Interfaces(n)),
+        }
     }
 
-    /// Whether the tree of root codeunit `root` ([`Session::sale_tree`]) has a [`Session::view_node`]: a tree of corpus
-    /// PR 1810 ([`super::Store::ViewTree`]).
-    pub(super) fn view_tree(&self, root: usize) -> bool {
-        self.tree_levels(root).keys().any(|o| self.view_node(*o))
+    /// Whether `object` is a codeunit with no TableNo: what every node of a [`Session::sale_tree`] is.
+    pub(super) fn codeunit_no_tableno(&self, object: usize) -> bool {
+        let o = &self.engine.program.objects[object];
+        o.kind == al_ir::ObjKind::Codeunit && o.rec_slot.is_none()
     }
-
     /// Whether the codeunit globals among the nodes of `levels` that are not SingleInstance, other than `root`, form no
     /// cycle (each node's edges to `root` and from a SingleInstance node are left out).
     fn sale_plain_acyclic(&self, root: usize, levels: &std::collections::BTreeMap<usize, usize>) -> bool {
@@ -473,6 +556,16 @@ fn record_refs_as_measured(g: &Value) -> bool {
         }),
         _ => true,
     }
+}
+
+/// Whether global `g` of a [`Session::view_node`] is of a kind "CSX View" declares (ClearSharedCodeunitSaleTreeIfaceView.al
+/// :103-108): a JsonObject, a JsonArray, a Guid, a Boolean or an Enum, no Label.
+fn view_kind(g: &al_ir::Slot) -> bool {
+    !g.label
+        && matches!(
+            g.ty,
+            RtType::Library(K::JsonObject | K::JsonArray) | RtType::Guid | RtType::Boolean | RtType::Enum(_)
+        )
 }
 
 /// Whether global `g` of a node of a [`Session::sale_tree`] is of a kind the cells of corpus PR 1789 declare: an Integer,

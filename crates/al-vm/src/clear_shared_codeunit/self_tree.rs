@@ -48,7 +48,7 @@ impl Session {
     fn self_tree_node(&self, object: usize) -> bool {
         self.plain_codeunit(object)
             && self.engine.program.objects[object].rec_slot.is_none()
-            && self.implements_no_interface(object)
+            && self.implemented_interfaces(object) == 0
     }
 
     /// Whether every global of codeunit `object`, `depth` levels below `store`, is one [`Session::self_tree`] admits;
@@ -188,7 +188,7 @@ impl Session {
         let kind = self.owner_kind(object)?;
         let one_store = matches!(self.engine.program.objects[object].globals.as_slice(),
             [g] if !g.label && matches!(g.ty, RtType::Codeunit(c) if c as usize == store))
-            && self.implements_no_interface(object);
+            && self.implemented_interfaces(object) == 0;
         match kind {
             Owner::Test if running_test => Some(kind),
             Owner::SingleInstance | Owner::Plain if one_store => Some(kind),

@@ -24,7 +24,7 @@ impl Session {
         let temp = |g: &al_ir::Slot| !g.label && matches!(g.ty, RtType::Record(_, true));
         let text = |g: &al_ir::Slot| !g.label && g.ty == RtType::Text(None);
         self.engine.object_facts[object].manual_subscriber
-            && self.implements_no_interface(object)
+            && self.implemented_interfaces(object) == 0
             && matches!(globals.as_slice(), [a, b] if temp(a) && text(b))
     }
 

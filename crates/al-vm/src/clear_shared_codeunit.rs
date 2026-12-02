@@ -16,6 +16,7 @@
 
 mod iface_tree;
 mod sale_tree;
+mod sale_tree_why;
 mod self_tree;
 mod temp_rows;
 mod uncalled_tree;
@@ -26,6 +27,7 @@ use super::*;
 use crate::var_option::ArrayOf;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::LibraryValue;
+use sale_tree_why::{NodeFact, TreeFail};
 use std::rc::Weak;
 
 impl Session {
@@ -785,10 +787,15 @@ impl Session {
                     Some(u) => u.describe(objects),
                     None => "no measured store shape".to_string(),
                 },
-                (_, u) => match u {
-                    Some(u) => u.describe(objects),
-                    None => "no measured store shape".to_string(),
-                },
+                // A Test or SingleInstance owner of a codeunit tree: the fact the tree rule fails is named after the one
+                // the store rule fails, so the text holds for both rules.
+                (_, u) => {
+                    let kinds = u.map_or("no measured store shape".to_string(), |u| u.describe(objects));
+                    match self.sale_tree_checked(owner, store) {
+                        Err(f) if f.past_root() => format!("{kinds}; as a codeunit tree: {}", f.describe(objects)),
+                        _ => kinds,
+                    }
+                }
             },
             (Some(o), Some(s)) if !measured(o, s, holding, hold) => format!(
                 "an instance {} held by {} is not measured for {} store",
@@ -877,14 +884,7 @@ impl Session {
             .store_kind_in(owner, store)
             .filter(|s| self.store_cell(o, *s, owner, v, holding, hold, site));
         main.or_else(|| {
-            let root = self.sale_tree(owner, store)?;
-            let s = if self.iface_tree(root).is_some() {
-                Store::IfaceTree
-            } else if self.view_tree(root) {
-                Store::ViewTree
-            } else {
-                Store::SaleTree
-            };
+            let (root, s) = self.sale_tree(owner, store)?;
             (measured(o, s, holding, hold)
                 && self.sale_tree_as_measured(root, rc, site)
                 && !self.holds_bound_codeunit(v))
@@ -923,7 +923,7 @@ impl Session {
             // (ClearSharedCodeunitOwnerKinds.al:183, StorePlus_UnusedAlias :684; ClearSharedCodeunitPlusUncalled.al), which
             // implements no interface: no Interface, List or Dictionary slot can share it.
             && ((s, holding) != (Store::TempRefPlus, Holding::SharedUncalled)
-                || self.implements_no_interface(rc.borrow().object as usize))
+                || self.implemented_interfaces(rc.borrow().object as usize) == 0)
             && (s != Store::PriceList || hold != TempHold::SharedTable || self.temp_rows_now(v))
             // The owner with a TableNo over a store nothing else holds: measured for the store of ClearAllTempRowsRun.al
             // only, bound or not (`temp_rows.rs`).
@@ -935,16 +935,12 @@ impl Session {
             && !self.store_runs(v)
     }
 
-    /// Whether codeunit `object` lists no interface after `implements` ([`al_ir::IMPLEMENTS_INTERFACE`]).
-    fn implements_no_interface(&self, object: usize) -> bool {
+    /// How many interfaces codeunit `object` lists after `implements` ([`al_ir::IMPLEMENTS_INTERFACE`], absent for none).
+    fn implemented_interfaces(&self, object: usize) -> usize {
         let o = &self.engine.program.objects[object];
-        o.properties.iter().all(|(k, _)| k != al_ir::IMPLEMENTS_INTERFACE)
-    }
-
-    /// Whether codeunit `object` lists exactly one interface after `implements` ([`al_ir::IMPLEMENTS_INTERFACE`]).
-    fn implements_one_interface(&self, object: usize) -> bool {
-        let o = &self.engine.program.objects[object];
-        (o.properties.iter()).any(|(k, v)| k == al_ir::IMPLEMENTS_INTERFACE && v == "1")
+        (o.properties.iter())
+            .find(|(k, _)| k == al_ir::IMPLEMENTS_INTERFACE)
+            .map_or(0, |(_, v)| v.parse().expect("al-sema writes the interface count"))
     }
 
     /// Whether a global of instance `rc`, or of an instance a codeunit global of it holds, holds a scalar other than its
@@ -1789,8 +1785,8 @@ enum Store {
     /// awaiting pin; [`Session::iface_tree`], assumption clear-all-interface-tree); [`Session::measured_cell`] gives
     /// it in its place.
     IfaceTree,
-    /// A [`Store::SaleTree`] with a view node that implements one interface ([`Session::view_node`]), of corpus PR 1810
-    /// (merged, awaiting pin; assumption clear-all-sale-tree-view); [`Session::measured_cell`] gives it in its place.
+    /// A [`Store::SaleTree`] with one view codeunit that implements one interface ([`Session::view_node`]), in a position
+    /// of corpus PR 1810 (merged, awaiting pin; assumption clear-all-sale-tree-view; [`Session::sale_tree_checked`]).
     ViewTree,
 }
 

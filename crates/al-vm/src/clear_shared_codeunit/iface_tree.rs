@@ -29,9 +29,8 @@ impl Session {
     /// Store"), else [`Session::iface_node`].
     pub(super) fn iface_tree_node(&self, object: usize, root: usize) -> bool {
         let o = &self.engine.program.objects[object];
-        o.kind == al_ir::ObjKind::Codeunit
-            && o.rec_slot.is_none()
-            && if self.implements_no_interface(object) {
+        self.codeunit_no_tableno(object)
+            && if self.implemented_interfaces(object) == 0 {
                 (o.globals.iter())
                     .all(|g| !g.label && matches!(g.ty, RtType::Integer | RtType::Codeunit(_) | RtType::Interface(_)))
             } else {
@@ -44,9 +43,8 @@ impl Session {
     /// ClearSharedCodeunitTreeIface.al:40-128; "CSI C Node" with its back link, ClearSharedCodeunitTreeIfaceTestGlobal.al).
     fn iface_node(&self, object: usize, root: usize) -> bool {
         let o = &self.engine.program.objects[object];
-        o.kind == al_ir::ObjKind::Codeunit
-            && o.rec_slot.is_none()
-            && !self.implements_no_interface(object)
+        self.codeunit_no_tableno(object)
+            && self.implemented_interfaces(object) > 0
             && !self.engine.object_facts[object].single_instance
             && (o.globals.iter()).all(|g| {
                 !g.label
