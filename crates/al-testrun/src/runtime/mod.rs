@@ -94,6 +94,9 @@ pub struct Manifest {
     pub platform_internals_visible_to: Vec<al_deps::package::InternalsGrant>,
     /// The app's `WebServices.xml` (`al_deps::load::web_services_xml`).
     pub web_services: al_ir::WebServicesXml,
+    /// The dependency ids the caller added to the app's `dependencies` for its floors (al-testrun
+    /// `Dependencies::add_implied_to_folders`, al-runner issue 10028); empty for every other app.
+    pub implied_dependencies: Vec<String>,
 }
 
 /// The components of `path` made absolute, with `.` and `..` resolved without touching the file system.

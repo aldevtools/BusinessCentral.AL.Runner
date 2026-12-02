@@ -18,6 +18,7 @@ use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 mod dump;
+mod implied_use;
 mod moved_tables;
 pub(crate) mod stored;
 mod subscriber_publisher;
@@ -296,6 +297,8 @@ pub struct Workspace {
     /// The ids (lower case) of the apps the platform package's `InternalsVisibleTo` grants access to its internal
     /// members, matched by id and publisher by the caller ([`Workspace::set_internals_granted`]).
     internals_granted: Vec<String>,
+    /// The dependencies the caller added for the apps' floors, and whether the compile used one (`implied_use.rs`).
+    implied: implied_use::ImpliedUse,
 }
 
 /// The gate that says from which BC major every table has the user-name system FlowFields.
@@ -436,6 +439,7 @@ impl Workspace {
             loaded_files: 0,
             user_name_fields: symbols.contains(&format!("BC{}PLUS", USER_NAME_FIELDS_GATE.since_bc())),
             internals_granted: Vec::new(),
+            implied: Default::default(),
         };
         let all: Vec<&AppSource> = apps.iter().collect();
         ws.visible = (0..apps.len()).map(|i| visible_from(&all, i)).collect();
@@ -499,6 +503,7 @@ impl Workspace {
         self.loaders.extend((0..apps.len()).map(|_| None));
         self.compiled = OnceLock::new();
         self.unreached = OnceLock::new();
+        self.implied.reset();
         self.ingest(apps, (0..self.kinds.len()).map(|_| None).collect(), None);
         Ok(())
     }
@@ -556,6 +561,7 @@ impl Workspace {
         self.loaded_files = self.files.len();
         self.compiled = OnceLock::new();
         self.unreached = OnceLock::new();
+        self.implied.reset();
         removed
     }
 
@@ -1283,7 +1289,7 @@ impl Workspace {
                 .iter()
                 .position(|d| d.app == a && d.decl.alias.eq_ignore_ascii_case(name) && in_namespace(d))
         };
-        find(app).or_else(|| self.visible[app].iter().find_map(|&a| find(a)))
+        find(app).or_else(|| self.visible[app].iter().find_map(|&a| find(a).filter(|_| self.sees(app, a))))
     }
 
     fn add_object(&mut self, o: ObjectSym) {
@@ -1327,20 +1333,22 @@ impl Workspace {
     /// (al-runner issue 6044: a `--dep` app on a workspace app).
     pub fn dependency_on_workspace(&self, app: usize) -> bool {
         self.kinds.get(app) == Some(&AppKind::Dependency)
-            && self.visible[app]
-                .iter()
-                .any(|&a| self.kinds.get(a).is_some_and(|k| *k != AppKind::Dependency))
+            && {
+                let on_workspace =
+                    |v: &BTreeSet<usize>| v.iter().any(|&a| self.kinds.get(a).is_some_and(|k| *k != AppKind::Dependency));
+                self.record_if_differs(app, on_workspace(&self.visible[app]), on_workspace)
+            }
     }
 
     /// Whether `app` sees `other`: itself or one of its dependencies, directly or through others.
     pub fn app_sees(&self, app: usize, other: usize) -> bool {
-        self.visible.get(app).is_some_and(|v| v.contains(&other))
+        self.visible.get(app).is_some() && self.sees(app, other)
     }
 
     /// How many apps `app` can see (itself and its transitive dependencies). A dependent sees
     /// more than anything it depends on, so this orders dependencies before their dependents.
     pub fn app_depth(&self, app: usize) -> usize {
-        self.visible[app].len()
+        self.record_if_differs(app, self.visible[app].len(), BTreeSet::len)
     }
 
     /// Resolves an object reference written in `file`. `parts` is the name
@@ -1386,7 +1394,7 @@ impl Workspace {
             .get(&(kind, name.to_lowercase()))
             .into_iter()
             .flatten()
-            .filter(|&&i| self.visible[f.app].contains(&self.objects[i].app))
+            .filter(|&&i| self.sees(f.app, self.objects[i].app))
             .any(|&i| {
                 let ns = &self.objects[i].namespace;
                 ns.is_none() || eq_ns(ns, &f.namespace) || f.usings.iter().any(|u| eq_ns(ns, &Some(u.clone())))
@@ -1401,7 +1409,7 @@ impl Workspace {
             .into_iter()
             .flatten()
             .copied()
-            .filter(|&i| self.visible[app].contains(&self.objects[i].app))
+            .filter(|&i| self.sees(app, self.objects[i].app))
             .collect()
     }
 
@@ -1417,15 +1425,18 @@ impl Workspace {
     /// Application, which depends on the rest of the aggregate, is among the apps `app` sees.
     pub fn has_unloaded_dependency(&self, app: usize) -> bool {
         let loaded = |id: &str| self.apps.iter().any(|x| x.id.eq_ignore_ascii_case(id));
-        let sees_base = self.visible[app]
-            .iter()
-            .any(|&a| self.apps[a].id.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID));
-        self.visible[app].iter().any(|&a| {
-            self.apps[a]
-                .dependencies
+        let unloaded = |visible: &BTreeSet<usize>| {
+            let sees_base = visible
                 .iter()
-                .any(|d| !loaded(d) && !(sees_base && d.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID)))
-        })
+                .any(|&a| self.apps[a].id.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID));
+            visible.iter().any(|&a| {
+                self.apps[a]
+                    .dependencies
+                    .iter()
+                    .any(|d| !loaded(d) && !(sees_base && d.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID)))
+            })
+        };
+        self.record_if_differs(app, unloaded(&self.visible[app]), unloaded)
     }
 
     /// The id of the platform table `parts` names when nothing provides rows for it. The id is
@@ -1451,9 +1462,12 @@ impl Workspace {
     /// Whether Microsoft's Base Application is among the apps `app` sees. Then no app is absent that
     /// could shadow a name, and the tiers resolve as the compiler resolves them.
     pub(crate) fn sees_base_application(&self, app: usize) -> bool {
-        self.visible[app].iter().any(|&a| {
-            self.kinds[a] == AppKind::Dependency && self.apps[a].name.eq_ignore_ascii_case("Base Application")
-        })
+        let sees = |visible: &BTreeSet<usize>| {
+            visible.iter().any(|&a| {
+                self.kinds[a] == AppKind::Dependency && self.apps[a].name.eq_ignore_ascii_case("Base Application")
+            })
+        };
+        self.record_if_differs(app, sees(&self.visible[app]), sees)
     }
 
     /// A `TableRelation` target. The file of a dependency app resolves it among the apps that app
@@ -1469,7 +1483,8 @@ impl Workspace {
     /// Otherwise it resolves as `resolve_ref_certain` does.
     pub fn resolve_relation_target(&self, file: usize, kind: ObjKind, parts: &[String]) -> Resolution {
         let app = self.files[file].app;
-        if self.kinds[app] == AppKind::Dependency || self.sees_base_application(app) || self.no_app_absent(app) {
+        // `no_app_absent` first: where it holds, whether the app sees Base Application does not decide (`implied_use.rs`).
+        if self.kinds[app] == AppKind::Dependency || self.no_app_absent(app) || self.sees_base_application(app) {
             self.resolve_in_scope(file, kind, parts, Tiers::Relation, true)
         } else {
             self.resolve_ref_certain(file, kind, parts)
@@ -1489,7 +1504,7 @@ impl Workspace {
         let certain_only = tiers == Tiers::Certain;
         let f = &self.files[file];
         let visible = |i: &usize| {
-            self.visible[f.app].contains(&self.objects[*i].app)
+            self.sees(f.app, self.objects[*i].app)
                 && (!check_usable || (self.in_compile(*i) && self.usable(*i)))
         };
         let Some(name) = parts.last() else {
@@ -1604,7 +1619,7 @@ impl Workspace {
     /// Resolves a reference as seen from `from_app` (None = from anywhere).
     pub fn lookup(&self, from_app: Option<usize>, kind: ObjKind, name_or_id: &str) -> Option<usize> {
         let visible = |i: &&usize| {
-            from_app.is_none_or(|a| self.visible[a].contains(&self.objects[**i].app))
+            from_app.is_none_or(|a| self.sees(a, self.objects[**i].app))
                 && self.in_compile(**i)
                 && self.usable(**i)
         };

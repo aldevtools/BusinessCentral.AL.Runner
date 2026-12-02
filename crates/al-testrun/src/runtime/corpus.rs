@@ -815,9 +815,11 @@ impl CorpusRuntime {
                         // apps' sources are not read again: the kept compile has them.
                         Grow::From(kept, keep) => {
                             let apps = std::mem::take(&mut apps);
+                            let implied = internals_grant::implied_dependencies(&apps, manifests);
                             let (ws, lowered, kept) = grow_from_kept(
                                 *kept,
                                 keep,
+                                implied,
                                 apps,
                                 &kinds,
                                 &dep_symbols,
@@ -921,7 +923,7 @@ impl CorpusRuntime {
             .then(|| (lowered.program.apps.clone(), lowered.program.sources.clone()));
         // Nothing else holds the program yet (a kept compile leaves it to the run, `al_sema::lower::Growable`), so this
         // does not copy it.
-        super::apply_manifests::apply(&mut lowered.program, manifests, opts);
+        super::apply_manifests::apply(&mut lowered.program, manifests, opts, ws.implied_dependencies_used());
         // The source lines of an app that includes its source in the symbols (the Code Coverage `Line`).
         {
             let program = std::sync::Arc::make_mut(&mut lowered.program);
@@ -2577,8 +2579,9 @@ pub(super) fn observed_detail(lowered: &Lowered, seen: &Observed) -> explain::Te
 /// for it: the next pass has the kept compile's apps, not this pass's own.
 #[allow(clippy::too_many_arguments)]
 fn grow_from_kept(
-    kept: KeptCompile,
+    mut kept: KeptCompile,
     keep: bool,
+    implied: Vec<(String, Vec<String>)>,
     mut apps: Vec<al_sema::workspace::AppSource>,
     kinds: &[al_sema::AppKind],
     dep_symbols: &[Option<BTreeSet<String>>],
@@ -2587,6 +2590,8 @@ fn grow_from_kept(
     roots: al_sema::check::Roots,
 ) -> Result<(al_sema::Workspace, al_sema::lower::Lowered, Option<GrowKept>), String> {
     let n_kept = kept.ws.apps.len();
+    // The grown compile's implied dependencies are this pass's (al-sema `workspace/implied_use.rs`).
+    kept.ws.set_implied_dependencies(implied);
     let more = apps.split_off(n_kept);
     retire(apps);
     let grow = if keep { al_sema::lower::grow_growable } else { grow_only };
