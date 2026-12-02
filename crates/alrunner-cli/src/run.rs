@@ -1533,13 +1533,7 @@ fn test_inner(
         // An app with an `application` or `platform` floor sees `Application`, what it propagates and
         // `System` without declaring them.
         for (app, input) in all_apps.iter_mut().zip(&inputs) {
-            let implied =
-                dependencies.implied_dependencies(input.json.platform.is_some(), input.json.application.is_some());
-            for id in implied {
-                if !id.eq_ignore_ascii_case(&app.id) && !app.dependencies.contains(&id) {
-                    app.dependencies.push(id);
-                }
-            }
+            dependencies.add_implied_dependencies(app, &input.json);
         }
         let mut kinds = vec![al_sema::AppKind::Workspace; all_apps.len()];
         let mut manifests: Vec<al_testrun::runtime::Manifest> = inputs.iter().map(|i| i.manifest.clone()).collect();
