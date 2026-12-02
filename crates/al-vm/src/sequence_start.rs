@@ -515,7 +515,9 @@ impl Session {
     /// Commits the open transaction as the commit of `by` (an AL `Commit()`, a guarded `Codeunit.Run`, an isolated
     /// event's subscriber).
     pub(crate) fn commit_as(&mut self, by: CommitBy) {
-        self.runner_log_commit(by == CommitBy::Statement);
+        if by == CommitBy::Statement {
+            self.runner_log_commit();
+        }
         self.access_notes.commit_by = Some(by);
         self.commit_transaction();
     }

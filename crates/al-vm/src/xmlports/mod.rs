@@ -387,7 +387,7 @@ impl Session {
             && self.tx.xp_export_try_world.is_none()
             && self.used_try_write_applies()
         {
-            self.tx.tx_world += 1;
+            self.tx.enter_world();
             self.tx.xp_export_try_world = Some(self.tx.tx_world);
             let r = self.xp_run_body(inst, dir, ret_used, static_form);
             self.tx.xp_export_try_world = None;

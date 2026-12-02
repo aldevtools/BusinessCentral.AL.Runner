@@ -1446,7 +1446,7 @@ impl Session {
         body: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let began_world = self.no_transaction();
-        self.tx.tx_world += 1;
+        self.tx.enter_world();
         let result = body(self);
         self.tx.tx_world -= 1;
         match result {

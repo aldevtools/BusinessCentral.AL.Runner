@@ -24,10 +24,14 @@ use std::collections::HashMap;
 
 type Key = (String, String);
 
-/// The writes of the session's tables (al-data `MemStore::writes`) and the calls of a temporary Record from AL code
-/// (`DataAccess::temporary_record_calls`, a temporary table having a store of its own), so far
-/// ([`Session::runner_log_rows`](crate::Session::runner_log_rows)).
-pub(crate) type Rows = (u64, u64);
+/// What a stretch can change besides number sequences, counted from the session's start
+/// ([`Session::runner_log_rows`](crate::Session::runner_log_rows)): the writes of the session's tables (al-data
+/// `MemStore::writes`), the calls of a temporary Record from AL code (`DataAccess::temporary_record_calls`, a temporary
+/// table having a store of its own), every commit of the session (`Session::commits`, whoever commits: an AL `Commit()`,
+/// a guarded or unguarded `Codeunit.Run`, a report, an XMLport import, a TestPage operation, an isolated event's
+/// subscriber), the writes of the CRM table connections' stores and the transaction worlds entered (`TxState::worlds_entered`:
+/// a `Codeunit.Run`, a report, an XMLport or a TestPage operation, whether it committed or not).
+pub(crate) type Rows = (u64, u64, u64, u64, u64);
 
 /// The assumptions of the cells whose majors al-version `runner_function_no_commit_measured` names: a served reader on
 /// a major that inherits them takes the inherited mark too (`Session::serve_measured`).
@@ -70,17 +74,16 @@ pub(crate) struct Call {
 }
 
 /// The calls of OnRun or of one test, by kind and key (the name without trailing spaces, in lower case), and what else
-/// the stretch did to the transaction: its AL Commit() statements (`commits`), its other commits (a guarded
-/// `Codeunit.Run` that succeeded, an isolated event's subscriber: `run_commits`), the rollbacks of a run that failed (a
+/// the stretch did to the transaction: its AL Commit() statements (`commits`), the rollbacks of a run that failed (a
 /// guarded `Codeunit.Run`, a report, an XMLport import, a background session, an isolated event's subscriber:
-/// `failed_runs`), and whether it wrote a table row or called a temporary Record (`wrote_rows`: [`Rows`] changed).
+/// `failed_runs`), and whether it committed, wrote a table row or a CRM row, or called a temporary Record (`changed`:
+/// [`Rows`] changed).
 #[derive(Debug, Default)]
 pub(crate) struct Stretch {
     calls: HashMap<(Kind, Key), Vec<Call>>,
     pub(crate) commits: u32,
-    run_commits: u32,
     failed_runs: u32,
-    wrote_rows: bool,
+    changed: bool,
 }
 
 impl Stretch {
@@ -94,10 +97,11 @@ impl Stretch {
         }
     }
 
-    /// The stretch committed nothing, no run in it failed, and it wrote no table row and called no temporary Record: test a of cells T1, T4, T5 and T6
-    /// of corpus PR 1841 and their OnRun, which only read the sequence.
+    /// The stretch committed nothing (no commit of the session at all), no run in it failed, and it wrote no table row or CRM
+    /// row and called no temporary Record: test a of cells T1, T4, T5 and T6 of corpus PR 1841 and their OnRun, which only
+    /// read the sequence.
     fn quiet(&self) -> bool {
-        (self.commits, self.run_commits, self.failed_runs, self.wrote_rows) == (0, 0, 0, false)
+        (self.commits, self.failed_runs, self.changed) == (0, 0, false)
     }
 
     /// The calls on `key` that change it, in order.
@@ -176,13 +180,9 @@ impl Log {
             .push(Call { method, commits_before });
     }
 
-    /// A commit: of an AL `Commit()` statement (`statement`), or of a guarded run or an isolated event's subscriber.
-    pub(crate) fn commit(&mut self, statement: bool) {
-        let stretch = self.running();
-        match statement {
-            true => stretch.commits += 1,
-            false => stretch.run_commits += 1,
-        }
+    /// An AL `Commit()` statement ran (every other commit shows in [`Rows`]).
+    pub(crate) fn commit(&mut self) {
+        self.running().commits += 1;
     }
 
     /// The rollback of a run that failed.
@@ -198,7 +198,7 @@ impl Log {
 
     /// The checkpoint after OnRun is taken, at `rows`: the tests begin.
     pub(crate) fn begin_tests(&mut self, rows: Rows) {
-        self.on_run.wrote_rows = rows != self.rows_at;
+        self.on_run.changed = rows != self.rows_at;
         self.rows_at = rows;
         self.in_tests = true;
         self.test = Stretch::default();
@@ -206,7 +206,7 @@ impl Log {
 
     /// The running test ended, at `rows`: its calls, and the next test begins.
     pub(crate) fn end_test(&mut self, rows: Rows) -> Stretch {
-        self.test.wrote_rows = rows != self.rows_at;
+        self.test.changed = rows != self.rows_at;
         self.rows_at = rows;
         std::mem::take(&mut self.test)
     }
@@ -675,14 +675,10 @@ mod tests {
         let all = key("");
         let quiet = stretch(seq, &all, &[("Next", 0)], 0);
         assert!(quiet.quiet());
-        // One fact flipped each: an AL Commit(), a run commit, a failed run, a written row or temporary Record call.
+        // One fact flipped each: an AL Commit(), a failed run, a commit, written row, CRM row or temporary Record call (one `Rows` change).
         let flipped = [
             Stretch {
                 commits: 1,
-                ..stretch(seq, &all, &[("Next", 0)], 0)
-            },
-            Stretch {
-                run_commits: 1,
                 ..stretch(seq, &all, &[("Next", 0)], 0)
             },
             Stretch {
@@ -690,7 +686,7 @@ mod tests {
                 ..stretch(seq, &all, &[("Next", 0)], 0)
             },
             Stretch {
-                wrote_rows: true,
+                changed: true,
                 ..stretch(seq, &all, &[("Next", 0)], 0)
             },
         ];

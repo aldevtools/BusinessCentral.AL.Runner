@@ -766,7 +766,7 @@ impl Session {
         let commits_before = self.commits;
         let run_arg = RunArg::of(record_arg, &self.engine.field_facts, &self.engine.tables);
         let arg_record = guarded.then(|| ArgRecord::of(record_arg)).flatten();
-        self.tx.tx_world += 1;
+        self.tx.enter_world();
         if let Some(t) = self.tx.used_tries.last_mut() {
             t.runs += 1;
         }
@@ -923,7 +923,7 @@ impl Session {
         body: impl FnOnce(&mut Session) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let began_world = self.no_transaction();
-        self.tx.tx_world += 1;
+        self.tx.enter_world();
         let r = body(self);
         self.tx.tx_world -= 1;
         if began_world && r.is_ok() {

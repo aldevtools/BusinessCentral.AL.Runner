@@ -165,17 +165,23 @@ impl Session {
         }
     }
 
-    /// A commit ran ([`Session::begin_runner_log`]): of an AL `Commit()` statement (`statement`), or of a guarded run or
-    /// an isolated event's subscriber.
-    pub(crate) fn runner_log_commit(&mut self, statement: bool) {
+    /// An AL `Commit()` statement ran ([`Session::begin_runner_log`]); every other commit shows in `runner_log_rows`.
+    pub(crate) fn runner_log_commit(&mut self) {
         if let Some(log) = &mut self.unmeasured.runner_log {
-            log.commit(statement);
+            log.commit();
         }
     }
 
-    /// The table rows the session wrote and its temporary Record calls so far, for the log's stretches.
+    /// The table rows the session wrote, its temporary Record calls, its commits and its CRM rows written so far, for the
+    /// log's stretches.
     fn runner_log_rows(&self) -> runner_rollback::Rows {
-        (self.store.writes(), self.data_access().temporary_record_calls)
+        (
+            self.store.writes(),
+            self.data_access().temporary_record_calls,
+            self.commits,
+            self.crm_writes(),
+            self.tx.worlds_entered,
+        )
     }
 
     /// A run that failed was rolled back ([`Session::begin_runner_log`]).

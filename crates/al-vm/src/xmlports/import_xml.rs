@@ -72,7 +72,7 @@ impl Session {
         // TransactionModel::None, and the transaction ends with the import
         // (codeunits/TestWriteTxTestBoundary.al:WriteTx_Test12_AnXmlPortImportMayWriteUnderNone).
         let began_world = self.no_transaction();
-        self.tx.tx_world += 1;
+        self.tx.enter_world();
         let result = self
             .xp_import_view_keys(inst, schema)
             .and_then(|()| self.xp_import_unsupported_types(inst, schema))
