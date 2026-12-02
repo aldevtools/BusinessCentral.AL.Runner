@@ -51,11 +51,21 @@ pub(crate) struct Call {
 #[derive(Debug, Default)]
 pub(crate) struct Stretch {
     calls: HashMap<(Kind, Key), Vec<Call>>,
-    commits: u32,
+    pub(crate) commits: u32,
 }
 
 impl Stretch {
-    fn writes(&self, kind: Kind, key: &Key) -> Vec<Call> {
+    /// A stretch whose only calls are `calls` on `key`, with `commits` AL Commit() statements in all.
+    #[cfg(test)]
+    pub(crate) fn of(kind: Kind, key: Key, calls: Vec<Call>, commits: u32) -> Stretch {
+        Stretch {
+            calls: HashMap::from([((kind, key), calls)]),
+            commits,
+        }
+    }
+
+    /// The calls on `key` that change it, in order.
+    pub(crate) fn writes(&self, kind: Kind, key: &Key) -> Vec<Call> {
         let calls = self.calls.get(&(kind, key.clone()));
         calls
             .into_iter()
@@ -66,12 +76,16 @@ impl Stretch {
     }
 }
 
-/// The methods that change a sequence or a slot (`SetNotText`: an `IsolatedStorage.Set` of a value that is not a Text, as
-/// the log names it); every other call (Exists, Current, Contains, Get) reads.
+/// The methods that change a sequence or a slot (`SetNotText`, `SetEncryptedNotText`: an `IsolatedStorage.Set` or
+/// `SetEncrypted` of a value that is not a Text, as the log names it); every other call (Exists, Current, Contains, Get)
+/// reads.
 pub(crate) fn writes(kind: Kind, method: &str) -> bool {
     match kind {
         Kind::Sequence => matches!(method, "Insert" | "Next" | "Range" | "Restart" | "Delete"),
-        Kind::Storage => matches!(method, "Set" | "SetNotText" | "SetEncrypted" | "Delete"),
+        Kind::Storage => matches!(
+            method,
+            "Set" | "SetNotText" | "SetEncrypted" | "SetEncryptedNotText" | "Delete"
+        ),
     }
 }
 
@@ -88,9 +102,20 @@ pub(crate) struct Log {
     kept_values: HashMap<Key, (Sequence, Sequence)>,
     /// The calls of the codeunit's first test, once it ended.
     first: Option<Stretch>,
+    /// Only IsolatedStorage calls are kept: the log of the hub's Function isolation (`hub_rollback.rs`), which keeps its own
+    /// log of NumberSequence calls (`hub_sequences.rs`).
+    storage_only: bool,
 }
 
 impl Log {
+    /// A log of IsolatedStorage calls only.
+    pub(crate) fn storage_only() -> Log {
+        Log {
+            storage_only: true,
+            ..Log::default()
+        }
+    }
+
     /// The stretch that runs now: OnRun until the checkpoint, then the running test.
     fn running(&mut self) -> &mut Stretch {
         if self.in_tests {
@@ -101,6 +126,9 @@ impl Log {
     }
 
     pub(crate) fn call(&mut self, kind: Kind, method: &'static str, key: Key) {
+        if self.storage_only && kind != Kind::Storage {
+            return;
+        }
         let stretch = self.running();
         let commits_before = stretch.commits;
         stretch
@@ -131,6 +159,11 @@ impl Log {
             self.first = test;
         }
         self.tests_ended += 1;
+    }
+
+    /// The position of the test that ends now in the codeunit (the first is 1): the tests that ended before it, and it.
+    pub(crate) fn position(&self) -> u32 {
+        self.tests_ended + 1
     }
 
     /// The calls of the codeunit's first test, when the test that ends now is its second.

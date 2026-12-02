@@ -7,9 +7,12 @@
 //! What the rollback of a runner codeunit's Function isolation leaves of a key or sequence the test changed is decided by
 //! `runner_rollback.rs` from the calls of OnRun and of the test (`begin_runner_log`): a measured one is kept or put back
 //! and its later readers pass through the assumption of its cell (`runner-function-storage`, corpus PR 1624;
-//! `runner-function-no-commit`, corpus PR 1749); the rest is put back and refused (al-runner issue 8002). Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`,
+//! `runner-function-no-commit`, corpus PR 1749); the rest is put back and refused (al-runner issue 8002). Under BC's TestRunnerHub with
+//! RequiredTestIsolation = Function the same log decides which keys the end of a test puts back (`hub_rollback.rs`, assumption
+//! `hub-function-storage`, al-runner issue 9815); every other key stays as the test left it. Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`, `restore_hub_keys`,
 //! `refuse_unmeasured_key`, `refuse_unmeasured_sequence`, `clear_unmeasured`, `mark_numbers_unmeasured`.
 
+mod hub_rollback;
 pub(crate) mod runner_rollback;
 pub use runner_rollback::TestEnd;
 
@@ -55,14 +58,20 @@ pub(crate) struct Unmeasured {
     in_body: HashMap<Key, String>,
     /// The NumberSequence log of a test codeunit under the hub's Function isolation (`hub_sequences.rs`).
     pub(crate) hub_log: Option<crate::hub_sequences::Log>,
-    /// Isolated storage slots whose state runs on an assumption (`runner-function-storage`, `runner-function-no-commit`),
+    /// Isolated storage slots whose state runs on an assumption (`runner-function-storage`, `runner-function-no-commit`, `hub-function-storage`),
     /// and whether the run's major inherits its answer (`version-inherits-nearest-measured`, marked with it at each call).
     assumed_keys: HashMap<Key, (Assumption, bool)>,
-    /// The calls of a test codeunit under a runner codeunit's Function isolation (`runner_rollback.rs`).
+    /// The calls of a test codeunit under a runner codeunit's Function isolation or the hub's (`runner_rollback.rs`, `hub_rollback.rs`).
     runner_log: Option<runner_rollback::Log>,
     /// Refusals that begin when the next test ends ([`Session::end_next_test_marks`]): of the slots and sequences served
     /// by assumption `runner-function-storage` or `runner-function-no-commit`, whose cells read them in the next test only.
     next_refusals: Vec<(runner_rollback::Kind, Key, String)>,
+    /// Isolated storage slots `hub-function-storage` served up to the last test it measured, with the reason a later
+    /// read of their value is refused (`hub_rollback.rs`, [`Session::check_unmeasured_key`]).
+    past_hub_keys: HashMap<Key, String>,
+    /// Keys of `assumed_keys` served by `hub-function-storage` that a test after the first one wrote
+    /// ([`Session::note_hub_key_written`]): the store holds main's value, so they never enter `past_hub_keys`.
+    hub_rewritten: BTreeSet<Key>,
 }
 
 impl Unmeasured {
@@ -78,6 +87,8 @@ impl Unmeasured {
             assumed_keys,
             runner_log,
             next_refusals,
+            past_hub_keys,
+            hub_rewritten,
         } = self;
         isolated.is_empty()
             && sequences.is_empty()
@@ -87,6 +98,8 @@ impl Unmeasured {
             && assumed_keys.is_empty()
             && runner_log.is_none()
             && next_refusals.is_empty()
+            && past_hub_keys.is_empty()
+            && hub_rewritten.is_empty()
     }
 }
 
@@ -99,6 +112,13 @@ fn unkept<V: PartialEq>(then: &HashMap<Key, V>, now: &HashMap<Key, V>) -> Vec<Ke
         .collect();
     keys.sort();
     keys
+}
+
+/// The checkpoint holds `slot` with a value set with a plain Set (not SetEncrypted, not a SecretText).
+fn plain_at(checkpoint: &HashMap<Key, (String, bool, bool)>, slot: &Key) -> bool {
+    checkpoint
+        .get(slot)
+        .is_some_and(|(_, enc, secret)| (*enc, *secret) == (false, false))
 }
 
 fn loose(scope: &str, name: &str) -> Key {
@@ -119,13 +139,20 @@ impl Session {
         }
     }
 
-    /// A test codeunit begins (before its OnRun). Under a test runner codeunit with TestIsolation = Function (`on`) the
-    /// NumberSequence and IsolatedStorage calls of its OnRun and of each test are logged until the codeunit ends, for
-    /// [`Session::restore_storage_checkpoint`]; otherwise no log is kept, also none an earlier codeunit left. The caller
+    /// A test codeunit begins (before its OnRun). Under a test runner codeunit or BC's TestRunnerHub with TestIsolation =
+    /// Function (`on`) the NumberSequence and IsolatedStorage calls of its OnRun and of each test are logged until the
+    /// codeunit ends, for [`Session::restore_storage_checkpoint`] or [`Session::restore_hub_keys`]; otherwise no log is
+    /// kept, also none an earlier codeunit left. The caller
     /// passes `on` only when the tests that run are the codeunit's `[Test]` methods in declaration order from its first one,
     /// none left out between them (al-testrun `run.rs` `runs_from_the_first_test`), so test a is the codeunit's first test.
     pub fn begin_runner_log(&mut self, on: bool) {
         self.unmeasured.runner_log = on.then(runner_rollback::Log::default);
+    }
+
+    /// As [`Session::begin_runner_log`] for a test codeunit under BC's TestRunnerHub with Function isolation: only the
+    /// IsolatedStorage calls are logged (the hub's NumberSequence calls have their own log, `hub_sequences.rs`).
+    pub fn begin_storage_log(&mut self, on: bool) {
+        self.unmeasured.runner_log = on.then(runner_rollback::Log::storage_only);
     }
 
     /// Logs the NumberSequence or IsolatedStorage (`kind`) call `method` on `key` ([`Session::begin_runner_log`]).
@@ -251,9 +278,7 @@ impl Session {
             }
         });
         changes.isolated.retain(|slot| {
-            let plain = checkpoint
-                .get(slot)
-                .is_some_and(|(_, enc, secret)| (*enc, *secret) == (false, false));
+            let plain = plain_at(checkpoint, slot);
             let present = (self.isolated_storage.contains_key(slot), checkpoint.contains_key(slot));
             match left(log, Kind::Storage, slot, scope_of(&slot.0), plain, present) {
                 Left::Restored(a) => {
@@ -431,9 +456,14 @@ impl Session {
 
     /// Refuses an `IsolatedStorage` call on `key` in `scope` that an earlier test of the codeunit left unmeasured.
     /// Every call on a slot [`Session::restore_storage_checkpoint`] served passes through its assumption.
-    pub(crate) fn check_unmeasured_key(&self, scope: &str, key: &str) -> Result<(), Signal> {
+    pub(crate) fn check_unmeasured_key(&self, scope: &str, key: &str, method: &str) -> Result<(), Signal> {
         let key = loose(scope, key);
         if let Some(reason) = self.unmeasured.isolated.get(&key) {
+            return unsupported(reason.clone());
+        }
+        // Past the last test `hub-function-storage` measured: a Get of a key that still holds the put-back value is not
+        // measured; every other call keeps main's result (`hub_rollback.rs`).
+        if let (Some(reason), "Get") = (self.unmeasured.past_hub_keys.get(&key), method) {
             return unsupported(reason.clone());
         }
         if let Some(&(a, inherited)) = self.unmeasured.assumed_keys.get(&key) {
