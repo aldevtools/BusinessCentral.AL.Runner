@@ -340,6 +340,45 @@ pub(super) fn differing_singles(
 /// What al-vm `Session::single_states` gives.
 pub(super) type SingleStates = std::collections::BTreeMap<usize, Result<Vec<String>, String>>;
 
+/// The marks a codeunit's session carries once it opened the company: of a Disabled codeunit that carries the run's one
+/// login (`carried`, [`carried_company_open`] `Ok(true)`), with the carry mark ([`carried_mark`]); then the held login's
+/// SingleInstance instances marked for their reads ([`mark_held_singles`]).
+pub(super) fn carried_marks(
+    session: &mut al_vm::Session,
+    carried: bool,
+    wrote: crate::install::CompanyOpenWrites,
+    hits: al_builtins::assumptions::HitBits,
+) -> (crate::install::CompanyOpenWrites, al_builtins::assumptions::HitBits) {
+    let (wrote, hits) = if carried {
+        carried_mark(wrote, hits)
+    } else {
+        (wrote, hits)
+    };
+    let hits = mark_held_singles(session, &wrote, hits);
+    (wrote, hits)
+}
+
+/// The marks of a held login routine `r` of `object` (a test, or the OnRun for every test) carries before it starts
+/// (run.rs `start_marks`, with the company open's): in
+/// the session runner 130450 runs its codeunits in, when its reach can read the session's identity ([`held_marks`],
+/// install.rs `HeldMarks::at_start`).
+pub(super) fn marks_at_start(
+    wrote: &crate::install::CompanyOpenWrites,
+    engine: &Engine,
+    lowered: &Lowered,
+    object: usize,
+    r: usize,
+) -> al_builtins::assumptions::HitBits {
+    let Some(m) = &wrote.held_marks else {
+        return al_builtins::assumptions::HitBits::EMPTY;
+    };
+    let index = engine.derived(|| written::ReachIndex::new(&engine.events, lowered));
+    m.at_start(
+        &written::test_reach_facts(&engine.events, lowered, &index, object, r),
+        lowered,
+    )
+}
+
 /// The mark of a Disabled codeunit that carries the run's one login (`carried_company_open` `Ok(true)`): with the marks
 /// of a held login it took ([`held_marks`]), only its tests that see that login carry it, as there; a codeunit that
 /// holds the login it ran (`LoginPlan::HoldHub`) marks every test (LgnDisabledLoginWrites.al:348, :471: one login,

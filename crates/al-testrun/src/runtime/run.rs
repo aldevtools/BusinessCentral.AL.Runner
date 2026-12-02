@@ -779,11 +779,9 @@ fn run_codeunit_inner(
     let held = session.login_held().is_some();
     let (company_open, company_open_marks) =
         match carried_company_open(held, scratch.hub, isolation, execute, carries, &company_open) {
-            Ok(true) => held_login::carried_mark(company_open, company_open_marks),
-            Ok(false) => (company_open, company_open_marks),
+            Ok(carried) => held_login::carried_marks(&mut session, carried, company_open, company_open_marks),
             Err(why) => return all(Outcome::NotRun(why.into())),
         };
-    let company_open_marks = held_login::mark_held_singles(&mut session, &company_open, company_open_marks);
     let changes_from = session.store_mut().change_counter();
     let row_versions_from = session.row_versions_handed_out();
     let carried_from = carries.then(|| session.capture_baseline());
@@ -800,15 +798,8 @@ fn run_codeunit_inner(
         let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
         company_open.refuses(&test_reach_facts(&engine.events, lowered, &index, object, r), lowered)
     };
-    // The marks of a held login a test (or the OnRun, for every test) carries before it starts, in the session runner
-    // 130450 runs its codeunits in when its reach can read the session's identity (`held_login::held_marks`).
-    let held_marks = |r: usize| match &company_open.held_marks {
-        Some(m) => {
-            let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-            m.at_start(&test_reach_facts(&engine.events, lowered, &index, object, r), lowered)
-        }
-        None => al_builtins::assumptions::HitBits::EMPTY,
-    };
+    // The marks a routine (a test, or the OnRun for every test) carries before it starts (`held_login::marks_at_start`).
+    let start_marks = |r| company_open_marks | held_login::marks_at_start(&company_open, engine, lowered, object, r);
     // A test codeunit with SingleInstance = true runs its tests on the session's single instance: a variable of its own type
     // and its manual subscriber share its globals, and the second test sees what the first left
     // (corpus:"LT QI SI Manual Test"/QI_SI_1_OwnTypeVariableAndManualSubscriber QI_SI_1_OwnTypeVariableAndManualSubscriber, corpus:"LT QI SI Manual Test"/QI_SI_2_SecondTestSeesTheFirst QI_SI_2_SecondTestSeesTheFirst).
@@ -871,12 +862,8 @@ fn run_codeunit_inner(
                 if let Some(reason) = company_open_refuses(on_run) {
                     break 'on_run Some(format!("OnRun: {reason}"));
                 }
-                // What the partner dependency apps' login subscribers left is watched too (`partner_login.rs`).
-                let partner = &company_open.partner_login;
-                let held = company_open.held_marks.iter().flat_map(|m| m.tables.iter());
-                let watched = with_skipped(leak.iter().chain(partner.watched()).chain(held), &skipped_installs);
-                session.store_mut().watch(watched);
-                session.store_mut().watch_appends(partner.tables.clone());
+                // What the partner apps' login subscribers and the held login left is watched too.
+                company_open.watch_on_run(session.store_mut(), with_skipped(leak.iter(), &skipped_installs));
                 // Al-runner issue 5698: the time limit (CPU time, the wall backstop and the Sleep budget) applies to OnRun too,
                 // with a budget of its own: its time counts toward no test method. A limit is tooling (ADR-009), not something
                 // AL code observes.
@@ -903,10 +890,9 @@ fn run_codeunit_inner(
                 if let Some((_, why)) = skipped_install_hit(&skipped_installs, &hits, Refused) {
                     break 'on_run Some(format!("OnRun: {why}"));
                 }
-                if let Err(why) = partner.after_on_run(&hits, lowered) {
+                if let Err(why) = company_open.after_on_run(&hits, lowered) {
                     break 'on_run Some(format!("OnRun: {why}"));
                 }
-                company_open.held_hit(&hits);
                 match ran {
                     // NavTestCodeunit.DoRunAsync commits after a declared OnRun
                     // (codeunits/TestTestCodeunitOnRun.al).
@@ -973,7 +959,7 @@ fn run_codeunit_inner(
                     }
                     Err(_) => {}
                 }
-                on_run_marks = al_builtins::assumptions::take_hit_bits() | held_marks(on_run);
+                on_run_marks = al_builtins::assumptions::take_hit_bits() | start_marks(on_run);
                 on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
                 None
             };
@@ -1112,11 +1098,7 @@ fn run_codeunit_inner(
                             .watch_appends(company_open.partner_login.tables.clone());
                         session.last_error = Default::default();
                         al_builtins::assumptions::clear_hits();
-                        mark_test_start_assumptions(
-                            lowered,
-                            on_run_shape_assumed,
-                            company_open_marks | on_run_marks | held_marks(r),
-                        );
+                        mark_test_start_assumptions(lowered, on_run_shape_assumed, on_run_marks | start_marks(r));
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.

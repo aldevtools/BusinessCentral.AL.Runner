@@ -1263,6 +1263,23 @@ impl CompanyOpenWrites {
             .or(partner)
     }
 
+    /// Puts the OnRun's watch on `store`: the tables `also`, what the partner dependency apps' login subscribers left
+    /// (`partner_login.rs`; their appends watched as such) and what the held login marks ([`HeldMarks::tables`]).
+    pub fn watch_on_run(&self, store: &mut al_data::memory::MemStore, mut also: BTreeSet<u32>) {
+        also.extend(self.partner_login.watched());
+        also.extend(self.held_marks.iter().flat_map(|m| m.tables.iter()));
+        store.watch(also);
+        store.watch_appends(self.partner_login.tables.clone());
+    }
+
+    /// After the OnRun touched the watched tables `hits`: refused where it touched what the partner dependency apps' login
+    /// subscribers left (`PartnerLogin::after_on_run`), else marked where it touched what the held login wrote ([`Self::held_hit`]).
+    pub fn after_on_run(&self, hits: &BTreeSet<u32>, lowered: &Lowered) -> Result<(), String> {
+        self.partner_login.after_on_run(hits, lowered)?;
+        self.held_hit(hits);
+        Ok(())
+    }
+
     /// Code that touched the watched tables `hits` (a test, or OnRun for every test) carries the marks of the held login
     /// ([`HeldMarks`]) when one of them is a table that login wrote.
     pub fn held_hit(&self, hits: &BTreeSet<u32>) {
