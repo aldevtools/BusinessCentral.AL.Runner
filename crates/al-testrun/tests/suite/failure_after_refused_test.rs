@@ -1,7 +1,7 @@
-//! A failure after a test that was refused before it started is not trusted only when that test could have changed
-//! what the failing test reads: a table the refused test writes (its static reach) that the failing test uses, or the
-//! `Random` sequence when both can draw. Any earlier refused test counts, not only the one right before.
-//! A refusal that does not meet the failing test leaves its failure a failure.
+//! ADR-083 decision 1 (it replaces ADR-064's "not trusted" failure): after a test refused before it started, every later
+//! failure of the codeunit stays a failure and its last line names the refused test, whatever it reads, whether or not it
+//! draws `Random` numbers, and whichever handler functions it names. Any earlier refused test counts, not only the one
+//! right before.
 
 use al_sema::workspace::AppSource;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
@@ -190,25 +190,26 @@ fn outcome(rt: &CorpusRuntime, codeunit: u32, name: &str) -> Outcome {
     })
 }
 
-fn not_trusted(o: Outcome) -> bool {
-    matches!(o, Outcome::NotRun(m) if m.contains("this failure is not trusted"))
+/// ADR-083 decision 1: a failure after a refused step stays a failure; its last line names the step.
+fn ran_after(o: Outcome) -> bool {
+    matches!(o, Outcome::Fail(m) if m.contains("\nran after "))
 }
 
 #[test]
-fn a_failure_reading_a_table_the_refused_test_writes_is_not_trusted() {
+fn a_failure_reading_a_table_the_refused_test_writes_names_the_refused_test() {
     let rt = run();
     assert!(matches!(
         outcome(&rt, 50300, "A_RefusedAndWritesWritten"),
         Outcome::NotRun(_)
     ));
-    assert!(not_trusted(outcome(&rt, 50300, "C_ReadsWrittenFails")));
+    assert!(ran_after(outcome(&rt, 50300, "C_ReadsWrittenFails")));
 }
 
 #[test]
 fn the_refused_test_does_not_have_to_be_the_neighbor_nor_the_read_direct() {
     let rt = run();
     // B and C sit between the refused test and D.
-    assert!(not_trusted(outcome(&rt, 50300, "D_ReadsWrittenThroughACallFails")));
+    assert!(ran_after(outcome(&rt, 50300, "D_ReadsWrittenThroughACallFails")));
 }
 
 #[test]
@@ -229,7 +230,7 @@ fn a_refused_test_that_only_reads_makes_no_later_failure_doubtful() {
 }
 
 #[test]
-fn a_refused_test_that_cannot_draw_random_numbers_does_not_distrust_a_drawing_failure() {
+fn a_refused_test_that_cannot_draw_random_numbers_does_not_flag_a_drawing_failure() {
     let rt = run();
     assert!(matches!(
         outcome(&rt, 50330, "A_RefusedWithoutRandom"),
@@ -241,7 +242,7 @@ fn a_refused_test_that_cannot_draw_random_numbers_does_not_distrust_a_drawing_fa
 /// ADR-061: each test restarts `Random` from the run seed, so what an earlier refused test would have drawn does not
 /// change a later test's numbers.
 #[test]
-fn a_refused_test_that_only_draws_random_numbers_does_not_distrust_a_drawing_failure() {
+fn a_refused_test_that_only_draws_random_numbers_does_not_flag_a_drawing_failure() {
     let rt = run();
     assert!(matches!(outcome(&rt, 50340, "B_DrawsAndFails"), Outcome::Fail(_)));
     assert!(matches!(outcome(&rt, 50340, "C_FailsWithoutDrawing"), Outcome::Fail(_)));
@@ -250,16 +251,14 @@ fn a_refused_test_that_only_draws_random_numbers_does_not_distrust_a_drawing_fai
 /// A refused test that can call `Randomize(n)` may have left a sequence that goes on into the next test
 /// (corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_InOneTest, corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_RandomInTheNextTest): a later failure that draws is not trusted, one that does not draw is.
 #[test]
-fn a_refused_test_that_can_seed_random_distrusts_a_drawing_failure_only() {
+fn a_refused_test_that_can_seed_random_flags_a_drawing_failure_only() {
     let rt = run();
-    assert!(not_trusted(outcome(&rt, 50350, "B_DrawsAndFails")));
+    assert!(ran_after(outcome(&rt, 50350, "B_DrawsAndFails")));
     assert!(matches!(outcome(&rt, 50350, "C_FailsWithoutDrawing"), Outcome::Fail(_)));
 }
 
-// The handler functions a test names are part of its reach on both sides (review of al-runner PR 8363, probe trust): a
-// failure that reads the table only in its handler, after a refused test that writes it, is not trusted; so is a failure
-// after a refused test that writes the table only in its handler. A refused test whose handlers write nothing leaves the
-// failure a failure.
+// A refused test that writes a table in its body or its handler, or writes nothing: every later failure names it
+// (ADR-083 decision 1; review of al-runner PR 8363, probe trust, measured these shapes for the old check).
 const HANDLERS: &str = r#"
 table 50335 "Trust Row" { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } }
 codeunit 50336 "Later Handler Reads"
@@ -290,15 +289,12 @@ codeunit 50338 "Handler Writes Nothing"
 "#;
 
 #[test]
-fn the_handler_functions_a_test_names_count_on_both_sides_of_the_trust_check() {
+fn every_failure_after_a_refused_test_names_it_whatever_its_handlers_do() {
     let rt = run_src(HANDLERS);
     for (codeunit, test) in [(50336, "T1_RefusedWritesInBody"), (50337, "U1_RefusedWritesInHandler")] {
         assert!(matches!(outcome(&rt, codeunit, test), Outcome::NotRun(_)), "{test}");
     }
-    assert!(not_trusted(outcome(&rt, 50336, "T2_ReadsInHandlerAndFails")));
-    assert!(not_trusted(outcome(&rt, 50337, "U2_ReadsInBodyAndFails")));
-    assert_eq!(
-        outcome(&rt, 50338, "V2_ReadsInBodyAndFails"),
-        Outcome::Fail("V2 sees no row".into())
-    );
+    assert!(ran_after(outcome(&rt, 50336, "T2_ReadsInHandlerAndFails")));
+    assert!(ran_after(outcome(&rt, 50337, "U2_ReadsInBodyAndFails")));
+    assert!(ran_after(outcome(&rt, 50338, "V2_ReadsInBodyAndFails")));
 }

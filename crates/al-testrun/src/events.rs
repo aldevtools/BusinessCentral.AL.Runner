@@ -50,6 +50,8 @@ pub struct TestEvent {
     pub entry: Option<usize>,
     /// The unprobed assumptions the test ran through (`TestResult::assumptions`).
     pub assumptions: Vec<al_builtins::assumptions::Assumption>,
+    /// ADR-083 decision 5: the reporter line of a test after a refused step (`TestResult::ran_after_refused`).
+    pub ran_after_refused: Option<String>,
 }
 
 impl TestEvent {
@@ -69,6 +71,7 @@ impl TestEvent {
             ui_answered: Vec::new(),
             entry: None,
             assumptions: Vec::new(),
+            ran_after_refused: None,
         }
     }
 }
