@@ -102,6 +102,7 @@ impl Session {
             action_props: None,
             part_props: Some(&[]),
             table_triggers: &[],
+            action_groups: false,
         };
         let part_code = PinnedCode {
             triggers: &["onaftergetrecord", "onaftergetcurrrecord"],
@@ -110,6 +111,7 @@ impl Session {
             action_props: None,
             part_props: None,
             table_triggers: &[],
+            action_groups: false,
         };
         if !(self.page_code_is(host, &host_code)? && self.page_code_is(part, &part_code)?) {
             return Ok(None);
