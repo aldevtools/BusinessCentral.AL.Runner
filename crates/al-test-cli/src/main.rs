@@ -1603,8 +1603,8 @@ fn run_version_inner(
     };
     // ADR-084: `--no-deps` drops the app layers, never the platform layer (`deps::load_platform`).
     // ADR-013 amendment of 2026-11-10: the corpus tree's `.alpackages` is not searched (`deps::load_corpus`).
-    let (deps, assumes) = if args.no_deps {
-        (deps::load_platform(Some(&provision))?, Vec::new())
+    let (assumes, deps) = if args.no_deps {
+        (Vec::new(), deps::load_platform(Some(&provision))?)
     } else {
         let deps = deps::load_corpus(
             &root.join(&cfg.corpus_app),
@@ -1614,8 +1614,7 @@ fn run_version_inner(
             &pass.extra_apps,
         )?;
         // A corpus app with only floors sees what they imply, as the dependency packages do (al-runner issue 10028).
-        let assumes = deps.add_implied_to_folders(&mut apps, &app_dirs)?;
-        (deps, assumes)
+        (deps.add_implied_to_folders(&mut apps, &app_dirs)?, deps)
     };
     deps.log.iter().for_each(|line| eprintln!("{line}"));
     deps::require_platform(&deps)?;
