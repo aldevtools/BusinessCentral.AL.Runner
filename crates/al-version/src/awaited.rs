@@ -31,13 +31,13 @@ pub fn web_service_session_measured(target: Option<&Target>) -> bool {
     matches!(target.map(|t| t.bc.major), Some(28))
 }
 
-/// Whether `target` is a major on which the reads of system tables under a permission set that names none of them were measured
-/// (al-runner issue 7854): an outside reporter's sweep on Business Central 28.4 and open corpus PR 1762 (tests/al-language/metadata/
-/// SystemTableReadsNarrowSet.al and tests/al-language-onprem/permissions/SystemTableReadsNarrowSetOnPrem.al) on a local Business Central 29.0,
-/// both on BC on Linux, the same answer in every cell. `true` on 28 and 29; 27 and no target are not measured (assumption
-/// `system-table-read-narrow-set`, al-vm `permission_system_table_reads.rs`).
+/// Whether `target` is a major on which the denied reads of system tables under a permission set that names none of them were
+/// measured (al-runner issue 7854): open corpus PR 1762 (tests/al-language/metadata/SystemTableReadsNarrowSet.al and
+/// tests/al-language-onprem/permissions/SystemTableReadsNarrowSetOnPrem.al) on a local BC 29.0 and by the corpus CI on 27.5,
+/// 28.5 and 29.0, and an outside reporter's sweep on BC 28.4, the same answer in every cell. `true` on 27, 28 and 29; no target
+/// is not measured (assumption `system-table-read-narrow-set`, al-vm `permission_system_table_reads.rs`).
 pub fn system_table_reads_measured(target: Option<&Target>) -> bool {
-    matches!(target.map(|t| t.bc.major), Some(28 | 29))
+    matches!(target.map(|t| t.bc.major), Some(27..=29))
 }
 
 /// Whether `target` is a major on which open corpus PR 1749 (tests/al-language-isolation-probe/src/SqNextNoCommit.al, al-runner
@@ -188,11 +188,11 @@ mod tests {
     }
 
     #[test]
-    fn the_system_table_reads_are_measured_on_28_and_29() {
-        for v in ["28.4", "28.5", "29.0", "29.1"] {
+    fn the_system_table_reads_are_measured_on_27_28_and_29() {
+        for v in ["27.5", "28.4", "28.5", "29.0", "29.1"] {
             assert!(system_table_reads_measured(Some(&target(v))), "{v}");
         }
-        for v in ["27.5", "30.0"] {
+        for v in ["26.5", "30.0"] {
             assert!(!system_table_reads_measured(Some(&target(v))), "{v}");
         }
         assert!(!system_table_reads_measured(None));

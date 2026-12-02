@@ -1,7 +1,8 @@
 // Reads of system tables under a permission set that names none of them (al-runner issue 7854). Each test codeunit holds one
-// cell: it lowers the session to one set, reads inside asserterror from a local procedure of the test codeunit, and fails with
-// the error text and code: 'STR ok <result>|Dialog' when the read went through, BC's permission error when it did not. One
-// codeunit per cell, so a cell the runner refuses leaves no lowered session to the next one.
+// cell: it lowers the session as Permissions Mock.Set does ('All Objects', then one set), reads inside asserterror from a local
+// procedure of the test codeunit, and fails with the error text and code: 'STR ok <result>|Dialog' when the read went through,
+// BC's permission error when it did not. One codeunit per cell, so a cell the runner refuses leaves no lowered session to the
+// next one.
 dotnet
 {
     assembly("Microsoft.Dynamics.Nav.PermissionTestHelper")
@@ -23,11 +24,25 @@ permissionset 78541 "STR Own Only"
     Permissions = tabledata "STR Row" = R;
 }
 
-// The narrow set, and Execute on the app codeunit that reads.
-permissionset 78547 "STR Own Reader"
+// A stand-in for the set Permissions Mock.Set assigns first: Execute on every object kind.
+permissionset 78547 "All Objects"
 {
     Assignable = true;
-    Permissions = tabledata "STR Row" = R, codeunit "STR Reader" = X;
+    Permissions = table * = X, report * = X, codeunit * = X, page * = X, xmlport * = X, query * = X;
+}
+
+// A second set that grants another system table.
+permissionset 78548 "STR Other System"
+{
+    Assignable = true;
+    Permissions = tabledata "Tenant Permission" = R;
+}
+
+// One set that names the own table and another system table.
+permissionset 78549 "STR Own And System"
+{
+    Assignable = true;
+    Permissions = tabledata "STR Row" = R, tabledata "Tenant Permission" = R;
 }
 
 // Read granted on the tables read here.
@@ -78,7 +93,15 @@ codeunit 78546 "STR Lower"
     procedure SetOnly(Role: Code[20])
     begin
         H := H.PermissionTestHelper();
+        H.Clear();
+        H.AddEffectivePermissionSet('All Objects');
         H.AddEffectivePermissionSet(Role);
+    end;
+
+    procedure SetTwo(Role: Code[20]; Other: Code[20])
+    begin
+        SetOnly(Role);
+        H.AddEffectivePermissionSet(Other);
     end;
 
     procedure Restore()
@@ -805,7 +828,7 @@ codeunit 78575 "STR Cell 26"
         Lower: Codeunit "STR Lower";
         Observed: Text;
     begin
-        Lower.SetOnly('STR Own Reader');
+        Lower.SetOnly('STR Own Only');
         asserterror Op();
         Observed := GetLastErrorText() + '|' + GetLastErrorCode();
         Lower.Restore();
@@ -833,7 +856,7 @@ codeunit 78576 "STR Cell 27"
         Lower: Codeunit "STR Lower";
         Observed: Text;
     begin
-        Lower.SetOnly('STR Own Reader');
+        Lower.SetOnly('STR Own Only');
         asserterror Op();
         Observed := GetLastErrorText() + '|' + GetLastErrorCode();
         Lower.Restore();
@@ -1092,5 +1115,88 @@ codeunit 78585 "STR Cell 36"
         Lower.SetOnly('STR Grant');
         if R.IsEmpty() then;
         Lower.Restore();
+    end;
+}
+
+codeunit 78586 "STR Cell 37"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Neighbor_User_DefaultTestPermissions_IsEmpty()
+    var
+        Lower: Codeunit "STR Lower";
+        Observed: Text;
+    begin
+        Lower.SetOnly('STR Own Only');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Lower.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record User;
+        Result: Text;
+    begin
+        Result := Format(R.IsEmpty());
+        Error('STR ok %1', Result);
+    end;
+}
+
+codeunit 78587 "STR Cell 38"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Neighbor_User_TwoSets_IsEmpty()
+    var
+        Lower: Codeunit "STR Lower";
+        Observed: Text;
+    begin
+        Lower.SetTwo('STR Own Only', 'STR Other System');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Lower.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record User;
+        Result: Text;
+    begin
+        Result := Format(R.IsEmpty());
+        Error('STR ok %1', Result);
+    end;
+}
+
+codeunit 78588 "STR Cell 39"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Neighbor_User_SetNamesSystemTable_IsEmpty()
+    var
+        Lower: Codeunit "STR Lower";
+        Observed: Text;
+    begin
+        Lower.SetOnly('STR Own And System');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Lower.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record User;
+        Result: Text;
+    begin
+        Result := Format(R.IsEmpty());
+        Error('STR ok %1', Result);
     end;
 }
