@@ -15,12 +15,14 @@
 //! pull request 1844, pages/parts/EmptyPartRecLinkView.al (al-runner issue 10025; served under assumption
 //! `empty-part-rec-view-or-non-key-link` until a corpus bump pins it): Rec holds the single values of the part's filters on
 //! key fields, from the SubPageLink and from the SourceTableView alike, and a field outside the key stays blank, linked or not
-//! (:1305 view and const outside the key `act=A/0/false/`, :1395 const outside the key, :1575 field() outside the key, :1620
-//! view const on a key field `act=A/7/false/`, :1800 view filter() of one value, :1845 view range `act=A/0/false/`, :1665 view
-//! that only sorts, :1710 every link field outside the key `act=0//`); temporary and stored (:1485), InsertAllowed at its
-//! default (:1755), read by a host action through `CurrPage.<part>.Page` (:1335) and on the repro's route, Page.Run after
-//! SetTableView and SetRecord behind TestPage.Trap (:1890), after GoToRecord (:1949), on OpenNew (:1967) and on a Document
-//! host (:2089).
+//! (:1530 view and const outside the key `act=A/0/false/`, :1620 const outside the key, :1800 field() outside the key, :1845
+//! view const on a key field `act=A/7/false/`, :2025 view filter() of one value, :2070 view range `act=A/0/false/`, :1890 view
+//! that only sorts, :1935 every link field outside the key `act=0//`); temporary and stored (:1710), InsertAllowed at its
+//! default (:1980), read by a host action through `CurrPage.<part>.Page` (:1560) and on the repro's route, Page.Run after
+//! SetTableView and SetRecord behind TestPage.Trap (:2115), after GoToRecord (:2174), on OpenNew (:2192) and on a Document
+//! host (:2314); as a FactBox as in the content area (:2344, :2389 `act=A/7/false/`, :2434). A key field named by the view
+//! and by the link holds their value when they name the same one (:2479 `act=A/7/false/`) and stays blank when they differ
+//! (:2524 `act=A/0/false/`), as `filter_stamps` stamps a field only when its filters in every group name one value.
 //!
 //! Only those shapes are changed (`card_part_shape`). The part has no PopulateAllFields and no OnNewRecord (trigger or
 //! subscriber); its control has no SubPageView and no Provider; every filter is its SubPageLink, or exactly its SourceTableView
@@ -338,9 +340,10 @@ impl Session {
             let in_key = key.contains(&f.field);
             let measured = match f.group {
                 LINK_GROUP if in_key => true,
-                // EmptyPartRecLinkView.al:1395 const, :1575 field(), :1710 every link field outside the key.
+                // EmptyPartRecLinkView.al:1620 const, :1800 field(), :1935 every link field outside the key; on a key field
+                // next to a view filter on it :2479 (the same value) and :2524 (another value).
                 LINK_GROUP => single_value(&f.expr),
-                // :1620 const and :1800 filter() of one value (stamped), :1845 a range (not stamped); :1305 const outside the key.
+                // :1845 const and :2025 filter() of one value (stamped), :2070 a range (not stamped); :1530 const outside the key.
                 SOURCE_VIEW_GROUP if view_filters.is_some() => {
                     if in_key {
                         matches!(&f.expr, FilterExpr::Eq(_) | FilterExpr::Range(Some(_), Some(_)))

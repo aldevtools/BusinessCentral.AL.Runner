@@ -21,11 +21,18 @@ table 50101 "NB EPV Row"
         field(2; Line; Integer) { }
         field(3; "Show Line"; Boolean) { }
         field(4; Kind; Code[20]) { }
+        field(5; Status; Enum "NB EPV Status") { }
     }
     keys
     {
         key(PK; "Item No.", Line) { Clustered = true; }
     }
+}
+
+enum 50104 "NB EPV Status"
+{
+    value(0; Open) { }
+    value(1; Closed) { }
 }
 
 table 50102 "NB EPV Entry"
@@ -391,6 +398,90 @@ page 50117 "NB EPV Part ViewOwn"
 
 }
 
+page 50118 "NB EPV Part ViewEnum"
+{
+    PageType = ListPart;
+    SourceTable = "NB EPV Row";
+    SourceTableTemporary = true;
+    SourceTableView = where(Status = const(Closed));
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(LineCtl; Rec.Line) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadRec)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB EPV Log";
+                begin
+                    Log.Add('act=' + Rec."Item No." + '/' + Format(Rec.Line) + '/' + Format(Rec."Show Line", 0, 9) + '/' + Rec.Kind);
+                end;
+            }
+        }
+    }
+}
+
+page 50119 "NB EPV Part ViewNewRec"
+{
+    PageType = ListPart;
+    SourceTable = "NB EPV Row";
+    SourceTableTemporary = true;
+    SourceTableView = where("Show Line" = const(true));
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(LineCtl; Rec.Line) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadRec)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB EPV Log";
+                begin
+                    Log.Add('act=' + Rec."Item No." + '/' + Format(Rec.Line) + '/' + Format(Rec."Show Line", 0, 9) + '/' + Rec.Kind);
+                end;
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
+}
+
 page 50120 "NB EPV Card Lines"
 {
     PageType = Card;
@@ -737,6 +828,130 @@ page 50134 "NB EPV ListPlus"
     }
 }
 
+page 50139 "NB EPV Card Box"
+{
+    PageType = Card;
+    SourceTable = "NB EPV Head";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NB EPV Part KeyView")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Item No." = field("No.");
+            }
+        }
+    }
+}
+
+page 50142 "NB EPV Card KeyOther"
+{
+    PageType = Card;
+    SourceTable = "NB EPV Head";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+            part(Box; "NB EPV Part KeyView")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Item No." = field("No."), Line = const(3);
+            }
+        }
+    }
+}
+
+page 50136 "NB EPV Card Enum"
+{
+    PageType = Card;
+    SourceTable = "NB EPV Head";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+            part(Box; "NB EPV Part ViewEnum")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Item No." = field("No."), "Show Line" = const(true);
+            }
+        }
+    }
+}
+
+page 50137 "NB EPV Card NewRec"
+{
+    PageType = Card;
+    SourceTable = "NB EPV Head";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+            part(Box; "NB EPV Part ViewNewRec")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Item No." = field("No."), "Show Line" = const(true);
+            }
+        }
+    }
+}
+
+page 50138 "NB EPV Card Provider"
+{
+    PageType = Card;
+    SourceTable = "NB EPV Head";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+            part(First; "NB EPV Part Plain")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Item No." = field("No.");
+            }
+            part(Box; "NB EPV Part View")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Item No." = field("Item No."), "Show Line" = const(true);
+                Provider = First;
+            }
+        }
+    }
+}
+
 page 50135 "NB EPV List"
 {
     PageType = List;
@@ -961,6 +1176,68 @@ codeunit 50140 "NB EPV Tests"
     procedure ListPlusHost_KeepsMain()
     var
         Host: TestPage "NB EPV ListPlus";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Box.ReadRec.Invoke();
+        Host.Close();
+        Error(Log.Get());
+    end;
+
+    [Test]
+    procedure FactBoxKeyView_Served()
+    var
+        Host: TestPage "NB EPV Card Box";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Box.ReadRec.Invoke();
+        Host.Close();
+        if Log.Get() <> 'act=A/7/false/' then
+            Error('expected <act=A/7/false/> got <%1>', Log.Get());
+    end;
+
+    [Test]
+    procedure KeyViewAndOtherKeyLink_Served()
+    var
+        Host: TestPage "NB EPV Card KeyOther";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Box.ReadRec.Invoke();
+        Host.Close();
+        if Log.Get() <> 'act=A/0/false/' then
+            Error('expected <act=A/0/false/> got <%1>', Log.Get());
+    end;
+
+    [Test]
+    procedure ViewEnumConst_KeepsMain()
+    var
+        Host: TestPage "NB EPV Card Enum";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Box.ReadRec.Invoke();
+        Host.Close();
+        Error(Log.Get());
+    end;
+
+    [Test]
+    procedure ViewWithOnNewRecord_KeepsMain()
+    var
+        Host: TestPage "NB EPV Card NewRec";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Box.ReadRec.Invoke();
+        Host.Close();
+        Error(Log.Get());
+    end;
+
+    [Test]
+    procedure Provider_KeepsMain()
+    var
+        Host: TestPage "NB EPV Card Provider";
     begin
         Initialize();
         Host.OpenView();

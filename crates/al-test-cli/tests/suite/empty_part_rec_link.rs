@@ -776,10 +776,11 @@ codeunit 75191 "PG EPU Tests"
 /// Every unmeasured shape of a Card or ListPlus host reads the blank record, as before the change; on the List host the read
 /// is refused, with the fact that left the measured cells. Each test raises what the part's action logged.
 ///
-/// Two of these shapes on a Card host are measured since (al-runner issue 10025, corpus pull request 1844,
+/// Two of these shapes, FactBoxes of a Card host, are measured since (al-runner issue 10025, corpus pull request 1844,
 /// pages/parts/EmptyPartRecLinkView.al) and read BC's values under assumption `empty-part-rec-view-or-non-key-link`: the link to
-/// a field outside the key puts only its key value on Rec (`act=75180//0/`; :1575 a field() outside the key leaves it blank),
-/// and the SourceTableView const on a key field puts its value on Rec next to the link's (`act=75180/A/5/`; :1620 `A/7`).
+/// a field outside the key puts only its key value on Rec (`act=75180//0/`; :1800 a field() outside the key leaves it blank,
+/// :2434 as a FactBox), and the SourceTableView const on a key field puts its value on Rec next to the link's
+/// (`act=75180/A/5/`; :1845 `A/7`, :2389 as a FactBox).
 #[test]
 fn empty_list_part_rec_outside_the_measured_shape() {
     // Each test alone: the test pins each shape's own result, not what an earlier refused one leaves (ADR-083).
