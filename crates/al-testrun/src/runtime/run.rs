@@ -261,10 +261,16 @@ fn open_company(
     let held = session.login_held();
     let own_login = steps.own_session.is_some();
     let login = |session: &mut Session| run_login(start, session, skipped_installs, perturb, scratch, after_refusal);
+    let mut against = held_login::AgainstFresh::NotCompared;
     let (wrote, hits) = match held_login::login_plan(session, own_login, scratch.hub, isolation) {
         LoginPlan::Shared { held: shared, runner } => {
             let thawed = thaw_held(session, &shared);
             let thaws = thawed.is_some();
+            if let Some((wrote, _)) = &thawed {
+                let data = session.capture_baseline();
+                let fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);
+                against = held_login::against_fresh(session, &shared, wrote, fresh);
+            }
             let (mut wrote, hits) = match thawed {
                 Some(opened) => opened,
                 None => {
@@ -304,7 +310,7 @@ fn open_company(
     };
     let mut wrote = wrote;
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
-    let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote);
+    let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, against);
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.
     if let Some(shift) = perturb.work_date {
@@ -312,6 +318,35 @@ fn open_company(
         session.set_work_date(shift.apply_day(day));
     }
     Ok((wrote, hits))
+}
+
+/// A new session on `data`, the data a session that took the held login's session state from its image starts from,
+/// that runs the login of the codeunit's session itself (`held_login::against_fresh`), and what it noted; `None`: the
+/// login did not end. Nothing of it reaches the run: no profile, coverage or trace, no kept login start, and the marks
+/// of this thread are as before.
+fn fresh_login(
+    start: &Start,
+    data: &al_vm::Baseline,
+    skipped_installs: &[al_vm::SkippedInstall],
+    scratch: &Scratch,
+    after_refusal: bool,
+) -> Option<(Session, crate::install::CompanyOpenWrites)> {
+    let steps = &start.steps;
+    let mut fresh = session_on(steps.engine, session_host(scratch), steps.own_session, Some(data), None);
+    scratch.flags.apply(&mut fresh);
+    enter_test_codeunit(&mut fresh, scratch, steps.object, steps.isolation);
+    let marks = al_builtins::assumptions::take_hit_bits();
+    let disabled = steps.isolation == TestIsolation::Disabled;
+    let wrote = crate::install::login_work_date(steps.engine, steps.lowered, &mut fresh)
+        .ok()
+        .and_then(|()| {
+            let open = crate::install::test_session_company_open;
+            open(steps.lowered, &mut fresh, disabled, skipped_installs, after_refusal).ok()
+        });
+    fresh.commit_transaction();
+    al_builtins::assumptions::clear_hits();
+    al_builtins::assumptions::add_hit_bits(marks);
+    wrote.map(|wrote| (fresh, wrote))
 }
 
 /// The login of the test session (see [`open_company`]): replayed from a kept start, or run.
@@ -1796,6 +1831,19 @@ fn session_from(
     baseline: Option<&al_vm::Baseline>,
     moved: Option<&al_vm::single_track::MovedSingles>,
 ) -> Session {
+    let mut session = session_on(engine, host, own, baseline, moved);
+    crate::profiling::begin(&mut session);
+    session
+}
+
+/// [`session_from`] without a profile.
+fn session_on(
+    engine: &Arc<Engine>,
+    host: al_host::Host,
+    own: Option<al_vm::OwnLogin>,
+    baseline: Option<&al_vm::Baseline>,
+    moved: Option<&al_vm::single_track::MovedSingles>,
+) -> Session {
     let mut session = Session::with_host(engine.clone(), in_own_session(host, own));
     session.set_own_login(own);
     if let Some(b) = baseline {
@@ -1804,7 +1852,6 @@ fn session_from(
     if let Some(m) = moved {
         session.continue_temp_ids(m);
     }
-    crate::profiling::begin(&mut session);
     session
 }
 

@@ -124,6 +124,15 @@ codeunit 52711 "SR H Codeunit"
         Asked.No := 2;
         Asked.Insert();
     end;
+
+    [Test]
+    procedure H_ReadsSeen()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        if Lib.Seen() = 0 then
+            Error('no login rows seen');
+    end;
 }
 
 // Hub, Function isolation: takes the held login (`hub-login-later-runners`).
@@ -171,6 +180,24 @@ codeunit 52713 "SR D Disabled"
         Lib: Codeunit "SR Lib";
     begin
         Lib.Equal(1, Lib.LoginRows(), 'login rows');
+    end;
+
+    [Test]
+    procedure D_ReadsMemo()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        if Lib.Memo() = 0 then
+            Error('no login counted');
+    end;
+
+    [Test]
+    procedure D_ReadsSeen()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        if Lib.Seen() = 0 then
+            Error('no login rows seen');
     end;
 }
 
@@ -261,5 +288,56 @@ codeunit 52720 "SR R Runner"
         Lib: Codeunit "SR Lib";
     begin
         Lib.Equal(0, Lib.MemoIf(false), 'not read');
+    end;
+
+    [Test]
+    procedure R_ReadsSeen()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        if Lib.Seen() = 0 then
+            Error('no login rows seen');
+    end;
+}
+
+// Runner 130450, after "SR R Runner": takes that session's login from its image.
+codeunit 52721 "SR R2 Runner"
+{
+    Subtype = Test;
+    TestPermissions = NonRestrictive;
+
+    [Test]
+    procedure R2_ReadsNothing()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(3, Lib.Sum(1, 2), 'sum');
+    end;
+
+    [Test]
+    procedure R2_ReadsMemo()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        if Lib.Memo() = 0 then
+            Error('no login counted');
+    end;
+
+    [Test]
+    procedure R2_ReadsSeen()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        if Lib.Seen() = 0 then
+            Error('no login rows seen');
+    end;
+
+    [Test]
+    procedure R2_ReadsLoginTable()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        if Lib.LoginRows() = 0 then
+            Error('no login rows');
     end;
 }

@@ -58,6 +58,20 @@ impl Session {
         singles
     }
 
+    /// Per SingleInstance codeunit the session holds (object index), what its instance holds as lines that compare across
+    /// sessions (`state_render::Render`, each instance numbered on its own); `Err`: why it has no comparable form (a
+    /// value with none, or a mark on the instance). al-testrun runtime/held_login.rs `against_fresh` compares a held
+    /// login's with a fresh login's.
+    pub fn single_states(&self) -> std::collections::BTreeMap<usize, Result<Vec<String>, String>> {
+        (self.singletons.iter())
+            .map(|(&o, inst)| {
+                let mut render = crate::state_render::Render::new(self);
+                let held = render.value(&al_builtins::value::Value::Codeunit(inst.clone()), 0);
+                (o, held.map(move |_| render.lines))
+            })
+            .collect()
+    }
+
     /// `Session.StopSession(n)` in the session runner 130450 runs its codeunits in after the held login: refused when `n`
     /// is the hub session's id, whose stop from there is not measured (assumption `hub-login-later-runners`; the probe
     /// measures only that the hub session is not active there, corpus PR 1657, LgnRunnerSessions.al:439).
@@ -314,5 +328,26 @@ codeunit 50100 Probe
             s.unmeasured.as_new(),
             "a plain restore drops the marks, so the undo must keep them"
         );
+    }
+
+    // What two sessions hold in a SingleInstance codeunit compares equal only when its globals are equal; a marked
+    // instance has no comparable form.
+    #[test]
+    fn single_states_compare_by_value_across_sessions() {
+        let l = al_testkit::compile(
+            "codeunit 50101 Memo { SingleInstance = true; var N: Integer; procedure Set(V: Integer) begin N := V; end; }",
+        );
+        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let set = |s: &mut Session, v: i32| {
+            let inst = s.codeunit_instance(0);
+            assert!(s.call(0, 0, inst, vec![Integer(v)]).is_ok());
+            s.single_states()
+        };
+        let (mut a, mut b) = (Session::new(engine.clone()), Session::new(engine));
+        let one = set(&mut a, 1);
+        assert_eq!(one, set(&mut b, 1));
+        assert_ne!(one, set(&mut b, 2));
+        a.mark_single_unmeasured(0, "probe".into());
+        assert!(a.single_states()[&0].is_err());
     }
 }

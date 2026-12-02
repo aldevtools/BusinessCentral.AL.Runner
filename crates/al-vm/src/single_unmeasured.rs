@@ -52,15 +52,21 @@ impl Session {
         self.mark_single(object, SingleMark::AssumedInTest(a));
     }
 
-    /// Gives every single instance the session holds the mark [`SingleMark::Held`] of `marks`: a read of one of their
-    /// globals marks those entries. `false`, and no instance marked, when one already carries another mark (its reads then
-    /// do what that mark says, so the caller keeps `marks` for every test).
-    pub fn mark_singles_held(&mut self, marks: al_builtins::assumptions::HitBits) -> bool {
+    /// Gives the single instances the session holds of the codeunits `which` selects (object index) the mark
+    /// [`SingleMark::Held`] of `marks`: a read of one of their globals marks those entries. `false`, and no instance
+    /// marked, when one of them already carries another mark (its reads then do what that mark says, so the caller keeps
+    /// `marks` for every test).
+    pub fn mark_singles_held(
+        &mut self,
+        marks: al_builtins::assumptions::HitBits,
+        which: impl Fn(usize) -> bool,
+    ) -> bool {
+        let chosen = || self.singletons.iter().filter(|(o, _)| which(**o)).map(|(_, i)| i);
         let other = |i: &Rc<RefCell<Instance>>| !matches!(i.borrow().unmeasured, None | Some(SingleMark::Held(_)));
-        if self.singletons.values().any(other) {
+        if chosen().any(other) {
             return false;
         }
-        for inst in self.singletons.values() {
+        for inst in chosen() {
             inst.borrow_mut().unmeasured = Some(SingleMark::Held(marks));
         }
         true

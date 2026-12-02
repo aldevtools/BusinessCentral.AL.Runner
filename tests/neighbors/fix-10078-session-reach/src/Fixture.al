@@ -4,9 +4,11 @@
 // can see nothing of that login (no flag on the head) and tests that can see it: a read of the login's table, a RecordRef,
 // a run by an id known only at run time, and in the session runner 130450 runs its codeunits in the session's identity
 // (SessionId, IsSessionActive, the Session and Active Session tables). The login also counts itself in the SingleInstance
-// codeunit "SR Login Memo"; the Global Triggers setup of table "SR Asked" reads that count. Only a test that reads the
-// login's table or that count while it runs carries the marks: one whose code could read it on a branch it does not
-// take, or whose write asks the setup of a table whose ask reads nothing of it, does not.
+// codeunit "SR Login Memo"; the Global Triggers setup of table "SR Asked" reads that count. It notes the rows it saw in
+// "SR Login Seen". Only a test that reads, while it runs, what the held login left where a login of the codeunit's own
+// would leave something else carries the marks: the login's table, the rows seen. The count, which a login of its own
+// sets to the same value, carries none; nor does code that could read it on a branch it does not take, or a write that
+// asks the setup of a table whose ask reads nothing of it.
 table 52700 "SR Login Row"
 {
     DataClassification = SystemMetadata;
@@ -53,6 +55,7 @@ codeunit 52700 "SR Login Subs"
         Row."Session Id" := SessionId();
         Row.Insert();
         Memo.Add();
+        Seen.Set(Row.Count());
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
@@ -64,6 +67,27 @@ codeunit 52700 "SR Login Subs"
 
     var
         Memo: Codeunit "SR Login Memo";
+        Seen: Codeunit "SR Login Seen";
+}
+
+// What the login saw of "SR Login Row": a login of its own on the rows the held login left would see one more row, so
+// the value the session holds differs from a fresh login's, where "SR Login Memo" does not.
+codeunit 52704 "SR Login Seen"
+{
+    SingleInstance = true;
+
+    var
+        Rows: Integer;
+
+    procedure Set(N: Integer)
+    begin
+        Rows := N;
+    end;
+
+    procedure Rows(): Integer
+    begin
+        exit(Rows);
+    end;
 }
 
 codeunit 52703 "SR Login Memo"
@@ -142,6 +166,13 @@ codeunit 52701 "SR Lib"
     begin
         if Read then
             exit(LoginMemo.Logins());
+    end;
+
+    procedure Seen(): Integer
+    var
+        LoginSeen: Codeunit "SR Login Seen";
+    begin
+        exit(LoginSeen.Rows());
     end;
 
     procedure Equal(Expected: Integer; Actual: Integer; What: Text)

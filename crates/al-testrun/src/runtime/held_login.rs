@@ -216,7 +216,9 @@ pub(super) fn held_reads(
 /// them, into `wrote.held_marks` (install.rs `HeldMarks`): only a test that sees what the logins did while it runs carries
 /// them (runner issue 10078). That is a test that touched a table the held login or this session's login wrote (the store
 /// watch, install.rs `CompanyOpenWrites::held_hit`), or read a global of a SingleInstance codeunit the session holds after
-/// it opened the company ([`mark_held_singles`]), and in the session runner 130450 runs its codeunits in (`own_login`) one
+/// it opened the company ([`mark_held_singles`]), each only where it differs from what a login of the session's own leaves
+/// (`against`, [`against_fresh`]; `AgainstFresh::Whole`: the session keeps the marks for every test), and in the session
+/// runner 130450 runs its codeunits in (`own_login`) one
 /// whose static reach reads the session's identity (written.rs `ReachFacts::reads_session`: that session's id is its own,
 /// al-vm held_login.rs `OwnLogin`). A test that sees none of it sees what main, with a login of its own per codeunit,
 /// gave it: the rows an earlier Disabled codeunit committed, which a later codeunit sees whatever the login
@@ -228,6 +230,7 @@ pub(super) fn held_marks(
     own_login: bool,
     hits: al_builtins::assumptions::HitBits,
     wrote: &mut crate::install::CompanyOpenWrites,
+    against: AgainstFresh,
 ) -> al_builtins::assumptions::HitBits {
     use al_builtins::assumptions::{Assumption, HitBits};
     let Some(opened) = held.and_then(held_opened) else {
@@ -237,17 +240,76 @@ pub(super) fn held_marks(
         .into_iter()
         .filter(|a| hits.has(*a))
         .fold(HitBits::EMPTY, HitBits::with);
-    if marks == HitBits::EMPTY {
-        return hits;
-    }
-    let mut tables = written(&opened.wrote);
-    tables.extend(written(wrote));
+    let (tables, singles) = match against {
+        _ if marks == HitBits::EMPTY => return hits,
+        AgainstFresh::Whole => return hits,
+        AgainstFresh::Differs { tables, singles } => (tables, Some(singles)),
+        AgainstFresh::NotCompared => {
+            let mut tables = written(&opened.wrote);
+            tables.extend(written(wrote));
+            (tables, None)
+        }
+    };
     wrote.held_marks = Some(crate::install::HeldMarks {
         tables,
         session: own_login,
+        singles,
         marks,
     });
     hits.without(marks)
+}
+
+/// What the held login left in a session that took it in place of a second login ([`thaw_held`]), against what a login
+/// of its own on the same data would leave (run.rs `fresh_login`; runner issue 10078). Only where the two differ can a
+/// test see whether BC ran the login again: where they agree, a test reads what either gives.
+pub(super) enum AgainstFresh {
+    /// Not compared: the session did not take the held login's session state from its image.
+    NotCompared,
+    /// The tables whose committed rows differ, and the SingleInstance codeunits (object index) whose instance differs or
+    /// has no comparable form.
+    Differs {
+        tables: std::collections::BTreeSet<u32>,
+        singles: std::collections::BTreeSet<usize>,
+    },
+    /// Not known where they differ: the fresh login did not end, a row has no byte form, or the fresh login left an
+    /// instance of a codeunit the session holds none of (a read there makes a new one, unmarked). Every test carries
+    /// the marks.
+    Whole,
+}
+
+/// [`AgainstFresh`] of `session`, which thawed the held login `held` and noted `wrote` of it, and `fresh`, a session on the
+/// same data that ran the login itself, with what it noted (`None`: its login did not end). The tables compared are
+/// those either login wrote ([`written`]); the singles every codeunit either session holds an instance of.
+pub(super) fn against_fresh(
+    session: &mut Session,
+    held: &al_vm::HeldLogin,
+    wrote: &crate::install::CompanyOpenWrites,
+    fresh: Option<(Session, crate::install::CompanyOpenWrites)>,
+) -> AgainstFresh {
+    let (Some(opened), Some((mut fresh, fresh_wrote))) = (held_opened(held), fresh) else {
+        return AgainstFresh::Whole;
+    };
+    let mut tables = written(&opened.wrote);
+    tables.extend(written(wrote));
+    tables.extend(written(&fresh_wrote));
+    let digests = (
+        crate::login_replay::committed_tables_digest(session.store_mut(), &tables),
+        crate::login_replay::committed_tables_digest(fresh.store_mut(), &tables),
+    );
+    let (Ok(now), Ok(again)) = digests else {
+        return AgainstFresh::Whole;
+    };
+    let (kept, left) = (session.single_states(), fresh.single_states());
+    if left.keys().any(|o| !kept.contains_key(o)) {
+        return AgainstFresh::Whole;
+    }
+    let same = |o: &usize| matches!((kept.get(o), left.get(o)), (Some(Ok(a)), Some(Ok(b))) if a == b);
+    AgainstFresh::Differs {
+        tables: (crate::login_replay::differing(&now, &again).into_iter())
+            .map(|(_, t)| *t)
+            .collect(),
+        singles: (kept.keys().copied()).filter(|o| !same(o)).collect(),
+    }
 }
 
 /// The mark of a Disabled codeunit that carries the run's one login (`carried_company_open` `Ok(true)`): with the marks
@@ -278,7 +340,9 @@ pub(super) fn mark_held_singles(
     hits: al_builtins::assumptions::HitBits,
 ) -> al_builtins::assumptions::HitBits {
     match &wrote.held_marks {
-        Some(m) if !session.mark_singles_held(m.marks) => hits | m.marks,
+        Some(m) if !session.mark_singles_held(m.marks, |o| m.singles.as_ref().is_none_or(|s| s.contains(&o))) => {
+            hits | m.marks
+        }
         _ => hits,
     }
 }

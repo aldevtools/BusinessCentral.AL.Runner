@@ -318,7 +318,8 @@ fn marked_tests(own: bool) -> Vec<(String, bool)> {
         .with(Assumption::HubLoginLaterRunners)
         .with(Assumption::TestCodeunitOnRunRows);
     let mut wrote = CompanyOpenWrites::default();
-    let left = super::held_login::held_marks(Some(&held), own, hits, &mut wrote);
+    let not = super::held_login::AgainstFresh::NotCompared;
+    let left = super::held_login::held_marks(Some(&held), own, hits, &mut wrote, not);
     // The session keeps every other mark; the two of the held login move.
     assert_eq!(left, HitBits::EMPTY.with(Assumption::TestCodeunitOnRunRows));
     let marks = wrote.held_marks.expect("held marks");
@@ -386,6 +387,7 @@ fn a_read_of_a_single_the_session_held_marks_the_held_entries() {
         held_marks: Some(crate::install::HeldMarks {
             tables: Default::default(),
             session: false,
+            singles: None,
             marks,
         }),
         ..Default::default()
@@ -409,10 +411,14 @@ fn a_read_of_a_single_the_session_held_marks_the_held_entries() {
 // A session whose held login the runner noted nothing of, or that holds no login, keeps its marks as they are.
 #[test]
 fn without_a_noted_held_login_the_session_keeps_its_marks() {
+    use super::held_login::AgainstFresh::NotCompared;
     use al_builtins::assumptions::{Assumption, HitBits};
     let hits = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
     let mut wrote = CompanyOpenWrites::default();
-    assert_eq!(super::held_login::held_marks(None, false, hits, &mut wrote), hits);
+    assert_eq!(
+        super::held_login::held_marks(None, false, hits, &mut wrote, NotCompared),
+        hits
+    );
     let unnoted = al_vm::HeldLogin {
         image: Err("none".into()),
         singles: Vec::new(),
@@ -421,7 +427,7 @@ fn without_a_noted_held_login_the_session_keeps_its_marks() {
         ran_on: None,
     };
     assert_eq!(
-        super::held_login::held_marks(Some(&unnoted), true, hits, &mut wrote),
+        super::held_login::held_marks(Some(&unnoted), true, hits, &mut wrote, NotCompared),
         hits
     );
     assert!(wrote.held_marks.is_none());
@@ -439,6 +445,7 @@ fn a_disabled_codeunit_after_the_holder_marks_only_tests_that_see_the_login() {
         held_marks: Some(crate::install::HeldMarks {
             tables: Default::default(),
             session: false,
+            singles: None,
             marks: HitBits::EMPTY,
         }),
         ..Default::default()
@@ -446,4 +453,60 @@ fn a_disabled_codeunit_after_the_holder_marks_only_tests_that_see_the_login() {
     let (wrote, hits) = super::held_login::carried_mark(with_held, HitBits::EMPTY);
     assert_eq!(hits, HitBits::EMPTY);
     assert_eq!(wrote.held_marks.map(|m| m.marks), Some(HitBits::EMPTY.with(mark)));
+}
+
+// Compared with a fresh login (runner issue 10078): only the tables and singles that differ mark a test; where it is not
+// known what differs, the session keeps the marks for every test.
+#[test]
+fn against_a_fresh_login_only_what_differs_marks() {
+    use super::held_login::AgainstFresh;
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let (l, engine) = super::tests::engine_for(MARKS_SRC);
+    let held = held_in(&l, &mut Session::new(engine.clone()));
+    let hits = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+    let mut wrote = CompanyOpenWrites::default();
+    assert_eq!(
+        super::held_login::held_marks(Some(&held), false, hits, &mut wrote, AgainstFresh::Whole),
+        hits
+    );
+    assert!(wrote.held_marks.is_none());
+    let differs = AgainstFresh::Differs {
+        tables: [7].into(),
+        singles: [3].into(),
+    };
+    let left = super::held_login::held_marks(Some(&held), false, hits, &mut wrote, differs);
+    assert_eq!(left, HitBits::EMPTY);
+    let marks = wrote.held_marks.expect("held marks");
+    assert_eq!(marks.tables, [7].into());
+    assert_eq!(marks.singles, Some([3].into()));
+}
+
+// A single the compare left out (`HeldMarks::singles`) marks no read of its globals.
+#[test]
+fn a_single_that_a_fresh_login_sets_alike_marks_no_read() {
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let (l, engine) = super::tests::engine_for(MARKS_SRC);
+    let mut session = Session::new(engine.clone());
+    let t = object(&l, "T");
+    let reads = (l.program.objects[t].routines.iter())
+        .position(|r| r.name == "ReadsMemo")
+        .expect("ReadsMemo");
+    let inst = session.instance(t);
+    assert!(session.call(t, reads, inst.clone(), Vec::new()).is_ok());
+    let wrote = CompanyOpenWrites {
+        held_marks: Some(crate::install::HeldMarks {
+            tables: Default::default(),
+            session: false,
+            singles: Some(Default::default()),
+            marks: HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce),
+        }),
+        ..Default::default()
+    };
+    assert_eq!(
+        super::held_login::mark_held_singles(&mut session, &wrote, HitBits::EMPTY),
+        HitBits::EMPTY
+    );
+    al_builtins::assumptions::clear_hits();
+    assert!(session.call(t, reads, inst, Vec::new()).is_ok());
+    assert_eq!(al_builtins::assumptions::take_hit_bits(), HitBits::EMPTY);
 }
