@@ -339,4 +339,31 @@ codeunit 50100 Probe
             "a plain restore drops the marks, so the undo must keep them"
         );
     }
+
+    // A thaw puts the held login's rows on the store and takes the commit point there; undoing the login's writes puts the
+    // store back where the session was at rest, and the commit point with it. A commit point left at the login's store
+    // made the first write of the next test codeunit one the runtime does not note (BC 27 runner 130450 after the held
+    // login, LgnLoginChecklistTests.al:139-141): BgTaskReadIsolationLock.al and MinimumActiveRowVersionStages.al refused it.
+    #[test]
+    fn undoing_the_login_writes_leaves_the_session_at_its_commit_point() {
+        let l = al_testkit::compile(
+            "table 50101 T { fields { field(1; K; Integer) { } } }
+            codeunit 50100 C { procedure Put() var R: Record T; begin R.K := 1; R.Insert(); end; }",
+        );
+        let mut s = Session::new(Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        let before = s.capture_baseline();
+        s.commit_transaction();
+        assert!(s.writes_all_noted());
+        let ci = (s.engine.program.objects.iter())
+            .position(|o| o.name == "C")
+            .expect("C");
+        let ri = (s.engine.program.objects[ci].routines.iter())
+            .position(|r| r.name == "Put")
+            .expect("Put");
+        let inst = s.codeunit_instance(ci);
+        s.call(ci, ri, inst, vec![]).expect("Put");
+        s.commit_transaction();
+        s.undo_login_writes(&before);
+        assert!(s.writes_all_noted(), "the commit point stayed at the undone writes");
+    }
 }

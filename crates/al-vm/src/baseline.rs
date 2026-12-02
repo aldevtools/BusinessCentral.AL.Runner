@@ -580,6 +580,9 @@ impl Session {
         self.sequences = b.sequences.clone();
         self.sequences_changed.clear();
         self.clear_tx_changes();
+        // The restored data is at rest: the commit point is the store's, so the next write chains from it
+        // (`writes_all_noted`; held_login.rs `undo_login_writes` restores after a thaw took the login's store's point).
+        self.tx.commit_counter = self.store.change_counter();
         self.clear_unmeasured();
         // The install ran on a clock that its own Sleep calls had moved forward (hours, in Business Central's install
         // code); the session starts on the real clock again, and a stamp must not stay ahead of it: a row inserted by the

@@ -15,6 +15,7 @@ mod capture;
 mod chain_numbers;
 mod chain_numbers_handed_on;
 mod chain_singles;
+mod clock_without_start;
 mod code_coverage_refresh;
 mod compile_cache;
 mod datatransfer_at_sign;

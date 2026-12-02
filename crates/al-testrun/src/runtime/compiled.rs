@@ -306,13 +306,21 @@ impl RunOptions {
         }
     }
 
-    /// The clock of test codeunit `id`'s sessions in a run whose clock is `run`: where `clock_starts` starts it, else the
-    /// run's.
+    /// The clock of test codeunit `id`'s sessions in a run whose clock is `run`: where [`RunOptions::codeunit_start`]
+    /// starts it, else the run's.
     pub(crate) fn codeunit_clock(&self, id: u32, run: crate::host::RunClock) -> crate::host::RunClock {
-        self.clock_starts
-            .as_ref()
-            .and_then(|m| m.get(&id).copied())
-            .map_or(run, crate::host::RunClock::At)
+        self.codeunit_start(id).map_or(run, crate::host::RunClock::At)
+    }
+
+    /// Where `clock_starts` starts test codeunit `id`'s clock: its own start, or, for a codeunit the oracle has none for
+    /// (no tests, or not recorded), the earliest start of the run. On BC's TestRunnerHub every codeunit runs in one
+    /// session and what a Disabled codeunit wrote, the rows of the one login included, is where the later ones start
+    /// (LgnDisabledLoginWrites.al:11, :22): the run's own clock (another day) would stamp them after the clock of every
+    /// recorded codeunit that reads them (:479, :486 expect the User Login row not later than an earlier codeunit's end).
+    /// `None`: the run has no starts.
+    pub(crate) fn codeunit_start(&self, id: u32) -> Option<i64> {
+        let starts = self.clock_starts.as_ref()?;
+        starts.get(&id).or_else(|| starts.values().min()).copied()
     }
 }
 
