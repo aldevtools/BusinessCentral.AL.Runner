@@ -18,7 +18,7 @@ use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun};
 
 const BASE: &str = r#"
-table 50900 "Reset Row" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+table 50900 "Reset Row" { TableType = Temporary; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
 
 codeunit 50900 "Reset Log"
 {

@@ -159,7 +159,7 @@ pub(super) fn after_refused_of(src: &str, codeunit: &str) -> Vec<(String, Outcom
 /// and names the refused test; a failure stays a failure with the reporter line; a test of another codeunit is clean.
 #[test]
 fn a_test_after_a_test_refused_mid_run_runs_and_is_flagged() {
-    let src = "table 60901 T9 { fields { field(1; K; Code[10]) { } } }
+    let src = "table 60901 T9 { TableType = Temporary; fields { field(1; K; Code[10]) { } } }
             codeunit 60103 T { Subtype = Test; var Flag: Boolean; Count: Integer;
                 [Test] procedure T1() var R: Record T9; begin Flag := true; R.LockTable(true, true); Count += 1; end;
                 [Test] procedure T2() begin if not Flag then Error('flag lost'); end;
@@ -206,7 +206,7 @@ fn a_pass_after_a_failed_test_stays_clean() {
 /// is refused before its own `GlobalLanguage(Original)`; the BdSetterLanguage_* tests after it must not run in 1040.
 #[test]
 fn a_test_refused_while_it_ran_leaves_no_session_language_or_work_date_behind() {
-    let src = "table 60902 T8 { fields { field(1; K; Code[10]) { } } }
+    let src = "table 60902 T8 { TableType = Temporary; fields { field(1; K; Code[10]) { } } }
             codeunit 60106 T { Subtype = Test; var Saved: Date; Lang: Integer;
                 [Test] procedure Remember() begin Saved := WorkDate(); Lang := GlobalLanguage(); end;
                 [Test] procedure Refused() var R: Record T8; begin GlobalLanguage(1040); WorkDate(Saved + 1); R.LockTable(true, true); end;
@@ -225,7 +225,7 @@ fn a_test_refused_while_it_ran_leaves_no_session_language_or_work_date_behind() 
 /// refused OnRun set (a global, the session language) is not left for them. A test codeunit of its own stays clean.
 #[test]
 fn the_tests_of_a_codeunit_whose_on_run_is_refused_run_marked() {
-    let src = "table 60903 T7 { fields { field(1; K; Code[10]) { } } }
+    let src = "table 60903 T7 { TableType = Temporary; fields { field(1; K; Code[10]) { } } }
             codeunit 60108 Before { Subtype = Test; var Flag: Boolean;
                 trigger OnRun() begin Flag := true; Debugger.Deactivate(); end;
                 [Test] procedure Passes() begin if Flag then Error('flag set'); end;

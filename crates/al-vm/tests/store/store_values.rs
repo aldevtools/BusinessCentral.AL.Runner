@@ -182,6 +182,18 @@ codeunit 69981 C
     begin
         Rec.LockTable(true, true);
     end;
+
+    procedure RecordLockTrueTrueInTry()
+    begin
+        if TryRecordLockTrueTrue() then;
+    end;
+
+    [TryFunction]
+    local procedure TryRecordLockTrueTrue()
+    var Rec: Record "SV Row";
+    begin
+        Rec.LockTable(true, true);
+    end;
 }
 "#;
 
@@ -209,13 +221,16 @@ fn locktable_with_wait_false_fails() {
     assert_eq!(text(run("LockOutcomes")), want);
 }
 
-// Not pinned: Record.LockTable(true, true) (only the RecordRef form is, RfTViews.al:314-315).
+// Record.LockTable(true, true) raises the Wait = FALSE error (assumption record-locktable-true-true, corpus PR 1858,
+// record/crud/RcLockTableWait.al Overload_TrueTrue). Inside a TryFunction it is not measured and stays refused.
 #[test]
-fn record_locktable_true_true_is_refused() {
+fn record_locktable_true_true_raises_and_is_refused_inside_a_try_function() {
+    let e = "The request to lock the SV Row table with a Wait parameter of FALSE is not supported.";
+    assert_eq!(al_testkit::error_message(run("RecordLockTrueTrue")), e);
     assert!(
-        matches!(run("RecordLockTrueTrue"), Err(Signal::Unsupported(_))),
+        matches!(run("RecordLockTrueTrueInTry"), Err(Signal::Unsupported(_))),
         "{:?}",
-        run("RecordLockTrueTrue")
+        run("RecordLockTrueTrueInTry")
     );
 }
 
