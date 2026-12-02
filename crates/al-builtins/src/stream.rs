@@ -2514,7 +2514,7 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
     // corpus:"LT Q Stream Len Oth"/Record_RecordId_WriteLength, corpus:"LT AJ Misc"/OutStream_Write_RecordId_And_Label, corpus:"LT AJ Misc"/OutStream_Write_BigText_Record_JsonObject).
     let record_kind = match &a[0] {
         Value::Record(rec) => Some(rec.try_borrow().map(|r| r.temporary).unwrap_or(true)),
-        Value::Library(_, h) if matches!(&*h.borrow(), LibraryValue::RecordIdNoTable(_)) => {
+        v if crate::value::record_id_no_table(v).is_some() => {
             return unsupported("OutStream.Write of a RecordId of a table number no table has (not pinned)");
         }
         Value::Library(_, h) => matches!(&*h.borrow(), LibraryValue::RecordId { .. }).then_some(false),

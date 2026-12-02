@@ -275,12 +275,7 @@ pub(super) fn format_record_id(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &
 /// `evaluate-record-id-unknown-table-number`). `None` for every other value and other arguments: `format_value` refuses
 /// such a RecordId.
 fn format_record_id_no_table(args: &[Value]) -> Option<Value> {
-    let Some(Value::Library(crate::library_kind::LibraryKind::RecordId, l)) = args.first() else {
-        return None;
-    };
-    let crate::value::LibraryValue::RecordIdNoTable(table_no) = &*l.borrow() else {
-        return None;
-    };
+    let table_no = crate::value::record_id_no_table(args.first()?)?;
     if !matches!(args, [_] | [_, Value::Integer(0), Value::Integer(9)]) {
         return None;
     }

@@ -89,7 +89,7 @@ fn conversion(src: Src, to: &str) -> Result<Value, Signal> {
 
 /// A Variant holding `v`, into the slot `code` names (one of [`record_slot_code`]): the measured error, or `v` handed on.
 pub(super) fn into_record_slot(v: Value, code: i32) -> Result<Value, Signal> {
-    if matches!(&v, Value::Library(_, h) if matches!(&*h.borrow(), LibraryValue::RecordIdNoTable(_))) {
+    if crate::value::record_id_no_table(&v).is_some() {
         return crate::native::unsupported(
             "a Variant holding a RecordId of a table number no table has, into a record slot (not pinned)",
         );

@@ -21,6 +21,14 @@ pub(crate) fn unquoted(name: &str) -> &str {
 }
 
 impl Session {
+    /// The objects of the tables with number `id`.
+    pub(crate) fn tables_numbered(&self, id: u32) -> Vec<usize> {
+        (self.engine.program.objects.heads().iter().enumerate())
+            .filter(|(_, o)| o.table.is_some() && o.id == Some(id))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
     /// The table a table NUMBER names, for `Evaluate` into a RecordId variable when no table has that text as its name or a
     /// name that starts with it (corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumber.al:98-262, assumption
     /// `evaluate-record-id-table-number`): `97411`, `097411`, `+97411`, ` 97411 ` and `"97411"` name table 97411 (the
@@ -35,16 +43,7 @@ impl Session {
         else {
             return Vec::new();
         };
-        let found: Vec<usize> = self
-            .engine
-            .program
-            .objects
-            .heads()
-            .iter()
-            .enumerate()
-            .filter(|(_, o)| o.table.is_some() && o.id == Some(id))
-            .map(|(i, _)| i)
-            .collect();
+        let found = self.tables_numbered(id);
         if !found.is_empty() {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
         }
@@ -70,14 +69,7 @@ impl Session {
             .parse::<u32>()
             .ok()
             .filter(|id| measured && (50_000..=99_999).contains(id))?;
-        let has_table = self
-            .engine
-            .program
-            .objects
-            .heads()
-            .iter()
-            .any(|o| o.table.is_some() && o.id == Some(id));
-        if has_table {
+        if !self.tables_numbered(id).is_empty() {
             return None;
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber);

@@ -442,16 +442,7 @@ impl Session {
             qualified,
             name.strip_prefix("Table ").map(str::parse::<u32>),
         ) {
-            (true, None, Some(Ok(id))) => self
-                .engine
-                .program
-                .objects
-                .heads()
-                .iter()
-                .enumerate()
-                .filter(|(_, o)| o.table.is_some() && o.id == Some(id))
-                .map(|(i, _)| i)
-                .collect(),
+            (true, None, Some(Ok(id))) => self.tables_numbered(id),
             _ => tables,
         };
         let tables = if prefix && tables.is_empty() && qualified.is_none() {
