@@ -1,0 +1,17 @@
+# key	entry	version
+# Served on BC 28 and 29 (al-version runner_function_no_commit_measured); BC 27 inherits the answer of 28, flagged.
+PSQ Three Next Try::B_ReadsAfter	ASSUMED runner-function-company-three-nexts,version-inherits-nearest-measured (corpus PR 1841)	27
+LQ L5 Three Direct::B_Reads	ASSUMED runner-function-company-three-nexts,version-inherits-nearest-measured (corpus PR 1841)	27
+LQ L4 Three Try Fails::B_Reads	ASSUMED runner-function-company-three-nexts,version-inherits-nearest-measured (corpus PR 1841)	27
+LQ L6 Three Asserterror::B_Reads	ASSUMED runner-function-company-three-nexts,version-inherits-nearest-measured (corpus PR 1841)	27
+LQ Three Read Twice::B_Reads	ASSUMED runner-function-company-three-nexts,version-inherits-nearest-measured (corpus PR 1841)	27
+PSQ Three Next Try::B_ReadsAfter	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	28
+LQ L5 Three Direct::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	28
+LQ L4 Three Try Fails::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	28
+LQ L6 Three Asserterror::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	28
+LQ Three Read Twice::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	28
+PSQ Three Next Try::B_ReadsAfter	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	29
+LQ L5 Three Direct::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	29
+LQ L4 Three Try Fails::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	29
+LQ L6 Three Asserterror::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	29
+LQ Three Read Twice::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	29
