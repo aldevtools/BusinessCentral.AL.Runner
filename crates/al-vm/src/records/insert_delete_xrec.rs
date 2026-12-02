@@ -59,9 +59,8 @@ pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's
 /// The Microsoft tables whose extensions' insert and delete triggers the probes measure, by id in Base Application's app
 /// (`Session::base_application_table`): Customer (18), Payment Terms (3) and Payment Method (289) (corpus PR 1812,
 /// XRecPartialMsTests.al), Standard Text (7), Warehouse Class (7304) and Special Equipment (7305) (corpus PR 1802,
-/// XRecMsMultiCustTests.al and XRecMsMultiAppsTests.al). The list names the measured tables
-/// only: every table gave the caller's record, whatever its own `OnInsert` and `OnDelete` do to Rec, but no cell measures
-/// another table's body. The tables of corpus PR 1829 are in `insert_delete_cells.rs` (`MEASURED_1829_TABLES`).
+/// XRecMsMultiCustTests.al and XRecMsMultiAppsTests.al). The list names the measured tables only: every table gave the
+/// caller's record, whatever its own `OnInsert` and `OnDelete` do to Rec, but no cell measures another table's body. The tables of corpus PR 1829 are in `insert_delete_cells.rs` (`MEASURED_1829_TABLES`).
 const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
 
 /// The measured calls still running (`Session::insert_delete_calls`), newest last. A [`CallXRec`] removes its own entry when
