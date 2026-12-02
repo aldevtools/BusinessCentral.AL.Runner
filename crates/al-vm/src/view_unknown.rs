@@ -12,7 +12,7 @@ use al_builtins::native::Signal;
 use al_data::TableDef;
 
 /// The number of a `Field<n>` name (any case).
-fn field_number(name: &str) -> Option<u32> {
+pub(crate) fn field_number(name: &str) -> Option<u32> {
     name.get(..5)
         .filter(|p| p.eq_ignore_ascii_case("field"))
         .and_then(|_| name[5..].parse().ok())
