@@ -20,6 +20,9 @@ const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9733-later-rel
 /// The neighbors the review of PR 9739 (2026-12-01 04:45Z) asks for, each with BC's answer (BC 29.1).
 const EXACT: &str = include_str!("../../../../tests/neighbors/9733-later-relation-six/src/ExactNeighbors.al");
 
+/// The neighbors whose relation conditions play other roles than the cells give them (review of PR 9739, 2026-12-02).
+const ROLES: &str = include_str!("../../../../tests/neighbors/9733-later-relation-six/src/RoleNeighbors.al");
+
 /// Every cell passes, flagged with the new entry and 9606's: six conditions with no row (the repro), the line's row,
 /// that row filtered out by the extra field or by an extra const condition, and seven other counts of conditions.
 #[test]
@@ -60,6 +63,26 @@ fn issue_9733_later_relation_neighbors() {
 fn issue_9739_exact_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{EXACT}"), "LT NX5 Exact Nb Tests");
     assert_eq!(o.len(), 3);
+    for (name, r, _) in &o {
+        let Outcome::NotRun(why) = r else {
+            panic!("{name}: {r:?}");
+        };
+        assert!(
+            why.starts_with("CurrPage.Update on a page that shows no row"),
+            "{name}: {why}"
+        );
+    }
+}
+
+/// The relations whose conditions play roles no cell measures keep main's refusal (review of PR 9739, 2026-12-02), each with
+/// BC's answer (RoleNeighbors.al, BC 29.1, 3 runs of 3): two `field` conditions between fields outside the keys, the second key
+/// link first, one `field` condition outside the keys, a `field` condition on the target, a `const` on the second key field,
+/// a third link between fields of other names, a `const` before a key link, the same `const` twice and a `const` on an
+/// Integer field.
+#[test]
+fn issue_9739_role_neighbors_keep_main() {
+    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{ROLES}"), "LT NX5 Role Nb Tests");
+    assert_eq!(o.len(), 9);
     for (name, r, _) in &o {
         let Outcome::NotRun(why) = r else {
             panic!("{name}: {r:?}");

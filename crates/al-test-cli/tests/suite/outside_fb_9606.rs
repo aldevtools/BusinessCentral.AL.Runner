@@ -42,7 +42,7 @@ fn issue_9606_probe_cells() {
 /// the field with code runs, flagged, as ListNewLineExtraCodeCodedLaterRelationSixConditions.al:1523 (corpus pull
 /// request 1722, merged at 18d3c489, not pinned yet) measures it, and gives BC's answer.
 #[test]
-fn issue_9606_neighbors_keep_main() {
+fn issue_9606_filter_keeps_main_and_no_conditions_runs() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NZ4 Nb Tests");
     assert_eq!(o.len(), 2);
     for (name, r, marks) in &o {
