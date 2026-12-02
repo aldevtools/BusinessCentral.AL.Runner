@@ -39,9 +39,13 @@ impl Session {
         let held_row =
             (st.borrow().host.is_some() && self.has_source(st)).then(|| self.page_rec(st).borrow().fields.to_vec());
         st.borrow_mut().row_before_write = held_row;
+        let writes_before = self.write_mark().0;
         let r = self.control_set_value_now(st, idx, args);
         if let (Ok(_), Some(held)) = (&r, refill_held) {
-            if !st.borrow().refresh.asked() && self.temp_refill_shape_or_tree(st) && self.held_rows_changed(st)? {
+            if !st.borrow().refresh.asked()
+                && self.temp_refill_shape_or_tree(st)
+                && self.held_rows_changed(st, writes_before)?
+            {
                 self.reread_after_refill_by_validate(st, &held, expanded)?;
             }
         }
