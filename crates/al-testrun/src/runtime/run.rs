@@ -733,7 +733,7 @@ fn run_codeunit_inner(
     // BcContainerHelper's route: the codeunit's transaction, and with it that of its number sequences, begins before OnRun
     // (corpus PR 1713 PB3n, PB4n, SqPlainRow.al:48-49; al-vm `sequence_tx.rs`).
     if measured_runner && scratch.driver.one_session() {
-        session.begin_sequence_tx(crate::isolation::runner_commit_measured(runner));
+        session.begin_sequence_tx(crate::isolation::runner_commit_measured(runner), false);
     }
     // Corpus PR 1624 ran under this runner with TestIsolation = Function (isolation::runner_function_measured).
     let runner_function_measured = crate::isolation::runner_function_measured(runner);

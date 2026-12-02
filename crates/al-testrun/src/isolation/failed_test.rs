@@ -121,7 +121,7 @@ impl CodeunitSequences {
         session.note_tx_ends(measured);
         // Under BcContainerHelper's route the run begins the codeunit's transaction before OnRun (`runtime/run.rs`).
         if measured && !session.sequence_tx_active() {
-            session.begin_sequence_tx(false);
+            session.begin_sequence_tx(false, true);
         }
         CodeunitSequences {
             start: session.sequences_at_start(),

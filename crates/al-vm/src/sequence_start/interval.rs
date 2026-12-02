@@ -89,9 +89,10 @@ fn reads_by_find_first(from: &DataAccess, to: &DataAccess) -> bool {
 }
 
 /// What AL code reached between two transaction ends, as the cells of corpus PRs 1465, 1468 and 1572 reach it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Interval {
     /// Nothing: no table, no table call, no other call counted (NumberSequence calls are not).
+    #[default]
     Untouched,
     /// RecordRef.Open and RecordRef.Close alone, which read no table (PR 1468 OpenOnly, SqRecordRefFail.al:141).
     OpenClose,

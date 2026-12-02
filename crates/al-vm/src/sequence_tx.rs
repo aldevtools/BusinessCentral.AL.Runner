@@ -1,204 +1,263 @@
 //! The number sequences of a test codeunit under TestIsolation = Codeunit as transactional state (runner issue 9473):
 //! one owner for what a commit, a rollback and the end of the codeunit leave of them.
 //!
-//! The model (corpus PRs 1465, 1468, 1572, 1647 and 1713, measured under runner 130450 with discovery and run in one
+//! The model (corpus PRs 1465, 1468, 1572, 1647, 1713 and 1827, measured under runner 130450 with discovery and run in one
 //! session, the route of BcContainerHelper, on BC 27.5, 28.5 and 29.0; owner decision 2026-12-02):
 //! - The existence of a sequence (its Insert, Restart or Delete) is an entry of the open transaction, like a row.
 //! - Its counter (`Next`, `Range`) is never rolled back: no entry.
-//! - A transaction is open once AL code of a test body reached a table since the last transaction end (a read or a
-//!   write; RecordRef.Open and Close alone reach none). A commit keeps the entries only when one is open; a commit with
-//!   none open keeps nothing and the entries stay pending (S1R of PR 1572).
-//! - A rollback with a transaction open undoes the pending entries at once (the failed test wrote: undone at the end of
-//!   that test). Without one, they stay pending (undone at the end of the codeunit).
-//! - What the codeunit leaves for the later codeunits is the carry's (al-testrun `runtime/numbers_taken.rs`): its new
-//!   sequences go, the numbers taken stay.
-//! - Not measured, refused: the runner's commit after a passing test that changed a sequence and reached a table with no
-//!   Commit() after (probe cell P-RC). Every later call on a sequence a failed test's rollback decided passes through
-//!   assumption `sequence-after-failed-test`.
+//! - What AL code of the test bodies reached since the last transaction end is one al-vm `Interval` (the runner's own
+//!   steps between the bodies do not count, S1R of PR 1572). An interval that reached a table (a Record write, the
+//!   measured Record.FindLast and FindFirst reads, RecordRef table calls, the helper of PR 1572) opens the transaction;
+//!   nothing, or RecordRef.Open and Close alone, does not.
+//! - A commit with the transaction open keeps the entries (C1 SqCommitFail.al:31, S1X SqFailedSeq.al:2451); with none
+//!   open it keeps nothing and the entries stay pending (S1R :1411, C2 SqCommitFail.al:64). The runner's commit after a
+//!   passing test keeps them as an AL Commit() does, under runner 130450 and al-runner's own runner only (PR 1827 RC1-RC20).
+//! - A failed test's rollback with the transaction open undoes the pending entries at once (C2, PB3 SqPlainRow.al:46);
+//!   without one they stay pending until the end of the codeunit (C13 SqCommitFail.al:541, B3 :1051, D1 :758).
+//! - What the codeunit leaves for the later codeunits is the carry's (al-testrun `runtime/numbers_taken.rs`).
 //!
-//! Wired by `sessionops.rs` (the changes), `sequence_start.rs` (tables reached, bodies), `transactions.rs` (commits) and
-//! al-testrun `isolation/failed_test.rs` (begin, failed tests). Entry points: [`Session::begin_sequence_tx`],
+//! Every shape outside these cells gives up ([`SequenceTx::give_up`]): from then on main's rule answers the codeunit's failed
+//! tests (al-testrun `isolation/failed_test.rs`). Given up: an interval no cell measures (al-vm `Interval::Unknown`) with
+//! entries pending, a rollback that is not a failed test's (asserterror, a failed guarded run, AutoRollback) after a table
+//! was reached, with entries pending after it, a second failed test with entries an earlier one left pending, a sequence changed twice while pending,
+//! a Restart or Delete pending from another body than a failed one that reached no table, a Page or TestPage call since the first entry, and and
+//! what the two readings of a commit no cell measures (the runner's, of the runners PR 1827 does not measure) disagree on.
+//!
+//! Wired by `sessionops.rs` (the changes), `sequence_start.rs` (`note_body`), `transactions.rs` (commits), `lib.rs`
+//! (rollbacks) and al-testrun `isolation/failed_test.rs` (begin, failed tests). Entry points: [`Session::begin_sequence_tx`],
 //! [`Session::sequence_tx_failed_test`].
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
-use crate::Session;
 use crate::sessionops::Sequence;
+use crate::{DataAccess, Interval, Session};
 use al_builtins::assumptions::Assumption;
 
 type Key = (String, String);
 
+/// A pending change of a sequence: its state before the first change of the transaction, and the body that made it.
+#[derive(Debug, Clone)]
+struct Entry {
+    before: Option<Sequence>,
+    body: u32,
+}
+
 /// The transactional state of the number sequences of one test codeunit.
 #[derive(Debug, Default)]
 pub(crate) struct SequenceTx {
-    /// The codeunit's transaction began ([`Session::begin_sequence_tx`]); outside it nothing is noted.
+    /// Between [`Session::begin_sequence_tx`] and [`Session::end_sequence_tx`].
     active: bool,
-    /// Each sequence changed since the last end that kept it, with its state before the first change (`None`: it did
-    /// not exist).
-    pending: HashMap<Key, Option<Sequence>>,
-    /// AL code of a test body reached a table since the last transaction end.
-    open: bool,
-    /// AL code of a test body reached data in a way no cell measures since the last transaction end (a temporary record,
-    /// a Query, a page, a session builtin other than NumberSequence, a RecordRef call corpus PR 1468 does not make).
-    other: bool,
-    /// The sequences a commit kept since the codeunit began: a later failed test leaves them as the model says.
-    kept: std::collections::BTreeSet<Key>,
-    /// A test method body is running.
+    /// The changes of the open transaction.
+    pending: HashMap<Key, Entry>,
+    /// The sequences a commit kept since the codeunit began.
+    kept: BTreeSet<Key>,
+    /// AL code of a test method body runs.
     in_body: bool,
-    /// A transaction of the codeunit ended in a shape no cell measures with entries pending, or a failed test the model
-    /// does not answer ran: until the codeunit ends, main's rule answers every failed test (al-testrun
-    /// `isolation/failed_test.rs` `mains_rule`).
+    /// The bodies begun since the codeunit began.
+    body: u32,
+    /// What the bodies reached since the last transaction end.
+    reached: Interval,
+    /// The access when the running part of the current body began (its start, or its last commit or rollback).
+    chunk_from: Option<DataAccess>,
+    /// What the bodies reached up to the last rollback.
+    rollback_reached: Interval,
+    /// The rollbacks since a failed test or a commit last read them; `true`: it ended a transaction that reached nothing,
+    /// and left the pending entries as they were (RE3, RE4 of corpus PR 1573, SqExistingRestart.al:1059).
+    unanswered: Vec<bool>,
+    /// A rollback that is not a failed test's ran since the codeunit began.
+    foreign_rollback: bool,
+    /// A failed test left entries pending.
+    left_by_failure: bool,
+    /// A pending sequence was changed again.
+    rechanged: bool,
+    /// [`DataAccess::page_calls`] at the first change since the codeunit began.
+    pages_at_first: Option<u64>,
+    /// An unmeasured shape was met: main's rule answers from now on.
     gave_up: bool,
-    /// The runner's commit after a passing test is measured (corpus PR 1827, runner 130450 on BcContainerHelper's route):
-    /// it keeps the entries when that test's body reached a table ([`SequenceTx::commit`]).
+    /// The runner's commit after a passing test is measured (PR 1827: runner 130450 and al-runner's own).
     runner_commit_measured: bool,
-    /// The pending entries have a shape no cell of corpus PR 1827 measures for the runner's commit: one was made outside a
-    /// test body (OnRun, a runner step), or they stayed pending through a Commit() in a body. Cleared with `pending`.
+    /// A pending entry came from outside a body, or stayed pending through a Commit() in a body (PR 1827 measures neither
+    /// before the runner's commit).
     pending_unmeasured_origin: bool,
-    /// [`al_data::MemStore::accesses`] when the running body began or last committed, and how many of the accesses since
-    /// came from AL table calls ([`Session::al_table_call`]); the rest (a report, an XmlPort, a page's FlowField, anything
-    /// not a Record or RecordRef call) is reach no cell measures.
-    body_store: (u64, u64),
+    /// A commit no cell measures ended an open transaction with entries pending: it kept them, or it kept nothing and they
+    /// stay pending. Only what both readings agree on is answered.
+    ambiguous: bool,
+    /// The pending entries went through a transaction end that kept nothing.
+    through_end: bool,
+    /// AL code of a body committed since the codeunit began.
+    body_commit: bool,
+    /// The sequences when the model began after the codeunit's OnRun (`None`: it began before, BcContainerHelper's route).
+    /// What a failed test that reached a table leaves of a Restart or Delete of one of them depends on whether OnRun's
+    /// transaction kept it (PB3, PB3n SqPlainRow.al:46-48), which the model did not see: main's rule answers.
+    late_existing: Option<BTreeSet<Key>>,
+    /// The target is BC 29 (`Session::sequence_cells_measured_major`): PR 1572 measured there alone.
+    newest: bool,
 }
 
-/// What the rollback of a failed test leaves of the entries.
+/// What a failed test's rollback leaves.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Rollback {
-    /// The model answers for `keys`; `new_undone`: every one was new and is undone.
+    /// The model answers: `keys` the sequences it decided; `new_undone`: it undid new sequences alone.
     Measured { keys: Vec<Key>, new_undone: bool },
-    /// The model gave up ([`SequenceTx::gave_up`]): main's rule answers.
+    /// Main's rule answers.
     Mains,
 }
 
 impl SequenceTx {
-    /// An Insert, Restart or Delete is about to change `key`, which is `before` now.
-    pub(crate) fn note_change(&mut self, key: &Key, before: Option<&Sequence>) {
-        if self.active && !self.pending.contains_key(key) {
-            self.pending.insert(key.clone(), before.cloned());
+    /// Whether `reached` opens the transaction; `None`: no cell measures it. Nothing, or RecordRef.Open and Close alone
+    /// (R14N, R2N of PR 1468), does not; a Record write (C2 SqCommitFail.al:64), Record.SetRange and FindLast (R14R, R2R),
+    /// RecordRef table calls (PR 1468; RecordRef.FindFirst RC5, RcFixture.al:133) do, on BC 27.5, 28.5 and 29.0; the
+    /// helper of PR 1572 (S1V :2232) does, measured on BC 29.0 alone. One Record.FindFirst does on all three: RC4 and RC15
+    /// of corpus PR 1827 (RcFixture.al:124), S1X SqFailedSeq.al:2451.
+    fn opens(&self, reached: Interval) -> Option<bool> {
+        match reached {
+            Interval::Untouched | Interval::OpenClose => Some(false),
+            Interval::RecordWrite | Interval::FindLast | Interval::FindFirst | Interval::Ref => Some(true),
+            Interval::Helper { .. } => self.newest.then_some(true),
+            Interval::Unknown => None,
         }
-        // RC1-RC20 of corpus PR 1827 make every change inside a test body.
-        self.pending_unmeasured_origin |= self.active && !self.in_body;
     }
 
-    /// AL code reached a table; it counts inside a test body only (the runner's steps between bodies do not, S1R).
-    pub(crate) fn note_table_reached(&mut self) {
-        self.open |= self.active && self.in_body;
-    }
-
-    /// AL code reached data in a way no cell measures; it counts inside a test body only.
-    pub(crate) fn note_other(&mut self) {
-        self.other |= self.active && self.in_body;
-    }
-
-    /// A commit: keeps the pending entries when a transaction is open.
-    ///
-    /// The runner's commit after a passing test (a commit outside a body with a transaction open) keeps them when the
-    /// runner is measured and the entries came from test bodies with no Commit() between: corpus PR 1827 (RC1-RC5, RC8-RC11
-    /// and RC18 keep, RcFixture.al header; RC19 and RC20 keep after a later passing test wrote). With entries pending,
-    /// another runner's commit, or a commit after other access, gives up.
-    pub(crate) fn commit(&mut self) {
-        let other = std::mem::take(&mut self.other);
-        let pending = !self.pending.is_empty();
-        let runner_keeps = self.runner_commit_measured && !self.pending_unmeasured_origin;
-        match (pending, other, self.open, self.in_body, runner_keeps) {
-            (true, true, ..) | (true, false, true, false, false) => self.give_up(),
-            // A Commit() in a body with no table reached: the entries stay pending (S1R, S2G of PR 1572).
-            (true, false, false, true, _) => self.pending_unmeasured_origin = true,
-            (_, _, true, ..) => {
-                self.kept.extend(self.pending.drain().map(|(k, _)| k));
-                self.pending_unmeasured_origin = false;
+    /// A change of `key`, whose state was `before`; `pages`: [`DataAccess::page_calls`] now.
+    fn note_change(&mut self, key: &Key, before: Option<&Sequence>, pages: u64) {
+        if !self.active {
+            return;
+        }
+        match self.pending.contains_key(key) {
+            true => self.rechanged = true,
+            false => {
+                let entry = Entry {
+                    before: before.cloned(),
+                    body: self.body,
+                };
+                self.pending.insert(key.clone(), entry);
             }
-            (_, _, false, ..) => {}
         }
-        self.open = false;
+        self.pages_at_first.get_or_insert(pages);
+        self.pending_unmeasured_origin |= !self.in_body;
     }
 
-    /// Main's rule answers from now on ([`SequenceTx::gave_up`]).
+    /// Reads the rollbacks since the last answer: any of them is not a failed test's.
+    fn settle_rollbacks(&mut self) {
+        self.foreign_rollback |= std::mem::take(&mut self.unanswered).contains(&false);
+    }
+
+    /// A commit, inside a body or the runner's.
+    fn commit(&mut self) {
+        self.settle_rollbacks();
+        let reached = std::mem::take(&mut self.reached);
+        self.body_commit |= self.in_body;
+        if self.pending.is_empty() {
+            return;
+        }
+        let runner_keeps = self.runner_commit_measured && !self.pending_unmeasured_origin;
+        if self.foreign_rollback || self.rechanged {
+            return self.give_up();
+        }
+        // An AL Commit() keeps after a Record write (C1 SqCommitFail.al:31), one Record.FindFirst (S1X SqFailedSeq.al:2451)
+        // or the helper of PR 1572 (S1V :2232); after an end that kept nothing, after a Record write alone (S1J :1118, S1I
+        // :1034, S1K :1192), both measured on BC 29.0 alone.
+        let body_keeps = match reached {
+            Interval::RecordWrite | Interval::FindFirst | Interval::Helper { .. }
+                if !(self.through_end || self.ambiguous) =>
+            {
+                true
+            }
+            Interval::RecordWrite => self.newest,
+            _ => false,
+        };
+        match self.opens(reached) {
+            Some(true) if self.in_body && !body_keeps => self.give_up(),
+            Some(true) if self.in_body || runner_keeps => self.keep(),
+            Some(true) => self.ambiguous = true,
+            None => self.give_up(),
+            Some(false) => {
+                self.pending_unmeasured_origin |= self.in_body;
+                self.through_end = true;
+            }
+        }
+    }
+
+    /// The commit keeps every pending entry.
+    fn keep(&mut self) {
+        self.kept.extend(self.pending.drain().map(|(k, _)| k));
+        self.clear_pending_marks();
+    }
+
+    fn clear_pending_marks(&mut self) {
+        (self.pending_unmeasured_origin, self.ambiguous, self.through_end) = (false, false, false);
+    }
+
+    /// Main's rule answers the codeunit's failed tests from now on.
     pub(crate) fn give_up(&mut self) {
         self.gave_up = true;
         self.pending.clear();
-        self.pending_unmeasured_origin = false;
+        self.clear_pending_marks();
     }
 
-    /// The rollback of a failed test: undoes the pending entries in `sequences` when a transaction is open; otherwise
-    /// they stay pending. Returns the sequences it decided on (those pending and those a commit kept), and whether every
-    /// one of them was new and is undone.
-    pub(crate) fn rollback(&mut self, sequences: &mut HashMap<Key, Sequence>) -> Rollback {
-        let mut keys: Vec<Key> = self.pending.keys().chain(&self.kept).cloned().collect();
-        keys.sort();
-        keys.dedup();
-        if std::mem::take(&mut self.other) && !self.pending.is_empty() {
+    /// A rollback of the session's transaction (the failed test's, or another).
+    fn rollback_seen(&mut self) {
+        if self.active {
+            self.rollback_reached = std::mem::take(&mut self.reached);
+            let left = self.opens(self.rollback_reached) == Some(false);
+            self.unanswered.push(left);
+        }
+    }
+
+    /// What the rollback of the failed test that just ended leaves; `pages`: [`DataAccess::page_calls`] now.
+    fn failed_test(&mut self, sequences: &mut HashMap<Key, Sequence>, pages: u64) -> Rollback {
+        // The failed test's own rollback is the last one; any earlier is another's.
+        self.unanswered.pop();
+        self.settle_rollbacks();
+        let reached = std::mem::take(&mut self.rollback_reached);
+        let pending = !self.pending.is_empty();
+        let failed_body = self.body;
+        let unmeasured = (pending
+            && (self.foreign_rollback
+                || self.rechanged
+                || self.left_by_failure
+                || self.opens(reached).is_none()
+                || (self.ambiguous && self.opens(reached) == Some(true))
+                // The RecordRef cells of PR 1468 follow a Commit() (SqRecordRefFail.al); without one main's rule answers.
+                || (matches!(reached, Interval::Ref | Interval::OpenClose) && !self.body_commit)
+                || (self.opens(reached) == Some(true)
+                    && self.late_existing.as_ref().is_some_and(|e| self.pending.keys().any(|k| e.contains(k))))
+                // S2G (SqFailedSeq.al:2383): an insert, the failed test's own Commit() that kept nothing, then nothing;
+                // measured on BC 29.0 alone.
+                || (!self.newest
+                    && self.through_end
+                    && self.opens(reached) == Some(false)
+                    && self.pending.values().any(|e| e.body == failed_body))
+                // RC16, RC17 of PR 1827 measure a Restart or Delete of an earlier body only before a failed test that
+                // reached a table.
+                || (self.opens(reached) == Some(false)
+                    && self.pending.values().any(|e| e.before.is_some() && e.body != failed_body))))
+            || self.pages_at_first.is_some_and(|p| pages > p);
+        if unmeasured {
             self.give_up();
         }
         if self.gave_up {
-            self.open = false;
             return Rollback::Mains;
         }
-        let new_undone = self.open && self.kept.is_empty() && self.pending.values().all(Option::is_none);
-        if self.open {
-            undo(std::mem::take(&mut self.pending), sequences);
-            self.pending_unmeasured_origin = false;
+        let mut keys: Vec<Key> = self.pending.keys().chain(&self.kept).cloned().collect();
+        keys.sort();
+        let open = self.opens(reached) == Some(true);
+        let new_undone = open && self.kept.is_empty() && self.pending.values().all(|e| e.before.is_none());
+        match open {
+            true => {
+                undo(std::mem::take(&mut self.pending), sequences);
+                self.clear_pending_marks();
+            }
+            false => self.left_by_failure |= pending,
         }
-        self.open = false;
         Rollback::Measured { keys, new_undone }
     }
 }
 
-/// An AL table call as the model tells its reach apart ([`Session::note_sequence_tx_call`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SeqCall<'a> {
-    /// A method of a Record variable.
-    Record(al_builtins::record_op::RecordOp),
-    /// A RecordRef, FieldRef or KeyRef method by catalog id.
-    Ref(&'a str),
-}
-
-/// What a table call reached, for the model.
-#[derive(Debug, PartialEq, Eq)]
-enum Reach {
-    /// A table: the transaction opens.
-    Table,
-    /// Nothing the transaction sees.
-    None,
-    /// Data in a way no cell measures.
-    Other,
-}
-
-/// The reach of a table call that read or wrote `read` store accesses. Only the calls the cells make in a test body
-/// before the sequence's fate is read count as a table; every other call that reaches the store is other access.
-fn reach(call: SeqCall<'_>, temporary: bool, read: u64) -> Reach {
-    use al_builtins::record_op::RecordOp;
-    match (call, temporary, read) {
-        // A temporary record's Init and Insert reach no table: RC6 of corpus PR 1827 (RcFixture.al:103-110, `TempWrite`)
-        // leaves the sequence pending as a body with no table access does (RC7).
-        (SeqCall::Record(RecordOp::Init | RecordOp::Insert), true, _) => Reach::None,
-        (_, true, _) => Reach::Other,
-        (_, false, 0) => Reach::None,
-        // Record Insert (RC1, RcFixture.al:94-101 `WriteRow`; D7 of PR 1465), FindFirst (RC2, RC4, RC15,
-        // RcFixture.al:113-119 `ReadRows`; S1X, S1Y of PR 1572), Get (D5 of PR 1465, SqReader.al:194-195) and FindLast
-        // (R14R of PR 1468).
-        (SeqCall::Record(RecordOp::Insert | RecordOp::FindFirst | RecordOp::Get | RecordOp::FindLast), false, _) => {
-            Reach::Table
-        }
-        // RecordRef.FindFirst (RC5, RcFixture.al:122-129 `RefRead`) and the RecordRef calls of PR 1468.
-        (SeqCall::Ref(id), false, _) if ref_reach_measured(id) => Reach::Table,
-        _ => Reach::Other,
-    }
-}
-
-/// The RecordRef calls of RC5 of corpus PR 1827 (RcFixture.al:126-128) and of PR 1468 (`measured_ref_method`).
-fn ref_reach_measured(id: &str) -> bool {
-    ref_find_first(id) || crate::sequence_start::measured_ref_method(id)
-}
-
-/// RecordRef.FindFirst, the read of RC5 of corpus PR 1827 (RcFixture.al:127) that PR 1468 does not make.
-pub(crate) fn ref_find_first(id: &str) -> bool {
-    id.split('#').next() == Some("RecordRef.FindFirst")
-}
-
-fn undo(pending: HashMap<Key, Option<Sequence>>, sequences: &mut HashMap<Key, Sequence>) {
-    for (key, before) in pending {
-        match before {
+/// Puts each pending sequence back to its state before the transaction.
+fn undo(pending: HashMap<Key, Entry>, sequences: &mut HashMap<Key, Sequence>) {
+    for (key, entry) in pending {
+        match entry.before {
             Some(s) => sequences.insert(key, s),
             None => sequences.remove(&key),
         };
@@ -206,86 +265,87 @@ fn undo(pending: HashMap<Key, Option<Sequence>>, sequences: &mut HashMap<Key, Se
 }
 
 impl Session {
-    /// The codeunit's transaction begins: from now on Insert, Restart and Delete of a sequence are its entries. Called by
-    /// al-testrun under the runners of `failed_test_runner_measured` alone; `runner_commit_measured`: the runner's commit
-    /// after a passing test is measured for it ([`SequenceTx::commit`]).
-    pub fn begin_sequence_tx(&mut self, runner_commit_measured: bool) {
+    /// Begins the transactional state of a test codeunit's sequences; `runner_commit_measured`: PR 1827 measured the
+    /// runner's commit after a passing test (al-testrun `isolation::runner_commit_measured`).
+    pub fn begin_sequence_tx(&mut self, runner_commit_measured: bool, after_onrun: bool) {
+        let late_existing = after_onrun.then(|| self.sequences.keys().cloned().collect());
         self.sequence_tx = SequenceTx {
             active: true,
             runner_commit_measured,
+            late_existing,
+            newest: self.sequence_cells_measured_major(),
             ..SequenceTx::default()
         };
     }
 
-    /// The codeunit's transaction ends: what it leaves for the later codeunits is the carry's (al-testrun
-    /// `runtime/numbers_taken.rs`).
+    /// Ends it at the end of the codeunit.
     pub fn end_sequence_tx(&mut self) {
         self.sequence_tx = SequenceTx::default();
     }
 
-    /// The model runs for the running codeunit ([`Session::begin_sequence_tx`]).
+    /// Between [`Session::begin_sequence_tx`] and [`Session::end_sequence_tx`].
     pub fn sequence_tx_active(&self) -> bool {
         self.sequence_tx.active
     }
 
-    /// A NumberSequence Insert, Restart or Delete (or a Next that removes it) is about to change `key`.
+    /// `sessionops.rs`: `key` is about to be inserted, restarted or deleted.
     pub(crate) fn note_sequence_tx_change(&mut self, key: &Key) {
         let before = self.sequences.get(key);
-        self.sequence_tx.note_change(key, before);
+        let pages = self.data_access().page_calls;
+        self.sequence_tx.note_change(key, before, pages);
     }
 
-    /// A test method body begins (`start`) or ends. A body that reached the store other than by AL table calls reached
-    /// data no cell measures.
+    /// Adds what the running part of the body reached to the interval; it goes on from here while `in_body`.
+    fn fold_sequence_tx_chunk(&mut self) {
+        let now = self.data_access();
+        let tx = &mut self.sequence_tx;
+        if let Some(from) = tx.chunk_from.take() {
+            tx.reached = tx.reached.then(Interval::of(&from, &now));
+        }
+        if tx.in_body {
+            tx.chunk_from = Some(now);
+        }
+    }
+
+    /// `sequence_start.rs` `note_body`: a test method body starts or ends.
     pub(crate) fn note_sequence_tx_body(&mut self, start: bool) {
-        self.settle_body_store();
-        self.sequence_tx.in_body = start;
-    }
-
-    /// Notes as other access the store accesses of the running body since it began or last committed that no AL table
-    /// call made, and starts counting again.
-    fn settle_body_store(&mut self) {
-        let now = self.store.accesses();
-        let (from, by_calls) = std::mem::replace(&mut self.sequence_tx.body_store, (now, 0));
-        if self.sequence_tx.in_body && now.saturating_sub(from) > by_calls {
-            self.sequence_tx.note_other();
+        self.fold_sequence_tx_chunk();
+        let now = self.data_access();
+        let tx = &mut self.sequence_tx;
+        tx.in_body = start;
+        if start && tx.active {
+            tx.body += 1;
+            tx.settle_rollbacks();
+            if tx.foreign_rollback && !tx.pending.is_empty() {
+                tx.give_up();
+            }
+            tx.chunk_from = Some(now);
         }
     }
 
-    /// An outermost AL table call ([`Session::al_table_call`]) `call` on a `temporary` record or not read or wrote `read`
-    /// store accesses: a reach a cell measures opens the transaction, any other reach is other access.
-    pub(crate) fn note_sequence_tx_call(&mut self, call: SeqCall<'_>, temporary: bool, read: u64) {
-        self.sequence_tx.body_store.1 += read;
-        match reach(call, temporary, read) {
-            Reach::Table => self.sequence_tx.note_table_reached(),
-            Reach::None => {}
-            Reach::Other => self.sequence_tx.note_other(),
-        }
-    }
-
-    /// The open transaction commits.
+    /// `transactions.rs`: the session commits.
     pub(crate) fn sequence_tx_commit(&mut self) {
-        self.settle_body_store();
+        self.fold_sequence_tx_chunk();
         self.sequence_tx.commit();
     }
 
-    /// AL code reached data in a way no cell measures ([`SequenceTx::note_other`]).
-    pub(crate) fn note_sequence_tx_other(&mut self) {
-        self.sequence_tx.note_other();
+    /// `lib.rs` `rollback_transaction`: the session rolls back.
+    pub(crate) fn sequence_tx_rollback(&mut self) {
+        self.fold_sequence_tx_chunk();
+        self.sequence_tx.rollback_seen();
     }
 
-    /// A failed test the model does not answer ran (al-testrun `isolation/failed_test.rs`): main's rule answers from now on.
+    /// Main's rule answers the codeunit's failed tests from now on.
     pub fn sequence_tx_give_up(&mut self) {
         self.sequence_tx.give_up();
     }
 
-    /// A test failed and its transaction was rolled back (al-testrun `isolation::after_test`): the model's undo; `false`
-    /// when the model gave up and main's rule answers. Every later call on a sequence it decided passes through assumption
-    /// `sequence-after-failed-test`, but when `mains_pinned` (no Commit() in a test body since the codeunit began, the
-    /// failed test reached tables by Record calls alone) and the undo takes back new sequences alone: main's pinned result
-    /// (tests/al-language-isolation-probe/src/IsolProbeAfterRollback.Codeunit.al:58-69 S3 inserts, :72-79 S4 fails after
-    /// a Get, :117-123 S8 finds it gone).
+    /// What the rollback of the failed test that just ended leaves; `false`: main's rule answers. Every sequence the model
+    /// decided passes through assumption `sequence-after-failed-test`, but when `mains_pinned` (no Commit() since the tests
+    /// began and Record reads and writes alone, main's pinned rule) and only new sequences were undone.
     pub fn sequence_tx_failed_test(&mut self, mains_pinned: bool) -> bool {
-        let Rollback::Measured { keys, new_undone } = self.sequence_tx.rollback(&mut self.sequences) else {
+        let pages = self.data_access().page_calls;
+        let Rollback::Measured { keys, new_undone } = self.sequence_tx.failed_test(&mut self.sequences, pages) else {
             return false;
         };
         if !(mains_pinned && new_undone) {
@@ -325,16 +385,20 @@ mod tests {
             SequenceTx {
                 active: true,
                 runner_commit_measured,
+                newest: true,
                 ..SequenceTx::default()
             },
             HashMap::new(),
         );
         for step in steps.chars() {
             match step {
-                '(' => tx.in_body = true,
+                '(' => {
+                    tx.in_body = true;
+                    tx.body += 1;
+                }
                 ')' => tx.in_body = false,
                 'i' => {
-                    tx.note_change(&key(), s.get(&key()));
+                    tx.note_change(&key(), s.get(&key()), 0);
                     s.insert(key(), seq(None));
                 }
                 'n' => {
@@ -342,19 +406,21 @@ mod tests {
                     q.last = Some(q.last.map_or(q.seed, |l| l + q.increment));
                 }
                 'r' => {
-                    tx.note_change(&key(), s.get(&key()));
+                    tx.note_change(&key(), s.get(&key()), 0);
                     s.insert(key(), Sequence { seed: 500, ..seq(None) });
                 }
                 'd' => {
-                    tx.note_change(&key(), s.get(&key()));
+                    tx.note_change(&key(), s.get(&key()), 0);
                     s.remove(&key());
                 }
-                'w' => tx.note_table_reached(),
+                'w' if tx.in_body => tx.reached = tx.reached.then(Interval::RecordWrite),
+                'w' => {}
                 'c' => tx.commit(),
                 'x' => {
-                    tx.rollback(&mut s);
+                    tx.rollback_seen();
+                    tx.failed_test(&mut s, 0);
                 }
-                'o' => tx.note_other(),
+                'o' => tx.reached = Interval::Unknown,
                 _ => unreachable!(),
             }
         }
@@ -416,15 +482,21 @@ mod tests {
     }
 
     #[test]
-    fn a_runner_commit_no_cell_measures_gives_up() {
+    fn a_commit_no_cell_measures_answers_what_both_readings_agree_on() {
         // Runners other than 130450 and al-runner's own: PR 1827 does not measure their commit.
         let (tx, _) = run_under("(iw)c", false);
-        assert!(tx.gave_up);
+        assert!(tx.ambiguous && !tx.gave_up);
+        // A failed test that reaches a table: kept on one reading, undone on the other.
+        assert!(run_under("(iw)c(w)x", false).0.gave_up);
+        // One that reaches none: pending on both.
+        assert!(run_under("(iw)c()x", false).1.contains_key(&key()));
+        // An AL Commit() after a Record write keeps on both (S1J).
+        assert!(run_under("(iw)c(wc)(w)x", false).1.contains_key(&key()));
         // A change outside a body (OnRun), then a passing test that writes: not a shape of PR 1827.
-        assert!(run("i(w)c").0.gave_up);
+        assert!(run("i(w)c").0.ambiguous);
         // Entries kept pending through a Commit() in a body, then a write and the runner's commit.
-        assert!(run("(icw)c").0.gave_up);
-        // Other access with entries pending.
+        assert!(run("(icw)c").0.ambiguous);
+        // An interval no cell measures, with entries pending.
         assert!(run("(iwo)c").0.gave_up);
         // D1 (PR 1465): the passing test wrote and changed no sequence.
         assert!(!run("(w)c").0.gave_up);
@@ -444,7 +516,7 @@ mod tests {
     #[test]
     fn nothing_is_noted_before_the_codeunit_begins() {
         let mut tx = SequenceTx::default();
-        tx.note_change(&key(), None);
+        tx.note_change(&key(), None, 0);
         assert!(tx.pending.is_empty());
     }
 }
