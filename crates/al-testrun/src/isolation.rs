@@ -34,7 +34,7 @@
 mod failed_test;
 
 use al_vm::Session;
-pub use failed_test::{CodeunitSequences, failed_test_runner_measured, noting_body};
+pub use failed_test::{CodeunitSequences, failed_test_runner_measured, noting_body, runner_commit_measured};
 
 /// The `TestIsolation` property of a test runner codeunit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

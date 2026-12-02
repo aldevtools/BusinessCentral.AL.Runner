@@ -255,6 +255,7 @@ impl al_builtins::native::Ctx for Session {
                 let rc = rc.clone();
                 let kind = crate::sequence_start::TableCall::Record {
                     op: crate::sequence_start::RecordCall::Other,
+                    method: al_builtins::record_op::RecordOp::Validate,
                     temporary: rc.borrow().temporary,
                 };
                 self.al_table_call(kind, |s| Session::record_validate_variant(s, &rc, args))
@@ -1017,6 +1018,7 @@ impl Session {
                 }
                 let kind = crate::sequence_start::TableCall::Record {
                     op: crate::sequence_start::RecordCall::of(method, args),
+                    method,
                     temporary: rc.borrow().temporary,
                 };
                 // A value of another type than the field's (`setrange_convert`), raised where the call's own errors are.

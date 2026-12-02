@@ -43,6 +43,16 @@ pub fn failed_test_runner_measured(
     isolation == TestIsolation::Codeunit && !hub && !execute && runner_measured
 }
 
+/// Whether corpus PR 1827 measured the commit runner 130450 runs after a passing test (RcFixture.al header, RC1-RC20, BC
+/// 27.5, 28.5 and 29.0, BcContainerHelper's route): runner codeunit 130450 by object id, or al-runner's own runner, which
+/// replays its steps (ADR-066 decision 6). Runner 61301 and the other runners are not measured.
+pub fn runner_commit_measured(runner: Option<(u32, &str)>) -> bool {
+    match runner {
+        None => true,
+        Some((id, _)) => id == crate::runtime::MICROSOFT_ISOL_CODEUNIT,
+    }
+}
+
 /// The number sequences of one test codeunit under TestIsolation = Codeunit when its tests began (after OnRun), and what
 /// its tests did since.
 pub struct CodeunitSequences {
@@ -111,7 +121,7 @@ impl CodeunitSequences {
         session.note_tx_ends(measured);
         // Under BcContainerHelper's route the run begins the codeunit's transaction before OnRun (`runtime/run.rs`).
         if measured && !session.sequence_tx_active() {
-            session.begin_sequence_tx();
+            session.begin_sequence_tx(false);
         }
         CodeunitSequences {
             start: session.sequences_at_start(),
@@ -149,14 +159,14 @@ impl CodeunitSequences {
         let measured = body
             .as_ref()
             .filter(|b| self.measured && self.autocommit_inserts && trusted && b.measured_failure());
-        if let Some(b) = measured {
-            let reached = b.reached();
-            session.sequence_tx_failed_test(
-                !self.committed && (reached == Reached::RecordReads || reached == Reached::RecordWrites),
-            );
-        } else {
-            self.mains_rule(session, body.map(|b| b.reached()), routine);
+        let reached = body.as_ref().map(Body::reached);
+        let mains_pinned = !self.committed && matches!(reached, Some(Reached::RecordReads | Reached::RecordWrites));
+        if measured.is_some() && session.sequence_tx_failed_test(mains_pinned) {
+            return;
         }
+        // The model gave up or does not answer this failure: main's rule, from now on to the codeunit's end.
+        session.sequence_tx_give_up();
+        self.mains_rule(session, reached, routine);
     }
 
     /// Main's rule (module doc); `reached`: what the failed test's body reached, `None` when no body ran.

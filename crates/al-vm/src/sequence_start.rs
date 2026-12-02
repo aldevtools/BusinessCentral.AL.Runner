@@ -227,7 +227,11 @@ pub(crate) fn measured_ref_method(id: &str) -> bool {
 pub(crate) enum TableCall<'a> {
     /// A method of a Record variable: `op`, which one as far as [`DataAccess`] counts it; `temporary`, the record is
     /// temporary.
-    Record { op: RecordCall, temporary: bool },
+    Record {
+        op: RecordCall,
+        method: al_builtins::record_op::RecordOp,
+        temporary: bool,
+    },
     /// A RecordRef, FieldRef or KeyRef method [`measured_ref_method`] names, by catalog id.
     Ref(&'a str),
 }
@@ -278,12 +282,9 @@ impl Session {
         call: impl FnOnce(&mut Session) -> Result<V, Signal>,
     ) -> Result<V, Signal> {
         let outermost = self.access_notes.table_depth == 0;
-        if outermost && matches!(kind, TableCall::Record { temporary: true, .. }) {
-            self.note_sequence_tx_other();
-        }
         let access = &mut self.access_notes.access;
         match kind {
-            TableCall::Record { op, temporary } => {
+            TableCall::Record { op, temporary, .. } => {
                 access.record_calls += 1;
                 access.temporary_record_calls += u64::from(temporary && outermost);
                 access.find_last_calls += u64::from(op == RecordCall::FindLast && outermost);
@@ -317,9 +318,11 @@ impl Session {
         }
         if self.access_notes.table_depth == 0 {
             let read = self.store.accesses().saturating_sub(store);
-            if read > 0 {
-                self.note_sequence_tx_table();
-            }
+            let (call, temporary) = match kind {
+                TableCall::Record { method, temporary, .. } => (crate::sequence_tx::SeqCall::Record(method), temporary),
+                TableCall::Ref(id) => (crate::sequence_tx::SeqCall::Ref(id), false),
+            };
+            self.note_sequence_tx_call(call, temporary, read);
             let access = &mut self.access_notes.access;
             access.table_store += read;
             access.table_writes += self.store.writes().saturating_sub(writes);
@@ -349,7 +352,10 @@ impl Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         if !measured_ref_method(id) {
-            self.note_other_access();
+            // RC5's read (`sequence_tx.rs`) is a table call for the number sequences alone.
+            let rc5 = crate::sequence_tx::ref_find_first(id);
+            self.count_other_access(!rc5);
+            let (store, outermost) = (self.store.accesses(), self.access_notes.table_depth == 0);
             // The RecordRef calls of the helper of corpus PR 1572 beside the measured ones (GetLastEntryNoFromTable,
             // SqFailedSeqFixture.al:189), told apart by the isolation level they set.
             let load: Option<fn(&mut RefLoads) -> &mut u64> =
@@ -363,6 +369,13 @@ impl Session {
                     _ => None,
                 };
             let out = self.ref_op(id, receiver.as_deref_mut(), args);
+            if rc5 && outermost {
+                let read = self.store.accesses().saturating_sub(store);
+                match out.is_ok() && self.ref_of_session_table(receiver.as_deref()) {
+                    true => self.note_sequence_tx_call(crate::sequence_tx::SeqCall::Ref(id), false, read),
+                    false => self.note_sequence_tx_other(),
+                }
+            }
             if let Some(count) = load.filter(|_| out.is_ok() && self.ref_of_session_table(receiver.as_deref())) {
                 *count(&mut self.access_notes.access.ref_loads) += 1;
             }
@@ -399,10 +412,17 @@ impl Session {
     /// with that Record call instead: the Record writes of corpus PR 1465 ran on BC with Microsoft's apps, whose global
     /// triggers run under a table's first insert (the System Application's, which call CurrentDateTime and CompanyName).
     pub(crate) fn note_other_access(&mut self) {
+        self.count_other_access(true);
+    }
+
+    /// [`Session::note_other_access`]; `for_sequences`: it is other access for the number sequences too (`sequence_tx.rs`).
+    fn count_other_access(&mut self, for_sequences: bool) {
         if self.access_notes.table_depth > 0 && self.running_microsoft_code() {
             return;
         }
-        self.note_sequence_tx_other();
+        if for_sequences {
+            self.note_sequence_tx_other();
+        }
         self.access_notes.access.other_calls += 1;
     }
 
