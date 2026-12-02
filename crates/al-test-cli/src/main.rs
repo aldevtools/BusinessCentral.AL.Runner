@@ -1630,7 +1630,9 @@ fn run_version_inner(
             // ADR-084: `--no-deps` keeps main's missing-object text, whose emit version the run does not know (a reader of
             // the text refuses, al-vm missing_object.rs). It never takes the number through assumption
             // `missing-object-emit-version-from-artifact`, which only a run with the app layers did before.
-            emit_version = (!args.no_deps).then_some(run_emit_version).unwrap_or_default();
+            if !args.no_deps {
+                emit_version = run_emit_version;
+            }
         }
         None => println!("bc build: none needed (every dependency came from --deps)"),
     }
