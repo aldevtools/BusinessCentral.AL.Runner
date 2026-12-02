@@ -548,6 +548,20 @@ impl Lowerer<'_> {
         self.label_read_xliff(text, translatable, object, None, None)
     }
 
+    /// The XLIFF unit id and the `MaxLength` of the local (or `global`) Label `name`, where they are known.
+    fn label_unit(&self, name: &str, global: bool) -> (Option<String>, Option<u32>) {
+        match global {
+            true => (
+                self.global_label_xliff.get(name).cloned(),
+                self.global_maxlength_labels.get(name).copied(),
+            ),
+            false => (
+                self.local_label_xliff.get(name).cloned(),
+                self.local_maxlength_labels.get(name).copied(),
+            ),
+        }
+    }
+
     /// [`Self::label_read`] of a Label whose XLIFF unit id is `xliff` when it is known: the read takes the text a translation
     /// file of the app gives in the language in force (ADR-053 step 2). The Label's `MaxLength`, when it declares one, goes
     /// along after the id (al-builtins `System.TranslatedText#1` cuts a longer translation to it).
@@ -1216,15 +1230,13 @@ impl Lowerer<'_> {
                 Some(Res::Local(name)) if self.local_labels.contains_key(&name) => {
                     let text = self.local_labels[&name].clone();
                     let plain = self.local_textconsts.contains(&name) || self.local_locked_labels.contains(&name);
-                    let xliff = self.local_label_xliff.get(&name).cloned();
-                    let max = self.local_maxlength_labels.get(&name).copied();
+                    let (xliff, max) = self.label_unit(&name, false);
                     self.label_read_xliff(text, !plain, self.oi, xliff, max)
                 }
                 Some(Res::Global(name)) if self.global_labels.contains_key(&name) => {
                     let text = self.global_labels[&name].clone();
                     let plain = self.global_textconsts.contains(&name) || self.global_locked_labels.contains(&name);
-                    let xliff = self.global_label_xliff.get(&name).cloned();
-                    let max = self.global_maxlength_labels.get(&name).copied();
+                    let (xliff, max) = self.label_unit(&name, true);
                     self.label_read_xliff(text, !plain, self.oi, xliff, max)
                 }
                 // A Label of the base object is its text. Whether it is Locked is not looked up: it is read as translatable.
