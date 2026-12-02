@@ -102,6 +102,7 @@ page 79610 "NB R1 Q View"
     SourceTableTemporary = true;
     ApplicationArea = All;
     UsageCategory = None;
+    InsertAllowed = true;
     SourceTableView = where("Show Line" = const(true));
 
     layout
@@ -157,6 +158,7 @@ page 79611 "NB R1 Q Plain"
     SourceTableTemporary = true;
     ApplicationArea = All;
     UsageCategory = None;
+    InsertAllowed = true;
 
     layout
     {

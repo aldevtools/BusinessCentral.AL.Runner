@@ -645,6 +645,298 @@ page 79726 "NB R2 H R Insert"
     }
 }
 
+page 79716 "NB R2 Q Insert Unset"
+{
+    PageType = ListPart;
+    SourceTable = "NB R2 Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ItemCtl; Rec."Item No.") { ApplicationArea = All; }
+                field(LineCtl; Rec.Line) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB R2 Log";
+    begin
+        Log.Add('OOP=' + Snap());
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB R2 Log";
+    begin
+        Log.Add('AGR=' + Snap());
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NB R2 Log";
+    begin
+        Log.Add('AGCR=' + Snap());
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB R2 Log";
+    begin
+        Log.Add('NEW=' + Snap());
+    end;
+
+    procedure Snap(): Text
+    begin
+        exit(Rec."Item No." + '/' + Format(Rec.Line) + '/' + Format(Rec."Show Line") + '/' + Rec.Cat + '/' + Format(Rec.Kind));
+    end;
+}
+
+page 79727 "NB R2 H Insert Unset"
+{
+    PageType = Card;
+    SourceTable = "NB R2 Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+            part(P; "NB R2 Q Insert Unset")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Item No." = field("No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadPart)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Store: Codeunit "NB R2 Store";
+                begin
+                    Store.SetRead(CurrPage.P.Page.Snap());
+                end;
+            }
+        }
+    }
+}
+
+page 79717 "NB R2 Q Delete True"
+{
+    PageType = ListPart;
+    SourceTable = "NB R2 Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+    InsertAllowed = true;
+    DeleteAllowed = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ItemCtl; Rec."Item No.") { ApplicationArea = All; }
+                field(LineCtl; Rec.Line) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB R2 Log";
+    begin
+        Log.Add('OOP=' + Snap());
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB R2 Log";
+    begin
+        Log.Add('AGR=' + Snap());
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NB R2 Log";
+    begin
+        Log.Add('AGCR=' + Snap());
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB R2 Log";
+    begin
+        Log.Add('NEW=' + Snap());
+    end;
+
+    procedure Snap(): Text
+    begin
+        exit(Rec."Item No." + '/' + Format(Rec.Line) + '/' + Format(Rec."Show Line") + '/' + Rec.Cat + '/' + Format(Rec.Kind));
+    end;
+}
+
+page 79728 "NB R2 H Delete True"
+{
+    PageType = Card;
+    SourceTable = "NB R2 Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+            part(P; "NB R2 Q Delete True")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Item No." = field("No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadPart)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Store: Codeunit "NB R2 Store";
+                begin
+                    Store.SetRead(CurrPage.P.Page.Snap());
+                end;
+            }
+        }
+    }
+}
+
+page 79718 "NB R2 Q Stored False"
+{
+    PageType = ListPart;
+    SourceTable = "NB R2 Row";
+    SourceTableTemporary = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ItemCtl; Rec."Item No.") { ApplicationArea = All; }
+                field(LineCtl; Rec.Line) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB R2 Log";
+    begin
+        Log.Add('OOP=' + Snap());
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB R2 Log";
+    begin
+        Log.Add('AGR=' + Snap());
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NB R2 Log";
+    begin
+        Log.Add('AGCR=' + Snap());
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB R2 Log";
+    begin
+        Log.Add('NEW=' + Snap());
+    end;
+
+    procedure Snap(): Text
+    begin
+        exit(Rec."Item No." + '/' + Format(Rec.Line) + '/' + Format(Rec."Show Line") + '/' + Rec.Cat + '/' + Format(Rec.Kind));
+    end;
+}
+
+page 79729 "NB R2 H Stored False"
+{
+    PageType = Card;
+    SourceTable = "NB R2 Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+            part(P; "NB R2 Q Stored False")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Item No." = field("No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadPart)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Store: Codeunit "NB R2 Store";
+                begin
+                    Store.SetRead(CurrPage.P.Page.Snap());
+                end;
+            }
+        }
+    }
+}
+
 codeunit 79730 "NB R2 Tests"
 {
     Subtype = Test;
@@ -768,6 +1060,54 @@ codeunit 79730 "NB R2 Tests"
         Host.ReadPart.Invoke();
         Host.Close();
         Check('H1/0/No', Store.GetRead());
+    end;
+
+    [Test]
+    procedure ProbeInsertUnsetPart_KeepsMain()
+    var
+        Store: Codeunit "NB R2 Store";
+        Host: TestPage "NB R2 H Insert Unset";
+    begin
+        // A temporary part that writes neither InsertAllowed nor DeleteAllowed, L1 V0: every LI page writes InsertAllowed = true,
+        // so an unset InsertAllowed is no kind (not read as its default true), main.
+        Seed();
+        Store.SetRead('NOT READ');
+        Host.OpenView();
+        Host.ReadPart.Invoke();
+        Host.Close();
+        Check('/0/No//0', Store.GetRead());
+    end;
+
+    [Test]
+    procedure ProbeDeleteWrittenTrue_KeepsMain()
+    var
+        Store: Codeunit "NB R2 Store";
+        Host: TestPage "NB R2 H Delete True";
+    begin
+        // An LI part (temporary, InsertAllowed true) that also writes DeleteAllowed = true, L1 V0: the LI pages do not write
+        // DeleteAllowed, so this written form is no kind, main.
+        Seed();
+        Store.SetRead('NOT READ');
+        Host.OpenView();
+        Host.ReadPart.Invoke();
+        Host.Close();
+        Check('/0/No//0', Store.GetRead());
+    end;
+
+    [Test]
+    procedure ProbeStoredWrittenFalse_KeepsMain()
+    var
+        Store: Codeunit "NB R2 Store";
+        Host: TestPage "NB R2 H Stored False";
+    begin
+        // An LR part (InsertAllowed false, DeleteAllowed false) that also writes SourceTableTemporary = false, L1 V0: the LR
+        // pages do not write SourceTableTemporary, so this written form is no kind, main.
+        Seed();
+        Store.SetRead('NOT READ');
+        Host.OpenView();
+        Host.ReadPart.Invoke();
+        Host.Close();
+        Check('/0/No//0', Store.GetRead());
     end;
 
     local procedure Seed()

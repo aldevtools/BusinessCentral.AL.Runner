@@ -18,28 +18,26 @@ pub(super) enum PartForm {
     Reporter,
 }
 
-/// The part kinds of the cells: the part page's SourceTableTemporary, InsertAllowed and DeleteAllowed, a property not
-/// written taking its default (false, true, true).
+/// The part kinds of the cells: the part page's SourceTableTemporary, InsertAllowed and DeleteAllowed as written. A
+/// property not written is its own form, never read as its default: no probe page leaves out a property another kind
+/// writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PartKind {
     /// Temporary, InsertAllowed false, DeleteAllowed false (NoRowPartListTemp.al:62-70; the reporter's pages 51022 and
     /// 51025).
     Lt,
-    /// Temporary, InsertAllowed true, DeleteAllowed true (NoRowPartInsertAllowed.al:58-65: DeleteAllowed not written).
+    /// Temporary, InsertAllowed true, DeleteAllowed not written (NoRowPartInsertAllowed.al:58-63).
     Li,
-    /// Stored, InsertAllowed false, DeleteAllowed false (NoRowPartListTable.al:60-67: SourceTableTemporary not written).
+    /// SourceTableTemporary not written, InsertAllowed false, DeleteAllowed false (NoRowPartListTable.al:60-67).
     Lr,
 }
 
-/// SourceTableTemporary, InsertAllowed and DeleteAllowed of each kind.
-const KINDS: [(PartKind, [bool; 3]); 3] = [
-    (PartKind::Lt, [true, false, false]),
-    (PartKind::Li, [true, true, true]),
-    (PartKind::Lr, [false, false, false]),
+/// SourceTableTemporary, InsertAllowed and DeleteAllowed of each kind as its probe pages write them (`None`: not written).
+const KINDS: [(PartKind, [Option<bool>; 3]); 3] = [
+    (PartKind::Lt, [Some(true), Some(false), Some(false)]),
+    (PartKind::Li, [Some(true), Some(true), None]),
+    (PartKind::Lr, [None, Some(false), Some(false)]),
 ];
-
-/// The defaults of SourceTableTemporary, InsertAllowed and DeleteAllowed.
-const DEFAULTS: [bool; 3] = [false, true, true];
 
 /// One SubPageLink term of the cells. The part table is the probe's (`key_shape`): a Code and an Integer key field; the
 /// host's key is one Code field.
@@ -178,12 +176,12 @@ pub(super) fn measured_cell(
 /// The part kind of the three properties as written (`None`: not written), `None` outside `KINDS` or for a value other
 /// than true or false.
 fn part_kind(props: [Option<String>; 3]) -> Option<PartKind> {
-    let mut values = DEFAULTS;
+    let mut values = [None; 3];
     for (value, written) in values.iter_mut().zip(props) {
         match written.map(|w| w.to_ascii_lowercase()).as_deref() {
             None => {}
-            Some("true") => *value = true,
-            Some("false") => *value = false,
+            Some("true") => *value = Some(true),
+            Some("false") => *value = Some(false),
             Some(_) => return None,
         }
     }
