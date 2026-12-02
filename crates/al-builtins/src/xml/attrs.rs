@@ -15,7 +15,7 @@ pub(super) fn name_table(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]
 pub(super) fn set_attribute(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     unassigned_element::check(&r, unassigned_element::Member::SetAttribute, a, c.ret_used())?;
     let h = recv(r)?;
-    let (name, value) = (arg_text(a, 0)?, content_text(a, 1)?);
+    let (name, value) = (arg_text(a, 0)?, arg_text(a, 1)?);
     // `SetAttribute('xmlns:q', ..)` raises the XML name error at the colon and adds nothing
     // (corpus:"LT XmT Attributes"/Attribute_Xmlns_Handling Attribute_Xmlns_Handling `af404`, `set_xmlns_q`). Other prefixed names are not pinned.
     if name.strip_prefix("xmlns:").is_some_and(is_ncname) {
@@ -228,7 +228,7 @@ pub(super) fn attrs_remove_all(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [
 
 /// `by_set_attribute`: called for `XmlElement.SetAttribute`, whose attribute keeps that origin (`set_by_set_attribute`).
 pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_attribute: bool) -> NResult {
-    let (name, ns, value) = (arg_text(a, 0)?, arg_text(a, 1)?, content_text(a, 2)?);
+    let (name, ns, value) = (arg_text(a, 0)?, arg_text(a, 1)?, arg_text(a, 2)?);
     check_name(&name)?;
     if ns.is_empty() {
         return unsupported("XmlAttributeCollection.Set with an empty namespace URI (not pinned)");

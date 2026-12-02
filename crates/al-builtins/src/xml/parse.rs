@@ -20,11 +20,9 @@ pub(super) enum ParseError {
     Unsupported(&'static str),
 }
 
-/// Whether XML 1.0 does not allow `c` in a document, or this runtime holds a lone half of a surrogate pair as `c`
-/// ([`crate::native::XML_LONE_HALF_MARK`]). U+0000 is no Text character (corpus PR 1856, Nul_Is_Not_Held_By_Text).
+/// Whether XML 1.0 does not allow `c` in a document. U+0000 is no Text character (corpus PR 1856, Nul_Is_Not_Held_By_Text).
 pub(super) fn is_invalid_xml_char(c: char) -> bool {
     matches!(c, '\u{1}'..='\u{8}' | '\u{B}' | '\u{C}' | '\u{E}'..='\u{1F}' | '\u{FFFE}' | '\u{FFFF}')
-        || c == crate::native::XML_LONE_HALF_MARK
 }
 
 /// The message of .NET for the character `shown` that XML does not allow (corpus:"LT XmT Entities Misc"/Entities_CharRefs).

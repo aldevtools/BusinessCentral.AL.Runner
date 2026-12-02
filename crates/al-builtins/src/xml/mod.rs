@@ -112,20 +112,6 @@ pub(super) fn arg_text(a: &[Value], i: usize) -> Result<String, Signal> {
         .ok_or_else(|| Signal::unsupported(format!("XML argument {i} is not text")))
 }
 
-/// The content of a text node, attribute value, CDATA section, comment or processing instruction, from argument `i`. A text that
-/// holds half of a surrogate pair is taken (assumed `xml-invalid-chars`, corpus PR 1856, corpus:"LT Xml Invalid Chars"/
-/// Text_Create, SetAttribute: Create and SetAttribute accept it): the tree holds Rust strings, so each half becomes
-/// [`crate::native::XML_LONE_HALF_MARK`], which `write::check_xml_chars` raises for and every text read back is marked for.
-/// Names and every other argument go through [`arg_text`], which refuses such a text.
-pub(super) fn content_text(a: &[Value], i: usize) -> Result<String, Signal> {
-    match a.get(i) {
-        Some(Value::Text(t) | Value::Code(t)) if t.has_lone() && !t.has_marker() => Ok(char::decode_utf16(t.units())
-            .map(|r| r.unwrap_or(crate::native::XML_LONE_HALF_MARK))
-            .collect()),
-        _ => arg_text(a, i),
-    }
-}
-
 /// The implementation of one catalog overload, if the corpus pins enough of it.
 /// Overloads with streams, read/write options or namespace managers are not implemented.
 pub fn native_for(sig: &Signature) -> Option<NativeFn> {

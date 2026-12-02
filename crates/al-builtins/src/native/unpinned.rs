@@ -14,20 +14,13 @@ pub const CARRIED_TEXT_MARK: char = '\u{FDD1}';
 /// it (`Txt::has_marker`); it moves between Text slots, into collections and into telemetry (al-runner issue 6924).
 pub const SQL_COUNT_TEXT_MARK: char = '\u{FDD3}';
 
-/// Stands in the XML tree for half of a surrogate pair that an `XmlText`, an attribute value, CDATA, a comment or a processing
-/// instruction was made with (`xml::content_text`): the tree holds Rust strings, which cannot keep the half, and a text read
-/// back from the tree is marked, so no text function reads it (`Txt::has_marker`). `WriteTo` raises for it
-/// (corpus:"LT XmT Doc ReadWrite"/WriteTo_Char_Not_Allowed_In_Xml).
-pub const XML_LONE_HALF_MARK: char = '\u{FDD4}';
-
 /// Every mark a text can hold for characters this runtime does not know (`Txt::has_marker`). The one list: the marker cache of
 /// `Txt` and the comparison of marked texts read it.
-pub const TEXT_MARKS: [char; 5] = [
+pub const TEXT_MARKS: [char; 4] = [
     CALL_STACK_MARK,
     CARRIED_TEXT_MARK,
     SQL_COUNT_TEXT_MARK,
     crate::rendered_text::RENDERED_TEXT_MARK,
-    XML_LONE_HALF_MARK,
 ];
 
 /// Stands for a call stack that exists in BC but is not tracked here.

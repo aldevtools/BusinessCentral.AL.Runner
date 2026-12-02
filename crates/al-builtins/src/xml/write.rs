@@ -518,10 +518,10 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
 }
 
 /// `WriteTo` of a document, element or text node whose written text holds a character XML 1.0 does not allow (U+0001 to U+0008,
-/// U+000B, U+000C, U+000E to U+001F, U+FFFE, U+FFFF, or half of a surrogate pair, held as [`crate::native::XML_LONE_HALF_MARK`])
-/// raises `NavNCLArgumentException` with code `Argument`, writing nothing; the nodes were made without error.
-/// - Pinned: `XmlDocument.WriteTo` (Text and OutStream) of a document with one element that holds one text, for U+0001, U+000B and
-///   half of a surrogate pair (xml/XmlDocReadWrite.al:878, corpus:"LT XmT Doc ReadWrite"/WriteTo_Char_Not_Allowed_In_Xml).
+/// U+000B, U+000C, U+000E to U+001F, U+FFFE, U+FFFF) raises `NavNCLArgumentException` with code `Argument`, writing nothing; the nodes were made without error.
+/// - Pinned: `XmlDocument.WriteTo` (Text and OutStream) of a document with one element that holds one text, for U+0001 and U+000B
+///   (xml/XmlDocReadWrite.al:878, corpus:"LT XmT Doc ReadWrite"/WriteTo_Char_Not_Allowed_In_Xml). Half of a surrogate pair is no
+///   Text character here: its Create keeps main's refusal (`arg_text`, `content_nodes`).
 /// - Assumed (`xml-invalid-chars`, corpus PR 1856, corpus:"LT Xml Invalid Chars"): every other document, element and text node, the
 ///   characters above, in text, attribute values, CDATA, comments and processing instructions, `WriteTo(Text)`, `WriteTo(OutStream)`.
 /// - Not checked, so main's result stays: an attribute, CDATA, comment, processing instruction or document type written on its own,
@@ -535,7 +535,7 @@ pub(super) fn check_xml_chars(h: &Handle, written: &str) -> Result<(), Signal> {
     };
     if !(kind(h) == "XmlDocument"
         && is_one_element_with_one_text(h)
-        && matches!(bad, '\u{1}' | '\u{B}' | crate::native::XML_LONE_HALF_MARK))
+        && matches!(bad, '\u{1}' | '\u{B}'))
     {
         crate::assumptions::assume(crate::assumptions::Assumption::XmlInvalidChars);
     }
