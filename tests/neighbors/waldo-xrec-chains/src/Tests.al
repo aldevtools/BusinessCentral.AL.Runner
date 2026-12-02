@@ -253,6 +253,18 @@ codeunit 54880 "NWC Tests"
         L.Insert(true);
         Log.SetMode('');
     end;
+
+    // A control that passes on both binaries, so the app is compared: every chain test above keeps main's answer on the
+    // stand-in tables.
+    [Test]
+    procedure Control_NoChain()
+    var
+        T: Text;
+    begin
+        T := 'NWC';
+        if StrLen(T) <> 3 then
+            Error('StrLen');
+    end;
 }
 
 // Chain B in its own codeunit: a refused A neighbor above does not mark these tests (ran-after-refused-step).
