@@ -308,6 +308,7 @@ fn fake_gh_by_event(dir: &Path, push: &[(u64, &str, bool)], schedule: &[(u64, &s
 case "$*" in
   *"run list"*"--event push"*) echo "$*" >> {d}/list-args; cat {d}/list-push.json ;;
   *"run list"*"--event schedule"*) echo "$*" >> {d}/list-args; cat {d}/list-schedule.json ;;
+  *"run list"*"--event workflow_dispatch"*) echo "$*" >> {d}/list-args; echo '[]' ;;
   *"run view"*) cat {d}/view-$3.json ;;
   */zip*) cat {d}/plain.zip ;;
   *"/artifacts?"*) id=${{2#*runs/}}; cat {d}/arts-${{id%%/*}}.json ;;
@@ -347,9 +348,10 @@ fn find_picks_the_newest_green_run_after_the_pin() {
 
 /// A pull request run of the corpus tests only the changed files (run 41182315237: 27 cases where the oracle
 /// has 19831), and its commit can be on master with the files of the merge. The bot lists the green push runs and
-/// the green nightly (schedule) runs on master (owner, 2026-11-18), nothing else.
+/// the green nightly (schedule) runs on master (owner, 2026-11-18) and the green full runs started by hand on master
+/// (workflow_dispatch, owner 2026-12-02), nothing else.
 #[test]
-fn find_asks_only_for_push_and_schedule_runs_on_master() {
+fn find_asks_only_for_push_schedule_and_by_hand_runs_on_master() {
     let c = corpus();
     let g = tempfile::tempdir().unwrap();
     let gh = fake_gh(g.path(), &[(2, &c.b, true)]);
@@ -357,13 +359,14 @@ fn find_asks_only_for_push_and_schedule_runs_on_master() {
     assert!(o.status.success(), "{}", text(&o));
     let args = std::fs::read_to_string(g.path().join("list-args")).unwrap();
     let calls: Vec<&str> = args.lines().collect();
-    assert_eq!(calls.len(), 2, "{args}");
+    assert_eq!(calls.len(), 3, "{args}");
     for call in &calls {
         assert!(call.contains("--branch master"), "{args}");
         assert!(call.contains("--status success"), "{args}");
     }
     assert!(calls.iter().any(|l| l.contains("--event push")), "{args}");
     assert!(calls.iter().any(|l| l.contains("--event schedule")), "{args}");
+    assert!(calls.iter().any(|l| l.contains("--event workflow_dispatch")), "{args}");
 }
 
 /// When master does not move after a run the bump checks refuse, the nightly on master is the only run left to bump
