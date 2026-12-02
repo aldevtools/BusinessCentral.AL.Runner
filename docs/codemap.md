@@ -295,7 +295,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `report_render.rs`: The report render process. Entry: `RenderHost`.
 - `report_render_pieces.rs`: The `PrepareFn` of a run. Entry: `prepare`.
 - `explain.rs`: --explain: where a test was refused or failed. Entry: `describe`.
-- `runtime/refusal_sites.rs`: where each not-run test was refused (`raisedIn`/`refusedIn` of its `--output-json` row), text from `explain.rs`, shared per place. Entry: `RefusalSites::note`.
+- `runtime/refusal_sites.rs`: where a not-run test was refused (`raisedIn`/`refusedIn` of `--output-json`). Entry: `RefusalSites::note`.
 - `host.rs`: CLI session host (ADR-006), run clock. Entry: `SystemClock`, `RunClock`.
 - `impact_trace.rs`: The impact index's keys, their numbering. Entry: `keys`.
 - `install.rs`: Each app's install code. Entry: `plan`.
