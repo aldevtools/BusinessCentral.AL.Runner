@@ -277,10 +277,7 @@ impl Session {
         company != &*self.cx.company
             && !self.companies.iter().any(|c| c == company)
             && !self.full_copies.contains(company)
-            && program
-                .apps
-                .get(obj.app as usize)
-                .is_some_and(|a| a.id.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID))
+            && self.of_base_application(obj.app)
             && obj.id == Some(COMPANY_INFORMATION)
     }
 
