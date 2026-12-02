@@ -131,7 +131,9 @@ impl Session {
                     // A store of global kinds and the register of a SingleInstance codeunit are pinned
                     // (codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al, ClearSharedCodeunitNestedSingleInstance.al).
                     if let Some(a) = match self.store_kind_in(owner, rc.borrow().object as usize) {
-                        Some(Store::Kinds) if holding == Holding::Written => Some(Assumption::ClearAllUnsharedTempStore),
+                        Some(Store::Kinds) if holding == Holding::Written => {
+                            Some(Assumption::ClearAllUnsharedTempStore)
+                        }
                         Some(Store::Kinds | Store::TableNoSingle) => None,
                         Some(Store::TableNoKinds) => Some(Assumption::ClearAllTableNoRegister),
                         Some(Store::TableNoWhse) => Some(Assumption::ClearAllWhseRegisterStore),
