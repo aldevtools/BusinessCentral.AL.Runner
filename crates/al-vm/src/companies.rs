@@ -820,3 +820,41 @@ impl Session {
         self.full_copies.remove(name);
     }
 }
+
+/// The companies the selected test-data provider explicitly backs (`Session::backed_companies`).
+pub(crate) fn backed_companies(engine: &crate::Engine) -> Vec<String> {
+    engine
+        .test_data
+        .as_ref()
+        .and_then(|data| data.provider.known_companies())
+        .unwrap_or_default()
+}
+
+/// The companies the host declares for a session of `engine` working in `company`. Without test data the session company
+/// is the host's (ADR-058 `company.name` may rename it), and it is the first of the list (ADR-046 decision 2): the list
+/// follows it, so install code, the Company table and `CompanyName()` agree. A list the rename would give a company twice
+/// stays as given: the command line refuses it before the run (`alrunner-cli` `stability::check_company_names`). With
+/// test data the restored company and the backup's list stay as they are.
+fn declared_companies(engine: &crate::Engine, host: &al_host::Host, company: &str) -> al_host::Companies {
+    let declared = host.identity.companies();
+    match &engine.test_data {
+        None => declared.with_session_renamed(company).unwrap_or(declared),
+        Some(_) => declared,
+    }
+}
+
+/// The platform identity of the session of `host`: all companies, when the host declares them, are the restored test
+/// data's.
+pub(crate) fn host_ident(engine: &crate::Engine, host: &al_host::Host, company: &str) -> crate::platform::Ident {
+    let mut ident = crate::platform::Ident::of(host);
+    let declared = declared_companies(engine, host, company);
+    let restored = match declared {
+        al_host::Companies::All => engine
+            .test_data
+            .as_ref()
+            .map(|td| td.provider.known_companies().unwrap_or_else(|| td.provider.companies())),
+        _ => None,
+    };
+    ident.resolve_companies(declared, restored);
+    ident
+}

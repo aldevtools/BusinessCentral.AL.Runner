@@ -1345,15 +1345,6 @@ pub struct Session {
 /// (session-system/TestProbeSessionMiscContracts.al:CallDepth_990, CallDepth_1000, CallDepth_1001).
 pub const MAX_CALL_DEPTH: usize = 992;
 
-/// The companies the selected test-data provider explicitly backs (`Session::backed_companies`).
-fn backed_companies(engine: &Engine) -> Vec<String> {
-    engine
-        .test_data
-        .as_ref()
-        .and_then(|data| data.provider.known_companies())
-        .unwrap_or_default()
-}
-
 /// The number sequences of the restored database, as a new session starts with them: the company's own under its
 /// name, the others under none. A sequence that is not known to have handed out a value (its current value is its
 /// start) hands out the start first.
@@ -1382,19 +1373,6 @@ fn restored_sequences(
     out
 }
 
-/// The companies the host declares for a session of `engine` working in `company`. Without test data the session company
-/// is the host's (ADR-058 `company.name` may rename it), and it is the first of the list (ADR-046 decision 2): the list
-/// follows it, so install code, the Company table and `CompanyName()` agree. A list the rename would give a company twice
-/// stays as given: the command line refuses it before the run (`alrunner-cli` `stability::check_company_names`). With
-/// test data the restored company and the backup's list stay as they are.
-fn declared_companies(engine: &Engine, host: &al_host::Host, company: &str) -> al_host::Companies {
-    let declared = host.identity.companies();
-    match &engine.test_data {
-        None => declared.with_session_renamed(company).unwrap_or(declared),
-        Some(_) => declared,
-    }
-}
-
 impl Session {
     /// How many `SetTableView` views the session still holds (tests only: an entry must not outlive its record).
     #[doc(hidden)]
@@ -1413,22 +1391,6 @@ impl Session {
     }
 
     /// A session whose clock, identity and file system come from `host`.
-    /// The platform identity of the session of `host`: all companies, when the host declares them, are the restored test
-    /// data's.
-    fn host_ident(engine: &Engine, host: &al_host::Host, company: &str) -> platform::Ident {
-        let mut ident = platform::Ident::of(host);
-        let declared = declared_companies(engine, host, company);
-        let restored = match declared {
-            al_host::Companies::All => engine
-                .test_data
-                .as_ref()
-                .map(|td| td.provider.known_companies().unwrap_or_else(|| td.provider.companies())),
-            _ => None,
-        };
-        ident.resolve_companies(declared, restored);
-        ident
-    }
-
     pub fn with_host(engine: Arc<Engine>, host: al_host::Host) -> Session {
         // The session of a run with test data works in the restored company.
         let host = match &engine.test_data {
@@ -1438,9 +1400,9 @@ impl Session {
         let (company, user) = (host.identity.company_name(), host.identity.user_id());
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
-        let ident = Self::host_ident(&engine, &host, &company);
+        let ident = companies::host_ident(&engine, &host, &company);
         let companies = ident.companies.clone();
-        let backed_companies = backed_companies(&engine);
+        let backed_companies = companies::backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
         let mut store = al_data::memory::MemStore::with_virtual_tables(Rc::new(platform::Providers::new(

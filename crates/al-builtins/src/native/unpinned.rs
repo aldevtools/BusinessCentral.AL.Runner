@@ -110,6 +110,23 @@ pub fn fresh_unread_error_text(from: &str) -> Value {
     Value::Unknown(std::sync::Arc::from(from))
 }
 
+/// `l + r` when a side is an unread error text and the other a text or one too: a new unread error text
+/// ([`fresh_unread_error_text`]); `None` for every other pair. `is_text` says whether a value is a text (`ops::arith`).
+pub fn joined_unread_error_text(l: &Value, r: &Value, is_text: impl Fn(&Value) -> bool) -> Option<Value> {
+    [(l, r), (r, l)].into_iter().find_map(|(u, other)| match u {
+        Value::Unknown(why) if is_unread_error_text(u) && (is_text(other) || is_unread_error_text(other)) => {
+            Some(fresh_unread_error_text(why))
+        }
+        _ => None,
+    })
+}
+
+/// Whether two unknown values with the same reason `a` and `b` compare equal (`ops::compare`): an unread error text
+/// equals only its own copies ([`fresh_unread_error_text`]), any other unknown value its equal.
+pub fn same_unknown(a: &std::sync::Arc<str>, b: &std::sync::Arc<str>) -> bool {
+    a == b && (std::sync::Arc::ptr_eq(a, b) || !a.starts_with(UNREAD_ERROR_TEXT))
+}
+
 /// The start of the failure message of a test [`unpinned_failure_text`] reports.
 pub const UNPINNED_FAILURE_MARK: &str = "[error text not pinned]";
 
