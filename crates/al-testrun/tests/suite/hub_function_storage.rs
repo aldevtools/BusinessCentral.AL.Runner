@@ -105,8 +105,8 @@ fn of<'a>(o: &'a [(String, Outcome, Vec<&'static str>)], test: &str) -> (&'a Out
 }
 
 // K4 (Module, SetEncrypted) and K5 (Company, Set) of corpus PR 1749 on BC 29: the next test reads v0 through the
-// assumption. The repro's third test reads the Company key as the next test's rollback left it (v0, the local chain reading
-// of the third test, corpus issue 1759), through the same assumption.
+// assumption. The repro's third test reads the Company key as the next test's rollback left it (v0, the chain reading
+// of the third test, corpus PR 1832 IsolatedStorageHubChain.al:180), through the same assumption.
 #[test]
 fn issue_9815_the_later_tests_read_the_key_as_it_was_through_the_assumption() {
     let o = run(REPRO, "29.0");
@@ -175,7 +175,7 @@ codeunit 50101 "Chain"
     src + "}\n"
 }
 
-// The chain run (a standalone app on a local BC 29.0, corpus issue 1759) read v0 in every test from b to h: the eighth
+// Corpus PR 1832 (IsolatedStorageHubChain.al:180) read v0 in every test from b to h: the eighth
 // test (a and seven readers) is served; a Get in the ninth is refused where main fails it (got v1). A Contains, a Set, and
 // a Get after a Set of the same test keep main's result in the ninth.
 #[test]

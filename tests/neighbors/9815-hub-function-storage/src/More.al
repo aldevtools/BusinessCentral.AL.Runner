@@ -407,16 +407,6 @@ codeunit 98180 "N15 K5 Ninth Test"
     end;
 
     [Test]
-    procedure I_GetRefused()
-    var
-        V: Text;
-    begin
-        IsolatedStorage.Get('NB39', DataScope::Company, V);
-        if V <> 'v0' then
-            Error('got %1', V);
-    end;
-
-    [Test]
     procedure J_Contains()
     begin
         if not IsolatedStorage.Contains('NB39', DataScope::Company) then
@@ -431,6 +421,16 @@ codeunit 98180 "N15 K5 Ninth Test"
         IsolatedStorage.Set('NB39', 'v3', DataScope::Company);
         IsolatedStorage.Get('NB39', DataScope::Company, V);
         if V <> 'v3' then
+            Error('got %1', V);
+    end;
+
+    [Test]
+    procedure I_GetRefused()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB39', DataScope::Company, V);
+        if V <> 'v0' then
             Error('got %1', V);
     end;
 

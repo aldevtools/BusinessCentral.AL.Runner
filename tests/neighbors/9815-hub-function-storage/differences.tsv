@@ -1,38 +1,38 @@
 # key	entry	version
 # Cells K4 and K5 of corpus PR 1749 (SqNextNoCommit.al, one local BC 29 reading through the hub): the next test reads the
 # key as it was before test a (al-vm storage_checkpoint/hub_rollback.rs). BC 27 and 28 keep main's result. The chain
-# readings (standalone app on a local BC 29.0 through the hub, corpus issue 1759) read v0 in every test from b to h; each row
+# readings (corpus PR 1832, IsolatedStorageHubChain.al, 27.5, 28.5 and 29.0) read v0 in every test from b to h; each row
 # names the position of the test it covers.
 Hub Key Test::B_ReadsModuleKey	ASSUMED hub-function-storage (corpus PR 1749)	29
 N15 K4 Module SetEncrypted::B_Reads	ASSUMED hub-function-storage (corpus PR 1749)	29
 N15 K5 Company Set::B_Reads	ASSUMED hub-function-storage (corpus PR 1749)	29
 N15 Next Test Writes::B_ReadsAndWrites	ASSUMED hub-function-storage (corpus PR 1749)	29
 # No read of the key in OnRun or in test a (the repro's Company key): measured, second test (50114 and 50115, test b).
-N15 No Reads::B_Reads	ASSUMED hub-function-storage (second test, local chain reading, corpus issue 1759)	29
+N15 No Reads::B_Reads	ASSUMED hub-function-storage (second test, corpus PR 1832 IsolatedStorageHubChain.al:494)	29
 # The repro's third test, and a third test of the chain cells (50110 test c).
-Hub Key Test::C_ReadsCompanyKey	ASSUMED hub-function-storage (third test, local chain reading, corpus issue 1759)	29
-N15 Third Test Reads::C_Reads	ASSUMED hub-function-storage (third test, local chain reading, corpus issue 1759)	29
+Hub Key Test::C_ReadsCompanyKey	ASSUMED hub-function-storage (third test, corpus PR 1832 IsolatedStorageHubChain.al:29)	29
+N15 Third Test Reads::C_Reads	ASSUMED hub-function-storage (third test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
 # The next test writes the key again (not put back), a third test reads it: the value is main's; only the mark is new.
 N15 Next Writes Third Reads::B_Writes	ASSUMED hub-function-storage (main's value; the mark is new)	29
 N15 Next Writes Third Reads::C_Reads	ASSUMED hub-function-storage (main's value; the mark is new)	29
 # Chains, by the position of each reader.
-N15 K4 Third Test Reads::B_Reads	ASSUMED hub-function-storage (second test, local chain reading, corpus issue 1759)	29
-N15 K4 Third Test Reads::C_Reads	ASSUMED hub-function-storage (third test, local chain reading, corpus issue 1759)	29
-N15 K5 Fourth Test Reads::B_Reads	ASSUMED hub-function-storage (second test, local chain reading, corpus issue 1759)	29
-N15 K5 Fourth Test Reads::C_Reads	ASSUMED hub-function-storage (third test, local chain reading, corpus issue 1759)	29
-N15 K5 Fourth Test Reads::D_Reads	ASSUMED hub-function-storage (fourth test, local chain reading, corpus issue 1759)	29
-N15 K5 Fifth Test Reads::B_Reads	ASSUMED hub-function-storage (second test, local chain reading, corpus issue 1759)	29
-N15 K5 Fifth Test Reads::C_Reads	ASSUMED hub-function-storage (third test, local chain reading, corpus issue 1759)	29
-N15 K5 Fifth Test Reads::D_Reads	ASSUMED hub-function-storage (fourth test, local chain reading, corpus issue 1759)	29
-N15 K5 Fifth Test Reads::E_Reads	ASSUMED hub-function-storage (fifth test, local chain reading, corpus issue 1759)	29
-# The ninth test (the last measured test is the eighth): a Get not preceded by a write of the key in the same test is
+N15 K4 Third Test Reads::B_Reads	ASSUMED hub-function-storage (second test, corpus PR 1832 IsolatedStorageHubChain.al:76)	29
+N15 K4 Third Test Reads::C_Reads	ASSUMED hub-function-storage (third test, corpus PR 1832 IsolatedStorageHubChain.al:76)	29
+N15 K5 Fourth Test Reads::B_Reads	ASSUMED hub-function-storage (second test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
+N15 K5 Fourth Test Reads::C_Reads	ASSUMED hub-function-storage (third test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
+N15 K5 Fourth Test Reads::D_Reads	ASSUMED hub-function-storage (fourth test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
+N15 K5 Fifth Test Reads::B_Reads	ASSUMED hub-function-storage (second test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
+N15 K5 Fifth Test Reads::C_Reads	ASSUMED hub-function-storage (third test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
+N15 K5 Fifth Test Reads::D_Reads	ASSUMED hub-function-storage (fourth test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
+N15 K5 Fifth Test Reads::E_Reads	ASSUMED hub-function-storage (fifth test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
+# The ninth test (the last measured test is the eighth; J and K run before the refusals so no clean test runs after one): a Get not preceded by a write of the key in the same test is
 # refused; a Contains, a Set, and a Get after a Set of the same test keep main's result (no row: the outcomes match).
-N15 K5 Ninth Test::B_Reads	ASSUMED hub-function-storage (second test, local chain reading, corpus issue 1759)	29
-N15 K5 Ninth Test::C_Reads	ASSUMED hub-function-storage (third test, local chain reading, corpus issue 1759)	29
-N15 K5 Ninth Test::D_Reads	ASSUMED hub-function-storage (fourth test, local chain reading, corpus issue 1759)	29
-N15 K5 Ninth Test::E_Reads	ASSUMED hub-function-storage (fifth test, local chain reading, corpus issue 1759)	29
-N15 K5 Ninth Test::F_Reads	ASSUMED hub-function-storage (sixth test, local chain reading, corpus issue 1759)	29
-N15 K5 Ninth Test::G_Reads	ASSUMED hub-function-storage (seventh test, local chain reading, corpus issue 1759)	29
-N15 K5 Ninth Test::H_Reads	ASSUMED hub-function-storage (eighth test, local chain reading, corpus issue 1759)	29
+N15 K5 Ninth Test::B_Reads	ASSUMED hub-function-storage (second test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
+N15 K5 Ninth Test::C_Reads	ASSUMED hub-function-storage (third test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
+N15 K5 Ninth Test::D_Reads	ASSUMED hub-function-storage (fourth test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
+N15 K5 Ninth Test::E_Reads	ASSUMED hub-function-storage (fifth test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
+N15 K5 Ninth Test::F_Reads	ASSUMED hub-function-storage (sixth test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
+N15 K5 Ninth Test::G_Reads	ASSUMED hub-function-storage (seventh test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
+N15 K5 Ninth Test::H_Reads	ASSUMED hub-function-storage (eighth test, corpus PR 1832 IsolatedStorageHubChain.al:180)	29
 N15 K5 Ninth Test::I_GetRefused	REFUSED a read of isolated storage key 'nb39' in a test after the 8th of this codeunit	29
 N15 K5 Ninth Test::L_GetAfterEarlierWriteRefused	REFUSED a read of isolated storage key 'nb39' in a test after the 8th of this codeunit	29

@@ -7,11 +7,12 @@
 //! SetEncrypted of a Text on a key with DataScope Module) and K5 (79388: a Set of a Text on a key with DataScope Company):
 //! install codeunit 79389 set the key to v0 with a plain Set; OnRun only read it and made no Commit(); test a, the
 //! codeunit's first test, ran Initialize's one Commit(), then its one write, and passed; test b, the next test, reads v0.
-//! Put back. Later tests of the codeunit read it through the assumption up to test [`LAST_MEASURED_TEST`]: a chain run
-//! (standalone app on a local BC 29.0 through the hub, corpus issue 1759) read v0 in every test from b to h, in chains whose
-//! readers Get the key (the reader fails), Contains it (true), or Get it and pass on v0; from test [`LAST_MEASURED_TEST`] + 1 on, a Get of the
-//! key not preceded by a write of it in the same test is refused (`past_hub_keys`), and every other call keeps main's
-//! result. Every other shape keeps main's result (the key as the test left it). Entry points: `Session::restore_hub_keys`,
+//! Put back. Later tests of the codeunit read it through the assumption up to test [`LAST_MEASURED_TEST`]: corpus PR 1832
+//! (open draft), tests/al-language/session-system/IsolatedStorageHubChain.al, read v0 in every test from b to h on 27.5, 28.5 and 29.0 (chains at lines 76 and 180, readers that Get
+//! the key; a Contains reader at 886 and 955; no read, OnRun read only and a skipped test b at 284 to 787); from test
+//! [`LAST_MEASURED_TEST`] + 1 on (not measured), a Get of the key not preceded by a write of it in the same test is refused
+//! (`past_hub_keys`), and every other call keeps main's result. Every other shape keeps main's result (the key as the test
+//! left it). Entry points: `Session::restore_hub_keys`,
 //! `restored`.
 
 use super::runner_rollback::{Kind, Stretch, TestEnd};
