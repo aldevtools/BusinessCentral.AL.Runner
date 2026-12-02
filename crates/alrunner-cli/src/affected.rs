@@ -398,6 +398,7 @@ impl Report {
                     order_hint: None,
                     cells: None,
                     skipped_by_option: false,
+                    ran_after_refused: None,
                 }
             })
             .collect()

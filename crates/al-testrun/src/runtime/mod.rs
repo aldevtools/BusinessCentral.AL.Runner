@@ -410,6 +410,10 @@ pub struct TestResult {
     /// The test was not run because a stop (`stop.rs`) or `RunOptions::skip_after_timeout` left it
     /// out after an earlier test (al-runner issue 8492): a choice of the run, not a refusal.
     pub skipped_by_option: bool,
+    /// ADR-083 decision 5: for a pass or failure after a refused step whose state it shares, the reporter line
+    /// (`ran after refused <what> (<reason>); the missing state may cause this`). A failure also carries it as the last
+    /// line of its message; the JSON and JUnit writers name it for a pass only.
+    pub ran_after_refused: Option<String>,
 }
 
 impl TestResult {
@@ -444,6 +448,7 @@ impl TestResult {
             order_hint: None,
             cells: None,
             skipped_by_option: false,
+            ran_after_refused: None,
         }
     }
 
@@ -863,6 +868,9 @@ pub(crate) struct Scratch {
     /// Each test that began, with the number `Session::single_test_begins` gave it (watched codeunits only; ADR-070
     /// decision 4: which SingleInstance reads count for a passing test).
     pub(crate) test_numbers: Vec<(u32, String)>,
+    /// ADR-083: each test that passed or failed after a refused step, with the steps it ran after (`after_refused.rs`),
+    /// moved onto `TestResult::ran_after_refused` as its reporter line.
+    pub(crate) after_refused: Vec<(String, Vec<after_refused::Step>)>,
 }
 
 /// How the tests of a codeunit ended (`Scratch::note_ended`).
@@ -924,6 +932,7 @@ impl Scratch {
             carry_from: None,
             carry_at: None,
             test_numbers: Default::default(),
+            after_refused: Default::default(),
         }
     }
 
@@ -1094,6 +1103,7 @@ fn run_unit(
                 entry: None,
                 slept_ms: 0,
                 assumptions,
+                ran_after_refused: None,
             };
         match &result {
             Ok((done, stacks, times, hits, covs, _)) => {
@@ -1300,6 +1310,7 @@ impl<T: Send + 'static> Drop for Retiring<T> {
 #[cfg(test)]
 mod absent_publisher_tests;
 mod accounted;
+mod after_refused;
 mod al_runner;
 #[cfg(test)]
 mod al_runner_tests;
@@ -1313,6 +1324,8 @@ mod carry_after;
 mod case_lookup;
 mod chain;
 mod chain_walk;
+#[cfg(test)]
+mod company_data_tests;
 mod compile_halt;
 mod compiled;
 mod corpus;
@@ -1379,7 +1392,6 @@ pub(crate) mod session_flags;
 mod single_fresh;
 mod single_lane;
 mod stop;
-mod strict_taint;
 mod strict_walk;
 mod suite_rows;
 #[cfg(test)]

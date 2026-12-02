@@ -138,9 +138,12 @@ Where AL Runner cannot follow that order:
 
 - **A codeunit stops the session.** A test refused while it ran, a test the time
   limit stopped, a codeunit none of whose tests ran, or a panic: Business Central
-  ran that work to its end, and what it left is not known here. A later codeunit
-  of the session whose reach can read what the stopped codeunit could have changed
-  is a flagged pass (or flagged failure) with the assumption `strict-after-refused`.
+  ran that work to its end, and what it left is not known here. Every later
+  codeunit of the session runs; its passes are flagged passes and its failures
+  flagged failures, with the assumption `ran-after-refused-step` (ADR-083). Each
+  names the step in one line, `ran after refused <what> (<reason>); the missing
+  state may cause this`: the last line of a failure's message, and for a pass the
+  JUnit property `ran_after_refused` and the JSON field `ranAfterRefused`.
 - **A runner 130450 codeunit next to the TestRunnerHub's writers.** Whether
   Business Central runs the codeunits of runner 130450 before or after those of
   the TestRunnerHub is not measured. A runner 130450 codeunit is not run, with
