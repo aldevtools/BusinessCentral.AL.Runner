@@ -263,9 +263,9 @@ fn rendered_text_email_replace_the_save_keeps_the_rgba_column_of_its_row() {
     for (proc, want) in [
         ("RgbaBody", "dataset holds rgba( yes (row: no)"),
         ("LabelBody", "dataset holds rgba( yes (row: no)"),
-        // Two items side by side and an extension with a trigger are no measured form.
+        // Two items side by side, and an extension with a trigger (only measured for SaveAs), are no measured form.
         ("TwoItemsBody", "data items two top-level (row: one)"),
-        ("ExtTriggerBody", "report extensions another set (row: none)"),
+        ("ExtTriggerBody", "one adding columns and an OnPreReport (row: none)"),
     ] {
         let why = not_measured(proc);
         assert!(why.contains(want), "{proc}: {why}");
@@ -299,7 +299,7 @@ fn rendered_text_email_replace_refuses_each_unmeasured_report_shape() {
     assumptions::clear_hits();
     for (proc, want) in [
         ("ReplaceTwoItems", "data items two top-level (row: one)"),
-        ("ReplaceExtTrigger", "report extensions another set (row: none)"),
+        ("ReplaceExtTrigger", "one adding columns and an OnPreReport (row: none)"),
         // Two forms measured one at a time.
         ("ReplaceLegacyNested", "the nearest measured renders differ in: "),
         ("ReplaceTwoRenders", "the body joins 2 renders"),

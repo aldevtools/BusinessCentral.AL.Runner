@@ -4,7 +4,9 @@
 //! SetValue on a control with code of its own. The probe is read from its copy in the neighbor app. Delete this file when the
 //! pin is in the corpus.
 
-use al_builtins::assumptions::Assumption::ListNewLineExtraCodeCoded;
+use al_builtins::assumptions::Assumption::{
+    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLaterOtherWrites,
+};
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it (its first line says so).
@@ -60,8 +62,10 @@ fn issue_8843_neighbors_are_refused() {
 /// A stored related value typed as stored ('V', as cell :859) and the row written by the test between the two SetValues run,
 /// flagged. A control without code with a TableRelation keeps main's way, unflagged. A related value missing ('W') or in another
 /// case ('v'), a field of Rec set after the save, Update(true) after a modify or a field set, a filter set before the save,
-/// and Rec moved off the landed row before it are refused; so are a row of another table modified or deleted before the save
-/// or between the save and the Update, and a relation to a Code key (reviews of 02:55Z and 18:55Z).
+/// and Rec moved off the landed row before it are refused; so are a row of another table modified or deleted before the save,
+/// deleted between the save and the Update, and a relation to a Code key (reviews of 02:55Z and 18:55Z). A row of another table
+/// stored before the open and modified between the save and the Update runs, flagged, as ListNewLineExtraCodeCodedLaterOtherWrites.al
+/// (corpus pull request 1714, merged at 21f6bd6f, not pinned yet) measures it.
 #[test]
 fn issue_8847_review_neighbors() {
     let src = format!("{PROBE}\n{REVIEW}");
@@ -85,6 +89,13 @@ fn issue_8847_review_neighbors() {
             "LT NV5 Rel Stored Tests" | "LT NV5 Between Tests" => {
                 assert_eq!(*r, Outcome::Pass, "{name}");
                 assert!(marks.contains(&ListNewLineExtraCodeCoded), "{name}: {marks:?}");
+            }
+            "LT NV5 Modify Other Tests" => {
+                assert_eq!(*r, Outcome::Pass, "{name}");
+                assert!(
+                    marks.contains(&ListNewLineExtraCodeCodedLaterOtherWrites),
+                    "{name}: {marks:?}"
+                );
             }
             "LT NV5 Plain Rel Tests" => assert!(!marks.contains(&ListNewLineExtraCodeCoded), "{name}: {marks:?}"),
             _ => assert!(matches!(r, Outcome::NotRun(_)), "{name}: {r:?}"),

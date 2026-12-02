@@ -59,6 +59,9 @@ use super::state::{CodeInsertedSave, SavedView};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
+/// A row of a table: the table's index and the row's primary key.
+type RowOf = (u32, Vec<Value>);
+
 impl Session {
     /// The SaveRecord or Update(true) cell `leave` on page `st` without triggers, opened as `opened` with the line in `view`, runs
     /// code that is not a pinned page's. It runs under the effect gate when the open and the view are measured (Page.RunModal on
@@ -320,7 +323,7 @@ impl Session {
         let kept = match later_at {
             Some((counter, writes, stamp)) if landed && view_found => {
                 self.page_table_kept_since(st, writes)?
-                    && self.typed_other_writes_inserted_since(st, counter, writes, stamp)?
+                    && self.typed_other_writes_inserted_since(st, counter, writes, stamp, &[])?
             }
             _ => false,
         };
@@ -334,27 +337,70 @@ impl Session {
     }
 
     /// Whether every row of a table other than the page's that the later SetValue's code wrote after its save is a row it
-    /// inserted there: the cells insert there (ListNewLineExtraCodeCodedSecondSetValue.al:746); a modify or a delete of another
-    /// table's row between the save and the Update is not measured (review of al-runner PR 8847, 02:55Z).
+    /// inserted there, or a row stored before the open that a Modify `extra_coded_other_row_modified` takes wrote
+    /// (`typed_other_rows_modified`): the cells insert there (ListNewLineExtraCodeCodedSecondSetValue.al:746); other modifies or
+    /// deletes of another table's row between the save and the Update are not measured (review of al-runner PR 8847, 02:55Z).
     pub(super) fn extra_typed_other_writes_inserted(&mut self, st: &St, view: &SavedView) -> Result<bool, Signal> {
         let Some((counter, stamp)) = st.borrow().coded_typed_save_at else {
             return Ok(false);
         };
-        self.typed_other_writes_inserted_since(st, counter, view.writes, stamp)
+        // A sequence no cell measures, and a log that ended since the save (a Commit or a rollback), fall back to main's
+        // check, with no modified row (review of al-runner PR 9724, 2026-12-01 04:45Z): a Modify in another company runs as
+        // before (the neighbor NewLine_LaterSetValueModifiesATallyRowOfAnotherCompanyBetweenSaveAndUpdate).
+        let modified = self.typed_other_rows_modified(st, view)?.unwrap_or_default();
+        if !self.typed_other_writes_inserted_since(st, counter, view.writes, stamp, &modified)? {
+            return Ok(false);
+        }
+        if !modified.is_empty() {
+            assume(Assumption::ListNewLineExtraCodeCodedLaterOtherWrites);
+        }
+        Ok(true)
+    }
+
+    /// The rows of tables other than the page's that the writes in the write log since the later SetValue's save at `view`
+    /// modified, when those writes, all but inserts, are one of the sequences ListNewLineExtraCodeCodedLaterOtherWrites.al
+    /// (corpus pull request 1714, merged at 21f6bd6f, not pinned yet) makes, by equality (`later_writes_measured`), each a
+    /// Modify `other_row_modify_measured` takes. `None` when the log ended since the save (a Commit or a rollback), or the writes
+    /// are any other sequence (three tables, one record that modifies twice, two rows of one table, another order, a
+    /// ModifyAll after a Modify of that row: SequenceNeighbors.al) or another Modify (with RunTrigger true, Neighbors.al).
+    fn typed_other_rows_modified(&mut self, st: &St, view: &SavedView) -> Result<Option<Vec<RowOf>>, Signal> {
+        let page_table = self.page_rec(st).borrow().table;
+        let Some(writes) = self.tx.writes_since(view.noted_log).map(<[_]>::to_vec) else {
+            return Ok(None);
+        };
+        let Value::DateTime(opened) = crate::hostvalues::datetime_of_unix_millis(st.borrow().open_stamp) else {
+            return Ok(None);
+        };
+        let others: Vec<_> = writes
+            .into_iter()
+            .filter(|w| w.kind != crate::state::TxWriteKind::Insert && w.table != page_table)
+            .collect();
+        if !others.is_empty() && !Self::later_writes_measured(&others) {
+            return Ok(None);
+        }
+        let mut modified = Vec::new();
+        for write in &others {
+            if !self.other_row_modify_measured(write, page_table, opened)? {
+                return Ok(None);
+            }
+            modified.push((write.table, write.pk.clone()));
+        }
+        Ok(Some(modified))
     }
 
     /// Whether every row of a table other than the page's that the later SetValue wrote since `counter`, at write mark
     /// `writes` and last stamp `stamp`, is a row it inserted there: its SystemCreatedAt is later than that stamp and equal to
-    /// its SystemModifiedAt (stamps only grow, `stamp_millis`), and no row was deleted. The insert before the save is
-    /// ListNewLineExtraCodeCodedSecondSetValue.al:771; the insert after it is :746. A modify or delete before the save is
-    /// refused by this check at `extra_code_typed_save` (review of al-runner PR 8847, 18:55Z); the same shapes after the save
-    /// are refused at `extra_typed_other_writes_inserted`.
+    /// its SystemModifiedAt (stamps only grow, `stamp_millis`), or a row of `modified_rows` (table, primary key), and no row was
+    /// deleted. The insert before the save is ListNewLineExtraCodeCodedSecondSetValue.al:771; the insert after it is :746. A
+    /// modify or delete before the save is refused by this check at `extra_code_typed_save` (review of al-runner PR 8847,
+    /// 18:55Z); after the save only the modifies of `typed_other_rows_modified` are taken, at `extra_typed_other_writes_inserted`.
     fn typed_other_writes_inserted_since(
         &mut self,
         st: &St,
         counter: u64,
         writes: (i64, u64),
         stamp: i64,
+        modified_rows: &[RowOf],
     ) -> Result<bool, Signal> {
         if self.write_mark().1 != writes.1 {
             return Ok(false);
@@ -383,7 +429,12 @@ impl Session {
                     (&row[created], &row[modified]),
                     (Value::DateTime(c), Value::DateTime(m)) if c == m && *c > after
                 );
-                if written && !inserted {
+                let measured_modify = || {
+                    modified_rows
+                        .iter()
+                        .any(|(t, pk)| *t == table && Self::same_key(&def.primary_key(&row), pk))
+                };
+                if written && !inserted && !measured_modify() {
                     return Ok(false);
                 }
             }
@@ -589,22 +640,41 @@ impl Session {
     fn other_writes_measured(writes: &[crate::state::TxWrite]) -> bool {
         use crate::state::TxWriteKind::{Modify, ModifyAll};
         let kinds: Vec<_> = writes.iter().map(|w| w.kind).collect();
-        let same_row =
-            |a: &crate::state::TxWrite, b: &crate::state::TxWrite| a.table == b.table && Self::same_key(&a.pk, &b.pk);
-        // Through two records: the two Modify entries keep different record variables (`TxWrite::writer_ref`).
-        let two_records = |a: &crate::state::TxWrite, b: &crate::state::TxWrite| {
-            same_row(a, b)
-                && match (&a.writer_ref, &b.writer_ref) {
-                    (Some(x), Some(y)) => !std::rc::Weak::ptr_eq(x, y),
-                    _ => false,
-                }
-        };
+        let two_records = Self::two_records;
         match writes {
             [_] => kinds == [Modify],
             [a, b] if kinds == [Modify, Modify] => two_records(a, b) || a.table != b.table,
             [a, b, _, _, e] if kinds == [Modify, Modify, ModifyAll, ModifyAll, Modify] => {
                 two_records(a, b) && e.table != a.table
             }
+            _ => false,
+        }
+    }
+
+    /// Whether `a` and `b` modify one row through two records: the two entries keep different record variables
+    /// (`TxWrite::writer_ref`).
+    fn two_records(a: &crate::state::TxWrite, b: &crate::state::TxWrite) -> bool {
+        a.table == b.table
+            && Self::same_key(&a.pk, &b.pk)
+            && match (&a.writer_ref, &b.writer_ref) {
+                (Some(x), Some(y)) => !std::rc::Weak::ptr_eq(x, y),
+                _ => false,
+            }
+    }
+
+    /// Whether `writes` of tables other than the page's after the later SetValue's save are one of the sequences
+    /// ListNewLineExtraCodeCodedLaterOtherWrites.al makes, by equality (review of al-runner PR 9724, 2026-12-01
+    /// 04:45Z), all Modify calls: the Tally row through two records and then a Ledger row :1267, the Tally pair alone
+    /// :1282, one Tally and one Ledger row :1312, one Tally row :1342. The page table's writes take their own check
+    /// (:1297, :1327).
+    fn later_writes_measured(writes: &[crate::state::TxWrite]) -> bool {
+        if writes.iter().any(|w| w.kind != crate::state::TxWriteKind::Modify) {
+            return false;
+        }
+        match writes {
+            [_] => true,
+            [a, b] => Self::two_records(a, b) || a.table != b.table,
+            [a, b, c] => Self::two_records(a, b) && c.table != a.table,
             _ => false,
         }
     }

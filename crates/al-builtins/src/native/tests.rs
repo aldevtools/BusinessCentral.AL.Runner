@@ -62,7 +62,10 @@ impl Ctx for TestCtx {
     }
 
     fn http_probe_1424_measured(&self) -> bool {
-        al_version::http_probe_1424_measured(self.target.as_ref())
+        crate::assumptions::measured_in(
+            self.target.as_ref(),
+            al_version::http_probe_1424_measured(self.target.as_ref()),
+        )
     }
 
     fn format_composite(&mut self, _v: &Value) -> Option<Result<String, Signal>> {
@@ -75,7 +78,8 @@ impl Ctx for TestCtx {
         self.temporary_table_local
     }
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
-        al_version::temporary_table_blob_line_breaks_measured(self.target.as_ref())
+        let target = self.target.as_ref();
+        crate::assumptions::measured_in(target, al_version::temporary_table_blob_line_breaks_measured(target))
     }
     fn codeunit_shape(&self, _id: u32) -> super::CodeunitShape {
         self.codeunit_shape.unwrap_or(super::CodeunitShape::UNKNOWN)

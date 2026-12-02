@@ -36,6 +36,7 @@ const CODE: PinnedCode = PinnedCode {
     action_props: None,
     part_props: None,
     table_triggers: &["oninsert", "onmodify"],
+    action_groups: false,
 };
 
 impl Session {
@@ -166,6 +167,7 @@ impl Session {
             action_props: None,
             part_props: None,
             table_triggers: &[],
+            action_groups: false,
         };
         if name != "onmodifyrecord" || st.borrow().mode != PageMode::Edit || !self.top_card_of_test(st) {
             return Ok(false);

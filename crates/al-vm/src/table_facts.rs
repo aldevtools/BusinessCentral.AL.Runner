@@ -27,6 +27,10 @@ pub(crate) struct TableFacts {
     /// Some routine of the table or of one of its table extensions names the table's xRec (`records/ext_trigger_xrec.rs`
     /// `table_code_names_xrec`). Worked out on first use: it reads routine bodies, which the heads do not hold.
     pub(crate) xrec_named: std::sync::OnceLock<bool>,
+    /// How the table's own routines name its xRec (`records/insert_delete_xrec.rs` `own_xrec_uses`). Worked out on first use.
+    pub(crate) own_xrec_uses: std::sync::OnceLock<crate::records::insert_delete_xrec::OwnXrecUses>,
+    /// The table is placed as in the cell of `records/same_dep_cell.rs` (`Session::same_dep_cell`). Worked out on first use.
+    pub(crate) same_dep_cell: crate::records::same_dep_cell::SameDepCell,
 }
 
 /// The facts of each object of `heads`, by object index; an object that is no table has the default ones.
@@ -37,6 +41,8 @@ pub(crate) fn of_heads(heads: &[ir::ObjectHead]) -> Vec<TableFacts> {
         .map(|(i, o)| TableFacts {
             blob_fields: blob_fields(heads, i),
             xrec_named: Default::default(),
+            own_xrec_uses: Default::default(),
+            same_dep_cell: Default::default(),
             unresolved_init: o
                 .table
                 .as_ref()

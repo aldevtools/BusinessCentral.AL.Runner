@@ -73,6 +73,8 @@
 //!   `static STREAMS_KEPT`: run (process flags that switch a guard on, never off).
 //! - `crates/al-builtins/src/permission_shadow.rs` `static ENABLED`, `static ALL`, `static LINES`: run (the shadow
 //!   permission log, diagnostics).
+//! - `crates/al-builtins/src/inherited.rs` `static INHERITED`: run (the pairs of BC version and measured version for
+//!   the summary line, diagnostics; the flagged mark itself is `assume`, kept in `HITS`).
 //! - `crates/al-data/src/memory.rs` `static STAMPS`, `static NO_COMPANY`, `static ORDER_BUILDS`,
 //!   `crates/al-builtins/src/text.rs` `static MARKER_SCANS`, `crates/al-vm/src/exec/mod.rs` `static ON`, `static STATS`:
 //!   run (stamps and diagnostic counters).
@@ -269,6 +271,8 @@ macro_rules! session_fields {
                 form => |s: &Session| s.form == crate::Form::Plain,
                 debug => |s: &Session| s.debug.is_none(),
                 error_scopes => |s: &Session| s.error_scopes.as_new(),
+                // A buffer holding the appended-key mark (`records/appended_key.rs`) is one the image and install code do not carry.
+                appended_key_marked => |s: &Session| !s.appended_key_marked,
                 // Install code is held to `as_new` (`install_left`); a list of gone handles answers as an empty one.
                 variant_refs [image_only] => |s: &Session| s.variant_refs.holds_no_live_handle(),
                 // The .NET host process is the session's own.
@@ -340,6 +344,8 @@ macro_rules! session_fields {
                 plain_proc_xrec => |s: &Session| s.plain_proc_xrec.is_empty(),
                 ext_xrec_triggers => |s: &Session| s.ext_xrec_triggers == 0,
                 ext_before_watch => |s: &Session| s.ext_before_watch.borrow().is_empty(),
+                insert_delete_calls => |s: &Session| s.insert_delete_calls.borrow().is_empty(),
+                modify_all_pk_xrec => |s: &Session| !s.modify_all_pk_xrec,
                 // Pushed and popped around one row of a descending DeleteAll (`records/delete_all_order.rs`).
                 row_code_unmeasured => |s: &Session| s.row_code_unmeasured.borrow().is_empty(),
                 shared_proc_xrec => |s: &Session| s.shared_proc_xrec.is_empty(),

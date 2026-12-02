@@ -463,6 +463,7 @@ impl<'a, S: Space + ?Sized> Tables<'a, S> {
                 interface,
                 name,
                 params,
+                omitters_left_off,
             } => {
                 let i = self.object(from, interface)?;
                 let mut targets = Vec::new();
@@ -483,10 +484,11 @@ impl<'a, S: Space + ?Sized> Tables<'a, S> {
                     let Some(r) = exact.or(same.first().copied()) else {
                         // The interface's default body, for a codeunit that does not declare the member and has
                         // no local procedure of its name (what lowering lists, `Lowerer::interface_call`).
-                        // A local procedure of the name beside the default leaves the codeunit off the targets.
+                        // A local procedure of the name beside the default leaves the codeunit off the targets, and so
+                        // does a call lowering marked `omitters_left_off`.
                         let own_local = keys.iter().any(|k| k.local && !k.trigger && k.name == *name);
                         if let Some(d) = self.default_body(i, name, params) {
-                            if own_local {
+                            if own_local || *omitters_left_off {
                                 continue;
                             }
                             targets.push((cu, al_ir::walk::DEFAULT_BODY));

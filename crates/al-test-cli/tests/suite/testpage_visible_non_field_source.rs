@@ -846,3 +846,28 @@ fn before_29_every_measured_route_and_shape_raises_at_the_open_clean() {
         assert_eq!(got, want, "{v}");
     }
 }
+
+/// A major the probe did not measure (30.0) takes the nearest measured one's answer (29: reads Yes), marked
+/// `version-inherits-nearest-measured` only where a control's Visible names a row field: the open of a Card with no such
+/// control reads no inherited value and passes with no mark (review of al-runner PR 9886, round 1).
+#[test]
+fn on_an_unmeasured_major_only_a_card_with_such_a_control_takes_the_inherited_mark() {
+    use al_builtins::assumptions::Assumption::VersionInheritsNearestMeasured;
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("30.0").unwrap());
+    let o = al_testkit::outcomes_and_marks_on(SRC, "Repro Visible Tests", Some(target));
+    let got: Vec<(String, String, bool)> = o
+        .iter()
+        .map(|(n, x, marks)| {
+            (
+                n.clone(),
+                format!("{x:?}"),
+                marks.contains(&VersionInheritsNearestMeasured),
+            )
+        })
+        .collect();
+    let want: Vec<(String, String, bool)> = [("ExprSource", true), ("OtherSources", true), ("OpenTime", false)]
+        .into_iter()
+        .map(|(n, marked)| (n.to_string(), "Pass".to_string(), marked))
+        .collect();
+    assert_eq!(got, want);
+}

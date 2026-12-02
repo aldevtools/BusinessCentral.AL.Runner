@@ -1233,6 +1233,7 @@ impl Lowerer<'_> {
                     if direct {
                         return Err("`if ... then continue else ...` as the body of a foreach (microsoft/AL issue 8339, not pinned)".into());
                     }
+                    self.multi_extends_foreach(&kids[1])?;
                     Ok(ir::Stmt::Foreach {
                         var: var?,
                         collection: coll?,

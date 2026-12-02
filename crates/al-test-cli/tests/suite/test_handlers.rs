@@ -697,3 +697,98 @@ codeunit 50155 "TH DD Case"
         );
     }
 }
+
+// Al-runner issue 9941, review round 1 of its pull request: the time limit stops a test at a routine call too. The After
+// callbacks of a test the limit stopped run to their end, as on main and as the runner's own steps after a test
+// (`Steps::after` clears the stop first): what they set reaches the later tests. The stopped test keeps its time-limit row.
+#[test]
+fn after_callbacks_of_a_stopped_test_run_to_their_end() {
+    let src = format!(
+        "{SYSTEM}\n{DEFAULT_EXT}{}",
+        r#"
+codeunit 50112 "TH Default Handler" implements ITestHandler
+{
+    procedure OnAfterTestProcedureRun(Context: TestHandlerContext)
+    begin
+        Count(Context.ProcedureName());
+    end;
+
+    local procedure Count(Name: Text)
+    var
+        Log: Codeunit "TH Log";
+    begin
+        Log.Add('aP(' + Name + ')');
+    end;
+}
+
+codeunit 50124 "TH Spin"
+{
+    procedure Twice(N: Integer)
+    begin
+        if N = 0 then
+            exit;
+        Twice(N - 1);
+        Twice(N - 1);
+    end;
+}
+
+codeunit 50125 "TH Stopped"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure A_Stopped()
+    var
+        Spin: Codeunit "TH Spin";
+    begin
+        Spin.Twice(60);
+    end;
+
+    [Test]
+    procedure B_ReadsTheCallback()
+    var
+        Log: Codeunit "TH Log";
+    begin
+        if Log.Take() <> 'aP(A_Stopped);' then
+            Error('log: %1', Log.Take());
+    end;
+}
+"#
+    );
+    // On a thread with the front end's stack, as `al-runner` runs it.
+    let run = move || {
+        let l = al_testkit::compile(&src);
+        let engine = al_testkit::engine(&l);
+        let oi = l
+            .program
+            .objects
+            .iter()
+            .position(|o| o.name == "TH Stopped")
+            .expect("TH Stopped");
+        al_testrun::runtime::run_codeunit_full(
+            &engine,
+            &l,
+            oi,
+            None,
+            al_testrun::isolation::TestIsolation::Codeunit,
+            None,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            Some(std::time::Duration::from_secs(1)),
+            al_testrun::host::RunClock::begin(),
+        )
+    };
+    let got = std::thread::Builder::new()
+        .stack_size(al_testrun::RUNNER_STACK)
+        .spawn(run)
+        .unwrap()
+        .join()
+        .unwrap();
+    let get = |n: &str| got.iter().find(|(x, _)| x == n).map(|(_, o)| o.clone()).expect(n);
+    match get("A_Stopped") {
+        Outcome::NotRun(r) => assert!(r.starts_with("the test used more than the time limit of 1 s"), "{r}"),
+        o => panic!("A_Stopped: {o:?}"),
+    }
+    assert_eq!(get("B_ReadsTheCallback"), Outcome::Pass, "{got:?}");
+}

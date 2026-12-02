@@ -24,6 +24,7 @@ const CODE: PinnedCode = PinnedCode {
     action_props: None,
     part_props: None,
     table_triggers: &[],
+    action_groups: false,
 };
 
 impl Session {

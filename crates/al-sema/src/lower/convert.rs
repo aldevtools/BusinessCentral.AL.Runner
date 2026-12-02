@@ -281,6 +281,8 @@ impl<'a> Lowerer<'a> {
         if !matches!(target, Ty::Variant) {
             return Ok(None);
         }
+        // Every site that puts a value into a Variant comes here: an interface of a list family refuses.
+        self.multi_extends_into_variant(target, node)?;
         let (global, textconst, plain) = match self.res(node) {
             Some(Res::Local(n)) => (
                 false,
@@ -686,11 +688,13 @@ impl<'a> Lowerer<'a> {
         };
         let iface = iface as usize;
         let iname = &self.ws.objects[iface].name;
+        self.mark_multi_extends(iface)?;
         match src {
             // The same interface, or one it extends: the value is the same instance
             // (codeunits/TestInterfaceRuntimeContracts.al:Interface_ExtendedInterface_IsAndAs).
             Ty::Object(ObjKind::Interface, n) => {
                 let from = self.resolve_obj(ObjKind::Interface, n)?;
+                self.mark_multi_extends(from)?;
                 if from != iface && !self.ws.interface_bases(from).contains(&iface) {
                     return Err(format!(
                         "interface \"{}\" into interface \"{iname}\", which it does not extend",
@@ -725,6 +729,27 @@ impl<'a> Lowerer<'a> {
         self.embeds.borrow_mut().insert(e);
         self.embeds.borrow_mut().insert(iface);
         let iname = &self.ws.objects[iface].name;
+        // An enum that implements a derived interface (and not `iface` itself), assigned to a base interface: the app
+        // compiles but BC cannot publish it, with one or many bases ("Failure while emitting method ... This program
+        // location is thought to be unreachable" on every major; header of IxMultiExtends.al, assumption `interface-multi-extends`).
+        let implements = |target: usize| {
+            self.members[e].enum_impls.iter().any(|im| {
+                let file = self.ws.objects[im.declared_in].file;
+                matches!(self.ws.resolve_ref(file, ObjKind::Interface, &im.interface), Resolution::Found(i) if i == target)
+            })
+        };
+        if !implements(iface)
+            && self
+                .ws
+                .interface_family(iface)
+                .into_iter()
+                .filter(|&d| d != iface)
+                .any(implements)
+        {
+            return Err(format!(
+                "enum \"{enum_name}\" implements an interface that extends \"{iname}\": BC cannot publish an app that assigns it to \"{iname}\" (\"This program location is thought to be unreachable\", header of IxMultiExtends.al, assumption interface-multi-extends)"
+            ));
+        }
         let find = |slot: &ImplSlot| -> L<Option<usize>> {
             for im in self.members[e].enum_impls.iter().filter(|i| i.slot == *slot) {
                 let file = self.ws.objects[im.declared_in].file;
@@ -776,6 +801,8 @@ impl<'a> Lowerer<'a> {
         }
         let name = crate::check::type_name_text(&kids[1]);
         let iface = self.resolve_obj(ObjKind::Interface, &name)?;
+        self.mark_multi_extends(iface)?;
+        self.mark_multi_extends_of(&kids[0])?;
         let objects: Vec<u32> = self.implementers(iface).iter().map(|&cu| cu as u32).collect();
         let value = Box::new(self.expr(&kids[0])?);
         let at = self.expansion(super::localize::Expanded::InterfaceTest {
@@ -821,7 +848,8 @@ impl<'a> Lowerer<'a> {
         // A bare call of a member in a default body of the same interface runs that member of the
         // implementing instance the body runs on (codeunits/CwDefaultInterfaceMethods.al:30-33, `Chain`
         // calls `Req`; :138, 'default chain of inherit req').
-        let in_default_body = receiver.is_none() && self.oi == iface;
+        self.mark_multi_extends(iface)?;
+        let in_default_body = receiver.is_none() && self.this_call_reaches(iface);
         // `this.Member(..)` there (the `this` receiver is dropped by `call`) does the same: it calls the implementing
         // codeunit's member, its override of another default member, and picks an overload by its arguments
         // (codeunits/interfaces/R6924dThisInDefaultBody.al:72 R6924d_This_CallsImplementor, :93 R6924d_This_Overload).
@@ -829,6 +857,7 @@ impl<'a> Lowerer<'a> {
             if !matches!(self.ty_ref(receiver), Ty::Object(ObjKind::Interface, _)) {
                 return Err("an interface procedure called on something that is not an interface variable".into());
             }
+            self.mark_multi_extends_of(receiver)?;
         } else if !in_default_body {
             return Err("an interface procedure called without a receiver is not lowered yet".into());
         }
@@ -839,6 +868,12 @@ impl<'a> Lowerer<'a> {
             .ok_or("interface procedure signature")?
             .clone();
         let default_body = self.interface_default_body(iface, offset);
+        // The interface the call goes through: the receiver variable's, or in a default body the interface of the body.
+        let through = match receiver.map(|r| self.ty_ref(r)) {
+            Some(Ty::Object(ObjKind::Interface, n)) => self.resolve_obj(ObjKind::Interface, &n.clone())?,
+            _ => self.oi,
+        };
+        let omitters_left_off = self.omitted_default_left_off(through);
         let mut targets = Vec::new();
         for &cu in self.implementers(iface).iter() {
             let same_shape: Vec<_> = self.members[cu]
@@ -856,6 +891,9 @@ impl<'a> Lowerer<'a> {
                 .find(|p| p.params.iter().zip(&sig.params).all(|(a, b)| a.ty == b.ty));
             let Some(imp) = exact.or(same_shape.first()) else {
                 if let Some(routine) = default_body {
+                    if omitters_left_off {
+                        continue;
+                    }
                     if self.local_beside_default(cu, &sig.name) {
                         continue;
                     }
@@ -910,6 +948,7 @@ impl<'a> Lowerer<'a> {
             interface: iface,
             name: sig.name.to_lowercase(),
             params,
+            omitters_left_off,
             targets,
         });
         Ok(ir::Expr::InterfaceCall {

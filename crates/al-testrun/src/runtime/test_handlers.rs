@@ -326,7 +326,9 @@ type Called = Result<(Value, Vec<Value>), Signal>;
 /// Runs `body` of `procedure` between the callbacks of `handlers` (the file header of corpus:"LT BI DD Only"). `case` is the case
 /// identifier of a data-driven procedure's case, whether it is the first and whether it is the last case. `all_ok` carries whether every case
 /// of a data-driven procedure so far succeeded, for its OnAfterTestProcedureRun. A refused callback refuses the test; a
-/// skipped procedure is a refusal that says so ([`skipped_reason`]).
+/// skipped procedure is a refusal that says so ([`skipped_reason`]). After a body the runner stopped (the time limit, a
+/// cancel, a memory halt) the After callbacks run to their end, as the runner's own steps after a test do (`Steps::after`
+/// clears the stop first; al-runner issue 9941); the test keeps its stopped row.
 pub(crate) fn around(
     session: &mut Session,
     lowered: &Lowered,
@@ -352,6 +354,7 @@ pub(crate) fn around(
             }
             let result = body(session);
             let ok = result.is_ok();
+            session.clear_stop();
             if let Err(why) = handlers.call(session, lowered, Callback::AfterProcedure, name, "", Some(ok)) {
                 return refuse(why);
             }
@@ -372,6 +375,7 @@ pub(crate) fn around(
             let result = body(session);
             let ok = result.is_ok();
             *all_ok &= ok;
+            session.clear_stop();
             if let Err(why) = handlers.call(session, lowered, Callback::AfterCase, procedure, id, Some(ok)) {
                 return refuse(why);
             }

@@ -65,6 +65,7 @@ mod format_json;
 mod format_textbuilder;
 pub mod formatstr;
 pub mod http;
+pub mod inherited;
 pub mod iso;
 pub mod json;
 mod marked_text;

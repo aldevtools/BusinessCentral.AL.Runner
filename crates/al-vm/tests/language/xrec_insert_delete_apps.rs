@@ -1,0 +1,327 @@
+//! The cross-app order of table extension insert and modify triggers (`ext_validate_order.rs` `Session::ext_triggers_in_order`):
+//! served only where every app is as in an order cell of corpus PRs 1802 and 1812, either known apps outside Microsoft's
+//! that are not the table's app (assumption `cross-app-table-ext-trigger-order`, insert and delete triggers), or the table
+//! and one extension in one dependency app with the others in their own apps (assumption `table-ext-same-dependency-app`,
+//! also the modify triggers); every other placement keeps main's id order, unflagged.
+
+use al_builtins::assumptions::{Assumption, take_hits};
+use al_builtins::native::Signal;
+use al_sema::workspace::{AppKind, AppSource};
+
+const A: &str = "a0000000-0000-0000-0000-000000000001";
+const B: &str = "b0000000-0000-0000-0000-000000000002";
+const W: &str = "c0000000-0000-0000-0000-000000000003";
+const W2: &str = "d0000000-0000-0000-0000-000000000004";
+
+const TABLE: &str = r#"
+table 50100 "XO Row"
+{
+    fields { field(1; "Entry No."; Integer) { } }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+}
+codeunit 50101 "XO Log"
+{
+    SingleInstance = true;
+    var L: Text;
+    procedure Add(T: Text) begin L += T + ';'; end;
+    procedure Get(): Text begin exit(L); end;
+}
+"#;
+
+fn ext(id: u32, tag: &str) -> String {
+    format!(
+        r#"tableextension {id} "XO Ext {tag}" extends "XO Row"
+{{
+    trigger OnInsert() var Log: Codeunit "XO Log"; begin Log.Add('{tag}'); end;
+    trigger OnModify() var Log: Codeunit "XO Log"; begin Log.Add('{tag}'); end;
+}}
+"#
+    )
+}
+
+/// B's extension with the triggers of [`ext`], their bodies empty.
+const EMPTY_B_EXT: &str = r#"
+tableextension 50200 "XO Ext B" extends "XO Row"
+{
+    trigger OnInsert() begin end;
+    trigger OnModify() begin end;
+}
+"#;
+
+const RUN: &str = r#"
+codeunit 50051 "XO Run"
+{
+    procedure Go(): Text
+    var R: Record "XO Row"; Log: Codeunit "XO Log";
+    begin
+        R."Entry No." := 1;
+        R.Insert(true);
+        exit(Log.Get());
+    end;
+
+    procedure GoModify(): Text
+    var R: Record "XO Row"; Log: Codeunit "XO Log";
+    begin
+        R."Entry No." := 1;
+        R.Insert(false);
+        R.Modify(true);
+        exit(Log.Get());
+    end;
+}
+"#;
+
+/// A subscriber of the table's OnAfterInsertEvent in codeunit `id` of the app that holds it; `body` is its statements.
+fn subscriber_codeunit(id: u32, body: &str) -> String {
+    format!(
+        r#"codeunit {id} "XO Sub {id}"
+{{
+    [EventSubscriber(ObjectType::Table, Database::"XO Row", 'OnAfterInsertEvent', '', false, false)]
+    local procedure AfterInsert(var Rec: Record "XO Row")
+    begin
+        {body}
+    end;
+}}
+"#
+    )
+}
+
+/// Where a subscriber of the table's events stands, and whether it raises an error.
+#[derive(Clone, Copy)]
+enum Sub {
+    None,
+    /// In the app under test.
+    InW,
+    /// In dependency app B.
+    InB,
+    /// In the app under test, raising an error.
+    RaisingInW,
+    /// In a second app under test (on A).
+    InSecondRoot,
+}
+
+/// The shape of one run: extensions in A and B, B's publisher, the procedure of "XO Run", where a subscriber stands.
+struct Shape {
+    in_a: bool,
+    in_b: bool,
+    b_publisher: &'static str,
+    go: &'static str,
+    subscriber: Sub,
+    /// B's extension declares the triggers with empty bodies.
+    empty_b: bool,
+}
+
+const SHAPE: Shape = Shape {
+    in_a: false,
+    in_b: true,
+    b_publisher: "Partner",
+    go: "Go",
+    subscriber: Sub::None,
+    empty_b: false,
+};
+
+/// Runs `go` (an `Insert(true)`, or a `Modify(true)`) on "XO Row" (table of dependency app A) with an extension in A when
+/// `in_a`, one in dependency app B (on A) when `in_b`, and one in the app under test W (id 50050, the lowest); B's publisher
+/// is `b_publisher`. The log of the extensions' trigger, and the order assumption noted, if any.
+fn run(s: Shape) -> (String, Option<Assumption>) {
+    let Shape {
+        in_a,
+        in_b,
+        b_publisher,
+        go,
+        subscriber,
+        empty_b,
+    } = s;
+    let app = |id: &str, deps: &[&str], src: String| AppSource {
+        id: id.into(),
+        name: format!("App {id}"),
+        dependencies: deps.iter().map(|d| d.to_string()).collect(),
+        files: vec![(format!("{id}.al"), src)],
+    };
+    let a_src = format!("{TABLE}{}", if in_a { ext(50102, "A") } else { String::new() });
+    let mut b_src = match (in_b, empty_b) {
+        (true, false) => ext(50200, "B"),
+        (true, true) => EMPTY_B_EXT.to_string(),
+        (false, _) => String::new(),
+    };
+    let mut w_src = format!("{}{RUN}", ext(50050, "W"));
+    match subscriber {
+        Sub::None => {}
+        Sub::InW => w_src += &subscriber_codeunit(50052, ""),
+        Sub::InB => b_src += &subscriber_codeunit(50201, ""),
+        Sub::RaisingInW => w_src += &subscriber_codeunit(50052, "Error('raised');"),
+        Sub::InSecondRoot => {}
+    }
+    let mut apps = vec![app(A, &[], a_src), app(B, &[A], b_src), app(W, &[A, B], w_src)];
+    let mut kinds = vec![AppKind::Dependency, AppKind::Dependency, AppKind::Workspace];
+    if let Sub::InSecondRoot = subscriber {
+        apps.push(app(W2, &[A], subscriber_codeunit(50060, "")));
+        kinds.push(AppKind::Workspace);
+    }
+    let (w, mut l) = al_sema::lower::compile_apps_with(apps, kinds, &Default::default(), None, Default::default());
+    assert!(w.diagnostics.is_empty(), "{:?}", w.diagnostics);
+    for a in &mut std::sync::Arc::make_mut(&mut l.program).apps {
+        a.publisher = if a.id == B { b_publisher } else { "Partner" }.to_string();
+    }
+    let _ = take_hits();
+    let got = al_testkit::Built::new(l).run_in("XO Run", go);
+    let hits = take_hits();
+    let hit = [
+        Assumption::CrossAppTableExtTriggerOrder,
+        Assumption::TableExtSameDependencyApp,
+    ]
+    .into_iter()
+    .find(|a| hits.contains(a));
+    let outcome = match got {
+        Err(Signal::Unsupported(_)) => "refused".to_string(),
+        Err(Signal::Error(_)) => "error".to_string(),
+        other => al_testkit::text(other),
+    };
+    (outcome, hit)
+}
+
+/// The measured placement: the table in A, the extensions in B and in the app under test. The visit order puts B (a
+/// dependency of W) first, against the id order: flagged (corpus PR 1802 `Multi3_*`, B before the test app).
+#[test]
+fn extensions_outside_the_table_app_run_in_the_visit_order() {
+    assert_eq!(
+        run(SHAPE),
+        ("B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
+}
+
+/// The table and an extension in dependency app A, one more in the app under test: A first, against the id order
+/// (corpus PR 1812 XRecSameDepTests.al `SameAM_Insert_True`).
+#[test]
+fn an_extension_in_the_table_app_runs_first() {
+    let shape = Shape {
+        in_a: true,
+        in_b: false,
+        ..SHAPE
+    };
+    assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::TableExtSameDependencyApp)));
+}
+
+/// A, then B, then the app under test, for Insert and Modify (corpus PR 1812 XRecSameDepTests.al `SameABM_Insert_True`,
+/// `SameABM_Modify_True`).
+#[test]
+fn the_table_app_then_its_dependents_on_insert_and_modify() {
+    for go in ["Go", "GoModify"] {
+        let shape = Shape {
+            in_a: true,
+            go,
+            ..SHAPE
+        };
+        assert_eq!(
+            run(shape),
+            ("A;B;W;".into(), Some(Assumption::TableExtSameDependencyApp)),
+            "{go}"
+        );
+    }
+}
+
+/// A Modify across apps none of which is the table's: no cell measures it, main's id order, unflagged.
+#[test]
+fn a_modify_outside_the_table_app_keeps_the_id_order() {
+    let shape = Shape {
+        go: "GoModify",
+        ..SHAPE
+    };
+    assert_eq!(run(shape), ("W;B;".into(), None));
+}
+
+/// A subscriber of the table's events in the app under test, with an extension in the table's app: the table's app, then
+/// its dependents, as without one (corpus PR 1812 XRecSameDepSubTests.al `SubABM_Insert_True`: subscribers in XApp A, XApp
+/// B and the main app, the extensions in the order A, B, main).
+#[test]
+fn a_subscriber_with_an_extension_in_the_table_app_runs_the_table_app_first() {
+    let shape = Shape {
+        in_a: true,
+        subscriber: Sub::InW,
+        ..SHAPE
+    };
+    assert_eq!(
+        run(shape),
+        ("A;B;W;".into(), Some(Assumption::TableExtSameDependencyApp))
+    );
+}
+
+/// A subscriber in a Microsoft app: no cell has one (XRecSameDepSubTests.al header "Not measured"), main's id order,
+/// unflagged.
+#[test]
+fn a_subscriber_in_a_microsoft_app_keeps_the_id_order() {
+    let shape = Shape {
+        in_a: true,
+        in_b: false,
+        b_publisher: "Microsoft",
+        subscriber: Sub::InB,
+        ..SHAPE
+    };
+    assert_eq!(run(shape), ("W;A;".into(), None));
+}
+
+/// A subscriber in a second app under test: the cells have one app under test, main's id order, unflagged.
+#[test]
+fn a_subscriber_in_a_second_app_under_test_keeps_the_id_order() {
+    let shape = Shape {
+        in_a: true,
+        subscriber: Sub::InSecondRoot,
+        ..SHAPE
+    };
+    assert_eq!(run(shape), ("W;A;B;".into(), None));
+}
+
+/// An OnAfterInsert subscriber that raises an error keeps main's answer, the error, on a table placed as in the cell (owner
+/// rule: a fix never adds a refusal; review of PR 9954 r1). The extensions' triggers ran before it, so the order they ran in
+/// is flagged by the entry of its placement.
+#[test]
+fn a_subscriber_that_raises_keeps_the_error_in_the_cell() {
+    let shape = Shape {
+        in_a: true,
+        subscriber: Sub::RaisingInW,
+        ..SHAPE
+    };
+    assert_eq!(
+        run(shape),
+        ("error".into(), Some(Assumption::TableExtSameDependencyApp))
+    );
+    let shape = Shape {
+        subscriber: Sub::RaisingInW,
+        ..SHAPE
+    };
+    assert_eq!(
+        run(shape),
+        ("error".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
+}
+
+/// An extension in a Microsoft app: no order cell has one, so main's id order runs, unflagged (review of PR 9915 r5, H2),
+/// also next to an extension in the table's app.
+#[test]
+fn an_extension_in_a_microsoft_app_keeps_the_id_order() {
+    let shape = Shape {
+        b_publisher: "Microsoft",
+        ..SHAPE
+    };
+    assert_eq!(run(shape), ("W;B;".into(), None));
+    let shape = Shape {
+        in_a: true,
+        b_publisher: "Microsoft",
+        ..SHAPE
+    };
+    assert_eq!(run(shape), ("W;A;B;".into(), None));
+}
+
+/// An extension whose trigger body is empty cannot show the order it runs in: where the extensions with code run in main's id
+/// order, main's order runs, unflagged (owner rule "refuse only observable use"; review of PR 9954 r2, H2), for both order
+/// entries. Two bodies with code in an order other than the id order stay flagged.
+#[test]
+fn an_order_that_moves_only_empty_bodies_keeps_the_id_order_unflagged() {
+    let shape = Shape { empty_b: true, ..SHAPE };
+    assert_eq!(run(shape), ("W;".into(), None));
+    let shape = Shape {
+        in_a: true,
+        empty_b: true,
+        ..SHAPE
+    };
+    assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::TableExtSameDependencyApp)));
+}
