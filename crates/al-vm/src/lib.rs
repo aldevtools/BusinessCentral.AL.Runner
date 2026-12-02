@@ -169,6 +169,7 @@ pub(crate) mod missing_object;
 mod report_save;
 mod reports;
 mod resource_reads;
+mod row_writes;
 mod run_page_link_open;
 mod session_fields;
 mod sessionops;
@@ -1014,9 +1015,9 @@ pub struct Session {
     /// How many `Randomize()` calls without a seed the session has seen.
     pub(crate) unseeded_randomizes: i32,
     pub(crate) next_row_version: i64,
-    /// How many Delete calls and DeleteAll calls that found a row have reached the store, and every Truncate call (on an empty
-    /// table too): with `next_row_version`, it tells whether code wrote.
-    pub(crate) deletes: u64,
+    /// The write clock (al-data `row_writes.rs`): every write that stamps a row, every Delete and DeleteAll call that found a
+    /// row and every Truncate call (on an empty table too) moves it; page code reads it to tell whether code wrote.
+    pub(crate) writes: al_data::memory::WriteClock,
     /// How many times the store rolled back (`rollback_transaction`): a rollback takes rows back and moves neither count above.
     pub(crate) rollbacks: u64,
     /// The highest SystemRowVersion install code gave a row (`Session::mark_install_end`): a row at or below it was
@@ -1516,7 +1517,7 @@ impl Session {
             carried_draws: 0,
             unseeded_randomizes: 0,
             next_row_version: restored_row_version,
-            deletes: 0,
+            writes: al_data::memory::WriteClock::default(),
             rollbacks: 0,
             install_row_version: restored_row_version,
             restored_row_version,
