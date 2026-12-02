@@ -879,8 +879,19 @@ fn execute_runs_inline_code_against_the_apps_under_source_paths() {
         "code": "codeunit 50101 Outside { trigger OnRun() var O: Codeunit \"Other Lib\"; begin Message('ran'); end; }"
     }));
     let r = s.line();
-    assert_ne!(r["exitCode"], 0, "{r}");
-    assert_ne!(r["tests"][0]["status"], "pass", "{r}");
+    assert_eq!(r["exitCode"], 7, "{r}");
+    assert_eq!(
+        r["tests"][0]["message"],
+        "NotRun: out-of-scope: Outside.OnRun: `O`: codeunit `Other Lib` is outside the workspace",
+        "{r}"
+    );
+    // A whole object keeps its id: one an app under `sourcePaths` has is a compile error (AL0264), exit code 3.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "codeunit 50100 Clash { trigger OnRun() begin Message('x'); end; }"
+    }));
+    let r = s.line();
+    assert_eq!((r["exitCode"].as_i64(), r["tests"].clone()), (Some(3), json!([])), "{r}");
     s.send(json!({"command": "shutdown"}));
     s.line();
 }
