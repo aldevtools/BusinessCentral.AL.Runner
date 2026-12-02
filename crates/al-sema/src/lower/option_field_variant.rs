@@ -8,16 +8,14 @@ impl Lowerer<'_> {
     /// literal OptionCaption has an entry per member and differs from them, assigned to a Variant or handed to a by-value Variant
     /// parameter, carries the captions (`format_option_field`, the plain form); the value keeps its ordinal. Every other value
     /// and target is `value` unchanged.
-    pub(crate) fn option_field_into_variant(
-        &mut self,
-        target: &Ty,
-        node: &SyntaxNode,
-        value: ir::Expr,
-    ) -> L<ir::Expr> {
+    pub(crate) fn option_field_into_variant(&mut self, target: &Ty, node: &SyntaxNode, value: ir::Expr) -> L<ir::Expr> {
         if !matches!(target, Ty::Variant) || node.kind() == SyntaxKind::ScopeExpr {
             return Ok(value);
         }
-        if !matches!(self.option_field_captions(node), Some((_, super::stmt::OptionCaptions::Caption))) {
+        if !matches!(
+            self.option_field_captions(node),
+            Some((_, super::stmt::OptionCaptions::Caption))
+        ) {
             return Ok(value);
         }
         self.assume(al_builtins::assumptions::Assumption::VariantOfOptionFieldCaption);

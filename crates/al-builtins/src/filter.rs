@@ -328,7 +328,8 @@ pub const OPTION_NOT_MEMBER: &str = "Option filter word that is no member: ";
 /// reports as [`OPTION_NOT_MEMBER`] (record/filters/FilterNonMemberOptionEnum.al:137; corpus PR 1861,
 /// format-evaluate/OptionEnumTextConversion.al:984).
 pub fn words_of_letters(word: &str) -> bool {
-    word.split(' ').all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphabetic()))
+    word.split(' ')
+        .all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphabetic()))
 }
 /// The prefix of the error for a date text no Date filter reads; the failing value follows (types/date-time/
 /// corpus:"LT P143 DePlain": `Das Format Date „17.01.27“ ...`).

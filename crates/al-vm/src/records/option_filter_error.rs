@@ -34,8 +34,8 @@ impl Session {
         let Some(text) = shape.filter(|s| s.without_argument()).map(|s| s.text).or(fieldref) else {
             return refused();
         };
-        let no_caption =
-            self.field_property(t, pos, "OptionCaption").is_none() && self.field_property(t, pos, "OptionCaptionML").is_none();
+        let no_caption = self.field_property(t, pos, "OptionCaption").is_none()
+            && self.field_property(t, pos, "OptionCaptionML").is_none();
         // `words`: the word may be words of letters with one blank between them, as `Closed Cap` on the field without
         // OptionCaption whose first member is blank (corpus PR 1861, OptionEnumTextConversion.al:984, :991); elsewhere letters.
         let (shown, assumed, words) = if no_caption && members.iter().all(|m| !m.trim().is_empty()) {
@@ -50,14 +50,21 @@ impl Session {
         };
         let assumed = assumed || shape.is_none();
         let member = |x: &str| {
-            members.iter().chain(shown.iter()).any(|m| !m.trim().is_empty() && m.trim().eq_ignore_ascii_case(x.trim()))
+            members
+                .iter()
+                .chain(shown.iter())
+                .any(|m| !m.trim().is_empty() && m.trim().eq_ignore_ascii_case(x.trim()))
         };
         // The pinned word is no prefix of a member; whether BC reads a prefix as the member is not pinned. The assumed shapes
         // measure the word alone (OptionEnumTextConversion.al:958, :984, :1010).
         let lower = word.to_lowercase();
         let pinned_form = text.strip_prefix("<>") == Some(word)
-            || text.split_once('|').is_some_and(|(a, b)| b == word && member(a) && !b.contains('|'))
-            || text.split_once("..").is_some_and(|(a, b)| a == word && member(b) && !b.contains(".."));
+            || text
+                .split_once('|')
+                .is_some_and(|(a, b)| b == word && member(a) && !b.contains('|'))
+            || text
+                .split_once("..")
+                .is_some_and(|(a, b)| a == word && member(b) && !b.contains(".."));
         let measured_form = text == word || (!assumed && pinned_form);
         let measured_word = if words {
             al_builtins::filter::words_of_letters(word)
@@ -66,7 +73,10 @@ impl Session {
         };
         let measured = measured_form
             && measured_word
-            && !members.iter().chain(shown.iter()).any(|m| m.to_lowercase().starts_with(&lower))
+            && !members
+                .iter()
+                .chain(shown.iter())
+                .any(|m| m.to_lowercase().starts_with(&lower))
             && self.global_language() == 1033;
         if !measured {
             return refused();
@@ -74,7 +84,10 @@ impl Session {
         if assumed {
             assume(Assumption::OptionCaptionFilter);
         }
-        let reason = format!("'{word}' is not an option. The existing options are: {}", shown.join(","));
+        let reason = format!(
+            "'{word}' is not an option. The existing options are: {}",
+            shown.join(",")
+        );
         self.filter_error(t, pos, text, &reason)
     }
 
@@ -115,5 +128,7 @@ impl Session {
 
 /// Whether `members` is a blank first member and members that are not blank.
 fn blank_first_member(members: &[String]) -> bool {
-    members.split_first().is_some_and(|(first, rest)| first.trim().is_empty() && rest.iter().all(|m| !m.trim().is_empty()))
+    members
+        .split_first()
+        .is_some_and(|(first, rest)| first.trim().is_empty() && rest.iter().all(|m| !m.trim().is_empty()))
 }

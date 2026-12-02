@@ -53,7 +53,11 @@ impl Session {
     /// The captions of the Option field `pos` when they are of a measured kind: an OptionCaption (no OptionCaptionML) that
     /// differs from the members, each caption naming no other member by its name or caption, and a blank member only where
     /// both its name and its caption are blank; with whether such a blank member is there.
-    pub(crate) fn measured_option_captions(&self, t: &TableDef, pos: usize) -> Option<(std::sync::Arc<[String]>, bool)> {
+    pub(crate) fn measured_option_captions(
+        &self,
+        t: &TableDef,
+        pos: usize,
+    ) -> Option<(std::sync::Arc<[String]>, bool)> {
         let RtType::Option(names) = &t.fields[pos].ty else {
             return None;
         };
