@@ -1260,7 +1260,7 @@ impl CorpusRuntime {
             }
         }
         // A company built by a codeunit in the baseline (`company_data.rs`): when the codeunit did not run to its end, or
-        // the baseline did not run, no test runs.
+        // the baseline did not run, every test runs after it as a refused step (ADR-083, `run.rs`).
         let company_refusal = opts.company_data.as_ref().and_then(|c| match &baseline_run {
             Some(b) => crate::company_data::blocked(&b.notes),
             None => Some(format!(
@@ -1325,8 +1325,8 @@ impl CorpusRuntime {
         // have (ADR-047 rejected): a Count or IsEmpty of one of those tables before the test wrote to it is refused (`demo_row_tables`).
         // A company the baseline built (`--company-data demotool`) holds the rows its codeunit wrote, not the corpus
         // database's. The refusal is off there because nothing is missing: every row comes from Microsoft's own code
-        // (Company-Initialize and the DemoTool, compiled from their source and run to their end, else no test runs),
-        // so a Count or IsEmpty answers from the rows real BC would hold after the same code.
+        // (Company-Initialize and the DemoTool, compiled from their source and run to their end, else every test is
+        // flagged `ran-after-refused-step`), so a Count or IsEmpty answers from the rows real BC would hold after the same code.
         if opts.test_data.is_none() && opts.company_data.is_none() {
             let demo = crate::baseline::demo_row_tables(lowered);
             if !demo.is_empty() {
@@ -1651,6 +1651,7 @@ impl CorpusRuntime {
                             };
                             let trace: Option<&mut Observer> = opts.trace.then_some(&mut observe);
                             r = run_unit(&engine, lowered, c.baseline.as_ref(), &units[k], trace, limit);
+                            after.mark_read(&mut r);
                             r.note_carry(at, None);
                             chain_report.reruns.push(super::ChainEntry {
                                 id,
@@ -1678,7 +1679,7 @@ impl CorpusRuntime {
                 .run(&mut slots, &mut chain_report.single_lane);
             }
             super::discovery::refuse_after_pass(&mut slots, &chain_report, &engine, lowered, opts.strict_order);
-            let results: Vec<UnitResult> = slots.into_iter().flatten().collect();
+            let results: Vec<UnitResult> = super::accounted::filled(slots, &units, lowered);
             for r in results {
                 suite_work.push((r.si, r.took));
                 codeunit_times.push(CodeunitTime {
@@ -1720,6 +1721,7 @@ impl CorpusRuntime {
                         order_hint: None,
                         cells: None,
                         skipped_by_option: false,
+                        ran_after_refused: None,
                     })
                 };
                 match r.result {

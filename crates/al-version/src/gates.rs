@@ -8,6 +8,7 @@
 //! Entry points: `Evidence`, `Gate`, `has`.
 
 use crate::Target;
+use crate::inherit::{Key, Resolved, Span, resolve, resolve_for};
 
 /// A corpus test file and the lines of its `#if BCnnPLUS` guards, relative to `corpus/tests/al-language/`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1395,8 +1396,10 @@ pub fn has(target: Option<&Target>, gate: Gate) -> bool {
 
 /// Which list of Feature Key rows a target has (record/PFFeatureKeyColumns.al:41-94 keys them on the version of the
 /// application): 27.0 (`RowsA`), 27.3 and 27.5 (`RowsB`), 28.0 (`RowsC`), 28.1 to 28.5 (`RowsD`, al-runner issue 5790) and
-/// 29.0 (`RowsE`). The minors not measured (27.1, 27.2, 27.4, 28.6 and on, 29.1 and on) are not served, except on the
-/// platform builds of [`NOTIFICATION_BAR_PLATFORMS`].
+/// 29.0 (`RowsE`) on every platform build (FeatureKeyRowsReads290.al:41, platform 29.0.55782). The 14-row list
+/// follows the platform build, not the application minor (corpus PR 1484, assumption feature-key-rows-container-measured):
+/// application 29.1 on platforms 29.0.57943 and 29.0.58337, W1 and DE (FeatureKeyRowsReads291.al:45-79).
+/// A version not listed inherits the nearest one at or below it ([`resolve`], owner decision 2026-12-01).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FeatureKeyRows {
     Bc27_0,
@@ -1404,40 +1407,27 @@ pub enum FeatureKeyRows {
     Bc28_0,
     Bc28,
     Bc29,
-    /// The 29.0 list and NewNotificationBar ([`NOTIFICATION_BAR_PLATFORMS`]).
+    /// The 29.0 list and NewNotificationBar.
     Bc29NotificationBar,
 }
 
+/// The measured (application minor, platform build) spans of the Feature Key lists, in the order of [`Key`].
+const FEATURE_KEY_TABLE: &[(Span, FeatureKeyRows)] = &[
+    (Span::minor(27, 0), FeatureKeyRows::Bc27_0),
+    (Span::minor(27, 3), FeatureKeyRows::Bc27),
+    (Span::minor(27, 5), FeatureKeyRows::Bc27),
+    (Span::minor(28, 0), FeatureKeyRows::Bc28_0),
+    (Span::minors(28, 1, 5), FeatureKeyRows::Bc28),
+    (Span::minor(29, 0), FeatureKeyRows::Bc29),
+    (Span::build(29, 1, 57943), FeatureKeyRows::Bc29NotificationBar),
+    (Span::build(29, 1, 58337), FeatureKeyRows::Bc29NotificationBar),
+];
+
 /// `platform`: the version of the platform's System app the run loaded, which is the platform build (the System.app of
 /// the 29.0.54011.55816 artifacts is version 29.0.55782.0, the platform the corpus file FeatureKeyRowsReads290.al names
-/// for that build); `None` when the run loaded none.
-pub fn feature_key_rows(target: Option<&Target>, platform: Option<&str>) -> Option<FeatureKeyRows> {
-    let t = target?;
-    if has_new_notification_bar(t, platform) {
-        return Some(FeatureKeyRows::Bc29NotificationBar);
-    }
-    match (t.bc.major, t.bc.minor) {
-        (27, 0) => Some(FeatureKeyRows::Bc27_0),
-        (27, 3 | 5) => Some(FeatureKeyRows::Bc27),
-        (28, 0) => Some(FeatureKeyRows::Bc28_0),
-        (28, 1..=5) => Some(FeatureKeyRows::Bc28),
-        (29, 0) => Some(FeatureKeyRows::Bc29),
-        _ => None,
-    }
-}
-
-/// The 14-row list follows the platform build, not the application minor (corpus PR 1484, assumption
-/// feature-key-rows-container-measured). Served only on the (application minor, platform build) pairs PR 1484 measured:
-/// application 29.1 on platforms 29.0.57943 and 29.0.58337, W1 and DE (FeatureKeyRowsReads291.al:45-79), and
-/// Application 29.0 on every platform build keeps the 13 rows (FeatureKeyRowsReads290.al:41, platform 29.0.55782; the
-/// other builds are not measured, al-runner issue 8618).
-const NOTIFICATION_BAR_PLATFORMS: &[(u16, u32)] = &[(1, 57943), (1, 58337)];
-
-fn has_new_notification_bar(t: &Target, platform: Option<&str>) -> bool {
-    let Some(build) = platform_build_29_0(platform) else {
-        return false;
-    };
-    t.bc.major == 29 && NOTIFICATION_BAR_PLATFORMS.contains(&(t.bc.minor, build))
+/// for that build); `None` when the run loaded none (the build is then 0, below every measured 29.1 build).
+pub fn feature_key_rows(target: Option<&Target>, platform: Option<&str>) -> Resolved<FeatureKeyRows> {
+    resolve_for(FEATURE_KEY_TABLE, target, platform_build_29_0(platform).unwrap_or(0))
 }
 
 /// The build part N of a platform version "29.0.N.x".
@@ -1449,54 +1439,35 @@ fn platform_build_29_0(platform: Option<&str>) -> Option<u32> {
     }
 }
 
-/// Why a read of the Feature Key table is refused where [`feature_key_rows`] serves no list. Application 29.1 names the
-/// platform builds of [`NOTIFICATION_BAR_PLATFORMS`] it was measured on and the run's own platform.
-pub fn feature_key_refusal(target: Option<&Target>, platform: Option<&str>) -> String {
-    let Some(t) = target.filter(|t| (t.bc.major, t.bc.minor) == (29, 1)) else {
-        return "Feature Key: its rows are served for the minors they were measured on only (docs/probes-needed.md)"
-            .into();
-    };
-    let measured: Vec<String> = NOTIFICATION_BAR_PLATFORMS
-        .iter()
-        .filter(|(minor, _)| *minor == t.bc.minor)
-        .map(|(_, build)| format!("29.0.{build}"))
-        .collect();
-    format!(
-        "the rows of application 29.1 are served on the platform builds they were measured on only ({}; \
-         docs/probes-needed.md), this run's platform is {}",
-        measured.join(", "),
-        platform.unwrap_or("not known (no System app loaded)")
-    )
-}
-
 /// The name of the test runner's outermost method, which the TryFunctionWrite error names when the test method itself uses
 /// the result of the TryFunction: 'RunTests' (the classic runner "Test Runner - Mgt.") on BC 27.5, 'RootMethodScope' (the
 /// TestRunnerHub runner) on 28.5 and 29.0. The corpus masks the name in its asserts; the measured names are recorded in
 /// corpus commit ff42e3d3 ("CU: mask the test-runner scope name in the TryFunction write errors", BC 27.5 full run
 /// 39322214364) and in errors/CuTryTests.al:236-238 and CuCommitTests.al:437-439. Not a [`Gate`]: the corpus
-/// has no `#if` guard for it. A major that was not measured gets `None` (the name is not pinned there); no target means the
+/// has no `#if` guard for it. A major that was not measured inherits the nearest measured one; no target means the
 /// newest behaviour, as [`has`] does.
-pub fn test_runner_root_scope(target: Option<&Target>) -> Option<&'static str> {
-    match target.map(|t| t.bc.major) {
-        Some(27) => Some("RunTests"),
-        Some(28 | 29) | None => Some("RootMethodScope"),
-        Some(_) => None,
-    }
+pub fn test_runner_root_scope(target: Option<&Target>) -> Resolved<&'static str> {
+    const TABLE: &[(Span, &str)] = &[
+        (Span::major(27), "RunTests"),
+        (Span::major(28), "RootMethodScope"),
+        (Span::major(29), "RootMethodScope"),
+    ];
+    resolve_for(TABLE, target, 0)
 }
 
 /// What the dev-endpoint test runner (TestRunnerHub, the runner VS Code uses) does with a UI call that no handler takes,
-/// for `al-runner test --dev-endpoint-ui` (al-runner issue 3697): `Some(false)` when it fails the call with "Unhandled UI"
-/// as Microsoft's Test Runner app does (BC 27.5), `Some(true)` when it answers it (BC 28.5, BC 29), `None` for a major that
-/// was not measured. BC 27 and 28 were measured on Windows containers, BC 29 on the SaaS Dev sandbox (real BC 29, same values as
+/// for `al-runner test --dev-endpoint-ui` (al-runner issue 3697): `false` when it fails the call with "Unhandled UI"
+/// as Microsoft's Test Runner app does (BC 27.5), `true` when it answers it (BC 28.5, BC 29), a major that was not measured inherits the nearest one below it. BC 27 and 28 were measured on Windows containers, BC 29 on the SaaS Dev sandbox (real BC 29, same values as
 /// 28.5; owner decision 2026-11-01), all in corpus pages/UiHandlerModes.al:129
 /// (DevEndpointTestRunner_MeasuredValues). Not a
 /// [`Gate`]: the corpus CI cannot run that runner, so no file has an `#if` guard for it.
-pub fn dev_endpoint_answers_unhandled_ui(bc_major: u16) -> Option<bool> {
-    match bc_major {
-        27 => Some(false),
-        28 | 29 => Some(true),
-        _ => None,
-    }
+pub fn dev_endpoint_answers_unhandled_ui(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
 /// Whether the member names that a page control bound to an Option field of another record variable shows before
@@ -1504,22 +1475,24 @@ pub fn dev_endpoint_answers_unhandled_ui(bc_major: u16) -> Option<bool> {
 /// (al-runner issue 7005, the reporter's run) shows `Short` as the Linux CI legs do (corpus pages/controls/
 /// OtherRecordOptionMembers.al:146, corpus PR 1135; SaOtherRecordControl.al:13-15). BC 27 is measured on the
 /// Linux CI legs only, a Linux suspect: not confirmed.
-pub fn other_record_option_member_names_confirmed(bc_major: u16) -> bool {
-    bc_major == 28
+pub fn other_record_option_member_names_confirmed(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[(Span::major(27), false), (Span::major(28), true)];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
 /// Whether `TestPage.GetField` with the control id of a field a page extension adds (the extension's id and the field's name)
 /// finds the field on `bc_major` when the field states no ApplicationArea of its own: BC 27 finds it, BC 28 and 29 do not;
-/// `None` for a major that was not measured. Corpus pull request 1538 (open), testpage/GetFieldByControlId.al:589
+/// a major that was not measured inherits the nearest one below it. Corpus pull request 1538 (open), testpage/GetFieldByControlId.al:589
 /// (Card_ExtensionControl, guarded `#if BC28PLUS`) and :2822, in its CI on BC 27.5, 28.5 and 29.0 and on a local BC 29.1 (one
 /// with ApplicationArea = All is found on each, :2804). Not a [`Gate`] yet: a gate's evidence is a file of the pinned corpus, so
 /// this becomes one when the probe is pinned. Consumed by `al-vm` pages/get_field.rs.
-pub fn getfield_finds_extension_fields(bc_major: u16) -> Option<bool> {
-    match bc_major {
-        27 => Some(true),
-        28 | 29 => Some(false),
-        _ => None,
-    }
+pub fn getfield_finds_extension_fields(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), true),
+        (Span::major(28), false),
+        (Span::major(29), false),
+    ];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
 /// Whether the platform tables of System.app that are `Scope = OnPrem`, internal or removed are known for
@@ -1810,7 +1783,7 @@ const PROBED_VALUES_DIFFER_FROM_28: &[Evidence] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::BcVersion;
+    use crate::{BcVersion, Source};
 
     fn target(bc: &str) -> Target {
         Target::for_bc(BcVersion::parse(bc).unwrap())
@@ -1818,95 +1791,127 @@ mod tests {
 
     /// UiHandlerModes.al:123-144 (corpus branch al-runtime-rs-staging-y53).
     #[test]
-    fn the_dev_endpoint_answers_unhandled_ui_only_on_the_measured_major_that_does() {
-        assert_eq!(dev_endpoint_answers_unhandled_ui(27), Some(false));
-        assert_eq!(dev_endpoint_answers_unhandled_ui(28), Some(true));
-        assert_eq!(dev_endpoint_answers_unhandled_ui(29), Some(true));
-        assert_eq!(dev_endpoint_answers_unhandled_ui(26), None);
-        assert_eq!(dev_endpoint_answers_unhandled_ui(30), None);
+    fn the_dev_endpoint_answers_unhandled_ui_follows_the_measured_majors() {
+        let at = |m| dev_endpoint_answers_unhandled_ui(m);
+        for (m, v) in [(27, false), (28, true), (29, true)] {
+            assert_eq!((at(m).value, at(m).source), (v, Source::Measured), "{m}");
+        }
+        // An unmeasured major inherits the nearest one at or below it; older than all, the oldest.
+        assert!(at(30).value);
+        assert_eq!(
+            at(30).source,
+            Source::Inherited {
+                from: Key::new(29, u16::MAX, u32::MAX)
+            }
+        );
+        assert!(!at(26).value);
+        assert!(at(26).source.is_inherited());
+    }
+
+    #[test]
+    fn the_getfield_and_other_record_tables_inherit_too() {
+        assert!(getfield_finds_extension_fields(27).value);
+        assert!(!getfield_finds_extension_fields(28).value);
+        let r = getfield_finds_extension_fields(30);
+        assert_eq!((r.value, r.source.is_inherited()), (false, true));
+        assert_eq!(other_record_option_member_names_confirmed(28).source, Source::Measured);
+        let r = other_record_option_member_names_confirmed(29);
+        assert_eq!((r.value, r.source.is_inherited()), (true, true));
     }
 
     /// Corpus commit ff42e3d3, errors/CuTryTests.al:236-238.
     #[test]
     fn the_test_runner_root_scope_is_named_per_measured_major() {
-        assert_eq!(test_runner_root_scope(Some(&target("27.5"))), Some("RunTests"));
-        assert_eq!(test_runner_root_scope(Some(&target("28.5"))), Some("RootMethodScope"));
-        assert_eq!(test_runner_root_scope(Some(&target("29.0"))), Some("RootMethodScope"));
-        assert_eq!(test_runner_root_scope(None), Some("RootMethodScope"));
-        assert_eq!(test_runner_root_scope(Some(&target("30.0"))), None);
+        let at = |v: &str| test_runner_root_scope(Some(&target(v)));
+        assert_eq!((at("27.5").value, at("27.5").source), ("RunTests", Source::Measured));
+        assert_eq!(at("28.5").value, "RootMethodScope");
+        assert_eq!(at("29.0").value, "RootMethodScope");
+        let none = test_runner_root_scope(None);
+        assert_eq!((none.value, none.source), ("RootMethodScope", Source::Measured));
+        let r = at("30.0");
+        assert_eq!(r.value, "RootMethodScope");
+        assert!(r.source.is_inherited());
     }
 
     /// The Feature Key list of a 29 target follows the platform build (the version of the System app the run loaded):
     /// app 29.1 on platform 29.0.57943 or 29.0.58337 have NewNotificationBar
-    /// (assumption feature-key-rows-container-measured, corpus PR 1484). Every other shape keeps main's answer: 29.0
-    /// the 13 rows (record/PFFeatureKeyColumns.al RowsE, measured on platform 29.0.55782), 29.1 and 29.2 none.
+    /// (assumption feature-key-rows-container-measured, corpus PR 1484). 29.0 has the 13 rows on every platform
+    /// (record/PFFeatureKeyColumns.al RowsE, measured on platform 29.0.55782). Every unmeasured (minor, platform build)
+    /// inherits the nearest measured one at or below it.
     #[test]
     fn the_feature_key_list_of_29_follows_the_platform_build() {
+        use FeatureKeyRows::*;
         let rows = |bc: &str, platform: Option<&str>| feature_key_rows(Some(&target(bc)), platform);
-        let bar = Some(FeatureKeyRows::Bc29NotificationBar);
         for (bc, platform) in [
             ("29.1", "29.0.57943.0"),
             ("29.1", "29.0.58337.0"),
             ("29.1.57326.58379", "29.0.58337.0"),
         ] {
-            assert_eq!(rows(bc, Some(platform)), bar, "{bc} on {platform}");
+            let r = rows(bc, Some(platform));
+            assert_eq!(
+                (r.value, r.source),
+                (Bc29NotificationBar, Source::Measured),
+                "{bc} on {platform}"
+            );
         }
-        // Main's answer: the 13 rows of 29.0 on every other platform, or with none known.
         for platform in [
             Some("29.0.55782.0"),
             Some("29.0.56212.0"),
-            Some("29.0.56479.0"),
-            Some("29.0.50000.0"),
             Some("29.0.56480.0"),
-            Some("29.0.56481.0"),
             Some("29.0.57943.0"),
             Some("29.0.61000.0"),
             None,
         ] {
-            assert_eq!(rows("29.0", platform), Some(FeatureKeyRows::Bc29), "{platform:?}");
+            let r = rows("29.0", platform);
+            assert_eq!((r.value, r.source), (Bc29, Source::Measured), "{platform:?}");
         }
-        // Main's answer: none for 29.1 on a platform build not measured or with no platform known, for another platform
-        // minor or major, a platform text that is no four-part build, and for 29.2.
-        for (bc, platform) in [
-            ("29.1", None),
-            ("29.1", Some("29.0.55782.0")),
-            ("29.1", Some("29.0.56212.0")),
-            ("29.1", Some("29.0.56480.0")),
-            ("29.1", Some("29.0.57944.0")),
-            ("29.1", Some("29.0.61000.0")),
-            ("29.1", Some("29.1.58337.0")),
-            ("29.1", Some("30.0.58337.0")),
-            ("29.1", Some("29.0.58337")),
-            ("29.1", Some("1.0.0.0")),
-            ("29.2", Some("29.0.58337.0")),
-            ("29.2", None),
+        // 29.1 below the first measured build, with no platform, or a platform text that names no 29.0 build: the 29.0 list.
+        for platform in [
+            None,
+            Some("29.0.55782.0"),
+            Some("29.0.56480.0"),
+            Some("29.1.58337.0"),
+            Some("30.0.58337.0"),
+            Some("29.0.58337"),
+            Some("1.0.0.0"),
         ] {
-            assert_eq!(rows(bc, platform), None, "{bc} on {platform:?}");
-        }
-        // Other majors ignore the platform.
-        assert_eq!(rows("28.4", Some("29.0.58337.0")), Some(FeatureKeyRows::Bc28));
-        assert_eq!(rows("27.0", Some("29.0.58337.0")), Some(FeatureKeyRows::Bc27_0));
-        assert_eq!(feature_key_rows(None, Some("29.0.58337.0")), None);
-    }
-
-    /// The refusal of an unserved Feature Key list: application 29.1 names the platform builds its list was measured on
-    /// and the run's own; every other target keeps main's text.
-    #[test]
-    fn the_feature_key_refusal_of_29_1_names_the_measured_platform_builds() {
-        let t = target("29.1");
-        let why = feature_key_refusal(Some(&t), Some("29.0.61000.0"));
-        assert!(why.contains("29.0.57943") && why.contains("29.0.58337"), "{why}");
-        assert!(why.contains("29.0.61000.0"), "{why}");
-        assert!(feature_key_refusal(Some(&t), None).contains("29.0.57943"));
-        let main = "Feature Key: its rows are served for the minors they were measured on only (docs/probes-needed.md)";
-        for bc in ["29.2", "27.1", "28.6"] {
+            let r = rows("29.1", platform);
+            assert_eq!(r.value, Bc29, "{platform:?}");
             assert_eq!(
-                feature_key_refusal(Some(&target(bc)), Some("29.0.61000.0")),
-                main,
-                "{bc}"
+                r.source,
+                Source::Inherited {
+                    from: Key::new(29, 0, u32::MAX)
+                },
+                "{platform:?}"
             );
         }
-        assert_eq!(feature_key_refusal(None, None), main);
+        // 29.1 above a measured build, and 29.2: the list of the nearest build below.
+        for (bc, platform, from) in [
+            ("29.1", "29.0.57944.0", 57943),
+            ("29.1", "29.0.61000.0", 58337),
+            ("29.1.57326.59180", "29.0.59180.0", 58337),
+            ("29.2", "29.0.58337.0", 58337),
+        ] {
+            let r = rows(bc, Some(platform));
+            assert_eq!(r.value, Bc29NotificationBar, "{bc} on {platform}");
+            assert_eq!(
+                r.source,
+                Source::Inherited {
+                    from: Key::new(29, 1, from)
+                },
+                "{bc} on {platform}"
+            );
+        }
+        // Other minors and majors: the list of the nearest minor below; the platform is ignored.
+        let r = rows("27.1", None);
+        assert_eq!((r.value, r.source.is_inherited()), (Bc27_0, true));
+        assert_eq!(rows("27.4", None).value, Bc27);
+        assert_eq!(rows("28.6", None).value, Bc28);
+        assert_eq!(rows("30.0", None).value, Bc29NotificationBar);
+        assert_eq!(rows("28.4", Some("29.0.58337.0")).source, Source::Measured);
+        assert_eq!(rows("27.0", Some("29.0.58337.0")).value, Bc27_0);
+        let none = feature_key_rows(None, Some("29.0.58337.0"));
+        assert_eq!((none.value, none.source), (Bc29NotificationBar, Source::Measured));
     }
 
     #[test]

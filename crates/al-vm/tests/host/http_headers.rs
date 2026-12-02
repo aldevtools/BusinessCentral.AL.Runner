@@ -1088,13 +1088,19 @@ fn empty_name_is_refused_for_unmeasured_header_states() {
     }
 }
 
+/// An unmeasured minor inherits the answer of the nearest measured one (al-version `http_probe_1424_measured`), flagged.
 #[test]
-fn empty_name_is_refused_on_an_unmeasured_minor() {
+fn empty_name_on_an_unmeasured_minor_inherits_the_measured_answer() {
+    use al_builtins::assumptions::{Assumption, take_hits};
     let mut built = built_on(EMPTY_CONTAINS_SRC, 29, 2);
-    assert!(matches!(
-        built.run("Req"),
-        Err(al_builtins::native::Signal::Unsupported(_))
-    ));
+    take_hits();
+    assert_eq!(
+        text(built.run("Req")),
+        "error=InvalidHeader:Argument|Invalid HTTP header. Please, make sure the format of the header is correct."
+    );
+    let hits = take_hits();
+    assert!(hits.contains(&Assumption::HttpContainsEmptyName), "{hits:?}");
+    assert!(hits.contains(&Assumption::VersionInheritsNearestMeasured), "{hits:?}");
 }
 
 #[test]
@@ -1320,13 +1326,19 @@ fn measured_versions_stream_writes_keep_the_current_content_type() {
     }
 }
 
+/// An unmeasured minor inherits the answer of the nearest measured one (al-version `http_probe_1424_measured`), flagged.
 #[test]
-fn stream_with_changed_type_is_refused_on_an_unmeasured_minor() {
+fn stream_with_changed_type_on_an_unmeasured_minor_inherits_the_measured_answer() {
+    use al_builtins::assumptions::{Assumption, take_hits};
     let mut built = built_on(STREAM_CONTENT_TYPE_SRC, 29, 2);
-    assert!(matches!(
-        built.run("StreamAfterRemove"),
-        Err(al_builtins::native::Signal::Unsupported(_))
-    ));
+    take_hits();
+    assert_eq!(text(built.run("StreamAfterRemove")), "No");
+    let hits = take_hits();
+    assert!(
+        hits.contains(&Assumption::HttpStreamWriteKeepsRemovedContentType),
+        "{hits:?}"
+    );
+    assert!(hits.contains(&Assumption::VersionInheritsNearestMeasured), "{hits:?}");
     assert_eq!(text(built.run("FreshStream")), "Yes[text/plain; charset=utf-8]");
 }
 
@@ -1339,11 +1351,17 @@ fn stream_with_fresh_json_content_type_is_refused_until_measured() {
     ));
 }
 
+/// No target is refused as before; every unmeasured minor takes the nearest measured one's answer, flagged.
 #[test]
-fn http_probe_changes_are_refused_on_unmeasured_versions() {
-    for (source, routine) in [
-        (EMPTY_CONTAINS_SRC, "Req"),
-        (STREAM_CONTENT_TYPE_SRC, "StreamAfterRemove"),
+fn http_probe_changes_are_refused_with_no_target_and_inherited_on_unmeasured_versions() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+    for (source, routine, measured) in [
+        (
+            EMPTY_CONTAINS_SRC,
+            "Req",
+            "error=InvalidHeader:Argument|Invalid HTTP header. Please, make sure the format of the header is correct.",
+        ),
+        (STREAM_CONTENT_TYPE_SRC, "StreamAfterRemove", "No"),
     ] {
         assert!(
             matches!(
@@ -1354,8 +1372,10 @@ fn http_probe_changes_are_refused_on_unmeasured_versions() {
         );
         for (major, minor) in [(27, 4), (28, 0), (28, 4), (28, 6), (29, 2)] {
             let mut built = built_on(source, major, minor);
+            take_hits();
+            assert_eq!(text(built.run(routine)), measured, "{routine} on BC {major}.{minor}");
             assert!(
-                matches!(built.run(routine), Err(al_builtins::native::Signal::Unsupported(_))),
+                take_hits().contains(&Assumption::VersionInheritsNearestMeasured),
                 "{routine} on BC {major}.{minor}"
             );
         }

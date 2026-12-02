@@ -360,6 +360,7 @@ fn outcome_word(o: &al_testrun::Outcome) -> &'static str {
         al_testrun::Outcome::Pass => "Pass",
         al_testrun::Outcome::Fail(_) => "Fail",
         al_testrun::Outcome::NotRun(_) => "NotRun",
+        al_testrun::Outcome::Skipped(_) => "Skipped",
     }
 }
 

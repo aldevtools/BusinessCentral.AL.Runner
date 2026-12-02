@@ -72,6 +72,10 @@ An entry is one of. The check reads every fact it states; an entry that does not
   for the reader; the check does not read it.
 - `REFUSED text`: the head refuses this shape on purpose, with a message that starts with `text`. The pull request
   body lists every shape that main answered and head now refuses, with the reason.
+- `SKIPPED text`: the test runner codeunit of the run skipped the test on the head (its `OnBeforeTestRun` answered
+  false: `status: skipped` in `--output-json`), clean, with a message that starts with `text`. A refusal with the same
+  text does not match it, and a SKIPPED head does not match `REFUSED`. A skip flagged by an assumption is
+  `SKIPPED ASSUMED id[,id] text`, the ids as for `ASSUMED`.
 
 Suite-level baseline: a head whose install baseline newly runs through an assumption (JUnit property
 `baseline_assumptions`) shows as the row `<baseline>`; it needs an `ASSUMED` entry like a test.

@@ -1,7 +1,7 @@
 //! al-runner issue 8592: Field.RelationFieldNo of a TableRelation that names a table and no field, when the related field is
 //! its table's only key field, in the shapes corpus PR 1745 measured (FieldRelationFieldNoIntKeySource.al, the key-field tests
-//! of codeunit 75936): 0 through the assumption `relation-field-no-key-shapes`, a flagged pass. The probe's control and the
-//! shapes next to them keep main's refusal.
+//! of codeunit 75936) and their control: 0 through the assumption `relation-field-no-key-shapes`, a flagged pass. The shapes
+//! next to them keep main's refusal.
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
@@ -41,8 +41,12 @@ table 50113 "IntPK CodeInt NB" { fields { field(1; KeyField; Integer) { NotBlank
 table 50114 "CodePK IntCode" { fields { field(1; KeyField; Code[20]) { TableRelation = "Int Code"; } field(2; Info; Text[30]) { } } keys { key(PK; KeyField) { Clustered = true; } } }
 table 50115 "CodePK CodeInt" { fields { field(1; KeyField; Code[20]) { TableRelation = "Code Int"; } field(2; Info; Text[30]) { } } keys { key(PK; KeyField) { Clustered = true; } } }
 
-// The probe's control and the neighbors.
+// The probe's control.
 table 50120 "IntPK KeyFive" { fields { field(1; KeyField; Integer) { TableRelation = "Key Five"; } field(2; Info; Text[30]) { } } keys { key(PK; KeyField) { Clustered = true; } } }
+// The neighbors.
+table 50105 "Key One" { fields { field(1; No; Integer) { } field(5; Desc; Text[30]) { } } keys { key(PK; No) { Clustered = true; } } }
+table 50118 "IntPK KeyOne" { fields { field(1; KeyField; Integer) { TableRelation = "Key One"; } field(2; Info; Text[30]) { } } keys { key(PK; KeyField) { Clustered = true; } } }
+table 50119 "IntPK KeyFive NB" { fields { field(1; KeyField; Integer) { NotBlank = true; TableRelation = "Key Five"; } field(2; Info; Text[30]) { } } keys { key(PK; KeyField) { Clustered = true; } } }
 table 50121 "BigIntPK IntCode" { fields { field(1; KeyField; BigInteger) { TableRelation = "Int Code"; } field(2; Info; Text[30]) { } } keys { key(PK; KeyField) { Clustered = true; } } }
 table 50122 "Code10PK IntCode" { fields { field(1; KeyField; Code[10]) { TableRelation = "Int Code"; } field(2; Info; Text[30]) { } } keys { key(PK; KeyField) { Clustered = true; } } }
 table 50123 "TextPK IntCode" { fields { field(1; KeyField; Text[30]) { TableRelation = "Int Code"; } field(2; Info; Text[30]) { } } keys { key(PK; KeyField) { Clustered = true; } } }
@@ -82,6 +86,10 @@ codeunit 50130 T
     [Test]
     procedure IntKeyToKeyFive() begin Expect(Database::"IntPK KeyFive", '50100/0'); end;
     [Test]
+    procedure IntKeyToKeyOne() begin Expect(Database::"IntPK KeyOne", '50105/0'); end;
+    [Test]
+    procedure IntKeyNotBlankToKeyFive() begin Expect(Database::"IntPK KeyFive NB", '50100/0'); end;
+    [Test]
     procedure BigIntKeyToIntCode() begin Expect(Database::"BigIntPK IntCode", '50101/0'); end;
     [Test]
     procedure Code10KeyToIntCode() begin Expect(Database::"Code10PK IntCode", '50101/0'); end;
@@ -102,8 +110,8 @@ codeunit 50130 T
 }
 "#;
 
-/// The six key-field cells of corpus PR 1745 read 0 through the assumption; the probe's control (an Integer key onto one
-/// Integer key field) and every other shape next to them keep main's refusal.
+/// The six key-field cells of corpus PR 1745 and their control (an Integer key onto one Integer key field) read 0 through
+/// the assumption; every other shape next to them keeps main's refusal.
 #[test]
 fn issue_8592_only_key_field_reads_field_no_zero() {
     let o = run(&[(KEY_FIELD_ID, AppKind::Workspace, KEY_FIELD_SRC)]);
@@ -116,12 +124,14 @@ fn issue_8592_only_key_field_reads_field_no_zero() {
             "IntKeyNotBlankToCodeInt",
             "CodeKeyToIntCode",
             "CodeKeyToCodeInt",
+            "IntKeyToKeyFive",
         ],
     );
     assert_refused(
         &o,
         &[
-            "IntKeyToKeyFive",
+            "IntKeyToKeyOne",
+            "IntKeyNotBlankToKeyFive",
             "BigIntKeyToIntCode",
             "Code10KeyToIntCode",
             "TextKeyToIntCode",

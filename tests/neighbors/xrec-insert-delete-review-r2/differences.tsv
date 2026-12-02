@@ -1,0 +1,6 @@
+# key	entry
+NXR Dep_TableInDependency::Dep_TableInDependency	ASSUMED xrec-insert-delete-call (corpus PR 1794, XRecInsDelObjects.al 76384: table in another app, extension in the app under test; main refused the extension trigger)
+NXR Full_Measured::Full_Measured	ASSUMED xrec-insert-delete-call (corpus PR 1794: an extension with all six triggers in the app under test, called from the test method; main refused the extension trigger)
+NXR Calm_SubscriberWrite::Calm_SubscriberWrite	ASSUMED xrec-insert-delete-call (corpus PR 1812, XRecPartialDepTests.al header: a subscriber's write never reaches xRec, also when the extension declares no trigger; main gave the table's OnInsert the written buffer unflagged)
+NXR Partial_InsertTriggersOnly::Partial_InsertTriggersOnly	ASSUMED xrec-insert-delete-call (corpus PR 1812, XRecPartialDepTests.al: any trigger set; main refused the extension trigger)
+NXR Dep_ExtensionInDependency::Dep_ExtensionInDependency	ASSUMED xrec-insert-delete-call (corpus PR 1812, XRecSameDepTests.al cells SameA_*: issue 6924, the table and its one extension in one dependency app; main refused the extension trigger)

@@ -244,10 +244,11 @@ fn the_reason_of_a_company_open_refusal_does_not_depend_on_tracing() {
     assert_eq!(plain, traced);
 }
 
-// Probe n4b-install-read: install code of an app under test that is refused names its routine and statement in the reason
-// of a test that reads what it wrote.
+// Probe n4b-install-read: install code of an app under test that is refused names its routine in the line of a test that
+// reads what it wrote (ADR-083 decision 1: the test runs; the step's reason is cut at 120 characters, which leaves out
+// the statement here).
 #[test]
-fn a_refusal_in_install_code_of_an_app_under_test_names_its_statement() {
+fn a_refusal_in_install_code_of_an_app_under_test_names_its_routine() {
     let main = "table 60920 X { fields { field(1; K; Integer) { } } }
 codeunit 60921 Inst2 { Subtype = Install;
     trigger OnInstallAppPerCompany() var x: Record X; a: Integer; d: Date; begin
@@ -258,11 +259,14 @@ codeunit 60912 T { Subtype = Test;
     [Test] procedure First() var x: Record X; begin x.FindFirst(); end;
     [Test] procedure Second() begin end; }";
     let rows = explained(&[("main", &[], main)], &[]);
-    let Outcome::NotRun(why) = &rows[0].1 else {
+    let Outcome::Fail(why) = &rows[0].1 else {
         panic!("{rows:?}");
     };
     assert!(
-        why.ends_with(" [in codeunit 60921 \"Inst2\".OnInstallAppPerCompany (trigger) at main: main.al:5:9]"),
+        why.starts_with(
+            "The X table is empty.\nran after refused install code (install routine codeunit \"Inst2\".OnInstallAppPerCompany could not run: Date2DMY"
+        ),
         "{why}"
     );
+    assert_eq!(rows[1].1, Outcome::Pass, "{rows:?}");
 }

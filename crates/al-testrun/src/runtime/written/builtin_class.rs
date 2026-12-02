@@ -635,8 +635,8 @@ mod tests {
         (a, b, l)
     }
 
-    /// The tables (by name) the reach of test `Earlier` writes, and what it changes that test `Reader` reads.
-    fn written(earlier: &str, reader: &str) -> (Vec<String>, Option<String>) {
+    /// The tables (by name) the reach of test `Earlier` writes, and whether it may write any table.
+    fn written(earlier: &str, reader: &str) -> (Vec<String>, bool) {
         let src = format!(
             "table 50100 T {{ fields {{ field(1; K; Integer) {{ }} }} }}
             table 2000000068 \"Record Link\" {{ fields {{ field(1; \"Link ID\"; Integer) {{ }} }} }}
@@ -646,25 +646,22 @@ mod tests {
                 [Test] procedure Earlier() var R: Record T; RR: RecordRef; begin {earlier} end;
                 [Test] procedure Reader() {reader} }}"
         );
-        let (a, b, l) = facts(&src, "Earlier");
+        let (a, _, l) = facts(&src, "Earlier");
         let objs = &l.program.objects;
         let names = a.writes.iter().map(|&t| objs[t as usize].name.clone()).collect();
-        (names, a.changes_read_by(&b, true, false, &Default::default(), &l))
+        (names, a.writes_any)
     }
 
     const READS_T: &str = "var R: Record T; begin R.FindFirst(); end;";
 
     #[test]
     fn truncate_writes_the_table_of_its_record() {
-        let (tables, changed) = written("R.Truncate();", READS_T);
-        assert_eq!(tables, ["T"]);
-        assert!(changed.is_some());
+        assert_eq!(written("R.Truncate();", READS_T), (vec!["T".to_string()], false));
     }
 
     #[test]
     fn truncate_through_a_recordref_writes_any_table() {
-        let (_, changed) = written("RR.Open(50100); RR.Truncate();", READS_T);
-        assert!(changed.is_some());
+        assert!(written("RR.Open(50100); RR.Truncate();", READS_T).1);
     }
 
     #[test]
@@ -676,12 +673,10 @@ mod tests {
             "R.CopyLinks(R);",
             "RR.Open(50100); RR.AddLink('x');",
         ] {
-            let (tables, changed) = written(m, reads_links);
-            assert_eq!(tables, ["Record Link"], "{m}");
-            assert!(changed.is_some(), "{m}");
+            assert_eq!(written(m, reads_links).0, ["Record Link"], "{m}");
         }
         // A read of the links writes nothing.
-        assert_eq!(written("if R.HasLinks() then;", reads_links), (vec![], None));
+        assert_eq!(written("if R.HasLinks() then;", reads_links), (vec![], false));
     }
 
     #[test]
