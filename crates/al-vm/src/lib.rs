@@ -167,6 +167,7 @@ pub(crate) mod missing_object;
 mod report_save;
 mod reports;
 mod resource_reads;
+mod row_writes;
 mod run_page_link_open;
 mod session_fields;
 mod sessionops;

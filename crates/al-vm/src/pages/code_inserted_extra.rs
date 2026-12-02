@@ -299,14 +299,18 @@ impl Session {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         let line = table.primary_key(&rec.borrow().fields);
-        Ok(rows.iter().all(|row| {
-            let version = crate::stale_rename::row_version(&table, row);
-            match Self::same_key(&table.primary_key(row), &line) {
+        for row in &rows {
+            let written = self.row_written_at(&rec, &table, row)?;
+            let kept = match Self::same_key(&table.primary_key(row), &line) {
                 true if rewritten => began == Some(mark + 1),
-                true => version == Some(mark + 1),
-                false => version.is_some_and(|v| v <= mark),
+                true => written == Some(mark + 1),
+                false => written.is_some_and(|v| v <= mark),
+            };
+            if !kept {
+                return Ok(false);
             }
-        }))
+        }
+        Ok(true)
     }
 
     /// `CurrPage.SaveRecord()` in the OnValidate of the later SetValue on a page of the page-with-code shape with other code
@@ -434,7 +438,7 @@ impl Session {
                 return Ok(false);
             };
             for row in self.all_rows(&cx, &def)? {
-                let written = crate::stale_rename::row_version(&def, &row).is_some_and(|v| v > writes.0);
+                let written = self.db_row_written_at(&cx, &def, &row).is_some_and(|v| v > writes.0);
                 let inserted = matches!(
                     (&row[created], &row[modified]),
                     (Value::DateTime(c), Value::DateTime(m)) if c == m && *c > after
@@ -461,10 +465,14 @@ impl Session {
         let Some(rows) = self.coded_rows(st)? else {
             return Ok(false);
         };
-        let table = self.table(&self.page_rec(st))?;
-        Ok(rows
-            .iter()
-            .all(|row| crate::stale_rename::row_version(&table, row).is_some_and(|v| v <= mark)))
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        for row in &rows {
+            if !self.row_written_at(&rec, &table, row)?.is_some_and(|v| v <= mark) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// `CurrPage.Update(true)` after the save, when the code since kept what `Update(false)` needs kept (`view_kept`): the page
@@ -510,7 +518,7 @@ impl Session {
         let rec = self.page_rec(st);
         let table = self.table(&rec).ok()?;
         let stored = self.stored_row(&rec).ok()??;
-        crate::stale_rename::row_version(&table, &stored)
+        self.row_written_at(&rec, &table, &stored).ok()?
     }
 
     /// Every stored row of the page's table after the save, which the code before `CurrPage.Update(false)` must leave as it is
@@ -589,7 +597,7 @@ impl Session {
         if mark.1 != at.writes.1 {
             return Ok(false);
         }
-        if mark.0 == at.writes.0 + 1 && crate::stale_rename::row_version(&table, &stored) == Some(mark.0) {
+        if mark.0 == at.writes.0 + 1 && self.row_written_at(&rec, &table, &stored)? == Some(mark.0) {
             return Ok(true);
         }
         // The Modify of a row an uncommitted Insert left in the insert queue hands out a second row version (:630): the write

@@ -146,6 +146,9 @@ impl MemStore {
             counter: _,
             written_stamps: _,
             committed_written_stamps: _,
+            // Hidden write marks of rows: no content AL code reads.
+            row_writes: _,
+            committed_row_writes: _,
             // A DeleteAll without filters is a write of its table: the callers read the marks (`committed_marks`,
             // `committed_table`).
             committed_emptied: _,

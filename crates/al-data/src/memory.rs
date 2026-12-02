@@ -28,6 +28,7 @@ mod key_value_tests;
 mod order_carry;
 mod replace;
 mod row_changes;
+mod row_writes;
 mod scan;
 mod shape;
 pub use shape::{CommittedMarks, CommittedRows};
@@ -198,6 +199,9 @@ pub struct MemStore {
     /// a thawed frozen store start with the mark and no stamp.
     written_stamps: std::collections::BTreeMap<u32, u64>,
     committed_written_stamps: std::collections::BTreeMap<u32, u64>,
+    /// The hidden write mark of each row (`row_writes.rs`). Part of the transaction, like `tables`.
+    row_writes: row_writes::RowWrites,
+    committed_row_writes: row_writes::RowWrites,
     /// The primary keys of a big table in the order of one of its other keys, as of a shape stamp. Shared by the clones
     /// of the store, so a session restored to a snapshot finds the orders built since the snapshot was taken (al-runner
     /// issue 5884: each test session asks for the last G/L entry by Posting Date). Safe to share because a stamp is
@@ -1423,7 +1427,8 @@ impl Store for MemStore {
             return Ok(InsertOutcome::AlreadyExists);
         }
         let kept = carry.then(|| k.clone());
-        table.insert(k, row);
+        table.insert(k.clone(), row);
+        self.drop_row_write(cx, t, &k);
         let from = self.stamp_of(&slot(cx, t), &self.shapes);
         self.touch_shape(cx, t);
         if let Some(k) = kept {
@@ -1540,6 +1545,7 @@ impl Store for MemStore {
         let k = Key::of(t, pk.to_vec());
         Ok(match self.table_mut(cx, t).remove(&k) {
             Some(old) => {
+                self.drop_row_write(cx, t, &k);
                 let from = self.stamp_of(&slot(cx, t), &self.shapes);
                 self.touch_shape(cx, t);
                 self.carry_orders(cx, t, &k, order_carry::Change::Delete { old: &old }, from);
@@ -1573,7 +1579,9 @@ impl Store for MemStore {
             return Ok(RenameOutcome::AlreadyExists);
         }
         table.remove(&Key::of(t, old.to_vec()));
-        table.insert(new_k, row);
+        table.insert(new_k.clone(), row);
+        self.drop_row_write(cx, t, &Key::of(t, old.to_vec()));
+        self.drop_row_write(cx, t, &new_k);
         self.touch_shape(cx, t);
         Ok(RenameOutcome::Renamed)
     }
@@ -1637,6 +1645,9 @@ impl Store for MemStore {
         for k in &doomed {
             table.remove(k);
         }
+        for k in &doomed {
+            self.drop_row_write(cx, t, k);
+        }
         if !doomed.is_empty() {
             self.touch_shape(cx, t);
         }
@@ -1659,6 +1670,7 @@ impl Store for MemStore {
         self.committed_emptied = self.emptied.clone();
         self.committed_written = self.written.clone();
         self.committed_written_stamps = self.written_stamps.clone();
+        self.committed_row_writes = self.row_writes.clone();
     }
 
     fn rollback(&mut self) {
@@ -1674,6 +1686,7 @@ impl Store for MemStore {
         self.emptied = self.committed_emptied.clone();
         self.written = self.committed_written.clone();
         self.written_stamps = self.committed_written_stamps.clone();
+        self.row_writes = self.committed_row_writes.clone();
     }
 }
 

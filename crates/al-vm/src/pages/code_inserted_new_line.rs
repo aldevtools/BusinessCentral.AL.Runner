@@ -595,7 +595,7 @@ impl Session {
             return Ok(None);
         };
         let by_table_field = |v: i64| (line_mark + 1..=control_mark).contains(&v);
-        let Some(version) = crate::stale_rename::row_version(&table, &stored) else {
+        let Some(version) = self.row_written_at(&rec, &table, &stored)? else {
             return Ok(None);
         };
         if by_table_field(version) {
@@ -654,14 +654,32 @@ impl Session {
             && self.writes_all_noted()
             && measured_control_writes
             && measured_line_writes
-            && self.coded_rows(st)?.is_some_and(|rows| {
-                let line = table.primary_key(&stored);
-                rows.iter().all(|row| {
-                    Self::same_key(&table.primary_key(row), &line)
-                        || crate::stale_rename::row_version(&table, row).is_some_and(|v| v <= control_mark)
-                })
-            });
+            && self.rows_kept_but_line(st, &rec, &table, &stored, control_mark)?;
         Ok(rewritten.then_some(Inserted::Rewritten))
+    }
+
+    /// Whether every stored row of the page's table but the line's own (`stored`) was last written at or before the write mark
+    /// `mark` (`row_writes.rs`); past 1000 rows not measured (`coded_rows`).
+    fn rows_kept_but_line(
+        &mut self,
+        st: &St,
+        rec: &Rec,
+        table: &al_data::TableDef,
+        stored: &[Value],
+        mark: i64,
+    ) -> Result<bool, Signal> {
+        let Some(rows) = self.coded_rows(st)? else {
+            return Ok(false);
+        };
+        let line = table.primary_key(stored);
+        for row in &rows {
+            if !Self::same_key(&table.primary_key(row), &line)
+                && !self.row_written_at(rec, table, row)?.is_some_and(|v| v <= mark)
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Which measured view holds the inserted row last: alone, or after one row with the same value in the key's first field
