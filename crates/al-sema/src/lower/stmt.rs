@@ -1832,7 +1832,10 @@ impl Lowerer<'_> {
                 .is_some_and(|b| matches!(self.ty_ref(&b), Ty::Text(_) | Ty::Code(_)));
         let value = match op_kind {
             _ if variant_into_text_field || byte_into_text_char => value,
-            Some(SyntaxKind::Assign) | None => self.convert_assigned(&target_ty, self.ty_ref(&kids[1]), value)?,
+            Some(SyntaxKind::Assign) | None => {
+                let value = self.option_field_into_variant(&target_ty, &kids[1], value)?;
+                self.convert_assigned(&target_ty, self.ty_ref(&kids[1]), value)?
+            }
             Some(_) => self.compound_value(&place, &target_ty, value)?,
         };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);

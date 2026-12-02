@@ -1419,6 +1419,7 @@ impl Session {
             }
             RecordOp::SetFilter => {
                 let from_al = std::mem::take(&mut self.setfilter_from_al);
+                let from_fieldref = std::mem::take(&mut self.setfilter_from_fieldref);
                 let pos = arg_pos(args, 0)?;
                 rec.borrow_mut().position = None;
                 let ty = t.fields[pos].ty.clone();
@@ -1460,7 +1461,16 @@ impl Session {
                     Some(p) => p,
                     None => match self.measured_language_filter(shape.as_ref(), &t, pos)? {
                         Some(expr) => Ok(expr),
-                        None => parse(&text),
+                        None => {
+                            let caller = if shape.as_ref().is_some_and(|s| s.without_argument()) {
+                                Some(super::option_caption_filter::CaptionCaller::Record)
+                            } else if from_fieldref && args.len() == 2 {
+                                Some(super::option_caption_filter::CaptionCaller::FieldRef)
+                            } else {
+                                None
+                            };
+                            self.option_caption_parse(caller, &t, pos, &text, &parse)
+                        }
                     },
                 };
                 // A Date text with a piece no filter reads asks `MakeDateFilter` subscribers first.
@@ -1585,7 +1595,8 @@ impl Session {
                         return Err(self.option_negative_error(shape.as_ref(), &t, pos, &e));
                     }
                     Err(e) if e.starts_with(al_builtins::filter::OPTION_NOT_MEMBER) => {
-                        return Err(self.option_non_member_error(shape.as_ref(), &t, pos, &e));
+                        let fieldref = (from_fieldref && args.len() == 2).then_some(text.as_str());
+                        return Err(self.option_non_member_error(shape.as_ref(), fieldref, &t, pos, &e));
                     }
                     Err(e) => return Err(Signal::unsupported(format!("SetFilter: {e}"))),
                 };

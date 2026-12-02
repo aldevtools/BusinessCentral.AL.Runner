@@ -1,20 +1,26 @@
 //! The errors of an Option filter value that is no member: a word (al-runner issue 8197, shape 1) and the negative number `-1`.
 //!
 //! the errors of an Option filter value that is no member, only in the measured shape: a word
-//! (FilterNonMemberOptionEnum.al:137, entry `option_non_member_error`) and the negative number `-1`
+//! (FilterNonMemberOptionEnum.al:137-140, :172-173, entry `option_non_member_error`) and the negative number `-1`
 //! (:143, entry `option_negative_error`, raised at the `filter::OPTION_NEGATIVE` refusal); every
 //! other shape refuses. Both are called by the SetFilter arm of `records/op_inner.rs`.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// `SetFilter` on field `pos`, whose parse gave `e` (`filter::OPTION_NOT_MEMBER` and the word); `shape`: the call is the
-    /// measured Record.SetFilter shape. Only the pinned shape raises BC's error (record/filters/FilterNonMemberOptionEnum.al:51,
-    /// :137); every other text, caller, field and language keeps main's refusal (the list, range, `<>` and Danish cells at
-    /// :138-140, :154-157 are pinned but not answered here).
+    /// measured Record.SetFilter shape, `fieldref`: the call is FieldRef.SetFilter without a placeholder argument. Raises BC's
+    /// error, which lists the members, or the captions of a field with an OptionCaption, in the pinned shapes: the word alone,
+    /// after `<>`, after a member and `|`, and before `..` and a member (record/filters/FilterNonMemberOptionEnum.al:51,
+    /// :137-140 members, :172-173 captions), GlobalLanguage 1033. A blank first member with its blank caption, and
+    /// FieldRef.SetFilter, rest on assumption `option-caption-filter` (corpus PR 1861, format-evaluate/
+    /// OptionEnumTextConversion.al:969, :1016). Every other text, caller, field and language keeps main's refusal (the Danish
+    /// cells :154-157 are pinned and not answered here).
     pub(crate) fn option_non_member_error(
         &self,
         shape: Option<&super::measured_setfilter::MeasuredSetFilter>,
+        fieldref: Option<&str>,
         t: &TableDef,
         pos: usize,
         e: &str,
@@ -24,32 +30,40 @@ impl Session {
         let RtType::Option(members) = &t.fields[pos].ty else {
             return refused();
         };
-        // The pinned shape (`MeasuredSetFilter`), the filter text as written is the word alone (letters only), an Option field
-        // whose members are all non-blank and that has no OptionCaption or OptionCaptionML, GlobalLanguage 1033
-        // (FilterNonMemberOptionEnum.al:30, :137). The pinned word is no prefix of a member; whether BC reads a prefix as the member
-        // is not pinned.
-        let Some(text) = shape
-            .filter(|s| s.without_argument())
-            .map(|s| s.text)
-            .filter(|text| *text == word)
-        else {
+        let Some(text) = shape.filter(|s| s.without_argument()).map(|s| s.text).or(fieldref) else {
             return refused();
         };
-        let measured = word.bytes().all(|b| b.is_ascii_alphabetic())
-            && members.iter().all(|m| !m.trim().is_empty())
-            && !members
-                .iter()
-                .any(|m| m.to_lowercase().starts_with(&word.to_lowercase()))
-            && self.field_property(t, pos, "OptionCaption").is_none()
+        let (shown, assumed) = if self.field_property(t, pos, "OptionCaption").is_none()
             && self.field_property(t, pos, "OptionCaptionML").is_none()
+            && members.iter().all(|m| !m.trim().is_empty())
+        {
+            (members.to_vec(), false)
+        } else {
+            match self.measured_option_captions(t, pos) {
+                Some((captions, blank)) => (captions.to_vec(), blank),
+                None => return refused(),
+            }
+        };
+        let member = |x: &str| {
+            members.iter().chain(shown.iter()).any(|m| !m.trim().is_empty() && m.trim().eq_ignore_ascii_case(x.trim()))
+        };
+        // The pinned word is no prefix of a member; whether BC reads a prefix as the member is not pinned.
+        let lower = word.to_lowercase();
+        let measured_form = text == word
+            || text.strip_prefix("<>") == Some(word)
+            || text.split_once('|').is_some_and(|(a, b)| b == word && member(a) && !b.contains('|'))
+            || text.split_once("..").is_some_and(|(a, b)| a == word && member(b) && !b.contains(".."));
+        let measured = measured_form
+            && word.bytes().all(|b| b.is_ascii_alphabetic())
+            && !members.iter().chain(shown.iter()).any(|m| m.to_lowercase().starts_with(&lower))
             && self.global_language() == 1033;
         if !measured {
             return refused();
         }
-        let reason = format!(
-            "'{word}' is not an option. The existing options are: {}",
-            members.join(",")
-        );
+        if assumed || shape.is_none() {
+            assume(Assumption::OptionCaptionFilter);
+        }
+        let reason = format!("'{word}' is not an option. The existing options are: {}", shown.join(","));
         self.filter_error(t, pos, text, &reason)
     }
 

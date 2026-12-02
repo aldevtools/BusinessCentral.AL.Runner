@@ -1849,7 +1849,10 @@ impl Session {
                 self.media_fieldref_filter_argument(method, &field.ty, args)?;
                 let mut a = vec![Value::Integer(pos as i32)];
                 a.extend(args.iter().cloned());
-                let r = self.record_op_from_al(record_method(method), &rec, &mut a)?;
+                self.setfilter_from_fieldref = method == "SetFilter";
+                let r = self.record_op_from_al(record_method(method), &rec, &mut a);
+                self.setfilter_from_fieldref = false;
+                let r = r?;
                 self.relation_field_no_filter_set(&rec, Some(pos));
                 Ok(r)
             }

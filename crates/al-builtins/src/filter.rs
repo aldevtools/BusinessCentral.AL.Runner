@@ -1405,6 +1405,7 @@ impl Parser<'_> {
             T::Option(m) => match m
                 .iter()
                 .position(|x| !x.is_empty() && x.trim().eq_ignore_ascii_case(text.trim()))
+                .or_else(|| crate::filter_option_caption::member(&text))
             {
                 Some(i) => Value::Option(i as i32, m.clone()),
                 None if text.parse::<i32>().is_ok_and(|n| n < 0) => return Err(format!("{OPTION_NEGATIVE}{text}")),

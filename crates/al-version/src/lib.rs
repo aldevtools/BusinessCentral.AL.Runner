@@ -14,7 +14,8 @@ mod inherit;
 mod symbols;
 pub use awaited::{
     BulkWrite, app_logo_jpeg_sizes_measured, bulk_commit_ends_cached_row, control_expr_arithmetic_visible_reads,
-    http_probe_1424_measured, journal_temp_part_reads_after_refresh, runner_function_no_commit_measured,
+    http_probe_1424_measured, journal_temp_part_reads_after_refresh, member_text_into_option_evaluate_error,
+    runner_function_no_commit_measured,
     runner_function_storage_measured, temporary_table_blob_line_breaks_measured, visible_names_row_field_reads_yes,
     web_service_client_type_measured, web_service_session_measured,
 };

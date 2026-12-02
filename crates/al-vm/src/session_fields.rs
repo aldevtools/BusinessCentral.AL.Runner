@@ -359,6 +359,7 @@ macro_rules! session_fields {
                 permission_from_recordref => |s: &Session| !s.permission_from_recordref,
                 record_calls => |s: &Session| s.record_calls.is_empty(),
                 setfilter_from_al => |s: &Session| !s.setfilter_from_al,
+                setfilter_from_fieldref => |s: &Session| !s.setfilter_from_fieldref,
                 permission_autocalc => |s: &Session| !s.permission_autocalc,
                 permission_page_calc => |s: &Session| !s.permission_page_calc,
                 find_first_read => |s: &Session| !s.find_first_read,

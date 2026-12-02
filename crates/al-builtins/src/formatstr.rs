@@ -1085,6 +1085,9 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
     if let Some(n) = numeric {
         return numeric_code(n, code, v, ctx);
     }
+    if let Some(number) = option_number(v, code) {
+        return number;
+    }
     // `<Integer>` is no code of an Option (Format_OptionFieldAndOptionVariable, `integer_cast_default`).
     if matches!(v, Value::Option(..)) && code.starts_with("Integer") {
         return Err(INVALID_FORMAT_MARK.to_string());
@@ -1319,6 +1322,26 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
 /// InvalidFormatString), `<Hourz>`, `<Hours24x,2>` and `<Hours 24>` (writer TU's branch al-runtime-rs-staging-tu, corpus:"LT DtT Format"
 /// TU_Time_Format_CodeNames). BC also accepts short names (`<Ho>`, `<Min>`), so another name that is no code is not pinned and is
 /// refused.
+/// `<Number>` and `<Number,N>` on an Option or an Enum: the ordinal, padded on the right with blanks to N and cut to N when it is
+/// longer (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:330-528: an Option field, variable, Variant and FieldRef
+/// value, an Enum variable, field and extension value; `<Number,2>` of 82822 is `82`). `None` for every other code and value.
+fn option_number(v: &Value, code: &str) -> Option<Result<String, String>> {
+    let (Value::Option(n, _) | Value::Enum(_, n)) = v else {
+        return None;
+    };
+    let ordinal = n.to_string();
+    let out = match code.strip_prefix("Number") {
+        Some("") => ordinal,
+        Some(w) => match w.strip_prefix(',').and_then(|w| w.trim().parse::<usize>().ok()) {
+            Some(w) if w > 0 => format!("{:<w$}", ordinal.chars().take(w).collect::<String>()),
+            _ => return None,
+        },
+        None => return None,
+    };
+    crate::assumptions::assume(crate::assumptions::Assumption::OptionEnumNumberFormat);
+    Some(Ok(out))
+}
+
 fn invalid_time_code(code: &str) -> bool {
     let name = code.split_once(',').map_or(code, |(n, _)| n);
     !CODE_NAMES.contains(&name) && matches!(name, "Foo" | "Hourz" | "Hours24x" | "Hours 24")
