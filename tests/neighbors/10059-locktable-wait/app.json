@@ -1,0 +1,10 @@
+{
+  "id": "6d2e8a41-3c7b-4f19-9a05-100590000001",
+  "name": "Neighbors LockTable Wait",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50590, "to": 50599 }]
+}

@@ -1,0 +1,7 @@
+# key	entry
+LTT Tests::LockTableWaitVersion	ASSUMED record-locktable-true-true (corpus PR 1858)
+NLW Neighbors::TrueTrue_BooleanVariables	ASSUMED record-locktable-true-true (corpus PR 1858)
+NLW Neighbors::TrueTrue_CodeunitRunCaught	ASSUMED record-locktable-true-true (corpus PR 1858)
+NLW Neighbors::TrueTrue_Literal	ASSUMED record-locktable-true-true (corpus PR 1858)
+NLW Neighbors::TrueTrue_Uncaught	ASSUMED record-locktable-true-true (corpus PR 1858)
+NLW Neighbors::TrueTrue_VarParameter	ASSUMED record-locktable-true-true (corpus PR 1858)

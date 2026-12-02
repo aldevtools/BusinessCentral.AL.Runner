@@ -781,16 +781,7 @@ impl Session {
             }
             // Locking and permissions are not observable in one session: only the answers the corpus pins.
             RecordOp::LockTable => {
-                // Wait = false fails, with or without VersionCheck (record/crud/RcBMeta.al:415-419,
-                // record/TestRecordLock.al:38, session-system/TestBCLockingContracts.al:124; the RecordRef forms in
-                // recordref-fieldref/recordref/RfTViews.al:332-360). The text names the table by its name (RcBMeta.al:418).
-                if matches!(args.first(), Some(Value::Boolean(false))) {
-                    return Err(lock_table_bad_parm(t));
-                }
-                // Record.LockTable(true, true): only the RecordRef form is pinned (RfTViews.al:314-315, handled in refs.rs).
-                if matches!(args.get(1), Some(Value::Boolean(true))) {
-                    return unsupported("Record.LockTable(true, true) (only the RecordRef form is pinned)");
-                }
+                self.lock_table_wait_check(t, args, crate::lock_table_wait::LockVia::Record)?;
                 // LockTable sets ReadIsolation back to Default (record/CvReadIsolationState.al:47-48, :59).
                 rec.borrow_mut().read_isolation = 0;
                 // On a database table it starts the write transaction, on a temporary one not
@@ -2781,17 +2772,6 @@ impl Session {
 pub(crate) const ISOLATION_READ_UNCOMMITTED: i32 = 1;
 pub(crate) const ISOLATION_REPEATABLE_READ: i32 = 3;
 pub(crate) const ISOLATION_UPDLOCK: i32 = 4;
-
-/// The error of `LockTable` with Wait = false (record/crud/RcBMeta.al:418-419).
-pub(crate) fn lock_table_bad_parm(t: &TableDef) -> Signal {
-    error(
-        format!(
-            "The request to lock the {} table with a Wait parameter of FALSE is not supported.",
-            t.name
-        ),
-        "AL:LockTableBadParm",
-    )
-}
 
 /// What a table field's caption read gives for field `pos` (see `Session::field_caption_written`).
 pub(crate) enum WrittenCaption {
