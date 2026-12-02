@@ -21,6 +21,13 @@ codeunit 72350 "NBPW Tests"
         if C.State() <> 'Yes,Yes,Yes;0;Company Name: ''''' then
             Error('state %1', C.State());
     end;
+}
+
+// Its own test codeunit: the runner refuses to write the rows of a test whose global it cannot read, and that must
+// not stop the tests above (9977).
+codeunit 72351 "NBPW Reads Nothing Tests"
+{
+    Subtype = Test;
 
     [Test]
     procedure ReadsNothing()
