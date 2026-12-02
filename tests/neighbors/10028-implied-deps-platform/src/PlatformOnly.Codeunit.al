@@ -13,6 +13,7 @@ codeunit 50291 "NB Platform Only Tests"
             Error('caption');
     end;
 
+    // ModuleInfo of a platform-only app: main's list, which this change keeps (not a pin of the value).
     [Test]
     procedure ModuleInfoDependencies()
     var
@@ -23,6 +24,7 @@ codeunit 50291 "NB Platform Only Tests"
         NavApp.GetCurrentModuleInfo(Info);
         foreach Dep in Info.Dependencies() do
             Names += Dep.Name + ';';
-        Error('Dependencies: %1', Names);
+        if Names <> 'System;Application;' then
+            Error('Dependencies: %1', Names);
     end;
 }
