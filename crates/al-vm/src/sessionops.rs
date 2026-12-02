@@ -376,7 +376,6 @@ impl Session {
             _ => 1,
         };
         let key = self.sequence_key(args, scope)?;
-        self.note_footprint_sequence(method, &key);
         self.note_sequence_call(method, &key);
         self.hub_log_call(method, &key);
         self.runner_log_call(Kind::Sequence, method, &key);
@@ -616,7 +615,6 @@ impl Session {
         self.check_unmeasured_key(&scope, &key)?;
         // A key that matches a stored key only without their trailing spaces (isolated_storage_reads.rs `trailing_twin`).
         let slot = self.trailing_twin(method, scope, &key)?;
-        self.note_footprint_storage(method, &slot);
         // The runner log keeps the writes by name, a Set or SetEncrypted of a value that is not a Text apart; a read is
         // logged as one (runner_rollback.rs).
         let text = matches!(args.get(1), Some(Value::Text(_)));

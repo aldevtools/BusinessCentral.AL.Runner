@@ -691,6 +691,9 @@ pub struct RecordState {
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
     pub fields_from_other: bool,
+    /// A `Record.Copy` or `RecordRef.Copy` put another record's buffer and view into this one since the last `Clear` (al-vm
+    /// `recmeta.rs` `record_copy`). Read only by the measured call of al-vm `records/insert_delete_xrec.rs`.
+    pub copied_in: bool,
     /// What a RecordRef last read or wrote into the buffer: `RecordRef.IsDirty` compares with it, not with the stored row
     /// (corpus:"LT RecRef IsDirty Edges"/IsDirty_TwoRefs_OtherModifies). `None` when the
     /// buffer came from elsewhere (GetTable, Init).
@@ -736,6 +739,24 @@ pub struct RecordState {
     pub page_view: PageViewMark,
     /// The record methods the variable ran (see [`crate::record_op::MethodTrail`]).
     pub methods: crate::record_op::MethodTrail,
+    /// The buffer holds the row a Get or FindFirst of codeunit code read (see [`CodeunitRead`]).
+    pub codeunit_read: CodeunitRead,
+}
+
+/// The buffer holds the row a `Get` or `FindFirst` statement of codeunit code (no event subscriber) read into this variable,
+/// and since then no record method ran on it but Validate and the Insert and Modify of AL code, and no whole record was
+/// written into it: the record of the group A cells of assumption `by-value-hand-on-view` (al-vm
+/// `records/codeunit_read.rs`, which sets and ends it).
+///
+/// `Clone` gives `false`: a copy of a record state (`:=`, Record.Copy, a record passed by value, xRec, a RecordRef's
+/// record) is not the variable that read the row, and no cell measures one.
+#[derive(Debug, Default)]
+pub struct CodeunitRead(pub bool);
+
+impl Clone for CodeunitRead {
+    fn clone(&self) -> Self {
+        CodeunitRead(false)
+    }
 }
 
 /// The group-2 filters a List or Document page's SourceTableView put on its Rec, as the page applied them, with the page

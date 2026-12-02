@@ -78,6 +78,9 @@ pub(crate) enum ValidateSite {
     TestPageControl {
         new_line_of_trapped_static_card: bool,
         after_go_to_key_on_card: bool,
+        /// The control is on the line of a List page that a static `Page.Run(Id, Rec)` opened and `TestPage.Trap()` caught:
+        /// `New()` or `First()` and then this write (`Session::trapped_static_list_line`, assumption `by-value-hand-on-view`).
+        trapped_static_list_line: bool,
     },
     /// The field element or attribute of an XmlPort import.
     XmlPortField,
@@ -251,6 +254,23 @@ impl Session {
         self.sole_validate_from_al_depth(handle) == Some(depth)
     }
 
+    /// [`Session::sole_validate_from_al_at`] for the Validate of a TestPage control on the line of a trapped static list
+    /// (`ValidateSite::TestPageControl::trapped_static_list_line`, and no other page flag).
+    pub(super) fn sole_validate_list_line_at(&self, handle: usize, depth: usize) -> bool {
+        matches!(
+            self.sole_validate_run(handle),
+            Some(ValidateRun {
+                site: Some(ValidateSite::TestPageControl {
+                    new_line_of_trapped_static_card: false,
+                    after_go_to_key_on_card: false,
+                    trapped_static_list_line: true,
+                }),
+                depth: d,
+                ..
+            }) if *d == depth
+        )
+    }
+
     /// The call site of the one Validate of the record at `handle` that runs now; `None` when none runs, when one is nested
     /// in another, or when the site is not named.
     pub(super) fn sole_validate_site(&self, handle: usize) -> Option<&ValidateSite> {
@@ -399,7 +419,8 @@ impl Session {
     /// the fields it replaced.
     pub(crate) fn replace_record_fields(&mut self, rec: &Rec, d: &mut RecordState, fields: Fields) -> Fields {
         self.note_fields_from_other_record(rec, d);
-        self.note_record_touch(None, rec);
+        self.end_codeunit_read_in(None, d);
+        self.note_record_touch(None, rec, &[]);
         std::mem::replace(&mut d.fields, fields)
     }
 

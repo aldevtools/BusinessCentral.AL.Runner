@@ -20,41 +20,10 @@ fn outcomes(src: &str, codeunit: &str) -> Outcomes {
 /// The tests of `codeunit`, run as Business Central `bc` (`None`: no target).
 fn outcomes_on(src: &str, codeunit: &str, bc: Option<&str>) -> Outcomes {
     let src = format!("{src}\n{}", include_str!("../fixtures/outside-sc/Assert.al"));
-    let l = al_testkit::compile_apps(vec![al_testkit::app(&src)]);
     let target = bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).unwrap()));
-    let engine = al_vm::Engine::with_config(l.program.clone(), al_testkit::blocked(&l), target, Default::default());
-    let oi = l
-        .program
-        .objects
-        .iter()
-        .position(|o| o.name == codeunit)
-        .expect("the codeunit");
-    let mut hits = Vec::new();
-    let outcomes = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
-        oi,
-        None,
-        al_testrun::isolation::TestIsolation::Codeunit,
-        None,
-        &mut Vec::new(),
-        &mut Vec::new(),
-        &mut hits,
-        None,
-        al_testrun::host::RunClock::begin(),
-    );
+    let outcomes = al_testkit::outcomes_and_marks_on(&src, codeunit, target);
     assert!(!outcomes.is_empty());
     outcomes
-        .into_iter()
-        .map(|(n, o)| {
-            let marks = hits
-                .iter()
-                .find(|(h, _)| *h == n)
-                .map(|(_, m)| m.clone())
-                .unwrap_or_default();
-            (n, o, marks)
-        })
-        .collect()
 }
 
 fn get<'a>(o: &'a Outcomes, name: &str) -> &'a (String, Outcome, Vec<Assumption>) {
@@ -218,7 +187,7 @@ fn issue_8467_select_latest_version_without_a_table_neighbor() {
 /// A commit of a ModifyAll, a DeleteAll or a Truncate of another row, then a change of the row: the neighbors assert the
 /// answer of BC 27.5, 28.5 and 29.0 for the first two (the cache entry ended, BgTaskQueryCache.al:7035, :7042). On 29.0 the
 /// head reads the table, clean; on 29.1 it answers the first read (so the neighbors fail there); with no target, or on a minor
-/// no cell measured, it refuses both. A Truncate has no cell: refused on every target.
+/// no cell measured (29.2), it takes the 29.1 answer. A Truncate has no cell: refused on every target.
 #[test]
 fn issue_8467_bulk_commits_follow_the_target() {
     let src = format!("{PROBE}\n{NEIGHBORS}");
@@ -240,10 +209,32 @@ fn issue_8467_bulk_commits_follow_the_target() {
         assert!(matches!(r, Outcome::Fail(m) if m.contains("first")), "{name}: {r:?}");
     }
     assert_refused(&o, names[2], ended);
+    // No target (the newest) and an unmeasured minor (29.2) take the 29.1 answer (the nearest measured minor at or below).
     for bc in [None, Some("29.2")] {
         let o = outcomes_on(&src, "BQ Neighbor Tests 2", bc);
-        for name in names {
-            assert_refused(&o, name, ended);
+        for name in &names[..2] {
+            let (_, r, _) = get(&o, name);
+            assert!(
+                matches!(r, Outcome::Fail(m) if m.contains("first")),
+                "{bc:?} {name}: {r:?}"
+            );
         }
+        assert_refused(&o, names[2], ended);
+    }
+}
+
+/// A minor no cell measured (29.2) reads the bulk-commit answer of the nearest measured one only where a bulk write was
+/// committed between two cache reads (`al_version::bulk_commit_ends_cached_row`): the worker reads of BQ Tests 11 commit no
+/// bulk write, so they pass as on 29.0 with no `version-inherits-nearest-measured` mark (review of al-runner PR 9886, round 1).
+#[test]
+fn issue_8467_cache_reads_without_a_bulk_write_take_no_inherited_mark() {
+    let o = outcomes_on(PROBE, "BQ Tests 11", Some("29.2"));
+    assert_eq!(o.len(), 13);
+    for (name, r, marks) in &o {
+        assert_eq!(*r, Outcome::Pass, "{name}");
+        assert!(
+            !marks.contains(&Assumption::VersionInheritsNearestMeasured),
+            "{name}: {marks:?}"
+        );
     }
 }

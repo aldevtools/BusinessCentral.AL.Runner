@@ -118,9 +118,11 @@ impl Session {
         let r = &engine.program.objects[object].routines[routine];
         let blob_publisher = crate::blob_transfer::measured_publisher(engine.program.objects[object].kind, r);
         let mut values = Vec::with_capacity(r.params);
+        let mut item_row = false;
         for (i, a) in args.into_iter().enumerate().take(r.params) {
             values.push(match (a, r.by_var.get(i).copied().unwrap_or(false)) {
                 (Value::Record(rc), false) => {
+                    item_row |= self.item_row_handed(&rc);
                     let copy = self.record_by_value_unmeasured(&rc);
                     crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
                     if matches!(
@@ -230,7 +232,7 @@ impl Session {
         self.events.publish_frame = true;
         self.events.blob_publisher = blob_publisher;
         let var_param_arg = std::mem::take(&mut self.events.raise_arg_var_param);
-        self.events.by_value_publisher = Some((object, routine, var_param_arg));
+        self.events.by_value_publisher = Some((object, routine, var_param_arg, item_row));
         self.events.sender_refused = sender_refused;
         self.events.var_origins = origins;
         self.events.publisher_var_lens = lens;
@@ -326,12 +328,7 @@ impl Session {
         // Manual instances that unbound themselves while one of their own subscriber methods ran in this raise.
         let mut self_unbound: Vec<Inst> = Vec::new();
         refresh(args);
-        self.events.trial.allowed = true;
-        self.events.trial.picked.clear();
-        let targets = self.event_targets(object, event, element);
-        self.events.trial.allowed = false;
-        let trials = std::mem::take(&mut self.events.trial.picked);
-        let targets = targets?;
+        let targets = self.event_targets(object, event, element)?;
         let subscribers = targets.len();
         // The bound instances the raise reaches, per manual subscriber codeunit, as it begins (`manual_takes_carried`).
         let bound_at_raise: Vec<Inst> = if carried.is_empty() {
@@ -445,39 +442,11 @@ impl Session {
                 _ => None,
             });
             self.events.subscriber_stack.push(recursion_text);
-            let trial = trials.contains(&(s.object, s.routine));
-            let snapshot: Vec<Value> = if trial { call_args.clone() } else { Vec::new() };
-            let watch = trial.then(|| self.trial_start(s.object));
             self.raise_watch_subscriber(Some((s.object, s.routine)));
             let called = self.call(s.object, s.routine, inst, call_args);
             self.raise_watch_subscriber(None);
             self.events.subscriber_stack.pop();
             self.events.next_option_carried.clear();
-            if let Some(w) = watch {
-                let is_sender: Vec<bool> = map.iter().map(Option::is_none).collect();
-                let after = called.as_ref().ok().map(|(_, f)| f.as_slice());
-                match self.trial_end(w, s.object, &snapshot, after, &r.by_var, &is_sender, object) {
-                    Ok(crate::order_trial::Verdict::NoEffect) => {}
-                    Ok(crate::order_trial::Verdict::HandedToSender) => {
-                        self.events.trial.guarded.insert(engine.program.objects[s.object].app);
-                    }
-                    Err(why) => {
-                        self.events.next_is_subscriber = false;
-                        self.events.next_blob_event = false;
-                        self.events.next_event_args.clear();
-                        self.events.next_aliases.clear();
-                        self.events.next_var_lens.clear();
-                        let why = match &called {
-                            Err(Signal::Unsupported(r)) => format!("{why} ({})", r.reason()),
-                            Err(Signal::Error(e)) => format!("{why} ({})", e.message),
-                            _ => why,
-                        };
-                        let app = engine.program.objects[s.object].app;
-                        let what = self.order_unknown_subscriber(event, s.object, s.routine);
-                        return unsupported(self.order_unknown_refusal(&what, app, Some(&why)));
-                    }
-                }
-            }
             self.events.next_is_subscriber = false;
             self.events.next_blob_event = false;
             if let Some(i) = manual_inst {
@@ -636,37 +605,6 @@ impl Session {
                 if !s.element.eq_ignore_ascii_case(el) {
                     continue;
                 }
-            }
-            // While an app installs, a subscriber of an app with no dependency path to it runs only if BC installed that app
-            // first, and nothing pins that order: refused. Apps with a path between them install in dependency order
-            // (corpus branch al-runtime-rs-staging-y3, install-upgrade/install-order/InstallOrderSubscriberTests.al:66-79, :104-117).
-            let app = engine.program.objects[s.object].app;
-            if !s.manual
-                && self
-                    .events
-                    .order_unknown_apps
-                    .as_ref()
-                    .is_some_and(|apps| apps.contains(&app))
-            {
-                // A trigger setup subscriber shown to change nothing for this table: the same outcome in either order
-                // (setup_no_op.rs).
-                if self.events.setup_no_ops.contains(&(s.object, s.routine)) {
-                    continue;
-                }
-                // A subscriber with no effect in either order, its own app's empty tables read (db_event_no_op.rs,
-                // empty_reads.rs; Y79InstallUnrelated.al:6-12: it runs only when its app installed first).
-                if self.inert_in_either_order(s.object, s.routine) {
-                    continue;
-                }
-                // A raise (not a question whether the event has listeners) runs it once under watch and refuses then when
-                // running it may make the order visible (order_trial.rs, al-runner issues 6972 and 6644).
-                if self.events.trial.allowed && self.events.trial.depth == 0 {
-                    self.events.trial.picked.push((s.object, s.routine));
-                    targets.push((s.clone(), self.static_instance(s.object)?));
-                    continue;
-                }
-                let what = self.order_unknown_subscriber(event, s.object, s.routine);
-                return unsupported(self.order_unknown_refusal(&what, app, None));
             }
             if self.events.skip_dependency_subscribers
                 && engine

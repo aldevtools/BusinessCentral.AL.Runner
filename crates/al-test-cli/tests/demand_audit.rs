@@ -36,6 +36,7 @@ fn short(o: &Outcome) -> String {
         Outcome::Pass => "pass".into(),
         Outcome::Fail(m) => format!("FAIL {m}"),
         Outcome::NotRun(m) => format!("not run: {}", m.chars().take(160).collect::<String>()),
+        Outcome::Skipped(m) => format!("skipped: {m}"),
     }
 }
 

@@ -1,0 +1,36 @@
+# key	entry
+OVHP Page Publisher Tests::PagePublisher_FromOnOpenPage_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:350)
+OVHP Page Publisher Tests::PagePublisher_FromOnAfterGetRecord_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:366)
+OVHP Page Publisher Tests::PagePublisher_FromOnAction_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:380)
+OVHP Page Publisher Tests::PagePublisher_FromLocalProcedureOfOnOpenPage_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:395)
+OVHP Page Publisher Tests::PagePublisher_FromGlobalProcedureOnPageVariable_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:409)
+OVHP Page Publisher Tests::PagePublisher_FromOnOpenPage_HeardByBoundManualSubscriber	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:421)
+OVHP Page Publisher Tests::PagePublisher_FromOnOpenPage_ManualSubscriberNotBound	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:438)
+OVHP Page Route Tests::Card_OpenEdit_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:726)
+OVHP Page Route Tests::ManualCard_OpenEdit_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:859)
+OVHP Page Route Tests::ManualCard_OpenView_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:944)
+OVHP Page Route Tests::Load_OpenEdit_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:984)
+OVHP Page Route Tests::Load_OpenView_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1051)
+OVHP Page Route Tests::ManualCard_OpenView_NotBound	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1080)
+OVHP Page Route Tests::Load_OpenView_NotBound	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1099)
+OVHP Page Route Tests::ActionCard_LocalProcedureFromAction_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1113)
+OVHP Page Route Tests::Card_RunTrapWithRecord_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1127)
+OVHP Page Route Tests::Card_RunModalWithRecord_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1157)
+OVHP Page Route Tests::Card_RunPageHandlerWithRecord_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1183)
+OVHP Page Route Tests::ManualCard_RunTrapWithRecord_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1208)
+OVHP Page Route Tests::ManualCard_RunModalWithRecord_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1232)
+OVHP Page Route Tests::ManualCard_RunPageHandlerWithRecord_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1252)
+OVHP Page Route Tests::Load_RunTrapWithRecord_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1271)
+OVHP Page Route Tests::Load_RunModalWithRecord_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1290)
+OVHP Page Route Tests::Load_RunPageHandlerWithRecord_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1306)
+OVHP Page Route Tests::Card_OpenView_Next_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1320)
+OVHP Page Route Tests::ManualCard_OpenView_Next_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1343)
+OVHP Page Route Tests::MoreCard_CallerWithFiveMembers_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1369)
+OVHP Page Route Tests::MoreCard_MemberlessCallersHolding0And100_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1383)
+OVHP Page Route Tests::MoreCard_SubscriberStoresTheInteger0_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1397)
+OVHP Page Route Tests::MoreCard_TwoSubscribersOnOneEvent_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1411)
+OVHP N Filter::OnAfterGetRecordAfterTestPageFilter_Refused	REFUSED an Option variable handed directly to an event publisher's `var` Option parameter with another member list, which a subscriber hears, from a place the probe does not measure
+OVHP N GoToKey::OnAfterGetRecordAfterGoToKey_Refused	REFUSED an Option variable handed directly to an event publisher's `var` Option parameter with another member list, which a subscriber hears, from a place the probe does not measure
+OVHP N Last::OnAfterGetRecordAfterLast_Refused	REFUSED an Option variable handed directly to an event publisher's `var` Option parameter with another member list, which a subscriber hears, from a place the probe does not measure
+OVHP N Next Then First::OnAfterGetRecordAfterNextThenFirst_Refused	REFUSED an Option variable handed directly to an event publisher's `var` Option parameter with another member list, which a subscriber hears, from a place the probe does not measure
+OVHP N Previous::OnAfterGetRecordAfterPrevious_Refused	REFUSED an Option variable handed directly to an event publisher's `var` Option parameter with another member list, which a subscriber hears, from a place the probe does not measure

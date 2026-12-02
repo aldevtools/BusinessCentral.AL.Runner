@@ -83,15 +83,18 @@ impl Admission {
 impl Session {
     /// Every report builtin call: one of [`ENTRIES`] runs with the admission of its own call ([`Session::excel_sheets_admits`],
     /// none for any other call) and the outer one restored after it, whatever it returns; the other calls (`CurrReport` inside a
-    /// run) keep the running call's. After any call the instance it ran on is noted (`note_report_method`).
+    /// run) keep the running call's. After any call the instance it ran on is noted (`note_report_method`). `fresh`: the call
+    /// is on a fresh report variable (`report_variable_fresh`), held in `fresh_receiver` while it runs.
     pub(crate) fn report_call(
         &mut self,
         id: al_ir::BuiltinId,
         receiver: Option<Value>,
         args: &[Value],
         running: super::Inst,
+        fresh: bool,
     ) -> Result<Value, Signal> {
         let (on, inst) = (receiver.clone(), running.clone());
+        let outer_fresh = std::mem::replace(&mut self.report.fresh_receiver, fresh);
         let r = if !ENTRIES.contains(&id) {
             self.report_builtin(id, receiver, args, running)
         } else {
@@ -104,6 +107,7 @@ impl Session {
             self.report.excel_sheets = outer;
             r
         };
+        self.report.fresh_receiver = outer_fresh;
         self.note_report_method(on, &inst);
         r
     }

@@ -409,6 +409,38 @@ fn observed_not_run(
     refused
 }
 
+/// The skip rests on what the runner's step ran through (its trigger, the Test Method Line rows a kept login cache
+/// served): the Skipped row `accounted.rs` adds keeps those marks, noted under the method's name.
+fn keep_skip_marks(hits: &mut Vec<(String, Vec<Assumption>)>, method: &str) {
+    let marks = al_builtins::assumptions::take_hits();
+    if !marks.is_empty() {
+        hits.push((method.to_string(), marks));
+    }
+}
+
+/// The end of a skipped method: what its skip decision entered and reached (trace, stubs, UI answers) belongs to the
+/// Skipped row, as a test's own does.
+fn skip_ended(session: &mut Session, lowered: &Lowered, scratch: &mut Scratch, name: &str) {
+    session.store_mut().watch(Default::default());
+    record_trace(session, lowered, scratch, name);
+    scratch.take_marks(name, session);
+}
+
+/// The impact trace of the method `name` (`--affected`, ADR-050): the workspace objects it entered and the keys it touched.
+fn record_trace(session: &mut Session, lowered: &Lowered, scratch: &mut Scratch, name: &str) {
+    if scratch.trace {
+        let touched = scratch.note_reads(session.take_impact_trace());
+        scratch.entered.push((
+            name.to_string(),
+            crate::affected::entered_keys(&lowered.program, &touched, &lowered.dependency),
+            touched.dotnet,
+        ));
+        scratch
+            .traces
+            .push((name.to_string(), crate::impact_trace::keys(&lowered.program, &touched)));
+    }
+}
+
 /// The tables `watched` and those of `skipped_installs` (`skipped_install_tables`), for the store's watch.
 fn with_skipped<'a>(
     watched: impl Iterator<Item = &'a u32>,
@@ -741,6 +773,7 @@ fn run_codeunit_inner(
             let partner = &company_open.partner_login;
             let watched = with_skipped(leak.iter().chain(partner.watched()), &skipped_installs);
             session.store_mut().watch(watched);
+            session.store_mut().watch_appends(partner.tables.clone());
             // Al-runner issue 5698: the time limit (CPU time, the wall backstop and the Sleep budget) applies to OnRun too,
             // with a budget of its own: its time counts toward no test method. A limit is tooling (ADR-009), not something
             // AL code observes.
@@ -818,6 +851,7 @@ fn run_codeunit_inner(
                         ))));
                     }
                     // No row carries the assumption here: the skipped codeunit has none (`test-codeunit-onrun-rows`).
+                    scratch.no_rows = true;
                     return Err(Vec::new());
                 }
                 Err(_) => {}
@@ -959,6 +993,9 @@ fn run_codeunit_inner(
                         began = true;
                         let watched = with_skipped(company_open.watched().union(&leak), &skipped_installs);
                         session.store_mut().watch(watched);
+                        session
+                            .store_mut()
+                            .watch_appends(company_open.partner_login.tables.clone());
                         session.last_error = Default::default();
                         al_builtins::assumptions::clear_hits();
                         mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
@@ -980,10 +1017,9 @@ fn run_codeunit_inner(
                         let changes_from = session.store_mut().change_counter();
                         // The session language and WorkDate a refusal while the test runs puts back.
                         let carried = session.carried_state();
-                        // A runner codeunit's OnBeforeTestRun that answers false skips the method: no body, no row
-                        // (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun P1; ADR-059's Skipped
-                        // outcome is not built yet).
-                        let mut reset = runner.before_or_skip(session, obj, routine, &mut skipped);
+                        // A runner codeunit's OnBeforeTestRun that answers false skips the method: no body, no
+                        // OnAfterTestRun (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun P1); `accounted.rs` lists it as skipped.
+                        let mut reset = runner.before_or_skip(session, obj, routine, (&mut skipped, scratch));
                         // `random.librarySeed` of a stability run (ADR-058, owner decision 2) or `--seed-library`
                         // (ADR-061): after codeunit 130301, the runner calls Microsoft's own `LibraryRandom.SetSeed(n)` with
                         // the variant's seed, else the one derived from the run seed.
@@ -1100,7 +1136,7 @@ fn run_codeunit_inner(
                                 .and_then(|f| written::statement_at(lowered, object, r, f.pos))
                                 .map(|from| Rest {
                                     from,
-                                    handlers: bound.iter().map(|&(_, h)| h).collect(),
+                                    handlers: bound.handlers.iter().map(|&(_, h)| h).collect(),
                                     written: session.store_mut().tables_changed_since(changes_from),
                                 });
                         }
@@ -1129,6 +1165,7 @@ fn run_codeunit_inner(
                         };
                         session.tx_model = al_vm::TxModel::AutoCommit;
                         let unexecuted = session.end_ui_scope();
+                        let result = refuse_unmeasured_shadowed_end(result, &unexecuted, isolation, model);
                         let result = refuse_inconsistent_end(session, result, model, unexecuted.is_empty());
                         // A duplicate-key Insert whose error is still deferred when the test ends: the next access to the
                         // table or a Commit raises it (corpus:"Probe Record Texts"/Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_AndSurfacesAtTheNextAccess). At the end of the
@@ -1165,14 +1202,10 @@ fn run_codeunit_inner(
                                 Outcome::Pass
                             }
                             // corpus ui-handlers/TestPageQueryCloseMessageHandler_Tests.al:51: a declared
-                            // handler that never fires is a test failure. The text after the prefix
-                            // is not pinned (docs/probes-needed.md).
+                            // handler that never fires is a test failure (al-vm `Unexecuted::failure_text`).
                             Ok(_) => {
                                 session.rollback_transaction();
-                                Outcome::Fail(format!(
-                                    "The following UI handlers were not executed: {}",
-                                    unexecuted.join(", ")
-                                ))
+                                Outcome::Fail(unexecuted.failure_text())
                             }
                             // An uncaught error whose text is not pinned would put a made-up text in the result: the test is not run.
                             // Opt-in (`RunOptions::report_unpinned_errors`, al-runner issue 6487): it fails, its message marked.
@@ -1223,8 +1256,8 @@ fn run_codeunit_inner(
                 }
             };
             if skipped {
-                session.store_mut().watch(Default::default());
-                al_builtins::assumptions::take_hits();
+                keep_skip_marks(hits, &routine.name);
+                skip_ended(session, lowered, scratch, &routine.name);
                 continue;
             }
             session.test_method_ended();
@@ -1253,7 +1286,8 @@ fn run_codeunit_inner(
             // A read or write of any table an earlier Disabled codeunit left rows in is noted in `leak_hits`, whatever watched
             // table the test touched first (review of al-runner issue 7717, round five, probe p13).
             let touched = session.store_mut().watch_hits();
-            let hit = company_open.watch_hit(&touched, began);
+            let read = session.store_mut().watch_reads();
+            let hit = company_open.watch_hit(&touched, &read, began);
             // A test that read or wrote a table install code that could not run touches, through a path its record
             // variables do not show (a RecordRef): not run, as the static check does for a record variable (al-runner
             // issue 8115, scenario s03b).
@@ -1438,18 +1472,7 @@ fn run_codeunit_inner(
             }
             times.push((name.clone(), took));
             let cov = if covering { session.take_coverage() } else { Vec::new() };
-            if scratch.trace {
-                let touched = scratch.note_reads(session.take_impact_trace());
-                scratch.entered.push((
-                    routine.name.clone(),
-                    crate::affected::entered_keys(&lowered.program, &touched, &lowered.dependency),
-                    touched.dotnet,
-                ));
-                scratch.traces.push((
-                    routine.name.clone(),
-                    crate::impact_trace::keys(&lowered.program, &touched),
-                ));
-            }
+            record_trace(session, lowered, scratch, &routine.name);
             if crate::events::wants_events() {
                 crate::events::report(crate::events::TestEvent {
                     codeunit: obj.id.unwrap_or(0),
@@ -1878,7 +1901,7 @@ impl Steps<'_> {
             !self.moved_in,
         );
         // What install code wrote is known only in part (ADR-046): the tests read it through the facts of this engine.
-        crate::install::ensure_facts(self.engine, self.lowered);
+        crate::install::ensure_facts(self.engine, self.lowered, scratch.perturb.install_order);
         enter_test_codeunit(session, scratch, self.object, self.isolation);
         skipped
     }

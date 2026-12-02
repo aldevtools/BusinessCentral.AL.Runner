@@ -8,11 +8,11 @@
 //! The test session under `--no-client` stands for a web-service session: Microsoft's test runner called over OData. Its
 //! answers are the reporter's measurements on BC 28.4 (al-runner issues 8154, 8158 and 8028), outside the pinned corpus: the
 //! assumption `no-client-session` (each answer marks it), with the written probe in the corpus (`docs/probes-needed.md`).
-//! GuiAllowed is false (`hostvalues.rs`, on every major as before). On the measured major only
-//! ([`Session::no_client_measured`]): in a test method CurrentClientType is ODataV4 ([`Session::no_client_client_type`]); the
+//! GuiAllowed is false (`hostvalues.rs`, on every major as before). On the measured major, and on another one that inherits
+//! its answers ([`Session::no_client_measured`], flagged `version-inherits-nearest-measured`): in a test method CurrentClientType is ODataV4 ([`Session::no_client_client_type`]); the
 //! test framework calls the bound handlers of Confirm, StrMenu, Message, Notification.Send and Hyperlink, and an unhandled
 //! Message or Hyperlink fails with "Unhandled UI" ([`Session::no_client_dialog`]); the measured report skips its request page
-//! ([`Session::clientless_report`]). On the other majors these are refused. BC fails a TestPage open and a read of the Session
+//! ([`Session::clientless_report`]). With no BC version these are refused. BC fails a TestPage open and a read of the Session
 //! table there, with errors the corpus does not measure: refused (`clientless_test_page_reason`, `platform`
 //! `no_client_session_read`, which refuses a read of Active Session too). Every other dialog or call shape is refused in both
 //! sessions (hard rules 3 and 4); the worker's answers do not stand in for the web-service session.
@@ -21,8 +21,8 @@
 //! task worker, where the answers are pinned (BjNoGuiDialogs.al, BjNoClientDialogs.al), and the test
 //! session under `--no-client` (`Session::no_client_test_session`, `set_clientless_session`), a web-
 //! service session as a user measured it on BC 28.4 (al-runner issues 8154, 8158, 8028; assumption
-//! `no-client-session`, written probe corpus PR 1420; `no_client_measured` limits its answers to that
-//! major, al-version `web_service_session_measured`); what neither covers is refused.
+//! `no-client-session`, written probe corpus PR 1420; `no_client_measured` serves its answers on that
+//! major and those that inherit it, al-version `web_service_session_measured`); what neither covers is refused.
 //! `clientless_guard` (called from `exec/run.rs`) answers or refuses the dialog builtins in the
 //! worker, `no_client_test_session_guard` in the test session; `no_client_dialog` (called from
 //! `ui.rs` with a `NoClientDialog`) sends Confirm, StrMenu, Message, Hyperlink and Notification.Send
@@ -125,16 +125,19 @@ impl Session {
         self.events.event_stats.no_client_test_session.set(on);
     }
 
-    /// Whether the web-service session is measured on the run's major: the reporter's cells ran on BC 28.4
-    /// (`al_version::web_service_session_measured`). On the other majors the answers of that session are refused.
+    /// Whether the web-service session's answers are served on the run's version: the reporter's cells ran on BC 28.4
+    /// (`al_version::web_service_session_measured`); another major inherits them, marking this read
+    /// (`al_builtins::assumptions::measured_in`). With no target they are refused.
     fn no_client_measured(&self) -> bool {
-        al_version::web_service_session_measured(self.engine.target.as_ref())
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::measured_in(target, al_version::web_service_session_measured(target))
     }
 
-    /// The refusal of `what` in the test session under `--no-client` on a major the web-service session is not measured on.
-    fn no_client_unmeasured_major(what: &str) -> Signal {
+    /// The refusal of `what` in the test session under `--no-client` in a run with no BC version (no measured major to take the
+    /// web-service session's answers from).
+    fn no_client_no_version(what: &str) -> Signal {
         Signal::unsupported(format!(
-            "{what} in a session without a client (--no-client) on this BC major: the web-service session is measured on one other major only (probe wanted, docs/probes-needed.md `no-client-session`)"
+            "{what} in a session without a client (--no-client) with no BC version: the web-service session is measured on one major only (probe wanted, docs/probes-needed.md `no-client-session`)"
         ))
     }
 
@@ -142,14 +145,14 @@ impl Session {
     /// bound handler, and an unhandled Message or Hyperlink fails with "Unhandled UI" (al-runner issue 8154, the reporter's
     /// cells on BC 28.4, each call in the test method's own body): `Ok`, the dialog goes on as in a session with a client, at
     /// any depth of the test method, and the answer marks `no-client-session`. What a Confirm, StrMenu or Notification.Send
-    /// that no handler takes does there is not measured: refused. On a major the session is not measured on: refused.
+    /// that no handler takes does there is not measured: refused. With no BC version: refused.
     /// Elsewhere `Ok` and nothing marked.
     pub(crate) fn no_client_dialog(&self, dialog: NoClientDialog) -> Result<(), Signal> {
         if !self.no_client_test_session() {
             return Ok(());
         }
         if !self.no_client_measured() {
-            return Err(Self::no_client_unmeasured_major(dialog.call()));
+            return Err(Self::no_client_no_version(dialog.call()));
         }
         let kind = dialog.kind();
         let goes_on = match dialog {
@@ -165,13 +168,13 @@ impl Session {
         Ok(())
     }
 
-    /// `CurrentClientType` in the test session under `--no-client`: ODataV4 in a test method on the measured major (al-runner
-    /// issue 8028, the reporter's measurement; where in the test the reporter read it is not stated), marking
-    /// `no-client-session`. Outside a test method (login code, a test codeunit's OnRun, before the first test) and on the other
-    /// majors it is not measured: refused.
+    /// `CurrentClientType` in the test session under `--no-client`: ODataV4 in a test method on the measured major or one that
+    /// inherits it (al-runner issue 8028, the reporter's measurement; where in the test the reporter read it is not stated),
+    /// marking `no-client-session`. Outside a test method (login code, a test codeunit's OnRun, before the first test) and with
+    /// no BC version it is not measured: refused.
     pub(crate) fn no_client_client_type(&self) -> Result<(), Signal> {
         if !self.no_client_measured() {
-            return Err(Self::no_client_unmeasured_major("CurrentClientType"));
+            return Err(Self::no_client_no_version("CurrentClientType"));
         }
         if self.ui_state.scope.is_none() {
             return Err(self.no_client_refusal("CurrentClientType outside a test method"));
@@ -213,8 +216,8 @@ impl Session {
 
     /// Whether a handler of `kind` whose only parameter is a TestPage or TestRequestPage is refused before the test starts
     /// (`ui_handler`, [`Session::clientless_test_page_handler_reason`]): under `--no-client` a PageHandler or ModalPageHandler
-    /// always, as BC fails a TestPage open there; a RequestPageHandler on a major the web-service session is not measured on.
-    /// On the measured major a RequestPageHandler is bound: the request page is skipped and the handler ends in "not executed"
+    /// always, as BC fails a TestPage open there; a RequestPageHandler in a run with no BC version. On the measured
+    /// major and one that inherits it a RequestPageHandler is bound: the request page is skipped and the handler ends in "not executed"
     /// (al-runner issue 8154; `end_ui_scope`).
     pub(crate) fn clientless_refuses_test_page_handler(&self, kind: UiKind) -> bool {
         self.is_clientless_session()
@@ -468,7 +471,7 @@ impl Session {
     /// RequestPageHandler is never called (the test then fails with "The following UI handlers were not executed"); with a
     /// bound ReportHandler for the report the handler is called, as with a client (`report_handler_answers`). Marks
     /// `no-client-session`. Every other report, call or session state is refused (a run outside a test method too), and so is
-    /// every run on a major the session is not measured on.
+    /// every run with no BC version.
     fn no_client_test_session_report(
         &self,
         schema: &Schema,
@@ -476,7 +479,7 @@ impl Session {
     ) -> Result<RequestWindow, Signal> {
         let name = schema.name();
         if !self.no_client_measured() {
-            return Err(Self::no_client_unmeasured_major(&format!(
+            return Err(Self::no_client_no_version(&format!(
                 "the request page of report \"{name}\""
             )));
         }

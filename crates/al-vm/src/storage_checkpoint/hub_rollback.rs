@@ -66,7 +66,7 @@ impl Session {
         };
         let test = log.end_test();
         let first_test = log.first_test();
-        log.note_ended();
+        log.note_ended(None);
         let served: Vec<Key> = super::unkept(&cp.isolated, &self.isolated_storage)
             .into_iter()
             .filter(|slot| {
@@ -87,7 +87,7 @@ impl Session {
             let then = cp.isolated[slot].clone();
             self.isolated_storage.insert(slot.clone(), then.clone());
             self.isolated_committed.insert(slot.clone(), then);
-            (self.unmeasured.assumed_keys).insert(loose(&slot.0, &slot.1), Assumption::HubFunctionStorage);
+            (self.unmeasured.assumed_keys).insert(loose(&slot.0, &slot.1), (Assumption::HubFunctionStorage, false));
         }
     }
 }
