@@ -113,7 +113,7 @@ impl Session {
             Some(line) => e.call_stack.push_str(&line),
             None => e.call_stack.push_str(UNTRACKED_CALL_STACK),
         }
-        e.frames.push(ErrorFrame {
+        e.push_frame(ErrorFrame {
             object: object as u32,
             routine: frame.routine as u32,
             pos: statement_pos(&self.engine.program, object, frame),

@@ -50,7 +50,7 @@ pub struct FrameAt {
 impl FrameAt {
     /// The frames of an error, placed in `program`; `order` as for [`Loc::of`].
     pub fn of_error(program: &al_ir::Program, order: &[usize], e: &al_builtins::native::AlError) -> Vec<FrameAt> {
-        (e.frames.iter())
+        (e.frames().iter())
             .filter_map(|f| {
                 let o = program.objects.get(f.object as usize)?;
                 Some(FrameAt {
@@ -328,11 +328,11 @@ mod tests {
             pos,
         };
         let e = AlError {
-            frames: vec![
+            frames: Some(Box::new(vec![
                 frame(object, routines[routine].pos),
                 frame(object, al_ir::NO_POS),
                 frame(program.objects.heads().len(), 0),
-            ],
+            ])),
             ..Default::default()
         };
         let frames = FrameAt::of_error(&program, &[7], &e);

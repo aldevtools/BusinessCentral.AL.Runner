@@ -1216,7 +1216,7 @@ fn run_codeunit_inner(
                                 Some(_) if model == al_vm::TxModel::AutoCommit => {
                                     let mut e = session.take_deferred_insert_error().expect("checked");
                                     e.call_stack.clear();
-                                    e.frames.clear();
+                                    e.frames = None;
                                     Err(Signal::Error(Box::new(e)))
                                 }
                                 Some(t) => Err(Signal::unsupported(format!(

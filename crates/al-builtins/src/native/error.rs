@@ -20,8 +20,9 @@ pub struct AlError {
     /// reader as `main_text`). `None`: it is `origin`.
     pub main_origin: Option<ErrorOrigin>,
     /// Where each line of `call_stack` stood, in the same order: al-vm `callstack.rs` pushes a frame where it pushes a
-    /// line. AL code cannot read it; tools get each frame's file, line and column from it (issue 9985).
-    pub frames: Vec<ErrorFrame>,
+    /// line ([`AlError::push_frame`]). AL code cannot read it; tools get each frame's file, line and column from it
+    /// (issue 9985). Boxed, and `None` until the first frame, so an error that never unwinds pays one pointer.
+    pub frames: Option<Box<Vec<ErrorFrame>>>,
 }
 
 /// One frame of an error's call stack ([`AlError::frames`]): routine `routine` of object `object` (indexes of the
@@ -34,6 +35,16 @@ pub struct ErrorFrame {
 }
 
 impl AlError {
+    /// The frames of the error's call stack ([`AlError::frames`]), innermost first.
+    pub fn frames(&self) -> &[ErrorFrame] {
+        self.frames.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    /// Adds the next frame, outward, of the error's call stack.
+    pub fn push_frame(&mut self, frame: ErrorFrame) {
+        self.frames.get_or_insert_with(Default::default).push(frame);
+    }
+
     /// The last error a TestRunner's OnAfterTestRun reads for a test method that failed with this error
     /// (corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun P2): the error itself, with main's text and origin where `main_text`
     /// and `main_origin` hold them (the uncaught failure text of an Internal ErrorInfo was not measured, corpus PR 1674).
