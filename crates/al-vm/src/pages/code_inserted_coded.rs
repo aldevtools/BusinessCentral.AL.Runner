@@ -1191,7 +1191,27 @@ impl Session {
         }
         let (related, target, conditions) = super::relation_lookup::control_relation_target(engine, control)?;
         let named = |def: &al_data::TableDef, n: &str| def.fields.iter().position(|d| d.name.eq_ignore_ascii_case(n));
-        // Each condition only in the role the cells give it (review of al-runner PR 9739, 2026-12-02): the `field`
+        // Main's relation of #9612, unchanged: two `field` conditions between key fields, in either order, and one `const`
+        // on any field, over a Text target in the related key (corpus pull request 1681, :430-:507). The neighbors
+        // NewLine_LaterSetValueRelationConstBeforeAKeyLink and NewLine_LaterSetValueRelationConstOnAnIntegerField run so, as on
+        // main.
+        let in_key = |def: &al_data::TableDef, n: &str| named(def, n).is_some_and(|p| def.keys[0].contains(&p));
+        let main_link = |(field, kind, value): &super::relation_lookup::RelationCondition| {
+            kind == "field" && in_key(&related, field) && in_key(table, value)
+        };
+        let main_const = |(field, kind, _): &super::relation_lookup::RelationCondition| {
+            kind == "const" && named(&related, field).is_some()
+        };
+        if conditions.len() == 3
+            && conditions.iter().filter(|c| main_link(c)).count() == 2
+            && conditions.iter().filter(|c| main_const(c)).count() == 1
+            && matches!(related.fields[target].ty, RtType::Text(_))
+            && related.keys[0].contains(&target)
+        {
+            return Some(KEY_LINK_RELATION);
+        }
+        // Each other relation only with each condition in the role the cells give it (review of al-runner PR 9739,
+        // 2026-12-02): the `field`
         // conditions first, the first two linking the first and second field of the related table's primary key to those of
         // the page table's ("Group Code" and "Line Entry No." = field("Entry No."): ListNewLineExtraCodeCodedLaterRelationCode.al:308
         // and the relations of ListNewLineExtraCodeCodedLaterRelationSixConditions.al:313-:1307), every further one an Integer field outside both keys to the page table's field of the same name

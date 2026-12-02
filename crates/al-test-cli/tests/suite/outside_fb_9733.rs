@@ -77,13 +77,25 @@ fn issue_9739_exact_neighbors_keep_main() {
 /// The relations whose conditions play roles no cell measures keep main's refusal (review of PR 9739, 2026-12-02), each with
 /// BC's answer (RoleNeighbors.al, BC 29.1, 3 runs of 3): two `field` conditions between fields outside the keys, the second key
 /// link first, one `field` condition outside the keys, a `field` condition on the target, a `const` on the second key field,
-/// a third link between fields of other names, a `const` before a key link, the same `const` twice and a `const` on an
-/// Integer field.
+/// a third link between fields of other names and the same `const` twice. A `const` before a key link and a `const` on an
+/// Integer field are main's 2/1 relation of #9612 and run as on main, flagged with its entry only.
 #[test]
 fn issue_9739_role_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{ROLES}"), "LT NX5 Role Nb Tests");
     assert_eq!(o.len(), 9);
-    for (name, r, _) in &o {
+    for (name, r, marks) in &o {
+        if name.ends_with("ConstBeforeAKeyLink") || name.ends_with("ConstOnAnIntegerField") {
+            assert_eq!(*r, Outcome::Pass, "{name}");
+            assert!(
+                marks.contains(&ListNewLineExtraCodeCodedLaterRelationCode),
+                "{name}: {marks:?}"
+            );
+            assert!(
+                !marks.contains(&ListNewLineExtraCodeCodedLaterRelationConditions),
+                "{name}: {marks:?}"
+            );
+            continue;
+        }
         let Outcome::NotRun(why) = r else {
             panic!("{name}: {r:?}");
         };
