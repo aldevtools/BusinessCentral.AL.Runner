@@ -200,6 +200,23 @@ pub fn format_with_field_places(
     places: (u32, bool),
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
+    let out = format_with_places(v, length, template, places, ctx)?;
+    // An Option or an Enum formatted with a `<Number>` code got its text from `option_number`: flagged only when the whole
+    // string is served, so a refused string (another code, a length that is not pinned) carries no assumption.
+    if matches!(v, Value::Option(..) | Value::Enum(..)) && template.contains("<Number") {
+        crate::assumptions::assume(crate::assumptions::Assumption::OptionEnumNumberFormat);
+    }
+    Ok(out)
+}
+
+/// [`format_with_field_places`] without the assumption of `option_number`.
+fn format_with_places(
+    v: &Value,
+    length: i32,
+    template: &str,
+    places: (u32, bool),
+    ctx: &dyn FormatCtx,
+) -> Result<String, String> {
     // A DateFormula runs only with the length its pins cover (owner: `format::date_formula_length`).
     if matches!(v, Value::DateFormula(_)) {
         crate::format::date_formula_length(length).map_err(fail)?;
@@ -1341,7 +1358,6 @@ fn option_number(v: &Value, code: &str) -> Option<Result<String, String>> {
         },
         None => return None,
     };
-    crate::assumptions::assume(crate::assumptions::Assumption::OptionEnumNumberFormat);
     Some(Ok(out))
 }
 
@@ -1634,6 +1650,20 @@ mod tests {
 
     fn fmt(v: Value, template: &str) -> Result<Value, Signal> {
         call("System.Format#2", vec![v, Value::Integer(0), t(template)])
+    }
+
+    /// `<Number>` on an Option rests on `option-enum-number-format` only when the whole string is served: `<Number> <Text>` on
+    /// an Enum and a negative length refuse without it (neighbor app sshadows-t1-option-text, `NOT Refused`).
+    #[test]
+    fn option_number_refused_string_carries_no_assumption() {
+        use crate::assumptions::{Assumption, take_hits};
+        let members: std::sync::Arc<[String]> = vec![" ".to_string(), "Open".into(), "Closed".into()].into();
+        let option = Value::Option(2, members);
+        take_hits();
+        assert!(call("System.Format#2", vec![option.clone(), Value::Integer(-5), t("<Number>")]).is_err());
+        assert!(!take_hits().contains(&Assumption::OptionEnumNumberFormat));
+        assert!(fmt(option, "<Number>").is_ok());
+        assert!(take_hits().contains(&Assumption::OptionEnumNumberFormat));
     }
 
     /// Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma".
