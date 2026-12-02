@@ -716,7 +716,7 @@ impl al_builtins::native::Ctx for Session {
             .map(|pos| {
                 let f = &def.fields[pos];
                 let mut class_caption = None;
-                let caption = match self.field_caption_written(&def, pos) {
+                let caption = match self.field_caption_written(&def, pos, false) {
                     Ok(crate::recmeta::WrittenCaption::Text(c)) => Ok(c),
                     Ok(written) => {
                         if matches!(written, crate::recmeta::WrittenCaption::Class(_)) {

@@ -393,7 +393,17 @@ codeunit 50505 "NB TC Tests"
         Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '0|0');
         GlobalLanguage(1033);
     end;
+
+    [Test]
+    procedure Nb_Da_QueryColumnCaption_NoCaption()
+    var
+        Q: Query "NB TC Query";
+    begin
+        GlobalLanguage(1030);
+        Check(Q.ColumnCaption(Q.NoCap), 'NoCap');
+    end;
 }
+
 
 // Cells main and head answer the same, apart so the refusals of main above do not mark them as run after a refusal.
 codeunit 50507 "NB TC Same Tests"
@@ -615,5 +625,14 @@ codeunit 50506 "NB TC Refused Tests"
         Row.Opt := Row.Opt::Draft;
         Ok := Evaluate(Row.Opt, '5');
         Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '1|5');
+    end;
+
+    [Test]
+    procedure Nb_Da_QueryColumnCaption_CaptionML()
+    var
+        Q: Query "NB TC Query";
+    begin
+        GlobalLanguage(1030);
+        Check(Q.ColumnCaption(Q.MLField), 'ML Felt');
     end;
 }

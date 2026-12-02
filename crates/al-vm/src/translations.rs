@@ -416,13 +416,17 @@ impl Session {
     /// The caption of field `pos` of table `t` in the language in force, when a translation file can give it: `Ok(None)` for
     /// the source caption. Only a field the table itself declares with `Caption` (no `CaptionML`, no `CaptionClass`) is
     /// looked up; the others keep the step 1 refusal.
+    /// `caption_read`: the read is `FieldCaption` or `FieldRef.Caption`, the readers corpus PR 1862 measures for a field without
+    /// Caption and for a CaptionML field (`implicit_field_caption_translation`, `caption_ml_without_unit`); every other reader
+    /// keeps main's answer for them.
     pub(crate) fn field_caption_translation(
         &self,
         t: &al_data::TableDef,
         pos: usize,
+        caption_read: bool,
     ) -> Result<Option<String>, String> {
         let Some(why) = self.field_caption_translated(t, pos) else {
-            return Ok(self.implicit_field_caption_translation(t, pos));
+            return Ok(caption_read.then(|| self.implicit_field_caption_translation(t, pos)).flatten());
         };
         let object = t.object as usize;
         let Some(o) = self.engine.program.objects.get(object) else {
@@ -446,7 +450,10 @@ impl Session {
             return Err(why);
         }
         if let Some(ml) = self.field_property(t, pos, "CaptionML") {
-            return self.caption_ml_without_unit(t, pos, &ml).ok_or(why).map(Some);
+            return match caption_read {
+                true => self.caption_ml_without_unit(t, pos, &ml).ok_or(why).map(Some),
+                false => Err(why),
+            };
         }
         self.app_translation(o.app as usize, &field_caption_unit(o, t, pos), &|| {
             format!("the caption of field {} of table {}", t.fields[pos].name, t.name)
@@ -464,6 +471,7 @@ impl Session {
         let declares = |k: &str| self.field_property(t, pos, k).is_some();
         let shape = al_builtins::format::FormatCtx::language(self) == TRANSLATED_CAPTIONS_PROBE_LANGUAGE
             && o.kind == al_ir::ObjKind::Table
+            && t.fields[pos].id < 2_000_000_000
             && !declares("Caption")
             && !declares("CaptionML")
             && !declares("CaptionClass")

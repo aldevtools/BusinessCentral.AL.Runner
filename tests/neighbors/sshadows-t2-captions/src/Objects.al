@@ -89,3 +89,16 @@ codeunit 50504 "NB TC Labels"
         exit(NoMaxLbl);
     end;
 }
+
+// A query column of a field without Caption and of a CaptionML field: a caption reader the probe does not measure.
+query 50508 "NB TC Query"
+{
+    elements
+    {
+        dataitem(Row; "NB TC Row")
+        {
+            column(NoCap; NoCap) { }
+            column(MLField; MLField) { }
+        }
+    }
+}
