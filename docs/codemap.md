@@ -477,6 +477,5 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `clientless.rs`: Dialogs in a clientless session.
 - `variant_copy.rs`: A temporary record going from a Variant into a Variant. Entry: `source_of`.
 - `views.rs`: Filter and view text: SetView, GetFilters. Entry: `parse_filter_text`.
-- `view_malformed.rs`: Record.SetView of a malformed view, as BC raises or reads it (corpus PR 1838). Entry: `record_set_view`.
 - `xmlports/mod.rs`: XmlPort import and export (Format = Xml).
 - `xmlports/linked_view.rs`: Import of a linked element whose SourceTableView has one `const`. Entry: `xp_linked_view_entry`.
