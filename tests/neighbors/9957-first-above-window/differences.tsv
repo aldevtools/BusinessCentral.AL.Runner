@@ -22,3 +22,4 @@ NB9957 Tests::List_FirstThenNext	REFUSED Next() after First stepped up over the 
 NB9957 Tests::List_FirstThenPrevious	REFUSED Previous() after First stepped up over the rows a list's open read held (what Close then reads is not modeled)
 NB9957 Tests::List_FirstThenFirst	REFUSED First() after First stepped up over the rows a list's open read held (what Close then reads is not modeled)
 NB9957 Tests::List_FirstThenLast	REFUSED Last() after First stepped up over the rows a list's open read held (what Close then reads is not modeled)
+NB9957 Tests::List_TwentyPreviousThenFirst	REFUSED First() on a list whose open read stepped back from a full first window over the rows above it (not pinned)

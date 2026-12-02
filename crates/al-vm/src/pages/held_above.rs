@@ -20,10 +20,11 @@ impl Session {
     /// A move on a list whose open read stepped back from a full first window over the rows above it, with the client holding
     /// `held` rows. `None`: Next and Previous inside the rows held go on as a move between rows the client holds, which reads
     /// nothing (pages/list-order/AiListOrderTests.al:1090, :1127 `next_log` empty; testpage/PnF06FindListMoves.al:1947
-    /// SF_DayList_OpensOnDayTen_Next_Previous `previous` `10|`; after First, corpus PR 1823
-    /// WD_DayList_AfterFirst_NextAndPrevious_ReadNothing). First after a step back that stopped at a window of rows above steps
-    /// up (`first_over_rows_held_above`). Other moves, and First after a step back that reached the first row of the view, are
-    /// not pinned and are refused, and so is every move after First (see the module header).
+    /// SF_DayList_OpensOnDayTen_Next_Previous `previous` `10|`). First after a step back that stopped at a window of rows above
+    /// steps up (`first_over_rows_held_above`), from a row below the top row held: the probe moves the cursor at most one row
+    /// before First, so First with the cursor on the top row held is not measured. That, the other moves, and First after a step
+    /// back that reached the first row of the view are not pinned and are refused, and so is every move after First (see the
+    /// module header).
     pub(super) fn move_from_rows_held_above(
         &mut self,
         st: &St,
@@ -41,7 +42,9 @@ impl Session {
         match (how, at) {
             (PageMethod::Next, Some(at)) if at + 1 < held.rows => Ok(None),
             (PageMethod::Previous, Some(at)) if at > 0 => Ok(None),
-            (PageMethod::First, Some(at)) if held.stopped => self.first_over_rows_held_above(st, at).map(Some),
+            (PageMethod::First, Some(at)) if held.stopped && at > 0 => {
+                self.first_over_rows_held_above(st, at).map(Some)
+            }
             _ => unsupported(format!(
                 "{how}() on a list whose open read stepped back from a full first window over the rows above it (not pinned)"
             )),

@@ -380,6 +380,11 @@ codeunit 50120 T
         exit(Moves(60, 30, 'FF'));
     end;
 
+    procedure ListTwentyPreviousThenFirst(): Text
+    begin
+        exit(Moves(60, 30, 'PPPPPPPPPPPPPPPPPPPPF'));
+    end;
+
     // Moves is a sequence of F (First), N (Next), P (Previous) and L (Last) after the open; returns what each move answered and
     // read, then what Close read.
     local procedure Moves(LastDayNo: Integer; StartDayNo: Integer; Steps: Text): Text
@@ -529,11 +534,17 @@ fn a_part_of_a_list_plus_host_steps_up_the_same_way() {
     );
 }
 
-// Not measured: a walk longer than the probe's longest (579 rows above the top row held), and the other moves from the open.
+// Not measured: a walk longer than the probe's longest (579 rows above the top row held), First with the cursor on the top row
+// held (after 20 Previous), and the other moves from the open.
 #[test]
 fn a_longer_walk_and_the_other_moves_from_the_open_are_refused() {
     let mut b = Built::from_source(SRC);
-    for routine in ["List1001First", "ListLast", "ListGoToKey"] {
+    for routine in [
+        "List1001First",
+        "ListTwentyPreviousThenFirst",
+        "ListLast",
+        "ListGoToKey",
+    ] {
         let r = b.run_in("T", routine);
         assert!(
             matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),

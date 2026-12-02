@@ -115,6 +115,21 @@ codeunit 97980 "NB9957 Tests"
         List.Close();
     end;
 
+    // First with the cursor on the top row held (20 Previous from day 30, onto day 10): not measured, refused.
+    [Test]
+    procedure List_TwentyPreviousThenFirst()
+    var
+        List: TestPage "NB9957 Day List";
+        i: Integer;
+    begin
+        OpenList(List, 60, 30);
+        for i := 1 to 20 do
+            List.Previous();
+        Assert.AreEqual('10|', List."Day No.".Value() + '|' + Log.Take(), 'on the top row held');
+        List.First();
+        List.Close();
+    end;
+
     // The step back reached the first row of the view (9 rows above, testpage/PnF06FindListMoves.al:1947): First is not measured.
     [Test]
     procedure List_OpenOnDayTenOfForty_First()
