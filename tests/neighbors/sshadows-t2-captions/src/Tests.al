@@ -394,14 +394,6 @@ codeunit 50505 "NB TC Tests"
         GlobalLanguage(1033);
     end;
 
-    [Test]
-    procedure Nb_Da_QueryColumnCaption_NoCaption()
-    var
-        Q: Query "NB TC Query";
-    begin
-        GlobalLanguage(1030);
-        Check(Q.ColumnCaption(Q.NoCap), 'NoCap');
-    end;
 }
 
 
@@ -527,7 +519,17 @@ codeunit 50507 "NB TC Same Tests"
         RR.GetTable(Row);
         Check(Format(RR.Field(3).Value), 'Posted Cap');
     end;
+
+    [Test]
+    procedure Nb_Da_QueryColumnCaption_NoCaption()
+    var
+        Q: Query "NB TC Query";
+    begin
+        GlobalLanguage(1030);
+        Check(Q.ColumnCaption(Q.NoCap), 'NoCap');
+    end;
 }
+
 
 // Nb_ shapes the head refuses (main's answer), apart so their refusals do not mark the tests above as run after a refusal.
 codeunit 50506 "NB TC Refused Tests"
