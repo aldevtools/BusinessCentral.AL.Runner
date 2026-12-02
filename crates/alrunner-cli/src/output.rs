@@ -551,6 +551,35 @@ pub fn json_row(
     t
 }
 
+/// The `frames` of a failed test's line (issue 9985): one object per line of `stackFrames`, in its order (innermost
+/// first). `name` is `Object.Routine`, as the debugger names a frame; `objectType` is BC's name of the kind, as the stack
+/// text and a profile have it (`CodeUnit`, `Table`, ...); `objectId` is left out for an object without one. `file`
+/// (named as `coverage[].file` is), `line` and `column` are where the statement the frame was running starts: the
+/// `Error` call in the innermost frame, the call of the next frame in the others; all three are left out where the run
+/// has no source of it.
+pub fn frames_json(
+    frames: &[al_testrun::events::FrameAt],
+    label: &dyn Fn(usize, &str) -> crate::coverage::Label,
+) -> serde_json::Value {
+    use serde_json::json;
+    let list = frames.iter().map(|f| {
+        let mut m = serde_json::Map::new();
+        m.insert("name".into(), json!(format!("{}.{}", f.object_name, f.routine)));
+        m.insert("objectType".into(), json!(al_testrun::profiling::bc_object_type(f.object_kind)));
+        if let Some(id) = f.object_id {
+            m.insert("objectId".into(), json!(id));
+        }
+        m.insert("routine".into(), json!(f.routine));
+        if let Some(at) = &f.at {
+            m.insert("file".into(), json!(label(at.app, &at.file).absolute));
+            m.insert("line".into(), json!(at.line));
+            m.insert("column".into(), json!(at.column));
+        }
+        serde_json::Value::Object(m)
+    });
+    serde_json::Value::Array(list.collect())
+}
+
 /// The clock that stopped a test the time limit stopped (issue 5793): `virtual` when the time its `Sleep` calls asked
 /// for passed the limit (`Sleep` does not wait, so the stop took less real time than the limit names), `cpu` when its
 /// CPU time did, `wall` when the wall clock did (the backstop of 10 times the limit, or the limit where no CPU clock can be
@@ -837,6 +866,7 @@ pub(crate) mod tests {
             test: test.into(),
             outcome,
             call_stack: String::new(),
+            frames: Vec::new(),
             assumptions: Vec::new(),
             time: std::time::Duration::ZERO,
             coverage: Vec::new(),

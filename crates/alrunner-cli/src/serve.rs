@@ -160,9 +160,10 @@ pub fn serve(daemon: &[String]) -> Result<(), String> {
                     let id = ids.entry_ids.lock().ok().and_then(|v| v.get(k).cloned());
                     line.insert("entry".into(), id.unwrap_or(json!(k)));
                 }
-                // What the test's code did (`captureValues`, `iterationTracking`): the values and loops are part of the line.
+                // What the test's code did (`captureValues`, `iterationTracking`): the values and loops are part of the
+                // line, and so are the frames of a failure (`run::line_extras`).
                 if let Some(Value::Object(c)) = captured {
-                    for key in ["capturedValues", "loops", "capturedValuesTruncated"] {
+                    for key in ["capturedValues", "loops", "capturedValuesTruncated", "frames"] {
                         if let Some(v) = c.get(key) {
                             line.insert(key.into(), v.clone());
                         }
@@ -968,7 +969,7 @@ fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flag
                 }
                 // What the code did. The tagged messages are the response's, not the test's.
                 if let Some(Some(Value::Object(c))) = report.captured.get(i) {
-                    for key in ["capturedValues", "loops", "capturedValuesTruncated"] {
+                    for key in ["capturedValues", "loops", "capturedValuesTruncated", "frames"] {
                         if let Some(v) = c.get(key) {
                             line.insert(key.into(), v.clone());
                         }

@@ -19,6 +19,52 @@ pub struct Loc {
     pub end_line: u32,
 }
 
+impl Loc {
+    /// Where statement position `id` of `program` is; `order` maps an app index of the program to the caller's. `None`
+    /// for a position the program has no source file for.
+    pub fn of(program: &al_ir::Program, order: &[usize], id: u32) -> Option<Loc> {
+        let p = program.pos(id)?;
+        let f = program.sources.get(p.file as usize)?;
+        Some(Loc {
+            app: order.get(f.app as usize).copied().unwrap_or(f.app as usize),
+            file: f.path.clone(),
+            line: p.line,
+            column: p.col,
+            end_line: p.end_line,
+        })
+    }
+}
+
+/// One frame of a failed test's call stack, innermost first, as a tool reads it (issue 9985): the routine and where its
+/// running statement is. One per line of the stack text (`al_builtins::native::AlError::frames`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrameAt {
+    pub object_kind: al_ir::ObjKind,
+    pub object_id: Option<u32>,
+    pub object_name: String,
+    pub routine: String,
+    /// `None` where the program has no source of the statement (an object of a package without source).
+    pub at: Option<Loc>,
+}
+
+impl FrameAt {
+    /// The frames of an error, placed in `program`; `order` as for [`Loc::of`].
+    pub fn of_error(program: &al_ir::Program, order: &[usize], e: &al_builtins::native::AlError) -> Vec<FrameAt> {
+        (e.frames.iter())
+            .filter_map(|f| {
+                let o = program.objects.get(f.object as usize)?;
+                Some(FrameAt {
+                    object_kind: o.kind,
+                    object_id: o.id,
+                    object_name: o.name.clone(),
+                    routine: o.routines.get(f.routine as usize)?.name.clone(),
+                    at: Loc::of(program, order, f.pos),
+                })
+            })
+            .collect()
+    }
+}
+
 /// What a capture saw (`RunOptions::capture`), with where the statements it names are.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CapturedAt {
@@ -35,6 +81,8 @@ pub struct TestEvent {
     pub test: String,
     pub outcome: Outcome,
     pub call_stack: String,
+    /// The frames of `call_stack`, placed (issue 9985).
+    pub frames: Vec<FrameAt>,
     pub time: std::time::Duration,
     /// The time the test's `Sleep` calls asked for, in milliseconds (`TestResult::slept_ms`).
     pub slept_ms: u64,
@@ -65,6 +113,7 @@ impl TestEvent {
             test: test.to_string(),
             outcome: crate::Outcome::NotRun(why.to_string()),
             call_stack: String::new(),
+            frames: Vec::new(),
             time: std::time::Duration::ZERO,
             slept_ms: 0,
             coverage: Vec::new(),

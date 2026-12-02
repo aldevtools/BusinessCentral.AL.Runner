@@ -19,6 +19,18 @@ pub struct AlError {
     /// How main raised the error where `origin` is a measured one that a reader the probes did not measure must not see (the same
     /// reader as `main_text`). `None`: it is `origin`.
     pub main_origin: Option<ErrorOrigin>,
+    /// Where each line of `call_stack` stood, in the same order: al-vm `callstack.rs` pushes a frame where it pushes a
+    /// line. AL code cannot read it; tools get each frame's file, line and column from it (issue 9985).
+    pub frames: Vec<ErrorFrame>,
+}
+
+/// One frame of an error's call stack ([`AlError::frames`]): routine `routine` of object `object` (indexes of the
+/// program's objects and of that object's routines) at statement position `pos` (the statement that was running).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ErrorFrame {
+    pub object: u32,
+    pub routine: u32,
+    pub pos: u32,
 }
 
 impl AlError {

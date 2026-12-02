@@ -225,7 +225,16 @@ Differences a client must adapt to:
    method name may hold a dot), `status` (`pass`, `fail`, `error`), `clock` on a timed-out test, `durationMs`,
    `sleptMs`, `flagged`, `message`, `stackTrace`,
    `stackFrames` (the AL stack split into lines), and `notRun: true` for a test that did not run (status `error`, message
-   `NotRun: out-of-scope: <reason>`, and `raisedIn` or `refusedIn` when the site is known; see section 4). `errorKind`, `alSourceFile`, `alSourceLine` are not sent.
+   `NotRun: out-of-scope: <reason>`, and `raisedIn` or `refusedIn` when the site is known; see section 4). A failed
+   test's line also has `frames` (not in v2, not in
+   `--output-json`): one object per line of `stackFrames`, in the same order (innermost first), `{"name", "objectType",
+   "objectId", "routine", "file", "line", "column"}`. `name` is `Object.Routine` (as the debugger names a frame),
+   `objectType` the kind as the stack text names it (`CodeUnit`, `Table`, `Page`, ...), `objectId` left out for an object
+   without one. `file` (named as `coverage[].file` is: absolute, forward slashes, `<package>!/<path>` inside a package),
+   `line` and `column` (1-based, of the file) are where the statement the frame was running starts: the raising
+   statement in the innermost frame, the call in the others; all three are left out where the run has no source of it.
+   A frame `stackFrames` shows as one whose format is not known still has its object, routine and place in `frames`.
+   `execute` puts `frames` on its tests too. `errorKind`, `alSourceFile`, `alSourceLine` are not sent.
 4. The `summary` has `exitCode` (the exit code of `al-runner test`, section 5), `passed`, `flagged` (as in
    `--output-json`), `failed`, `errors` (= not run),
    `notRun`, `total`, `cached`, `incremental` when only some objects were compiled again, `protocolVersion`, `wallSeconds`,

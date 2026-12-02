@@ -470,6 +470,7 @@ impl Session {
             message: format!("Page {caption} has to close."),
             code: "FormAbort:Dialog".into(),
             call_stack: e.call_stack.clone(),
+            frames: e.frames.clone(),
             ..Default::default()
         }))
     }
