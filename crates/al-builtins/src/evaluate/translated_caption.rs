@@ -3,7 +3,7 @@
 //! itself under the probe language (`field`, fifth argument `option_captions::TRANSLATABLE`).
 
 use super::unsupported;
-use crate::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE;
+use crate::format::under_probe_language;
 use crate::native::{Ctx, Signal};
 use crate::value::Value;
 
@@ -39,7 +39,7 @@ pub fn translated_member_text(
 }
 
 /// `Evaluate` into an Option field with a plain OptionCaption of table `a[5]`, field `a[6]` (`a[..4]` as for
-/// `option_captions` without a fifth argument). Under [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`], when a translation file gives
+/// `option_captions` without a fifth argument). Under [`crate::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE`], when a translation file gives
 /// the field's captions, three shapes main refused read the translated captions (assumption `xliff-evaluate-option-translated`,
 /// corpus PR 1862 TranslatedCaptionsDa.al EvaluateIntoOption, the field set to Draft first): a member name in any case that
 /// no caption names (`Posted`, `posted`: true, 1), an ordinal of a member that nothing else names (`1`: true, 1), and a text only
@@ -50,7 +50,7 @@ pub(super) fn field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Va
     let (Some(Value::Integer(table)), Some(Value::Integer(field))) = (a.get(5).cloned(), a.get(6).cloned()) else {
         return unsupported("Evaluate into an Option field without its table and field numbers");
     };
-    let translated = match c.language() == TRANSLATED_CAPTIONS_PROBE_LANGUAGE {
+    let translated = match under_probe_language(c.language()) {
         true => c.translated_option_caption(table, field)?,
         false => None,
     };
@@ -98,6 +98,31 @@ pub(super) fn field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Va
         _ => {
             a[1] = translated_member_text(&a[1], &captions, &names.join(","), &source)?;
             super::option_field(c, &mut a[..4], direct)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::evaluate::option_captions::TRANSLATABLE;
+    use crate::native::tests::TestCtx;
+
+    /// The lowering always gives the table and field numbers after `TRANSLATABLE`; without them the Evaluate is refused, not
+    /// read as a field without translated captions.
+    #[test]
+    fn an_evaluate_without_its_table_and_field_numbers_is_refused() {
+        let mut ctx = TestCtx::default();
+        let mut a = [
+            Value::Integer(0),
+            Value::Text("Posted".into()),
+            Value::Integer(0),
+            Value::Text("Draft,Posted".into()),
+            Value::Integer(TRANSLATABLE),
+        ];
+        match field(&mut ctx, &mut a, true) {
+            Err(Signal::Unsupported(m)) => assert!(m.contains("without its table and field numbers"), "{m}"),
+            other => panic!("{other:?}"),
         }
     }
 }

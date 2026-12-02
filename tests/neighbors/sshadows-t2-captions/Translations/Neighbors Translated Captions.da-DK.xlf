@@ -68,6 +68,36 @@
           <target>Langtekst</target>
           <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - NamedType NoMaxLbl</note>
         </trans-unit>
+        <trans-unit id="Codeunit 1972190530 - NamedType 271397796" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Abcdefgh</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - NamedType MissingWidthLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 1972190530 - NamedType 1657398684" maxwidth="3" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Abcdefgh</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - NamedType OtherWidthLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 1972190530 - NamedType 1764992278" maxwidth="3" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Ab😀cd</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - NamedType NonBmpLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 1972190530 - Method 2150178801 - NamedType 3516055481" maxwidth="3" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Abcdef</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - Method LocalCut - NamedType LocalLbl</note>
+        </trans-unit>
+        <trans-unit id="Table 113812347 - NamedType 1192223826" maxwidth="3" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Abcdef</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NB TC Row - NamedType TableCutLbl</note>
+        </trans-unit>
+        <trans-unit id="Page 1000141804 - NamedType 1560824941" maxwidth="3" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Abcdef</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Page NB TC Page - NamedType PageCutLbl</note>
+        </trans-unit>
         <trans-unit id="Enum 400689901 - EnumValue 3116416530 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
           <source>x</source>
           <target>Høj</target>

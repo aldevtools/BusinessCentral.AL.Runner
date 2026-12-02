@@ -229,11 +229,23 @@ fn format_in_region(
 /// for it) compare the session language with it; every other language keeps main's answer.
 pub const TRANSLATED_CAPTIONS_PROBE_LANGUAGE: i32 = 1030;
 
+/// Whether session language `language` is [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`]: the one check every `xliff-*` path makes.
+pub fn under_probe_language(language: i32) -> bool {
+    language == TRANSLATED_CAPTIONS_PROBE_LANGUAGE
+}
+
 /// The text of a multi-language property (`ENU = 'a,b', DEU = 'x,y'`) in session language `language`: the entry of its
 /// language code, else the ENU entry. Pinned for OptionCaptionML (corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage on a
 /// table field: 1033 ENU, 1031 DEU, 1036 falls back to ENU; corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage on a report column: an ENU-only list in 1031 gives ENU).
 /// Another language and a list without the entry and without ENU are not pinned: the error says why.
 pub fn ml_text_in_language(ml: &str, language: i32) -> Result<String, String> {
+    let (text, code) = ml_entry_in_language(ml, language)?;
+    text.ok_or_else(|| format!("`{ml}` has neither a {code} nor an ENU entry (not pinned)"))
+}
+
+/// [`ml_text_in_language`] that tells a list without the language's entry and without ENU (`Ok((None, code))`, with the
+/// language code) apart from a list it cannot read or a language that is not pinned (`Err`).
+pub fn ml_entry_in_language(ml: &str, language: i32) -> Result<(Option<String>, &'static str), String> {
     let code = match language {
         1033 => "ENU",
         1031 => "DEU",
@@ -280,9 +292,7 @@ pub fn ml_text_in_language(ml: &str, language: i32) -> Result<String, String> {
             .find(|(k, _)| k.eq_ignore_ascii_case(c))
             .map(|(_, t)| t.clone())
     };
-    find(code)
-        .or_else(|| find("ENU"))
-        .ok_or_else(|| format!("`{ml}` has neither a {code} nor an ENU entry (not pinned)"))
+    Ok((find(code).or_else(|| find("ENU")), code))
 }
 
 /// Why a format did not produce a text.

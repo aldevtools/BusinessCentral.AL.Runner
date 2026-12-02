@@ -1,6 +1,7 @@
 // The objects of corpus PR 1862 (localization/app-xliff/TranslatedCaptionsDa.al) under other names, with the da-DK file in
 // Translations/, plus the neighbor shapes: a field without a Caption and without a unit, a CaptionML field with a unit, a field a
-// table extension declares, a Label without MaxLength.
+// table extension declares, a Label without MaxLength; a Label whose unit has no maxwidth or another one than MaxLength, a
+// local Label, a Label of a table and of a page, a target outside the BMP.
 enum 50501 "NB TC Kind"
 {
     Extensible = true;
@@ -32,6 +33,14 @@ table 50500 "NB TC Row"
     {
         key(PK; K) { Clustered = true; }
     }
+
+    var
+        TableCutLbl: Label 'Tc', MaxLength = 3;
+
+    procedure TableCut(): Text
+    begin
+        exit(TableCutLbl);
+    end;
 }
 
 table 50502 "NB TC Base"
@@ -63,6 +72,9 @@ codeunit 50504 "NB TC Labels"
         ExactLbl: Label 'Ed', MaxLength = 6;
         ShortLbl: Label 'Short', MaxLength = 10;
         NoMaxLbl: Label 'Long';
+        MissingWidthLbl: Label 'Mw', MaxLength = 6;
+        OtherWidthLbl: Label 'Ow', MaxLength = 6;
+        NonBmpLbl: Label 'Nb', MaxLength = 3;
 
     procedure Cut(): Text
     begin
@@ -87,6 +99,42 @@ codeunit 50504 "NB TC Labels"
     procedure NoMax(): Text
     begin
         exit(NoMaxLbl);
+    end;
+
+    procedure MissingWidth(): Text
+    begin
+        exit(MissingWidthLbl);
+    end;
+
+    procedure OtherWidth(): Text
+    begin
+        exit(OtherWidthLbl);
+    end;
+
+    procedure NonBmp(): Text
+    begin
+        exit(NonBmpLbl);
+    end;
+
+    procedure LocalCut(): Text
+    var
+        LocalLbl: Label 'Lc', MaxLength = 3;
+    begin
+        exit(LocalLbl);
+    end;
+}
+
+page 50509 "NB TC Page"
+{
+    PageType = Card;
+    SourceTable = "NB TC Row";
+
+    var
+        PageCutLbl: Label 'Pc', MaxLength = 3;
+
+    procedure PageCut(): Text
+    begin
+        exit(PageCutLbl);
     end;
 }
 

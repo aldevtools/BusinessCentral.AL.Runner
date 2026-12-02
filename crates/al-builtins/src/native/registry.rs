@@ -453,10 +453,13 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
                     Some(Value::Integer(m)) => usize::try_from(*m).ok(),
                     _ => None,
                 };
-                return Ok(match c.translated_app_text(app, what, xliff)? {
-                    Some(text) => Value::Text(label_within_max_length(&*c, text, max).into()),
-                    None => value.clone(),
-                });
+                let text = match max {
+                    Some(max) => c
+                        .translated_label_unit(app, what, xliff)?
+                        .map(|(text, width)| label_within_max_length(&*c, text, max, width)),
+                    None => c.translated_app_text(app, what, xliff)?,
+                };
+                return Ok(text.map_or_else(|| value.clone(), |text| Value::Text(text.into())));
             }
             _ => {}
         }
@@ -703,19 +706,22 @@ pub fn registered_ids() -> Vec<&'static str> {
         .collect()
 }
 
-/// The translated text of a Label with MaxLength `max`: under `TRANSLATED_CAPTIONS_PROBE_LANGUAGE` a longer text is cut to its
-/// first `max` characters (assumption `xliff-label-cut-to-maxlength`, corpus PR 1862 TranslatedCaptionsDa.al LabelsWithMaxLength:
-/// `Abcdef` with MaxLength 3 reads `Abc`, a 7-character text with MaxLength 6 its first 6). A text no longer than `max`, a Label
-/// without MaxLength and any other language keep the whole text (main's answer).
-fn label_within_max_length(c: &dyn Ctx, text: String, max: Option<usize>) -> String {
-    match max {
-        Some(max)
-            if c.language() == crate::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE && text.chars().count() > max =>
-        {
+/// The translated text of a Label with MaxLength `max` whose unit has `maxwidth` `width`: a longer text is cut to its first
+/// `max` characters (assumption `xliff-label-cut-to-maxlength`, corpus PR 1862 TranslatedCaptionsDa.al LabelsWithMaxLength:
+/// `Abcdef` with MaxLength 3 reads `Abc`, a 7-character text with MaxLength 6 its first 6) only in the shape every cell has:
+/// the session language is `TRANSLATED_CAPTIONS_PROBE_LANGUAGE`, the unit's `maxwidth` equals MaxLength (3, 6, 6, 10 in the
+/// cells), and every character of the text is in the BMP (the cells' targets are ASCII). The lowering passes `max` only for a
+/// global Label of a codeunit (`al_sema` `label_unit`). Every other shape keeps the whole text (main's answer).
+fn label_within_max_length(c: &dyn Ctx, text: String, max: usize, width: Option<u32>) -> String {
+    let shape = crate::format::under_probe_language(c.language())
+        && width.and_then(|w| usize::try_from(w).ok()) == Some(max)
+        && text.chars().all(|ch| ch.len_utf16() == 1);
+    match shape && text.chars().count() > max {
+        true => {
             crate::assumptions::assume(crate::assumptions::Assumption::XliffLabelCutToMaxLength);
             text.chars().take(max).collect()
         }
-        _ => text,
+        false => text,
     }
 }
 
@@ -746,9 +752,7 @@ fn translated_option(
             Ok(Value::Option(*o, captions.into()))
         }
         // The Evaluate reads the translated captions itself under the probe language (`evaluate::translated_caption`).
-        (Value::Text(_), Some(_))
-            if evaluate_reads_them && c.language() == crate::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE =>
-        {
+        (Value::Text(_), Some(_)) if evaluate_reads_them && crate::format::under_probe_language(c.language()) => {
             Ok(value.clone())
         }
         (Value::Text(_), Some(members)) => crate::evaluate::translated_member_text(value, &captions, members, source),

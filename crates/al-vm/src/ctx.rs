@@ -171,6 +171,14 @@ impl al_builtins::native::Ctx for Session {
     fn translated_app_text(&self, app: &str, what: &str, xliff: &str) -> Result<Option<String>, Signal> {
         Session::translated_app_text(self, app, what, xliff)
     }
+    fn translated_label_unit(
+        &self,
+        app: &str,
+        what: &str,
+        xliff: &str,
+    ) -> Result<Option<(String, Option<u32>)>, Signal> {
+        Session::translated_label_unit(self, app, what, xliff)
+    }
     fn translated_option_caption(&self, table: i32, field: i32) -> Result<Option<String>, Signal> {
         Session::translated_option_caption(self, table, field)
     }

@@ -242,6 +242,66 @@ codeunit 50505 "NB TC Tests"
     end;
 
     [Test]
+    procedure Nb_Da_Label_MaxWidthMissing()
+    var
+        L: Codeunit "NB TC Labels";
+    begin
+        GlobalLanguage(1030);
+        Check(L.MissingWidth(), 'Abcdefgh');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_Label_MaxWidthOther()
+    var
+        L: Codeunit "NB TC Labels";
+    begin
+        GlobalLanguage(1030);
+        Check(L.OtherWidth(), 'Abcdefgh');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_Label_LocalLongerByThree()
+    var
+        L: Codeunit "NB TC Labels";
+    begin
+        GlobalLanguage(1030);
+        Check(L.LocalCut(), 'Abcdef');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_Label_TableLabelLongerByThree()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1030);
+        Check(Row.TableCut(), 'Abcdef');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_Label_PageLabelLongerByThree()
+    var
+        P: Page "NB TC Page";
+    begin
+        GlobalLanguage(1030);
+        Check(P.PageCut(), 'Abcdef');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_Label_NonBmpTarget()
+    var
+        L: Codeunit "NB TC Labels";
+    begin
+        GlobalLanguage(1030);
+        Check(L.NonBmp(), 'Ab😀cd');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
     procedure Nb_De_Label_LongerByThree()
     var
         L: Codeunit "NB TC Labels";
