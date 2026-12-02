@@ -513,7 +513,6 @@ fn write_point(out: String, point: char) -> String {
 /// after `<Decimals>` only. On an Integer, a Text and a Date the element alone writes nothing and every
 /// longer string is an invalid format (:117-200).
 fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -> Result<String, String> {
-    const SIGN_INT_DEC: &str = "<Sign><Integer><Decimals>";
     let invalid = || Err(format!("{INVALID_FORMAT_MARK}{template}"));
     let pinned_other = [
         "<Sign><Integer><Decimals><Comma,.>",
@@ -550,55 +549,18 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
     ];
     match v {
         Value::Decimal(_) => {
+            // The strings that end in one `<Comma,x>` element: one owner, one scanner (`comma_point::pinned_end`).
+            if let Some((plain, point)) = comma_point::pinned_end(template, length) {
+                let out = format_with_string(v, 0, &plain, ctx)?;
+                return Ok(crate::format::pad(write_point(out, point), length));
+            }
             let (plain, point) = match template {
-                "<Sign><Integer><Decimals><Comma,.>" => (SIGN_INT_DEC, '.'),
-                // corpus:"LT FCM Tests" Format_SignIntegerDecimalsWidth3Comma_Lang1033/_Lang2055/_Lang1031
-                // (BC 27, 28, 29): width 3 includes the point; a longer fraction is `***`, not rounded. Only Length 0 is pinned.
-                "<Sign><Integer><Decimals,3><Comma,.>" if length == 0 => ("<Sign><Integer><Decimals,3>", '.'),
                 "<Integer><Comma,.><Decimals>" => ("<Integer><Decimals>", '.'),
-                "<Sign><Integer><Decimals><Comma,,>" => (SIGN_INT_DEC, ','),
-                // TP_Format_PrecisionStrings on corpus branch al-runtime-rs-staging-pub-tp (`p2comma.`, `p2comma,`, `p2thousand`):
-                // `1,234,50` for `<Precision,2:2><Integer Thousand><Decimals><Comma,,>` of 1234.5.
-                "<Precision,2:2><Sign><Integer><Decimals><Comma,.>" => {
-                    ("<Precision,2:2><Sign><Integer><Decimals>", '.')
-                }
-                "<Precision,2:2><Sign><Integer><Decimals><Comma,,>" => {
-                    ("<Precision,2:2><Sign><Integer><Decimals>", ',')
-                }
-                "<Precision,2:2><Integer Thousand><Decimals><Comma,,>" => {
-                    ("<Precision,2:2><Integer Thousand><Decimals>", ',')
-                }
-                // TQ_Format_PrecisionComma on corpus branch al-runtime-rs-staging-pub-tq: `1235`, `1,234.568`, `1234,568` of 1234.56789.
-                "<Precision,0:0><Integer><Decimals><Comma,,>" => ("<Precision,0:0><Integer><Decimals>", ','),
-                "<Precision,1:3><Integer Thousand><Decimals><Comma,.>" => {
-                    ("<Precision,1:3><Integer Thousand><Decimals>", '.')
-                }
-                "<Precision,3:3><Sign><Integer><Decimals><Comma,,>" => {
-                    ("<Precision,3:3><Sign><Integer><Decimals>", ',')
-                }
-                // Corpus master (corpus PR 871: corpus:"LT NP4 Format Json" NP4_Format_Precision33_CommaDot,
-                // _OtherCommaChars): the character after `Comma,` is
-                // the decimal point, whatever it is (`1234;568`, `1234 568`, `1234x568`).
-                t @ ("<Precision,3:3><Sign><Integer><Decimals><Comma,.>"
-                | "<Precision,3:3><Sign><Integer><Decimals><Comma,;>"
-                | "<Precision,3:3><Sign><Integer><Decimals><Comma, >"
-                | "<Precision,3:3><Sign><Integer><Decimals><Comma,x>"
-                | "<Precision,0:3><Sign><Integer><Decimals><Comma,.>"
-                | "<Precision,3:5><Sign><Integer><Decimals><Comma,.>"
-                | "<Precision,3:3><Sign><Integer Thousand><Decimals><Comma,.>") => {
-                    let cut = t.len() - "<Comma,.>".len();
-                    (&t[..cut], t[cut + "<Comma,".len()..].chars().next().unwrap_or('.'))
-                }
-                // Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Prec03_Sign_IntegerThousand_Decimals_Comma, corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Prec03_Integer_Decimals_Comma, corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Comma_First_Prec03: with
-                // `<Integer Thousand>`, without `<Sign>`, and with `<Comma,.>` first, which reads as the strings without it.
-                "<Precision,0:3><Sign><Integer Thousand><Decimals><Comma,.>" => {
-                    ("<Precision,0:3><Sign><Integer Thousand><Decimals>", '.')
-                }
-                "<Precision,0:3><Integer><Decimals><Comma,.>" => ("<Precision,0:3><Integer><Decimals>", '.'),
+                // Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Comma_First_Prec03: with `<Comma,.>` first,
+                // which reads as the string without it.
                 "<Comma,.><Precision,0:3><Sign><Integer><Decimals>" => {
                     ("<Precision,0:3><Sign><Integer><Decimals>", '.')
                 }
-                "<Decimals><Comma,.>" => ("<Decimals>", '.'),
                 "<Comma,.>" => return Ok(crate::format::pad(String::new(), length)),
                 "<Sign><Integer><Decimals><Comma>" => return invalid(),
                 t if COMMA_DROPPED.iter().any(|(k, _)| *k == t) => {

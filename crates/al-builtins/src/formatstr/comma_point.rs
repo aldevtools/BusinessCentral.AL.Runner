@@ -1,17 +1,23 @@
-//! `<Comma,x>` in a format string (al-runner issues 10006 and 10007): the cells of corpus PR 1842 (open;
-//! format-evaluate/format-comma/, codeunits 74380-74384, BC 27.5, 28.5 and 29.0 gave the same values) that the pinned
-//! strings of `comma_template`, `time_comma` and the `<Precision,A:B>` gate refuse. Assumption `format-comma-point`.
+//! `<Comma,x>` in a format string: the one owner of the rule "a trailing `<Comma,x>` element writes nothing and sets the
+//! decimal point", for the pinned rows of [`PINNED_END`] and for the assumed cells of corpus PR 1842 (al-runner issues 10006
+//! and 10007; open; format-evaluate/format-comma/, codeunits 74380-74384; the three local majors gave the same values) that
+//! the pinned strings of `comma_template`, `time_comma` and the `<Precision,A:B>` gate refuse. Assumption `format-comma-point`.
 //!
 //! The rule the cells show, one for every type:
 //! - A `<Comma,x>` element with exactly one character x writes nothing. The text is the text of the string without its
-//!   `<Comma,..>` elements, with its decimal point (the one `<Decimals>` or `<Second dec.>` writes) written as x. With two
-//!   elements the last one wins (FormatCommaDecimal.al:63). Where the element stands does not matter (:87).
+//!   `<Comma,..>` elements, with its decimal point (the one `<Decimals>` or `<Second dec.>` writes) written as x when the
+//!   element ends the string (followed by no text, only by other `<Comma,..>` elements). With two elements the last one
+//!   wins (FormatCommaDecimal.al:63).
+//! - An element that does not end the string changes nothing. Measured only as `<Comma,.>` (FormatCommaDecimal.al:87 and
+//!   the rows of [`CELLS`]); the pins with `<Comma,,>` before the point change nothing too (corpus:"LT FCM Tests"/
+//!   Format_CommaBeforeDecimals_Decimal, `std_comma`, `time_comma`). So [`serve`] answers a non-ending x other than '.'
+//!   only for a Date, which writes no point (the `<Day,2><Comma,,><Month,2>` row).
 //! - `<Comma>`, `<Comma,>` and `<Comma,..>` are the invalid-format error (FormatCommaDecimal.al:33, :63;
 //!   FormatCommaDateTime.al:32; FormatCommaDateTimeValue.al:82).
 //! - The language does not change the text (FormatCommaLanguage.al:31-515, GlobalLanguage 1031 and 1036).
 //!
 //! Entry: [`serve`], only for the measured (type, string, language) rows of [`CELLS`], Length 0, no field places, no report
-//! region, and no closing date. Everything else keeps main's path.
+//! region, and no closing date. [`pinned_end`] is the pinned Decimal rows (no assumption). Everything else keeps main's path.
 
 use super::{INVALID_FORMAT_MARK, format_pieces, write_point};
 use crate::format::FormatCtx;
@@ -126,6 +132,66 @@ const CELLS: &[(&[Kind], &str, &[i32])] = &[
     ),
 ];
 
+/// The Decimal strings that end in one `<Comma,x>` element and that the corpus pins: the string without the element, the
+/// characters x measured after it, and whether only Length 0 is pinned.
+const PINNED_END: &[(&str, &[char], bool)] = &[
+    ("<Sign><Integer><Decimals>", &['.', ','], false),
+    // corpus:"LT FCM Tests" Format_SignIntegerDecimalsWidth3Comma_Lang1033/_Lang2055/_Lang1031 (BC 27, 28, 29): width 3
+    // includes the point; a longer fraction is `***`, not rounded. Only Length 0 is pinned.
+    ("<Sign><Integer><Decimals,3>", &['.'], true),
+    ("<Decimals>", &['.'], false),
+    // TP_Format_PrecisionStrings on corpus branch al-runtime-rs-staging-pub-tp (`p2comma.`, `p2comma,`, `p2thousand`):
+    // `1,234,50` for `<Precision,2:2><Integer Thousand><Decimals><Comma,,>` of 1234.5.
+    ("<Precision,2:2><Sign><Integer><Decimals>", &['.', ','], false),
+    ("<Precision,2:2><Integer Thousand><Decimals>", &[','], false),
+    // TQ_Format_PrecisionComma on corpus branch al-runtime-rs-staging-pub-tq: `1235`, `1,234.568`, `1234,568` of 1234.56789.
+    ("<Precision,0:0><Integer><Decimals>", &[','], false),
+    ("<Precision,1:3><Integer Thousand><Decimals>", &['.'], false),
+    // Corpus master (corpus PR 871: corpus:"LT NP4 Format Json" NP4_Format_Precision33_CommaDot, _OtherCommaChars): the
+    // character after `Comma,` is the decimal point, whatever it is (`1234;568`, `1234 568`, `1234x568`).
+    ("<Precision,3:3><Sign><Integer><Decimals>", &[',', '.', ';', ' ', 'x'], false),
+    ("<Precision,0:3><Sign><Integer><Decimals>", &['.'], false),
+    ("<Precision,3:5><Sign><Integer><Decimals>", &['.'], false),
+    ("<Precision,3:3><Sign><Integer Thousand><Decimals>", &['.'], false),
+    // Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Prec03_Sign_IntegerThousand_Decimals_Comma,
+    // Y7_Prec03_Integer_Decimals_Comma: with `<Integer Thousand>` and without `<Sign>`.
+    ("<Precision,0:3><Sign><Integer Thousand><Decimals>", &['.'], false),
+    ("<Precision,0:3><Integer><Decimals>", &['.'], false),
+];
+
+/// The string without its `<Comma,..>` elements, and per element its character and the length of the text before it (the
+/// element ends the string when that is the whole text). `Err`: an element without exactly one character, the invalid-format
+/// error.
+type Elements = (String, Vec<(char, usize)>);
+fn split(template: &str) -> Result<Elements, ()> {
+    let mut stripped = String::new();
+    let mut elements = Vec::new();
+    let mut rest = template;
+    while let Some(at) = rest.find("<Comma") {
+        stripped.push_str(&rest[..at]);
+        let close = rest[at..].find('>').ok_or(())?;
+        let mut arg = rest[at + "<Comma".len()..at + close].chars();
+        let (Some(','), Some(c), None) = (arg.next(), arg.next(), arg.next()) else {
+            return Err(());
+        };
+        elements.push((c, stripped.len()));
+        rest = &rest[at + close + 1..];
+    }
+    stripped.push_str(rest);
+    Ok((stripped, elements))
+}
+
+/// The pinned Decimal rows of [`PINNED_END`]: the string without its one trailing element, and x.
+pub(super) fn pinned_end(template: &str, length: i32) -> Option<(String, char)> {
+    let (plain, elements) = split(template).ok()?;
+    let [(x, at)] = elements[..] else { return None };
+    (at == plain.len()
+        && PINNED_END
+            .iter()
+            .any(|(p, xs, length0)| *p == plain && xs.contains(&x) && (length == 0 || !length0)))
+    .then_some((plain, x))
+}
+
 /// The `<Precision,A:B>` pairs of the rows that the pinned gate in `numeric_of` does not take.
 const PRECISION_PAIRS: &[(u32, u32)] = &[(2, 3), (1, 4)];
 
@@ -181,24 +247,20 @@ pub(super) fn serve(
     if !measured(v, length, template, places, ctx) {
         return None;
     }
-    crate::assumptions::assume(crate::assumptions::Assumption::FormatCommaPoint);
     let invalid = || Err(format!("{INVALID_FORMAT_MARK}{template}"));
-    let mut stripped = String::new();
+    let Ok((stripped, elements)) = split(template) else {
+        crate::assumptions::assume(crate::assumptions::Assumption::FormatCommaPoint);
+        return Some(invalid());
+    };
     let mut point = '.';
-    let mut rest = template;
-    while let Some(at) = rest.find("<Comma") {
-        stripped.push_str(&rest[..at]);
-        let Some(close) = rest[at..].find('>') else {
-            return Some(invalid());
-        };
-        let mut arg = rest[at + "<Comma".len()..at + close].chars();
-        let (Some(','), Some(c), None) = (arg.next(), arg.next(), arg.next()) else {
-            return Some(invalid());
-        };
-        point = c;
-        rest = &rest[at + close + 1..];
+    for (x, before) in elements {
+        if before == stripped.len() {
+            point = x;
+        } else if x != '.' && kind(v) != Some(Kind::Date) {
+            return None;
+        }
     }
-    stripped.push_str(rest);
+    crate::assumptions::assume(crate::assumptions::Assumption::FormatCommaPoint);
     Some(format_pieces(v, 0, &stripped, places, PRECISION_PAIRS, ctx).map(|out| write_point(out, point)))
 }
 
@@ -240,6 +302,35 @@ mod tests {
 
     fn dec(s: &str) -> Value {
         Value::Decimal(s.parse().unwrap())
+    }
+
+    /// An element before the text that writes the point takes no x (M1): every CELLS row with a point and a non-ending
+    /// element has x '.'; and a string that is not a row keeps main's path.
+    #[test]
+    fn only_an_ending_element_sets_the_point() {
+        for (_, t, _) in CELLS {
+            let Ok((stripped, els)) = split(t) else { continue }; // the invalid-format rows
+            if stripped.contains("<Decimals>") || stripped.contains("<Second dec.>") {
+                assert!(
+                    els.iter().all(|(x, at)| *at == stripped.len() || *x == '.'),
+                    "{t}: a non-ending element with x other than '.' on a string with a point"
+                );
+            }
+        }
+        let en = Session(1033, None);
+        let before = "<Precision,2:3><Sign><Integer><Comma,,><Decimals>";
+        assert_eq!(run(&dec("1234.5678"), 0, before, (0, false), &en), None);
+        assert_eq!(pinned_end(before, 0), None);
+        assert_eq!(pinned_end("<Sign><Integer><Decimals,3><Comma,.>", 5), None);
+        assert_eq!(
+            pinned_end("<Sign><Integer><Decimals><Comma,.><Comma,,>", 0),
+            None,
+            "two trailing elements are not a pinned row"
+        );
+        assert_eq!(
+            pinned_end("<Precision,3:3><Sign><Integer><Decimals><Comma,;>", 0),
+            Some(("<Precision,3:3><Sign><Integer><Decimals>".into(), ';'))
+        );
     }
 
     /// The reporters' strings (FormatCommaDecimal.al:33, :147; FormatCommaDateTimeValue.al:32) run flagged.

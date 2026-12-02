@@ -98,6 +98,16 @@ codeunit 50482 "NFC Neighbors"
     end;
 
     [Test]
+    procedure Decimal_CommaCommaBeforeDecimals_Unmeasured()
+    var
+        D: Decimal;
+    begin
+        D := 1234.5678;
+        // An element that does not end the string changes nothing (corpus:"LT FCM Tests"/Format_CommaBeforeDecimals_Decimal).
+        Check(Format(D, 0, '<Precision,2:3><Sign><Integer><Comma,,><Decimals>'), '1234.568');
+    end;
+
+    [Test]
     procedure Decimal_NegativeRoundsToZero_Unmeasured()
     var
         D: Decimal;
@@ -173,8 +183,8 @@ codeunit 50483 "NFC Served"
     var
         Row: Record "NFC Row";
     begin
-        Row.Amount := 1234.5;
-        Check(Format(Row.Amount, 0, P23Dot), '1234.50');
+        Row.Amount := 1234.5678;
+        Check(Format(Row.Amount, 0, P23Dot), '1234.568');
     end;
 
     [Test]
