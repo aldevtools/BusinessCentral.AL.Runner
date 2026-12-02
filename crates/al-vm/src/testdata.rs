@@ -864,6 +864,27 @@ impl Backing for TestBacking {
     }
 }
 
+/// The database a new session works on: virtual tables from the platform providers, backed by the restored test data
+/// when the run has some.
+pub(crate) fn session_store(
+    engine: &std::sync::Arc<Engine>,
+    ident: &crate::platform::Ident,
+    event_stats: &std::rc::Rc<crate::platform::EventStats>,
+    media: &al_builtins::media::MediaStore,
+) -> al_data::memory::MemStore {
+    let store = al_data::memory::MemStore::with_virtual_tables(std::rc::Rc::new(crate::platform::Providers::new(
+        engine,
+        ident.clone(),
+        event_stats.clone(),
+        media.clone(),
+    )))
+    .as_database();
+    match &engine.test_data {
+        Some(td) => store.with_backing(std::rc::Rc::new(TestBacking::new(engine, td.clone()))),
+        None => store,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -96,6 +96,16 @@ impl Session {
             .is_some_and(|a| a.dependency && a.publisher == "Microsoft")
     }
 
+    /// Whether app `app` has the app id of Microsoft's Base Application ([`al_ir::BASE_APPLICATION_APP_ID`]): a gate that
+    /// reads a Base Application object by its id compares this too, so an object of the same id in another app is not it.
+    pub(crate) fn of_base_application(&self, app: u32) -> bool {
+        self.engine
+            .program
+            .apps
+            .get(app as usize)
+            .is_some_and(|a| a.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID))
+    }
+
     /// Subscriber `u` is outside Microsoft's apps ([`Session::of_microsoft_app`]), is static or bound now, and may write a
     /// `var` parameter (every `var` parameter of the three events is a result: Translation, Result, Resolved).
     fn active_foreign_writer(&self, u: &Unraised) -> bool {
