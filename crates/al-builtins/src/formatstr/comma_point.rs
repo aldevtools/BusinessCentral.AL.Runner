@@ -149,7 +149,11 @@ const PINNED_END: &[(&str, &[char], bool)] = &[
     ("<Precision,1:3><Integer Thousand><Decimals>", &['.'], false),
     // Corpus master (corpus PR 871: corpus:"LT NP4 Format Json" NP4_Format_Precision33_CommaDot, _OtherCommaChars): the
     // character after `Comma,` is the decimal point, whatever it is (`1234;568`, `1234 568`, `1234x568`).
-    ("<Precision,3:3><Sign><Integer><Decimals>", &[',', '.', ';', ' ', 'x'], false),
+    (
+        "<Precision,3:3><Sign><Integer><Decimals>",
+        &[',', '.', ';', ' ', 'x'],
+        false,
+    ),
     ("<Precision,0:3><Sign><Integer><Decimals>", &['.'], false),
     ("<Precision,3:5><Sign><Integer><Decimals>", &['.'], false),
     ("<Precision,3:3><Sign><Integer Thousand><Decimals>", &['.'], false),
