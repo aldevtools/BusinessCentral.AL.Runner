@@ -68,6 +68,11 @@ impl std::ops::Deref for Stored {
 
 /// A table read as its rows, without their marks.
 impl crate::pmap::PMap<Key, Stored> {
+    /// The table of `rows`, each on its key without a mark (rows built from bytes, a backing, an export or `replace_all`).
+    pub(super) fn of_rows(rows: impl IntoIterator<Item = (Key, Row)>) -> Self {
+        rows.into_iter().map(|(k, row)| (k, Stored::new(row))).collect()
+    }
+
     /// The row with key `k`.
     pub(super) fn row(&self, k: &Key) -> Option<&Row> {
         self.get(k).map(|s| &s.row)

@@ -72,9 +72,7 @@ impl Rows {
             return Err(e.to_string());
         }
         let n = rows.len();
-        let map: Table = (rows.into_iter())
-            .map(|r| (Key::of(t, t.primary_key(&r)), row_writes::Stored::new(r)))
-            .collect();
+        let map = Table::of_rows(rows.into_iter().map(|r| (Key::of(t, t.primary_key(&r)), r)));
         if map.len() == n {
             Ok(Rows(map, 0))
         } else {

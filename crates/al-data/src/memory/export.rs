@@ -128,11 +128,7 @@ impl MemStore {
         let mut s = MemStore::default();
         for t in tables {
             let slot = slot_of(&t.company, t.object);
-            let table: Table = t
-                .rows
-                .into_iter()
-                .map(|(k, r)| (Key::in_table(k, &t.pk_storage), super::row_writes::Stored::new(r)))
-                .collect();
+            let table = Table::of_rows(t.rows.into_iter().map(|(k, r)| (Key::in_table(k, &t.pk_storage), r)));
             s.counter = next_stamp();
             s.versions.insert(slot.clone(), s.counter);
             s.shapes.insert(slot.clone(), s.counter);
@@ -182,11 +178,7 @@ impl MemStore {
         }
         for (t, emptied) in tables {
             let slot = slot_of(&t.company, t.object);
-            let table: Table = t
-                .rows
-                .into_iter()
-                .map(|(k, r)| (Key::in_table(k, &t.pk_storage), super::row_writes::Stored::new(r)))
-                .collect();
+            let table = Table::of_rows(t.rows.into_iter().map(|(k, r)| (Key::in_table(k, &t.pk_storage), r)));
             self.counter = next_stamp();
             self.versions.insert(slot.clone(), self.counter);
             self.shapes.insert(slot.clone(), self.counter);
