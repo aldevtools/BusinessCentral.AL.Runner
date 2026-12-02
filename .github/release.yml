@@ -1,7 +1,24 @@
 # Release notes made by --generate-notes (release-tag.yml). Owner 2026-12-02: list every PR,
-# including all outside contributors' PRs, but not the merge train PRs (label merge-train,
-# set by the train tool), since each PR in a train is listed on its own.
+# including all outside contributors' PRs and bots, but not the merge train PRs (label merge-train,
+# set by the release label tool), since each PR in a train is listed on its own.
+# A PR appears only under the first category that matches, in this order.
 changelog:
   exclude:
     labels:
       - merge-train
+  categories:
+    - title: From outside contributors
+      labels:
+        - outside-contributor
+    - title: Wrong results fixed
+      labels:
+        - wrong-result
+    - title: Corpus bumps
+      labels:
+        - corpus-bump
+    - title: Dependencies
+      labels:
+        - dependencies
+    - title: Other changes
+      labels:
+        - "*"
