@@ -58,6 +58,9 @@ pub(crate) enum ProcXrec {
     /// The blank xRec of a plain call, marked with this `RecordState::unpinned_buffer` reason ([`XREC_OF_RUNNING_CALL`], or
     /// `ext_trigger_xrec.rs` `XREC_OF_EXT_INSERT_DELETE_TRIGGER`).
     PlainUnpinned(&'static str),
+    /// The xRec of a plain call holding a copy of this xRec's values and `RecordState::unpinned_buffer` mark (a running
+    /// operation's, `records/xrec.rs` `op_xrec_for_table_call`): an assignment stays in the procedure.
+    PlainCopyOf(Rec),
 }
 
 /// The call site of a Validate of a record field. Each caller names its own (`Session::validate_at`); a Validate that names none

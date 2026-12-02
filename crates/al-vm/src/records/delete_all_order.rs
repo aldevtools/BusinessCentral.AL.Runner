@@ -92,7 +92,7 @@ impl Session {
             let mark = self.tx.write_log_mark();
             let temp_writes = self.temp_table_writes(rec)?;
             self.row_code_unmeasured.borrow_mut().push(false);
-            let deleted = self.delete_row(t, &row, run, None);
+            let deleted = self.delete_row(t, &row, run);
             let unmeasured = self.row_code_unmeasured.borrow_mut().pop().unwrap_or(false);
             match deleted {
                 Err(Signal::Error(_)) => return unsupported(UNMEASURED),

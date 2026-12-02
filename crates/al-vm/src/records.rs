@@ -43,8 +43,6 @@ pub(crate) use insert_buffer::{DeferredInsert, InsertKind, InsertQueue};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
-pub(crate) mod insert_delete_cells;
-pub(crate) mod insert_delete_xrec;
 mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
@@ -52,7 +50,6 @@ mod validate_event_xrec;
 mod xrec_route_cells;
 pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
-use insert_delete_xrec::XREC_OF_INSERT_DELETE_CALL;
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 pub(crate) use validate_event_xrec::ValidateEvent;
@@ -77,8 +74,8 @@ pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
 mod write_notes;
-mod xrec_buffer_cells;
 pub(crate) mod xrec;
+mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
 
@@ -130,13 +127,15 @@ pub(crate) fn unmeasured_xrec_mark(why: &str) -> bool {
 }
 
 /// A field write on a record whose buffer is `why`: on Rec of a held part it runs and marks the assumption (not measured); on
-/// a mark of [`every_method_refuses`] and on [`XREC_OF_INSERT_DELETE_CALL`] (no cell writes a field of that xRec) it refuses.
+/// a mark of [`every_method_refuses`] it refuses; on an operation's xRec ([`xrec::XREC_OF_OPERATION`]) it runs and flags the test.
 /// Every other buffer writes as before.
 pub(crate) fn held_part_field_write(why: &str) -> Result<(), Signal> {
     if why == HELD_PART_REC {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HeldPagePartAfterTestPageClose);
-    } else if every_method_refuses(why) || why == XREC_OF_INSERT_DELETE_CALL {
+    } else if every_method_refuses(why) {
         return Err(Signal::unsupported(why));
+    } else if why == xrec::XREC_OF_OPERATION {
+        xrec::served_operation_xrec_read();
     }
     Ok(())
 }
@@ -176,7 +175,6 @@ pub(crate) fn copy_refused_mark(rec: &Rec) -> Option<&'static str> {
             || *w == XP_BUFFER_AFTER_EXPORT
             || *w == al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER
             || unmeasured_xrec_mark(w)
-            || *w == XREC_OF_INSERT_DELETE_CALL
     })
 }
 
@@ -221,15 +219,11 @@ pub(crate) fn media_key_marked(rec: &Rec) -> bool {
 
 /// The mark of `rec` that refuses a read of its buffer: a field read (`interp.rs` `read_record_field`) and `Format(Rec)`
 /// (`recmeta.rs` `format_composite_value`), which reads every field. A read of an xRec marked
-/// [`XREC_OF_INSERT_DELETE_CALL`] runs and flags the test (`insert_delete_xrec::served_xrec_read`).
+/// [`xrec::XREC_OF_OPERATION`] runs and flags the test (`xrec::served_operation_xrec_read`).
 pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
     let why = rec.borrow().unpinned_buffer;
     if why == Some(xrec::XREC_OF_OPERATION) {
         xrec::served_operation_xrec_read();
-        return None;
-    }
-    if why == Some(XREC_OF_INSERT_DELETE_CALL) {
-        insert_delete_xrec::served_xrec_read();
         return None;
     }
     why.filter(|w| !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w))
@@ -1091,8 +1085,7 @@ impl Session {
     }
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
-    /// `delete_all`: the caller's record when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`).
-    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<&Rec>) -> Result<Value, Signal> {
+    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool) -> Result<Value, Signal> {
         // The write note of the statement is consumed here (the insert and delete gates that read it are gone).
         self.take_write_of_al(crate::state::WriteOfAl::Delete);
         let cx = self.cx_for(rec, t)?;
@@ -2275,9 +2268,6 @@ impl Session {
         if why == xrec::XREC_OF_OPERATION {
             xrec::served_operation_xrec_read();
             return self.record_op_unflagged(method, rec, args);
-        }
-        if why == XREC_OF_INSERT_DELETE_CALL {
-            return self.insert_delete_xrec_op(method, rec, args, reads_table_metadata(method));
         }
         if every_method_refuses(why) {
             return unsupported(format!("Record.{}(): {why}", method.name()));

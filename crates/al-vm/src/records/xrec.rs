@@ -34,8 +34,7 @@ use std::rc::{Rc, Weak};
 
 /// The `RecordState::unpinned_buffer` mark of an operation's xRec while a table extension's insert or delete trigger runs, and of
 /// the xRec a Rename leaves: a read of it runs and flags the test (`xrec-one-per-operation`).
-pub(crate) const XREC_OF_OPERATION: &str =
-    "xRec of an Insert or Delete in a table extension trigger, or of a Rename after it: one xRec per operation (assumed)";
+pub(crate) const XREC_OF_OPERATION: &str = "xRec of an Insert or Delete in a table extension trigger, or of a Rename after it: one xRec per operation (assumed)";
 
 /// The `RecordState::unpinned_buffer` reason of the xRec a table procedure gets after a Rename and another record method on the
 /// variable: not measured, every read and method refuses.
@@ -82,7 +81,11 @@ impl Session {
     pub(crate) fn xrec_op_begin(&mut self, rec: &Rec, fields: Vec<Value>) -> Rec {
         let xrec = Self::xrec_handle(rec, fields);
         let validates = self.validates_of(rec);
-        self.xrec_ops.push(XrecOpRun { rec: rec.clone(), xrec: xrec.clone(), validates });
+        self.xrec_ops.push(XrecOpRun {
+            rec: rec.clone(),
+            xrec: xrec.clone(),
+            validates,
+        });
         xrec
     }
 
@@ -97,7 +100,11 @@ impl Session {
 
     /// The xRec of the innermost operation running on `rec`, if any.
     pub(crate) fn xrec_of_op(&self, rec: &Rec) -> Option<Rec> {
-        self.xrec_ops.iter().rev().find(|o| Rc::ptr_eq(&o.rec, rec)).map(|o| o.xrec.clone())
+        self.xrec_ops
+            .iter()
+            .rev()
+            .find(|o| Rc::ptr_eq(&o.rec, rec))
+            .map(|o| o.xrec.clone())
     }
 
     /// Ends the operations begun since `mark` (the length of `xrec_ops` at the start of `record_op_inner`), on Ok and on Err.
@@ -107,8 +114,13 @@ impl Session {
 
     /// A Rename of `rec` succeeded with `xrec`: a table procedure called on the variable afterwards reads it (Row_Get_Rename).
     pub(crate) fn xrec_after_rename(&mut self, rec: &Rec, xrec: Rec) {
-        self.xrec_rest.retain(|r| r.rec.strong_count() > 0 && !std::ptr::eq(r.rec.as_ptr(), Rc::as_ptr(rec)));
-        self.xrec_rest.push(XrecRest { rec: Rc::downgrade(rec), xrec, touched: false });
+        self.xrec_rest
+            .retain(|r| r.rec.strong_count() > 0 && !std::ptr::eq(r.rec.as_ptr(), Rc::as_ptr(rec)));
+        self.xrec_rest.push(XrecRest {
+            rec: Rc::downgrade(rec),
+            xrec,
+            touched: false,
+        });
     }
 
     /// No variable that a Rename left an xRec on still lives.
@@ -118,7 +130,11 @@ impl Session {
 
     /// A record method runs on `rec`, or a whole record is written into it: the xRec a Rename left is no longer measured.
     pub(crate) fn xrec_note_record_method(&mut self, rec: &Rec) {
-        for r in self.xrec_rest.iter_mut().filter(|r| std::ptr::eq(r.rec.as_ptr(), Rc::as_ptr(rec))) {
+        for r in self
+            .xrec_rest
+            .iter_mut()
+            .filter(|r| std::ptr::eq(r.rec.as_ptr(), Rc::as_ptr(rec)))
+        {
             r.touched = true;
         }
     }
@@ -128,9 +144,13 @@ impl Session {
     /// `None`: main's path.
     pub(crate) fn xrec_for_table_call(&self, rec: &Rec) -> Option<ProcXrec> {
         if let Some(o) = self.xrec_ops.iter().rev().find(|o| Rc::ptr_eq(&o.rec, rec)) {
-            return (o.validates == self.validates_of(rec)).then(|| ProcXrec::Shared(o.xrec.clone()));
+            return (o.validates == self.validates_of(rec)).then(|| Self::op_xrec_for_table_call(&o.xrec));
         }
-        let rest = self.xrec_rest.iter().rev().find(|r| std::ptr::eq(r.rec.as_ptr(), Rc::as_ptr(rec)))?;
+        let rest = self
+            .xrec_rest
+            .iter()
+            .rev()
+            .find(|r| std::ptr::eq(r.rec.as_ptr(), Rc::as_ptr(rec)))?;
         if rest.touched {
             return Some(ProcXrec::PlainUnpinned(XREC_AFTER_RENAME_TOUCHED));
         }
@@ -138,11 +158,26 @@ impl Session {
         Some(ProcXrec::Shared(rest.xrec.clone()))
     }
 
+    /// The xRec a table procedure called on the record of a running operation gets: the operation's `xrec`, shared, when
+    /// [`serves_proc_xrec_assignment`]; else main's copy of its values and mark (`ProcXrec::PlainCopyOf`), so a read gets the
+    /// operation's values (record/validate/XRecTableProcThroughCodeunit.al "Facts": a procedure reached from OnInsert, OnModify
+    /// and OnDelete reads the trigger's xRec) and an assignment to the procedure's xRec stays in the procedure.
+    fn op_xrec_for_table_call(xrec: &Rec) -> ProcXrec {
+        if serves_proc_xrec_assignment() {
+            ProcXrec::Shared(xrec.clone())
+        } else {
+            ProcXrec::PlainCopyOf(xrec.clone())
+        }
+    }
+
     /// The xRec an `Insert`'s table extension triggers get: the operation's `xrec`, or `None` (main's refusing xRec,
     /// `run_ext_trigger_unmeasured_xrec`) when code of one of Microsoft's apps calls the Insert ([`serves_base_app_insert`]).
     pub(crate) fn insert_ext_xrec(&self, xrec: &Rec) -> Option<Rec> {
         let objects = &self.engine.program.objects;
-        let microsoft = self.frames.last().is_some_and(|&o| self.of_microsoft_app(objects[o].app));
+        let microsoft = self
+            .frames
+            .last()
+            .is_some_and(|&o| self.of_microsoft_app(objects[o].app));
         (serves_base_app_insert() || !microsoft).then(|| xrec.clone())
     }
 

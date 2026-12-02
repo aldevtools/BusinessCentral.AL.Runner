@@ -343,9 +343,6 @@ macro_rules! session_fields {
                 write_trigger_runs => |s: &Session| s.write_trigger_runs.is_empty(),
                 plain_proc_xrec => |s: &Session| s.plain_proc_xrec.is_empty(),
                 ext_xrec_triggers => |s: &Session| s.ext_xrec_triggers == 0,
-                ext_before_watch => |s: &Session| s.ext_before_watch.borrow().is_empty(),
-                insert_delete_calls => |s: &Session| s.insert_delete_calls.borrow().is_empty(),
-                statement_table_triggers => |s: &Session| s.statement_table_triggers.is_empty(),
                 modify_all_pk_xrec => |s: &Session| !s.modify_all_pk_xrec,
                 // Pushed and popped around one row of a descending DeleteAll (`records/delete_all_order.rs`).
                 row_code_unmeasured => |s: &Session| s.row_code_unmeasured.borrow().is_empty(),

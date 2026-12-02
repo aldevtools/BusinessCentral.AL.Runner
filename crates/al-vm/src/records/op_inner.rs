@@ -2189,6 +2189,9 @@ impl Session {
                     }
                     RenameOutcome::NotFound => {
                         rec.borrow_mut().fields = old.clone().into();
+                        // The row is gone after the triggers ran: a table procedure still reads the Rename's xRec
+                        // (XRecWholeTests.al Row_DeleteAllGet_Rename `P.X ... x=K1/OA/1/NC/OE`).
+                        self.xrec_after_rename(rec, xrec);
                         self.fail(&t, &old, false)
                     }
                     // A rename that cannot be done raises whether or not the Boolean is used (RfTWrite.al:Rename_Variants
