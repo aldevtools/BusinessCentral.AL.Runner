@@ -252,6 +252,9 @@ table 54753 "NXS Own"
                 SetFilter(Name, '<>zz');
             'find':
                 if Find('=') then;
+            'istemporary':
+                if IsTemporary() then
+                    Error('temporary');
         end;
     end;
 }
@@ -360,6 +363,8 @@ table 54761 "NXS ParentX"
     }
 }
 
+// Checks each tag's xRec and the order the tags of one trigger ran in (Group): BC's order is an app after the apps it
+// depends on, by object id inside an app (XRecMsTablesTests.al Many8/Many10 cells, corpus PR 1829).
 codeunit 54762 "NXS Log"
 {
     SingleInstance = true;
@@ -369,12 +374,16 @@ codeunit 54762 "NXS Log"
         Bad: Text;
         Mode: Text;
         Seen: Integer;
+        Group: List of [Text];
+        GroupTrigger: Text;
 
     procedure Reset(NewExpected: Text)
     begin
         Expected := NewExpected;
         Bad := '';
         Seen := 0;
+        Clear(Group);
+        GroupTrigger := '';
     end;
 
     procedure Check(Tag: Text; Value: Text)
@@ -382,6 +391,43 @@ codeunit 54762 "NXS Log"
         Seen += 1;
         if Value <> Expected then
             Bad += Tag + '=' + Value + ';';
+        CheckOrder(Tag);
+    end;
+
+    // Tag: <app letter><extension number>.<trigger>; the numbers rise with the object ids inside an app. C depends on B and
+    // D, the main app (M) on every other app; B, D, E and F do not depend on each other.
+    local procedure CheckOrder(Tag: Text)
+    var
+        TriggerName: Text;
+        Earlier: Text;
+    begin
+        TriggerName := CopyStr(Tag, StrPos(Tag, '.') + 1);
+        if TriggerName <> GroupTrigger then begin
+            Clear(Group);
+            GroupTrigger := TriggerName;
+        end;
+        foreach Earlier in Group do
+            if RunsAfter(Earlier, Tag) then
+                Bad += 'order:' + Earlier + '>' + Tag + ';';
+        Group.Add(Tag);
+    end;
+
+    // Whether tag A must run after tag B in BC's order.
+    local procedure RunsAfter(A: Text; B: Text): Boolean
+    var
+        AppA: Text;
+        AppB: Text;
+        NoA: Integer;
+        NoB: Integer;
+    begin
+        AppA := CopyStr(A, 1, 1);
+        AppB := CopyStr(B, 1, 1);
+        if AppA = AppB then begin
+            Evaluate(NoA, CopyStr(A, 2, StrPos(A, '.') - 2));
+            Evaluate(NoB, CopyStr(B, 2, StrPos(B, '.') - 2));
+            exit(NoA > NoB);
+        end;
+        exit((AppA = 'M') or ((AppA = 'C') and ((AppB = 'B') or (AppB = 'D'))));
     end;
 
     procedure Verify(Triggers: Integer)
