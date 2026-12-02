@@ -20,31 +20,10 @@
 
 use crate::sessionops::Sequence;
 use al_builtins::assumptions::Assumption;
+use al_builtins::builtin_id::{BuiltinId, ids};
 use std::collections::HashMap;
 
 type Key = (String, String);
-
-/// What a stretch can change besides number sequences, counted from the session's start
-/// ([`Session::runner_log_rows`](crate::Session::runner_log_rows)); two values compared say whether the code between them
-/// did any of it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Rows {
-    /// The writes of the session's tables (al-data `MemStore::writes`).
-    pub table_writes: u64,
-    /// The calls of a temporary Record from AL code (`DataAccess::temporary_record_calls`, a temporary table having a store of
-    /// its own).
-    pub temporary_record_calls: u64,
-    /// The commits of the code under test (`Session::commits_by_code`): an AL `Commit()`, a Codeunit.Run, a report, an XMLport
-    /// import, a TestPage operation, an isolated event's subscriber.
-    pub commits: u64,
-    /// The writes of the CRM table connections' stores.
-    pub crm_writes: u64,
-    /// The transaction worlds entered (`TxState::worlds_entered`: a `Codeunit.Run`, a report, an XMLport or a TestPage
-    /// operation, whether it committed or not).
-    pub worlds_entered: u64,
-    /// The calls of a Page or TestPage method from AL code (`DataAccess::page_calls`).
-    pub page_calls: u64,
-}
 
 /// The assumptions of the cells whose majors al-version `runner_function_no_commit_measured` names: a served reader on
 /// a major that inherits them takes the inherited mark too (`Session::serve_measured`).
@@ -86,17 +65,13 @@ pub(crate) struct Call {
     pub commits_before: u32,
 }
 
-/// The calls of OnRun or of one test, by kind and key (the name without trailing spaces, in lower case), and what else
-/// the stretch did to the transaction: its AL Commit() statements (`commits`), the rollbacks of a run that failed (a
-/// guarded `Codeunit.Run`, a report, an XMLport import, a background session, an isolated event's subscriber:
-/// `failed_runs`), and whether it committed, wrote a table row or a CRM row, or called a temporary Record (`changed`:
-/// [`Rows`] changed).
+/// The calls of OnRun or of one test, by kind and key (the name without trailing spaces, in lower case), its AL Commit()
+/// statements (`commits`), and whether it ran an operation [`measured_op`] does not list (`unmeasured_op`).
 #[derive(Debug, Default)]
 pub(crate) struct Stretch {
     calls: HashMap<(Kind, Key), Vec<Call>>,
     pub(crate) commits: u32,
-    failed_runs: u32,
-    changed: bool,
+    unmeasured_op: bool,
 }
 
 impl Stretch {
@@ -110,11 +85,10 @@ impl Stretch {
         }
     }
 
-    /// The stretch committed nothing (no commit of the session at all), no run in it failed, and it wrote no table row or CRM
-    /// row and called no temporary Record: test a of cells T1, T4, T5 and T6 of corpus PR 1841 and their OnRun, which only
-    /// read the sequence.
+    /// Every builtin the stretch ran is one [`measured_op`] lists, and it ran no other operation: test a of cells T1, T4, T5
+    /// and T6 of corpus PR 1841 and their OnRun.
     fn quiet(&self) -> bool {
-        (self.commits, self.failed_runs, self.changed) == (0, 0, false)
+        !self.unmeasured_op
     }
 
     /// The calls on `key` that change it, in order.
@@ -142,6 +116,24 @@ pub(crate) fn writes(kind: Kind, method: &str) -> bool {
     }
 }
 
+/// The builtins OnRun and test a of cells T1, T4, T5 and T6 of corpus PR 1841 run (SqNextThree.al, the helper codeunit
+/// "LT SQT3 Seq"): NumberSequence.Exists (Prepare :49, the sequence found), NumberSequence.Next and List.Add (TryNexts :28,
+/// Nexts :38), Error with a literal text (:30, :44; `Dialog.Error#2`) and ClearLastError (:121 in T1a, the same in T4a and
+/// T6a). Their other statements are procedure calls, assignments, loops, a TryFunction and asserterror, which call no
+/// builtin. Every other builtin, and every operation that is no builtin call (`None`), is not measured.
+pub(crate) fn measured_op(id: Option<BuiltinId>) -> bool {
+    matches!(
+        id,
+        Some(
+            ids::NUMBERSEQUENCE_EXISTS_1
+                | ids::NUMBERSEQUENCE_NEXT_1
+                | ids::LIST_ADD_1
+                | ids::DIALOG_ERROR_2
+                | ids::SYSTEM_CLEARLASTERROR_1
+        )
+    )
+}
+
 /// The calls of a test codeunit under a runner codeunit's Function isolation: its OnRun's, the running test's, how many
 /// tests of the codeunit ended, and the sequences an earlier test kept.
 #[derive(Debug, Default)]
@@ -149,8 +141,6 @@ pub(crate) struct Log {
     on_run: Stretch,
     test: Stretch,
     in_tests: bool,
-    /// The [`Rows`] when the running stretch began.
-    rows_at: Rows,
     /// The tests of the codeunit that ended, whatever their end left.
     tests_ended: u32,
     /// The sequences an earlier test kept, by exact key: their state as kept and at the checkpoint.
@@ -193,34 +183,28 @@ impl Log {
             .push(Call { method, commits_before });
     }
 
-    /// An AL `Commit()` statement ran (every other commit shows in [`Rows`]).
     pub(crate) fn commit(&mut self) {
         self.running().commits += 1;
     }
 
-    /// The rollback of a run that failed.
-    pub(crate) fn failed_run(&mut self) {
-        self.running().failed_runs += 1;
+    /// AL code ran builtin `id`, or (`None`) an operation that is no builtin call: a DotNet call, a builtin the VM runs on
+    /// its own operands (`Op::Special`), an event subscriber. The running stretch is no longer quiet unless [`measured_op`]
+    /// lists it.
+    #[inline]
+    pub(crate) fn op(&mut self, id: Option<BuiltinId>) {
+        if !measured_op(id) {
+            self.running().unmeasured_op = true;
+        }
     }
 
-    /// The log begins, at `rows`.
-    pub(crate) fn begin(mut self, rows: Rows) -> Log {
-        self.rows_at = rows;
-        self
-    }
-
-    /// The checkpoint after OnRun is taken, at `rows`: the tests begin.
-    pub(crate) fn begin_tests(&mut self, rows: Rows) {
-        self.on_run.changed = rows != self.rows_at;
-        self.rows_at = rows;
+    /// The checkpoint after OnRun is taken: the tests begin.
+    pub(crate) fn begin_tests(&mut self) {
         self.in_tests = true;
         self.test = Stretch::default();
     }
 
-    /// The running test ended, at `rows`: its calls, and the next test begins.
-    pub(crate) fn end_test(&mut self, rows: Rows) -> Stretch {
-        self.test.changed = rows != self.rows_at;
-        self.rows_at = rows;
+    /// The running test ended: its calls, and the next test begins.
+    pub(crate) fn end_test(&mut self) -> Stretch {
         std::mem::take(&mut self.test)
     }
 
@@ -428,7 +412,7 @@ fn no_commit_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &S
         (Kind::Sequence, ["Next"] | ["Next", "Next"]) if company && none => kept,
         // Corpus PR 1841 SqNextThree.al under runner 61300: T1 :97 (a TryFunction that succeeds), T4 :250 (Error after
         // them in the TryFunction), T5 :301 (direct), T6 :352 (Error after them in asserterror); the same reading in all four.
-        // In each, neither OnRun nor test a commits, runs a codeunit or writes a table row ([`Stretch::quiet`]).
+        // In each, OnRun and test a run only the builtins [`measured_op`] lists ([`Stretch::quiet`]).
         (Kind::Sequence, ["Next", "Next", "Next"]) if company && test.quiet() && on_run.quiet() => {
             Some(Left::Kept(Assumption::RunnerFunctionCompanyThreeNexts))
         }
@@ -683,29 +667,39 @@ mod tests {
     }
 
     #[test]
-    fn quiet_needs_every_condition() {
+    fn quiet_runs_only_measured_ops() {
         let seq = Kind::Sequence;
         let all = key("");
-        let quiet = stretch(seq, &all, &[("Next", 0)], 0);
-        assert!(quiet.quiet());
-        // One fact flipped each: an AL Commit(), a failed run, a commit, written row, CRM row or temporary Record call (one `Rows` change).
-        let flipped = [
-            Stretch {
-                commits: 1,
-                ..stretch(seq, &all, &[("Next", 0)], 0)
-            },
-            Stretch {
-                failed_runs: 1,
-                ..stretch(seq, &all, &[("Next", 0)], 0)
-            },
-            Stretch {
-                changed: true,
-                ..stretch(seq, &all, &[("Next", 0)], 0)
-            },
-        ];
-        for s in &flipped {
-            assert!(!s.quiet());
+        let mut log = Log::default();
+        for id in [
+            ids::NUMBERSEQUENCE_EXISTS_1,
+            ids::NUMBERSEQUENCE_NEXT_1,
+            ids::LIST_ADD_1,
+            ids::DIALOG_ERROR_2,
+            ids::SYSTEM_CLEARLASTERROR_1,
+        ] {
+            log.op(Some(id));
         }
+        assert!(log.on_run().quiet());
+        // One operation each that no cell runs: a Commit(), an XMLport export, a Record call, a text builtin, NumberSequence
+        // Current, an operation that is no builtin call.
+        for id in [
+            Some(ids::DATABASE_COMMIT_1),
+            Some(ids::XMLPORT_EXPORT_1),
+            Some(ids::RECORD_ISEMPTY_1),
+            Some(ids::TEXT_STRLEN_1),
+            Some(ids::NUMBERSEQUENCE_CURRENT_1),
+            None,
+        ] {
+            let mut log = Log::default();
+            log.op(id);
+            assert!(!log.on_run().quiet(), "{id:?}");
+            log.begin_tests();
+            assert!(log.test.quiet());
+            log.op(id);
+            assert!(!log.end_test().quiet(), "{id:?}");
+        }
+        assert!(stretch(seq, &all, &[("Next", 0)], 0).quiet());
     }
 
     #[test]
@@ -872,45 +866,15 @@ mod tests {
     }
 
     #[test]
-    fn a_stretch_changed_when_any_one_count_of_rows_moved() {
-        let none = Rows::default();
-        let moved = [
-            Rows {
-                table_writes: 1,
-                ..none
-            },
-            Rows {
-                temporary_record_calls: 1,
-                ..none
-            },
-            Rows { commits: 1, ..none },
-            Rows { crm_writes: 1, ..none },
-            Rows {
-                worlds_entered: 1,
-                ..none
-            },
-            Rows { page_calls: 1, ..none },
-        ];
-        for rows in moved {
-            let mut log = Log::default();
-            log.begin_tests(none);
-            assert!(log.end_test(rows).changed, "{rows:?}");
-        }
-        let mut log = Log::default();
-        log.begin_tests(none);
-        assert!(!log.end_test(none).changed);
-    }
-
-    #[test]
     fn only_the_second_test_sees_the_first_tests_calls() {
         let mut log = Log::default();
-        log.begin_tests(Rows::default());
+        log.begin_tests();
         log.call(Kind::Sequence, "Next", key(""));
         assert!(log.first_when_second().is_none());
-        let a = log.end_test(Rows::default());
+        let a = log.end_test();
         log.note_ended(Some(a));
         assert!(log.first_when_second().is_some());
-        let b = log.end_test(Rows::default());
+        let b = log.end_test();
         log.note_ended(Some(b));
         assert!(log.first_when_second().is_none());
     }
@@ -918,11 +882,11 @@ mod tests {
     #[test]
     fn only_the_test_before_any_ended_test_is_the_first() {
         let mut log = Log::default();
-        log.begin_tests(Rows::default());
+        log.begin_tests();
         assert!(log.first_test());
         // A test that only read a sequence ended: the next test is not the first.
         log.call(Kind::Sequence, "Current", key(""));
-        let test = log.end_test(Rows::default());
+        let test = log.end_test();
         log.note_ended(Some(test));
         assert!(!log.first_test());
     }

@@ -13,12 +13,6 @@ pub(crate) struct TxState {
     /// Nesting depth of constructs that begin a transaction of their own (`Codeunit.Run`,
     /// a TestPage operation); a `TransactionModel::None` test may write inside them.
     pub(crate) tx_world: usize,
-    /// How many times such a construct began since the session started (never goes down): a stretch that entered none of
-    /// them did no `Codeunit.Run`, report, XMLport or TestPage operation ([`TxState::enter_world`]).
-    pub(crate) worlds_entered: u64,
-    /// The part of `Session::commits` the runner made itself at the boundary of a codeunit's OnRun or a test method
-    /// ([`Session::commit_at_boundary`]), not the code under test.
-    pub(crate) boundary_commits: u64,
     /// The `[CommitBehavior]` of the innermost procedure that declares one.
     pub(crate) commit_behavior: transactions::CommitBehavior,
     /// How far the transaction has started since the test method began or the last `Commit()`: nothing yet, a read call or a
@@ -501,19 +495,10 @@ pub(crate) struct BulkShape {
 }
 
 impl TxState {
-    /// A construct that begins a transaction of its own (`Codeunit.Run`, a report, an XMLport import or export, a TestPage
-    /// operation) is entered.
-    pub(crate) fn enter_world(&mut self) {
-        self.tx_world += 1;
-        self.worlds_entered += 1;
-    }
-
     /// The transaction state of a session that has just started: no transaction, nothing locked.
     pub(crate) fn fresh() -> TxState {
         TxState {
             tx_world: 0,
-            worlds_entered: 0,
-            boundary_commits: 0,
             commit_behavior: Default::default(),
             phase: crate::transactions::TxPhase::Fresh,
             transaction_type: 0,

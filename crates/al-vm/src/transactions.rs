@@ -775,7 +775,7 @@ impl Session {
         let commits_before = self.commits;
         let run_arg = RunArg::of(record_arg, &self.engine.field_facts, &self.engine.tables);
         let arg_record = guarded.then(|| ArgRecord::of(record_arg)).flatten();
-        self.tx.enter_world();
+        self.tx.tx_world += 1;
         if let Some(t) = self.tx.used_tries.last_mut() {
             t.runs += 1;
         }
@@ -932,7 +932,7 @@ impl Session {
         body: impl FnOnce(&mut Session) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let began_world = self.no_transaction();
-        self.tx.enter_world();
+        self.tx.tx_world += 1;
         let r = body(self);
         self.tx.tx_world -= 1;
         if began_world && r.is_ok() {
@@ -940,21 +940,6 @@ impl Session {
             self.commit_transaction();
         }
         r
-    }
-
-    /// The runner's own commit at the boundary of a codeunit's OnRun or a test method (the end of OnRun, the checkpoint, the
-    /// start of a TransactionModel::None test, the end of a test of the default model). It is a commit of the session, but
-    /// [`Session::commits_by_code`] leaves it out.
-    pub fn commit_at_boundary(&mut self) {
-        self.tx.boundary_commits += 1;
-        self.commit_transaction();
-    }
-
-    /// The commits of the session since it started that the code under test made: every one but the runner's
-    /// ([`Session::commit_at_boundary`]), whoever made it (an AL `Commit()`, a Codeunit.Run, a report, an XMLport import, a
-    /// TestPage operation, an isolated event's subscriber).
-    pub fn commits_by_code(&self) -> u64 {
-        self.commits - self.tx.boundary_commits
     }
 
     /// Makes every change so far durable (and a Truncate of this transaction final).

@@ -56,8 +56,8 @@ pub struct DataAccess {
     pub set_filter_calls: u64,
     /// Calls of a method of a Record variable from AL code, a temporary one too.
     pub record_calls: u64,
-    /// Outermost calls of a method of a temporary Record variable, or of a RecordRef, FieldRef or KeyRef of a temporary table
-    /// (`counted_ref_op`), from AL code (one that a trigger or subscriber of a table call makes counts with that call).
+    /// Outermost calls of a method of a temporary Record variable from AL code (one that a trigger or subscriber of a table
+    /// call makes counts with that call).
     pub temporary_record_calls: u64,
     /// The Record.Init and Record.Insert calls of `temporary_record_calls`.
     pub temporary_insert_calls: u64,
@@ -356,8 +356,6 @@ impl Session {
         mut receiver: Option<&mut Value>,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
-        let temporary = self.ref_is_temporary(receiver.as_deref());
-        self.access_notes.access.temporary_record_calls += u64::from(temporary && self.access_notes.table_depth == 0);
         if !measured_ref_method(id) {
             self.note_other_access();
             // The RecordRef calls of the helper of corpus PR 1572 beside the measured ones (GetLastEntryNoFromTable,
@@ -393,20 +391,6 @@ impl Session {
             self.note_other_access();
         }
         out
-    }
-
-    /// `receiver` is a RecordRef, FieldRef or KeyRef into a temporary table.
-    fn ref_is_temporary(&self, receiver: Option<&Value>) -> bool {
-        let Some(Value::Library(_, lib)) = receiver else {
-            return false;
-        };
-        match &*lib.borrow() {
-            LibraryValue::RecordRef(rec)
-            | LibraryValue::FieldRef(rec, _)
-            | LibraryValue::KeyFieldRef(rec, _)
-            | LibraryValue::KeyRef(rec, _) => rec.borrow().temporary,
-            _ => false,
-        }
     }
 
     /// The RecordRef of `receiver` (a RecordRef, a FieldRef or KeyRef into one, or a closed RecordRef) is not temporary and
@@ -540,9 +524,6 @@ impl Session {
 
     /// A transaction ended (`commit`: by a commit), noted while [`Session::note_tx_ends`] notes.
     pub(crate) fn note_tx_end(&mut self, commit: bool) {
-        if !commit && self.rollback_by_failed_run() {
-            self.runner_log_failed_run();
-        }
         self.settle_tx_changes(commit);
         let by = self.access_notes.commit_by.take().unwrap_or(CommitBy::Other);
         self.note_tx_point(match commit {

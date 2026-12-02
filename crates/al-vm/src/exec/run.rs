@@ -411,6 +411,7 @@ impl Session {
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::Special { s, d } => {
+                    self.runner_log_op(None);
                     let v = self.run_special(&chunk.specials[s as usize], f, nl)?;
                     set(&mut f.locals[d as usize], v);
                 }
@@ -487,7 +488,10 @@ impl Session {
                         pc = t as usize;
                     }
                 }
-                Op::DotNet { s, d } => self.op_dotnet(&chunk.dotnets[s as usize], f, d, nl)?,
+                Op::DotNet { s, d } => {
+                    self.runner_log_op(None);
+                    self.op_dotnet(&chunk.dotnets[s as usize], f, d, nl)?
+                }
                 Op::ThisInstance { d } => Self::op_this(f, d),
                 Op::BaseInstance { d } => self.op_base(f, d)?,
                 // A `var` Decimal store reads the value in its register (`var_decimal_aux`).
@@ -1393,6 +1397,7 @@ impl Session {
     /// `Op::Builtin`: runs the builtin on its short or full path, then lets the profiler book a pending tick to it.
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
+        self.runner_log_op(Some(site.id));
         let v = match (site.plain, site.native, site.stream_local) {
             (true, Some(native), _) => self.run_plain_builtin(site, native, f, nl),
             (_, Some(native), Some(i)) if holds_stream(&f.locals[i as usize]) => {

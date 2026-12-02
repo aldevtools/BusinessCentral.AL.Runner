@@ -443,6 +443,7 @@ impl Session {
             });
             self.events.subscriber_stack.push(recursion_text);
             self.raise_watch_subscriber(Some((s.object, s.routine)));
+            self.runner_log_op(None);
             let called = self.call(s.object, s.routine, inst, call_args);
             self.raise_watch_subscriber(None);
             self.events.subscriber_stack.pop();
@@ -463,7 +464,6 @@ impl Session {
                     // issue 9277). Put back as they were, not rolled back to the last commit: `isolate` reads pending rows only.
                     (self.store, self.demo_written) = before.expect("snapshot taken when isolating");
                     self.tx.phase = phase;
-                    self.runner_log_failed_run();
                     self.catch_error(*e)?;
                     continue;
                 }

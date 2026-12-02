@@ -259,11 +259,6 @@ impl Session {
         Ok(())
     }
 
-    /// The writes of every registered connection's rows so far (al-data `MemStore::writes`).
-    pub(crate) fn crm_writes(&self) -> u64 {
-        self.crm_stores.values().map(|s| s.store.writes()).sum()
-    }
-
     /// A commit: the connection's writes so far are no longer taken back by an `asserterror`.
     pub(crate) fn crm_committed(&mut self) {
         for s in self.crm_stores.values_mut() {
