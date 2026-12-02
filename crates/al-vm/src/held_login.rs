@@ -64,22 +64,26 @@ impl Session {
     /// login's with a fresh login's.
     pub fn single_states(&self) -> std::collections::BTreeMap<usize, Result<Vec<String>, String>> {
         (self.singletons.iter())
-            .map(|(&o, inst)| {
-                let mut render = crate::state_render::Render::new(self);
-                let held = render.value(&al_builtins::value::Value::Codeunit(inst.clone()), 0);
-                (o, held.map(move |_| render.lines))
-            })
+            .map(|(&o, inst)| (o, self.single_state(inst.clone())))
             .collect()
+    }
+
+    /// The lines of [`Session::single_states`] for one instance.
+    fn single_state(
+        &self,
+        inst: std::rc::Rc<std::cell::RefCell<al_builtins::value::Instance>>,
+    ) -> Result<Vec<String>, String> {
+        let mut render = crate::state_render::Render::new(self);
+        render
+            .value(&al_builtins::value::Value::Codeunit(inst), 0)
+            .map(|_| render.lines)
     }
 
     /// What a new instance of the SingleInstance codeunit `object` holds, as [`Session::single_states`] gives it: what a
     /// read in a session that holds none of it finds. The instance is not kept.
     pub fn single_new_state(&mut self, object: usize) -> Result<Vec<String>, String> {
         let inst = self.instance(object);
-        let mut render = crate::state_render::Render::new(self);
-        render
-            .value(&al_builtins::value::Value::Codeunit(inst), 0)
-            .map(|_| render.lines)
+        self.single_state(inst)
     }
 
     /// `Session.StopSession(n)` in the session runner 130450 runs its codeunits in after the held login: refused when `n`

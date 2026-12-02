@@ -1360,10 +1360,10 @@ impl HeldMarks {
         facts: &crate::runtime::written::ReachFacts,
         lowered: &Lowered,
     ) -> al_builtins::assumptions::HitBits {
-        let sees = self.session && (facts.unknown.is_some() || facts.reads_any || facts.reads_session(lowered));
-        match sees {
-            true => self.marks,
-            false => al_builtins::assumptions::HitBits::EMPTY,
+        if self.session && (facts.unknown.is_some() || facts.reads_any || facts.reads_session(lowered)) {
+            self.marks
+        } else {
+            al_builtins::assumptions::HitBits::EMPTY
         }
     }
 }

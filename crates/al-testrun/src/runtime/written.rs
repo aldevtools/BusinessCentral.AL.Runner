@@ -70,9 +70,6 @@ pub(crate) mod state {
     pub const SESSION: u16 = 1 << 12;
 }
 
-/// The Session (2000000009) and Active Session (2000000110) tables: their rows hold the session's id.
-const SESSION_TABLES: [u32; 2] = [2_000_000_009, 2_000_000_110];
-
 /// What [`Walk::entered`] notes besides the bits of [`ops`].
 const EVENTS: u8 = 1 << 6;
 const RUN: u8 = 1 << 7;
@@ -195,7 +192,10 @@ impl ReachFacts {
         self.state_reads & state::SESSION != 0
             || self.touched.iter().any(|&t| {
                 let o = &lowered.program.objects[t as usize];
-                o.is_kind(ObjKind::Table) && o.id.is_some_and(|id| SESSION_TABLES.contains(&id))
+                o.is_kind(ObjKind::Table)
+                    && o.id
+                        .and_then(al_builtins::platform::virtual_table)
+                        .is_some_and(session_rows)
             })
     }
 
@@ -1875,6 +1875,14 @@ impl Rec<'_> {
             self.out.state_reads |= state::FILES;
         }
     }
+}
+
+/// The Session and Active Session tables (al-builtins `platform::REGISTRY`): their rows hold the session's id.
+fn session_rows(v: al_builtins::platform::Virtual) -> bool {
+    matches!(
+        v,
+        al_builtins::platform::Virtual::Session | al_builtins::platform::Virtual::ActiveSession
+    )
 }
 
 #[cfg(test)]
