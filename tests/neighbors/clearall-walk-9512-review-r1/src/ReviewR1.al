@@ -480,3 +480,191 @@ codeunit 91220 "WR Holder Tests"
         VS.Drop();
     end;
 }
+
+// Round 2: the test-method local the walk names while the session's procedure runs ClearAll (C8_TestLocalHoldsSessionView,
+// ClearSharedCodeunitWalkFacts.al :785, a Codeunit local on the session's view, Sess.ClearInside() called by the method),
+// with one fact changed each: the local's kind, the owner kind, a helper between the method and the call. Each keeps
+// main's answer.
+codeunit 91230 "WR Test Local Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Sess: Codeunit "WF Sess";
+        Sale: Codeunit "WF Sale";
+
+    local procedure Setup()
+    begin
+        Sess.Construct();
+        Sess.Start();
+        Sess.GetSale(Sale);
+    end;
+
+    local procedure ClearInsideViaHelper()
+    begin
+        Sess.ClearInside();
+    end;
+
+    // C8, the view held by a Variant local of the method.
+    [Test]
+    procedure C8_VariantLocalHoldsSessionView()
+    var
+        Observer: Codeunit "Probe Observer";
+        Held: Codeunit "WF View";
+        V: Variant;
+    begin
+        Setup();
+        Sess.DirtyView(7);
+        Sess.GetView(Held);
+        V := Held;
+        Clear(Held);
+        Sess.ClearInside();
+        Held := V;
+        Observer.Observe('post held', Held.State());
+    end;
+
+    // C8, the view held by an Interface local of the method.
+    [Test]
+    procedure C8_IfaceLocalHoldsSessionView()
+    var
+        Observer: Codeunit "Probe Observer";
+        Held: Codeunit "WF View";
+        Shown: Interface "WF Show";
+    begin
+        Setup();
+        Sess.DirtyView(7);
+        Sess.GetView(Held);
+        Shown := Held;
+        Clear(Held);
+        Sess.ClearInside();
+        Observer.Observe('post shown', Shown.Show());
+    end;
+
+    // C8, the session's ClearInside() called by a local procedure of the test codeunit.
+    [Test]
+    procedure C8_LocalHoldsSessionView_ViaHelper()
+    var
+        Observer: Codeunit "Probe Observer";
+        Held: Codeunit "WF View";
+    begin
+        Setup();
+        Sess.DirtyView(7);
+        Sess.GetView(Held);
+        ClearInsideViaHelper();
+        Observer.Observe('post held', Held.State());
+    end;
+
+    // C12_Owner_Plain, the sale also held by a Codeunit local of the method.
+    [Test]
+    procedure C12_PlainOwner_TestLocalHoldsSale()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "WF Plain Owner";
+        Held: Codeunit "WF Sale";
+    begin
+        Setup();
+        Sale.Dirty();
+        Held := Sale;
+        Clear(Sale);
+        Owner.Take(Held);
+        Owner.ClearGlobals();
+        Observer.Observe('held sale', Held.State());
+    end;
+}
+
+// Round 2, the two facts the fix of the measured cells adds:
+// - The test-method local of C8 is read only when the session's procedure that runs ClearAll has no parameter
+//   (ClearInside(), ClearSharedCodeunitWalkFacts.al :797). Here it has one var codeunit parameter, which it could reassign.
+// - A reference held by instances that only their own cycle keeps alive is not counted as a holder (the replaced trees of
+//   ClearSharedCodeunitSaleTreeIfaceView.al). When such a cycle is the only other holder of a node, nothing outside holds it,
+//   so the answer is main's fresh instance, not the walk's reset in place.
+codeunit 91207 "WR Observed SI"
+{
+    SingleInstance = true;
+
+    var
+        View: Codeunit "WF View";
+
+    procedure Take(ViewIn: Codeunit "WF View")
+    begin
+        View := ViewIn;
+    end;
+
+    procedure ClearInsideObserved(var Other: Codeunit "WF View")
+    begin
+        ClearAll();
+    end;
+}
+
+codeunit 91208 "WR Cycle Node"
+{
+    var
+        Peer: Codeunit "WR Cycle Node";
+        View: Codeunit "WF View";
+
+    procedure Hold(ViewIn: Codeunit "WF View")
+    begin
+        View := ViewIn;
+    end;
+
+    procedure Pair(var PeerIn: Codeunit "WR Cycle Node")
+    begin
+        Peer := PeerIn;
+    end;
+}
+
+codeunit 91240 "WR Round2 Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Stack: Codeunit "WF Stack";
+
+    local procedure LeaveCycleOn(ViewIn: Codeunit "WF View")
+    var
+        A: Codeunit "WR Cycle Node";
+        B: Codeunit "WR Cycle Node";
+    begin
+        A.Hold(ViewIn);
+        A.Pair(B);
+        B.Pair(A);
+    end;
+
+    local procedure Build()
+    var
+        V: Codeunit "WF View";
+    begin
+        V.Dirty(3);
+        Stack.SetView(V);
+        LeaveCycleOn(V);
+    end;
+
+    // C8, the session's procedure that runs ClearAll has one var codeunit parameter.
+    [Test]
+    procedure C8_ParamOwner_TestLocalHoldsView()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "WR Observed SI";
+        Held: Codeunit "WF View";
+        Other: Codeunit "WF View";
+    begin
+        Held.Dirty(7);
+        Owner.Take(Held);
+        Owner.ClearInsideObserved(Other);
+        Observer.Observe('post held', Held.State());
+    end;
+
+    // C9_UnsharedRoot_NestedNotHeld (ClearSharedCodeunitWalkFactsNested.al :189), the nested view also held by a cycle of
+    // two instances that nothing else holds.
+    [Test]
+    procedure DeadCycleHoldsNested_UnsharedRoot()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Build();
+        ClearAll();
+        Observer.Observe('post stack view', Stack.ViewState());
+    end;
+}

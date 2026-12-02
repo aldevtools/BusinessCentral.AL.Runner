@@ -20,6 +20,7 @@ mod uncalled_tree;
 mod walk;
 
 pub(crate) use uncalled_tree::RunCaller;
+pub(crate) use walk::TestLocals;
 
 use super::*;
 use crate::var_option::ArrayOf;
@@ -127,7 +128,7 @@ impl Session {
                         ));
                     } else {
                         // Main's fresh instance, unless a reference outside the walk holds an instance the global reaches
-                        // (ClearSharedCodeunitWalkFactsNested.al C9_UnsharedRoot_NestedHeldByLocal :159: the local reads 0).
+                        // (ClearSharedCodeunitWalkFactsNested.al C9_UnsharedRoot_NestedHeldByLocal :160: the local reads 0).
                         if self.clear_all_walk_in_place(site, i, rc, false) {
                             kept.push(i);
                         }
@@ -1017,13 +1018,19 @@ impl Session {
     /// `X` the same record buffer (`recordref_variant::own_copy`), so a variable outside sees what the ClearAll does to it.
     /// ClearSharedCodeunitWhseTree.al (corpus PR 1620, merged, not pinned) measures only a RecordRef its node opens
     /// ("CWT Reg" `SetOwn` :1093-1103). Any other value is not a reference to a record. Assumption clear-all-register-tree.
+    /// An element of an array global of `rc` counts as a global of `rc` (the walk's nodes, `clear_shared_codeunit/walk.rs`;
+    /// `tree_node` refuses a tree node with an array global before this runs).
     fn tree_ref_as_measured(&self, rc: &Rc<RefCell<Instance>>, g: &Value) -> bool {
         let Some(rec) = crate::blob_transfer::ref_record(g) else {
             return true;
         };
+        let same = |h: &Value| crate::blob_transfer::ref_record(h).is_some_and(|r| Rc::ptr_eq(&r, &rec));
         let held = (rc.borrow().globals.iter())
-            .filter(|h| crate::blob_transfer::ref_record(h).is_some_and(|r| Rc::ptr_eq(&r, &rec)))
-            .count();
+            .map(|h| match h {
+                Value::Array(items) => items.borrow().iter().filter(|e| same(e)).count(),
+                h => usize::from(same(h)),
+            })
+            .sum::<usize>();
         // `rec` itself is one more holder.
         Rc::strong_count(&rec) == held + 1 && rec.try_borrow().is_ok_and(|r| crate::state_stamp::no_row_io(&r))
     }

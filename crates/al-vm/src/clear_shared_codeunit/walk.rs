@@ -52,9 +52,23 @@ impl Walk {
 enum WalkSite {
     /// In the running `[Test]` method itself: its locals are holders the walk reads.
     TestMethod,
-    /// In a procedure the `[Test]` method called: the locals of the frames below are not read, so a reference to a reached
-    /// instance there is one the walk cannot name, and the walk does not serve.
-    Called,
+    /// In a procedure of an owner other than the test codeunit that the `[Test]` method called: the method's Codeunit
+    /// locals are read from [`TestLocals`].
+    OwnerByTest,
+    /// In a procedure a local procedure of the test codeunit runs, or in that local procedure: the locals of the frames
+    /// below are not read, so a reference to a reached instance there is one the walk cannot name, and it does not serve.
+    Helper,
+}
+
+/// The instances the Codeunit locals of the frame the running `[Test]` method runs in hold while a procedure it called
+/// runs, noted at that call ([`Session::note_test_locals`]): `ClearAll()` cannot read the locals of a lower frame, and the
+/// method's locals do not change while its call runs.
+#[derive(Default)]
+pub(crate) struct TestLocals {
+    /// The `CallFrame::serial` of the call the method made.
+    serial: u64,
+    /// The address of the instance each Codeunit local holds (compared only, never read).
+    held: Vec<*const RefCell<Instance>>,
 }
 
 /// A live instance outside the walk whose globals hold a reached instance, of a kind a probe measures as a holder
@@ -72,11 +86,11 @@ enum Holder {
 impl Holder {
     /// Whether a global declared as `ty` of this holder is a measured holder of a reached instance, the root exactly when
     /// `root`. A Codeunit or Interface global of a SingleInstance codeunit holds a nested node
-    /// (ClearSharedCodeunitWalkFactsNested.al C9_UnsharedRoot_NestedHeldBySingleInstance :276; the session of
+    /// (ClearSharedCodeunitWalkFactsNested.al C9_UnsharedRoot_NestedHeldBySingleInstance :277; the session of
     /// ClearSharedCodeunitSaleTreeIfaceView.al, "CSX Sess" :17-19; ClearSharedCodeunitWalkFacts.al
-    /// Bridge_IfaceVar_ViewInSessionInterface :590) or the root (ClearSharedCodeunitOwnerSlotsCLX.al
+    /// Bridge_IfaceVar_ViewInSessionInterface :594) or the root (ClearSharedCodeunitOwnerSlotsCLX.al
     /// PlainCLX_SIGlobal_Written :630). One of the running test codeunit holds a node of the tree an owner other than the
-    /// test clears (ClearSharedCodeunitWalkFacts.al C12_Owner_Plain :810 to _SingleInstanceNotSession :902). A plain
+    /// test clears (ClearSharedCodeunitWalkFacts.al C12_Owner_Plain :814 to _SingleInstanceNotSession :906). A plain
     /// codeunit holds the root in a Codeunit, a Variant or an Interface global (ClearSharedCodeunitOwnerSlotsCLX.al
     /// PlainCLX_OtherGlobal_Written :604, PlainCLX_VariantGlobal_Written :913, PlainCLX_IfaceGlobal_Written :978).
     /// Anything else is not measured: a Variant of a SingleInstance codeunit, a nested node in a plain codeunit or a
@@ -102,7 +116,7 @@ impl Session {
     /// fresh instance.
     ///
     /// A global declared as an interface (`iface`) keeps its binding and its instance is reset in place even when nothing
-    /// outside holds it (ClearSharedCodeunitWalkFacts.al Bridge_IfaceVar_ViewInSessionInterface :606, 'View[0|] is Yes';
+    /// outside holds it (ClearSharedCodeunitWalkFacts.al Bridge_IfaceVar_ViewInSessionInterface :610, 'View[0|] is Yes';
     /// ClearSharedCodeunitSaleTreeIfaceViewIfaceVar.al Tree_SessionClearAll_OverDirtyTree :454): the binding is what AL
     /// code reads, so that reset is always observable.
     pub(super) fn clear_all_walk_in_place(
@@ -112,8 +126,8 @@ impl Session {
         root: &Rc<RefCell<Instance>>,
         iface: bool,
     ) -> bool {
-        // The owners of corpus PR 1824 (ClearSharedCodeunitWalkFacts.al C12_Owner_Plain :810, _Normal :833, _TableNo
-        // :856, _Report :879, _SingleInstanceNotSession :902) and of corpus PR 1810 (a test codeunit,
+        // The owners of corpus PR 1824 (ClearSharedCodeunitWalkFacts.al C12_Owner_Plain :814, _Normal :837, _TableNo
+        // :860, _Report :883, _SingleInstanceNotSession :906) and of corpus PR 1810 (a test codeunit,
         // ClearSharedCodeunitSaleTreeIfaceView.al Tree_ClearAllAtEnd :655, and the SingleInstance session,
         // Tree_SessionClearAll_OverDirtyTree :685) reset the same instances.
         let Some(kind) = self.owner_kind(site.object) else {
@@ -144,12 +158,12 @@ impl Session {
 
     /// The call shape of the `ClearAll()` at `site` in an owner of kind `kind`, when a probe measures it; `None` for any
     /// other. The frames from the running `[Test]` method up to the `ClearAll()` are one of:
-    /// - the `[Test]` method itself, the owner the test codeunit (ClearSharedCodeunitWalkFactsNested.al C9_* :159-345,
+    /// - the `[Test]` method itself, the owner the test codeunit (ClearSharedCodeunitWalkFactsNested.al C9_* :160-346,
     ///   ClearSharedCodeunitSaleTreeIfaceView.al Tree_ClearAllAtEnd :655);
     /// - a local procedure of the test codeunit on the test's instance with no parameter, called by the method
     ///   (ClearSharedCodeunitTreeIface.al ClearViaHelper :368, ClearAllInHelper :449);
     /// - a procedure of an owner other than the test codeunit, called by the method (ClearSharedCodeunitWalkFacts.al
-    ///   C12_Owner_* :810-902; the session's ClearInside, Bridge_Base_ViewOnlyInSession :510);
+    ///   C12_Owner_* :814-906; the session's ClearInside, Bridge_Base_ViewOnlyInSession :514);
     /// - for a SingleInstance owner, a procedure of it called by a local procedure of the test codeunit on the test's
     ///   instance with no parameter, called by the method (ClearSharedCodeunitTreeIface.al Setup :363 running
     ///   Sess.Construct()).
@@ -170,11 +184,11 @@ impl Session {
             |i: usize| !on_test(i) && std::ptr::eq(self.call_stack[i].instance, Rc::as_ptr(site.instance));
         match (top - base, kind) {
             (0, Owner::Test) => Some(WalkSite::TestMethod),
-            (1, Owner::Test) if on_test(top) && self.walk_called(top, false) => Some(WalkSite::Called),
+            (1, Owner::Test) if on_test(top) && self.walk_called(top, false) => Some(WalkSite::Helper),
             (1, Owner::Plain | Owner::Normal | Owner::TableNo | Owner::Report | Owner::SingleInstance)
                 if owner_called(top) && self.walk_called(top, true) =>
             {
-                Some(WalkSite::Called)
+                Some(WalkSite::OwnerByTest)
             }
             (2, Owner::SingleInstance)
                 if on_test(base + 1)
@@ -182,7 +196,7 @@ impl Session {
                     && owner_called(top)
                     && self.walk_called(top, true) =>
             {
-                Some(WalkSite::Called)
+                Some(WalkSite::Helper)
             }
             _ => None,
         }
@@ -203,17 +217,18 @@ impl Session {
     }
 
     /// Whether a reference outside the walk holds an instance it reached (`Some(true)`), none does (`Some(false)`), or
-    /// a reference to one sits where no probe measures a holder (`None`). The measured holders: another Codeunit or
-    /// Interface global of a test or SingleInstance owner, with its copy (ClearSharedCodeunitWalkFacts.al
-    /// C4_ViewIsRoot_SessionHoldsIt :690; the session's own ClearAll, Tree_SessionClearAll_OverDirtyTree :685); a global of
-    /// a live instance [`Holder::names`]; and, when `ClearAll()` runs in the `[Test]` method, a Codeunit or Interface local
-    /// of it (ClearSharedCodeunitWalkFactsNested.al C9_UnsharedRoot_NestedHeldByLocal :159, _NestedHeldByInterface :298,
-    /// the root: C9_SharedRoot_NestedHeldByLocal :205;
-    /// ClearSharedCodeunitWalkFacts.al C8_TestLocalHoldsSessionView :785), or, of the root, a Variant local or an element
-    /// of a local array of codeunits (ClearSharedCodeunitOwnerSlotsCLX.al TGCLX_VariantLocal_Written :7382,
-    /// TGCLX_ArrayElement_Written :6795). An instance borrowed now (its globals cannot be read) answers `None`.
+    /// a reference to one sits where no probe measures a holder (`None`). A reference that an instance only a reference
+    /// cycle keeps holds is not counted: no AL code reads it. The measured holders: another Codeunit or Interface global of a test or
+    /// SingleInstance owner, with its copy (ClearSharedCodeunitWalkFacts.al C4_ViewIsRoot_SessionHoldsIt :694; the
+    /// session's own ClearAll, Tree_SessionClearAll_OverDirtyTree :685); a global of a live instance [`Holder::names`];
+    /// when `ClearAll()` runs in the `[Test]` method, a Codeunit or Interface local of it
+    /// (ClearSharedCodeunitWalkFactsNested.al C9_UnsharedRoot_NestedHeldByLocal :160, _NestedHeldByInterface :299, the
+    /// root: C9_SharedRoot_NestedHeldByLocal :206), or, of the root, a Variant local or an element of a local array of
+    /// codeunits (ClearSharedCodeunitOwnerSlotsCLX.al TGCLX_VariantLocal_Written :7382, TGCLX_ArrayElement_Written :6795);
+    /// and when it runs in a procedure without parameters of a SingleInstance owner the method called, a Codeunit local of
+    /// the method on the root ([`TestLocals`]). An instance borrowed now (its globals cannot be read) answers `None`.
     fn walk_held(&self, kind: Owner, at: WalkSite, slot: usize, site: &ClearAllSite<'_>, walk: &Walk) -> Option<bool> {
-        let outside = walk.outside();
+        let mut outside = walk.outside();
         if outside.iter().all(|n| *n == 0) {
             return Some(false);
         }
@@ -231,26 +246,56 @@ impl Session {
             let typed = matches!(g.ty, RtType::Codeunit(_) | RtType::Interface(_));
             name(v, &|_| j != slot && owner_globals && typed, 2);
         }
-        let test = self.call_stack[self.test_frame_base()].instance;
+        let base = self.test_frame_base();
+        let test = self.call_stack[base].instance;
         let mut known = true;
-        al_builtins::instance_cycles::for_each_live(|h| {
-            if !known || Rc::ptr_eq(h, site.instance) || walk.index(h).is_some() {
-                return;
+        // A reference an instance only a reference cycle keeps holds is one no AL code reads: one of a tree an earlier
+        // test of the codeunit built and replaced (ClearSharedCodeunitSaleTreeIfaceView.al Tree_SessionClearAll_OverDirtyTree
+        // :685, Tree_SecondSetup_SharedAgain :705 and Tree_ClearAllSameTest :732: each Setup() replaces the session's Sale,
+        // and the one before keeps holding Front and Setup through its own cycle). It is taken off the outside count, so a
+        // node only such a cycle holds besides the walk keeps main's answer.
+        let mut cycle = vec![0; outside.len()];
+        let cycle_held = |m: &Rc<RefCell<Instance>>| {
+            if let Some(k) = walk.index(m) {
+                cycle[k] += 1;
             }
-            let Ok(inst) = h.try_borrow() else {
-                known = false;
-                return;
-            };
-            let object = inst.object as usize;
-            let Some(holder) = self.walk_holder(object, std::ptr::eq(Rc::as_ptr(h), test)) else {
-                return;
-            };
-            for (v, g) in inst.globals.iter().zip(&objects[object].globals) {
-                name(v, &|root| holder.names(&g.ty, root), 1);
-            }
-        });
+        };
+        al_builtins::instance_cycles::for_each_by_reach(
+            |h| {
+                if !known || Rc::ptr_eq(h, site.instance) || walk.index(h).is_some() {
+                    return;
+                }
+                let Ok(inst) = h.try_borrow() else {
+                    known = false;
+                    return;
+                };
+                let object = inst.object as usize;
+                let Some(holder) = self.walk_holder(object, std::ptr::eq(Rc::as_ptr(h), test)) else {
+                    return;
+                };
+                for (v, g) in inst.globals.iter().zip(&objects[object].globals) {
+                    name(v, &|root| holder.names(&g.ty, root), 1);
+                }
+            },
+            cycle_held,
+        );
         if !known {
             return None;
+        }
+        // A Codeunit local of the `[Test]` method holds the root of the SingleInstance session whose procedure without
+        // parameters, called by the method, runs `ClearAll()` (ClearSharedCodeunitWalkFacts.al C8_TestLocalHoldsSessionView
+        // :789, Sess.ClearInside()). With a parameter, the procedure could reassign a local of the method.
+        let locals = &self.walk_test_locals;
+        let mut held_root = 0;
+        if (at, kind) == (WalkSite::OwnerByTest, Owner::SingleInstance)
+            && self.call_stack.get(base + 1).map(|c| c.serial) == Some(locals.serial)
+            && self.frame_routine(base + 1).is_some_and(|(_, _, r)| r.params == 0)
+        {
+            held_root = locals
+                .held
+                .iter()
+                .filter(|p| **p == Rc::as_ptr(&walk.reached[0]))
+                .count();
         }
         if at == WalkSite::TestMethod {
             let slots = &objects[site.object].routines[site.routine].locals;
@@ -267,6 +312,10 @@ impl Session {
                 }
             }
         }
+        named[0] += held_root;
+        for (n, c) in outside.iter_mut().zip(&cycle) {
+            *n = n.saturating_sub(*c);
+        }
         (named == outside).then(|| outside.iter().any(|n| *n > 0))
     }
 
@@ -282,6 +331,21 @@ impl Session {
         }
     }
 
+    /// Notes the Codeunit locals of frame `f` before a procedure it calls runs, when `f` is the frame the test codeunit runs
+    /// in ([`TestLocals`]; `Session::finish_call`). The walk reads them only when that frame runs a `[Test]` method.
+    pub(crate) fn note_test_locals(&mut self, f: &crate::Frame) {
+        let slots = &self.engine.program.objects[f.object].routines[f.routine].locals;
+        let t = &mut self.walk_test_locals;
+        // The callee's frame takes the next serial (`calls_made` counts up as it is made).
+        t.serial = self.calls_made + 1;
+        t.held.clear();
+        for (v, s) in f.locals.iter().zip(slots) {
+            if let (RtType::Codeunit(_), Value::Codeunit(rc)) = (&s.ty, v) {
+                t.held.push(Rc::as_ptr(rc));
+            }
+        }
+    }
+
     /// Adds `rc` and every instance its codeunit links reach to `walk`, each once, and the facts of each.
     fn walk_reach(&self, rc: &Rc<RefCell<Instance>>, walk: &mut Walk) {
         // An instance no call made yet stays as it is (`reset_once`), and a SingleInstance codeunit keeps its state
@@ -290,6 +354,12 @@ impl Session {
             || !self.plain_codeunit(rc.borrow().object as usize)
             || walk.reached.iter().any(|r| Rc::ptr_eq(r, rc))
         {
+            return;
+        }
+        // The deepest measured node sits four levels below the root (ClearSharedCodeunitTreeIface.al header: Store (level 0) ->
+        // Front -> Mid -> Low -> "CSI V4" at level 4); ClearSharedCodeunitSaleTree.al lists a deeper tree as not measured.
+        if walk.path.len() > 4 {
+            walk.unmeasured = true;
             return;
         }
         walk.reached.push(rc.clone());
@@ -312,6 +382,17 @@ impl Session {
         }
         let inst = rc.borrow();
         for (g, slot) in inst.globals.iter().zip(&self.engine.program.objects[object].globals) {
+            // A RecordRef, FieldRef or KeyRef that read or wrote a row, or that a variable outside the instance shares:
+            // ClearSharedCodeunitSaleTree.al lists a RecordRef with a loaded row as not measured; the tree cells measure one
+            // only the node holds ([`Session::tree_ref_as_measured`], the rule of main's tree cells).
+            let refs = |v: &Value| match v {
+                Value::Library(_, l) => Rc::strong_count(l) == 1 && self.tree_ref_as_measured(rc, v),
+                _ => true,
+            };
+            walk.unmeasured |= match g {
+                Value::Array(items) => !items.borrow().iter().all(refs),
+                v => !refs(v),
+            };
             match (&slot.ty, g) {
                 // A codeunit global of a plain codeunit that holds no made instance and whose type is, or reaches by
                 // codeunit globals, a codeunit on the path (a self link or a cycle of types): no probe of the walk
@@ -330,7 +411,7 @@ impl Session {
                 (RtType::Codeunit(_), Value::Codeunit(n)) => self.walk_edge(n, walk),
                 // An interface on a plain implementing codeunit is reset in place and stays bound
                 // (ClearSharedCodeunitSaleTreeIfaceViewIfaceVar.al Tree_SessionClearAll_OverDirtyTree :454;
-                // ClearSharedCodeunitWalkFacts.al Bridge_IfaceVar_ViewInSessionInterface :590). One on a SingleInstance
+                // ClearSharedCodeunitWalkFacts.al Bridge_IfaceVar_ViewInSessionInterface :594). One on a SingleInstance
                 // codeunit is not measured (cell C10).
                 (RtType::Interface(_), Value::Codeunit(n)) => {
                     walk.unmeasured |= !self.plain_codeunit(n.borrow().object as usize);
