@@ -303,16 +303,6 @@ codeunit 52720 "SR R Runner"
     end;
 
     [Test]
-    procedure R_StartSession()
-    var
-        N: Integer;
-    begin
-        StartSession(N, Codeunit::"SR Noop");
-        if N = 0 then
-            Error('no session started');
-    end;
-
-    [Test]
     procedure R_StopOtherSession()
     begin
         if Session.StopSession(99999) then

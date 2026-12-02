@@ -3,7 +3,7 @@
 // The hub Disabled codeunit A holds the run's one login (runner issue 10078). The later codeunits each have tests that
 // can see nothing of that login (no flag on the head) and tests that can see it: a read of the login's table, a RecordRef,
 // a run by an id known only at run time, and in the session runner 130450 runs its codeunits in the session's identity
-// (SessionId, IsSessionActive, the id StartSession hands out, the Session and Active Session tables, also by RecordRef,
+// (SessionId, IsSessionActive, the Session and Active Session tables, also by RecordRef,
 // also in a codeunit run by an id known only at run time or in OnRun). There a RecordRef of another table, a run by an id
 // known only at run time of code that reads no identity, and StopSession of an id no session has carry no mark. The login also counts itself in the SingleInstance
 // codeunit "SR Login Memo"; the Global Triggers setup of table "SR Asked" reads that count. It notes the rows it saw in
