@@ -12,7 +12,7 @@
 //! Entry points: `from_builtin`, `read`, `format`.
 
 use crate::assumptions::{Assumption, assume};
-use crate::native::{Ctx, Signal, unsupported};
+use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::value::{CaptionedOption, Value};
 
 /// `Variant.FromOptionField#1`: the Option with the captions (the field's value converted by the lowering) and the
@@ -58,7 +58,7 @@ pub fn format(
     ctx: &mut dyn Ctx,
     mut r: Option<&mut Value>,
     args: &mut [Value],
-    inner: fn(&mut dyn Ctx, Option<&mut Value>, &mut [Value]) -> Result<Value, Signal>,
+    inner: NativeFn,
 ) -> Result<Value, Signal> {
     let Some(Value::CaptionedOption(c)) = args.first() else {
         return inner(ctx, r, args);
