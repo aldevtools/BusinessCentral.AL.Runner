@@ -204,11 +204,11 @@ mod tests {
         let j = json(&sample(), both, 7, &labels);
         assert_eq!(
             j["capturedValues"][0],
-            json!({"scopeName":"OnRun","variableName":"x","value":1.5,"statementId":11,"loop":7,"iteration":2})
+            json!({"scopeName":"OnRun","variableName":"x","value":1.5,"statementId":11,"file":"/w/a.al","line":4,"column":9,"loop":7,"iteration":2})
         );
         assert_eq!(
             j["capturedValues"][1],
-            json!({"scopeName":"OnRun","variableName":"l","value":null,"statementId":12,"captureError":"a List is not rendered yet"})
+            json!({"scopeName":"OnRun","variableName":"l","value":null,"statementId":12,"file":"/w/a.al","line":5,"column":9,"captureError":"a List is not rendered yet"})
         );
         let l = &j["loops"][0];
         assert_eq!(
@@ -227,8 +227,28 @@ mod tests {
         );
         assert_eq!(
             j["messages"][0],
-            json!({"text":"hi","scopeName":"OnRun","statementId":12,"loop":7,"iteration":2})
+            json!({"text":"hi","scopeName":"OnRun","statementId":12,"file":"/w/a.al","line":5,"column":9,"loop":7,"iteration":2})
         );
+    }
+
+    #[test]
+    fn a_statement_without_a_place_gives_its_record_no_position() {
+        let mut c = sample();
+        c.locations.remove(&12);
+        let both = CaptureConfig {
+            values: true,
+            loops: true,
+        };
+        let j = json(&c, both, 0, &labels);
+        assert_eq!(
+            j["capturedValues"][1],
+            json!({"scopeName":"OnRun","variableName":"l","value":null,"statementId":12,"captureError":"a List is not rendered yet"})
+        );
+        assert_eq!(
+            j["messages"][0],
+            json!({"text":"hi","scopeName":"OnRun","statementId":12,"loop":0,"iteration":2})
+        );
+        assert_eq!(j["capturedValues"][0]["line"], 4);
     }
 
     #[test]

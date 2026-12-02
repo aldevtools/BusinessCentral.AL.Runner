@@ -988,6 +988,251 @@ fn run_tests_puts_the_capture_on_the_test_line() {
     s.line();
 }
 
+const MESSAGE_TESTS: &str = r#"
+codeunit 50310 "Message Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('Msg')]
+    procedure Handled()
+    var
+        i: Integer;
+        Sum: Integer;
+    begin
+        for i := 1 to 2 do begin
+            Sum += i;
+            Message('M%1', i);
+        end;
+    end;
+
+    [Test]
+    procedure Unhandled()
+    begin
+        Message('nobody takes it');
+    end;
+
+    [MessageHandler]
+    procedure Msg(Text: Text[1024])
+    begin
+    end;
+}
+"#;
+
+/// The line and the byte column (both from 1) of the first `needle` in `source`.
+fn place_of(source: &str, needle: &str) -> (u64, u64) {
+    let (i, text) = source
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.contains(needle))
+        .unwrap_or_else(|| panic!("{needle} not in the source"));
+    (i as u64 + 1, text.find(needle).unwrap() as u64 + 1)
+}
+
+fn test_line_named<'a>(lines: &'a [Value], method: &str) -> &'a Value {
+    lines
+        .iter()
+        .find(|l| l["type"] == "test" && l["method"] == method)
+        .unwrap_or_else(|| panic!("no test line of {method}: {lines:?}"))
+}
+
+/// Al-runner issue 9984: with `iterationTracking` a `runTests` test line has the tagged `messages` of its test, in the
+/// shape of `execute`'s. A message a handler took and one that failed as Unhandled UI are both listed: both calls ran.
+#[test]
+fn run_tests_puts_the_tagged_messages_on_the_test_line() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "msgs", MESSAGE_TESTS);
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "captureValues": true, "iterationTracking": true}));
+    let lines = s.until_summary();
+    let handled = test_line_named(&lines, "Handled");
+    assert_eq!(handled["status"], "pass", "{handled}");
+    let loop_id = handled["loops"][0]["id"].clone();
+    let m = handled["messages"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no messages: {handled}"));
+    let tags: Vec<(Value, Value, Value, Value)> = m
+        .iter()
+        .map(|m| {
+            (
+                m["text"].clone(),
+                m["scopeName"].clone(),
+                m["loop"].clone(),
+                m["iteration"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        tags,
+        vec![
+            (json!("M1"), json!("Handled"), loop_id.clone(), json!(1)),
+            (json!("M2"), json!("Handled"), loop_id, json!(2)),
+        ],
+        "{handled}"
+    );
+    assert!(m.iter().all(|m| m["statementId"].is_u64()), "{handled}");
+    let unhandled = test_line_named(&lines, "Unhandled");
+    assert_eq!(unhandled["status"], "fail", "{unhandled}");
+    let m = &unhandled["messages"];
+    assert_eq!(m.as_array().map(Vec::len), Some(1), "{unhandled}");
+    assert_eq!(
+        (m[0]["text"].as_str(), m[0]["scopeName"].as_str(), m[0].get("loop")),
+        (Some("nobody takes it"), Some("Unhandled"), None),
+        "{unhandled}"
+    );
+    // Without `iterationTracking` there are none, as on `execute`.
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "captureValues": true}));
+    let lines = s.until_summary();
+    assert!(
+        test_line_named(&lines, "Handled").get("messages").is_none(),
+        "{lines:?}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// Al-runner issue 9986: a captured value and a tagged message carry the `file`, `line` and `column` of their statement,
+/// the place `coverage` gives the same statement id, on `runTests` and on `execute`.
+#[test]
+fn captured_values_and_messages_carry_the_place_of_their_statement() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "places", MESSAGE_TESTS);
+    let mut s = started();
+    // Every value and message is where the coverage table puts its statement.
+    let placed_as_covered = |records: &[Value], coverage: &Value| {
+        assert!(!records.is_empty());
+        for r in records {
+            let id = &r["statementId"];
+            let (file, st) = coverage
+                .as_array()
+                .unwrap()
+                .iter()
+                .find_map(|f| {
+                    let st = f["statements"].as_array().unwrap().iter().find(|st| &st["id"] == id)?;
+                    Some((f["file"].clone(), st.clone()))
+                })
+                .unwrap_or_else(|| panic!("statement {id} not covered: {coverage}"));
+            assert_eq!(
+                (&r["file"], &r["line"], &r["column"]),
+                (&file, &st["line"], &st["column"]),
+                "{r}"
+            );
+        }
+    };
+    s.send(
+        json!({"command": "runTests", "sourcePaths": [a], "test": "Codeunit50310.Handled",
+        "captureValues": true, "iterationTracking": true, "coverage": "hit"}),
+    );
+    let lines = s.until_summary();
+    let t = test_line_named(&lines, "Handled");
+    let coverage = &lines.last().unwrap()["coverage"];
+    let values = t["capturedValues"].as_array().unwrap();
+    let messages = t["messages"].as_array().unwrap();
+    placed_as_covered(values, coverage);
+    placed_as_covered(messages, coverage);
+    // And that is the place in the source.
+    let file = a.join("src/T.al").to_string_lossy().to_string();
+    let sum = values.iter().find(|v| v["variableName"] == "Sum").unwrap();
+    let (line, column) = place_of(MESSAGE_TESTS, "Sum += i;");
+    assert_eq!(
+        (sum["file"].as_str(), sum["line"].as_u64(), sum["column"].as_u64()),
+        (Some(file.as_str()), Some(line), Some(column)),
+        "{sum}"
+    );
+    let (line, column) = place_of(MESSAGE_TESTS, "Message('M%1', i);");
+    assert_eq!(
+        (
+            messages[0]["file"].as_str(),
+            messages[0]["line"].as_u64(),
+            messages[0]["column"].as_u64()
+        ),
+        (Some(file.as_str()), Some(line), Some(column)),
+        "{t}"
+    );
+    // `execute`: the values of the test and the tagged messages of the response.
+    let code = "codeunit 50105 X5\n{\n    trigger OnRun()\n    var\n        i: Integer;\n    begin\n        for i := 1 to 2 do\n            Message(Format(i));\n    end;\n}";
+    s.send(
+        json!({"command": "execute", "code": code, "captureValues": true, "iterationTracking": true, "coverage": true}),
+    );
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    placed_as_covered(r["tests"][0]["capturedValues"].as_array().unwrap(), &r["coverage"]);
+    let messages = r["messages"].as_array().unwrap();
+    placed_as_covered(messages, &r["coverage"]);
+    let (line, column) = place_of(code, "Message(Format(i));");
+    assert_eq!(
+        (messages[0]["line"].as_u64(), messages[0]["column"].as_u64()),
+        (Some(line), Some(column)),
+        "{r}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// The `coverage` list of `"coverage": "hit"`: the full list less its statements without a run, and less the files left
+/// with none.
+fn ran_only(full: &Value) -> Value {
+    let ran: Vec<Value> = full
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| {
+            let statements: Vec<Value> = f["statements"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|s| s["hits"] != 0)
+                .cloned()
+                .collect();
+            (!statements.is_empty()).then(|| json!({"file": f["file"], "statements": statements}))
+        })
+        .collect();
+    json!(ran)
+}
+
+fn statement_count(coverage: &Value) -> usize {
+    coverage
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["statements"].as_array().unwrap().len())
+        .sum()
+}
+
+/// Al-runner issue 9983: `execute` takes `"coverage": "hit"` as `runTests` does (only the statements that ran), and
+/// answers another value with the error `runTests` gives.
+#[test]
+fn execute_takes_coverage_hit_as_run_tests_does() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "mixed", MIXED);
+    let mut s = started();
+    let code = "codeunit 50104 X4 { procedure Unused() begin Message('never'); end; trigger OnRun() begin Message('ran'); end; }";
+    let mut ask = |coverage: Value| {
+        s.send(json!({"command": "execute", "code": code, "coverage": coverage}));
+        s.line()
+    };
+    let full = ask(json!(true));
+    let hit = ask(json!("hit"));
+    assert_eq!(
+        (full["exitCode"].as_i64(), hit["exitCode"].as_i64()),
+        (Some(0), Some(0)),
+        "{full} {hit}"
+    );
+    let ran = ran_only(&full["coverage"]);
+    assert!(
+        statement_count(&ran) > 0 && statement_count(&ran) < statement_count(&full["coverage"]),
+        "{full}"
+    );
+    assert_eq!(hit["coverage"], ran, "{hit}");
+    let bad = ask(json!("all"));
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "coverage": "all"}));
+    let run_tests_bad = s.until_summary().pop().unwrap();
+    assert!(bad["error"].as_str().is_some_and(|e| e.contains("`coverage`")), "{bad}");
+    assert_eq!(bad["error"], run_tests_bad["error"], "{run_tests_bad}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
 #[test]
 fn announce_start_writes_one_started_line_before_the_first_test() {
     let d = tempfile::tempdir().unwrap();
@@ -2846,34 +3091,12 @@ fn coverage_hit_lists_the_statements_that_ran_and_a_coverage_request_keeps_the_b
     assert_eq!(again["coverage"], full["coverage"]);
     assert_eq!(again["perTestCoverage"], full["perTestCoverage"]);
     assert_eq!(hit["perTestCoverage"], full["perTestCoverage"]);
-    // The full list less its statements without a run, and less the files left with none.
-    let ran: Vec<Value> = full["coverage"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|f| {
-            let statements: Vec<Value> = f["statements"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|s| s["hits"] != 0)
-                .cloned()
-                .collect();
-            (!statements.is_empty()).then(|| json!({"file": f["file"], "statements": statements}))
-        })
-        .collect();
-    let all = |v: &Value| {
-        v.as_array()
-            .unwrap()
-            .iter()
-            .map(|f| f["statements"].as_array().unwrap().len())
-            .sum::<usize>()
-    };
+    let ran = ran_only(&full["coverage"]);
     assert!(
-        all(&json!(ran)) > 0 && all(&json!(ran)) < all(&full["coverage"]),
+        statement_count(&ran) > 0 && statement_count(&ran) < statement_count(&full["coverage"]),
         "{full}"
     );
-    assert_eq!(hit["coverage"], json!(ran), "{hit}");
+    assert_eq!(hit["coverage"], ran, "{hit}");
     s.send(json!({"command": "runTests", "sourcePaths": [main], "coverage": "all"}));
     let lines = s.until_summary();
     assert!(
