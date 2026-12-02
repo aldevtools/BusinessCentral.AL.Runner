@@ -6,9 +6,10 @@
 //! with code Expression:Parse after the first row (`client_arithmetic_open_error`). An open that fails between the two
 //! marks the assumption where the measured Visible answer stands (`client_arithmetic_failed_open`); a row trigger's
 //! error at OpenEdit of such a Card keeps main's failed open but withholds main's text, which differs from BC's (the
-//! trigger's own error) (`client_arithmetic_row_trigger_error`). Every other shape, route, major, page, table and field
-//! keeps main's way: the page opens and the expression runs as AL code; only an error out of that evaluation, where
-//! main failed, is refused (`refuse_raised_arithmetic`).
+//! trigger's own error) (`client_arithmetic_row_trigger_error`). Every other shape, route, page, table and field keeps
+//! main's way (a major the probe did not run inherits the nearest measured one, flagged): the page opens and the
+//! expression runs as AL code; only an error out of that evaluation, where main failed, is refused
+//! (`refuse_raised_arithmetic`).
 //! Entry points: `client_arithmetic_gate`, `client_arithmetic_visible`, `client_arithmetic_open_error`,
 //! `client_arithmetic_failed_open`, `client_arithmetic_row_trigger_error`, `refuse_raised_arithmetic`.
 use super::*;
@@ -89,9 +90,7 @@ impl Session {
         let with: Vec<usize> = (0..page.controls.len())
             .filter(|&i| !page.controls[i].client_arithmetic.is_empty())
             .collect();
-        let Some(visible_reads) = self.visible_reads() else {
-            return false;
-        };
+        let visible_reads = self.visible_reads().value;
         let object = st.borrow().object as usize;
         let table = self.page_source_table(st);
         // The cells' pages and table state what CELL_PAGE_PROPERTIES and CELL_TABLE_PROPERTIES list, nothing else (no
@@ -205,8 +204,8 @@ impl Session {
         if !arithmetic_on(&page_of(&engine, st).controls[idx], "visible") || !st.borrow().client_arithmetic_measured {
             return Ok(None);
         }
-        if self.visible_reads() != Some(true) {
-            assume(Assumption::ControlExprArithmetic);
+        if !self.visible_reads().value {
+            self.assume_arithmetic();
             return Err(parse_error());
         }
         let main = self.prop_bool_now(st, idx, "visible", true);
@@ -229,7 +228,7 @@ impl Session {
         if !self.arithmetic_on_row(st) && !empty_card_view {
             return self.arithmetic_back_to_main(st);
         }
-        assume(Assumption::ControlExprArithmetic);
+        self.assume_arithmetic();
         if self.arithmetic_raises(st) {
             return Err(parse_error());
         }
@@ -260,7 +259,7 @@ impl Session {
             return e;
         }
         if self.arithmetic_on_row(st) || self.arithmetic_card_view(st) {
-            assume(Assumption::ControlExprArithmetic);
+            self.assume_arithmetic();
             return e;
         }
         match self.arithmetic_back_to_main(st) {
@@ -297,10 +296,16 @@ impl Session {
         self.is_card(st) && st.borrow().mode == PageMode::View && !self.arithmetic_raises(st)
     }
 
-    /// Whether a field control's Visible with arithmetic reads on this major (`Some(true)`, 29), fails the open
-    /// (`Some(false)`) or was not measured (`None`).
-    fn visible_reads(&self) -> Option<bool> {
+    /// Whether a field control's Visible with arithmetic reads on this major (`true`, 29) or fails the open (`false`); a
+    /// major the probe did not run inherits the nearest one, marked where the answers are served (`assume_arithmetic`).
+    fn visible_reads(&self) -> al_version::Resolved<bool> {
         al_version::control_expr_arithmetic_visible_reads(self.engine.target.as_ref())
+    }
+
+    /// Marks the assumption where a measured answer is served, and the inherited mark on a major the probe did not run.
+    fn assume_arithmetic(&self) {
+        assume(Assumption::ControlExprArithmetic);
+        al_builtins::assumptions::inherited_in(self.engine.target.as_ref(), self.visible_reads());
     }
 
     /// Whether an expression of this kind on page `st` fails the open: an Editable or Enabled.
