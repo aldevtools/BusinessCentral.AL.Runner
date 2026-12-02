@@ -43,17 +43,21 @@ NG PageRecordTemporary::Run	ASSUMED no-client-current-is-odata,no-client-session
 NG PublishedCodeunit::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
 NG PublishedCodeunit::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
 NG PublishedCodeunit::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
-NG PublishedPage::Run	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): an object published as a web service is not measured
+NG PublishedPage::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG PublishedPage::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG PublishedPage::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
 NG R CompanyOtherChars::CompanyOtherChars	REFUSED GetUrl(ClientType::Current; the call had 2 arguments) in a session without a client (--no-client): a company of other characters than letters, digits, space and
 NG R OtherCompanyRecord::OtherCompanyRecord	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): a company other than CompanyName() with a record is not measu
 NG R OtherCompanyUnknown::OtherCompanyUnknown	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): a company other than CompanyName(), the empty text or My Comp
 NG R OtherSourceTablePage::OtherSourceTablePage	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this page with a record is not measured
 NG R SeededPageRecord::SeededPageRecord	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): a page published as a web service with a record is not measur
-NG R TenantSeededQuery::TenantSeededQuery	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): an object published as a web service is not measured
 NG R UndeclaredReport::UndeclaredReport	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): this object type or id is not measured
-NG SystemPublishedCodeunit::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
-NG SystemPublishedCodeunit::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
-NG SystemPublishedCodeunit::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG ServiceRowCompanies::SeededQueryEmptyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG ServiceRowCompanies::SeededQueryEmptyCompany	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG ServiceRowCompanies::SeededQueryEmptyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG ServiceRowCompanies::SeededQueryMyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG ServiceRowCompanies::SeededQueryMyCompany	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG ServiceRowCompanies::SeededQueryMyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
 NG Tests::CompanyChars	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
 NG Tests::CompanyChars	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
 NG Tests::CompanyChars	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29

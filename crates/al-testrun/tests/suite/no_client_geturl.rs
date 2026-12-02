@@ -143,6 +143,10 @@ codeunit 50110 "NG Tests"
     // A page id that a seeded Web Service row names (al-vm platform/seed.rs, AccountantPortalActivityCues).
     [Test] procedure PublishedPage() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 1314)); end;
     [Test] procedure SystemPublishedCodeunit() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Codeunit, 1801)); end;
+    // The same rows with the empty company and `My Company` (cells service_row_page_1314_*, service_row_codeunit_1801_*).
+    [Test] procedure PublishedPageEmptyCompany() begin Show(GetUrl(ClientType::Current, '', ObjectType::Page, 1314)); end;
+    [Test] procedure PublishedPageMyCompany() begin Show(GetUrl(ClientType::Current, 'My Company', ObjectType::Page, 1314)); end;
+    [Test] procedure SystemPublishedCodeunitMyCompany() begin Show(GetUrl(ClientType::Current, 'My Company', ObjectType::Codeunit, 1801)); end;
 }
 
 codeunit 50112 "NG PageRecEmptyCo"
@@ -243,6 +247,15 @@ fn the_probes_other_cells_are_served_and_flagged() {
                 "PublishedPage",
                 "URL http://localhost:7048/BC/ODataV4/Company('CRONUS%20International%20Ltd.')/AccountantPortalActivityCues",
             ),
+            (
+                "PublishedPageEmptyCompany",
+                "URL http://localhost:7048/BC/ODataV4/AccountantPortalActivityCues",
+            ),
+            (
+                "PublishedPageMyCompany",
+                "URL http://localhost:7048/BC/ODataV4/Company('My%20Company')/AccountantPortalActivityCues",
+            ),
+            ("SystemPublishedCodeunitMyCompany", "URL "),
         ] {
             assert_eq!(result(&rt, test).outcome, Outcome::Fail(url.into()), "{bc} {test}");
             assert!(flagged(&rt, test), "{bc} {test} is not flagged");
@@ -300,7 +313,8 @@ fn without_the_option_current_keeps_the_web_address() {
 // Objects the app's own WebServices.xml publishes (review round 3 of the pull request for al-runner issue 9707). The probe's
 // page_published cell measures a page published by a TenantWebService element (ObjectType `Page`, Published `true`): the
 // service address, with CompanyName(), the empty text and `My Company`; its codeunit_published cell a codeunit (`CodeUnit`)
-// with CompanyName(): the empty text. Every other shape of the file is not run, and so is a file the runner cannot read.
+// with CompanyName(): the empty text. Every other published shape of the file (and each of them in a file the runner cannot
+// read) gives what it gives without the option, unmarked; a page it publishes with a record is not run.
 const XML_SHAPES: &str = r#"
 table 50150 "X Row" { fields { field(1; "No."; Code[20]) { } } keys { key(PK; "No.") { Clustered = true; } } }
 page 50151 "X Card" { PageType = Card; SourceTable = "X Row"; }
@@ -332,7 +346,7 @@ fn xml_row(object_type: &str, id: &str, name: &str, published: &str) -> al_ir::W
     }
 }
 
-fn run_with_xml(web_services: al_ir::WebServicesXml) -> CorpusRuntime {
+fn run_with_xml(web_services: al_ir::WebServicesXml, no_client: bool) -> CorpusRuntime {
     let target = al_version::Target::for_bc(al_version::BcVersion::parse("29.1").unwrap());
     CorpusRuntime::run_suites_with(
         vec![AppSource {
@@ -351,20 +365,30 @@ fn run_with_xml(web_services: al_ir::WebServicesXml) -> CorpusRuntime {
         Default::default(),
         &[SuiteRun::everything()],
         &RunOptions {
-            no_client: true,
+            no_client,
             ..Default::default()
         },
     )
 }
 
+/// A published object no cell measured: the outcome of the run without the option, not marked with the probe's assumption.
+fn kept(rt: &CorpusRuntime, without: &CorpusRuntime, test: &str) {
+    assert_eq!(result(rt, test).outcome, result(without, test).outcome, "{test}");
+    assert!(!flagged(rt, test), "{test} is flagged");
+}
+
 #[test]
 fn an_object_the_apps_web_services_xml_publishes() {
-    let rt = run_with_xml(al_ir::WebServicesXml::Rows(vec![
-        xml_row("Page", "50151", "XCard", "true"),
-        xml_row("CodeUnit", "50153", "XService", "true"),
-        xml_row("Query", "50152", "XQuery", "true"),
-        xml_row("Page", "50154", "XUnpublished", "false"),
-    ]));
+    let rows = || {
+        al_ir::WebServicesXml::Rows(vec![
+            xml_row("Page", "50151", "XCard", "true"),
+            xml_row("CodeUnit", "50153", "XService", "true"),
+            xml_row("Query", "50152", "XQuery", "true"),
+            xml_row("Page", "50154", "XUnpublished", "false"),
+        ])
+    };
+    let rt = run_with_xml(rows(), true);
+    let without = run_with_xml(rows(), false);
     for (test, url) in [
         (
             "XmlPage",
@@ -380,17 +404,14 @@ fn an_object_the_apps_web_services_xml_publishes() {
         assert_eq!(result(&rt, test).outcome, Outcome::Fail(url.into()), "{test}");
         assert!(flagged(&rt, test), "{test} is not flagged");
     }
-    for (test, why) in [
-        ("XmlCodeunitEmptyCompany", "an object published as a web service"),
-        ("XmlQuery", "an object published as a web service"),
-        ("XmlUnpublished", "an object published as a web service"),
-        ("XmlPageRecord", "a page published as a web service with a record"),
-    ] {
-        not_run(&rt, test, why);
+    for test in ["XmlCodeunitEmptyCompany", "XmlQuery", "XmlUnpublished"] {
+        kept(&rt, &without, test);
     }
+    not_run(&rt, "XmlPageRecord", "a page published as a web service with a record");
     // A file the runner cannot read may publish any of them.
-    let rt = run_with_xml(al_ir::WebServicesXml::Unread("WebServices.xml: element <Other>".into()));
+    let unread = || al_ir::WebServicesXml::Unread("WebServices.xml: element <Other>".into());
+    let (rt, without) = (run_with_xml(unread(), true), run_with_xml(unread(), false));
     for test in ["XmlPage", "XmlCodeunit", "XmlQuery"] {
-        not_run(&rt, test, "an object published as a web service");
+        kept(&rt, &without, test);
     }
 }

@@ -296,7 +296,9 @@ mod tests {
             }),
             ("runtime", |m| m.runtime = Some((16, 0))),
             ("app_json_keys", |m| m.app_json_keys = vec!["id".into()]),
-            ("web_services", |m| m.web_services = al_ir::WebServicesXml::Unread(String::new())),
+            ("web_services", |m| {
+                m.web_services = al_ir::WebServicesXml::Unread(String::new())
+            }),
         ];
         let plain = manifest_digest(&Manifest::default());
         for (name, change) in changes {

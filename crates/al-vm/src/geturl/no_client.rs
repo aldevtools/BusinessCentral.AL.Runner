@@ -4,16 +4,18 @@
 //! and in a test method, Current gives what ODataV4 gives, the same on each of the three majors: the probe app
 //! tests/al-language-webservice-geturl of corpus PR 1718 (WsGetUrlCurrentTests.al, one assert per cell) and the reporter of the
 //! issue. Assumption `no-client-current-is-odata`: its text names every served shape with its cell; each other shape is refused.
+//! A published object decides the answer: the gate reads the apps' WebServices.xml rows (`AppInfo::web_services`, read at load
+//! by `al_deps::load::web_services_xml`) and the Web Service and Tenant Web Service rows of the store (`platform/seed.rs`).
 //! Entry point: `Session::get_url_current_no_client`.
 
 use super::{encode, member, record_arg, service_row_type};
 use crate::Session;
 use crate::platform::seed::{ServiceRow, ServiceTable};
-use al_ir::WebServicesXml;
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{LibraryValue, Value};
 use al_ir::ObjKind;
+use al_ir::WebServicesXml;
 
 /// Whether `company` is of the measured characters: ASCII letters and digits, space and `.&/'é%` (cells company_current
 /// `CRONUS International Ltd.`, company_mycompany `My Company`, company_chars `A&B/C''D é`, company_2 `Company 2`,
@@ -24,11 +26,13 @@ fn company_measured(company: &str) -> bool {
         .all(|c| c.is_ascii_alphanumeric() || " .&/'é%".contains(c))
 }
 
-/// What the call gives: the ODataV4 address, the empty text, or the address of a published service (its name after it).
+/// What the call gives: the ODataV4 address, the empty text, the address of a published service (its name after it), or, for
+/// a published object in a form no cell measured, what it gives without the option (`Session::get_url`, `None`).
 enum Answer {
     Address,
     Empty,
     Service(String),
+    Main,
 }
 
 /// What the apps' WebServices.xml say about one object: no row names it, one row of the measured form names it (its Service
@@ -61,10 +65,10 @@ fn object_kind(object: Option<&str>) -> Option<ObjKind> {
 
 impl Session {
     /// `GetUrl(ClientType::Current, ...)` in the test session under `--no-client`: what ODataV4 gives in a web-service session,
-    /// cell by cell of the probe (the comments name each served cell). The checks come first, so a refused call is not
-    /// marked; the owner of the client type marks a served one.
-    pub(super) fn get_url_current_no_client(&mut self, args: &[Value]) -> Result<Value, Signal> {
-        let refuse = |why: &str| -> Result<Value, Signal> {
+    /// cell by cell of the probe (the comments name each served cell), or `None` to keep the path without the option. The
+    /// checks come first, so a refused or kept call is not marked; the owner of the client type marks a served one.
+    pub(super) fn get_url_current_no_client(&mut self, args: &[Value]) -> Result<Option<Value>, Signal> {
+        let refuse = |why: &str| -> Result<Option<Value>, Signal> {
             unsupported(format!(
                 "GetUrl(ClientType::Current; the call had {} arguments) in a session without a client (--no-client): {why} is not measured",
                 args.len()
@@ -88,17 +92,23 @@ impl Session {
             },
             _ => return refuse("this argument list"),
         };
-        let kind = self.no_client_client_type();
-        let address =
-            |session: &Self| session.service_address(kind, &encode(&company.replace('\'', "''"))?, args.len());
-        match answer {
-            Answer::Address => address(self),
-            Answer::Empty => Ok(Value::Text("".into())),
+        // A served call reads (and so marks) the client type; a kept one returns unmarked.
+        let address = |session: &Self| {
+            let kind = session.no_client_client_type();
+            session.service_address(kind, &encode(&company.replace('\'', "''"))?, args.len())
+        };
+        Ok(Some(match answer {
+            Answer::Main => return Ok(None),
+            Answer::Address => address(self)?,
+            Answer::Empty => {
+                self.no_client_client_type();
+                Value::Text("".into())
+            }
             Answer::Service(name) => match address(self)? {
-                Value::Text(base) => Ok(Value::Text(format!("{}/{name}", base.as_str()).into())),
-                other => unsupported(format!("GetUrl address {}", other.describe())),
+                Value::Text(base) => Value::Text(format!("{}/{name}", base.as_str()).into()),
+                other => return unsupported(format!("GetUrl address {}", other.describe())),
             },
-        }
+        }))
     }
 
     /// Which company of a three- or four-argument call is a measured one: the session's own (`CompanyName()`), the empty text,
@@ -141,30 +151,35 @@ impl Session {
         let tenant = self.service_table_row(ServiceTable::TenantWebService, ty, n)?;
         let own = company == &*self.cx.company;
         use ServiceRow::{None as No, Plain};
-        Ok(match (kind, xml, web, tenant) {
-            (_, Xml::None, No, No) => Ok(Answer::Empty),
+        Ok(Ok(match (kind, xml, web, tenant) {
+            (_, Xml::None, No, No) => Answer::Empty,
             // A page an app's WebServices.xml publishes as a Tenant Web Service (cell page_published, with CompanyName(), the
             // empty text and `My Company`): the service address.
-            (ObjKind::Page, Xml::Measured(name), No, No) if service_name_measured(&name) => Ok(Answer::Service(name)),
-            // With CompanyName(): a codeunit an app's WebServices.xml publishes (cell codeunit_published), that a Web Service
-            // row of a fresh tenant names (cell codeunit_web_service_row) or that a Tenant Web Service row a program
-            // inserted names (cell codeunit_row_inserted): the empty text.
-            (ObjKind::Codeunit, Xml::Measured(_), No, No)
-            | (ObjKind::Codeunit, Xml::None, Plain { seeded: true, .. }, No)
-            | (ObjKind::Codeunit, Xml::None, No, Plain { .. })
-                if own =>
-            {
-                Ok(Answer::Empty)
+            (ObjKind::Page, Xml::Measured(name), No, No) if service_name_measured(&name) => Answer::Service(name),
+            // A codeunit the Web Service row of a fresh tenant names (cells codeunit_web_service_row with CompanyName(),
+            // service_row_codeunit_1801_* with the empty text and `My Company`): the empty text.
+            (ObjKind::Codeunit, Xml::None, Plain { seeded: true, .. }, No) => Answer::Empty,
+            // With CompanyName(): a codeunit an app's WebServices.xml publishes (cell codeunit_published) or that a Tenant Web
+            // Service row names (cell codeunit_row_inserted, a row a program inserted): the empty text.
+            (ObjKind::Codeunit, Xml::Measured(_), No, No) | (ObjKind::Codeunit, Xml::None, No, Plain { .. }) if own => {
+                Answer::Empty
             }
-            // With CompanyName(): a page or query a Web Service row of a fresh tenant names (cells page_web_service_row,
-            // ms_query): the service address.
+            // A page or query the Web Service row of a fresh tenant names (cells page_web_service_row and ms_query with
+            // CompanyName(), service_row_page_1314_* and service_row_query_100_* with the empty text and `My Company`): the
+            // service address.
             (ObjKind::Page | ObjKind::Query, Xml::None, Plain { name, seeded: true }, No)
-                if own && service_name_measured(&name) =>
+                if service_name_measured(&name) =>
             {
-                Ok(Answer::Service(name))
+                Answer::Service(name)
             }
-            _ => Err("an object published as a web service"),
-        })
+            // With CompanyName(): a page a Tenant Web Service row names (cell page_row_inserted, a row a program inserted):
+            // the service address.
+            (ObjKind::Page, Xml::None, No, Plain { name, .. }) if own && service_name_measured(&name) => {
+                Answer::Service(name)
+            }
+            // Any other published object (a form, row or company no cell measured): the path without the option.
+            _ => Answer::Main,
+        }))
     }
 
     /// The row of the apps' WebServices.xml that names the object of `kind` and `id` ([`Xml`]).
@@ -192,7 +207,10 @@ impl Session {
             [r] if r.tenant
                 && r.published == "true"
                 && r.object_id == id.to_string()
-                && matches!((kind, r.object_type.as_str()), (ObjKind::Page, "Page") | (ObjKind::Codeunit, "CodeUnit")) =>
+                && matches!(
+                    (kind, r.object_type.as_str()),
+                    (ObjKind::Page, "Page") | (ObjKind::Codeunit, "CodeUnit")
+                ) =>
             {
                 Xml::Measured(r.service_name.clone())
             }
@@ -208,7 +226,8 @@ impl Session {
 
     /// Why the record of a five- or six-argument call is not a measured cell, or `Ok` when it is (cells page_record,
     /// page_record_usefilters_*, page_recordref, page_list_record, rec_*): CompanyName(); a page of id zero, or a compiled page
-    /// over the record's table (Card or List) that no Web Service or Tenant Web Service row names; a Record (UseFilters absent,
+    /// over the record's table (Card or List) that no WebServices.xml row and no Web Service or Tenant Web Service row names
+    /// (rec_published, a published page with a record, is measured but not built); a Record (UseFilters absent,
     /// false or true) or an open RecordRef (UseFilters absent, false or true), in any state of its row, filters and
     /// temporariness: the empty text.
     fn current_record_cell(&mut self, company: &str, args: &[Value]) -> Result<Result<(), &'static str>, Signal> {

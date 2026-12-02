@@ -281,11 +281,16 @@ impl Session {
                 return Ok(Value::Text("".into()));
             }
             Some("Web") => {}
-            // Under `--no-client` the test session is a web-service session: Current follows its client type.
-            Some("Current") if self.no_client_test_session() => return self.get_url_current_no_client(args),
             // In a test session Current answers as Web, alone and with a page (session-system/session/GetUrlShape.al:424,
             // 429, GU6924_Current_EqualsWhichForm). The other forms (a company, a record) are assumption `geturl-current-is-web`.
+            // Under `--no-client` the test session is a web-service session: Current follows its client type; a published
+            // object that `geturl/no_client.rs` does not serve keeps this path.
             Some("Current") => {
+                if self.no_client_test_session()
+                    && let Some(url) = self.get_url_current_no_client(args)?
+                {
+                    return Ok(url);
+                }
                 let pinned = args.len() == 1 || (args.len() == 4 && member(args.get(2)).as_deref() == Some("Page"));
                 if !pinned {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlCurrentIsWeb);

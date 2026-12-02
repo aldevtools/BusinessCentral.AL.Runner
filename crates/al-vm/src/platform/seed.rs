@@ -309,7 +309,10 @@ impl Session {
         object_type: i32,
         object_id: i32,
     ) -> Result<bool, al_builtins::native::Signal> {
-        Ok(!matches!(self.service_table_row(which, object_type, object_id)?, ServiceRow::None))
+        Ok(!matches!(
+            self.service_table_row(which, object_type, object_id)?,
+            ServiceRow::None
+        ))
     }
 
     /// The rows of the table `which` that name the object: the store's rows when the program has the table, else the rows of
@@ -366,7 +369,10 @@ impl Session {
             3 | 6 | 9 => true,
             12 => matches!(row[i], Value::Boolean(true)),
             id if id >= SYSTEM_FIELDS => true,
-            _ => matches!(al_builtins::ops::compare(&row[i], &blank[i]), Ok(std::cmp::Ordering::Equal)),
+            _ => matches!(
+                al_builtins::ops::compare(&row[i], &blank[i]),
+                Ok(std::cmp::Ordering::Equal)
+            ),
         });
         let name = match &row[pos(&t, 9)] {
             Value::Text(n) | Value::Code(n) => n.as_str().to_string(),

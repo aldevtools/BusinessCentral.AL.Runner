@@ -945,7 +945,10 @@ mod tests {
             "<ExportedData><TenantWebServiceCollection>",
         ] {
             std::fs::write(&file, other).unwrap();
-            assert!(matches!(web_services_xml(dir.path()), al_ir::WebServicesXml::Unread(_)), "{other}");
+            assert!(
+                matches!(web_services_xml(dir.path()), al_ir::WebServicesXml::Unread(_)),
+                "{other}"
+            );
         }
     }
 
