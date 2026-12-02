@@ -1,5 +1,5 @@
 // Neighbor of the sale-tree ClearAll cell (corpus PR 1789; the ClearAll walk, assumption clear-all-walk): TwoFilters.
-// Shape: an open RecordRef element with two filters. Served by the walk (clear-all-walk): it reads each RecordRef as main's tree cells do (no row read or written, only the node holds it), not the open elements or filters. The root is reset in place, the SingleInstance node keeps its state.
+// Shape: an open RecordRef element with two filters; the cells set one. Keeps main's answer: ClearSharedCodeunitTreeKinds.al (corpus PR 1789) measures array[3] of RecordRef, one open, one filter.
 
 table 91398 "SN19 Rec"
 {

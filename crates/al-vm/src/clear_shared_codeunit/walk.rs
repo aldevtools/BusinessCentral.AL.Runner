@@ -8,6 +8,7 @@
 //! main's cells serve no answer.
 
 use super::*;
+use al_builtins::library_kind::LibraryKind;
 
 /// What the walk found for one global of the owner.
 #[derive(Default)]
@@ -382,16 +383,13 @@ impl Session {
         }
         let inst = rc.borrow();
         for (g, slot) in inst.globals.iter().zip(&self.engine.program.objects[object].globals) {
-            // A RecordRef, FieldRef or KeyRef that read or wrote a row, or that a variable outside the instance shares:
-            // ClearSharedCodeunitSaleTree.al lists a RecordRef with a loaded row as not measured; the tree cells measure one
-            // only the node holds ([`Session::tree_ref_as_measured`], the rule of main's tree cells).
-            let refs = |v: &Value| match v {
-                Value::Library(_, l) => Rc::strong_count(l) == 1 && self.tree_ref_as_measured(rc, v),
-                _ => true,
-            };
-            walk.unmeasured |= match g {
-                Value::Array(items) => !items.borrow().iter().all(refs),
-                v => !refs(v),
+            // The tree cells hold a RecordRef only as an element of an array global ([`walk_ref`]); a RecordRef, FieldRef
+            // or KeyRef global of its own is in no cell. Any other library value (a TextBuilder) only the instance holds.
+            walk.unmeasured |= match (g, &slot.ty) {
+                (Value::Array(items), _) => !items.borrow().iter().enumerate().all(|(i, e)| walk_ref(i, e)),
+                (_, RtType::Library(LibraryKind::RecordRef | LibraryKind::FieldRef | LibraryKind::KeyRef)) => true,
+                (Value::Library(_, l), _) => Rc::strong_count(l) != 1,
+                _ => false,
             };
             match (&slot.ty, g) {
                 // A codeunit global of a plain codeunit that holds no made instance and whose type is, or reaches by
@@ -456,6 +454,33 @@ impl Session {
     fn walk_edge(&self, n: &Rc<RefCell<Instance>>, walk: &mut Walk) {
         walk.link(n, 1);
         self.walk_reach(n, walk);
+    }
+}
+
+/// Whether element `i` (0 is `[1]`) of an array global of a reached instance is in a state the tree cells measure:
+/// "CSB K Node" of ClearSharedCodeunitTreeKinds.al (corpus PR 1789, merged, not pinned) :38 and :63-65 (header :7,
+/// "array[3] of RecordRef (one open)") and "CSX Unit" of ClearSharedCodeunitSaleTreeIfaceView*.al (corpus PR 1810) hold
+/// every element not open, except the first, open on a table that is not temporary, with one field filter (`'K*'`) and no
+/// row read or written (ClearSharedCodeunitSaleTree.al lists a RecordRef with a loaded row as not measured), and only
+/// that element holds its record (`X := RR` shares the buffer, `recordref_variant::own_copy`). An element that is no
+/// library value is not a reference to a record.
+fn walk_ref(i: usize, e: &Value) -> bool {
+    let Value::Library(_, l) = e else {
+        return true;
+    };
+    if Rc::strong_count(l) != 1 {
+        return false;
+    }
+    match &*l.borrow() {
+        l if al_builtins::recordref_closed::not_open(l) => true,
+        LibraryValue::RecordRef(r) => {
+            i == 0
+                && Rc::strong_count(r) == 1
+                && r.try_borrow().is_ok_and(|r| {
+                    !r.temporary && matches!(r.filters.len(), 0 | 1) && crate::state_stamp::no_row_io(&r)
+                })
+        }
+        _ => false,
     }
 }
 

@@ -1018,19 +1018,13 @@ impl Session {
     /// `X` the same record buffer (`recordref_variant::own_copy`), so a variable outside sees what the ClearAll does to it.
     /// ClearSharedCodeunitWhseTree.al (corpus PR 1620, merged, not pinned) measures only a RecordRef its node opens
     /// ("CWT Reg" `SetOwn` :1093-1103). Any other value is not a reference to a record. Assumption clear-all-register-tree.
-    /// An element of an array global of `rc` counts as a global of `rc` (the walk's nodes, `clear_shared_codeunit/walk.rs`;
-    /// `tree_node` refuses a tree node with an array global before this runs).
     fn tree_ref_as_measured(&self, rc: &Rc<RefCell<Instance>>, g: &Value) -> bool {
         let Some(rec) = crate::blob_transfer::ref_record(g) else {
             return true;
         };
-        let same = |h: &Value| crate::blob_transfer::ref_record(h).is_some_and(|r| Rc::ptr_eq(&r, &rec));
         let held = (rc.borrow().globals.iter())
-            .map(|h| match h {
-                Value::Array(items) => items.borrow().iter().filter(|e| same(e)).count(),
-                h => usize::from(same(h)),
-            })
-            .sum::<usize>();
+            .filter(|h| crate::blob_transfer::ref_record(h).is_some_and(|r| Rc::ptr_eq(&r, &rec)))
+            .count();
         // `rec` itself is one more holder.
         Rc::strong_count(&rec) == held + 1 && rec.try_borrow().is_ok_and(|r| crate::state_stamp::no_row_io(&r))
     }

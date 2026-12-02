@@ -1,5 +1,5 @@
 // Neighbor of the sale-tree ClearAll cell (corpus PR 1789; the ClearAll walk, assumption clear-all-walk): TemporaryRef.
-// Shape: an open temporary RecordRef element. Served by the walk (clear-all-walk): it reads each RecordRef as main's tree cells do (no row read or written, only the node holds it), not the open elements or filters. The root is reset in place, the SingleInstance node keeps its state.
+// Shape: an open temporary RecordRef element; the cells open a table that is not temporary. Keeps main's answer: ClearSharedCodeunitTreeKinds.al (corpus PR 1789) measures array[3] of RecordRef, one open, one filter.
 
 table 91438 "SN21 Rec"
 {
