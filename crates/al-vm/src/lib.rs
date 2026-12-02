@@ -1047,6 +1047,12 @@ pub struct Session {
     /// Per record handle, the `touched` flag of an `Insert(true)` or `Delete(true)` of the measured shape whose subscribers
     /// or extension trigger may still run (`records/ext_trigger_xrec.rs` `AtCall`, which drops its entry when the call ends).
     pub(crate) ext_before_watch: crate::records::ext_trigger_xrec::ExtBeforeWatch,
+    /// The measured `Insert(true)` and `Delete(true)` calls still running, newest last (`records/insert_delete_xrec.rs`
+    /// `CallXRec`, which drops its entry when the call ends).
+    pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
+    /// A row of a `ModifyAll(.., true)` whose xRec gets the primary key runs now (`records/same_dep_cell.rs`
+    /// `Session::modify_all_pk_xrec`); set and restored around the row's Modify (`recmeta.rs` `modify_all_rows`).
+    pub(crate) modify_all_pk_xrec: bool,
     /// Per running row of a descending DeleteAll, whether its row code read a stored row or wrote a temporary table (`records/delete_all_order.rs`).
     pub(crate) row_code_unmeasured: crate::records::delete_all_order::RowCodeUnmeasured,
     /// The xRecs of the table procedures that run on a record with an xRec they share with their caller or a running call
@@ -1331,6 +1337,15 @@ pub struct Session {
 /// (session-system/TestProbeSessionMiscContracts.al:CallDepth_990, CallDepth_1000, CallDepth_1001).
 pub const MAX_CALL_DEPTH: usize = 992;
 
+/// The companies the selected test-data provider explicitly backs (`Session::backed_companies`).
+fn backed_companies(engine: &Engine) -> Vec<String> {
+    engine
+        .test_data
+        .as_ref()
+        .and_then(|data| data.provider.known_companies())
+        .unwrap_or_default()
+}
+
 /// The number sequences of the restored database, as a new session starts with them: the company's own under its
 /// name, the others under none. A sequence that is not known to have handed out a value (its current value is its
 /// start) hands out the start first.
@@ -1410,11 +1425,7 @@ impl Session {
         };
         ident.resolve_companies(declared, restored);
         let companies = ident.companies.clone();
-        let backed_companies = engine
-            .test_data
-            .as_ref()
-            .and_then(|data| data.provider.known_companies())
-            .unwrap_or_default();
+        let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
         let mut store = al_data::memory::MemStore::with_virtual_tables(Rc::new(platform::Providers::new(
@@ -1517,6 +1528,8 @@ impl Session {
             plain_proc_xrec: Vec::new(),
             ext_xrec_triggers: 0,
             ext_before_watch: Default::default(),
+            insert_delete_calls: Default::default(),
+            modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
             shared_proc_xrec: Vec::new(),
             iface_frames: Vec::new(),
