@@ -709,7 +709,7 @@ fn parse_web_services(text: &str) -> Result<Vec<al_ir::WebServicesXmlRow>, Strin
             }
             Event::Decl(_) | Event::Comment(_) => {}
             Event::Text(_) if path.len() < 4 => {}
-            other => return Err(format!("unexpected {other:?}")),
+            _ => return Err(format!("unexpected content at depth {}", path.len())),
         }
     }
     if !path.is_empty() {
