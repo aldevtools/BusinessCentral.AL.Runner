@@ -872,15 +872,45 @@ mod tests {
     }
 
     #[test]
+    fn a_stretch_changed_when_any_one_count_of_rows_moved() {
+        let none = Rows::default();
+        let moved = [
+            Rows {
+                table_writes: 1,
+                ..none
+            },
+            Rows {
+                temporary_record_calls: 1,
+                ..none
+            },
+            Rows { commits: 1, ..none },
+            Rows { crm_writes: 1, ..none },
+            Rows {
+                worlds_entered: 1,
+                ..none
+            },
+            Rows { page_calls: 1, ..none },
+        ];
+        for rows in moved {
+            let mut log = Log::default();
+            log.begin_tests(none);
+            assert!(log.end_test(rows).changed, "{rows:?}");
+        }
+        let mut log = Log::default();
+        log.begin_tests(none);
+        assert!(!log.end_test(none).changed);
+    }
+
+    #[test]
     fn only_the_second_test_sees_the_first_tests_calls() {
         let mut log = Log::default();
-        log.begin_tests((0, 0));
+        log.begin_tests(Rows::default());
         log.call(Kind::Sequence, "Next", key(""));
         assert!(log.first_when_second().is_none());
-        let a = log.end_test((0, 0));
+        let a = log.end_test(Rows::default());
         log.note_ended(Some(a));
         assert!(log.first_when_second().is_some());
-        let b = log.end_test((0, 0));
+        let b = log.end_test(Rows::default());
         log.note_ended(Some(b));
         assert!(log.first_when_second().is_none());
     }
@@ -888,11 +918,11 @@ mod tests {
     #[test]
     fn only_the_test_before_any_ended_test_is_the_first() {
         let mut log = Log::default();
-        log.begin_tests((0, 0));
+        log.begin_tests(Rows::default());
         assert!(log.first_test());
         // A test that only read a sequence ended: the next test is not the first.
         log.call(Kind::Sequence, "Current", key(""));
-        let test = log.end_test((0, 0));
+        let test = log.end_test(Rows::default());
         log.note_ended(Some(test));
         assert!(!log.first_test());
     }
