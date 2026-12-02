@@ -1563,6 +1563,15 @@ impl Session {
         }
     }
 
+    /// FieldRef.SetRange or SetFilter (`method`) on the record `rec`: the record's method, with `setfilter_from_fieldref` set for
+    /// a SetFilter during the call (`records/option_caption_filter.rs`) and cleared after it.
+    fn fieldref_filter_op(&mut self, method: &str, rec: &Rec, a: &mut [Value]) -> Result<Value, Signal> {
+        self.setfilter_from_fieldref = method == "SetFilter";
+        let r = self.record_op_from_al(record_method(method), rec, a);
+        self.setfilter_from_fieldref = false;
+        r
+    }
+
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
@@ -1849,10 +1858,7 @@ impl Session {
                 self.media_fieldref_filter_argument(method, &field.ty, args)?;
                 let mut a = vec![Value::Integer(pos as i32)];
                 a.extend(args.iter().cloned());
-                self.setfilter_from_fieldref = method == "SetFilter";
-                let r = self.record_op_from_al(record_method(method), &rec, &mut a);
-                self.setfilter_from_fieldref = false;
-                let r = r?;
+                let r = self.fieldref_filter_op(method, &rec, &mut a)?;
                 self.relation_field_no_filter_set(&rec, Some(pos));
                 Ok(r)
             }

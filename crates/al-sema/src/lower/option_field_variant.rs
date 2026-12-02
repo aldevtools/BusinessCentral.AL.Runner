@@ -21,4 +21,18 @@ impl Lowerer<'_> {
         self.assume(al_builtins::assumptions::Assumption::VariantOfOptionFieldCaption);
         self.format_option_field(true, false, node)
     }
+
+    /// `value`, the lowered argument `node`, converted for a by-value parameter of type `target`, with the captions of
+    /// [`Self::option_field_into_variant`].
+    pub(crate) fn converted_arg(&mut self, target: &Ty, node: &SyntaxNode, value: ir::Expr) -> L<ir::Expr> {
+        let value = self.option_field_into_variant(target, node, value)?;
+        self.convert_arg(target, self.ty_ref(node), value)
+    }
+
+    /// `value`, the lowered right side `node` of an assignment, converted for a target of type `target`, with the captions of
+    /// [`Self::option_field_into_variant`].
+    pub(crate) fn converted_assigned(&mut self, target: &Ty, node: &SyntaxNode, value: ir::Expr) -> L<ir::Expr> {
+        let value = self.option_field_into_variant(target, node, value)?;
+        self.convert_assigned(target, self.ty_ref(node), value)
+    }
 }

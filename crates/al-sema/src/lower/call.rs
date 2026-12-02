@@ -544,7 +544,6 @@ impl Lowerer<'_> {
                             out.push(ir::Arg::Value(self.text_constant(value, textconst)?));
                             continue;
                         }
-                        let value = self.option_field_into_variant(&p.ty, a, value)?;
                         // A Text or Code handed to a by-value Text or Code parameter of a TryFunction is converted by the callee's
                         // binding, inside the try: a text too long for a Code[20] parameter makes the TryFunction answer false
                         // (text/text-methods/TextAssign.Codeunit.al:240-281, LT_BU_TextAssign_LongTextToCode20Parameter). A Decimal or
@@ -561,7 +560,7 @@ impl Lowerer<'_> {
                             out.push(ir::Arg::Value(value));
                             continue;
                         }
-                        out.push(ir::Arg::Value(self.convert_arg(&p.ty, self.ty_ref(a), value)?));
+                        out.push(ir::Arg::Value(self.converted_arg(&p.ty, a, value)?));
                     }
                 }
                 self.calls.push((object, routine));

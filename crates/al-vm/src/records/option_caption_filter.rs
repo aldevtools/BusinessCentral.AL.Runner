@@ -14,11 +14,23 @@ use al_builtins::filter_option_caption::{CaptionMatches, with_captions};
 
 /// Who calls SetFilter.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CaptionCaller {
+enum CaptionCaller {
     /// Record.SetFilter in the measured shape without a placeholder argument.
     Record,
     /// FieldRef.SetFilter without a placeholder argument.
     FieldRef,
+}
+
+impl CaptionCaller {
+    /// Record.SetFilter in the measured `shape` without a placeholder argument, else FieldRef.SetFilter without one
+    /// (`fieldref`); `None` for every other call.
+    fn of(shape: Option<&super::measured_setfilter::MeasuredSetFilter>, fieldref: bool) -> Option<Self> {
+        if shape.is_some_and(|s| s.without_argument()) {
+            Some(Self::Record)
+        } else {
+            fieldref.then_some(Self::FieldRef)
+        }
+    }
 }
 
 /// The forms of a filter text the cells measure: one term or a `|` list of them, `<>` and one term, and `A..B`.
@@ -92,16 +104,26 @@ impl Session {
         Some((captions.into(), blank))
     }
 
+    /// Takes who called the SetFilter that runs now, with `args` its argument count: (Record.SetFilter from AL code,
+    /// FieldRef.SetFilter without a placeholder argument).
+    pub(crate) fn take_setfilter_callers(&mut self, args: usize) -> (bool, bool) {
+        let from_al = std::mem::take(&mut self.setfilter_from_al);
+        (from_al, std::mem::take(&mut self.setfilter_from_fieldref) && args == 2)
+    }
+
     /// The filter of `text` on field `pos`, parsed by `parse`: with the field's captions as members where the shape is
-    /// measured (see the module), else as main parsed it.
+    /// measured (see the module), else as main parsed it. `shape`: the call is the measured Record.SetFilter shape;
+    /// `fieldref`: the call is FieldRef.SetFilter without a placeholder argument.
     pub(crate) fn option_caption_parse(
         &self,
-        caller: Option<CaptionCaller>,
+        shape: Option<&super::measured_setfilter::MeasuredSetFilter>,
+        fieldref: bool,
         t: &TableDef,
         pos: usize,
         text: &str,
         parse: &dyn Fn(&str) -> Result<FilterExpr, String>,
     ) -> Result<FilterExpr, String> {
+        let caller = CaptionCaller::of(shape, fieldref);
         let language = self.global_language();
         let measured = caller.is_some() && matches!(language, 1033 | 1030);
         let Some((captions, blank)) = measured.then(|| self.measured_option_captions(t, pos)).flatten() else {

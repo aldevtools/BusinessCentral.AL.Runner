@@ -10,7 +10,8 @@ use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// `SetFilter` on field `pos`, whose parse gave `e` (`filter::OPTION_NOT_MEMBER` and the word); `shape`: the call is the
-    /// measured Record.SetFilter shape, `fieldref`: the call is FieldRef.SetFilter without a placeholder argument. Raises BC's
+    /// measured Record.SetFilter shape, `fieldref`: the call is FieldRef.SetFilter without a placeholder argument, of the filter
+    /// `text`. Raises BC's
     /// error, which lists the members, or the captions of a field with an OptionCaption, in the pinned shapes: the word alone,
     /// after `<>`, after a member and `|`, and before `..` and a member (record/filters/FilterNonMemberOptionEnum.al:51,
     /// :137-140 members, :172-173 captions), GlobalLanguage 1033. The word alone on a field with a blank first member (with
@@ -21,7 +22,8 @@ impl Session {
     pub(crate) fn option_non_member_error(
         &self,
         shape: Option<&super::measured_setfilter::MeasuredSetFilter>,
-        fieldref: Option<&str>,
+        fieldref: bool,
+        text: &str,
         t: &TableDef,
         pos: usize,
         e: &str,
@@ -31,7 +33,11 @@ impl Session {
         let RtType::Option(members) = &t.fields[pos].ty else {
             return refused();
         };
-        let Some(text) = shape.filter(|s| s.without_argument()).map(|s| s.text).or(fieldref) else {
+        let Some(text) = shape
+            .filter(|s| s.without_argument())
+            .map(|s| s.text)
+            .or(fieldref.then_some(text))
+        else {
             return refused();
         };
         let no_caption = self.field_property(t, pos, "OptionCaption").is_none()
