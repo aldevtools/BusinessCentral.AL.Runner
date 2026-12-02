@@ -224,3 +224,19 @@ impl Signal {
         Signal::Unsupported(what.into())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Issue 9985: an error's frames cost one pointer and no allocation until it unwinds, and `Signal` (what moves through
+    /// every `Result` of the VM) does not grow with `AlError`, which it boxes. Measured on 64-bit: `AlError` 176 bytes
+    /// before the field, 184 with it; `Signal` 40 both times.
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn the_frames_cost_one_pointer_and_signal_keeps_its_size() {
+        assert_eq!(std::mem::size_of::<Option<Box<Vec<ErrorFrame>>>>(), 8);
+        assert_eq!(std::mem::size_of::<Signal>(), 40);
+        assert!(AlError::default().frames.is_none());
+    }
+}
