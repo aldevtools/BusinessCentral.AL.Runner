@@ -3,14 +3,23 @@
 use super::*;
 
 pub(super) fn read_from_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    read_text_into(c, r, a, 1)
+    read_text_into(c, r, a, 1, Statement::Raises)
 }
 
 /// `XmlDocument.ReadFrom(Text, XmlReadOptions, var XmlDocument)`: the document reads as the form without options
 /// does, whether the options are the default or `PreserveWhitespace` is true or false, for white space inside the
 /// text, around the root and between tags (corpus:"W4 Xml Options Tests": W4 Xml Options Tests.ReadFrom_*, BC 27.5 and 29.0).
 pub(super) fn read_from_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    read_text_into(c, r, a, 2)
+    read_text_into(c, r, a, 2, Statement::Raises)
+}
+
+/// Which statement forms of a read that fails raise.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Statement {
+    /// Every failure whose text is known.
+    Raises,
+    /// Only a character XML does not allow (`ReadFrom(InStream, XmlReadOptions, Doc)`); every other failure is refused.
+    InvalidCharOnly,
 }
 
 /// `XmlReadOptions.PreserveWhitespace(Value)`: the probes see no difference in what is read, so the setting changes
@@ -42,7 +51,13 @@ pub(super) fn options_preserve_whitespace_get(_: &mut dyn Ctx, r: Option<&mut Va
     }))
 }
 
-pub(super) fn read_text_into(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value], out: usize) -> NResult {
+pub(super) fn read_text_into(
+    c: &mut dyn Ctx,
+    _: Option<&mut Value>,
+    a: &mut [Value],
+    out: usize,
+    statement: Statement,
+) -> NResult {
     let text = arg_text(a, 0)?;
     match parse_document_detail(&text, true)? {
         Ok(doc) => {
@@ -69,12 +84,16 @@ pub(super) fn read_text_into(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
             line,
             pos,
             dom: true,
-        })) => Err(error(
+            invalid_char,
+        })) if statement == Statement::Raises || invalid_char => Err(error(
             format!(
                 "The following exception was encountered when processing XML data: '{message}' at line {line} and position {pos}."
             ),
             "Xml:Xml",
         )),
+        Err(_) if statement == Statement::InvalidCharOnly => unsupported(
+            "XmlDocument.ReadFrom(InStream, XmlReadOptions) of a document that does not parse, statement form (not pinned)",
+        ),
         Err(_) => unsupported(
             "XmlDocument.ReadFrom of invalid XML, result unused (the error text is pinned only for a mismatched end tag)",
         ),
@@ -86,14 +105,26 @@ pub(super) fn read_text_into(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
 /// wrote, a UTF-8 document with a byte order mark). The encoding is the byte order mark's, else UTF-8;
 /// a UTF-16 document and bytes that are not UTF-8 are refused (not pinned).
 pub(super) fn read_from_stream(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    let text = match stream_text(c, &a[0]) {
+        Ok(text) => text,
+        Err(answer) => return answer,
+    };
+    let mut args = [Value::Text(text.into()), a[1].clone()];
+    let result = read_text_into(c, None, &mut args, 1, Statement::Raises)?;
+    a[1] = args[1].clone();
+    Ok(result)
+}
+
+/// The text `ReadFrom(InStream, ..)` parses, or its answer when the stream holds none.
+fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<String, NResult> {
     // The stream is read from its position without moving it: `EOS` stays false afterwards (corpus:"PA Xml Contracts":
     // ReadFrom_Stream_Encodings, `ok=Yes eos=No`).
-    let bytes = match a.first() {
-        Some(Value::Library(_, h)) => match &*h.borrow() {
+    let bytes = match stream {
+        Value::Library(_, h) => match &*h.borrow() {
             LibraryValue::InStream(s) => s.rest(),
-            _ => return unsupported("XmlDocument.ReadFrom of something that is not an InStream"),
+            _ => return Err(unsupported("XmlDocument.ReadFrom of something that is not an InStream")),
         },
-        other => return unsupported(format!("XmlDocument.ReadFrom of {}", other.describe())),
+        other => return Err(unsupported(format!("XmlDocument.ReadFrom of {}", other.describe()))),
     };
     // A byte order mark names the encoding; without one, UTF-8, else UTF-16 little endian when the second byte is zero
     // (a text written with TextEncoding::UTF16). Bytes that are neither read as no document.
@@ -124,28 +155,19 @@ pub(super) fn read_from_stream(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [
         let utf16 = bytes.len() >= 2 && (bytes[0] == 0xFF || bytes[0] == 0xFE || bytes[1] == 0);
         if utf16 {
             if let Some(r) = utf16_declared_encoding(c, text, bytes.starts_with(&[0xFF, 0xFE])) {
-                return r;
+                return Err(r);
             }
         }
     }
-    let Some(text) = decoded else {
-        return if c.ret_used() {
+    decoded.ok_or_else(|| {
+        if c.ret_used() {
             Ok(Value::Boolean(false))
         } else {
             unsupported(
                 "XmlDocument.ReadFrom of a stream whose bytes are no UTF-8 or UTF-16 text, result unused (error text not pinned)",
             )
-        };
-    };
-    if text.chars().any(parse::is_invalid_xml_char) {
-        return unsupported(
-            "XmlDocument.ReadFrom(InStream) of text with a character XML does not allow (only the Text form is measured)",
-        );
-    }
-    let mut args = [Value::Text(text.into()), a[1].clone()];
-    let result = read_from_text(c, None, &mut args)?;
-    a[1] = args[1].clone();
-    Ok(result)
+        }
+    })
 }
 
 /// `XmlDocument.ReadFrom(InStream, XmlReadOptions, var XmlDocument)` (al-runner issue 6049): reads as the stream form
@@ -159,17 +181,22 @@ pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a
         Some(Value::Library(..)) => {}
         other => return unsupported(format!("XmlDocument.ReadFrom with options of {}", other.describe())),
     }
-    let mut args = [a[0].clone(), a[2].clone()];
-    match read_from_stream(c, None, &mut args) {
-        Ok(v) => {
-            a[2] = args[1].clone();
-            Ok(v)
+    let text = match stream_text(c, &a[0]) {
+        Ok(text) => text,
+        Err(Err(e @ Signal::Unsupported(_))) => return Err(e),
+        Err(Err(_)) => {
+            return unsupported(
+                "XmlDocument.ReadFrom(InStream, XmlReadOptions) of a document that does not parse, statement form (not pinned)",
+            );
         }
-        Err(e @ Signal::Unsupported(_)) => Err(e),
-        Err(_) => unsupported(
-            "XmlDocument.ReadFrom(InStream, XmlReadOptions) of a document that does not parse, statement form (not pinned)",
-        ),
-    }
+        Err(answer) => return answer,
+    };
+    // A character XML does not allow raises in the statement form too (assumed `xml-read-invalid-chars`, corpus PR 1856,
+    // XmlReadFromErrors.al:341 Stream_Options_Form).
+    let mut args = [Value::Text(text.into()), a[2].clone()];
+    let result = read_text_into(c, None, &mut args, 1, Statement::InvalidCharOnly)?;
+    a[2] = args[1].clone();
+    Ok(result)
 }
 
 /// The encoding a declaration names in a UTF-16 document. `None`: no declaration, no encoding or UTF-16; the document

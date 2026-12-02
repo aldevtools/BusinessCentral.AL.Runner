@@ -156,7 +156,7 @@ pub(super) fn select_nodes(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
         return Ok(Value::Boolean(false));
     }
     let found = select(c, &h, &arg_text(a, 0)?, None)?;
-    a[1] = list_from(found.clone().unwrap_or_default(), ListOrigin::SelectNodes);
+    a[1] = list_from(found.clone().unwrap_or_default(), ListCall::SelectNodes, &h);
     Ok(Value::Boolean(found.is_some()))
 }
 
@@ -176,7 +176,7 @@ pub(super) fn select_nodes_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
     let h = recv_text_kind_or_uninit(r)?;
     let prefixes = manager_prefixes(a, 1)?;
     let found = select(c, &h, &arg_text(a, 0)?, Some(&prefixes))?;
-    a[2] = list_of(found.clone().unwrap_or_default());
+    a[2] = list_from(found.clone().unwrap_or_default(), ListCall::SelectNodesNs, &h);
     Ok(Value::Boolean(found.is_some()))
 }
 

@@ -85,26 +85,50 @@ pub(super) fn is_measured_get_index(count: i32, i: i32) -> bool {
 }
 
 /// The call that made an `XmlNodeList`: `NodeList.Get` out of range answers only for the calls its probes measured
-/// (`lists::list_get`).
+/// (`lists::out_of_range`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ListOrigin {
+pub enum ListCall {
     /// `SelectNodes(Path, List)` without a namespace manager.
     SelectNodes,
+    /// `SelectNodes(Path, NamespaceManager, List)`.
+    SelectNodesNs,
     /// `GetChildNodes()`.
     ChildNodes,
     /// `GetChildElements()`.
     ChildElements,
     /// `GetChildElements(Name)`.
     ChildElementsNamed,
+    /// `GetDescendantElements()`.
+    DescendantElements,
     /// Every other call, and a list nobody assigned.
     Other,
 }
 
-pub(super) fn list_of(items: Vec<Handle>) -> Value {
-    list_from(items, ListOrigin::Other)
+/// The call that made an `XmlNodeList` and the kind of node it was called on ([`kind`] of the receiver).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ListOrigin {
+    pub call: ListCall,
+    pub on: &'static str,
 }
 
-pub(super) fn list_from(items: Vec<Handle>, origin: ListOrigin) -> Value {
+impl ListOrigin {
+    /// A list of no measured call.
+    pub const OTHER: ListOrigin = ListOrigin {
+        call: ListCall::Other,
+        on: "",
+    };
+}
+
+pub(super) fn list_of(items: Vec<Handle>) -> Value {
+    list_with(items, ListOrigin::OTHER)
+}
+
+/// A list made by `call` on the node `on`.
+pub(super) fn list_from(items: Vec<Handle>, call: ListCall, on: &Handle) -> Value {
+    list_with(items, ListOrigin { call, on: kind(on) })
+}
+
+fn list_with(items: Vec<Handle>, origin: ListOrigin) -> Value {
     Value::Library(
         "XmlNodeList".into(),
         Rc::new(RefCell::new(LibraryValue::XmlList(items, origin))),

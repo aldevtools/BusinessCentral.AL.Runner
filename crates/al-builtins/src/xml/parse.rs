@@ -16,6 +16,8 @@ pub(super) enum ParseError {
         /// Whether `XmlDocument.ReadFrom` is known to word its error with this message; an XmlPort
         /// import words its errors with the .NET messages in every case.
         dom: bool,
+        /// The error is a character XML does not allow, met in the text itself.
+        invalid_char: bool,
     },
     Unsupported(&'static str),
 }
@@ -25,7 +27,13 @@ pub(super) fn is_invalid_xml_char(c: char) -> bool {
     matches!(c, '\u{1}'..='\u{8}' | '\u{B}' | '\u{C}' | '\u{E}'..='\u{1F}' | '\u{FFFE}' | '\u{FFFF}')
 }
 
-/// The message of .NET for the character `shown` that XML does not allow (corpus:"LT XmT Entities Misc"/Entities_CharRefs).
+/// The message of .NET for a character XML does not allow met in the text itself: the character is quoted as it is, its code in
+/// hexadecimal (assumed `xml-read-invalid-chars`, corpus PR 1856, XmlReadFromErrors.al:227-:448).
+fn raw_invalid_char_message(c: char) -> String {
+    format!("'{c}', hexadecimal value 0x{:02X}, is an invalid character.", u32::from(c))
+}
+
+/// The message of .NET for the character reference `shown` that XML does not allow (corpus:"LT XmT Entities Misc"/Entities_CharRefs).
 fn invalid_char_message(shown: u32) -> String {
     let text = if shown == 0 {
         ".".to_string()
@@ -60,12 +68,21 @@ impl Parser<'_> {
     /// A well-formedness error of `XmlDocument.ReadFrom`, worded as .NET words it, at byte offset `at`
     /// (corpus:"PA Xml Contracts"/ReadFrom_Invalid_Statement).
     fn fail_at<T>(&self, what: &str, at: usize) -> PResult<T> {
+        self.failure(what, at, false)
+    }
+    /// [`Self::fail_at`] for the character `c` XML does not allow, met in the text itself (assumed `xml-read-invalid-chars`).
+    fn fail_invalid_char<T>(&self, c: char, at: usize) -> PResult<T> {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlReadInvalidChars);
+        self.failure(&raw_invalid_char_message(c), at, true)
+    }
+    fn failure<T>(&self, what: &str, at: usize, invalid_char: bool) -> PResult<T> {
         let (line, pos) = self.line_pos(at);
         Err(ParseError::Failed {
             message: format!("{what} Line {line}, position {pos}."),
             line,
             pos,
             dom: true,
+            invalid_char,
         })
     }
     /// Line and position (both 1-based, in UTF-16 units) of byte offset `at`.
@@ -75,6 +92,17 @@ impl Parser<'_> {
         let start = before.rfind('\n').map_or(0, |n| n + 1);
         let pos = before[start..].encode_utf16().count() + 1;
         (line, pos)
+    }
+    /// A character XML 1.0 does not allow in the body of a comment, CDATA or processing instruction that starts at byte offset
+    /// `base` raises as one in text does, at its own place (assumed `xml-read-invalid-chars`, corpus PR 1856,
+    /// XmlReadFromErrors.al:355, :368, :381 and the stream forms :394-:420).
+    fn invalid_char_in(&self, body: &str, base: usize) -> PResult<()> {
+        match body.char_indices().find(|(_, c)| is_invalid_xml_char(*c)) {
+            Some((at, c)) if self.dom => {
+                self.fail_invalid_char(c, base + at)
+            }
+            _ => Ok(()),
+        }
     }
     fn starts(&self, p: &str) -> bool {
         self.rest().starts_with(p)
@@ -146,12 +174,10 @@ impl Parser<'_> {
             match c {
                 '&' => i = self.reference(raw, i, base, &mut out)?,
                 '<' if attr => return Err(ParseError::Invalid),
-                // A character XML 1.0 does not allow, read from the text itself: the same error as for its character reference
-                // (assumed `xml-invalid-chars`, corpus PR 1856, corpus:"LT Xml Invalid Chars"/ReadFrom_Text_Content_NamesTheCharacter:
-                // U+0001, U+000B, U+001F, U+FFFE and U+FFFF raise code Xml:Xml naming the character; the place is not asserted there).
+                // A character XML 1.0 does not allow in text or an attribute value raises at its own line and position
+                // (assumed `xml-read-invalid-chars`, corpus PR 1856, XmlReadFromErrors.al:227, :243, :265).
                 c if self.dom && is_invalid_xml_char(c) => {
-                    crate::assumptions::assume(crate::assumptions::Assumption::XmlInvalidChars);
-                    return self.fail_at(&invalid_char_message(u32::from(c)), base + here);
+                    return self.fail_invalid_char(c, base + here);
                 }
                 '\r' => {
                     if raw[i..].starts_with('\n') {
@@ -309,6 +335,7 @@ impl Parser<'_> {
                 self.i + n,
             );
         }
+        self.invalid_char_in(&body, self.i)?;
         self.bump(end + 3);
         Ok(new_node(XData::Comment(body)))
     }
@@ -333,6 +360,7 @@ impl Parser<'_> {
         if !had_ws && !data.is_empty() {
             return Err(ParseError::Invalid);
         }
+        self.invalid_char_in(&data, self.i)?;
         self.bump(end + 2);
         Ok(new_node(XData::Pi { target, data }))
     }
@@ -449,6 +477,7 @@ impl Parser<'_> {
                             line,
                             pos,
                             dom: true,
+                            invalid_char: false,
                         });
                     }
                     break;
@@ -457,6 +486,7 @@ impl Parser<'_> {
                 } else if self.starts("<![CDATA[") {
                     self.bump(9);
                     let end = self.rest().find("]]>").ok_or(ParseError::Invalid)?;
+                    self.invalid_char_in(&self.s[self.i..self.i + end], self.i)?;
                     let body = self.s[self.i..self.i + end].replace("\r\n", "\n").replace('\r', "\n");
                     self.bump(end + 3);
                     children.push(new_node(XData::CData(body)));
@@ -482,6 +512,7 @@ impl Parser<'_> {
                         line,
                         pos,
                         dom: false,
+                        invalid_char: false,
                     });
                 } else {
                     let end = self.rest().find('<').unwrap_or(self.rest().len());
@@ -626,6 +657,10 @@ impl Parser<'_> {
                 self.root_at = self.i;
                 children.push(self.element()?);
                 root_seen = true;
+            } else if let Some(c) = self.peek().filter(|c| self.dom && is_invalid_xml_char(*c)) {
+                // A character XML 1.0 does not allow before or after the root element (assumed `xml-read-invalid-chars`, corpus
+                // PR 1856, XmlReadFromErrors.al:433 `before root`, `after root`).
+                return self.fail_invalid_char(c, self.i);
             } else if !self.starts("<") && root_seen && self.peek() == Some('\0') {
                 // The zero byte `OutStream.Write(Text)` adds after the text, read back after the root element: .NET names the
                 // character `.` (xml/DeXmlWriteLeads.al:85-89, positions 155 and 32).
@@ -642,6 +677,7 @@ impl Parser<'_> {
                 line: 0,
                 pos: 0,
                 dom: true,
+                invalid_char: false,
             });
         }
         Ok(new_node(XData::Document { decl, children }))
@@ -654,6 +690,8 @@ pub(super) struct Failure {
     pub(super) line: usize,
     pub(super) pos: usize,
     pub(super) dom: bool,
+    /// The error is a character XML does not allow, met in the text itself.
+    pub(super) invalid_char: bool,
 }
 
 /// `Ok(Err(detail))`: not well-formed XML; `detail` is BC's exception text with its position
@@ -676,11 +714,13 @@ pub(super) fn parse_document_detail(text: &str, dom: bool) -> Result<Result<Hand
             line,
             pos,
             dom,
+            invalid_char,
         }) => Ok(Err(Some(Failure {
             message,
             line,
             pos,
             dom,
+            invalid_char,
         }))),
         Err(ParseError::Unsupported(w)) => unsupported(w),
     }

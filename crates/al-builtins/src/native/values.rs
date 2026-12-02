@@ -353,7 +353,7 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             name.clone(),
             std::rc::Rc::new(std::cell::RefCell::new(crate::value::LibraryValue::XmlList(
                 Vec::new(),
-                crate::xml::ListOrigin::Other,
+                crate::xml::ListOrigin::OTHER,
             ))),
         ),
         Value::Library(name, _) if name.as_str() == "Dialog" => dialog::cleared(name),

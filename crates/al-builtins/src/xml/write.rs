@@ -69,6 +69,39 @@ pub(super) struct Writer {
     scope: Scope,
     /// Line ends in text are written as CR LF (not in `InnerXml`).
     crlf: bool,
+    /// Stop at a character XML 1.0 does not allow in a measured place ([`serialize_checked`]).
+    check: bool,
+    /// Where the check stopped.
+    bad: Option<Unwritable>,
+}
+
+/// Where `WriteTo` met the first character XML 1.0 does not allow ([`serialize_checked`]).
+pub(super) struct Unwritable {
+    /// The character.
+    pub(super) c: char,
+    /// It is in the value of a text node (not CDATA, a comment, a processing instruction, an attribute value or a namespace).
+    pub(super) in_text: bool,
+    /// What was written before the node that holds it.
+    pub(super) written: String,
+}
+
+/// The characters a public identifier of a document type cannot hold beyond those XML 1.0 does not allow, as measured: tab and
+/// U+007F (corpus PR 1856, XmlWriteToErrors.al:365 DocumentType_PublicId_WriteTo).
+const PUBLIC_ID_MEASURED: &[char] = &['\t', '\u{7F}'];
+
+/// The values of `d` that `WriteTo` checks: whether each is a text node's value, and the characters it refuses beyond those XML
+/// 1.0 does not allow. An element's names, namespaces and attributes are checked in `Writer::element`.
+fn checked_values(d: &XData) -> Vec<(String, bool, &'static [char])> {
+    match d {
+        XData::Text(t) => vec![(t.clone(), true, &[])],
+        XData::CData(t) | XData::Comment(t) => vec![(t.clone(), false, &[])],
+        XData::Pi { data, .. } => vec![(data.clone(), false, &[])],
+        XData::Attribute { value, .. } => vec![(value.clone(), false, &[])],
+        XData::DocType { public, subset, .. } => {
+            vec![(public.clone(), false, PUBLIC_ID_MEASURED), (subset.clone(), false, &[])]
+        }
+        _ => Vec::new(),
+    }
 }
 
 impl Writer {
@@ -82,7 +115,26 @@ impl Writer {
             text_end: 0,
             scope: Vec::new(),
             crlf: true,
+            check: false,
+            bad: None,
         }
+    }
+
+    /// With the check on, stops at the first character of `value` XML 1.0 does not allow, or one of `also`, with the error
+    /// `WriteTo` raises.
+    fn guard(&mut self, value: &str, in_text: bool, also: &[char]) -> Result<(), Signal> {
+        if !self.check {
+            return Ok(());
+        }
+        if let Some(c) = value.chars().find(|c| parse::is_invalid_xml_char(*c) || also.contains(c)) {
+            self.bad = Some(Unwritable {
+                c,
+                in_text,
+                written: self.out.clone(),
+            });
+            return Err(nav_argument());
+        }
+        Ok(())
     }
 
     fn break_line(&mut self) {
@@ -124,6 +176,11 @@ impl Writer {
     }
 
     fn node(&mut self, h: &Handle) -> Result<(), Signal> {
+        if self.check {
+            for (value, in_text, also) in with(h, checked_values) {
+                self.guard(&value, in_text, also)?;
+            }
+        }
         enum Plan {
             Element {
                 prefix: String,
@@ -254,6 +311,11 @@ impl Writer {
                 })
             })
             .collect();
+        self.guard(ns, false, &[])?;
+        for (_, _, ans, av) in &items {
+            self.guard(ans, false, &[])?;
+            self.guard(av, false, &[])?;
+        }
         // Every declaration of the element is known before the first name is written, whatever the order they were added in
         // (Decl7208_AttributeInNamespace `attrbefore`).
         for (ap, al, ans, av) in &items {
@@ -441,10 +503,40 @@ pub(super) fn attribute_markup(h: &Handle) -> Option<Result<String, Signal>> {
 
 /// [`serialize`] with or without the indentation (`XmlWriteOptions.PreserveWhitespace` writes none).
 pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal> {
-    if let Some(t) = attribute_markup(h) {
-        return t;
-    }
     let mut w = Writer::new(indent);
+    write_tree(h, &mut w)?;
+    Ok(w.out)
+}
+
+/// [`serialize_with`] for `WriteTo` without `XmlWriteOptions`, which raises `NavNCLArgumentException` with code `Argument` for a
+/// character XML 1.0 does not allow (U+0001 to U+0008, U+000B, U+000C, U+000E to U+001F, U+FFFE, U+FFFF) in the places corpus
+/// PR 1856 measured (assumed `xml-invalid-chars`): the value of a text, CDATA, comment, processing instruction and attribute, a
+/// namespace of an element or an attribute, a namespace declaration, a comment or processing instruction beside the root, the
+/// public identifier and the subset of a document type (XmlInvalidChars.al:313-:500, XmlWriteToErrors.al:286-:325, :365-:391).
+/// A declaration's values are written as given (XmlWriteToErrors.al:349, :357). `Err` names where it stopped; a document type
+/// or declaration written on its own is not checked.
+pub(super) fn serialize_checked(h: &Handle, indent: bool) -> Result<Result<String, Unwritable>, Signal> {
+    let mut w = Writer::new(indent);
+    w.check = matches!(
+        kind(h),
+        "XmlDocument" | "XmlElement" | "XmlText" | "XmlCData" | "XmlComment" | "XmlProcessingInstruction" | "XmlAttribute"
+    );
+    match write_tree(h, &mut w) {
+        Ok(()) => Ok(Ok(w.out)),
+        Err(e) => w.bad.take().map(Err).ok_or(e),
+    }
+}
+
+fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
+    if let Some(t) = attribute_markup(h) {
+        if w.check {
+            for (value, in_text, also) in with(h, checked_values) {
+                w.guard(&value, in_text, also)?;
+            }
+        }
+        w.out = t?;
+        return Ok(());
+    }
     let is_doc = with(h, |d| matches!(d, XData::Document { .. }));
     if is_doc {
         let decl = with(h, |d| match d {
@@ -514,40 +606,7 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
     } else {
         w.node(h)?;
     }
-    Ok(w.out)
-}
-
-/// `WriteTo` of a document, element or text node whose written text holds a character XML 1.0 does not allow (U+0001 to U+0008,
-/// U+000B, U+000C, U+000E to U+001F, U+FFFE, U+FFFF) raises `NavNCLArgumentException` with code `Argument`, writing nothing; the nodes were made without error.
-/// - Pinned: `XmlDocument.WriteTo` (Text and OutStream) of a document with one element that holds one text, for U+0001 and U+000B
-///   (xml/XmlDocReadWrite.al:878, corpus:"LT XmT Doc ReadWrite"/WriteTo_Char_Not_Allowed_In_Xml). Half of a surrogate pair is no
-///   Text character here: its Create keeps main's refusal (`arg_text`, `content_nodes`).
-/// - Assumed (`xml-invalid-chars`, corpus PR 1856, corpus:"LT Xml Invalid Chars"): every other document, element and text node, the
-///   characters above, in text, attribute values, CDATA, comments and processing instructions, `WriteTo(Text)`, `WriteTo(OutStream)`.
-/// - Not checked, so main's result stays: an attribute, CDATA, comment, processing instruction or document type written on its own,
-///   `WriteTo` with `XmlWriteOptions` and `InnerXml`.
-pub(super) fn check_xml_chars(h: &Handle, written: &str) -> Result<(), Signal> {
-    if !matches!(kind(h), "XmlDocument" | "XmlElement" | "XmlText") {
-        return Ok(());
-    }
-    let Some(bad) = written.chars().find(|c| parse::is_invalid_xml_char(*c)) else {
-        return Ok(());
-    };
-    if !(kind(h) == "XmlDocument" && is_one_element_with_one_text(h) && matches!(bad, '\u{1}' | '\u{B}')) {
-        crate::assumptions::assume(crate::assumptions::Assumption::XmlInvalidChars);
-    }
-    Err(nav_argument())
-}
-
-/// A document whose only child is an element without attributes whose only child is a text (the shape of the pin).
-fn is_one_element_with_one_text(doc: &Handle) -> bool {
-    let kids = children_of(doc);
-    let [root] = kids.as_slice() else { return false };
-    if !with(root, |d| matches!(d, XData::Element { attrs, .. } if attrs.is_empty())) {
-        return false;
-    }
-    let inner = children_of(root);
-    matches!(inner.as_slice(), [t] if with(t, |d| matches!(d, XData::Text(_))))
+    Ok(())
 }
 
 /// The content of `h` without indentation (`InnerXml`).
