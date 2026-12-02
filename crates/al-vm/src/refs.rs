@@ -195,7 +195,7 @@ impl Session {
         self.lock_table_wait_check(t, temporary, args, via)?;
         // What a RecordRef's LockTable does to its ReadIsolation is not pinned (only Record's is,
         // record/CvReadIsolationState.al:47-48).
-        if rec.borrow().read_isolation != 0 {
+        if read_isolation != 0 {
             return unsupported("RecordRef.LockTable after a ReadIsolation was set (not pinned)");
         }
         let mut a: Vec<Value> = args.iter().take(1).cloned().collect();
