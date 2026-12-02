@@ -691,9 +691,10 @@ pub(crate) struct EventState {
     /// Set just before a subscriber is called, taken by its frame: the call is an event subscriber dispatch.
     pub(crate) next_is_subscriber: bool,
     /// Set by `publish` just before the raise: the publisher routine (object, routine) and the answer of
-    /// `Session::raise_arg_var_param` it took from `raise_arg_var_param`; taken by `raise_to_subscribers` for
-    /// `Session::event_publisher`.
-    pub(crate) by_value_publisher: Option<(usize, usize, bool)>,
+    /// `Session::raise_arg_var_param` it took from `raise_arg_var_param`, and whether a by-value Record argument is the
+    /// record of a data item handed from its `OnAfterGetRecord` (`Session::own_item_view_handed`); taken by
+    /// `raise_to_subscribers` for `Session::event_publisher`.
+    pub(crate) by_value_publisher: Option<(usize, usize, bool, bool)>,
     /// Set by `finish_call` for a publisher call, taken by `publish`, cleared after the call: `Session::raise_arg_var_param`.
     pub(crate) raise_arg_var_param: bool,
     /// Set just before a subscriber is called, taken by its frame (`records::ByValueCall`), cleared after the call: per
