@@ -1114,6 +1114,20 @@ mod tests {
         daemon_args(&["--define".into(), "S".into()]).unwrap()
     }
 
+    /// Issue 9987: a statement list is wrapped in codeunit 50100 unless an app under `sourcePaths` has it, then in the
+    /// lowest free id of 50000-99999; with none free the request is an error.
+    #[test]
+    fn the_wrapper_codeunit_takes_50100_or_the_lowest_free_id() {
+        let taken = |ids: std::ops::RangeInclusive<u32>| SourceApps {
+            codeunit_ids: ids.collect(),
+            ..Default::default()
+        };
+        assert_eq!(SourceApps::default().wrapper_id(), Ok(50100));
+        assert_eq!(taken(50100..=50100).wrapper_id(), Ok(50000));
+        assert_eq!(taken(50000..=50100).wrapper_id(), Ok(50101));
+        assert!(taken(50000..=99999).wrapper_id().unwrap_err().contains("whole object"));
+    }
+
     #[test]
     fn code_that_starts_with_an_object_keyword_is_an_object_and_anything_else_is_statements() {
         for object in [
