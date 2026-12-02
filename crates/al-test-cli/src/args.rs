@@ -42,7 +42,7 @@ pub struct Args {
     pub strict_order_all: bool,
     /// Extra directories of `.app` packages, searched after the project's `.alpackages`.
     pub deps: Vec<PathBuf>,
-    /// Run without dependency apps (the corpus alone).
+    /// Run without the app layers: the corpus with the platform layer (`System.app`) only (ADR-084).
     pub no_deps: bool,
     /// `--no-client`: run the corpus as a session without a client (`RunOptions::no_client`).
     pub no_client: bool,
@@ -427,7 +427,7 @@ INPUT
   --bc-version PREFIX         which BC version's oracle to run, e.g. 28 or 28.5 (default: the newest)
   --all-versions              run every version in the oracle table, then compare them
   --deps DIR, --dep DIR       extra directory of .app packages for the dependencies (repeatable)
-  --no-deps                   run the corpus alone, without Microsoft's apps
+  --no-deps                   run the corpus with the platform layer (System.app) only, without the apps
   --no-client                 run the tests as a web-service session (the handlers answer the dialogs, as measured by a
                               user on BC; calls not measured there are refused; as `al-runner test --no-client`)
   --test-runner R             builtin (default), microsoft (runner 130450 run as BcContainerHelper runs it;

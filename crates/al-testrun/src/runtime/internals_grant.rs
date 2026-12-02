@@ -103,7 +103,7 @@ mod tests {
     }
 
     const GUIDED: &str = "c64d75f0-e9f1-4d0f-9949-cd453b9b1466";
-    const SYSTEM: &str = "8874ed3a-0643-4247-9ced-7a7002f7135d";
+    const SYSTEM: &str = al_deps::select::SYSTEM_APP_ID;
 
     #[test]
     fn an_app_is_granted_by_id_and_publisher_in_any_case() {

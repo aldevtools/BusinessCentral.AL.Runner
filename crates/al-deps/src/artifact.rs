@@ -977,7 +977,7 @@ mod tests {
     const SATL: &str = "9856ae4f-d1a7-46ef-89bb-6ef056398228";
     const MOCK: &str = "40860557-a18d-42ad-aecb-22b7dd80dc80";
     const ANY: &str = "e7320ebb-08b3-4406-b1ec-b4927d3e280b";
-    const SYS: &str = "8874ed3a-0643-4247-9ced-7a7002f7135d";
+    const SYS: &str = crate::select::SYSTEM_APP_ID;
     const SYSTEM_APP_ENTRY: &str = "ModernDev/pfiles/microsoft dynamics nav/270/al development environment/System.app";
 
     /// The platform's `System.app`: a package with a manifest and a little source.

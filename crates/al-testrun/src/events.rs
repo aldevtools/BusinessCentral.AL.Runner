@@ -52,6 +52,8 @@ pub struct TestEvent {
     pub assumptions: Vec<al_builtins::assumptions::Assumption>,
     /// ADR-083 decision 5: the reporter line of a test after a refused step (`TestResult::ran_after_refused`).
     pub ran_after_refused: Option<String>,
+    /// Where a not-run test was refused (`TestResult::refusal`).
+    pub refusal: Option<std::sync::Arc<crate::explain::TestDetail>>,
 }
 
 impl TestEvent {
@@ -72,6 +74,7 @@ impl TestEvent {
             entry: None,
             assumptions: Vec::new(),
             ran_after_refused: None,
+            refusal: None,
         }
     }
 }
