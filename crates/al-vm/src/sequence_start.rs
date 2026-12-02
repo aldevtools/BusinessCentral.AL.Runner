@@ -6,9 +6,9 @@
 //! al-data `MemStore::accesses` and `writes`, the part of them inside table calls from AL code,
 //! `al_table_call` for Record calls in `ctx.rs` and `counted_ref_op` for the RecordRef, FieldRef and
 //! KeyRef methods of `measured_ref_method`, CompanyName calls, and other RecordRef, Query and session
-//! builtin calls other than NumberSequence, `note_session_call`) with the commit count at each
-//! `NumberSequence.Insert` (`sequence_inserted_at`), for al-testrun `isolation/failed_test.rs`. Entry
-//! points: `SequenceStart`, `DataAccess`, `data_access`, `sequence_inserted_at`.
+//! builtin calls other than NumberSequence, `note_session_call`) with the point of the transaction log at each
+//! `NumberSequence.Insert` (for `tx_changes.rs`), for al-testrun `isolation/failed_test.rs` and the model of
+//! `sequence_tx.rs`. Entry points: `SequenceStart`, `DataAccess`, `data_access`.
 
 use crate::Session;
 use crate::recmeta::{ISOLATION_READ_UNCOMMITTED, ISOLATION_UPDLOCK};
@@ -77,7 +77,7 @@ pub struct DataAccess {
     pub other_calls: u64,
 }
 
-/// The counts behind [`DataAccess`] and when each number sequence was inserted ([`Session::sequence_inserted_at`]).
+/// The counts behind [`DataAccess`] and when each number sequence was inserted (`tx_changes.rs`).
 #[derive(Debug, Default)]
 pub(crate) struct Notes {
     access: DataAccess,
@@ -97,9 +97,6 @@ pub(crate) struct Notes {
     rollback_by: Option<RollbackBy>,
     /// Sequences whose step an asserterror kept, until the next commit or rollback outside a run.
     held: HashSet<Key>,
-    /// The point of `tx_log` of the last rollback outside a run, and the sequences of `held` then, until the next test
-    /// body starts ([`Session::sequences_held_at_rollback`]).
-    held_at_rollback: Option<(usize, Vec<Key>)>,
     /// Sequences whose Delete an asserterror undid, until al-testrun reads them at the test's end
     /// ([`Session::take_deletes_undone`]).
     deletes_undone: Vec<Key>,
@@ -431,12 +428,7 @@ impl Session {
             .is_some_and(|o| self.of_microsoft_app(self.engine.program.objects[*o].app))
     }
 
-    /// How many points [`Session::tx_log`] held when the sequence `key` (company, name) was last inserted while it was kept.
-    pub fn sequence_inserted_at(&self, key: &Key) -> Option<usize> {
-        self.access_notes.inserted_at.get(key).copied()
-    }
-
-    /// `NumberSequence.Insert` makes the sequence `key`, and notes when ([`Session::sequence_inserted_at`]).
+    /// `NumberSequence.Insert` makes the sequence `key`, and notes where in the transaction log.
     pub(crate) fn insert_sequence(&mut self, key: Key, sequence: Sequence) {
         if let Some(log) = &self.access_notes.tx_log {
             self.access_notes.inserted_at.insert(key.clone(), log.len());
@@ -456,7 +448,7 @@ impl Session {
         std::mem::take(&mut self.access_notes.taken)
     }
 
-    /// From now on every transaction end and test method body is noted ([`Session::tx_log`]), and every
+    /// From now on every transaction end and test method body is noted (`Notes::tx_log`), and every
     /// `NumberSequence.Insert`, until [`Session::stop_noting_tx_ends`]; `measured`: the runner is one al-testrun
     /// `failed_test_runner_measured` names.
     pub fn note_tx_ends(&mut self, measured: bool) {
@@ -470,7 +462,6 @@ impl Session {
         self.access_notes.tx_log = None;
         self.access_notes.measured = false;
         self.access_notes.deletes_undone.clear();
-        self.access_notes.held_at_rollback = None;
         self.access_notes.inserted_at.clear();
     }
 
@@ -481,17 +472,9 @@ impl Session {
         self.engine.target.as_ref().map_or(29, |t| t.bc.major) == 29
     }
 
-    /// Every point noted since [`Session::note_tx_ends`], in order.
-    pub fn tx_log(&self) -> Option<&[TxPoint]> {
-        self.access_notes.tx_log.as_deref()
-    }
-
     /// A test method body begins (`start`) or ends: noted while [`Session::note_tx_ends`] notes.
     pub fn note_body(&mut self, start: bool) {
         self.end_body_refusals();
-        if start {
-            self.access_notes.held_at_rollback = None;
-        }
         self.note_tx_point(match start {
             true => TxPointKind::BodyStart,
             false => TxPointKind::BodyEnd,
@@ -527,25 +510,6 @@ impl Session {
         if let Some(log) = &mut self.access_notes.tx_log {
             log.push(TxPoint { kind, access });
         }
-    }
-
-    /// The sequences `keys` (company, name) are gone, as a failed test's rollback takes their `NumberSequence.Insert` back.
-    pub fn drop_sequences(&mut self, keys: &[Key]) {
-        for key in keys {
-            self.sequences.remove(key);
-        }
-    }
-
-    /// The sequences `start` did not hold that were restarted or deleted since, or inserted while [`Session::tx_log`] was
-    /// kept and gone now, sorted.
-    pub fn new_sequences_changed_since(&self, start: &SequenceStart) -> Vec<Key> {
-        let flagged = (self.sequences_changed.keys()).filter(|k| !start.holds(k) && !start.changed.contains_key(*k));
-        let removed =
-            (self.access_notes.inserted_at.keys()).filter(|k| !start.holds(k) && !self.sequences.contains_key(*k));
-        let mut keys: Vec<Key> = flagged.chain(removed).cloned().collect();
-        keys.sort();
-        keys.dedup();
-        keys
     }
 
     /// The number sequences now, for [`Session::drop_sequences_inserted_since`].

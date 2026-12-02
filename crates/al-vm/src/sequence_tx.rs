@@ -20,7 +20,7 @@
 //! tests (al-testrun `isolation/failed_test.rs`). Given up: an interval no cell measures (al-vm `Interval::Unknown`) with
 //! entries pending, a rollback that is not a failed test's (asserterror, a failed guarded run, AutoRollback) after a table
 //! was reached, with entries pending after it, a second failed test with entries an earlier one left pending, a sequence changed twice while pending,
-//! a Restart or Delete pending from another body than a failed one that reached no table, a Page or TestPage call since the first entry, and and
+//! a Restart or Delete pending from another body than a failed one that reached no table, a Page or TestPage call since the first entry, and
 //! what the two readings of a commit no cell measures (the runner's, of the runners PR 1827 does not measure) disagree on.
 //!
 //! Wired by `sessionops.rs` (the changes), `sequence_start.rs` (`note_body`), `transactions.rs` (commits), `lib.rs`

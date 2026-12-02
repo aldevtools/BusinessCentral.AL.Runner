@@ -1,11 +1,4 @@
 # key	entry	version
-N94 Asserterror After::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
-N94 Earlier Commit::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
-N94 Page After::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
-N94 Same Test::B_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
-N94 TestPage After::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit f9d58561f, SqTestPageAfterCommit.al TE: card OpenView and Close)
-N94 Two Failures::C_CommitsTakesFails	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
-N94 Two Failures::D_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
-N94 Write In Codeunit::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA) (on BC 29 the cells of corpus PR 1572 answer it as main does)	27
-N94 Write In Codeunit::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA) (on BC 29 the cells of corpus PR 1572 answer it as main does)	28
-N94 Commit In Called::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, SqCalledCommit.al CA :28)
+# Head = BC, main = not run. Every other test: head = main on BC 27, 28 and 29 (tools/neighbor-diff.sh, 2026-12-02).
+N94 Write In Codeunit::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
+N94 Write In Codeunit::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 open)	28

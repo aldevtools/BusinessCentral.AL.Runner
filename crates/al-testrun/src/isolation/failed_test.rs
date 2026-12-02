@@ -9,7 +9,7 @@
 //! through Record reads and writes alone ([`Reached`]); after any other access the new sequences are refused.
 //!
 //! Under the runners of [`failed_test_runner_measured`] the one-owner model of al-vm `sequence_tx.rs` answers instead
-//! (corpus PRs 1465, 1468, 1572, 1647 and 1713; assumption `sequence-after-failed-test`) for a trusted failure its body
+//! (corpus PRs 1465, 1468, 1572, 1647, 1713 and 1827; assumption `sequence-after-failed-test`) for a trusted failure its body
 //! raised under TransactionModel AutoCommit, when every new sequence was inserted under AutoCommit; main's rule answers
 //! the rest. The bindings a failed test leaves on a global of the test codeunit are kept in `runtime/run.rs`
 //! `left_bindings` (assumption `binding-after-failed-test`). Entry points: `CodeunitSequences`, `noting_body`,
@@ -45,7 +45,9 @@ pub fn failed_test_runner_measured(
 
 /// Whether corpus PR 1827 measured the commit runner 130450 runs after a passing test (RcFixture.al header, RC1-RC20, BC
 /// 27.5, 28.5 and 29.0, BcContainerHelper's route): runner codeunit 130450 by object id, or al-runner's own runner, which
-/// replays its steps (ADR-066 decision 6). Runner 61301 and the other runners are not measured.
+/// replays its steps (ADR-066 decision 6). Runner 61301 and the other runners are not measured. Read only on that route
+/// (`runtime/run.rs` begins the model with it there); elsewhere [`CodeunitSequences::begin`] begins it after OnRun with
+/// the runner's commit not measured.
 pub fn runner_commit_measured(runner: Option<(u32, &str)>) -> bool {
     match runner {
         None => true,

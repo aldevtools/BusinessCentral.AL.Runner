@@ -367,15 +367,6 @@ impl Session {
         self.unmeasured.in_body.clear();
     }
 
-    /// What a failed test of the running codeunit left of number sequences `keys` (company, name) runs on assumption
-    /// `SequenceAfterFailedTest` (al-testrun `isolation::after_test`): every later NumberSequence call of the codeunit on
-    /// one of them passes through it.
-    pub fn assume_sequences_after_failure(&mut self, keys: &[Key]) {
-        for key in keys {
-            self.assume_sequence(key, Assumption::SequenceAfterFailedTest);
-        }
-    }
-
     /// Every later NumberSequence call of the running codeunit on number sequence `key` (company, name) passes through
     /// assumption `a`.
     pub(crate) fn assume_sequence(&mut self, key: &Key, a: Assumption) {

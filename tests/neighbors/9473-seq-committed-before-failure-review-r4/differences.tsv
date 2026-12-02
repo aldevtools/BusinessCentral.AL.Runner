@@ -1,3 +1,4 @@
 # key	entry	version
-PM Earlier Commit::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c: cells TA-TM, UA-UD, EA-EG and CA-CR read the same with Permissions Mock installed, local runs 20261130-0429/0436/0444-numseq-pm; main refuses, BC 29: main's sequence-after-failed-test answers the same)	27
-PM Earlier Commit::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c: cells TA-TM, UA-UD, EA-EG and CA-CR read the same with Permissions Mock installed, local runs 20261130-0429/0436/0444-numseq-pm; main refuses, BC 29: main's sequence-after-failed-test answers the same)	28
+# Head = BC, main = not run. Every other test: head = main on BC 27, 28 and 29 (tools/neighbor-diff.sh, 2026-12-02).
+PM Earlier Commit::C_Reads	ASSUMED sequence-after-failed-test (Permissions Mock installed changes nothing the model reads (corpus PR 1713 cells read the same with it); model of al-vm sequence_tx.rs, corpus PR 1827 open)	27
+PM Earlier Commit::C_Reads	ASSUMED sequence-after-failed-test (Permissions Mock installed changes nothing the model reads (corpus PR 1713 cells read the same with it); model of al-vm sequence_tx.rs, corpus PR 1827 open)	28
