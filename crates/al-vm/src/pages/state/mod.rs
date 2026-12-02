@@ -780,6 +780,10 @@ pub struct PageState {
     pub tree_calls_unknown: bool,
     /// The store's write mark when the last call on the page or its parts ended; `None` before the first one ended.
     pub tree_calls_mark: Option<(i64, u64)>,
+    /// The store when the last call on the page or its parts ended (`tree_gap.rs`).
+    pub tree_call_end: Option<crate::pages::tree_gap::CallEnd>,
+    /// What the writes between two calls were (`tree_gap.rs`); `tree_calls_unknown` is set for each of them.
+    pub tree_gap: crate::pages::tree_gap::TreeGap,
     /// A ListPart that shows no row on a top-level List host landed in a cell BC was measured at: Rec holds the link values
     /// only inside a measured read (`empty_part_rec.rs`, `reading_empty_list_rec`).
     pub empty_list_landing: Option<crate::pages::empty_part_rec::EmptyListLanding>,
@@ -1332,6 +1336,8 @@ impl PageState {
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;
+        self.tree_call_end = None;
+        self.tree_gap = Default::default();
         self.open_end = None;
         self.empty_list_landing = None;
         self.factbox_line = Default::default();
