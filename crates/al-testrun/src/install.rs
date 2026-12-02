@@ -867,7 +867,7 @@ fn with_subscribers(
 /// Assumption `application-floor-implies-dependencies` for the install order (al-runner issue 10087): the apps whose
 /// install answers differ without the implied dependencies ([`implied_install_apps`], worked out once per run and install
 /// order). Every test of such an app carries the id, and so does every test that touches a table their install code or
-/// the subscribers it reaches change or load (`baseline::tables_changed_or_loaded`, as [`assume_by_id_install_tables`]):
+/// the subscribers it reaches change or load ([`with_subscribers`], `baseline::tables_changed_or_loaded`):
 /// those rows are what their install leaves to the tests of the other apps.
 fn assume_implied_install_order(engine: &Engine, lowered: &Lowered, order: MethodOrder, out: &mut InstallFacts) {
     let apps = implied_install_apps(lowered, order);
