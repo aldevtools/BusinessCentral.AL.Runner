@@ -1006,6 +1006,9 @@ impl Session {
                         al_builtins::value::LibraryValue::RecordId { table, .. } => {
                             return self.get_other_tables_record_id(&t, *table as usize);
                         }
+                        al_builtins::value::LibraryValue::RecordIdNoTable(_) => {
+                            return unsupported("Get of a RecordId of a table number no table has (not pinned)");
+                        }
                         // An empty RecordId finds no row: false, no error (record/lt-record-conversion-assumptions/
                         // GetRecordId.al: P98_Get_RecordId_Empty). With the result unused the outcome is not pinned.
                         al_builtins::value::LibraryValue::Empty if self.ret_used => return Ok(Value::Boolean(false)),

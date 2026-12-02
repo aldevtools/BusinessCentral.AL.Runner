@@ -2064,6 +2064,9 @@ pub enum LibraryValue {
         name: String,
         key: Vec<Value>,
     },
+    /// A `RecordId` of a table number that no table has: `Evaluate` into a RecordId variable makes it from `99999: E1` (al-vm
+    /// `recordid_table_name::record_id_of_no_table`). Only `Format` and `TableNo` read it; every other reader refuses.
+    RecordIdNoTable(u32),
     /// A `WebServiceActionContext` that has been written to (an untouched one is `Empty`).
     WebServiceAction(WebServiceActionState),
     /// A `SessionSettings` that has been written to (an untouched one is `Empty`).

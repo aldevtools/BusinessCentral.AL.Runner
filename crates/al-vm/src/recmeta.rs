@@ -120,9 +120,14 @@ pub(crate) fn is_blank(v: &Value) -> Result<bool, Signal> {
         // A RecordId field is blank while nothing was assigned; the id of an initialized record that holds no key
         // is a value (recordref-fieldref/P135RecordIdTestField.al:P135_TestField_BlankRecordId,
         // P135_TestField_AssignedRecordId; record/testfield/P128TestFieldRecordId.al:P128_TestField_RecordIdField_Blank).
-        Value::Library(al_builtins::library_kind::LibraryKind::RecordId, cell) => {
-            matches!(*cell.borrow(), al_builtins::value::LibraryValue::Empty)
-        }
+        Value::Library(al_builtins::library_kind::LibraryKind::RecordId, cell) => match *cell.borrow() {
+            al_builtins::value::LibraryValue::RecordIdNoTable(_) => {
+                return Err(Signal::unsupported(
+                    "TestField of a RecordId of a table number no table has (not pinned)",
+                ));
+            }
+            ref l => matches!(l, al_builtins::value::LibraryValue::Empty),
+        },
         Value::Integer(_) | Value::BigInteger(_) | Value::Byte(_) | Value::Char(_) => false,
         // A Blob with no content is blank, after CalcFields or not; one with content is a value, written through a stream and not
         // saved, fetched by CalcFields, or read by Get or Find without CalcFields (recordref-fieldref/PnE08RecordMisc.al:

@@ -89,14 +89,6 @@ codeunit 50492 "SXN Neighbors"
     end;
 
     [Test]
-    procedure RecordId_UnknownNumber_KeepsMain()
-    var
-        R: RecordId;
-    begin
-        Check(Format(Evaluate(R, '99999: E1')), 'No');
-    end;
-
-    [Test]
     procedure RecordId_MinusNumber_KeepsMain()
     var
         R: RecordId;

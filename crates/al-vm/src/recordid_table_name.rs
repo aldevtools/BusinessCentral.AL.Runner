@@ -4,10 +4,12 @@
 //!
 //! the table a RecordId text names beyond the exact name: quoted, a prefix, and the bracketed
 //! `[NS.Name]` form of format 9 (al-runner issue 7326), and a table number into a variable (al-runner issue 10050).
-//! Entry points: `record_id_tables_bracketed`, `record_id_tables_by_prefix`, `table_by_number`.
+//! Entry points: `record_id_tables_bracketed`, `record_id_tables_by_prefix`, `table_by_number`,
+//! `record_id_of_no_table`.
 
 use crate::Session;
 use al_builtins::native::Signal;
+use al_builtins::value::LibraryValue;
 
 /// `"<name>"` is read as `<name>` (N582EvalFieldRefUnused.al:151 `name in quotes`, :165-167: `"LT WA RecId Row": 2` reads
 /// back `LT WA RecId Row: 2`).
@@ -23,8 +25,7 @@ impl Session {
     /// name that starts with it (corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumber.al:98-262, assumption
     /// `evaluate-record-id-table-number`): `97411`, `097411`, `+97411`, ` 97411 ` and `"97411"` name table 97411 (the
     /// blanks and the quotes are gone before this); a table named `97414` wins over table 97414 (:194). A decimal point, a
-    /// minus sign and zero name no table (:98, :144), nor does a number no table has: BC gives `Table 99999` there, which
-    /// is not served (the empty answer of the name form stays).
+    /// minus sign and zero name no table (:98, :144); a number no table has is `record_id_of_no_table`.
     pub(crate) fn table_by_number(&self, name: &str) -> Vec<usize> {
         let digits = name.strip_prefix('+').unwrap_or(name);
         let Some(id) = (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
@@ -48,6 +49,30 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
         }
         found
+    }
+
+    /// The RecordId of a table number that no table has, for `Evaluate` into a RecordId variable (`Place::Variable`) without a
+    /// format number: BC answers true and a RecordId that formats as `Table 99999` and has TableNo 99999, its key dropped
+    /// (corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumber.al:120 and :139 as a statement into a `var` parameter, :148
+    /// and :158 into a local, :250 and :259 over a RecordId that held a value; assumption `evaluate-record-id-unknown-table-number`).
+    /// Measured only for `99999: E1`, so the text must be that shape: the number in plain digits with no sign, blank, quote or
+    /// leading zero, in the range 50000 to 99999, then a colon, one blank and one key value of ASCII letters and digits.
+    /// `None` for every other text (the readers of `evaluate_record_id_text` answer as before).
+    pub(crate) fn record_id_of_no_table(&self, text: &str, number: i64) -> Option<LibraryValue> {
+        let (digits, key) = text.split_once(':')?;
+        let key = key.strip_prefix(' ')?;
+        let measured = number == 0
+            && digits.bytes().all(|b| b.is_ascii_digit())
+            && digits.as_bytes().first().is_some_and(|b| (b'1'..=b'9').contains(b))
+            && !key.is_empty()
+            && key.bytes().all(|b| b.is_ascii_alphanumeric());
+        let id = digits.parse::<u32>().ok().filter(|id| measured && (50_000..=99_999).contains(id))?;
+        let has_table = self.engine.program.objects.heads().iter().any(|o| o.table.is_some() && o.id == Some(id));
+        if has_table {
+            return None;
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber);
+        Some(LibraryValue::RecordIdNoTable(id))
     }
 
     /// The tables whose name starts with `name` (any case), for a text that names no table exactly. One such table is that

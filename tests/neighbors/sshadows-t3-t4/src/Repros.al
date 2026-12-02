@@ -7,6 +7,7 @@ table 50490 "SXN Row"
         field(1; Code; Code[20]) { }
         field(2; G; Guid) { }
         field(3; R; RecordId) { }
+        field(4; B; Blob) { }
     }
     keys { key(PK; Code) { Clustered = true; } }
 }
@@ -39,6 +40,16 @@ codeunit 50491 "SXN Repros"
     begin
         Ok := Evaluate(RId, '50490: E1');
         Check(Format(Ok, 0, 9) + ' ' + Format(RId) + ' ' + Format(RId.TableNo()), 'true SXN Row: E1 50490');
+    end;
+
+    [Test]
+    procedure EvaluateRecordIdUnknownTableNumber()
+    var
+        RId: RecordId;
+        Ok: Boolean;
+    begin
+        Ok := Evaluate(RId, '99999: E1');
+        Check(Format(Ok) + '|' + Format(RId) + '|' + Format(RId.TableNo()) + '|' + Format(RId, 0, 9), 'Yes|Table 99999|99999|Table 99999');
     end;
 
     [Test]
