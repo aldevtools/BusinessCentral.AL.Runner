@@ -9,8 +9,8 @@
 //!   element ends the string (followed by no text, only by other `<Comma,..>` elements). With two elements the last one
 //!   wins (FormatCommaDecimal.al:63).
 //! - An element that does not end the string changes nothing. Measured only as `<Comma,.>` (FormatCommaDecimal.al:87 and
-//!   the rows of [`CELLS`]); the pins with `<Comma,,>` before the point change nothing too (corpus:"LT FCM Tests"/
-//!   Format_CommaBeforeDecimals_Decimal, `std_comma`, `time_comma`). So [`serve`] answers a non-ending x other than '.'
+//!   the rows of [`CELLS`]); the pins with `<Comma,,>` before the point change nothing too (`std_comma`, `time_comma`;
+//!   corpus:"LT FCM Tests"/Format_CommaBeforeDecimals_Decimal). So [`serve`] answers a non-ending x other than '.'
 //!   only for a Date, which writes no point (the `<Day,2><Comma,,><Month,2>` row).
 //! - `<Comma>`, `<Comma,>` and `<Comma,..>` are the invalid-format error (FormatCommaDecimal.al:33, :63;
 //!   FormatCommaDateTime.al:32; FormatCommaDateTimeValue.al:82).
