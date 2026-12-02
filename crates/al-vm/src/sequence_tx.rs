@@ -92,6 +92,10 @@ pub(crate) struct SequenceTx {
     late_existing: Option<BTreeSet<Key>>,
     /// The target is BC 29 (`Session::sequence_cells_measured_major`): PR 1572 measured there alone.
     newest: bool,
+    /// What each commit outside a body reached that came after a rollback not yet answered: runner 130450 commits after a
+    /// failed test's rollback before al-testrun reports the failure (`isolation/failed_test.rs` `after_test`). They are
+    /// replayed in their order after the answer ([`SequenceTx::replay_deferred`]).
+    deferred: Vec<Interval>,
 }
 
 /// What a failed test's rollback leaves.
@@ -114,7 +118,7 @@ impl SequenceTx {
             Interval::Untouched | Interval::OpenClose => Some(false),
             Interval::RecordWrite | Interval::FindLast | Interval::FindFirst | Interval::Ref => Some(true),
             Interval::Helper { .. } => self.newest.then_some(true),
-            Interval::Unknown => None,
+            Interval::TemporaryInsert | Interval::Unknown => None,
         }
     }
 
@@ -144,6 +148,10 @@ impl SequenceTx {
 
     /// A commit, inside a body or the runner's.
     fn commit(&mut self) {
+        if !self.in_body && !self.unanswered.is_empty() {
+            let reached = std::mem::take(&mut self.reached);
+            return self.deferred.push(reached);
+        }
         self.settle_rollbacks();
         let reached = std::mem::take(&mut self.reached);
         self.body_commit |= self.in_body;
@@ -166,7 +174,14 @@ impl SequenceTx {
             Interval::RecordWrite => self.newest,
             _ => false,
         };
-        match self.opens(reached) {
+        // RC6 of corpus PR 1827 (Rc06.Codeunit.al, RcFixture.al:126-133): a passing body that inserted into a temporary
+        // Record alone opens nothing for the runner's commit after it; the entry stays pending and the failed test that
+        // writes undoes it. Only that commit is measured.
+        let opens = match reached {
+            Interval::TemporaryInsert if !self.in_body && runner_keeps => Some(false),
+            reached => self.opens(reached),
+        };
+        match opens {
             Some(true) if self.in_body && !body_keeps => self.give_up(),
             Some(true) if self.in_body || runner_keeps => self.keep(),
             Some(true) => self.ambiguous = true,
@@ -195,8 +210,24 @@ impl SequenceTx {
         self.clear_pending_marks();
     }
 
+    /// The commits [`SequenceTx::commit`] put off, in their order, after what the rollback before them left was decided.
+    /// Called with rollbacks still unanswered, it reads them as not a failed test's first, as the commits came after them.
+    fn replay_deferred(&mut self) {
+        if self.deferred.is_empty() {
+            return;
+        }
+        self.settle_rollbacks();
+        let now = std::mem::take(&mut self.reached);
+        for reached in std::mem::take(&mut self.deferred) {
+            self.reached = reached;
+            self.commit();
+        }
+        self.reached = now;
+    }
+
     /// A rollback of the session's transaction (the failed test's, or another).
     fn rollback_seen(&mut self) {
+        self.replay_deferred();
         if self.active {
             self.rollback_reached = std::mem::take(&mut self.reached);
             let left = self.opens(self.rollback_reached) == Some(false);
@@ -206,6 +237,13 @@ impl SequenceTx {
 
     /// What the rollback of the failed test that just ended leaves; `pages`: [`DataAccess::page_calls`] now.
     fn failed_test(&mut self, sequences: &mut HashMap<Key, Sequence>, pages: u64) -> Rollback {
+        let answer = self.failed_test_rollback(sequences, pages);
+        self.replay_deferred();
+        answer
+    }
+
+    /// [`SequenceTx::failed_test`] before the commits that came after the rollback.
+    fn failed_test_rollback(&mut self, sequences: &mut HashMap<Key, Sequence>, pages: u64) -> Rollback {
         // The failed test's own rollback is the last one; any earlier is another's.
         self.unanswered.pop();
         self.settle_rollbacks();
@@ -312,6 +350,9 @@ impl Session {
         self.fold_sequence_tx_chunk();
         let now = self.data_access();
         let tx = &mut self.sequence_tx;
+        if start {
+            tx.replay_deferred();
+        }
         tx.in_body = start;
         if start && tx.active {
             tx.body += 1;
@@ -374,7 +415,8 @@ mod tests {
     }
 
     /// A codeunit began with no sequence; then `steps` ran: `(` and `)` a test body begins and ends, `i` insert, `n`
-    /// next, `r` restart to 500, `d` delete, `w` a table reached, `c` commit, `x` the rollback of a failed test.
+    /// next, `r` restart to 500, `d` delete, `w` a table reached, `t` a temporary Record insert, `c` commit, `x` the
+    /// rollback of a failed test; `b` that rollback and `f` its answer apart, `o` an access no cell measures.
     fn run(steps: &str) -> (SequenceTx, HashMap<Key, Sequence>) {
         run_under(steps, true)
     }
@@ -420,6 +462,11 @@ mod tests {
                     tx.rollback_seen();
                     tx.failed_test(&mut s, 0);
                 }
+                'b' => tx.rollback_seen(),
+                'f' => {
+                    tx.failed_test(&mut s, 0);
+                }
+                't' if tx.in_body => tx.reached = tx.reached.then(Interval::TemporaryInsert),
                 'o' => tx.reached = Interval::Unknown,
                 _ => unreachable!(),
             }
@@ -472,6 +519,8 @@ mod tests {
         assert!(run("(wi)c(w)x").1.contains_key(&key()));
         // RC7: the passing test reached no table: still pending, undone by the failed test that writes.
         assert!(run("(i)c(w)x").1.is_empty());
+        // RC6: the passing test inserted into a temporary Record alone: pending, undone by the failed test that writes.
+        assert!(run("(it)c(w)x").1.is_empty());
         // RC14: the failed test reaches no table either: kept until the codeunit ends.
         assert!(run("(i)c()x").1.contains_key(&key()));
         // RC19: a later passing test writes; the runner's commit after it keeps the entry.
@@ -518,5 +567,28 @@ mod tests {
         let mut tx = SequenceTx::default();
         tx.note_change(&key(), None, 0);
         assert!(tx.pending.is_empty());
+    }
+
+    #[test]
+    fn a_temporary_insert_is_measured_only_before_the_runners_commit() {
+        // RC6 measures the runner 130450's commit alone: an AL Commit() after it, a failed test after it, and another
+        // runner's commit give up to main's rule.
+        assert!(run("(itc)").0.gave_up);
+        assert!(run("(it)x").0.gave_up);
+        assert!(run_under("(it)c(w)x", false).0.gave_up);
+    }
+
+    #[test]
+    fn the_runners_commit_between_a_failed_tests_rollback_and_its_answer_comes_after_the_answer() {
+        // RC7, RC1 of corpus PR 1827 as runner 130450 runs them: it commits after the failed test's rollback before
+        // al-testrun reports the failure.
+        let (tx, s) = run("(i)c(w)bcf");
+        assert!(!tx.gave_up && s.is_empty());
+        let (tx, s) = run("(iw)c(w)bcf");
+        assert!(!tx.gave_up && s.contains_key(&key()));
+        // A rollback no failed test answers, then the runner's commit, then the next body: not a failed test's.
+        let (mut tx, _) = run("(i)c(w)bc");
+        tx.replay_deferred();
+        assert!(tx.foreign_rollback && tx.deferred.is_empty());
     }
 }

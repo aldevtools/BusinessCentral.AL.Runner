@@ -109,15 +109,34 @@ pub enum Interval {
     /// it does not find (GetLastEntryNoFromTable, SqFailedSeqFixture.al:189, called by :116 and :176); `writes`: a table
     /// was written.
     Helper { writes: bool },
+    /// Record.Init and Record.Insert on a temporary Record alone (`Help.TempWrite`, RcFixture.al:126-133 of corpus PR 1827,
+    /// cell RC6).
+    TemporaryInsert,
     /// Anything else.
     Unknown,
+}
+
+/// [`Interval::TemporaryInsert`] when the calls between `from` and `to` were Record.Init and Record.Insert on a temporary
+/// Record and nothing else (a Page or TestPage call neither), else [`Interval::Unknown`].
+fn temporary_inserts(from: &DataAccess, to: &DataAccess) -> Interval {
+    let inserts = to.temporary_insert_calls.saturating_sub(from.temporary_insert_calls);
+    let without = DataAccess {
+        record_calls: to.record_calls.saturating_sub(inserts),
+        temporary_record_calls: to.temporary_record_calls.saturating_sub(inserts),
+        temporary_insert_calls: from.temporary_insert_calls,
+        ..*to
+    };
+    match without == *from {
+        true => Interval::TemporaryInsert,
+        false => Interval::Unknown,
+    }
 }
 
 impl Interval {
     pub fn of(from: &DataAccess, to: &DataAccess) -> Interval {
         let delta = |count: fn(&DataAccess) -> u64| count(to).saturating_sub(count(from));
         if delta(|a| a.temporary_record_calls) > 0 {
-            return Interval::Unknown;
+            return temporary_inserts(from, to);
         }
         let loads = RefLoads {
             read_uncommitted: delta(|a| a.ref_loads.read_uncommitted),
@@ -191,6 +210,29 @@ mod tests {
             ref_calls,
             ..a
         }
+    }
+
+    #[test]
+    fn temporary_init_and_insert_alone_are_the_temporary_insert_of_rc6() {
+        let from = access(5, 3, 1, 2, 1);
+        let temp = |calls: u64, inserts: u64, a: DataAccess| DataAccess {
+            record_calls: a.record_calls + calls,
+            temporary_record_calls: calls,
+            temporary_insert_calls: inserts,
+            ..a
+        };
+        assert_eq!(Interval::of(&from, &temp(2, 2, from)), Interval::TemporaryInsert);
+        // Another temporary Record call, a table read beside them or a page call: not measured.
+        assert_eq!(Interval::of(&from, &temp(3, 2, from)), Interval::Unknown);
+        assert_eq!(
+            Interval::of(&from, &temp(2, 2, access(6, 4, 1, 2, 1))),
+            Interval::Unknown
+        );
+        let paged = DataAccess {
+            page_calls: 1,
+            ..temp(2, 2, from)
+        };
+        assert_eq!(Interval::of(&from, &paged), Interval::Unknown);
     }
 
     #[test]

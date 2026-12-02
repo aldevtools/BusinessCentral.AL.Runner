@@ -57,6 +57,8 @@ pub struct DataAccess {
     /// Outermost calls of a method of a temporary Record variable from AL code (one that a trigger or subscriber of a table
     /// call makes counts with that call).
     pub temporary_record_calls: u64,
+    /// The Record.Init and Record.Insert calls of `temporary_record_calls`.
+    pub temporary_insert_calls: u64,
     /// Calls of a RecordRef, FieldRef or KeyRef method [`measured_ref_method`] names from AL code.
     pub ref_calls: u64,
     /// The RecordRef.Open and RecordRef.Close calls of `ref_calls`.
@@ -240,6 +242,8 @@ pub(crate) enum RecordCall {
     SetRange,
     /// Record.ReadIsolation setting IsolationLevel::UpdLock.
     UpdLock,
+    /// Record.Init or Record.Insert, counted only on a temporary Record (`DataAccess::temporary_insert_calls`).
+    InitOrInsert,
     Other,
 }
 
@@ -252,6 +256,7 @@ impl RecordCall {
             RecordOp::FindFirst => RecordCall::FindFirst,
             RecordOp::SetRange => RecordCall::SetRange,
             RecordOp::ReadIsolation if is_level(args, ISOLATION_UPDLOCK) => RecordCall::UpdLock,
+            RecordOp::Init | RecordOp::Insert => RecordCall::InitOrInsert,
             _ => RecordCall::Other,
         }
     }
@@ -283,6 +288,7 @@ impl Session {
             TableCall::Record { op, temporary } => {
                 access.record_calls += 1;
                 access.temporary_record_calls += u64::from(temporary && outermost);
+                access.temporary_insert_calls += u64::from(temporary && outermost && op == RecordCall::InitOrInsert);
                 access.find_last_calls += u64::from(op == RecordCall::FindLast && outermost);
                 access.find_first_calls += u64::from(op == RecordCall::FindFirst && outermost);
                 access.set_range_calls += u64::from(op == RecordCall::SetRange && outermost);
