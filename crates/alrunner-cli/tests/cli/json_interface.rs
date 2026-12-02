@@ -380,3 +380,30 @@ fn output_json_has_the_slept_time_of_each_test() {
     assert_eq!(row(&j, "Codeunit50411.SleepsThenFails")["sleptMs"], 40, "{j}");
     assert_eq!(row(&j, "Codeunit50411.PastTheLimit")["sleptMs"], 5000, "{j}");
 }
+
+/// Al-runner issue 9971: a test refused while it ran has `raisedIn` on its `--output-json` row, the stack `--explain`
+/// prints (the refusal of `Date2DMY` of an undefined date is pinned in `al-test-cli` `explain_site.rs`); a passing row has none.
+#[test]
+fn output_json_names_where_a_refused_test_was_refused() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("refsite");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000009971", "RefSite", &[]),
+    );
+    write(
+        &dir,
+        "src/t.al",
+        "codeunit 63100 T\n{\n    Subtype = Test;\n\n    [Test]\n    procedure Passes()\n    begin\n    end;\n\n    [Test]\n    procedure ReadsTheUndefinedDate()\n    var\n        a: Integer; d: Date;\n    begin\n        a := Date2DMY(d, 6);\n    end;\n}\n",
+    );
+    let o = alrunner(&["test", dir.to_str().unwrap(), "--no-download", "--output-json"]);
+    let v = json_of(&o);
+    let refused = row(&v, "Codeunit63100.ReadsTheUndefinedDate");
+    assert_eq!(refused["notRun"], true, "{v}");
+    let raised = refused["raisedIn"].as_array().unwrap_or_else(|| panic!("no raisedIn: {v}"));
+    assert_eq!(raised.len(), 1, "{v}");
+    assert_eq!(raised[0]["who"], "codeunit 63100 \"T\".ReadsTheUndefinedDate");
+    assert!(raised[0]["at"].as_str().unwrap().ends_with("src/t.al:15:9"), "{v}");
+    assert!(row(&v, "Codeunit63100.Passes").get("raisedIn").is_none());
+}

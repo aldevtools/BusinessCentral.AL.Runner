@@ -171,6 +171,7 @@ fn halted(
             cells: None,
             skipped_by_option: false,
             ran_after_refused: None,
+            refusal: None,
         });
     }
     let memory = super::memory::MemoryReport {

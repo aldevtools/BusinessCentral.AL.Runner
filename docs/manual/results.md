@@ -144,6 +144,8 @@ Where AL Runner cannot follow that order:
   names the step in one line, `ran after refused <what> (<reason>); the missing
   state may cause this`: the last line of a failure's message, and for a pass the
   JUnit property `ran_after_refused` and the JSON field `ranAfterRefused`.
+  A not-run row of `--output-json` names where the refusal was raised: `raisedIn`, the routines innermost first
+  (`who`, `at` = app, file, line, column; the stack `--explain` prints), or `refusedIn` for a refusal decided before the run.
 - **A runner 130450 codeunit next to the TestRunnerHub's writers.** Whether
   Business Central runs the codeunits of runner 130450 before or after those of
   the TestRunnerHub is not measured. A runner 130450 codeunit is not run, with
