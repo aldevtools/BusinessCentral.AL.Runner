@@ -1,27 +1,38 @@
-//! Whether the dependencies a corpus app's floors imply reached the compile (al-runner issue 10028, assumption
+//! Which apps' compile used the dependencies a corpus app's floors imply (al-runner issue 10028, assumption
 //! `application-floor-implies-dependencies`).
 //!
 //! The caller adds the implied dependencies to an app's `dependencies` and names them here
-//! ([`Workspace::set_implied_dependencies`]). They change the compile only through the apps each app sees
-//! (`visible_from`). Every visibility test of the workspace goes through [`Workspace::sees`] or compares its whole-set
-//! answer with the one the declared dependencies give ([`Workspace::record_if_differs`]); either records a use when the
-//! answer rests on an app seen only through an implied dependency. A compile that records none is the compile the
-//! declared dependencies give, so no test can observe the assumption. Entry points: `set_implied_dependencies`,
-//! `implied_dependencies_used`, `sees`.
+//! ([`Workspace::set_implied_dependencies`]). They change the compile through the apps each app sees (`visible_from`)
+//! and through the dependency lists themselves. Every visibility test of the workspace goes through [`Workspace::sees`]
+//! or compares its whole-set answer with the one the declared dependencies give ([`Workspace::record_if_differs`], which
+//! hands over the declared visible apps and the declared lists); every other reader of a dependency list asks
+//! [`Workspace::declares_dependency`]. Each records a use for the app whose answer rests on an implied dependency. An
+//! app with no recorded use compiled as its declared dependencies give, so no test can observe the assumption through
+//! its objects; al-testrun marks a test only when it reaches an object of a recorded app or an object such an app
+//! extends (al-vm `app_graph.rs`). Entry points: `set_implied_dependencies`, `apps_using_implied_dependencies`, `sees`,
+//! `declares_dependency`.
 
 use super::{Workspace, visible_from};
 use std::collections::BTreeSet;
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 
-/// The implied dependencies of the workspace's apps and whether the compile used one.
+/// The implied dependencies of the workspace's apps and the apps whose compile used one.
 #[derive(Default)]
 pub(super) struct ImpliedUse {
     /// Per app id, the dependency ids the caller added for its floors.
     implied: Vec<(String, Vec<String>)>,
-    /// Per app, the apps it sees through its declared dependencies only (`implied` removed); reset when apps change.
-    declared: OnceLock<Vec<BTreeSet<usize>>>,
-    used: AtomicBool,
+    /// The workspace without the implied dependencies; reset when apps change.
+    declared: OnceLock<Declared>,
+    /// The apps (index into `Workspace::apps`) an answer of whose compile rested on an implied dependency.
+    used: Mutex<BTreeSet<usize>>,
+}
+
+/// What the workspace's apps see and name with their declared dependencies only (`ImpliedUse::implied` removed).
+pub(super) struct Declared {
+    /// Per app, the apps it sees.
+    pub(super) visible: Vec<BTreeSet<usize>>,
+    /// Per app, its dependency ids.
+    pub(super) dependencies: Vec<Vec<String>>,
 }
 
 impl ImpliedUse {
@@ -44,44 +55,63 @@ impl Workspace {
     /// after `apply_manifests`). A use recorded before stays: a kept compile grown by a later pass (ADR-063) does not
     /// resolve its kept apps' references again.
     pub fn set_implied_dependencies(&mut self, implied: Vec<(String, Vec<String>)>) {
-        let used = self.implied_dependencies_used();
+        let used = std::mem::take(&mut *self.implied.used.lock().unwrap_or_else(|e| e.into_inner()));
         self.implied = ImpliedUse {
             implied,
-            used: AtomicBool::new(used),
+            used: Mutex::new(used),
             ..ImpliedUse::default()
         };
     }
 
-    /// Whether a visibility test of the compile so far rested on an app seen only through an implied dependency.
-    pub fn implied_dependencies_used(&self) -> bool {
-        self.implied.used.load(Ordering::Relaxed)
+    /// The apps (index into `apps`, ascending) an answer of whose compile so far rested on an implied dependency.
+    pub fn apps_using_implied_dependencies(&self) -> Vec<u32> {
+        let used = self.implied.used.lock().unwrap_or_else(|e| e.into_inner());
+        used.iter().map(|&a| a as u32).collect()
+    }
+
+    fn record_use(&self, app: usize) {
+        self.implied.used.lock().unwrap_or_else(|e| e.into_inner()).insert(app);
+    }
+
+    /// Whether `app` names `id` (an app id) in its `dependencies`; records a use for `app` when it does only through an
+    /// implied dependency. The one reader of a dependency list outside the visibility tests.
+    pub fn declares_dependency(&self, app: usize, id: &str) -> bool {
+        let names = |list: &[String]| list.iter().any(|d| d.eq_ignore_ascii_case(id));
+        let named = names(&self.apps[app].dependencies);
+        if named && !self.implied.implied.is_empty() && !names(&self.declared().dependencies[app]) {
+            self.record_use(app);
+        }
+        named
     }
 
     /// Whether `app` sees `other` (itself or one of its dependencies, directly or through others); records a use when
     /// it does only through an implied dependency.
     pub(crate) fn sees(&self, app: usize, other: usize) -> bool {
         let seen = self.visible[app].contains(&other);
-        if seen && !self.implied.implied.is_empty() && !self.declared_visible()[app].contains(&other) {
-            self.implied.used.store(true, Ordering::Relaxed);
+        if seen && !self.implied.implied.is_empty() && !self.declared().visible[app].contains(&other) {
+            self.record_use(app);
         }
         seen
     }
 
-    /// Records a use when `answer`, a whole-set answer about app `app`'s visible apps, differs from what `of` gives
-    /// for its declared visible apps. Gives `answer` back.
+    /// Records a use for `app` when `answer`, a whole-set answer about app `app`'s visible apps, differs from what `of`
+    /// gives for its declared visible apps and the declared dependency lists. Gives `answer` back.
     pub(super) fn record_if_differs<T: PartialEq>(
         &self,
         app: usize,
         answer: T,
-        of: impl FnOnce(&BTreeSet<usize>) -> T,
+        of: impl FnOnce(&BTreeSet<usize>, &[Vec<String>]) -> T,
     ) -> T {
-        if !self.implied.implied.is_empty() && of(&self.declared_visible()[app]) != answer {
-            self.implied.used.store(true, Ordering::Relaxed);
+        if !self.implied.implied.is_empty() {
+            let declared = self.declared();
+            if of(&declared.visible[app], &declared.dependencies) != answer {
+                self.record_use(app);
+            }
         }
         answer
     }
 
-    fn declared_visible(&self) -> &[BTreeSet<usize>] {
+    fn declared(&self) -> &Declared {
         self.implied.declared.get_or_init(|| {
             let declared: Vec<super::AppSource> = self
                 .apps
@@ -108,7 +138,11 @@ impl Workspace {
                 })
                 .collect();
             let all: Vec<&super::AppSource> = declared.iter().collect();
-            (0..all.len()).map(|i| visible_from(&all, i)).collect()
+            let visible = (0..all.len()).map(|i| visible_from(&all, i)).collect();
+            Declared {
+                visible,
+                dependencies: declared.into_iter().map(|a| a.dependencies).collect(),
+            }
         })
     }
 }

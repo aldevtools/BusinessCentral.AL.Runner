@@ -99,6 +99,7 @@ impl Session {
         }
         Self::view_and_source_marks(method, rec, args)?;
         let t = self.table(rec)?;
+        self.engine.events.apps.mark_reached(t.object as usize);
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
         if !rec.borrow().temporary {

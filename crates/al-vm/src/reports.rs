@@ -894,6 +894,7 @@ impl Session {
                     for a in &r.assumes {
                         al_builtins::assumptions::assume(*a);
                     }
+                    schema.engine.events.apps.mark_reached(object);
                     Ok(schema)
                 }
                 Some(why) => unsupported(format!("Report \"{}\": {why}", schema.name())),

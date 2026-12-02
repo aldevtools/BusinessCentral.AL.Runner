@@ -9,7 +9,10 @@
 //! [`AppGraph::answer`]: it gives the answer with every edge and, when the program has implied edges, works out the
 //! answer with the declared edges only and marks the assumption when the two differ. A test is flagged only when an
 //! answer it uses rests on an implied edge. [`AppGraph::answer_once`] keeps that comparison per key (one event's order).
-//! Entry points: [`AppGraph::new`], [`AppGraph::answer`], [`AppGraph::answer_once`].
+//! The compile's answers are al-sema's (`workspace/implied_use.rs`): `Program::implied_compile_apps` names the apps whose
+//! compile used an implied edge, and [`AppGraph::mark_reached`] marks a test that reaches an object of one (a routine of
+//! it runs, a record of it is used, a page or report of it opens or runs) or an object one extends.
+//! Entry points: [`AppGraph::of_program`], [`AppGraph::answer`], [`AppGraph::answer_once`], [`AppGraph::mark_reached`].
 
 use al_builtins::assumptions::{Assumption, assume};
 use std::collections::HashMap;
@@ -29,8 +32,8 @@ enum Edges {
 struct Graph {
     /// Per app: the dependency ids it names.
     ids: Vec<Vec<String>>,
-    /// Per app: its direct dependencies that are apps of the program (first app of each id, not the app itself), in
-    /// ascending lower-case app id.
+    /// Per app: its direct dependencies that are apps of the program (every app of each id, as main's subscriber order
+    /// and xRec placement matched; not the app itself), in ascending lower-case app id.
     direct: Vec<Vec<usize>>,
     /// Per app: its dependencies that are apps of the program, in app.json order, matched by the id without spaces and
     /// braces (the install order's match, al-testrun `install::InstallView`; ADR-082 decision 2).
@@ -60,7 +63,7 @@ impl Graph {
             .map(|(a, named)| {
                 let mut out: Vec<usize> = Vec::new();
                 for d in named {
-                    if let Some(j) = apps.iter().position(|b| b.id.eq_ignore_ascii_case(d)) {
+                    for (j, _) in apps.iter().enumerate().filter(|(_, b)| b.id.eq_ignore_ascii_case(d)) {
                         if j != a && !out.contains(&j) {
                             out.push(j);
                         }
@@ -119,6 +122,9 @@ pub struct AppGraph {
     declared: Option<Graph>,
     /// Per key of [`AppGraph::answer_once`]: whether the answer differs without the implied edges.
     differs: Mutex<HashMap<String, bool>>,
+    /// Per object: an object of an app of `Program::implied_compile_apps`, or one such an app extends. Empty when the
+    /// program names none.
+    compiled_through_implied: Vec<bool>,
 }
 
 /// One set of edges of an [`AppGraph`]; the questions a reader asks inside [`AppGraph::answer`].
@@ -153,6 +159,19 @@ impl<'g> View<'g> {
         self.graph.listed.get(a).map_or(&[], Vec::as_slice)
     }
 
+    /// The apps app `a` depends on by the [`listed`](Self::listed) edges, directly or through other apps (the install
+    /// order's reading).
+    pub fn depends_listed(&self, a: usize) -> std::collections::BTreeSet<usize> {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut stack = self.listed(a).to_vec();
+        while let Some(d) = stack.pop() {
+            if seen.insert(d) {
+                stack.extend_from_slice(self.listed(d));
+            }
+        }
+        seen
+    }
+
     /// The dependency ids app `a` names, apps of the program or not.
     pub fn ids(&self, a: usize) -> &'g [String] {
         self.graph.ids.get(a).map_or(&[], Vec::as_slice)
@@ -172,6 +191,23 @@ impl AppGraph {
             all: Graph::new(apps, Edges::All),
             declared: implied.then(|| Graph::new(apps, Edges::Declared)),
             differs: Mutex::default(),
+            compiled_through_implied: Vec::new(),
+        }
+    }
+
+    /// The graph of `program`'s apps, and the objects its compile's implied answers reach.
+    pub fn of_program(program: &al_ir::Program) -> AppGraph {
+        AppGraph {
+            compiled_through_implied: compiled_through_implied(program),
+            ..AppGraph::new(&program.apps)
+        }
+    }
+
+    /// Marks `application-floor-implies-dependencies` when object `object` is an object of an app whose compile used an
+    /// implied edge, or one such an app extends ([`AppGraph::of_program`]).
+    pub fn mark_reached(&self, object: usize) {
+        if self.compiled_through_implied.get(object) == Some(&true) {
+            assume(Assumption::ApplicationFloorImpliesDependencies);
         }
     }
 
@@ -228,6 +264,23 @@ impl AppGraph {
     }
 }
 
+/// Per object of `program`: whether it is an object of an app of `Program::implied_compile_apps`, or the object an
+/// extension object of such an app extends (by kind and id, `ObjKind::extended`). Empty when the program names no app.
+fn compiled_through_implied(program: &al_ir::Program) -> Vec<bool> {
+    let apps = &program.implied_compile_apps;
+    if apps.is_empty() {
+        return Vec::new();
+    }
+    let of_app = |o: &al_ir::Object| apps.contains(&o.app);
+    let extended: std::collections::HashSet<(al_ir::ObjKind, u32)> = (program.objects.iter())
+        .filter(|o| of_app(o))
+        .filter_map(|o| Some((o.kind.extended()?, o.extends_id?)))
+        .collect();
+    (program.objects.iter())
+        .map(|o| of_app(o) || o.id.is_some_and(|id| extended.contains(&(o.kind, id))))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -261,6 +314,15 @@ mod tests {
         // The same answer with and without the edge: not marked.
         assert!(!marked(|| assert!(!g.answer(|v| v.depends(0, 1)))));
         assert_eq!(g.answer(|v| v.ids(1).to_vec()), ["base"]);
+    }
+
+    #[test]
+    fn a_dependency_id_two_apps_carry_names_both() {
+        // Main's rule (events::app_dependencies, xRec's `depends`): every app with the id.
+        let apps = [app("base", &[], &[]), app("BASE", &[], &[]), app("b", &["base"], &[])];
+        let g = AppGraph::new(&apps);
+        assert_eq!(g.view_all().direct(2), [0, 1]);
+        assert!(g.answer(|v| v.depends(2, 1)));
     }
 
     #[test]

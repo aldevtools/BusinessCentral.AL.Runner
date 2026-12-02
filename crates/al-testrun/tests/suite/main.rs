@@ -37,6 +37,7 @@ mod fieldref_calcfield_blob;
 mod filter_page_caption_assign;
 mod hidden_part_turns;
 mod hub_function_storage;
+mod implied_compile_marks;
 mod impact_static;
 mod impact_trace;
 mod incremental;

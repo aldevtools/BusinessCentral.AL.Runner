@@ -1379,7 +1379,7 @@ impl Workspace {
                 v.iter()
                     .any(|&a| self.kinds.get(a).is_some_and(|k| *k != AppKind::Dependency))
             };
-            self.record_if_differs(app, on_workspace(&self.visible[app]), on_workspace)
+            self.record_if_differs(app, on_workspace(&self.visible[app]), |v, _| on_workspace(v))
         }
     }
 
@@ -1391,7 +1391,7 @@ impl Workspace {
     /// How many apps `app` can see (itself and its transitive dependencies). A dependent sees
     /// more than anything it depends on, so this orders dependencies before their dependents.
     pub fn app_depth(&self, app: usize) -> usize {
-        self.record_if_differs(app, self.visible[app].len(), BTreeSet::len)
+        self.record_if_differs(app, self.visible[app].len(), |v, _| v.len())
     }
 
     /// Resolves an object reference written in `file`. `parts` is the name
@@ -1467,19 +1467,22 @@ impl Workspace {
     /// The `Application` aggregate is never loaded (it has no source) and declares no objects: it hides nothing once Base
     /// Application, which depends on the rest of the aggregate, is among the apps `app` sees.
     pub fn has_unloaded_dependency(&self, app: usize) -> bool {
+        let answer = self.any_unloaded(&self.visible[app], |a| &self.apps[a].dependencies);
+        self.record_if_differs(app, answer, |v, declared| self.any_unloaded(v, |a| &declared[a]))
+    }
+
+    /// Whether an app of `visible` names, in its dependency ids `lists(a)`, an app that is not loaded (the aggregate
+    /// excepted once Base Application is among `visible`).
+    fn any_unloaded<'a>(&'a self, visible: &BTreeSet<usize>, lists: impl Fn(usize) -> &'a [String]) -> bool {
         let loaded = |id: &str| self.apps.iter().any(|x| x.id.eq_ignore_ascii_case(id));
-        let unloaded = |visible: &BTreeSet<usize>| {
-            let sees_base = visible
+        let sees_base = visible
+            .iter()
+            .any(|&a| self.apps[a].id.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID));
+        visible.iter().any(|&a| {
+            lists(a)
                 .iter()
-                .any(|&a| self.apps[a].id.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID));
-            visible.iter().any(|&a| {
-                self.apps[a]
-                    .dependencies
-                    .iter()
-                    .any(|d| !loaded(d) && !(sees_base && d.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID)))
-            })
-        };
-        self.record_if_differs(app, unloaded(&self.visible[app]), unloaded)
+                .any(|d| !loaded(d) && !(sees_base && d.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID)))
+        })
     }
 
     /// The id of the platform table `parts` names when nothing provides rows for it. The id is
@@ -1510,7 +1513,7 @@ impl Workspace {
                 self.kinds[a] == AppKind::Dependency && self.apps[a].name.eq_ignore_ascii_case("Base Application")
             })
         };
-        self.record_if_differs(app, sees(&self.visible[app]), sees)
+        self.record_if_differs(app, sees(&self.visible[app]), |v, _| sees(v))
     }
 
     /// A `TableRelation` target. The file of a dependency app resolves it among the apps that app

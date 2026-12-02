@@ -103,6 +103,7 @@ pub struct StoredLowered {
     pub uncompiled_subscribers: Vec<ir::UncompiledSubscriber>,
     pub tdd_stubs: Vec<String>,
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
+    pub implied_compile_apps: Vec<u32>,
     /// Per object lowered here, the refusals; empty for an object the cache supplies.
     pub unsupported: Vec<Vec<Vec<Refusal>>>,
     pub refusal_at: Vec<Vec<Option<ir::SrcPos>>>,
@@ -169,6 +170,7 @@ pub fn store(lowered: &Lowered, apps: Vec<ir::AppInfo>, sources: Vec<ir::SourceF
         uncompiled_subscribers,
         tdd_stubs,
         assumes,
+        implied_compile_apps,
     } = &**program;
     let n = objects.len();
     if [provided.len(), dependency.len(), pos_ranges.len(), refusal_at.len()]
@@ -209,6 +211,7 @@ pub fn store(lowered: &Lowered, apps: Vec<ir::AppInfo>, sources: Vec<ir::SourceF
         uncompiled_subscribers: uncompiled_subscribers.clone(),
         tdd_stubs: tdd_stubs.clone(),
         assumes: assumes.clone(),
+        implied_compile_apps: implied_compile_apps.clone(),
         unsupported: unsupported.own().to_vec(),
         refusal_at: refusal_at.clone(),
         unresolved_calls: unresolved_calls.clone(),
@@ -246,6 +249,7 @@ pub fn restore(
         uncompiled_subscribers,
         tdd_stubs,
         assumes,
+        implied_compile_apps,
         unsupported,
         refusal_at,
         unresolved_calls,
@@ -323,6 +327,7 @@ pub fn restore(
         uncompiled_subscribers,
         tdd_stubs,
         assumes,
+        implied_compile_apps,
     };
     let mut lowered = Lowered {
         timings: CompileTimings::default(),
@@ -402,6 +407,7 @@ pub fn canonical_dump(lowered: &Lowered) -> String {
         uncompiled_subscribers,
         tdd_stubs,
         assumes,
+        implied_compile_apps,
     } = &**program;
     let json = |v: &dyn erased::Json| v.json();
     let mut out = String::new();
@@ -415,6 +421,7 @@ pub fn canonical_dump(lowered: &Lowered) -> String {
     let _ = writeln!(out, "uncompiled_subscribers {}", json(uncompiled_subscribers));
     let _ = writeln!(out, "tdd_stubs {tdd_stubs:?}");
     let _ = writeln!(out, "assumes {assumes:?}");
+    let _ = writeln!(out, "implied_compile_apps {implied_compile_apps:?}");
     for o in 0..objects.len() {
         let _ = writeln!(
             out,

@@ -1269,11 +1269,8 @@ pub(crate) fn duplicate_ids(ws: &Workspace, out: &mut Vec<Diagnostic>) {
             continue;
         }
         let Some(id) = o.id else { continue };
-        let in_dependency = ws.apps[o.app].dependencies.iter().any(|d| {
-            ws.apps
-                .iter()
-                .enumerate()
-                .any(|(ai, a)| ai != o.app && a.id.eq_ignore_ascii_case(d) && by_id.contains(&(ai, o.kind, id)))
+        let in_dependency = ws.apps.iter().enumerate().any(|(ai, a)| {
+            ai != o.app && by_id.contains(&(ai, o.kind, id)) && ws.declares_dependency(o.app, &a.id)
         });
         if in_dependency && !dups.contains(&oi) && ws.moved_table_of_dependency(oi).is_none() {
             report(out, oi);

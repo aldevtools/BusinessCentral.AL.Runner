@@ -708,6 +708,7 @@ impl Session {
             // Every read of a table's rows passes here, the indirect ones too (FlowField, TableRelation, list caption).
             self.note_indirect_read(t.object);
             self.install_assumed(t.object);
+            self.engine.events.apps.mark_reached(t.object as usize);
             if let Some(why) = self.install_unknown(t.object) {
                 return unsupported(format!("{what} on {}: {why}", t.name));
             }

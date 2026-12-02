@@ -864,13 +864,15 @@ fn with_subscribers(
     tables
 }
 
-/// Assumption `application-floor-implies-dependencies` for the install order (al-runner issue 10087): the apps whose
-/// install answers differ without the implied dependencies ([`implied_install_apps`], worked out once per run and install
-/// order). Every test of such an app carries the id, and so does every test that touches a table their install code or
-/// the subscribers it reaches change or load ([`with_subscribers`], `baseline::tables_changed_or_loaded`):
-/// those rows are what their install leaves to the tests of the other apps.
+/// Assumption `application-floor-implies-dependencies` for the install (al-runner issue 10087): the apps whose install
+/// answers differ without the implied dependencies ([`implied_install_apps`], worked out once per run and install order),
+/// and the apps whose compile used one (`Program::implied_compile_apps`: their install code is code of that compile).
+/// Every test of such an app carries the id, and so does every test that touches a table their install code or the
+/// subscribers it reaches change or load ([`with_subscribers`], `baseline::tables_changed_or_loaded`): those rows are
+/// what their install leaves to the tests of the other apps.
 fn assume_implied_install_order(engine: &Engine, lowered: &Lowered, order: MethodOrder, out: &mut InstallFacts) {
-    let apps = implied_install_apps(lowered, &engine.events.apps, order);
+    let mut apps = implied_install_apps(lowered, &engine.events.apps, order);
+    apps.extend(lowered.program.implied_compile_apps.iter().copied());
     if apps.is_empty() {
         return;
     }
@@ -995,22 +997,6 @@ fn direct_dependencies(graph: View<'_>) -> Vec<Vec<u32>> {
         .collect()
 }
 
-/// The apps each app depends on, directly or through other apps, from the direct dependencies `direct`.
-fn depends_on(direct: &[Vec<u32>]) -> Vec<BTreeSet<u32>> {
-    (0..direct.len())
-        .map(|i| {
-            let mut seen = BTreeSet::new();
-            let mut stack = direct[i].clone();
-            while let Some(d) = stack.pop() {
-                if seen.insert(d) {
-                    stack.extend(direct[d as usize].iter().copied());
-                }
-            }
-            seen
-        })
-        .collect()
-}
-
 /// What the session sees while app `installing` installs, one of the apps of `group` that install one after the other in
 /// the install order (ADR-082): the apps of `group` after it in that order are not installed yet, nor are the apps of
 /// `held`. BC installs one app at a time in dependency order and an app's install code sees only the apps installed
@@ -1038,9 +1024,8 @@ impl InstallView {
 
     /// [`InstallView::new`] by the edges of `graph`.
     fn of(lowered: &Lowered, graph: View<'_>, order: MethodOrder) -> Self {
-        let direct = direct_dependencies(graph);
         let names: Vec<&str> = lowered.program.apps.iter().map(|a| a.name.as_str()).collect();
-        let mut view = InstallView::declared(&direct, &names);
+        let mut view = InstallView::declared(graph, &names);
         if order != MethodOrder::Declared {
             // Only the partner apps change places (ADR-082 decision 3): Microsoft's apps, the apps they depend on and the
             // test-toolkit apps keep the declared order.
@@ -1050,17 +1035,20 @@ impl InstallView {
             let fixed: Vec<bool> = (0..names.len() as u32)
                 .map(|a| microsoft.contains(&a) || toolkit.contains(&a))
                 .collect();
-            view.rank = arranged_ranks(&direct, &view.rank, &fixed, order);
+            view.rank = arranged_ranks(&direct_dependencies(graph), &view.rank, &fixed, order);
         }
         view
     }
 
-    /// The view in the order of the sort of the apps `names` with the direct dependencies `direct` ([`install_ranks`]).
-    fn declared(direct: &[Vec<u32>], names: &[&str]) -> Self {
+    /// The view in the order of the sort of the apps `names` by the listed edges of `graph` ([`install_ranks`]).
+    fn declared(graph: View<'_>, names: &[&str]) -> Self {
         let listed: Vec<usize> = (0..names.len()).collect();
+        let deps = (0..graph.apps())
+            .map(|a| graph.depends_listed(a).into_iter().map(|d| d as u32).collect())
+            .collect();
         InstallView {
-            deps: depends_on(direct),
-            rank: install_ranks(direct, names, &listed),
+            deps,
+            rank: install_ranks(&direct_dependencies(graph), names, &listed),
         }
     }
 

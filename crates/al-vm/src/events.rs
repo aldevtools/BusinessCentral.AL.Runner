@@ -875,7 +875,7 @@ impl Registry {
                 why: MissingWhy::NotCompiled,
             });
         }
-        reg.apps = crate::app_graph::AppGraph::new(&program.apps);
+        reg.apps = crate::app_graph::AppGraph::of_program(program);
         reg
     }
 

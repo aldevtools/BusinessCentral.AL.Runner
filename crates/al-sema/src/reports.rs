@@ -1583,11 +1583,7 @@ fn resolve_layout_path(file: &str) -> String {
 /// A manifest edge, excluding the transitive visibility used for ordinary name lookup.
 pub(crate) fn direct_report_dependency(ws: &Workspace, consumer: usize, owner: usize) -> bool {
     let (consumer, owner) = (ws.objects[consumer].app, ws.objects[owner].app);
-    consumer != owner
-        && ws.apps[consumer]
-            .dependencies
-            .iter()
-            .any(|id| id.eq_ignore_ascii_case(&ws.apps[owner].id))
+    consumer != owner && ws.declares_dependency(consumer, &ws.apps[owner].id)
 }
 
 /// The owner extension's data items a consumer extension may name (ADR-075), all or none. Pinned shape

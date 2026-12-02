@@ -2718,6 +2718,7 @@ impl Session {
             None
         };
         self.frames.push(object);
+        engine.events.apps.mark_reached(object);
         self.call_stack.push(CallFrame {
             event: false,
             routine,

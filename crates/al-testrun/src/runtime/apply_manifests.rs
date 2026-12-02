@@ -4,14 +4,15 @@ use super::Manifest;
 use std::sync::Arc;
 
 /// Sets the manifest facts (publisher, version, resources, layout files, ...) on `program`'s apps, `manifests[i]` on app `i`,
-/// the reader of the layout files of each app in `opts.layout_sources` (by app id), and, when `implied_used` (the compile
-/// used a dependency only a floor implies, al-sema `Workspace::implied_dependencies_used`), the assumption
-/// `application-floor-implies-dependencies` on the program (al-runner issue 10028): every test of it carries the id.
+/// the reader of the layout files of each app in `opts.layout_sources` (by app id), and `implied_apps`, the apps whose
+/// compile used a dependency only a floor implies (al-sema `Workspace::apps_using_implied_dependencies`, al-runner issue
+/// 10087), into `Program::implied_compile_apps`: a test that reaches their objects carries
+/// `application-floor-implies-dependencies` (al-vm `app_graph.rs`). The apps a stored compile carries stay.
 pub(super) fn apply(
     program: &mut Arc<al_ir::Program>,
     manifests: &[Manifest],
     opts: &super::RunOptions,
-    implied_used: bool,
+    implied_apps: Vec<u32>,
 ) {
     let program = Arc::make_mut(program);
     for (app, m) in program.apps.iter_mut().zip(manifests) {
@@ -34,8 +35,7 @@ pub(super) fn apply(
             app.layout_source = Some(source.clone());
         }
     }
-    let implied = al_builtins::assumptions::Assumption::ApplicationFloorImpliesDependencies;
-    if implied_used && !program.assumes.contains(&implied) {
-        program.assumes.push(implied);
-    }
+    program.implied_compile_apps.extend(implied_apps);
+    program.implied_compile_apps.sort_unstable();
+    program.implied_compile_apps.dedup();
 }

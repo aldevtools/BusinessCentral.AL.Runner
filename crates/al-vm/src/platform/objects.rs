@@ -223,6 +223,8 @@ pub(crate) struct Maps {
     names: HashMap<(al_ir::ObjKind, String), Vec<(u32, bool)>>,
     /// The same, with the index of the app that declares each object (for [`Catalog::id_of_from`]).
     named_in: HashMap<(al_ir::ObjKind, String), Vec<u32>>,
+    /// The index of the platform's own app, seen from every app (for [`Catalog::id_of_from`]).
+    platform: Option<usize>,
     /// Table id to the first table object of that id that is not declared `ObsoleteState = Moved`, else the first.
     tables: HashMap<u32, usize>,
     /// Page id to the page extensions that extend it, in program order.
@@ -281,6 +283,7 @@ impl<'a> Catalog<'a> {
                     m.own_app_extensions.entry(base).or_default().push(i);
                 }
             }
+            m.platform = (self.apps.iter()).position(|a| a.id.eq_ignore_ascii_case(al_sema_platform_app_id()));
             m
         })
     }
@@ -334,10 +337,7 @@ impl<'a> Catalog<'a> {
         let maps = self.maps();
         let all = maps.names.get(&key).map_or(&[][..], Vec::as_slice);
         // The platform's own app is seen from every app.
-        let platform = self
-            .apps
-            .iter()
-            .position(|a| a.id.eq_ignore_ascii_case(al_sema_platform_app_id()));
+        let platform = maps.platform;
         let lookup = |graph: crate::app_graph::View<'_>| {
             match (from.filter(|&a| (a as usize) < graph.apps()), maps.named_in.get(&key)) {
                 (Some(from), Some(apps)) => {
