@@ -160,11 +160,7 @@ impl Session {
         singles: &[usize],
     ) -> bool {
         let objects = &self.engine.program.objects;
-        let holds = |h: usize, o: usize| {
-            (objects[h].globals.iter())
-                .filter(|g| matches!(g.ty, RtType::Codeunit(c) if c as usize == o))
-                .count()
-        };
+        let holds = |h: usize, o: usize| globals_holding(&objects[h], o);
         let holders = |o: usize| -> Vec<usize> { levels.keys().copied().filter(|h| holds(*h, o) > 0).collect() };
         let ([single], false) = (singles, view == root) else {
             return false;
@@ -191,15 +187,9 @@ impl Session {
     fn session_holder(&self, object: usize, root: usize) -> bool {
         let o = &self.engine.program.objects[object];
         self.engine.object_facts[object].single_instance
-            && o.kind == al_ir::ObjKind::Codeunit
-            && o.rec_slot.is_none()
+            && self.codeunit_no_tableno(object)
             && self.implemented_interfaces(object) == 0
-            && (o
-                .globals
-                .iter()
-                .filter(|g| matches!(g.ty, RtType::Codeunit(c) if c as usize == root))
-                .count()
-                == 1)
+            && globals_holding(o, root) == 1
             && o.globals
                 .iter()
                 .all(|g| !g.label && matches!(g.ty, RtType::Integer | RtType::Codeunit(_)))
@@ -263,6 +253,7 @@ impl Session {
         let o = &self.engine.program.objects[object];
         o.kind == al_ir::ObjKind::Codeunit && o.rec_slot.is_none()
     }
+
     /// Whether the codeunit globals among the nodes of `levels` that are not SingleInstance, other than `root`, form no
     /// cycle (each node's edges to `root` and from a SingleInstance node are left out).
     fn sale_plain_acyclic(&self, root: usize, levels: &std::collections::BTreeMap<usize, usize>) -> bool {
@@ -556,6 +547,13 @@ fn record_refs_as_measured(g: &Value) -> bool {
         }),
         _ => true,
     }
+}
+
+/// How many globals of object `o` are declared as codeunit `object`.
+fn globals_holding(o: &al_ir::Object, object: usize) -> usize {
+    (o.globals.iter())
+        .filter(|g| matches!(g.ty, RtType::Codeunit(c) if c as usize == object))
+        .count()
 }
 
 /// Whether global `g` of a [`Session::view_node`] is of a kind "CSX View" declares (ClearSharedCodeunitSaleTreeIfaceView.al
