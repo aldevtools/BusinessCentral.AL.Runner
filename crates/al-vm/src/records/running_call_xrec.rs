@@ -73,6 +73,8 @@ struct Chain {
     copy: bool,
     assumed: bool,
     routes: bool,
+    /// Chain B of corpus PR 1837 (`partner_chain_xrec.rs`): measured by its open probe only (assumption `xrec-partner-chains`).
+    partner: bool,
 }
 
 impl Chain {
@@ -85,6 +87,7 @@ impl Chain {
             copy: false,
             assumed: false,
             routes: false,
+            partner: false,
         }
     }
 }
@@ -213,6 +216,7 @@ impl Session {
             && chain.nested.as_ref().is_none_or(|inner| Rc::ptr_eq(inner, x))
             && (!chain.assumed || assumptions::hit(Assumption::XrecTableProcCallersSubscribers))
             && (!chain.routes || assumptions::hit(Assumption::XrecTableProcRoutes))
+            && (!chain.partner || assumptions::hit(Assumption::XrecPartnerChains))
         {
             return match (chain.copy, chain.read_only) {
                 (true, _) => ProcXrec::PlainWith(x.borrow().fields.clone()),
@@ -646,7 +650,14 @@ impl Session {
             && matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
             && self.field_on_validate_at(table, n - 3);
         if !shape {
-            return None;
+            // Chain B of corpus PR 1837: the event raised by a procedure the OnValidate called, on an untouched record whose
+            // Validate the test codeunit's own procedures called (the cells, XRecChainsTests.al:406-560).
+            let at = self.vat_registration_chain(object, table, rc, f)?;
+            let untouched_from_test = self.cell_facts(rc, cu, at, at, CellChain::Subscriber(Subscribers::One)) == Some((false, false));
+            return untouched_from_test.then(|| Chain {
+                partner: true,
+                ..Chain::pinned(table)
+            });
         }
         let two_subscribers = self.subscribers_measured(pub_o, publisher)?;
         let handle = Rc::as_ptr(rc) as usize;

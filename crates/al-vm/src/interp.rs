@@ -1748,12 +1748,14 @@ impl Session {
 
     /// `v`, already converted to the field's type, into field `pos` of the record `rc` holds: the end of
     /// [`Self::write_as_general`] for a field place. `how` names the store: a builtin's write-back is no assignment.
+    /// `chain_write`: a measured write to a served xRec (`Session::partner_chain_xrec_write`), which its mark lets through.
     fn write_record_field(
         &mut self,
         rc: &Rc<RefCell<al_builtins::value::RecordState>>,
         pos: usize,
         v: Value,
         how: Store,
+        chain_write: bool,
     ) -> Result<(), Signal> {
         let assign = how.assigns();
         self.connection_check(rc)?;
@@ -1776,7 +1778,9 @@ impl Session {
             }
         }
         let mut r = rc.borrow_mut();
-        if let Some(why) = r.unpinned_buffer {
+        if let Some(why) = r.unpinned_buffer
+            && !chain_write
+        {
             crate::records::held_part_field_write(why)?;
         }
         let how = if assign {
@@ -2053,7 +2057,13 @@ impl Session {
                 ops::convert(v, &ty)?
             };
             return match self.read(base, f)? {
-                Value::Record(rc) => self.write_record_field(&rc, *pos, v, how),
+                Value::Record(rc) => {
+                    // A write of chain A of corpus PR 1837 to a served xRec (`records/partner_chain_xrec.rs`).
+                    let chain_write = matches!(how, Store::Assign)
+                        && rc.borrow().unpinned_buffer == Some(crate::records::insert_delete_xrec::XREC_OF_INSERT_DELETE_CALL)
+                        && self.partner_chain_xrec_write(&rc, *pos, base, f);
+                    self.write_record_field(&rc, *pos, v, how, chain_write)
+                }
                 other => Err(Signal::unsupported(format!("field of {}", other.describe()))),
             };
         }

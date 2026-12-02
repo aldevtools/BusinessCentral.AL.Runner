@@ -46,6 +46,7 @@ pub(crate) mod ext_trigger_xrec;
 pub(crate) mod insert_delete_cells;
 pub(crate) mod insert_delete_xrec;
 mod nested_validate;
+mod partner_chain_xrec;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
 mod validate_event_xrec;
@@ -129,8 +130,8 @@ pub(crate) fn unmeasured_xrec_mark(why: &str) -> bool {
 }
 
 /// A field write on a record whose buffer is `why`: on Rec of a held part it runs and marks the assumption (not measured); on
-/// a mark of [`every_method_refuses`] and on [`XREC_OF_INSERT_DELETE_CALL`] (no cell writes a field of that xRec) it refuses.
-/// Every other buffer writes as before.
+/// a mark of [`every_method_refuses`] and on [`XREC_OF_INSERT_DELETE_CALL`] it refuses (the writes of chain A of corpus PR 1837
+/// do not come here: `partner_chain_xrec.rs`). Every other buffer writes as before.
 pub(crate) fn held_part_field_write(why: &str) -> Result<(), Signal> {
     if why == HELD_PART_REC {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HeldPagePartAfterTestPageClose);

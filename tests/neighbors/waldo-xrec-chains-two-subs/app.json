@@ -1,0 +1,20 @@
+{
+  "id": "6c1f3d8b-04a5-4e2f-9b7c-3a8d0e5fa110",
+  "name": "Neighbors xRec chains Two Subs",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    { "from": 54910, "to": 54919 }
+  ],
+  "dependencies": [
+    {
+      "id": "6c1f3d8b-04a5-4e2f-9b7c-3a8d0e5fa111",
+      "name": "Neighbors xRec chains Two Subs XApp A",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}

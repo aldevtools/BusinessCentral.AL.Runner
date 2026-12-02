@@ -1,0 +1,20 @@
+{
+  "id": "6c1f3d8b-04a5-4e2f-9b7c-3a8d0e5fa100",
+  "name": "Neighbors xRec chains",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    { "from": 54870, "to": 54899 }
+  ],
+  "dependencies": [
+    {
+      "id": "6c1f3d8b-04a5-4e2f-9b7c-3a8d0e5fa101",
+      "name": "Neighbors xRec chains XApp A",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}
