@@ -1,0 +1,167 @@
+tableextension 50410 "Repro XRec Line Ext" extends "Repro XRec Line"
+{
+    fields
+    {
+        field(50410; "Ext Profile Code"; Code[20])
+        {
+            DataClassification = CustomerContent;
+        }
+    }
+
+    procedure ExtProc()
+    begin
+        Rec."Proc Ran" := true;
+        Rec."Seen xRec Profile" := xRec."Profile Code";
+    end;
+
+    procedure ExtProcReadsExtField()
+    begin
+        Rec."Proc Ran" := true;
+        Rec."Seen xRec Profile" := xRec."Ext Profile Code";
+    end;
+
+    procedure SetExtProfileThroughCodeunit()
+    var
+        Setter: Codeunit "Repro XRec Setter";
+    begin
+        Setter.SetExtProfile(Rec);
+    end;
+}
+
+codeunit 50413 "Repro XRec Setter"
+{
+    procedure SetExtProfile(var Line: Record "Repro XRec Line")
+    begin
+        Line."Ext Profile Code" := 'NEW';
+    end;
+
+    procedure ValidateQty(var Line: Record "Repro XRec Line")
+    begin
+        Line.Validate(Qty, 2);
+    end;
+}
+
+codeunit 50411 "Repro XRec Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"Repro XRec Line", 'OnAfterValidateEvent', 'No.', false, false)]
+    local procedure OnAfterValidateNo(var Rec: Record "Repro XRec Line"; var xRec: Record "Repro XRec Line"; CurrFieldNo: Integer)
+    begin
+        Helper(Rec, xRec);
+    end;
+
+    local procedure Helper(var Line: Record "Repro XRec Line"; var xLine: Record "Repro XRec Line")
+    var
+        Setter: Codeunit "Repro XRec Setter";
+    begin
+        case Line.Route of
+            4:
+                // baseline: the shape that runs on edge since PR 9063
+                Line.ExtProc();
+            5:
+                // the procedure reads a table extension field of xRec
+                begin
+                    Line."Ext Profile Code" := 'NEW';
+                    Line.ExtProcReadsExtField();
+                end;
+            6:
+                // a codeunit changes the record (var) before the call
+                begin
+                    Setter.SetExtProfile(Line);
+                    Line.ExtProc();
+                end;
+            7:
+                // another table extension procedure passes Rec to a codeunit before the call
+                begin
+                    Line.SetExtProfileThroughCodeunit();
+                    Line.ExtProc();
+                end;
+            8:
+                // a codeunit validates another field of the record before the call
+                begin
+                    Setter.ValidateQty(Line);
+                    Line.ExtProc();
+                end;
+            9:
+                // 7 and 5 together
+                begin
+                    Line.SetExtProfileThroughCodeunit();
+                    Line.ExtProcReadsExtField();
+                end;
+        end;
+    end;
+}
+
+codeunit 50412 "Repro XRec Variant Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure V0_Baseline()
+    begin
+        RunRoute(4, 0);
+    end;
+
+    [Test]
+    procedure V1_ProcReadsExtFieldOfXRec()
+    begin
+        RunRoute(5, 0);
+    end;
+
+    [Test]
+    procedure V2_CodeunitChangesRecordFirst()
+    begin
+        RunRoute(6, 0);
+    end;
+
+    [Test]
+    procedure V3_ExtProcPassesRecToCodeunitFirst()
+    begin
+        RunRoute(7, 0);
+    end;
+
+    [Test]
+    procedure V4_CodeunitValidatesOtherFieldFirst()
+    begin
+        RunRoute(8, 0);
+    end;
+
+    [Test]
+    procedure V5_FieldTriggerCallsInit()
+    begin
+        RunRoute(4, 1);
+    end;
+
+    [Test]
+    procedure V6_FieldTriggerValidatesOtherField()
+    begin
+        RunRoute(4, 2);
+    end;
+
+    [Test]
+    procedure V7_ExtProcPassesRecThenReadsExtField()
+    begin
+        RunRoute(9, 0);
+    end;
+
+    local procedure RunRoute(NewRoute: Integer; TriggerMode: Integer)
+    var
+        Line: Record "Repro XRec Line";
+    begin
+        Line.DeleteAll();
+        Line.Init();
+        Line."Entry No." := 1;
+        Line."No." := 'X';
+        Line."Profile Code" := 'OLD';
+        Line."Ext Profile Code" := 'OLD';
+        Line.Route := NewRoute;
+        Line."Trigger Mode" := TriggerMode;
+        Line.Insert();
+
+        Line.Validate("No.", 'Y');
+
+        if not Line."Proc Ran" then
+            Error('The procedure did not run.');
+        if Line."Seen xRec Profile" <> 'OLD' then
+            Error('xRec value inside the procedure: ''%1'' (expected OLD, the before-image of the running Validate)', Line."Seen xRec Profile");
+    end;
+}

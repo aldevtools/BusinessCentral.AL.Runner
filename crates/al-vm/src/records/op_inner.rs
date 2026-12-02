@@ -1894,7 +1894,7 @@ impl Session {
                     .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
                 let outermost = outer.is_none().then_some(before);
-                self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
+                self.while_validating(entry, (pos, args.get(1).is_some()), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
                 })?;
                 if sum_flowfield {

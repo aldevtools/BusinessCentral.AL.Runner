@@ -121,6 +121,33 @@ pub(crate) struct ValidateRun {
     /// The event publishers (object, routine) AL code raised since the Validate started, each with how often
     /// (`Session::note_raise_under_validate`); read by `routes_subscriber_set` (xrec_route_cells.rs).
     pub(crate) raises: Vec<(usize, usize, u32)>,
+    /// The position of the validated field.
+    pub(crate) field: usize,
+    /// Every kind of touch since the Validate started, each once, none dropped (`touches` keeps the first few in order);
+    /// read by `validate_changes_xrec.rs`.
+    pub(crate) kinds: Vec<TouchKind>,
+}
+
+/// The kind of a touch of a record while a Validate of it runs (`ValidateRun::kinds`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TouchKind {
+    /// A record method other than Validate.
+    Op(RecordOp),
+    /// A Validate: its call site and whether it hands a value.
+    Validate(Option<ValidateSite>, bool),
+    /// A builtin wrote into a field (`Touch::op` `None`).
+    FieldWrite,
+    /// Another record's fields went into the record (`Session::replace_record_fields`).
+    Fields(FieldsFrom),
+}
+
+/// Who put another record's fields into a record (`Session::replace_record_fields`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FieldsFrom {
+    /// A record assignment `:=` or a write-back (`interp.rs` `write_as_general`).
+    Assignment,
+    /// `RecordRef.SetTable`, `Page.GetRecord`, `Page.SetSelectionFilter`.
+    Other,
 }
 
 /// How many touches a `ValidateRun` keeps: one more than the longest sequence a cell measured (`xrec_route_cells.rs`
@@ -149,6 +176,13 @@ impl ValidateRun {
     /// since the Validate started.
     pub(crate) fn touched(&self) -> bool {
         !self.touches.is_empty()
+    }
+
+    /// Notes `kind` in `kinds`, once.
+    fn note_kind(&mut self, kind: TouchKind) {
+        if !self.kinds.contains(&kind) {
+            self.kinds.push(kind);
+        }
     }
 
     /// How often AL code raised the event publisher `publisher` (object, routine) since the Validate started.
@@ -211,7 +245,7 @@ impl Session {
     pub(crate) fn while_validating<T>(
         &mut self,
         entry: (usize, Option<ValidateSite>),
-        with_value: bool,
+        (field, with_value): (usize, bool),
         rec: &Rec,
         xrec: &Rec,
         outermost: Option<BeforeImage>,
@@ -233,6 +267,8 @@ impl Session {
             whole_write: false,
             version_at_start: rec.borrow().version_entry.0.as_ref().map(|h| Rc::clone(&h.source)),
             raises: Vec::new(),
+            field,
+            kinds: Vec::new(),
         });
         let r = hooks(self);
         self.validate_sites.pop();
@@ -403,10 +439,16 @@ impl Session {
             caller,
             validate,
         };
+        let kind = match (op, validate) {
+            (Some(RecordOp::Validate), Some((_, site, with_value))) => TouchKind::Validate(site, with_value),
+            (Some(op), _) => TouchKind::Op(op),
+            (None, _) => TouchKind::FieldWrite,
+        };
         for v in self.validate_sites.iter_mut().filter(|v| v.handle == handle) {
             if v.touches.len() < TOUCHES_KEPT {
                 v.touches.push(touch);
             }
+            v.note_kind(kind);
         }
     }
 
@@ -418,6 +460,19 @@ impl Session {
     /// (`Session::note_ext_before_touch`). An assignment then puts its source's version in place of the marked one. Returns
     /// the fields it replaced.
     pub(crate) fn replace_record_fields(&mut self, rec: &Rec, d: &mut RecordState, fields: Fields) -> Fields {
+        self.replace_record_fields_from(FieldsFrom::Other, rec, d, fields)
+    }
+
+    /// [`Session::replace_record_fields`] for a record assignment or a write-back.
+    pub(crate) fn assign_record_fields(&mut self, rec: &Rec, d: &mut RecordState, fields: Fields) -> Fields {
+        self.replace_record_fields_from(FieldsFrom::Assignment, rec, d, fields)
+    }
+
+    fn replace_record_fields_from(&mut self, by: FieldsFrom, rec: &Rec, d: &mut RecordState, fields: Fields) -> Fields {
+        let handle = Rc::as_ptr(rec) as usize;
+        for v in self.validate_sites.iter_mut().filter(|v| v.handle == handle) {
+            v.note_kind(TouchKind::Fields(by));
+        }
         self.note_fields_from_other_record(rec, d);
         self.end_codeunit_read_in(None, d);
         self.note_record_touch(None, rec, &[]);
@@ -482,6 +537,9 @@ impl Session {
             return ProcXrec::Shared(x);
         }
         if let Some(x) = self.validate_event_xrec(object, rc, f) {
+            return ProcXrec::Shared(x);
+        }
+        if let Some(x) = self.validate_changes_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
         }
         self.running_call_xrec(object, rc, f)

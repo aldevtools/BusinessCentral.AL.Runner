@@ -26,19 +26,19 @@ use std::rc::Rc;
 /// An OnBeforeValidateEvent or OnAfterValidateEvent being raised (`Session::validate_events`).
 pub(crate) struct ValidateEvent {
     /// The record's handle.
-    handle: usize,
+    pub(super) handle: usize,
     /// The xRec the Validate hands the event.
-    xrec: Rec,
+    pub(super) xrec: Rec,
     /// The `call_stack` index of its subscribers' frames; the code that called the Validate runs right below.
-    depth: usize,
+    pub(super) depth: usize,
     /// The field is one of the base table with its own OnValidate trigger and no OnBeforeValidate or OnAfterValidate of a
     /// table extension, as the probe's Mode field.
-    field_measured: bool,
+    pub(super) field_measured: bool,
     /// The event is the OnAfterValidateEvent.
-    after: bool,
+    pub(super) after: bool,
     /// The event has one subscriber for the field, as the probe's OnAfterValidateEvent of Mode (assumption
     /// `xrec-table-proc-routes`; review of PR 9063, 2026-11-25: a second subscriber is a writer no cell measures).
-    sole_subscriber: bool,
+    pub(super) sole_subscriber: bool,
 }
 
 impl Session {

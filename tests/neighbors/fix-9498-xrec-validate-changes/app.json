@@ -1,0 +1,22 @@
+{
+  "id": "9e4b1f27-3c8a-4d65-b0e9-5a2f7c1d4e83",
+  "name": "Repro XRec Variants Ext",
+  "publisher": "Repro",
+  "version": "1.0.0.0",
+  "platform": "29.0.0.0",
+  "runtime": "18.0",
+  "idRanges": [
+    {
+      "from": 50410,
+      "to": 50419
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "2c7d9e41-6a3b-4f58-9d12-7e5b0a4c8f61",
+      "name": "Repro XRec Variants Base",
+      "publisher": "Repro",
+      "version": "1.0.0.0"
+    }
+  ]
+}

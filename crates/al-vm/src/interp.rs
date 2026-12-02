@@ -2021,7 +2021,7 @@ impl Session {
                             .version_entry
                             .carried(al_builtins::value::VersionVia::Assigned);
                         let mut d = dst.borrow_mut();
-                        self.replace_record_fields(&dst, &mut d, fields.into());
+                        self.assign_record_fields(&dst, &mut d, fields.into());
                         d.row_origin = row_origin;
                         d.version_entry = entry;
                         d.own_read = Default::default();

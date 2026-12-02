@@ -47,6 +47,7 @@ pub(crate) mod insert_delete_xrec;
 mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
+mod validate_changes_xrec;
 mod validate_event_xrec;
 mod xrec_route_cells;
 pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
@@ -2461,11 +2462,15 @@ impl Session {
         // On the store as it is: a view without the queued rows would show a change of the table (`bg_watched_read`).
         self.bg_watched_read(method, rec)?;
         let hidden = self.hide_queued_from_worker(method, rec)?;
+        let renamed_from = (method == RecordOp::Rename && !self.validate_sites.is_empty()).then(|| rec.borrow().fields.to_vec());
         let r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
             self.record_op_unprofiled(method, rec, args)
         };
+        if let (Some(before), Ok(_)) = (renamed_from, &r) {
+            self.renamed_under_validate(rec, before);
+        }
         self.show_queued_to_test_session(hidden);
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
