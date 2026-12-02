@@ -588,11 +588,9 @@ fn under_runner_130450_what_onrun_wrote_reaches_the_later_codeunits() {
 
 // Under runner 130450 only what a test codeunit's OnRun writes reaches the later codeunits; its tests' writes are rolled
 // back with the codeunit (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees #else, RQ_C11 on BC 27). When OnRun does not run to its end here,
-// a later codeunit that reads a table OnRun can write is not run; one that reads only a table the tests name runs.
-#[test]
-fn an_unfinished_onrun_under_runner_130450_blocks_only_readers_of_what_onrun_writes() {
-    let o = run(
-        r#"
+// a later codeunit that reads a table OnRun can write is not run; one that reads only a table the tests name runs. The
+// codeunit's own tests run after the refused OnRun, flagged (ADR-083 decision 2).
+const ONRUN_UNFINISHED_130450: &str = r#"
 table 50602 "Other" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
 codeunit 50670 "OnRun Unfinished"
 {
@@ -614,10 +612,16 @@ codeunit 50672 "Reads Other"
     TestPermissions = Disabled;
     [Test] procedure RO1() var X: Record "Other"; begin if not X.IsEmpty() then Error('other'); end;
 }
-"#,
-        false,
+"#;
+
+#[test]
+fn an_unfinished_onrun_under_runner_130450_blocks_only_readers_of_what_onrun_writes() {
+    let o = run(ONRUN_UNFINISHED_130450, false);
+    assert_eq!(outcome(&o, "OU1"), &Outcome::Pass, "{o:?}");
+    assert!(
+        assumptions_of(ONRUN_UNFINISHED_130450, "OU1")
+            .contains(&al_builtins::assumptions::Assumption::RanAfterRefusedStep)
     );
-    assert!(not_run(outcome(&o, "OU1"), "Consistent"), "{o:?}");
     assert!(
         not_run(outcome(&o, "RR1"), "OnRun Unfinished, whose OnRun trigger"),
         "{o:?}"
@@ -698,8 +702,13 @@ codeunit 50683 "Reads Rows"
 
 #[test]
 fn under_runner_130450_a_refused_onrun_that_writes_nothing_known_does_not_hold_back_a_later_codeunit() {
+    // ADR-083 decision 2: the codeunit's own test runs after its refused OnRun, flagged.
     let o = run(ONRUN_REFUSED_130450, false);
-    assert!(matches!(outcome(&o, "OR1"), Outcome::NotRun(_)), "{o:?}");
+    assert_eq!(outcome(&o, "OR1"), &Outcome::Pass, "{o:?}");
+    assert!(
+        assumptions_of(ONRUN_REFUSED_130450, "OR1")
+            .contains(&al_builtins::assumptions::Assumption::RanAfterRefusedStep)
+    );
     assert_eq!(outcome(&o, "RR1"), &Outcome::Pass, "{o:?}");
 }
 

@@ -6,8 +6,8 @@
 //! al-runner issues 6014, 6112). It follows `calls_before_run`: a page or report variable reaches the
 //! object's triggers, and a page or report procedure only through a call (issue 6031), so a procedure
 //! only an action calls is refused when the action runs. `Assumed` says what a reader of a table only
-//! `SkippedInstall::assumed` holds gets (a test and the company open run marked, an OnRun and later
-//! install code are refused); `subscribers_reached_reading` is the reach without the table-event
+//! `SkippedInstall::assumed` holds gets (a test and the company open run marked with the assumption; for an OnRun and
+//! later install code the table counts as one the stopped install code touches, ADR-083 decision 2); `subscribers_reached_reading` is the reach without the table-event
 //! subscribers of a table every routine of the walk only reads (`table_reads.rs`). Entry points:
 //! `blocked_site`, `refused_when_run`, `is_action_trigger`, `calls_before_run`,
 //! `run_install_codeunits`, `skipped_install_hit`, `subscribers_reached_from`,
@@ -17,7 +17,8 @@ use super::*;
 
 /// Runs the install code of the apps under test (`install.rs`, ADR-046 step A): per app, in dependency order, its
 /// per-company routines in the session company, then its per-database routines with no company chosen. A routine that
-/// cannot run is skipped; returned are the tables it touches and why, so tests that touch them can be reported not run.
+/// cannot run is skipped; returned are the tables it touches and why, so tests that touch them run marked (ADR-083
+/// decision 2).
 ///
 /// A routine a lean compile left out (`Lowered::left_out`) does not run: the compile is lean only for tests that
 /// read no data (`observe.rs`), and BC runs install code in a session of its own, so nothing else of it reaches a test's
@@ -31,7 +32,8 @@ pub(crate) fn run_install_codeunits(
 }
 
 /// The tables of `skipped` (what [`run_install_codeunits`] returns): the install code that could not run touches them, so
-/// the rows they hold are not BC's. Code that reads or writes one, through any path, is not run. The readers, each
+/// the rows they hold are not BC's. Code that reads or writes one, through any path, runs after a refused step (ADR-083
+/// decision 2), except install code of the install baseline, which is refused (`install::watching_skipped`). The readers, each
 /// watched: a test and the test codeunit's OnRun (`run.rs`, the store's watch next to the static check of their record
 /// variables); the install code that runs after it (`install::watching_skipped`), with the Company Triggers subscribers of
 /// the install session; and the code that runs when the test session opens the company, its Company Triggers subscribers
@@ -53,8 +55,10 @@ pub(crate) enum Assumed {
     /// It runs, marked with the assumption: a test method (its own marks), and the code that runs when the test session
     /// opens the company (its marks count for every test of the session, `run.rs` `open_company`).
     Marked,
-    /// It is not run, as for a table of `SkippedInstall::tables` (main's result): the test codeunit's OnRun and the install
-    /// code that runs after it, whose marks count for no test.
+    /// It counts as a table of `SkippedInstall::tables`: the test codeunit's OnRun and the install code that runs after
+    /// it, whose marks count for no test. A refused OnRun is a refused step its tests run after (`run.rs`); install code
+    /// of an app under test runs and its writes join the watch (`install::run_watched`); install code of the install
+    /// baseline is refused (`install::watching_skipped`).
     Refused,
 }
 

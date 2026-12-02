@@ -691,6 +691,26 @@ fn a_test_line_has_the_slept_time_of_the_test() {
     assert!(line("Codeunit50412.NoSleep").get("sleptMs").is_none(), "{lines:?}");
 }
 
+/// Al-runner issue 9971: a `test` line of a refused test has `raisedIn`, as the `--output-json` row does (one row writer).
+#[test]
+fn a_test_line_of_a_refused_test_says_where_it_was_refused() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(
+        d.path(),
+        "refused",
+        "codeunit 50413 \"Refused\" { Subtype = Test;
+            [Test] procedure Passes() begin end;
+            [Test] procedure Reads() var a: Integer; d: Date; begin a := Date2DMY(d, 6); end; }",
+    );
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    let line = |n: &str| lines.iter().find(|l| l["name"] == n).cloned().unwrap();
+    let raised = line("Codeunit50413.Reads")["raisedIn"].clone();
+    assert_eq!(raised[0]["who"], "codeunit 50413 \"Refused\".Reads", "{lines:?}");
+    assert!(line("Codeunit50413.Passes").get("raisedIn").is_none(), "{lines:?}");
+}
+
 fn started() -> Server {
     let mut s = Server::start(&["--no-download", "--no-test-data"]);
     assert_eq!(s.line(), json!({"ready": true}));
