@@ -1102,7 +1102,10 @@ pub(crate) mod tests {
         };
         let mut run = r(1, "A", "T1", Outcome::NotRun("refused".into()));
         run.refusal = Some(std::sync::Arc::new(TestDetail {
-            raised_in: vec![line("codeunit 2 \"B\".Inner", "a: src/b.al:9:5"), line("codeunit 1 \"A\".T1", "a: src/a.al:4:9")],
+            raised_in: vec![
+                line("codeunit 2 \"B\".Inner", "a: src/b.al:9:5"),
+                line("codeunit 1 \"A\".T1", "a: src/a.al:4:9"),
+            ],
             ..Default::default()
         }));
         let row = test_row(RowOf::from(&run));

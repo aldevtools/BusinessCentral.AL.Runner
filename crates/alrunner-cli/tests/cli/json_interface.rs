@@ -401,7 +401,9 @@ fn output_json_names_where_a_refused_test_was_refused() {
     let v = json_of(&o);
     let refused = row(&v, "Codeunit63100.ReadsTheUndefinedDate");
     assert_eq!(refused["notRun"], true, "{v}");
-    let raised = refused["raisedIn"].as_array().unwrap_or_else(|| panic!("no raisedIn: {v}"));
+    let raised = refused["raisedIn"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no raisedIn: {v}"));
     assert_eq!(raised.len(), 1, "{v}");
     assert_eq!(raised[0]["who"], "codeunit 63100 \"T\".ReadsTheUndefinedDate");
     assert!(raised[0]["at"].as_str().unwrap().ends_with("src/t.al:15:9"), "{v}");

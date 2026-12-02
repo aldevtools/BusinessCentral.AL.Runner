@@ -1320,7 +1320,6 @@ impl<T: Send + 'static> Drop for Retiring<T> {
 mod absent_publisher_tests;
 mod accounted;
 mod after_refused;
-mod refusal_sites;
 mod al_runner;
 #[cfg(test)]
 mod al_runner_tests;
@@ -1390,6 +1389,7 @@ mod numbers_taken;
 mod order_hint;
 #[cfg(test)]
 mod partner_login_tests;
+mod refusal_sites;
 mod run;
 #[cfg(test)]
 mod run_clock_tests;

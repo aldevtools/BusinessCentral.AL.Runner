@@ -42,7 +42,11 @@ impl RefusalSites {
 
     /// The site of the last refusal of test `name`.
     pub(crate) fn of(&self, name: &str) -> Option<Arc<TestDetail>> {
-        self.by_test.iter().rev().find(|(n, _)| n == name).map(|(_, d)| Arc::clone(d))
+        self.by_test
+            .iter()
+            .rev()
+            .find(|(n, _)| n == name)
+            .map(|(_, d)| Arc::clone(d))
     }
 
     /// Moves the site of test `name` onto its result.
