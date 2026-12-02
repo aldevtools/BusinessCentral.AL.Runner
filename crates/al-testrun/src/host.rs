@@ -280,16 +280,7 @@ fn host_in_company_perturbed(clock: RunClock, company: Option<&str>, p: &crate::
         Some(c) => host.in_company(c),
         None => host,
     };
-    // Issue 9931: a `company.name` variant renames the session company in the list too, so install code, the Company
-    // table and `CompanyName()` agree. The command line refuses a name another company has before the run starts
-    // (`alrunner-cli` `stability::check_company_names`).
-    let companies = match &p.company_name {
-        Some(name) => companies()
-            .with_session_renamed(name)
-            .expect("a company.name variant naming another company of the list is refused before the run"),
-        None => companies(),
-    };
-    let host = host.with_companies(companies);
+    let host = host.with_companies(companies());
     // A cell of the `environment` matrix axis (ADR-058 section 3) names its own; else the run's.
     let host = host.in_environment(
         p.environment
@@ -400,22 +391,6 @@ mod tests {
                 .company_name(),
             "Empty Company"
         );
-    }
-
-    #[test]
-    fn a_renamed_session_company_replaces_the_first_of_the_companies_list() {
-        // Issue 9931. `COMPANIES` is a process setting: this is the one test of it in this crate.
-        set_companies(al_host::Companies::parse("A,B").unwrap());
-        let p = crate::stability::Perturb {
-            company_name: Some("S".into()),
-            ..Default::default()
-        };
-        let h = host_perturbed(RunClock::At(0), &p);
-        assert_eq!(h.identity.company_name(), "S");
-        assert_eq!(h.identity.companies(), al_host::Companies::parse("S,B").unwrap());
-        let h = host_perturbed(RunClock::At(0), &Default::default());
-        assert_eq!(h.identity.companies(), al_host::Companies::parse("A,B").unwrap());
-        set_companies(Default::default());
     }
 
     #[test]

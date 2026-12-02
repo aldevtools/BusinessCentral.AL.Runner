@@ -228,9 +228,18 @@ fn plan_of(a: &TestArgs, st: &crate::args::StabilityArg, base: &str) -> Result<P
 }
 
 /// Issue 9931: a `company.name` variant renames the session company in the `--companies` list; a name another company of
-/// the list has would give a database BC cannot have (two companies of one name), so the run stops before it starts.
-fn check_company_names<'a>(a: &TestArgs, perturbs: impl Iterator<Item = &'a stability::Perturb>) -> Result<(), String> {
-    let Some(list) = &a.companies else { return Ok(()) };
+/// the list has would give a database BC cannot have (two companies of one name), so a run without test data stops
+/// before it starts.
+fn check_company_names<'a>(
+    a: &TestArgs,
+    with_test_data: bool,
+    perturbs: impl Iterator<Item = &'a stability::Perturb>,
+) -> Result<(), String> {
+    // With test data the session stays in the restored company and the list is the backup's: no rename happens
+    // (`al-vm` `Session::with_host`).
+    let (false, Some(list)) = (with_test_data, &a.companies) else {
+        return Ok(());
+    };
     for name in perturbs.filter_map(|p| p.company_name.as_deref()) {
         list.with_session_renamed(name)
             .map_err(|e| format!("--stability company.name={name}: {e} (--companies)"))?;
@@ -239,14 +248,14 @@ fn check_company_names<'a>(a: &TestArgs, perturbs: impl Iterator<Item = &'a stab
 }
 
 /// The plan of `--stability` without `--stability-replay`; `None` for a normal run or a replay.
-pub fn plan(a: &TestArgs, cell: &str) -> Result<Option<Plan>, String> {
+pub fn plan(a: &TestArgs, cell: &str, with_test_data: bool) -> Result<Option<Plan>, String> {
     let Some(st) = &a.stability else { return Ok(None) };
     if a.stability_replay.is_some() {
         return Ok(None);
     }
     check_environment()?;
     let plan = plan_of(a, st, cell)?;
-    check_company_names(a, plan.variants.iter().map(|v| &v.perturb))?;
+    check_company_names(a, with_test_data, plan.variants.iter().map(|v| &v.perturb))?;
     // `order.codeunits` changes outcomes only where codeunits share the database (ADR-058 section 2).
     if st.config.dimensions.iter().any(|(n, _)| n == "order.codeunits")
         && a.isolation != Some(al_testrun::isolation::TestIsolation::Disabled)
@@ -260,7 +269,7 @@ pub fn plan(a: &TestArgs, cell: &str) -> Result<Option<Plan>, String> {
 }
 
 /// The variant `--stability-replay` names, if any: an id of the config's variants, or printed values.
-pub fn replay(a: &TestArgs, cell: &str) -> Result<Option<Variant>, String> {
+pub fn replay(a: &TestArgs, cell: &str, with_test_data: bool) -> Result<Option<Variant>, String> {
     let Some(arg) = &a.stability_replay else {
         return Ok(None);
     };
@@ -295,7 +304,7 @@ pub fn replay(a: &TestArgs, cell: &str) -> Result<Option<Variant>, String> {
             "replay".into(),
         ),
     };
-    check_company_names(a, std::iter::once(&v.perturb))?;
+    check_company_names(a, with_test_data, std::iter::once(&v.perturb))?;
     eprintln!("stability: replaying {id}  {}", v.describe());
     Ok(Some(v))
 }
@@ -759,11 +768,13 @@ mod tests {
             companies: Some(al_host::Companies::parse(list).unwrap()),
             ..TestArgs::default()
         };
-        let err = check_company_names(&args("A,B"), plan.variants.iter().map(|v| &v.perturb)).unwrap_err();
+        let err = check_company_names(&args("A,B"), false, plan.variants.iter().map(|v| &v.perturb)).unwrap_err();
         assert!(err.contains("company.name=B") && err.contains("`B`"), "{err}");
         // The session company's own name renames nothing; a new name is taken.
-        assert!(check_company_names(&args("B,C"), plan.variants.iter().map(|v| &v.perturb)).is_ok());
-        assert!(check_company_names(&TestArgs::default(), plan.variants.iter().map(|v| &v.perturb)).is_ok());
+        assert!(check_company_names(&args("B,C"), false, plan.variants.iter().map(|v| &v.perturb)).is_ok());
+        // With test data nothing is renamed, so nothing is refused.
+        assert!(check_company_names(&args("A,B"), true, plan.variants.iter().map(|v| &v.perturb)).is_ok());
+        assert!(check_company_names(&TestArgs::default(), false, plan.variants.iter().map(|v| &v.perturb)).is_ok());
     }
 
     fn seen(t: &str, k: Kind) -> Seen {

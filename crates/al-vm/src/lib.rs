@@ -1387,7 +1387,19 @@ impl Session {
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let mut ident = platform::Ident::of(&host);
-        let declared = host.identity.companies();
+        // Without test data the session company is the host's (ADR-058 `company.name` may rename it), and it is the first
+        // of the list (ADR-046 decision 2): the list follows it, so install code, the Company table and `CompanyName()`
+        // agree. A list the rename would give a company twice stays as given: the command line refuses it before the run
+        // (`alrunner-cli` `stability::check_company_names`). With test data the restored company and the backup's list
+        // stay as they are.
+        let declared = match &engine.test_data {
+            None => host
+                .identity
+                .companies()
+                .with_session_renamed(&company)
+                .unwrap_or_else(|_| host.identity.companies()),
+            Some(_) => host.identity.companies(),
+        };
         let restored = match declared {
             al_host::Companies::All => engine
                 .test_data

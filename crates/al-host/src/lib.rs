@@ -195,6 +195,16 @@ pub enum Companies {
     All,
 }
 
+/// The first name a list holds twice. Names compare as written: no corpus case or BC measurement of the Company key's
+/// case rule exists, so the comparison stays the one `--companies` always had.
+fn first_duplicate(names: &[String]) -> Option<&str> {
+    names
+        .iter()
+        .enumerate()
+        .find(|(i, n)| names[..*i].contains(n))
+        .map(|(_, n)| n.as_str())
+}
+
 impl Companies {
     /// Parses the value of `--companies`: `all`, or names separated by commas. A name given twice, or an empty name, is
     /// an error; its text does not name the option, the caller puts its own name in front.
@@ -208,12 +218,12 @@ impl Companies {
             if n.is_empty() {
                 return Err(format!("`{text}`: an empty company name"));
             }
-            if names.iter().any(|m| m == n) {
-                return Err(format!("`{text}`: the company `{n}` is named twice"));
-            }
             names.push(n.to_string());
         }
-        Ok(Companies::List(names))
+        match first_duplicate(&names) {
+            Some(n) => Err(format!("`{text}`: the company `{n}` is named twice")),
+            None => Ok(Companies::List(names)),
+        }
     }
 
     /// Checks that a list starts with the session company `session` (ADR-046 decision 2: the first name is the session
@@ -229,21 +239,22 @@ impl Companies {
         }
     }
 
-    /// The list of a run whose session company is renamed to `name` (ADR-058 `company.name`): `name` takes the place of
-    /// the first company, the others keep theirs, so install code, the Company table and `CompanyName()` agree (BC opens
-    /// a company the database holds: `events/platform-triggers/PeVTests.al:303` EventLog_InstallRowCompany,
-    /// `install-upgrade/TestInstallEnvVisible_Tests.al:52`). A name another company of the list has is an error. One
+    /// The list of a run whose session company is `name` (ADR-058 `company.name`): `name` takes the place of the first
+    /// company, the others keep theirs, so install code, the Company table and `CompanyName()` agree (BC opens a company
+    /// the database holds: `events/platform-triggers/PeVTests.al:303` EventLog_InstallRowCompany,
+    /// `install-upgrade/TestInstallEnvVisible_Tests.al:52`). A list that then names a company twice is an error. One
     /// company and `All` name no other company here: the session company is the only one the rename touches.
     pub fn with_session_renamed(&self, name: &str) -> Result<Companies, String> {
         match self {
-            Companies::List(names) if names.iter().skip(1).any(|n| n == name) => {
-                Err(format!("the company `{name}` is already in the list"))
-            }
-            Companies::List(names) => Ok(Companies::List(
-                std::iter::once(name.to_string())
+            Companies::List(names) => {
+                let renamed: Vec<String> = std::iter::once(name.to_string())
                     .chain(names.iter().skip(1).cloned())
-                    .collect(),
-            )),
+                    .collect();
+                match first_duplicate(&renamed) {
+                    Some(n) => Err(format!("the company `{n}` is already in the list")),
+                    None => Ok(Companies::List(renamed)),
+                }
+            }
             Companies::One | Companies::All => Ok(self.clone()),
         }
     }
@@ -1017,6 +1028,7 @@ mod tests {
         assert_eq!(l.with_session_renamed("S").unwrap().key_text(), "S,B");
         assert_eq!(l.with_session_renamed("A").unwrap(), l);
         assert!(l.with_session_renamed("B").unwrap_err().contains("`B`"));
+        assert!(Companies::parse("A,B,A").unwrap_err().contains("`A` is named twice"));
         assert_eq!(Companies::One.with_session_renamed("S").unwrap(), Companies::One);
         assert_eq!(Companies::All.with_session_renamed("S").unwrap(), Companies::All);
     }

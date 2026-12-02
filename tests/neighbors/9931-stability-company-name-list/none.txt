@@ -1,1 +1,1 @@
-Stability tooling only: a company.name variant of --stability changes the companies list; a normal run, and AL code run without the variant, see no change (Rust tests: al-host, al-testrun host, alrunner-cli stability).
+Stability tooling only: a company.name variant of --stability changes the companies list of a run without test data; a normal run, a run with test data, and AL code run without the variant, see no change (Rust tests: al-host companies, al-vm tests/host company_list_follows_session, alrunner-cli stability).
