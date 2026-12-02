@@ -69,6 +69,9 @@ pub(crate) struct Unmeasured {
     /// Isolated storage slots `hub-function-storage` served up to the last test it measured, with the reason a later
     /// read of their value is refused (`hub_rollback.rs`, [`Session::check_unmeasured_key`]).
     past_hub_keys: HashMap<Key, String>,
+    /// Keys of `assumed_keys` served by `hub-function-storage` that a test after the first one wrote
+    /// ([`Session::note_hub_key_written`]): the store holds main's value, so they never enter `past_hub_keys`.
+    hub_rewritten: BTreeSet<Key>,
 }
 
 impl Unmeasured {
@@ -85,6 +88,7 @@ impl Unmeasured {
             runner_log,
             next_refusals,
             past_hub_keys,
+            hub_rewritten,
         } = self;
         isolated.is_empty()
             && sequences.is_empty()
@@ -95,6 +99,7 @@ impl Unmeasured {
             && runner_log.is_none()
             && next_refusals.is_empty()
             && past_hub_keys.is_empty()
+            && hub_rewritten.is_empty()
     }
 }
 
@@ -456,14 +461,9 @@ impl Session {
         if let Some(reason) = self.unmeasured.isolated.get(&key) {
             return unsupported(reason.clone());
         }
-        // Past the last test `hub-function-storage` measured: a Get of the value is not measured, unless this test wrote the
-        // key before; every other call keeps main's result (`hub_rollback.rs`).
-        if let (Some(reason), "Get", Some(log)) = (
-            self.unmeasured.past_hub_keys.get(&key),
-            method,
-            &self.unmeasured.runner_log,
-        ) && !log.test_wrote(&key)
-        {
+        // Past the last test `hub-function-storage` measured: a Get of a key that still holds the put-back value is not
+        // measured; every other call keeps main's result (`hub_rollback.rs`).
+        if let (Some(reason), "Get") = (self.unmeasured.past_hub_keys.get(&key), method) {
             return unsupported(reason.clone());
         }
         if let Some(&(a, inherited)) = self.unmeasured.assumed_keys.get(&key) {

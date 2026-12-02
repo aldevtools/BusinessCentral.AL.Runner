@@ -166,11 +166,6 @@ impl Log {
         self.tests_ended + 1
     }
 
-    /// The running test already wrote `key` (its exact key, as [`Log::call`] holds it).
-    pub(crate) fn test_wrote(&self, key: &Key) -> bool {
-        !self.test.writes(Kind::Storage, key).is_empty()
-    }
-
     /// The calls of the codeunit's first test, when the test that ends now is its second.
     pub(crate) fn first_when_second(&self) -> Option<&Stretch> {
         self.first.as_ref().filter(|_| self.tests_ended == 1)

@@ -2,7 +2,7 @@
 
 use crate::Session;
 use crate::isolated_storage_reads::{isolated_long_key, refuse_missing_key_form};
-use crate::storage_checkpoint::runner_rollback::Kind;
+use crate::storage_checkpoint::runner_rollback::{Kind, writes};
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -627,6 +627,9 @@ impl Session {
             _ => "Get",
         };
         self.runner_log_call(Kind::Storage, logged, &slot);
+        if writes(Kind::Storage, logged) {
+            self.note_hub_key_written(&slot);
+        }
         let found = self.ret_used;
         match method {
             "Set" | "SetEncrypted" => {

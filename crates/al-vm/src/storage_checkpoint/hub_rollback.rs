@@ -18,9 +18,9 @@
 //!   readers at 886 and 955, no read, OnRun read only and a skipped test b at 284 to 787).
 //!
 //! Every reader read v0 on 27.5, 28.5 and 29.0 (the standalone run of PR 1836's codeunits: 248 of 248 passed on each).
-//! From test [`LAST_MEASURED_TEST`] + 1 on (not measured), a Get of the key not preceded by a write of it in the same test
-//! is refused (`past_hub_keys`), and every other call keeps main's result. Every other shape keeps main's result (the key
-//! as the test left it). Entry points: `Session::restore_hub_keys`,
+//! From test [`LAST_MEASURED_TEST`] + 1 on (not measured), a Get of the key is refused (`past_hub_keys`) while no test
+//! after the first one wrote it, and every other call keeps main's result. Every other shape keeps main's result (the
+//! key as the test left it). Entry points: `Session::restore_hub_keys`,
 //! `restored`.
 
 use super::runner_rollback::{Kind, Stretch, TestEnd};
@@ -124,13 +124,32 @@ impl Session {
 }
 
 impl Session {
+    /// A Set, SetEncrypted or Delete of isolated storage slot `slot` ran: the store
+    /// no longer holds the value `hub-function-storage` put back, so a Get of it keeps main's result. Before the last
+    /// measured test the key is marked; after it, its refusal ends.
+    pub(crate) fn note_hub_key_written(&mut self, slot: &Key) {
+        let key = &loose(&slot.0, &slot.1);
+        let unmeasured = &mut self.unmeasured;
+        unmeasured.past_hub_keys.remove(key);
+        if matches!(
+            unmeasured.assumed_keys.get(key),
+            Some((Assumption::HubFunctionStorage, _))
+        ) {
+            unmeasured.hub_rewritten.insert(key.clone());
+        }
+    }
+
     /// The test that ended is the last one `hub-function-storage` measures: the keys it served stop being served, and a
-    /// Get of one in a later test is refused unless that test wrote the key first ([`Session::check_unmeasured_key`]).
+    /// Get of one that no test after the first one wrote is refused in a later test ([`Session::check_unmeasured_key`]).
     fn end_measured_tests(&mut self) {
         let unmeasured = &mut self.unmeasured;
+        let rewritten = std::mem::take(&mut unmeasured.hub_rewritten);
         unmeasured.assumed_keys.retain(|key, (a, _)| {
             if *a != Assumption::HubFunctionStorage {
                 return true;
+            }
+            if rewritten.contains(key) {
+                return false;
             }
             let reason = format!(
                 "a read of isolated storage key '{}' in a test after the {LAST_MEASURED_TEST}th of this codeunit, which an \
