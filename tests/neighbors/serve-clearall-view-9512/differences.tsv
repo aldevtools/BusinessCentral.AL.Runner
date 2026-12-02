@@ -1,0 +1,13 @@
+# key	entry
+CSX Tests::Tree_ClearAllAtEnd	ASSUMED clear-all-sale-tree-view (merged corpus PR 1810, awaiting pin, ClearSharedCodeunitSaleTreeIfaceView.al)
+CSX Tests::Tree_ClearAllSameTest	ASSUMED clear-all-sale-tree-view (merged corpus PR 1810, awaiting pin, ClearSharedCodeunitSaleTreeIfaceView.al)
+CSX Tests::Tree_SecondSetup_SharedAgain	ASSUMED clear-all-sale-tree-view (merged corpus PR 1810, awaiting pin, ClearSharedCodeunitSaleTreeIfaceView.al)
+CSX Tests::Tree_SessionClearAll_OverDirtyTree	ASSUMED clear-all-sale-tree-view (merged corpus PR 1810, awaiting pin, ClearSharedCodeunitSaleTreeIfaceView.al)
+CSX1 Tests::Tree_ClearAllAtEnd	ASSUMED clear-all-sale-tree-view (merged corpus PR 1810, awaiting pin, ClearSharedCodeunitSaleTreeIfaceViewShared.al)
+CSX1 Tests::Tree_ClearAllSameTest	ASSUMED clear-all-sale-tree-view (merged corpus PR 1810, awaiting pin, ClearSharedCodeunitSaleTreeIfaceViewShared.al)
+CSX1 Tests::Tree_SecondSetup_SharedAgain	ASSUMED clear-all-sale-tree-view (merged corpus PR 1810, awaiting pin, ClearSharedCodeunitSaleTreeIfaceViewShared.al)
+CSX1 Tests::Tree_SessionClearAll_OverDirtyTree	ASSUMED clear-all-sale-tree-view (merged corpus PR 1810, awaiting pin, ClearSharedCodeunitSaleTreeIfaceViewShared.al)
+CSX3 Tests::Tree_ClearAllAtEnd	ASSUMED clear-all-sale-tree-view (merged corpus PR 1810, awaiting pin, ClearSharedCodeunitSaleTreeIfaceViewDeep.al)
+CSX3 Tests::Tree_ClearAllSameTest	ASSUMED clear-all-sale-tree-view (merged corpus PR 1810, awaiting pin, ClearSharedCodeunitSaleTreeIfaceViewDeep.al)
+CSX3 Tests::Tree_SecondSetup_SharedAgain	ASSUMED clear-all-sale-tree-view (merged corpus PR 1810, awaiting pin, ClearSharedCodeunitSaleTreeIfaceViewDeep.al)
+CSX3 Tests::Tree_SessionClearAll_OverDirtyTree	ASSUMED clear-all-sale-tree-view (merged corpus PR 1810, awaiting pin, ClearSharedCodeunitSaleTreeIfaceViewDeep.al)

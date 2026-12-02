@@ -140,6 +140,7 @@ impl Session {
                         Some(Store::SelfTree) => Assumption::ClearAllSelfHoldingTree,
                         Some(Store::SaleTree) => Assumption::ClearAllSaleTree,
                         Some(Store::IfaceTree) => Assumption::ClearAllInterfaceTree,
+                        Some(Store::ViewTree) => Assumption::ClearAllSaleTreeView,
                         _ => Assumption::ClearSharedCodeunit,
                     });
                     if served == Store::IfaceTree {
@@ -879,6 +880,8 @@ impl Session {
             let root = self.sale_tree(owner, store)?;
             let s = if self.iface_tree(root).is_some() {
                 Store::IfaceTree
+            } else if self.view_tree(root) {
+                Store::ViewTree
             } else {
                 Store::SaleTree
             };
@@ -936,6 +939,12 @@ impl Session {
     fn implements_no_interface(&self, object: usize) -> bool {
         let o = &self.engine.program.objects[object];
         o.properties.iter().all(|(k, _)| k != al_ir::IMPLEMENTS_INTERFACE)
+    }
+
+    /// Whether codeunit `object` lists exactly one interface after `implements` ([`al_ir::IMPLEMENTS_INTERFACE`]).
+    fn implements_one_interface(&self, object: usize) -> bool {
+        let o = &self.engine.program.objects[object];
+        (o.properties.iter()).any(|(k, v)| k == al_ir::IMPLEMENTS_INTERFACE && v == "1")
     }
 
     /// Whether a global of instance `rc`, or of an instance a codeunit global of it holds, holds a scalar other than its
@@ -1491,7 +1500,10 @@ fn measured(owner: Owner, store: Store, holding: Holding, hold: TempHold) -> boo
         // Tree_ClearAllAtEnd, Tree_ClearAllSameTest) and the SingleInstance session (Tree_SessionClearAll_OverDirtyTree,
         // Tree_SecondSetup_SharedAgain), the tree written before, or reset by an earlier ClearAll and called since
         // (the session's ClearAll in Setup() of Tree_ClearAllSameTest, :699). Never called: not measured, refused.
-        (Test | SingleInstance, SaleTree, Shared | SharedUnwritten) => true,
+        // Corpus PR 1810, merged, awaiting pin (assumption clear-all-sale-tree-view): the same cells over that tree with a
+        // view node (ClearSharedCodeunitSaleTreeIfaceView.al Tree_ClearAllAtEnd :655, Tree_ClearAllSameTest :719,
+        // Tree_SessionClearAll_OverDirtyTree :672, Tree_SecondSetup_SharedAgain :692).
+        (Test | SingleInstance, SaleTree | ViewTree, Shared | SharedUnwritten) => true,
         // Corpus PR 1805, merged, awaiting pin (assumption clear-all-interface-tree): the test codeunit
         // (ClearSharedCodeunitTreeIface.al ClearAllAtEnd :392, ClearAllSameTest :422, ClearAllInHelper :449) and the
         // SingleInstance session (SessionClearAll_OverDirtyTree :467), the tree written before, or reset by an earlier
@@ -1777,6 +1789,9 @@ enum Store {
     /// awaiting pin; [`Session::iface_tree`], assumption clear-all-interface-tree); [`Session::measured_cell`] gives
     /// it in its place.
     IfaceTree,
+    /// A [`Store::SaleTree`] with a view node that implements one interface ([`Session::view_node`]), of corpus PR 1810
+    /// (merged, awaiting pin; assumption clear-all-sale-tree-view); [`Session::measured_cell`] gives it in its place.
+    ViewTree,
 }
 
 /// How the instance of a store global is held when `ClearAll()` runs in its owner.
@@ -1831,6 +1846,7 @@ impl Store {
             Store::SelfTree => "a self-holding",
             Store::SaleTree => "a wide sale",
             Store::IfaceTree => "an interface",
+            Store::ViewTree => "a wide sale with an interface view",
         }
     }
 }

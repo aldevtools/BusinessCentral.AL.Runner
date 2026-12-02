@@ -11,6 +11,9 @@
 //! A tree whose nodes implement interfaces or hold Interface globals is served by the cells of corpus PR 1805 (merged,
 //! awaiting pin) instead (`iface_tree.rs`, [`super::Store::IfaceTree`]): the walk, the holders and the stack below read
 //! the few facts that differ.
+//! A tree of PR 1789 with view nodes ([`Session::view_node`], "CSX View": one interface, JSON, Guid, Boolean and Enum
+//! globals) is one of corpus PR 1810 (merged, awaiting pin; [`super::Store::ViewTree`], assumption
+//! clear-all-sale-tree-view): the same cells, holders and stack, with the same values (ClearSharedCodeunitSaleTreeIfaceView.al).
 //! A RecordRef array element the tree holds is served only in the state the cells measure ([`record_refs_as_measured`]); any
 //! other state refuses.
 //! Which codeunits form the tree is [`Session::sale_tree`]'s, which holders the cells measure
@@ -45,7 +48,8 @@ impl Session {
     /// a tree corpus PR 1789 measures and no other store shape names. The root is `store` for a Test codeunit owner, and
     /// for the SingleInstance session the one codeunit global of it from which the session is reached [`SINGLE_INSTANCE_LEVEL`]
     /// levels down. The tree is every codeunit reached through codeunit globals from the root, at most [`MAX_DEPTH`]
-    /// levels deep, and each of them (or each passes [`Session::iface_tree_node`]): has no TableNo, lists no interface,
+    /// levels deep, and each of them (or each passes [`Session::iface_tree_node`]; a [`Session::view_node`] may stand for
+    /// one): has no TableNo, lists no interface,
     /// declares only globals of a [`sale_kind`], is not
     /// SingleInstance, or is the one SingleInstance codeunit of the tree, at level [`SINGLE_INSTANCE_LEVEL`] (the owner,
     /// when the owner is the session); and the nodes other than the root and that SingleInstance codeunit hold no cycle
@@ -88,7 +92,8 @@ impl Session {
         (self.plain_codeunit(root)
             && single_ok
             && levels.values().all(|d| *d <= MAX_DEPTH)
-            && (levels.keys().all(|o| self.sale_node(*o)) || levels.keys().all(|o| self.iface_tree_node(*o, root)))
+            && (levels.keys().all(|o| self.sale_node(*o) || self.view_node(*o))
+                || levels.keys().all(|o| self.iface_tree_node(*o, root)))
             && self.sale_plain_acyclic(root, &levels))
         .then_some(root)
     }
@@ -145,6 +150,31 @@ impl Session {
             && o.rec_slot.is_none()
             && self.implements_no_interface(object)
             && o.globals.iter().all(sale_kind)
+    }
+
+    /// Whether codeunit `object` is a view node of corpus PR 1810 (merged, awaiting pin; assumption clear-all-sale-tree-view):
+    /// "CSX View" (ClearSharedCodeunitSaleTreeIfaceView.al:101-135, NP's "NPR POS View"): no TableNo, not SingleInstance,
+    /// exactly one interface after `implements`, and every global a JsonObject, JsonArray, Guid, Boolean or Enum, so it
+    /// holds no codeunit and nothing back. Two interfaces, other kinds, SingleInstance and a back link are not measured.
+    pub(super) fn view_node(&self, object: usize) -> bool {
+        let o = &self.engine.program.objects[object];
+        o.kind == al_ir::ObjKind::Codeunit
+            && o.rec_slot.is_none()
+            && !self.engine.object_facts[object].single_instance
+            && self.implements_one_interface(object)
+            && (o.globals.iter()).all(|g| {
+                !g.label
+                    && matches!(
+                        g.ty,
+                        RtType::Library(K::JsonObject | K::JsonArray) | RtType::Guid | RtType::Boolean | RtType::Enum(_)
+                    )
+            })
+    }
+
+    /// Whether the tree of root codeunit `root` ([`Session::sale_tree`]) has a [`Session::view_node`]: a tree of corpus
+    /// PR 1810 ([`super::Store::ViewTree`]).
+    pub(super) fn view_tree(&self, root: usize) -> bool {
+        self.tree_levels(root).keys().any(|o| self.view_node(*o))
     }
 
     /// Whether the codeunit globals among the nodes of `levels` that are not SingleInstance, other than `root`, form no
@@ -234,7 +264,7 @@ impl Session {
             let held_by = |g: &Value| matches!(g, Value::Codeunit(m) if Rc::as_ptr(m) == r.at);
             let copy = site.globals.iter().filter(|g| held_by(g)).count();
             let locals = (site.locals.iter().zip(slots))
-                .filter(|(v, slot)| (test || helper) && declared_as(&slot.ty, r.object, iface.is_some()) && held_by(v))
+                .filter(|(v, slot)| test && declared_as(&slot.ty, r.object, iface.is_some()) && held_by(v))
                 .count();
             let running = usize::from(r.at == Rc::as_ptr(site.instance));
             if *ext > 1
@@ -264,10 +294,19 @@ impl Session {
         }
         match (frames, calls) {
             ([t], [f]) => test && *t == site.object && f.routine == site.routine,
-            // A helper of the test codeunit that the `[Test]` method calls on its own instance (ClearSharedCodeunitTreeIface.al
-            // ClearAllInHelper :449, ClearSharedCodeunitTreeIfaceVar.al :480).
+            // A helper of the test codeunit that the `[Test]` method calls on its own instance, with no parameter, no local
+            // and no attribute, as `ClearViaHelper()` (ClearSharedCodeunitTreeIface.al ClearAllInHelper :449, :368-371;
+            // ClearSharedCodeunitTreeIfaceVar.al :480). A local or parameter of the helper is no holder above: one that
+            // holds an instance of the tree leaves the holders short and refuses.
             ([t, h], [ft, fh]) if helper => {
-                *t == site.object && *h == site.object && fh.instance == ft.instance && fh.routine == site.routine
+                let r = &objects[*h].routines[fh.routine];
+                *t == site.object
+                    && *h == site.object
+                    && fh.instance == ft.instance
+                    && fh.routine == site.routine
+                    && r.params == 0
+                    && r.locals.is_empty()
+                    && r.attributes.is_empty()
             }
             ([_, s], [_, _]) => !test && !helper && *s == site.object,
             ([_, h, s], [t, f, _]) => {

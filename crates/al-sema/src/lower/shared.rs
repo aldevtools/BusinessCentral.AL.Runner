@@ -789,7 +789,7 @@ pub(crate) fn lower_object<'a>(
     let handler_props = super::test_handlers::properties(ws, members, oi, &properties);
     properties.extend(handler_props);
     if o.kind == ObjKind::Codeunit && !o.implements.is_empty() {
-        properties.push((ir::IMPLEMENTS_INTERFACE.into(), "Yes".into()));
+        properties.push((ir::IMPLEMENTS_INTERFACE.into(), o.implements.len().to_string()));
     }
     ext_caption_properties(
         ws,
