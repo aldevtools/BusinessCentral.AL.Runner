@@ -234,7 +234,8 @@ mod tests {
         }
         assert!(!layout_measured(&layout([1, 1, 1, 5]), true, cell_apps));
         assert!(!layout_measured(&layout([2, 1, 1, 1]), true, cell_apps));
-        // Many8 and Many10: more than four extensions on a table outside the 1829 tables.
+        // More than four extensions on a table outside the 1829 tables keep main's answer (the 1829 cells Many8 and Many10 fail
+        // for another reason: two extensions of one app declare the same trigger, below).
         assert!(!layout_measured(&layout([2, 2, 2, 2]), false, cell_apps));
         assert!(!layout_measured(&layout([3, 2, 2, 3]), false, cell_apps));
         // Two extensions of one app declare the same trigger (review of PR 9995 r1, H1): on a 1829 table in no layout; on

@@ -478,14 +478,14 @@ impl Session {
     /// OnRename, OnBeforeValidate, another record variable, a table extension's own procedure, a table extension's trigger at a
     /// call site that is not measured). A subscriber of a validate event calling it on Rec: [`Session::validate_event_xrec`].
     /// A call from other code: [`Session::running_call_xrec`].
-    pub(crate) fn table_proc_xrec(&mut self, object: usize, routine: usize, rc: &Rec, f: &Frame) -> ProcXrec {
+    pub(crate) fn table_proc_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         if let Some(x) = self.frame_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
         }
         if let Some(x) = self.validate_event_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
         }
-        self.running_call_xrec(object, routine, rc, f)
+        self.running_call_xrec(object, rc, f)
     }
 
     /// The caller's xRec of [`Session::table_proc_xrec`] that the code running in frame `f` holds (the cases listed there).

@@ -1,6 +1,6 @@
 // Stand-ins for the two tables of corpus PR 1837 (Sales Line 37 and Customer 18) under their ids, in a dependency app that is
-// not Base Application: the gates of records/partner_chain_xrec.rs require Base Application's app id with the table id (review of
-// PR 9999 round 1, H1 and H2), so every chain test on them keeps main's answer. The other two tables have the same shape under
+// not Base Application: records/partner_chain_xrec.rs requires Base Application's app id with the table id, so every chain test
+// on them keeps main's answer. The other two tables have the same shape under
 // another id.
 table 37 "NWC Line"
 {

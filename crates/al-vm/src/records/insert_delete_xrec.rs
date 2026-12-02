@@ -20,8 +20,7 @@
 //!
 //! In an extension's trigger the xRec carries [`XREC_OF_INSERT_DELETE_CALL`]: its fields and `Format` read, and only the record
 //! methods the probe runs on it (`GetFilters`, `MarkedOnly`, `CurrentKey`, `Count`, `Get`, `xRec := Rec`, :240-306) run; a field
-//! write (but the writes of chain A of corpus PR 1837 on a Sales Line, `partner_chain_xrec.rs`), a copy from it and every other
-//! method refuse (`records.rs` `served_xrec_op`). The table's own trigger gets an unmarked
+//! write, a copy from it and every other method refuse (`records.rs` `served_xrec_op`). The table's own trigger gets an unmarked
 //! xRec, as on main. A trigger's xRec is measured only while no record method but `SetRange`, `SetCurrentKey`, `GetFilters`,
 //! `MarkedOnly`, `CurrentKey` and `Count` ran on Rec since the call (`ext_trigger_xrec.rs` `note_ext_before_touch`), Rec's view
 //! is the view at the call, and no earlier trigger changed the xRec it got ([`LiveCall::changed`]).
@@ -112,39 +111,6 @@ pub(crate) struct LiveCall {
     changed: Cell<bool>,
     /// Some code of the table or of its extensions names xRec (`table_code_names_xrec`): only then can a served xRec be read.
     xrec_named: bool,
-    /// While an extension's trigger runs with a measured xRec: the extension and that xRec (`partner_chain_xrec.rs` reads it);
-    /// `None` again when the trigger ends, also when it fails.
-    ext_xrec: RefCell<Option<(usize, Rec)>>,
-}
-
-/// The newest measured call while an extension's trigger runs with the call's measured xRec, in its measured shape (no
-/// unmeasured method on Rec since the call, no earlier trigger changed its xRec): `partner_chain_xrec.rs` reads it.
-pub(super) struct RunningExtTrigger {
-    pub(super) kind: CallKind,
-    /// The table object.
-    pub(super) table: usize,
-    /// `Session::call_stack` index of the trigger's frame.
-    pub(super) depth: usize,
-    /// The table extension whose trigger runs.
-    pub(super) ext: usize,
-    /// The xRec the trigger got.
-    pub(super) xrec: Rec,
-}
-
-impl Session {
-    /// [`RunningExtTrigger`] of the newest measured call, if one runs.
-    pub(super) fn running_ext_trigger(&self) -> Option<RunningExtTrigger> {
-        let calls = self.insert_delete_calls.borrow();
-        let live = calls.last()?;
-        let (ext, xrec) = live.ext_xrec.borrow().clone()?;
-        (!live.touched.get() && !live.changed.get()).then(|| RunningExtTrigger {
-            kind: live.kind,
-            table: live.table,
-            depth: live.depth,
-            ext,
-            xrec,
-        })
-    }
 }
 
 impl LiveCall {
@@ -351,7 +317,6 @@ impl Session {
             touched,
             changed: Cell::new(false),
             xrec_named,
-            ext_xrec: RefCell::new(None),
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
         Some(CallXRec {
@@ -508,11 +473,7 @@ impl Session {
                 XREC_OF_EXT_INSERT_DELETE_TRIGGER
             });
             self.ext_xrec_triggers += 1;
-            if measured {
-                *live.ext_xrec.borrow_mut() = Some((o, x.clone()));
-            }
             let ran = self.run_trigger(o, r, rec, Some(&x));
-            live.ext_xrec.borrow_mut().take();
             self.ext_xrec_triggers -= 1;
             ran?;
             if measured && !Self::xrec_as_given(live, &x) {
