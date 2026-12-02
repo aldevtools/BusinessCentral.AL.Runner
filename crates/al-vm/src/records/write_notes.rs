@@ -9,35 +9,14 @@ impl Session {
     pub(super) fn note_insert(&mut self, rec: &Rec, t: &TableDef, before: u64, run: bool) {
         if !rec.borrow().temporary {
             let pk = crate::sqltime::rounded_key(&t.primary_key(&rec.borrow().fields));
-            self.note_write(
-                rec,
-                t,
-                TxWriteKind::Insert,
-                &pk,
-                before,
-                Some(WriteBy::of(rec, run)),
-            );
+            self.note_write(rec, t, TxWriteKind::Insert, &pk, before, Some(WriteBy::of(rec, run)));
         }
     }
 
     /// Records a single-row Modify of `rec` (the row of `pk`) for `stale_verdict`, with its writer and RunTrigger argument
     /// `run` (`TxWrite::by`).
-    pub(super) fn note_modify(
-        &mut self,
-        rec: &Rec,
-        t: &TableDef,
-        pk: &[Value],
-        before: u64,
-        run: bool,
-    ) {
-        self.note_write(
-            rec,
-            t,
-            TxWriteKind::Modify,
-            pk,
-            before,
-            Some(WriteBy::of(rec, run)),
-        );
+    pub(super) fn note_modify(&mut self, rec: &Rec, t: &TableDef, pk: &[Value], before: u64, run: bool) {
+        self.note_write(rec, t, TxWriteKind::Modify, pk, before, Some(WriteBy::of(rec, run)));
     }
 }
 

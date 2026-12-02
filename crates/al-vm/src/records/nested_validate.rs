@@ -239,7 +239,8 @@ impl Session {
         if o.kind != ObjKind::Page {
             return None;
         }
-        let (Value::Record(caller_rec), Value::Record(caller_xrec)) = (&fi.globals[o.rec_slot?], &fi.globals[o.xrec_slot?])
+        let (Value::Record(caller_rec), Value::Record(caller_xrec)) =
+            (&fi.globals[o.rec_slot?], &fi.globals[o.xrec_slot?])
         else {
             return None;
         };

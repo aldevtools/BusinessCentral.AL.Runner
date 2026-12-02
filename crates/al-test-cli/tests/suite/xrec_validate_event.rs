@@ -510,15 +510,16 @@ codeunit 50407 "VE Tests"
 "##;
 
 #[test]
-fn validate_event_subscribers_share_the_validate_xrec_clean_and_their_neighbors_refuse() {
+fn validate_event_subscribers_share_the_validate_xrec_clean_and_their_neighbors_run() {
     let o = run(EVENTS, "VE Tests");
     let mut wrong = Vec::new();
     for (name, outcome, hits) in &o {
         let ok = if name.starts_with("KeepsMain_") {
             outcome == "Pass" && hits.is_empty()
         } else if name.starts_with("Refused_") {
-            // The test's own refusal, not the distrust a refusal earlier in the codeunit puts on a later failure.
-            outcome.starts_with("NotRun(\"xRec in a table procedure called through other code")
+            // Refused before the one xRec per operation (al-vm `records/xrec.rs`); now each runs to its end (some log without a
+            // check), unflagged.
+            !outcome.starts_with("NotRun") && hits.is_empty()
         } else {
             outcome == "Pass" && hits.is_empty()
         };

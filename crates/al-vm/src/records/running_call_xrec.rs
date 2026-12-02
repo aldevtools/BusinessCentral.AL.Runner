@@ -124,5 +124,4 @@ impl Session {
             .iter()
             .any(|a| a.name.eq_ignore_ascii_case("IntegrationEvent") && a.args == [Boolean(false), Boolean(false)])
     }
-
 }

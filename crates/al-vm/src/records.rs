@@ -163,8 +163,13 @@ pub(crate) const XP_NESTED_ROW_AFTER_ONCE: &str =
 /// Whether `rec` carries a mark whose unpinned view or buffer a copy from it (an assignment, Copy, TransferFields,
 /// `RecordRef.GetTable` in `refs.rs` `gettable_record_copy`) would carry over: one of the marks of a table element record after
 /// an export under `SourceTableView`, or the record of a media import from an InStream never created
-/// (`al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER`).
+/// (`al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER`). A copy from an operation's xRec ([`xrec::XREC_OF_OPERATION`])
+/// reads its buffer: it runs and flags the test.
 pub(crate) fn copy_refused_mark(rec: &Rec) -> Option<&'static str> {
+    if rec.borrow().unpinned_buffer == Some(xrec::XREC_OF_OPERATION) {
+        xrec::served_operation_xrec_read();
+        return None;
+    }
     rec.borrow().unpinned_buffer.filter(|w| {
         *w == XP_VIEW_AFTER_EXPORT
             || *w == XP_BUFFER_AFTER_EXPORT
@@ -1234,14 +1239,7 @@ impl Session {
         {
             WriteOutcome::Done => {
                 self.deletes += 1;
-                self.note_write(
-                    rec,
-                    t,
-                    crate::state::TxWriteKind::Delete,
-                    &pk,
-                    before,
-                    None,
-                );
+                self.note_write(rec, t, crate::state::TxWriteKind::Delete, &pk, before, None);
                 for (i, g) in media {
                     self.release_media(&cx, t, i, g)?;
                 }

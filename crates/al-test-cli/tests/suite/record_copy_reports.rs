@@ -557,7 +557,7 @@ codeunit 50122 "XN Test"
     end;
 
     [Test]
-    procedure OnModify_ValidateInProc_TriggerReadsXRec_Refused()
+    procedure OnModify_ValidateInProc_TriggerReadsXRec_Runs()
     var
         Item: Record "XN Item";
     begin
@@ -567,7 +567,7 @@ codeunit 50122 "XN Test"
     end;
 
     [Test]
-    procedure MeasuredChain_ReadByFindFirst_Refused()
+    procedure MeasuredChain_ReadByFindFirst_Runs()
     var
         Item: Record "XN Item";
         Found: Record "XN Item";
@@ -613,7 +613,7 @@ codeunit 50122 "XN Test"
     end;
 
     [Test]
-    procedure MeasuredChain_FieldRefValidate_Refused()
+    procedure MeasuredChain_FieldRefValidate_Runs()
     var
         Item: Record "XN Item";
         RecRef: RecordRef;
@@ -657,17 +657,16 @@ fn issue_8189_neighbors_refuse_a_read_of_xrec_or_keep_main() {
         // XRecTableProcThroughSubscriber.al:764), whether the procedure reads it or not.
         ("DirectFromTrigger_ReadsXRec_Runs", PASS, false),
         ("DirectFromTrigger_NoXRecRead_Runs", PASS, false),
-        // The Validate runs; only a read of the xRec it hands on refuses.
+        // The Validate runs, and the trigger reads the one xRec of the Modify (al-vm `records/xrec.rs`).
         ("OnModify_ValidateInProc_Runs", PASS, false),
-        ("OnModify_ValidateInProc_TriggerReadsXRec_Refused", XREC_REFUSED, false),
+        ("OnModify_ValidateInProc_TriggerReadsXRec_Runs", PASS, false),
         ("DirectFromTrigger_CopyOfXRec_Runs", PASS, false),
         // A record never inserted, or temporary: the trigger's xRec, pinned
         // (record/validate/XRecTableProcThroughCodeunit.al:430 `Way3_FreshRecord`, :743 `Way3_TemporaryRecord`, each
-        // `T x=10;C x=10;`). FindFirst after an Insert with no DeleteAll before it is not the write sequence of
-        // `Way3_FindFirst` (:337-345, :759): main's refusal.
+        // `T x=10;C x=10;`). A FieldRef.Validate and a FindFirst after an Insert run on the same one xRec of the operation.
         ("MeasuredChain_FreshRecord_Runs", PASS, false),
-        ("MeasuredChain_FieldRefValidate_Refused", XREC_REFUSED, false),
-        ("MeasuredChain_ReadByFindFirst_Refused", XREC_REFUSED, false),
+        ("MeasuredChain_FieldRefValidate_Runs", PASS, false),
+        ("MeasuredChain_ReadByFindFirst_Runs", PASS, false),
         ("MeasuredChain_Temporary_Runs", PASS, false),
         // The pinned chain hands the trigger's xRec on whether the procedure reads it or not. Run alone, no refused test
         // comes before them: clean (ADR-083).
@@ -789,7 +788,7 @@ codeunit 50144 "XG Test"
     end;
 
     [Test]
-    procedure MeasuredChain_GetOfCommittedRowModifiedByOtherInCalls_Refused()
+    procedure MeasuredChain_GetOfCommittedRowModifiedByOtherInCalls_Runs()
     var
         Item: Record "XG Item";
         Other: Record "XG Item";
@@ -807,7 +806,7 @@ codeunit 50144 "XG Test"
     end;
 
     [Test]
-    procedure MeasuredChain_GetOfRowInsertedThenModified_Refused()
+    procedure MeasuredChain_GetOfRowInsertedThenModified_Runs()
     var
         Item: Record "XG Item";
         Other: Record "XG Item";
@@ -822,7 +821,7 @@ codeunit 50144 "XG Test"
     end;
 
     [Test]
-    procedure MeasuredChain_GetOfCommittedRowThenModifiedByOther_Refused()
+    procedure MeasuredChain_GetOfCommittedRowThenModifiedByOther_Runs()
     var
         Item: Record "XG Item";
         Other: Record "XG Item";
@@ -838,7 +837,7 @@ codeunit 50144 "XG Test"
     end;
 
     [Test]
-    procedure ExtTrigger_Codeunit_BaseProc_ReadsXRec_Refused()
+    procedure ExtTrigger_Codeunit_BaseProc_ReadsXRec_Runs()
     var
         Item: Record "XG Item";
     begin
@@ -856,13 +855,13 @@ codeunit 50144 "XG Test"
     end;
 
     [Test]
-    procedure ExtCode_CallsOtherExtProc_Refused()
+    procedure ExtCode_CallsOtherExtProc_Runs()
     var
         Item: Record "XG Item";
     begin
         Stored(Item, 3);
         Item.Validate(Value, 15);
-        if Item.Seen <> 0 then
+        if Item.Seen <> 10 then
             Error('Seen %1', Item.Seen);
     end;
 }
@@ -875,43 +874,27 @@ fn issue_8189_get_of_a_written_row_and_extension_triggers() {
         // The second pinned buffer (XRecTableProcThroughCodeunit.al:348-352): a Get of the row the open transaction
         // inserted, nothing written to it since.
         ("MeasuredChain_GetOfRowInsertedInOpenTx_Pinned", PASS, false),
-        // A Get of a committed row another variable modified in the field Calls: XRecTableProcThroughCodeunit.al:790 pins a
-        // Modify that changes Note (4) only (:798-799); a Modify of another field is not measured.
+        // Buffers the cells of XRecTableProcThroughCodeunit.al (:790, :810) do not measure, and a table extension's field
+        // trigger: every procedure called on the Validate's Rec reads the Validate's one xRec, whatever the buffer's history
+        // (al-vm `records/xrec.rs`; refused before that model).
         (
-            "MeasuredChain_GetOfCommittedRowModifiedByOtherInCalls_Refused",
-            XREC_REFUSED,
+            "MeasuredChain_GetOfCommittedRowModifiedByOtherInCalls_Runs",
+            PASS,
             false,
         ),
-        // A Get of a row the open transaction inserted with no DeleteAll before it, then another variable modified: the
-        // writes are not those of :810 (`DeleteAll`, `Insert`, `Modify(false)`), not measured.
-        (
-            "MeasuredChain_GetOfRowInsertedThenModified_Refused",
-            XREC_REFUSED,
-            false,
-        ),
-        // The Get before another variable's Modify: the buffer is older than a write, not measured (:790 reads after it).
-        (
-            "MeasuredChain_GetOfCommittedRowThenModifiedByOther_Refused",
-            XREC_REFUSED,
-            false,
-        ),
-        // A table extension's field OnValidate calls the codeunit, which calls a procedure of the table: pinned on the buffer
-        // `AfterGet` only (XRecTableProcThroughCodeunit.al:669 `ExtField_Codeunit_BaseProc`); here the buffer of an own Insert.
-        ("ExtTrigger_Codeunit_BaseProc_ReadsXRec_Refused", XREC_REFUSED, false),
-        // The called procedure is one of a table extension: the base trigger's xRec, pinned (al-runner issue 8284,
-        // record/validate/XRecTableProcThroughCodeunit.al BaseField_Codeunit_ExtProc, record/validate/
-        // XRecTableProcThroughSubscriber.al:647).
+        ("MeasuredChain_GetOfRowInsertedThenModified_Runs", PASS, false),
+        ("MeasuredChain_GetOfCommittedRowThenModifiedByOther_Runs", PASS, false),
+        ("ExtTrigger_Codeunit_BaseProc_ReadsXRec_Runs", PASS, false),
         ("BaseTrigger_Codeunit_ExtProc_ReadsXRec_Runs", PASS, false),
         // A table extension's procedure that the codeunit calls (as above, with the trigger's xRec) calls another table
-        // extension's procedure on Rec: not measured, and no longer main's blank xRec (review of PR 8304, 2026-11-20).
-        ("ExtCode_CallsOtherExtProc_Refused", XREC_REFUSED, false),
+        // extension's procedure on Rec: the same xRec (10, the stored value), as above.
+        ("ExtCode_CallsOtherExtProc_Runs", PASS, false),
     ];
     check(&o, &want);
 }
 
 /// A test outcome that passes, and the start of each refusal reason the neighbor tests expect.
 pub(crate) const PASS: &str = "Pass";
-const XREC_REFUSED: &str = "xRec in a table procedure called through other code";
 pub(crate) const VIEW_REFUSED: &str = "a record handed by value whose view the probe did not measure";
 
 /// Asserts each `(name, outcome, flagged)` of `want` on the outcomes `o` of `run`: [`PASS`] is a pass, a refusal reason is
@@ -938,8 +921,9 @@ pub(crate) fn check(o: &[(String, String, bool)], want: &[(&str, &str, bool)]) {
 /// The table's own OnInsert, OnModify and OnDelete call `Rec.Proc()` (Base Application's Sales Header OnInsert calls
 /// Rec.SetSellToCustomerFromFilter, which validates a field). `Insert(true)` on a record never inserted: the procedure reads the
 /// trigger's xRec, also in the trigger of a Validate it calls (record/validate/XRecTableProcThroughCodeunit.al:577 `OnInsert_RecProc`
-/// `R x=10`, :587 `OnInsert_RecProcValidates` `O x=10/0`). Modify(true) and Delete(true) on the buffer of an own Insert, which the
-/// file does not measure: a plain call, whose xRec is blank, as on main.
+/// `R x=10`, :587 `OnInsert_RecProcValidates` `O x=10/0`). Modify(true) and Delete(true): the procedure reads the operation's
+/// xRec, Rec as passed (record/TestXRecContracts.al:69-87, XRecWholeTests.al Row_Mutate_TableProcInModify:10194; al-vm
+/// `records/xrec.rs`).
 const XREC_OWN_TRIGGERS: &str = r##"
 table 50140 "XT Item"
 {
@@ -1029,7 +1013,7 @@ codeunit 50142 "XT Test"
 
     local procedure Expect(Seen: Integer)
     begin
-        ExpectSeen(Seen, 100);
+        ExpectSeen(Seen, 115);
     end;
 
     local procedure ExpectSeen(Seen: Integer; Want: Integer)

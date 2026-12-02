@@ -421,13 +421,13 @@ codeunit 50060 "XO Hdr Test"
     (got, log)
 }
 
-/// No cell of corpus PR 1829 has two extensions of one app that declare the same trigger (XRecMsTablesTests.al:109-612), and
-/// `ext_validate_order.rs` `cross_app_order` gives no order there (review of PR 9995 r1, H1). Main's answer: xRec in an
-/// extension's insert trigger refuses.
+/// Two extensions of one app that declare the same trigger: no order cell measures them (XRecMsTablesTests.al:109-612), so
+/// main's id order; the xRec is the operation's one xRec (al-vm `records/xrec.rs`, assumption `xrec-one-per-operation`).
 #[test]
-fn two_extensions_of_one_app_on_one_trigger_of_a_microsoft_table_keep_mains_answer() {
+fn two_extensions_of_one_app_on_one_trigger_of_a_microsoft_table_run_in_id_order_on_the_operations_xrec() {
     let (got, log) = stand_in_table(36, al_ir::BASE_APPLICATION_APP_ID, true, 2);
-    assert!(matches!(got, Err(Signal::Unsupported(_))), "{log}");
+    assert!(got.is_ok(), "{got:?} {log}");
+    assert_eq!(log, "M1=CALLER;M2=CALLER;B=CALLER;C=CALLER;D=CALLER;");
 }
 
 /// The measured layout (one declaring extension per app) on table 36 of Base Application's app id runs in the cells' order,
@@ -439,23 +439,22 @@ fn one_declaring_extension_per_app_on_base_applications_table_runs_in_app_order(
     assert_eq!(log, "B=CALLER;D=CALLER;C=CALLER;M1=CALLER;");
 }
 
-/// The same layout on a table 36 of another app published as "Microsoft": the cells measure Base Application's tables
-/// only, so main's answer (orchestrator note on PR 9999's review: objects by app id, not by table id and publisher).
+/// The same layout on a table 36 of another app published as "Microsoft": the extension triggers read the operation's one
+/// xRec (al-vm `records/xrec.rs`), in the same order.
 #[test]
-fn a_table_of_a_measured_id_in_another_microsoft_app_keeps_mains_answer() {
+fn a_table_of_a_measured_id_in_another_microsoft_app_runs_on_the_operations_xrec() {
     let (got, log) = stand_in_table(36, "e0000000-0000-0000-0000-000000000005", true, 1);
-    assert!(matches!(got, Err(Signal::Unsupported(_))), "{log}");
+    assert!(got.is_ok(), "{got:?} {log}");
+    assert_eq!(log, "B=CALLER;D=CALLER;C=CALLER;M1=CALLER;");
 }
 
-/// One OnAfterInsert extension in the app under test on Customer (table 18), one of `insert_delete_xrec.rs`
-/// `MEASURED_MICROSOFT_TABLES`: on the table of Base Application's app id it runs (corpus PR 1812, XRecPartialMsTests.al).
-/// A table 18 of another app published as "Microsoft" keeps main's answer, the same run (the six tables match by id and
-/// publisher as on main; runner issue 10027 tracks the app-id match).
+/// One OnAfterInsert extension on Customer (table 18) of a Microsoft app: the Insert keeps main's refusing xRec in the
+/// extension triggers (al-vm `records/xrec.rs` `keeps_main_ext_xrec`: BC's Customer OnInsert inserts a Contact, the runner's
+/// company none, XRecWholeTests.al Cust_Fresh_InsertTrue:7201; runner issue 10097).
 #[test]
-fn customer_of_another_microsoft_app_keeps_mains_answer() {
+fn customer_of_a_microsoft_app_refuses_the_ext_trigger_xrec() {
     for ms in [al_ir::BASE_APPLICATION_APP_ID, "e0000000-0000-0000-0000-000000000005"] {
         let (got, log) = stand_in_table(18, ms, false, 1);
-        assert!(got.is_ok(), "{ms}: {got:?} {log}");
-        assert_eq!(log, "M1=CALLER;", "{ms}");
+        assert!(matches!(got, Err(Signal::Unsupported(_))), "{ms}: {got:?} {log}");
     }
 }
