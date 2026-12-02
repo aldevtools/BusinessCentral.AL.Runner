@@ -1587,48 +1587,59 @@ fn run_version_inner(
         .map(|d| runtime::load_manifest(d))
         .collect::<Result<Vec<_>, _>>()?;
     let mut kinds = vec![al_sema::AppKind::Workspace; apps.len()];
-    let mut dependency_summary = Vec::new();
-    let (mut skipped_dependencies, mut layout_sources) = (Vec::new(), Vec::new());
     let mut bc_build = None;
-    // ADR-060: the license of the BC artifacts the run uses; none without them (`--no-deps`, or every dependency on disk).
+    // ADR-060: the license of the BC artifacts the run uses; none without them (every dependency on disk).
     let mut license = al_testrun::license::LicenseUse::none("no BC artifact is used by this run");
     let mut emit_version = al_vm::emit_version::EmitVersion::default();
-    if !args.no_deps {
-        // Dependencies go after the corpus apps, so the corpus objects keep their positions.
-        // ADR-013 Layer A: the oracle leg is the explicit `--bc-version`, so the Microsoft build
-        // is the newest cached (else newest published) build of that minor.
-        let provision = deps::Provision {
-            cache_dir: args.cache_dir.clone(),
-            download: !args.no_download,
-            query: target::build_query(Some(&leg.to_string()), &chosen, &app_versions),
-            local_artifacts: None,
-            country: String::new(),
-        };
-        // ADR-013 amendment of 2026-11-10: the corpus tree's `.alpackages` is not searched (`deps::load_corpus`).
-        let deps = deps::load_corpus(
+    // Dependencies go after the corpus apps, so the corpus objects keep their positions.
+    // ADR-013 Layer A: the oracle leg is the explicit `--bc-version`, so the Microsoft build
+    // is the newest cached (else newest published) build of that minor.
+    let provision = deps::Provision {
+        cache_dir: args.cache_dir.clone(),
+        download: !args.no_download,
+        query: target::build_query(Some(&leg.to_string()), &chosen, &app_versions),
+        local_artifacts: None,
+        country: String::new(),
+    };
+    // ADR-084: `--no-deps` drops the app layers, never the platform layer (`deps::load_platform`).
+    // ADR-013 amendment of 2026-11-10: the corpus tree's `.alpackages` is not searched (`deps::load_corpus`).
+    let deps = if args.no_deps {
+        deps::load_platform(&args.deps, Some(&provision))?
+    } else {
+        deps::load_corpus(
             &root.join(&cfg.corpus_app),
             &corpus_deps,
             &args.deps,
             Some(&provision),
             &pass.extra_apps,
-        )?;
-        deps.log.iter().for_each(|line| eprintln!("{line}"));
-        match &deps.build {
-            Some(u) => {
-                println!("bc build: {} ({})", u.build, origin_word(u.origin));
-                chosen.target.bc.resolved_to(&u.build.to_string())?;
-                bc_build = Some(u.build.to_string());
-                (license, emit_version) = build_facts(&u.build, &provision, args.cache_dir.as_deref())?;
-            }
-            None => println!("bc build: none needed (every dependency came from --deps)"),
+        )?
+    };
+    deps.log.iter().for_each(|line| eprintln!("{line}"));
+    deps::require_platform(&deps)?;
+    match &deps.build {
+        Some(u) => {
+            println!("bc build: {} ({})", u.build, origin_word(u.origin));
+            chosen.target.bc.resolved_to(&u.build.to_string())?;
+            bc_build = Some(u.build.to_string());
+            let run_emit_version;
+            (license, run_emit_version) = build_facts(&u.build, &provision, args.cache_dir.as_deref())?;
+            // ADR-084: `--no-deps` keeps main's missing-object text, whose emit version the run does not know (a reader of
+            // the text refuses, al-vm missing_object.rs). It never takes the number through assumption
+            // `missing-object-emit-version-from-artifact`, which only a run with the app layers did before.
+            emit_version = if args.no_deps {
+                al_vm::emit_version::EmitVersion::default()
+            } else {
+                run_emit_version
+            };
         }
-        kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
-        layout_sources = deps.layout_sources();
-        manifests.extend(deps.manifests);
-        dependency_summary = deps.summary;
-        skipped_dependencies = deps.skipped;
-        apps.extend(deps.apps);
+        None => println!("bc build: none needed (every dependency came from --deps)"),
     }
+    kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
+    let layout_sources = deps.layout_sources();
+    manifests.extend(deps.manifests);
+    let dependency_summary = deps.summary;
+    let skipped_dependencies = deps.skipped;
+    apps.extend(deps.apps);
     println!("{}", license.line());
     if args.fetch_deps {
         return fetch_deps_done(args, root, version.major, &chosen.target.bc, bc_build.as_deref());
