@@ -1,2 +1,2 @@
 # key	entry
-IE Progress Tests::InitSubscriber_ReadsInProgress	ASSUMED test-session-after-initialization (corpus PR 1803, SiInitEventTests.al:52)
+# Empty until the corpus bump pins PR 1803: Format inside the raise is not allowed (review of PR 9925, round 7), so the subscriber keeps main's result.
