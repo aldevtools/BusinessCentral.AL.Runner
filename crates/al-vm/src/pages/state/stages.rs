@@ -1,5 +1,5 @@
 //! Stage numbers and three-state options of a page as typed values: `ModalRun` (how the modal run
-//! started), `ChainRefill`, `ActionSaveCaptions`, `ReadUpFromLast`, `UnreadEdges` (al-runner issue 7685).
+//! started), `ChainRefill`, `ActionSaveCaptions`, `ReadUpFromLast`, `UnreadEdges` (al-runner issue 7685), `HeldAbove`.
 #![deny(clippy::wildcard_enum_match_arm)]
 //! Stage numbers and three-state options of a page, each one typed value. The rules that read them stay at their callers,
 //! with their corpus citations; each type here names its states.
@@ -66,4 +66,18 @@ pub struct UnreadEdges {
     pub above: bool,
     /// Rows below the bottom row it holds were left unread.
     pub below: bool,
+}
+
+/// The open read of a list with OnFindRecord and OnNextRecord stepped back from a full first window over the rows above it
+/// (`Session::read_rows_before_the_first`, al-runner issues 5887 and 9957): how many rows the client holds, and whether the step
+/// back stopped at a window of rows above without asking for more. `First` steps up from the top row it holds only then
+/// (`Session::move_from_rows_held_above`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldAbove {
+    /// The rows the client holds: the rows above and the window. Stale once the window has another length.
+    pub rows: usize,
+    /// The step back stopped at a window of rows above; rows above them may be unread.
+    pub stopped: bool,
+    /// First stepped up from the top row held to the first row of the view.
+    pub stepped_up: bool,
 }

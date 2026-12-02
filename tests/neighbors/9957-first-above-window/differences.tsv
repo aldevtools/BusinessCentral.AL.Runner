@@ -1,0 +1,24 @@
+# key	entry
+# First from the open (corpus PR 1823): main refused every move but Next and Previous; the head steps up as BC does.
+NB9957 Tests::List_OpenOnDayThirty_First	ASSUMED list-first-above-held-rows (corpus PR 1823 WD_DayList_OpensOnDayThirty_First_StepsUpToDayOne)
+NB9957 Tests::List_NextThenFirst	ASSUMED list-first-above-held-rows (corpus PR 1823 WD_DayList_OpensOnDayThirty_NextThenFirst_StepsUpToDayOne)
+NB9957 Tests::List_PreviousThenFirst	ASSUMED list-first-above-held-rows (corpus PR 1823 WD_DayList_OpensOnDayThirty_PreviousThenFirst_StepsUpToDayOne)
+NB9957 Tests::List_OpenOnDaySixtyOfHundred_First	ASSUMED list-first-above-held-rows (corpus PR 1823 WD_DayList_OpensOnDaySixtyOfHundred_First_StepsUpThirtyNineRows)
+NB9957 Tests::List_OpenOnDay600OfThousand_First	ASSUMED list-first-above-held-rows (corpus PR 1823 WD_DayList_OpensOnDay600OfThousand_First_StepsUp579Rows)
+NB9957 Tests::Part_Trap_First	ASSUMED list-first-above-held-rows,list-open-full-window-rows-before (corpus PR 1823 WD_DayHost_Trap_PartFirst_StepsUpToDayOne)
+NB9957 Tests::Table_PageVarTrap_First	ASSUMED list-first-above-held-rows (corpus PR 1823 PageVarTrap_RecordOnThirtiethOfSixty_First_StepsUpToTheFirstRow)
+NB9957 Handler Tests::Part_RunModal_First	ASSUMED list-first-above-held-rows,list-open-full-window-rows-before (corpus PR 1823 WD_DayHost_RunModal_PartFirst_StepsUpToDayOne)
+NB9957 Handler Tests::Table_PageRun_First	ASSUMED list-first-above-held-rows (corpus PR 1823 PageRun_RecordOnThirtiethOfSixty_First_StepsUpToTheFirstRow)
+# The open read: main asked OnNextRecord(-1) once more after the 20th row above; the head stops there as BC does. Pinned for a
+# page of its own, assumed for a part.
+NB9957 Tests::List_OpenOnDayThirty_StepsBackTwentyRows	PINNED corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav
+NB9957 Handler Tests::Part_RunModal_OpenOnDayThirty_StepsBackTwentyRows	ASSUMED list-open-full-window-rows-before (corpus PR 1823 WD_DayHost_RunModal_PartOpensOnDayThirty_StepsBackTwentyRows)
+# Refused on both sides; only the reason or the assumption the refused run marked changed (a list of its own no longer marks
+# list-open-full-window-rows-before: its stop is pinned).
+NB9957 Tests::List_Last	REFUSED Last() on a list whose open read stepped back from a full first window over the rows above it (not pinned)
+NB9957 Tests::List_GoToRecord	REFUSED GoToKey on a list whose open read stepped back from a full first window over the rows above it (not pinned)
+NB9957 Tests::List_OpenOnDay601Of1001_First	REFUSED First() on a list whose open read stepped back from a full first window, with more rows above the rows it holds than the probe measures (not pinned)
+NB9957 Tests::List_FirstThenNext	REFUSED Next() after First stepped up over the rows a list's open read held (what Close then reads is not modeled)
+NB9957 Tests::List_FirstThenPrevious	REFUSED Previous() after First stepped up over the rows a list's open read held (what Close then reads is not modeled)
+NB9957 Tests::List_FirstThenFirst	REFUSED First() after First stepped up over the rows a list's open read held (what Close then reads is not modeled)
+NB9957 Tests::List_FirstThenLast	REFUSED Last() after First stepped up over the rows a list's open read held (what Close then reads is not modeled)

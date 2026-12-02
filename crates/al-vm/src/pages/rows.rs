@@ -990,13 +990,12 @@ impl Session {
     /// `current` R1004, `first_log` empty). `forward` holds the rows read from the cursor on. Pinned for a page of its own with 6
     /// rows; a part, and more rows than a window in all, are refused.
     ///
-    /// `full`: the first window was full. A page of its own steps back the same way over the rows above it (AiListOrderTests.al:
-    /// 1090 PageRun_RecordOnTenthOfForty_Nav, :1127 OpenOnRow_TenthOfForty_Pos: 20 rows from R1010, 9 rows above). Not pinned
-    /// (assumption list-open-full-window-rows-before): a part does the same (al-runner issue 5887, the reporter's real-BC repro:
-    /// a ListPart opened on day 10 of 40), and a step back that reaches a window of rows above stops there and asks no more, as
-    /// the step back of a descending find list does (PnF06FindListMoves.al RK_DescKind_FindNext_21Rows). The stop keeps the
-    /// baseline case testpage/TestPageActionRunObjectKindsPrecompiled_Tests.al:101 (page 159's period part, which ran under this
-    /// assumption before with another end).
+    /// `full`: the first window was full. A page of its own and a part step back the same way over the rows above it
+    /// (AiListOrderTests.al:1090 PageRun_RecordOnTenthOfForty_Nav, :1127 OpenOnRow_TenthOfForty_Pos: 20 rows from R1010, 9 rows
+    /// above; testpage/PnF06FindListMoves.al:1968 SF_DayHost_RunWithFilter_OpensPart). A step back that reaches a window of rows
+    /// above stops there and asks no more: pinned for a page of its own (AiListOrderTests.al:1197 PageRun_RecordOnThirtiethOfSixty_Nav,
+    /// `open` ends `N:-1=-1;R:R1010`), not for a part (assumption list-open-full-window-rows-before, corpus PR 1823
+    /// WD_DayHost_RunModal_PartOpensOnDayThirty_StepsBackTwentyRows). Moves on the rows it then holds: `held_above.rs`.
     fn read_rows_before_the_first(
         &mut self,
         st: &St,
@@ -1012,11 +1011,8 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let mut before = Vec::new();
+        let mut stopped = false;
         loop {
-            if full && before.len() == Self::WINDOW {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListOpenFullWindowRowsBefore);
-                break;
-            }
             if !full && before.len() + forward.len() >= Self::WINDOW {
                 return unsupported(
                     "the open read of a list that steps back over more rows than a window holds (not pinned)",
@@ -1030,6 +1026,15 @@ impl Session {
                 stored,
                 shown: rec.borrow().fields.to_vec(),
             });
+            if full && before.len() == Self::WINDOW {
+                if st.borrow().host.is_some() {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::ListOpenFullWindowRowsBefore,
+                    );
+                }
+                stopped = true;
+                break;
+            }
             if !self.nav_next(st, -1)? {
                 break;
             }
@@ -1040,7 +1045,11 @@ impl Session {
         self.set_xrec_fields(st, first.stored);
         before.extend(forward);
         let mut s = st.borrow_mut();
-        s.window_held_above = full.then_some(before.len());
+        s.window_held_above = full.then_some(HeldAbove {
+            rows: before.len(),
+            stopped,
+            stepped_up: false,
+        });
         s.window = before;
         Ok(())
     }
@@ -1487,27 +1496,10 @@ impl Session {
         {
             return Ok(None);
         }
-        let held_above = {
-            let s = st.borrow();
-            s.window_held_above.is_some_and(|n| n == s.window.len())
-        };
-        if held_above {
-            // See `PageState::window_held_above`: Next inside the rows held reads nothing (AiListOrderTests.al:1090, :1127
-            // `next_log` empty), Previous too (testpage/PnF06FindListMoves.al:1947
-            // SF_DayList_OpensOnDayTen_Next_Previous `previous` `10|`); other moves are not pinned.
-            let rec = self.page_rec(st);
-            let key = self.row_key(&rec)?;
-            let s = st.borrow();
-            let at = s.window.iter().position(|w| Self::same_key(&w.key, &key));
-            let inside = match (how, at) {
-                (PageMethod::Next, Some(at)) => at + 1 < s.window.len(),
-                (PageMethod::Previous, Some(at)) => at > 0,
-                _ => false,
-            };
-            if !inside {
-                return unsupported(format!(
-                    "{how}() on a list whose open read stepped back from a full first window over the rows above it (not pinned)"
-                ));
+        let held_above = (st.borrow().window_held_above).filter(|h| h.rows == st.borrow().window.len());
+        if let Some(held) = held_above {
+            if let Some(moved) = self.move_from_rows_held_above(st, how, held)? {
+                return Ok(Some(moved));
             }
         } else if self.window_past_first_block_unpinned(st, how)? {
             return Ok(None);
@@ -2146,7 +2138,7 @@ impl Session {
         if st
             .borrow()
             .window_held_above
-            .is_some_and(|n| n == st.borrow().window.len())
+            .is_some_and(|h| h.rows == st.borrow().window.len())
         {
             return unsupported(
                 "GoToKey on a list whose open read stepped back from a full first window over the rows above it (not pinned)",
