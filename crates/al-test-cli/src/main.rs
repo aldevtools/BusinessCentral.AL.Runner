@@ -1703,15 +1703,14 @@ fn run_version_inner(
         sidecar_host.prewarm(al_test_cli::dotnet::STANDBY_SIDECARS);
     }
     let (dotnet, renderer) = dotnet_config(host, args, root, version.major, bc_build.as_deref());
+    // The main run takes the corpus app's test codeunits only, as before; another pass does not run them.
     let mut runs = vec![runtime::SuiteRun {
         name: String::new(),
-        app: None,
+        app: Some(main_app),
         runner: None,
         driver: None,
         codeunits: None,
     }];
-    // The main run takes the corpus app's test codeunits only, as before; another pass does not run them.
-    runs[0].app = Some(main_app);
     if !pass.main {
         runs.clear();
     }

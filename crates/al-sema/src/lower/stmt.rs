@@ -1299,15 +1299,13 @@ impl Lowerer<'_> {
                     // (al-vm `Op::ConvertFieldValue`; a Date, Time or DateTime value takes BC's error, issue 9265); the
                     // result then converts into the return type as every exit value does. Into a Text or Code the op
                     // takes the cells of `fieldref_value_text::fieldref_value_at_exit` (issue 9285). The lowered value
-                    // is checked, so a parenthesized `exit((FR.Value()))` takes this path too (issue 9305); into a Text,
-                    // Code or Integer it carries `ParenExitValue`, as its own cells measure that form (corpus PR 1727).
+                    // is checked, so a parenthesized `exit((FR.Value()))` takes this path too (issue 9305; `fieldref_exit`).
                     if let Some(rt) = self.ret_ty.clone()
                         && (al_builtins::fieldref_value_temporal::is_number_target(&rt)
                             || matches!(rt, RtType::Text(_) | RtType::Code(_)))
                         && super::convert::is_builtin(&v, "FieldRef.Value#1")
                     {
-                        let v = Self::fieldref_exit_value(&rt, e.kind() == SyntaxKind::ParenExpr, v);
-                        return Ok(ir::Stmt::Exit(Some(ir::Expr::Convert(rt, Box::new(v)))));
+                        return Ok(Self::fieldref_exit(rt, e.kind() == SyntaxKind::ParenExpr, v));
                     }
                     Ok(ir::Stmt::Exit(Some(match (self.ty_ref(e), &self.ret_ty) {
                         (Ty::DotNet(a), Some(rt)) if a.is_empty() && !matches!(rt, RtType::DotNet(_)) => {
@@ -1358,13 +1356,15 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The `FieldRef.Value()` value `v` of an exit into `rt`: a parenthesized `exit((FR.Value()))` into a Text, Code or
-    /// Integer carries `ParenExitValue`, as its own cells measure that form (corpus PR 1727); every other exit keeps `v`.
-    fn fieldref_exit_value(rt: &RtType, paren: bool, v: ir::Expr) -> ir::Expr {
-        match rt {
+    /// The exit of the `FieldRef.Value()` value `v` into `rt`, converted: a parenthesized `exit((FR.Value()))` into a Text,
+    /// Code or Integer carries `ParenExitValue`, as its own cells measure that form (corpus PR 1727); every other exit
+    /// keeps `v`.
+    fn fieldref_exit(rt: RtType, paren: bool, v: ir::Expr) -> ir::Stmt {
+        let v = match rt {
             RtType::Text(_) | RtType::Code(_) | RtType::Integer if paren => ir::Expr::ParenExitValue(Box::new(v)),
             _ => v,
-        }
+        };
+        ir::Stmt::Exit(Some(ir::Expr::Convert(rt, Box::new(v))))
     }
 
     /// Where statement `n` starts, without adding it to the routine's positions.

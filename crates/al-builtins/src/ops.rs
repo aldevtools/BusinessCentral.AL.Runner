@@ -916,18 +916,12 @@ fn arith_not_number(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
     ))
 }
 
-fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
+/// An Option takes part in arithmetic as its ordinal, an Integer (corpus:"PR Option Integer Probe"/OptionMember_AsInteger:
+/// `Opt + 1`, `Opt * 2`).
+/// So does an Enum next to a number or another Enum (corpus:"LT UF Enum Arithmetic"/Variable_Operators `Usage - 1`,
+/// `10 - Usage`, `Usage + Usage`, corpus:"LT UF Enum Arithmetic"/NegativeResult a negative result; al-runner issue 6156).
+fn ordinal_arith(op: Arith, l: &Value, r: &Value) -> Option<Result<Value, Signal>> {
     use Value as V;
-    if matches!(l, V::SqlCount(_)) || matches!(r, V::SqlCount(_)) {
-        return crate::sqlcount::arith(op, l, r);
-    }
-    if let (V::PlaceholderSize(m, _), _) | (_, V::PlaceholderSize(m, _)) = (l, r) {
-        return Err(crate::placeholder_output::size_refusal(m, "arithmetic"));
-    }
-    // An Option takes part in arithmetic as its ordinal, an Integer (corpus:"PR Option Integer Probe"/OptionMember_AsInteger:
-    // `Opt + 1`, `Opt * 2`).
-    // So does an Enum next to a number or another Enum (corpus:"LT UF Enum Arithmetic"/Variable_Operators `Usage - 1`,
-    // `10 - Usage`, `Usage + Usage`, corpus:"LT UF Enum Arithmetic"/NegativeResult a negative result; al-runner issue 6156).
     let number_or_enum = |v: &Value| matches!(v, V::Enum(..) | V::Integer(_) | V::BigInteger(_) | V::Decimal(_));
     if (matches!(l, V::Option(..)) || matches!(r, V::Option(..)))
         || ((matches!(l, V::Enum(..)) || matches!(r, V::Enum(..))) && number_or_enum(l) && number_or_enum(r))
@@ -937,7 +931,21 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             V::Option(n, _) | V::Enum(_, n) => V::Integer(*n),
             other => other.clone(),
         };
-        return arith(op, &ord(l), &ord(r));
+        return Some(arith(op, &ord(l), &ord(r)));
+    }
+    None
+}
+
+fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
+    use Value as V;
+    if matches!(l, V::SqlCount(_)) || matches!(r, V::SqlCount(_)) {
+        return crate::sqlcount::arith(op, l, r);
+    }
+    if let (V::PlaceholderSize(m, _), _) | (_, V::PlaceholderSize(m, _)) = (l, r) {
+        return Err(crate::placeholder_output::size_refusal(m, "arithmetic"));
+    }
+    if let Some(res) = ordinal_arith(op, l, r) {
+        return res;
     }
     // Text concatenation.
     if op == Arith::Add {
