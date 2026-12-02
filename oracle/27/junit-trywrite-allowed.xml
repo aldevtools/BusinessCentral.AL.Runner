@@ -1,39 +1,39 @@
 <?xml version='1.0' encoding='utf-8'?>
-<testsuites name="DEFAULT" tests="33" failures="0" errors="0" skipped="0" time="7.000" timestamp="2026-11-28T22:44:35Z"><testsuite name="Codeunit 81700" tests="23" failures="0" errors="0" skipped="0" time="0.457" timestamp="2026-11-28T22:44:34Z">
-    <properties><property name="source_run" value="46195929694" /><property name="source_attempt" value="1" /><property name="source_commit" value="dd02a9fca4ff73359f156b33fdaec8476cb77744" /><property name="bc_build" value="27.5.54899.59044" /><property name="app" value="full" /></properties><testcase classname="Codeunit 81700" name="Insert_InTryFunction_Succeeds" time="0.297" />
+<testsuites name="DEFAULT" tests="33" failures="0" errors="0" skipped="0" time="8.000" timestamp="2026-11-30T19:55:09Z"><testsuite name="Codeunit 81700" tests="23" failures="0" errors="0" skipped="0" time="0.467" timestamp="2026-11-30T19:55:08Z">
+    <properties><property name="source_run" value="46486123923" /><property name="source_attempt" value="1" /><property name="source_commit" value="3ec984ce1b1db04d21aefd986ad3accc4ee232bb" /><property name="bc_build" value="27.5.54899.59147" /><property name="app" value="full" /></properties><testcase classname="Codeunit 81700" name="Insert_InTryFunction_Succeeds" time="0.240" />
     <testcase classname="Codeunit 81700" name="Insert_InTryFunction_ErrorAfter" time="0.007" />
-    <testcase classname="Codeunit 81700" name="Modify_InTryFunction_Succeeds" time="0.007" />
-    <testcase classname="Codeunit 81700" name="Modify_InTryFunction_ErrorAfter" time="0.007" />
-    <testcase classname="Codeunit 81700" name="Delete_InTryFunction_Succeeds" time="0.006" />
-    <testcase classname="Codeunit 81700" name="Delete_InTryFunction_ErrorAfter" time="0.006" />
-    <testcase classname="Codeunit 81700" name="DeleteAll_InTryFunction_Succeeds" time="0.007" />
-    <testcase classname="Codeunit 81700" name="DeleteAll_InTryFunction_ErrorAfter" time="0.007" />
-    <testcase classname="Codeunit 81700" name="ModifyAll_InTryFunction_Succeeds" time="0.007" />
-    <testcase classname="Codeunit 81700" name="ModifyAll_InTryFunction_ErrorAfter" time="0.006" />
-    <testcase classname="Codeunit 81700" name="Rename_InTryFunction_Succeeds" time="0.010" />
-    <testcase classname="Codeunit 81700" name="Rename_InTryFunction_ErrorAfter" time="0.007" />
-    <testcase classname="Codeunit 81700" name="Commit_InTryFunction_Succeeds" time="0.007" />
-    <testcase classname="Codeunit 81700" name="RecRefInsert_InTryFunction_Succeeds" time="0.020" />
-    <testcase classname="Codeunit 81700" name="RecRefInsert_InTryFunction_ErrorAfter" time="0.007" />
-    <testcase classname="Codeunit 81700" name="RecRefModify_InTryFunction_Succeeds" time="0.010" />
-    <testcase classname="Codeunit 81700" name="RecRefModify_InTryFunction_ErrorAfter" time="0.006" />
-    <testcase classname="Codeunit 81700" name="RecRefDelete_InTryFunction_Succeeds" time="0.003" />
-    <testcase classname="Codeunit 81700" name="RecRefDelete_InTryFunction_ErrorAfter" time="0.004" />
-    <testcase classname="Codeunit 81700" name="RecRefDeleteAll_InTryFunction_Succeeds" time="0.007" />
-    <testcase classname="Codeunit 81700" name="RecRefDeleteAll_InTryFunction_ErrorAfter" time="0.006" />
-    <testcase classname="Codeunit 81700" name="RecRefRename_InTryFunction_Succeeds" time="0.006" />
-    <testcase classname="Codeunit 81700" name="RecRefRename_InTryFunction_ErrorAfter" time="0.007" />
+    <testcase classname="Codeunit 81700" name="Modify_InTryFunction_Succeeds" time="0.010" />
+    <testcase classname="Codeunit 81700" name="Modify_InTryFunction_ErrorAfter" time="0.010" />
+    <testcase classname="Codeunit 81700" name="Delete_InTryFunction_Succeeds" time="0.010" />
+    <testcase classname="Codeunit 81700" name="Delete_InTryFunction_ErrorAfter" time="0.010" />
+    <testcase classname="Codeunit 81700" name="DeleteAll_InTryFunction_Succeeds" time="0.010" />
+    <testcase classname="Codeunit 81700" name="DeleteAll_InTryFunction_ErrorAfter" time="0.010" />
+    <testcase classname="Codeunit 81700" name="ModifyAll_InTryFunction_Succeeds" time="0.010" />
+    <testcase classname="Codeunit 81700" name="ModifyAll_InTryFunction_ErrorAfter" time="0.010" />
+    <testcase classname="Codeunit 81700" name="Rename_InTryFunction_Succeeds" time="0.020" />
+    <testcase classname="Codeunit 81700" name="Rename_InTryFunction_ErrorAfter" time="0.010" />
+    <testcase classname="Codeunit 81700" name="Commit_InTryFunction_Succeeds" time="0.010" />
+    <testcase classname="Codeunit 81700" name="RecRefInsert_InTryFunction_Succeeds" time="0.026" />
+    <testcase classname="Codeunit 81700" name="RecRefInsert_InTryFunction_ErrorAfter" time="0.006" />
+    <testcase classname="Codeunit 81700" name="RecRefModify_InTryFunction_Succeeds" time="0.006" />
+    <testcase classname="Codeunit 81700" name="RecRefModify_InTryFunction_ErrorAfter" time="0.010" />
+    <testcase classname="Codeunit 81700" name="RecRefDelete_InTryFunction_Succeeds" time="0.006" />
+    <testcase classname="Codeunit 81700" name="RecRefDelete_InTryFunction_ErrorAfter" time="0.010" />
+    <testcase classname="Codeunit 81700" name="RecRefDeleteAll_InTryFunction_Succeeds" time="0.006" />
+    <testcase classname="Codeunit 81700" name="RecRefDeleteAll_InTryFunction_ErrorAfter" time="0.010" />
+    <testcase classname="Codeunit 81700" name="RecRefRename_InTryFunction_Succeeds" time="0.010" />
+    <testcase classname="Codeunit 81700" name="RecRefRename_InTryFunction_ErrorAfter" time="0.010" />
   </testsuite>
-  <testsuite name="Codeunit 81704" tests="10" failures="0" errors="0" skipped="0" time="0.082" timestamp="2026-11-28T22:44:35Z">
-    <properties><property name="source_run" value="46195929694" /><property name="source_attempt" value="1" /><property name="source_commit" value="dd02a9fca4ff73359f156b33fdaec8476cb77744" /><property name="bc_build" value="27.5.54899.59044" /><property name="app" value="full" /></properties><testcase classname="Codeunit 81704" name="Install_ModifyInTryFunction_Kept" time="0.020" />
-    <testcase classname="Codeunit 81704" name="Install_ModifyInTryFunction_ErrorAfter_Kept" time="0.006" />
+  <testsuite name="Codeunit 81704" tests="10" failures="0" errors="0" skipped="0" time="0.096" timestamp="2026-11-30T19:55:09Z">
+    <properties><property name="source_run" value="46486123923" /><property name="source_attempt" value="1" /><property name="source_commit" value="3ec984ce1b1db04d21aefd986ad3accc4ee232bb" /><property name="bc_build" value="27.5.54899.59147" /><property name="app" value="full" /></properties><testcase classname="Codeunit 81704" name="Install_ModifyInTryFunction_Kept" time="0.020" />
+    <testcase classname="Codeunit 81704" name="Install_ModifyInTryFunction_ErrorAfter_Kept" time="0.010" />
     <testcase classname="Codeunit 81704" name="Install_InsertInTryFunction_Kept" time="0.006" />
-    <testcase classname="Codeunit 81704" name="Install_RecRefModifyInTryFunction_Kept" time="0.007" />
+    <testcase classname="Codeunit 81704" name="Install_RecRefModifyInTryFunction_Kept" time="0.006" />
     <testcase classname="Codeunit 81704" name="Install_ResourceThumbnailInTryFunction_Kept" time="0.010" />
-    <testcase classname="Codeunit 81704" name="Install_MissingResourceInTryFunction_NoWrite" time="0.004" />
+    <testcase classname="Codeunit 81704" name="Install_MissingResourceInTryFunction_NoWrite" time="0.010" />
     <testcase classname="Codeunit 81704" name="Install_DeleteInTryFunction_Kept" time="0.007" />
     <testcase classname="Codeunit 81704" name="Install_RenameInTryFunction_Kept" time="0.010" />
-    <testcase classname="Codeunit 81704" name="Install_ModifyAllInTryFunction_Kept" time="0.006" />
-    <testcase classname="Codeunit 81704" name="Install_DeleteAllInTryFunction_Kept" time="0.006" />
+    <testcase classname="Codeunit 81704" name="Install_ModifyAllInTryFunction_Kept" time="0.010" />
+    <testcase classname="Codeunit 81704" name="Install_DeleteAllInTryFunction_Kept" time="0.007" />
   </testsuite>
 </testsuites>

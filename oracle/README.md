@@ -8,13 +8,13 @@ pass rate is measured against: every `<testcase>` in it passed on real BC.
 | Field | Value |
 |---|---|
 | Corpus repo | aldevtools/BusinessCentral.AL.Language.Tests (until 2026-10-21 StefanMaron/BusinessCentral.AL.Language.Tests), branch `master` (the default branch; until 2026-10-19 the side branch `al-runtime-rs`, whose commits are all on `master`) |
-| Corpus pin | `dd02a9fca4ff73359f156b33fdaec8476cb77744` (the `corpus` submodule; must equal `corpus_commit` in `oracle.toml`). It is not on `master`: it is the branch `pin-8fcde9a6-gzip-split`, the old pin `8fcde9a6` plus a cherry-pick of master commit `92aeb923` (corpus PR 1491, the split of codeunit 75290; see below) |
+| Corpus pin | `3ec984ce1b1db04d21aefd986ad3accc4ee232bb` (the `corpus` submodule; must equal `corpus_commit` in `oracle.toml`). It is not on `master`: it is the branch `pin-8fcde9a6-gzip-split`, the old pin `8fcde9a6` plus a cherry-pick of master commit `92aeb923` (corpus PR 1491, the split of codeunit 75290; see below) |
 
 | Major | Oracle leg | Corpus commit of the run | Workflow run | Artifact | Artifact id | Cases |
 |---|---|---|---|---|---|---|
-| 27 | 27.5 | `dd02a9f` (the pin) | 46195929694 | `junit-test-results-27.5` | 15285248615 | 36144 |
-| 28 | 28.5 | `dd02a9f` (the pin) | 46195929694 | `junit-test-results-28.5` | 15285132173 | 36310 (+26 `OnRun`) |
-| 29 | 29.0 | `dd02a9f` (the pin) | 46195929694 | `junit-test-results-29.0` | 15284798348 | 36472 (+26 `OnRun`) |
+| 27 | 27.5 | `3ec984c` (the pin) | 46486123923 | `junit-test-results-27.5` | 15418326208 | 37487 |
+| 28 | 28.5 | `3ec984c` (the pin) | 46486123923 | `junit-test-results-28.5` | 15417269641 | 37666 (+26 `OnRun`) |
+| 29 | 29.0 | `3ec984c` (the pin) | 46486123923 | `junit-test-results-29.0` | 15419927966 | 37828 (+26 `OnRun`) |
 
 The files come from the green full run of corpus PR 706 ("full run: the pull request has the label full-run"), whose head `f64dfd8` has the same tree
 (`cff97a3c`) as the pin `2be1140`.

@@ -469,6 +469,18 @@ pub const PINNED_ELSEWHERE: &[(u32, &str, &str)] = &[
         "6",
         "al-language-onprem-dotnet/dotnet/dotnet/QxDotNetDemoShapes.al:173-181; dotnet/dotnet/ReQueryMetadataShapes.al:116-140",
     ),
+    // AllObj and AllObjWithCaption "Name" (5, BC 29 on): the object name of a table's Table row, in the test session and in
+    // install code. Named only under #if BC29PLUS, which the BC 27 generation of this list does not see.
+    (
+        2_000_000_038,
+        "5",
+        "al-language/install-upgrade/install-triggers/AllObjInstallColumns.al:294-296, :315",
+    ),
+    (
+        2_000_000_058,
+        "5",
+        "al-language/install-upgrade/install-triggers/AllObjInstallColumns.al:297-298, :316",
+    ),
     // Field. IsPartOfPrimaryKey of own and Base Application fields.
     (
         2_000_000_041,

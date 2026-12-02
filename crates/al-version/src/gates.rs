@@ -1203,6 +1203,11 @@ impl Gate {
                 lines: "304-308",
             }],
             Gate::TestRunnerHubRequiredIsolationFrom28 => &[
+                // Login writes left by RequiredTestIsolation = Disabled codeunits on the hub (corpus bump to 3ec984ce).
+                Evidence {
+                    file: "events/platform-triggers/LgnDisabledLoginWrites.al",
+                    lines: "323,346,366",
+                },
                 // A number sequence a later test of the codeunit sees under the hub's Function isolation (corpus bump to dd02a9fc).
                 Evidence {
                     file: "codeunits/run-onrun/SeqNextHubFunction.al",
@@ -1313,6 +1318,11 @@ impl Gate {
                 lines: "1677,1715,1785,1854,1922,1960,1998,2068,2137,2205",
             }],
             Gate::PlatformMetadataColumnsFrom29 => &[
+                // AllObj and AllObjWithCaption "Name" (5) in install code and the test session (corpus bump to 3ec984ce).
+                Evidence {
+                    file: "install-upgrade/install-triggers/AllObjInstallColumns.al",
+                    lines: "285,294,314",
+                },
                 // The Field table lists the system fields 2000000005-8 of a table from BC 29 (corpus bump to dd02a9fc).
                 Evidence {
                     file: "metadata/platform-tables/FieldRelationFieldNoReaders.al",

@@ -601,6 +601,18 @@ fn moved(o: &ObjectHead) -> bool {
     o.kind == al_ir::ObjKind::Table && al_ir::ObjectFacts::of_properties(&o.properties).moved
 }
 
+/// AllObj's "Name" (5, BC 29 on, Text[100]); `None` on BC 27 and 28.
+fn name_column(t: &TableDef) -> Option<usize> {
+    t.fields.iter().position(|f| f.id == 5)
+}
+
+/// AllObj's "Name" of a table's Table and TableData rows: the object name, without its namespace, as for the tables of the
+/// install apps, AllObj, Company and Base Application's Contact, in the test session and in install code
+/// (install-upgrade/install-triggers/AllObjInstallColumns.al:294-296, :315, :334, :372, :410, :429, :448).
+fn table_name(o: &ObjectHead) -> Value {
+    Value::Text(o.name.chars().take(100).collect())
+}
+
 pub(super) fn all_obj_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
     let engine = p.engine();
     let c = Catalog::new(&engine);
@@ -621,6 +633,13 @@ pub(super) fn all_obj_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         |o, r| {
             let pkg = package_of(&c, o);
             r[pos(t, 4)] = Value::Text(o.name.clone().into());
+            if let Some(p) = name_column(t) {
+                r[p] = if o.kind == al_ir::ObjKind::Table {
+                    table_name(o)
+                } else {
+                    Value::Unknown("AllObj: the Name of an object other than a table is not pinned".into())
+                };
+            }
             r[pos(t, 60)] = Value::Guid(pkg);
             r[pos(t, 61)] = Value::Guid(runtime_package_id(&c, o));
             r[pos(t, 62)] = Value::Text(namespace(o).into());
@@ -661,6 +680,9 @@ pub(super) fn all_obj_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             k[pos(t, 1)] = option(t, 1, 0);
             k[pos(t, 3)] = Value::Integer(id as i32);
             k[pos(t, 4)] = Value::Text(o.name.clone().into());
+            if let Some(p) = name_column(t) {
+                k[p] = table_name(o);
+            }
             k[pos(t, 60)] = Value::Guid(package_of(&c, o));
             k[pos(t, 61)] = Value::Guid(runtime_package_id(&c, o));
             k[pos(t, 62)] = Value::Text(namespace(o).into());
