@@ -672,6 +672,79 @@ codeunit 50160 "Helper"
 }
 "#;
 
+/// The library of the frames test: the `Error` is on line 5, column 9 of `src/Lib.al`.
+const FRAMES_LIB: &str = "codeunit 50300 \"ProbeLib\"
+{
+    procedure Boom()
+    begin
+        Error('boom %1', 5);
+    end;
+}
+";
+
+/// The tests of the frames test: the call of `Boom` is on line 10, column 9 of `src/T.al`.
+const FRAMES_TESTS: &str = "codeunit 50301 \"Probe Tests\"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Fails()
+    var
+        Lib: Codeunit \"ProbeLib\";
+    begin
+        Lib.Boom();
+    end;
+}
+";
+
+/// Issue 9985: a failed test's line has `frames`, one object per line of `stackFrames`, with the file, line and column of
+/// the statement each frame was running; `stackFrames` and `stackTrace` stay as they were.
+#[test]
+fn a_failed_test_line_has_its_frames_with_file_line_and_column() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "frames", FRAMES_TESTS);
+    write(&a, "src/Lib.al", FRAMES_LIB);
+    let file = |name: &str| {
+        let p = std::path::absolute(a.join("src").join(name)).unwrap();
+        p.to_string_lossy().replace('\\', "/")
+    };
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "fail", "{t}");
+    assert_eq!(t["stackFrames"].as_array().unwrap().len(), 2, "{t}");
+    assert!(t["stackTrace"].as_str().unwrap().starts_with("\"ProbeLib\"(CodeUnit 50300).Boom line 2"), "{t}");
+    assert_eq!(
+        t["frames"],
+        json!([
+            {"name": "ProbeLib.Boom", "objectType": "CodeUnit", "objectId": 50300, "routine": "Boom",
+             "file": file("Lib.al"), "line": 5, "column": 9},
+            {"name": "Probe Tests.Fails", "objectType": "CodeUnit", "objectId": 50301, "routine": "Fails",
+             "file": file("T.al"), "line": 10, "column": 9},
+        ]),
+        "{t}"
+    );
+    // A test that passes has none.
+    write(&a, "src/Lib.al", &FRAMES_LIB.replace("Error('boom %1', 5);", ""));
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "pass", "{t}");
+    assert!(t.get("frames").is_none(), "{t}");
+    // `execute` gives the frames of its failing OnRun on its test.
+    s.send(json!({
+        "command": "execute",
+        "code": "codeunit 50102 X\n{\n    trigger OnRun()\n    begin\n        Error('no');\n    end;\n}\n"
+    }));
+    let r = s.line();
+    let f = &r["tests"][0]["frames"];
+    assert_eq!((f[0]["name"].as_str(), f[0]["line"].as_i64(), f[0]["column"].as_i64()), (Some("X.OnRun"), Some(5), Some(9)), "{r}");
+    assert!(f[0]["file"].as_str().unwrap().ends_with("/Inline.al"), "{r}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
 /// LethAL: the `test` line carries `sleptMs`, the summed time the test's `Sleep` calls asked for, as `--output-json` does.
 #[test]
 fn a_test_line_has_the_slept_time_of_the_test() {
