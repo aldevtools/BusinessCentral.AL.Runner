@@ -264,31 +264,27 @@ impl Session {
                 }
                 self.stamp_row_modified(&child, &mut changed);
                 let changed = self.stored_view(&child, &changed);
-                let marked = crate::row_writes::StampedWrite::of(&child, &changed, mark);
+                // The write gives the related row the stamp's write mark (`row_writes.rs`).
+                self.store.mark_next_write(mark);
                 let in_key = child.keys[0].contains(&r.pos);
-                let (done, written) = if in_key {
+                let done = if in_key {
                     match self
                         .store
                         .rename(&cx, &child, &old_pk, changed)
                         .map_err(|e| Signal::unsupported(format!("{e}")))?
                     {
-                        RenameOutcome::Renamed => (true, true),
-                        RenameOutcome::NotFound => (true, false),
-                        RenameOutcome::AlreadyExists => (false, false),
+                        RenameOutcome::Renamed => true,
+                        RenameOutcome::NotFound => true,
+                        RenameOutcome::AlreadyExists => false,
                     }
                 } else {
-                    match self
-                        .store
-                        .modify(&cx, &child, changed)
-                        .map_err(|e| Signal::unsupported(format!("{e}")))?
-                    {
-                        WriteOutcome::Done => (true, true),
-                        WriteOutcome::NotFound => (true, false),
-                    }
+                    matches!(
+                        self.store
+                            .modify(&cx, &child, changed)
+                            .map_err(|e| Signal::unsupported(format!("{e}")))?,
+                        WriteOutcome::Done | WriteOutcome::NotFound
+                    )
                 };
-                if let (true, Some(m)) = (written, marked) {
-                    m.note(&mut self.store, &cx, &child);
-                }
                 if !done {
                     return unsupported(format!(
                         "Rename of {}: re-keying a related row of {} collides with an existing row (not pinned)",

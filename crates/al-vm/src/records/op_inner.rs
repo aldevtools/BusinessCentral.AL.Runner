@@ -625,15 +625,14 @@ impl Session {
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
-                let marked = crate::row_writes::StampedWrite::of(&t, &stored, mark);
+                let store = self.store_for(rec)?;
+                store.mark_next_write(mark);
                 // A whole key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
-                match self
-                    .store_for(rec)?
+                match store
                     .insert_appending(&cx, &t, stored, appended_key::counter_gave_the_key(&t, auto, taken))
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
                     (InsertOutcome::Inserted, appended) => {
-                        self.note_stamped(rec, &cx, &t, marked)?;
                         let plain = !run && auto.is_none() && rec.borrow().company.is_none();
                         self.sql.pre_insert(t.object, plain, pre_ops);
                         self.note_insert(rec, &t, before, run);
@@ -904,14 +903,13 @@ impl Session {
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 let before = self.store.change_counter();
-                let marked = crate::row_writes::StampedWrite::of(&t, &stored, mark);
-                match self
-                    .store_for(rec)?
+                let store = self.store_for(rec)?;
+                store.mark_next_write(mark);
+                match store
                     .modify(&cx, &t, stored)
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
                     WriteOutcome::Done => {
-                        self.note_stamped(rec, &cx, &t, marked)?;
                         self.note_modify(rec, &t, &pk, before, (run, changed));
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
@@ -2047,6 +2045,7 @@ impl Session {
                 // stamps it (record/TestRecordSystemId.al:752-775).
                 let same_key = ops::compare_keys(&old_pk, &Self::sql_key(rec, &t, &row))?;
                 let before_store = self.store.change_counter();
+                self.store_for(rec)?.mark_next_write(mark);
                 let outcome = if same_key {
                     match self
                         .store_for(rec)?
@@ -2063,7 +2062,6 @@ impl Session {
                 };
                 match outcome {
                     RenameOutcome::Renamed => {
-                        self.note_stamped(rec, &cx, &t, crate::row_writes::StampedWrite::of(&t, &stored, mark))?;
                         // A Rename of another key with nothing written before it (no trigger write) is noted as one write of the
                         // row (`table_writes_known`). Fields of other tables that relate to the table do not matter while no row
                         // follows the rename: the rows of ALT Universal, which fields of other tables relate to, are renamed this way

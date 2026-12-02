@@ -31,7 +31,7 @@ mod row_changes;
 mod row_writes;
 mod scan;
 mod shape;
-pub use row_writes::WriteClock;
+pub use row_writes::{RowMark, WriteClock};
 pub use shape::{CommittedMarks, CommittedRows};
 mod source_stamps;
 #[cfg(test)]
@@ -203,6 +203,8 @@ pub struct MemStore {
     /// The hidden write mark of each row (`row_writes.rs`). Part of the transaction, like `tables`.
     row_writes: row_writes::RowWrites,
     committed_row_writes: row_writes::RowWrites,
+    /// The mark the next Insert, Modify or Rename gives the row it writes ([`MemStore::mark_next_write`]); `None` at rest.
+    next_row_write: Option<RowMark>,
     /// The primary keys of a big table in the order of one of its other keys, as of a shape stamp. Shared by the clones
     /// of the store, so a session restored to a snapshot finds the orders built since the snapshot was taken (al-runner
     /// issue 5884: each test session asks for the last G/L entry by Posting Date). Safe to share because a stamp is
@@ -1198,6 +1200,7 @@ impl MemStore {
             .collect();
         for slot in doomed {
             self.tables.remove(&slot);
+            self.row_writes.drop_table(&slot);
             self.counter = next_stamp();
             self.versions.insert(slot.clone(), self.counter);
             self.shapes.insert(slot, self.counter);
@@ -1220,6 +1223,7 @@ impl MemStore {
             if let Some(table) = self.tables.remove(&slot) {
                 let target: Slot = (std::sync::Arc::from(new), slot.1);
                 self.tables.insert(target.clone(), table);
+                self.row_writes.carry_table(&slot, target.clone(), true);
                 self.counter = next_stamp();
                 self.versions.insert(slot.clone(), self.counter);
                 self.shapes.insert(slot, self.counter);
@@ -1249,14 +1253,15 @@ impl MemStore {
         }
         self.dropped_backed_companies.remove(&std::sync::Arc::from(to));
         self.source_changed(to);
-        let copied: Vec<(Slot, Table)> = self
+        let copied: Vec<(Slot, Slot, Table)> = self
             .tables
             .iter()
             .filter(|((c, _), _)| !c.is_empty() && &**c == from)
-            .map(|((_, object), table)| ((std::sync::Arc::from(to), *object), table.clone()))
+            .map(|(source, table)| (source.clone(), (std::sync::Arc::from(to), source.1), table.clone()))
             .collect();
-        for (target, table) in copied {
+        for (source, target, table) in copied {
             self.tables.insert(target.clone(), table);
+            self.row_writes.carry_table(&source, target.clone(), false);
             self.counter = next_stamp();
             self.versions.insert(target.clone(), self.counter);
             self.shapes.insert(target, self.counter);
@@ -1411,6 +1416,7 @@ pub fn store_ops() -> u64 {
 impl Store for MemStore {
     fn insert(&mut self, cx: &AccessContext, t: &TableDef, row: Row) -> Result<InsertOutcome, StoreError> {
         bump();
+        let mark = self.next_row_write.take();
         let row = self.kept(t, row);
         t.check_key_values(&row)?;
         if let Some(v) = self.virtual_of(t) {
@@ -1422,15 +1428,20 @@ impl Store for MemStore {
             }
         }
         let k = Key::of(t, t.primary_key(&row));
-        let carry = self.has_orders(&slot(cx, t), t);
+        let sl = slot(cx, t);
+        let carry = self.has_orders(&sl, t);
+        // The new row on the key: the mark of its write, else none (a mark the key held goes).
+        let noted = (mark.is_some() || self.row_writes.holds(&sl)).then(|| k.clone());
         let table = self.table_mut(cx, t);
         if table.contains_key(&k) {
             return Ok(InsertOutcome::AlreadyExists);
         }
         let kept = carry.then(|| k.clone());
-        table.insert(k.clone(), row);
-        self.drop_row_write(cx, t, &k);
-        let from = self.stamp_of(&slot(cx, t), &self.shapes);
+        table.insert(k, row);
+        if let Some(k) = noted {
+            self.row_writes.set(&sl, k, mark);
+        }
+        let from = self.stamp_of(&sl, &self.shapes);
         self.touch_shape(cx, t);
         if let Some(k) = kept {
             self.carry_orders(cx, t, &k, order_carry::Change::Insert, from);
@@ -1449,8 +1460,14 @@ impl Store for MemStore {
 
     fn modify(&mut self, cx: &AccessContext, t: &TableDef, row: Row) -> Result<WriteOutcome, StoreError> {
         bump();
+        let mark = self.next_row_write.take();
         let row = self.kept(t, row);
         t.check_key_values(&row)?;
+        if mark.is_some() && self.virtual_of(t).is_some() {
+            // A Modify of a provider's row that succeeds (each `Done` below) is a write of the row; the one failure below
+            // refuses the run.
+            self.row_writes.set(&slot(cx, t), Key::of(t, t.primary_key(&row)), mark);
+        }
         if let Some(v) = self.virtual_of(t) {
             let k = Key::of(t, t.primary_key(&row));
             if v.modifies_stored_rows(t) && self.table(cx, t).is_some_and(|m| m.contains_key(&k)) {
@@ -1511,7 +1528,11 @@ impl Store for MemStore {
         // The row it replaces comes back from the map, so a cached order can be carried over the move (order_carry).
         let kept = (carry && !moved.is_empty()).then(|| k.clone());
         let new_row = carry.then(|| row.clone());
+        let noted = mark.is_some().then(|| k.clone());
         let old = table.insert(k, row);
+        if let Some(k) = noted {
+            self.row_writes.set(&sl, k, mark);
+        }
         let stale = match &new_row {
             Some(new) => self.stale_adhoc_orders(&sl, t, &moved, old.as_ref(), new),
             None => Vec::new(),
@@ -1546,7 +1567,7 @@ impl Store for MemStore {
         let k = Key::of(t, pk.to_vec());
         Ok(match self.table_mut(cx, t).remove(&k) {
             Some(old) => {
-                self.drop_row_write(cx, t, &k);
+                self.row_writes.drop(&slot(cx, t), &k);
                 let from = self.stamp_of(&slot(cx, t), &self.shapes);
                 self.touch_shape(cx, t);
                 self.carry_orders(cx, t, &k, order_carry::Change::Delete { old: &old }, from);
@@ -1564,6 +1585,7 @@ impl Store for MemStore {
         row: Row,
     ) -> Result<RenameOutcome, StoreError> {
         bump();
+        let mark = self.next_row_write.take();
         let row = self.kept(t, row);
         t.check_primary_key(old)?;
         t.check_key_values(&row)?;
@@ -1579,10 +1601,12 @@ impl Store for MemStore {
         if table.contains_key(&new_k) {
             return Ok(RenameOutcome::AlreadyExists);
         }
-        table.remove(&Key::of(t, old.to_vec()));
+        let old_k = Key::of(t, old.to_vec());
+        table.remove(&old_k);
         table.insert(new_k.clone(), row);
-        self.drop_row_write(cx, t, &Key::of(t, old.to_vec()));
-        self.drop_row_write(cx, t, &new_k);
+        let sl = slot(cx, t);
+        self.row_writes.drop(&sl, &old_k);
+        self.row_writes.set(&sl, new_k, mark);
         self.touch_shape(cx, t);
         Ok(RenameOutcome::Renamed)
     }
@@ -1646,8 +1670,9 @@ impl Store for MemStore {
         for k in &doomed {
             table.remove(k);
         }
+        let sl = slot(cx, t);
         for k in &doomed {
-            self.drop_row_write(cx, t, k);
+            self.row_writes.drop(&sl, k);
         }
         if !doomed.is_empty() {
             self.touch_shape(cx, t);

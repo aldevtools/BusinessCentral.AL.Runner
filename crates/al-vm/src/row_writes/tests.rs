@@ -57,6 +57,16 @@ fn fx() -> Fx {
 }
 
 impl Fx {
+    /// A new session of the same program, as the runner opens for the next test codeunit.
+    fn next_session(&self) -> Fx {
+        Fx {
+            s: Session::new(self.s.engine.clone()),
+            keeper: self.keeper,
+        }
+    }
+}
+
+impl Fx {
     fn run(&mut self, routine: &str, args: Vec<Value>) {
         let ri = self.s.engine.program.objects[self.keeper]
             .routines
@@ -157,5 +167,42 @@ fn a_mark_does_not_follow_the_row_version_counter() {
     assert!(
         f.written_at("Temp").is_some_and(|m| m > mark),
         "a row inserted after the mark"
+    );
+}
+
+// A store carried into a new session (the TestIsolation Disabled carry from one test codeunit to the next: al-testrun
+// `session_from`, `restore_baseline`) holds rows the earlier session wrote: none of them reads as written since a mark of
+// the new session, whose write clock starts again (review of runner pull request 10036, H1).
+#[test]
+fn a_row_carried_by_a_baseline_is_not_written_since_a_mark_of_the_new_session() {
+    let mut a = fx();
+    a.run("FillDb", vec![]);
+    let carried = a.s.capture_baseline();
+    let mut b = a.next_session();
+    b.s.restore_baseline(&carried);
+    let mark = b.s.writes.mark().0;
+    b.run("GetDb", vec![Value::Integer(1)]);
+    assert!(
+        b.written_at("Db").is_some_and(|m| m <= mark),
+        "a row the earlier session wrote"
+    );
+}
+
+// The temporary tables of a SingleInstance codeunit moved to the next test codeunit's session (`take_single_instances`,
+// `continue_temp_ids`, `adopt_single_instances`) keep rows the earlier session wrote: none reads as written since a mark
+// of the new session.
+#[test]
+fn a_moved_single_instance_temporary_row_is_not_written_since_a_mark_of_the_new_session() {
+    let mut a = fx();
+    a.run("FillTemp", vec![]);
+    let moved = a.s.take_single_instances();
+    let mut b = a.next_session();
+    b.s.continue_temp_ids(&moved);
+    b.s.adopt_single_instances(moved);
+    let mark = b.s.writes.mark().0;
+    b.run("GetTemp", vec![Value::Integer(2)]);
+    assert!(
+        b.written_at("Temp").is_some_and(|m| m <= mark),
+        "a row the earlier session wrote"
     );
 }

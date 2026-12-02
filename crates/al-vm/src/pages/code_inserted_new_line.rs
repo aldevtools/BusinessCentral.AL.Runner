@@ -1008,7 +1008,9 @@ impl Session {
         // the save with nothing written (:804). Rows of other tables written there are rows inserted (:746), or rows stored
         // before the open that a measured Modify wrote (ListNewLineExtraCodeCodedLaterOtherWrites.al:1267, `typed_other_rows_modified`).
         // A field of Rec set without that, another modify or a delete of a row of another table, or a write before
-        // Update(true), is not measured (reviews of al-runner PR 8847, 01:00Z and 02:55Z).
+        // Update(true), is not measured (reviews of al-runner PR 8847, 01:00Z and 02:55Z). `rec_written` reads Rec's buffer,
+        // not the stored row's write mark (`row_writes.rs`): whether Rec itself was written or read again since the save is a
+        // fact of the record variable, which a stored row's mark does not give (al-runner issue 10043).
         let mut rec_written = false;
         if typed_extra {
             let rec = self.page_rec(st);

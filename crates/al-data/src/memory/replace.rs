@@ -29,6 +29,7 @@ impl MemStore {
             self.touch_shape(cx, t);
         }
         self.emptied.insert(sl.clone(), ());
+        self.row_writes.drop_table(&sl);
         // The Inserts: each counts as one store operation, as an Insert does.
         let mut keyed: Vec<(Key, Row)> = Vec::with_capacity(rows.len());
         for row in rows {

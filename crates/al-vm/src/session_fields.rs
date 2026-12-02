@@ -79,6 +79,7 @@
 //!   `crates/al-builtins/src/text.rs` `static MARKER_SCANS`, `crates/al-vm/src/exec/mod.rs` `static ON`, `static STATS`:
 //!   run (stamps and diagnostic counters).
 //! - `crates/al-vm/src/lib.rs` `static NEXT_ENGINE_UID`, `crates/al-vm/src/baseline.rs` `static NEXT_ORIGIN`,
+//!   `crates/al-data/src/memory/row_writes.rs` `static NEXT_CLOCK`,
 //!   `crates/al-vm/src/dotnet/blob_stream.rs` `static NEXT_VIEW`: run (ids handed out once in the process).
 //! - `crates/al-vm/src/report_placeholder/files.rs` `static HEADERS`: run (the constant headers of the placeholder files,
 //!   built once).
@@ -190,8 +191,10 @@ macro_rules! session_fields {
                 // answers without the call.
                 calls_made,
                 // `pages.rs` (`write_mark`, compared before and after: `page_run_close.rs`, `pages/next_held_row_read.rs`,
-                // `pages/part_insert_swallowed.rs`, `pages/list_factbox_new_line.rs`, `pages/code_inserted_new_line.rs`),
-                // and the rows' write marks it gave (`row_writes.rs`).
+                // `pages/part_insert_swallowed.rs`, `pages/list_factbox_new_line.rs`, `pages/code_inserted_new_line.rs`).
+                // The stores keep the marks it gave their rows (`row_writes.rs`), compared with a mark of the same clock
+                // only: a new session's clock has an id of its own, and the marks of another reach it as 0 (al-data
+                // `row_writes.rs`), so a session that takes over a store or a temporary table needs no value of it.
                 writes,
                 // `pages/empty_part_rec.rs` (`landing_store_state`).
                 rollbacks,
