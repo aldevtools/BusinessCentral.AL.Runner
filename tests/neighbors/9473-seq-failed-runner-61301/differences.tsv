@@ -1,2 +1,2 @@
 # key	entry
-# Under the probe's runner 61301 head = main (not measured there) for R1, R2, R3 (the FindFirst, SetFilter alone and RecordRef FindFirst of a failed test, PR 1833); R4 (a Record write, PR 1465, which ran under 61301) is the control.
+# Under the probe's runner 61301 head = main for every test (PR 1827 and PR 1833 did not measure it); the same cells under 130450 are in 9473-seq-failed-runner-130450.

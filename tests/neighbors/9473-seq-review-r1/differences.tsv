@@ -1,6 +1,2 @@
 # key	entry
 # Head = BC (the reading of the cell named), main = not run. Every other test: head = main on BC 27, 28 and 29 (tools/neighbor-diff.sh, 2026-12-02).
-FF1 Failed FindFirst::C_Reads	ASSUMED sequence-after-failed-test (RC27 Rc27.Codeunit.al:25 of corpus PR 1833 open: B's one FindFirst opens the transaction, gone)
-FF3 Failed Filter FindFirst::C_Reads	ASSUMED sequence-after-failed-test (RC25 Rc25.Codeunit.al:25 of corpus PR 1833 open, RC15 of PR 1827: B's SetFilter and FindFirst open it, gone)
-FF4 Failed Filter Only::C_Reads	ASSUMED sequence-after-failed-test (RC26 Rc26.Codeunit.al:25 of corpus PR 1833 open: B's SetFilter alone opens nothing, kept cur=1)
-FF6 Failed Ref FindFirst::C_Reads	ASSUMED sequence-after-failed-test (RC30 Rc30.Codeunit.al:25 of corpus PR 1833 open: B's RecordRef Open, FindFirst and Close open it, gone)
