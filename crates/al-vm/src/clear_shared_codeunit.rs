@@ -17,8 +17,10 @@
 mod self_tree;
 mod temp_rows;
 mod uncalled_tree;
+mod walk;
 
 pub(crate) use uncalled_tree::RunCaller;
+pub(crate) use walk::TestLocals;
 
 use super::*;
 use crate::var_option::ArrayOf;
@@ -45,8 +47,12 @@ impl Session {
     /// instances in a plain codeunit resets each element in place ([`Session::clear_all_store_array`]). Any other global
     /// nothing else holds keeps main's answer.
     ///
-    /// Only a global declared as a codeunit takes this path. One declared as an interface whose instance another holder
-    /// shares refuses; any other (an interface nothing else holds, a Variant) keeps main's answer.
+    /// Where none of these cells answers, the walk over the instances the global reaches decides
+    /// ([`Session::clear_all_walk_in_place`], `walk.rs`); where it does not serve either, the answer above stands.
+    ///
+    /// Only a global declared as a codeunit or an interface takes this path. One declared as an interface that the walk
+    /// does not serve refuses when another holder shares its instance; any other (an interface nothing else holds, a
+    /// Variant) keeps main's answer.
     ///
     /// `ClearAll` takes a copy of the globals, so the instance of a global nothing shares has two holders; an element of an
     /// array of codeunits has one, the array.
@@ -68,10 +74,17 @@ impl Session {
                     let shared = holders > 2;
                     match self.engine.program.objects[owner].globals.get(i).map(|g| &g.ty) {
                         Some(RtType::Codeunit(_)) => {}
-                        // BC resets the shared instance in place for another store only (corpus PR 1564
-                        // ClearSharedCodeunitStoreShapes.al Whse_InterfaceHolder_HolderClearAll :2001); main clears the
-                        // interface and leaves the instance as it was.
-                        Some(RtType::Interface(_)) if shared => {
+                        // BC resets the instance in place and keeps the binding (corpus PR 1564
+                        // ClearSharedCodeunitStoreShapes.al Whse_InterfaceHolder_HolderClearAll :2001; the walk,
+                        // `walk.rs`). Where the walk does not serve, a shared one refuses and an unshared one keeps main's
+                        // answer (the interface cleared).
+                        Some(RtType::Interface(_)) => {
+                            if self.clear_all_walk_in_place(site, i, rc, true) {
+                                kept.push(i);
+                                continue;
+                            } else if !shared {
+                                continue;
+                            }
                             return Err(Signal::unsupported(
                                 "ClearAll of a global interface variable whose codeunit instance another variable \
                                  shares, in a shape the corpus does not pin",
@@ -114,9 +127,27 @@ impl Session {
                              shape the corpus does not pin",
                         ));
                     } else {
+                        // Main's fresh instance, unless a reference outside the walk holds an instance the global reaches
+                        // (ClearSharedCodeunitWalkFactsNested.al C9_UnsharedRoot_NestedHeldByLocal :160: the local reads 0).
+                        if self.clear_all_walk_in_place(site, i, rc, false) {
+                            kept.push(i);
+                        }
                         continue;
                     };
                     if !self.measured_cell(owner, v, holding, hold, site) {
+                        // The walk's probes share a made instance that is written (Holding::Shared), or, in the
+                        // SingleInstance session only, one with nothing written since a ClearAll reset it
+                        // (Holding::SharedUnwritten: ClearSharedCodeunitTreeIface.al Setup :363, the session's ClearAll
+                        // over the tree the test before reset). One never made, one holding rows, or an unwritten one in
+                        // any other owner keeps main's refusal.
+                        let unwritten_session = holding == Holding::SharedUnwritten
+                            && self.owner_kind(owner) == Some(Owner::SingleInstance);
+                        if (holding == Holding::Shared || unwritten_session)
+                            && self.clear_all_walk_in_place(site, i, rc, false)
+                        {
+                            kept.push(i);
+                            continue;
+                        }
                         return Err(match holding {
                             _ if hold.shared() => shared_table_refusal(),
                             Holding::Shared | Holding::SharedUnwritten | Holding::SharedUncalled => {

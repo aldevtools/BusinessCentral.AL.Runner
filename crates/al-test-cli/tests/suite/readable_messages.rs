@@ -111,6 +111,11 @@ const KEPT: &[(&str, &str, &str)] = &[
     ),
     (
         "al-testrun/src/runtime/baseline_key.rs",
+        r#"put("web_services", format!("{web_services:?}").as_bytes());"#,
+        "a cache key text, not a message",
+    ),
+    (
+        "al-testrun/src/runtime/baseline_key.rs",
         r#"put("app_json_keys", format!("{app_json_keys:?}").as_bytes());"#,
         "a cache key text, not a message",
     ),

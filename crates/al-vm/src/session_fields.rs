@@ -221,6 +221,8 @@ macro_rules! session_fields {
                 spare_vecs,
                 // A store operation ends what it holds (whole_get_row.rs).
                 whole_get_row,
+                // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
+                walk_test_locals,
                 ret_used,
                 exited_with_value,
                 constants,
