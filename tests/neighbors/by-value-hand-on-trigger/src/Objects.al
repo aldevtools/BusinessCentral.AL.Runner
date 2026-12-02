@@ -36,6 +36,11 @@ table 50100 "NB BHT Value"
                                     Error('');
                             CheckValueUniqueness(Rec, Value);
                         end;
+                    'testfield-other':
+                        begin
+                            TestField("Attribute ID");
+                            CheckValueUniqueness(Rec, Value);
+                        end;
                     'tryfn':
                         if not TryCheck(Rec, Value) then
                             Error('exists');
@@ -149,6 +154,14 @@ table 50102 "NB BHT Attr"
     begin
         V.SetRange("Attribute ID", ID);
         Page.Run(Page::"NB BHT Values G3", V);
+    end;
+
+    procedure OpenValuesWider()
+    var
+        V: Record "NB BHT Value";
+    begin
+        V.SetRange("Attribute ID", ID);
+        Page.Run(Page::"NB BHT Values Wider", V);
     end;
 
     procedure OpenValues()
@@ -297,6 +310,12 @@ codeunit 50105 "NB BHT Log"
     procedure Mode(): Text
     begin
         exit(CurrentMode);
+    end;
+
+    procedure DescribeX(var R: Record "NB BHT Value X"): Text
+    begin
+        R.FilterGroup(0);
+        exit(StrSubstNo('f={%1} n=%2 key=%3 asc=%4 attr=%5 id=%6 value=%7', R.GetFilters(), R.Count(), R.CurrentKey(), R.Ascending(), R."Attribute ID", R.ID, R.Value));
     end;
 
     procedure Describe(var R: Record "NB BHT Value"): Text
@@ -599,5 +618,364 @@ codeunit 50127 "NB BHT Sub Skip"
             exit;
         sender.CreateFrom(R);
         Log.Put('subscriber after', Log.Describe(R));
+    end;
+}
+
+page 50109 "NB BHT Values Wider"
+{
+    DataCaptionFields = "Attribute ID";
+    PageType = List;
+    SourceTable = "NB BHT Value";
+
+    layout
+    {
+        area(content)
+        {
+            repeater(Control1)
+            {
+                field(Value; Rec.Value) { }
+                field(Blocked; Rec.Blocked) { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(processing)
+        {
+            group(Process)
+            {
+                Caption = 'Process';
+                action(Translations)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Translations';
+                    Image = Translations;
+                    RunObject = Page "NB BHT Translations";
+                    RunPageLink = "Attribute ID" = field("Attribute ID"), "Value ID" = field(ID);
+                    ToolTip = 'Opens translations.';
+                }
+            }
+        }
+        area(Promoted)
+        {
+            group(Category_Process)
+            {
+                Caption = 'Process';
+                actionref(Translations_Promoted; Translations)
+                {
+                }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        AttributeID: Integer;
+    begin
+        if Rec.GetFilter("Attribute ID") <> '' then
+            AttributeID := Rec.GetRangeMin("Attribute ID");
+        if AttributeID <> 0 then begin
+            Rec.FilterGroup(2);
+            Rec.SetRange("Attribute ID", AttributeID);
+            Rec.SetRange(Blocked, false);
+            Rec.FilterGroup(0);
+        end;
+    end;
+}
+
+table 50113 "NB BHT Value X"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Attribute ID"; Integer) { }
+        field(2; ID; Integer) { }
+        field(3; Value; Text[250]) { }
+    }
+
+    keys
+    {
+        key(PK; "Attribute ID", ID) { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    begin
+        DeleteTranslationsConditionally(xRec, Value);
+    end;
+
+    trigger OnModify()
+    begin
+        DeleteTranslationsConditionally(xRec, Value);
+    end;
+
+    procedure CallOwnXRec()
+    begin
+        DeleteTranslationsConditionally(xRec, Value);
+    end;
+
+    local procedure DeleteTranslationsConditionally(ItemAttributeValue: Record "NB BHT Value X"; NameToCheck: Text[250])
+    var
+        Log: Codeunit "NB BHT Log";
+    begin
+        Log.Put('xrec copy', Log.DescribeX(ItemAttributeValue));
+    end;
+}
+
+table 50114 "NB BHT Other"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; ID; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; ID) { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    begin
+        if Name = '' then
+            Name := 'inserted';
+    end;
+}
+
+report 50133 "NB BHT Sender LF"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; "NB BHT Value")
+        {
+            DataItemTableView = sorting(Value) where(Blocked = const(false));
+
+            trigger OnPreDataItem()
+            begin
+                Row.SetLoadFields(Value);
+            end;
+
+            trigger OnAfterGetRecord()
+            var
+                Log: Codeunit "NB BHT Log";
+            begin
+                Log.Put('item', Log.Describe(Row));
+                OnRowAfterGet(Row);
+                CurrReport.Break();
+            end;
+        }
+    }
+
+    procedure CreateFrom(var R: Record "NB BHT Value")
+    var
+        Target: Report "NB BHT Target";
+        Log: Codeunit "NB BHT Log";
+    begin
+        Log.Put('hand on', Log.Describe(R));
+        R.SetRecFilter();
+        Log.Put('after setrecfilter', Log.Describe(R));
+        Target.SetTableView(R);
+        Target.UseRequestPage(false);
+        Target.RunModal();
+    end;
+
+    [IntegrationEvent(true, false)]
+    local procedure OnRowAfterGet(R: Record "NB BHT Value")
+    begin
+    end;
+}
+
+report 50135 "NB BHT Sender Tmp"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; "NB BHT Value")
+        {
+            DataItemTableView = sorting(Value) where(Blocked = const(false));
+            UseTemporary = true;
+
+            trigger OnPreDataItem()
+            var
+                V: Record "NB BHT Value";
+            begin
+                if V.FindSet() then
+                    repeat
+                        Row := V;
+                        Row.Insert();
+                    until V.Next() = 0;
+            end;
+
+            trigger OnAfterGetRecord()
+            var
+                Log: Codeunit "NB BHT Log";
+            begin
+                Log.Put('item', Log.Describe(Row));
+                OnRowAfterGet(Row);
+                CurrReport.Break();
+            end;
+        }
+    }
+
+    procedure CreateFrom(var R: Record "NB BHT Value")
+    var
+        Target: Report "NB BHT Target";
+        Log: Codeunit "NB BHT Log";
+    begin
+        Log.Put('hand on', Log.Describe(R));
+        R.SetRecFilter();
+        Log.Put('after setrecfilter', Log.Describe(R));
+        Target.SetTableView(R);
+        Target.UseRequestPage(false);
+        Target.RunModal();
+    end;
+
+    [IntegrationEvent(true, false)]
+    local procedure OnRowAfterGet(R: Record "NB BHT Value")
+    begin
+    end;
+}
+
+codeunit 50134 "NB BHT Sub LF"
+{
+    [EventSubscriber(ObjectType::Report, Report::"NB BHT Sender LF", 'OnRowAfterGet', '', true, false)]
+    local procedure OnRow(R: Record "NB BHT Value"; sender: Report "NB BHT Sender LF")
+    var
+        Log: Codeunit "NB BHT Log";
+    begin
+        if R."Attribute ID" <> 1 then
+            exit;
+        sender.CreateFrom(R);
+        Log.Put('subscriber after', Log.Describe(R));
+    end;
+}
+
+codeunit 50136 "NB BHT Sub Tmp"
+{
+    [EventSubscriber(ObjectType::Report, Report::"NB BHT Sender Tmp", 'OnRowAfterGet', '', true, false)]
+    local procedure OnRow(R: Record "NB BHT Value"; sender: Report "NB BHT Sender Tmp")
+    var
+        Log: Codeunit "NB BHT Log";
+    begin
+        if R."Attribute ID" <> 1 then
+            exit;
+        sender.CreateFrom(R);
+        Log.Put('subscriber after', Log.Describe(R));
+    end;
+}
+
+codeunit 50115 "NB BHT Seed"
+{
+    procedure Setup(NewMode: Text; Used: Boolean)
+    var
+        Log: Codeunit "NB BHT Log";
+        V: Record "NB BHT Value";
+        M: Record "NB BHT Map";
+        A: Record "NB BHT Attr";
+    begin
+        Log.Reset(NewMode);
+        V.DeleteAll();
+        M.DeleteAll();
+        A.DeleteAll();
+        AddValue(1, 1, 'alpha');
+        AddValue(1, 2, 'beta');
+        AddValue(1, 3, 'gamma');
+        AddValue(2, 1, 'delta');
+        A.ID := 1;
+        A.Name := 'First';
+        A.Insert();
+        if Used then begin
+            M."Attribute ID" := 1;
+            M."Value ID" := 1;
+            M.Insert();
+        end;
+    end;
+
+    local procedure AddValue(Attr: Integer; NewId: Integer; NewValue: Text[250])
+    var
+        V: Record "NB BHT Value";
+    begin
+        V."Attribute ID" := Attr;
+        V.ID := NewId;
+        V.Value := NewValue;
+        V.Insert(false);
+    end;
+
+    procedure WriteGap(Kind: Integer)
+    var
+        A: Record "NB BHT Attr";
+        M: Record "NB BHT Map";
+        V: Record "NB BHT Value";
+        O: Record "NB BHT Other";
+    begin
+        case Kind of
+            1:
+                begin
+                    M."Attribute ID" := 9;
+                    M."Value ID" := 9;
+                    M.Insert();
+                end;
+            2:
+                begin
+                    V."Attribute ID" := 2;
+                    V.ID := 2;
+                    V.Value := 'epsilon';
+                    V.Insert(false);
+                end;
+            3:
+                begin
+                    M."Attribute ID" := 9;
+                    M."Value ID" := 9;
+                    M.Insert();
+                    M."Value ID" := 10;
+                    M.Insert();
+                end;
+            4:
+                begin
+                    M."Attribute ID" := 9;
+                    M."Value ID" := 9;
+                    M.Insert();
+                    M.Modify();
+                end;
+            5:
+                begin
+                    V.Get(2, 1);
+                    V.Value := 'changed';
+                    V.Modify();
+                end;
+            6:
+                begin
+                    V.Get(2, 1);
+                    V.Delete();
+                end;
+            7:
+                A.ModifyAll(Name, 'Second');
+            8:
+                begin
+                    V.Get(1, 1);
+                    V.Value := 'changed';
+                    V.Modify();
+                end;
+            9:
+                begin
+                    V."Attribute ID" := 1;
+                    V.ID := 9;
+                    V.Value := 'epsilon';
+                    V.Insert(false);
+                end;
+            10:
+                begin
+                    O.ID := 9;
+                    O.Insert(true);
+                end;
+        end;
     end;
 }

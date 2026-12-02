@@ -1,13 +1,14 @@
 # key	entry
-# No row: N01-N13 (two handlers, another test attribute, TryFunction callee, TestField from the test codeunit, page filter group 3, two subscribers, another subscriber attribute, two inserts, an insert then a modify, a modify of the same table or of a row of the view, a delete, a ModifyAll between New and SetValue) refuse on main and on head.
+# No row: each refused row runs in a codeunit of its own (RowTests.al), so another row's refusal does not stop it. N01-N22 refuse on main and on head: two handlers, another test attribute, TryFunction callee, TestField from the test codeunit, page filter group 3, two subscribers, another subscriber attribute, two inserts, an insert then a modify, a modify of the same table or of a row of the view, a delete, a ModifyAll, an Insert into the page's own view, an Insert(true) with OnInsert code between New and SetValue; xRec handed on from OnModify or a global procedure; TestField of another field in OnValidate; an OnOpenPage with one more group-2 filter; a data item with SetLoadFields or UseTemporary. N16 (xRec from OnInsert) gives main's answer on both.
 NB BHT Tests::R01_Direct_Scope_Handler	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
 NB BHT Tests::R02_Direct_Scope_NoHandler	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
 NB BHT Tests::R03_Direct_Handler_Only	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
 NB BHT Tests::R04_Page_DrillDown_List	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
 NB BHT Tests::R05_Page_DrillDown_Card	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
 NB BHT Tests::R06_Page_Plain_DrillDown_List	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
-NB BHT Tests::B01_Sender_RunModal_Handler	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
-NB BHT Tests::B02_Sender_Run_Plain	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
+NB BHT Report Tests::B01_Sender_RunModal_Handler	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
+NB BHT Report Tests::B02_Sender_Run_Plain	ASSUMED by-value-hand-on-view (corpus PR 1790 extension, local probe)
 NB BHT Tests::W01_Full_InsertUnrelatedTable	ASSUMED by-value-hand-on-view (corpus PR 1790 :720/:736/:752, one Insert between New and SetValue)
 NB BHT Tests::W02_Full_InsertSameTable	ASSUMED by-value-hand-on-view (corpus PR 1790 :720/:736/:752, one Insert between New and SetValue)
 NB BHT Tests::W03_Plain_InsertUnrelatedTable	ASSUMED by-value-hand-on-view (corpus PR 1790 :720/:736/:752, one Insert between New and SetValue)
+NB BHT Tests::R07_OnOpenPageFromTable	ASSUMED by-value-hand-on-view (corpus PR 1790 :672, the cells' page opened by Page.Run(Id, Rec))
