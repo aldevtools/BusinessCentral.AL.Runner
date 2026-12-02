@@ -28,5 +28,4 @@ LT NQ5 Complete Again Tests::NewLine_CompletionTriggerEnqueuesAgain_TheSecondTas
 LT NQ5 Ignore Runtime Tests::NewLine_IgnoreTaskFailsWithARunTimeError_ShowsTheFailure	REFUSED a page background task whose worker failed with a run-time error
 LT NQ5 Ignore Trigger Tests::NewLine_IgnoreTaskErrorTriggerRaisesItsOwnError_TheErrorReachesTheTest	REFUSED a page background task's error trigger that raised an error of its own
 # Corpus bump to dd02a9fc: the flags of the entries it deletes drop from these rows; the rest of each result is main's.
-LT NQ3 Tests::NewLine_TaskErrorTriggerUpdatesThePart_ShowsTheFailure	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
 LT NQ6 Ignore No Trigger Tests::NewLine_IgnoreWithoutErrorTrigger_KeepsThePageOpen	ASSUMED list-new-line-extra-code-coded,list-new-line-writes-other-table (main also carried list-new-line-extra-code, deleted by the corpus bump)

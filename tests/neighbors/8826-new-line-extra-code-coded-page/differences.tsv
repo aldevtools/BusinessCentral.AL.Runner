@@ -5,7 +5,14 @@
 LT NG3 Action Tests::NewLine_ActionProperty_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-writes-other-table (corpus PR 1682, merged, not pinned yet: ListNewLineExtraCodeCodedPageProperties.al:1346)
 LT NG3 Locked Part Tests::NewLine_PartPageProperty_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-writes-other-table (corpus PR 1682, merged, not pinned yet: ListNewLineExtraCodeCodedPageProperties.al:1360)
 # Corpus bump to dd02a9fc: the flags of the entries it deletes drop from these rows; the rest of each result is main's.
-LT NG2 Tests::NewLine_ControlWritesAnotherTableBeforeSaveRecord_ShowsAndSavesTheRow	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
-LT NG2 Tests::NewLine_PartTriggerWritesAnotherTable_ShowsAndSavesTheRow	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
-LT NG2 Tests::NewLine_PartWithBackgroundTaskError_ShowsAndSavesTheRow	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
-LT NZ Tests::NewLine_ExtraCodeOnPageWithCodeAndFactBoxes_TableWithTriggers_LogsThem	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
+# Re-measured after the merge of main c04afe8193 and the carry fix (head f4447e465f, BC 29): main also refuses or flags these;
+# the head drops the flags of the entries the corpus bump deletes (list-new-line-extra-code, commit-keeps-transaction-type).
+LT NG3 Between Tests::NewLine_AnotherTableWrittenBetweenSaveAndUpdate_ShowsAndSavesTheRow	REFUSED a field of Rec set, or another table written, between CurrPage.SaveRecord and the
+LT NG3 Close Tests::NewLine_CloseAfterTheValue_RunModalFails	REFUSED a call on a List page of the shape of the page with code and FactBoxes, on the row its
+LT NG3 Late Tests::NewLine_FieldOfRecSetBetweenSaveAndUpdate_ShowsAndSavesTheRow	REFUSED a field of Rec set, or another table written, between CurrPage.SaveRecord and the
+LT NG3 Prev Next Tests::NewLine_PreviousThenNextAfterTheValue_SavesTheRow	REFUSED a call on a List page of the shape of the page with code and FactBoxes, on the row its
+LT NZ Tests::NewLine_ExtraCodeOnPageWithCodeAndFactBoxes_LogsTheTriggers	ASSUMED list-new-line-extra-code-coded,list-new-line-writes-other-table (main also carried list-new-line-extra-code, deleted by the corpus bump)
+LT NZ Tests::NewLine_ExtraCodeOnPageWithCodeAndFactBoxes_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded,list-new-line-writes-other-table (main also carried list-new-line-extra-code, deleted by the corpus bump)
+LT NZ Tests::NewLine_FieldSetBeforeSaveRecordOnPageWithCodeAndFactBoxes_LogsTheTriggers	ASSUMED list-new-line-extra-code-coded,list-new-line-writes-other-table (main also carried list-new-line-extra-code, deleted by the corpus bump)
+LT NZ Tests::NewLine_SaveRecordOnPageWithCodeAndFactBoxes_LogsTheTriggers	ASSUMED list-new-line-extra-code-coded,list-new-line-writes-other-table (main also carried list-new-line-extra-code, deleted by the corpus bump)
+LT NZ Tests::NewLine_SaveRecordThenModifyThroughAnotherRecordOnPageWithCodeAndFactBoxes_LogsTheTriggers	ASSUMED list-new-line-extra-code-coded,list-new-line-writes-other-table (main also carried list-new-line-extra-code, deleted by the corpus bump)

@@ -1,1 +1,7 @@
 # key	entry
+# The type a passed test left is pinned (TxTypeNextTestMethod.al:22-145); after a failed test the head keeps main's mark.
+# Main also carried commit-keeps-transaction-type, which the corpus bump deletes (record/TxTypeUpdateReport.al TxU21-TxU26).
+TxC Carry Tests::A2_ReadsBrowseAfterPassedTest	PINNED corpus:"TxU Type Next Test"/TxN02_StartsWithThePreviousTestsType
+TxC Carry Tests::B4_ReadsBrowseAfterFailedTest	ASSUMED transaction-type-carries-to-next-test (queued probe TxTypeNextTestAfterFailure)
+TxC Carry Tests::B6_ReadsSnapshotAfterFailedTest	ASSUMED transaction-type-carries-to-next-test (queued probe TxTypeNextTestAfterFailure)
+TxC Carry Tests::B8_ReadsReportAfterFailedTest	ASSUMED transaction-type-carries-to-next-test (queued probe TxTypeNextTestAfterFailure)
