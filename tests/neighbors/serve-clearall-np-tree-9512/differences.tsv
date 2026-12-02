@@ -45,4 +45,3 @@ SN4 TwoSi Tests::Test_ClearAll	ASSUMED clear-all-walk (tree facts measured by me
 SN6 Interface Tests::Test_ClearAll	ASSUMED clear-all-walk (tree facts measured by merged corpus PR 1789 and 1810, open 1824; NeighborsSN6.al; main: error)
 SN7 TextBuilder Tests::Test_ClearAll	ASSUMED clear-all-walk (tree facts measured by merged corpus PR 1789 and 1810, open 1824; NeighborsSN7.al; main: error)
 SN8 DateGlobal Tests::Test_ClearAll	ASSUMED clear-all-walk (tree facts measured by merged corpus PR 1789 and 1810, open 1824; NeighborsSN8.al; main: error)
-SN9 PlainCycle Tests::Test_ClearAll	ASSUMED clear-all-walk (tree facts measured by merged corpus PR 1789 and 1810, open 1824; NeighborsSN9.al; main: error)

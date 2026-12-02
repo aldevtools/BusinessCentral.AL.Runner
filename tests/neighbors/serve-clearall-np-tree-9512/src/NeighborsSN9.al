@@ -1,5 +1,6 @@
 // Neighbor of the sale-tree ClearAll cell (assumption clear-all-sale-tree, corpus PR 1789): PlainCycle.
-// Expected: the root (and every non-SingleInstance node) is reset in place, the SingleInstance node keeps its state.
+// Expected: refused on main and head. "SN9 Other".Back is a codeunit global no call made, whose type ("SN9 Mid") is on the
+// path from the root: no probe of the ClearAll walk measures one, so the walk keeps main's refusal.
 
 codeunit 91180 "SN9 Root"
 {
