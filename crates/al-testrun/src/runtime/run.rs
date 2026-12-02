@@ -304,7 +304,7 @@ fn open_company(
     };
     let mut wrote = wrote;
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
-    let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, session.single_instances());
+    let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote);
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.
     if let Some(shift) = perturb.work_date {
@@ -748,6 +748,7 @@ fn run_codeunit_inner(
             Ok(false) => (company_open, company_open_marks),
             Err(why) => return all(Outcome::NotRun(why.into())),
         };
+    let company_open_marks = held_login::mark_held_singles(&mut session, &company_open, company_open_marks);
     let changes_from = session.store_mut().change_counter();
     let row_versions_from = session.row_versions_handed_out();
     let carried_from = carries.then(|| session.capture_baseline());
@@ -764,8 +765,8 @@ fn run_codeunit_inner(
         let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
         company_open.refuses(&test_reach_facts(&engine.events, lowered, &index, object, r), lowered)
     };
-    // The marks of a held login a test (or the OnRun, for every test) carries when its reach can see that login
-    // (`held_login::held_marks`).
+    // The marks of a held login a test (or the OnRun, for every test) carries before it starts, in the session runner
+    // 130450 runs its codeunits in when its reach can read the session's identity (`held_login::held_marks`).
     let held_marks = |r: usize| match &company_open.held_marks {
         Some(m) => {
             let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
@@ -837,7 +838,8 @@ fn run_codeunit_inner(
                 }
                 // What the partner dependency apps' login subscribers left is watched too (`partner_login.rs`).
                 let partner = &company_open.partner_login;
-                let watched = with_skipped(leak.iter().chain(partner.watched()), &skipped_installs);
+                let held = company_open.held_marks.iter().flat_map(|m| m.tables.iter());
+                let watched = with_skipped(leak.iter().chain(partner.watched()).chain(held), &skipped_installs);
                 session.store_mut().watch(watched);
                 session.store_mut().watch_appends(partner.tables.clone());
                 // Al-runner issue 5698: the time limit (CPU time, the wall backstop and the Sleep budget) applies to OnRun too,
@@ -869,6 +871,7 @@ fn run_codeunit_inner(
                 if let Err(why) = partner.after_on_run(&hits, lowered) {
                     break 'on_run Some(format!("OnRun: {why}"));
                 }
+                company_open.held_hit(&hits);
                 match ran {
                     // NavTestCodeunit.DoRunAsync commits after a declared OnRun
                     // (codeunits/TestTestCodeunitOnRun.al).

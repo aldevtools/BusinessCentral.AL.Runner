@@ -1950,6 +1950,9 @@ pub enum SingleMark {
     /// Like `Assumed`, for a read from a test method, the code it reaches but handler functions, and session-open code;
     /// a read in a handler function or one of the test runner's steps around a test is refused.
     AssumedInTest(crate::assumptions::Assumption),
+    /// What the run's held login left in it (al-testrun runtime/held_login.rs `mark_held_singles`): every read of one of
+    /// its globals marks these entries.
+    Held(crate::assumptions::HitBits),
 }
 
 thread_local! {

@@ -1251,9 +1251,7 @@ impl CompanyOpenWrites {
         if !self.own_login.is_disjoint(hits) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LoginOwnRegistrationReadsAlone);
         }
-        if let Some(m) = self.held_marks.as_ref().filter(|m| !m.tables.is_disjoint(hits)) {
-            al_builtins::assumptions::add_hit_bits(m.marks);
-        }
+        self.held_hit(hits);
         let partner = self.partner_login.test_hit(read);
         (hits.iter())
             .find(|t| {
@@ -1263,6 +1261,14 @@ impl CompanyOpenWrites {
             })
             .copied()
             .or(partner)
+    }
+
+    /// Code that touched the watched tables `hits` (a test, or OnRun for every test) carries the marks of the held login
+    /// ([`HeldMarks`]) when one of them is a table that login wrote.
+    pub fn held_hit(&self, hits: &BTreeSet<u32>) {
+        if let Some(m) = self.held_marks.as_ref().filter(|m| !m.tables.is_disjoint(hits)) {
+            al_builtins::assumptions::add_hit_bits(m.marks);
+        }
     }
 
     /// Why a test that read or wrote table `t` while it ran is not run: `None` when `t` is not watched.
@@ -1329,34 +1335,30 @@ impl HeldReads {
     }
 }
 
-/// The marks of a held login a test carries only when it can see what that login did (al-testrun runtime/held_login.rs
-/// `held_marks`): a test whose static reach touches one of `tables` or reads a global of one of `singles`, uses a
-/// `RecordRef` (any table), whose reach is not known, in the session runner 130450 runs its codeunits in (`session`) one
-/// that reads the session's identity ([`HeldMarks::at_start`]), or a test that touched one of `tables` while it ran
-/// ([`CompanyOpenWrites::watch_hit`]).
+/// The marks of a held login a test carries only when it sees what that login did while it runs (al-testrun
+/// runtime/held_login.rs `held_marks`): it touched one of `tables` ([`CompanyOpenWrites::held_hit`]) or read a global of a
+/// SingleInstance codeunit the session held after it opened the company (al-vm `SingleMark::Held`,
+/// runtime/held_login.rs `mark_held_singles`), or, in the session runner 130450 runs its codeunits in (`session`), its
+/// static reach can read the session's identity ([`HeldMarks::at_start`]).
 #[derive(Debug, Clone)]
 pub(crate) struct HeldMarks {
     /// The tables the logins wrote.
     pub tables: BTreeSet<u32>,
-    /// The SingleInstance codeunits (object index) the session held an instance of after it opened the company.
-    pub singles: BTreeSet<usize>,
     /// The session is the one runner 130450 runs its codeunits in after the held login: its id is its own.
     pub session: bool,
     pub marks: al_builtins::assumptions::HitBits,
 }
 
 impl HeldMarks {
-    /// The marks of a test whose static reach is `facts`, before it starts.
+    /// The marks of a test whose static reach is `facts`, before it starts: in the session runner 130450 runs its
+    /// codeunits in, a reach that reads the session's identity, uses a `RecordRef` (the Session and Active Session rows
+    /// are not watched) or is not known. Elsewhere none: what the test reads decides while it runs.
     pub(crate) fn at_start(
         &self,
         facts: &crate::runtime::written::ReachFacts,
         lowered: &Lowered,
     ) -> al_builtins::assumptions::HitBits {
-        let sees = facts.unknown.is_some()
-            || facts.reads_any
-            || !self.tables.is_disjoint(&facts.touched)
-            || facts.globals_read.iter().any(|(o, _)| self.singles.contains(o))
-            || self.session && facts.reads_session(lowered);
+        let sees = self.session && (facts.unknown.is_some() || facts.reads_any || facts.reads_session(lowered));
         match sees {
             true => self.marks,
             false => al_builtins::assumptions::HitBits::EMPTY,

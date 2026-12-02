@@ -6,6 +6,7 @@
 //! [`Session::mark_single_assumed_in_test`] when the entry's probe measured reads from test code and session-open code
 //! only, then a read in a handler function or in one of the runner's steps around a test ([`Session::in_runner_step`])
 //! is refused;
+//! [`Session::mark_singles_held`] marks what the run's held login left (its reads mark the held login's entries);
 //! `replace_single_assumed` swaps one entry for another and `refuse_single_assumed` one entry for the refusal. The read
 //! checks it ([`read`], from `Session::global_value`, interp.rs). [`Session::marked_uses_in`] notes, while code runs,
 //! which marked instances had a global read or written (`marked_read`, `marked_wrote`), and whether any codeunit's global
@@ -49,6 +50,32 @@ impl Session {
     /// ([`Session::single_marked_read`]).
     pub fn mark_single_assumed_in_test(&mut self, object: usize, a: Assumption) {
         self.mark_single(object, SingleMark::AssumedInTest(a));
+    }
+
+    /// Gives every single instance the session holds the mark [`SingleMark::Held`] of `marks`: a read of one of their
+    /// globals marks those entries. `false`, and no instance marked, when one already carries another mark (its reads then
+    /// do what that mark says, so the caller keeps `marks` for every test).
+    pub fn mark_singles_held(&mut self, marks: al_builtins::assumptions::HitBits) -> bool {
+        let other = |i: &Rc<RefCell<Instance>>| !matches!(i.borrow().unmeasured, None | Some(SingleMark::Held(_)));
+        if self.singletons.values().any(other) {
+            return false;
+        }
+        for inst in self.singletons.values() {
+            inst.borrow_mut().unmeasured = Some(SingleMark::Held(marks));
+        }
+        true
+    }
+
+    /// A setup of `Global Triggers` the session asked before and now takes again (globaltriggers.rs `global_setup`): what
+    /// that ask read of an instance with the mark [`SingleMark::Held`] counts again, as the answer comes from it.
+    pub(crate) fn held_reads_again(&self, uses: &MarkedUses) {
+        for o in &uses.read {
+            if let Some(i) = self.singletons.get(o)
+                && let Some(SingleMark::Held(marks)) = i.borrow().unmeasured
+            {
+                al_builtins::assumptions::add_hit_bits(marks);
+            }
+        }
     }
 
     /// Gives the live instance of `object` the mark `mark` unless it holds one already.
@@ -196,6 +223,10 @@ pub(crate) fn read(mark: &SingleMark) -> Result<(), Signal> {
         SingleMark::Refused(why) => Err(Signal::unsupported(why.to_string())),
         SingleMark::Assumed(a) | SingleMark::AssumedInTest(a) => {
             al_builtins::assumptions::assume(*a);
+            Ok(())
+        }
+        SingleMark::Held(marks) => {
+            al_builtins::assumptions::add_hit_bits(*marks);
             Ok(())
         }
     }

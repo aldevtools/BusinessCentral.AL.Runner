@@ -213,13 +213,13 @@ pub(super) fn held_reads(
 
 /// The marks of the run's one login that a later codeunit takes (`HubDisabledLoginOnce`, from [`HeldOpened::taken`] or a
 /// login run again; `HubLoginLaterRunners`, [`later_runner_marks`]), moved from the session, whose every test carried
-/// them, into `wrote.held_marks` (install.rs `HeldMarks`): only a test that can see what the logins did carries them.
-/// That is a test whose static reach touches a table the held login or this session's login wrote, or reads a global of a
-/// SingleInstance codeunit the session holds after it opened the company (`singles`), whose reach is not known or uses a
-/// `RecordRef`, in the session runner 130450 runs its codeunits in (`own_login`) one that reads the session's identity
-/// (written.rs `ReachFacts::reads_session`: that session's id is its own, al-vm held_login.rs `OwnLogin`), or a test that
-/// touched such a table while it ran. A test that can see none of it sees what main, with a login of its own per
-/// codeunit, gave it: the rows an earlier Disabled codeunit committed, which a later codeunit sees whatever the login
+/// them, into `wrote.held_marks` (install.rs `HeldMarks`): only a test that sees what the logins did while it runs carries
+/// them (runner issue 10078). That is a test that touched a table the held login or this session's login wrote (the store
+/// watch, install.rs `CompanyOpenWrites::held_hit`), or read a global of a SingleInstance codeunit the session holds after
+/// it opened the company ([`mark_held_singles`]), and in the session runner 130450 runs its codeunits in (`own_login`) one
+/// whose static reach reads the session's identity (written.rs `ReachFacts::reads_session`: that session's id is its own,
+/// al-vm held_login.rs `OwnLogin`). A test that sees none of it sees what main, with a login of its own per codeunit,
+/// gave it: the rows an earlier Disabled codeunit committed, which a later codeunit sees whatever the login
 /// (QuCommitIsolation.al:711-760, corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees), and session state that lasts for
 /// the session (TestCuP7BReader.al:24-37). Not moved, the session keeps them: a login of which the runner noted nothing
 /// (`held_opened` `None`). A later codeunit under Disabled isolation adds its carry mark here ([`carried_mark`]).
@@ -228,10 +228,9 @@ pub(super) fn held_marks(
     own_login: bool,
     hits: al_builtins::assumptions::HitBits,
     wrote: &mut crate::install::CompanyOpenWrites,
-    singles: Vec<usize>,
 ) -> al_builtins::assumptions::HitBits {
     use al_builtins::assumptions::{Assumption, HitBits};
-    let Some((held, opened)) = held.and_then(|held| Some((held, held_opened(held)?))) else {
+    let Some(opened) = held.and_then(held_opened) else {
         return hits;
     };
     let marks = [Assumption::HubDisabledLoginOnce, Assumption::HubLoginLaterRunners]
@@ -245,7 +244,6 @@ pub(super) fn held_marks(
     tables.extend(written(wrote));
     wrote.held_marks = Some(crate::install::HeldMarks {
         tables,
-        singles: held.singles.iter().copied().chain(singles).collect(),
         session: own_login,
         marks,
     });
@@ -253,7 +251,7 @@ pub(super) fn held_marks(
 }
 
 /// The mark of a Disabled codeunit that carries the run's one login (`carried_company_open` `Ok(true)`): with the marks
-/// of a held login it took ([`held_marks`]), only its tests that can see that login carry it, as there; a codeunit that
+/// of a held login it took ([`held_marks`]), only its tests that see that login carry it, as there; a codeunit that
 /// holds the login it ran (`LoginPlan::HoldHub`) marks every test (LgnDisabledLoginWrites.al:348, :471: one login,
 /// none in a later Disabled codeunit).
 pub(super) fn carried_mark(
@@ -267,6 +265,21 @@ pub(super) fn carried_mark(
             (wrote, hits)
         }
         None => (wrote, hits.with(mark)),
+    }
+}
+
+/// Before the codeunit's code runs, once its held marks are final ([`carried_mark`]): every SingleInstance codeunit the
+/// session holds (the held login's, its own login's, those an earlier codeunit left) marks those entries at each read of
+/// a global (al-vm `Session::mark_singles_held`). Where one already carries another mark, every test carries them, as
+/// on main: the marks come back for the whole codeunit.
+pub(super) fn mark_held_singles(
+    session: &mut al_vm::Session,
+    wrote: &crate::install::CompanyOpenWrites,
+    hits: al_builtins::assumptions::HitBits,
+) -> al_builtins::assumptions::HitBits {
+    match &wrote.held_marks {
+        Some(m) if !session.mark_singles_held(m.marks) => hits | m.marks,
+        _ => hits,
     }
 }
 

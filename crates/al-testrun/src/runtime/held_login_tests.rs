@@ -318,7 +318,7 @@ fn marked_tests(own: bool) -> Vec<(String, bool)> {
         .with(Assumption::HubLoginLaterRunners)
         .with(Assumption::TestCodeunitOnRunRows);
     let mut wrote = CompanyOpenWrites::default();
-    let left = super::held_login::held_marks(Some(&held), own, hits, &mut wrote, Vec::new());
+    let left = super::held_login::held_marks(Some(&held), own, hits, &mut wrote);
     // The session keeps every other mark; the two of the held login move.
     assert_eq!(left, HitBits::EMPTY.with(Assumption::TestCodeunitOnRunRows));
     let marks = wrote.held_marks.expect("held marks");
@@ -335,11 +335,11 @@ fn marked_tests(own: bool) -> Vec<(String, bool)> {
         .collect()
 }
 
-// Runner issue 10078: a test that can see nothing of the held login runs as main ran it, without its marks; one that reads
-// a table the login wrote, a SingleInstance codeunit it left, any table by RecordRef, or has a reach that is not known
-// keeps them. The session's identity counts only in the session runner 130450 runs its codeunits in, whose id is its own.
+// Runner issue 10078: before a test starts, only the session runner 130450 runs its codeunits in marks it, for a reach that
+// can read the session's identity (its id is its own), uses a RecordRef or is not known. A read of the login's table or
+// SingleInstance state marks a test while it runs (`held_hit`, `mark_held_singles`), not from its static reach.
 #[test]
-fn only_a_test_that_can_see_the_held_login_carries_its_marks() {
+fn before_it_starts_only_the_runner_session_marks_a_test_that_can_read_its_identity() {
     let marked = |own| {
         let mut out: Vec<String> = marked_tests(own)
             .into_iter()
@@ -349,12 +349,61 @@ fn only_a_test_that_can_see_the_held_login_carries_its_marks() {
         out.sort();
         out
     };
-    let seen = ["ReadsLoginRow", "ReadsMemo", "RunsByRuntimeId", "UsesRecordRef"];
-    assert_eq!(marked(false), seen);
-    let mut own: Vec<&str> = seen.to_vec();
-    own.extend(["AsksIsSessionActive", "ReadsSessionId"]);
-    own.sort();
-    assert_eq!(marked(true), own);
+    assert!(marked(false).is_empty());
+    assert_eq!(
+        marked(true),
+        [
+            "AsksIsSessionActive",
+            "ReadsSessionId",
+            "RunsByRuntimeId",
+            "UsesRecordRef"
+        ]
+    );
+}
+
+// A read of a global of a SingleInstance codeunit the session held when the held marks were set marks them; a session
+// with an instance that carries another mark keeps the marks for every test.
+#[test]
+fn a_read_of_a_single_the_session_held_marks_the_held_entries() {
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let (l, engine) = super::tests::engine_for(MARKS_SRC);
+    let mut session = Session::new(engine.clone());
+    let t = object(&l, "T");
+    let routine = |name: &str| {
+        (l.program.objects[t].routines.iter())
+            .position(|r| r.name == name)
+            .expect(name)
+    };
+    let run = |session: &mut Session, name: &str| {
+        al_builtins::assumptions::clear_hits();
+        let inst = session.instance(t);
+        assert!(session.call(t, routine(name), inst, Vec::new()).is_ok());
+        al_builtins::assumptions::take_hit_bits()
+    };
+    run(&mut session, "ReadsMemo");
+    let marks = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+    let wrote = CompanyOpenWrites {
+        held_marks: Some(crate::install::HeldMarks {
+            tables: Default::default(),
+            session: false,
+            marks,
+        }),
+        ..Default::default()
+    };
+    assert_eq!(
+        super::held_login::mark_held_singles(&mut session, &wrote, HitBits::EMPTY),
+        HitBits::EMPTY
+    );
+    assert_eq!(run(&mut session, "ReadsMemo"), marks);
+    assert_eq!(run(&mut session, "ReadsNothing"), HitBits::EMPTY);
+    let memo = object(&l, "Memo");
+    let mut other = Session::new(engine.clone());
+    run(&mut other, "ReadsMemo");
+    other.mark_single_assumed(memo, Assumption::TestCodeunitOnRunRows);
+    assert_eq!(
+        super::held_login::mark_held_singles(&mut other, &wrote, HitBits::EMPTY),
+        marks
+    );
 }
 
 // A session whose held login the runner noted nothing of, or that holds no login, keeps its marks as they are.
@@ -363,10 +412,7 @@ fn without_a_noted_held_login_the_session_keeps_its_marks() {
     use al_builtins::assumptions::{Assumption, HitBits};
     let hits = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
     let mut wrote = CompanyOpenWrites::default();
-    assert_eq!(
-        super::held_login::held_marks(None, false, hits, &mut wrote, Vec::new()),
-        hits
-    );
+    assert_eq!(super::held_login::held_marks(None, false, hits, &mut wrote), hits);
     let unnoted = al_vm::HeldLogin {
         image: Err("none".into()),
         singles: Vec::new(),
@@ -375,7 +421,7 @@ fn without_a_noted_held_login_the_session_keeps_its_marks() {
         ran_on: None,
     };
     assert_eq!(
-        super::held_login::held_marks(Some(&unnoted), true, hits, &mut wrote, Vec::new()),
+        super::held_login::held_marks(Some(&unnoted), true, hits, &mut wrote),
         hits
     );
     assert!(wrote.held_marks.is_none());
@@ -392,7 +438,6 @@ fn a_disabled_codeunit_after_the_holder_marks_only_tests_that_see_the_login() {
     let with_held = CompanyOpenWrites {
         held_marks: Some(crate::install::HeldMarks {
             tables: Default::default(),
-            singles: Default::default(),
             session: false,
             marks: HitBits::EMPTY,
         }),

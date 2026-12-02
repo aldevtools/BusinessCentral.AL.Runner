@@ -79,6 +79,51 @@ codeunit 52711 "SR H Codeunit"
         Id := Codeunit::"SR Noop";
         Codeunit.Run(Id);
     end;
+
+    [Test]
+    procedure H_ReadsMemo()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(1, Lib.Memo(), 'logins');
+    end;
+
+    [Test]
+    procedure H_MemoNotRead()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(0, Lib.MemoIf(false), 'not read');
+    end;
+
+    // The setup ask of "SR Other" reads nothing of the login.
+    [Test]
+    procedure H_WritesOther()
+    var
+        Other: Record "SR Other";
+    begin
+        Other.Code := 'H';
+        Other.Insert();
+    end;
+
+    // The setup ask of "SR Asked" reads the login's count; the second write takes the setup that ask gave.
+    [Test]
+    procedure H_WritesAsked()
+    var
+        Asked: Record "SR Asked";
+    begin
+        Asked.No := 1;
+        Asked.Insert();
+    end;
+
+    [Test]
+    procedure H_WritesAskedAgain()
+    var
+        Asked: Record "SR Asked";
+    begin
+        Asked.No := 2;
+        Asked.Insert();
+    end;
 }
 
 // Hub, Function isolation: takes the held login (`hub-login-later-runners`).
@@ -199,5 +244,22 @@ codeunit 52720 "SR R Runner"
         Lib: Codeunit "SR Lib";
     begin
         Lib.Equal(1, Lib.RefRows(Database::"SR Other"), 'rows by RecordRef');
+    end;
+
+    [Test]
+    procedure R_ReadsMemo()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        if Lib.Memo() = 0 then
+            Error('no login counted');
+    end;
+
+    [Test]
+    procedure R_MemoNotRead()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(0, Lib.MemoIf(false), 'not read');
     end;
 }
