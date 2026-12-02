@@ -164,7 +164,7 @@ impl Session {
             // Carried: the Baseline.
             next_row_version: _,
             // Counts read only as a difference around one call (pages.rs, pages/empty_part_rec.rs).
-            deletes: _,
+            writes: _,
             rollbacks: _,
             install_row_version: _,
             // Made from the engine's test data, the same in every session of the run.
