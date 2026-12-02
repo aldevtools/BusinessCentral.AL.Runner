@@ -14,14 +14,32 @@
 //! [`Left::Unmeasured`]. Served on the major the probe ran on ([`Facts::e_cells`]).
 //!
 //! Corpus PR 1749 (open; assumption `runner-function-no-commit`), the cells of SqNextNoCommit.al without a Commit() before
-//! the change ([`no_commit_cells`]), measured on BC 28.4 and BC 29 ([`Facts::no_commit_cells`]). Entry points: `Log`,
+//! the change ([`no_commit_cells`]), measured on BC 28.4 and BC 29 ([`Facts::no_commit_cells`]), and there the three-Next
+//! cells of corpus PR 1841 SqNextThree.al (assumption `runner-function-company-three-nexts`). Entry points: `Log`,
 //! `left`, `TestEnd`.
 
 use crate::sessionops::Sequence;
 use al_builtins::assumptions::Assumption;
+use al_builtins::builtin_id::{BuiltinId, ids};
 use std::collections::HashMap;
 
 type Key = (String, String);
+
+/// The assumptions of the cells whose majors al-version `runner_function_no_commit_measured` names: a served reader on
+/// a major that inherits them takes the inherited mark too (`Session::serve_measured`).
+pub(crate) const NO_COMMIT_MAJORS: [Assumption; 2] = [
+    Assumption::RunnerFunctionNoCommit,
+    Assumption::RunnerFunctionCompanyThreeNexts,
+];
+
+/// Every assumption a served sequence carries for the next test only; the marks end with that test
+/// (`Session::end_next_test_marks`).
+pub(crate) const NEXT_TEST_MARKS: [Assumption; 4] = [
+    Assumption::RunnerFunctionStorage,
+    Assumption::RunnerFunctionNoCommit,
+    Assumption::RunnerFunctionCompanyThreeNexts,
+    Assumption::VersionInheritsNearestMeasured,
+];
 
 /// How the test that just ended ended, for [`left`]; `None` where it is passed: the runner is not one the probe ran.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,11 +65,13 @@ pub(crate) struct Call {
     pub commits_before: u32,
 }
 
-/// The calls of OnRun or of one test, by kind and key (the name without trailing spaces, in lower case).
+/// The calls of OnRun or of one test, by kind and key (the name without trailing spaces, in lower case), its AL Commit()
+/// statements (`commits`), and whether it ran an operation [`measured_op`] does not list (`unmeasured_op`).
 #[derive(Debug, Default)]
 pub(crate) struct Stretch {
     calls: HashMap<(Kind, Key), Vec<Call>>,
     pub(crate) commits: u32,
+    unmeasured_op: bool,
 }
 
 impl Stretch {
@@ -61,7 +81,14 @@ impl Stretch {
         Stretch {
             calls: HashMap::from([((kind, key), calls)]),
             commits,
+            ..Stretch::default()
         }
+    }
+
+    /// The stretch ran no AL Commit(), every builtin it ran is one [`measured_op`] lists, and it ran no other operation:
+    /// test a of cells T1, T4, T5 and T6 of corpus PR 1841 and their OnRun.
+    fn quiet(&self) -> bool {
+        (self.commits, self.unmeasured_op) == (0, false)
     }
 
     /// The calls on `key` that change it, in order.
@@ -87,6 +114,24 @@ pub(crate) fn writes(kind: Kind, method: &str) -> bool {
             "Set" | "SetNotText" | "SetEncrypted" | "SetEncryptedNotText" | "Delete"
         ),
     }
+}
+
+/// The builtins OnRun and test a of cells T1, T4, T5 and T6 of corpus PR 1841 run (SqNextThree.al, the helper codeunit
+/// "LT SQT3 Seq"): NumberSequence.Exists (Prepare :49, the sequence found), NumberSequence.Next and List.Add (TryNexts :28,
+/// Nexts :38), Error with a literal text (:30, :44; `Dialog.Error#2`) and ClearLastError (:121 in T1a, the same in T4a and
+/// T6a). Their other statements are procedure calls, assignments, loops, a TryFunction and asserterror, which call no
+/// builtin. Every other builtin, and every operation that is no builtin call (`None`), is not measured.
+pub(crate) fn measured_op(id: Option<BuiltinId>) -> bool {
+    matches!(
+        id,
+        Some(
+            ids::NUMBERSEQUENCE_EXISTS_1
+                | ids::NUMBERSEQUENCE_NEXT_1
+                | ids::LIST_ADD_1
+                | ids::DIALOG_ERROR_2
+                | ids::SYSTEM_CLEARLASTERROR_1
+        )
+    )
 }
 
 /// The calls of a test codeunit under a runner codeunit's Function isolation: its OnRun's, the running test's, how many
@@ -140,6 +185,15 @@ impl Log {
 
     pub(crate) fn commit(&mut self) {
         self.running().commits += 1;
+    }
+
+    /// AL code ran builtin `id`, or (`None`) an operation that is no builtin call: a DotNet call or an event subscriber. The running stretch is no longer quiet unless [`measured_op`]
+    /// lists it.
+    #[inline]
+    pub(crate) fn op(&mut self, id: Option<BuiltinId>) {
+        if !measured_op(id) {
+            self.running().unmeasured_op = true;
+        }
     }
 
     /// The checkpoint after OnRun is taken: the tests begin.
@@ -323,7 +377,8 @@ fn cells(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 /// sequence of every company, test b, the codeunit's second, takes one more, no Commit() in either, and test c reads it
 /// kept. Put back, test b reads `v0`: an IsolatedStorage.SetEncrypted of a Module key (K4b :592) or a Set of a Text of a
 /// Company key (K5b :657), each set with a plain Set at the checkpoint, after the one Commit() of Initialize. `None`: no cell
-/// of the PR; [`left`] reads the cells of corpus PR 1624.
+/// of the PR; [`left`] reads the cells of corpus PR 1624. Three Next on a sequence of the company, kept: corpus PR 1841
+/// (assumption `runner-function-company-three-nexts`), SqNextThree.al T1 :97, T4 :250, T5 :301, T6 :352 under runner 61300.
 fn no_commit_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretch) -> Option<Left> {
     let (kept, restored) = (
         Some(Left::Kept(Assumption::RunnerFunctionNoCommit)),
@@ -354,6 +409,12 @@ fn no_commit_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &S
         (Kind::Sequence, ["Next"] | ["Next", "Next"] | ["Next", "Next", "Next"]) if every && none => kept,
         // D2, D1.
         (Kind::Sequence, ["Next"] | ["Next", "Next"]) if company && none => kept,
+        // Corpus PR 1841 SqNextThree.al under runner 61300: T1 :97 (a TryFunction that succeeds), T4 :250 (Error after
+        // them in the TryFunction), T5 :301 (direct), T6 :352 (Error after them in asserterror); the same reading in all four.
+        // In each, OnRun and test a run only the builtins [`measured_op`] lists ([`Stretch::quiet`]).
+        (Kind::Sequence, ["Next", "Next", "Next"]) if company && test.quiet() && on_run.quiet() => {
+            Some(Left::Kept(Assumption::RunnerFunctionCompanyThreeNexts))
+        }
         // R1.
         (Kind::Sequence, ["Range"]) if every && after_initialize => kept,
         // K4, K5.
@@ -563,6 +624,84 @@ mod tests {
     }
 
     #[test]
+    fn three_nexts_on_the_company_and_one_fact_flipped_each() {
+        // T1, T4, T5, T6 of SqNextThree.al (corpus PR 1841): three Next on a sequence of the company that
+        // was there before the codeunit, OnRun only read it, no Commit(), the codeunit's first test passed: kept.
+        let seq = Kind::Sequence;
+        let own = key("c");
+        let found = stretch(seq, &own, &[("Exists", 0)], 0);
+        let three = stretch(seq, &own, &[("Next", 0), ("Next", 0), ("Next", 0)], 0);
+        let kept = Left::Kept(Assumption::RunnerFunctionCompanyThreeNexts);
+        let p = TestEnd::Passed;
+        let passed = facts(seq, &own, p);
+        assert_eq!(left(&passed, &found, &three), kept);
+        // Flipped, one fact each: a Commit() before or after the Nexts; a Range or Restart after them; a failed test; not the
+        // codeunit's first test; OnRun took a Next; OnRun committed; a major neither probe ran on; the sequence gone after.
+        let calls = |c: &[(&'static str, u32)], commits| stretch(seq, &own, c, commits);
+        let n = ("Next", 0);
+        unmeasured(&passed, &found, &calls(&[n, n, n], 1));
+        unmeasured(
+            &facts(seq, &own, p),
+            &found,
+            &calls(&[("Next", 1), ("Next", 1), ("Next", 1)], 1),
+        );
+        unmeasured(&passed, &found, &calls(&[n, n, n, ("Range", 0)], 0));
+        unmeasured(&passed, &found, &calls(&[n, n, n, ("Restart", 0)], 0));
+        unmeasured(&facts(seq, &own, TestEnd::FailedTrusted), &found, &three);
+        unmeasured(&facts(seq, &own, TestEnd::Other), &found, &three);
+        let later = Facts {
+            first_test: false,
+            ..facts(seq, &own, p)
+        };
+        unmeasured(&later, &found, &three);
+        unmeasured(&passed, &calls(&[("Next", 0)], 0), &three);
+        unmeasured(&passed, &calls(&[("Exists", 0)], 1), &three);
+        let unmeasured_major = Facts {
+            e_cells: false,
+            no_commit_cells: false,
+            ..facts(seq, &own, p)
+        };
+        unmeasured(&unmeasured_major, &found, &three);
+        unmeasured(&gone(facts(seq, &own, p)), &found, &three);
+    }
+
+    #[test]
+    fn quiet_runs_only_measured_ops() {
+        let seq = Kind::Sequence;
+        let all = key("");
+        let mut log = Log::default();
+        for id in [
+            ids::NUMBERSEQUENCE_EXISTS_1,
+            ids::NUMBERSEQUENCE_NEXT_1,
+            ids::LIST_ADD_1,
+            ids::DIALOG_ERROR_2,
+            ids::SYSTEM_CLEARLASTERROR_1,
+        ] {
+            log.op(Some(id));
+        }
+        assert!(log.on_run().quiet());
+        // One operation each that no cell runs: a Commit(), an XMLport export, a Record call, a text builtin, NumberSequence
+        // Current, an operation that is no builtin call.
+        for id in [
+            Some(ids::DATABASE_COMMIT_1),
+            Some(ids::XMLPORT_EXPORT_1),
+            Some(ids::RECORD_ISEMPTY_1),
+            Some(ids::TEXT_STRLEN_1),
+            Some(ids::NUMBERSEQUENCE_CURRENT_1),
+            None,
+        ] {
+            let mut log = Log::default();
+            log.op(id);
+            assert!(!log.on_run().quiet(), "{id:?}");
+            log.begin_tests();
+            assert!(log.test.quiet());
+            log.op(id);
+            assert!(!log.end_test().quiet(), "{id:?}");
+        }
+        assert!(stretch(seq, &all, &[("Next", 0)], 0).quiet());
+    }
+
+    #[test]
     fn the_no_commit_cells_and_one_fact_flipped_each() {
         let seq = Kind::Sequence;
         let (all, own) = (key(""), key("c"));
@@ -582,11 +721,11 @@ mod tests {
         }
         let range = stretch(seq, &all, &[("Range", 1)], 1);
         assert_eq!(left(&facts(seq, &all, p), &found(&all), &range), KEPT_NC);
-        // Flipped: four Nexts; three on the company; another company; a Commit() after; a failed test; not the
+        // Flipped: four Nexts; four on the company; another company; a Commit() after; a failed test; not the
         // codeunit's first test; OnRun took a Next; a Range without Initialize's Commit(); Next then Range; a major corpus
         // PR 1749 did not run on.
         unmeasured(&facts(seq, &all, p), &found(&all), &nexts(&all, 4));
-        unmeasured(&facts(seq, &own, p), &found(&own), &nexts(&own, 3));
+        unmeasured(&facts(seq, &own, p), &found(&own), &nexts(&own, 4));
         let other = key("d");
         unmeasured(&facts(seq, &other, p), &found(&other), &nexts(&other, 1));
         unmeasured(
