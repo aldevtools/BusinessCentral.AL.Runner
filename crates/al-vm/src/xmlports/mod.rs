@@ -98,6 +98,12 @@ fn xerr(message: impl Into<String>, code: &str) -> Signal {
     }))
 }
 
+/// The schema error of an attribute `name` (`uri:local` for one in a namespace) that its element does not declare
+/// (lt-xmlport-query-datatransfer/XpTImportBasic.al:682 Import_AttributeOnItem).
+fn attribute_not_declared(name: &str) -> Signal {
+    schema_error(format!("The '{name}' attribute is not declared."))
+}
+
 /// xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_SchemaMismatch_ThrowsXmlPortInvalidXml
 fn schema_error(why: impl AsRef<str>) -> Signal {
     xerr(

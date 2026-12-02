@@ -282,7 +282,7 @@ codeunit 50474 "NXP Rows"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.CheckCounted(50451, '<p:Items xmlns:p=''''urn:xp''''><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name></p:Item><p:Bad/></p:Items>', 'error:Imported XML cannot validate with the schema: The element ''Items'' in namespace ''urn:xp'' has invalid child element ''Bad'' in namespace ''urn:xp''. List of possible elements expected: ''Item'' in namespace ''urn:xp''.|XmlPortInvalidXml', 1);
+        Helper.CheckCounted(50451, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name></p:Item><p:Bad/></p:Items>', 'error:Imported XML cannot validate with the schema: The element ''Items'' in namespace ''urn:xp'' has invalid child element ''Bad'' in namespace ''urn:xp''. List of possible elements expected: ''Item'' in namespace ''urn:xp''.|XmlPortInvalidXml', 1);
     end;
 
     // a good row, then a row with Code only (inserts counted)
@@ -291,7 +291,7 @@ codeunit 50474 "NXP Rows"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.CheckCounted(50451, '<p:Items xmlns:p=''''urn:xp''''><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name></p:Item><p:Item><p:Code>Q2</p:Code></p:Item></p:Items>', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has incomplete content. List of possible elements expected: ''Name'' in namespace ''urn:xp''.|XmlPortInvalidXml', 1);
+        Helper.CheckCounted(50451, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name></p:Item><p:Item><p:Code>Q2</p:Code></p:Item></p:Items>', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has incomplete content. List of possible elements expected: ''Name'' in namespace ''urn:xp''.|XmlPortInvalidXml', 1);
     end;
 
     // a good row, then an item with default namespace urn:z (inserts counted)
@@ -300,7 +300,7 @@ codeunit 50474 "NXP Rows"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.CheckCounted(50451, '<p:Items xmlns:p=''''urn:xp''''><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name></p:Item><Item xmlns=''urn:z''/></p:Items>', 'error:Imported XML cannot validate with the schema: The element ''Items'' in namespace ''urn:xp'' has invalid child element ''Item'' in namespace ''urn:z''. List of possible elements expected: ''Item'' in namespace ''urn:xp''.|XmlPortInvalidXml', 1);
+        Helper.CheckCounted(50451, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name></p:Item><Item xmlns=''urn:z''/></p:Items>', 'error:Imported XML cannot validate with the schema: The element ''Items'' in namespace ''urn:xp'' has invalid child element ''Item'' in namespace ''urn:z''. List of possible elements expected: ''Item'' in namespace ''urn:xp''.|XmlPortInvalidXml', 1);
     end;
 
     // a good row, then an unprefixed row (inserts counted)
@@ -309,7 +309,7 @@ codeunit 50474 "NXP Rows"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.CheckCounted(50451, '<p:Items xmlns:p=''''urn:xp''''><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name></p:Item><Item><Code>Q2</Code><Name>b</Name></Item></p:Items>', 'error:Imported XML cannot validate with the schema: The element ''Items'' in namespace ''urn:xp'' has invalid child element ''Item''. List of possible elements expected: ''Item'' in namespace ''urn:xp''.|XmlPortInvalidXml', 1);
+        Helper.CheckCounted(50451, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name></p:Item><Item><Code>Q2</Code><Name>b</Name></Item></p:Items>', 'error:Imported XML cannot validate with the schema: The element ''Items'' in namespace ''urn:xp'' has invalid child element ''Item''. List of possible elements expected: ''Item'' in namespace ''urn:xp''.|XmlPortInvalidXml', 1);
     end;
 
     // one row, a Code of 26 characters (inserts counted)
@@ -318,7 +318,7 @@ codeunit 50474 "NXP Rows"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.CheckCounted(50451, '<p:Items xmlns:p=''''urn:xp''''><p:Item><p:Code>ABCDEFGHIJKLMNOPQRSTUVWXYZ</p:Code><p:Name>b</p:Name></p:Item></p:Items>', 'error:The length of the string is 26, but it must be less than or equal to 20 characters. Value: ABCDEFGHIJKLMNOPQRSTUVWXYZ|StringLengthExceeded', 0);
+        Helper.CheckCounted(50451, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>ABCDEFGHIJKLMNOPQRSTUVWXYZ</p:Code><p:Name>b</p:Name></p:Item></p:Items>', 'error:The length of the string is 26, but it must be less than or equal to 20 characters. Value: ABCDEFGHIJKLMNOPQRSTUVWXYZ|StringLengthExceeded', 0);
     end;
 
     // an unknown attribute on a row (inserts counted)
@@ -327,7 +327,7 @@ codeunit 50474 "NXP Rows"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.CheckCounted(50451, '<p:Items xmlns:p=''''urn:xp''''><p:Item foo=''x''><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:Imported XML cannot validate with the schema: The ''foo'' attribute is not declared.|XmlPortInvalidXml', 0);
+        Helper.CheckCounted(50451, '<p:Items xmlns:p=''urn:xp''><p:Item foo=''x''><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:Imported XML cannot validate with the schema: The ''foo'' attribute is not declared.|XmlPortInvalidXml', 0);
     end;
 
     // a row that binds p to urn:xp again (inserts counted)
@@ -336,7 +336,7 @@ codeunit 50474 "NXP Rows"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.CheckCounted(50451, '<p:Items xmlns:p=''''urn:xp''''><p:Item xmlns:p=''urn:xp''><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'ok:Q1=n;', 1);
+        Helper.CheckCounted(50451, '<p:Items xmlns:p=''urn:xp''><p:Item xmlns:p=''urn:xp''><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'ok:Q1=n;', 1);
     end;
 
     // a row that binds p to urn:other (inserts counted)
@@ -345,7 +345,7 @@ codeunit 50474 "NXP Rows"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.CheckCounted(50451, '<p:Items xmlns:p=''''urn:xp''''><p:Item xmlns:p=''urn:other''><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:Imported XML cannot validate with the schema: The element ''Items'' in namespace ''urn:xp'' has invalid child element ''Item'' in namespace ''urn:other''. List of possible elements expected: ''Item'' in namespace ''urn:xp''.|XmlPortInvalidXml', 0);
+        Helper.CheckCounted(50451, '<p:Items xmlns:p=''urn:xp''><p:Item xmlns:p=''urn:other''><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:Imported XML cannot validate with the schema: The element ''Items'' in namespace ''urn:xp'' has invalid child element ''Item'' in namespace ''urn:other''. List of possible elements expected: ''Item'' in namespace ''urn:xp''.|XmlPortInvalidXml', 0);
     end;
 
     // an attribute prefixed into the port's namespace on a row (inserts counted)
@@ -354,7 +354,7 @@ codeunit 50474 "NXP Rows"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.CheckCounted(50451, '<p:Items xmlns:p=''''urn:xp''''><p:Item p:foo=''x''><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:Imported XML cannot validate with the schema: The ''urn:xp:foo'' attribute is not declared.|XmlPortInvalidXml', 0);
+        Helper.CheckCounted(50451, '<p:Items xmlns:p=''urn:xp''><p:Item p:foo=''x''><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:Imported XML cannot validate with the schema: The ''urn:xp:foo'' attribute is not declared.|XmlPortInvalidXml', 0);
     end;
 
     // an unknown attribute on a field element (inserts counted)
@@ -363,7 +363,7 @@ codeunit 50474 "NXP Rows"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.CheckCounted(50451, '<p:Items xmlns:p=''''urn:xp''''><p:Item><p:Code foo=''x''>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:Imported XML cannot validate with the schema: The ''foo'' attribute is not declared.|XmlPortInvalidXml', 0);
+        Helper.CheckCounted(50451, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code foo=''x''>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:Imported XML cannot validate with the schema: The ''foo'' attribute is not declared.|XmlPortInvalidXml', 0);
     end;
 }
 
@@ -377,7 +377,7 @@ codeunit 50475 "NXP Rows MainKept"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.CheckCounted(50451, '<p:Items p:foo=''x'' xmlns:p=''''urn:xp''''><p:Item><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess', 0);
+        Helper.CheckCounted(50451, '<p:Items p:foo=''x'' xmlns:p=''urn:xp''><p:Item><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess', 0);
     end;
 
     // a prefixed attribute on a field element: unmeasured, main's empty-prefix error
@@ -386,7 +386,7 @@ codeunit 50475 "NXP Rows MainKept"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.CheckCounted(50451, '<p:Items xmlns:p=''''urn:xp''''><p:Item><p:Code p:foo=''x''>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess', 0);
+        Helper.CheckCounted(50451, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code p:foo=''x''>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess', 0);
     end;
 
     // an attribute prefixed into a namespace the port lacks: unmeasured, main's empty-prefix error
@@ -395,7 +395,7 @@ codeunit 50475 "NXP Rows MainKept"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.CheckCounted(50451, '<p:Items xmlns:p=''''urn:xp''''><p:Item xmlns:z=''urn:z'' z:foo=''x''><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess', 0);
+        Helper.CheckCounted(50451, '<p:Items xmlns:p=''urn:xp''><p:Item xmlns:z=''urn:z'' z:foo=''x''><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess', 0);
     end;
 }
 
@@ -537,5 +537,55 @@ codeunit 50479 "NXP Attributes And Dates"
         Helper: Codeunit "NXP Helper";
     begin
         Helper.Check(50464, '<Items><Item><Code>Q1</Code><Due>xx</Due></Item></Items>', 'error:The format of the Date ''xx'' does not match your device''s date settings.|DateInvalid');
+    end;
+}
+
+codeunit 50480 "NXP Row Attributes Before Init"
+{
+    Subtype = Test;
+
+    // an unknown attribute on a row, the table element has OnAfterInitRecord: the schema error comes first
+    [Test]
+    procedure Init_Row_UnknownAttribute()
+    var
+        Helper: Codeunit "NXP Helper";
+    begin
+        Helper.Check(50466, '<p:Items xmlns:p=''urn:xp''><p:Item foo=''x''><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:Imported XML cannot validate with the schema: The ''foo'' attribute is not declared.|XmlPortInvalidXml');
+    end;
+
+    // an attribute prefixed into the port's namespace on a row, the table element has OnAfterInitRecord
+    [Test]
+    procedure Init_Row_PrefixedAttribute()
+    var
+        Helper: Codeunit "NXP Helper";
+    begin
+        Helper.Check(50466, '<p:Items xmlns:p=''urn:xp''><p:Item p:foo=''x''><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:Imported XML cannot validate with the schema: The ''urn:xp:foo'' attribute is not declared.|XmlPortInvalidXml');
+    end;
+
+    // a row without attributes: OnAfterInitRecord runs
+    [Test]
+    procedure Init_Row_NoAttribute_TriggerRuns()
+    var
+        Helper: Codeunit "NXP Helper";
+    begin
+        Helper.Check(50466, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:init ran|');
+    end;
+
+    // a field attribute beside the unknown attribute, with OnAfterInitRecord: the order is not measured, main's answer
+    [Test]
+    procedure AttrInit_Row_UnknownAttribute_KeepsMain()
+    var
+        Helper: Codeunit "NXP Helper";
+    begin
+        Helper.Check(50467, '<p:Items xmlns:p=''urn:xp''><p:Item Code=''Q1'' foo=''x''><p:Name>n</p:Name></p:Item></p:Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess');
+    end;
+
+    // the declared field attribute only, with OnAfterInitRecord: the trigger runs
+    [Test]
+    procedure AttrInit_Row_DeclaredAttribute_TriggerRuns()
+    var
+        Helper: Codeunit "NXP Helper";
+    begin
+        Helper.Check(50467, '<p:Items xmlns:p=''urn:xp''><p:Item Code=''Q1''><p:Name>n</p:Name></p:Item></p:Items>', 'error:init ran|');
     end;
 }

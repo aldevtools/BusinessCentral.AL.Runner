@@ -353,6 +353,60 @@ xmlport 50465 "NXP All Attr"
     }
 }
 
+xmlport 50466 "NXP All Init"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            NamespacePrefix = 'p';
+            tableelement(Item; "NXP Item")
+            {
+                NamespacePrefix = 'p';
+                fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
+
+                trigger OnAfterInitRecord()
+                begin
+                    Error('init ran');
+                end;
+            }
+        }
+    }
+}
+
+xmlport 50467 "NXP All Attr Init"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            NamespacePrefix = 'p';
+            tableelement(Item; "NXP Item")
+            {
+                NamespacePrefix = 'p';
+                fieldattribute(Code; Item.Code) { }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
+
+                trigger OnAfterInitRecord()
+                begin
+                    Error('init ran');
+                end;
+            }
+        }
+    }
+}
+
 codeunit 50478 "NXP Insert Counter"
 {
     SingleInstance = true;

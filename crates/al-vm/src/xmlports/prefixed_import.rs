@@ -236,15 +236,40 @@ pub(super) fn undeclared_attribute(schema: &Schema, node: usize, name: &str) -> 
     if layout(xp) != Some(Layout::Prefixed) {
         return None;
     }
-    let text = match (name.split_once(':'), schema.node(node).kind) {
+    let uri_name = match (name.split_once(':'), schema.node(node).kind) {
         (Some((p, local)), ir::XmlNodeKind::Table) => {
             let (_, uri) = xp.namespaces.iter().find(|(q, _)| q == p)?;
-            format!("The '{uri}:{local}' attribute is not declared.")
+            format!("{uri}:{local}")
         }
         _ => return None,
     };
     assume(Assumption::XmlportPrefixedImport);
-    Some(schema_error(text))
+    Some(attribute_not_declared(&uri_name))
+}
+
+/// The schema error of a row of a `Prefixed` port whose table element has only field elements below it and that carries an
+/// attribute: BC raises it before OnAfterInitRecord of that row (XpPrefixedImportWhole.al:1383
+/// RowErrors_AfterGoodRow_SubscriberCount `unknown attribute on a row` 'foo', `prefixed attribute on a row` 'urn:xp:foo', both
+/// with the trace `PreXmlPort,`). `None` for another port, element or shape (the rules of `import_xml.rs` after the trigger).
+pub(super) fn row_attribute_error(schema: &Schema, node: usize, elem: &Elem) -> Option<Signal> {
+    let xp = schema.xp();
+    let only_elements = schema
+        .children(node)
+        .into_iter()
+        .all(|c| schema.node(c).kind == ir::XmlNodeKind::Field);
+    let table = schema.node(node).kind == ir::XmlNodeKind::Table;
+    if !(layout(xp) == Some(Layout::Prefixed) && table && only_elements) {
+        return None;
+    }
+    let (name, _) = elem
+        .attrs
+        .iter()
+        .find(|(n, _)| n != "xmlns" && !n.starts_with("xmlns:"))?;
+    if name.contains(':') {
+        return undeclared_attribute(schema, node, name);
+    }
+    assume(Assumption::XmlportPrefixedImport);
+    Some(attribute_not_declared(name))
 }
 
 /// Whether a Date text that FormatEvaluate = Xml does not read fails with the long text and the code Evaluate
@@ -454,26 +479,31 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
             return None;
         }
         // A row's attribute that the table element does not declare fails before OnAfterInitRecord on BC (:1383 `unknown
-        // attribute on a row`, `prefixed attribute on a row`); the walk checks it after that trigger, so a table element with
-        // an OnAfterInitRecord trigger keeps main's answer.
+        // attribute on a row`, `prefixed attribute on a row`): `row_attribute_error` checks it there when the table element has
+        // field elements only. With an attribute of the table element beside it, the order is not measured: main's answer.
         let init_trigger = xp.nodes.get(1)?.trigger("onafterinitrecord").is_some();
         let declared = |n: &str| {
             xp.nodes
                 .iter()
                 .any(|a| a.parent == Some(1) && a.kind == ir::XmlNodeKind::FieldAttr && a.xml_name == n)
         };
+        let row_attrs = xp
+            .nodes
+            .iter()
+            .any(|a| a.parent == Some(1) && a.kind == ir::XmlNodeKind::FieldAttr);
+        let unmeasured_order = depth == 1 && init_trigger && row_attrs;
         let mut out = Elem::new(&name);
         for (n, v) in &e.attrs {
             match n.split_once(':') {
                 Some(("xmlns", _)) => {}
-                Some(_) if depth == 1 && init_trigger => return None,
+                Some(_) if unmeasured_order => return None,
                 Some((p, local)) if depth == 1 => match port_name(p)? {
                     (Some(q), _) => out.attrs.push((format!("{q}:{local}"), v.clone())),
                     (None, _) => return None,
                 },
                 Some(_) => return None,
                 None if n == "xmlns" => {}
-                None if depth == 1 && !declared(n) && init_trigger => return None,
+                None if unmeasured_order && !declared(n) && n != "xmlns" => return None,
                 None => out.attrs.push((n.clone(), v.clone())),
             }
         }

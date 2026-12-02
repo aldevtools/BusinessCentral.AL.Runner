@@ -66,6 +66,9 @@ impl Session {
                 assigned.push(own);
             }
         }
+        if let Some(e) = prefixed_import::row_attribute_error(schema, node, elem) {
+            return Err(e);
+        }
         self.xp_run_trigger(inst, schema, node, "onafterinitrecord")?;
         // Break in OnAfterInitRecord of a table element right below the root ends the import before that row: the rows before
         // it stay, OnPostXmlPort runs (AyXmlPortFlowTriggers.al:428 Import_init_Break, `...init2;post;`, rows `1=a,`). Deeper it

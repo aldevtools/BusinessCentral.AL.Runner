@@ -427,7 +427,7 @@ impl Session {
                         .iter()
                         .any(|&c| xp.nodes[c].kind == ir::XmlNodeKind::TextAttr && xp.nodes[c].xml_name == attr) =>
             {
-                Err(schema_error(format!("The '{ns}:{attr}' attribute is not declared.")))
+                Err(attribute_not_declared(&format!("{ns}:{attr}")))
             }
             Ok(_) => {
                 unsupported("XmlPort import with UseDefaultNamespace of a document of a shape the corpus does not pin")
@@ -851,7 +851,7 @@ impl Session {
                         && n.ns_prefix.as_deref() == Some(prefix)
                 });
                 if let (Some(uri), true) = (uri, declared) {
-                    return Err(schema_error(format!("The '{uri}:{local}' attribute is not declared.")));
+                    return Err(attribute_not_declared(&format!("{uri}:{local}")));
                 }
             }
             let pinned = !name.contains(':')
@@ -863,7 +863,7 @@ impl Session {
                     "XmlPort import of an attribute {name} the schema does not have (error not pinned)"
                 ));
             }
-            return Err(schema_error(format!("The '{name}' attribute is not declared.")));
+            return Err(attribute_not_declared(name));
         }
         if let Some(a) = missing {
             return Err(schema_error(format!(
