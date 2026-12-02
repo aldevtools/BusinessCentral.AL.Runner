@@ -266,6 +266,31 @@ pub enum AppLogo {
     File(Vec<u8>),
 }
 
+/// The `WebServices.xml` an app ships (at the root of its folder or package): the web services BC publishes when it installs
+/// the app. Read by the runner (`al_deps::load::web_services_xml`); read by the runtime only for `GetUrl(ClientType::Current)`
+/// under `--no-client` (al-vm `geturl/no_client.rs`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum WebServicesXml {
+    /// The app ships none.
+    #[default]
+    None,
+    /// The rows of the file, in file order.
+    Rows(Vec<WebServicesXmlRow>),
+    /// The app ships one that the runner cannot read: why.
+    Unread(String),
+}
+
+/// One row of a `WebServices.xml`: the element texts as the file has them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebServicesXmlRow {
+    /// A `TenantWebService` element (else a `WebService` element).
+    pub tenant: bool,
+    pub object_type: String,
+    pub object_id: String,
+    pub service_name: String,
+    pub published: String,
+}
+
 /// Reads a file of an app's package or folder when the run asks for it: the layout files of a Microsoft app are too many
 /// and too large to hold in the program (Base Application: 460 files, 80 MB). The front end that loaded the app supplies it
 /// (core crates do no OS access, ADR-006).
@@ -352,6 +377,9 @@ pub struct AppInfo {
     /// `translations` is set.
     #[serde(skip)]
     pub translation_source: Option<TranslationSourceRef>,
+    /// The app's `WebServices.xml`. Set by the front end on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub web_services: WebServicesXml,
 }
 
 impl AppInfo {

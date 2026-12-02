@@ -1,0 +1,26 @@
+{
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-947300000061",
+  "name": "Neighbors 9473-seq-failed-runner-61301",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "15.0",
+  "idRanges": [
+    {
+      "from": 53430,
+      "to": 53439
+    },
+    {
+      "from": 61301,
+      "to": 61301
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "23de40a6-dfe8-4f80-80db-d70f83ce8caf",
+      "name": "Test Runner",
+      "publisher": "Microsoft",
+      "version": "27.0.0.0"
+    }
+  ]
+}

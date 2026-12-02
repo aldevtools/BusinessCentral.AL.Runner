@@ -1035,6 +1035,9 @@ impl Session {
         // The take below writes back only what this call's routine left as it failed (errors/TestTryFunctionContracts.al:85-95,
         // codeunits/TestScopeIsolationContracts.al:63-77): what an earlier error left, wherever it ended, is not this call's.
         self.error_finals = None;
+        if self.call_stack.len() == self.test_frame_base() + 1 {
+            self.note_test_locals(f);
+        }
         let result = self.call_with_facts(object, routine, inst, values, facts);
         if try_call {
             self.leave_used_try();
