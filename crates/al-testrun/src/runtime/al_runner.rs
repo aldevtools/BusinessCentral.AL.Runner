@@ -8,7 +8,7 @@
 //!
 //! How the platform calls the triggers is pinned by ADR-066 probes P1-P5 and P8 (the isolation-probe app's runners 61330
 //! and 61331 and its reader, corpus:"LT RP Reader", Windows nightly on BC
-//! majors 27, 28 and 29): once for the codeunit itself with FunctionName '' around everything, then around a declared
+//! 27.5, 28.5 and 29.0): once for the codeunit itself with FunctionName '' around everything, then around a declared
 //! OnRun and each method; their writes are committed and survive the isolation rollback (probe P4).
 
 use super::runner_reset::{RunnerReset, test_permissions};
@@ -486,7 +486,7 @@ impl<R> al_vm::TestCodeunitHost for Host<'_, R> {
 
 /// What `Ok := Codeunit.Run(test codeunit)` returns in a runner for the outcomes of its run and whether its OnRun trigger
 /// raised an error (`on_run_error`): false when a method failed or the OnRun trigger failed, with the OnRun error as the
-/// last error (RpReader.Codeunit.al:109-125, ADR-066 P5 on BC majors 27, 28 and 29). P5 measures nothing else: when every
+/// last error (RpReader.Codeunit.al:109-125, ADR-066 P5 on BC 27.5, 28.5 and 29.0). P5 measures nothing else: when every
 /// test passed, or a test was not run and none failed, the answer is not known.
 pub(crate) fn run_result(ran: &Result<Outcomes, Outcomes>, on_run_error: bool) -> Result<bool, String> {
     if on_run_error {

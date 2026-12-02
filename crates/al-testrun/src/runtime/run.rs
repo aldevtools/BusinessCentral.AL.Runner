@@ -158,7 +158,7 @@ pub fn run_codeunit_each_test_alone(
 
 /// The frames BC's test runner has below a test, as `SessionInformation.Callstack` shows them
 /// (corpus session-system/TestSessionInformationCallstackContracts.al:89-97 and the failure texts of the
-/// corpus CI on majors 27, 28 and 29, where the lines are the same). The runner's own app is
+/// corpus CI on 27.5, 28.5 and 29.0, where the lines are the same). The runner's own app is
 /// `Test Runner by Microsoft`; its version is the loaded app's, else the run's BC version.
 ///
 /// The frames follow the routing of the test codeunit: one BC runs on the TestRunnerHub (`hub_leg`, `corpus.rs` `on_hub`:
@@ -167,7 +167,7 @@ pub fn run_codeunit_each_test_alone(
 /// (corpus:"LT RF Callstack Frames Plain", every `Plain` case, BC 28.5 and 29.0; the hub adds no AL frame).
 /// Every other codeunit, and on BC 27 every codeunit, runs under Microsoft's runner 130450
 /// (the file header of corpus:"LT RQ Codeunit A") and shows the six frames (corpus:"LT RF Callstack Frames Handler", every case
-/// on BC majors 27, 28 and 29, and corpus:"LT RF Callstack Frames Plain", every case on 27.5). A run without the corpus routing (`hub_leg` not set) shows
+/// on BC 27.5, 28.5 and 29.0, and corpus:"LT RF Callstack Frames Plain", every case on 27.5). A run without the corpus routing (`hub_leg` not set) shows
 /// the six frames, as before the hub leg was told apart.
 pub(crate) fn runner_frames(program: &al_ir::Program, engine: &Engine, hub_leg: bool) -> String {
     if hub_leg
@@ -687,7 +687,7 @@ fn run_codeunit_inner(
     }
     // A test runner codeunit with TestIsolation = Disabled (al-runner --isolation disabled) runs: what it keeps between
     // tests and for the later codeunits is the probe of corpus writer SD (tests/al-language-isolation-probe/src, runner 61304,
-    // real BC majors 27, 28 and 29 on Windows containers; the corpus nightly runs only 61300 and 61301). BC's TestRunnerHub under a codeunit's RequiredTestIsolation = Disabled is pinned
+    // real BC 27.5, 28.5 and 29.0 on Windows containers; the corpus nightly runs only 61300 and 61301). BC's TestRunnerHub under a codeunit's RequiredTestIsolation = Disabled is pinned
     // (QuCommitIsolation.al:572-718, `Scratch::hub`).
     let runner_disabled = isolation == TestIsolation::Disabled && !scratch.hub && !execute;
     // A test runner codeunit with TestIsolation = Function (al-runner --isolation test), not the hub.

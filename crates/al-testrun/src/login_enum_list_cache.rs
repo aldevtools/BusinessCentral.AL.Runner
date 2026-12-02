@@ -13,7 +13,7 @@
 //! (no Extensible property); no enumextension extends them. The test session reads what the login left in the first
 //! test (:21, :249), after a test's change in the second test (:50, :270) and in a second codeunit (:83, :296), from test
 //! code, the OnInsert trigger of an Insert(true) (:160) and an OnCompanyOpenCompleted subscriber after the login (:184);
-//! the same on a local BC majors 27, 28 and 29. No cell reads it from a handler function or the test runner's steps
+//! the same on a local BC 27.5, 28.5 and 29.0. No cell reads it from a handler function or the test runner's steps
 //! (`partner_login.rs` `TEST_READS_ONLY`). Cell "LT UL XA Ask One" (98927), a setup-ask fill before a second login
 //! subscriber's change, is not served here: `partner_login::kept` asks that no login subscriber changed the codeunit before.
 //!

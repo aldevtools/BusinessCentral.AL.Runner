@@ -1,7 +1,7 @@
 //! `Database.MinimumActiveRowVersion` while the tests of a test codeunit run.
 //!
 //! What BC shows (corpus probe tests/al-language/metadata/platform-tables/MinimumActiveRowVersionStages.al, corpus PR 1236,
-//! measured on BC majors 27, 28 and 29; header at lines 4-8): the value is fixed when the test codeunit starts, at
+//! measured on BC 27.5, 28.5 and 29.0; header at lines 4-8): the value is fixed when the test codeunit starts, at
 //! LastUsedRowVersion() + 1 before any write of the codeunit, and does not move for the rest of the codeunit. `MRV Sequence`.Run
 //! (lines 66-122): the first read in a codeunit is LastUsedRowVersion() + 1, the value stays the same through an open Insert
 //! and Modify, Commit, more writes, a DeleteAll and its Commit, and in the next test (codeunits 97987, 97988 and 97989 at

@@ -167,7 +167,7 @@ const LAST_ROW_EDIT_VIEW: &[(PageMode, Landing)] = &[
 ];
 
 /// The forms of EmptyPartRecLinkList.al (corpus pull request 1339, commit 831ae544), each cell `act=76840/<link values>/0/`:
-/// observed on BC majors 27, 28 and 29 alike.
+/// observed on BC 27.5, 28.5 and 29.0 alike.
 const FORM_CELLS: [FormCell; 5] = [
     // Page 76854 "PG EPL List DocBoth": OpenEdit as opened (:1800), GoToRecord to the last of two rows (:1818), GoToRecord to the
     // only row opened for edit (:1836) and for view (:1854).

@@ -68,7 +68,7 @@ enum EventAttr {
 /// (ExtensionEventSubscriptionRows.al:52-150; the Base Application objects of [`ACTIVE_CELLS`]).
 type Cell = (Base, EventAttr, bool, bool, bool, Placement);
 
-/// The cells of events/extension-events/ExtensionEventSubscriptionRows.al (identical on BC majors 27, 28 and 29): Event Type Integration or Business as declared, Publisher Object Type and ID of the base object,
+/// The cells of events/extension-events/ExtensionEventSubscriptionRows.al (identical on BC 27.5, 28.5 and 29.0): Event Type Integration or Business as declared, Publisher Object Type and ID of the base object,
 /// Published Function the event's name, Active Yes, Error Information blank.
 const ROW_CELLS: &[Cell] = &[
     // :178-188
@@ -140,7 +140,7 @@ const ROW_CELLS: &[Cell] = &[
 
 /// The cells only Microsoft's tests measure, Active Yes and a blank Error Information and nothing else (Tests-Misc codeunit
 /// 134299 "Test Partner Integration Event", TestPartnerIntegrationEvent.Codeunit.al:157-191, TestAllSubscriptionsAreActive and
-/// TestSubscriptionTableHasNoErrors; the facts are alike in the BC majors 27, 28 and 29 sources): Base Application's "Serv.
+/// TestSubscriptionTableHasNoErrors; the facts are alike in the BC 27.5, 28.5 and 29.0 sources): Base Application's "Serv.
 /// Integration Mgt".SetIsDocumentArchiveTable_OnAfterSetIsDocumentArchiveTable on System Application's "Retention Policy Setup
 /// Lines", pageextension 3997 "Reten. Pol. Setup Lines Ext."; Base Application's "Check Dimensions".OnOpenRelatedRecord on
 /// "Error Messages", pageextension 705 "Error Messages Extension", all three in Base Application. Assumption

@@ -421,7 +421,7 @@ pub enum Gate {
     /// The header name rules of `HttpHeaders.Add` are probed from BC 28: the test is `#if BC28PLUS` (http/HttpHeaders.al:282).
     HttpHeaderNameRulesProbedFrom28,
     /// A query with `ReadState = ReadCommitted` needs app runtime 18.0, so it compiles from BC 29 only; `ReadShared` compiles on
-    /// majors 27, 28 and 29 (queries/TestQueryReadStateContracts.al:10, the BC29PLUS guards). Not consumed yet.
+    /// 27.5, 28.5 and 29.0 (queries/TestQueryReadStateContracts.al:10, the BC29PLUS guards). Not consumed yet.
     QueryReadCommittedFrom29,
     /// `DataTransfer.AddDestinationFilter` needs app runtime 17: the corpus tests are compiled from BC 28 on and BC 27 refuses the
     /// method at compile time (install-upgrade/AsDataTransferDestFilter.al, AsDtInstallRead.al, AsDtInstaller.al; must-not-compile
@@ -1483,7 +1483,7 @@ pub fn other_record_option_member_names_confirmed(bc_major: u16) -> Resolved<boo
 /// Whether `TestPage.GetField` with the control id of a field a page extension adds (the extension's id and the field's name)
 /// finds the field on `bc_major` when the field states no ApplicationArea of its own: BC 27 finds it, BC 28 and 29 do not;
 /// a major that was not measured inherits the nearest one below it. Corpus pull request 1538 (open), testpage/GetFieldByControlId.al:589
-/// (Card_ExtensionControl, guarded `#if BC28PLUS`) and :2822, in its CI on BC majors 27, 28 and 29 and on a local BC 29.1 (one
+/// (Card_ExtensionControl, guarded `#if BC28PLUS`) and :2822, in its CI on BC 27.5, 28.5 and 29.0 and on a local BC 29.1 (one
 /// with ApplicationArea = All is found on each, :2804). Not a [`Gate`] yet: a gate's evidence is a file of the pinned corpus, so
 /// this becomes one when the probe is pinned. Consumed by `al-vm` pages/get_field.rs.
 pub fn getfield_finds_extension_fields(bc_major: u16) -> Resolved<bool> {

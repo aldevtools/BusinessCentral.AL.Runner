@@ -267,7 +267,7 @@ fn is_production(s: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> R
 }
 
 /// `IsWSKeyAllowed()`, which Base Application's User Card reads when it opens in SaaS (AL Runner issue 7447). Measured Yes,
-/// also as a condition, on BC majors 27, 28 and 29 (corpus PR 1330, al-language-onprem-dotnet/dotnet/dotnet/IsWSKeyAllowed.al:34).
+/// also as a condition, on BC 27.5, 28.5 and 29.0 (corpus PR 1330, al-language-onprem-dotnet/dotnet/dotnet/IsWSKeyAllowed.al:34).
 // Listed in CONSTANT_ANSWERS: must stay read-only; a write here must remove it from the list.
 fn is_ws_key_allowed(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(args, "NavTenantSettingsHelper.IsWSKeyAllowed")?;
@@ -345,7 +345,7 @@ fn try_get_string_tenant_setting(
 }
 
 /// `GetPlatformVersion()`: the platform file version as a `System.Version`. Its ToString equals Base Application's
-/// `"Application System Constants".PlatformFileVersion()` on majors 27, 28 and 29 (corpus master
+/// `"Application System Constants".PlatformFileVersion()` on 27.5, 28.5 and 29.0 (corpus master
 /// tests/al-language-onprem-dotnet/dotnet/platform-version/Y35PlatformVersion.al C304_GetPlatformVersion), so the runtime
 /// asks codeunit 9015 of the loaded Base Application and parses the text with `System.Version.Parse` on the host. Without
 /// that codeunit, or when the demand-driven compile left it out, the value is not known: refused.

@@ -429,7 +429,7 @@ impl Session {
     /// With DisableWriteInsideTryFunctions off (`Engine::write_in_try_allowed`, al-runner issue 7143, Business Central online)
     /// a write of a TryFunction whose result is used runs like any write: Insert, Modify, Delete, DeleteAll, ModifyAll, Rename
     /// and Commit change the rows, the TryFunction returns true, and an error after the write makes it return false without
-    /// undoing the write (corpus tests/al-language-trywrite-allowed/TryWriteAllowed.al:44-144, measured on majors 27, 28 and 29
+    /// undoing the write (corpus tests/al-language-trywrite-allowed/TryWriteAllowed.al:44-144, measured on 27.5, 28.5 and 29.0
     /// in the corpus CI job "BC TryWrites"). The table's triggers run as for any write (the table there, LT CU Row, has OnInsert
     /// and OnModify: errors/CuFixtures.al:20-30). The same holds in install code: OnInstallAppPerDatabase writing DataPerCompany =
     /// false tables, also after NavApp.GetResource and Media.ImportStream (trywrite-allowed/TryWriteInstall.al:52-372, al-runner issue
@@ -446,7 +446,7 @@ impl Session {
 
     /// Delete, DeleteAll, ModifyAll and Rename of a database table inside a TryFunction whose result is used raise
     /// TryFunctionWrite named DELETE, DELETEALL, MODIFYALL and RENAME, before any row changes; DeleteAll also on an empty
-    /// table (errors/lt-r7143-try-write/R7143TryWriteDeny.al:94-176, corpus PR 1156, measured on majors 27, 28 and 29;
+    /// table (errors/lt-r7143-try-write/R7143TryWriteDeny.al:94-176, corpus PR 1156, measured on 27.5, 28.5 and 29.0;
     /// al-runner issue 7143). Whether the check comes before
     /// the table's own triggers and the subscribers is not pinned: a table that has any is refused. Other writes keep
     /// `refuse_used_try_write`.

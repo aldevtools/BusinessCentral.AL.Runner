@@ -113,7 +113,7 @@ impl Session {
     /// The type of the record field a control of a page with no source table is bound to, when it names a field of a global
     /// record: Code, Text, Integer, Decimal, Boolean, Date, BigInteger, Time and Option are pinned (testpage/no-source-controls/
     /// NoSourceGlobalRecordSetValue.al:180; al-runner issue 6918). An Option field there
-    /// shows and takes its member names (majors 27, 28 and 29).
+    /// shows and takes its member names (27.5, 28.5 and 29.0).
     /// On a request page see `request_record_choice_type`.
     fn global_record_field_type(&self, st: &St, idx: usize, no_source_expr: bool) -> Result<Option<RtType>, Signal> {
         if !no_source_expr {
@@ -2038,7 +2038,7 @@ impl Session {
     /// TestPage: the extensions' OnBeforeValidate in extension order, the control's own OnValidate when it has one, then the
     /// extensions' OnAfterValidate (corpus pages/extensions/W2ExtModify.al:367-386 Validate_VariableControl `low.before.VarName(first);
     /// high.before.VarName(first);page.VarName(first);low.after.VarName(first);high.after.VarName(first);`, :388-401
-    /// Validate_VariableControlWithoutOwnTrigger; BC majors 27, 28 and 29; al-runner issue 7372). The same order on a
+    /// Validate_VariableControlWithoutOwnTrigger; BC 27.5, 28.5 and 29.0; al-runner issue 7372). The same order on a
     /// StandardDialog page with no source table, run modally and set from a ModalPageHandler or opened with OpenEdit
     /// (pages/extensions/ModifyVariableControlOnDialog.al:188-190, :207, :232, :258, :282-284). A part and every other page
     /// type are not pinned yet.

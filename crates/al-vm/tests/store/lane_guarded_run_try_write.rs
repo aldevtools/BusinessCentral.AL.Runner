@@ -2,7 +2,7 @@
 //! the guard traps it (returns false, last error text and code set, the run's rows undone).
 //!
 //! Pinned by errors/Y68Small.al:211-274 (Q6_CodeunitRun_GuardedOnRunWrites_*), values measured on the
-//! majors 27, 28 and 29 CI containers (the SaaS server does not apply the rule).
+//! 27.5, 28.5 and 29.0 CI containers (the SaaS server does not apply the rule).
 
 use al_builtins::native::Signal;
 use al_testkit::{run_in, text};

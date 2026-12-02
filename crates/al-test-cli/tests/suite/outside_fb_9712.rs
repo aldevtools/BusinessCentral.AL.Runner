@@ -1,5 +1,5 @@
 //! Two handlers of one kind bound to one test (al-runner issue 9712; corpus pull request 1710, open:
-//! tests/al-language-isolation-probe/src/RpP9TwoHandlers.al, measured on a local BC 29.0, and on majors 27, 28 and 29 in its
+//! tests/al-language-isolation-probe/src/RpP9TwoHandlers.al, measured on a local BC 29.0, and on 27.5, 28.5 and 29.0 in its
 //! review; only the Windows nightly runs that app). The first handler listed takes every call of its kind, and a test that
 //! ends without an error fails with "The following UI handlers were not executed: <names>" (assumption
 //! `shadowed-ui-handler`). The cells and the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
@@ -173,7 +173,7 @@ fn outcome_in<'a>(rt: &'a al_testrun::runtime::CorpusRuntime, test: &str) -> &'a
     &rt.results().iter().find(|t| t.test == test).expect("a result").outcome
 }
 
-/// The cells were read on a local BC majors 27, 28 and 29 (corpus PR 1710 and its review): each major serves them alike.
+/// The cells were read on a local BC 27.5, 28.5 and 29.0 (corpus PR 1710 and its review): each major serves them alike.
 #[test]
 fn issue_9712_every_major_is_served() {
     for bc in ["27.5", "28.5", "29.0"] {

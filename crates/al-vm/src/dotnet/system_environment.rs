@@ -1,6 +1,6 @@
 //! `Microsoft.Dynamics.Nav.SystemEnvironment.SystemEnvironment`, the server class behind System Application's
 //! "Type Helper".NewLine and "XML DOM Management" (al-runner issue 6924, item 2.4). Pinned by
-//! tests/al-language-onprem-dotnet/dotnet/server-helpers/Y58ServerHelpers.al (real BC majors 27, 28 and 29):
+//! tests/al-language-onprem-dotnet/dotnet/server-helpers/Y58ServerHelpers.al (real BC 27.5, 28.5 and 29.0):
 //!
 //! - the constructor (:408-439 SystemEnvironment_New_NewLine): `IsNull` is Yes before it and No after it.
 //! - `NewLine` (:408-439): the corpus pins only that its last character is code 10 (the Linux CI containers measured LF;

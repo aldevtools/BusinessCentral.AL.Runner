@@ -1,7 +1,7 @@
 //! ADR-062 stage 1: TableData writes of a session whose permissions a test lowered through `Permissions Mock`.
 //!
 //! Each test below mirrors one probe of corpus `tests/al-language/permissions/lt-y19-perm-probes/` (corpus master, PR
-//! 914; BC majors 27, 28 and 29 agree) or an older pin. A denial in a pinned shape raises BC's error; an access the sets
+//! 914; BC 27.5, 28.5 and 29.0 agree) or an older pin. A denial in a pinned shape raises BC's error; an access the sets
 //! allow runs; a denial in a shape no probe covers refuses the test (ADR-062 section 2, the safety rule).
 
 use al_sema::workspace::AppSource;

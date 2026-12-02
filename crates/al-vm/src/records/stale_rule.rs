@@ -1,6 +1,6 @@
 //! The one rule for a write through a stale record buffer (al-runner issues 7657 and 6924).
 //!
-//! A buffer is stale when the last Commit left its row newer than the buffer. Measured on BC majors 27, 28 and 29
+//! A buffer is stale when the last Commit left its row newer than the buffer. Measured on BC 27.5, 28.5 and 29.0
 //! (record/crud/StaleRuleMatrix.al, 133 cells, the same on all three) together with the earlier pins
 //! (record/TestRecordStaleBufferWrite.al, record/crud/SbStaleOwnModify.al, Y27StaleOtherVarTests.al, Y27StaleOwnInsertMore.al,
 //! Y76StaleBuffers.al, StaleTwoCommitsOtherVars.al, record/stale-find/Y89StaleFind.al):

@@ -3,7 +3,7 @@
 //! `ServerSetting.GetEnableMembershipEntitlement()` asked the host on first use. Microsoft's login code fills them too.
 //!
 //! Measured (corpus PR 1490, open, P2LoginMemoTests.al P2A_06 and P2A_11, with the XApp A subscriber of
-//! P2XaLoginMemos.al, on BC majors 27, 28 and 29): an `OnAfterLogin` subscriber of an app the run compiles as an app under
+//! P2XaLoginMemos.al, on BC 27.5, 28.5 and 29.0): an `OnAfterLogin` subscriber of an app the run compiles as an app under
 //! test calls those three procedures from its own codeunit; the test, and a table trigger the test runs, get the same
 //! three values the subscriber saw. What a partner subscriber left there is kept (`partner_login::kept`).
 //!
@@ -13,7 +13,7 @@
 //! codeunit run again with the subscribers raised alone (`login::Login::Own` with `memo_alone`). That they get there what
 //! they get inside the login is the assumption `login-own-memo-alone`, marked at the reads (`partner_login::own_step`).
 //! The facades and memos are matched by id, name and publisher: Microsoft's apps are compiled from their real source
-//! (ADR-013), whose bodies on BC majors 27, 28 and 29 the probe ran.
+//! (ADR-013), whose bodies on BC 27.5, 28.5 and 29.0 the probe ran.
 //!
 //! Also the caches of Microsoft's apps that a partner subscriber's login fill corpus PR 1571 measured (merged, not yet
 //! pinned; al-runner issue 8945), for `partner_login::kept`: 3702 filled by two subscribers of one app ([`env_info_pair`], cell E1) and the

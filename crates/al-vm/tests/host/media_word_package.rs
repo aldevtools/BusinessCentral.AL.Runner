@@ -1,5 +1,5 @@
 //! Word packages in Media and MediaSet fields (al-builtins `media_word_package`): what BC stores for a .docx and its neighbors,
-//! measured on Windows BC majors 27, 28 and 29 by corpus PR 1469 (onprem streams/media/MediaDocxRezip.al, not in the pinned corpus yet).
+//! measured on Windows BC 27.5, 28.5 and 29.0 by corpus PR 1469 (onprem streams/media/MediaDocxRezip.al, not in the pinned corpus yet).
 //! The paths run through the assumptions `media-word-package-rezipped`, `media-word-import-not-a-package` and `media-zip-mime-export-kept`.
 
 use super::media::{import_with_files, local_header, word_package};

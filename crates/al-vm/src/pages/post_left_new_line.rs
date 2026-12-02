@@ -142,7 +142,7 @@ enum Opened {
 /// the other row, the subscribers and the open.
 type Cell = (PageText, usize, OtherRow, Subscribers, Opened);
 
-/// The cells the pinned testpage/R7821JournalPostVariants.al measures on BC majors 27, 28 and 29, each with the test that
+/// The cells the pinned testpage/R7821JournalPostVariants.al measures on BC 27.5, 28.5 and 29.0, each with the test that
 /// measures it. Every one runs the blank line three times after OnAfterGetRecord of the deleted row, shows line 0 (and batch
 /// B1), runs nothing on Close and leaves no row of batch B1. The cells of the base page need both subscriber codeunits declared
 /// (`Subscribers::Unbound` when none is bound), as the corpus app declares them; the cells of the Batch Name page need none.

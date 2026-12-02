@@ -1,7 +1,7 @@
 //! A List that stood on its new-row line over an empty view, after an action stored one row through another record variable (a
 //! processing report the action ran): the list is back on its new-row line with the row behind it (`empty_page_after_action`,
 //! `PageState::empty_list_row_behind`). The calls that follow (al-runner issue 7478;
-//! pages/actions/ActionReportInsertsOneRowOnEmptyList.al, BC majors 27, 28 and 29):
+//! pages/actions/ActionReportInsertsOneRowOnEmptyList.al, BC 27.5, 28.5 and 29.0):
 //! - OK closes the page and inserts nothing; the row stays (:98 OneRow_DelayedInsertList_ReportWithRequestPage_Ok, :204
 //!   OneRow_PlainList_ReportWithRequestPage_Ok);
 //! - on the DelayedInsert list, Next answers No and the line stays (:128); Previous, Last and GoToKey of the row answer Yes and

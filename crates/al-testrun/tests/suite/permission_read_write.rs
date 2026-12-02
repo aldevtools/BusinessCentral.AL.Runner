@@ -3,7 +3,7 @@
 //! Values: corpus `corpus:"LT Y24 Perm Reads"` Y24_P19_ReadWritePermission (indirect
 //! `r`, `i`, `im`, `imd`, `rimd`, inside an object whose Permissions names the table), and for the cases that file does not
 //! pin (R alone, RI, RIM, RIMD direct, RecordRef; the `SetExactPermissionSet` variant needs Execute, stage 3) the hand-off of the Y75 probe
-//! (`corpus:"LT Y75 Perm ReadWrite"`, corpus PR 1031; BC majors 27, 28 and 29 agree). Issue 6756.
+//! (`corpus:"LT Y75 Perm ReadWrite"`, corpus PR 1031; BC 27.5, 28.5 and 29.0 agree). Issue 6756.
 
 use super::permission_writes::run_main;
 use al_testrun::Outcome;

@@ -1,7 +1,7 @@
 //! The text .NET gives for `ToString()` of a DotNet `System.DateTime`, set to BC's (al-runner issue 9395).
 //!
 //! The sidecar runs with culture en-US (tools/dotnet-sidecar `Program.cs`), and its ICU data writes a narrow no-break
-//! space (U+202F) between the seconds and AM or PM. BC on Linux majors 27, 28 and 29 writes a plain space there
+//! space (U+202F) between the seconds and AM or PM. BC on Linux 27.5, 28.5 and 29.0 writes a plain space there
 //! (assumption `dotnet-datetime-tostring-plain-space`, corpus pull request 1653,
 //! tests/al-language-onprem-dotnet/dotnet/datetime-kind/DotNetDateTimeKind.al, the tostring step of every origin:
 //! PM at :377 and :701, AM at :521). The call still goes to .NET; only that one character of its answer changes.

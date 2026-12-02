@@ -217,7 +217,7 @@ pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entr
             r[pos(t, 8)] = Value::Boolean(data_update);
             r[pos(t, 9)] = Value::Text(format!("{version}.0").into());
             // Description (3), "Learn More Link" (4) and "Description In English" (10) of the keys
-            // FEATURE_KEY_TEXTS names (metadata/platform-tables/BaFeatureKeyTexts.al pins them on majors 27, 28 and 29, and
+            // FEATURE_KEY_TEXTS names (metadata/platform-tables/BaFeatureKeyTexts.al pins them on 27.5, 28.5 and 29.0, and
             // record/FeatureKeyRowsReads291.al:81-104 measured the same texts with the fourth list); the Description of the other keys of
             // the fourth list from FEATURE_KEY_DESCRIPTIONS_291; unknown for any other column and key.
             let texts = FEATURE_KEY_TEXTS.iter().find(|(k, _, _)| *k == id);

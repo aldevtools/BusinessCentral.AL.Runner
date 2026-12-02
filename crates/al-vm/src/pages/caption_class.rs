@@ -453,7 +453,7 @@ impl Session {
     /// not a number: the text as it is, on a table read and on a Card or List control, also over a Caption property (corpus
     /// record/captions/CaptionExpressionPlainText.al:238-262 FieldCaption and FieldRef.Caption `asint=All|plainformat=Item|
     /// plainlabel=Plain label text|...|nonnumeric=Zed,some text|withcaption=Item`, :280 inside the Error of OnInsert `Already
-    /// there. Resource = .`, :296-344 the Card and List controls; BC majors 27, 28 and 29; al-runner issue 7382).
+    /// there. Resource = .`, :296-344 the Card and List controls; BC 27.5, 28.5 and 29.0; al-runner issue 7382).
     /// The text goes to the translation as a literal of the same shape does: a text with no comma raises no event
     /// (types/PSCaptionClass.al:5-8), or OnAfterCaptionClassResolve once per session while a subscriber listens
     /// (record/captions/WcExtFieldAfterResolve.al WcExtField_NoComma_FieldCaption; the corpus run that pins the captions above

@@ -63,7 +63,7 @@ const REPRO: &str = "var Master: Record \"S Master\"; Child: Record \"S Child\";
     exit(GetLastErrorText() + '|' + GetLastErrorCode());
 end;";
 
-// The values are the same on BC majors 27, 28 and 29 (:1239, :3007): two backslash characters, no CR or LF, code DB:Ok.
+// The values are the same on BC 27.5, 28.5 and 29.0 (:1239, :3007): two backslash characters, no CR or LF, code DB:Ok.
 #[test]
 fn the_reporters_rename_from_a_blank_key_raises_bcs_error_on_every_major() {
     for bc in ["27.0", "28.0", "29.0"] {

@@ -86,7 +86,7 @@ impl Session {
         };
         // Every enqueue runs its task, also a second one a page part enqueues for the record of its previous enqueue: BC logs a
         // new enqueue and its completion each time OnAfterGetCurrRecord enqueues (pending pin, corpus pull request 1332:
-        // pages/background-tasks/BgTaskPartReenqueue.al GoToRecord_TheSameRowTwice, BC majors 27, 28 and 29; al-runner issue
+        // pages/background-tasks/BgTaskPartReenqueue.al GoToRecord_TheSameRowTwice, BC 27.5, 28.5 and 29.0; al-runner issue
         // 7576). Microsoft's tests need it (Tests-SCM 137275, 137033, 137285, 137035, 137014; Tests-ERM-Purchase 133772). When
         // TestPage.GoToRecord runs the part's OnAfterGetCurrRecord is a separate rule (same probe file).
         let id = {
@@ -191,7 +191,7 @@ impl Session {
     }
 
     /// The worker runs in a child session (al-runner issue 7342; corpus master
-    /// pages/background-tasks/PbtChildSession.al, measured on BC majors 27, 28 and 29): its `SessionId()` is not the test
+    /// pages/background-tasks/PbtChildSession.al, measured on BC 27.5, 28.5 and 29.0): its `SessionId()` is not the test
     /// session's (:209-229, :334-367); its SingleInstance codeunits start empty in every task and what it sets there is
     /// not seen by the test afterwards (:231-248, :250-270 `1;1;1;`); a manual binding of the test does not answer there
     /// while an automatic subscriber does (:272-305, :334-367), so a worker that needs the binding fails and raises

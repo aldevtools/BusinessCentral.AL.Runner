@@ -1,6 +1,6 @@
 //! `Report.WordXmlPart([Number,] [ExtendedFormat])`: the custom XML part a Word layout binds to, built from the report's data
 //! items, columns and labels alone (nothing runs). Pinned by the corpus probe reports/WordXmlPartNames.al (al-runner issues 6993
-//! and 6994, BC majors 27, 28 and 29) and reports/AqTests.al:244-264:
+//! and 6994, BC 27.5, 28.5 and 29.0) and reports/AqTests.al:244-264:
 //! - `<?xml version="1.0" encoding="utf-16"?>`, then the root `NavWordReportXmlPart` whose namespace is
 //!   `urn:microsoft-dynamics-nav/reports/<name>/<id>/`, or with the flag
 //!   `urn:microsoft-dynamics-businesscentral/internal/extended/reports/<name>/<id>/`; lines end in CR LF, two spaces indent;

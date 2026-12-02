@@ -1,4 +1,4 @@
-//! Cells of the GlobalLanguage probe (corpus PR 1428, measured on BC majors 27, 28 and 29) that main answered wrongly or
+//! Cells of the GlobalLanguage probe (corpus PR 1428, measured on BC 27.5, 28.5 and 29.0) that main answered wrongly or
 //! refused: the closing-date letter of the readers, the localized Date filter error, CalcDate's letters. Each measured cell
 //! runs through its assumption entry (a flagged pass); each neighbor keeps main's answer or refuses.
 

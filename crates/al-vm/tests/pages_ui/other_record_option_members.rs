@@ -1,5 +1,5 @@
 //! A List page control bound to a field of another record variable of the page (al-runner issue 7005; corpus
-//! pages/controls/OtherRecordOptionMembers.al, measured on the CI legs majors 27, 28 and 29; the reporter's Windows BC 28.5 run
+//! pages/controls/OtherRecordOptionMembers.al, measured on the CI legs 27.5, 28.5 and 29.0; the reporter's Windows BC 28.5 run
 //! agrees): an Option field with OptionCaption shows its member name before BC 29 and its caption from BC 29; every such control
 //! reads blank while the list shows no row.
 

@@ -2,7 +2,7 @@
 //! OnAfterGetRecord asks for (AL Runner issue 7447): `TryGetAuthenticationKey`, `TryGetNameIdentifier`,
 //! `TryGetWebServicesKey` and `GetAuthenticationStatus`.
 //!
-//! Measured on BC majors 27, 28 and 29 (corpus PR 1330, al-language-onprem
+//! Measured on BC 27.5, 28.5 and 29.0 (corpus PR 1330, al-language-onprem
 //! session-system/database-and-blob-operations/SetUserPasswordStatement.al:323): for a user row AL inserted (User Name,
 //! License Type, State only), for that user after `SetUserPassword`, and for the session user, GetACSStatus formats as 0
 //! (both Try calls succeed with a blank authentication key and a blank name identifier), GetWebServiceExpiryDate is blank

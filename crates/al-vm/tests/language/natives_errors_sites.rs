@@ -231,7 +231,7 @@ fn the_flag_answers_recordref_finds_on_an_empty_set_where_measured() {
         assert_eq!(text(run(routine)), "The NE Row table is empty.", "{routine}");
     }
     // Find('=') of an empty table hides the key through a RecordRef on every measured version (RecordRef_EmptyTable_NoFilter_ExcludeFlag
-    // `equal_true`, BC majors 27, 28 and 29); through a Record from BC 28 (FindEmptyTableExcludeFlag.al:123, guarded with BC28PLUS).
+    // `equal_true`, BC 27.5, 28.5 and 29.0); through a Record from BC 28 (FindEmptyTableExcludeFlag.al:123, guarded with BC28PLUS).
     for bc in ["27.5", "28.5", "29.0"] {
         assert_eq!(
             text(run_on(bc, "RefFindEqualEmpty")),

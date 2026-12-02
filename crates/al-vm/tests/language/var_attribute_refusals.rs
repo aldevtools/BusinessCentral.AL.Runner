@@ -133,7 +133,7 @@ fn a_local_record_declared_with_security_filtering_starts_with_the_declared_valu
 }
 
 // What SecurityFiltering() reads after a TransferFields into the record, a RecordRef.SetTable into it, and on a by-value
-// parameter, pinned on BC majors 27, 28 and 29 by the corpus probe al-language/reports/runtime/SFSecurityFilteringFlow.al (line
+// parameter, pinned on BC 27.5, 28.5 and 29.0 by the corpus probe al-language/reports/runtime/SFSecurityFilteringFlow.al (line
 // numbers below are that file's); the corpus case runs the same shapes, this test keeps them apart, one routine per cell.
 #[test]
 fn security_filtering_through_transfer_fields_set_table_and_by_value_copies() {

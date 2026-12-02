@@ -8,7 +8,7 @@
 //   same for Snapshot (TxN03, TxN04) and Report (TxN05, TxN06), for Browse with a read after the set (TxN07, TxN08), for a
 //   Snapshot a Commit kept (TxN09, TxN10), and for Update, under which an Update report at the next test's start enters no
 //   transaction world (TxN11, TxN12).
-//   Measured on a local BC 29.1 OnPrem w1 container (12/12 green); BC majors 27, 28 and 29 are left to CI.
+//   Measured on a local BC 29.1 OnPrem w1 container (12/12 green); BC 27.5, 28.5 and 29.0 are left to CI.
 // BC versions: 27, 28, 29
 codeunit 97185 "TxU Type Next Test"
 {

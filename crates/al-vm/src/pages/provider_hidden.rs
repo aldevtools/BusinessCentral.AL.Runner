@@ -101,7 +101,7 @@ impl Session {
     /// FactBoxes, on a new host. On a stored host these chains read as the pinned ones: the same rows and part triggers after
     /// OpenView, OpenEdit, GoToRecord, GoToKey, host Next and the Provider's Next and First (testpage/parts/
     /// ProviderPartOutsideFactBoxes.al ExtContent_*, BaseFactBoxes_*, BothExt_* `open`, `h1`, `h2`, `next`, `first`, `next-host`,
-    /// BC majors 27, 28 and 29; corpus pull request 1324, al-runner issue 7748). On OpenNew the blank line reads follow the FactBoxes
+    /// BC 27.5, 28.5 and 29.0; corpus pull request 1324, al-runner issue 7748). On OpenNew the blank line reads follow the FactBoxes
     /// area and a Content chain does not insert on the typed key (`new`, `keyed`, `inserted`), which the runner does not model for
     /// these shapes, so a new host is refused as the page opens.
     pub(super) fn refuse_factbox_vs_extension_chain(&self, st: &St) -> Result<(), Signal> {

@@ -1,6 +1,6 @@
 //! A marking OnDrillDown that walks Rec itself, turns MarkedOnly on, leaves Rec on an unmarked row and calls
 //! CurrPage.Update(false), on a list with a part: GoToRecord finds the marked row the refill settles on (al-runner issue 6946;
-//! corpus pages/onopenpage-moves-rec/DrillDownMarkedRecLeft.al, measured on BC majors 27, 28 and 29).
+//! corpus pages/onopenpage-moves-rec/DrillDownMarkedRecLeft.al, measured on BC 27.5, 28.5 and 29.0).
 
 const SRC: &str = r#"
 codeunit 69980 "DM Log"

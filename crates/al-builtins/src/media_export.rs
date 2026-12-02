@@ -24,7 +24,7 @@ pub(crate) fn exports_unchanged(o: &MediaObject) -> bool {
 
 /// The measured Word package imported by a three-argument `Media.ImportStream` as `application/zip` into a Media field that held no
 /// media comes back unchanged (corpus PR 1469, merged, not pinned yet: MediaDocxRezip.al:677 Docx_MediaImportStream_ZipMime, the call
-/// at :690, 'stored is the file' and 'export is the stored content' Yes on Windows BC majors 27, 28 and 29; assumption
+/// at :690, 'stored is the file' and 'export is the stored content' Yes on Windows BC 27.5, 28.5 and 29.0; assumption
 /// `media-zip-mime-export-kept`, which the caller marks). Other content, another call or a field that held a media keeps the refusal.
 pub(crate) fn zip_package_exports_unchanged(o: &MediaObject) -> bool {
     o.mime == "application/zip"

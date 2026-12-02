@@ -338,7 +338,7 @@ mod tests {
         // Pinned: a result that needs every digit keeps them (corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_VariableTimesOne, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_ArrayElement, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_UnaryMinus).
         assert_eq!(text("1.234567", d("0.00001")), "1.23457");
         assert_eq!(text("2.5", Value::Integer(1)), "3");
-        // Measured on BC majors 27, 28 and 29 by corpus pull requests 1380 (run 43173667684) and 1377, and al-runner issue 7958.
+        // Measured on BC 27.5, 28.5 and 29.0 by corpus pull requests 1380 (run 43173667684) and 1377, and al-runner issue 7958.
         assert_eq!(text("2.5", d("0.01")), "2.50");
         assert_eq!(text("2.50", d("0.01")), "2.50");
         assert_eq!(text("2.500", d("0.01")), "2.50");

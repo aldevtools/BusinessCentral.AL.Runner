@@ -1,5 +1,5 @@
 //! A Variant holding a RecordId, a Record or a RecordRef, or going into a RecordId, Record or RecordRef slot: the errors BC
-//! raises, from corpus:"TYP Variant RecId Conv Test" (the same on BC majors 27, 28 and 29). The sources measured are a
+//! raises, from corpus:"TYP Variant RecId Conv Test" (the same on BC 27.5, 28.5 and 29.0). The sources measured are a
 //! RecordId, a Record, a RecordRef, a Guid, a Code, a Text and an Integer; any other pair goes on to the conversion that
 //! follows, and a conversion the measurement shows to work (a RecordId into a RecordId, a Record or RecordRef into a Record,
 //! a RecordRef into a RecordRef) goes on too. corpus:"LT VaT Convert Errors" pins the same texts for an Integer and a Record in a

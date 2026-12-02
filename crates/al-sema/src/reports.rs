@@ -49,7 +49,7 @@ const INERT_OBJECT_PROPERTIES: &[&str] = &[
     "showprintstatus",
     // Whether the client prints to the system printer. Run, RunModal, RunRequestPage, SaveAs, Execute and Print give the same
     // triggers in the same order with it true and false (reports/Y13ReportSystemPrinter.al:289-528, corpus master,
-    // BC majors 27, 28 and 29); Report Metadata shows it (al-vm platform/reports.rs).
+    // BC 27.5, 28.5 and 29.0); Report Metadata shows it (al-vm platform/reports.rs).
     "usesystemprinter",
 ];
 

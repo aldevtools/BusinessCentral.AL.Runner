@@ -141,7 +141,7 @@ impl Session {
             // SAFETY: see `with_test_codeunit_host`; the pointer is live while the host is installed.
             let r = unsafe { (*ptr).run_test_codeunit(self, object, runner) };
             // The statement form raises nothing whatever the tests did; the guarded form returns false when a method or
-            // the OnRun trigger failed (RpReader.Codeunit.al:111-125, ADR-066 P5 on BC majors 27, 28 and 29).
+            // the OnRun trigger failed (RpReader.Codeunit.al:111-125, ADR-066 P5 on BC 27.5, 28.5 and 29.0).
             // SAFETY: as above.
             let r = r.and_then(|()| match guarded {
                 false => Ok(Value::Null),

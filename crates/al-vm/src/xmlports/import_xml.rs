@@ -160,7 +160,7 @@ impl Session {
         // With Namespaces and UseDefaultNamespace = true BC fails every import, whatever the document and the root of the port: the
         // rows stay (corpus xmlports/shapes-properties/XpUseDefaultNsPrefixes.al XUD_*_Import; with a DefaultNamespace
         // XpUseDefaultNsWithDefault.al XDN_TextLeaf_Import, XDN_Item_Import, XDN_TableRoot_Import, XDN_AttrDefault_Import,
-        // XDN_AttrNoDefault_Import; BC majors 27, 28 and 29 alike).
+        // XDN_AttrNoDefault_Import; BC 27.5, 28.5 and 29.0 alike).
         if xp.udn_root_prefix {
             return Err(xerr(
                 "The prefix  is not defined in the Namespaces property of the XMLPort.",

@@ -106,7 +106,7 @@ fn of<'a>(o: &'a [(String, Outcome, Vec<&'static str>)], test: &str) -> (&'a Out
 
 // K4 (Module, SetEncrypted) and K5 (Company, Set) of corpus PR 1749 on BC 29: the next test reads v0 through the
 // assumption. The repro's third test reads the Company key as the next test's rollback left it (v0, the chain reading
-// of the third test, corpus PR 1832 IsolatedStorageHubChain.al:180), through the same assumption.
+// of the third test, install-seeded: corpus PR 1836 IsolatedStorageHubChain30.al:314), through the same assumption.
 #[test]
 fn issue_9815_the_later_tests_read_the_key_as_it_was_through_the_assumption() {
     let o = run(REPRO, "29.0");
@@ -175,19 +175,19 @@ codeunit 50101 "Chain"
     src + "}\n"
 }
 
-// Corpus PR 1832 (IsolatedStorageHubChain.al:180) read v0 in every test from b to h: the eighth
-// test (a and seven readers) is served; a Get in the ninth is refused where main fails it (got v1). A Contains, a Set, and
-// a Get after a Set of the same test keep main's result in the ninth.
+// The chains of corpus PR 1836 (IsolatedStorageHubChain30.al:20, 314) read v0 in every test from the second to the thirtieth: the thirtieth test (a and
+// twenty-nine readers) is served; a Get in the thirty-first is refused where main fails it (got v1). A Contains, a Set,
+// and a Get after a Set of the same test keep main's result after it, flagged as having run after the refused step.
 #[test]
-fn issue_9815_the_eighth_test_is_served_and_a_get_in_the_ninth_is_refused() {
+fn issue_9815_the_thirtieth_test_is_served_and_a_get_in_the_thirty_first_is_refused() {
     let tail = [
         "IsolatedStorage.Get('K', DataScope::Company, V); if V <> 'v0' then Error('got %1', V);",
         "if not IsolatedStorage.Contains('K', DataScope::Company) then Error('missing');",
         "IsolatedStorage.Set('K', 'v2', DataScope::Company);",
         "IsolatedStorage.Set('K', 'v3', DataScope::Company); IsolatedStorage.Get('K', DataScope::Company, V); if V <> 'v3' then Error('got %1', V);",
     ];
-    let o = run(&chain(7, &tail), "29.0");
-    let (r, ids) = of(&o, "B6_Reads");
+    let o = run(&chain(29, &tail), "29.0");
+    let (r, ids) = of(&o, "B28_Reads");
     assert_eq!(r, &Outcome::Pass, "{o:?}");
     assert!(ids.contains(&"hub-function-storage"), "{o:?}");
     let (r, _) = of(&o, "T0");

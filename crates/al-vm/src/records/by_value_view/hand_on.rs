@@ -5,7 +5,7 @@
 //! `primary_view` and holds the assumption. The mark `RecordState::codeunit_read` is `codeunit_read.rs`'s.
 //!
 //! The test method that runs the code carries `[Test]` and, as the cells of the local probe measure (standalone probe,
-//! observed on BC majors 27, 28 and 29 with the same readings), `[HandlerFunctions('<one ConfirmHandler>')]` and
+//! observed on BC 27.5, 28.5 and 29.0 with the same readings), `[HandlerFunctions('<one ConfirmHandler>')]` and
 //! `[Scope('OnPrem')]` ([`Session::measured_test_method`]); the group A cells of corpus PR 1604 carry `[Test]` alone. The record
 //! handed on is the instance's `Rec` or `xRec` ([`Session::own_rec_hand_on`]); the list page of the page-driven Validate
 //! may carry an action group (`PinnedCode::action_groups`, `pages/controls.rs`); a report's item row reaches one subscriber

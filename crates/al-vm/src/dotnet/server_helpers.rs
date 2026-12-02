@@ -1,6 +1,6 @@
 //! Three BC server classes with no state of their own, served here (ADR-014 section 1; owner 2026-10-29: pure BC server
 //! classes are registered natively). Pinned by tests/al-language-onprem-dotnet/dotnet/server-helpers/Y58ServerHelpers.al
-//! (corpus master 7330f181, PR 1019; real BC majors 27, 28 and 29) and, through System Application's "Password Handler",
+//! (corpus master 7330f181, PR 1019; real BC 27.5, 28.5 and 29.0) and, through System Application's "Password Handler",
 //! tests/al-language/session-system/system-application/Y58PasswordHandler.al:
 //!
 //! - `PasswordGenerator.GeneratePassword(Length, MinNonAlphanumeric)` (:207 PasswordGenerator_Arguments, :112-205 the

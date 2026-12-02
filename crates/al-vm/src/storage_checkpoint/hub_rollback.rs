@@ -7,12 +7,18 @@
 //! SetEncrypted of a Text on a key with DataScope Module) and K5 (79388: a Set of a Text on a key with DataScope Company):
 //! install codeunit 79389 set the key to v0 with a plain Set; OnRun only read it and made no Commit(); test a, the
 //! codeunit's first test, ran Initialize's one Commit(), then its one write, and passed; test b, the next test, reads v0.
-//! Put back. Later tests of the codeunit read it through the assumption up to test [`LAST_MEASURED_TEST`]: corpus PR 1832
-//! (open draft), tests/al-language/session-system/IsolatedStorageHubChain.al, read v0 in every test from b to h on majors 27, 28 and 29 (chains at lines 76 and 180, readers that Get
-//! the key; a Contains reader at 886 and 955; no read, OnRun read only and a skipped test b at 284 to 787); from test
-//! [`LAST_MEASURED_TEST`] + 1 on (not measured), a Get of the key not preceded by a write of it in the same test is refused
-//! (`past_hub_keys`), and every other call keeps main's result. Every other shape keeps main's result (the key as the test
-//! left it). Entry points: `Session::restore_hub_keys`,
+//! Put back. Later tests read it through the assumption up to test [`LAST_MEASURED_TEST`], for two seeds ([`seeded`]):
+//! - install code, OnRun with no write and no Commit(): corpus PR 1836 (open draft),
+//!   tests/al-language/session-system/IsolatedStorageHubChain30.al, chains at lines 20 and 314 (a Get in tests 2 to 30)
+//!   and late readers at 604 and 810 (no read in tests 2 to 29, a Get in test 30), keys set by install codeunit 73339
+//!   (tests/al-language/codeunits/run-onrun/SeqNextHubFunction.al:884-887);
+//! - OnRun's one plain Set, then its one Commit(): the same file, lines 1016, 1313, 1606 and 1815; and corpus PR 1832
+//!   (open), tests/al-language/session-system/IsolatedStorageHubChain.al, tests 2 to 8 (chains at 76 and 180, Contains
+//!   readers at 886 and 955, no read, OnRun read only and a skipped test b at 284 to 787).
+//! Every reader read v0 on 27.5, 28.5 and 29.0 (the standalone run of PR 1836's codeunits: 248 of 248 passed on each).
+//! From test [`LAST_MEASURED_TEST`] + 1 on (not measured), a Get of the key not preceded by a write of it in the same test
+//! is refused (`past_hub_keys`), and every other call keeps main's result. Every other shape keeps main's result (the key
+//! as the test left it). Entry points: `Session::restore_hub_keys`,
 //! `restored`.
 
 use super::runner_rollback::{Kind, Stretch, TestEnd};
@@ -20,9 +26,9 @@ use super::{Key, StorageCheckpoint, loose};
 use crate::Session;
 use al_builtins::assumptions::Assumption;
 
-/// The last test of a codeunit (the first is 1) whose read of a put-back key `hub-function-storage` measures: the chain
-/// run's tests a to h.
-pub(crate) const LAST_MEASURED_TEST: u32 = 8;
+/// The last test of a codeunit (the first is 1) whose read of a put-back key `hub-function-storage` measures: test 30 of
+/// the chains and late readers of corpus PR 1836 (module header).
+pub(crate) const LAST_MEASURED_TEST: u32 = 30;
 
 /// The facts of one slot [`restored`] reads.
 pub(crate) struct Facts<'a> {
@@ -51,14 +57,25 @@ pub(crate) fn restored(f: &Facts, on_run: &Stretch, test: &Stretch) -> bool {
         && f.first_test
         && f.end == TestEnd::Passed
         && f.plain
-        && on_run.writes(Kind::Storage, f.key).is_empty()
-        && on_run.commits == 0
+        && seeded(on_run, f.key)
         && only.commits_before == 1
         && test.commits == 1;
     let module = Session::module_scope(&f.key.0);
     let company = Session::company_scope(&f.key.0, f.company);
     // K4: SetEncrypted of a Text, Module. K5: Set of a Text, Company.
     shape && ((only.method == "SetEncrypted" && module) || (only.method == "Set" && company))
+}
+
+/// How the key got the value the checkpoint holds, in one of the two measured ways: before the codeunit, with an OnRun
+/// that neither writes the key nor makes a Commit() (install code: corpus PR 1749 cells K4 and K5; corpus PR 1836
+/// IsolatedStorageHubChain30.al:20, 314, 604, 810), or by OnRun's one plain Set of a Text, before OnRun's one Commit()
+/// (corpus PR 1832 IsolatedStorageHubChain.al:85-86, 189-190; corpus PR 1836 IsolatedStorageHubChain30.al:1025-1026).
+fn seeded(on_run: &Stretch, key: &Key) -> bool {
+    match (on_run.writes(Kind::Storage, key).as_slice(), on_run.commits) {
+        ([], 0) => true,
+        ([seed], 1) => seed.method == "Set" && seed.commits_before == 0,
+        _ => false,
+    }
 }
 
 impl Session {
@@ -241,6 +258,27 @@ mod tests {
             &stretch(&company, &[], 1),
             &write(&company, "Set")
         ));
+        // The OnRun seed of corpus PRs 1832 and 1836: one plain Set of a Text, then OnRun's one Commit(); flipped, one fact each:
+        // the Set after the Commit, two Commits, two Sets, a SetEncrypted, a Set of a value that is not a Text, a Delete.
+        let seeded = |calls: &[(&'static str, u32)], commits| {
+            restored(
+                &facts(&company),
+                &stretch(&company, calls, commits),
+                &write(&company, "Set"),
+            )
+        };
+        assert!(seeded(&[("Set", 0), ("Get", 1)], 1));
+        assert!(restored(
+            &facts(&module),
+            &stretch(&module, &[("Set", 0)], 1),
+            &write(&module, "SetEncrypted")
+        ));
+        assert!(!seeded(&[("Set", 1)], 1));
+        assert!(!seeded(&[("Set", 0)], 2));
+        assert!(!seeded(&[("Set", 0), ("Set", 0)], 1));
+        assert!(!seeded(&[("SetEncrypted", 0)], 1));
+        assert!(!seeded(&[("SetNotText", 0)], 1));
+        assert!(!seeded(&[("Delete", 0)], 1));
         assert!(!restored(
             &facts(&company),
             &found(&company),
