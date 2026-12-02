@@ -176,6 +176,9 @@ impl RunInputs {
             include_failing: _,
             strict_environment: _,
             execute,
+            // Which app's `OnRun` a scratch run runs: the runs of the request (`run::scratch_suites`), not the compile.
+            // Serve's `execute` only, which keeps no stored result or index.
+            execute_app: _,
             dotnet_sidecar,
             dotnet_assembly_dirs,
             dotnet_allow_roll_forward,

@@ -826,10 +826,56 @@ fn is_object_declaration(code: &str) -> bool {
     OBJECT_KEYWORDS.iter().any(|k| word.eq_ignore_ascii_case(k)) && rest[word.len()..].starts_with(char::is_whitespace)
 }
 
-/// The folder of the inline app a request with `code` runs, written fresh: an `app.json` and one file. Without
-/// Microsoft's apps in sight the app has no dependencies (it runs at once); with `--bc-version`, `--dep`,
+/// What the inline app of a request with `code` and `sourcePaths` takes from the apps under `sourcePaths` (issue
+/// 9987): a dependency on each, so the inline object can name their objects; their highest `platform` and
+/// `application`; and the codeunit ids their sources declare, which the codeunit a statement list is wrapped in avoids.
+/// Without `sourcePaths` it is empty.
+#[derive(Default)]
+struct SourceApps {
+    dependencies: Vec<Value>,
+    platform: Option<al_deps::version::Version>,
+    application: Option<al_deps::version::Version>,
+    codeunit_ids: std::collections::BTreeSet<u32>,
+}
+
+impl SourceApps {
+    /// Reads the apps `paths` through the server's kept apps (`kept_apps.rs`), so the run that follows reads none of them
+    /// again. The codeunit ids are read only for a statement list (`wrapped`).
+    fn read(a: &TestArgs, paths: &[PathBuf], wrapped: bool, ctx: &mut WarmCtx) -> Result<SourceApps, String> {
+        let mut s = SourceApps::default();
+        for input in crate::kept_apps::load(paths, a.bc_version.as_deref(), Some(&mut ctx.apps))? {
+            let j = &input.json;
+            s.dependencies.push(json!({
+                "id": j.id, "name": j.name, "publisher": j.publisher, "version": j.version.to_string(),
+            }));
+            s.platform = s.platform.max(j.platform);
+            s.application = s.application.max(j.application);
+            if wrapped {
+                let codeunits = (input.source.files.iter())
+                    .flat_map(|(_, text)| al_testrun::discover::objects::objects(text))
+                    .filter(|o| o.kind == "codeunit");
+                s.codeunit_ids.extend(codeunits.filter_map(|o| o.id));
+            }
+        }
+        Ok(s)
+    }
+
+    /// The id of the codeunit a statement list is wrapped in: 50100, or else the lowest id of the inline app's range
+    /// (50000-99999) that no app under `sourcePaths` gives a codeunit.
+    fn wrapper_id(&self) -> Result<u32, String> {
+        (std::iter::once(50100).chain(50000..=99999))
+            .find(|id| !self.codeunit_ids.contains(id))
+            .ok_or_else(|| {
+                "the apps under `sourcePaths` take every codeunit id of 50000-99999: send `code` as a whole object".into()
+            })
+    }
+}
+
+/// The folder of the inline app a request with `code` runs, written fresh: an `app.json` and one file. The app depends
+/// on the apps under `sourcePaths` and takes their `platform` and `application` ([`SourceApps`]). Without either, and
+/// without Microsoft's apps in sight, the app has no dependencies (it runs at once); with `--bc-version`, `--dep`,
 /// `--package-cache` or `packagePaths` it is built for that BC version and sees the Base Application.
-fn inline_app(code: &str, with_microsoft: bool, bc_version: Option<&str>) -> Result<PathBuf, String> {
+fn inline_app(code: &str, sources: &SourceApps, with_microsoft: bool, bc_version: Option<&str>) -> Result<PathBuf, String> {
     let dir = std::env::temp_dir().join(format!("al-runner-execute-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut app = json!({
@@ -839,28 +885,35 @@ fn inline_app(code: &str, with_microsoft: bool, bc_version: Option<&str>) -> Res
         "version": "1.0.0.0",
         "idRanges": [{ "from": 50000, "to": 99999 }],
     });
-    if with_microsoft {
+    let major = with_microsoft.then(|| {
         let major = bc_version
             .and_then(|v| v.split('.').next())
             .filter(|m| m.chars().all(|c| c.is_ascii_digit()) && !m.is_empty())
             .unwrap_or("27");
-        app["platform"] = json!(format!("{major}.0.0.0"));
-        app["application"] = json!(format!("{major}.0.0.0"));
+        format!("{major}.0.0.0")
+    });
+    for (key, of_sources) in [("platform", sources.platform), ("application", sources.application)] {
+        if let Some(v) = of_sources.map(|v| v.to_string()).or_else(|| major.clone()) {
+            app[key] = json!(v);
+        }
+    }
+    if !sources.dependencies.is_empty() {
+        app["dependencies"] = json!(sources.dependencies);
     }
     std::fs::write(dir.join("app.json"), app.to_string()).map_err(|e| e.to_string())?;
     let source = if is_object_declaration(code) {
         code.to_string()
     } else {
-        format!(
-            "codeunit 50100 \"AL Runner Inline Execute\"\n{{\n    trigger OnRun()\n    begin\n{code}\n    end;\n}}\n"
-        )
+        let id = sources.wrapper_id()?;
+        format!("codeunit {id} \"AL Runner Inline Execute\"\n{{\n    trigger OnRun()\n    begin\n{code}\n    end;\n}}\n")
     };
     std::fs::write(dir.join("Inline.al"), source).map_err(|e| e.to_string())?;
     Ok(dir)
 }
 
 /// `execute`: the `OnRun` trigger of one codeunit per app (the lowest object id, one that declares no test first), or of
-/// the inline `code`, run in the warm process. One answer line without a `type`, like v2's.
+/// the inline `code` only, compiled with the apps under `sourcePaths` as its dependencies when it has them, run in the
+/// warm process. One answer line without a `type`, like v2's.
 fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flags: &Flags) {
     let mut warnings = Vec::new();
     for key in fields.keys() {
@@ -881,9 +934,6 @@ fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flag
         Ok(s) => s,
         Err(e) => return error(e),
     };
-    if code.is_some() && !sources.is_empty() {
-        return error("`code` and `sourcePaths` are mutually exclusive");
-    }
     if code.is_none() && sources.is_empty() {
         return error("`execute` needs `sourcePaths` or `code`");
     }
@@ -893,15 +943,24 @@ fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flag
         Err(e) => return error(e),
     }
     let inline = code.is_some();
+    let sources: Vec<PathBuf> = sources.into_iter().map(PathBuf::from).collect();
     a.apps = match &code {
+        // Inline code: the apps under `sourcePaths`, then the inline app, whose `OnRun` alone runs (issue 9987).
         Some(code) => {
             let with_microsoft = a.bc_version.is_some() || !a.deps.is_empty() || !a.package_caches.is_empty();
-            match inline_app(code, with_microsoft, a.bc_version.as_deref()) {
-                Ok(dir) => vec![dir],
+            let read = (!sources.is_empty())
+                .then(|| SourceApps::read(&a, &sources, !is_object_declaration(code), ctx))
+                .transpose();
+            let dir = read.and_then(|s| inline_app(code, &s.unwrap_or_default(), with_microsoft, a.bc_version.as_deref()));
+            match dir {
+                Ok(dir) => {
+                    a.execute_app = Some(dir.clone());
+                    sources.into_iter().chain([dir]).collect()
+                }
                 Err(e) => return error(e),
             }
         }
-        None => sources.into_iter().map(PathBuf::from).collect(),
+        None => sources,
     };
     if let Some(i) = fields.get("testIsolation").and_then(Value::as_str) {
         if !["codeunit", "test", "disabled", "required"].contains(&i.to_ascii_lowercase().as_str()) {

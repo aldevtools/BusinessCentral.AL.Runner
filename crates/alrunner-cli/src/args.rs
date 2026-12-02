@@ -178,6 +178,9 @@ pub struct TestArgs {
     /// Not a command line option: `al-runner serve`'s `execute` runs the `OnRun` trigger of one codeunit per app
     /// instead of the tests.
     pub execute: bool,
+    /// Not a command line option: `al-runner serve`'s `execute` with inline `code`: the inline app, the one app whose
+    /// `OnRun` the scratch run runs (the apps under `sourcePaths` are its dependencies, issue 9987).
+    pub execute_app: Option<PathBuf>,
     /// Not a command line option: `captureValues` and `iterationTracking` of a server request.
     pub capture: al_vm::CaptureConfig,
     pub verbose: bool,

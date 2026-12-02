@@ -771,7 +771,6 @@ fn execute_runs_inline_code_a_statement_list_or_a_whole_object() {
 #[test]
 fn execute_checks_its_request_and_says_what_it_does_not_do_yet() {
     let d = tempfile::tempdir().unwrap();
-    let a = app(d.path(), "scratch", SCRATCH);
     let none = app(d.path(), "none", "codeunit 50100 NoRun { procedure P() begin end; }");
     let mut s = started();
     let mut ask = |v: Value| {
@@ -783,12 +782,6 @@ fn execute_checks_its_request_and_says_what_it_does_not_do_yet() {
             .as_str()
             .unwrap()
             .contains("sourcePaths")
-    );
-    assert!(
-        ask(json!({"command": "execute", "code": "x", "sourcePaths": [a]}))["error"]
-            .as_str()
-            .unwrap()
-            .contains("mutually exclusive")
     );
     assert!(
         ask(json!({"command": "execute", "code": "x", "bogus": 1}))["error"]
