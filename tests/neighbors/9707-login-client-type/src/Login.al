@@ -1,92 +1,79 @@
-table 50200 "LC Row"
-{
-    fields { field(1; "No."; Code[20]) { } field(2; Value; Text[250]) { } }
-    keys { key(PK; "No.") { Clustered = true; } }
-}
-
-// An own OnCompanyOpenCompleted subscriber stores what login code reads, in a table a test reads (a TryFunction each, so a
-// refusal shows as a row).
+// An own OnCompanyOpenCompleted subscriber stores what login code reads in a single-instance codeunit (no database write: the
+// runner does not run a test that may read the writes of login code); a TryFunction each, so a refusal shows as a text.
 codeunit 50201 "LC Login"
 {
+    SingleInstance = true;
+
+    var
+        TypeText: Text;
+        PlainText: Text;
+        CompanyText: Text;
+        Raised: Integer;
+
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
     local procedure OnOpen()
     begin
-        Put('1', TryType());
-        Put('2', TryPlain());
-        Put('3', TryCompany());
+        Raised += 1;
+        TypeText := Run(1);
+        PlainText := Run(2);
+        CompanyText := Run(3);
     end;
 
-    local procedure Put(No: Code[20]; Text: Text)
-    var
-        Row: Record "LC Row";
+    procedure Stored(No: Integer): Text
     begin
-        Row."No." := No;
-        Row.Value := CopyStr(Text, 1, 250);
-        if not Row.Insert() then
-            Row.Modify();
+        case No of
+            1:
+                exit(TypeText);
+            2:
+                exit(PlainText);
+            3:
+                exit(CompanyText);
+        end;
     end;
 
-    local procedure TryType(): Text
-    var
-        Value: Text;
+    procedure RaisedCount(): Integer
     begin
-        if TryTypeFunction(Value) then
-            exit(Value);
-        exit('ERROR ' + GetLastErrorText());
+        exit(Raised);
     end;
 
-    local procedure TryPlain(): Text
-    var
-        Value: Text;
-    begin
-        if TryPlainFunction(Value) then
-            exit(Value);
-        exit('ERROR ' + GetLastErrorText());
-    end;
-
-    local procedure TryCompany(): Text
+    local procedure Run(No: Integer): Text
     var
         Value: Text;
     begin
-        if TryCompanyFunction(Value) then
+        if TryRead(No, Value) then
             exit(Value);
         exit('ERROR ' + GetLastErrorText());
     end;
 
     [TryFunction]
-    local procedure TryTypeFunction(var Value: Text)
+    local procedure TryRead(No: Integer; var Value: Text)
     begin
-        Value := Format(CurrentClientType());
-    end;
-
-    [TryFunction]
-    local procedure TryPlainFunction(var Value: Text)
-    begin
-        Value := GetUrl(ClientType::Current);
-    end;
-
-    [TryFunction]
-    local procedure TryCompanyFunction(var Value: Text)
-    begin
-        Value := GetUrl(ClientType::Current, CompanyName());
+        case No of
+            1:
+                Value := Format(CurrentClientType());
+            2:
+                Value := GetUrl(ClientType::Current);
+            3:
+                Value := GetUrl(ClientType::Current, CompanyName());
+        end;
     end;
 }
 
-// Each test fails with the row the login code stored, so the table shows the value.
+// Each test fails with what the login code stored, so the table shows the value.
 codeunit 50202 "LC Tests"
 {
     Subtype = Test;
 
-    local procedure Show(No: Code[20])
+    local procedure Show(No: Integer)
     var
-        Row: Record "LC Row";
+        Login: Codeunit "LC Login";
     begin
-        if not Row.Get(No) then
-            Error('LOGIN row %1 missing', No);
-        Error('LOGIN %1', Row.Value);
+        if Login.RaisedCount() = 0 then
+            Error('LOGIN not raised');
+        Error('LOGIN %1', Login.Stored(No));
     end;
 
-    [Test] procedure LoginCurrentClientType() begin Show('1'); end;
-    [Test] procedure LoginGetUrlCurrent() begin Show('2'); end;
-    [Test] procedure LoginGetUrlCurrentCompany() begin Show('3'); end;
+    [Test] procedure LoginCurrentClientType() begin Show(1); end;
+    [Test] procedure LoginGetUrlCurrent() begin Show(2); end;
+    [Test] procedure LoginGetUrlCurrentCompany() begin Show(3); end;
 }

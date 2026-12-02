@@ -53,7 +53,6 @@ codeunit 50110 "NG Tests"
     [Test] procedure InSubscriber() var Url: Text; begin OnUrl(Url); Show(Url); end;
     [Test] procedure ExplicitWeb() begin Show(GetUrl(ClientType::Web)); end;
     [Test] procedure ExplicitODataV4() begin Show(GetUrl(ClientType::ODataV4)); end;
-    [Test] procedure ExplicitODataV4Company() begin Show(GetUrl(ClientType::ODataV4, CompanyName())); end;
     [Test] procedure OtherCompanyPage() begin Show(GetUrl(ClientType::Current, 'My Company', ObjectType::Page, Page::"NG Card")); end;
     [Test] procedure UndeclaredPage() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 50199)); end;
     [Test] procedure ObjPageNegative() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, -1)); end;
@@ -67,19 +66,12 @@ codeunit 50110 "NG Tests"
     [Test] procedure SeededPage() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Seeded Page")); end;
     [Test] procedure SeededPageEmptyCompany() begin Show(GetUrl(ClientType::Current, '', ObjectType::Page, Page::"NG Seeded Page")); end;
     [Test] procedure SeededPageMyCompany() begin Show(GetUrl(ClientType::Current, 'My Company', ObjectType::Page, Page::"NG Seeded Page")); end;
-    [Test] procedure SeededPageRecord() var R: Record "NG Row"; begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Seeded Page", R)); end;
     [Test] procedure SeededQuery() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Query, Query::"NG Seeded Query")); end;
     [Test] procedure TenantSeededPage() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Tenant Seeded Page")); end;
-    [Test] procedure TenantSeededQuery() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Query, Query::"NG Tenant Seeded Query")); end;
     [Test] procedure DependencyReport() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Report, Report::"NGD Report")); end;
     [Test] procedure DependencyTable() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Table, Database::"NGD Row")); end;
-    [Test] procedure UndeclaredReport() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Report, 50199)); end;
     [Test] procedure UndeclaredTable() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Table, 2000000006)); end;
-    [Test] procedure CompanyOtherChars() begin Show(GetUrl(ClientType::Current, 'A€B')); end;
-    [Test] procedure OtherCompanyUnknown() begin Show(GetUrl(ClientType::Current, 'Nope', ObjectType::Page, Page::"NG Card")); end;
-    [Test] procedure OtherCompanyRecord() var R: Record "NG Row"; begin Show(GetUrl(ClientType::Current, 'My Company', ObjectType::Page, Page::"NG Card", R)); end;
     [Test] procedure RecordRefMyPage() var R: Record "NG Row"; Ref: RecordRef; begin Ref.GetTable(R); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", Ref)); end;
-    [Test] procedure OtherSourceTablePage() var R: Record "NGD Row"; begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
 }
 
 // GetUrl(ClientType::Current) in the test codeunit's OnRun, outside a test method.
@@ -225,4 +217,54 @@ codeunit 50126 "NG SystemPublishedCodeunit"
         Ws.Insert();
         Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Codeunit, Codeunit::"NG Helper"));
     end;
+}
+
+// A test the runner refuses (here or on main) sits in a codeunit of its own: a refusal mid-codeunit would taint the tests after it.
+codeunit 50130 "NG R ExplicitODataV4Company"
+{
+    Subtype = Test;
+    local procedure Show(Url: Text) begin Error('URL %1', Url); end;
+    [Test] procedure ExplicitODataV4Company() begin Show(GetUrl(ClientType::ODataV4, CompanyName())); end;
+}
+codeunit 50131 "NG R SeededPageRecord"
+{
+    Subtype = Test;
+    local procedure Show(Url: Text) begin Error('URL %1', Url); end;
+    [Test] procedure SeededPageRecord() var R: Record "NG Row"; begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Seeded Page", R)); end;
+}
+codeunit 50132 "NG R TenantSeededQuery"
+{
+    Subtype = Test;
+    local procedure Show(Url: Text) begin Error('URL %1', Url); end;
+    [Test] procedure TenantSeededQuery() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Query, Query::"NG Tenant Seeded Query")); end;
+}
+codeunit 50133 "NG R UndeclaredReport"
+{
+    Subtype = Test;
+    local procedure Show(Url: Text) begin Error('URL %1', Url); end;
+    [Test] procedure UndeclaredReport() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Report, 50199)); end;
+}
+codeunit 50134 "NG R CompanyOtherChars"
+{
+    Subtype = Test;
+    local procedure Show(Url: Text) begin Error('URL %1', Url); end;
+    [Test] procedure CompanyOtherChars() begin Show(GetUrl(ClientType::Current, 'A€B')); end;
+}
+codeunit 50135 "NG R OtherCompanyUnknown"
+{
+    Subtype = Test;
+    local procedure Show(Url: Text) begin Error('URL %1', Url); end;
+    [Test] procedure OtherCompanyUnknown() begin Show(GetUrl(ClientType::Current, 'Nope', ObjectType::Page, Page::"NG Card")); end;
+}
+codeunit 50136 "NG R OtherCompanyRecord"
+{
+    Subtype = Test;
+    local procedure Show(Url: Text) begin Error('URL %1', Url); end;
+    [Test] procedure OtherCompanyRecord() var R: Record "NG Row"; begin Show(GetUrl(ClientType::Current, 'My Company', ObjectType::Page, Page::"NG Card", R)); end;
+}
+codeunit 50137 "NG R OtherSourceTablePage"
+{
+    Subtype = Test;
+    local procedure Show(Url: Text) begin Error('URL %1', Url); end;
+    [Test] procedure OtherSourceTablePage() var R: Record "NGD Row"; begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
 }

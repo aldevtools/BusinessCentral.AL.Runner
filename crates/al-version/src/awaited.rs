@@ -294,7 +294,11 @@ mod tests {
     #[test]
     fn the_web_service_client_type_is_measured_on_three_majors_and_inherited_above() {
         for v in ["27.0", "27.5", "28.4", "28.5", "29.0", "29.1"] {
-            assert_eq!(web_service_client_type_measured(Some(&target(v))).source, Source::Measured, "{v}");
+            assert_eq!(
+                web_service_client_type_measured(Some(&target(v))).source,
+                Source::Measured,
+                "{v}"
+            );
         }
         assert!(matches!(
             web_service_client_type_measured(Some(&target("30.0"))).source,

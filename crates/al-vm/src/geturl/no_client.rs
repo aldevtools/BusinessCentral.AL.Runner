@@ -18,7 +18,9 @@ use al_ir::ObjKind;
 /// `CRONUS International Ltd.`, company_mycompany `My Company`, company_chars `A&B/C''D é`, company_2 `Company 2`,
 /// company_percent `A%B`).
 fn company_measured(company: &str) -> bool {
-    company.chars().all(|c| c.is_ascii_alphanumeric() || " .&/'é%".contains(c))
+    company
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || " .&/'é%".contains(c))
 }
 
 /// What the call gives: the ODataV4 address, the empty text, or the address of a published service (its name after it).
@@ -78,7 +80,8 @@ impl Session {
             _ => return refuse("this argument list"),
         };
         let kind = self.no_client_client_type();
-        let address = |session: &Self| session.service_address(kind, &encode(&company.replace('\'', "''"))?, args.len());
+        let address =
+            |session: &Self| session.service_address(kind, &encode(&company.replace('\'', "''"))?, args.len());
         match answer {
             Answer::Address => address(self),
             Answer::Empty => Ok(Value::Text("".into())),
@@ -107,7 +110,9 @@ impl Session {
             Some(_) => return Ok(Err("an object id that is no Integer")),
         };
         if !self.company_class(company) {
-            return Ok(Err("a company other than CompanyName(), the empty text or My Company with an object"));
+            return Ok(Err(
+                "a company other than CompanyName(), the empty text or My Company with an object",
+            ));
         }
         // A page of any id (declared, undeclared, zero, below zero, or none) and any other kind with the id of an object the
         // program has (the app's own or a dependency's) give the empty text, except an object a service row publishes.
@@ -125,9 +130,7 @@ impl Session {
         let web = self.service_table_row_name(ServiceTable::WebService, ty, n)?;
         let tenant = self.service_table_row_name(ServiceTable::TenantWebService, ty, n)?;
         // The rows of a fresh tenant (what the cells ran against): a row an AL program wrote is not a measured shape.
-        let fresh = |which, name: &Option<String>| {
-            name.as_deref() == seeded_service_name(which, ty, n)
-        };
+        let fresh = |which, name: &Option<String>| name.as_deref() == seeded_service_name(which, ty, n);
         match (kind, &web, &tenant) {
             (_, None, None) => Ok(Ok(Answer::Empty)),
             // A codeunit a Tenant Web Service row names (cell codeunit_row_inserted) or a Web Service row names (cell
@@ -140,7 +143,9 @@ impl Session {
             {
                 Ok(Ok(Answer::Service(name.clone())))
             }
-            (ObjKind::Page, None, Some(name)) if fresh(ServiceTable::TenantWebService, &tenant) && service_name_measured(name) => {
+            (ObjKind::Page, None, Some(name))
+                if fresh(ServiceTable::TenantWebService, &tenant) && service_name_measured(name) =>
+            {
                 Ok(Ok(Answer::Service(name.clone())))
             }
             _ => Ok(Err("an object published as a web service")),

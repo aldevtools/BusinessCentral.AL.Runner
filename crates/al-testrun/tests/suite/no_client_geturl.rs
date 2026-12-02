@@ -142,9 +142,6 @@ codeunit 50110 "NG Tests"
     [Test] procedure ObjPageNegative() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, -1)); end;
     // A page id that a seeded Web Service row names (al-vm platform/seed.rs, AccountantPortalActivityCues).
     [Test] procedure PublishedPage() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 1314)); end;
-    [Test] procedure CompanyOtherChars() begin Show(GetUrl(ClientType::Current, 'A€B')); end;
-    [Test] procedure OtherCompanyUnknown() begin Show(GetUrl(ClientType::Current, 'Nope', ObjectType::Page, Page::"NG Card")); end;
-    [Test] procedure UndeclaredReport() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Report, 50199)); end;
     [Test] procedure SystemPublishedCodeunit() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Codeunit, 1801)); end;
 }
 
@@ -157,6 +154,25 @@ codeunit 50113 "NG PublishedPageRec"
 {
     Subtype = Test;
     [Test] procedure PublishedPageRecord() var R: Record "NG Row"; begin R."No." := 'A'; R.Insert(); R.SetRange("No.", 'A'); Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 1314, R)); end;
+}
+
+codeunit 50114 "NG R CompanyOtherChars"
+{
+    Subtype = Test;
+    local procedure Show(Url: Text) begin Error('URL %1', Url); end;
+    [Test] procedure CompanyOtherChars() begin Show(GetUrl(ClientType::Current, 'A€B')); end;
+}
+codeunit 50115 "NG R OtherCompanyUnknown"
+{
+    Subtype = Test;
+    local procedure Show(Url: Text) begin Error('URL %1', Url); end;
+    [Test] procedure OtherCompanyUnknown() begin Show(GetUrl(ClientType::Current, 'Nope', ObjectType::Page, Page::"NG Card")); end;
+}
+codeunit 50116 "NG R UndeclaredReport"
+{
+    Subtype = Test;
+    local procedure Show(Url: Text) begin Error('URL %1', Url); end;
+    [Test] procedure UndeclaredReport() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Report, 50199)); end;
 }
 
 codeunit 50111 "NG OnRun Tests"
@@ -207,8 +223,14 @@ fn the_probes_other_cells_are_served_and_flagged() {
             ("PageRecordTemporary", "URL "),
             ("ListPageRecord", "URL "),
             ("PageRecordRefUseFilters", "URL "),
-            ("CompanyDigits", "URL http://localhost:7048/BC/ODataV4/Company('Company%202')"),
-            ("CompanyPercent", "URL http://localhost:7048/BC/ODataV4/Company('A%25B')"),
+            (
+                "CompanyDigits",
+                "URL http://localhost:7048/BC/ODataV4/Company('Company%202')",
+            ),
+            (
+                "CompanyPercent",
+                "URL http://localhost:7048/BC/ODataV4/Company('A%25B')",
+            ),
             ("EmptyCompanyReport", "URL "),
             ("EmptyCompanyXmlport", "URL "),
             ("EmptyCompanyPageZero", "URL "),
@@ -217,7 +239,10 @@ fn the_probes_other_cells_are_served_and_flagged() {
             ("UndeclaredPage", "URL "),
             ("ObjPageNegative", "URL "),
             ("SystemPublishedCodeunit", "URL "),
-            ("PublishedPage", "URL http://localhost:7048/BC/ODataV4/Company('CRONUS%20International%20Ltd.')/AccountantPortalActivityCues"),
+            (
+                "PublishedPage",
+                "URL http://localhost:7048/BC/ODataV4/Company('CRONUS%20International%20Ltd.')/AccountantPortalActivityCues",
+            ),
         ] {
             assert_eq!(result(&rt, test).outcome, Outcome::Fail(url.into()), "{bc} {test}");
             assert!(flagged(&rt, test), "{bc} {test} is not flagged");
@@ -229,10 +254,16 @@ fn the_probes_other_cells_are_served_and_flagged() {
 fn an_argument_list_neither_measurement_covers_is_not_run() {
     let rt = run_major(SHAPES, true, "28.4");
     for (test, why) in [
-        ("PageRecordEmptyCompany", "a company other than CompanyName() with a record"),
+        (
+            "PageRecordEmptyCompany",
+            "a company other than CompanyName() with a record",
+        ),
         ("PublishedPageRecord", "a page published as a web service with a record"),
         ("CompanyOtherChars", "a company of other characters"),
-        ("OtherCompanyUnknown", "a company other than CompanyName(), the empty text or My Company with an object"),
+        (
+            "OtherCompanyUnknown",
+            "a company other than CompanyName(), the empty text or My Company with an object",
+        ),
         ("UndeclaredReport", "this object type or id"),
     ] {
         not_run(&rt, test, why);
