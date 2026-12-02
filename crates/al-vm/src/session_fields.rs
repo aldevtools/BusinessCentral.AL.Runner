@@ -67,6 +67,8 @@
 //!   `static UNANSWERED`, `crates/al-builtins/src/stream.rs` `static OBSERVED`, `static OBSERVED_ANY`,
 //!   `crates/al-builtins/src/text.rs` `static UNAUDITED`: transient (scoped by `with_date_context`; taken by the builtin
 //!   call, the statement or the procedure end that set it).
+//! - `crates/al-builtins/src/filter_option_caption.rs` `static CAPTIONS`, `static MATCHES`: transient (scoped by
+//!   `with_captions` to the parse of one filter text, and put back after it).
 //! - `crates/al-builtins/src/rendered_text.rs` `static RENDERS`, `static ACTIVE`, `static ALLOWED`,
 //!   `static DOTNET_ALLOWED`: run (a marked text keeps its number in the process; a text value keeps its mark).
 //! - `crates/al-builtins/src/placeholder_output.rs` `static SIZE_MADE`, `crates/al-vm/src/temp_blob_share.rs`
