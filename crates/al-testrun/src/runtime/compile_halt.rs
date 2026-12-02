@@ -148,7 +148,14 @@ fn halted(
             f(crate::events::TestEvent::not_run(codeunit, &name, &test, reason));
         }
         outcomes.insert((si, codeunit, test.to_lowercase()), Outcome::NotRun(reason.to_string()));
-        results.push(TestResult::bare(si, app, codeunit, name, test, Outcome::NotRun(reason.to_string())));
+        results.push(TestResult::bare(
+            si,
+            app,
+            codeunit,
+            name,
+            test,
+            Outcome::NotRun(reason.to_string()),
+        ));
     }
     let memory = super::memory::MemoryReport {
         limit: opts.memory.as_ref().map(|b| (b.limit, b.source.clone())),

@@ -338,7 +338,12 @@ mod tests {
         let frames = FrameAt::of_error(&program, &[7], &e);
         assert_eq!(frames.len(), 2, "{frames:?}");
         assert_eq!(
-            (frames[0].object_kind, frames[0].object_id, frames[0].object_name.as_str(), frames[0].routine.as_str()),
+            (
+                frames[0].object_kind,
+                frames[0].object_id,
+                frames[0].object_name.as_str(),
+                frames[0].routine.as_str()
+            ),
             (al_ir::ObjKind::Codeunit, Some(50300), "ProbeLib", "Boom")
         );
         let at = frames[0].at.as_ref().unwrap();

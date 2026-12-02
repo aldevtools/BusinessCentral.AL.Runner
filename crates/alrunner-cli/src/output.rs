@@ -565,7 +565,10 @@ pub fn frames_json(
     let list = frames.iter().map(|f| {
         let mut m = serde_json::Map::new();
         m.insert("name".into(), json!(format!("{}.{}", f.object_name, f.routine)));
-        m.insert("objectType".into(), json!(al_testrun::profiling::bc_object_type(f.object_kind)));
+        m.insert(
+            "objectType".into(),
+            json!(al_testrun::profiling::bc_object_type(f.object_kind)),
+        );
         if let Some(id) = f.object_id {
             m.insert("objectId".into(), json!(id));
         }

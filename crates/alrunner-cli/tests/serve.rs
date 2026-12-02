@@ -714,7 +714,13 @@ fn a_failed_test_line_has_its_frames_with_file_line_and_column() {
     let t = lines.iter().find(|l| l["type"] == "test").unwrap();
     assert_eq!(t["status"], "fail", "{t}");
     assert_eq!(t["stackFrames"].as_array().unwrap().len(), 2, "{t}");
-    assert!(t["stackTrace"].as_str().unwrap().starts_with("\"ProbeLib\"(CodeUnit 50300).Boom line 2"), "{t}");
+    assert!(
+        t["stackTrace"]
+            .as_str()
+            .unwrap()
+            .starts_with("\"ProbeLib\"(CodeUnit 50300).Boom line 2"),
+        "{t}"
+    );
     assert_eq!(
         t["frames"],
         json!([
@@ -739,7 +745,11 @@ fn a_failed_test_line_has_its_frames_with_file_line_and_column() {
     }));
     let r = s.line();
     let f = &r["tests"][0]["frames"];
-    assert_eq!((f[0]["name"].as_str(), f[0]["line"].as_i64(), f[0]["column"].as_i64()), (Some("X.OnRun"), Some(5), Some(9)), "{r}");
+    assert_eq!(
+        (f[0]["name"].as_str(), f[0]["line"].as_i64(), f[0]["column"].as_i64()),
+        (Some("X.OnRun"), Some(5), Some(9)),
+        "{r}"
+    );
     assert!(f[0]["file"].as_str().unwrap().ends_with("/Inline.al"), "{r}");
     s.send(json!({"command": "shutdown"}));
     s.line();
