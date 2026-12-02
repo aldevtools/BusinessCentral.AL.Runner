@@ -309,7 +309,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `login_replay/` (3 files): The login replay report's parts. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
 - `partner_login.rs`: The partner dependency apps' "System… Entry: `subscribers`.
-- `login_ask_cache.rs`, `login_enum_list_cache.rs`, `login_wrapper_cache.rs`: Login setup-ask, List of [Enum] and wrapper caches. Entry: `changed_in_own_ask`, `measured`, `empty_fill`.
+- `login_ask_cache.rs`, `login_enum_list_cache.rs`, `login_wrapper_cache.rs`: Login setup-ask, List of [Enum] and wrapper caches.
 - `license.rs`: Which BC license a run uses: `--license FILE`. Entry: `LicenseUse`.
 - `isolation.rs`: TestIsolation of the runner codeunit. Entry: `TestIsolation`.
 - `isolation/failed_test.rs`: What a failed test under TestIsolation = Codeunit… Entry: `CodeunitSequences`.
@@ -375,7 +375,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear and ClearAll of a codeunit variable another holder shares. Entry: `clear_shared_codeunit`.
-- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree shared into a TableNo owner. Entry: `uncalled_tree_pair`, `uncalled_tree_path`, `codeunit_run_noting_caller`, `codeunit_run_by_id_noting_caller`.
+- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree shared into a TableNo owner. Entry: `uncalled_tree_pair`.
 - `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding store tree (open corpus PR 1672). Entry: `self_tree`.
 - `clear_shared_codeunit/temp_rows.rs`: ClearAll of an unshared store with temporary rows (bound or not) and its refusal. Entry: `bound_temp_stores`, `temp_rows_refusal`.
 - `clear_shared_codeunit/walk.rs`: ClearAll over the instances a global reaches, where main's cells do not answer (NP 9512). Entry: `clear_all_walk_in_place`.
@@ -456,6 +456,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `storage_checkpoint.rs`: Isolated storage and number sequences at a test…
 - `storage_checkpoint/` (2 files): what Function rollback leaves. Files: `runner_rollback.rs`, `hub_rollback.rs`
 - `sequence_start.rs`: Number sequences as a test codeunit's tests… Entry: `SequenceStart`.
+- `sequence_tx.rs`: Number sequences as transactional state.
+- `sequence_tx/commit_site.rs`: Measured sites of a test-body commit. Entry: `CommitSite::fit`.
 - `setrange_convert.rs`: SetRange/SetFilter values of another type. Entries: `fieldref_setrange_convert`, `record_setrange_convert`.
 - `state_stamp.rs`: Session language, WorkDate. Entry: `Session::state_stamp`.
 - `state_render.rs`: One owner of how a value reads… Entry: `Render::new`.
