@@ -277,7 +277,7 @@ impl Session {
             // refused (`clientless.rs` `no_client_client_type`). A page background task worker refuses it before here
             // (`clientless_guard`).
             ids::SESSION_CURRENTCLIENTTYPE_1 if self.no_client_test_session() => {
-                self.no_client_client_type("CurrentClientType").map(client_type_named)
+                Ok(client_type_named(self.no_client_client_type()))
             }
             ids::SESSION_CURRENTCLIENTTYPE_1 => Ok(client_type(self.host.identity.current_client_type())),
             ids::SESSION_DEFAULTCLIENTTYPE_1 => Ok(client_type(self.host.identity.default_client_type())),

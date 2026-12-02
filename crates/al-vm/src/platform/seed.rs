@@ -262,6 +262,17 @@ pub(crate) enum ServiceTable {
     TenantWebService,
 }
 
+/// The Service Name of the row of a fresh tenant (the rows above) that names the object, or `None`.
+pub(crate) fn seeded_service_name(which: ServiceTable, object_type: i32, object_id: i32) -> Option<&'static str> {
+    let seed = match which {
+        ServiceTable::WebService => WEB_SERVICES,
+        ServiceTable::TenantWebService => TENANT_WEB_SERVICES,
+    };
+    seed.iter()
+        .find(|&&(ty, _, id)| ty == object_type && id == object_id)
+        .map(|&(_, name, _)| name)
+}
+
 impl Session {
     /// Whether a Web Service or Tenant Web Service row names the object of `object_type` (the tables' Object Type ordinal:
     /// 5 Codeunit, 8 Page, 9 Query) and `object_id`: the store's rows when the program has the table, else the rows of a
@@ -295,9 +306,9 @@ impl Session {
         object_type: i32,
         object_id: i32,
     ) -> Result<Option<String>, al_builtins::native::Signal> {
-        let (table, seed) = match which {
-            ServiceTable::WebService => (WEB_SERVICE, WEB_SERVICES),
-            ServiceTable::TenantWebService => (TENANT_WEB_SERVICE, TENANT_WEB_SERVICES),
+        let table = match which {
+            ServiceTable::WebService => WEB_SERVICE,
+            ServiceTable::TenantWebService => TENANT_WEB_SERVICE,
         };
         let heads = self.engine.program.objects.heads();
         let loaded = heads
@@ -305,10 +316,7 @@ impl Session {
             .position(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(table))
             .and_then(|oi| self.engine.tables[oi].clone());
         let Some(t) = loaded else {
-            return Ok(seed
-                .iter()
-                .find(|&&(ty, _, id)| ty == object_type && id == object_id)
-                .map(|&(_, name, _)| name.to_string()));
+            return Ok(seeded_service_name(which, object_type, object_id).map(str::to_string));
         };
         let eq = |id: u32, v: Value| al_builtins::filter::FieldFilter {
             lang: al_builtins::filter::filter_language(),

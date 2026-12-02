@@ -50,7 +50,7 @@ pub fn runner_function_no_commit_measured(target: Option<&Target>) -> Option<Res
 }
 
 /// The measured versions of the client type of the test session under `al-runner test --no-client`: the probe of al-runner issue
-/// 9707 (corpus PR 1718, tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al) read CurrentClientType and
+/// 9707 (corpus PR 1718, tests/al-language-webservice-geturl/src/WsGetUrlCurrentTests.al) read CurrentClientType and
 /// GetUrl(ClientType::Current, ...) in a web-service action on local 27.5, 28.5 and 29.0, the same cells on each. Measured on 27,
 /// 28 and 29; a newer major inherits (the caller marks it, `al_builtins::assumptions::inherited_in`); no target is the newest measured
 /// major. The probe cannot run in corpus CI (assumption `no-client-current-is-odata`, al-vm `clientless.rs`).

@@ -97,7 +97,7 @@ table 50100 "NG Row"
 }
 page 50101 "NG Card" { PageType = Card; SourceTable = "NG Row"; }
 page 50102 "NG List" { PageType = List; SourceTable = "NG Row"; }
-page 1314 "NG Published" { PageType = Card; }
+page 1314 "NG Published" { PageType = Card; SourceTable = "NG Row"; }
 report 50103 "NG Report" { ProcessingOnly = true; dataset { dataitem(Row; "NG Row") { } } }
 xmlport 50104 "NG Xmlport" { schema { textelement(Root) { } } }
 // Codeunit ids that a seeded row names (al-vm platform/seed.rs): 1544 a Tenant Web Service row, 1801 a Web Service row.
@@ -129,7 +129,6 @@ codeunit 50110 "NG Tests"
     [Test] procedure PageRecordRange() var R: Record "NG Row"; begin Row(R); R.SetRange("No.", 'A', 'B'); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
     [Test] procedure PageRecordOtherValue() var R: Record "NG Row"; begin Row(R); R.SetRange("No.", 'B'); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
     [Test] procedure PageRecordTemporary() var R: Record "NG Row" temporary; begin Row(R); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
-    [Test] procedure PageRecordEmptyCompany() var R: Record "NG Row"; begin Row(R); Show(GetUrl(ClientType::Current, '', ObjectType::Page, Page::"NG Card", R)); end;
     [Test] procedure ListPageRecord() var R: Record "NG Row"; begin Row(R); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG List", R)); end;
     [Test] procedure PageRecordRefUseFilters() var R: Record "NG Row"; Ref: RecordRef; begin Row(R); Ref.GetTable(R); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", Ref, true)); end;
     [Test] procedure CompanyDigits() begin Show(GetUrl(ClientType::Current, 'Company 2')); end;
@@ -143,7 +142,21 @@ codeunit 50110 "NG Tests"
     [Test] procedure ObjPageNegative() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, -1)); end;
     // A page id that a seeded Web Service row names (al-vm platform/seed.rs, AccountantPortalActivityCues).
     [Test] procedure PublishedPage() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 1314)); end;
+    [Test] procedure CompanyOtherChars() begin Show(GetUrl(ClientType::Current, 'A€B')); end;
+    [Test] procedure OtherCompanyUnknown() begin Show(GetUrl(ClientType::Current, 'Nope', ObjectType::Page, Page::"NG Card")); end;
+    [Test] procedure UndeclaredReport() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Report, 50199)); end;
     [Test] procedure SystemPublishedCodeunit() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Codeunit, 1801)); end;
+}
+
+codeunit 50112 "NG PageRecEmptyCo"
+{
+    Subtype = Test;
+    [Test] procedure PageRecordEmptyCompany() var R: Record "NG Row"; begin R."No." := 'A'; R.Insert(); R.SetRange("No.", 'A'); Error('URL %1', GetUrl(ClientType::Current, '', ObjectType::Page, Page::"NG Card", R)); end;
+}
+codeunit 50113 "NG PublishedPageRec"
+{
+    Subtype = Test;
+    [Test] procedure PublishedPageRecord() var R: Record "NG Row"; begin R."No." := 'A'; R.Insert(); R.SetRange("No.", 'A'); Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 1314, R)); end;
 }
 
 codeunit 50111 "NG OnRun Tests"
@@ -186,6 +199,25 @@ fn the_probes_other_cells_are_served_and_flagged() {
             ("PageRecordFilteredTrue", "URL "),
             ("PageRecordRefFiltered", "URL "),
             ("InOnRun", "URL http://localhost:7048/BC/ODataV4"),
+            ("PageRecordUnfiltered", "URL "),
+            ("PageRecordNotInserted", "URL "),
+            ("PageRecordOtherField", "URL "),
+            ("PageRecordRange", "URL "),
+            ("PageRecordOtherValue", "URL "),
+            ("PageRecordTemporary", "URL "),
+            ("ListPageRecord", "URL "),
+            ("PageRecordRefUseFilters", "URL "),
+            ("CompanyDigits", "URL http://localhost:7048/BC/ODataV4/Company('Company%202')"),
+            ("CompanyPercent", "URL http://localhost:7048/BC/ODataV4/Company('A%25B')"),
+            ("EmptyCompanyReport", "URL "),
+            ("EmptyCompanyXmlport", "URL "),
+            ("EmptyCompanyPageZero", "URL "),
+            ("EmptyCompanyPageNoId", "URL "),
+            ("OtherCompanyPage", "URL "),
+            ("UndeclaredPage", "URL "),
+            ("ObjPageNegative", "URL "),
+            ("SystemPublishedCodeunit", "URL "),
+            ("PublishedPage", "URL http://localhost:7048/BC/ODataV4/Company('CRONUS%20International%20Ltd.')/AccountantPortalActivityCues"),
         ] {
             assert_eq!(result(&rt, test).outcome, Outcome::Fail(url.into()), "{bc} {test}");
             assert!(flagged(&rt, test), "{bc} {test} is not flagged");
@@ -197,40 +229,30 @@ fn the_probes_other_cells_are_served_and_flagged() {
 fn an_argument_list_neither_measurement_covers_is_not_run() {
     let rt = run_major(SHAPES, true, "28.4");
     for (test, why) in [
-        ("PageRecordUnfiltered", "this record"),
-        ("PageRecordNotInserted", "this record"),
-        ("PageRecordOtherField", "this record"),
-        ("PageRecordRange", "this record"),
-        ("PageRecordOtherValue", "this record"),
-        ("PageRecordTemporary", "this record"),
-        ("PageRecordEmptyCompany", "this company with a record"),
-        ("ListPageRecord", "this page with a record"),
-        ("PageRecordRefUseFilters", "this argument list"),
-        ("CompanyDigits", "a company of other characters"),
-        ("CompanyPercent", "a company of other characters"),
-        ("EmptyCompanyReport", "the empty company with this object"),
-        ("EmptyCompanyXmlport", "the empty company with this object"),
-        ("EmptyCompanyPageZero", "the empty company with this object"),
-        ("EmptyCompanyPageNoId", "the empty company with this object"),
-        ("OtherCompanyPage", "a company other than CompanyName()"),
-        ("UndeclaredPage", "this object type or id"),
-        ("ObjPageNegative", "this object type or id"),
-        ("PublishedPage", "an object published as a web service"),
-        ("SystemPublishedCodeunit", "an object published as a web service"),
+        ("PageRecordEmptyCompany", "a company other than CompanyName() with a record"),
+        ("PublishedPageRecord", "a page published as a web service with a record"),
+        ("CompanyOtherChars", "a company of other characters"),
+        ("OtherCompanyUnknown", "a company other than CompanyName(), the empty text or My Company with an object"),
+        ("UndeclaredReport", "this object type or id"),
     ] {
         not_run(&rt, test, why);
         assert!(!flagged(&rt, test), "{test}: a refusal is flagged");
     }
 }
 
-// A major the probe did not measure.
+// A major the probe did not measure inherits the newest measured one, flagged (owner 2026-12-01, `inherited_in`).
 #[test]
-fn on_a_major_not_measured_it_is_not_run() {
+fn on_a_major_not_measured_it_inherits_the_newest_and_is_flagged() {
     let rt = run_major(SHAPES, true, "30.0");
-    not_run(
-        &rt,
-        "Plain",
-        "GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major",
+    assert_eq!(
+        result(&rt, "Plain").outcome,
+        Outcome::Fail("URL http://localhost:7048/BC/ODataV4".into())
+    );
+    assert!(flagged(&rt, "Plain"));
+    assert!(
+        result(&rt, "Plain")
+            .assumptions
+            .contains(&Assumption::VersionInheritsNearestMeasured)
     );
 }
 

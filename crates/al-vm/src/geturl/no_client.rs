@@ -1,15 +1,14 @@
 //! `GetUrl(ClientType::Current, ...)` in the test session under `--no-client` (al-runner issue 9707). ClientType::Current is the
 //! client type of the session (session-system/session/GetUrlShape.al:414-415); that session is a web-service session whose
-//! client type has one owner, `Session::no_client_client_type` (ODataV4, `clientless.rs`). Measured in a web-service action,
-//! Current gives what ODataV4 gives, the same on each of the three majors: the probe app
-//! tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al (corpus branch probe-geturl-current-noclient-9707, local commit
-//! 506785a2f) and the reporter of the issue (alone, CompanyName(), and CompanyName() with a page, report, query, table or
-//! codeunit). Assumption `no-client-current-is-odata`. Only the probe's cells are served; every other shape is refused.
+//! client type has one owner, `Session::no_client_client_type` (ODataV4, `clientless.rs`). Measured in a web-service action
+//! and in a test method, Current gives what ODataV4 gives, the same on each of the three majors: the probe app
+//! tests/al-language-webservice-geturl of corpus PR 1718 (WsGetUrlCurrentTests.al, one assert per cell) and the reporter of the
+//! issue. Assumption `no-client-current-is-odata`: its text names every served shape with its cell; each other shape is refused.
 //! Entry point: `Session::get_url_current_no_client`.
 
 use super::{encode, member, record_arg, service_row_type};
 use crate::Session;
-use crate::platform::seed::ServiceTable;
+use crate::platform::seed::{ServiceTable, seeded_service_name};
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{LibraryValue, Value};
@@ -51,7 +50,7 @@ fn object_kind(object: Option<&str>) -> Option<ObjKind> {
 
 impl Session {
     /// `GetUrl(ClientType::Current, ...)` in the test session under `--no-client`: what ODataV4 gives in a web-service session,
-    /// cell by cell of the probe (`NoClientCells` below names each served cell). The checks come first, so a refused call is not
+    /// cell by cell of the probe (the comments name each served cell). The checks come first, so a refused call is not
     /// marked; the owner of the client type marks a served one.
     pub(super) fn get_url_current_no_client(&mut self, args: &[Value]) -> Result<Value, Signal> {
         let refuse = |why: &str| -> Result<Value, Signal> {
@@ -78,7 +77,7 @@ impl Session {
             },
             _ => return refuse("this argument list"),
         };
-        let kind = self.no_client_client_type("GetUrl(ClientType::Current)")?;
+        let kind = self.no_client_client_type();
         let address = |session: &Self| session.service_address(kind, &encode(&company.replace('\'', "''"))?, args.len());
         match answer {
             Answer::Address => address(self),
@@ -125,13 +124,24 @@ impl Session {
         };
         let web = self.service_table_row_name(ServiceTable::WebService, ty, n)?;
         let tenant = self.service_table_row_name(ServiceTable::TenantWebService, ty, n)?;
-        match (kind, web, tenant) {
+        // The rows of a fresh tenant (what the cells ran against): a row an AL program wrote is not a measured shape.
+        let fresh = |which, name: &Option<String>| {
+            name.as_deref() == seeded_service_name(which, ty, n)
+        };
+        match (kind, &web, &tenant) {
             (_, None, None) => Ok(Ok(Answer::Empty)),
             // A codeunit a Tenant Web Service row names (cell codeunit_row_inserted) or a Web Service row names (cell
             // codeunit_web_service_row): the empty text.
             (ObjKind::Codeunit, _, _) => Ok(Ok(Answer::Empty)),
-            (_, Some(name), None) | (_, None, Some(name)) if !company.is_empty() && service_name_measured(&name) => {
-                Ok(Ok(Answer::Service(name)))
+            // A page a Web Service row names (cell page_web_service_row) or a Tenant Web Service row names (cell
+            // page_published), a query a Web Service row names (cell ms_query): the service address.
+            (ObjKind::Page, Some(name), None) | (ObjKind::Query, Some(name), None)
+                if fresh(ServiceTable::WebService, &web) && service_name_measured(name) =>
+            {
+                Ok(Ok(Answer::Service(name.clone())))
+            }
+            (ObjKind::Page, None, Some(name)) if fresh(ServiceTable::TenantWebService, &tenant) && service_name_measured(name) => {
+                Ok(Ok(Answer::Service(name.clone())))
             }
             _ => Ok(Err("an object published as a web service")),
         }

@@ -8,6 +8,12 @@ page 50109 "NG List" { PageType = List; SourceTable = "NG Row"; layout { area(Co
 report 50102 "NG Report" { ProcessingOnly = true; dataset { dataitem(Row; "NG Row") { } } }
 query 50103 "NG Query" { elements { dataitem(Row; "NG Row") { column(No; "No.") { } } } }
 xmlport 50104 "NG Xmlport" { schema { textelement(Root) { tableelement(Row; "NG Row") { fieldelement(No; Row."No.") { } } } } }
+// Ids that a seeded Web Service or Tenant Web Service row names (al-vm platform/seed.rs): page 1314 and query 100 a Web Service row,
+// page 5500 and query 264 a Tenant Web Service row.
+page 1314 "NG Seeded Page" { PageType = Card; SourceTable = "NG Row"; layout { area(Content) { field(No; Rec."No.") { } } } }
+query 100 "NG Seeded Query" { elements { dataitem(Row; "NG Row") { column(No; "No.") { } } } }
+page 5500 "NG Tenant Seeded Page" { PageType = Card; SourceTable = "NG Row"; layout { area(Content) { field(No; Rec."No.") { } } } }
+query 264 "NG Tenant Seeded Query" { elements { dataitem(Row; "NG Row") { column(No; "No.") { } } } }
 codeunit 50105 "NG Helper"
 {
     procedure Current(): Text begin exit(GetUrl(ClientType::Current)); end;
@@ -58,6 +64,22 @@ codeunit 50110 "NG Tests"
     [Test] procedure EmptyCompanyXmlport() begin Show(GetUrl(ClientType::Current, '', ObjectType::XmlPort, Xmlport::"NG Xmlport")); end;
     [Test] procedure EmptyCompanyPageZero() begin Show(GetUrl(ClientType::Current, '', ObjectType::Page, 0)); end;
     [Test] procedure EmptyCompanyPageNoId() begin Show(GetUrl(ClientType::Current, '', ObjectType::Page)); end;
+    [Test] procedure SeededPage() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Seeded Page")); end;
+    [Test] procedure SeededPageEmptyCompany() begin Show(GetUrl(ClientType::Current, '', ObjectType::Page, Page::"NG Seeded Page")); end;
+    [Test] procedure SeededPageMyCompany() begin Show(GetUrl(ClientType::Current, 'My Company', ObjectType::Page, Page::"NG Seeded Page")); end;
+    [Test] procedure SeededPageRecord() var R: Record "NG Row"; begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Seeded Page", R)); end;
+    [Test] procedure SeededQuery() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Query, Query::"NG Seeded Query")); end;
+    [Test] procedure TenantSeededPage() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Tenant Seeded Page")); end;
+    [Test] procedure TenantSeededQuery() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Query, Query::"NG Tenant Seeded Query")); end;
+    [Test] procedure DependencyReport() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Report, Report::"NGD Report")); end;
+    [Test] procedure DependencyTable() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Table, Database::"NGD Row")); end;
+    [Test] procedure UndeclaredReport() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Report, 50199)); end;
+    [Test] procedure UndeclaredTable() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Table, 2000000006)); end;
+    [Test] procedure CompanyOtherChars() begin Show(GetUrl(ClientType::Current, 'A€B')); end;
+    [Test] procedure OtherCompanyUnknown() begin Show(GetUrl(ClientType::Current, 'Nope', ObjectType::Page, Page::"NG Card")); end;
+    [Test] procedure OtherCompanyRecord() var R: Record "NG Row"; begin Show(GetUrl(ClientType::Current, 'My Company', ObjectType::Page, Page::"NG Card", R)); end;
+    [Test] procedure RecordRefMyPage() var R: Record "NG Row"; Ref: RecordRef; begin Ref.GetTable(R); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", Ref)); end;
+    [Test] procedure OtherSourceTablePage() var R: Record "NGD Row"; begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
 }
 
 // GetUrl(ClientType::Current) in the test codeunit's OnRun, outside a test method.

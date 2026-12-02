@@ -169,16 +169,18 @@ impl Session {
         Ok(())
     }
 
-    /// The client type of the test session under `--no-client`, read by `what` (CurrentClientType in `hostvalues.rs`, or GetUrl
-    /// with ClientType::Current in `geturl/no_client.rs`): ODataV4, marking `no-client-current-is-odata`. TODO
-    pub(crate) fn no_client_client_type(&self, _what: &str) -> Result<&'static str, Signal> {
+    /// The client type of the test session under `--no-client`, read by CurrentClientType (`hostvalues.rs`) and by GetUrl with
+    /// ClientType::Current (`geturl/no_client.rs`): ODataV4 in a test method, in a test codeunit's OnRun and in login code, on
+    /// 27, 28 and 29 (a newer major inherits, flagged by `inherited_in`). Marks `no-client-current-is-odata`; in a test method
+    /// on the major the reporter measured it also marks `no-client-session` (al-runner issue 8028).
+    pub(crate) fn no_client_client_type(&self) -> &'static str {
         let target = self.engine.target.as_ref();
         al_builtins::assumptions::inherited_in(target, al_version::web_service_client_type_measured(target));
         if self.no_client_measured() && self.ui_state.scope.is_some() {
             assume(Assumption::NoClientSession);
         }
         assume(Assumption::NoClientCurrentIsOData);
-        Ok("ODataV4")
+        "ODataV4"
     }
 
     /// The refusal of `what`, a dialog or call shape no probe covers in a session without a client.
