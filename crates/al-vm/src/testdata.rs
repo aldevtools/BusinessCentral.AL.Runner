@@ -1079,12 +1079,12 @@ mod tests {
 /// The database a new session works on: virtual tables from the platform providers, backed by the restored test data
 /// when the run has some.
 pub(crate) fn session_store(
-    engine: &Arc<Engine>,
-    ident: &platform::Ident,
-    event_stats: &Rc<platform::EventStats>,
+    engine: &std::sync::Arc<Engine>,
+    ident: &crate::platform::Ident,
+    event_stats: &std::rc::Rc<crate::platform::EventStats>,
     media: &al_builtins::media::MediaStore,
 ) -> al_data::memory::MemStore {
-    let store = al_data::memory::MemStore::with_virtual_tables(Rc::new(platform::Providers::new(
+    let store = al_data::memory::MemStore::with_virtual_tables(std::rc::Rc::new(crate::platform::Providers::new(
         engine,
         ident.clone(),
         event_stats.clone(),
@@ -1092,7 +1092,7 @@ pub(crate) fn session_store(
     )))
     .as_database();
     match &engine.test_data {
-        Some(td) => store.with_backing(Rc::new(testdata::TestBacking::new(engine, td.clone()))),
+        Some(td) => store.with_backing(std::rc::Rc::new(TestBacking::new(engine, td.clone()))),
         None => store,
     }
 }
