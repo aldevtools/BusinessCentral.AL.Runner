@@ -863,7 +863,9 @@ impl Registry {
         // by codeunit; within a codeunit by the name of the procedure, not by where it is declared
         // (corpus events/ProbeEventSubscriberOrder.al:StaticSubscribers_OneCodeunit_OrderAndSharedInstance,
         // Zeta, Alpha and Mid run as Alpha, Mid, Zeta; ManualSubscribers_BoundHighThenLow_OrderOfCalls,
-        // the manual codeunits run in the order of their ids whatever the order of the binds).
+        // the manual codeunits run in the order of their ids whatever the order of the binds). Across apps the codeunit
+        // object index puts a dependency's subscribers first (corpus PR 1812 XRecSameDepSubTests.al header: "Subscribers
+        // run in the order XApp A, XApp B, the main app"; open, not yet pinned).
         for list in reg.subscribers.values_mut() {
             list.sort_by_cached_key(|s| {
                 (

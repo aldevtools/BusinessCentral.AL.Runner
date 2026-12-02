@@ -1047,6 +1047,13 @@ pub struct Session {
     /// Per record handle, the `touched` flag of an `Insert(true)` or `Delete(true)` of the measured shape whose subscribers
     /// or extension trigger may still run (`records/ext_trigger_xrec.rs` `AtCall`, which drops its entry when the call ends).
     pub(crate) ext_before_watch: crate::records::ext_trigger_xrec::ExtBeforeWatch,
+    /// The measured `Insert(true)` and `Delete(true)` calls still running, newest last (`records/insert_delete_xrec.rs`
+    /// `CallXRec`, which drops its entry when the call ends).
+    pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
+    /// A row of a `ModifyAll(.., true)` whose xRec gets the primary key runs now (`records/same_dep_cell.rs`
+    /// `Session::same_dep_bulk_row`, `BulkServe::XRecKey`); set and restored around the row's Modify (`recmeta.rs`
+    /// `modify_all_rows`).
+    pub(crate) modify_all_pk_xrec: bool,
     /// Per running row of a descending DeleteAll, whether its row code read a stored row or wrote a temporary table (`records/delete_all_order.rs`).
     pub(crate) row_code_unmeasured: crate::records::delete_all_order::RowCodeUnmeasured,
     /// The xRecs of the table procedures that run on a record with an xRec they share with their caller or a running call
@@ -1182,7 +1189,7 @@ pub struct Session {
     /// The constants of the program that cost something to build (a Decimal parsed from its text, a shared text, an
     /// Option's member list), built the first time a node is evaluated, by the address of the node: the program does not
     /// change while the session runs.
-    constants: std::collections::HashMap<usize, Value, PtrHash>,
+    constants: std::collections::HashMap<usize, Value, interp::PtrHash>,
     /// Set from another thread to stop the AL code of this session: every loop iteration checks it
     /// and ends the running test with `Signal::Unsupported` (the runner's per-test time limit).
     pub(crate) stop: Arc<std::sync::atomic::AtomicBool>,
@@ -1331,6 +1338,15 @@ pub struct Session {
 /// (session-system/TestProbeSessionMiscContracts.al:CallDepth_990, CallDepth_1000, CallDepth_1001).
 pub const MAX_CALL_DEPTH: usize = 992;
 
+/// The companies the selected test-data provider explicitly backs (`Session::backed_companies`).
+fn backed_companies(engine: &Engine) -> Vec<String> {
+    engine
+        .test_data
+        .as_ref()
+        .and_then(|data| data.provider.known_companies())
+        .unwrap_or_default()
+}
+
 /// The number sequences of the restored database, as a new session starts with them: the company's own under its
 /// name, the others under none. A sequence that is not known to have handed out a value (its current value is its
 /// start) hands out the start first.
@@ -1357,6 +1373,19 @@ fn restored_sequences(
         }
     }
     out
+}
+
+/// The companies the host declares for a session of `engine` working in `company`. Without test data the session company
+/// is the host's (ADR-058 `company.name` may rename it), and it is the first of the list (ADR-046 decision 2): the list
+/// follows it, so install code, the Company table and `CompanyName()` agree. A list the rename would give a company twice
+/// stays as given: the command line refuses it before the run (`alrunner-cli` `stability::check_company_names`). With
+/// test data the restored company and the backup's list stay as they are.
+fn declared_companies(engine: &Engine, host: &al_host::Host, company: &str) -> al_host::Companies {
+    let declared = host.identity.companies();
+    match &engine.test_data {
+        None => declared.with_session_renamed(company).unwrap_or(declared),
+        Some(_) => declared,
+    }
 }
 
 impl Session {
@@ -1387,7 +1416,7 @@ impl Session {
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let mut ident = platform::Ident::of(&host);
-        let declared = host.identity.companies();
+        let declared = declared_companies(&engine, &host, &company);
         let restored = match declared {
             al_host::Companies::All => engine
                 .test_data
@@ -1397,11 +1426,7 @@ impl Session {
         };
         ident.resolve_companies(declared, restored);
         let companies = ident.companies.clone();
-        let backed_companies = engine
-            .test_data
-            .as_ref()
-            .and_then(|data| data.provider.known_companies())
-            .unwrap_or_default();
+        let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
         let mut store = al_data::memory::MemStore::with_virtual_tables(Rc::new(platform::Providers::new(
@@ -1504,6 +1529,8 @@ impl Session {
             plain_proc_xrec: Vec::new(),
             ext_xrec_triggers: 0,
             ext_before_watch: Default::default(),
+            insert_delete_calls: Default::default(),
+            modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
             shared_proc_xrec: Vec::new(),
             iface_frames: Vec::new(),
@@ -2649,6 +2676,7 @@ impl Session {
             object,
             routine,
             instance,
+            declared_reports: Self::declared_reports(chunk, &locals),
             locals,
             aliases,
             var_lens: self.take_var_lens(facts.var_lens),
@@ -2805,7 +2833,7 @@ impl Session {
     }
 
     /// The flag that stops this session's AL code (see `stop`). Setting it from another thread
-    /// ends the running test at its next loop iteration; `clear_stop` rearms it.
+    /// ends the running test at its next loop iteration or routine call; `clear_stop` rearms it.
     pub fn stop_flag(&self) -> Arc<std::sync::atomic::AtomicBool> {
         self.stop.clone()
     }
@@ -2930,6 +2958,9 @@ struct Frame {
     var_codeunits: Vec<Option<clear_shared_codeunit::VarCodeunit>>,
     /// The `var` Decimal parameters bound to a record field, with the field's value (`var_decimal_field::Bound`).
     decimal_fields: Option<Box<var_decimal_field::Bound>>,
+    /// The report variables the routine declares (not its parameters), by slot, with the instance the declaration made
+    /// (`reports/save_trigger_error.rs` `report_variable_fresh`). Empty for a routine that declares none.
+    declared_reports: Vec<(usize, std::rc::Weak<RefCell<Instance>>)>,
 }
 
 fn int(v: &Value) -> Result<i64, Signal> {
@@ -2951,29 +2982,4 @@ fn int(v: &Value) -> Result<i64, Signal> {
 pub(crate) fn value_kind(v: &Value) -> String {
     let d = v.describe();
     d.split(|c: char| !c.is_alphanumeric()).next().unwrap_or("").to_string()
-}
-
-/// Hashes a node address: a multiply, where the default hasher reads eight bytes through SipHash.
-#[derive(Default, Clone, Copy)]
-pub(crate) struct PtrHash(u64);
-
-impl std::hash::BuildHasher for PtrHash {
-    type Hasher = PtrHash;
-    fn build_hasher(&self) -> PtrHash {
-        PtrHash(0)
-    }
-}
-
-impl std::hash::Hasher for PtrHash {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        for b in bytes {
-            self.0 = (self.0.rotate_left(8) ^ u64::from(*b)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-        }
-    }
-    fn write_usize(&mut self, n: usize) {
-        self.0 = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    }
 }
