@@ -76,22 +76,73 @@ fn reads_by_find_last(from: &DataAccess, to: &DataAccess) -> bool {
         && delta(|a| a.find_last_store) == delta(|a| a.store)
 }
 
-/// The Record calls of PlainRead and UpdLockRead of corpus PR 1572 (SqFailedSeqFixture.al:315, :322) between `from` and
-/// `to`: exactly one Record.FindFirst, after Record.ReadIsolation(IsolationLevel::UpdLock) or alone, and every table read
-/// inside that FindFirst.
-fn reads_by_find_first(from: &DataAccess, to: &DataAccess) -> bool {
+/// [`Interval::FindFirst`] or [`Interval::FilterOnly`] when the calls between `from` and `to` were Record.FindFirst,
+/// Record.SetFilter and at most one Record.ReadIsolation(IsolationLevel::UpdLock), every table read inside a FindFirst, and
+/// nothing else (page calls aside, read by `sequence_tx.rs` alone); else `None`.
+fn find_firsts(from: &DataAccess, to: &DataAccess) -> Option<Interval> {
     let delta = |count: fn(&DataAccess) -> u64| count(to).saturating_sub(count(from));
-    let (find_first, upd_lock) = (delta(|a| a.find_first_calls), delta(|a| a.upd_lock_calls));
-    find_first == 1
-        && upd_lock <= 1
-        && delta(|a| a.record_calls) == find_first + upd_lock
-        && delta(|a| a.find_first_store) == delta(|a| a.store)
+    let (finds, set_filters, upd_lock) = (
+        delta(|a| a.find_first_calls),
+        delta(|a| a.set_filter_calls),
+        delta(|a| a.upd_lock_calls),
+    );
+    let read = delta(|a| a.find_first_store);
+    let without = DataAccess {
+        store: to.store.saturating_sub(read),
+        table_store: to.table_store.saturating_sub(read),
+        find_first_store: from.find_first_store,
+        find_first_calls: from.find_first_calls,
+        set_filter_calls: from.set_filter_calls,
+        upd_lock_calls: from.upd_lock_calls,
+        record_calls: to.record_calls.saturating_sub(finds + set_filters + upd_lock),
+        page_calls: from.page_calls,
+        ..*to
+    };
+    if without != *from || upd_lock > 1 || finds + set_filters == 0 {
+        return None;
+    }
+    Some(match (finds, set_filters, upd_lock) {
+        (0, 1, 0) => Interval::FilterOnly,
+        (0, _, _) => Interval::Unknown,
+        _ => Interval::FindFirst {
+            set_filters,
+            finds,
+            upd_lock: upd_lock == 1,
+        },
+    })
+}
+
+/// [`Interval::RefFindFirst`] when the calls between `from` and `to` were RecordRef.Open, one RecordRef.FindFirst and at
+/// most one RecordRef.Close ([`DataAccess::ref_find_first_calls`]), every table read inside that FindFirst, and nothing
+/// else (page calls aside); else `None`.
+fn ref_find_first(from: &DataAccess, to: &DataAccess) -> Option<Interval> {
+    let delta = |count: fn(&DataAccess) -> u64| count(to).saturating_sub(count(from));
+    let (finds, open_close, close) = (
+        delta(|a| a.ref_find_first_calls),
+        delta(|a| a.ref_open_close_calls),
+        delta(|a| a.ref_close_calls),
+    );
+    let read = delta(|a| a.ref_find_first_store);
+    let without = DataAccess {
+        store: to.store.saturating_sub(read),
+        ref_find_first_store: from.ref_find_first_store,
+        ref_find_first_calls: from.ref_find_first_calls,
+        ref_open_close_calls: from.ref_open_close_calls,
+        ref_close_calls: from.ref_close_calls,
+        ref_calls: to.ref_calls.saturating_sub(open_close),
+        other_calls: to.other_calls.saturating_sub(finds),
+        page_calls: from.page_calls,
+        ..*to
+    };
+    (without == *from && finds == 1 && open_close == close + 1 && close <= 1)
+        .then_some(Interval::RefFindFirst { closed: close == 1 })
 }
 
 /// What AL code reached between two transaction ends, as the cells of corpus PRs 1465, 1468 and 1572 reach it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Interval {
     /// Nothing: no table, no table call, no other call counted (NumberSequence calls are not).
+    #[default]
     Untouched,
     /// RecordRef.Open and RecordRef.Close alone, which read no table (PR 1468 OpenOnly, SqRecordRefFail.al:141).
     OpenClose,
@@ -99,8 +150,17 @@ pub enum Interval {
     RecordWrite,
     /// Record.SetRange and one Record.FindLast ([`reads_by_find_last`]).
     FindLast,
-    /// One Record.FindFirst ([`reads_by_find_first`]).
-    FindFirst,
+    /// `finds` Record.FindFirst calls (one at least), `set_filters` Record.SetFilter calls, after
+    /// Record.ReadIsolation(IsolationLevel::UpdLock) (`upd_lock`) or not ([`find_firsts`]).
+    FindFirst {
+        set_filters: u64,
+        finds: u64,
+        upd_lock: bool,
+    },
+    /// One Record.SetFilter alone, which reads no table ([`find_firsts`]).
+    FilterOnly,
+    /// RecordRef.Open and one RecordRef.FindFirst, then RecordRef.Close (`closed`) or not ([`ref_find_first`]).
+    RefFindFirst { closed: bool },
     /// RecordRef table calls that read or wrote a table, beside Record calls ([`Reached::RefReads`],
     /// [`Reached::RefWrites`]).
     Ref,
@@ -108,15 +168,34 @@ pub enum Interval {
     /// it does not find (GetLastEntryNoFromTable, SqFailedSeqFixture.al:189, called by :116 and :176); `writes`: a table
     /// was written.
     Helper { writes: bool },
+    /// Record.Init and Record.Insert on a temporary Record alone (`Help.TempWrite`, RcFixture.al:126-133 of corpus PR 1827,
+    /// cell RC6).
+    TemporaryInsert,
     /// Anything else.
     Unknown,
+}
+
+/// [`Interval::TemporaryInsert`] when the calls between `from` and `to` were Record.Init and Record.Insert on a temporary
+/// Record and nothing else (a Page or TestPage call neither), else [`Interval::Unknown`].
+fn temporary_inserts(from: &DataAccess, to: &DataAccess) -> Interval {
+    let inserts = to.temporary_insert_calls.saturating_sub(from.temporary_insert_calls);
+    let without = DataAccess {
+        record_calls: to.record_calls.saturating_sub(inserts),
+        temporary_record_calls: to.temporary_record_calls.saturating_sub(inserts),
+        temporary_insert_calls: from.temporary_insert_calls,
+        ..*to
+    };
+    match without == *from {
+        true => Interval::TemporaryInsert,
+        false => Interval::Unknown,
+    }
 }
 
 impl Interval {
     pub fn of(from: &DataAccess, to: &DataAccess) -> Interval {
         let delta = |count: fn(&DataAccess) -> u64| count(to).saturating_sub(count(from));
         if delta(|a| a.temporary_record_calls) > 0 {
-            return Interval::Unknown;
+            return temporary_inserts(from, to);
         }
         let loads = RefLoads {
             read_uncommitted: delta(|a| a.ref_loads.read_uncommitted),
@@ -149,12 +228,14 @@ impl Interval {
                 _ => Interval::Unknown,
             };
         }
+        if let Some(interval) = find_firsts(from, to).or_else(|| ref_find_first(from, to)) {
+            return interval;
+        }
         match Reached::of(from, to) {
             Reached::Nothing => Interval::Untouched,
             Reached::RefOpenOnly => Interval::OpenClose,
             Reached::RecordWrites => Interval::RecordWrite,
             Reached::RecordReads if reads_by_find_last(from, to) => Interval::FindLast,
-            Reached::RecordReads if reads_by_find_first(from, to) => Interval::FindFirst,
             Reached::RefReads | Reached::RefWrites => Interval::Ref,
             _ => Interval::Unknown,
         }
@@ -190,6 +271,94 @@ mod tests {
             ref_calls,
             ..a
         }
+    }
+
+    #[test]
+    fn temporary_init_and_insert_alone_are_the_temporary_insert_of_rc6() {
+        let from = access(5, 3, 1, 2, 1);
+        let temp = |calls: u64, inserts: u64, a: DataAccess| DataAccess {
+            record_calls: a.record_calls + calls,
+            temporary_record_calls: calls,
+            temporary_insert_calls: inserts,
+            ..a
+        };
+        assert_eq!(Interval::of(&from, &temp(2, 2, from)), Interval::TemporaryInsert);
+        // Another temporary Record call, a table read beside them or a page call: not measured.
+        assert_eq!(Interval::of(&from, &temp(3, 2, from)), Interval::Unknown);
+        assert_eq!(
+            Interval::of(&from, &temp(2, 2, access(6, 4, 1, 2, 1))),
+            Interval::Unknown
+        );
+        let paged = DataAccess {
+            page_calls: 1,
+            ..temp(2, 2, from)
+        };
+        assert_eq!(Interval::of(&from, &paged), Interval::Unknown);
+    }
+
+    #[test]
+    fn find_first_and_set_filter_alone_are_the_read_cells_of_pr_1833() {
+        let from = access(5, 3, 1, 2, 1);
+        let calls = |finds: u64, set_filters: u64, read: u64| DataAccess {
+            store: from.store + read,
+            table_store: from.table_store + read,
+            find_first_store: read,
+            find_first_calls: finds,
+            set_filter_calls: set_filters,
+            record_calls: from.record_calls + finds + set_filters,
+            ..from
+        };
+        let find = |set_filters, finds| Interval::FindFirst {
+            set_filters,
+            finds,
+            upd_lock: false,
+        };
+        // Found (RC4) or not (RC22: no read counted), with a filter or not (RC23), twice (RC24).
+        assert_eq!(Interval::of(&from, &calls(1, 1, 2)), find(1, 1));
+        assert_eq!(Interval::of(&from, &calls(1, 1, 0)), find(1, 1));
+        assert_eq!(Interval::of(&from, &calls(1, 0, 1)), find(0, 1));
+        assert_eq!(Interval::of(&from, &calls(2, 1, 2)), find(1, 2));
+        assert_eq!(Interval::of(&from, &calls(0, 1, 0)), Interval::FilterOnly);
+        // Another Record call, or a read outside the FindFirst.
+        let other = DataAccess {
+            record_calls: calls(1, 1, 2).record_calls + 1,
+            ..calls(1, 1, 2)
+        };
+        assert_eq!(Interval::of(&from, &other), Interval::Unknown);
+        let outside = DataAccess {
+            store: calls(1, 0, 1).store + 1,
+            ..calls(1, 0, 1)
+        };
+        assert_eq!(Interval::of(&from, &outside), Interval::Unknown);
+    }
+
+    #[test]
+    fn recordref_open_and_find_first_are_the_ref_cells_of_pr_1833() {
+        let from = access(5, 3, 1, 2, 1);
+        let calls = |close: u64, read: u64| DataAccess {
+            store: from.store + read,
+            ref_calls: 1 + close,
+            ref_open_close_calls: 1 + close,
+            ref_close_calls: close,
+            ref_find_first_calls: 1,
+            ref_find_first_store: read,
+            other_calls: from.other_calls + 1,
+            ..from
+        };
+        assert_eq!(
+            Interval::of(&from, &calls(1, 1)),
+            Interval::RefFindFirst { closed: true }
+        );
+        assert_eq!(
+            Interval::of(&from, &calls(0, 0)),
+            Interval::RefFindFirst { closed: false }
+        );
+        // Another call beside them.
+        let more = DataAccess {
+            other_calls: calls(1, 1).other_calls + 1,
+            ..calls(1, 1)
+        };
+        assert_eq!(Interval::of(&from, &more), Interval::Unknown);
     }
 
     #[test]

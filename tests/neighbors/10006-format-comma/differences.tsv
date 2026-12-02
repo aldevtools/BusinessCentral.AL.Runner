@@ -1,0 +1,6 @@
+# key	entry
+NFC Repros::FormatDateTimeWithCommaDot	ASSUMED format-comma-point (corpus PR 1842, FormatCommaDateTimeValue.al:32; issue 10006)
+NFC Repros::FormatDecimalWithPrecisionSignIntegerDecimalsComma	ASSUMED format-comma-point (corpus PR 1842, FormatCommaDecimal.al:147 1234.5 is 1234.50; issue 10007)
+NFC Served::DateTime_MeasuredRow_Language1031_Served	ASSUMED format-comma-point (corpus PR 1842, FormatCommaLanguage.al: the ISO string under 1031)
+NFC Served::Integer_MeasuredRow_InvalidFormat	ASSUMED format-comma-point (corpus PR 1842, FormatCommaInteger.al:32: <Decimals> on an Integer is InvalidFormatString)
+NFC Served::Decimal_FieldWithDecimalPlaces_PrecisionString_LikeVariable	ASSUMED format-comma-point (corpus PR 1842; 1234.5678 gives 1234.568 by the variable rule, 1234.57 by the field's places; a field under a <Precision,..> string formats like a variable, corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs)
