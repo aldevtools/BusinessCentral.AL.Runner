@@ -372,13 +372,13 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stop_left.rs`: What a run of code left in the session (stopped partner Company Triggers, the runner's setup ask). Entry: `before_code`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
-- `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable. Entry: `clear_shared_codeunit`.
-- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of an uncalled register tree. Entry: `uncalled_tree_pair`.
-- `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding tree (PR 1672). Entry: `self_tree`.
-- `clear_shared_codeunit/iface_tree.rs`: ClearAll of a sale tree with interfaces (PR 1805). Entry: `iface_tree`.
-- `clear_shared_codeunit/sale_tree.rs`: ClearAll of a tree a session shares (PRs 1789, 1810). Entry: `sale_tree`.
-- `clear_shared_codeunit/sale_tree_why.rs`: the tree fact a refusal names. Entry: `describe`.
-- `clear_shared_codeunit/temp_rows.rs`: ClearAll of an unshared store with temp rows (PR 1800). Entry: `bound_temp_stores`.
+- `clear_shared_codeunit.rs`: Clear/ClearAll, shared codeunit variable. Entry: `clear_shared_codeunit`.
+- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll, uncalled register tree. Entry: `uncalled_tree_pair`.
+- `clear_shared_codeunit/self_tree.rs`: ClearAll, self-holding tree. Entry: `self_tree`.
+- `clear_shared_codeunit/iface_tree.rs`: ClearAll, sale tree with interfaces. Entry: `iface_tree`.
+- `clear_shared_codeunit/sale_tree.rs`: ClearAll of a session-shared tree. Entry: `sale_tree`.
+- `clear_shared_codeunit/sale_tree_why.rs`: tree refusal text. Entry: `describe`.
+- `clear_shared_codeunit/temp_rows.rs`: ClearAll, unshared store with temp rows. Entry: `bound_temp_stores`.
 - `crm.rs`: A `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
