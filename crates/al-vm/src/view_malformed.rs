@@ -62,9 +62,9 @@ impl Session {
         // The raising cells run under `asserterror` with no other catcher: a used TryFunction (also one set aside for a
         // TestPage operation or a report merger, `used_try_running`) or a guarded Codeunit.Run that could trap the error
         // keeps main's reading.
-        let no_catcher = !self.used_try_running() && self.tx.guarded_runs.is_empty();
+        let catcher = self.used_try_running() || !self.tx.guarded_runs.is_empty();
         let measured = match measured {
-            Some(Measured::Invalid) if !no_catcher => None,
+            Some(Measured::Invalid) if catcher => None,
             other => other,
         };
         let Some(measured) = measured else {
