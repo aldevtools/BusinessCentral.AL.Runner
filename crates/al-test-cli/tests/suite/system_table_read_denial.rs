@@ -101,7 +101,8 @@ fn issue_7854_empty_denying_tables_keep_the_refusal() {
 /// Every shape next to the measured cells keeps main's result: other methods, a filter in any group, MarkedOnly, a
 /// RecordRef, a read whose value is not used, a table outside the measured list, a read by app code, a Permissions property
 /// on the reading codeunit, indirect or other levels on the table, a write, a test codeunit with the default TestPermissions,
-/// two sets, a set that names another system table; a granted set and a temporary record read as on main.
+/// two sets, a set that names another system table, a set that a permission set extension extends; a granted set and a
+/// temporary record read as on main.
 #[test]
 fn issue_7854_neighbors_keep_mains_result() {
     for bc in SERVED_MAJORS {
@@ -129,6 +130,7 @@ fn issue_7854_neighbors_keep_mains_result() {
             "Neighbor_User_DefaultTestPermissions_IsEmpty",
             "Neighbor_User_TwoSets_IsEmpty",
             "Neighbor_User_SetNamesSystemTable_IsEmpty",
+            "Neighbor_User_ExtendedSet_IsEmpty",
         ] {
             match of(&o, test) {
                 (Outcome::NotRun(_), _) => {}

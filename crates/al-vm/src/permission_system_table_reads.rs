@@ -62,7 +62,8 @@ impl Session {
     /// - the code is the test codeunit's own (`Session::test_codeunit_code`), of the app under test, with no Permissions
     ///   property, and the codeunit has `TestPermissions = Disabled` (`Session::test_permissions_disabled`);
     /// - the session's sets are those of `Permissions Mock.Set(X)` (`Session::mock_set_one`): 'All Objects' and one set X
-    ///   of the reading codeunit's app, which names no system table ([`names_no_system_table`]; `LT SR Own Only`);
+    ///   of the reading codeunit's app, which names no system table and no extension extends
+    ///   (`Session::own_set_without_system_tables`; `LT SR Own Only`);
     /// - the store holds a row of the table (SR_Rows: every denying table held one);
     /// - last, the target is a measured major, or inherits one (`al_version::system_table_reads_measured`,
     ///   `al_builtins::assumptions::measured_in`, which marks an inherited answer).
@@ -102,8 +103,9 @@ impl Session {
     }
 
     /// Whether permission set object `set` belongs to the app of object `by` and names no system table: no included or
-    /// excluded set, no wildcard, and every object it grants has an id below the system range (`LT SR Own Only` grants the
-    /// own table only).
+    /// excluded set, no wildcard, every object it grants has an id below the system range (`LT SR Own Only` grants the own
+    /// table only), and no permission set extension of any app extends it (the session's sets take an extension's grants and
+    /// included sets; `LT SR Own Only` has none).
     fn own_set_without_system_tables(&self, set: usize, by: usize) -> bool {
         let program = &self.engine.program;
         let o = &program.objects[set];
@@ -113,8 +115,14 @@ impl Session {
         let Ok(content) = crate::platform::object_grants(&self.engine, set) else {
             return false;
         };
+        let extended = program
+            .objects
+            .heads()
+            .iter()
+            .any(|e| e.kind == al_ir::ObjKind::PermissionSetExtension && e.extends_id == o.id);
         o.app == program.objects[by].app
             && !included
+            && !extended
             && content.wild == crate::permissions::Wildcards::default()
             && content.unread_system.is_empty()
             && content.cut.is_empty()

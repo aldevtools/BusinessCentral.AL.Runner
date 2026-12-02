@@ -66,6 +66,20 @@ permissionset 78544 "STR User Insert"
     Permissions = tabledata "STR Row" = R, tabledata User = I;
 }
 
+// The narrow set again, extended below: AL lets an app extend its own set (the corpus does it, for example
+// tests/al-language/permissions/permission-sets/Y69PermSets.al:179 extends a set of the same app).
+permissionset 78560 "STR Own Extended"
+{
+    Assignable = true;
+    Permissions = tabledata "STR Row" = R;
+}
+
+// An extension of that set that grants another system table.
+permissionsetextension 78561 "STR Own Extension" extends "STR Own Extended"
+{
+    Permissions = tabledata "Tenant Permission" = R;
+}
+
 // App code that reads: not a test codeunit.
 codeunit 78545 "STR Reader"
 {
@@ -1185,6 +1199,34 @@ codeunit 78588 "STR Cell 39"
         Observed: Text;
     begin
         Lower.SetOnly('STR Own And System');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Lower.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record User;
+        Result: Text;
+    begin
+        Result := Format(R.IsEmpty());
+        Error('STR ok %1', Result);
+    end;
+}
+
+codeunit 78589 "STR Cell 40"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Neighbor_User_ExtendedSet_IsEmpty()
+    var
+        Lower: Codeunit "STR Lower";
+        Observed: Text;
+    begin
+        Lower.SetOnly('STR Own Extended');
         asserterror Op();
         Observed := GetLastErrorText() + '|' + GetLastErrorCode();
         Lower.Restore();

@@ -1598,12 +1598,17 @@ impl Session {
             return answer;
         }
         if access.id >= 2_000_000_000 && access.id != TENANT_MEDIA {
-            return refuse("on a system table; probe P13 pins Tenant Media only");
+            return refuse(
+                "on a system table; probe P13 pins Tenant Media, and corpus PR 1762 the measured IsEmpty and FindFirst of the 20 \
+                 tables that deny them, with a row in the store; this access is neither",
+            );
         }
         if access.op == Op::Read {
             if access.id >= 2_000_000_000 {
                 return refuse(
-                    "on a system table; probe P13 pins Tenant Media writes, and an IsEmpty on a database whose rows the store does not hold",
+                    "on a system table; probe P13 pins Tenant Media writes and an IsEmpty on a database whose rows the store does not hold, \
+                     and corpus PR 1762 the measured IsEmpty and FindFirst of the 20 tables that deny them, with a row in the store; \
+                     this read is neither",
                 );
             }
             return self.read_denied(method, rec, args, access, indirect, by, caller);
