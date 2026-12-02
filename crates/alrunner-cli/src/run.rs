@@ -1448,7 +1448,7 @@ fn test_inner(
     let driver = a.test_driver.unwrap_or_default();
     // `--stability-replay` (ADR-058): one variant as a normal run, in the order of its stability run (ADR-070 decision 7).
     let cell = format!("{}.{}-{}", chosen.target.bc.major, chosen.target.bc.minor, country);
-    let replayed = crate::stability::replay(a, &cell)?;
+    let replayed = crate::stability::replay(a, &cell, test_data.is_some())?;
     let (bc_order, order_mode) = crate::order_mode::OrderMode::of_run(a, driver, replayed.as_ref());
     if a.required_isolation && driver == al_testrun::runtime::TestDriver::BcContainerHelper {
         return Err("--isolation required follows the TestRunnerHub of the bc-linux driver; --test-driver bccontainerhelper has no hub".into());
@@ -1761,7 +1761,7 @@ fn test_inner(
     };
     // `--stability` (ADR-058): the variants of the config, run over one compile; `--stability-replay`: one variant as a
     // normal run.
-    let stability_plan = crate::stability::plan(a, &cell)?;
+    let stability_plan = crate::stability::plan(a, &cell, test_data.is_some())?;
     if let Some(v) = replayed {
         opts.perturb = v.perturb;
     }
