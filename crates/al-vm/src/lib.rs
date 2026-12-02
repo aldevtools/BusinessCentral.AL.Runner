@@ -1830,25 +1830,23 @@ impl Session {
             publisher: app.publisher.clone(),
             version,
             dependencies: {
-                let mut deps: Vec<[u8; 16]> = app.dependencies.iter().filter_map(|d| ops::parse_guid(d)).collect();
                 // The app under test also depends on the "Application" app, which its manifest states as `application`
                 // (session-system/TestProbeSessionMiscContracts.al:509 and :515, ModuleInfo_CurrentModule: 9 dependencies,
                 // the declared ones and Application, not what Application propagates). The dependencies an `application`
                 // floor implies follow the declared ones, Application first (al-deps `Loaded::add_implied_dependencies`):
                 // the ones after it are not listed.
+                let application = al_builtins::moduleinfo::APPLICATION_APP_ID;
+                let listed = match app
+                    .dependencies
+                    .iter()
+                    .position(|d| d.eq_ignore_ascii_case(application))
+                {
+                    Some(at) if !app.dependency => &app.dependencies[..=at],
+                    _ => &app.dependencies[..],
+                };
+                let mut deps: Vec<[u8; 16]> = listed.iter().filter_map(|d| ops::parse_guid(d)).collect();
                 if !app.dependency {
-                    if let Some(at) = (app.dependencies.iter())
-                        .position(|d| d.eq_ignore_ascii_case(al_builtins::moduleinfo::APPLICATION_APP_ID))
-                    {
-                        deps = app.dependencies[..=at]
-                            .iter()
-                            .filter_map(|d| ops::parse_guid(d))
-                            .collect();
-                    }
-                }
-                deps.sort();
-                if !app.dependency {
-                    if let Some(application) = ops::parse_guid(al_builtins::moduleinfo::APPLICATION_APP_ID) {
+                    if let Some(application) = ops::parse_guid(application) {
                         if !deps.contains(&application) {
                             deps.push(application);
                         }

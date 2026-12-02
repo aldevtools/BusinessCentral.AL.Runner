@@ -1437,24 +1437,25 @@ impl Workspace {
     /// reaches it through its own floor.
     pub fn sees_through_application_floor(&self) -> bool {
         let apps: Vec<&AppSource> = self.apps.iter().collect();
-        (0..apps.len()).any(|i| {
-            let Some(at) =
-                (apps[i].dependencies.iter()).position(|d| d.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID))
-            else {
-                return false;
-            };
-            let declared = &apps[i].dependencies[..at];
-            let objects = |set: &BTreeSet<usize>| -> BTreeSet<usize> {
-                set.iter()
-                    .copied()
-                    .filter(|&a| !apps[a].id.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID))
-                    .collect()
-            };
-            self.kinds[i] == AppKind::Workspace
-                && objects(&visible_along(&apps, i, &|from, d| {
+        (0..apps.len())
+            .filter(|&i| self.kinds[i] == AppKind::Workspace)
+            .any(|i| {
+                let Some(at) =
+                    (apps[i].dependencies.iter()).position(|d| d.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID))
+                else {
+                    return false;
+                };
+                let declared = &apps[i].dependencies[..at];
+                let objects = |set: &BTreeSet<usize>| -> BTreeSet<usize> {
+                    set.iter()
+                        .copied()
+                        .filter(|&a| !apps[a].id.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID))
+                        .collect()
+                };
+                objects(&visible_along(&apps, i, &|from, d| {
                     from != i || declared.iter().any(|x| x == d)
                 })) != objects(&self.visible[i])
-        })
+            })
     }
 
     /// The id of the platform table `parts` names when nothing provides rows for it. The id is
