@@ -229,13 +229,24 @@ def check_nightly_identical(repo, run_id, n, versions, which, decision):
     return nm
 
 
+def compared_nothing(repo, n):
+    """A nightly that was cancelled and has no results-manifest artifact (download_manifest finds none). A cancelled
+    nightly can still hold the manifest of an earlier attempt, and that manifest may report a difference."""
+    if n.get("conclusion") != "cancelled":
+        return False
+    arts = json.loads(gh("api", "repos/%s/actions/runs/%s/artifacts?per_page=100" % (repo, n["databaseId"])))
+    return download_manifest(repo, arts) is None
+
+
 def check_nightly_comparison(repo, corpus, run_id, run, manifest):
     """Decision 5: the newest nightly run at or before the run's commit does not report a difference
     (check_nightly_identical, for every BC version of the run's manifest). With no nightly at or before the commit, a
     full run passes (no comparison is open) and a run that reuses results is refused (nothing compared them).
-    A cancelled nightly compared nothing and is passed over: since the corpus owner decision of 2026-12-02 (corpus ci.yml,
-    job prepare) a scheduled run of a commit that already has a green scheduled run cancels itself before any leg."""
-    nightlies = [n for n in list_nightlies(repo, run_id, run, completed=True) if n.get("conclusion") != "cancelled"]
+    A cancelled nightly without a results manifest compared nothing and is passed over (compared_nothing): since the
+    corpus owner decision of 2026-12-02 (corpus PR 1828 "CI: test master four times a day, not on every push", branch
+    ci-master-batched-schedule, job prepare) a scheduled run of a commit that already has a green scheduled run cancels
+    itself before any leg. A cancelled nightly with a manifest stays, so check_nightly_identical refuses it."""
+    nightlies = [n for n in list_nightlies(repo, run_id, run, completed=True) if not compared_nothing(repo, n)]
     before = [n for n in nightlies if is_ancestor(corpus, n["headSha"], run["headSha"])]
     if not before:
         if is_full(manifest):

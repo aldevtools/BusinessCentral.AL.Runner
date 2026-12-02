@@ -805,9 +805,10 @@ fn only_the_newest_nightly_at_or_before_the_commit_counts() {
 
 #[test]
 fn a_cancelled_nightly_at_or_before_the_commit_is_passed_over() {
-    // Corpus owner decision 2026-12-02 (corpus ci.yml, job prepare): a scheduled run of a commit that already has a
-    // green scheduled run cancels itself before any leg, so it has no manifest and compared nothing. The newest nightly
-    // at or before the commit that was not cancelled is the one that counts.
+    // Corpus owner decision 2026-12-02 (corpus PR 1828 "CI: test master four times a day, not on every push", branch
+    // ci-master-batched-schedule, job prepare): a scheduled run of a commit that already has a green scheduled run
+    // cancels itself before any leg, so it has no manifest and compared nothing. The newest nightly at or before the
+    // commit that is not such a run is the one that counts.
     let c = corpus();
     let mut s = Spec::full(&c, &c.c1);
     let mut skipped = night(16, &c.c1, None);
@@ -818,6 +819,19 @@ fn a_cancelled_nightly_at_or_before_the_commit_is_passed_over() {
         out.contains("nightly run 15 at or before its commit reports no difference"),
         "{out}"
     );
+}
+
+#[test]
+fn a_cancelled_nightly_with_a_manifest_is_not_passed_over() {
+    // A cancelled nightly can still hold the manifest of an earlier attempt (a "Re-run all jobs" whose new attempt
+    // was cancelled), and that manifest can report a difference. Only a cancelled nightly without a manifest compared
+    // nothing; this one still answers, and its difference blocks the bump as on a nightly that ended.
+    let c = corpus();
+    let mut s = Spec::full(&c, &c.c1);
+    let mut cancelled = night(16, &c.c1, Some("differs"));
+    cancelled.conclusion = "cancelled".into();
+    s.nightlies = vec![night(15, &c.c0, Some("identical")), cancelled];
+    refused(&c, &s, "the nightly run 16 reports comparison 'differs'");
 }
 
 #[test]
