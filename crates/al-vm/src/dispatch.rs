@@ -443,6 +443,7 @@ impl Session {
             });
             self.events.subscriber_stack.push(recursion_text);
             self.raise_watch_subscriber(Some((s.object, s.routine)));
+            self.runner_log_op(None);
             let called = self.call(s.object, s.routine, inst, call_args);
             self.raise_watch_subscriber(None);
             self.events.subscriber_stack.pop();
