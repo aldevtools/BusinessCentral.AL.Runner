@@ -1,0 +1,11 @@
+ClearAllWalk => {
+    id: "clear-all-walk",
+    assumed: "ClearAll() resets in place every codeunit instance that a global of the owner reaches through codeunit globals, interface globals and arrays of codeunits, each once, and keeps every such link, when a reference outside those links holds one of the reached instances and no cell of the older ClearAll assumptions answers. The global is declared as a codeunit or an interface, holds an instance of a codeunit that is not SingleInstance, and the owner is a test codeunit, a codeunit without Subtype, a Subtype Normal codeunit, a codeunit with TableNo, a SingleInstance codeunit or a measured report. The walk stops at a SingleInstance codeunit, which keeps its state, and at an instance no call made. Every reached instance has no TableNo, is not bound by BindSubscription and no routine of its codeunit runs. An interface global of a reached instance holds a codeunit that is not SingleInstance. Every other global of a reached instance is of a kind the measured trees declare, and a Variant global holds no codeunit. No temporary table of a reached instance holds rows or is shared by a record outside. Any other shape keeps the earlier answer: the older refusal, or a fresh instance when the global was not shared.",
+    tests: "The neighbor app tests/neighbors/clearall-walk-9512: the 20 cells of corpus pull request 1810 and the 26 cells of corpus pull request 1824.",
+    probe: "Corpus pull request 1810 (merged, not pinned), tests/al-language/codeunits/clear-instance/ClearSharedCodeunitSaleTreeIfaceView.al (Tree_ClearAllAtEnd :655, Tree_SessionClearAll_OverDirtyTree :685, Tree_ClearAllSameTest :732), ClearSharedCodeunitSaleTreeIfaceViewShared.al, ClearSharedCodeunitSaleTreeIfaceViewIfaceVar.al (:424-501) and ClearSharedCodeunitSaleTreeIfaceViewDeep.al; corpus pull request 1824 (branch probe-clearall-walk-facts-9512, commit 64a40781e), ClearSharedCodeunitWalkFacts.al (Bridge_* :510-590, C1-C8 :612-785, C12_Owner_* :810-902) and ClearSharedCodeunitWalkFactsNested.al (C9_* :159-345). The 26 cells of 1824 match on a local Business Central 27.5, 28.5 and 29.0. Open.",
+    awaiting: Awaiting {
+        issues: &[9512],
+        cases: &[r#"corpus-pr1824:"WF Walk Tests""#, r#"corpus-pr1824:"WF Local Tests""#],
+        since: "2026-12-02",
+    },
+}
