@@ -134,7 +134,9 @@ impl Session {
                         continue;
                     };
                     if !self.measured_cell(owner, v, holding, hold, site) {
-                        if self.clear_all_walk_in_place(owner, rc, false) {
+                        // The walk's probes write state and share it (Holding::Shared); an instance shared with nothing
+                        // written or never made, or one holding rows, keeps main's refusal.
+                        if holding == Holding::Shared && self.clear_all_walk_in_place(owner, rc, false) {
                             kept.push(i);
                             continue;
                         }

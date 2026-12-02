@@ -11,9 +11,9 @@ codeunit 50901 WyByte { var B: Byte; N: Integer;
     procedure Bump() begin N += 1; end;
     procedure Get(): Integer begin exit(N); end; }
 codeunit 50902 WyOuter { var Inner: Codeunit WyInner; N: Integer;
-    procedure Bump() begin N += 1; end;
+    procedure Bump() begin Inner.Touch(); N += 1; end;
     procedure Get(): Integer begin exit(N); end; }
-codeunit 50903 WyInner { var F: DateFormula; }
+codeunit 50903 WyInner { var F: DateFormula; procedure Touch() begin end; }
 codeunit 50904 WyA { var B: Codeunit WyB; N: Integer;
     procedure Bump() begin N += 1; end;
     procedure Get(): Integer begin exit(N); end; }
@@ -30,7 +30,7 @@ interface WyFace { procedure Get(): Integer; }
 codeunit 50908 WyByteLeaf implements WyFace { var B: Byte; N: Integer;
     procedure Get(): Integer begin exit(N); end; }
 codeunit 50909 WyFaceStore { var N: Integer; F: Interface WyFace;
-    procedure Bump() var L: Codeunit WyByteLeaf; begin F := L; N += 1; end;
+    procedure Bump() var L: Codeunit WyByteLeaf; begin L.Get(); F := L; N += 1; end;
     procedure Get(): Integer begin exit(N); end; }
 codeunit 50916 WyJson { var N: Integer; J: JsonObject;
     procedure Get(): Integer begin exit(N); end; }
@@ -133,10 +133,9 @@ fn an_unpinned_holding_names_the_cell() {
             "called but nothing written",
         ],
     );
-    refused_naming(
-        "SingleShared",
-        &["store \"WyKinds\"", "a SingleInstance codeunit", "written"],
-    );
+    // A SingleInstance owner of a shared store the call wrote: the walk serves it (ClearSharedCodeunitWalkFacts.al
+    // C12_Owner_SingleInstanceNotSession :902), a flagged pass.
+    assert_eq!(run_cell(SOURCE, "SingleShared", vec![]).0, "0");
 }
 
 #[test]
@@ -154,22 +153,12 @@ fn an_untouched_handle_global_is_no_write() {
     }
 }
 
+// A Label with a property is a kind of corpus PR 1620 (tree_kind: Comment, Locked), so the walk serves the shared store.
 #[test]
-fn a_label_with_a_property_is_named() {
-    refused_naming(
-        "LabelShared",
-        &[
-            "store \"WyLabel\"",
-            "global \"L\" of \"WyLabel\" is a Label with a property",
-        ],
-    );
-    refused_naming(
-        "LockedShared",
-        &[
-            "store \"WyLocked\"",
-            "global \"L\" of \"WyLocked\" is a Label with a property",
-        ],
-    );
+fn a_label_with_a_property_is_served_by_the_walk() {
+    for name in ["LabelShared", "LockedShared"] {
+        assert_eq!(run_cell(SOURCE, name, vec![]).0, "0", "{name}");
+    }
 }
 
 #[test]
