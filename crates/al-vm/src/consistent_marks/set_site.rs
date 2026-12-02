@@ -60,6 +60,8 @@ pub(crate) struct SetSite {
     /// `Session::frames` length: the frame is at index `depth - 1`.
     depth: usize,
     frame: Option<FrameKey>,
+    /// The frame's object is a codeunit (the instances the purchase entries' evidence has: `GRV GL Post`, ConsistentGuardedRunPreviewArgs.al :1075).
+    in_codeunit: bool,
     below: Option<FrameKey>,
     var: SiteVar,
     row: SiteRow,
@@ -68,6 +70,17 @@ pub(crate) struct SetSite {
     /// The peer variable `Session::set_consistent` named was alive: the setter of the last mark of the table a running
     /// guarded run saw lifted, or the setter of the mark this call marked again.
     peer_alive: bool,
+}
+
+impl SetSite {
+    /// Whether `lift` stands in the routine of the same codeunit instance as `self`, at any depth: a posting codeunit's
+    /// procedure that marks its global entry record in one call and lifts it in a later one reached by a shorter call chain
+    /// (`GRV GL Post.FinishPosting` of holder B, marked from step `blf` and lifted from step `bl`, one frame less;
+    /// ConsistentGuardedRunPreviewArgs.al :1037-:1349). A table or page routine is not such an instance: the evidence
+    /// has codeunit instances only, so those frames keep main's refusal.
+    pub(super) fn same_routine_of_instance(&self, lift: &SetSite) -> bool {
+        self.in_codeunit && self.frame.is_some() && self.frame == lift.frame
+    }
 }
 
 /// How the variables of a run's marks relate, as the cells measure them.
@@ -147,6 +160,72 @@ impl Setters {
     }
 }
 
+/// What a variable that set, released or marked again a mark did after its `Consistent`: a record method with this
+/// argument count, or a write of its buffer (`BufferWrite`). The kinds the purchase entries read (`preview_args.rs`); every
+/// other method and write is `Other`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum MarkerUse {
+    Init,
+    Insert,
+    /// `Insert(true)`.
+    InsertRunTrigger,
+    IsTemporary,
+    RecordId,
+    TestField,
+    CopyLinks,
+    FieldAssign,
+    RecordAssign,
+    Other,
+}
+
+impl MarkerUse {
+    fn of_method(method: RecordOp, args: &[Value]) -> MarkerUse {
+        use RecordOp as R;
+        match (method, args.len()) {
+            (R::Init, 0) => MarkerUse::Init,
+            (R::Insert, 0) => MarkerUse::Insert,
+            // `Insert(true)`: the Microsoft tests' G/L Entry insert; `Insert(false)` is no cell.
+            (R::Insert, 1) if matches!(args, [Value::Boolean(true)]) => MarkerUse::InsertRunTrigger,
+            (R::IsTemporary, 0) => MarkerUse::IsTemporary,
+            (R::RecordId, 0) => MarkerUse::RecordId,
+            (R::TestField, 1) => MarkerUse::TestField,
+            (R::CopyLinks, 1) => MarkerUse::CopyLinks,
+            _ => MarkerUse::Other,
+        }
+    }
+
+    fn of_write(write: BufferWrite) -> MarkerUse {
+        match write {
+            BufferWrite::FieldAssign => MarkerUse::FieldAssign,
+            BufferWrite::RecordAssign => MarkerUse::RecordAssign,
+            BufferWrite::Other => MarkerUse::Other,
+        }
+    }
+}
+
+/// The set of [`MarkerUse`] kinds a guarded run saw (`GuardedBody::marker_uses`, `RunStart::marker_uses`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) struct MarkerUses(u16);
+
+impl MarkerUses {
+    /// No variable that marked ran a record method or had its buffer written after its `Consistent`.
+    pub(crate) const NONE: MarkerUses = MarkerUses(0);
+
+    pub(crate) const fn of(uses: &[MarkerUse]) -> MarkerUses {
+        let mut bits = 0;
+        let mut i = 0;
+        while i < uses.len() {
+            bits |= 1 << uses[i] as u16;
+            i += 1;
+        }
+        MarkerUses(bits)
+    }
+
+    fn with(self, use_: MarkerUse) -> MarkerUses {
+        MarkerUses(self.0 | 1 << use_ as u16)
+    }
+}
+
 impl Session {
     /// A record method `method` of `rec` ended inside a guarded run (`guarded_body_record_op`). When it is not `Consistent`
     /// it is noted (`note_marker_used`): no cell runs a record method on a variable after its `Consistent` (the steps that
@@ -157,7 +236,7 @@ impl Session {
         if method == RecordOp::Consistent {
             return;
         }
-        if !self.note_marker_used(rec) {
+        if !self.note_marker_used(rec, MarkerUse::of_method(method, args)) {
             self.note_other_method(method, rec, args);
         }
     }
@@ -169,14 +248,15 @@ impl Session {
     /// `GRV W Holder` :838-:852). On any other variable it is a use `other_vars.rs` judges.
     #[inline]
     pub(crate) fn note_write_after_consistent(&mut self, rec: &Rec, write: BufferWrite) {
-        if !self.tx.guarded_bodies.is_empty() && !self.note_marker_used(rec) {
+        if !self.tx.guarded_bodies.is_empty() && !self.note_marker_used(rec, MarkerUse::of_write(write)) {
             self.note_other_write(rec, write);
         }
     }
 
     /// When `rec` set, released or marked again a mark of the open transaction or one a running guarded run saw lifted,
-    /// every running guarded run notes it (`GuardedBody::marker_used`) and this answers true.
-    fn note_marker_used(&mut self, rec: &Rec) -> bool {
+    /// every running guarded run notes `use_` (`GuardedBody::marker_uses`) and who made it (`note_use_frames`), and this
+    /// answers true.
+    fn note_marker_used(&mut self, rec: &Rec, use_: MarkerUse) -> bool {
         let at = std::rc::Rc::as_ptr(rec);
         // A mark's `Weak` keeps the variable's allocation, so its address names no other variable.
         let marked_by =
@@ -185,8 +265,9 @@ impl Session {
             || self.tx.guarded_bodies.iter().any(|b| b.lifted.iter().any(marked_by));
         if marker {
             for body in &mut self.tx.guarded_bodies {
-                body.marker_used = true;
+                body.marker_uses = body.marker_uses.with(use_);
             }
+            self.note_use_frames();
         }
         marker
     }
@@ -209,9 +290,11 @@ impl Session {
         let r = rec.borrow();
         let var = self.site_var(r.table, frame, below);
         let row = site_row(&r);
+        let in_codeunit = frame.is_some_and(|f| self.engine.program.objects[f.object].kind == al_ir::ObjKind::Codeunit);
         SetSite {
             depth,
             frame,
+            in_codeunit,
             below,
             var,
             row,
@@ -304,4 +387,34 @@ fn site_row(r: &RecordState) -> SiteRow {
 /// A routine's parameter slots and its declared locals (`Routine::locals` holds the parameters first).
 fn params_and_locals(routine: &al_ir::Routine) -> (&[al_ir::Slot], &[al_ir::Slot]) {
     routine.locals.split_at(routine.params.min(routine.locals.len()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FrameKey, SetSite, SiteRow, SiteVar};
+
+    fn site(in_codeunit: bool) -> SetSite {
+        SetSite {
+            depth: 3,
+            frame: Some(FrameKey {
+                instance: 7,
+                object: 1,
+                routine: 2,
+            }),
+            in_codeunit,
+            below: None,
+            var: SiteVar::Other,
+            row: SiteRow::Other,
+            calls: 0,
+            peer_alive: false,
+        }
+    }
+
+    /// The purchase entries' `EachBySetter` lift is measured on codeunit instances (`GRV GL Post`); a set and a lift in one
+    /// routine of a table or page frame are not that shape and keep main's refusal.
+    #[test]
+    fn the_same_routine_of_instance_is_a_codeunit_instance() {
+        assert!(site(true).same_routine_of_instance(&site(true)));
+        assert!(!site(false).same_routine_of_instance(&site(false)));
+    }
 }

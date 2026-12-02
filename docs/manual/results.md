@@ -43,6 +43,7 @@ because of it.
 | not run | AL Runner refused the test and gives the reason. | 7 (8 when the .NET helper could not be used) |
 | not trusted | A failure that an earlier refused test could explain. It is reported as not run. | 7 |
 | timeout | The time limit stopped the test. It is reported as not run, with `Test exceeded <N>s timeout.` | 7 |
+| skipped by the test runner | The test runner codeunit's `OnBeforeTestRun` answered false for the test, so neither the test nor `OnAfterTestRun` ran. AL Runner lists it so no test vanishes. Reason: `skipped by the test runner: its OnBeforeTestRun answered false`. In `--output-json` it has `status: "skipped"` and `skipped: true` and counts in `skipped`; in JUnit it is `<skipped message="..."/>`. | nothing |
 | skipped | With `--affected`: the change cannot affect the test, so it did not run and keeps its stored outcome. | 1 when it failed last time, else nothing |
 | not selected | With `test-microsoft`: the test does not reach your extension, so it did not run. | nothing |
 | `disabled_by_microsoft` | A mark, not an outcome: Microsoft's list of disabled tests names the test. It still runs. `--parity` skips it. | its own outcome |
@@ -137,9 +138,12 @@ Where AL Runner cannot follow that order:
 
 - **A codeunit stops the session.** A test refused while it ran, a test the time
   limit stopped, a codeunit none of whose tests ran, or a panic: Business Central
-  ran that work to its end, and what it left is not known here. A later codeunit
-  of the session whose reach can read what the stopped codeunit could have changed
-  is a flagged pass (or flagged failure) with the assumption `strict-after-refused`.
+  ran that work to its end, and what it left is not known here. Every later
+  codeunit of the session runs; its passes are flagged passes and its failures
+  flagged failures, with the assumption `ran-after-refused-step` (ADR-083). Each
+  names the step in one line, `ran after refused <what> (<reason>); the missing
+  state may cause this`: the last line of a failure's message, and for a pass the
+  JUnit property `ran_after_refused` and the JSON field `ranAfterRefused`.
 - **A runner 130450 codeunit next to the TestRunnerHub's writers.** Whether
   Business Central runs the codeunits of runner 130450 before or after those of
   the TestRunnerHub is not measured. A runner 130450 codeunit is not run, with

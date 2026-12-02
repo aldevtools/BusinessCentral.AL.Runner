@@ -71,6 +71,10 @@ impl Session {
     /// Marks the assumption and keeps the answer for the runner's warning.
     pub(crate) fn note_dev_endpoint_answer(&mut self, kind: UiKind, shown: &str, said: &str) {
         assumptions::assume(Assumption::DevEndpointUi);
+        // The answer of a major no cell measured is the nearest measured one's (flagged).
+        if let Some(t) = self.engine.target.as_ref() {
+            assumptions::inherited_in(Some(t), al_version::dev_endpoint_answers_unhandled_ui(t.bc.major));
+        }
         let call = format!("{} {shown}", kind.label());
         self.ui_state
             .dev_endpoint

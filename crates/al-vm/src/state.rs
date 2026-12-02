@@ -24,13 +24,11 @@ pub(crate) struct TxState {
     /// (`start_test_method`), and a Commit keeps it.
     pub(crate) transaction_type: i32,
     /// What `transaction_type` rests on when no corpus case pins it (`Session::transaction_type_seen`): the assumptions it
-    /// went through (a Commit kept it, al-runner issue 8605; a test method before left it, 8606), or that it is not known (a
-    /// test method before it did not run to its end and could set it). A set that takes effect clears it.
+    /// went through (a Commit kept it, al-runner issue 8605; a test method before left it, 8606). A set that takes effect
+    /// clears it.
     pub(crate) type_origin: crate::transaction_type::TypeOrigin,
     /// A test method of this codeunit has ended (`Session::test_method_ended`): the next one starts with the type it left.
     pub(crate) test_ended: bool,
-    /// Reads of the type while it was not known whose value only sets it back (`transaction_type_saved.rs`), innermost last.
-    pub(crate) saved_types: Vec<crate::transaction_type_saved::SavedType>,
     /// The rollback of an asserterror in the code of the test ended the test runner's transaction in a codeunit's first test
     /// method (`OpenTx::runner_tx`) and no Commit came after it: a set of the type then rests on
     /// `first-test-rollback-ends-runner-transaction`.
@@ -217,6 +215,11 @@ pub(crate) enum WriteOfAl {
     Insert,
     Modify,
     ModifyAll,
+    /// Taken by `Session::delete_row` (records.rs) for `records/insert_delete_xrec.rs`.
+    Delete,
+    /// Taken by `Session::delete_all` (records/delete_all.rs), which hands each row's `delete_row` the caller's record
+    /// (`insert_delete_xrec.rs`).
+    DeleteAll,
     /// The Modify of one row by ModifyAll(.., true) of such a statement.
     ModifyAllRow,
 }
@@ -499,7 +502,6 @@ impl TxState {
             transaction_type: 0,
             type_origin: Default::default(),
             test_ended: false,
-            saved_types: Vec::new(),
             runner_tx_rolled_back: false,
             lock_timeout: true,
             lock_timeout_duration: 10,
@@ -689,9 +691,10 @@ pub(crate) struct EventState {
     /// Set just before a subscriber is called, taken by its frame: the call is an event subscriber dispatch.
     pub(crate) next_is_subscriber: bool,
     /// Set by `publish` just before the raise: the publisher routine (object, routine) and the answer of
-    /// `Session::raise_arg_var_param` it took from `raise_arg_var_param`; taken by `raise_to_subscribers` for
-    /// `Session::event_publisher`.
-    pub(crate) by_value_publisher: Option<(usize, usize, bool)>,
+    /// `Session::raise_arg_var_param` it took from `raise_arg_var_param`, and whether a by-value Record argument is the
+    /// record of a data item handed from its `OnAfterGetRecord` (`Session::own_item_view_handed`); taken by
+    /// `raise_to_subscribers` for `Session::event_publisher`.
+    pub(crate) by_value_publisher: Option<(usize, usize, bool, bool)>,
     /// Set by `finish_call` for a publisher call, taken by `publish`, cleared after the call: `Session::raise_arg_var_param`.
     pub(crate) raise_arg_var_param: bool,
     /// Set just before a subscriber is called, taken by its frame (`records::ByValueCall`), cleared after the call: per
@@ -836,6 +839,9 @@ pub(crate) struct ReportState {
     /// Report instances a report method ran on (`reports/excel_sheets.rs` `report_call`, after the call): an instance that is
     /// not listed had only procedure calls since it was made, the one instance fact of the measured RunRequestPage.
     pub(crate) report_methods_ran: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The report method running now (`reports/excel_sheets.rs` `report_call`) was called on a report variable that is
+    /// fresh (`report_variable_fresh`). Read by the SaveAs gate at the start of its run.
+    pub(crate) fresh_receiver: bool,
     /// A `CurrReport.Skip`, `Break` or `Quit` is leaving the procedures down to the report trigger at this depth.
     pub(crate) flow_unwind: Option<usize>,
     /// The request page of a `RunRequestPage` is open: a table write in its handler finds no transaction
@@ -969,6 +975,8 @@ pub(crate) struct SaveRun {
     pub(crate) report: usize,
     /// The count of reports started that the run expects: its own report body, and no other.
     pub(crate) expected: u64,
+    /// The SaveAs was called on a fresh report variable (`ReportState::fresh_receiver`), or by number.
+    pub(crate) fresh: bool,
     /// The report trigger of the SaveAs report that runs a RunRequestPage of a measured shape, until its page closes.
     pub(crate) pending: Option<crate::reports::TrigKind>,
     /// The one measured RunRequestPage the run made (`request_page_closed`).

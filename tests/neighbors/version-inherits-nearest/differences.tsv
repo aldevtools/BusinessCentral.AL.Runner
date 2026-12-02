@@ -1,0 +1,3 @@
+# key	entry	version
+# BC 29 inherits the answer the reporter of al-runner issue 9322 measured on 28.4 (main refused it there).
+VIN Line Breaks::TemporaryTableBlobInStreamToBase64LineBreaks	ASSUMED base-convert-line-breaks-temporary-table-blob,version-inherits-nearest-measured (al-runner issue 9322 repro; probe still to come)	29

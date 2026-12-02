@@ -176,6 +176,8 @@ impl Session {
             RecordOp::Insert => Some(WriteOfAl::Insert),
             RecordOp::Modify => Some(WriteOfAl::Modify),
             RecordOp::ModifyAll => Some(WriteOfAl::ModifyAll),
+            RecordOp::Delete => Some(WriteOfAl::Delete),
+            RecordOp::DeleteAll => Some(WriteOfAl::DeleteAll),
             _ => None,
         };
         let al_read = self.mark_al_record_read(method, false);

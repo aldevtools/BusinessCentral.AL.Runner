@@ -9,7 +9,8 @@ use al_builtins::assumptions::Assumption;
 use al_testkit::{blocked, compile};
 use al_testrun::isolation::TestIsolation;
 
-/// Each test of codeunit `T` in `src`: its outcome (debug form) and the assumptions it ran through.
+/// Each test of codeunit `T` in `src`, each run alone (`run_codeunit_each_test_alone`): its outcome (debug form) and the
+/// assumptions it ran through.
 fn run(src: &str) -> Vec<(String, String, Vec<Assumption>)> {
     let l = compile(src);
     let b = blocked(&l);
@@ -21,19 +22,7 @@ fn run(src: &str) -> Vec<(String, String, Vec<Assumption>)> {
         .position(|o| o.name == "T")
         .expect("codeunit T");
     let mut hits = Vec::new();
-    let o = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
-        oi,
-        None,
-        TestIsolation::Codeunit,
-        None,
-        &mut Vec::new(),
-        &mut Vec::new(),
-        &mut hits,
-        None,
-        al_testrun::host::RunClock::begin(),
-    );
+    let o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, TestIsolation::Codeunit, &mut hits);
     o.into_iter()
         .map(|(name, outcome)| {
             let h = hits

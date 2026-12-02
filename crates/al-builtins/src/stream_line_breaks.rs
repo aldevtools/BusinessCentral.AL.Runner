@@ -98,10 +98,11 @@ fn measured_line_break_stream(ctx: &dyn Ctx, s: &InState, out_form: bool) -> Opt
         s.text_len_reads,
         buf.bytes.len(),
         buf.bytes.is_ascii(),
-        ctx.temporary_table_blob_line_breaks_measured(),
         ctx.held_by_temporary_table_test_local(b),
     );
-    (issue_9322 == (false, 0, 0, 100, true, true, true)).then_some(MeasuredHolder::TemporaryTableTestLocal)
+    // The version last: a version that inherits the answer marks the read only for the measured shape.
+    (issue_9322 == (false, 0, 0, 100, true, true) && ctx.temporary_table_blob_line_breaks_measured())
+        .then_some(MeasuredHolder::TemporaryTableTestLocal)
 }
 
 /// What happened to a Blob buffer since it was made or cleared, as far as `ToBase64(InStream, true[, OutStream])` asks

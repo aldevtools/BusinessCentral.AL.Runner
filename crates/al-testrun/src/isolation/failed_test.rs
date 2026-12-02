@@ -262,7 +262,7 @@ impl CodeunitSequences {
         self.body.as_ref().is_some_and(Body::measured_failure)
     }
 
-    /// A test ended; `failed`: it failed, `trusted`: and its failure is not judged not trusted.
+    /// A test ended; `failed`: it failed, `trusted`: and its failure ran after no refused step (ADR-083).
     pub(super) fn after_test(&mut self, session: &mut Session, failed: bool, trusted: bool, routine: &str) {
         let body = self.body.take();
         // DE (corpus PR 1573, SqExistingRestart.al:2487) measures the Delete an asserterror undid only in a test that fails.

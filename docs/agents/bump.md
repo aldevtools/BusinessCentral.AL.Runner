@@ -37,7 +37,7 @@ not committed. Make them locally in seconds, or take the artifact
 
 The corpus bump bot (`.github/workflows/corpus-bump-bot.yml`,
 `tools/corpus_bump_bot.sh`) follows the corpus: every 20 minutes it looks for
-a green corpus push or nightly (schedule) run on master newer than the pin
+a green corpus push, nightly (schedule) or full by-hand (workflow_dispatch without inputs) run on master newer than the pin
 (the newest created one that passes the checks below) and opens a pull request on a branch
 `corpus-bump/<commit>` with the pin, `oracle/`, the harness counts and the
 not-passing lists (lines for new cases that do not pass, `--list-new-cases
@@ -63,7 +63,7 @@ request is open; the hand bump prints the command: run it after the commit.
 
 A bump from a corpus run also checks where each result came from (ADR-077,
 `tools/corpus_bump_provenance.py`, also in `--dry-run`). The run must be green
-on `master` (a push or schedule run), or be the nightly full run whose only
+on `master` (a push, schedule or full by-hand workflow_dispatch run), or be the nightly full run whose only
 failed job is the comparison. Its `results-manifest` must be of the run's
 latest attempt, and its counts of fresh and reused codeunits must match the
 files. Every suite must carry its provenance and the manifest's BC build, every

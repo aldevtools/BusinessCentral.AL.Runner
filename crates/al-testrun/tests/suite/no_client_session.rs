@@ -605,8 +605,24 @@ fn flagged(rt: &CorpusRuntime, test: &str) -> bool {
     result(rt, test).assumptions.contains(&Assumption::NoClientSession)
 }
 
+/// Test `test` fails with `text`. A test after a refused test of the codeunit (the unpinned Confirm and StrMenu shapes
+/// are refused) gets the reporter line as its last line and is flagged (ADR-083 decisions 1 and 4).
 fn fails_with(rt: &CorpusRuntime, test: &str, text: &str) {
-    assert_eq!(result(rt, test).outcome, Outcome::Fail(text.into()), "{test}");
+    let r = result(rt, test);
+    let Outcome::Fail(m) = &r.outcome else {
+        panic!("{test}: {:?}", r.outcome)
+    };
+    if m == text {
+        return;
+    }
+    let line = m
+        .strip_prefix(&format!("{text}\n"))
+        .unwrap_or_else(|| panic!("{test}: {m:?}"));
+    assert!(
+        line.starts_with("ran after refused test ") && line.ends_with("; the missing state may cause this"),
+        "{test}: {m:?}"
+    );
+    assert!(r.assumptions.contains(&Assumption::RanAfterRefusedStep), "{test}");
 }
 
 // GuiAllowed answers false in a web-service session (al-runner issue 8028, the reporter's measurement on BC: GuiAllowed
@@ -752,12 +768,14 @@ fn a_report_run_the_reporter_did_not_measure_is_not_run() {
     }
 }
 
-// The reporter measured the web-service session on BC 28.4 only. On 27 and 29 every new answer is refused under --no-client:
-// the dialogs (with or without a handler), the skipped request page and CurrentClientType; a RequestPageHandler that takes a
-// TestRequestPage is refused before the test starts, as before. GuiAllowed keeps its earlier answer, false and flagged (the
-// page background task worker's pin on every major, the file header of corpus:"LT BJ NoGui Tests"), and so does WorkDate.
+// The reporter measured the web-service session on BC 28.4 only. 27 and 29 inherit its answers under --no-client (owner
+// 2026-12-01, ADR-015 amendment): the dialogs (with or without a handler), the skipped request page, CurrentClientType and the
+// RequestPageHandler that takes a TestRequestPage give the 28.4 result, flagged `no-client-session` and
+// `version-inherits-nearest-measured`. GuiAllowed keeps its earlier answer, false and flagged (the page background task worker's
+// pin on every major, the file header of corpus:"LT BJ NoGui Tests"), and so does WorkDate.
 #[test]
-fn on_the_majors_not_measured_the_new_answers_are_not_run() {
+fn on_the_majors_not_measured_the_answers_of_28_are_inherited() {
+    let rt28 = run(true);
     for bc in ["27.5", "29.0"] {
         let rt = run_major(true, bc);
         for test in [
@@ -772,15 +790,17 @@ fn on_the_majors_not_measured_the_new_answers_are_not_run() {
             "ReportRunModalSkipsRequestPage",
             "ReportRunWithReportHandler",
             "ClientTypeIsODataV4",
-        ] {
-            refused_as(&rt, test, "in a session without a client (--no-client)");
-            assert!(!flagged(&rt, test), "{bc} {test}");
-        }
-        refused_as(
-            &rt,
             "ReportRunWithRequestPageHandler",
-            "which takes a TestPage or TestRequestPage, in a session without a client (--no-client): BC fails a TestPage open there",
-        );
+        ] {
+            assert_eq!(result(&rt, test).outcome, result(&rt28, test).outcome, "{bc} {test}");
+            assert_eq!(flagged(&rt, test), flagged(&rt28, test), "{bc} {test}");
+            assert!(
+                result(&rt, test)
+                    .assumptions
+                    .contains(&Assumption::VersionInheritsNearestMeasured),
+                "{bc} {test}"
+            );
+        }
         for test in ["Gui", "ReadsWorkDate"] {
             assert_eq!(result(&rt, test).outcome, Outcome::Pass, "{bc} {test}");
             assert!(flagged(&rt, test), "{bc} {test}");

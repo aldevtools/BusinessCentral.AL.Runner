@@ -1307,6 +1307,7 @@ pub enum Kind {
     Pass,
     Fail,
     NotRun,
+    Skipped,
 }
 
 impl Kind {
@@ -1315,6 +1316,7 @@ impl Kind {
             crate::Outcome::Pass => Kind::Pass,
             crate::Outcome::Fail(_) => Kind::Fail,
             crate::Outcome::NotRun(_) => Kind::NotRun,
+            crate::Outcome::Skipped(_) => Kind::Skipped,
         }
     }
 
@@ -1323,6 +1325,7 @@ impl Kind {
             Kind::Pass => "pass",
             Kind::Fail => "fail",
             Kind::NotRun => "not run",
+            Kind::Skipped => "skipped",
         }
     }
 }
@@ -1346,7 +1349,9 @@ impl Change {
     /// A pass that became a failure or a failure that became a pass: a finding. A change to or from "not run" is
     /// listed apart (ADR-058 section 6).
     pub fn is_flip(&self) -> bool {
-        self.base != Kind::NotRun && self.outcome != Kind::NotRun
+        ![self.base, self.outcome]
+            .iter()
+            .any(|k| matches!(k, Kind::NotRun | Kind::Skipped))
     }
 }
 

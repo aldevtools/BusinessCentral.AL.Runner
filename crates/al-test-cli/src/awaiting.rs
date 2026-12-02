@@ -444,7 +444,7 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase], compiles: &[Awa
         .filter(|c| match c.outcome {
             Outcome::Pass => c.bc_failed,
             Outcome::Fail(_) => !c.bc_failed,
-            Outcome::NotRun(_) => false,
+            Outcome::NotRun(_) | Outcome::Skipped(_) => false,
         })
         .map(|c| label(c))
         .chain(compiled.iter().filter_map(|c| match &c.verdict {
