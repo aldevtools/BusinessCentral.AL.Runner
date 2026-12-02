@@ -521,7 +521,8 @@ fn isolation_required_with_the_bccontainerhelper_driver_is_an_error() {
 
 /// Corpus PR 1749 (assumption `runner-function-no-commit`) measured its cells on BC 28.4 and 29 alone: N1, one Next on a
 /// sequence of every company with no Commit() in test a, which the next test reads kept. BC 27 inherits the answer of 28
-/// and BC 30 that of 29 (al-version `runner_function_no_commit_measured`), a flagged pass; main refused the read there.
+/// and BC 30 that of 29 (al-version `runner_function_no_commit_measured`): the reader is a flagged pass (main refused the read
+/// there), and the test that changed the sequence is not flagged.
 #[test]
 fn an_unmeasured_major_inherits_the_no_commit_runner_cells_flagged() {
     let d = tempfile::tempdir().unwrap();
@@ -555,5 +556,7 @@ fn an_unmeasured_major_inherits_the_no_commit_runner_cells_flagged() {
             (&"pass".into(), &true.into()),
             "{bc}: {doc}"
         );
+        // The mark is the reader's: the test that changed the sequence does not read the inherited answer.
+        assert_ne!(row(&doc, "Codeunit50694.T1_Next")["flagged"], true, "{bc}: {doc}");
     }
 }

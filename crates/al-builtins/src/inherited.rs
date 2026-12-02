@@ -10,15 +10,24 @@ static INHERITED: std::sync::Mutex<std::collections::BTreeSet<(String, String)>>
 /// another version marks [`Assumption::VersionInheritsNearestMeasured`] (a flagged pass) and notes the pair (the run's BC
 /// version, the measured one) for [`inherited_summary`]. Call it where the value is read.
 pub fn inherited_in<T>(target: Option<&al_version::Target>, r: al_version::Resolved<T>) -> T {
-    if let al_version::Source::Inherited { from } = r.source {
+    if inherited_noted(target, r.source) {
         assume(Assumption::VersionInheritsNearestMeasured);
-        let run = target.map_or_else(String::new, |t| t.bc.to_string());
-        INHERITED
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert((run, from.to_string()));
     }
     r.value
+}
+
+/// Whether `source` is inherited; if so, notes the pair for [`inherited_summary`] without the mark. For a value served now
+/// and read later (a key the next test reads): the caller marks [`Assumption::VersionInheritsNearestMeasured`] at that read.
+pub fn inherited_noted(target: Option<&al_version::Target>, source: al_version::Source) -> bool {
+    let al_version::Source::Inherited { from } = source else {
+        return false;
+    };
+    let run = target.map_or_else(String::new, |t| t.bc.to_string());
+    INHERITED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert((run, from.to_string()));
+    true
 }
 
 /// Whether a probe measured on some versions alone answers for the run of `target` (an `al-version` `*_measured` table):

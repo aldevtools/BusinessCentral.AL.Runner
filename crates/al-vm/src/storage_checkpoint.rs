@@ -55,8 +55,9 @@ pub(crate) struct Unmeasured {
     in_body: HashMap<Key, String>,
     /// The NumberSequence log of a test codeunit under the hub's Function isolation (`hub_sequences.rs`).
     pub(crate) hub_log: Option<crate::hub_sequences::Log>,
-    /// Isolated storage slots whose state runs on an assumption (`runner-function-storage`, `runner-function-no-commit`).
-    assumed_keys: HashMap<Key, Assumption>,
+    /// Isolated storage slots whose state runs on an assumption (`runner-function-storage`, `runner-function-no-commit`),
+    /// and whether the run's major inherits its answer (`version-inherits-nearest-measured`, marked with it at each call).
+    assumed_keys: HashMap<Key, (Assumption, bool)>,
     /// The calls of a test codeunit under a runner codeunit's Function isolation (`runner_rollback.rs`).
     runner_log: Option<runner_rollback::Log>,
     /// Refusals that begin when the next test ends ([`Session::end_next_test_marks`]): of the slots and sequences served
@@ -161,7 +162,7 @@ impl Session {
             changes.isolated = unkept(&cp.isolated, &self.isolated_storage);
             changes.sequences = unkept(&sequences, &self.sequences);
             // corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`), corpus PR 1749 on BC 28.4 and 29
-            // (assumption `runner-function-no-commit`); another major inherits them, marked where a cell is served.
+            // (assumption `runner-function-no-commit`); another major inherits them (`serve_measured`).
             let target = self.engine.target.as_ref();
             let measured = (
                 al_version::runner_function_storage_measured(target),
@@ -183,7 +184,7 @@ impl Session {
 
     /// Moves out of `changes` into its `served_*` lists what corpus PRs 1624 and 1749 measure (`runner_rollback::left`): a
     /// kept sequence goes into `sequences` as the test left it, and every served key and sequence gets the assumption of its
-    /// cell. `checkpoint`: the slots at the checkpoint; `e_measured`, `no_commit_measured`: where the target stands to the majors each PR ran on (`None`: not served); a served cell of a major that inherits is marked.
+    /// cell. `checkpoint`: the slots at the checkpoint; `e_measured`, `no_commit_measured`: where the target stands to the majors each PR ran on (`None`: not served); on a major that inherits it, a served cell's reader takes the inherited mark too.
     fn serve_measured(
         &mut self,
         changes: &mut Unkept,
@@ -260,21 +261,34 @@ impl Session {
                 Left::Kept(_) | Left::Unmeasured => true,
             }
         });
-        let target = self.engine.target.as_ref();
-        let served: Vec<Assumption> = served_sequences.iter().chain(&served_slots).map(|(_, a)| *a).collect();
-        for (a, r) in [
-            (Assumption::RunnerFunctionStorage, e_measured),
-            (Assumption::RunnerFunctionNoCommit, no_commit_measured),
-        ] {
-            if served.contains(&a) {
-                al_builtins::assumptions::measured_in(target, r);
+        // A served cell of a major that inherits the answer: its reader in the next test takes the inherited mark too.
+        let (e_inherited, no_commit_inherited) = {
+            let target = self.engine.target.as_ref();
+            let served = |a| served_sequences.iter().chain(&served_slots).any(|(_, x)| *x == a);
+            let noted = |r: Option<al_version::Resolved<()>>| {
+                r.is_some_and(|r| al_builtins::assumptions::inherited_noted(target, r.source))
+            };
+            (
+                served(Assumption::RunnerFunctionStorage) && noted(e_measured),
+                served(Assumption::RunnerFunctionNoCommit) && noted(no_commit_measured),
+            )
+        };
+        let inherited = |a: Assumption| {
+            if a == Assumption::RunnerFunctionNoCommit {
+                no_commit_inherited
+            } else {
+                e_inherited
             }
-        }
+        };
         for (key, a) in &served_sequences {
             self.assume_sequence(key, *a);
+            if inherited(*a) {
+                self.assume_sequence(key, Assumption::VersionInheritsNearestMeasured);
+            }
         }
         for (slot, a) in &served_slots {
-            self.unmeasured.assumed_keys.insert(loose(&slot.0, &slot.1), *a);
+            let marks = (*a, inherited(*a));
+            self.unmeasured.assumed_keys.insert(loose(&slot.0, &slot.1), marks);
         }
         let (served_sequences, served_slots) = (
             served_sequences.into_iter().map(|(k, _)| k).collect(),
@@ -319,6 +333,7 @@ impl Session {
                     if let Some(marks) = self.unmeasured.assumed.get_mut(&key) {
                         marks.remove(&Assumption::RunnerFunctionStorage);
                         marks.remove(&Assumption::RunnerFunctionNoCommit);
+                        marks.remove(&Assumption::VersionInheritsNearestMeasured);
                         if marks.is_empty() {
                             self.unmeasured.assumed.remove(&key);
                         }
@@ -419,8 +434,11 @@ impl Session {
         if let Some(reason) = self.unmeasured.isolated.get(&key) {
             return unsupported(reason.clone());
         }
-        if let Some(a) = self.unmeasured.assumed_keys.get(&key) {
-            assume(*a);
+        if let Some(&(a, inherited)) = self.unmeasured.assumed_keys.get(&key) {
+            assume(a);
+            if inherited {
+                assume(Assumption::VersionInheritsNearestMeasured);
+            }
         }
         Ok(())
     }
