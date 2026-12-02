@@ -1,0 +1,23 @@
+{
+  "id": "9b779977-00b3-4000-8000-000000000002",
+  "name": "NBP3 Tests",
+  "publisher": "NB9977",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 72335,
+      "to": 72339
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "9b779977-00b3-4000-8000-000000000001",
+      "name": "NBP3",
+      "publisher": "NB9977",
+      "version": "1.0.0.0"
+    }
+  ]
+}

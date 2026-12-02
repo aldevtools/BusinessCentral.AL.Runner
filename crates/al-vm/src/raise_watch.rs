@@ -27,8 +27,16 @@
 //! where it was made (`WatchNotes::made`): the partner login gate tells a cache whose code first ran in the setup ask of
 //! the write that filled it from one some code ran earlier in the login.
 //!
-//! Entry points: `Session::watch_global_trigger_changes`, `Session::take_global_trigger_changes`; globaltriggers.rs
-//! `raise_global` calls `raise_watch_boundary`, dispatch.rs `raise_to_subscribers` calls `raise_watch_subscriber`.
+//! The relay watch ([`Session::watch_relays`], al-runner issue 9977) stamps codeunits of its own, apart from the ones
+//! above, at every boundary above and, outside any `Global Triggers` raise, at the start and the end of every subscriber
+//! call of any event. It notes each change with the subscriber calls running and the frames of the call stack above the
+//! watch's start ([`RelayAt`]): the partner login gate tells a cache that a subscriber of another app changed in an event
+//! the login subscriber raised from one the login subscriber's own code changed (al-testrun `login_relay_memo.rs`). Its
+//! stamps and notes are its own, so the notes above are the same with it or without it.
+//!
+//! Entry points: `Session::watch_global_trigger_changes`, `Session::watch_relays`, `Session::take_global_trigger_changes`;
+//! globaltriggers.rs `raise_global` calls `raise_watch_boundary`, dispatch.rs `raise_to_subscribers` calls
+//! `raise_watch_subscriber`.
 
 use crate::Session;
 use crate::state_stamp::{FreshGlobals, Single, singles_changed};
@@ -42,8 +50,23 @@ pub type RaiseChanges = BTreeMap<usize, BTreeMap<usize, BTreeSet<String>>>;
 /// `GetDatabaseTableTriggerSetup` raise that is the innermost raise running ([`WatchNotes`] names which routine).
 pub type AskChangers = BTreeMap<usize, BTreeMap<usize, BTreeSet<(usize, usize)>>>;
 
+/// Where the relay watch saw a global change ([`Session::watch_relays`]): the `Global Triggers` raises running, as in
+/// [`RaiseChanges`]; the subscriber routines whose calls ran, outermost first; and the frames of the call stack above the
+/// watch's start, outermost first, as (object, routine, whether it is an event publisher's frame). The change happened
+/// after the boundary before it and is noted at the boundary that ends that stretch: for a change inside a subscriber
+/// call that calls no other subscriber, at the end of that call.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RelayAt {
+    pub at: String,
+    pub subs: Vec<(usize, usize)>,
+    pub frames: Vec<(usize, usize, bool)>,
+}
+
+/// SingleInstance codeunit (object index) -> global (index) -> where the relay watch saw it change ([`RelayAt`]).
+pub type RelayChanges = BTreeMap<usize, BTreeMap<usize, BTreeSet<RelayAt>>>;
+
 /// What a watch noted ([`Session::take_global_trigger_changes`]).
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct WatchNotes {
     /// Where each watched global changed.
     pub places: RaiseChanges,
@@ -60,6 +83,33 @@ pub struct WatchNotes {
     /// insert raise that is the innermost raise. No entry for an instance the session held when the watch began, nor for
     /// one never made.
     pub made: BTreeMap<usize, (String, Option<(usize, usize)>)>,
+    /// Where each global of the relay watch changed ([`Session::watch_relays`]).
+    pub relays: RelayChanges,
+}
+
+impl WatchNotes {
+    /// Moves what `earlier`, a watch that ended before this one began, noted for codeunit `o` into these notes, as if one
+    /// watch had run over both stretches: the places and routines of each global joined, and where the instance was first
+    /// seen taken from `earlier` (al-testrun `partner_login::raise`: the setup ask before the login).
+    pub fn take_earlier(&mut self, o: usize, earlier: &mut WatchNotes) {
+        fn join<V: Ord>(
+            to: &mut BTreeMap<usize, BTreeMap<usize, BTreeSet<V>>>,
+            from: &mut BTreeMap<usize, BTreeMap<usize, BTreeSet<V>>>,
+            o: usize,
+        ) {
+            for (g, at) in from.remove(&o).into_iter().flatten() {
+                to.entry(o).or_default().entry(g).or_default().extend(at);
+            }
+        }
+        join(&mut self.places, &mut earlier.places, o);
+        join(&mut self.askers, &mut earlier.askers, o);
+        join(&mut self.nested_by, &mut earlier.nested_by, o);
+        join(&mut self.inserters, &mut earlier.inserters, o);
+        join(&mut self.relays, &mut earlier.relays, o);
+        if let Some(made) = earlier.made.remove(&o) {
+            self.made.insert(o, made);
+        }
+    }
 }
 
 /// The raise whose subscriber calls are boundaries ([`Session::raise_watch_subscriber`]), as `RaiseWatch::open` holds it.
@@ -86,6 +136,17 @@ pub(crate) struct RaiseWatch {
     /// The subscriber routines whose calls run now, outermost first.
     subs: Vec<(usize, usize)>,
     noted: WatchNotes,
+    /// The relay watch, when one runs ([`Session::watch_relays`]).
+    relay: Option<Relay>,
+}
+
+/// The relay watch of a running watch: the globals it stamps per codeunit, their stamp at its last boundary, what fresh
+/// instances hold, and the length of the call stack when it began.
+struct Relay {
+    globals: BTreeMap<usize, BTreeSet<usize>>,
+    last: BTreeMap<usize, Single>,
+    fresh: FreshGlobals,
+    base: usize,
 }
 
 impl Session {
@@ -101,7 +162,29 @@ impl Session {
             open: Vec::new(),
             subs: Vec::new(),
             noted: WatchNotes::default(),
+            relay: None,
         }));
+    }
+
+    /// Adds to the running watch ([`Session::watch_global_trigger_changes`]) the relay watch of `globals` (SingleInstance
+    /// codeunit, object index -> its globals, index): from now on until the take, where each of them changes
+    /// ([`RelayAt`]). Nothing without a running watch or with no globals.
+    pub fn watch_relays(&mut self, globals: BTreeMap<usize, BTreeSet<usize>>) {
+        let Some(mut w) = self.events.raise_watch.take() else {
+            return;
+        };
+        if !globals.is_empty() {
+            let mut fresh = FreshGlobals::new();
+            let last = self.singles_of(Some(&globals), &mut fresh);
+            let base = self.call_stack.len();
+            w.relay = Some(Relay {
+                globals,
+                last,
+                fresh,
+                base,
+            });
+        }
+        self.events.raise_watch = Some(w);
     }
 
     /// What [`Session::watch_global_trigger_changes`] noted since it began, the stretch since the last raise included;
@@ -136,6 +219,8 @@ impl Session {
         };
         if subscriber_boundaries(&w) {
             self.note_raise_watch(&mut w);
+        } else if w.open.is_empty() {
+            self.note_relay(&mut w);
         }
         match sub {
             Some(s) => w.subs.push(s),
@@ -185,6 +270,35 @@ impl Session {
             }
         }
         w.last = now;
+        self.note_relay(w);
+    }
+
+    /// Notes what changed of the relay watch of `w`, if one runs, since its last boundary ([`RelayAt`]).
+    fn note_relay(&mut self, w: &mut RaiseWatch) {
+        let Some(relay) = w.relay.as_mut() else {
+            return;
+        };
+        let now = self.singles_of(Some(&relay.globals), &mut relay.fresh);
+        let changed = singles_changed(&relay.last, &now, Some(&relay.globals));
+        relay.last = now;
+        if changed.is_empty() {
+            return;
+        }
+        let base = relay.base.min(self.call_stack.len());
+        let frames = (self.call_stack[base..].iter().zip(&self.frames[base..]))
+            .map(|(c, &o)| (o, c.routine, c.event))
+            .collect();
+        let at = RelayAt {
+            at: (w.open.iter().map(|(e, _)| e.as_str())).collect::<Vec<_>>().join(">"),
+            subs: w.subs.clone(),
+            frames,
+        };
+        for (o, globals) in changed {
+            let memo = w.noted.relays.entry(o).or_default();
+            for g in globals {
+                memo.entry(g).or_default().insert(at.clone());
+            }
+        }
     }
 }
 
@@ -309,6 +423,95 @@ codeunit 50407 "Plain Writer"
         assert!(
             b.session.take_global_trigger_changes().made.is_empty(),
             "held when the watch began"
+        );
+    }
+
+    /// Relay, watched for relays: Raiser's `Login` raises its own `OnRelay`, to which Subs subscribes and fills Memo's
+    /// `Asked`; after the raise `Login` sets `Direct` itself. `Plain` changes `Seen` in Subs's call of a second event that
+    /// Subs raises itself.
+    const RELAY_SRC: &str = r#"
+codeunit 50410 Memo
+{
+    SingleInstance = true;
+    var Asked: Boolean; Direct: Boolean; Seen: Boolean;
+    procedure Fill() begin Asked := true; end;
+    procedure Set() begin Direct := true; end;
+    procedure See() begin Seen := true; end;
+}
+codeunit 50411 Raiser
+{
+    procedure Login() var M: Codeunit Memo; begin OnRelay(); M.Set(); end;
+    [IntegrationEvent(false, false)]
+    local procedure OnRelay() begin end;
+}
+codeunit 50412 Subs
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::Raiser, 'OnRelay', '', true, true)]
+    local procedure FillOnRelay() var M: Codeunit Memo; begin OnInner(); M.Fill(); end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::Subs, 'OnInner', '', true, true)]
+    local procedure SeeOnInner() var M: Codeunit Memo; begin M.See(); end;
+    [IntegrationEvent(false, false)]
+    local procedure OnInner() begin end;
+}
+"#;
+
+    // al-runner issue 9977: the relay watch notes, per changed global, the subscriber calls running and the call stack's
+    // frames above the watch's start where the change was noted: `Asked` at the end of Subs's call of Raiser's event,
+    // `Seen` at the end of the nested subscriber call, `Direct` in Raiser's own code after the raise.
+    #[test]
+    fn the_relay_watch_notes_the_subscriber_calls_and_frames_of_each_change() {
+        let mut b = Built::from_source(RELAY_SRC);
+        let (memo, _) = b.routine_in("Memo", "Fill");
+        let login = b.routine_in("Raiser", "Login");
+        let relay = b.routine_in("Raiser", "OnRelay");
+        let fill = b.routine_in("Subs", "FillOnRelay");
+        let see = b.routine_in("Subs", "SeeOnInner");
+        let inner = b.routine_in("Subs", "OnInner");
+        b.session.watch_global_trigger_changes(BTreeMap::new());
+        b.session
+            .watch_relays(BTreeMap::from([(memo, BTreeSet::from([0, 1, 2]))]));
+        b.run_in("Raiser", "Login").unwrap();
+        let notes = b.session.take_global_trigger_changes();
+        // The notes as (raises, subscriber calls, frames): the test's `al_vm` is another build of this crate.
+        type Noted = (String, Vec<(usize, usize)>, Vec<(usize, usize, bool)>);
+        let at = |subs: Vec<(usize, usize)>, frames: Vec<((usize, usize), bool)>| -> Noted {
+            (
+                String::new(),
+                subs,
+                frames.into_iter().map(|((o, r), e)| (o, r, e)).collect(),
+            )
+        };
+        let relays = BTreeMap::from([(
+            memo,
+            BTreeMap::from([
+                (0, vec![at(vec![fill], vec![(login, false), (relay, true)])]),
+                (1, vec![at(vec![], vec![])]),
+                (
+                    2,
+                    vec![at(
+                        vec![fill, see],
+                        vec![(login, false), (relay, true), (fill, false), (inner, true)],
+                    )],
+                ),
+            ]),
+        )]);
+        let noted: BTreeMap<usize, BTreeMap<usize, Vec<Noted>>> = (notes.relays.iter())
+            .map(|(o, gs)| {
+                let gs = gs.iter().map(|(g, at)| {
+                    (
+                        *g,
+                        at.iter()
+                            .map(|a| (a.at.clone(), a.subs.clone(), a.frames.clone()))
+                            .collect(),
+                    )
+                });
+                (*o, gs.collect())
+            })
+            .collect();
+        assert_eq!(noted, relays);
+        assert!(
+            notes.places.is_empty(),
+            "the relay watch adds no note of the raise watch"
         );
     }
 }

@@ -1,5 +1,6 @@
 //! The rows of the apps installed in the session, for the platform tables that list objects per app: AllObj
-//! (2000000038), AllObjWithCaption (2000000058) and CodeUnit Metadata (2000000137); and Feature Key (2000000211), whose
+//! (2000000038), AllObjWithCaption (2000000058), CodeUnit Metadata (2000000137) and Page Metadata (2000000138); and
+//! Feature Key (2000000211), whose
 //! rows name no app. One listing serves every session: the test session's, without the rows of the apps the session
 //! has not installed. In the test session every app is installed, so it is the whole listing. In an app's install
 //! session (the install view names the installing app, `Session::set_installing_app`: its install code per company and
@@ -17,7 +18,11 @@
 //!   before it, none installed later, with the test session's values; Feature Key has the test session's rows in every
 //!   install session;
 //! - corpus PR 1752 (CmFkInstallUnmeasured.al): the other CodeUnit Metadata and Feature Key columns are the test session's,
-//!   read and as filters.
+//!   read and as filters;
+//! - corpus PR 1839 (PmInstallTests.al PMI_01 to PMI_07, :178-:376; al-runner issue 9977): Page Metadata lists the
+//!   installing app's pages and those of the apps installed before it, and no page of an app installed later, by Get and
+//!   with filters on APIPublisher, APIGroup, PageType and SourceTable, with the test session's SourceTable; the same app
+//!   set as AllObj in the same install.
 //!
 //! A row whose values are not known (a poisoned row) stays in the listing and refuses a read that touches it, as in the
 //! test session. A session with apps held back and no installing app (the Legacy lane's company build) keeps the whole
@@ -47,6 +52,10 @@ fn app_column(kind: Virtual) -> Option<Option<AppColumn>> {
             col: 6,
             by_package: false,
         })),
+        Virtual::PageMetadata => Some(Some(AppColumn {
+            col: 29,
+            by_package: false,
+        })),
         Virtual::AllObj | Virtual::AllObjWithCaption => Some(Some(AppColumn {
             col: 60,
             by_package: true,
@@ -64,7 +73,7 @@ pub(super) struct InstalledListing {
 
 impl Providers {
     /// `all`, the test session's listing of `t`, as the session sees it: without the rows of the apps it has not
-    /// installed. Every table but the four above, and every session but an install session, gets `all` unchanged.
+    /// installed. Every table but the five above, and every session but an install session, gets `all` unchanged.
     pub(super) fn of_installed_apps(&self, t: &TableDef, kind: Virtual, all: Listed) -> Listed {
         let Some(app_col) = app_column(kind) else {
             return all;

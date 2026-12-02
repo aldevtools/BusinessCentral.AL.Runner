@@ -1392,6 +1392,8 @@ mod numbers_taken;
 mod order_hint;
 #[cfg(test)]
 mod partner_login_tests;
+#[cfg(test)]
+mod pre_login_ask_tests;
 mod refusal_sites;
 mod run;
 #[cfg(test)]

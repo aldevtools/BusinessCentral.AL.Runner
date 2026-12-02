@@ -1,0 +1,29 @@
+{
+  "id": "9b779977-0000-4000-8000-000000000002",
+  "name": "NB9977 Product",
+  "publisher": "NB9977",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 72020,
+      "to": 72049
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "9b779977-0000-4000-8000-000000000001",
+      "name": "NB9977 Core",
+      "publisher": "NB9977",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "9b779977-0000-4000-8000-000000000003",
+      "name": "NB9977 Base",
+      "publisher": "NB9977",
+      "version": "1.0.0.0"
+    }
+  ]
+}

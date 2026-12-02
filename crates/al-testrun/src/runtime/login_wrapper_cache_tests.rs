@@ -11,7 +11,7 @@ use super::*;
 /// System Application's login code (publisher Microsoft, as in `partner_login_tests.rs`), a stand-in of Base Application's
 /// codeunit 49 GlobalTriggerManagement that passes the setup ask and the insert event on, and a setup subscriber that turns
 /// on the insert event of every table, as Backup Management of Microsoft's test libraries does.
-const SYS: &str = "codeunit 150 \"System Initialization\" { procedure Raise() begin OnAfterLogin(); end;
+pub(super) const SYS: &str = "codeunit 150 \"System Initialization\" { procedure Raise() begin OnAfterLogin(); end;
         [IntegrationEvent(false, false, false)] procedure OnAfterLogin() begin end; }
     codeunit 151 \"System Initialization Impl.\" {
         [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted', '', false, false)]
@@ -39,7 +39,7 @@ const SYS: &str = "codeunit 150 \"System Initialization\" { procedure Raise() be
 /// temporary records; the ask sets Checked and Activated, the first insert event sets Loaded and loads both temporary
 /// records, the second one with the filter "Company Name" = ''). `wrapper` replaces the wrapper's setup subscriber body,
 /// `login` is the login subscriber's body.
-fn partner(wrapper: &str, login: &str) -> String {
+pub(super) fn partner(wrapper: &str, login: &str) -> String {
     format!(
         "table 60920 WSetup {{ fields {{ field(1; \"Table Id\"; Integer) {{ }} }} keys {{ key(PK; \"Table Id\") {{ }} }} }}
         table 60921 WSub {{ fields {{ field(1; Code; Code[20]) {{ }} field(2; \"Company Name\"; Text[30]) {{ }} }} keys {{ key(PK; Code, \"Company Name\") {{ }} }} }}
@@ -95,20 +95,21 @@ fn partner(wrapper: &str, login: &str) -> String {
 }
 
 /// The wrapper's setup subscriber as in cell W1 and NP Retail's wrapper: it only raises its own event.
-const PASS_ON: &str = "OnWSetup(TableId, OnDatabaseInsert, OnDatabaseModify, OnDatabaseDelete, OnDatabaseRename);";
+pub(super) const PASS_ON: &str =
+    "OnWSetup(TableId, OnDatabaseInsert, OnDatabaseModify, OnDatabaseDelete, OnDatabaseRename);";
 
 /// A row of `WLog` with a key of its own in each session (the install sessions raise the login too).
-const WRITES: &str = "var G: Record WLog; begin G.K := Format(G.Count()); if G.Insert() then; end;";
+pub(super) const WRITES: &str = "var G: Record WLog; begin G.K := Format(G.Count()); if G.Insert() then; end;";
 
 /// The app under test: install code (so the compile holds the login code), a test that reads the cache as the login left it
 /// in cells L1, G3 and W1, and one that reads nothing.
-const TESTS: &str = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+pub(super) const TESTS: &str = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
     codeunit 60912 T { Subtype = Test;
         [Test] procedure ReadsCache() var C: Codeunit \"W Cache\";
         begin if C.State() <> 'Yes,No,Yes,No;0;0;Company Name: ''''' then Error('state %1', C.State()); end;
         [Test] procedure ReadsNothing() begin end; }";
 
-const ENTRY: &str = "partner-login-wrapper-empty-cache";
+pub(super) const ENTRY: &str = "partner-login-wrapper-empty-cache";
 
 fn run(wrapper: &str, login: &str) -> OutcomesAndHits {
     outcomes_and_hits_with(
@@ -124,7 +125,7 @@ fn run(wrapper: &str, login: &str) -> OutcomesAndHits {
 }
 
 /// The assumption entries test `test` passed through (`hits` lists only the tests that passed through one).
-fn marks<'a>(hits: &'a [(String, Vec<&'static str>)], test: &str) -> &'a [&'static str] {
+pub(super) fn marks<'a>(hits: &'a [(String, Vec<&'static str>)], test: &str) -> &'a [&'static str] {
     hits.iter().find(|(n, _)| n == test).map_or(&[], |(_, h)| h.as_slice())
 }
 

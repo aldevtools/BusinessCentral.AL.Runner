@@ -144,7 +144,7 @@ impl Start {
 }
 
 /// Whether `a` and `b` are the same value: equal simple values, or the same handle.
-fn same(a: &Value, b: &Value) -> bool {
+pub(crate) fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Record(x), Value::Record(y)) => Rc::ptr_eq(x, y),
         (Value::List(x), Value::List(y)) => Rc::ptr_eq(x, y),

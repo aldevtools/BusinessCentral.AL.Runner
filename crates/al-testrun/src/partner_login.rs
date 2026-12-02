@@ -53,11 +53,12 @@ use std::collections::BTreeSet;
 pub(crate) const ROW_STEP_KEPT: &[Assumption] = &[
     Assumption::PartnerLoginWrapperEmptyCache,
     Assumption::PartnerLoginEnumListCache,
+    Assumption::PartnerLoginRelayMemo,
 ];
 
 /// The assumption entries of [`kept`] whose probe measured reads from test methods, the code they reach and session-open
 /// code only (al-vm `Session::mark_single_assumed_in_test`: a read in a handler function or a runner step is refused).
-const TEST_READS_ONLY: &[Assumption] = &[Assumption::PartnerLoginEnumListCache];
+const TEST_READS_ONLY: &[Assumption] = &[Assumption::PartnerLoginEnumListCache, Assumption::PartnerLoginRelayMemo];
 
 /// The entries of [`ROW_STEP_KEPT`] whose mark a single instance of `session` carries.
 pub(crate) fn row_step_held(session: &Session) -> impl Iterator<Item = Assumption> + '_ {
@@ -79,7 +80,49 @@ pub(crate) struct PartnerLogin {
     window_hit: Option<u32>,
     /// SingleInstance codeunit -> the login subscribers that changed it so far, in the order they ran ([`kept`]).
     changed_by: BTreeMap<usize, Vec<Change>>,
+    /// What the setup ask before the login left (`pre_login_ask::ask`), until the first partner step judges it ([`raise`]).
+    asked: Option<Asked>,
 }
+
+/// The SingleInstance codeunits the setup ask before the login changed (`pre_login_ask::ask`), with what its watch noted:
+/// the first stretch of the one watch window that ends with the login ([`raise`]).
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Asked {
+    pub singles: Singles,
+    pub notes: al_vm::WatchNotes,
+}
+
+impl Asked {
+    /// Marks each codeunit the ask changed with assumption `pre-login-setup-ask` until the login judges it: a read before the
+    /// login (WorkDate, the OnCompanyOpen subscribers, an own login step) reads what only the ask left.
+    pub(crate) fn guard(&self, session: &mut Session) {
+        for &o in self.singles.keys() {
+            session.mark_single_assumed(o, Assumption::PreLoginSetupAsk);
+        }
+    }
+
+    /// Joins the ask's change of each codeunit to the change of the first subscriber of `singles_by` that changed it, else of
+    /// the first subscriber, as one watch over both would have noted it; returns, per subscriber, the codeunits whose change
+    /// holds the ask's. With no subscriber the guard of [`Asked::guard`] stays.
+    fn join_into(mut self, session: &mut Session, singles_by: &mut [SubChange]) -> Vec<BTreeSet<usize>> {
+        let mut joined = vec![BTreeSet::new(); singles_by.len()];
+        if singles_by.is_empty() {
+            self.guard(session);
+            return joined;
+        }
+        for (o, globals) in std::mem::take(&mut self.singles) {
+            let i = (singles_by.iter().position(|(_, s, _)| s.contains_key(&o))).unwrap_or(0);
+            let (_, singles, notes) = &mut singles_by[i];
+            singles.entry(o).or_default().extend(globals);
+            notes.take_earlier(o, &mut self.notes);
+            joined[i].insert(o);
+        }
+        joined
+    }
+}
+
+/// One partner subscriber, the SingleInstance codeunits it changed with the globals it changed, and what the watch noted.
+type SubChange = ((usize, usize), Singles, al_vm::WatchNotes);
 
 /// SingleInstance codeunit -> the globals (index) of it that a run of code changed (al-vm `LeftChange::singles`).
 type Singles = BTreeMap<usize, BTreeSet<usize>>;
@@ -101,6 +144,8 @@ struct Change {
 pub(crate) struct By<'a> {
     /// The subscriber's app.
     pub app: u32,
+    /// The subscriber routine (object, routine).
+    pub sub: (usize, usize),
     /// The globals (index) it changed.
     pub globals: &'a BTreeSet<usize>,
     /// Global -> where it changed (al-vm `RaiseChanges`: the `Global Triggers` raises running there, or the empty name
@@ -119,6 +164,9 @@ pub(crate) struct By<'a> {
     /// Where the watch first saw the codeunit's instance and the subscriber running there (al-vm `WatchNotes::made`);
     /// `None` when the session held it before this subscriber ran.
     pub made: Option<&'a (String, Option<(usize, usize)>)>,
+    /// Global -> where the relay watch saw it change (al-vm `WatchNotes::relays`); `None` for a codeunit the relay watch
+    /// did not stamp (`login_relay_memo::watched`).
+    pub relays: Option<&'a BTreeMap<usize, BTreeSet<al_vm::RelayAt>>>,
 }
 
 /// The routines `notes` holds for global `g`.
@@ -149,6 +197,11 @@ impl By<'_> {
         routines(self.inserters, g)
     }
 
+    /// Where the relay watch saw global `g` change; empty for a codeunit or global it did not stamp.
+    pub fn relayed(&self, g: usize) -> Vec<&al_vm::RelayAt> {
+        (self.relays.and_then(|r| r.get(&g)).into_iter().flatten()).collect()
+    }
+
     /// Whether the watch stamped each changed global and each changed outside any raise only.
     pub fn outside_raises_only(&self) -> bool {
         self.globals.iter().all(|&g| self.raised(g) == [""])
@@ -156,6 +209,14 @@ impl By<'_> {
 }
 
 impl PartnerLogin {
+    /// The login's watch window, opened by the setup ask before the login ([`Asked`]).
+    pub(crate) fn starting_with(asked: Asked) -> Self {
+        Self {
+            asked: Some(asked),
+            ..Self::default()
+        }
+    }
+
     /// The tables a test is watched for.
     pub fn watched(&self) -> impl Iterator<Item = &u32> {
         self.tables.iter().chain(&self.group1)
@@ -304,6 +365,16 @@ pub(crate) fn steps(
     out
 }
 
+/// The SingleInstance codeunits whose globals the raise watch stamps for [`kept`], each with all of its globals.
+pub(crate) fn raise_watched(lowered: &Lowered, session: &Session) -> Singles {
+    let mut watched = crate::login_memo::raise_watched(lowered);
+    // Every watch below stamps all globals of its codeunits, so a codeunit two of them name is stamped the same either way.
+    watched.extend(crate::login_enum_list_cache::watched(lowered));
+    watched.extend(crate::login_ask_cache::ask_watched(lowered, &session.engine));
+    watched.extend(crate::login_wrapper_cache::wrapper_watched(lowered, &session.engine));
+    watched
+}
+
 /// Raises step `step` of the partner subscribers, one subscriber at a time in the order the event runs them, and notes
 /// what they left in `left`: the tables they wrote, the tables whose group 1 filters they changed; each changed
 /// SingleInstance codeunit keeps its state or is marked ([`kept`]). `Err`: why the codeunit is not run (a subscriber that
@@ -331,18 +402,24 @@ pub(crate) fn raise(
     let (po, pr) = step.publisher;
     // The SingleInstance codeunits each subscriber changed, with the globals it changed, in the order they ran.
     // With the `Global Triggers` events whose raise changed each global (al-vm `RaiseChanges`).
-    let mut singles_by: Vec<((usize, usize), Singles, al_vm::WatchNotes)> = Vec::new();
-    let mut watched = crate::login_memo::raise_watched(lowered);
-    // Every watch below stamps all globals of its codeunits, so a codeunit two of them name is stamped the same either way.
-    watched.extend(crate::login_enum_list_cache::watched(lowered));
-    watched.extend(crate::login_ask_cache::ask_watched(lowered, &session.engine));
-    watched.extend(crate::login_wrapper_cache::wrapper_watched(lowered, &session.engine));
+    let mut singles_by: Vec<SubChange> = Vec::new();
+    let watched = raise_watched(lowered, session);
+    // The setup ask before the login (`pre_login_ask.rs`) opened the watch window: its guard goes, the login judges it.
+    let asked = left.asked.take();
+    for &o in asked.iter().flat_map(|a| a.singles.keys()) {
+        session.lift_single_assumed(o, Assumption::PreLoginSetupAsk);
+    }
+    let login_apps: BTreeSet<u32> = (step.subscribers.iter())
+        .map(|&(o, _)| lowered.program.objects[o].app)
+        .collect();
+    let relays = crate::login_relay_memo::watched(lowered, &|a, b| depends(session, a, b), &login_apps);
     crate::install::call_before_first_test(lowered, session, who, |s| {
         let order = s.subscriber_order(po, step.event, &step.subscribers)?;
         // What one subscriber left is where the next one starts: nothing runs between them.
         let mut at = s.left_stamp();
         for sub in order {
             s.watch_global_trigger_changes(watched.clone());
+            s.watch_relays(relays.clone());
             let raised = s.raise_to(po, pr, &[sub]);
             let raises = s.take_global_trigger_changes();
             raised?;
@@ -374,18 +451,24 @@ pub(crate) fn raise(
         )
         .into());
     }
-    for (sub, singles, raises) in singles_by {
+    let joined = match asked {
+        Some(a) => a.join_into(session, &mut singles_by),
+        None => vec![BTreeSet::new(); singles_by.len()],
+    };
+    for ((sub, singles, raises), joined) in singles_by.into_iter().zip(joined) {
         let app = lowered.program.objects[sub.0].app;
         for (o, globals) in singles.iter() {
             let earlier = left.changed_by.entry(*o).or_default();
             let by = By {
                 app,
+                sub,
                 globals,
                 raises: raises.places.get(o),
                 askers: raises.askers.get(o),
                 nested_by: raises.nested_by.get(o),
                 inserters: raises.inserters.get(o),
                 made: raises.made.get(o),
+                relays: raises.relays.get(o),
             };
             let verdict = kept(lowered, session, step, *o, &by, singles.len(), earlier);
             earlier.push(Change {
@@ -395,12 +478,16 @@ pub(crate) fn raise(
                 in_ask: verdict == Kept::Assumed(Assumption::PartnerLoginSetupAskCache),
             });
             match verdict {
+                Kept::Refused(what) => refuse_reads(lowered, session, *o, &what),
+                // The ask's change is in no cell of the verdict's entry: what no rule covers.
+                _ if joined.contains(o) && !ask_inside(lowered, *o, &verdict) => {
+                    session.mark_single_assumed(*o, Assumption::PreLoginSetupAsk)
+                }
                 Kept::Pinned => {}
                 Kept::Assumed(a) if TEST_READS_ONLY.contains(&a) => session.mark_single_assumed_in_test(*o, a),
                 Kept::Assumed(a) => session.mark_single_assumed(*o, a),
                 // The first subscriber's change was kept through the 3702/3703 arm; the pair's entry covers both.
                 Kept::Again(a) => session.replace_single_assumed(*o, Assumption::PartnerLoginMemoKept, a),
-                Kept::Refused(what) => refuse_reads(lowered, session, *o, &what),
             }
         }
     }
@@ -497,6 +584,11 @@ enum Kept {
 ///   9699): a partner dependency codeunit of the subscriber's own app that no subscriber changed before, whose globals
 ///   are Booleans, locked Labels and List of [Enum] of its own app's unextended enums, each changed global changed
 ///   outside any raise (`login_enum_list_cache::measured`).
+/// - Assumed (`partner-login-relay-memo`, open corpus PR 1839; al-runner issue 9977), where the facts above refuse its
+///   app or a global's type and no subscriber changed it before: a partner dependency codeunit whose globals are Booleans,
+///   Integers and Dictionaries of the measured types, changed in the subscriber's own code (a codeunit of its own app) or
+///   in one subscriber call of a higher app to an integration event the subscriber raised from its body (a codeunit of
+///   either app), as the relay watch saw it (`login_relay_memo::measured`).
 fn kept(
     lowered: &Lowered,
     session: &mut Session,
@@ -539,10 +631,16 @@ fn kept(
     if !lowered.dependency[memo] {
         return Kept::Refused("it is a codeunit of an app under test".into());
     }
-    let depends = |a: u32, b: u32| {
-        (session.engine.events.depends.get(a as usize)).is_some_and(|row| row.get(b as usize) == Some(&true))
+    let depends = |a: u32, b: u32| depends(session, a, b);
+    // Where main refuses: the probe of corpus PR 1839 (`login_relay_memo.rs`), no change by any login subscriber before.
+    let relay_memo = || {
+        all_earlier.is_empty()
+            && crate::login_relay_memo::measured(lowered, &depends, memo, (by.sub, step.publisher), by)
     };
     if !(memo_app == sub_app || depends(sub_app, memo_app)) {
+        if relay_memo() {
+            return Kept::Assumed(Assumption::PartnerLoginRelayMemo);
+        }
         return Kept::Refused(
             "its app is neither the subscriber's app nor an app the subscriber's app depends on".into(),
         );
@@ -602,11 +700,39 @@ fn kept(
         Some(_) if all_earlier.is_empty() && crate::login_enum_list_cache::measured(lowered, memo, by) => {
             Kept::Assumed(Assumption::PartnerLoginEnumListCache)
         }
+        Some(_) if relay_memo() => Kept::Assumed(Assumption::PartnerLoginRelayMemo),
         Some(other) => Kept::Refused(format!(
             "its global {} is of a type other than Boolean, Integer, Text and List of [Text]",
             other.name
         )),
     }
+}
+
+/// Whether verdict `verdict` of [`kept`] on a change of codeunit `memo` that holds the change of the setup ask before the
+/// login (`pre_login_ask.rs`) covers that ask too: its cell measured a cache whose setup-ask code fills it in the ask of any
+/// table, so on BC the cell's value already holds the platform's first ask (corpus PR 1839, the file header of
+/// `PreLoginAskTests.al`, :15-:27). The facts, by equality: `partner-login-wrapper-empty-cache` (cell W1 of corpus PR 1715,
+/// LwXaLoginWrapper.al:294-:297, Checked set before any TableId test); a codeunit of a dependency app published by
+/// Microsoft kept through `partner-login-microsoft-cache` that is Change Log Management 423 (its flags at ChangeLogManagement.Codeunit.al:64-:71 of Base Application, for every table but Change Log
+/// Entry and the always-logged ones); or codeunit 3703 Server Setting Impl. of such an app kept through
+/// `partner-login-memo-kept` (Base Application's ask, GlobalTriggerManagement.Codeunit.al:55, calls API Webhook
+/// Notification Mgt., whose IsApiSubscriptionEnabled call reads the server settings before any TableId test). 3702 and
+/// every other verdict's cell: filtered TableId (corpus PR 1662, LmXaLoginAskCaches.al :89, :227, :262, :285, :311, :337, :403,
+/// :421) or has no setup-ask code (corpus PR 1490, PR 1571's other caches, the pinned PL Singles).
+fn ask_inside(lowered: &Lowered, memo: usize, verdict: &Kept) -> bool {
+    let microsoft = crate::login_memo::microsoft_dependency(lowered, memo);
+    let id = lowered.program.objects[memo].id;
+    match verdict {
+        Kept::Assumed(Assumption::PartnerLoginWrapperEmptyCache) => true,
+        Kept::Assumed(Assumption::PartnerLoginMicrosoftCache) => microsoft && id == Some(423),
+        Kept::Assumed(Assumption::PartnerLoginMemoKept) => microsoft && id == Some(3703),
+        _ => false,
+    }
+}
+
+/// Whether app `a` depends on app `b` (al-vm `Registry::depends`).
+fn depends(session: &Session, a: u32, b: u32) -> bool {
+    (session.engine.events.depends.get(a as usize)).is_some_and(|row| row.get(b as usize) == Some(&true))
 }
 
 /// One kind of session state other than rows that the partner subscribers changed ([`seen_by_test`]).

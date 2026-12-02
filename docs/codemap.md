@@ -308,7 +308,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `login_replay/` (3 files): The login replay report's parts. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
 - `partner_login.rs`: The partner dependency apps' "System… Entry: `subscribers`.
-- `login_ask_cache.rs`, `login_enum_list_cache.rs`, `login_wrapper_cache.rs`: Login setup-ask, List of [Enum] and wrapper caches. Entry: `changed_in_own_ask`, `measured`, `empty_fill`.
+- `pre_login_ask.rs`: The Global Triggers setup ask before the test session's login. Entry: `ask`.
+- `login_ask_cache.rs`, `login_enum_list_cache.rs`, `login_relay_memo.rs`, `login_wrapper_cache.rs`: Login caches. Entry: `changed_in_own_ask`, `measured`, `measured`, `empty_fill`.
 - `license.rs`: Which BC license a run uses: `--license FILE`. Entry: `LicenseUse`.
 - `isolation.rs`: TestIsolation of the runner codeunit. Entry: `TestIsolation`.
 - `isolation/failed_test.rs`: What a failed test under TestIsolation = Codeunit… Entry: `CodeunitSequences`.

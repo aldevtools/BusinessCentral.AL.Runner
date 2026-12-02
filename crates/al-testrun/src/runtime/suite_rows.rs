@@ -219,7 +219,8 @@ impl BeforeAsk {
 
 /// Whether a setup ask of a Test Runner table that read a kept login cache (`write`) is served: it turned on no database
 /// event and no Rename bit; it wrote no global of any codeunit instance by an assignment, `Clear`/`ClearAll`, a record
-/// assigned in place, a builtin's write-back or a `var` write-back (al-vm `MarkedUses::wrote_global`; a field write
+/// assigned in place, a builtin's write-back (but one of a List or Dictionary method that changes no item and hands back
+/// what the global holds, al-vm `Session::marked_wrote_back`) or a `var` write-back (al-vm `MarkedUses::wrote_global`; a field write
 /// `G.F := x` on a global record is none of these, and shows only in the stamp's SingleInstance globals); and it left
 /// nothing (al-vm `stop_left.rs` `CodeLeft::is_nothing`, read against `before` without a set-back): every SingleInstance
 /// codeunit and global, the session language, WorkDate, manual bindings, number sequences, isolated storage, Random

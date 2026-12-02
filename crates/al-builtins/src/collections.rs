@@ -340,6 +340,30 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     }),
 ];
 
+/// Whether builtin `id` is a List or Dictionary method of [`REGISTRY`] whose native leaves every item of its receiver as
+/// it was: it reads them and hands the receiver back as the handle it got (al-vm `single_unmeasured.rs`
+/// `marked_wrote_back`). Every method not named here may change the items.
+pub fn leaves_items(id: crate::builtin_id::BuiltinId) -> bool {
+    use crate::builtin_id::ids;
+    matches!(
+        id,
+        ids::LIST_CONTAINS_1
+            | ids::LIST_COUNT_1
+            | ids::LIST_GET_1
+            | ids::LIST_GET_2
+            | ids::LIST_GETRANGE_1
+            | ids::LIST_GETRANGE_2
+            | ids::LIST_INDEXOF_1
+            | ids::LIST_LASTINDEXOF_1
+            | ids::DICTIONARY_CONTAINSKEY_1
+            | ids::DICTIONARY_COUNT_1
+            | ids::DICTIONARY_GET_1
+            | ids::DICTIONARY_GET_2
+            | ids::DICTIONARY_KEYS_1
+            | ids::DICTIONARY_VALUES_1
+    )
+}
+
 /// Refuses a use of the Boolean result of `what`, which no corpus test pins.
 fn refuse_result(ret_used: bool, what: &str) -> Result<(), Signal> {
     if ret_used {
