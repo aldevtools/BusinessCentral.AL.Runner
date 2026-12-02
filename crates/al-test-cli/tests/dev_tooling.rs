@@ -166,11 +166,25 @@ fn reports_carry_the_phase_timings_without_a_flag() {
     }
     assert!(t["suites"].as_array().is_some_and(|a| !a.is_empty()), "{t}");
     let text = std::fs::read_to_string(&md).unwrap();
-    // The markdown is one line: counts, rate and the total time.
+    // The markdown is one line: counts (the flagged passes named after the passes), rate and the total time, the
+    // counts those of the JSON report.
     assert_eq!(text.lines().count(), 1, "{text}");
+    let o = &v["overall"];
+    let n = |key: &str| o[key].as_u64().unwrap_or_else(|| panic!("{key} in {o}"));
+    let flagged = match n("flagged") {
+        0 => String::new(),
+        f => format!(" ({f} flagged: rely on unprobed assumptions)"),
+    };
+    let counts = format!(
+        ": {} passed{flagged}, {} failed, {} not run of {} (",
+        n("pass"),
+        n("fail"),
+        n("not_run"),
+        n("total")
+    );
     assert!(
-        text.starts_with("- BC 29") && text.contains(" passed, ") && text.trim_end().ends_with(" s"),
-        "{text}"
+        text.starts_with("- BC 29") && text.contains(&counts) && text.trim_end().ends_with(" s"),
+        "{counts} in {text}"
     );
     // The same table comes back from the JSON file.
     let table = cli(&["--timings-table", json.to_str().unwrap()]);

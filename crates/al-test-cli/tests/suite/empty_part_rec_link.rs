@@ -4,7 +4,7 @@
 //! request 1335), the Probe Observer replaced by a text check.
 
 use al_test_cli::report::Outcome;
-use al_testkit::outcomes_in;
+use al_testkit::{outcomes_alone_in, outcomes_in};
 
 const SRC: &str = r#"
 table 75160 "PG EPR Head"
@@ -776,7 +776,8 @@ codeunit 75191 "PG EPU Tests"
 /// is refused, with the fact that left the measured cells. Each test raises what the part's action logged.
 #[test]
 fn empty_list_part_rec_outside_the_measured_shape() {
-    let o = outcomes_in(UNMEASURED_SRC, "PG EPU Tests");
+    // Each test alone: the test pins each shape's own result, not what an earlier refused one leaves (ADR-083).
+    let o = outcomes_alone_in(UNMEASURED_SRC, "PG EPU Tests");
     assert_eq!(o.len(), 18, "{o:?}");
     let wrong: Vec<_> = o
         .iter()

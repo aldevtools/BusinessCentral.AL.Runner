@@ -148,8 +148,9 @@ fn a_wrapper_that_does_more_than_hand_the_ask_on_keeps_the_read_refused() {
     let refused =
         |x: &Outcome| matches!(x, Outcome::NotRun(r) if r.contains("its global TempSetup is of a type other than"));
     assert!(refused(&o[0].1), "{o:?}");
+    // ADR-083 decision 1: the test after the refused one runs, flagged.
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
-    assert!(hits.iter().all(|(_, h)| h.is_empty()), "{hits:?}");
+    assert_eq!(hits, [(o[1].0.clone(), vec!["ran-after-refused-step"])], "{hits:?}");
 }
 
 // A neighbor (review round 1 of PR 9703): the login subscriber reads the cache before its write fills it. In the measured
@@ -164,6 +165,7 @@ fn a_cache_read_in_the_login_before_its_fill_keeps_the_read_refused() {
     let refused =
         |x: &Outcome| matches!(x, Outcome::NotRun(r) if r.contains("its global TempSetup is of a type other than"));
     assert!(refused(&o[0].1), "{o:?}");
+    // ADR-083 decision 1: the test after the refused one runs, flagged.
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
-    assert!(hits.iter().all(|(_, h)| h.is_empty()), "{hits:?}");
+    assert_eq!(hits, [(o[1].0.clone(), vec!["ran-after-refused-step"])], "{hits:?}");
 }

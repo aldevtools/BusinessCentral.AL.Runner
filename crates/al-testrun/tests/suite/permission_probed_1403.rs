@@ -400,39 +400,6 @@ codeunit 52430 "PQ Tests"
         Mock.Stop();
     end;
 
-    // The read in the test method itself (the probe read in a procedure below it).
-    [Test]
-    procedure NoMatchInTestMethod()
-    var
-        T: Record "PQ T";
-    begin
-        Mock.Start();
-        Seed(2);
-        Mock.Set('PQ Only B');
-        T.SetRange(Id, 100);
-        if T.FindSet() then;
-    end;
-
-    // Three rows (the probe seeded two).
-    [Test]
-    procedure NoMatchThreeRows()
-    begin
-        Mock.Start();
-        Seed(3);
-        Mock.Set('PQ Only B');
-        FindSetNoMatch();
-    end;
-
-    // Another filter value (the probe filtered on 100).
-    [Test]
-    procedure NoMatchOtherValue()
-    begin
-        Mock.Start();
-        Seed(2);
-        Mock.Set('PQ Only B');
-        FindLastAt(99);
-    end;
-
     [Test]
     procedure LetterIWithPermissionsAllowed()
     var
@@ -469,30 +436,6 @@ codeunit 52430 "PQ Tests"
         Expect('Sorry, the current permissions prevented the action. (TableData 52400 PQ T IndirectRead: base)', 'DB:ClientReadDenied');
     end;
 
-    // Two letters in one attribute: not measured.
-    [Test]
-    procedure TwoLetters()
-    var
-        C: Codeunit "PQ IA With";
-    begin
-        Mock.Start();
-        Seed(1);
-        Mock.Set('PQ None');
-        C.InsertTwoLetters();
-    end;
-
-    // A read denied to code whose Permissions grants it, no attribute on the stack: main named `Read`; not measured.
-    [Test]
-    procedure IndirectReadWithoutAttribute()
-    var
-        C: Codeunit "PQ IA With";
-    begin
-        Mock.Start();
-        Seed(1);
-        Mock.Set('PQ None');
-        asserterror C.ReadPlain();
-    end;
-
     [Test]
     procedure IncludedExclusionStaysInSet()
     var
@@ -520,18 +463,6 @@ codeunit 52430 "PQ Tests"
         Mock.Stop();
     end;
 
-    // The including set grants something itself: not measured, so the read of what the excluding set grants refuses.
-    [Test]
-    procedure IncludingSetWithOwnGrants()
-    var
-        B: Record "PQ B";
-    begin
-        Mock.Start();
-        Seed(1);
-        Mock.Set('PQ Inc Narrow Own');
-        B.FindFirst();
-    end;
-
     [Test]
     procedure TableExtensionTriggerInsert()
     var
@@ -543,6 +474,102 @@ codeunit 52430 "PQ Tests"
         E.Id := 2;
         asserterror E.Insert(true);
         Expect('Sorry, the current permissions prevented the action. (TableData 52401 PQ B Insert: base)', 'DB:ClientInsertDenied');
+    end;
+
+    [Test]
+    procedure PageExtensionOpenViewCloses()
+    var
+        P: TestPage "PQ Page";
+    begin
+        Mock.Start();
+        Seed(1);
+        Mock.Set('PQ Ext Imd B');
+        asserterror P.OpenView();
+        Expect('Page PQ Page has to close.', 'FormAbort:Permission');
+    end;
+
+    // The excluding included set grants what it excludes: not measured, so that set adds nothing (main's lower bound).
+    [Test]
+    procedure ExcludingSetGrantsWhatItExcludes()
+    var
+        T: Record "PQ T";
+    begin
+        Mock.Start();
+        Seed(1);
+        Mock.Set('PQ Inc Ov');
+        T.Id := 5;
+        T.Insert();
+    end;
+
+    // The refused neighbor shapes come after the measured ones: every test after a refused test of the codeunit is
+    // flagged (ADR-083 decision 3), and the measured ones are checked clean.
+    // The read in the test method itself (the probe read in a procedure below it).
+    [Test]
+    procedure NoMatchInTestMethod()
+    var
+        T: Record "PQ T";
+    begin
+        Mock.Start();
+        Seed(2);
+        Mock.Set('PQ Only B');
+        T.SetRange(Id, 100);
+        if T.FindSet() then;
+    end;
+
+    // Three rows (the probe seeded two).
+    [Test]
+    procedure NoMatchThreeRows()
+    begin
+        Mock.Start();
+        Seed(3);
+        Mock.Set('PQ Only B');
+        FindSetNoMatch();
+    end;
+
+    // Another filter value (the probe filtered on 100).
+    [Test]
+    procedure NoMatchOtherValue()
+    begin
+        Mock.Start();
+        Seed(2);
+        Mock.Set('PQ Only B');
+        FindLastAt(99);
+    end;
+
+    // Two letters in one attribute: not measured.
+    [Test]
+    procedure TwoLetters()
+    var
+        C: Codeunit "PQ IA With";
+    begin
+        Mock.Start();
+        Seed(1);
+        Mock.Set('PQ None');
+        C.InsertTwoLetters();
+    end;
+
+    // A read denied to code whose Permissions grants it, no attribute on the stack: main named `Read`; not measured.
+    [Test]
+    procedure IndirectReadWithoutAttribute()
+    var
+        C: Codeunit "PQ IA With";
+    begin
+        Mock.Start();
+        Seed(1);
+        Mock.Set('PQ None');
+        asserterror C.ReadPlain();
+    end;
+
+    // The including set grants something itself: not measured, so the read of what the excluding set grants refuses.
+    [Test]
+    procedure IncludingSetWithOwnGrants()
+    var
+        B: Record "PQ B";
+    begin
+        Mock.Start();
+        Seed(1);
+        Mock.Set('PQ Inc Narrow Own');
+        B.FindFirst();
     end;
 
     // A Modify from table extension code: not measured.
@@ -559,18 +586,6 @@ codeunit 52430 "PQ Tests"
         E.ModifyB();
     end;
 
-    [Test]
-    procedure PageExtensionOpenViewCloses()
-    var
-        P: TestPage "PQ Page";
-    begin
-        Mock.Start();
-        Seed(1);
-        Mock.Set('PQ Ext Imd B');
-        asserterror P.OpenView();
-        Expect('Page PQ Page has to close.', 'FormAbort:Permission');
-    end;
-
     // OpenEdit: not measured.
     [Test]
     procedure PageExtensionOpenEdit()
@@ -582,6 +597,7 @@ codeunit 52430 "PQ Tests"
         Mock.Set('PQ Ext Imd B');
         P.OpenEdit();
     end;
+
     // The set grants Read on the table (the measured set gives nothing on it).
     [Test]
     procedure LetterISetGrantsRead()
@@ -661,19 +677,6 @@ codeunit 52430 "PQ Tests"
         T.Get(1);
         Mock.Set('PQ None');
         C.SysIdOuter(T.SystemId);
-    end;
-
-    // The excluding included set grants what it excludes: not measured, so that set adds nothing (main's lower bound).
-    [Test]
-    procedure ExcludingSetGrantsWhatItExcludes()
-    var
-        T: Record "PQ T";
-    begin
-        Mock.Start();
-        Seed(1);
-        Mock.Set('PQ Inc Ov');
-        T.Id := 5;
-        T.Insert();
     end;
 
     // The base table declares its own OnInsert.

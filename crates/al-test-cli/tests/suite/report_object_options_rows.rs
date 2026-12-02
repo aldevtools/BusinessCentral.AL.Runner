@@ -372,15 +372,21 @@ const HELPERS: &str = r#"
     end;
 "#;
 
+/// Each test of `tests` alone, under TestIsolation = Codeunit.
 fn run_tests(tests: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
-    run_tests_isolated(tests, TestIsolation::Codeunit)
+    run_tests_isolated(tests, TestIsolation::Codeunit, true)
 }
 
-fn run_tests_isolated(tests: &str, isolation: TestIsolation) -> Vec<(String, Outcome, Vec<Assumption>)> {
+/// The tests of `tests` in declaration order in one session: for a test that reads what an earlier one left.
+fn run_tests_in_order(tests: &str, isolation: TestIsolation) -> Vec<(String, Outcome, Vec<Assumption>)> {
+    run_tests_isolated(tests, isolation, false)
+}
+
+fn run_tests_isolated(tests: &str, isolation: TestIsolation, alone: bool) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let src = format!(
         "{REPORTS}\ncodeunit 51321 T\n{{\n    Subtype = Test;\n    TestPermissions = Disabled;\n{HELPERS}\n{tests}\n}}\n"
     );
-    run_isolated(&[(APP_ID, AppKind::Workspace, &src)], isolation)
+    run_isolated(&[(APP_ID, AppKind::Workspace, &src)], isolation, alone)
 }
 
 fn outcome<'a>(o: &'a [(String, Outcome, Vec<Assumption>)], n: &str) -> &'a (String, Outcome, Vec<Assumption>) {
@@ -591,7 +597,7 @@ fn issue_8250_saved_values_live_in_object_options_rows() {
 /// rows AL changed after. A save outside the measured shapes without any later change to the rows keeps main's result.
 #[test]
 fn issue_8250_unmeasured_shapes_refuse_and_others_keep_mains_result() {
-    let o = run_tests(
+    let o = run_tests_in_order(
         r#"
     [Test]
     [HandlerFunctions('HandlerA')]
@@ -619,7 +625,12 @@ fn issue_8250_unmeasured_shapes_refuse_and_others_keep_mains_result() {
         Mode := Mode::Read;
         Report.RunModal(Report::"Repro Saved Values");
     end;
-
+"#,
+        TestIsolation::Codeunit,
+    );
+    assert_refused(&o, &["M_RunAfterDelete", "N_PendingDeleteUnderAutoRollback"]);
+    let o = run_tests(
+        r#"
     [Test]
     [HandlerFunctions('HandlerI')]
     procedure P_IntegerSaveKeepsMainsResult()
@@ -637,7 +648,6 @@ fn issue_8250_unmeasured_shapes_refuse_and_others_keep_mains_result() {
     end;
 "#,
     );
-    assert_refused(&o, &["M_RunAfterDelete", "N_PendingDeleteUnderAutoRollback"]);
     assert_clean_pass(&o, &["P_IntegerSaveKeepsMainsResult"]);
 }
 
@@ -671,7 +681,7 @@ fn issue_8250_rows_changed_after_an_unmeasured_save_refuse() {
 /// wrote: no change by AL, so the next test keeps main's result (the stored value).
 #[test]
 fn issue_8250_isolation_rollback_keeps_mains_result() {
-    let o = run_tests_isolated(
+    let o = run_tests_in_order(
         r#"
     [Test]
     [HandlerFunctions('HandlerA')]
