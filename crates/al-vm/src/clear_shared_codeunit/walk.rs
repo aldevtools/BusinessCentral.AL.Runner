@@ -16,12 +16,10 @@ struct Walk {
     /// Per reached instance (by address), the references the walk itself accounts for: the codeunit links of reached
     /// instances, and for the root the owner's global and the copy of the globals `ClearAll` takes.
     links: Vec<(*const RefCell<Instance>, usize)>,
-    /// The instances on the path from the root to the one being visited: a link back to one of them is a cycle.
-    path: Vec<*const RefCell<Instance>>,
-    /// The codeunit objects of `path`: a global typed as one of them, assigned or not, is a cycle of types.
-    path_objects: Vec<usize>,
     /// A fact of a reached instance that no probe measures.
     unmeasured: bool,
+    /// The codeunit objects of the instances on the path from the root to the one being visited.
+    path: Vec<usize>,
 }
 
 impl Walk {
@@ -93,16 +91,14 @@ impl Session {
             return;
         }
         walk.reached.push(rc.clone());
-        walk.path.push(Rc::as_ptr(rc));
-        walk.path_objects.push(object_of(rc));
-        self.walk_children(rc, walk);
-        walk.path_objects.pop();
+        let object = rc.borrow().object as usize;
+        walk.path.push(object);
+        self.walk_children(rc, object, walk);
         walk.path.pop();
     }
 
-    /// The facts of the globals of reached instance `rc` and the links it holds.
-    fn walk_children(&self, rc: &Rc<RefCell<Instance>>, walk: &mut Walk) {
-        let object = rc.borrow().object as usize;
+    /// The facts of the globals of reached instance `rc` of codeunit `object` and the links it holds.
+    fn walk_children(&self, rc: &Rc<RefCell<Instance>>, object: usize, walk: &mut Walk) {
         // Unmeasured in a reached instance: a TableNo codeunit, an instance bound by BindSubscription, a codeunit whose
         // routine runs (the owner's own among them), all cells C13, C17 and C14 of the probe list of issue 9512.
         if self.engine.program.objects[object].rec_slot.is_some()
@@ -115,11 +111,17 @@ impl Session {
         let inst = rc.borrow();
         for (g, slot) in inst.globals.iter().zip(&self.engine.program.objects[object].globals) {
             match (&slot.ty, g) {
-                // A codeunit global of the type of a codeunit on the path, a self link or a cycle of types: no probe of the
-                // walk measures one (main refuses it).
-                (RtType::Codeunit(c), _) if self.type_reaches(*c as usize, &walk.path_objects) => {
+                // A codeunit global that holds no made instance and whose type is, or reaches by codeunit globals, a
+                // codeunit on the path (a self link or a cycle of types): no probe of the walk measures one (main
+                // refuses it). A made instance linked back is the tree of corpus PR 1810, visited once.
+                (RtType::Codeunit(c), g)
+                    if !matches!(g, Value::Codeunit(n) if n.borrow().initialized)
+                        && self.type_reaches(*c as usize, &walk.path) =>
+                {
                     walk.unmeasured = true
                 }
+                // An instance linked to itself: no probe of the walk measures one (main refuses it).
+                (RtType::Codeunit(_), Value::Codeunit(n)) if Rc::ptr_eq(n, rc) => walk.unmeasured = true,
                 (RtType::Codeunit(_), Value::Codeunit(n)) => self.walk_edge(n, walk),
                 // An interface on a plain implementing codeunit is reset in place and stays bound
                 // (ClearSharedCodeunitSaleTreeIfaceViewIfaceVar.al Tree_SessionClearAll_OverDirtyTree :454;
@@ -167,17 +169,8 @@ impl Session {
     /// A codeunit link of a reached instance to `n`: one reference the walk accounts for.
     fn walk_edge(&self, n: &Rc<RefCell<Instance>>, walk: &mut Walk) {
         walk.link(n, 1);
-        // A cycle, a self link included: no probe of the walk measures one (main refuses it).
-        if walk.path.contains(&Rc::as_ptr(n)) {
-            walk.unmeasured = true;
-            return;
-        }
         self.walk_reach(n, walk);
     }
-}
-
-fn object_of(rc: &Rc<RefCell<Instance>>) -> usize {
-    rc.borrow().object as usize
 }
 
 /// Whether a Variant global holds a value the walk does not measure there: a codeunit or interface instance, which BC
