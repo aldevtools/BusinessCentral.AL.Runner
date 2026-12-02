@@ -126,6 +126,8 @@ impl Session {
             sequences_changed: _,
             // Counts and insert stamps al-testrun compares within one test only (`sequence_start.rs`).
             access_notes: _,
+            // Begun by al-testrun when a test codeunit begins (`sequence_tx.rs`).
+            sequence_tx: _,
             // Set by the caller after the install code, from the run's order (al-testrun `order_hint.rs`).
             numbers_unmeasured: _,
             singletons: _,
