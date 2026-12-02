@@ -362,8 +362,10 @@ codeunit 60741 "Chain Refusing Member"
         rt.results()
     );
     assert_eq!(failure(&rt, "Reports60740"), "saw []");
-    assert_eq!(failure(&rt, "Reports60742"), "saw [refusing]");
-    assert_eq!(failure(&rt, "Reports60743"), "saw [after]");
+    // ADR-083 decision 1: every later member of the session ran after the stopped codeunit and names it.
+    let after = "\nran after refused codeunit Chain Refusing Member (SetsThenIsRefused2: Sleep with Integer -1 (only a non-negative number is pinned)); the missing state may cause this";
+    assert_eq!(failure(&rt, "Reports60742"), format!("saw [refusing]{after}"));
+    assert_eq!(failure(&rt, "Reports60743"), format!("saw [after]{after}"));
 }
 
 // ADR-058 amendment 1: order dependence through SingleInstance state, in stability mode.

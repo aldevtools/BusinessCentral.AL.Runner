@@ -145,15 +145,18 @@ fn purchase_entries_serve_the_deep_cells_of_microsoft_code_only() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// The same apps with the stand-in published by another publisher: its code is not Microsoft's, every test is refused.
+/// The same apps with the stand-in published by another publisher: its code is not Microsoft's, every deep cell is
+/// refused. A refused test leaves the subscriber it bound bound, so a later test of its codeunit that binds it again fails
+/// on that, after the refused test (ADR-083 decision 5: the failure keeps the reporter line); none passes.
 #[test]
 fn purchase_entries_refuse_the_deep_cells_of_another_publisher() {
     let results = run_all("YN Neighbors");
     assert_eq!(results.len(), 58, "{results:?}");
-    for (name, outcome, _) in &results {
-        assert!(
-            matches!(outcome, Outcome::NotRun(why) if why.contains("Consistent(false)")),
-            "{name}: {outcome:?}"
-        );
+    for (name, outcome, marks) in &results {
+        let refused = matches!(outcome, Outcome::NotRun(why) if why.contains("Consistent(false)"));
+        let after_refused = matches!(outcome, Outcome::Fail(m)
+            if m.starts_with("The binding of codeunit") && m.lines().last().is_some_and(|l| l.starts_with("ran after refused test ")))
+            && marks.contains(&Assumption::RanAfterRefusedStep);
+        assert!(refused || after_refused, "{name}: {outcome:?} {marks:?}");
     }
 }

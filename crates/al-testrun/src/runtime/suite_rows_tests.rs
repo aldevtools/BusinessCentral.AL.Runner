@@ -224,16 +224,20 @@ fn a_test_that_reads_the_runner_rows_is_not_run() {
     }
 }
 
+// ADR-083 decision 2: the OnRun that reads the runner's rows is refused, and the tests run after it; a failure names it.
 #[test]
-fn a_test_codeunit_whose_on_run_reads_the_runner_rows_runs_none_of_its_tests() {
-    let src = test_codeunit(60473, "").replace(
+fn a_test_codeunit_whose_on_run_reads_the_runner_rows_runs_its_tests_after_it() {
+    let src = test_codeunit(60473, "Error('x');").replace(
         "Subtype = Test;",
         "Subtype = Test;\n    trigger OnRun() var S: Record \"AL Test Suite\"; begin if S.IsEmpty() then; end;",
     );
     let (engine, l) = compiled(&src);
     let out = run_from(&engine, &l, 60473, None);
     match &out[0].1 {
-        Outcome::NotRun(why) => assert!(why.starts_with("OnRun:") && why.contains("AL Test Suite"), "{why}"),
+        Outcome::Fail(m) => assert!(
+            m.starts_with("x\nran after refused OnRun (OnRun:") && m.contains("AL Test Suite"),
+            "{m}"
+        ),
         other => panic!("{other:?}"),
     }
 }

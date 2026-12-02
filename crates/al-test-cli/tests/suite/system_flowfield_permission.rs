@@ -7,7 +7,7 @@
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
-use super::y48_platform_probes::outcomes_with_hits_app;
+use super::y48_platform_probes::outcomes_with_hits_app_alone;
 use al_test_cli::report::Outcome;
 
 const APP_ID: &str = "8c5e3a1f-2b47-4d9e-a6c0-3f1e9d7b2a58";
@@ -627,10 +627,10 @@ fn denial_on_nav_app_extra(why: &str) -> bool {
 
 #[test]
 fn tenant_visible_lookup_reads_nav_app_extra_unchecked_neighbors_keep_main() {
-    let mut o = outcomes_with_hits_app(APP_ID, SRC, "T");
+    let mut o = outcomes_with_hits_app_alone(APP_ID, SRC, "T");
     // Each test that writes has a codeunit of its own: a refusal holds back the rest of its codeunit.
     for cu in ["TX", "TF", "TP", "TQ"] {
-        o.extend(outcomes_with_hits_app(APP_ID, SRC, cu));
+        o.extend(outcomes_with_hits_app_alone(APP_ID, SRC, cu));
     }
     let get = |name: &str| {
         o.iter()

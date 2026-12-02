@@ -826,12 +826,20 @@ fn a_run_with_tdd_gets_a_baseline_of_its_own() {
     // With `--tdd` the missing procedure is a stub and the install code runs to its end; without, it does not run.
     let with = go(true);
     assert_eq!(outcome_of(&with, "SeesTheInstallRow"), Outcome::Pass);
-    // Without, the install routine does not compile, and a test of the table it writes is held back. A run that took
-    // the baseline of the run with `--tdd` would find the row.
+    // Without, the install routine does not compile; a test of the table it writes runs after it, flagged (ADR-083
+    // decision 2), and finds no row. A run that took the baseline of the run with `--tdd` would find the row.
     let without = go(false);
-    let held = outcome_of(&without, "SeesNoInstallRow");
+    let held = without
+        .results()
+        .iter()
+        .find(|r| r.test == "SeesNoInstallRow")
+        .expect("ran")
+        .clone();
     assert!(
-        matches!(&held, Outcome::NotRun(why) if why.contains("could not run")),
+        held.outcome == Outcome::Pass
+            && held
+                .assumptions
+                .contains(&al_builtins::assumptions::Assumption::RanAfterRefusedStep),
         "the baseline of the run with --tdd is not taken: {held:?}"
     );
     assert_eq!(files(dir.path()).len(), 2, "--tdd is part of the key");

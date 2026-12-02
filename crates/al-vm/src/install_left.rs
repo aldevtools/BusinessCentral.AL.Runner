@@ -424,7 +424,6 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         transaction_type: _,
         type_origin: _,
         test_ended,
-        saved_types,
         runner_tx_rolled_back,
         lock_timeout: _,
         lock_timeout_duration: _,
@@ -458,7 +457,6 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
     vec![
         reads::as_new(*tx_world == fresh.tx_world, "tx.tx_world"),
         reads::as_new(!test_ended, "tx.test_ended"),
-        reads::as_new(saved_types.is_empty(), "tx.saved_types"),
         reads::as_new(!runner_tx_rolled_back, "tx.runner_tx_rolled_back"),
         reads::as_new(*commit_behavior == fresh.commit_behavior, "tx.commit_behavior"),
         reads::elsewhere(rollback_unpinned.is_none(), "tx.rollback_unpinned", STALE_RULE),
