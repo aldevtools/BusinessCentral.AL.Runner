@@ -1634,10 +1634,14 @@ fn holds_stream(v: &Value) -> bool {
     )
 }
 
-/// The arguments of a builtin as it gets them when one is a TextConstant a Variant held (`al_builtins::conv::text_constant`).
+/// The arguments of a builtin as it gets them when one is a TextConstant or a captioned Option field a Variant held
+/// (`al_builtins::conv::text_constant`).
 #[inline]
 fn text_constant_arguments(site: &BuiltinSite, values: &mut [Value]) -> Result<(), Signal> {
-    if !values.iter().any(|v| matches!(v, Value::TextConst(..))) {
+    if !values
+        .iter()
+        .any(|v| matches!(v, Value::TextConst(..) | Value::CaptionedOption(_)))
+    {
         return Ok(());
     }
     al_builtins::conv::text_constant::read_arguments(site.id.name(), values, |i| {

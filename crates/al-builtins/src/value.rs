@@ -121,6 +121,21 @@ pub enum TextConstFrom {
     TextConst,
 }
 
+/// What `Value::CaptionedOption` holds: the ordinal, the field's member names and its captions.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaptionedOption {
+    pub ordinal: i32,
+    pub members: std::sync::Arc<[String]>,
+    pub captions: std::sync::Arc<[String]>,
+}
+
+impl CaptionedOption {
+    /// The Option with the member names: the value a Variant held before the captions (main's value).
+    pub fn members_value(&self) -> Value {
+        Value::Option(self.ordinal, self.members.clone())
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Value {
     /// An unassigned Variant.
@@ -149,6 +164,9 @@ pub enum Value {
     DateFormula(String),
     /// Ordinal and the option's member names (needed by Format).
     Option(i32, std::sync::Arc<[String]>),
+    /// An Option field with an OptionCaption put into a Variant: only a Variant ever holds it; what every reader gets is
+    /// `conv::option_field_variant`.
+    CaptionedOption(Box<CaptionedOption>),
     Enum(u32, i32),
     List(Rc<RefCell<ListVec>>),
     Dictionary(Rc<RefCell<Vec<(Value, Value)>>>),
@@ -2331,6 +2349,7 @@ impl Value {
                 None => k == "option",
             },
             Value::Enum(..) => k == "option",
+            Value::CaptionedOption(c) => c.members_value().is(kind),
             Value::List(_) => k == "list",
             Value::Dictionary(_) => k == "dictionary",
             Value::Array(_) => false,

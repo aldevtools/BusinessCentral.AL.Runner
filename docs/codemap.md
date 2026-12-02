@@ -122,6 +122,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `date_difference.rs`: Difference of two Dates or DateTimes…
 - `conv/`: Implicit conversions at run time from the run…
 - `conv/variant_records.rs`: A Variant holding a RecordId, Record or RecordRef. Entry: `record_slot_code`.
+- `conv/option_field_variant.rs`: what a reader gets from a Variant holding an Option field with captions; Format marks variant-of-option-field-caption. Entry: `format`, `read`.
 - `conv/text_constant.rs`: TextConstant reads. Entry: `read`.
 - `page_handle.rs`: Opaque handles `Value::TestPage`… Entry: `PageHandle`.
 - `pagebuiltins.rs`: `TestPage`, `TestPart`, `TestField`.

@@ -27,6 +27,12 @@ codeunit 130402 "NOT Helper"
         exit(Format(V));
     end;
 
+    // The comparison of the corpus Assert fixture (Format of both in format 2).
+    procedure AreEqual(Expected: Variant; Actual: Variant): Boolean
+    begin
+        exit(Format(Expected, 0, 2) = Format(Actual, 0, 2));
+    end;
+
     procedure Seed()
     var
         Row: Record "NOT Row";

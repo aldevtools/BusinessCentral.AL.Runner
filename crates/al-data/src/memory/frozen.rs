@@ -96,6 +96,7 @@ pub fn not_shareable(v: &Value) -> Option<&'static str> {
         | Value::Unknown(_) => None,
         // Not in a stored row, and `to_bytes` does not write them either (the same rule, decision 3).
         Value::TextConst(..) => Some("TextConst"),
+        Value::CaptionedOption(_) => Some("CaptionedOption"),
         Value::SqlCount(_) => Some("SqlCount"),
         Value::PlaceholderSize(..) => Some("PlaceholderSize"),
         // Handles: `Rc`, bound to their thread.

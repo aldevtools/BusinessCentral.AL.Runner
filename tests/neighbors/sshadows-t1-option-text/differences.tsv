@@ -5,8 +5,6 @@ NOT Repros::EnumNumber	ASSUMED option-enum-number-format (corpus PR 1861)
 NOT Repros::FilterOptionByCaption	ASSUMED option-caption-filter (corpus PR 1861)
 NOT Repros::ValidateOptionFromText	ASSUMED fieldref-option-text (corpus PR 1861)
 NOT Neighbors::Variant_Parameter	ASSUMED variant-of-option-field-caption (corpus PR 1861)
-NOT Neighbors::Variant_StrSubstNoReader	ASSUMED variant-of-option-field-caption (corpus PR 1861)
-NOT Neighbors::Variant_BackIntoField	ASSUMED variant-of-option-field-caption (corpus PR 1861; value as on main, flagged by the lowering mark)
 NOT Neighbors::NumberLength_Served	ASSUMED option-enum-number-format (corpus PR 1861)
 NOT Neighbors::Filter_FieldRef_Caption	ASSUMED option-caption-filter (corpus PR 1861)
 NOT Neighbors::Filter_NonMember_FieldRef	ASSUMED option-caption-filter (corpus PR 1861)
@@ -16,3 +14,6 @@ NOT Neighbors::Filter_PlainBlankFirst_TwoWords	ASSUMED option-caption-filter (co
 NOT Neighbors::Filter_NotBlankCaptions_Pinned	PINNED corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033
 NOT Neighbors::Filter_NonMember_Range_Caption	PINNED corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033
 NOT Neighbors::Filter_Caption_Language1030_NotBlank	PINNED corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_Danish1030
+NOT Variant Readers::Format0_Flagged	ASSUMED variant-of-option-field-caption (corpus PR 1861)
+NOT Variant Readers::FormatText_Flagged	ASSUMED variant-of-option-field-caption (corpus PR 1861)
+NOT Variant Readers::CopyIntoVariant_Flagged	ASSUMED variant-of-option-field-caption (corpus PR 1861)
