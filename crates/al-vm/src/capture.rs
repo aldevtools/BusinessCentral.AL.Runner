@@ -90,7 +90,7 @@ pub struct LoopRecord {
     pub closed_by: ClosedBy,
 }
 
-/// A `Message` of a scratch run.
+/// A `Message` of a scratch run or of a test method.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MessageRecord {
     pub text: String,
@@ -523,7 +523,7 @@ impl Session {
         });
     }
 
-    /// A `Message` of a scratch run.
+    /// A `Message` of a scratch run or of a test method (`Session::ui_message`).
     pub(crate) fn cap_message(&mut self, text: &str) {
         let Some(c) = self.capture.as_mut() else { return };
         let (loop_id, iteration) = c.innermost();

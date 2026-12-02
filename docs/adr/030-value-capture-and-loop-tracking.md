@@ -60,6 +60,14 @@ that just ran, next to the code that was just typed.
   (ADR-029 renumbers exactly as a complete compile does), so a client reads `coverage` of the same response.
 - A later step can keep the render cheap (compare without rendering) if capture on a big test becomes slow.
 
+## Amendment 2026-12-02: places, messages of tests, `"hit"` on `execute`
+
+Additive, tooling only (ADR-009). A value record and a tagged message also carry the `file`, `line` and `column` of their
+statement, as a loop does (al-runner issue 9986), so a client places them without `coverage`; `statementId` stays. A
+`runTests` `test` line also carries the tagged `messages` of its test (issue 9984): the capture records each `Message` call
+of a test method, the ones a handler takes and the ones that fail as Unhandled UI alike. `execute` takes `"coverage": "hit"`
+as `runTests` does (issue 9983).
+
 ## Conformance
 
 `crates/al-testrun/tests/suite/capture.rs` (values, parameters, callee scopes, loop passes and tags, nesting across calls and

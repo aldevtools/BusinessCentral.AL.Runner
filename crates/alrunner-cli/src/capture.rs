@@ -32,9 +32,20 @@ fn tag(m: &mut Map<String, Value>, base: u32, loop_id: Option<u32>, iteration: O
     }
 }
 
+/// Where `statement` is: its `file` (as `labels` names it), `line` and `column`, the fields of a value, a loop and a
+/// tagged message (al-runner issue 9986). Nothing when the statement has no place in a source.
+fn place(m: &mut Map<String, Value>, c: &CapturedAt, statement: u32, labels: &dyn Fn(usize, &str) -> Label) {
+    if let Some(loc) = c.locations.get(&statement) {
+        m.insert("file".into(), json!(labels(loc.app, &loc.file).absolute));
+        m.insert("line".into(), json!(loc.line));
+        m.insert("column".into(), json!(loc.column));
+    }
+}
+
 /// The capture of one test as v2 puts it into a test result: `capturedValues` with `captureValues`, `loops` with
-/// `iterationTracking`, and (with `iterationTracking`) `messages`, the tagged ones of a scratch run. Loop ids are
-/// `base` and above, so the ids of a response do not repeat. `labels` names the files.
+/// `iterationTracking`, and (with `iterationTracking`) `messages`, the tagged `Message` calls. Each value and message has
+/// the place of its statement, as a loop has. Loop ids are `base` and above, so the ids of a response do not repeat.
+/// `labels` names the files.
 pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, labels: &dyn Fn(usize, &str) -> Label) -> Value {
     let mut out = Map::new();
     let cap = &c.captured;
@@ -52,6 +63,7 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, labels: &dyn Fn(usize
                 m.insert("variableName".into(), json!(v.variable));
                 m.insert("value".into(), value);
                 m.insert("statementId".into(), json!(v.statement));
+                place(&mut m, c, v.statement, labels);
                 if let Some(e) = error {
                     m.insert("captureError".into(), json!(e));
                 }
@@ -69,10 +81,8 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, labels: &dyn Fn(usize
                 let mut m = Map::new();
                 m.insert("id".into(), json!(base + l.id));
                 m.insert("scope".into(), json!(l.scope));
+                place(&mut m, c, l.statement, labels);
                 if let Some(loc) = c.locations.get(&l.statement) {
-                    m.insert("file".into(), json!(labels(loc.app, &loc.file).absolute));
-                    m.insert("line".into(), json!(loc.line));
-                    m.insert("column".into(), json!(loc.column));
                     m.insert("endLine".into(), json!(loc.end_line));
                 }
                 m.insert("iterationCount".into(), json!(l.iterations.len()));
@@ -116,6 +126,7 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, labels: &dyn Fn(usize
                 m.insert("scopeName".into(), json!(msg.scope));
                 if let Some(s) = msg.statement {
                     m.insert("statementId".into(), json!(s));
+                    place(&mut m, c, s, labels);
                 }
                 tag(&mut m, base, msg.loop_id, msg.iteration);
                 Value::Object(m)
