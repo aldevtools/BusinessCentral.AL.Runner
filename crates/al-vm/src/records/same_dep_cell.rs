@@ -28,7 +28,7 @@ pub(crate) type SameDepCell = std::sync::OnceLock<bool>;
 impl Session {
     /// Whether table object `table` is placed as in the cell: the table in a known dependency app outside Microsoft's apps
     /// (XApp A); exactly one extension in that app; one to [`MOST_EXTENSIONS`] extensions, each in an app of its own, the
-    /// others in the app under test and at most one in another known dependency app outside Microsoft's (XApp B); no
+    /// others at most one in the app under test and at most one in another known dependency app outside Microsoft's (XApp B); no
     /// subscriber of any event of the table (the cells declare none; the header lists subscribers as not measured).
     pub(crate) fn same_dep_cell(&self, table: usize) -> bool {
         let (program, events) = (&self.engine.program, &self.engine.events);
@@ -80,14 +80,64 @@ fn same_dep_cell(program: &al_ir::Program, table: usize, microsoft: impl Fn(u32)
     let mut apps: Vec<u32> = exts.iter().map(|&e| objects[e].app).collect();
     apps.sort_unstable();
     apps.dedup();
-    // The cells measure A, A+main, A+B and A+B+main: at most one extension in a dependency app other than the table's.
+    // The cells measure A, A+main, A+B and A+B+main: at most one extension in a dependency app other than the table's and at
+    // most one in an app under test ("M" is one test app; no cell has two).
     let other_dependencies = apps.iter().filter(|&&a| a != o.app && !under_test(a)).count();
     partner_dependency(o.app)
         && (1..=MOST_EXTENSIONS).contains(&exts.len())
         && apps.len() == exts.len()
         && apps.contains(&o.app)
         && other_dependencies <= 1
+        && apps.iter().filter(|&&a| under_test(a)).count() <= 1
         && apps
             .iter()
             .all(|&a| a == o.app || under_test(a) || partner_dependency(a))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use al_ir::{AppInfo, Object, Program, Table};
+
+    /// Apps: 0 = XApp A, 1 = XApp B (dependencies), 2 and 3 = apps under test. Table in app 0 with one extension per app of `ext_apps`.
+    fn program(ext_apps: &[u32]) -> Program {
+        let app = |dependency| AppInfo {
+            dependency,
+            ..AppInfo::default()
+        };
+        let mut objects = vec![Object {
+            table: Some(Table {
+                fields: vec![],
+                keys: vec![],
+                unique_keys: vec![],
+                key_props: vec![],
+                key_declared_in: vec![],
+                per_company: true,
+                extensions: vec![],
+                unsupported: vec![],
+            }),
+            app: 0,
+            ..Object::default()
+        }];
+        for (i, &a) in ext_apps.iter().enumerate() {
+            objects.push(Object {
+                app: a,
+                ..Object::default()
+            });
+            objects[0].table.as_mut().unwrap().extensions.push(i + 1);
+        }
+        Program {
+            objects: objects.into(),
+            apps: vec![app(true), app(true), app(false), app(false)],
+            ..Program::default()
+        }
+    }
+
+    #[test]
+    fn at_most_one_extension_in_an_app_under_test() {
+        let served = |ext_apps: &[u32]| same_dep_cell(&program(ext_apps), 0, |_| false);
+        assert!(served(&[0, 2]), "A + one app under test is the cell SameAM");
+        assert!(served(&[0, 1, 2]), "A + B + one app under test is the cell SameABM");
+        assert!(!served(&[0, 2, 3]), "two apps under test are measured by no cell");
+    }
 }
