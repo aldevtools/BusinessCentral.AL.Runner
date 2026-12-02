@@ -349,6 +349,60 @@ codeunit 50604 "NLW Kept"
             Error('try false: %1', GetLastErrorCode());
     end;
 
+    // A used TryFunction that starts inside an open write transaction (an Insert ran before it): PR 1858 runs every
+    // `try` row with no write transaction open.
+    [Test]
+    procedure NoArgument_InUsedTry_AfterInsert_KeepsMain()
+    var
+        Row: Record "NLW Row";
+    begin
+        Row.K := 101;
+        Row.Insert();
+        if not T.TryLock(1) then
+            Error('try false: %1', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure False_InUsedTry_AfterInsert_KeepsMain()
+    var
+        Row: Record "NLW Row";
+    begin
+        Row.K := 102;
+        Row.Insert();
+        ClearLastError();
+        if T.TryLock(3) then
+            Error('no error');
+        Check(GetLastErrorText() + '|' + GetLastErrorCode(), Expected());
+    end;
+
+    [Test]
+    procedure RecordRef_NoArgument_InUsedTry_AfterInsert_KeepsMain()
+    var
+        Row: Record "NLW Row";
+    begin
+        Row.K := 103;
+        Row.Insert();
+        if not T.TryLockRef(1) then
+            Error('try false: %1', GetLastErrorCode());
+    end;
+
+    // A RecordRef with a ReadIsolation set: PR 1858 locks a fresh RecordRef in its `ref try` rows.
+    [Test]
+    procedure RecordRef_NoArgument_InUsedTry_ReadIsolationSet_KeepsMain()
+    begin
+        if not T.TryLockRefIsolated(1) then
+            Error('try false: %1', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure RecordRef_False_InUsedTry_ReadIsolationSet_KeepsMain()
+    begin
+        ClearLastError();
+        if T.TryLockRefIsolated(3) then
+            Error('no error');
+        Check(GetLastErrorText() + '|' + GetLastErrorCode(), Expected());
+    end;
+
     [Test]
     [TransactionModel(TransactionModel::AutoRollback)]
     procedure TrueTrue_InUsedTryAutoRollback_KeepsMain()
@@ -384,6 +438,19 @@ codeunit 50605 "NLW Tries"
         case Arm of
             1: Ref.LockTable();
             4: Ref.LockTable(true, true);
+        end;
+    end;
+
+    [TryFunction]
+    procedure TryLockRefIsolated(Arm: Integer)
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Database::"NLW Row");
+        Ref.ReadIsolation := IsolationLevel::ReadCommitted;
+        case Arm of
+            1: Ref.LockTable();
+            3: Ref.LockTable(false);
         end;
     end;
 
