@@ -9,7 +9,7 @@ codeunit 98206 "LT WC Tests"
     begin
         TP.OpenEdit();
         TP.Next();
-        TP.Trigger.SetValue('x');
+        TP.GroupFilter.SetValue('x');
         Check('validate refill', TP.Name.Value, 'R2');
         Check('validate refill next', NextName(TP), 'R3');
     end;
@@ -81,7 +81,7 @@ codeunit 98206 "LT WC Tests"
     begin
         TP.OpenEdit();
         TP.Next();
-        TP.Trigger.SetValue('x');
+        TP.GroupFilter.SetValue('x');
         Check('stamped refill', TP.Name.Value, 'S2');
         TP.Next();
         Check('stamped refill next', TP.Name.Value, 'S3');

@@ -69,7 +69,7 @@ page 98203 "LT WC Temp Rows"
         {
             group(Filters)
             {
-                field(Trigger; TriggerText)
+                field(GroupFilter; FilterText)
                 {
                     Caption = 'Trigger';
 
@@ -142,7 +142,7 @@ page 98203 "LT WC Temp Rows"
     end;
 
     var
-        TriggerText: Text;
+        FilterText: Text;
 
     local procedure Refill()
     var
@@ -176,7 +176,7 @@ page 98204 "LT WC Stamped Rows"
         {
             group(Filters)
             {
-                field(Trigger; TriggerText)
+                field(GroupFilter; FilterText)
                 {
                     Caption = 'Trigger';
 
@@ -199,7 +199,7 @@ page 98204 "LT WC Stamped Rows"
     end;
 
     var
-        TriggerText: Text;
+        FilterText: Text;
 
     local procedure Refill()
     var
