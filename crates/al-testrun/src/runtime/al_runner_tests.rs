@@ -590,7 +590,7 @@ codeunit 60335 \"Internal Raises\"
 
 // A runner trigger that reaches an isolated storage key an earlier test changed under TestIsolation = Function is refused at
 // that call, as a test is (al-runner issue 8002): OnBeforeTestRun leaves its test not run; a refused OnAfterTestRun keeps the
-// result of its test, and a later failure is not trusted.
+// result of its test, and a later failure stays a failure that names the refused step (ADR-083 decision 1).
 #[test]
 fn a_runner_trigger_that_reaches_a_changed_key_is_refused() {
     let src = r#"
@@ -635,7 +635,7 @@ codeunit 60341 "Key Tests"
         matches!(of("B_BeforeReads"), Outcome::NotRun(m) if m.contains("OnBeforeTestRun") && m.contains("isolated storage key 'HK'")),
         "{got:?}"
     );
-    // Without the OnBeforeTestRun read, the refused OnAfterTestRun of C_AfterReads is what D_Fails' failure is not trusted on.
+    // Without the OnBeforeTestRun read, the refused OnAfterTestRun of C_AfterReads is the step D_Fails' failure names.
     let src = src.replace(
         "if FunctionName = 'B_BeforeReads' then",
         "if FunctionName = 'nothing' then",
@@ -650,7 +650,7 @@ codeunit 60341 "Key Tests"
     assert_eq!(of("B_BeforeReads"), &Outcome::Pass, "{got:?}");
     assert_eq!(of("C_AfterReads"), &Outcome::Pass, "{got:?}");
     assert!(
-        matches!(of("D_Fails"), Outcome::NotRun(m) if m.contains("C_AfterReads") && m.contains("OnAfterTestRun") && m.contains("this failure is not trusted")),
+        matches!(of("D_Fails"), Outcome::Fail(m) if m.starts_with("D fails") && m.contains("\nran after refused runner step around test C_AfterReads (") && m.contains("OnAfterTestRun")),
         "{got:?}"
     );
 }

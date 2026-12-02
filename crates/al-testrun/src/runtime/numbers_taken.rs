@@ -34,6 +34,7 @@ pub(super) fn onrun_left(
         // starts from this baseline (`corpus.rs`, `Carried::everything`).
         storage_why: None,
         everything,
+        after_refused: None,
         as_started,
     }
 }
@@ -78,6 +79,7 @@ fn left_after_tests(
                 unfinished: None,
                 storage_why: None,
                 everything: false,
+                after_refused: None,
                 as_started: false,
             }
         }
