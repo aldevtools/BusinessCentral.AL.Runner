@@ -54,7 +54,6 @@ impl Session {
     /// probe's `RunCase` and `Op` have it (corpus PR 1762 at 77ebd393c, SystemTableReadsNarrowSet.al:888-895 and :1061-1374,
     /// `Result := Format(R<n>.IsEmpty())` or `Format(R<n>.FindFirst())`; SystemTableReadsNarrowSetOnPrem.al:481-487 and
     /// :576-731, with `SFP Mock Switch.SetOnly`, which is `Permissions Mock.Set`):
-    /// - the target is a measured major (`al_version::system_table_reads_measured`);
     /// - the access is a Read of table data of one of the 20 tables in [`DENIED`];
     /// - the method is `IsEmpty` or `FindFirst`, called by AL code on a Record variable, its value used;
     /// - the record is not temporary and holds a fresh variable's view ([`fresh_view`]);
@@ -64,7 +63,9 @@ impl Session {
     ///   property, and the codeunit has `TestPermissions = Disabled` (`Session::test_permissions_disabled`);
     /// - the session's sets are those of `Permissions Mock.Set(X)` (`Session::mock_set_one`): 'All Objects' and one set X
     ///   of the reading codeunit's app, which names no system table ([`names_no_system_table`]; `LT SR Own Only`);
-    /// - the store holds a row of the table (SR_Rows: every denying table held one).
+    /// - the store holds a row of the table (SR_Rows: every denying table held one);
+    /// - last, the target is a measured major, or inherits one (`al_version::system_table_reads_measured`,
+    ///   `al_builtins::assumptions::measured_in`, which marks an inherited answer).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn system_table_read_answer(
         &mut self,
@@ -76,7 +77,6 @@ impl Session {
         caller: RecordCaller,
     ) -> Option<Result<(), Signal>> {
         let measured = DENIED.binary_search(&access.id).is_ok()
-            && al_version::system_table_reads_measured(self.engine.target.as_ref())
             && access.op == Op::Read
             && access.kind == 0
             && matches!(method, RecordOp::IsEmpty | RecordOp::FindFirst)
@@ -92,7 +92,9 @@ impl Session {
                 .mock_set_one()
                 .is_some_and(|set| self.own_set_without_system_tables(set, by))
             && self.store_rows(rec) == Some(true);
-        if !measured {
+        let target = self.engine.target.as_ref();
+        if !(measured && al_builtins::assumptions::measured_in(target, al_version::system_table_reads_measured(target)))
+        {
             return None;
         }
         assume(Assumption::SystemTableReadNarrowSet);

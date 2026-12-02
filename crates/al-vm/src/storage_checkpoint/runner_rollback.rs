@@ -209,8 +209,8 @@ pub(crate) struct Facts<'a> {
     pub first: Option<&'a Stretch>,
     pub kept_before: bool,
     pub end: TestEnd,
-    /// The target is a major corpus PR 1624 ran on (BC 28.4), and one corpus PR 1749 ran on (BC 28.4 and BC 29,
-    /// al-version `runner_function_no_commit_measured`).
+    /// The target has an answer of corpus PR 1624 (run on BC 28.4, al-version `runner_function_storage_measured`), and one
+    /// of corpus PR 1749 (run on BC 28.4 and BC 29, `runner_function_no_commit_measured`); another major inherits them.
     pub e_cells: bool,
     pub no_commit_cells: bool,
     /// The key is there after the test, and was there at the checkpoint (with the sequences earlier tests kept).

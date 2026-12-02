@@ -256,7 +256,7 @@ pub(super) fn headers_contains(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [
         restricted_lookup(b, &name)?;
         unnamed_secret_header(b, Some(&name))?;
         if name.is_empty() {
-            if c.http_probe_1424_measured() && contains_empty_measured(b) {
+            if contains_empty_measured(b) && c.http_probe_1424_measured() {
                 assume(crate::assumptions::Assumption::HttpContainsEmptyName);
                 return header_error("Argument");
             }

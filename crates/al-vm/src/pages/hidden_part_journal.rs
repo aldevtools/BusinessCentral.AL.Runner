@@ -99,8 +99,6 @@ struct Journal {
     i: usize,
     child: St,
     kind: JournalPart,
-    /// `al_version::journal_temp_part_reads_after_refresh` on the run's major.
-    temp_reads_again: bool,
 }
 
 /// What a journal host showed before a GoToRecord, Next or Previous (`Session::journal_before_move`).
@@ -166,9 +164,6 @@ impl Session {
         }
         if !self.has_source(st) {
             return Ok(Some("the host page has no source table"));
-        }
-        if al_version::journal_temp_part_reads_after_refresh(self.engine.target.as_ref()).is_none() {
-            return Ok(Some("the probe of the journal shape did not measure this BC major"));
         }
         let engine = self.engine();
         let page = page_of(&engine, st);
@@ -410,10 +405,6 @@ impl Session {
         if !one_part || self.journal_host_miss(st)?.is_some() {
             return Ok(None);
         }
-        let Some(temp_reads_again) = al_version::journal_temp_part_reads_after_refresh(self.engine.target.as_ref())
-        else {
-            return Ok(None);
-        };
         let Some((i, child)) = Self::open_parts_with_hidden(st).into_iter().next() else {
             return Ok(None);
         };
@@ -431,13 +422,14 @@ impl Session {
             }
             Err(_) => return Ok(None),
         };
-        Ok(Some(Journal {
-            host,
-            i,
-            child,
-            kind,
-            temp_reads_again,
-        }))
+        Ok(Some(Journal { host, i, child, kind }))
+    }
+
+    /// `al_version::journal_temp_part_reads_after_refresh` on the run's target, read only where a temporary part's step asks
+    /// it: a value a major the probe did not measure inherits marks the read (`al_builtins::assumptions::inherited_in`).
+    fn journal_temp_reads_again(&self) -> bool {
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::inherited_in(target, al_version::journal_temp_part_reads_after_refresh(target))
     }
 
     /// The journal part's Visible value and the rows of its view.
@@ -541,7 +533,7 @@ impl Session {
         if self.journal_part_state(st, &j)? != (true, 1) || self.store.change_counter() != writes {
             return unsupported(left);
         }
-        if j.kind == JournalPart::Temporary && j.temp_reads_again {
+        if j.kind == JournalPart::Temporary && self.journal_temp_reads_again() {
             self.journal_read(st, j.i, &j.child)?;
         }
         Ok(v)
@@ -634,7 +626,7 @@ impl Session {
             | (PageMethod::Next, JournalHost::Worksheet, JournalPart::Temporary, s, (false, 0), false)
                 if s == shown =>
             {
-                Some(j.temp_reads_again)
+                Some(self.journal_temp_reads_again())
             }
             (
                 PageMethod::Previous,

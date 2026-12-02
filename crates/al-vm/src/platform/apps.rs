@@ -338,9 +338,10 @@ fn served_logo<'a>(
         assumed,
     };
     if row_assumed.is_none()
-        && let Some(al_builtins::media::MeasuredJpegLogo::Sized(w, h)) =
-            al_builtins::media::measured_jpeg_logo(bytes, target)
+        && let Some(r) = al_builtins::media::measured_jpeg_logo(bytes, target)
+        && let al_builtins::media::MeasuredJpegLogo::Sized(w, h) = r.value
     {
+        al_builtins::assumptions::inherited_in(target, r);
         let assumed = Some(al_builtins::assumptions::Assumption::AppLogoJpegSizes);
         return picture((w, h), "image/jpeg", assumed);
     }
