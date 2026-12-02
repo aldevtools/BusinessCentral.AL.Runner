@@ -746,12 +746,12 @@ fn translated_option(
             Ok(Value::Option(*o, captions.into()))
         }
         // The Evaluate reads the translated captions itself under the probe language (`evaluate::translated_caption`).
-        (Value::Text(_), Some(_)) if evaluate_reads_them && c.language() == crate::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE => {
+        (Value::Text(_), Some(_))
+            if evaluate_reads_them && c.language() == crate::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE =>
+        {
             Ok(value.clone())
         }
-        (Value::Text(_), Some(members)) => {
-            crate::evaluate::translated_member_text(value, &captions, members, source)
-        }
+        (Value::Text(_), Some(members)) => crate::evaluate::translated_member_text(value, &captions, members, source),
         _ => unsupported(format!("{what} translated, read from this kind of value (not pinned)")),
     }
 }
