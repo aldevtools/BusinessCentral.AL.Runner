@@ -206,14 +206,10 @@ impl Session {
         );
         let handle = Rc::as_ptr(rec) as usize;
         for (h, touched, by) in self.ext_before_watch.borrow().iter() {
-            let measured_read = match by {
-                WatchedBy::ExtBeforeCall => false,
-                WatchedBy::InsertDeleteCall => read || super::insert_delete_cells::identity_read(method),
-                WatchedBy::OwnTrigger(kind) => {
-                    read || super::insert_delete_cells::identity_read(method)
-                        || super::insert_delete_cells::own_trigger_method(*kind, method)
-                }
-            };
+            let measured_read = *by != WatchedBy::ExtBeforeCall
+                && (read
+                    || super::insert_delete_cells::identity_read(method)
+                    || matches!(by, WatchedBy::OwnTrigger(kind) if super::insert_delete_cells::own_trigger_method(*kind, method)));
             if *h == handle && !measured_read {
                 touched.set(true);
             }

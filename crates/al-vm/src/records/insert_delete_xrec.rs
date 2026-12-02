@@ -1,5 +1,6 @@
 //! xRec of an `Insert(true)`, `Delete(true)` or `DeleteAll(true)` statement on a table with table extensions, in the
-//! shapes corpus PRs 1794, 1812 (with its base 1802) and 1829 measure (the facts of 1829: `insert_delete_cells.rs`) (assumption `xrec-insert-delete-call`,
+//! shapes corpus PRs 1794, 1812 (with its base 1802) and 1829 (its facts: `insert_delete_cells.rs`) measure (assumption
+//! `xrec-insert-delete-call`,
 //! table-objects/extensions/xrec-insert-delete/, not yet pinned): in the table's `OnInsert` or `OnDelete`, in every extension's
 //! `OnBefore...`, `On...` and `OnAfter...` trigger, and in a procedure of the table those call, xRec holds the record as it was
 //! at the call (the caller's buffer, not the stored row; `SystemId` as `insert_xrec` gives it; per row of a `DeleteAll`, the row
@@ -12,7 +13,8 @@
 //! or the placement of `same_dep_cell.rs`, an extension in the table's own dependency app, XRecSameDepTests.al),
 //! the record had no `Record.Copy` into it, and the call stands in a test method or procedures without attributes it called
 //! (no handler), or in another table's insert or delete trigger or an integration event subscriber called from there
-//! (`Session::call_site_measured`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in the extension's
+//! (`Session::call_site_measured`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
+//! the extension's
 //! triggers, and the table's own xRec of the insert or delete arm (with the rule of corpus PR 1611 there,
 //! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it.
 //!
