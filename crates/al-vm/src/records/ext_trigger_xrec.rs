@@ -51,11 +51,9 @@ pub(crate) enum WatchedBy {
     /// An [`AtCall`] (part (2), corpus PR 1611): `SetRange` and `SetCurrentKey` only (XebXRecAfterExtBeforeTrigger.al:590, :627).
     ExtBeforeCall,
     /// A call of `insert_delete_xrec.rs` (corpus PR 1794): also `GetFilters`, `MarkedOnly`, `CurrentKey` and `Count`
-    /// (XRecInsDelTests.al:240, :262, after which the table's `OnInsert` reads xRec).
-    InsertDeleteCall,
-    /// The same call while the table's own `OnInsert` or `OnDelete` runs (`insert_delete_xrec.rs`
-    /// `Session::run_insert_delete_table_trigger`): also the methods of `insert_delete_cells.rs` `own_trigger_method`.
-    OwnTrigger(super::insert_delete_xrec::CallKind),
+    /// (XRecInsDelTests.al:240, :262, after which the table's `OnInsert` reads xRec), and the methods of
+    /// `insert_delete_cells.rs` `CellReads::measured` (corpus PR 1829).
+    InsertDeleteCall(super::insert_delete_cells::CellReads),
 }
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger.
@@ -206,10 +204,10 @@ impl Session {
         );
         let handle = Rc::as_ptr(rec) as usize;
         for (h, touched, by) in self.ext_before_watch.borrow().iter() {
-            let measured_read = *by != WatchedBy::ExtBeforeCall
-                && (read
-                    || super::insert_delete_cells::identity_read(method)
-                    || matches!(by, WatchedBy::OwnTrigger(kind) if super::insert_delete_cells::own_trigger_method(*kind, method)));
+            let measured_read = match by {
+                WatchedBy::ExtBeforeCall => false,
+                WatchedBy::InsertDeleteCall(cell) => read || cell.measured(method),
+            };
             if *h == handle && !measured_read {
                 touched.set(true);
             }

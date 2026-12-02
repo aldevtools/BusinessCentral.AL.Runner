@@ -1049,6 +1049,9 @@ pub struct Session {
     /// The measured `Insert(true)` and `Delete(true)` calls still running, newest last (`records/insert_delete_xrec.rs`
     /// `CallXRec`, which drops its entry when the call ends).
     pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
+    /// The `call_stack` lengths at which a table's own `OnInsert` or `OnDelete` of a single statement runs, innermost last
+    /// (`records/insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`).
+    pub(crate) statement_table_triggers: Vec<usize>,
     /// A row of a `ModifyAll(.., true)` whose xRec gets the primary key runs now (`records/same_dep_cell.rs`
     /// `Session::same_dep_bulk_row`, `BulkServe::XRecKey`); set and restored around the row's Modify (`recmeta.rs`
     /// `modify_all_rows`).
@@ -1529,6 +1532,7 @@ impl Session {
             ext_xrec_triggers: 0,
             ext_before_watch: Default::default(),
             insert_delete_calls: Default::default(),
+            statement_table_triggers: Vec::new(),
             modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
             shared_proc_xrec: Vec::new(),

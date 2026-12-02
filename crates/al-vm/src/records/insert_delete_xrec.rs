@@ -39,8 +39,9 @@
 //! `Session::run_insert_delete_table_trigger`, `Session::insert_delete_proc_xrec`.
 
 use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, WatchedBy, XREC_OF_EXT_INSERT_DELETE_TRIGGER};
-use super::insert_delete_cells::{ExtLayout, MEASURED_1829_TABLES, layout_measured};
+use super::insert_delete_cells::{CellReads, ExtLayout, layout_measured};
 use super::nested_validate::ProcXrec;
+use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
@@ -57,9 +58,9 @@ pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's
 
 /// The Microsoft tables whose extensions' insert and delete triggers the probes measure, by id: Customer (18), Payment Terms (3)
 /// and Payment Method (289) (corpus PR 1812, XRecPartialMsTests.al), Standard Text (7), Warehouse Class (7304) and Special
-/// Equipment (7305) (corpus PR 1802, XRecMsMultiCustTests.al and XRecMsMultiAppsTests.al), and the tables of corpus PR 1829
-/// (`insert_delete_cells.rs` `MEASURED_1829_TABLES`). The list names the measured tables only: every table gave the caller's
-/// record, whatever its own `OnInsert` and `OnDelete` do to Rec, but no cell measures another table's body.
+/// Equipment (7305) (corpus PR 1802, XRecMsMultiCustTests.al and XRecMsMultiAppsTests.al). The list names the measured tables
+/// only: every table gave the caller's record, whatever its own `OnInsert` and `OnDelete` do to Rec, but no cell measures
+/// another table's body. The tables of corpus PR 1829 are in `insert_delete_cells.rs` (`MEASURED_1829_TABLES`).
 const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
 
 /// The measured calls still running (`Session::insert_delete_calls`), newest last. A [`CallXRec`] removes its own entry when
@@ -127,6 +128,14 @@ impl LiveCall {
     }
 }
 
+/// What runs a table's own `OnInsert` or `OnDelete` (`Session::run_insert_delete_table_trigger`): the measured call, if any,
+/// and whether a single `Insert(true)` or `Delete(true)` statement of AL code on a Record variable runs it (no row of a
+/// `DeleteAll`).
+pub(crate) struct ByStatement<'a> {
+    pub(crate) call: Option<&'a CallXRec>,
+    pub(crate) statement: bool,
+}
+
 /// A measured call while it runs; its [`LiveCall`] leaves the session's lists when this is dropped.
 pub(crate) struct CallXRec {
     live: Rc<LiveCall>,
@@ -136,16 +145,13 @@ pub(crate) struct CallXRec {
 
 impl CallXRec {
     /// Switches the call's watch (`ext_trigger_xrec.rs` `note_ext_before_touch`) to the table's own trigger (`on`) and back: the
-    /// record methods of `insert_delete_cells.rs` `own_trigger_method` that trigger runs on Rec leave the call measured.
+    /// record methods of `insert_delete_cells.rs` `CellReads::measured` that trigger runs on Rec leave the call measured.
     fn watch_own_trigger(&self, on: bool) {
-        let by = if on {
-            WatchedBy::OwnTrigger(self.live.kind)
-        } else {
-            WatchedBy::InsertDeleteCall
-        };
-        for (_, touched, b) in self.watch.borrow_mut().iter_mut() {
-            if Rc::ptr_eq(touched, &self.live.touched) {
-                *b = by;
+        for (_, touched, by) in self.watch.borrow_mut().iter_mut() {
+            if let WatchedBy::InsertDeleteCall(cell) = by
+                && Rc::ptr_eq(touched, &self.live.touched)
+            {
+                cell.own_trigger = on;
             }
         }
     }
@@ -266,7 +272,7 @@ impl Session {
         let table = t.object as usize;
         let caller = delete_all.unwrap_or(rec);
         let measured = of_al
-            && self.placement_measured(table)
+            && self.placement_measured(t)
             && self.tx.try_depth == 0
             && self.call_site_measured(kind, table)
             && record_as_measured(&caller.borrow(), delete_all.is_some());
@@ -276,9 +282,14 @@ impl Session {
         let xrec_named = self.table_code_names_xrec(table);
         let touched = Rc::new(Cell::new(false));
         let handle = Rc::as_ptr(rec) as usize;
+        let cell = CellReads {
+            kind,
+            of_1829: self.of_1829(table),
+            own_trigger: false,
+        };
         self.ext_before_watch
             .borrow_mut()
-            .push((handle, touched.clone(), WatchedBy::InsertDeleteCall));
+            .push((handle, touched.clone(), WatchedBy::InsertDeleteCall(cell)));
         let xfilters = caller.borrow().filters.clone();
         let xview = {
             let mut x = rec.borrow().clone();
@@ -316,13 +327,14 @@ impl Session {
     /// declares no extension), or the placement of a table and an extension in one dependency app (`Session::same_dep_cell`,
     /// XRecSameDepTests.al). Each extension may declare any of the six insert and delete triggers or none
     /// (XRecPartialDepTests.al header: one, none, some or all six give the same xRec).
-    fn placement_measured(&self, table: usize) -> bool {
+    fn placement_measured(&self, t: &TableDef) -> bool {
+        let table = t.object as usize;
         let objects = &self.engine.program.objects;
         let app_info = |app: u32| self.engine.program.apps.get(app as usize);
         let under_test = |app: u32| app_info(app).is_some_and(|a| !a.dependency);
         let o = &objects[table];
         let microsoft = self.of_microsoft_app(o.app);
-        let of_1829 = microsoft && o.id.is_some_and(|id| MEASURED_1829_TABLES.contains(&id));
+        let of_1829 = self.of_1829(table);
         let table_measured = (app_info(o.app).is_some() && !microsoft)
             || of_1829
             || (microsoft && o.id.is_some_and(|id| MEASURED_MICROSOFT_TABLES.contains(&id)));
@@ -344,6 +356,16 @@ impl Session {
             }
             placed &= ext_measured(e);
             layout.add(app);
+        }
+        if of_1829 {
+            for name in MEASURED_CROSS_APP_TRIGGERS {
+                for (e, _) in self.ext_triggers(t, name) {
+                    let app = objects[e].app;
+                    if app != o.app {
+                        layout.declares(app, name);
+                    }
+                }
+            }
         }
         let depends = |a: u32, b: u32| {
             app_info(a)
@@ -523,15 +545,22 @@ impl Session {
     /// read, so it flags nothing. In a measured call, a write of the trigger to that xRec ends the measured shape for the
     /// triggers after it: in BC the triggers that run after a write to xRec see it (XRecMsMultiAppsTests.al header, for a
     /// write in an extension), and no cell measures such a write in the table's trigger.
+    ///
+    /// `by`: the measured call, if any, and whether a single `Insert(true)` or `Delete(true)` statement of AL code on a Record
+    /// variable runs the trigger (no row of a `DeleteAll`, [`ByStatement`]); only then may the trigger run the methods of `insert_delete_cells.rs` `CellReads::measured`
+    /// while the call stays measured, and stand as the call site of another table's measured call
+    /// ([`Session::statement_table_triggers`]; the cells, XRecMsTablesTests.al:769-1259, :1373, :1395, measure single
+    /// statements only).
     pub(crate) fn run_insert_delete_table_trigger(
         &mut self,
         t: &TableDef,
         name: &str,
         rec: &Rec,
-        call: Option<&CallXRec>,
+        by: ByStatement<'_>,
         at_call: Option<AtCall>,
         main: Option<Rec>,
     ) -> Result<(), Signal> {
+        let ByStatement { call, statement } = by;
         let Some(tr) = self.table_trigger(t, name) else {
             return Ok(());
         };
@@ -540,11 +569,18 @@ impl Session {
         let before = call
             .and(x)
             .map(|x| (x.borrow().fields.to_vec(), XrecView::of(&x.borrow())));
-        if let Some(c) = call {
+        let statement_call = call.filter(|_| statement);
+        if let Some(c) = statement_call {
             c.watch_own_trigger(true);
         }
+        if statement {
+            self.statement_table_triggers.push(self.call_stack.len());
+        }
         let ran = self.run_trigger(t.object as usize, tr, rec, x);
-        if let Some(c) = call {
+        if statement {
+            self.statement_table_triggers.pop();
+        }
+        if let Some(c) = statement_call {
             c.watch_own_trigger(false);
         }
         ran?;
