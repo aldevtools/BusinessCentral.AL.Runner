@@ -1371,6 +1371,19 @@ fn restored_sequences(
     out
 }
 
+/// The companies the host declares for a session of `engine` working in `company`. Without test data the session company
+/// is the host's (ADR-058 `company.name` may rename it), and it is the first of the list (ADR-046 decision 2): the list
+/// follows it, so install code, the Company table and `CompanyName()` agree. A list the rename would give a company twice
+/// stays as given: the command line refuses it before the run (`alrunner-cli` `stability::check_company_names`). With
+/// test data the restored company and the backup's list stay as they are.
+fn declared_companies(engine: &Engine, host: &al_host::Host, company: &str) -> al_host::Companies {
+    let declared = host.identity.companies();
+    match &engine.test_data {
+        None => declared.with_session_renamed(company).unwrap_or(declared),
+        Some(_) => declared,
+    }
+}
+
 impl Session {
     /// How many `SetTableView` views the session still holds (tests only: an entry must not outlive its record).
     #[doc(hidden)]
@@ -1399,7 +1412,7 @@ impl Session {
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let mut ident = platform::Ident::of(&host);
-        let declared = host.identity.companies();
+        let declared = declared_companies(&engine, &host, &company);
         let restored = match declared {
             al_host::Companies::All => engine
                 .test_data
