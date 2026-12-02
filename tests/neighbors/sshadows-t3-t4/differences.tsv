@@ -1,0 +1,4 @@
+# key	entry
+SXN Repros::EvaluateGuidHexGroups	ASSUMED evaluate-guid-hex-groups (corpus PR 1863, EvaluateGuidHexGroups.al:54; issue 10049)
+SXN Repros::EvaluateRecordIdByTableNumber	ASSUMED evaluate-record-id-table-number (corpus PR 1863, EvaluateRecordIdTableNumber.al:98; issue 10050)
+SXN Repros::FormatVariantJsonObjectFormat9	ASSUMED format-json-standard-formats (corpus PR 1863, FormatVariantJson.al:54; issue 10051)
