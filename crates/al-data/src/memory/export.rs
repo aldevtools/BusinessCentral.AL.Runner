@@ -59,7 +59,7 @@ impl MemStore {
                 company: company.to_string(),
                 object: *object,
                 pk_storage: table_storage(table),
-                rows: table.iter().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
+                rows: table.keyed_rows().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
             })
             .collect()
     }
@@ -131,7 +131,7 @@ impl MemStore {
             let table: Table = t
                 .rows
                 .into_iter()
-                .map(|(k, r)| (Key::in_table(k, &t.pk_storage), r))
+                .map(|(k, r)| (Key::in_table(k, &t.pk_storage), super::row_writes::Stored::new(r)))
                 .collect();
             s.counter = next_stamp();
             s.versions.insert(slot.clone(), s.counter);
@@ -162,7 +162,7 @@ impl MemStore {
                 company: company.to_string(),
                 object,
                 pk_storage: table_storage(table),
-                rows: table.iter().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
+                rows: table.keyed_rows().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
             },
             self.committed_emptied.contains_key(&slot),
         ))
@@ -185,7 +185,7 @@ impl MemStore {
             let table: Table = t
                 .rows
                 .into_iter()
-                .map(|(k, r)| (Key::in_table(k, &t.pk_storage), r))
+                .map(|(k, r)| (Key::in_table(k, &t.pk_storage), super::row_writes::Stored::new(r)))
                 .collect();
             self.counter = next_stamp();
             self.versions.insert(slot.clone(), self.counter);

@@ -229,7 +229,10 @@ impl FrozenStore {
                 .map(|_| {
                     let k = al_builtins::value_codec::decode_row(&mut r).expect("bytes `freeze` wrote");
                     let row = al_builtins::value_codec::decode_row(&mut r).expect("bytes `freeze` wrote");
-                    (super::Key::in_table(k, &h.pk_storage), row)
+                    (
+                        super::Key::in_table(k, &h.pk_storage),
+                        super::row_writes::Stored::new(row),
+                    )
                 })
                 .collect();
             tables.insert(h.slot.clone(), table);

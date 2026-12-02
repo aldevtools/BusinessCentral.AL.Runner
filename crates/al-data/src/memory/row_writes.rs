@@ -2,150 +2,98 @@
 //! which AL code never sees. The runtime reads it to tell whether a row was written since a point in time, without reading
 //! the row's SystemRowVersion (an AL value whose rules are the platform's, not a write clock).
 //!
-//! The runtime hands the store the mark right before the write that stamps the row ([`MemStore::mark_next_write`]), and
-//! the Insert, Modify or Rename gives it to the row it wrote, under the key it built; the store drops it when the row
-//! leaves its key (Insert, Delete, DeleteAll, Rename, `replace_all`, a deleted company), so a row that a write without
-//! a mark puts there reads 0. A company rename or copy takes the rows with their system fields, so it takes their marks.
-//! The marks are part of the transaction, like the rows: a commit keeps them, a rollback puts back the committed ones, and
-//! a snapshot or clone holds them.
+//! The mark is stored with the row ([`Stored`], the value of a store's table map), so it is part of every copy of the row:
+//! a commit keeps it, a rollback puts back the committed one, a snapshot or clone holds it, a company rename or copy
+//! takes it with the row's system fields, and it goes when the row leaves its key (Delete, DeleteAll, a deleted company).
+//! The runtime hands the store the mark right before the write that stamps the row ([`MemStore::mark_next_write`]): the
+//! Insert or Rename puts it on the row it writes, a Modify replaces the row's mark with it, and a write without a mark
+//! puts a row on a key with none (Insert, Rename, `replace_all`) or leaves the mark of the row it modifies.
 //!
 //! The marks come from the session's [`WriteClock`], one per session across all its stores (database, temporary tables,
 //! table connections): it moves with every write that stamps a row and every delete, so a reader takes a point in time
 //! from it ([`WriteClock::mark`]) and compares a row's mark, or the clock itself, with it later. It is not the
 //! SystemRowVersion counter, so the platform's rules for that AL value do not move page code's points in time.
 //!
-//! A mark is read only by the session whose clock gave it: the marks of a store hold that clock's id, and a store that
-//! reaches another session (a baseline carried to the next test codeunit, a SingleInstance codeunit's temporary table
-//! moved to the next codeunit's session, a login image) reads 0 there for every row, below any mark the new session
-//! holds, as each of its rows was written before that session began. The first mark the new session gives drops them.
-//! A store built from bytes or thawed from a frozen store starts without marks.
+//! A mark is read only by the session whose clock gave it: each mark holds its clock's id, and a row that reaches another
+//! session (a baseline carried to the next test codeunit, a SingleInstance codeunit's temporary table moved to the next
+//! codeunit's session, a login image) reads 0 there, below any mark the new session gives, as it was written before that
+//! session began. A row built from bytes or from a backing's rows starts without a mark.
 
-use super::{Key, MemStore, Slot, slot};
-use crate::pmap::PMap;
-use crate::{AccessContext, TableDef, Value};
+use super::{Key, MemStore};
+use crate::{AccessContext, Row, TableDef, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The id of the next write clock: each session's clock has its own, so a mark is never read against another's.
+/// 0 is no clock: the mark of a row no marked write wrote ([`RowMark::NONE`]).
 static NEXT_CLOCK: AtomicU64 = AtomicU64::new(1);
 
-/// The write marks of a store's rows, by table and primary key, and the clock that gave them.
-///
-/// A write only appends to `log`; the map `marks` takes the log when something reads a mark, when the store commits or
-/// when the log is long ([`RowWrites::settle`]). The map is an ordered tree like the rows, so settling a write costs a
-/// descent of the table's key order; a session that writes thousands of rows and reads no mark (the usual test) never pays it.
-#[derive(Clone, Default)]
-pub(super) struct RowWrites {
-    /// The id of the clock that gave the marks (`WriteClock::id`); 0 while there are none.
-    clock: u64,
-    marks: PMap<Slot, PMap<Key, i64>>,
-    /// The changes of the marks since `marks` was settled, oldest first.
-    log: Vec<Change>,
+/// A stored row and its hidden write mark: the value of a store's table map. It reads as its row (`Deref`).
+#[derive(Clone, Debug)]
+pub(super) struct Stored {
+    pub(super) row: Row,
+    mark: RowMark,
 }
 
-/// One change of the marks, applied in order by [`RowWrites::settle`].
-#[derive(Clone)]
-enum Change {
-    Set(Slot, Key, i64),
-    Drop(Slot, Key),
-    DropTable(Slot),
-    Carry { from: Slot, to: Slot, moved: bool },
+impl Stored {
+    /// A row on its key without a mark.
+    pub(super) fn new(row: Row) -> Stored {
+        Stored {
+            row,
+            mark: RowMark::NONE,
+        }
+    }
+
+    /// The row a write put on its key, with the mark of the write (`None`: no mark).
+    pub(super) fn marked(row: Row, mark: Option<RowMark>) -> Stored {
+        Stored {
+            row,
+            mark: mark.unwrap_or(RowMark::NONE),
+        }
+    }
+
+    /// The row a Modify wrote over the row `old` reads: the mark of the write, else the mark the old row held (read only
+    /// for a write without a mark).
+    pub(super) fn modified<'a>(row: Row, mark: Option<RowMark>, old: impl FnOnce() -> Option<&'a Stored>) -> Stored {
+        let mark = mark.or_else(|| old().map(|o| o.mark)).unwrap_or(RowMark::NONE);
+        Stored { row, mark }
+    }
 }
 
-/// Changes the log holds before it is settled.
-const LOG_LIMIT: usize = 1 << 15;
+impl std::ops::Deref for Stored {
+    type Target = Row;
+    fn deref(&self) -> &Row {
+        &self.row
+    }
+}
 
-impl RowWrites {
-    /// The row with key `k` of the table in `sl` was written: it holds `mark`, the mark of the write, or no mark (`None`,
-    /// a write that stamped nothing).
-    pub(super) fn set(&mut self, sl: &Slot, k: Key, mark: Option<RowMark>) {
-        let Some(mark) = mark else {
-            return self.drop(sl, &k);
-        };
-        if mark.clock != self.clock {
-            *self = RowWrites {
-                clock: mark.clock,
-                ..RowWrites::default()
-            };
-        }
-        self.push(Change::Set(sl.clone(), k, mark.write));
+/// A table read as its rows, without their marks.
+impl crate::pmap::PMap<Key, Stored> {
+    /// The row with key `k`.
+    pub(super) fn row(&self, k: &Key) -> Option<&Row> {
+        self.get(k).map(|s| &s.row)
     }
 
-    /// Whether a row of the table in `sl` may hold a mark.
-    pub(super) fn holds(&self, sl: &Slot) -> bool {
-        !self.log.is_empty() || self.marks.contains_key(sl)
+    /// The rows in key order.
+    pub(super) fn rows(&self) -> impl DoubleEndedIterator<Item = &Row> {
+        self.values().map(|s| &s.row)
     }
 
-    /// The row with key `k` of the table in `sl` left its place (or a new row took it).
-    pub(super) fn drop(&mut self, sl: &Slot, k: &Key) {
-        if self.holds(sl) {
-            self.push(Change::Drop(sl.clone(), k.clone()));
-        }
+    /// The keys and rows in key order.
+    pub(super) fn keyed_rows(&self) -> impl DoubleEndedIterator<Item = (&Key, &Row)> {
+        self.iter().map(|(k, s)| (k, &s.row))
     }
 
-    /// Every row of the table in `sl` left its place.
-    pub(super) fn drop_table(&mut self, sl: &Slot) {
-        if self.holds(sl) {
-            self.push(Change::DropTable(sl.clone()));
-        }
+    /// The keys and rows in `r`, in key order.
+    pub(super) fn keyed_rows_in<R: std::ops::RangeBounds<Key>>(
+        &self,
+        r: R,
+    ) -> impl DoubleEndedIterator<Item = (&Key, &Row)> {
+        self.range(r).map(|(k, s)| (k, &s.row))
     }
 
-    /// The rows of the table in `from` now are (also) the rows of the table in `to`, with their system fields: `to`
-    /// holds the marks of `from`, and `from` keeps them unless `moved`.
-    pub(super) fn carry_table(&mut self, from: &Slot, to: Slot, moved: bool) {
-        if self.holds(from) || self.holds(&to) {
-            self.push(Change::Carry {
-                from: from.clone(),
-                to,
-                moved,
-            });
-        }
-    }
-
-    fn push(&mut self, change: Change) {
-        self.log.push(change);
-        if self.log.len() >= LOG_LIMIT {
-            self.settle();
-        }
-    }
-
-    /// Applies the log to the map.
-    pub(super) fn settle(&mut self) {
-        for change in std::mem::take(&mut self.log) {
-            match change {
-                Change::Set(sl, k, write) => {
-                    if let Some(of_table) = self.marks.get_mut(&sl) {
-                        of_table.insert(k, write);
-                    } else {
-                        let mut of_table = PMap::new();
-                        of_table.insert(k, write);
-                        self.marks.insert(sl, of_table);
-                    }
-                }
-                Change::Drop(sl, k) => {
-                    if let Some(of_table) = self.marks.get_mut(&sl) {
-                        of_table.remove(&k);
-                    }
-                }
-                Change::DropTable(sl) => {
-                    self.marks.remove(&sl);
-                }
-                Change::Carry { from, to, moved } => {
-                    let of_table = if moved {
-                        self.marks.remove(&from)
-                    } else {
-                        self.marks.get(&from).cloned()
-                    };
-                    match of_table {
-                        Some(m) => {
-                            self.marks.insert(to, m);
-                        }
-                        None => {
-                            self.marks.remove(&to);
-                        }
-                    }
-                }
-            }
-        }
+    /// The rows in `r`, in key order.
+    pub(super) fn rows_in<R: std::ops::RangeBounds<Key>>(&self, r: R) -> impl DoubleEndedIterator<Item = &Row> {
+        self.range(r).map(|(_, s)| &s.row)
     }
 }
 
@@ -154,6 +102,11 @@ impl RowWrites {
 pub struct RowMark {
     clock: u64,
     write: i64,
+}
+
+impl RowMark {
+    /// The mark of a row no marked write wrote: no clock gave it.
+    const NONE: RowMark = RowMark { clock: 0, write: 0 };
 }
 
 /// The session's write clock: how many writes stamped a row and how many deletes reached a store. A point in time is its
@@ -211,14 +164,12 @@ impl MemStore {
 
     /// The write mark of the row of `t` with primary key `pk`, as `clock` reads it: 0 for a row no marked write of
     /// `clock`'s session wrote (and for no row).
-    pub fn row_write(&mut self, cx: &AccessContext, t: &TableDef, pk: &[Value], clock: &WriteClock) -> i64 {
-        if self.row_writes.clock != clock.id {
-            return 0;
-        }
-        self.row_writes.settle();
-        (self.row_writes.marks.get(&slot(cx, t)))
-            .and_then(|of_table| of_table.get(&Key::of(t, pk.to_vec())).copied())
-            .unwrap_or(0)
+    pub fn row_write(&self, cx: &AccessContext, t: &TableDef, pk: &[Value], clock: &WriteClock) -> i64 {
+        // A table the store never wrote holds the backing's rows, which have no mark.
+        (self.tables.get(&super::slot(cx, t)))
+            .and_then(|table| table.get(&super::Key::of(t, pk.to_vec())).map(|s| s.mark))
+            .filter(|mark| mark.clock == clock.id)
+            .map_or(0, |mark| mark.write)
     }
 }
 
@@ -372,30 +323,6 @@ mod tests {
         assert_eq!(
             (s.row_write(&a, &t, &pk("X"), &c), s.row_write(&d, &t, &pk("X"), &c)),
             (1, 0)
-        );
-    }
-
-    // A log that reaches its limit is settled on the way, and a read, a commit and a rollback see every change in order.
-    #[test]
-    fn a_long_log_settles_and_a_commit_and_a_rollback_keep_the_order_of_the_changes() {
-        let (t, cx, mut c) = (table(), cx("C"), WriteClock::default());
-        let mut s = MemStore::default();
-        s.insert(&cx, &t, row("A", 1, 1)).unwrap();
-        for _ in 0..(super::LOG_LIMIT + 3) {
-            marked(&mut s, &cx, &t, "A", c.write());
-        }
-        let last = (super::LOG_LIMIT + 3) as i64;
-        assert_eq!(s.row_write(&cx, &t, &pk("A"), &c), last);
-        s.insert(&cx, &t, row("B", 1, 1)).unwrap();
-        marked(&mut s, &cx, &t, "B", c.write());
-        s.delete(&cx, &t, &pk("B")).unwrap();
-        s.insert(&cx, &t, row("B", 1, 1)).unwrap();
-        s.commit();
-        marked(&mut s, &cx, &t, "A", c.write());
-        s.rollback();
-        assert_eq!(
-            (s.row_write(&cx, &t, &pk("A"), &c), s.row_write(&cx, &t, &pk("B"), &c)),
-            (last, 0)
         );
     }
 }

@@ -65,7 +65,7 @@ impl MemStore {
             };
             let mut put = Vec::new();
             let mut gone = Vec::new();
-            let (mut a, mut b) = (table.iter().peekable(), old.iter().peekable());
+            let (mut a, mut b) = (table.keyed_rows().peekable(), old.keyed_rows().peekable());
             loop {
                 match (a.peek(), b.peek()) {
                     (None, None) => break,
@@ -146,10 +146,7 @@ impl MemStore {
             counter: _,
             written_stamps: _,
             committed_written_stamps: _,
-            // Hidden write marks of rows: no content AL code reads.
-            row_writes: _,
-            committed_row_writes: _,
-            // The mark of the next write: `None` at rest.
+            // The hidden mark of the next write (`row_writes.rs`): `None` at rest.
             next_row_write: _,
             // A DeleteAll without filters is a write of its table: the callers read the marks (`committed_marks`,
             // `committed_table`).
@@ -193,13 +190,14 @@ fn whole(slot: &Slot, table: &Table) -> TableRows {
         company,
         object,
         pk_storage: table_storage(table),
-        put: table.iter().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
+        put: table.keyed_rows().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
         gone: Vec::new(),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::row_writes::Stored;
     use super::super::{ExportedTable, Key};
     use super::*;
 
@@ -224,12 +222,12 @@ mod tests {
         let mut t = later.committed.get(&slot).unwrap().clone();
         t.insert(
             Key::in_table(vec![Value::Integer(5)], &None),
-            vec![Value::Integer(5), Value::Integer(9)],
+            Stored::new(vec![Value::Integer(5), Value::Integer(9)]),
         );
         t.remove(&Key::in_table(vec![Value::Integer(6)], &None));
         t.insert(
             Key::in_table(vec![Value::Integer(3000)], &None),
-            vec![Value::Integer(3000), Value::Integer(1)],
+            Stored::new(vec![Value::Integer(3000), Value::Integer(1)]),
         );
         later.counter = super::super::next_stamp();
         later.committed_versions.insert(slot.clone(), later.counter);
