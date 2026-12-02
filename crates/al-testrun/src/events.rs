@@ -328,11 +328,11 @@ mod tests {
             pos,
         };
         let e = AlError {
-            frames: Some(Box::new(vec![
+            frames: Some(Box::new(al_builtins::native::ErrorFrames(vec![
                 frame(object, routines[routine].pos),
                 frame(object, al_ir::NO_POS),
                 frame(program.objects.heads().len(), 0),
-            ])),
+            ]))),
             ..Default::default()
         };
         let frames = FrameAt::of_error(&program, &[7], &e);
