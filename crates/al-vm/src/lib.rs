@@ -1065,6 +1065,10 @@ pub struct Session {
     /// The xRecs of the table procedures that run on a record with an xRec they share with their caller or a running call
     /// (`ProcXrec::Shared` and `ProcXrec::SharedReadOnly`), innermost last.
     pub(crate) shared_proc_xrec: Vec<crate::records::Rec>,
+    /// The Insert, Modify, Delete and Rename operations running now, innermost last (`records/xrec.rs`).
+    pub(crate) xrec_ops: Vec<crate::records::xrec::XrecOpRun>,
+    /// The xRec each Rename left on its record variable (`records/xrec.rs`).
+    pub(crate) xrec_rest: Vec<crate::records::xrec::XrecRest>,
     /// The `call_stack` index of each frame an interface method call entered (`run_iface`), innermost last: the codeunit
     /// procedure is reached through an interface (records/running_call_xrec.rs tells the chains apart by it).
     pub(crate) iface_frames: Vec<usize>,
@@ -1533,6 +1537,8 @@ impl Session {
             modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
             shared_proc_xrec: Vec::new(),
+            xrec_ops: Vec::new(),
+            xrec_rest: Vec::new(),
             iface_frames: Vec::new(),
             run_callers: Vec::new(),
             walk_test_locals: Default::default(),

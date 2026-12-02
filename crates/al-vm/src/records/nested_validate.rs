@@ -429,6 +429,7 @@ impl Session {
     /// (`HeldVersion::fields_replaced`) and on the buffer (`RecordState::fields_from_other`, until a `Clear`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
     /// (`recmeta.rs`), which keeps the version unless it takes the key from a record of the same table.
     pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState) {
+        self.xrec_note_record_method(rec);
         let handle = Rc::as_ptr(rec) as usize;
         for v in self.validate_sites.iter_mut().filter(|v| v.handle == handle) {
             v.whole_write = true;
@@ -483,6 +484,9 @@ impl Session {
         }
         if let Some(x) = self.validate_event_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
+        }
+        if let Some(x) = self.xrec_for_table_call(rc) {
+            return x;
         }
         self.running_call_xrec(object, rc, f)
     }

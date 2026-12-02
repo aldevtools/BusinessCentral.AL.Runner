@@ -187,6 +187,8 @@ impl Session {
             modify_all_pk_xrec: _,
             row_code_unmeasured: _,
             shared_proc_xrec: _,
+            xrec_ops: _,
+            xrec_rest: _,
             iface_frames: _,
             run_callers: _,
             walk_test_locals: _,

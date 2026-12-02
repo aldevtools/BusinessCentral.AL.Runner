@@ -350,6 +350,9 @@ macro_rules! session_fields {
                 // Pushed and popped around one row of a descending DeleteAll (`records/delete_all_order.rs`).
                 row_code_unmeasured => |s: &Session| s.row_code_unmeasured.borrow().is_empty(),
                 shared_proc_xrec => |s: &Session| s.shared_proc_xrec.is_empty(),
+                xrec_ops => |s: &Session| s.xrec_ops.is_empty(),
+                // Weak entries: a Rename's xRec on a variable that still lives.
+                xrec_rest => |s: &Session| s.xrec_rest_idle(),
                 iface_frames => |s: &Session| s.iface_frames.is_empty(),
                 run_callers => |s: &Session| s.run_callers.is_empty(),
                 field_error_form => |s: &Session| s.field_error_form.is_none(),
