@@ -1500,7 +1500,7 @@ mod tests {
         // System has the platform's own number; a test library and another publisher's app do not count.
         put(
             "sys.app",
-            "8874ed3a-0643-4247-9ced-7a7002f7135d",
+            crate::select::SYSTEM_APP_ID,
             "System",
             "28.0.53445.0",
             "Microsoft",
