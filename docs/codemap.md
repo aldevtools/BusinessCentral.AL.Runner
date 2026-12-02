@@ -232,7 +232,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 - `ast.rs`: Typed views over the untyped tree. Entry: `routines_in`.
 - `builder.rs`: Green tree construction for the parser. Entry: `TreeCache`.
-- `grammar/` (5 files): AL grammar: declarations, expressions, objects, statements. Files: `declarations.rs`, `expressions.rs`, `mod.rs`, `objects.rs`, `statements.rs`
+- `grammar/` (5 files): AL grammar. Files: `declarations.rs`, `expressions.rs`, `mod.rs`, `objects.rs`, `statements.rs`
 - `lexer.rs`: Lossless lexer. Entry: `lex`.
 - `lib.rs`: Crate root of the AL syntax: lexer, parser, tree, AST views.
 - `parser.rs`: Parser infrastructure and the parse entry points. Entry: `parse`.
