@@ -2952,7 +2952,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 // al-runner issue 5790: Feature Key rows per minor (record/PFFeatureKeyColumns.al:41-94). 28.1 to 28.5 have one list,
 // 28.0 another (SemanticMetadataSearch All Users); 27.0 differs from 27.3 and 27.5 in the same row; a minor the corpus
-// did not measure (27.1, 29.2) is refused, also for a Get.
+// did not measure (27.1, 29.2) inherits the nearest measured minor at or below it (owner 2026-12-01, ADR-015 amendment).
 #[test]
 fn feature_key_rows_follow_the_measured_minors() {
     let main = r#"codeunit 50000 "T" { Subtype = Test;
@@ -2979,9 +2979,18 @@ fn feature_key_rows_follow_the_measured_minors() {
         assert_eq!(outcome(&o, "Concurrent"), Some(Outcome::Pass), "{bc}: {o:?}");
         assert_eq!(outcome(&o, semantic), Some(Outcome::Pass), "{bc}: {o:?}");
     }
-    for bc in ["27.1.0.0", "29.2.0.0"] {
+    // An unmeasured minor runs with the list of the nearest measured one at or below it: 27.1 the 27.0 list, 28.6 and 29.2
+    // the newest of their measured predecessors, 30.0 the newest list of all.
+    for (bc, semantic) in [
+        ("27.1.0.0", "SemanticNone"),
+        ("27.4.0.0", "SemanticAllUsers"),
+        ("28.6.0.0", "SemanticNone"),
+        ("29.2.0.0", "SemanticAllUsers"),
+        ("30.0.0.0", "SemanticAllUsers"),
+    ] {
         let o = outcomes_bc("main", main, roots(), bc);
-        assert!(not_run(&o, "Concurrent").contains("Feature Key"), "{bc}: {o:?}");
+        assert_eq!(outcome(&o, "Concurrent"), Some(Outcome::Pass), "{bc}: {o:?}");
+        assert_eq!(outcome(&o, semantic), Some(Outcome::Pass), "{bc}: {o:?}");
     }
 }
 
@@ -2991,7 +3000,7 @@ fn feature_key_rows_follow_the_measured_minors() {
 // record/FeatureKeyRowsReads291.al): every read of the table marks it, also one that finds no row, and the Description
 // columns of FEATURE_KEY_TEXTS are served, and the Description of all 14 keys (FeatureKeyRowsReads291.al:81). Application 29.0 on any other platform keeps main's 13 rows unflagged
 // (record/PFFeatureKeyColumns.al RowsE, measured on platform 29.0.55782); application 29.1 on any other platform build
-// is refused with a text naming the measured builds; 29.2 keeps main's refusal.
+// inherits the nearest measured (minor, build) at or below it (see below).
 #[test]
 fn feature_key_rows_follow_the_platform_build() {
     let src = r#"codeunit 50000 "T" { Subtype = Test;
@@ -3032,6 +3041,7 @@ fn feature_key_rows_follow_the_platform_build() {
     K.Get('ConcurrentInventoryPosting');
     if K.Description <> 'Feature Update: Enable multiple users to post item ledger entries and value entries at the same time' then Error(K.Description); end; }"#;
     let a = al_builtins::assumptions::Assumption::FeatureKeyRowsContainerMeasured;
+    let inherits = al_builtins::assumptions::Assumption::VersionInheritsNearestMeasured;
     let run = |bc: &str, platform: &str| {
         let roots = al_sema::check::Roots::default();
         let (engine, l) = engine_on_platform("main", src, None, roots, bc, Vec::new(), None, platform);
@@ -3059,7 +3069,7 @@ fn feature_key_rows_follow_the_platform_build() {
         assert_eq!(out.len(), 9, "{bc} on {platform}: {out:?}");
         for (n, o) in &out {
             let flagged = hits.iter().any(|(h, m)| h == n && m.contains(&a));
-            if *o != Outcome::Pass || !flagged {
+            if *o != Outcome::Pass || !flagged || hits.iter().any(|(_, m)| m.contains(&inherits)) {
                 wrong.push(format!("{bc} on {platform} {n}: {o:?}, flagged {flagged}"));
             }
         }
@@ -3081,25 +3091,32 @@ fn feature_key_rows_follow_the_platform_build() {
                 "AllDescriptions" => matches!(o, Outcome::NotRun(_) | Outcome::Fail(_)),
                 _ => *o == Outcome::Pass,
             };
-            if !ok || hits.iter().any(|(_, m)| m.contains(&a)) {
+            if !ok || hits.iter().any(|(_, m)| m.contains(&a) || m.contains(&inherits)) {
                 wrong.push(format!("29.0 on {platform} {n}: {o:?}"));
             }
         }
     }
-    // Refused: 29.1 names the measured platform builds, 29.2 keeps main's text.
-    for (bc, platform, names) in [
-        ("29.1.0.0", "29.0.56212.0", "29.0.57943, 29.0.58337"),
-        ("29.1.0.0", "29.0.55782.0", "29.0.57943, 29.0.58337"),
-        ("29.1.0.0", "29.0.56480.0", "29.0.57943, 29.0.58337"),
-        ("29.1.0.0", "29.0.61000.0", "29.0.57943, 29.0.58337"),
-        ("29.1.0.0", "1.0.0.0", "29.0.57943, 29.0.58337"),
-        ("29.2.0.0", "29.0.58337.0", "measured on only"),
+    // Unmeasured builds of 29.1 and later inherit the nearest measured (application minor, platform build) at or below
+    // them (owner 2026-12-01, ADR-015 amendment): the 14 rows from platform 29.0.57943 on (and from 29.2), the 13 rows of 29.0
+    // below it and where the platform build is not known.
+    for (bc, platform, fourteen) in [
+        ("29.1.0.0", "29.0.56212.0", false),
+        ("29.1.0.0", "29.0.55782.0", false),
+        ("29.1.0.0", "29.0.56480.0", false),
+        ("29.1.0.0", "29.0.61000.0", true),
+        ("29.1.0.0", "1.0.0.0", false),
+        ("29.2.0.0", "29.0.58337.0", true),
     ] {
         let (out, hits) = run(bc, platform);
         for (n, o) in &out {
-            if !matches!(o, Outcome::NotRun(why) if why.contains("Feature Key") && why.contains(names))
-                || hits.iter().any(|(_, m)| m.contains(&a))
-            {
+            let ok = match n.as_str() {
+                "Bar" | "BarTexts" | "RowCount" | "Order" if !fourteen => matches!(o, Outcome::Fail(_)),
+                "AllDescriptions" if !fourteen => matches!(o, Outcome::NotRun(_) | Outcome::Fail(_)),
+                _ => *o == Outcome::Pass,
+            };
+            // Every read marks the inheritance; the 14 rows rest on their own assumption too.
+            let marks = |a| hits.iter().any(|(h, m)| h == n && m.contains(&a));
+            if !ok || !marks(inherits) || marks(a) != fourteen {
                 wrong.push(format!("{bc} on {platform} {n}: {o:?}"));
             }
         }

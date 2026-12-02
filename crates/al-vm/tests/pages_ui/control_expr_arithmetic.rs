@@ -693,9 +693,10 @@ fn a_page_extension_keeps_mains_way() {
 }
 
 /// The `_From29` cells' `#else` (corpus CI run 46290231137 of pull request 1706): before 29 a Visible with arithmetic on a
-/// Card fails the open as an Editable does. A List before 29 and a major the probe did not run keep main's way.
+/// Card fails the open as an Editable does. A List before 29 keeps main's way. A major the probe did not run inherits the
+/// nearest measured one (al-version `control_expr_arithmetic_visible_reads`), marked with the assumption.
 #[test]
-fn before_29_a_visible_with_arithmetic_fails_the_open_and_other_majors_keep_mains_way() {
+fn before_29_a_visible_with_arithmetic_fails_the_open_and_other_majors_inherit() {
     let built_on = |bc: &str, s: &str| {
         let mut built = al_testkit::Built::with(al_testkit::compile(s), |e| {
             e.target = Some(al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap()));
@@ -727,12 +728,17 @@ fn before_29_a_visible_with_arithmetic_fails_the_open_and_other_majors_keep_main
     // A List before 29: its cells stood on a row, and the open fails before any row is read; main's way.
     let list = src("List", false, "Visible = (Rec.Id div One) >= 0;", "", READ_VISIBLE);
     assert_eq!(text(built_on("27.5", &list)), "D1/Yes");
-    assert_eq!(text(on("30.0", READ_VISIBLE)), "D1/No");
-    match built_on(
-        "30.0",
-        &src("Card", true, "Visible = (Rec.Id div Zero) < 0;", "", READ_VISIBLE),
-    ) {
-        Err(Signal::Unsupported(why)) => assert!(why.into_reason().contains("an error out of the control expression")),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
+    // 30 takes the answer of 29: not evaluated, Yes on a Card, a division by zero included; 26 that of 27.
+    take_hits();
+    assert_eq!(text(on("30.0", READ_VISIBLE)), "D1/Yes");
+    let zero = src("Card", true, "Visible = (Rec.Id div Zero) < 0;", "", READ_VISIBLE);
+    assert_eq!(text(built_on("30.0", &zero)), "D1/Yes");
+    let hits = take_hits();
+    assert!(hits.contains(&Assumption::ControlExprArithmetic), "{hits:?}");
+    assert!(hits.contains(&Assumption::VersionInheritsNearestMeasured), "{hits:?}");
+    assert_eq!(text(on("26.0", OPEN_EDIT_CODE)), "Expression:Parse/OnInit");
+    assert!(take_hits().contains(&Assumption::VersionInheritsNearestMeasured));
+    // A measured major takes no inherited mark.
+    assert_eq!(text(on("28.5", OPEN_EDIT_CODE)), "Expression:Parse/OnInit");
+    assert!(!take_hits().contains(&Assumption::VersionInheritsNearestMeasured));
 }

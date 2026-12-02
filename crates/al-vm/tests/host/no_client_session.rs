@@ -141,13 +141,20 @@ fn the_measured_report_in_a_write_transaction_is_refused() {
     refused("ReportInWriteTransaction");
 }
 
-// The reporter measured the web-service session on BC 28.4 only: on 27 and 29 the skipped request page and the Hyperlink
-// answer are refused; GuiAllowed keeps its earlier answer (false, flagged; pages/background-tasks/BjNoGuiDialogs.al:8).
+// The reporter measured the web-service session on BC 28.4 only: 27 and 29 inherit its answers (owner 2026-12-01, ADR-015
+// amendment), the same result as on 28.4; GuiAllowed keeps its earlier answer (false, flagged;
+// pages/background-tasks/BjNoGuiDialogs.al:8).
 #[test]
-fn on_the_majors_not_measured_the_new_answers_are_refused() {
+fn on_the_majors_not_measured_the_answers_of_28_are_inherited() {
     for bc in ["27.5", "29.0"] {
         for routine in ["ReportRun", "ReportModal", "Link", "Say", "Kind"] {
-            refused_on(bc, routine);
+            let (r, flagged) = run_on_major(bc, routine);
+            let (r28, flagged28) = run_on(routine);
+            assert_eq!(
+                (format!("{r:?}"), flagged),
+                (format!("{r28:?}"), flagged28),
+                "{bc} {routine}"
+            );
         }
         let (r, flagged) = run_on_major(bc, "Gui");
         assert!(matches!(r, Ok(Value::Boolean(false))), "{bc}: {r:?}");

@@ -174,7 +174,17 @@ pub fn outcomes_and_marks_in(
     src: &str,
     codeunit: &str,
 ) -> Vec<(String, al_testrun::Outcome, Vec<al_builtins::assumptions::Assumption>)> {
-    marks_in(src, codeunit, false)
+    marks_in(src, codeunit, None, false)
+}
+
+/// [`outcomes_and_marks_in`] on an engine that runs as `target` (ADR-015 3.4), as `al-runner test --bc-version` does.
+#[cfg(feature = "runner")]
+pub fn outcomes_and_marks_on(
+    src: &str,
+    codeunit: &str,
+    target: Option<al_version::Target>,
+) -> Vec<(String, al_testrun::Outcome, Vec<al_builtins::assumptions::Assumption>)> {
+    marks_in(src, codeunit, target, false)
 }
 
 /// [`outcomes_and_marks_in`] with each test in a run of its own (`run_codeunit_each_test_alone`): for a test whose point is
@@ -184,13 +194,13 @@ pub fn outcomes_and_marks_alone_in(
     src: &str,
     codeunit: &str,
 ) -> Vec<(String, al_testrun::Outcome, Vec<al_builtins::assumptions::Assumption>)> {
-    marks_in(src, codeunit, true)
+    marks_in(src, codeunit, None, true)
 }
 
 /// [`outcomes_and_marks_alone_in`] without the marks.
 #[cfg(feature = "runner")]
 pub fn outcomes_alone_in(src: &str, codeunit: &str) -> Vec<(String, al_testrun::Outcome)> {
-    marks_in(src, codeunit, true)
+    marks_in(src, codeunit, None, true)
         .into_iter()
         .map(|(n, o, _)| (n, o))
         .collect()
@@ -200,10 +210,11 @@ pub fn outcomes_alone_in(src: &str, codeunit: &str) -> Vec<(String, al_testrun::
 fn marks_in(
     src: &str,
     codeunit: &str,
+    target: Option<al_version::Target>,
     alone: bool,
 ) -> Vec<(String, al_testrun::Outcome, Vec<al_builtins::assumptions::Assumption>)> {
     let l = compile_apps(vec![app(src)]);
-    let engine = Engine::new(l.program.clone(), blocked(&l));
+    let engine = Engine::with_config(l.program.clone(), blocked(&l), target, Default::default());
     let oi = l
         .program
         .objects

@@ -275,7 +275,10 @@ impl Session {
         let base = self.test_frame_base();
         let scope = match self.call_stack.len() - base {
             // The runner's name per major (al_version::test_runner_root_scope, corpus commit ff42e3d3).
-            0 | 1 => al_version::test_runner_root_scope(self.engine.target.as_ref()).map(str::to_string),
+            0 | 1 => {
+                let name = al_version::test_runner_root_scope(self.engine.target.as_ref());
+                Some(al_builtins::assumptions::inherited_in(self.engine.target.as_ref(), name).to_string())
+            }
             // The OnRun of a guarded `Codeunit.Run` uses the result: what is named is the routine that called the run, when a
             // helper of the test method did (errors/Y68Small.al:191-201, 221-225 'RunMode'). The test method
             // calling the run itself is not pinned.

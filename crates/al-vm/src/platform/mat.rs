@@ -472,7 +472,8 @@ impl Mat {
     pub(crate) fn get(&self, t: &TableDef, pk: &[Value]) -> Result<Option<Row>, StoreError> {
         self.refuse_unordered()?;
         // A poisoned row known only by a key prefix stands for every key that starts with it: a Get of such a key cannot
-        // answer that the row is missing (al-runner issue 5790: the one Feature Key row of a minor not measured).
+        // answer that the row is missing (the rows of platform metadata, pages, reports and permissions that a key prefix
+        // alone names, `Entry::poisoned_prefix`).
         if !self.clean {
             for (i, row) in self.rows.iter().enumerate() {
                 if let Some(why) = &self.poison[i]
@@ -1249,7 +1250,7 @@ mod tests {
 
     #[test]
     fn a_get_cannot_miss_a_row_whose_whole_key_is_unknown() {
-        // Feature Key on a minor that was not measured: one row, no key column known (al-runner issue 5790).
+        // One poisoned row with no key column known (`Entry::poisoned_prefix` with a prefix of 0).
         let t = table();
         let m = Mat::new(&t, vec![Entry::poisoned_prefix(row(0, ""), 0, "not measured".into())]);
         assert!(m.get(&t, &[Value::Integer(7)]).is_err());

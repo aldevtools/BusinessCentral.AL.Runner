@@ -152,8 +152,8 @@ pub trait Ctx: FormatCtx {
     fn supported_major(&self) -> bool {
         true
     }
-    /// `al_version::http_probe_1424_measured` for the run's target: the minors on which the HTTP shapes of corpus PR 1424
-    /// were measured. Without a target nothing is measured.
+    /// `al_version::http_probe_1424_measured` for the run's target (`crate::assumptions::measured_in`: a minor that inherits
+    /// the answer marks this read). Without a target nothing is measured.
     fn http_probe_1424_measured(&self) -> bool {
         false
     }
@@ -573,7 +573,8 @@ pub trait Ctx: FormatCtx {
     fn held_by_temporary_table_test_local(&self, _b: &crate::stream::BlobRef) -> bool {
         false
     }
-    /// `al_version::temporary_table_blob_line_breaks_measured` for the run's target. Without a target nothing is measured.
+    /// `al_version::temporary_table_blob_line_breaks_measured` for the run's target (`crate::assumptions::measured_in`: a
+    /// major that inherits the answer marks this read). Without a target nothing is measured.
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
         false
     }
