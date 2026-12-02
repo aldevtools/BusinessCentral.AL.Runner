@@ -374,9 +374,19 @@ fn run_login(
             // Base Application's login code sets WorkDate when the session opens the company (`install::login_work_date`).
             // It runs before the workspace's own Company Triggers subscribers: the order of the two is not pinned
             // (docs/probes-needed.md, WorkDate row).
+            // The platform's write before OnCompanyOpen asks the Global Triggers setup first (`pre_login_ask.rs`).
+            let watched = crate::login::watched(session, disabled);
+            let pre_login = match session.test_object {
+                Some(t) => {
+                    let raised = crate::login::raises(&engine, lowered, t, watched, after_refusal);
+                    crate::pre_login_ask::ask(lowered, session, skipped_installs, watched, raised)?
+                }
+                None => Default::default(),
+            };
             crate::install::login_work_date(&engine, lowered, session)?;
+            let opened = (disabled, after_refusal);
             let wrote =
-                crate::install::test_session_company_open(lowered, session, disabled, skipped_installs, after_refusal)?;
+                crate::install::test_session_company_open(lowered, session, opened, skipped_installs, pre_login)?;
             session.commit_transaction();
             let hits = al_builtins::assumptions::take_hit_bits();
             if let (Some(no_key), true) = (&no_key, wrote.raised) {

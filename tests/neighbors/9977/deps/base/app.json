@@ -1,0 +1,16 @@
+{
+  "id": "9b779977-0000-4000-8000-000000000003",
+  "name": "NB9977 Base",
+  "publisher": "NB9977",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 72050,
+      "to": 72059
+    }
+  ],
+  "dependencies": []
+}

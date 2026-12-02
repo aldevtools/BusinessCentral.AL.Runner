@@ -2559,13 +2559,11 @@ impl Session {
         let buffer_shape = self.sql_buffer_shape(rec, copy);
         let read = self.sql_read_shape(rec);
         let setup_key = self.table(rec).ok().map(|t| t.object as usize);
-        let asked_before = setup_key.is_none_or(|k| self.events.global_setups.contains_key(&k));
+        let asked_before = setup_key.is_none_or(|k| self.cached_setup(k).is_some());
         let r = self.record_op_tracked(method, rec, args);
         let first_write = match setup_key {
             Some(k) if !asked_before => self
-                .events
-                .global_setups
-                .get(&k)
+                .cached_setup(k)
                 .map(|s| (s.insert, s.modify || s.delete || s.rename || s.global_rename)),
             _ => None,
         };

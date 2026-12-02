@@ -975,3 +975,87 @@ fn a_kept_global_written_back_through_its_own_event_in_the_ask_is_refused_from_t
         );
     }
 }
+
+/// A kept cache of a Dictionary and a List (the shape of the reporter's license cache, al-runner issue 9977) whose setup
+/// subscriber reads them for every table with `{read}` and then does `{change}`; `Helper` is a codeunit it holds that is
+/// not SingleInstance, whose own List no stamp of a SingleInstance global shows.
+const DICT_CACHE: &str = r#"
+codeunit 60497 "Dict Cache"
+{
+    SingleInstance = true;
+    var
+        Memo: Dictionary of [Integer, Boolean];
+        Seen: List of [Integer];
+        Helper: Codeunit "Dict Helper";
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    var
+        On: Boolean;
+        N: Integer;
+        Keys: List of [Integer];
+    begin
+        {read}
+        {change}
+    end;
+}
+codeunit 60498 "Dict Helper"
+{
+    var
+        Noted: List of [Integer];
+
+    procedure Has(TableId: Integer): Boolean
+    begin
+        exit(Noted.Contains(TableId));
+    end;
+
+    procedure Note(TableId: Integer)
+    begin
+        Noted.Add(TableId);
+    end;
+}
+"#;
+
+/// The reads of [`DICT_CACHE`] that change no item: every List and Dictionary method that leaves its receiver's items.
+const DICT_READS: &str = "if Memo.ContainsKey(1) then if Memo.Get(1) then; if Memo.Get(2, On) then; Keys := Memo.Keys(); \
+     if Memo.Values().Count() = Memo.Count() then; if Seen.Contains(3) then; if Seen.IndexOf(3) = Seen.LastIndexOf(3) then; \
+     if Seen.Count() > 0 then if Seen.Get(1, N) then if Seen.Get(1) = N then; Keys := Seen.GetRange(1, 0); \
+     Seen.GetRange(1, 0, Keys); if Helper.Has(TableId) then;";
+
+// The setup ask of the runner's tables reads the kept Dictionary and List with methods that change none of their items:
+// the builtin hands the receiver back as the same handle, which writes nothing (al-vm `interp.rs` `put_global`), so the
+// ask left nothing and the rows are written. A method that changes the items (`Add`, `Set`, `Remove`), on the cache or on
+// a codeunit it holds, still writes a global and refuses the rows (al-runner issue 9977).
+#[test]
+fn a_runner_table_ask_that_reads_a_kept_dictionary_without_changing_it_writes_the_rows() {
+    let session = |change: &str| {
+        let cache = DICT_CACHE.replace("{read}", DICT_READS).replace("{change}", change);
+        let (engine, l) = compiled(&format!("{cache}{}", test_codeunit(60480, "")));
+        let (runner, test) = (codeunit(&l, 130460), codeunit(&l, 60480));
+        let mut s = Session::new(engine.clone());
+        s.ask_database_triggers(table(&l, 60470)).expect("asked");
+        s.mark_single_assumed_in_test(
+            codeunit(&l, 60497),
+            al_builtins::assumptions::Assumption::PartnerLoginRelayMemo,
+        );
+        (s, runner, test)
+    };
+    let (mut s, runner, test) = session("");
+    assert_eq!(super::suite_rows::write(&mut s, runner, test, &[]).err(), None);
+    for change in [
+        "Memo.Add(TableId, true);",
+        "Memo.Set(1, true);",
+        "if Memo.Remove(60470) then;",
+        "Seen.Add(TableId);",
+        "Helper.Note(TableId);",
+    ] {
+        let (mut s, runner, test) = session(change);
+        let why = super::suite_rows::write(&mut s, runner, test, &[])
+            .map(|_| ())
+            .expect_err(change);
+        assert!(
+            why.contains("\"Test Method Line\"") && why.contains("Dict Cache"),
+            "{change}: {why}"
+        );
+    }
+}

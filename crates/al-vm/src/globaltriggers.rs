@@ -42,6 +42,9 @@ pub(crate) struct GlobalSetup {
     /// The codeunits whose marked single instance (`single_unmeasured.rs`) had a global read or written while the
     /// subscribers were asked, in either raise or in code they ran (`Session::marked_uses_in`).
     pub uses: crate::MarkedUses,
+    /// The assumption entry under which this answer was asked ([`Session::mark_setup_assumed`]): every later use of it
+    /// marks the entry ([`Session::cached_setup`]).
+    pub assumed: Option<al_builtins::assumptions::Assumption>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,11 +83,29 @@ impl Session {
         self.events.global_setups.clear();
     }
 
+    /// The answer the session holds for table `table` (object index), if it asked; a use of an answer asked under an
+    /// assumption entry marks the entry (`GlobalSetup::assumed`). The one reader of the cache.
+    pub(crate) fn cached_setup(&self, table: usize) -> Option<&GlobalSetup> {
+        let s = self.events.global_setups.get(&table)?;
+        if let Some(a) = s.assumed {
+            al_builtins::assumptions::assume(a);
+        }
+        Some(s)
+    }
+
+    /// Marks the answer the session holds for table `table` (object index) as asked under assumption entry `a`
+    /// ([`Session::cached_setup`]). Nothing when the session did not ask.
+    pub fn mark_setup_assumed(&mut self, table: usize, a: al_builtins::assumptions::Assumption) {
+        if let Some(s) = self.events.global_setups.get_mut(&table) {
+            s.assumed = Some(a);
+        }
+    }
+
     /// The setup of table `t`, asking the subscribers the first time (BC caches it per session), with the codeunits whose
     /// marked state the ask read or wrote.
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
         let table = t.object as usize;
-        if let Some(s) = self.events.global_setups.get(&table) {
+        if let Some(s) = self.cached_setup(table) {
             return Ok(s.clone());
         }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
@@ -191,15 +212,12 @@ impl Session {
         if !self.engine.events.has_global_triggers {
             return true;
         }
-        self.events
-            .global_setups
-            .get(&(t.object as usize))
-            .is_some_and(|s| !match op {
-                GlobalOp::Insert => s.insert,
-                GlobalOp::Modify => s.modify,
-                GlobalOp::Delete => s.delete,
-                GlobalOp::Rename => s.rename || s.global_rename,
-            })
+        self.cached_setup(t.object as usize).is_some_and(|s| !match op {
+            GlobalOp::Insert => s.insert,
+            GlobalOp::Modify => s.modify,
+            GlobalOp::Delete => s.delete,
+            GlobalOp::Rename => s.rename || s.global_rename,
+        })
     }
 
     /// Whether database events are on for `op` on table `t`.

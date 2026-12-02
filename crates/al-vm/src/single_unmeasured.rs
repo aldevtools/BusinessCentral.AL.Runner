@@ -15,8 +15,9 @@
 
 use crate::Session;
 use al_builtins::assumptions::Assumption;
+use al_builtins::builtin_id::BuiltinId;
 use al_builtins::native::Signal;
-use al_builtins::value::{Instance, SingleMark};
+use al_builtins::value::{Instance, SingleMark, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -140,8 +141,7 @@ impl Session {
     /// A write of a global of `inst` that reads nothing of it (interp.rs `put_global`, a record assigned in place,
     /// `ClearAll`, the write-back of a `var` parameter that stands for the global), noted by the
     /// [`Session::marked_uses_in`] scope that runs: always as a global written, and by codeunit when `inst` carries a mark.
-    /// A builtin's write-back counts even when it hands back the value the global holds, which `put_global` does not note
-    /// as a SingleInstance write (`single_wrote_back`): stricter only, since such a scope then refuses or loses the mark.
+    /// A builtin's write-back goes through [`Session::marked_wrote_back`].
     #[inline]
     pub(crate) fn marked_wrote(&mut self, inst: &Rc<RefCell<Instance>>) {
         let Some(u) = &mut self.events.marked_uses else {
@@ -151,6 +151,24 @@ impl Session {
         let i = inst.borrow();
         if i.unmeasured.is_some() {
             u.wrote.push(i.object as usize);
+        }
+    }
+
+    /// The write-back `v` of builtin `id` into global `g` of `inst` (interp.rs `put_global`), noted as
+    /// [`Session::marked_wrote`] notes a write, for every instance, SingleInstance or not; but none when `id` is a List
+    /// or Dictionary method that leaves every item of its receiver (`al_builtins::collections::leaves_items`) and `v` is
+    /// the value the global holds (`single_track::same`: the same handle, an equal simple value), so the global holds
+    /// what it held (`D.ContainsKey(K)`, `D.Get(K)` on a global; al-runner issue 9977). Any other method hands back the
+    /// same handle after it changed the items (`D.Add(K, V)`): a write.
+    #[inline]
+    pub(crate) fn marked_wrote_back(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value, id: BuiltinId) {
+        if self.events.marked_uses.is_none() {
+            return;
+        }
+        let held =
+            || (inst.try_borrow()).is_ok_and(|i| i.globals.get(g).is_some_and(|old| crate::single_track::same(old, v)));
+        if !(al_builtins::collections::leaves_items(id) && held()) {
+            self.marked_wrote(inst);
         }
     }
 
@@ -171,20 +189,26 @@ impl Session {
     /// exactly entry `from`: a later change kept through `to`, whose text covers the earlier one too (al-testrun
     /// `partner_login::raise`).
     pub fn replace_single_assumed(&mut self, object: usize, from: Assumption, to: Assumption) {
-        self.swap_single_assumed(object, from, SingleMark::Assumed(to));
+        self.swap_single_assumed(object, from, Some(SingleMark::Assumed(to)));
     }
 
     /// Marks the single instance of codeunit `object` refused for `why`, if the session has one and its mark is exactly
     /// entry `from`: code no entry covers changed what it holds (al-testrun `suite_rows::write`).
     pub fn refuse_single_assumed(&mut self, object: usize, from: Assumption, why: Rc<str>) {
-        self.swap_single_assumed(object, from, SingleMark::Refused(why));
+        self.swap_single_assumed(object, from, Some(SingleMark::Refused(why)));
     }
 
-    fn swap_single_assumed(&mut self, object: usize, from: Assumption, to: SingleMark) {
+    /// Takes the mark off the single instance of codeunit `object`, if the session has one and its mark is exactly entry
+    /// `from`: the mark guarded the stretch until a watch that judges the change began (al-testrun `partner_login::raise`).
+    pub fn lift_single_assumed(&mut self, object: usize, from: Assumption) {
+        self.swap_single_assumed(object, from, None);
+    }
+
+    fn swap_single_assumed(&mut self, object: usize, from: Assumption, to: Option<SingleMark>) {
         if let Some(inst) = self.singletons.get(&object) {
             let mut inst = inst.borrow_mut();
             if matches!(inst.unmeasured, Some(SingleMark::Assumed(a) | SingleMark::AssumedInTest(a)) if a == from) {
-                inst.unmeasured = Some(to);
+                inst.unmeasured = to;
             }
         }
     }

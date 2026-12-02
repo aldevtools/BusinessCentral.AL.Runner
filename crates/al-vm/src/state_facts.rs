@@ -47,7 +47,7 @@ impl Session {
 
     /// Whether the setup of table `table` (object index) was asked in this session ([`Session::global_setup`]).
     pub fn global_setup_cached(&self, table: usize) -> bool {
-        self.events.global_setups.contains_key(&table)
+        self.cached_setup(table).is_some()
     }
 
     fn setups_line_without(&self, table: Option<usize>) -> String {

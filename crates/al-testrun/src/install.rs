@@ -1341,12 +1341,12 @@ impl HeldReads {
 pub(crate) fn test_session_company_open(
     lowered: &Lowered,
     session: &mut Session,
-    disabled: bool,
+    (disabled, after_refusal): (bool, bool),
     skipped: &[al_vm::SkippedInstall],
-    after_refusal: bool,
+    pre_login: crate::partner_login::PartnerLogin,
 ) -> Result<CompanyOpenWrites, NotOpened> {
     match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Marked, |s| {
-        let opened = open_test_session_company(lowered, s, disabled, after_refusal);
+        let opened = open_test_session_company(lowered, s, (disabled, after_refusal), pre_login);
         // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
         // closes on every exit.
         let end = s.store_mut().watch_window_end();
@@ -1368,8 +1368,8 @@ pub(crate) fn test_session_company_open(
 fn open_test_session_company(
     lowered: &Lowered,
     session: &mut Session,
-    disabled: bool,
-    after_refusal: bool,
+    (disabled, after_refusal): (bool, bool),
+    pre_login: crate::partner_login::PartnerLogin,
 ) -> Result<CompanyOpenWrites, NotOpened> {
     let engine = session.engine.clone();
     let objs = &lowered.program.objects;
@@ -1430,9 +1430,11 @@ fn open_test_session_company(
     }
     wrote.raised = raise;
     let mut own_wrote = BTreeSet::new();
+    let mut pre_login = Some(pre_login);
     for step in subs {
         let Some((o, r)) = step else {
-            (own_wrote, wrote.partner_login) = own_login(lowered, session, &steps, watched, memo_alone)?;
+            let pre_login = pre_login.take().unwrap_or_default();
+            (own_wrote, wrote.partner_login) = own_login(lowered, session, &steps, watched, memo_alone, pre_login)?;
             continue;
         };
         let name = label(lowered, o, r);
@@ -1561,17 +1563,19 @@ pub(crate) fn call_before_first_test(
 /// they wrote is the login's, there for every test of the codeunit (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw, corpus:"LGN Login Checklist Tests"/LoginChecklist_SecondTest_NotRaisedAgain); the tables
 /// are answered. Where what BC's login does is not known (`watched`), a change of the session's state other than rows
 /// refuses the codeunit. The steps of the partner dependency apps' subscribers run among them (`partner_login::raise`):
-/// returned is what each side left.
+/// returned is what each side left, starting from `pre_login`.
 fn own_login(
     lowered: &Lowered,
     session: &mut Session,
     steps: &[crate::partner_login::Step],
     watched: Option<&'static str>,
     memo_alone: bool,
+    pre_login: crate::partner_login::PartnerLogin,
 ) -> Result<(BTreeSet<u32>, crate::partner_login::PartnerLogin), NotOpened> {
     let before = watched.map(|_| session.state_stamp());
     let mut wrote = BTreeSet::new();
-    let mut partner = crate::partner_login::PartnerLogin::default();
+    // What the setup ask before the login left (`pre_login_ask.rs`) is where the login's keep rules start.
+    let mut partner = pre_login;
     for step in steps {
         if step.partner {
             crate::partner_login::raise(lowered, session, step, &mut partner)?;

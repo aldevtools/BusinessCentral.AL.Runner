@@ -1850,16 +1850,20 @@ impl Session {
     }
 
     /// Global `i` of the running instance takes `v` as it is: the end of [`Self::write_as`] (and of a Variant's shared record,
-    /// `variant_copy.rs`). `assign` is false for a builtin's write-back.
-    pub(crate) fn put_global(&mut self, i: usize, v: Value, f: &mut Frame, assign: bool) -> Result<(), Signal> {
+    /// `variant_copy.rs`), stored as `how` says.
+    pub(crate) fn put_global(&mut self, i: usize, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
         self.alias_access(i, f)?;
-        self.marked_wrote(&f.instance);
         // A builtin's write-back of the value the global holds is no write (`D.ContainsKey(K)` on a global).
-        let noted = if assign {
-            self.single_wrote(&f.instance, i);
-            true
-        } else {
-            self.single_wrote_back(&f.instance, i, &v)
+        let noted = match how {
+            Store::Builtin(id) => {
+                self.marked_wrote_back(&f.instance, i, &v, id);
+                self.single_wrote_back(&f.instance, i, &v)
+            }
+            _ => {
+                self.marked_wrote(&f.instance);
+                self.single_wrote(&f.instance, i);
+                true
+            }
         };
         f.instance.borrow_mut().globals[i] = v;
         if noted {
@@ -2120,7 +2124,7 @@ impl Session {
         };
         match p {
             ir::Place::Local(i) => f.locals[*i] = self.option_param_store(*i, v, f),
-            ir::Place::Global(i) => self.put_global(*i, v, f, assign)?,
+            ir::Place::Global(i) => self.put_global(*i, v, f, how)?,
             ir::Place::BaseGlobal(i) => {
                 let base = self.base_instance(f)?;
                 let mut b = base.borrow_mut();

@@ -65,7 +65,7 @@ pub(crate) fn ask_watched(lowered: &Lowered, engine: &al_vm::Engine) -> BTreeMap
 
 /// The setup-ask subscribers (object, routine): those of `Global Triggers`.`GetDatabaseTableTriggerSetup`, and those of
 /// the event [`PASSED_ON`] of a dependency app published by Microsoft, which runs inside the ask.
-fn setup_subscribers(lowered: &Lowered, events: &Registry) -> Vec<(usize, usize)> {
+pub(crate) fn setup_subscribers(lowered: &Lowered, events: &Registry) -> Vec<(usize, usize)> {
     let event = PASSED_ON.2;
     let keys: Vec<(usize, String)> = std::iter::once((events.global_key, ASK.to_string()))
         .chain(passing_on(lowered).map(|o| (o, event.to_string())))
