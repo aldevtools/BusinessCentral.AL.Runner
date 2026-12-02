@@ -31,6 +31,24 @@ codeunit 97980 "NB9957 Tests"
         exit(Result + 'N(-1)=0:1;');
     end;
 
+    // With OnAfterGetCurrRecord the open read takes another path; First from it is not measured. First in the codeunit, so no
+    // refused test runs before it on either binary.
+    [Test]
+    procedure TableCurr_PageVarTrap_First()
+    var
+        Item: Record "NB9957 Item";
+        ListPage: Page "NB9957 Item List Curr";
+        P: TestPage "NB9957 Item List Curr";
+    begin
+        Log.Seed(60);
+        Item.Get('R1030');
+        ListPage.SetRecord(Item);
+        P.Trap();
+        ListPage.Run();
+        P.First();
+        P.Close();
+    end;
+
     // The open read stops after 20 rows above (corpus AiListOrderTests.al:1197 PageRun_RecordOnThirtiethOfSixty_Nav for a table).
     [Test]
     procedure List_OpenOnDayThirty_StepsBackTwentyRows()
@@ -104,113 +122,6 @@ codeunit 97980 "NB9957 Tests"
         List.Close();
     end;
 
-    // Past the longest walk the probe measures: refused on the head as on main.
-    [Test]
-    procedure List_OpenOnDay601Of1001_First()
-    var
-        List: TestPage "NB9957 Day List";
-    begin
-        OpenList(List, 1001, 601);
-        List.First();
-        List.Close();
-    end;
-
-    // First with the cursor on the top row held (20 Previous from day 30, onto day 10): not measured, refused.
-    [Test]
-    procedure List_TwentyPreviousThenFirst()
-    var
-        List: TestPage "NB9957 Day List";
-        i: Integer;
-    begin
-        OpenList(List, 60, 30);
-        for i := 1 to 20 do
-            List.Previous();
-        Assert.AreEqual('10|', List."Day No.".Value() + '|' + Log.Take(), 'on the top row held');
-        List.First();
-        List.Close();
-    end;
-
-    // The step back reached the first row of the view (9 rows above, testpage/PnF06FindListMoves.al:1947): First is not measured.
-    [Test]
-    procedure List_OpenOnDayTenOfForty_First()
-    var
-        List: TestPage "NB9957 Day List";
-    begin
-        OpenList(List, 40, 10);
-        List.First();
-        List.Close();
-    end;
-
-    // Moves after First: Next reads nothing on BC, but Close then reads the cursor row (not modeled).
-    [Test]
-    procedure List_FirstThenNext()
-    var
-        List: TestPage "NB9957 Day List";
-    begin
-        OpenList(List, 60, 30);
-        List.First();
-        List.Next();
-        Log.Take();
-        List.Close();
-        Assert.AreEqual('R2;', Log.Take(), 'close');
-    end;
-
-    [Test]
-    procedure List_FirstThenPrevious()
-    var
-        List: TestPage "NB9957 Day List";
-    begin
-        OpenList(List, 60, 30);
-        List.First();
-        List.Previous();
-        List.Close();
-    end;
-
-    [Test]
-    procedure List_FirstThenFirst()
-    var
-        List: TestPage "NB9957 Day List";
-    begin
-        OpenList(List, 60, 30);
-        List.First();
-        List.First();
-        List.Close();
-    end;
-
-    [Test]
-    procedure List_FirstThenLast()
-    var
-        List: TestPage "NB9957 Day List";
-    begin
-        OpenList(List, 60, 30);
-        List.First();
-        List.Last();
-        List.Close();
-    end;
-
-    // al-runner issue 9500: Last and GoToRecord from the open stay refused.
-    [Test]
-    procedure List_Last()
-    var
-        List: TestPage "NB9957 Day List";
-    begin
-        OpenList(List, 60, 30);
-        List.Last();
-        List.Close();
-    end;
-
-    [Test]
-    procedure List_GoToRecord()
-    var
-        Row: Record "NB9957 Day Row" temporary;
-        List: TestPage "NB9957 Day List";
-    begin
-        OpenList(List, 60, 30);
-        Row.Day := 20300102D;
-        List.GoToRecord(Row);
-        List.Close();
-    end;
-
     [Test]
     procedure Part_Trap_First()
     var
@@ -253,25 +164,7 @@ codeunit 97980 "NB9957 Tests"
         P.Close();
         Assert.AreEqual('', Log.Dump(), 'close');
     end;
-
-    // With OnAfterGetCurrRecord the open read takes another path; First from it is not measured.
-    [Test]
-    procedure TableCurr_PageVarTrap_First()
-    var
-        Item: Record "NB9957 Item";
-        ListPage: Page "NB9957 Item List Curr";
-        P: TestPage "NB9957 Item List Curr";
-    begin
-        Log.Seed(60);
-        Item.Get('R1030');
-        ListPage.SetRecord(Item);
-        P.Trap();
-        ListPage.Run();
-        P.First();
-        P.Close();
-    end;
 }
-
 codeunit 97981 "NB9957 Handler Tests"
 {
     Subtype = Test;
@@ -359,5 +252,133 @@ codeunit 97981 "NB9957 Handler Tests"
         Log.Dump();
         Seen := Format(P.First()) + '|' + Log.Dump();
         Seen += '|' + P.NoCtl.Value();
+    end;
+}
+
+// The shapes the head refuses, apart from the tests it serves: a test that runs after a refused one carries
+// ran-after-refused-step. The first test is refused with the same reason on both binaries.
+codeunit 97982 "NB9957 Refused Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Assert: Codeunit Assert;
+        Log: Codeunit "NB9957 Log";
+        Walker: Codeunit "NB9957 Day Walker";
+
+    local procedure OpenList(var List: TestPage "NB9957 Day List"; LastDayNo: Integer; StartDayNo: Integer)
+    begin
+        Walker.SetDays(LastDayNo, StartDayNo);
+        Log.Take();
+        List.OpenView();
+        Log.Take();
+    end;
+
+    // The step back reached the first row of the view (9 rows above, testpage/PnF06FindListMoves.al:1947): First is not measured.
+    [Test]
+    procedure List_OpenOnDayTenOfForty_First()
+    var
+        List: TestPage "NB9957 Day List";
+    begin
+        OpenList(List, 40, 10);
+        List.First();
+        List.Close();
+    end;
+
+    // Past the longest walk the probe measures: refused on the head as on main.
+    [Test]
+    procedure List_OpenOnDay601Of1001_First()
+    var
+        List: TestPage "NB9957 Day List";
+    begin
+        OpenList(List, 1001, 601);
+        List.First();
+        List.Close();
+    end;
+
+    // First with the cursor on the top row held (20 Previous from day 30, onto day 10): not measured, refused.
+    [Test]
+    procedure List_TwentyPreviousThenFirst()
+    var
+        List: TestPage "NB9957 Day List";
+        i: Integer;
+    begin
+        OpenList(List, 60, 30);
+        for i := 1 to 20 do
+            List.Previous();
+        Assert.AreEqual('10|', List."Day No.".Value() + '|' + Log.Take(), 'on the top row held');
+        List.First();
+        List.Close();
+    end;
+
+    // Moves after First: Next reads nothing on BC, but Close then reads the cursor row (not modeled).
+    [Test]
+    procedure List_FirstThenNext()
+    var
+        List: TestPage "NB9957 Day List";
+    begin
+        OpenList(List, 60, 30);
+        List.First();
+        List.Next();
+        Log.Take();
+        List.Close();
+        Assert.AreEqual('R2;', Log.Take(), 'close');
+    end;
+
+    [Test]
+    procedure List_FirstThenPrevious()
+    var
+        List: TestPage "NB9957 Day List";
+    begin
+        OpenList(List, 60, 30);
+        List.First();
+        List.Previous();
+        List.Close();
+    end;
+
+    [Test]
+    procedure List_FirstThenFirst()
+    var
+        List: TestPage "NB9957 Day List";
+    begin
+        OpenList(List, 60, 30);
+        List.First();
+        List.First();
+        List.Close();
+    end;
+
+    [Test]
+    procedure List_FirstThenLast()
+    var
+        List: TestPage "NB9957 Day List";
+    begin
+        OpenList(List, 60, 30);
+        List.First();
+        List.Last();
+        List.Close();
+    end;
+
+    // al-runner issue 9500: Last and GoToRecord from the open stay refused.
+    [Test]
+    procedure List_Last()
+    var
+        List: TestPage "NB9957 Day List";
+    begin
+        OpenList(List, 60, 30);
+        List.Last();
+        List.Close();
+    end;
+
+    [Test]
+    procedure List_GoToRecord()
+    var
+        Row: Record "NB9957 Day Row" temporary;
+        List: TestPage "NB9957 Day List";
+    begin
+        OpenList(List, 60, 30);
+        Row.Day := 20300102D;
+        List.GoToRecord(Row);
+        List.Close();
     end;
 }
