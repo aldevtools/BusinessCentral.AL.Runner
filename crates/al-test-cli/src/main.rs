@@ -1634,6 +1634,11 @@ fn run_version_inner(
         }
         None => println!("bc build: none needed (every dependency came from --deps)"),
     }
+    // The corpus apps see what their `application` and `platform` floors imply, as the dependency packages do
+    // (al-runner issue 10028). `--no-deps` has no app layer to imply (ADR-084).
+    if !args.no_deps {
+        deps.add_implied_to_folders(&mut apps, &app_dirs)?;
+    }
     kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
     let layout_sources = deps.layout_sources();
     manifests.extend(deps.manifests);

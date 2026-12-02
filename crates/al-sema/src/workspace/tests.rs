@@ -1114,3 +1114,59 @@ fn an_append_that_would_change_what_a_loaded_app_sees_is_refused() {
     assert!(ws.append_apps(vec![late], &symbols, &[]).is_err());
     assert_eq!(fingerprint(&ws), before);
 }
+
+/// Assumption `application-floor-implies-dependencies` (al-runner issue 10028): a workspace app sees an app only
+/// through the dependencies its `application` floor implies (al-deps `Loaded::add_implied_dependencies`: the declared
+/// ones first, then `Application`, then what it propagates) when its declared ones do not reach it. The aggregate
+/// itself, which declares no objects, does not count, nor does a dependency package with a floor.
+#[test]
+fn a_workspace_app_sees_through_its_application_floor_only_when_its_declared_dependencies_do_not_reach() {
+    use super::{APPLICATION_AGGREGATE_APP_ID as APP, BASE_APPLICATION_APP_ID as BASE, PLATFORM_APP_ID as SYS};
+    let implied = [APP, "sysapp", "bf", BASE, SYS];
+    let microsoft = || {
+        vec![
+            app(SYS, &[], &[]),
+            app("sysapp", &[], &[]),
+            app("bf", &[], &[]),
+            app(BASE, &["sysapp", "bf"], &[]),
+            app(APP, &["sysapp", "bf", BASE], &[]),
+            app("lib", &[APP], &[]),
+        ]
+    };
+    let with = |own: Vec<&str>, kind: AppKind| {
+        let mut apps = microsoft();
+        let mut kinds = vec![AppKind::Dependency; apps.len()];
+        apps.push(app("w", &own, &[]));
+        kinds.push(kind);
+        Workspace::load_apps(apps, kinds, &BTreeSet::new()).sees_through_application_floor()
+    };
+    let floor = |declared: &[&'static str]| {
+        declared
+            .iter()
+            .chain(implied.iter().filter(|d| !declared.contains(d)))
+            .copied()
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        with(floor(&[]), AppKind::Workspace),
+        "no dependencies listed (XApp P of corpus PR 1843)"
+    );
+    assert!(
+        with(floor(&["sysapp"]), AppKind::Workspace),
+        "System Application only: Base Application through the floor"
+    );
+    assert!(
+        !with(floor(&["sysapp", BASE]), AppKind::Workspace),
+        "declares Base Application"
+    );
+    assert!(
+        !with(floor(&[BASE]), AppKind::Workspace),
+        "Base Application reaches System Application and Business Foundation"
+    );
+    assert!(!with(vec![SYS], AppKind::Workspace), "platform floor only");
+    assert!(
+        !with(floor(&[BASE, "lib"]), AppKind::Workspace),
+        "a declared package reaches the aggregate by its own floor"
+    );
+    assert!(!with(floor(&[]), AppKind::Dependency), "a dependency package");
+}

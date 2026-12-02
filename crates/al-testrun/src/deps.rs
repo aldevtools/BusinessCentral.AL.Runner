@@ -78,15 +78,30 @@ impl Dependencies {
             .collect()
     }
 
-    /// What an app with a `platform` and/or `application` floor depends on without declaring it
-    /// (only with `implied` on in [`load_project`]): `System`, `Application` and the apps
-    /// `Application` propagates. The caller adds these to its own apps' dependencies.
-    pub fn implied_dependencies(&self, platform: bool, application: bool) -> Vec<String> {
+    /// Adds to `app` the dependencies its manifest `json` implies with a `platform` and/or `application` floor (`System`,
+    /// `Application` and the apps `Application` propagates) and does not declare: the rule dependency packages follow
+    /// with `implied` on in [`load_project`] (al-deps `Loaded::add_implied_dependencies`), for an app the caller builds
+    /// from source.
+    pub fn add_implied_dependencies(&self, app: &mut AppSource, json: &AppJson) {
         al_deps::load::Loaded {
             application_aggregate: self.application_aggregate.clone(),
             ..Default::default()
         }
-        .implied_dependencies(platform, application)
+        .add_implied_dependencies(
+            &app.id,
+            &mut app.dependencies,
+            json.platform.is_some(),
+            json.application.is_some(),
+        );
+    }
+
+    /// [`add_implied_dependencies`](Self::add_implied_dependencies) for each app of `apps` built from the app folder of
+    /// the same position in `dirs` (the corpus apps: al-runner issue 10028).
+    pub fn add_implied_to_folders(&self, apps: &mut [AppSource], dirs: &[PathBuf]) -> Result<(), String> {
+        for (app, dir) in apps.iter_mut().zip(dirs) {
+            self.add_implied_dependencies(app, &app_json(dir)?);
+        }
+        Ok(())
     }
 }
 
