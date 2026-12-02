@@ -300,17 +300,45 @@ pub(super) fn against_fresh(
         return AgainstFresh::Whole;
     };
     let (kept, left) = (session.single_states(), fresh.single_states());
-    if left.keys().any(|o| !kept.contains_key(o)) {
+    let Some(singles) = differing_singles(&kept, &left, |o| fresh.single_new_state(o)) else {
         return AgainstFresh::Whole;
-    }
-    let same = |o: &usize| matches!((kept.get(o), left.get(o)), (Some(Ok(a)), Some(Ok(b))) if a == b);
+    };
     AgainstFresh::Differs {
         tables: (crate::login_replay::differing(&now, &again).into_iter())
             .map(|(_, t)| *t)
             .collect(),
-        singles: (kept.keys().copied()).filter(|o| !same(o)).collect(),
+        singles,
     }
 }
+
+/// Per SingleInstance codeunit (object index), what the held session holds (`kept`) and what a fresh login left (`left`),
+/// as al-vm `Session::single_states` gives them: the codeunits whose instance differs or has no comparable form. A side
+/// that holds no instance of a codeunit reads a new one (`new`, al-vm `Session::single_new_state`), so only the holder's
+/// state against that one tells (runner issue 10078: "Language", held only, holds what a new instance holds). `None`: not
+/// known, as the fresh login left an instance the held session holds none of and that differs from a new one (the held
+/// session's read makes a new instance, which carries no mark).
+pub(super) fn differing_singles(
+    kept: &SingleStates,
+    left: &SingleStates,
+    mut new: impl FnMut(usize) -> Result<Vec<String>, String>,
+) -> Option<std::collections::BTreeSet<usize>> {
+    let objects: std::collections::BTreeSet<usize> = kept.keys().chain(left.keys()).copied().collect();
+    let mut singles = std::collections::BTreeSet::new();
+    for o in objects {
+        let mut state = |side: &SingleStates| side.get(&o).cloned().unwrap_or_else(|| new(o));
+        if matches!((state(kept), state(left)), (Ok(a), Ok(b)) if a == b) {
+            continue;
+        }
+        if !kept.contains_key(&o) {
+            return None;
+        }
+        singles.insert(o);
+    }
+    Some(singles)
+}
+
+/// What al-vm `Session::single_states` gives.
+pub(super) type SingleStates = std::collections::BTreeMap<usize, Result<Vec<String>, String>>;
 
 /// The mark of a Disabled codeunit that carries the run's one login (`carried_company_open` `Ok(true)`): with the marks
 /// of a held login it took ([`held_marks`]), only its tests that see that login carry it, as there; a codeunit that

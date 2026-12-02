@@ -510,3 +510,24 @@ fn a_single_that_a_fresh_login_sets_alike_marks_no_read() {
     assert!(session.call(t, reads, inst, Vec::new()).is_ok());
     assert_eq!(al_builtins::assumptions::take_hit_bits(), HitBits::EMPTY);
 }
+
+// A single only one side holds compares with a new instance, which a read there makes (runner issue 10078): held only and
+// alike is no difference; held only and set is one; the fresh login's only and set is not known (every test keeps the
+// marks).
+#[test]
+fn a_single_only_one_side_holds_compares_with_a_new_instance() {
+    use super::held_login::{SingleStates, differing_singles};
+    let st = |s: &str| Ok::<_, String>(vec![s.to_string()]);
+    let new = |_: usize| st("N = 0");
+    let kept: SingleStates = [
+        (1, st("N = 0")),
+        (2, st("N = 5")),
+        (3, st("N = 1")),
+        (4, Err("no form".into())),
+    ]
+    .into();
+    let left: SingleStates = [(3, st("N = 2")), (5, st("N = 0"))].into();
+    assert_eq!(differing_singles(&kept, &left, new), Some([2, 3, 4].into()));
+    let left: SingleStates = [(5, st("N = 7"))].into();
+    assert_eq!(differing_singles(&kept, &left, new), None);
+}

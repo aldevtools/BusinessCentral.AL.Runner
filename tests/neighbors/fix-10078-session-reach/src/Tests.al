@@ -88,6 +88,26 @@ codeunit 52711 "SR H Codeunit"
         Lib.Equal(1, Lib.Memo(), 'logins');
     end;
 
+    // Held only, as a new instance: no difference.
+    [Test]
+    procedure H_ReadsPlain()
+    var
+        Lib: Codeunit "SR Lib";
+        Plain: Codeunit "SR Plain Memo";
+    begin
+        Lib.Equal(0, Plain.Value(), 'plain');
+    end;
+
+    // Held only, set by the held login: differs from a new instance.
+    [Test]
+    procedure H_ReadsKept()
+    var
+        Lib: Codeunit "SR Lib";
+        Kept: Codeunit "SR Kept Memo";
+    begin
+        Lib.Equal(5, Kept.Value(), 'kept');
+    end;
+
     [Test]
     procedure H_MemoNotRead()
     var

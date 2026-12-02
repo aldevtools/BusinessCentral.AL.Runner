@@ -56,6 +56,10 @@ codeunit 52700 "SR Login Subs"
         Row.Insert();
         Memo.Add();
         Seen.Set(Row.Count());
+        if Row.Count() = 1 then begin
+            if Plain.Value() = 0 then;
+            Kept.Set(5);
+        end;
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
@@ -68,6 +72,8 @@ codeunit 52700 "SR Login Subs"
     var
         Memo: Codeunit "SR Login Memo";
         Seen: Codeunit "SR Login Seen";
+        Plain: Codeunit "SR Plain Memo";
+        Kept: Codeunit "SR Kept Memo";
 }
 
 // What the login saw of "SR Login Row": a login of its own on the rows the held login left would see one more row, so
@@ -186,5 +192,40 @@ codeunit 52702 "SR Noop"
 {
     trigger OnRun()
     begin
+    end;
+}
+
+// Two SingleInstance codeunits only the first login (no row of "SR Login Row" before it) makes an instance of: "SR Plain
+// Memo" keeps its default, "SR Kept Memo" gets 5. A fresh login on the rows the held login left makes neither, so the held
+// session holds instances the fresh one does not: only the one whose value differs from a new instance's is a
+// difference (runner issue 10078).
+codeunit 52705 "SR Plain Memo"
+{
+    SingleInstance = true;
+
+    var
+        N: Integer;
+
+    procedure Value(): Integer
+    begin
+        exit(N);
+    end;
+}
+
+codeunit 52706 "SR Kept Memo"
+{
+    SingleInstance = true;
+
+    var
+        N: Integer;
+
+    procedure Set(V: Integer)
+    begin
+        N := V;
+    end;
+
+    procedure Value(): Integer
+    begin
+        exit(N);
     end;
 }

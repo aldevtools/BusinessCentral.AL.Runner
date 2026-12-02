@@ -72,6 +72,16 @@ impl Session {
             .collect()
     }
 
+    /// What a new instance of the SingleInstance codeunit `object` holds, as [`Session::single_states`] gives it: what a
+    /// read in a session that holds none of it finds. The instance is not kept.
+    pub fn single_new_state(&mut self, object: usize) -> Result<Vec<String>, String> {
+        let inst = self.instance(object);
+        let mut render = crate::state_render::Render::new(self);
+        render
+            .value(&al_builtins::value::Value::Codeunit(inst), 0)
+            .map(|_| render.lines)
+    }
+
     /// `Session.StopSession(n)` in the session runner 130450 runs its codeunits in after the held login: refused when `n`
     /// is the hub session's id, whose stop from there is not measured (assumption `hub-login-later-runners`; the probe
     /// measures only that the hub session is not active there, corpus PR 1657, LgnRunnerSessions.al:439).
@@ -331,7 +341,7 @@ codeunit 50100 Probe
     }
 
     // What two sessions hold in a SingleInstance codeunit compares equal only when its globals are equal; a marked
-    // instance has no comparable form.
+    // instance has no comparable form; a new instance compares equal to one whose globals hold their defaults.
     #[test]
     fn single_states_compare_by_value_across_sessions() {
         let l = al_testkit::compile(
@@ -343,6 +353,10 @@ codeunit 50100 Probe
             assert!(s.call(0, 0, inst, vec![Integer(v)]).is_ok());
             s.single_states()
         };
+        let mut c = Session::new(engine.clone());
+        let new = c.single_new_state(0);
+        assert!(c.single_states().is_empty());
+        assert_eq!(new, set(&mut c, 0)[&0]);
         let (mut a, mut b) = (Session::new(engine.clone()), Session::new(engine));
         let one = set(&mut a, 1);
         assert_eq!(one, set(&mut b, 1));
