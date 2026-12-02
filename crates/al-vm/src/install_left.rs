@@ -460,7 +460,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
     let fresh = crate::state::TxState::fresh();
     vec![
         reads::as_new(*tx_world == fresh.tx_world, "tx.tx_world"),
-        reads::as_new(!test_ended, "tx.test_ended"),
+        reads::as_new(test_ended.is_none(), "tx.test_ended"),
         reads::as_new(!runner_tx_rolled_back, "tx.runner_tx_rolled_back"),
         reads::as_new(*commit_behavior == fresh.commit_behavior, "tx.commit_behavior"),
         reads::elsewhere(rollback_unpinned.is_none(), "tx.rollback_unpinned", STALE_RULE),

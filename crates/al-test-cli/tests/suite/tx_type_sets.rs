@@ -81,3 +81,30 @@ fn the_probe_of_the_first_test_method_passes_with_its_marks() {
     assert_eq!(n, 12);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// A test method that sets the type after a Commit and then fails: the next test method starts with the type it left, which
+/// no corpus case measures after a failure (TxTypeNextTestMethod.al:22-145 measures only a test before that passed). It runs
+/// as main runs it, marked by the queued probe of `transaction-type-carries-to-next-test`.
+#[test]
+fn a_type_a_failed_test_left_is_marked_where_the_next_test_reads_it() {
+    let mut src = String::from("codeunit 97300 T\n{\n    Subtype = Test;\n    TestIsolation = Disabled;\n");
+    for (i, ty) in ["Browse", "Snapshot", "Report", "Update"].iter().enumerate() {
+        src.push_str(&format!(
+            "    [Test]\n    procedure F{i}Fails()\n    begin\n        Commit();\n        CurrentTransactionType(TransactionType::{ty});\n        Error('fails');\n    end;\n\n    [Test]\n    procedure F{i}Reads()\n    begin\n        if CurrentTransactionType() <> TransactionType::{ty} then\n            Error('not carried');\n        CurrentTransactionType(TransactionType::UpdateNoLocks);\n    end;\n\n"
+        ));
+    }
+    src.push_str("}\n");
+    let o = run(&src, "T");
+    assert_eq!(o.len(), 8, "{o:#?}");
+    for (n, r, m) in &o {
+        if n.ends_with("Fails") {
+            assert!(matches!(r, Outcome::Fail(_)), "{n}: {r:?}");
+        } else {
+            assert_eq!(
+                (r, m.as_slice()),
+                (&Outcome::Pass, &["transaction-type-carries-to-next-test"][..]),
+                "{n}"
+            );
+        }
+    }
+}

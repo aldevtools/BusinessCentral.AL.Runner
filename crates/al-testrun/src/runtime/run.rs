@@ -1312,7 +1312,7 @@ fn run_codeunit_inner(
                 skip_ended(session, lowered, scratch, &routine.name);
                 continue;
             }
-            session.test_method_ended();
+            session.test_method_ended(outcome == Outcome::Pass);
             // The test failed, taken before the checks below report a failure as not trusted or not run: its transaction was
             // rolled back either way, and the end of the test puts back what that rollback covers (isolation::after_test).
             let failed = matches!(outcome, Outcome::Fail(_));

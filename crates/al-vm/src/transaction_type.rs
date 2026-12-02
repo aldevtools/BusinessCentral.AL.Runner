@@ -347,28 +347,32 @@ impl Session {
     /// code left (session-system/TestClearAllTransactionTypeContracts.al:12-13, read at :261). A later one starts with
     /// the type the one before left, Browse, Snapshot, Report and Update as well, and the test runner does not put it back
     /// (session-system/TxTypeNextTestMethod.al:22-40 Browse, :43-58 Snapshot, :61-76 Report, :79-97 Browse after a read,
-    /// :100-119 a Snapshot a Commit kept, :122-145 Update).
+    /// :100-119 a Snapshot a Commit kept, :122-145 Update). Each cell measures a test before that passed.
     fn start_test_transaction_type(&mut self) {
         let origin = &mut self.tx.type_origin;
-        if !self.tx.test_ended {
+        let Some(passed) = self.tx.test_ended else {
             self.tx.transaction_type = TRANSACTION_TYPE_UPDATE_NO_LOCKS;
             *origin = TypeOrigin::default();
             self.tx.runner_tx_rolled_back = false;
-        } else if self.tx.transaction_type == TRANSACTION_TYPE_UPDATE_NO_LOCKS {
+            self.tx.open.runner_tx = true;
+            return;
+        };
+        if self.tx.transaction_type == TRANSACTION_TYPE_UPDATE_NO_LOCKS {
             *origin = TypeOrigin::default();
-        } else if matches!(self.tx.transaction_type, UPDATE | BROWSE | SNAPSHOT | REPORT) {
+        } else if passed && matches!(self.tx.transaction_type, UPDATE | BROWSE | SNAPSHOT | REPORT) {
             // The carried type keeps the marks of how the test before reached it (a Commit that kept it).
         } else {
-            // No other type is measured: main's mark is kept (never a refusal of a shape main ran).
+            // A type a test method that did not pass left (a failure, a refusal), or a type outside the five: not measured,
+            // marked by the queued probe of the entry.
             origin.marks = origin.marks.with(Assumption::TransactionTypeCarriesToNextTest);
         }
         // Before the first test method the runner's own transaction has started (`OpenTx::runner_tx`).
-        self.tx.open.runner_tx = !self.tx.test_ended;
+        self.tx.open.runner_tx = false;
     }
 
-    /// A test method of this codeunit has ended (the test runner, after its step after the method): the next one starts with
-    /// the type it left.
-    pub fn test_method_ended(&mut self) {
-        self.tx.test_ended = true;
+    /// A test method of this codeunit has ended (the test runner, after its step after the method), `passed` or not: the next
+    /// one starts with the type it left.
+    pub fn test_method_ended(&mut self, passed: bool) {
+        self.tx.test_ended = Some(passed);
     }
 }

@@ -27,8 +27,9 @@ pub(crate) struct TxState {
     /// went through (a Commit kept it, al-runner issue 8605; a test method before left it, 8606). A set that takes effect
     /// clears it.
     pub(crate) type_origin: crate::transaction_type::TypeOrigin,
-    /// A test method of this codeunit has ended (`Session::test_method_ended`): the next one starts with the type it left.
-    pub(crate) test_ended: bool,
+    /// A test method of this codeunit has ended (`Session::test_method_ended`), with whether it passed: the next one starts
+    /// with the type it left.
+    pub(crate) test_ended: Option<bool>,
     /// The rollback of an asserterror in the code of the test ended the test runner's transaction in a codeunit's first test
     /// method (`OpenTx::runner_tx`) and no Commit came after it: a set of the type then follows
     /// pin session-system/TxTypeFirstTestMethod.al.
@@ -501,7 +502,7 @@ impl TxState {
             phase: crate::transactions::TxPhase::Fresh,
             transaction_type: 0,
             type_origin: Default::default(),
-            test_ended: false,
+            test_ended: None,
             runner_tx_rolled_back: false,
             lock_timeout: true,
             lock_timeout_duration: 10,
