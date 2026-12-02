@@ -566,8 +566,7 @@ impl Session {
                 }
                 self.check_code_storage(&t, rec, false)?;
                 self.sql_timestamp_before(&t, rec, None)?;
-                let old_version = self.bump_row_version(&t, rec);
-                let mark = self.stamp_mark(&old_version);
+                let (old_version, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 self.sql_timestamp_after(&t, rec);
                 let stamped = self.stamp_insert(&t, rec);
                 // The key is chosen below the trigger: OnInsert starts with it still 0 and a
@@ -634,14 +633,9 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
                     (InsertOutcome::Inserted, appended) => {
-                        if let Some(m) = marked {
-                            m.note(self.store_for(rec)?, &cx, &t);
-                        }
-                        if let Some(ops) = pre_ops {
-                            let plain = !run && auto.is_none() && rec.borrow().company.is_none();
-                            self.sql.pre_insert(t.object, plain, ops);
-                            self.sql.pre_inserted(al_data::memory::store_ops());
-                        }
+                        self.note_stamped(rec, &cx, &t, marked)?;
+                        let plain = !run && auto.is_none() && rec.borrow().company.is_none();
+                        self.sql.pre_insert(t.object, plain, pre_ops);
                         self.note_insert(rec, &t, before, run);
                         self.queue_stored_row(rec, &t);
                         Self::blobs_after_insert(rec, &t, empty_blob, &never_loaded);
@@ -860,8 +854,7 @@ impl Session {
                 self.check_code_storage(&t, rec, true)?;
                 self.check_failed_insert_stale(&t, rec, stored_row.as_deref())?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
-                let old_version = self.modify_row_version(&t, rec, stored_row.as_deref());
-                let mark = self.stamp_mark(&old_version);
+                let (old_version, mark) = self.marked(|s| s.modify_row_version(&t, rec, stored_row.as_deref()));
                 self.sql_timestamp_after(&t, rec);
                 let keeps_assigned = stored_row.as_deref().is_some_and(|s| {
                     crate::assigned_audit::modify_keeps_assigned_modified(&t, s, &rec.borrow().fields, &audit)
@@ -918,9 +911,7 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
                     WriteOutcome::Done => {
-                        if let Some(m) = marked {
-                            m.note(self.store_for(rec)?, &cx, &t);
-                        }
+                        self.note_stamped(rec, &cx, &t, marked)?;
                         self.note_modify(rec, &t, &pk, before, (run, changed));
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
@@ -2020,7 +2011,7 @@ impl Session {
                 self.run_ext_trigger(&t, "OnRename", rec, Some(&xrec))?;
                 self.raise_deferred_auto_increment(&cx, &t, rec, &xrec, (&old_pk, &old), auto_increment_refusal)?;
                 self.blank_key_rename_raise(&t, rec, blank_key, &old)?;
-                let mark = self.bump_row_version(&t, rec).map(|_| self.writes.mark().0);
+                let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
                 if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
@@ -2072,9 +2063,7 @@ impl Session {
                 };
                 match outcome {
                     RenameOutcome::Renamed => {
-                        if let Some(m) = crate::row_writes::StampedWrite::of(&t, &stored, mark) {
-                            m.note(self.store_for(rec)?, &cx, &t);
-                        }
+                        self.note_stamped(rec, &cx, &t, crate::row_writes::StampedWrite::of(&t, &stored, mark))?;
                         // A Rename of another key with nothing written before it (no trigger write) is noted as one write of the
                         // row (`table_writes_known`). Fields of other tables that relate to the table do not matter while no row
                         // follows the rename: the rows of ALT Universal, which fields of other tables relate to, are renamed this way

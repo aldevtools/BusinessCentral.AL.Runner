@@ -271,8 +271,8 @@ impl Session {
 
     /// Whether, since the line began, the table field's insert was the store's first write and the page's table's only one, and
     /// every other write went to other tables, as inserts or modifies (no delete anywhere): the line's write mark is the
-    /// first one the write clock gave after the line's mark (`new_line_writes`), every other row of the page's table is older than the
-    /// mark, and the delete count is the mark's. For the `rewritten` row (`Inserted::Rewritten`) the line's version is the one
+    /// first one the write clock gave after the line's mark (`new_line_writes`), every other row of the page's table is
+    /// older than the mark, and the delete count is the mark's. For the `rewritten` row (`Inserted::Rewritten`) the line's version is the one
     /// the control's OnValidate began with (`ControlOnValidate::row_version`). ListNewLineWritesOtherTable.al (corpus pull
     /// request 1527, merged, and 1536, open) measures it under Page.RunModal: the table field inserts rows of another table (:328,
     /// :342), the control does (:361, :373), both do (:642), the table field does before Update(true) (:386), and so does the

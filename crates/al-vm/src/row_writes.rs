@@ -2,11 +2,11 @@
 //! al-runner issue 10020), not from its SystemRowVersion.
 //!
 //! Every write that stamps a row gives it a mark ([`StampedWrite`]): the Insert, the Modify that hands out a row
-//! version, the Rename and the Rename of a related row (`records/op_inner.rs`, `rename.rs`). The mark is the session's write
-//! clock (al-data `WriteClock`, moved where the write stamps the row), so a point in time is a value of that clock
-//! (`Session::write_mark`), not a SystemRowVersion. A write that stamps nothing (a Modify that changes nothing, a temporary table that never
-//! stamps, a table without a row version, a platform row the runtime writes) leaves the mark as it was; a write that
-//! puts a new row on a key (an Insert, a Rename) clears it first, in the store. Page code that asks whether a row was
+//! version, the Rename and the Rename of a related row (`records/op_inner.rs`, `rename.rs`). The mark is the session's
+//! write clock (al-data `WriteClock`, moved where the write stamps the row), so a point in time is a value of that clock
+//! (`Session::write_mark`), not a SystemRowVersion. A write that stamps nothing (a Modify that changes nothing, a
+//! temporary table that never stamps, a table without a row version, a platform row the runtime writes) leaves the mark
+//! as it was; a write that puts a new row on a key (an Insert, a Rename) clears it first, in the store. Page code that asks whether a row was
 //! written reads the mark ([`Session::row_written_at`], [`Session::db_row_written_at`]); page code that reads the
 //! SystemRowVersion as a value reads the field.
 
@@ -39,10 +39,27 @@ impl StampedWrite {
 }
 
 impl Session {
-    /// The write clock's mark of the stamp a row version bump just gave (`bumped` is its `Some`), else `None`: taken right
-    /// after the bump, before any other write can move the clock.
-    pub(crate) fn stamp_mark<T>(&self, bumped: &Option<T>) -> Option<i64> {
-        bumped.as_ref().map(|_| self.writes.mark().0)
+    /// Runs the row version bump `bump` and gives its result with the write clock's mark of the stamp it gave (`None` when it
+    /// gave none): taken right after the bump, before any other write can move the clock.
+    pub(crate) fn marked<T>(&mut self, bump: impl FnOnce(&mut Self) -> Option<T>) -> (Option<T>, Option<i64>) {
+        let bumped = bump(self);
+        let mark = bumped.as_ref().map(|_| self.writes.mark().0);
+        (bumped, mark)
+    }
+
+    /// After the store took a row a stamping write wrote (`marked`, `None` for a write that stamped nothing): the row's
+    /// write mark becomes the stamp's.
+    pub(crate) fn note_stamped(
+        &mut self,
+        rec: &Rec,
+        cx: &AccessContext,
+        t: &TableDef,
+        marked: Option<StampedWrite>,
+    ) -> Result<(), Signal> {
+        if let Some(m) = marked {
+            m.note(self.store_for(rec)?, cx, t);
+        }
+        Ok(())
     }
 
     /// The write mark of the stored row of `rec`'s table with `row`'s primary key, in `rec`'s store and company: 0 for a row
@@ -62,7 +79,7 @@ impl Session {
 }
 
 fn has_row_version(t: &TableDef) -> bool {
-    t.fields.iter().any(|f| f.id == 2_000_000_005)
+    t.fields.iter().any(|f| f.id == crate::hostvalues::SYSTEM_ROW_VERSION)
 }
 
 #[cfg(test)]
