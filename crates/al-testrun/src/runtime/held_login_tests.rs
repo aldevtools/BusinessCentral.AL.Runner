@@ -336,7 +336,9 @@ fn marked_tests(own: bool) -> Vec<(String, bool)> {
             al_builtins::assumptions::clear_hits();
             let inst = session.instance(t);
             let ran = session.call(t, r, inst, Vec::new());
-            assert!(ran.is_ok(), "{}: {:?}", o.routines[r].name, ran.err());
+            // An AL error (a read of an empty table) still ran the test; a refusal did not.
+            let refused = matches!(ran, Err(al_builtins::native::Signal::Unsupported(_)));
+            assert!(!refused, "{}: {:?}", o.routines[r].name, ran.err());
             let got = al_builtins::assumptions::take_hit_bits();
             assert!(got == HitBits::EMPTY || got == marks, "{got:?}");
             (o.routines[r].name.clone(), got != HitBits::EMPTY)
