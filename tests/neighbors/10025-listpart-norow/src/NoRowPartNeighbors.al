@@ -1417,6 +1417,21 @@ codeunit 79529 "NB NRP Tests"
     end;
 
     [Test]
+    procedure ViewNewRecordInPageExtension_KeepsBlank()
+    var
+        Store: Codeunit "NB NRP Store";
+        Host: TestPage "NB NRP H 21";
+    begin
+        // An OnNewRecord declared in a page extension is not measured: main's blank record.
+        Seed();
+        Store.SetRead('NOT READ');
+        Host.OpenView();
+        Host.ReadPart.Invoke();
+        Host.Close();
+        Check('/0/No/', Store.GetRead());
+    end;
+
+    [Test]
     procedure ViewPopulateAllFields_KeepsBlank()
     var
         Store: Codeunit "NB NRP Store";
@@ -1586,6 +1601,82 @@ page 79550 "NB NRP H 20"
                 field(NoCtl; Rec."No.") { ApplicationArea = All; }
             }
             part(P; "NB NRP P ViewSub")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Item No." = field("No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadPart)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Store: Codeunit "NB NRP Store";
+                begin
+                    Store.SetRead(CurrPage.P.Page.Snap());
+                end;
+            }
+        }
+    }
+}
+
+page 79521 "NB NRP P ViewExt"
+{
+    PageType = ListPart;
+    SourceTable = "NB NRP Row";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    SourceTableView = where("Show Line" = const(true));
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ItemCtl; Rec."Item No.") { ApplicationArea = All; }
+                field(LineCtl; Rec.Line) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Snap(): Text
+    begin
+        exit(Rec."Item No." + '/' + Format(Rec.Line) + '/' + Format(Rec."Show Line") + '/' + Rec.Cat);
+    end;
+}
+
+pageextension 79552 "NB NRP P ViewExt Ext" extends "NB NRP P ViewExt"
+{
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
+}
+
+page 79551 "NB NRP H 21"
+{
+    PageType = Card;
+    SourceTable = "NB NRP Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+            part(P; "NB NRP P ViewExt")
             {
                 ApplicationArea = All;
                 SubPageLink = "Item No." = field("No.");

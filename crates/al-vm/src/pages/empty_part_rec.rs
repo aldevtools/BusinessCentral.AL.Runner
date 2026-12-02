@@ -271,7 +271,7 @@ impl Session {
         }
         let goto_record = self.host_move_running == Some(HostMove::moved(PageMethod::GoToRecord));
         let card_shape = (self.part_open_running || (goto_record && host_view)) && self.top_card_or_document(host);
-        let goto_key = self.host_move_running == Some(HostMove::moved(PageMethod::GoToKey)) && host_view;
+        let goto_key = self.goto_key_of_view_host(host);
         let list_cell = self.list_host_cell(st, host)?;
         if !card_shape
             && !goto_key
@@ -354,9 +354,7 @@ impl Session {
                 && !h.draft
                 && self.engine.object_facts[h.object as usize].page_type == Some(al_ir::PageType::Card)
         };
-        let landing = self.part_open_running
-            || (self.host_move_running == Some(HostMove::moved(PageMethod::GoToKey))
-                && host.borrow().mode == PageMode::View);
+        let landing = self.part_open_running || self.goto_key_of_view_host(host);
         if !(card_on_row && landing)
             || self.object_property(object, "PopulateAllFields").is_some()
             || !self.new_record_as_measured(st)
@@ -405,6 +403,11 @@ impl Session {
         Ok(r.filters
             .iter()
             .all(|f| (f.group == LINK_GROUP || f.group == 2) && measured_type(f.field)))
+    }
+
+    /// Whether a GoToKey of `host`, opened for view, is what moves the part.
+    fn goto_key_of_view_host(&self, host: &St) -> bool {
+        self.host_move_running == Some(HostMove::moved(PageMethod::GoToKey)) && host.borrow().mode == PageMode::View
     }
 
     /// Whether the OnNewRecord of part `st` is one the cells measured: none (the reporter's parts), the probe's, which only logs
