@@ -1,0 +1,3 @@
+# key	entry	version
+PH1 Close Only::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al EA-EG; corpus PR 1647 SqMixedAccess.al MA)
+# Keep main answer (no row): PH2 (a PageHandler sets IsolatedStorage before it closes), PH3 (it calls UserId), PH4 (it calls Sleep), PH5 (it reads a Record), PH6 (it calls NumberSequence.Next): EG's handler only closes its page; every other call it makes while it runs counts as side code.

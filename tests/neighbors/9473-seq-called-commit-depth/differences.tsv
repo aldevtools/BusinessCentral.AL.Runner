@@ -1,0 +1,10 @@
+# key	entry	version
+D3 Depth::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, SqCalledCommit.al CC :174: three procedure calls below the body, frame depth 4 with no run frame; main refuses, BC 29: main answers the same)	27
+D3 Depth::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, SqCalledCommit.al CC :174: three procedure calls below the body, frame depth 4 with no run frame; main refuses, BC 29: main answers the same)	28
+# Keep main's answer on every major (no row): TG1 (a table OnInsert trigger takes the sequence and commits), HG1 (a MessageHandler
+# does), PG1 (the OnOpenPage of a Card page does): frames of a trigger, handler or page routine, no cell has one. D4 and D5 (four and five procedure calls below the body, frame depths 5
+# and 6), D6 (six procedure calls, frame depth 7 with no run frame: CD has depth 7 only with one), R3 (a Codeunit.Run from the body into a chain of two, PRPP: CL is PPRP and CR is PPPR, no cell has the Run first), R7 (a Codeunit.Run from the body into a chain of five, PRPPPPP: CD-CK are PPPRPPP), U1 (a Codeunit.Run
+# from the body whose OnRun commits, depth 2 with one run frame: CA has depth 2 only with none), R2 (a Codeunit.Run into
+# one procedure that commits, depth 3 with one run frame), R4 and R5 (a Codeunit.Run into a chain, frame depths 5 and 6),
+# G5 (a guarded run begun in the body whose OnRun commits at frame depth 5, its end at 1). No cell of SqCalledCommit.al
+# has these frame sequences.
