@@ -9,3 +9,5 @@ NB NRP Tests::KeyConstViewNonKeyLink_KeyValue	ASSUMED no-row-part-view-or-non-ke
 NB NRP Tests::SubPageViewNonKey_KeyValue	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 NoRowPartListTemp.al:5719 Rec_LT_L1_V2_A: main leaves Rec blank, BC holds the key value)
 NB NRP Tests::KeyRangeLinkAndView_Blank	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 Rec_LT_L6_V1_A: a key range sets nothing; same value as main, now served by the entry)
 NB NRP Tests::ViewRangeOnKey_Blank	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 NoRowPartListTemp.al:6895 Rec_LT_L1_V4_A: a view range on the key blanks it; same value as main, now served by the entry)
+NB NRP Tests::ViewOnNewRecord_KeyValue	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 NoRowPartListTemp.al Rec_LT_L1_V1_A view host action, the probe's parts declare OnNewRecord; this part's OnNewRecord is empty: main leaves Rec blank, BC holds the key value)
+NB NRP Tests::ViewOnNewRecord_GoToKey_KeyValue	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 NoRowPartListTemp.al Rec_LT_L1_V1_A goto H2 host action: main leaves Rec blank after GoToKey of a host opened for view, BC holds H2)

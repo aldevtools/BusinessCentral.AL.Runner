@@ -1187,6 +1187,7 @@ codeunit 79529 "NB NRP Tests"
     Subtype = Test;
     TestPermissions = Disabled;
 
+
     [Test]
     procedure ViewAndNonKeyLink_KeyValue()
     var
@@ -1356,11 +1357,57 @@ codeunit 79529 "NB NRP Tests"
     end;
 
     [Test]
-    procedure ViewOnNewRecord_KeepsBlank()
+    procedure ViewOnNewRecord_KeyValue()
     var
         Store: Codeunit "NB NRP Store";
         Host: TestPage "NB NRP H 12";
     begin
+        Seed();
+        Store.SetRead('NOT READ');
+        Host.OpenView();
+        Host.ReadPart.Invoke();
+        Host.Close();
+        Check('H1/0/No/', Store.GetRead());
+    end;
+
+    [Test]
+    procedure ViewOnNewRecord_GoToKey_KeyValue()
+    var
+        Store: Codeunit "NB NRP Store";
+        Host: TestPage "NB NRP H 12";
+    begin
+        Seed();
+        Host.OpenView();
+        Host.GoToKey('H2');
+        Store.SetRead('NOT READ');
+        Host.ReadPart.Invoke();
+        Host.Close();
+        Check('H2/0/No/', Store.GetRead());
+    end;
+
+    [Test]
+    procedure ViewOnNewRecord_EditGoToKey_KeepsBlank()
+    var
+        Store: Codeunit "NB NRP Store";
+        Host: TestPage "NB NRP H 12";
+    begin
+        // GoToKey of a host opened for edit is not measured: main's blank record.
+        Seed();
+        Host.OpenEdit();
+        Host.GoToKey('H2');
+        Store.SetRead('NOT READ');
+        Host.ReadPart.Invoke();
+        Host.Close();
+        Check('/0/No/', Store.GetRead());
+    end;
+
+    [Test]
+    procedure ViewNewSubscriber_KeepsBlank()
+    var
+        Store: Codeunit "NB NRP Store";
+        Host: TestPage "NB NRP H 20";
+    begin
+        // An OnNewRecord subscriber on the part is not measured: main's blank record.
         Seed();
         Store.SetRead('NOT READ');
         Host.OpenView();
@@ -1485,4 +1532,82 @@ codeunit 79529 "NB NRP Tests"
         if Expected <> Actual then
             Error('Expected <%1>, got <%2>', Expected, Actual);
     end;
+}
+
+codeunit 79528 "NB NRP New Subscriber"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NB NRP P ViewSub", 'OnNewRecordEvent', '', false, false)]
+    local procedure OnNew(var Rec: Record "NB NRP Row"; BelowxRec: Boolean; var xRec: Record "NB NRP Row")
+    begin
+    end;
+}
+
+page 79520 "NB NRP P ViewSub"
+{
+    PageType = ListPart;
+    SourceTable = "NB NRP Row";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    SourceTableView = where("Show Line" = const(true));
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ItemCtl; Rec."Item No.") { ApplicationArea = All; }
+                field(LineCtl; Rec.Line) { ApplicationArea = All; }
+            }
+        }
+    }
+
+
+    procedure Snap(): Text
+    begin
+        exit(Rec."Item No." + '/' + Format(Rec.Line) + '/' + Format(Rec."Show Line") + '/' + Rec.Cat);
+    end;
+}
+
+page 79550 "NB NRP H 20"
+{
+    PageType = Card;
+    SourceTable = "NB NRP Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+            part(P; "NB NRP P ViewSub")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Item No." = field("No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadPart)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Store: Codeunit "NB NRP Store";
+                begin
+                    Store.SetRead(CurrPage.P.Page.Snap());
+                end;
+            }
+        }
+    }
 }
