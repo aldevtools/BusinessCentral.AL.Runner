@@ -29,12 +29,30 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static NEXT_CLOCK: AtomicU64 = AtomicU64::new(1);
 
 /// The write marks of a store's rows, by table and primary key, and the clock that gave them.
+///
+/// A write only appends to `log`; the map `marks` takes the log when something reads a mark, when the store commits or
+/// when the log is long ([`RowWrites::settle`]). The map is an ordered tree like the rows, so settling a write costs a
+/// descent of the table's key order; a session that writes thousands of rows and reads no mark (the usual test) never pays it.
 #[derive(Clone, Default)]
 pub(super) struct RowWrites {
     /// The id of the clock that gave the marks (`WriteClock::id`); 0 while there are none.
     clock: u64,
     marks: PMap<Slot, PMap<Key, i64>>,
+    /// The changes of the marks since `marks` was settled, oldest first.
+    log: Vec<Change>,
 }
+
+/// One change of the marks, applied in order by [`RowWrites::settle`].
+#[derive(Clone)]
+enum Change {
+    Set(Slot, Key, i64),
+    Drop(Slot, Key),
+    DropTable(Slot),
+    Carry { from: Slot, to: Slot, moved: bool },
+}
+
+/// Changes the log holds before it is settled.
+const LOG_LIMIT: usize = 1 << 15;
 
 impl RowWrites {
     /// The row with key `k` of the table in `sl` was written: it holds `mark`, the mark of the write, or no mark (`None`,
@@ -46,50 +64,87 @@ impl RowWrites {
         if mark.clock != self.clock {
             *self = RowWrites {
                 clock: mark.clock,
-                marks: PMap::new(),
+                ..RowWrites::default()
             };
         }
-        if let Some(of_table) = self.marks.get_mut(sl) {
-            of_table.insert(k, mark.write);
-        } else {
-            let mut of_table = PMap::new();
-            of_table.insert(k, mark.write);
-            self.marks.insert(sl.clone(), of_table);
-        }
+        self.push(Change::Set(sl.clone(), k, mark.write));
     }
 
     /// Whether a row of the table in `sl` may hold a mark.
     pub(super) fn holds(&self, sl: &Slot) -> bool {
-        self.marks.contains_key(sl)
+        !self.log.is_empty() || self.marks.contains_key(sl)
     }
 
     /// The row with key `k` of the table in `sl` left its place (or a new row took it).
     pub(super) fn drop(&mut self, sl: &Slot, k: &Key) {
-        if let Some(of_table) = self.marks.get_mut(sl) {
-            of_table.remove(k);
+        if self.holds(sl) {
+            self.push(Change::Drop(sl.clone(), k.clone()));
         }
     }
 
     /// Every row of the table in `sl` left its place.
     pub(super) fn drop_table(&mut self, sl: &Slot) {
-        if !self.marks.is_empty() {
-            self.marks.remove(sl);
+        if self.holds(sl) {
+            self.push(Change::DropTable(sl.clone()));
         }
     }
 
     /// The rows of the table in `from` now are (also) the rows of the table in `to`, with their system fields: `to`
     /// holds the marks of `from`, and `from` keeps them unless `moved`.
     pub(super) fn carry_table(&mut self, from: &Slot, to: Slot, moved: bool) {
-        let of_table = if moved {
-            self.marks.remove(from)
-        } else {
-            self.marks.get(from).cloned()
-        };
-        match of_table {
-            Some(m) => {
-                self.marks.insert(to, m);
+        if self.holds(from) || self.holds(&to) {
+            self.push(Change::Carry {
+                from: from.clone(),
+                to,
+                moved,
+            });
+        }
+    }
+
+    fn push(&mut self, change: Change) {
+        self.log.push(change);
+        if self.log.len() >= LOG_LIMIT {
+            self.settle();
+        }
+    }
+
+    /// Applies the log to the map.
+    pub(super) fn settle(&mut self) {
+        for change in std::mem::take(&mut self.log) {
+            match change {
+                Change::Set(sl, k, write) => {
+                    if let Some(of_table) = self.marks.get_mut(&sl) {
+                        of_table.insert(k, write);
+                    } else {
+                        let mut of_table = PMap::new();
+                        of_table.insert(k, write);
+                        self.marks.insert(sl, of_table);
+                    }
+                }
+                Change::Drop(sl, k) => {
+                    if let Some(of_table) = self.marks.get_mut(&sl) {
+                        of_table.remove(&k);
+                    }
+                }
+                Change::DropTable(sl) => {
+                    self.marks.remove(&sl);
+                }
+                Change::Carry { from, to, moved } => {
+                    let of_table = if moved {
+                        self.marks.remove(&from)
+                    } else {
+                        self.marks.get(&from).cloned()
+                    };
+                    match of_table {
+                        Some(m) => {
+                            self.marks.insert(to, m);
+                        }
+                        None => {
+                            self.marks.remove(&to);
+                        }
+                    }
+                }
             }
-            None => self.drop_table(&to),
         }
     }
 }
@@ -156,10 +211,11 @@ impl MemStore {
 
     /// The write mark of the row of `t` with primary key `pk`, as `clock` reads it: 0 for a row no marked write of
     /// `clock`'s session wrote (and for no row).
-    pub fn row_write(&self, cx: &AccessContext, t: &TableDef, pk: &[Value], clock: &WriteClock) -> i64 {
-        if self.row_writes.clock != clock.id || self.row_writes.marks.is_empty() {
+    pub fn row_write(&mut self, cx: &AccessContext, t: &TableDef, pk: &[Value], clock: &WriteClock) -> i64 {
+        if self.row_writes.clock != clock.id {
             return 0;
         }
+        self.row_writes.settle();
         (self.row_writes.marks.get(&slot(cx, t)))
             .and_then(|of_table| of_table.get(&Key::of(t, pk.to_vec())).copied())
             .unwrap_or(0)
@@ -218,6 +274,7 @@ mod tests {
             (s.row_write(&cx, &t, &pk("A"), &c), s.row_write(&cx, &t, &pk("B"), &c)),
             (0, 0)
         );
+        s.insert(&cx, &t, row("B", 1, 1)).unwrap();
         marked(&mut s, &cx, &t, "B", c.write());
         s.delete(&cx, &t, &pk("B")).unwrap();
         s.insert(&cx, &t, row("B", 1, 1)).unwrap();
@@ -315,6 +372,30 @@ mod tests {
         assert_eq!(
             (s.row_write(&a, &t, &pk("X"), &c), s.row_write(&d, &t, &pk("X"), &c)),
             (1, 0)
+        );
+    }
+
+    // A log that reaches its limit is settled on the way, and a read, a commit and a rollback see every change in order.
+    #[test]
+    fn a_long_log_settles_and_a_commit_and_a_rollback_keep_the_order_of_the_changes() {
+        let (t, cx, mut c) = (table(), cx("C"), WriteClock::default());
+        let mut s = MemStore::default();
+        s.insert(&cx, &t, row("A", 1, 1)).unwrap();
+        for _ in 0..(super::LOG_LIMIT + 3) {
+            marked(&mut s, &cx, &t, "A", c.write());
+        }
+        let last = (super::LOG_LIMIT + 3) as i64;
+        assert_eq!(s.row_write(&cx, &t, &pk("A"), &c), last);
+        s.insert(&cx, &t, row("B", 1, 1)).unwrap();
+        marked(&mut s, &cx, &t, "B", c.write());
+        s.delete(&cx, &t, &pk("B")).unwrap();
+        s.insert(&cx, &t, row("B", 1, 1)).unwrap();
+        s.commit();
+        marked(&mut s, &cx, &t, "A", c.write());
+        s.rollback();
+        assert_eq!(
+            (s.row_write(&cx, &t, &pk("A"), &c), s.row_write(&cx, &t, &pk("B"), &c)),
+            (last, 0)
         );
     }
 }

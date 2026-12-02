@@ -45,8 +45,9 @@ impl Session {
     }
 
     /// [`Session::row_written_at`] for a row of the database, in the access context `cx`.
-    pub(crate) fn db_row_written_at(&self, cx: &AccessContext, t: &TableDef, row: &[Value]) -> Option<i64> {
-        has_row_version(t).then(|| self.store.row_write(cx, t, &t.primary_key(row), &self.writes))
+    pub(crate) fn db_row_written_at(&mut self, cx: &AccessContext, t: &TableDef, row: &[Value]) -> Option<i64> {
+        let clock = self.writes;
+        has_row_version(t).then(|| self.store.row_write(cx, t, &t.primary_key(row), &clock))
     }
 }
 

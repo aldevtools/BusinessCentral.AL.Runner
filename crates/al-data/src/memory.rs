@@ -1696,6 +1696,7 @@ impl Store for MemStore {
         self.committed_emptied = self.emptied.clone();
         self.committed_written = self.written.clone();
         self.committed_written_stamps = self.written_stamps.clone();
+        self.row_writes.settle();
         self.committed_row_writes = self.row_writes.clone();
     }
 
