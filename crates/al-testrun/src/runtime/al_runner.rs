@@ -322,6 +322,8 @@ impl Steps {
         }
         let permissions = codeunit_permissions(obj);
         let on_run_wrote = session.row_versions_handed_out() != rows_from.get();
+        // An OnRun the time limit stopped: OnAfterTestRun runs to its end, as after a stopped test method (`after`).
+        session.clear_stop();
         after_test_run(session, *runner, instance, obj, "OnRun", &permissions, success)?;
         if !on_run_wrote {
             rows_from.set(session.row_versions_handed_out());
