@@ -204,6 +204,7 @@ mod var_option;
 mod variant_copy;
 mod version_entry;
 mod view_empty;
+mod view_malformed;
 mod view_unknown;
 mod views;
 mod views_cross_enum;
