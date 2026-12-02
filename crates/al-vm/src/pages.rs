@@ -267,6 +267,7 @@ mod modal_close_save_error;
 mod own_area_caption;
 mod triggerless_action;
 pub(crate) use code_close_veto::{CodeCloseVeto, PageTrigger, TriggerKind};
+mod client_arithmetic;
 mod controls;
 mod cue_value;
 mod currpage_run_typed_key;
@@ -1179,11 +1180,12 @@ impl Session {
 
     /// The value of the routine behind property value `v` of control `idx`; `None` for a literal.
     fn prop_routine_value(&mut self, st: &St, idx: usize, v: &ir::PropVal) -> Result<Option<Value>, Signal> {
-        match v {
+        let r = match v {
             ir::PropVal::Lit(_) => Ok(None),
             ir::PropVal::Routine(r) => self.control_routine(st, idx, *r).map(Some),
             ir::PropVal::Ext(e, r) => self.owner_routine(st, Some(*e), *r).map(Some),
-        }
+        };
+        self.refuse_raised_arithmetic(st, idx, v, r)
     }
 }
 

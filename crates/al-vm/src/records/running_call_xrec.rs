@@ -178,6 +178,10 @@ impl Session {
     /// - Else, and when no call on the record runs: a plain call (record/PWTableGlobals.al:196-260 XRecPlainProc_*).
     pub(super) fn running_call_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         let table = rc.borrow().table as usize;
+        // The chains of a measured Insert(true) or Delete(true) (`insert_delete_xrec.rs`).
+        if let Some(x) = self.insert_delete_proc_xrec(object, rc, f) {
+            return x;
+        }
         // A table extension's insert or delete trigger runs on the record: its xRec is not measured, nor is the procedure's.
         if self.ext_trigger_xrec_running(table, rc) {
             return ProcXrec::PlainUnpinned(super::XREC_OF_EXT_INSERT_DELETE_TRIGGER);
@@ -234,7 +238,7 @@ impl Session {
     }
 
     /// The object of the instance of frame `f` (ADR-021), and the Rec and xRec its slots hold.
-    fn instance_rec_xrec(&self, f: &Frame) -> Option<(usize, Rec, Rec)> {
+    pub(super) fn instance_rec_xrec(&self, f: &Frame) -> Option<(usize, Rec, Rec)> {
         let fi = f.instance.borrow();
         let o = &self.engine.program.objects[fi.object as usize];
         let slot = |s: Option<usize>| s.and_then(|s| fi.globals.get(s));

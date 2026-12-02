@@ -27,6 +27,8 @@ pub(super) struct FailedSave<'a> {
     pub changes: WriteMark,
     /// The measured RunRequestPage the run made, if any (`request_page_closed`).
     pub page: Option<MeasuredPage>,
+    /// The SaveAs ran by number, or on a report variable that was not used before (`SaveRun::fresh`).
+    pub fresh: bool,
 }
 
 impl<'a> FailedSave<'a> {
@@ -45,6 +47,7 @@ impl<'a> FailedSave<'a> {
             output: &SaveOutput::Dataset,
             changes: WriteMark::default(),
             page: None,
+            fresh: false,
         }
     }
 
@@ -54,6 +57,7 @@ impl<'a> FailedSave<'a> {
             output,
             changes: end.changes,
             page: end.page,
+            fresh: end.fresh,
             ..self
         }
     }
@@ -63,6 +67,7 @@ impl<'a> FailedSave<'a> {
 pub(super) struct SaveRunEnd {
     changes: WriteMark,
     page: Option<MeasuredPage>,
+    fresh: bool,
 }
 
 /// What a run may change and still be the cells' shape: the write counts of the stores a run can write (the company's
@@ -98,16 +103,20 @@ impl Session {
     /// it ends; then it is cleared, and what it left is returned with the run's result for [`FailedSave::after`].
     pub(super) fn save_run<T>(
         &mut self,
-        report: usize,
+        (report, report_by_number): (usize, bool),
         enters: bool,
         body: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> (SaveRunEnd, Result<T, Signal>) {
         self.clear_trigger_origin();
         // The report body the SaveAs is about to start counts one.
         let expected = self.report.reports_started + 1;
+        // A SaveAs by number always runs a new instance; one on a report variable, a fresh one only when the variable was not
+        // used before (`fresh_receiver`).
+        let fresh = report_by_number || self.report.fresh_receiver;
         self.report.save_run = Some(crate::state::SaveRun {
             report,
             expected,
+            fresh,
             pending: None,
             page: None,
         });
@@ -116,8 +125,13 @@ impl Session {
             ..self.save_write_mark()
         };
         let ran = self.report_in_world(enters, body);
-        let page = self.report.save_run.take().and_then(|r| r.page);
-        (SaveRunEnd { changes, page }, ran)
+        let run = self.report.save_run.take();
+        let end = SaveRunEnd {
+            changes,
+            page: run.and_then(|r| r.page),
+            fresh: run.is_some_and(|r| r.fresh),
+        };
+        (end, ran)
     }
 
     /// The one method that clears the origin of an error (`failed_trigger`): a catch (`caught_errors.rs`), a SaveAs that answers
@@ -201,10 +215,10 @@ impl Session {
     /// cell measures it, and main's answer, the error before the page opened, can no longer be given.
     ///
     /// In a measured shape of a SaveAs run, the call is the RunRequestPage the cells measure: the page closed with OK or
-    /// with an error (its handler's, as the page runs no trigger of its own; or the held SetupPrinters error), and for the
-    /// static form only with an error (an error of the trigger after it returned is not measured), and no other report
-    /// started meanwhile. Its count is taken back, and the trigger that ran it is the one the error may leave
-    /// (`trigger_error_cover`). A Cancel is not measured.
+    /// with an error (its handler's, as the page runs no trigger of its own; or the held SetupPrinters error, which a
+    /// Cancel also gives), and for the static form only with an error (an error of the trigger after it returned is not
+    /// measured), and no other report started meanwhile. Its count is taken back, and the trigger that ran it is the one
+    /// the error may leave (`trigger_error_cover`). A Cancel is not measured, except with a held SetupPrinters error.
     pub(crate) fn request_page_closed(
         &mut self,
         inst: &Inst,
@@ -257,6 +271,59 @@ impl Session {
             self.report.reports_started -= own;
         }
         closed
+    }
+
+    /// Whether a report method ran on `inst` since it was made (`report_methods_ran`).
+    pub(crate) fn report_method_ran_on(&self, inst: &Inst) -> bool {
+        self.report
+            .report_methods_ran
+            .iter()
+            .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
+    }
+
+    /// Whether `inst`, the receiver `receiver` of a report method in frame `f`, is the fresh variable the SaveAs cells save
+    /// through: a local the routine declares, holding the instance its declaration made (`Frame::declared_reports`), whose
+    /// first use is the SaveAs (corpus pull request 1747, SaveAsTriggerErrorsReportExt.al at f19b3ef7: `SRX Mode` Save and
+    /// SaveStatement :85-122, the `_VariableAssigned_Pdf` tests :569-608). Nothing used it (not initialized, no report method
+    /// ran on it). A global, a parameter, a local that holds another instance (an assignment) and one handed by reference before
+    /// (`Clear`, a `var` argument: `forget_declared_reports`) are not fresh.
+    pub(crate) fn report_variable_fresh(&self, inst: &Inst, receiver: Option<&ir::Arg>, f: &crate::Frame) -> bool {
+        let declared = match receiver {
+            Some(ir::Arg::Ref(ir::Place::Local(slot))) => {
+                (f.declared_reports.iter()).any(|(s, w)| s == slot && w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
+            }
+            _ => false,
+        };
+        declared && !inst.borrow().initialized && !self.report_method_ran_on(inst)
+    }
+
+    /// The report variables the routine of `chunk` declares (`Chunk::report_locals`), by slot, with the instance each
+    /// declaration made in `locals`, its slots as the frame starts (`Frame::declared_reports`). None for a routine that runs
+    /// without a chunk.
+    pub(crate) fn declared_reports(
+        chunk: Option<&crate::exec::Chunk>,
+        locals: &[Value],
+    ) -> Vec<(usize, std::rc::Weak<RefCell<Instance>>)> {
+        let Some(c) = chunk.filter(|c| !c.report_locals.is_empty()) else {
+            return Vec::new();
+        };
+        (c.report_locals.iter())
+            .filter_map(|&i| match locals.get(i) {
+                Some(Value::Codeunit(rc)) => Some((i, Rc::downgrade(rc))),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A declared report local handed by reference to a builtin (`Clear`) or a procedure (a `var` argument) no longer counts
+    /// as declared (`Frame::declared_reports`): no cell passes the variable on before the save, and `Clear` of an unused
+    /// instance keeps it.
+    pub(crate) fn forget_declared_reports(args: &[ir::Arg], f: &mut crate::Frame) {
+        let by_ref = |slot: usize| {
+            args.iter()
+                .any(|a| matches!(a, ir::Arg::Ref(ir::Place::Local(l)) if *l == slot))
+        };
+        f.declared_reports.retain(|(s, _)| !by_ref(*s));
     }
 
     /// Notes that a report method ran on the instance it was called on, or for a `CurrReport` call on the running one
@@ -389,12 +456,7 @@ impl Session {
     /// instance is initialized and no report method ran on it since it was made (`note_report_method`), and the report and
     /// its page are the cells' (`report_page_facts`).
     fn request_page_facts(&self, inst: &Inst, schema: &Schema) -> bool {
-        let methods_ran = self
-            .report
-            .report_methods_ran
-            .iter()
-            .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)));
-        inst.borrow().initialized && !methods_ran && self.report_page_facts(schema)
+        inst.borrow().initialized && !self.report_method_ran_on(inst) && self.report_page_facts(schema)
     }
 
     /// The other report as the cells have it: processing-only, with no SaveValues, no RequestFilterFields and no extension;
@@ -553,9 +615,15 @@ impl Session {
         schema: &Schema,
         call: &FailedSave,
     ) -> Cover {
-        let Some((_, kind)) = site.filter(|(object, _)| *object == schema.object) else {
+        // The origin is the report's own trigger, or the OnPreReport of its one report extension
+        // (corpus pull request 1747, SaveAsTriggerErrorsReportExt.al at f19b3ef7: "SRX Rdlc Ext" :164-181, "SRX Word Ext"
+        // :221-238, "SRX No Layout Ext" :639-656; `Extensions::OneAddingColumnsAndOnPreReport`, read below).
+        let Some((origin, kind)) =
+            site.filter(|(object, _)| *object == schema.object || schema.report().extensions.as_slice() == [*object])
+        else {
             return Cover::Not;
         };
+        let from_extension = origin != schema.object;
         // A measured RunRequestPage of another report (`request_page_closed`): the error comes from its handler, the held
         // SetupPrinters error or the trigger that ran it, so it leaves that same trigger; and the cells save a Word report with
         // no extension ("RPT SaveAsReqPage Word Rpt", SaveAsTriggerRequestPage.al:195-234), in the six call forms
@@ -580,10 +648,16 @@ impl Session {
             return Cover::Not;
         }
         let r = save::report_facts_of(&self.engine.program, schema);
+        // With an extension that has an OnPreReport of its own, the cells raise in the report's OnPreReport (site 1) or in
+        // the extension's (site 5) and nowhere else (SaveAsTriggerErrorsReportExt.al `SRX Mode` :73-83).
+        let extension_trigger = r.extensions == Extensions::OneAddingColumnsAndOnPreReport;
+        if (from_extension || extension_trigger) && !(extension_trigger && kind == TrigKind::Pre) {
+            return Cover::Not;
+        }
         if page.is_some() && (r.kind != Kind::Word || r.extensions != Extensions::None) {
             return Cover::Not;
         }
-        if self.measured_trigger_error_save(&r, schema, call) {
+        if self.measured_trigger_error_save(&r, schema, call, (kind, from_extension)) {
             return Cover::Assumed;
         }
         let report = schema.report();
@@ -602,11 +676,29 @@ impl Session {
     }
 
     /// The call, session and report facts of the assumed cells (see [`Session::trigger_error_cover`]).
-    fn measured_trigger_error_save(&self, r: &ReportFacts, schema: &Schema, call: &FailedSave) -> bool {
+    fn measured_trigger_error_save(
+        &self,
+        r: &ReportFacts,
+        schema: &Schema,
+        call: &FailedSave,
+        (kind, from_extension): (TrigKind, bool),
+    ) -> bool {
+        // The variable form `Rep.SaveAs('', Format, OutStream)` on a fresh variable reads as the static form, measured for a
+        // report whose extension has an OnPreReport of its own (SaveAsTriggerErrorsReportExt.al at f19b3ef7: the `_Variable_`
+        // tests :328-566 and the `_VariableAssigned_Pdf` ones :569-608 of "SRX SaveAs Report Ext Tests"), and for an RDLC or
+        // Word report whose extension only adds a column ("SRX Rdlc Col Ext" :703-712, "SRX Word Col Ext" :752-761), with the
+        // error in the report's OnPreReport ("SRX Col Ext Tests" :870-942).
+        let variable = call.by_variable
+            && match r.extensions {
+                Extensions::OneAddingColumnsAndOnPreReport => true,
+                Extensions::OneAddingColumns => kind == TrigKind::Pre && matches!(r.kind, Kind::Word | Kind::Rdlc),
+                _ => false,
+            }
+            && call.fresh;
         let session = match call.output {
             SaveOutput::Rendered(plan) if matches!(call.format, "Pdf" | "Word") => {
                 let f = plan.facts();
-                f.call == save::Call::StaticPlain
+                (f.call == save::Call::StaticPlain || (variable && f.call == save::Call::Other))
                     && f.target == save::Target::Stream
                     && !f.custom
                     && !f.company_build
@@ -617,7 +709,8 @@ impl Session {
             SaveOutput::Dataset if call.format == "Xml" => !self.company_build && !self.output_is_ignored(schema),
             _ => false,
         };
-        let report = !call.by_variable && !r.processing_only && r.data_items == DataItems::One && !r.init_triggers;
+        let report =
+            (!call.by_variable || variable) && !r.processing_only && r.data_items == DataItems::One && !r.init_triggers;
         let one_rendering_layout = r.sole_layout && r.decl == save::Decl::Rendering;
         let shape = match (r.kind, r.extensions) {
             (Kind::Word | Kind::Rdlc, Extensions::None | Extensions::OneAddingColumns) => one_rendering_layout,
@@ -625,6 +718,13 @@ impl Session {
             // No layout of its own; the extension's Word layout is not the default ("SAE No Layout Rpt", SaveAs_NoLayoutExtWord_*:
             // as Pdf and Word ReportNoLayout comes first, `cells_platform_first`).
             (Kind::Other, Extensions::OneAddingWordLayout) => call.format == "Xml",
+            // An extension that adds a column and an OnPreReport of its own: RDLC or Word ("SRX Rdlc Rpt", "SRX Word Rpt"),
+            // either OnPreReport; with no layout ("SRX No Layout Rpt") only the extension's, as Xml (as Pdf and Word
+            // ReportNoLayout comes first).
+            (Kind::Word | Kind::Rdlc, Extensions::OneAddingColumnsAndOnPreReport) => one_rendering_layout,
+            (Kind::Other, Extensions::OneAddingColumnsAndOnPreReport) => {
+                call.format == "Xml" && from_extension && !r.own_layout
+            }
             _ => false,
         };
         session && report && shape

@@ -96,6 +96,15 @@ codeunit 97246 "NBW Tests"
         Saved(1, 5, 1, false, 'false, Dialog/W1');
     end;
 
+    // The static RunRequestPage, with the SetupPrinters subscriber failing, in the OnPreReport of a report saved inside the
+    // SaveAs report's OnPreReport: not a position the cells measure, so main's answer is kept.
+    [Test]
+    [HandlerFunctions('OtherPage')]
+    procedure Word_StaticRunRequestPageInANestedSaveAs_SetupPrintersError_PdfBoolean_NotMeasured()
+    begin
+        Saved(1, 6, 0, true, 'false, Dialog/W3');
+    end;
+
     [RequestPageHandler]
     procedure OtherPage(var RP: TestRequestPage "NBW Other Rpt")
     var
@@ -272,6 +281,30 @@ codeunit 97248 "NBW Top Tests"
         // One call with the subscriber quiet, so that the bound handler runs once in every runtime.
         Params := Mode.RunStatic();
         Check(Got, 'raised Dialog/W3, handler calls 0');
+    end;
+
+    // The measured cell's binding plus a [ReportHandler] for the other report, the only fact that differs. A [ReportHandler] and
+    // a [RequestPageHandler] for one report in one test are refused (which one answers is not pinned), on main as on head.
+    [Test]
+    [HandlerFunctions('OtherPage,QuietReport')]
+    procedure TopLevel_StaticRunRequestPage_SetupPrintersError_ReportHandler_NotMeasured()
+    var
+        Mode: Codeunit "NBW Mode";
+        Answer: Text;
+        Params: Text;
+    begin
+        Mode.Set(0, 0, 0, true);
+        ClearLastError();
+        Answer := Got(TryStatic());
+        Mode.Set(0, 0, 0, false);
+        // One call with the subscriber quiet, so that the bound handler runs once in every runtime.
+        Params := Mode.RunStatic();
+        Check(Answer, 'raised Dialog/W3');
+    end;
+
+    [ReportHandler]
+    procedure QuietReport(var Rpt: Report "NBW Other Rpt")
+    begin
     end;
 
     [RequestPageHandler]

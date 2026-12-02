@@ -107,6 +107,8 @@ pub(crate) enum Extensions {
     /// or `modify`), to a report with no layout of its own (`ReportLayout::None`: no DefaultRenderingLayout, no DefaultLayout,
     /// no layout property, no layout section) whose data items have a column.
     OneAddingWordLayout,
+    /// Exactly one, which adds columns and an OnPreReport of its own (no OnPostReport, data item, label or `modify`).
+    OneAddingColumnsAndOnPreReport,
     Other,
 }
 
@@ -337,6 +339,7 @@ describe!(Extensions {
     Extensions::None => "none",
     Extensions::OneAddingColumns => "one adding columns",
     Extensions::OneAddingWordLayout => "one adding a Word layout to a report with no layout of its own",
+    Extensions::OneAddingColumnsAndOnPreReport => "one adding columns and an OnPreReport",
     Extensions::Other => "another set",
 });
 describe!(Triggers { Triggers::None => "none", Triggers::WithoutOnPost => "without OnPostReport", Triggers::OnPost => "with OnPostReport" });

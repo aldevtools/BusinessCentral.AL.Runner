@@ -394,6 +394,13 @@ pub struct PageState {
     /// A Card with a `Control::visible_row_field` control opened on a route no probe measured, on a major where such a
     /// control reads Yes (`freeze_visible`): the open runs, and a Visible read of such a control is refused.
     pub visible_route_unmeasured: bool,
+    /// This open is one corpus pull request 1706 measured for its control expressions with a binary arithmetic operator
+    /// (`client_arithmetic.rs`, set before OnInit of every open): their measured answers apply. Otherwise the page keeps
+    /// main's way, the expressions run as AL code, and an error out of one is refused.
+    pub client_arithmetic_measured: bool,
+    /// On such a page, each Visible frozen at the open with its measured answer, with what main froze there: its value, or
+    /// the refusal of an error out of it (`client_arithmetic_visible`). Empty when no answer was given.
+    pub client_arithmetic_main_visible: Vec<(usize, Result<bool, al_builtins::native::Signal>)>,
     /// The session language when the page opened: OptionCaptionML shows the captions of that language, whatever
     /// `GlobalLanguage` says later (pages/controls/AaFieldProps.al:179-219, pages/extensions/
     /// ZModifyControls.al:322-360). `None` before the first open.
@@ -1195,6 +1202,56 @@ impl PageState {
     /// The same for the test's own `TestPage.OpenView`: the entry condition of a rule whose pins all open with OpenView.
     pub(crate) fn test_open_view(&self) -> bool {
         self.opened_by_test && self.mode == PageMode::View && !self.modal && self.host.is_none()
+    }
+
+    /// Whether this page was opened on one of the routes the page-event and page-procedure probes measure (corpus PRs
+    /// 1798 and 1799) and is still as it opened: the test's own OpenView or OpenEdit; the static `Page.Run(Id, Rec)` caught
+    /// by `TestPage.Trap` (`PageRunCall::StaticWithRecord`) or answered by a PageHandler; the static
+    /// `Page.RunModal(Id, Rec)`, called as a statement, answered by a ModalPageHandler. On every route: no Edit or View
+    /// action switched the mode since the open and the page is not, and never was, in lookup mode. Not OpenNew, a Page
+    /// variable's run (SetRecord, SetTableView, LookupMode), a field argument or a RunModal whose result is used.
+    pub(crate) fn opened_by_a_cell_route(&self) -> bool {
+        let test_open = self.opened_by_test && matches!(self.mode, PageMode::View | PageMode::Edit);
+        let trapped =
+            self.caught_by_trap && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord);
+        let run = !self.caught_by_trap && self.page_run.as_ref().is_some_and(|r| r.is_static_with_record());
+        let modal =
+            self.modal && !self.caught_by_trap && self.static_run_record_only && self.modal_run == ModalRun::Static;
+        self.open
+            && !self.mode_switched_since_open
+            && !self.lookup
+            && self.lookup_kind == LookupKind::None
+            && !self.lookup_page_from_table
+            && (test_open || trapped || run || modal)
+    }
+
+    /// Whether this page's rows were read only the way the probes' cells read them since it opened: the test client's
+    /// reads, `First` (while no `Next` came before it) and `Next`, action invokes when `after_actions` (the page-event cells read their OnAfterGetRecord log
+    /// after an action; the page-procedure cells hand nothing over after one), and no `CurrPage.Update` or `SaveRecord` of
+    /// the page's own code (its `code_calls`, kept only while fewer than three). A `GoToKey`, `Previous`, `Last`, a filter
+    /// set through the TestPage or any other call is not measured.
+    pub(crate) fn rows_read_by_open_or_next(&self, after_actions: bool) -> bool {
+        use crate::pages::pinned_shape::TestCall;
+        use al_builtins::page_op::PageMethod;
+        // `First` only while no `Next` came before it: the cells call First right after the open, then Next.
+        let mut next_seen = false;
+        !self.test_calls_overflow
+            && self.code_calls.len() < 3
+            && !self
+                .code_calls
+                .iter()
+                .any(|m| matches!(m, PageMethod::Update | PageMethod::SaveRecord))
+            && self.test_calls.iter().all(|c| {
+                let first_after_next = next_seen && *c == TestCall::Page(PageMethod::First);
+                next_seen |= *c == TestCall::Page(PageMethod::Next);
+                !first_after_next
+                    && (matches!(
+                        c,
+                        TestCall::Read
+                            | TestCall::Page(PageMethod::First | PageMethod::Next)
+                            | TestCall::Other(PageMethod::Value)
+                    ) || after_actions && *c == TestCall::Other(PageMethod::Invoke))
+            })
     }
 
     /// The cursor leaves the line `New()` started: `after_new` is taken and its write marks are cleared with it.
