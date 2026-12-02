@@ -891,7 +891,11 @@ fn execute_runs_inline_code_against_the_apps_under_source_paths() {
         "code": "codeunit 50100 Clash { trigger OnRun() begin Message('x'); end; }"
     }));
     let r = s.line();
-    assert_eq!((r["exitCode"].as_i64(), r["tests"].clone()), (Some(3), json!([])), "{r}");
+    assert_eq!(
+        (r["exitCode"].as_i64(), r["tests"].clone()),
+        (Some(3), json!([])),
+        "{r}"
+    );
     s.send(json!({"command": "shutdown"}));
     s.line();
 }

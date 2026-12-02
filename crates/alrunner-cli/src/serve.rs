@@ -866,7 +866,8 @@ impl SourceApps {
         (std::iter::once(50100).chain(50000..=99999))
             .find(|id| !self.codeunit_ids.contains(id))
             .ok_or_else(|| {
-                "the apps under `sourcePaths` take every codeunit id of 50000-99999: send `code` as a whole object".into()
+                "the apps under `sourcePaths` take every codeunit id of 50000-99999: send `code` as a whole object"
+                    .into()
             })
     }
 }
@@ -875,7 +876,12 @@ impl SourceApps {
 /// on the apps under `sourcePaths` and takes their `platform` and `application` ([`SourceApps`]). Without either, and
 /// without Microsoft's apps in sight, the app has no dependencies (it runs at once); with `--bc-version`, `--dep`,
 /// `--package-cache` or `packagePaths` it is built for that BC version and sees the Base Application.
-fn inline_app(code: &str, sources: &SourceApps, with_microsoft: bool, bc_version: Option<&str>) -> Result<PathBuf, String> {
+fn inline_app(
+    code: &str,
+    sources: &SourceApps,
+    with_microsoft: bool,
+    bc_version: Option<&str>,
+) -> Result<PathBuf, String> {
     let dir = std::env::temp_dir().join(format!("al-runner-execute-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut app = json!({
@@ -905,7 +911,9 @@ fn inline_app(code: &str, sources: &SourceApps, with_microsoft: bool, bc_version
         code.to_string()
     } else {
         let id = sources.wrapper_id()?;
-        format!("codeunit {id} \"AL Runner Inline Execute\"\n{{\n    trigger OnRun()\n    begin\n{code}\n    end;\n}}\n")
+        format!(
+            "codeunit {id} \"AL Runner Inline Execute\"\n{{\n    trigger OnRun()\n    begin\n{code}\n    end;\n}}\n"
+        )
     };
     std::fs::write(dir.join("Inline.al"), source).map_err(|e| e.to_string())?;
     Ok(dir)
@@ -951,7 +959,8 @@ fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flag
             let read = (!sources.is_empty())
                 .then(|| SourceApps::read(&a, &sources, !is_object_declaration(code), ctx))
                 .transpose();
-            let dir = read.and_then(|s| inline_app(code, &s.unwrap_or_default(), with_microsoft, a.bc_version.as_deref()));
+            let dir =
+                read.and_then(|s| inline_app(code, &s.unwrap_or_default(), with_microsoft, a.bc_version.as_deref()));
             match dir {
                 Ok(dir) => {
                     a.execute_app = Some(dir.clone());
