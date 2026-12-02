@@ -190,8 +190,9 @@ macro_rules! session_fields {
                 // answers without the call.
                 calls_made,
                 // `pages.rs` (`write_mark`, compared before and after: `page_run_close.rs`, `pages/next_held_row_read.rs`,
-                // `pages/part_insert_swallowed.rs`, `pages/list_factbox_new_line.rs`, `pages/code_inserted_new_line.rs`).
-                deletes,
+                // `pages/part_insert_swallowed.rs`, `pages/list_factbox_new_line.rs`, `pages/code_inserted_new_line.rs`),
+                // and the rows' write marks it gave (`row_writes.rs`).
+                writes,
                 // `pages/empty_part_rec.rs` (`landing_store_state`).
                 rollbacks,
             }

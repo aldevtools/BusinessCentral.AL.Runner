@@ -252,8 +252,10 @@ impl Session {
                 let old_pk = child.primary_key(&row);
                 let mut changed = row.clone();
                 changed[r.pos] = new_value.clone();
+                let mut mark = None;
                 if let Some(i) = child.fields.iter().position(|f| f.id == 2_000_000_005) {
                     self.next_row_version += 1;
+                    mark = Some(self.writes.write());
                     // A row version of the database the open transaction's Inserts and Modifies do not account for
                     // (`Session::last_used_row_version`).
                     self.tx.open.row_versions.handed_out += 1;
@@ -262,7 +264,7 @@ impl Session {
                 }
                 self.stamp_row_modified(&child, &mut changed);
                 let changed = self.stored_view(&child, &changed);
-                let marked = crate::row_writes::StampedWrite::of(&child, &changed);
+                let marked = crate::row_writes::StampedWrite::of(&child, &changed, mark);
                 let in_key = child.keys[0].contains(&r.pos);
                 let (done, written) = if in_key {
                     match self

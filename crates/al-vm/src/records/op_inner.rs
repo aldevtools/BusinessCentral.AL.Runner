@@ -567,6 +567,7 @@ impl Session {
                 self.check_code_storage(&t, rec, false)?;
                 self.sql_timestamp_before(&t, rec, None)?;
                 let old_version = self.bump_row_version(&t, rec);
+                let mark = self.stamp_mark(&old_version);
                 self.sql_timestamp_after(&t, rec);
                 let stamped = self.stamp_insert(&t, rec);
                 // The key is chosen below the trigger: OnInsert starts with it still 0 and a
@@ -625,9 +626,7 @@ impl Session {
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
-                let marked = old_version
-                    .as_ref()
-                    .and_then(|_| crate::row_writes::StampedWrite::of(&t, &stored));
+                let marked = crate::row_writes::StampedWrite::of(&t, &stored, mark);
                 // A whole key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
                 match self
                     .store_for(rec)?
@@ -862,6 +861,7 @@ impl Session {
                 self.check_failed_insert_stale(&t, rec, stored_row.as_deref())?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
                 let old_version = self.modify_row_version(&t, rec, stored_row.as_deref());
+                let mark = self.stamp_mark(&old_version);
                 self.sql_timestamp_after(&t, rec);
                 let keeps_assigned = stored_row.as_deref().is_some_and(|s| {
                     crate::assigned_audit::modify_keeps_assigned_modified(&t, s, &rec.borrow().fields, &audit)
@@ -911,9 +911,7 @@ impl Session {
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 let before = self.store.change_counter();
-                let marked = old_version
-                    .as_ref()
-                    .and_then(|_| crate::row_writes::StampedWrite::of(&t, &stored));
+                let marked = crate::row_writes::StampedWrite::of(&t, &stored, mark);
                 match self
                     .store_for(rec)?
                     .modify(&cx, &t, stored)
@@ -2022,7 +2020,7 @@ impl Session {
                 self.run_ext_trigger(&t, "OnRename", rec, Some(&xrec))?;
                 self.raise_deferred_auto_increment(&cx, &t, rec, &xrec, (&old_pk, &old), auto_increment_refusal)?;
                 self.blank_key_rename_raise(&t, rec, blank_key, &old)?;
-                let stamped_rename = self.bump_row_version(&t, rec).is_some();
+                let mark = self.bump_row_version(&t, rec).map(|_| self.writes.mark().0);
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
                 if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
@@ -2074,10 +2072,7 @@ impl Session {
                 };
                 match outcome {
                     RenameOutcome::Renamed => {
-                        if let Some(m) = stamped_rename
-                            .then(|| crate::row_writes::StampedWrite::of(&t, &stored))
-                            .flatten()
-                        {
+                        if let Some(m) = crate::row_writes::StampedWrite::of(&t, &stored, mark) {
                             m.note(self.store_for(rec)?, &cx, &t);
                         }
                         // A Rename of another key with nothing written before it (no trigger write) is noted as one write of the

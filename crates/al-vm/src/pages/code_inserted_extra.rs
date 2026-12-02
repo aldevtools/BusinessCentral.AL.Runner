@@ -270,8 +270,8 @@ impl Session {
     }
 
     /// Whether, since the line began, the table field's insert was the store's first write and the page's table's only one, and
-    /// every other write went to other tables, as inserts or modifies (no delete anywhere): the line's SystemRowVersion is the
-    /// first one handed out after the line's mark (`new_line_writes`), every other row of the page's table is older than the
+    /// every other write went to other tables, as inserts or modifies (no delete anywhere): the line's write mark is the
+    /// first one the write clock gave after the line's mark (`new_line_writes`), every other row of the page's table is older than the
     /// mark, and the delete count is the mark's. For the `rewritten` row (`Inserted::Rewritten`) the line's version is the one
     /// the control's OnValidate began with (`ControlOnValidate::row_version`). ListNewLineWritesOtherTable.al (corpus pull
     /// request 1527, merged, and 1536, open) measures it under Page.RunModal: the table field inserts rows of another table (:328,
@@ -457,7 +457,7 @@ impl Session {
     }
 
     /// Whether no row of the page's table was written or deleted since the store's write mark was `(mark, deletes)`: every
-    /// stored row's SystemRowVersion is at most the mark, and the delete count is the mark's (`only_other_tables_written`).
+    /// stored row's write mark is at most the mark, and the delete count is the mark's (`only_other_tables_written`).
     fn page_table_kept_since(&mut self, st: &St, (mark, deletes): (i64, u64)) -> Result<bool, Signal> {
         if self.write_mark().1 != deletes {
             return Ok(false);
@@ -504,7 +504,7 @@ impl Session {
         self.ask_code_inserted_refresh(st)
     }
 
-    /// On the page's new line, the SystemRowVersion of the stored row Rec is, if any: what a control's OnValidate begins with
+    /// On the page's new line, the write mark of the stored row Rec is, if any: what a control's OnValidate begins with
     /// (`ControlOnValidate::row_version`, read by `inserted_by_table_field`). `None` off the new line and where the row cannot
     /// be read.
     pub(super) fn new_line_row_version(&mut self, st: &St) -> Option<i64> {

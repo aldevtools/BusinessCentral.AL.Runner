@@ -546,12 +546,12 @@ impl Session {
     /// Whether Rec is the row the table field's OnValidate inserted from the line before the control's OnValidate began (:30-37):
     /// the primary key is a Code field, then an AutoIncrement Integer field (:23-27, :44); the AutoIncrement field was blank when
     /// the line started and the Code field holds the line's value; the row is stored and was written after the line started and
-    /// before the control's own OnValidate began (its SystemRowVersion above the store's mark when the line started,
+    /// before the control's own OnValidate began (its write mark above the write clock's mark when the line started,
     /// `new_line_writes`, and not above the mark when the control's OnValidate began, `control_onvalidate`). The table has
     /// no table extension and no event subscriber; with `manual_unbound` (the page with code), manual subscribers nobody binds
     /// are allowed (ListNewLineFactboxesCode.al:255-275). `Inserted::Rewritten` for that row when the control's OnValidate then
     /// wrote it exactly once, with no delete and either no other-table write or one Insert of another table, before or after
-    /// it, the store's row versions moved by those writes only (`code_inserted_extra.rs`, ListNewLineExtraCode.al:443;
+    /// it, the write clock moved by those writes only (`code_inserted_extra.rs`, ListNewLineExtraCode.al:443;
     /// ListNewLineWritesOtherTable.al:630, :654). After a Commit or rollback since `New()` the write log no longer holds the
     /// writes before it: then only the row written once and nothing else written is `Inserted::Rewritten` (:443).
     fn inserted_by_table_field(&mut self, st: &St, manual_unbound: bool) -> Result<Option<Inserted>, Signal> {
@@ -625,8 +625,8 @@ impl Session {
                 _ => false,
             }
         };
-        // Each write the cells measure gives one row version (:463, :630, :654), so the store's mark moved by exactly the control's
-        // noted writes: a row version no noted write accounts for (a temporary record's Insert) is not measured.
+        // Each write the cells measure gives one row version (:463, :630, :654), so the write clock moved by exactly the control's
+        // noted writes: a clock step no noted write accounts for (a temporary record's Insert) is not measured.
         let next_version = self.write_mark().0;
         let measured_control_writes = self.tx.writes_since(control.record_writes).is_some_and(|writes| {
             let mut page_writes = writes.iter().filter(|w| w.table == page_table);

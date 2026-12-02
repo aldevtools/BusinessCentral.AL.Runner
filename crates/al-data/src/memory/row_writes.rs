@@ -7,6 +7,11 @@
 //! marks are part of the transaction, like the rows: a commit keeps them, a rollback puts back the committed ones, and a
 //! snapshot or clone holds them. A store built from bytes or thawed from a frozen store starts without marks: each of its
 //! rows was written before the session that reads it began, so it reads 0, below any mark a reader holds.
+//!
+//! The marks come from the session's [`WriteClock`], one per session across all its stores (database, temporary tables,
+//! table connections): it moves with every write that stamps a row and every delete, so a reader takes a point in time
+//! from it ([`WriteClock::mark`]) and compares a row's mark, or the clock itself, with it later. It is not the
+//! SystemRowVersion counter, so the platform's rules for that AL value do not move page code's points in time.
 
 use super::{Key, MemStore, Slot, slot};
 use crate::{AccessContext, TableDef, Value};
@@ -14,8 +19,34 @@ use crate::{AccessContext, TableDef, Value};
 /// The write mark of each row that has one, by table and primary key.
 pub(super) type RowWrites = crate::pmap::PMap<(Slot, Key), i64>;
 
+/// The session's write clock: how many writes stamped a row and how many deletes reached a store. A point in time is its
+/// [`WriteClock::mark`]; a row's write mark is the clock's write count of the write that stamped it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WriteClock {
+    writes: i64,
+    deletes: u64,
+}
+
+impl WriteClock {
+    /// A write that stamps a row (or sends a row version): the clock moves on and gives the write its mark.
+    pub fn write(&mut self) -> i64 {
+        self.writes += 1;
+        self.writes
+    }
+
+    /// A Delete or DeleteAll that found a row reached a store, or a Truncate ran.
+    pub fn delete(&mut self) {
+        self.deletes += 1;
+    }
+
+    /// The point in time: the writes and the deletes so far.
+    pub fn mark(&self) -> (i64, u64) {
+        (self.writes, self.deletes)
+    }
+}
+
 impl MemStore {
-    /// Gives the row of `t` with primary key `pk` the write mark `mark` (al-vm `Session::note_row_write`, called by every
+    /// Gives the row of `t` with primary key `pk` the write mark `mark` (al-vm `StampedWrite::note`, called by every
     /// write that stamps the row).
     pub fn note_row_write(&mut self, cx: &AccessContext, t: &TableDef, pk: &[Value], mark: i64) {
         self.row_writes.insert((slot(cx, t), Key::of(t, pk.to_vec())), mark);

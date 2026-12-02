@@ -89,7 +89,7 @@ impl Fx {
 fn a_temporary_refill_with_the_same_values_is_written_since_the_mark() {
     let mut f = fx();
     f.run("FillTemp", vec![]);
-    let mark = f.s.next_row_version;
+    let mark = f.s.writes.mark().0;
     f.run("GetTemp", vec![Value::Integer(1)]);
     assert!(
         f.written_at("Temp").is_some_and(|m| m <= mark),
@@ -112,7 +112,7 @@ fn a_write_while_inserted_rows_wait_is_written_since_the_mark() {
     let mut f = fx();
     f.run("FillDb", vec![]);
     f.run("InsertTally", vec![]);
-    let mark = f.s.next_row_version;
+    let mark = f.s.writes.mark().0;
     assert!(
         f.written_at("Tally").is_some_and(|m| m <= mark),
         "the Insert before the mark"
@@ -142,4 +142,20 @@ fn a_rollback_puts_back_the_committed_marks() {
     al_data::Store::rollback(&mut f.s.store);
     f.run("GetDb", vec![Value::Integer(1)]);
     assert_eq!(f.written_at("Db"), committed);
+}
+
+// The marks come from the session's write clock, not from the SystemRowVersion counter (al-runner issue 10020): a row
+// written after a mark reads as written since it whatever that counter hands out, here a value below the mark's.
+#[test]
+fn a_mark_does_not_follow_the_row_version_counter() {
+    let mut f = fx();
+    f.run("FillTemp", vec![]);
+    let mark = f.s.writes.mark().0;
+    f.s.next_row_version -= 1000;
+    f.run("RefillTemp", vec![]);
+    f.run("GetTemp", vec![Value::Integer(2)]);
+    assert!(
+        f.written_at("Temp").is_some_and(|m| m > mark),
+        "a row inserted after the mark"
+    );
 }

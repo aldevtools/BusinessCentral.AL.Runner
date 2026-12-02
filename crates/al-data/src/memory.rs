@@ -31,6 +31,7 @@ mod row_changes;
 mod row_writes;
 mod scan;
 mod shape;
+pub use row_writes::WriteClock;
 pub use shape::{CommittedMarks, CommittedRows};
 mod source_stamps;
 #[cfg(test)]
