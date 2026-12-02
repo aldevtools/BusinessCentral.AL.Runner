@@ -64,9 +64,8 @@ pub(crate) fn load_workspace(
 ) -> al_sema::Workspace {
     let granted = granted_app_ids(&apps, manifests);
     let implied = implied_dependencies(&apps, manifests);
-    let mut ws = al_sema::Workspace::load_apps_symbols(apps, kinds, symbols, dep_symbols, lazy);
+    let mut ws = al_sema::Workspace::load_apps_implied(apps, kinds, symbols, dep_symbols, lazy, implied);
     ws.set_internals_granted(granted);
-    ws.set_implied_dependencies(implied);
     ws
 }
 

@@ -378,7 +378,21 @@ impl Workspace {
         kinds: Vec<AppKind>,
         symbols: &BTreeSet<String>,
         app_symbols: &[Option<BTreeSet<String>>],
+        lazy: Vec<Option<LazyDep>>,
+    ) -> Workspace {
+        Workspace::load_apps_implied(apps, kinds, symbols, app_symbols, lazy, Vec::new())
+    }
+
+    /// [`load_apps_symbols`](Self::load_apps_symbols) where `implied` names, per app id, the dependency ids the caller
+    /// added to the app's `dependencies` for its floors (`implied_use.rs`): the load's own visibility tests (extension
+    /// targets, subscribers, unresolved references) record a use too.
+    pub fn load_apps_implied(
+        apps: Vec<AppSource>,
+        kinds: Vec<AppKind>,
+        symbols: &BTreeSet<String>,
+        app_symbols: &[Option<BTreeSet<String>>],
         mut lazy: Vec<Option<LazyDep>>,
+        implied: Vec<(String, Vec<String>)>,
     ) -> Workspace {
         let symbols_of: Vec<BTreeSet<String>> = (0..apps.len())
             .map(|i| app_symbols.get(i).cloned().flatten().unwrap_or_else(|| symbols.clone()))
@@ -397,7 +411,7 @@ impl Workspace {
             .into_iter()
             .map(|l| l.map(|l| l.index.into_iter().map(GivenFile::scanned).collect()))
             .collect();
-        Workspace::load_given(apps, kinds, symbols, symbols_of, loaders, indexes, None)
+        Workspace::load_given(apps, kinds, symbols, symbols_of, loaders, indexes, None, implied)
     }
 
     /// The load of [`load_apps_symbols`](Self::load_apps_symbols), with the files of some apps given (`indexes`, by app)
@@ -410,6 +424,7 @@ impl Workspace {
         loaders: Vec<Option<std::sync::Arc<dyn SourceLoader>>>,
         indexes: Vec<Option<Vec<GivenFile>>>,
         diagnostics: Option<Vec<Diagnostic>>,
+        implied: Vec<(String, Vec<String>)>,
     ) -> Workspace {
         let indexes = indexes.into_iter().map(|l| l.map(Vec::into_iter)).collect();
         let mut ws = Workspace {
@@ -443,6 +458,7 @@ impl Workspace {
         };
         let all: Vec<&AppSource> = apps.iter().collect();
         ws.visible = (0..apps.len()).map(|i| visible_from(&all, i)).collect();
+        ws.set_implied_dependencies(implied);
         ws.ingest(apps, indexes, diagnostics);
         ws
     }

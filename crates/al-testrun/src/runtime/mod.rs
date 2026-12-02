@@ -232,6 +232,8 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         package_data: al_deps::load::ships_package_data(dir),
         package_data_files: al_deps::load::package_data_files(dir)?,
         web_services: al_deps::load::web_services_xml(dir),
+        // Set by the corpus run after `add_implied_to_folders` (al-test-cli `run_version_inner`).
+        implied_dependencies: Vec::new(),
         translation_files: translation_files(dir),
         translation_source: None,
         id_ranges: manifest["idRanges"]

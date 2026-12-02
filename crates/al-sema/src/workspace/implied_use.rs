@@ -29,14 +29,25 @@ impl ImpliedUse {
     pub(super) fn reset(&mut self) {
         self.declared = OnceLock::new();
     }
+
+    /// The implied dependencies the caller named (the canonical dump; whether the compile used one is the compile's).
+    pub(super) fn dependencies(&self) -> &[(String, Vec<String>)] {
+        &self.implied
+    }
 }
 
 impl Workspace {
     /// Names, per app id, the dependency ids the caller added to the app's `dependencies` for its floors (al-testrun
-    /// `Dependencies::add_implied_to_folders`).
+    /// `Dependencies::add_implied_to_folders`). Only the visibility tests after this call record: the ones of a load are
+    /// recorded when the list is named before it ([`Workspace::load_apps_implied`]). A stored compile's workspace
+    /// resolves nothing at its load: its program carries the id already (al-testrun's workspace layer stores the program
+    /// after `apply_manifests`). A use recorded before stays: a kept compile grown by a later pass (ADR-063) does not
+    /// resolve its kept apps' references again.
     pub fn set_implied_dependencies(&mut self, implied: Vec<(String, Vec<String>)>) {
+        let used = self.implied_dependencies_used();
         self.implied = ImpliedUse {
             implied,
+            used: AtomicBool::new(used),
             ..ImpliedUse::default()
         };
     }

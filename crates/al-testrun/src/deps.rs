@@ -601,6 +601,8 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
             package_data: d.package_data,
             package_data_files: std::mem::take(&mut d.package_data_files),
             web_services: al_deps::load::web_services_xml(&d.path),
+            // A dependency package gets its implied dependencies from al-deps; only a corpus app folder names them.
+            implied_dependencies: Vec::new(),
             translation_files: Vec::new(),
             // Read on demand: Base Application's translation files are tens of MB each (ADR-053 step 2).
             translation_source: d.translations.then(|| {

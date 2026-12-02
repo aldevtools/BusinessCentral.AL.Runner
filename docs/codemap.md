@@ -227,6 +227,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `workspace/subscriber_publisher.rs`: The object an `[EventSubscriber]` names… Entry: `subscriber_publisher`.
 - `workspace/stored.rs`: A stored compile's workspace. Entry: `Workspace::stored`.
 - `workspace/dump.rs`: The workspace layer's equality dump. Entry: `canonical_dump`.
+- `workspace/implied_use.rs`: Whether the compile used a dependency a corpus app's floors imply. Entry: `Workspace::implied_dependencies_used`.
 - `xmlports.rs`: XmlPort objects (Format = Xml). Entry: `RawNode`.
 
 ### al-syntax
