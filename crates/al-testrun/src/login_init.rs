@@ -39,12 +39,12 @@ const IN_PROGRESS: &str = "InitializationInProgress";
 /// The Company Triggers event whose subscriber in codeunit 151 raises `OnAfterInitialization`.
 const COMPANY_OPEN: &str = "oncompanyopen";
 
-/// The builtins outside the pure ones (`ReachFacts::impure_builtins`) that the probe calls inside the raise: `Format` of
-/// a value, with or without a length and a format number (corpus PR 1803, SiInitEventObjects.al, "LT IE9 Static Subs"
-/// `Facts`: `Format(SysInit.IsInProgress())` reads `Yes` inside OnAfterInitialization, SiInitEventTests.al:51). The
-/// probe's other reads there (the execution context, the company name) are not in it: the review of PR 9925 asks for
-/// main's result for them.
-const MEASURED_IN_RAISE: &[al_ir::BuiltinId] = &[al_builtins::builtin_id::ids::SYSTEM_FORMAT_1];
+/// The builtins outside the pure ones (`ReachFacts::impure_builtins`) that the probe measured inside the raise: none.
+/// The probe's `Format` calls there (corpus PR 1803, SiInitEventObjects.al:62, an Enum and Booleans) measure the
+/// language, not the format region or the time zone that decide `Format` of a number or a date, and its other reads
+/// (the execution context, the company name) are not measured as a value either. Parked until the corpus bump pins
+/// PR 1803; then add them with the pin.
+const MEASURED_IN_RAISE: &[al_ir::BuiltinId] = &[];
 
 /// The test session's `OnAfterInitialization` raise ([`step`]): the apps under test's subscribers, and the global of
 /// codeunit 151 that `IsInProgress()` returns (object, global).

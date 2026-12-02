@@ -467,7 +467,9 @@ const NEUTRAL_NAVAPP: &[&str] = &[
 
 /// Pure builtins, as `(kind, methods)`: each reads and writes only its arguments, the variable it is called on and the
 /// rows of that variable's table (which the reach's table facts carry), and no session, environment, clock, user or
-/// client state (no language, format region, WorkDate, time zone or captions). A closed allow-list: the reach walk notes
+/// client state (no language, format region, WorkDate, time zone or captions), but the row's own system audit fields
+/// (the time and user of an `Insert`, `Modify`, `ModifyAll` or `Rename`, which match the test's). `SetFilter` and
+/// `SetView` are not in it: a Date filter resolves `w` and `t` from WorkDate and the clock. A closed allow-list: the reach walk notes
 /// every builtin outside it in `ReachFacts::impure_builtins` (review of PR 9925, round 5).
 const PURE: &[(&str, &[&str])] = &[
     ("Codeunit", &["Run"]),
@@ -542,12 +544,10 @@ const PURE: &[(&str, &[&str])] = &[
             "SetAscending",
             "SetAutoCalcFields",
             "SetCurrentKey",
-            "SetFilter",
             "SetLoadFields",
             "SetPosition",
             "SetRange",
             "SetRecFilter",
-            "SetView",
             "TestField",
             "TransferFields",
             "Validate",

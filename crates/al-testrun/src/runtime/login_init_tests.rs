@@ -46,10 +46,10 @@ fn main(body: &str) -> String {
 codeunit 51100 "IE Counter"
 {{
     SingleInstance = true;
-    var Raised: Integer; Seen: Text;
+    var Raised: Integer; Seen: Boolean;
     procedure Count(): Integer begin exit(Raised); end;
-    procedure Saw(B: Boolean) begin Seen := Format(B); end;
-    procedure SeenText(): Text begin exit(Seen); end;
+    procedure Saw(B: Boolean) begin Seen := B; end;
+    procedure SeenText(): Text begin exit(Format(Seen)); end;
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", 'OnAfterInitialization', '', false, false)]
     local procedure OnAfterInitialization() begin Raised += 1; end;
 }}
@@ -332,6 +332,8 @@ fn a_subscriber_that_reads_session_state_keeps_mains_result() {
         "UserId()",
         "CompanyName()",
         "Format(Today())",
+        // Review of PR 9925, round 7: `Format` of a number reads the format region, not measured inside the raise.
+        "Format(1234.5)",
     ] {
         let body = format!("var C: Codeunit \"IE Counter\"; begin C.Saw(Format({read}) <> ''); end;");
         let (o, hits) = run(&body);
@@ -359,4 +361,30 @@ fn a_subscriber_that_calls_pure_builtins_keeps_the_raise() {
             ("ReadsNothing".to_string(), Outcome::Pass)
         ]
     );
+}
+
+// Review of PR 9925, round 7: a Date filter resolves `w` and `t` from the session's WorkDate and the clock, so
+// `SetFilter` and `SetView` are not pure and keep main's result.
+#[test]
+fn a_subscriber_that_sets_a_filter_keeps_mains_result() {
+    for set in [
+        "T.SetFilter(\"On\", 'w');",
+        "T.SetFilter(\"On\", '..t');",
+        "T.SetView('WHERE(On=FILTER(w))');",
+    ] {
+        let body = format!(
+            "var T: Record \"IE Dated\" temporary; C: Codeunit \"IE Counter\"; begin T.\"No.\" := 1; T.Insert(); {set} C.Saw(T.Count() = 1); end;"
+        );
+        let src = main(&body)
+            + "table 51122 \"IE Dated\" { fields { field(1; \"No.\"; Integer) { } field(2; \"On\"; Date) { } } keys { key(PK; \"No.\") { } } }";
+        let (o, hits) = run_over(DEP, &src);
+        assert_eq!(
+            o,
+            vec![
+                ("CounterReadsOne".to_string(), Outcome::Fail("count 0".to_string())),
+                ("ReadsNothing".to_string(), Outcome::Pass)
+            ],
+            "{set}: {hits:?}"
+        );
+    }
 }
