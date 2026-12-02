@@ -39,7 +39,8 @@ codeunit 78295 "LT XSD Neighbor Tests"
         Log.SetMode('');
     end;
 
-    // Rename in the cell's placement: not served, main's xRec and order.
+    // Rename in the cell's placement, the extension of the app under test declaring OnRename only (the cells: all three
+    // rename triggers in every extension): main's xRec and id order, unflagged.
     [Test]
     procedure Rename_True()
     var
