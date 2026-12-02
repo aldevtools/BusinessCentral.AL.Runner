@@ -83,6 +83,8 @@ pub fn prepare(root: &Path, major: u16, app: Option<&Path>) -> Result<Prepared, 
         country: String::new(),
     };
     let deps = crate::deps::load_corpus(&main_app, &publish, &[], Some(&provision), &[])?;
+    let dirs: Vec<std::path::PathBuf> = publish.iter().cloned().chain([main_app.clone()]).collect();
+    deps.add_implied_to_folders(&mut apps, &dirs)?;
     kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
     manifests.extend(deps.manifests);
     lazy.extend(deps.lazy);
