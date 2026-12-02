@@ -4,6 +4,7 @@
 //!
 //! `DeleteAll`, row by row or in one step in the store.
 
+use super::same_dep_cell::BulkRow;
 use super::*;
 
 impl Session {
@@ -158,6 +159,10 @@ impl Session {
             // One fresh set of table globals for all rows, not the caller's
             // (ADR-021 decision 6; corpus probe TableGlobals_DeleteAll_TriggersRunOnOneInstanceForAllRows).
             let shared = al_builtins::value::TableGlobals::new_shared();
+            // Each row's record keeps the caller's filters in the placement of `same_dep_cell.rs`
+            // (`Session::same_dep_bulk_row`); every other one clears them (`row_record`).
+            let keep_filters =
+                rows_of_al && self.same_dep_bulk_row(t.object as usize, &rec.borrow(), BulkRow::DeleteAll);
             for row in rows {
                 // A row an earlier row's OnDelete deleted is not visited: BC finds the next row of the table as
                 // it is then. Not pinned; Requisition Line's OnDelete deletes the lines that follow it
@@ -172,7 +177,11 @@ impl Session {
                     // record/crud/DeleteAllSkipsDeleted.al:DeleteAllTrue_FirstDeletesAnEarlierSibling_NoneEarlier.
                     continue;
                 }
-                self.delete_row(t, &row_record(rec, row, &shared), run, rows_of_al.then_some(rec))?;
+                let row = row_record(rec, row, &shared);
+                if keep_filters {
+                    row.borrow_mut().filters = rec.borrow().filters.clone();
+                }
+                self.delete_row(t, &row, run, rows_of_al.then_some(rec))?;
             }
             return Ok(Value::Null);
         }

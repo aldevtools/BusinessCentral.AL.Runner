@@ -7,16 +7,16 @@
 //! - the order of the extensions' insert, modify and delete triggers (`ext_validate_order.rs` `cross_app_order`): XApp A
 //!   (the table's app), then XApp B, then the test app, although the extensions of B and the test app have lower object ids
 //!   (header "Order", cells `SameAB*` and `SameABM*`);
-//! - the current key of the xRec of each row of a `ModifyAll(.., true)` ([`Session::modify_all_pk_xrec`]): the primary key,
-//!   not the caller's `SetCurrentKey` (header "ModifyAll(true)", cells `Same*_ModifyAll_True` `xk=Entry No.`).
+//! - the record of each row of a `ModifyAll` or `DeleteAll` ([`Session::same_dep_bulk_row`]): the primary key as its current
+//!   key, not the caller's `SetCurrentKey` (header "ModifyAll(true)", cells `Same*_ModifyAll_True` `xk=Entry No.`,
+//!   `Sub*_ModifyAll_*` `rk=Entry No.`), and the caller's filters on the rows of a `DeleteAll` (`Sub*_DeleteAll_*`).
 //!
-//! Entry points: `Session::same_dep_cell`, `Session::modify_all_pk_xrec`, `Session::serve_modify_all_pk_xrec`.
+//! Entry points: `Session::same_dep_cell`, `Session::same_dep_bulk_row`, `Session::same_dep_subscriber_error`.
 
-use super::Rec;
 use super::insert_delete_xrec::record_as_measured;
-use super::sql_range::ModifyCaller;
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::RecordState;
 
 /// The most extensions a table of the cell has: three, one per app ("XA XSD SameABM": XApp A, XApp B and the test app).
@@ -33,44 +33,69 @@ impl Session {
     pub(crate) fn same_dep_cell(&self, table: usize) -> bool {
         let (program, events) = (&self.engine.program, &self.engine.events);
         *self.engine.table_facts[table].same_dep_cell.get_or_init(|| {
-            same_dep_cell(program, table, |app| self.of_microsoft_app(app)) && !events.any_subscriber_of(table)
+            subscriber_apps(program, events, table)
+                .is_some_and(|subs| same_dep_cell(program, table, &subs, |app| self.of_microsoft_app(app)))
         })
     }
 
-    /// Whether each row of the `ModifyAll(.., true)` of AL code on `caller`, a Record variable of table object `table`, gives
-    /// the xRec of its modify events and triggers the primary key as its current key (cells `Same*_ModifyAll_True`: a normal
-    /// record with a `SetFilter` range `1..2` in filter group 0, no marks, `SetCurrentKey(Name)`, called from the test
-    /// method): the table is placed as in the cell, the call is in a test method or the procedures it called outside a
-    /// TryFunction, and the caller's record is as measured with a key other than the primary key (on the primary key the
-    /// xRec is main's already). Every other `ModifyAll` keeps the caller's key (main's).
-    pub(crate) fn modify_all_pk_xrec(&self, table: usize, caller: &RecordState) -> bool {
-        caller.key != 0
+    /// Whether each row of the `ModifyAll` or `DeleteAll` (`bulk`) of AL code on `caller`, a Record variable of table object
+    /// `table`, runs on a record as in the cells: the table is placed as in the cell, the call is in a test method or the
+    /// procedures it called outside a TryFunction, and the caller's record is as measured (a normal record with a `SetFilter`
+    /// range `1..2` in filter group 0, no marks, `SetCurrentKey(Name)`: cells `Same*_ModifyAll_True`, `Sub*_ModifyAll_*`,
+    /// `Sub*_DeleteAll_*`). Then the row's record differs from main's in one fact, and the test passes flagged:
+    /// - `ModifyAll` (true and false): its current key is the primary key, so the Rec and the xRec of the row's modify
+    ///   events and triggers have it (`xk=Entry No.`, `rk=Entry No.`). Only when the caller's key is another one.
+    /// - `DeleteAll` (true and false): it keeps the caller's filters, so the Rec of the row's delete events and triggers
+    ///   has them (`rf=[Entry No.: 1..2]`; main clears them). Only when the caller has filters.
+    ///
+    /// Every other bulk call keeps main's row record.
+    pub(crate) fn same_dep_bulk_row(&self, table: usize, caller: &RecordState, bulk: BulkRow) -> bool {
+        let differs = match bulk {
+            BulkRow::ModifyAll => caller.key != 0,
+            BulkRow::DeleteAll => !caller.filters.is_empty(),
+        };
+        let measured = differs
             && !caller.temporary
             && caller.marks.is_empty()
             && !caller.marked_only
-            && record_as_measured(caller, false)
+            && record_as_measured(caller, bulk == BulkRow::DeleteAll)
             && self.tx.try_depth == 0
             && self.no_trigger_frame()
-            && self.same_dep_cell(table)
+            && self.same_dep_cell(table);
+        if measured {
+            assume(Assumption::TableExtSameDependencyApp);
+        }
+        measured
     }
 
-    /// Gives `xrec`, the xRec of a Modify by `caller`, the primary key as its current key when the Modify is one row of a
-    /// `ModifyAll(.., true)` that [`Self::modify_all_pk_xrec`] measures (`recmeta.rs` `modify_all_rows` sets the session
-    /// field for that row); the test passes flagged. Every other Modify keeps its xRec.
-    pub(super) fn serve_modify_all_pk_xrec(&self, caller: ModifyCaller, xrec: Option<&Rec>) {
-        if let Some(x) = xrec
-            && caller == ModifyCaller::ModifyAllRow
-            && self.modify_all_pk_xrec
-        {
-            x.borrow_mut().key = 0;
-            assume(Assumption::TableExtSameDependencyApp);
+    /// `raised`, what the subscribers of an event of table object `table` gave, or a refusal when they raised an error and the
+    /// table is placed as in the cell: no cell has a subscriber that raises (XRecSameDepSubTests.al header "Not measured").
+    pub(super) fn same_dep_subscriber_error(&self, table: usize, raised: Result<(), Signal>) -> Result<(), Signal> {
+        match raised {
+            Err(Signal::Error(_)) if self.same_dep_cell(table) => unsupported(
+                "an error raised by a subscriber of a table event of a table placed as in corpus PR 1812 \
+                 XRecSameDepSubTests.al (a table and a table extension in one dependency app): not measured",
+            ),
+            other => other,
         }
     }
 }
 
+/// The bulk statement of [`Session::same_dep_bulk_row`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BulkRow {
+    ModifyAll,
+    DeleteAll,
+}
+
 /// The placement facts of [`Session::same_dep_cell`] of table object `table` of `program`; `microsoft` tells an app of
 /// Microsoft's.
-fn same_dep_cell(program: &al_ir::Program, table: usize, microsoft: impl Fn(u32) -> bool) -> bool {
+fn same_dep_cell(
+    program: &al_ir::Program,
+    table: usize,
+    subscriber_apps: &[u32],
+    microsoft: impl Fn(u32) -> bool,
+) -> bool {
     let objects = &program.objects;
     let o = &objects[table];
     let app = |a: u32| program.apps.get(a as usize);
@@ -80,14 +105,102 @@ fn same_dep_cell(program: &al_ir::Program, table: usize, microsoft: impl Fn(u32)
     let mut apps: Vec<u32> = exts.iter().map(|&e| objects[e].app).collect();
     apps.sort_unstable();
     apps.dedup();
-    // The cells measure A, A+main, A+B and A+B+main: at most one extension in a dependency app other than the table's.
+    let one_per_app = apps.len() == exts.len() && apps.contains(&o.app);
+    // The apps of the extensions and the subscribers: the cells measure A, A+main, A+B and A+B+main (XRecSameDepTests.al;
+    // XRecSameDepSubTests.al with subscribers in A, B and the main app): at most one dependency app other than the
+    // table's, and at most one app under test.
+    apps.extend_from_slice(subscriber_apps);
+    apps.sort_unstable();
+    apps.dedup();
     let other_dependencies = apps.iter().filter(|&&a| a != o.app && !under_test(a)).count();
+    let apps_under_test = apps.iter().filter(|&&a| under_test(a)).count();
     partner_dependency(o.app)
         && (1..=MOST_EXTENSIONS).contains(&exts.len())
-        && apps.len() == exts.len()
-        && apps.contains(&o.app)
+        && one_per_app
         && other_dependencies <= 1
+        && apps_under_test <= 1
         && apps
             .iter()
             .all(|&a| a == o.app || under_test(a) || partner_dependency(a))
+}
+
+/// The table events whose subscribers corpus PR 1812 XRecSameDepSubTests.al measures: "XA XSD Sub Subs" (XsdXaSubObjects.al),
+/// "XB XSD Sub Subs" (XsdXbSubObjects.al) and "LT XSD Sub Subs" (XRecSameDepSubObjects.al) subscribe to these ten.
+const MEASURED_EVENTS: [&str; 10] = [
+    "onbeforeinsertevent",
+    "onafterinsertevent",
+    "onbeforemodifyevent",
+    "onaftermodifyevent",
+    "onbeforedeleteevent",
+    "onafterdeleteevent",
+    "onbeforerenameevent",
+    "onafterrenameevent",
+    "onbeforevalidateevent",
+    "onaftervalidateevent",
+];
+
+/// The apps of the subscribers of the events of table object `table` (empty when none subscribes) when each is as in the
+/// cells with subscribers (corpus PR 1812 XRecSameDepSubTests.al header), else `None`: every subscriber is compiled and
+/// static (not `EventSubscriberInstance = Manual`), subscribes to one of [`MEASURED_EVENTS`], names no field on the
+/// insert, modify, delete and rename events and on the validate events a field as [`validate_field_as_measured`] says,
+/// and is the only one of its app for its event and field (one subscriber codeunit per app in the cells).
+fn subscriber_apps(program: &al_ir::Program, events: &crate::events::Registry, table: usize) -> Option<Vec<u32>> {
+    if events.missing.keys().any(|(o, _)| *o == table) {
+        return None;
+    }
+    let mut seen: Vec<(&str, String, u32)> = Vec::new();
+    for ((o, event), subs) in &events.subscribers {
+        if *o != table || subs.is_empty() {
+            continue;
+        }
+        if !MEASURED_EVENTS.contains(&event.as_str()) {
+            return None;
+        }
+        let validate = matches!(event.as_str(), "onbeforevalidateevent" | "onaftervalidateevent");
+        for s in subs {
+            let field_as_measured = if validate {
+                validate_field_as_measured(program, table, &s.element)
+            } else {
+                s.element.is_empty()
+            };
+            let key = (
+                event.as_str(),
+                s.element.to_ascii_lowercase(),
+                program.objects[s.object].app,
+            );
+            if s.manual || !field_as_measured || seen.contains(&key) {
+                return None;
+            }
+            seen.push(key);
+        }
+    }
+    Some(seen.into_iter().map(|(_, _, app)| app).collect())
+}
+
+/// Whether `element`, the field a validate-event subscriber of table object `table` names, is placed as field Name of the
+/// Sub tables (XsdXaSubObjects.al): a field of the table outside the primary key, with an OnValidate of the table itself,
+/// and every extension of the table declares an OnBeforeValidate and an OnAfterValidate on it. An empty name and every
+/// other field are not measured (the header's "Not measured").
+fn validate_field_as_measured(program: &al_ir::Program, table: usize, element: &str) -> bool {
+    let Some(t) = program.objects[table].table.as_ref() else {
+        return false;
+    };
+    let mut exts = t.extensions.clone();
+    exts.sort_unstable();
+    let objects_of = |triggers: &[(usize, usize)]| {
+        let mut o: Vec<usize> = triggers.iter().map(|&(e, _)| e).collect();
+        o.sort_unstable();
+        o
+    };
+    let field = t
+        .fields
+        .iter()
+        .position(|f| !element.is_empty() && f.name.eq_ignore_ascii_case(element));
+    field.is_some_and(|i| {
+        let f = &t.fields[i];
+        t.keys.first().is_some_and(|pk| !pk.contains(&i))
+            && f.on_validate.is_some_and(|(o, _)| o == table)
+            && objects_of(&f.ext_before_validate) == exts
+            && objects_of(&f.ext_after_validate) == exts
+    })
 }

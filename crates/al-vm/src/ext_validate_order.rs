@@ -19,7 +19,7 @@
 //!   for the apps involved, the Validate is refused. Within each app of such a Validate only the pinned pair runs.
 //! - The table-level insert and delete triggers of extensions of two to four apps, one extension per app, run in that visit
 //!   order too (assumption `cross-app-table-ext-trigger-order`, `Session::ext_triggers_in_order`), and so do the insert,
-//!   modify and delete triggers of a table placed as in `records/same_dep_cell.rs` (its own app first; assumption
+//!   modify, delete and rename triggers of a table placed as in `records/same_dep_cell.rs` (its own app first; assumption
 //!   `table-ext-same-dependency-app`); where its readings differ, and for every other table-level shape across apps, main's
 //!   id order runs, unflagged.
 
@@ -137,7 +137,7 @@ impl Session {
     ///   corpus PR 1812 XRecPartialDepTests.al header "Extensions of different apps run in the order XApp B, D, C", cells
     ///   `DepSame3_*`; corpus PR 1802 XRecMsMultiAppsTests.al header and `Multi3_*`/`Multi4_*`: B, D, C, then the test
     ///   app, whose extension ids are lower than B's). Flagged only where that order differs from the id order.
-    /// - The table placed as in `records/same_dep_cell.rs`, on an insert, modify or delete trigger every extension declares:
+    /// - The table placed as in `records/same_dep_cell.rs`, on an insert, modify, delete or rename trigger every extension declares:
     ///   the same visit order, the table's own app first (assumption `table-ext-same-dependency-app`), flagged likewise.
     /// - Every other shape: main's id order, unflagged.
     pub(crate) fn ext_triggers_in_order(&self, t: &TableDef, name: &str) -> Triggers {
@@ -158,7 +158,7 @@ impl Session {
     ///   holds the tables, declares no extension), on an insert or delete trigger, two to [`MOST_CROSS_APPS`] apps
     ///   (`cross-app-table-ext-trigger-order`);
     /// - the table placed as in `records/same_dep_cell.rs` (an extension in the table's own dependency app, XApp A), every
-    ///   extension of the table declaring the trigger, on an insert, modify or delete trigger (corpus PR 1812
+    ///   extension of the table declaring the trigger, on an insert, modify, delete or rename trigger (corpus PR 1812
     ///   XRecSameDepTests.al header "Order": XApp A, XApp B, the test app; cells `SameAB*`, `SameABM*`;
     ///   `table-ext-same-dependency-app`).
     ///
@@ -234,8 +234,9 @@ const MEASURED_CROSS_APP_TRIGGERS: [&str; 6] = [
 ];
 
 /// The table-level triggers whose order the cell of `records/same_dep_cell.rs` measures: every extension of its tables
-/// declares these nine (corpus PR 1812 XsdXaObjects.al, XsdXbExts.al, XRecSameDepObjects.al).
-const SAME_DEP_TRIGGERS: [&str; 9] = [
+/// declares these twelve (corpus PR 1812 XsdXaObjects.al, XsdXbExts.al, XRecSameDepObjects.al; the three rename triggers
+/// since 1c7d739e2, cells `Same*_Rename` and `Sub*_Rename`).
+const SAME_DEP_TRIGGERS: [&str; 12] = [
     "OnBeforeInsert",
     "OnInsert",
     "OnAfterInsert",
@@ -245,6 +246,9 @@ const SAME_DEP_TRIGGERS: [&str; 9] = [
     "OnBeforeDelete",
     "OnDelete",
     "OnAfterDelete",
+    "OnBeforeRename",
+    "OnRename",
+    "OnAfterRename",
 ];
 
 /// The most apps whose extensions of one table the cross-app cells run: four (corpus PR 1802 "XA XRM Multi4": XApp B, C, D

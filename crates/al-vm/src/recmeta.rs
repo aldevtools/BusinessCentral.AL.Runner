@@ -14,6 +14,7 @@
 use crate::Session;
 use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
+use crate::records::same_dep_cell::BulkRow;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -2298,8 +2299,7 @@ impl Session {
             && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         let outer = std::mem::replace(&mut self.bulk_modify, bulk);
-        let row_of_al = of_al && run_trigger;
-        let r = self.modify_all_rows(rec, rows, pos, &value, (run_trigger, row_of_al), shared);
+        let r = self.modify_all_rows(rec, rows, pos, &value, (run_trigger, of_al), shared);
         self.bulk_modify = outer;
         r
     }
@@ -2384,11 +2384,15 @@ impl Session {
         rows: Vec<Vec<Value>>,
         pos: usize,
         value: &Value,
-        (run_trigger, row_of_al): (bool, bool),
+        (run_trigger, of_al): (bool, bool),
         shared: al_builtins::value::TableGlobals,
     ) -> Result<Value, Signal> {
-        // The row's xRec gets the primary key in the placement of `records/same_dep_cell.rs` (`Session::modify_all_pk_xrec`).
-        let pk_xrec = row_of_al && self.modify_all_pk_xrec(rec.borrow().table as usize, &rec.borrow());
+        let row_of_al = of_al && run_trigger;
+        // Each row's record has the primary key as its current key in the placement of `records/same_dep_cell.rs`, so the
+        // Rec and xRec of its modify events and triggers have it (`Session::same_dep_bulk_row`). A bulk write raises none.
+        let pk_row = of_al
+            && !self.bulk_modify
+            && self.same_dep_bulk_row(rec.borrow().table as usize, &rec.borrow(), BulkRow::ModifyAll);
         for mut row in rows {
             // ModifyAll(Field, 00:00:00) over a row whose Field is held past the day: whether it writes 00:00:00 is not probed.
             if crate::sqltime::is_rolled(&row[pos]) && matches!(value, Value::Time(1)) {
@@ -2425,14 +2429,16 @@ impl Session {
                     ..r.clone()
                 }
             };
+            let mut copy = copy;
+            if pk_row {
+                copy.key = 0;
+            }
             let copy = Rc::new(RefCell::new(copy));
             // ModifyAll(.., true) of AL code on a Record variable modifies each row as its own Modify (`records/sql_range.rs`).
             if row_of_al {
                 self.tx.write_of_al = Some(crate::state::WriteOfAl::ModifyAllRow);
             }
-            let outer = std::mem::replace(&mut self.modify_all_pk_xrec, pk_xrec);
             let r = self.record_op(RecordOp::Modify, &copy, &mut [Value::Boolean(run_trigger)]);
-            self.modify_all_pk_xrec = outer;
             self.tx.write_of_al = None;
             r?;
         }

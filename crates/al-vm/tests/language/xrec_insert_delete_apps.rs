@@ -5,11 +5,13 @@
 //! also the modify triggers); every other placement keeps main's id order, unflagged.
 
 use al_builtins::assumptions::{Assumption, take_hits};
+use al_builtins::native::Signal;
 use al_sema::workspace::{AppKind, AppSource};
 
 const A: &str = "a0000000-0000-0000-0000-000000000001";
 const B: &str = "b0000000-0000-0000-0000-000000000002";
 const W: &str = "c0000000-0000-0000-0000-000000000003";
+const W2: &str = "d0000000-0000-0000-0000-000000000004";
 
 const TABLE: &str = r#"
 table 50100 "XO Row"
@@ -59,24 +61,42 @@ codeunit 50051 "XO Run"
 }
 "#;
 
-/// A subscriber of the table's OnAfterInsertEvent in the app under test.
-const SUBSCRIBER: &str = r#"
-codeunit 50052 "XO Sub"
-{
+/// A subscriber of the table's OnAfterInsertEvent in codeunit `id` of the app that holds it; `body` is its statements.
+fn subscriber_codeunit(id: u32, body: &str) -> String {
+    format!(
+        r#"codeunit {id} "XO Sub {id}"
+{{
     [EventSubscriber(ObjectType::Table, Database::"XO Row", 'OnAfterInsertEvent', '', false, false)]
     local procedure AfterInsert(var Rec: Record "XO Row")
     begin
+        {body}
     end;
+}}
+"#
+    )
 }
-"#;
 
-/// The shape of one run: extensions in A and B, B's publisher, the procedure of "XO Run", a subscriber in the app under test.
+/// Where a subscriber of the table's events stands, and whether it raises an error.
+#[derive(Clone, Copy)]
+enum Sub {
+    None,
+    /// In the app under test.
+    InW,
+    /// In dependency app B.
+    InB,
+    /// In the app under test, raising an error.
+    RaisingInW,
+    /// In a second app under test (on A).
+    InSecondRoot,
+}
+
+/// The shape of one run: extensions in A and B, B's publisher, the procedure of "XO Run", where a subscriber stands.
 struct Shape {
     in_a: bool,
     in_b: bool,
     b_publisher: &'static str,
     go: &'static str,
-    subscriber: bool,
+    subscriber: Sub,
 }
 
 const SHAPE: Shape = Shape {
@@ -84,7 +104,7 @@ const SHAPE: Shape = Shape {
     in_b: true,
     b_publisher: "Partner",
     go: "Go",
-    subscriber: false,
+    subscriber: Sub::None,
 };
 
 /// Runs `go` (an `Insert(true)`, or a `Modify(true)`) on "XO Row" (table of dependency app A) with an extension in A when
@@ -105,22 +125,22 @@ fn run(s: Shape) -> (String, Option<Assumption>) {
         files: vec![(format!("{id}.al"), src)],
     };
     let a_src = format!("{TABLE}{}", if in_a { ext(50102, "A") } else { String::new() });
-    let b_src = if in_b { ext(50200, "B") } else { String::new() };
-    let (w, mut l) = al_sema::lower::compile_apps_with(
-        vec![
-            app(A, &[], a_src),
-            app(B, &[A], b_src),
-            app(
-                W,
-                &[A, B],
-                format!("{}{RUN}{}", ext(50050, "W"), if subscriber { SUBSCRIBER } else { "" }),
-            ),
-        ],
-        vec![AppKind::Dependency, AppKind::Dependency, AppKind::Workspace],
-        &Default::default(),
-        None,
-        Default::default(),
-    );
+    let mut b_src = if in_b { ext(50200, "B") } else { String::new() };
+    let mut w_src = format!("{}{RUN}", ext(50050, "W"));
+    match subscriber {
+        Sub::None => {}
+        Sub::InW => w_src += &subscriber_codeunit(50052, ""),
+        Sub::InB => b_src += &subscriber_codeunit(50201, ""),
+        Sub::RaisingInW => w_src += &subscriber_codeunit(50052, "Error('raised');"),
+        Sub::InSecondRoot => {}
+    }
+    let mut apps = vec![app(A, &[], a_src), app(B, &[A], b_src), app(W, &[A, B], w_src)];
+    let mut kinds = vec![AppKind::Dependency, AppKind::Dependency, AppKind::Workspace];
+    if let Sub::InSecondRoot = subscriber {
+        apps.push(app(W2, &[A], subscriber_codeunit(50060, "")));
+        kinds.push(AppKind::Workspace);
+    }
+    let (w, mut l) = al_sema::lower::compile_apps_with(apps, kinds, &Default::default(), None, Default::default());
     assert!(w.diagnostics.is_empty(), "{:?}", w.diagnostics);
     for a in &mut std::sync::Arc::make_mut(&mut l.program).apps {
         a.publisher = if a.id == B { b_publisher } else { "Partner" }.to_string();
@@ -134,7 +154,12 @@ fn run(s: Shape) -> (String, Option<Assumption>) {
     ]
     .into_iter()
     .find(|a| hits.contains(a));
-    (al_testkit::text(got), hit)
+    let outcome = match got {
+        Err(Signal::Unsupported(_)) => "refused".to_string(),
+        Err(Signal::Error(_)) => "error".to_string(),
+        other => al_testkit::text(other),
+    };
+    (outcome, hit)
 }
 
 /// The measured placement: the table in A, the extensions in B and in the app under test. The visit order puts B (a
@@ -187,15 +212,62 @@ fn a_modify_outside_the_table_app_keeps_the_id_order() {
     assert_eq!(run(shape), ("W;B;".into(), None));
 }
 
-/// A subscriber of the table's events with an extension in the table's app: not measured, main's id order, unflagged.
+/// A subscriber of the table's events in the app under test, with an extension in the table's app: the table's app, then
+/// its dependents, as without one (corpus PR 1812 XRecSameDepSubTests.al `SubABM_Insert_True`: subscribers in XApp A, XApp
+/// B and the main app, the extensions in the order A, B, main).
 #[test]
-fn a_subscriber_with_an_extension_in_the_table_app_keeps_the_id_order() {
+fn a_subscriber_with_an_extension_in_the_table_app_runs_the_table_app_first() {
     let shape = Shape {
         in_a: true,
-        subscriber: true,
+        subscriber: Sub::InW,
+        ..SHAPE
+    };
+    assert_eq!(
+        run(shape),
+        ("A;B;W;".into(), Some(Assumption::TableExtSameDependencyApp))
+    );
+}
+
+/// A subscriber in a Microsoft app: no cell has one (XRecSameDepSubTests.al header "Not measured"), main's id order,
+/// unflagged.
+#[test]
+fn a_subscriber_in_a_microsoft_app_keeps_the_id_order() {
+    let shape = Shape {
+        in_a: true,
+        in_b: false,
+        b_publisher: "Microsoft",
+        subscriber: Sub::InB,
+        ..SHAPE
+    };
+    assert_eq!(run(shape), ("W;A;".into(), None));
+}
+
+/// A subscriber in a second app under test: the cells have one app under test, main's id order, unflagged.
+#[test]
+fn a_subscriber_in_a_second_app_under_test_keeps_the_id_order() {
+    let shape = Shape {
+        in_a: true,
+        subscriber: Sub::InSecondRoot,
         ..SHAPE
     };
     assert_eq!(run(shape), ("W;A;B;".into(), None));
+}
+
+/// A subscriber that raises an error, on a table placed as in the cell: refused (XRecSameDepSubTests.al header "Not
+/// measured"); without the placement main's error stays.
+#[test]
+fn a_subscriber_that_raises_is_refused_only_in_the_cell() {
+    let shape = Shape {
+        in_a: true,
+        subscriber: Sub::RaisingInW,
+        ..SHAPE
+    };
+    assert_eq!(run(shape).0, "refused");
+    let shape = Shape {
+        subscriber: Sub::RaisingInW,
+        ..SHAPE
+    };
+    assert_eq!(run(shape).0, "error");
 }
 
 /// An extension in a Microsoft app: no order cell has one, so main's id order runs, unflagged (review of PR 9915 r5, H2),

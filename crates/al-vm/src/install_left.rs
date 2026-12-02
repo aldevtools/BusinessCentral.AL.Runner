@@ -181,7 +181,6 @@ impl Session {
             ext_xrec_triggers: _,
             ext_before_watch: _,
             insert_delete_calls: _,
-            modify_all_pk_xrec: _,
             row_code_unmeasured: _,
             shared_proc_xrec: _,
             iface_frames: _,
