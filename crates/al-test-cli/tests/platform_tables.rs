@@ -2243,8 +2243,8 @@ codeunit 50000 "T" { Subtype = Test;
   [Test] procedure ReadsSeed() var S: Record Seed; begin if S.FindFirst() then; end; }"#,
     );
     passes(&o, "ReadsAllObj");
-    let why = not_run(&o, "ReadsSeed");
-    assert!(why.contains("\"Inst\".OnInstallAppPerCompany could not run"), "{why}");
+    // ADR-083: the install wrote Seed before it was refused, so a test that reads Seed runs after that step (flagged).
+    passes(&o, "ReadsSeed");
 }
 
 /// Table Metadata DataCaptionFields lists the ids of the fields named, a table extension's included; LinkedObject reads the
@@ -4807,10 +4807,21 @@ codeunit 50111 "EE Plain Sub" {
     let src = format!("{EXT_EVENT_OBJECTS}{subs}codeunit 50000 \"T\" {{ Subtype = Test;\n{tests}}}");
     let out = ext_event_outcomes(&src, None);
     let get = |n: &str| out.iter().find(|(x, _, _)| x == n).cloned().expect(n);
-    assert_clean_passes(&[get("BoundRow"), get("Unbound")]);
+    assert_clean_passes(&[get("BoundRow")]);
+    // Unbound runs after the refused BoundInstances, a step whose state it shares (ADR-083): it passes, flagged.
+    let unbound = get("Unbound");
+    assert_eq!(
+        (unbound.1, unbound.2),
+        (Outcome::Pass, true),
+        "Unbound runs after a refused test"
+    );
     assert_refused(&[get("BoundInstances"), get("Calls"), get("CallsFilter")]);
     let plain = get("PlainCalls");
-    assert_eq!((plain.1, plain.2), (Outcome::Pass, false), "main's answer, no flag");
+    assert_eq!(
+        (plain.1, plain.2),
+        (Outcome::Pass, true),
+        "main's answer; flagged only as a test after a refused one (ADR-083)"
+    );
 }
 
 /// al-runner #8060, object facts corpus PR 1412 holds by one value each: a table of no TableType (ExtensionEventSubscriptionRows.al
