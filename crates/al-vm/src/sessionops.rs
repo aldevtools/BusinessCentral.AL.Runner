@@ -391,7 +391,7 @@ impl Session {
                 let increment = big(args, 2).unwrap_or(1);
                 // Inserting a name that exists raises, and the sequence is gone afterwards, in this
                 // test and the next (:NumberSequence_Insert_OfAnExistingName_RaisesAndLeavesTheSequenceGone).
-                if self.sequences.remove(&key).is_some() {
+                if self.remove_sequence(&key).is_some() {
                     return error_code(format!("The number sequence '{name}' already exists."), "AL");
                 }
                 // An Increment of 0 raises the SQL error and creates nothing
@@ -407,6 +407,7 @@ impl Session {
                     seed,
                     last: None,
                 };
+                self.note_sequence_tx_change(&key);
                 self.insert_sequence(key, sequence);
                 Ok(Value::Null)
             }
@@ -414,7 +415,7 @@ impl Session {
             // Deleting a sequence that is not there is not an error
             // (errors/TestNumberSequenceTrappableErrors.al:117-126).
             "Delete" => {
-                if let Some(before) = self.sequences.remove(&key) {
+                if let Some(before) = self.remove_sequence(&key) {
                     self.note_sequence_change(key, before, crate::sequence_start::SequenceStep::Delete);
                 }
                 Ok(Value::Null)
@@ -459,7 +460,7 @@ impl Session {
                     // (PlTNumberSequence.al:372-394 UpperLimit_NoCycle, :397-414 LowerLimit_Descending, :416-432
                     // LargeIncrement_NoCycle). A Range past it is not pinned.
                     if method == "Next" {
-                        self.sequences.remove(&key);
+                        self.remove_sequence(&key);
                         return error_code(
                             "An unexpected error occurred after a database command was cancelled.".to_string(),
                             "Sql:Sql",
@@ -490,8 +491,20 @@ impl Session {
 }
 
 impl Session {
+    /// Removes `key`, noting the change for the one-owner model when there was one.
+    fn remove_sequence(&mut self, key: &(String, String)) -> Option<Sequence> {
+        if self.sequences.contains_key(key) {
+            self.note_sequence_tx_change(key);
+        }
+        self.sequences.remove(key)
+    }
+
     /// Restarts `key` at `seed`, noting the change; `false`: there is no such sequence.
     fn restart_sequence(&mut self, key: (String, String), seed: i64) -> bool {
+        if !self.sequences.contains_key(&key) {
+            return false;
+        }
+        self.note_sequence_tx_change(&key);
         let Some(s) = self.sequences.get_mut(&key) else {
             return false;
         };

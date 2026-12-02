@@ -38,9 +38,10 @@ mod held_login;
 pub use held_login::{HeldLogin, HeldLogins, OwnLogin};
 mod hub_sequences;
 mod sequence_start;
+mod sequence_tx;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
-pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart, TxPoint, TxPointKind};
+pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
 pub use single_unmeasured::MarkedUses;
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
@@ -204,6 +205,7 @@ mod var_option;
 mod variant_copy;
 mod version_entry;
 mod view_empty;
+mod view_malformed;
 mod view_unknown;
 mod views;
 mod views_cross_enum;
@@ -954,6 +956,8 @@ pub struct Session {
     pub(crate) sequences_changed: std::collections::HashMap<(String, String), sessionops::SequenceChange>,
     /// What AL code reached of the table data and when each sequence was inserted (`sequence_start.rs`).
     access_notes: sequence_start::Notes,
+    /// The number sequences of the running test codeunit as transactional state (`sequence_tx.rs`).
+    sequence_tx: sequence_tx::SequenceTx,
     /// Why no NumberSequence call of this session can have BC's answer (`storage_checkpoint.rs`); `None`: every call runs.
     numbers_unmeasured: Option<Rc<str>>,
     /// The one instance of each `SingleInstance = true` codeunit in this session.
@@ -1064,6 +1068,8 @@ pub struct Session {
     /// Each `Codeunit.Run` of a codeunit variable that runs, innermost last
     /// (`clear_shared_codeunit/uncalled_tree.rs` reads who ran the owner of a `ClearAll`).
     pub(crate) run_callers: Vec<clear_shared_codeunit::RunCaller>,
+    /// The Codeunit locals of the test codeunit's frame at the call it runs now (`clear_shared_codeunit/walk.rs`).
+    pub(crate) walk_test_locals: clear_shared_codeunit::TestLocals,
     pub(crate) cx: al_data::AccessContext,
     /// The tables that held a row when the install baseline was captured (none without one).
     pub(crate) baseline_rows: std::collections::BTreeSet<u32>,
@@ -1534,6 +1540,7 @@ impl Session {
             shared_proc_xrec: Vec::new(),
             iface_frames: Vec::new(),
             run_callers: Vec::new(),
+            walk_test_locals: Default::default(),
             cx: al_data::AccessContext {
                 company: company.into(),
                 user: user.into(),
@@ -1578,6 +1585,7 @@ impl Session {
             sequences,
             sequences_changed: Default::default(),
             access_notes: Default::default(),
+            sequence_tx: Default::default(),
             table_connections: Default::default(),
             default_table_connection: Default::default(),
             crm_stores: Default::default(),
@@ -1735,6 +1743,7 @@ impl Session {
         self.note_rollback_for_stale_rule();
         al_data::Store::rollback(&mut self.store);
         self.rollbacks += 1;
+        self.sequence_tx_rollback();
         self.note_tx_end(false);
         self.crm_rolled_back();
         self.sql.rolled_back();

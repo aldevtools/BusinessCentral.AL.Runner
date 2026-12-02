@@ -614,7 +614,7 @@ impl Session {
     }
 
     /// The object, the instance and the routine of frame `i`, not run as an event.
-    fn frame_routine(&self, i: usize) -> Option<(usize, *const RefCell<Instance>, &al_ir::Routine)> {
+    pub(super) fn frame_routine(&self, i: usize) -> Option<(usize, *const RefCell<Instance>, &al_ir::Routine)> {
         let frame = self.call_stack.get(i).filter(|f| !f.event)?;
         let object = self.frames[i];
         Some((
@@ -625,7 +625,7 @@ impl Session {
     }
 
     /// Whether frame `i` runs a `[Test]` method, not as an event.
-    fn is_test_method_frame(&self, i: usize) -> bool {
+    pub(super) fn is_test_method_frame(&self, i: usize) -> bool {
         self.frame_routine(i)
             .is_some_and(|(o, _, _)| self.is_test_method(o, self.call_stack[i].routine))
     }

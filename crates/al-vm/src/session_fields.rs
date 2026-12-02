@@ -217,6 +217,8 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
+                walk_test_locals,
                 ret_used,
                 exited_with_value,
                 constants,
@@ -237,6 +239,8 @@ macro_rules! session_fields {
                 isolated_set_in_test => |s: &Session| s.isolated_set_in_test.is_empty(),
                 // Nothing is noted before a test codeunit's first test (`begin_codeunit_row_locks`).
                 row_locks => |s: &Session| s.row_locks.as_new(),
+                // Nothing is noted before a test codeunit's transaction begins (`sequence_tx.rs`).
+                sequence_tx => |s: &Session| !s.sequence_tx_active(),
                 unmeasured => |s: &Session| s.unmeasured.as_new(),
                 // A task holds code to run.
                 tasks => |s: &Session| s.tasks.as_new();
