@@ -2,7 +2,7 @@
 """Compares the test outcomes of two JUnit files written by `al-test-cli --junit` or `al-runner --junit`.
 
 Usage: compare_junit.py DEMAND.xml EAGER.xml [--allow FILE] [--reasons]
-       compare_junit.py --entries FILE [--title TEXT] [--build B] [--root DIR] MAIN.xml HEAD.xml
+       compare_junit.py --entries FILE [--title TEXT] [--build B] [--root DIR] [--json MAIN.json HEAD.json] MAIN.xml HEAD.xml
 
 Prints every test whose outcome (pass, fail, not run) differs, with both reasons, and exits 1 if
 there is any. `--allow` names a file of `classname::name` lines (comments start with `#`) whose
@@ -19,23 +19,33 @@ only when `--build B` (the run's BC build) is of that major or major.minor. An e
 the head result and its evidence exists under `--root` (default: this repository), see `states_head`. Exit 1 while a difference has no such entry, while an entry
 has no difference (stale), when neither file has a test, when a side has a test stopped by a resource limit,
 when neither side ran a test (a side that runs nothing while the other ran is a difference per test), when nothing passed on either side and nothing differs, or when the entries file
-has a malformed row or a duplicate key. An ASSUMED entry of a test counts the `<baseline>` ids of its side as ids of the test. `--stale-note`: a stale entry is printed as a note and does not fail (a folder
+has a malformed row or a duplicate key. `--json`: the `--output-json` documents of the two runs; a test whose row there has
+`status: skipped` (the test runner skipped it) is `skipped`, not `not run` (JUnit writes `<skipped>` for both). An ASSUMED entry of a test counts the `<baseline>` ids of its side as ids of the test. `--stale-note`: a stale entry is printed as a note and does not fail (a folder
 the pull request does not change already has its change on main); a difference without an entry still fails. The suite-level `baseline_assumptions` is the pseudo test `<baseline>`.
 """
+import json
 import os
 import re
 import sys
 import xml.etree.ElementTree as ET
 
 
-def outcomes(path):
+def outcomes(path, json_path=None):
+    """The outcome of each test of a JUnit file: key -> (status, message, assumption ids). With `json_path`, the
+    `--output-json` document of the same run: a test whose row has `status: skipped` is `skipped`."""
+    skipped = set()
+    if json_path:
+        with open(json_path) as f:
+            rows = json.load(f).get("tests", [])
+        skipped = {f"{t.get('codeunitName')}::{t.get('method')}" for t in rows if t.get("status") == "skipped"}
     out = {}
     for case in ET.parse(path).getroot().iter("testcase"):
         key = f"{case.get('classname')}::{case.get('name')}"
         if case.find("failure") is not None or case.find("error") is not None:
             status, why = "fail", (case.find("failure") if case.find("failure") is not None else case.find("error")).get("message", "")
         elif case.find("skipped") is not None:
-            status, why = "not run", case.find("skipped").get("message", "")
+            status = "skipped" if key in skipped else "not run"
+            why = case.find("skipped").get("message", "")
         else:
             status, why = "pass", ""
         ids = [p.get("value", "") for p in case.iter("property") if p.get("name") == "assumptions"]
@@ -60,10 +70,26 @@ PINNED_TOKEN = re.compile(
 )
 
 
+def assumed(named, ran, main_ids, root):
+    """Whether the comma-separated ids `named` are assumption registry entries (al-builtins build.rs: the file name is
+    the id), each is among the flags `ran`, and each flag of `ran` is named or was already in `main_ids`."""
+    named = named.split(",")
+    flags = [i.strip() for i in ran.split(",") if i.strip()]
+    old = [i.strip() for i in main_ids.split(",") if i.strip()]
+    registry = os.path.join(root, "crates", "al-builtins", "src", "assumptions")
+    return (
+        all(ID.fullmatch(a) and os.path.isfile(os.path.join(registry, a + ".rs")) for a in named)
+        and all(a in flags for a in named)
+        and all(f in named or f in old for f in flags)
+    )
+
+
 def states_head(entry, head, root, main_ids="", baseline_ids=""):
     """Whether `entry` states the head result `head` (status, message, ids) and cites evidence that exists.
 
     REFUSED text: the head does not run the test, with a message that starts with text.
+    SKIPPED text: the test runner skipped the test on the head (`--json`), clean, with a message that starts with text.
+    SKIPPED ASSUMED id[,id] text: the same, flagged: the ids as an ASSUMED entry states them.
     ASSUMED id[,id]: the head ran through exactly the ids the entry names or the main run already had, and each
     named id is an assumption registry entry (al-builtins build.rs: the file name is the id). A test's run includes
     the install baseline of its side: `baseline_ids` (head) count as ids of the head, and the caller passes main's
@@ -77,18 +103,15 @@ def states_head(entry, head, root, main_ids="", baseline_ids=""):
     kind, _, rest = entry.partition(" ")
     if kind == "REFUSED":
         return status == "not run" and rest.strip() != "" and why.startswith(rest)
+    if kind == "SKIPPED":
+        named, text = rest.split(" ", 2)[1:] if rest.startswith("ASSUMED ") and rest.count(" ") >= 2 else ("", rest)
+        if status != "skipped" or text.strip() == "" or not why.startswith(text):
+            return False
+        return assumed(named, ids, main_ids, root) if named else not ids
     if kind == "ASSUMED":
-        named = rest.split(" ", 1)[0].split(",")
         # The flagged baseline of a run covers a test only when the head ran it (pass or fail).
         ran = f"{ids},{baseline_ids}" if status in ("pass", "fail") else ids
-        flags = [i.strip() for i in ran.split(",") if i.strip()]
-        old = [i.strip() for i in main_ids.split(",") if i.strip()]
-        registry = os.path.join(root, "crates", "al-builtins", "src", "assumptions")
-        return (
-            all(ID.fullmatch(a) and os.path.isfile(os.path.join(registry, a + ".rs")) for a in named)
-            and all(a in flags for a in named)
-            and all(f in named or f in old for f in flags)
-        )
+        return assumed(rest.split(" ", 1)[0], ran, main_ids, root)
     if kind == "PINNED" and rest.startswith("corpus:"):
         return bool(PINNED_TOKEN.fullmatch(rest)) and not ids and status in ("pass", "fail")
     if kind == "PINNED":
@@ -229,6 +252,11 @@ def main(argv):
         i = args.index("--build")
         build = args[i + 1]
         del args[i : i + 2]
+    jsons = (None, None)
+    if "--json" in args:
+        i = args.index("--json")
+        jsons = (args[i + 1], args[i + 2])
+        del args[i : i + 3]
     entries = None
     if "--entries" in args:
         i = args.index("--entries")
@@ -242,7 +270,7 @@ def main(argv):
     if len(args) != 2:
         print(__doc__)
         return 2
-    demand, eager = outcomes(args[0]), outcomes(args[1])
+    demand, eager = outcomes(args[0], jsons[0]), outcomes(args[1], jsons[1])
     if entries is not None:
         return entries_table(entries, title, demand, eager, root, build, stale_note)
     bad = 0

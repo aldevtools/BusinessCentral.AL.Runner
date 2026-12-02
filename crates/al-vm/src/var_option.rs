@@ -328,6 +328,18 @@ pub(crate) fn element_store(
     })
 }
 
+/// Where the routine that raises a heard publisher runs (`Session::heard_contract`): a codeunit's procedure
+/// (OptionVarMemberlessHeard.al), or one of the page places of corpus PR 1779 (`Session::heard_page_place`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum HeardPlace {
+    Codeunit,
+    CardTrigger,
+    CardViaLocalFromOpenPage,
+    CardLocalFromAction,
+    CardGlobalFromCodeunit,
+    ListPlusOpen,
+}
+
 impl crate::Session {
     /// The value a store of an Option into local `i` of the routine running in `f` leaves there (`param_store`); any other value
     /// is stored as is.
@@ -524,10 +536,18 @@ impl crate::Session {
         value: Option<&Value>,
         f: &mut crate::Frame,
     ) -> Result<HeardArg, Signal> {
-        let place = self.heard_place(object, routine, i, p, value, f);
+        let page = self.engine.program.objects[object].kind == al_ir::ObjKind::Page;
+        let contract = self.heard_contract(object, routine, i, f);
+        // A page's cells hand only variables of the routine's `var` section (OVHP; `heard_page_place`): the places
+        // `heard_place` names `Some(false)` are measured for a codeunit only. The ListPlus cells hand a memberless one.
+        let memberless_caller = option_members(&self.place_type(p, f)).is_some_and(|m| memberless(&m));
+        let place = self
+            .heard_place(object, routine, i, p, value, f)
+            .filter(|&any_number| any_number || !page)
+            .filter(|_| contract != Some(HeardPlace::ListPlusOpen) || memberless_caller);
         let (Some(any_number), true, Some(Value::Option(handed, _)), RtType::Option(d)) = (
             place,
-            self.heard_contract(object, routine, i, f),
+            contract.is_some(),
             value,
             &self.engine.program.objects[object].routines[routine].locals[i].ty,
         ) else {
@@ -536,6 +556,9 @@ impl crate::Session {
             ));
         };
         assume(Assumption::VarOptionHeardPublisher);
+        if page {
+            assume(Assumption::VarOptionHeardPagePublisher);
+        }
         Ok(HeardArg {
             i,
             handed: *handed,
@@ -546,23 +569,32 @@ impl crate::Session {
 
     /// Whether the event and the routine that raises it are those of every cell of OptionVarMemberlessHeard.al: an
     /// `IntegrationEvent(false, false)` of a codeunit that declares one `var` Option parameter, not isolated, raised from a
-    /// procedure of a codeunit (no trigger, no attribute other than `Test`), whose subscribers are codeunits' static ones
-    /// that take parameter `i` by `var` with the publisher's member list or do not take it.
-    fn heard_contract(&self, object: usize, routine: usize, i: usize, f: &crate::Frame) -> bool {
+    /// procedure of a codeunit (no trigger, no attribute other than `Test`), or of a page that raises it itself from a place
+    /// `heard_page_place` names, whose subscribers are codeunits' static ones, or on a page's measured places manual ones
+    /// bound by BindSubscription, that take parameter `i` by `var` with the publisher's member list or do not take it.
+    fn heard_contract(&self, object: usize, routine: usize, i: usize, f: &crate::Frame) -> Option<HeardPlace> {
         let program = &self.engine.program;
         let events = &self.engine.events;
         let codeunit = |o: usize| program.objects[o].kind == al_ir::ObjKind::Codeunit;
         let r = &program.objects[object].routines[routine];
         let running = &program.objects[f.object].routines[f.routine];
-        let Some(publisher) = events.publishers.get(&(object, routine)) else {
-            return false;
-        };
-        let Some(slot) = r.locals.get(i) else {
-            return false;
-        };
+        let publisher = events.publishers.get(&(object, routine))?;
+        let slot = r.locals.get(i)?;
         let options = (0..r.params)
             .filter(|&j| r.by_var.get(j) == Some(&true) && option_members(&r.locals[j].ty).is_some())
             .count();
+        let codeunit_place = codeunit(object)
+            && codeunit(f.object)
+            && !running.is_trigger
+            && running.attributes.iter().all(|a| a.name.eq_ignore_ascii_case("Test"));
+        let place = if codeunit_place {
+            HeardPlace::Codeunit
+        } else {
+            self.heard_page_place(object, f)?
+        };
+        // Manual subscribers bound by BindSubscription: measured on a Card's triggers (OVHP:421, the Manual Card cells
+        // :859-944) and on the ListPlus page (:984-1051), there only ones that do not take the Option.
+        let manual_measured = matches!(place, HeardPlace::CardTrigger | HeardPlace::ListPlusOpen);
         let subscribers_measured = events
             .subscribers
             .get(&(publisher.object, publisher.event.clone()))
@@ -570,28 +602,119 @@ impl crate::Session {
                 !subs.is_empty()
                     && subs.iter().all(|s| {
                         let sr = &program.objects[s.object].routines[s.routine];
-                        !s.manual
+                        let params = &sr.locals[..sr.params.min(sr.locals.len())];
+                        let takes = params.iter().any(|l| l.name.eq_ignore_ascii_case(&slot.name));
+                        (!s.manual || manual_measured)
+                            && (place != HeardPlace::ListPlusOpen || (s.manual && !takes))
                             && s.element.is_empty()
                             && codeunit(s.object)
-                            && sr.locals[..sr.params.min(sr.locals.len())]
-                                .iter()
-                                .enumerate()
-                                .all(|(k, l)| {
-                                    !l.name.eq_ignore_ascii_case(&slot.name)
-                                        || (sr.by_var.get(k) == Some(&true) && l.ty == slot.ty)
-                                })
+                            && params.iter().enumerate().all(|(k, l)| {
+                                !l.name.eq_ignore_ascii_case(&slot.name)
+                                    || (sr.by_var.get(k) == Some(&true) && l.ty == slot.ty)
+                            })
                     })
             });
-        codeunit(object)
-            && codeunit(f.object)
-            && publisher.kind == crate::events::EventKind::Integration
+        (publisher.kind == crate::events::EventKind::Integration
             && !publisher.include_sender
             && !publisher.global_var_access
             && !publisher.isolated
             && options == 1
-            && !running.is_trigger
-            && running.attributes.iter().all(|a| a.name.eq_ignore_ascii_case("Test"))
-            && subscribers_measured
+            && subscribers_measured)
+            .then_some(place)
+    }
+
+    /// The place, of those corpus PR 1779 (merged) and its follow-up PR 1798 (open, whose lines these are) measure, from
+    /// which page `object` raises its own event (tests/al-language/types/enum-option/OptionVarMemberlessHeardPage.al, OVHP;
+    /// al-runner issue 9838; Base Application's page 99000887 "Work Center Load", a ListPlus page, OnOpenPage hands its
+    /// memberless PeriodTypeInt to OnBeforeOpenPage), every fact by equality with a cell; `None` for any other place. The
+    /// page is open on a route a cell has (`PageState::opened_by_a_cell_route`): OpenView (OVHP:350-438), OpenEdit
+    /// (:726), `Page.Run(Id, Rec)` behind TestPage.Trap (:1127) or under a PageHandler (:1183), and
+    /// `Page.RunModal(Id, Rec)` under a ModalPageHandler (:1157), the same answers on every route; or the procedure is
+    /// called on a page variable that never ran (:409).
+    /// - A Card: its OnOpenPage (:350) or OnAfterGetRecord trigger (:366, after TestPage.Next :1320), an
+    ///   action's OnAction (:380) ([`HeardPlace::CardTrigger`]); a global procedure without attributes (RaiseAll)
+    ///   that a local procedure without parameters calls, which the page's own OnOpenPage calls (:395,
+    ///   [`HeardPlace::CardViaLocalFromOpenPage`]), or that a codeunit calls on a page variable (:409,
+    ///   [`HeardPlace::CardGlobalFromCodeunit`]); a local procedure without parameters or attributes that an action's
+    ///   OnAction calls on OpenView (:1113, al-runner issue 9838's repro, [`HeardPlace::CardLocalFromAction`]).
+    /// - A ListPlus page: its OnOpenPage ([`HeardPlace::ListPlusOpen`], :984-1051, :1099, :1271-1306).
+    ///
+    /// Such a call runs under `var-option-heard-page-publisher` (`heard_publisher_caller`).
+    fn heard_page_place(&self, object: usize, f: &crate::Frame) -> Option<HeardPlace> {
+        let program = &self.engine.program;
+        let o = &program.objects[object];
+        if o.kind != al_ir::ObjKind::Page || f.object != object || self.frames.last() != Some(&object) {
+            return None;
+        }
+        let page = o.page.as_ref()?;
+        // The page's state: opened on a route a cell has, by OpenView, rows read only by the open and Next, and a page
+        // variable that never ran and had no call made on it.
+        let (cell_route, open_view, rows_by_open_or_next, fresh_variable) =
+            match f.instance.borrow().globals.get(page.curr_page_slot) {
+                Some(Value::TestPage(st)) => {
+                    let st = crate::pages::st_of(st).borrow();
+                    (
+                        st.opened_by_a_cell_route(),
+                        st.test_open_view(),
+                        st.rows_read_by_open_or_next(true),
+                        !st.open && !st.ran && st.code_calls.is_empty(),
+                    )
+                }
+                _ => (false, false, false, false),
+            };
+        let running = &o.routines[f.routine];
+        let trigger =
+            |r: &al_ir::Routine, name: &str| r.is_trigger && r.container.is_none() && r.name.eq_ignore_ascii_case(name);
+        let action = running.is_trigger
+            && running.name.eq_ignore_ascii_case("OnAction")
+            && running
+                .container
+                .as_ref()
+                .is_some_and(|(section, _)| section == "action");
+        // The routine `back` frames below the raising one, unless it is an event publisher's frame.
+        let below = |back: usize| {
+            let i = self.frames.len().checked_sub(back + 1)?;
+            let (o, c) = (self.frames[i], self.call_stack.get(i)?);
+            (!c.event).then(|| (o, &program.objects[o].routines[c.routine]))
+        };
+        let global_procedure = !running.is_trigger && !running.local && running.attributes.is_empty();
+        let local_from_action = !running.is_trigger
+            && running.local
+            && running.params == 0
+            && running.attributes.is_empty()
+            && below(1).is_some_and(|(o, r)| {
+                o == object
+                    && r.is_trigger
+                    && r.name.eq_ignore_ascii_case("OnAction")
+                    && r.container.as_ref().is_some_and(|(section, _)| section == "action")
+            });
+        let local_from_open_page = below(1)
+            .is_some_and(|(o, r)| o == object && !r.is_trigger && r.local && r.params == 0 && r.attributes.is_empty())
+            && below(2).is_some_and(|(o, r)| o == object && trigger(r, "OnOpenPage"));
+        let place = match self.engine.object_facts[object].page_type_lower() {
+            "card" if trigger(running, "OnOpenPage") || trigger(running, "OnAfterGetRecord") || action => {
+                Some(HeardPlace::CardTrigger)
+            }
+            "card" if global_procedure && local_from_open_page => Some(HeardPlace::CardViaLocalFromOpenPage),
+            "card" if local_from_action => Some(HeardPlace::CardLocalFromAction),
+            "card" if global_procedure => below(1)
+                .is_some_and(|(o, _)| program.objects[o].kind == al_ir::ObjKind::Codeunit)
+                .then_some(HeardPlace::CardGlobalFromCodeunit),
+            "listplus" if trigger(running, "OnOpenPage") => Some(HeardPlace::ListPlusOpen),
+            _ => None,
+        }?;
+        // OnAfterGetRecord: the cells read rows by the open and TestPage.Next (OVHP:1320), not by another row move
+        // or by `CurrPage.Update` from the page's own code (the frame below the trigger is not this page's).
+        let get_record = trigger(running, "OnAfterGetRecord");
+        let read_by_test = !get_record || (rows_by_open_or_next && below(1).is_none_or(|(o, _)| o != object));
+        let route = match place {
+            // The global procedure's cell calls it on a page variable that never ran.
+            HeardPlace::CardGlobalFromCodeunit => fresh_variable,
+            // The action's local procedure has an OpenView cell only.
+            HeardPlace::CardLocalFromAction => cell_route && open_view,
+            _ => cell_route,
+        };
+        (route && read_by_test).then_some(place)
     }
 
     /// Whether place `p`, holding `value`, is a caller `heard_publisher_caller` names for parameter `i` of publisher

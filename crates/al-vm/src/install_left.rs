@@ -180,6 +180,8 @@ impl Session {
             plain_proc_xrec: _,
             ext_xrec_triggers: _,
             ext_before_watch: _,
+            insert_delete_calls: _,
+            modify_all_pk_xrec: _,
             row_code_unmeasured: _,
             shared_proc_xrec: _,
             iface_frames: _,
@@ -251,6 +253,8 @@ impl Session {
             blob_sources: _,
             // Checked (`not_as_new_why`).
             error_scopes: _,
+            // Checked too (the `refuse` class, `session_fields.rs`).
+            appended_key_marked: _,
             // Caches of what the program defines: the same values in every session.
             initial_cache: _,
             adhoc_tables: _,
