@@ -86,12 +86,21 @@ pub(super) fn read_text_into(
             pos,
             dom: true,
             invalid_char,
-        })) if statement == Statement::Raises || invalid_char => Err(error(
-            format!(
-                "The following exception was encountered when processing XML data: '{message}' at line {line} and position {pos}."
-            ),
-            "Xml:Xml",
-        )),
+        })) if statement == Statement::Raises
+            || invalid_char
+            || super::read_stream_states::options_statement_raises(&message) =>
+        {
+            if statement == Statement::InvalidCharOnly && !invalid_char {
+                // Measured for the statement form with options too (assumed `xml-stream-states`, corpus PR 1867).
+                crate::assumptions::assume(crate::assumptions::Assumption::XmlStreamStates);
+            }
+            Err(error(
+                format!(
+                    "The following exception was encountered when processing XML data: '{message}' at line {line} and position {pos}."
+                ),
+                "Xml:Xml",
+            ))
+        }
         Err(_) if statement == Statement::InvalidCharOnly => unsupported(
             "XmlDocument.ReadFrom(InStream, XmlReadOptions) of a document that does not parse, statement form (not pinned)",
         ),
@@ -119,6 +128,9 @@ pub(super) fn read_from_stream(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [
 /// The text `ReadFrom(InStream, ..)` parses and whether the stream is the one corpus PR 1856 read characters XML does not allow
 /// from ([`measured_raw_chars_stream`]), or its answer when the stream holds none.
 fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResult> {
+    if let Some(answer) = super::read_stream_states::never_opened(c, stream) {
+        return Err(answer);
+    }
     // The stream is read from its position without moving it: `EOS` stays false afterwards (corpus:"PA Xml Contracts":
     // ReadFrom_Stream_Encodings, `ok=Yes eos=No`).
     let (bytes, enc, pos) = match stream {
@@ -152,8 +164,14 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResul
             .collect();
         String::from_utf16(&units).ok()
     } else {
-        let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
-        std::str::from_utf8(body).ok().map(str::to_string)
+        match bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+            Some(body) => std::str::from_utf8(body).ok().map(str::to_string),
+            None => match super::read_stream_states::non_utf8(c, &bytes) {
+                Some(Ok(text)) => Some(text),
+                Some(Err(answer)) => return Err(answer),
+                None => std::str::from_utf8(&bytes).ok().map(str::to_string),
+            },
+        }
     };
     if let Some(text) = &decoded {
         let utf16 = bytes.len() >= 2 && (bytes[0] == 0xFF || bytes[0] == 0xFE || bytes[1] == 0);
@@ -197,6 +215,10 @@ pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a
     match a.get(1) {
         Some(Value::Library(..)) => {}
         other => return unsupported(format!("XmlDocument.ReadFrom with options of {}", other.describe())),
+    }
+    // A never-opened stream raises in the statement form too (`never_opened`), before the refusal below.
+    if let Some(answer) = super::read_stream_states::never_opened(c, &a[0]) {
+        return answer;
     }
     let (text, raw_chars) = match stream_text(c, &a[0]) {
         Ok(read) => read,
