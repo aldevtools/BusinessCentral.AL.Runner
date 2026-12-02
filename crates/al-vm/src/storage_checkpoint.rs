@@ -7,7 +7,7 @@
 //! What the rollback of a runner codeunit's Function isolation leaves of a key or sequence the test changed is decided by
 //! `runner_rollback.rs` from the calls of OnRun and of the test (`begin_runner_log`): a measured one is kept or put back
 //! and its later readers pass through the assumption of its cell (`runner-function-storage`, corpus PR 1624;
-//! `runner-function-no-commit`, corpus PR 1749); the rest is put back and refused (al-runner issue 8002). Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`,
+//! `runner-function-no-commit`, corpus PR 1749; `runner-function-company-three-nexts`, the L1 probe); the rest is put back and refused (al-runner issue 8002). Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`,
 //! `refuse_unmeasured_key`, `refuse_unmeasured_sequence`, `clear_unmeasured`, `mark_numbers_unmeasured`.
 
 pub(crate) mod runner_rollback;
@@ -272,11 +272,11 @@ impl Session {
             };
             (
                 served(Assumption::RunnerFunctionStorage) && noted(e_measured),
-                served(Assumption::RunnerFunctionNoCommit) && noted(no_commit_measured),
+                runner_rollback::NO_COMMIT_MAJORS.into_iter().any(served) && noted(no_commit_measured),
             )
         };
         let inherited = |a: Assumption| {
-            if a == Assumption::RunnerFunctionNoCommit {
+            if runner_rollback::NO_COMMIT_MAJORS.contains(&a) {
                 no_commit_inherited
             } else {
                 e_inherited
@@ -333,9 +333,9 @@ impl Session {
                 }
                 runner_rollback::Kind::Sequence => {
                     if let Some(marks) = self.unmeasured.assumed.get_mut(&key) {
-                        marks.remove(&Assumption::RunnerFunctionStorage);
-                        marks.remove(&Assumption::RunnerFunctionNoCommit);
-                        marks.remove(&Assumption::VersionInheritsNearestMeasured);
+                        for a in &runner_rollback::NEXT_TEST_MARKS {
+                            marks.remove(a);
+                        }
                         if marks.is_empty() {
                             self.unmeasured.assumed.remove(&key);
                         }
