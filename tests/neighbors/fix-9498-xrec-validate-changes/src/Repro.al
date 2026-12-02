@@ -88,14 +88,14 @@ codeunit 50411 "Repro XRec Subscriber"
                     Line.ExtProcReadsExtField();
                 end;
             10:
-                // neighbor: Init then Modify, a two-step sequence no cell measures
+                // neighbor: Init then Modify, an order no cell measures
                 begin
                     Line.Init();
                     Line.Modify();
                     Line.ExtProc();
                 end;
             11:
-                // neighbor: three changes
+                // neighbor: Validate, Modify, Get, a measured order (AssignValidateModifyGet)
                 begin
                     Setter.ValidateQty(Line);
                     Line.Modify();
@@ -119,6 +119,29 @@ codeunit 50411 "Repro XRec Subscriber"
                 // neighbor: a Validate without a value
                 begin
                     Line.Validate(Qty);
+                    Line.ExtProc();
+                end;
+            15:
+                // neighbor: Modify then Init, an order no cell measures
+                begin
+                    Line.Modify();
+                    Line.Init();
+                    Line.ExtProc();
+                end;
+            16:
+                // neighbor: three Validates, a count no cell measures
+                begin
+                    Setter.ValidateQty(Line);
+                    Setter.ValidateQty(Line);
+                    Setter.ValidateQty(Line);
+                    Line.ExtProc();
+                end;
+            17:
+                // neighbor: Init, Modify, Validate, a measured order
+                begin
+                    Line.Init();
+                    Line.Modify();
+                    Setter.ValidateQty(Line);
                     Line.ExtProc();
                 end;
         end;
@@ -184,7 +207,7 @@ codeunit 50412 "Repro XRec Variant Tests"
     end;
 
     [Test]
-    procedure N2_ThreeChanges()
+    procedure N2_ValidateModifyGet()
     begin
         RunRoute(11, 0);
     end;
@@ -205,6 +228,24 @@ codeunit 50412 "Repro XRec Variant Tests"
     procedure N5_ValidateWithoutValue()
     begin
         RunRoute(14, 0);
+    end;
+
+    [Test]
+    procedure N6_ModifyThenInit()
+    begin
+        RunRoute(15, 0);
+    end;
+
+    [Test]
+    procedure N7_ThreeValidates()
+    begin
+        RunRoute(16, 0);
+    end;
+
+    [Test]
+    procedure N8_InitModifyValidate()
+    begin
+        RunRoute(17, 0);
     end;
 
     local procedure RunRoute(NewRoute: Integer; TriggerMode: Integer)

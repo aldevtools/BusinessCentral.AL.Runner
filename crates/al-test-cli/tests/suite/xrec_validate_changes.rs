@@ -7,7 +7,7 @@ use al_builtins::assumptions::Assumption::XrecValidateChanges as A;
 use al_testrun::Outcome;
 
 const SRC: &str = r#"
-codeunit 50320 "Z Cfg" { SingleInstance = true; var Mode: Integer; procedure SetMode(M: Integer) begin Mode := M; end; procedure Mode(): Integer begin exit(Mode); end; }
+codeunit 50320 "Z Cfg" { SingleInstance = true; var Mode: Integer; procedure SetMode(M: Integer) begin Mode := M; end; procedure Take(): Integer var M: Integer; begin M := Mode; Mode := 0; exit(M); end; }
 table 50321 "Z Line"
 {
     fields
@@ -33,7 +33,7 @@ codeunit 50322 "Z Sub"
     var
         Cfg: Codeunit "Z Cfg";
     begin
-        case Cfg.Mode() of
+        case Cfg.Take() of
             1:
                 Line.Init();
             2:
@@ -82,6 +82,33 @@ codeunit 50322 "Z Sub"
                     Line.Validate(Qty, 1);
                     Line.Validate("No.", 'Z');
                 end;
+            10:
+                begin
+                    Line.Init();
+                    Line.Modify();
+                    Line.Validate(Qty, 1);
+                end;
+            11:
+                begin
+                    Line.Modify();
+                    Line.Init();
+                    Line.Validate(Qty, 1);
+                end;
+            12:
+                begin
+                    Line.Validate(Qty, 1);
+                    Line.Validate(Qty, 2);
+                    Line.Validate(Qty, 3);
+                    Line.Validate(Qty, 4);
+                    Line.Validate(Qty, 5);
+                    Line.Validate(Qty, 6);
+                end;
+            13:
+                begin
+                    Line.Validate(Qty, 1);
+                    Line.Validate(Qty, 2);
+                    Line.Validate(Qty, 3);
+                end;
         end;
         Line.Proc();
     end;
@@ -98,6 +125,10 @@ codeunit 50323 "Z Tests"
     [Test] procedure SixTouches() begin Run(7); end;
     [Test] procedure ValidateRename() begin Run(8); end;
     [Test] procedure ValidateNestedSame() begin Run(9); end;
+    [Test] procedure InitModifyValidate() begin Run(10); end;
+    [Test] procedure ModifyInitValidate() begin Run(11); end;
+    [Test] procedure ValidateSix() begin Run(12); end;
+    [Test] procedure ValidateThreeTimes() begin Run(13); end;
 
     local procedure Run(M: Integer)
     var
@@ -144,9 +175,10 @@ fn run() -> Vec<(String, Outcome)> {
         .collect()
 }
 
-/// XRecTableProcAfterValidateChanges.al `Helper_Init`, `Helper_DeleteInsert`, `Helper_ValidateChain` (two Validates) and the
-/// `Seq_Helper_*` cells (up to five touches of Init, Modify, Get, TransferFields, Insert and Validate): the before-image, flagged. Delete,
-/// Rename or a nested Validate of the same field inside a sequence, and six touches, no cell measures: main's refusal.
+/// XRecTableProcAfterValidateChanges.al `Helper_Init`, `Helper_DeleteInsert`, `Helper_ValidateChain` (two Validates),
+/// `Seq_Helper_InitModifyValidate` and `Seq_Helper_ValidateFour` (six Validates): the before-image, flagged. A sequence in
+/// an order no cell measures (Init, Modify alone; Modify, Init, Validate; three Validates), Delete, Rename or a nested
+/// Validate of the same field inside a sequence, and the unmeasured counts keep main's refusal.
 #[test]
 fn only_the_measured_change_sequences_read_the_before_image() {
     let got: Vec<(String, bool)> = run()
@@ -161,12 +193,16 @@ fn only_the_measured_change_sequences_read_the_before_image() {
         ("Init", true),
         ("DeleteInsert", true),
         ("ValidateTwice", true),
-        ("InitModify", true),
+        ("InitModify", false),
         ("ValidateModifyGet", true),
         ("DeleteInsertModify", false),
         ("SixTouches", false),
         ("ValidateRename", false),
         ("ValidateNestedSame", false),
+        ("InitModifyValidate", true),
+        ("ModifyInitValidate", false),
+        ("ValidateSix", true),
+        ("ValidateThreeTimes", false),
     ];
     let want: Vec<(String, bool)> = want.iter().map(|(n, s)| (n.to_string(), *s)).collect();
     assert_eq!(got, want);

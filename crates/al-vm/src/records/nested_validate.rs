@@ -142,7 +142,7 @@ pub(crate) struct Changes {
 
 /// How many changes `Changes::sequence` keeps: one more than the longest sequence a cell of `validate_changes_xrec.rs`
 /// measured, so a longer sequence matches none.
-const CHANGES_KEPT: usize = 6;
+const CHANGES_KEPT: usize = 7;
 
 /// The kind of a touch of a record while a Validate of it runs (`Changes::sequence`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -22,69 +22,85 @@ use al_ir::{ObjKind, Routine};
 use crate::events::Subscriber;
 use std::rc::Rc;
 
-/// The change sequences cells measure: none, one change of `single`, a sequence of `pairs`, or two to five touches each of
-/// `steps` in any order (`Seq_*` cells: three and four mixed changes; a `validate-chain` is two touches, so
-/// `Seq_*_ValidateFour` and `Seq_*_ValidateInitModifyChain` are five).
+/// The change sequences cells measure, each as the exact order of its touches (`orders`), and whether a nested Validate of the
+/// run's own field is measured, as the only change.
 struct MeasuredSequences {
-    single: &'static [TouchKind],
-    pairs: &'static [&'static [TouchKind]],
-    steps: &'static [TouchKind],
-    /// A nested Validate of the run's own field is measured, as the only change.
+    orders: &'static [&'static [TouchKind]],
     nested_same: bool,
 }
 
 impl MeasuredSequences {
-    /// A nested Validate of the run's own field counts only as the only change (`nested-same`).
+    /// No touch, or a measured order; a nested Validate of the run's own field counts only as the only change (`nested-same`).
     fn measure(&self, changes: &Changes) -> bool {
         let seq = changes.sequence.as_slice();
         match seq {
             [] => true,
-            [k] => self.single.contains(k) && (self.nested_same || !changes.same_field_validate),
-            _ if changes.same_field_validate => false,
-            _ => seq.len() <= 5 && (self.pairs.contains(&seq) || seq.iter().all(|k| self.steps.contains(k))),
+            [AL_VALIDATE] if changes.same_field_validate => self.nested_same,
+            _ => !changes.same_field_validate && self.orders.contains(&seq),
         }
     }
 }
 
-/// By code of the test app on table "XAV Line" (XRecTableProcAfterValidateChanges.al `XAV Changer.Apply` :199-277, each in
-/// the field's trigger, the subscriber and the helper). One change: `Init`, `Modify` (`modify`, `modify-true`), `Get`,
-/// `TransferFields`, a record assignment (`copy`), `Rename`, `Insert` (`Fresh_*_Insert` :933, :993), a `Record.Validate`
-/// with a value (`validate-other`, `nested-same`); no touch for `none`, `assign`, `other-modify`, `modifyall`. Two:
-/// `Delete` then `Insert` (`delete-insert`). Two to five touches of `Init`, `Modify`, `Get`, `TransferFields`, `Insert` and a
-/// `Record.Validate` with a value (`validate-chain`: the trigger of Prio validates Qty, :82-90; the `Seq_*` cells of corpus
-/// PR 1855 commit 941c1af96, `Seq_Fresh_*_InitAssignValidateInsert` for `Insert`). Not measured inside a sequence:
-/// `Rename`, `Delete`, a record assignment, and a nested Validate of the same field.
+const INIT: TouchKind = TouchKind::Op(RecordOp::Init);
+const MODIFY: TouchKind = TouchKind::Op(RecordOp::Modify);
+const GET: TouchKind = TouchKind::Op(RecordOp::Get);
+const TRANSFER: TouchKind = TouchKind::Op(RecordOp::TransferFields);
+const INSERT: TouchKind = TouchKind::Op(RecordOp::Insert);
+const DELETE: TouchKind = TouchKind::Op(RecordOp::Delete);
+const RENAME: TouchKind = TouchKind::Op(RecordOp::Rename);
+const ASSIGNED: TouchKind = TouchKind::Fields(FieldsFrom::Assignment);
+
+/// By code of the test app on table "XAV Line" (XRecTableProcAfterValidateChanges.al, `XAV Changer.Apply`, each in the
+/// field's trigger, the subscriber and the helper), one order per cell; `V` is a `Record.Validate` with a value and the
+/// `validate-chain` change is two of them (the trigger of Prio validates Qty, :82-90):
+/// - one change: `Init`, `Modify` (`modify`, `modify-true`), `Get`, `TransferFields`, a record assignment (`copy`), `Rename`,
+///   `Insert` (`Fresh_*_Insert`), `V` (`validate-other`, `nested-same`), `V V` (`validate-chain`); no touch for `none`,
+///   `assign`, `other-modify`, `modifyall`;
+/// - `Delete Insert` (`delete-insert`);
+/// - the `Seq_*` cells of corpus PR 1855 commit 941c1af96: `V V V V` (`Seq_*_ValidateThree`), six `V` (`ValidateFour`),
+///   `Init Modify V` (`InitModifyValidate`), `Get TransferFields V` (`GetTransferValidate`), `Init Modify Get V`
+///   (`InitModifyGetValidate`), `Get TransferFields Modify V` (`GetTransferModifyValidate`), `V Init Modify V V`
+///   (`ValidateInitModifyChain`), `V Modify Get` (`AssignValidateModifyGet`), and the `Seq_Fresh_*` cells `Init V`
+///   (`InitAssignValidate`) and `Init V Insert` (`InitAssignValidateInsert`).
+///
+/// Every other order keeps main's refusal, also one of the same touches (`Init Modify`, `Modify Init V`, three `V`).
 const XAV_SEQUENCES: MeasuredSequences = MeasuredSequences {
-    single: &[
-        TouchKind::Op(RecordOp::Init),
-        TouchKind::Op(RecordOp::Modify),
-        TouchKind::Op(RecordOp::Get),
-        TouchKind::Op(RecordOp::TransferFields),
-        TouchKind::Fields(FieldsFrom::Assignment),
-        TouchKind::Op(RecordOp::Rename),
-        TouchKind::Op(RecordOp::Insert),
-        AL_VALIDATE,
-    ],
-    pairs: &[&[TouchKind::Op(RecordOp::Delete), TouchKind::Op(RecordOp::Insert)]],
-    steps: &[
-        TouchKind::Op(RecordOp::Init),
-        TouchKind::Op(RecordOp::Modify),
-        TouchKind::Op(RecordOp::Get),
-        TouchKind::Op(RecordOp::TransferFields),
-        TouchKind::Op(RecordOp::Insert),
-        AL_VALIDATE,
+    orders: &[
+        &[INIT],
+        &[MODIFY],
+        &[GET],
+        &[TRANSFER],
+        &[ASSIGNED],
+        &[RENAME],
+        &[INSERT],
+        &[AL_VALIDATE],
+        &[AL_VALIDATE, AL_VALIDATE],
+        &[DELETE, INSERT],
+        &[AL_VALIDATE, AL_VALIDATE, AL_VALIDATE, AL_VALIDATE],
+        &[AL_VALIDATE; 6],
+        &[INIT, MODIFY, AL_VALIDATE],
+        &[GET, TRANSFER, AL_VALIDATE],
+        &[INIT, MODIFY, GET, AL_VALIDATE],
+        &[GET, TRANSFER, MODIFY, AL_VALIDATE],
+        &[AL_VALIDATE, INIT, MODIFY, AL_VALIDATE, AL_VALIDATE],
+        &[AL_VALIDATE, MODIFY, GET],
+        &[INIT, AL_VALIDATE],
+        &[INIT, AL_VALIDATE, INSERT],
     ],
     nested_same: true,
 };
 
 /// By code of the test app on Base Application's Sales Line after its "No." trigger ran (`XAV Sales Helper.Run`,
-/// `SalesLineNo_*` :1017-1061 and `SalesLineNo_HelperValidate*Three*` of commit 941c1af96): one `Init`, `Modify` or
-/// `Record.Validate` with a value; two to five touches of `Modify` and `Record.Validate` with a value. Not measured: `Init` inside a
-/// sequence.
+/// `SalesLineNo_*` and `SalesLineNo_HelperValidate*Three*` of commit 941c1af96), one order per cell: `Init`, `Modify`, `V`,
+/// `V V V` (`validate-three`, `validate-quantity-three`, `validate-three-assign`), `V V V Modify` (`validate-three-modify`).
 const SALES_LINE_SEQUENCES: MeasuredSequences = MeasuredSequences {
-    single: &[TouchKind::Op(RecordOp::Init), TouchKind::Op(RecordOp::Modify), AL_VALIDATE],
-    pairs: &[],
-    steps: &[TouchKind::Op(RecordOp::Modify), AL_VALIDATE],
+    orders: &[
+        &[INIT],
+        &[MODIFY],
+        &[AL_VALIDATE],
+        &[AL_VALIDATE, AL_VALIDATE, AL_VALIDATE],
+        &[AL_VALIDATE, AL_VALIDATE, AL_VALIDATE, MODIFY],
+    ],
     nested_same: false,
 };
 
