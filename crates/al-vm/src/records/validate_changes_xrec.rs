@@ -12,6 +12,7 @@
 
 use super::nested_validate::{Changes, FieldsFrom, TouchKind, ValidateRun, ValidateSite};
 use super::validate_event_xrec::ValidateEvent;
+use crate::events::Subscriber;
 use crate::records::Rec;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{self, Assumption};
@@ -19,7 +20,6 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 use al_ir::{ObjKind, Routine};
-use crate::events::Subscriber;
 use std::rc::Rc;
 
 /// The change sequences cells measure, each as the exact order of its touches (`orders`), and whether a nested Validate of the
@@ -157,10 +157,12 @@ impl Session {
                 && !run.changes.by_base_application
                 && !Rc::ptr_eq(&run.xrec, &outer.xrec));
         let running = self.running_xrecs(table, rc);
-        let running_measured = running.is_empty()
-            || (nested && running.iter().all(|(o, x)| *o == table && Rc::ptr_eq(x, &outer.xrec)));
+        let running_measured =
+            running.is_empty() || (nested && running.iter().all(|(o, x)| *o == table && Rc::ptr_eq(x, &outer.xrec)));
         let measured = Rc::ptr_eq(&run.xrec, &ev.xrec)
-            && self.measured_sequences(ev, outer).is_some_and(|m| m.measure(&outer.changes))
+            && self
+                .measured_sequences(ev, outer)
+                .is_some_and(|m| m.measure(&outer.changes))
             && nest_measured
             && outer.site == from_al
             && outer.with_value
@@ -184,7 +186,11 @@ impl Session {
     /// Base Application runs and code of Base Application touched the record (its own "No." trigger).
     fn measured_sequences(&self, ev: &ValidateEvent, outer: &ValidateRun) -> Option<&'static MeasuredSequences> {
         let running = (self.frames[ev.depth], self.call_stack[ev.depth].routine);
-        match (ev.sole_subscriber, ev.sales_line_partner, outer.changes.by_base_application) {
+        match (
+            ev.sole_subscriber,
+            ev.sales_line_partner,
+            outer.changes.by_base_application,
+        ) {
             (true, _, false) => Some(&XAV_SEQUENCES),
             (false, Some(partner), true) if partner == running => Some(&SALES_LINE_SEQUENCES),
             _ => None,
@@ -195,7 +201,12 @@ impl Session {
     /// Base Application when `t` is Base Application's Sales Line, `field` its "No." ([`SALES_LINE_NO`]), `event` the
     /// OnAfterValidateEvent, and every other subscriber of the field is of Base Application (publisher and app id), as in the
     /// `SalesLineNo_*` cells on BC 27.5, 28.5 and 29.0 (Base Application's own subscriber of the event runs there).
-    pub(super) fn sales_line_no_partner(&self, t: &TableDef, field: &al_ir::Field, event: &str) -> Option<(usize, usize)> {
+    pub(super) fn sales_line_no_partner(
+        &self,
+        t: &TableDef,
+        field: &al_ir::Field,
+        event: &str,
+    ) -> Option<(usize, usize)> {
         let table = &self.engine.program.objects[t.object as usize];
         let measured = (table.id, field.id) == (Some(SALES_LINE_NO.0), SALES_LINE_NO.1)
             && event == "onaftervalidateevent"
@@ -217,11 +228,15 @@ impl Session {
     /// Whether object `o` is of Base Application: its app has Base Application's id, name and publisher Microsoft.
     fn object_of_base_application(&self, o: usize) -> bool {
         let program = &self.engine.program;
-        program.objects.get(o).and_then(|obj| program.apps.get(obj.app as usize)).is_some_and(|a| {
-            a.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID)
-                && a.name == "Base Application"
-                && a.publisher == "Microsoft"
-        })
+        program
+            .objects
+            .get(o)
+            .and_then(|obj| program.apps.get(obj.app as usize))
+            .is_some_and(|a| {
+                a.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID)
+                    && a.name == "Base Application"
+                    && a.publisher == "Microsoft"
+            })
     }
 
     /// Whether the innermost frame runs code of Base Application (`Changes::by_base_application`).

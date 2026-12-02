@@ -147,7 +147,12 @@ codeunit 50323 "Z Tests"
 fn run() -> Vec<(String, Outcome)> {
     let l = al_testkit::compile_apps(vec![al_testkit::app(SRC)]);
     let engine = al_vm::Engine::new(l.program.clone(), al_testkit::blocked(&l));
-    let oi = l.program.objects.iter().position(|o| o.name == "Z Tests").expect("Z Tests");
+    let oi = l
+        .program
+        .objects
+        .iter()
+        .position(|o| o.name == "Z Tests")
+        .expect("Z Tests");
     let mut hits = Vec::new();
     let o = al_testrun::runtime::run_codeunit_full(
         &engine,

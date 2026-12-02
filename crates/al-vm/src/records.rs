@@ -2462,7 +2462,8 @@ impl Session {
         // On the store as it is: a view without the queued rows would show a change of the table (`bg_watched_read`).
         self.bg_watched_read(method, rec)?;
         let hidden = self.hide_queued_from_worker(method, rec)?;
-        let renamed_from = (method == RecordOp::Rename && !self.validate_sites.is_empty()).then(|| rec.borrow().fields.to_vec());
+        let renamed_from =
+            (method == RecordOp::Rename && !self.validate_sites.is_empty()).then(|| rec.borrow().fields.to_vec());
         let r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
