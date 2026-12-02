@@ -1,0 +1,8 @@
+# key	entry
+Repro XRec Variant Tests::N2_ValidateModifyGet	ASSUMED ran-after-refused-step,xrec-validate-changes (open corpus PR 1855: Seq_Helper_AssignValidateModifyGet, order Validate Modify Get)
+Repro XRec Variant Tests::N4_DeleteThenInsert	ASSUMED ran-after-refused-step,xrec-validate-changes (open corpus PR 1855: Helper_DeleteInsert)
+Repro XRec Variant Tests::N8_InitModifyValidate	ASSUMED ran-after-refused-step,xrec-validate-changes (open corpus PR 1855: Seq_Helper_InitModifyValidate)
+Repro XRec Variant Tests::V4_CodeunitValidatesOtherFieldFirst	ASSUMED xrec-validate-changes (open corpus PR 1855: Helper_ValidateOther; issue 9498)
+Repro XRec Variant Tests::V5_FieldTriggerCallsInit	ASSUMED xrec-validate-changes (open corpus PR 1855: Trigger_Init; issue 9498)
+Repro XRec Variant Tests::V6_FieldTriggerValidatesOtherField	ASSUMED xrec-one-across-nested-validate,xrec-validate-changes (open corpus PR 1855: Trigger_ValidateChain; issue 9498)
+Repro XRec Variant Tests::V7_ExtProcPassesRecThenReadsExtField	ASSUMED xrec-table-proc-routes (same answer as main; head drops ran-after-refused-step because V4 to V6 before it no longer stop)
