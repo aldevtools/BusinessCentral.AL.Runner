@@ -257,9 +257,13 @@ impl Session {
                             // SourceTableView: ListNewLineExtraCodeCodedSortedViewRelation.al:1175-:1252 (corpus pull request
                             // 1679) measures the sorted view with the exact relation only (review of al-runner PR 9739,
                             // 2026-12-01 19:22Z; the neighbor NewLine_LaterSetValueRelationThreeFieldThreeConstWithSortedView).
-                            || (Self::later_relation_exact(&engine, c, &table)
-                                .is_some_and(|exact| exact || !(wide || has_view))
-                                && related_wide(RELATED_WIDE.1)))
+                            // On the sorted page with the page properties also the counts of `SORTED_WIDE_RELATION_COUNTS`
+                            // (al-runner issue 10022).
+                            || (Self::later_relation_counts(&engine, c, &table).is_some_and(|counts| {
+                                counts == KEY_LINK_RELATION
+                                    || !(wide || has_view)
+                                    || (sorted_wide && SORTED_WIDE_RELATION_COUNTS.contains(&counts))
+                            }) && related_wide(RELATED_WIDE.1)))
                 }
                 ir::ControlKind::Action => props(&["applicationarea"], Place::HostAction) && triggers("onaction"),
                 ir::ControlKind::ActionGroup => wide && props(&[], Place::HostActionGroup) && c.triggers.is_empty(),
@@ -621,16 +625,16 @@ impl Session {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLandingFieldRelation);
         }
         // A page that has a control of `coded_later_related_with_code` is measured only as its cells open it; one whose relation has
-        // another count of conditions than those cells' (`later_relation_exact`) runs under its own entry too.
+        // another count of conditions than those cells' (`later_relation_counts`) runs under its own entry too.
         let (later_related, later_extended) = match self.table(&self.page_rec(st)) {
             Ok(table) if extra => {
                 let engine = self.engine();
-                let exact: Vec<bool> = page_of(&engine, st)
+                let counts: Vec<(usize, usize)> = page_of(&engine, st)
                     .controls
                     .iter()
-                    .filter_map(|c| Self::later_relation_exact(&engine, c, &table))
+                    .filter_map(|c| Self::later_relation_counts(&engine, c, &table))
                     .collect();
-                (!exact.is_empty(), exact.contains(&false))
+                (!counts.is_empty(), counts.iter().any(|&n| n != KEY_LINK_RELATION))
             }
             _ => (false, false),
         };
@@ -1147,19 +1151,19 @@ impl Session {
 
     /// Whether a control with a TableRelation is a measured relation shape of the later SetValue over a table field with
     /// an OnValidate of its own: the field shape of `later_value_field` over a Text field whose OnValidate is its own, and
-    /// a relation `later_relation_exact` takes, the exact one of ListNewLineExtraCodeCodedLaterRelationCode.al (corpus pull
+    /// a relation `later_relation_counts` takes, the exact one of ListNewLineExtraCodeCodedLaterRelationCode.al (corpus pull
     /// request 1681, merged, not pinned yet, :430-:507; review of al-runner PR 9612, 07:42Z) or another count of
     /// conditions the cells of corpus pull request 1722 measure. A table field without code (`coded_related_value_field`)
     /// and a Code field are other shapes. The value typed is never looked up (:430 no row, :460 the row inactive, :475
     /// another line's row, :491 the line's row in another case, :507 a row that starts with it: BC shows and saves what
     /// was typed).
     fn coded_later_related_with_code(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> bool {
-        Self::later_relation_exact(engine, control, table).is_some()
+        Self::later_relation_counts(engine, control, table).is_some()
     }
 
-    /// For a control of `coded_later_related_with_code`, whether its relation is exactly the one of the cells of corpus
-    /// pull request 1681 (`Some(true)`: two `field` conditions from the related table's primary key to the page table's
-    /// primary key, and one `const`) or another count of conditions (`Some(false)`).
+    /// For a control of `coded_later_related_with_code`, the (`field`, `const`) counts of its relation: `KEY_LINK_RELATION`
+    /// exactly as the cells of corpus pull request 1681 have it (two `field` conditions from the related table's primary key
+    /// to the page table's primary key, and one `const`), or another count of `MEASURED_RELATION_COUNTS`.
     /// ListNewLineExtraCodeCodedLaterRelationSixConditions.al (corpus pull request 1722, merged at 18d3c489, not pinned
     /// yet, al-runner issue 9733; the maintainer asked there for any number of `field` and `const` conditions) measures
     /// the counts 3/3 :1428-:1475, 3/1 :1491, 2/3 :1507, none :1523, 1/1 :1539, 2/0 :1555, 2/2 :1571 and 4/3 :1587,
@@ -1167,7 +1171,11 @@ impl Session {
     /// looked up (:1459 a row an extra `field` condition filters out, :1475 one an extra `const` condition filters
     /// out). A `filter` condition is the neighbor, and a `field` condition between fields of different types is no
     /// cell's. `None` for another shape.
-    fn later_relation_exact(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> Option<bool> {
+    fn later_relation_counts(
+        engine: &crate::Engine,
+        control: &ir::Control,
+        table: &al_data::TableDef,
+    ) -> Option<(usize, usize)> {
         let ir::Binding::Field(f) = control.binding else {
             return None;
         };
@@ -1212,11 +1220,10 @@ impl Session {
         // 2/1 only as the key links of corpus pull request 1681 (:430-:507); a `field` condition outside the keys there is
         // the neighbor NewLine_LaterSetValueRelationTwoFieldOneConstOneFieldOutsideTheKeys (review of al-runner PR 9739,
         // 2026-12-01 04:45Z).
-        let exact = counts == (2, 1);
-        if exact && conditions.iter().filter(|c| key_link(c)).count() != 2 {
+        if counts == KEY_LINK_RELATION && conditions.iter().filter(|c| key_link(c)).count() != 2 {
             return None;
         }
-        Some(exact)
+        Some(counts)
     }
 
     /// Whether a control with a TableRelation is the measured relation shape of the later SetValue: the same field shape as
@@ -1353,9 +1360,19 @@ impl Session {
 
 /// The (`field`, `const`) condition counts of the later control's relation that the cells measure: 2/1 of corpus pull request
 /// 1681 (:430-:507), and 3/3 :1428-:1475, 3/1 :1491, 2/3 :1507, none :1523, 1/1 :1539, 2/0 :1555, 2/2 :1571 and 4/3 :1587
-/// of ListNewLineExtraCodeCodedLaterRelationSixConditions.al (corpus pull request 1722, `later_relation_exact`).
+/// of ListNewLineExtraCodeCodedLaterRelationSixConditions.al (corpus pull request 1722, `later_relation_counts`).
 const MEASURED_RELATION_COUNTS: [(usize, usize); 9] =
     [(2, 1), (3, 3), (3, 1), (2, 3), (0, 0), (1, 1), (2, 0), (2, 2), (4, 3)];
+
+/// The counts of the relation of corpus pull request 1681, the one measured with the page properties and with the sorted view.
+const KEY_LINK_RELATION: (usize, usize) = (2, 1);
+
+/// The counts measured beyond `KEY_LINK_RELATION` on the sorted page with the page properties: 3/3 of
+/// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request 1845, open, al-runner issue 10022), the
+/// later-relation page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al with the relation of
+/// ListNewLineExtraCodeCodedLaterRelationSixConditions.al :313, six value classes :458-:535. 3/1 there is the neighbor
+/// NewLine_SortedViewPagePropertiesLaterRelationThreeFieldOneConst.
+const SORTED_WIDE_RELATION_COUNTS: [(usize, usize); 1] = [(3, 3)];
 
 // The properties a page of the page-with-code shape with other code (`CodedObjects::Extra`, `code_inserted_coded.rs`) may
 // carry beyond the plain ones of its cells (al-runner issue 9602): ListNewLineExtraCodeCodedPageProperties.al (corpus pull

@@ -1,0 +1,14 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-10022000a001",
+  "name": "Neighbors 10022 a later relation with three field and three const conditions on the sorted page with page properties",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 87160, "to": 87172 },
+    { "from": 87300, "to": 87312 }
+  ],
+  "dependencies": []
+}
