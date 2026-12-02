@@ -1,0 +1,5 @@
+# key	entry
+# Main refused RelationFieldNo of a TableRelation without a field for an Integer field that is its table's only key field,
+# onto a target keyed by one Integer field. Head answers 0 for it, the control of corpus PR 1745's key-field cells, through
+# the assumption. Main already answers the six measured shapes; every other shape keeps main's refusal.
+NBK RFN Tests::Control_IntKeyToKeyFive	ASSUMED relation-field-no-key-shapes (corpus PR 1745, FieldTable_KeyField_Integer_NoField_ControlKeyFive)

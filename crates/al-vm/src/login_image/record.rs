@@ -45,6 +45,7 @@ pub(crate) struct RecordNode {
     assigned: bool,
     inserted: bool,
     fields_from_other: bool,
+    copied_in: bool,
     dirty_base: Option<Vec<Frozen>>,
     is_dirty_base: DirtyNode,
     last_modify: Option<Vec<Frozen>>,
@@ -58,6 +59,7 @@ pub(crate) struct RecordNode {
     unpinned_buffer: Option<&'static str>,
     view_assumption: Option<al_builtins::assumptions::Assumption>,
     auto_calc_dropped: bool,
+    methods: al_builtins::record_op::MethodTrail,
 }
 
 impl RecordNode {
@@ -207,6 +209,7 @@ impl Walker<'_> {
             assigned,
             inserted,
             fields_from_other,
+            copied_in,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -222,6 +225,9 @@ impl Walker<'_> {
             page_view,
             rolled_read,
             auto_calc_dropped,
+            methods,
+            // The image thaws it unset: the group A hand-on then keeps main's refusal.
+            codeunit_read: _,
         } = r;
         let refuse = |what: &str| NotImaged::Value {
             path: path.to_string(),
@@ -313,6 +319,7 @@ impl Walker<'_> {
             assigned: *assigned,
             inserted: *inserted,
             fields_from_other: *fields_from_other,
+            copied_in: *copied_in,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -325,6 +332,7 @@ impl Walker<'_> {
             unpinned_buffer: *unpinned_buffer,
             view_assumption: *view_assumption,
             auto_calc_dropped: *auto_calc_dropped,
+            methods: *methods,
         })
     }
 
@@ -489,6 +497,7 @@ impl Maker<'_> {
             assigned,
             inserted,
             fields_from_other,
+            copied_in,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -501,6 +510,7 @@ impl Maker<'_> {
             unpinned_buffer,
             view_assumption,
             auto_calc_dropped,
+            methods,
         } = n;
         let temp_id = temp.map(|t| self.temp_id(t));
         let rows = |v: &Option<Vec<Frozen>>| v.as_ref().map(|v| self.values(v));
@@ -534,6 +544,7 @@ impl Maker<'_> {
             assigned: *assigned,
             inserted: *inserted,
             fields_from_other: *fields_from_other,
+            copied_in: *copied_in,
             dirty_base: rows(dirty_base),
             is_dirty_base: match is_dirty_base {
                 DirtyNode::Unknown(why) => DirtyBase::Unknown(why),
@@ -562,8 +573,10 @@ impl Maker<'_> {
             view_assumption: *view_assumption,
             run_page_link: None,
             page_view: Default::default(),
+            codeunit_read: Default::default(),
             rolled_read: Default::default(),
             auto_calc_dropped: *auto_calc_dropped,
+            methods: *methods,
             temp_id,
         }
     }

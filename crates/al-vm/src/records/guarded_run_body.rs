@@ -46,6 +46,23 @@ pub(crate) struct GuardedBody {
     /// The Consistent(false) marks a `Consistent(true)` lifted while this run ran (`Session::set_consistent`), with who set,
     /// released and marked them again: `consistent_marks/arg_facts.rs` reads what the record argument did to them.
     pub(crate) lifted: Vec<crate::consistent_marks::ConsistentMark>,
+    /// What variables that had called `Consistent` on a mark did after it while this run ran: record methods and buffer
+    /// writes (`consistent_marks/set_site.rs`, `note_method_after_consistent`, `note_write_after_consistent`).
+    pub(crate) marker_uses: crate::consistent_marks::MarkerUses,
+    /// `Session::frames` length as this run began: the frames from there up are the run's.
+    pub(crate) frames_at_start: usize,
+    /// Every `Consistent` call and every noted use while this run ran was made with only frames of Microsoft's apps above
+    /// its start (`consistent_marks/posting_entry.rs`, `note_use_frames`).
+    pub(crate) microsoft_code_only: bool,
+    /// What variables that never marked did after a mark was set in this run (`consistent_marks/other_vars.rs`).
+    pub(crate) other_uses: crate::consistent_marks::OtherUses,
+}
+
+impl GuardedBody {
+    /// The address of the record a static `Codeunit.Run(Id, Rec)` passed.
+    pub(crate) fn arg_address(&self) -> Option<usize> {
+        self.rec
+    }
 }
 
 impl Session {
@@ -68,6 +85,10 @@ impl Session {
                 commit_behavior_at_start: self.tx.commit_behavior,
                 runs_inside: false,
                 lifted: Vec::new(),
+                marker_uses: crate::consistent_marks::MarkerUses::NONE,
+                frames_at_start: self.frames.len(),
+                microsoft_code_only: true,
+                other_uses: Default::default(),
             });
         }
     }
@@ -95,6 +116,7 @@ impl Session {
         args: &[Value],
         result: &Result<Value, Signal>,
     ) {
+        self.note_method_after_consistent(method, rec, args);
         let Some(body) = self.tx.guarded_bodies.last_mut() else {
             return;
         };

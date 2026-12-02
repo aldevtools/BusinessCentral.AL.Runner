@@ -150,10 +150,12 @@ impl al_builtins::native::Ctx for Session {
         Session::supported_major(self)
     }
     fn http_probe_1424_measured(&self) -> bool {
-        al_version::http_probe_1424_measured(self.engine.target.as_ref())
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::measured_in(target, al_version::http_probe_1424_measured(target))
     }
     fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
-        al_builtins::media::measured_jpeg_logo(bytes, self.engine.target.as_ref())
+        let target = self.engine.target.as_ref();
+        al_builtins::media::measured_jpeg_logo(bytes, target).map(|r| al_builtins::assumptions::inherited_in(target, r))
     }
     fn error_text_raise(&self) -> Result<(), Signal> {
         // An Error of a CaptionClass run is measured only where `CaptionDialogs` lets it raise (record/captions/
@@ -369,7 +371,8 @@ impl al_builtins::native::Ctx for Session {
         self.test_local_blob_fields.holds(b)
     }
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
-        al_version::temporary_table_blob_line_breaks_measured(self.engine.target.as_ref())
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::measured_in(target, al_version::temporary_table_blob_line_breaks_measured(target))
     }
     fn calling_object(&self) -> Option<(String, String)> {
         let obj = *self.frames.last()?;
@@ -545,7 +548,6 @@ impl al_builtins::native::Ctx for Session {
         let apps = &self.engine.program.apps;
         let parse = |s: &str| ops::parse_guid(s);
         if let Some(i) = apps.iter().position(|a| parse(&a.id).as_ref() == Some(id)) {
-            self.note_footprint_app(i as u32);
             // While an app installs, an app installed after it is not found (corpus branch al-runtime-rs-staging-y3,
             // install-upgrade/install-order/InstallOrderSubscriberTests.al:90-91: getModuleInfo=No during XApp A's install).
             let events = &self.events;
@@ -555,17 +557,6 @@ impl al_builtins::native::Ctx for Session {
                 .is_some_and(|a| a.contains(&(i as u32)))
             {
                 return ModuleLookup::NotInstalled;
-            }
-            if events
-                .order_unknown_apps
-                .as_ref()
-                .is_some_and(|a| a.contains(&(i as u32)))
-            {
-                return ModuleLookup::OrderUnknown(self.order_unknown_refusal(
-                    "NavApp.GetModuleInfo of app",
-                    i as u32,
-                    None,
-                ));
             }
             if let Some(m) = self.module_of_app(i) {
                 return ModuleLookup::Found(m);

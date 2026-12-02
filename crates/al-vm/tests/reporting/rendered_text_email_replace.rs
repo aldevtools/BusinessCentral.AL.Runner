@@ -71,6 +71,25 @@ reportextension 50987 "RE Ext" extends "RE Extended"
     dataset { add(T) { column(Short; Short) { } } }
 }
 
+table 2000000026 Integer { fields { field(1; Number; Integer) { } } keys { key(PK; Number) { } } }
+
+// A parent on a table of the app with no view and no trigger, and a child on Integer as corpus pull request 1717's report
+// 91822 has them (reports/layouts-word-render/WrSaveAsNestedNoRows.al:382-408); here the parent's table holds a row.
+report 50979 "RE Nested App Table"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = WordOne;
+    dataset
+    {
+        dataitem(T; "RT Row")
+        {
+            column(Id; Id) { }
+            dataitem(U; Integer) { DataItemTableView = where(Number = const(1)); column(N; Number) { } }
+        }
+    }
+    rendering { layout(WordOne) { Type = Word; LayoutFile = 'ReNestedAppTable.docx'; } }
+}
+
 report 50988 "RE Nested"
 {
     UsageCategory = None;
@@ -147,9 +166,11 @@ codeunit 50984 "RE Tests"
     procedure TwoItemsBody(): Text begin exit(Body(Report::"RE Two", '')); end;
     procedure ExtendedBody(): Text begin exit(Body(Report::"RE Extended", 'plain')); end;
     procedure NestedBody(): Text begin exit(Body(Report::"RE Nested", '')); end;
+    procedure NestedAppTableBody(): Text begin exit(Body(Report::"RE Nested App Table", '')); end;
     procedure ExtTriggerBody(): Text begin exit(Body(Report::"RE Ext Trigger Base", 'plain')); end;
     procedure LegacyNestedBody(): Text begin exit(Body(Report::"RE Legacy Nested", '')); end;
     procedure ReplaceNested(): Text var T: Text; begin T := NestedBody(); ReplaceRgba(T); exit(Format(T <> '')); end;
+    procedure ReplaceNestedAppTable(): Text var T: Text; begin T := NestedAppTableBody(); ReplaceRgba(T); exit(Format(T <> '')); end;
     procedure ReplaceExtTrigger(): Text var T: Text; begin T := ExtTriggerBody(); ReplaceRgba(T); exit(Format(T <> '')); end;
     procedure ReplaceLegacyNested(): Text var T: Text; begin T := LegacyNestedBody(); ReplaceRgba(T); exit(Format(T <> '')); end;
 
@@ -228,15 +249,23 @@ const USE: &str = "a use of the rendered content of report";
 #[test]
 fn rendered_text_email_replace_the_save_keeps_the_rgba_column_of_its_row() {
     // The measured base and the forms with one fact changed (RxTenantLayoutBodyTests.al:319, :346, :373).
-    for proc in ["PlainBody", "LegacyBody", "NestedBody", "ExtendedBody"] {
+    // A nested report whose parent reads a table of the app keeps the nested row's rgba column when the parent wrote a row
+    // (the empty-parent value of the data items holds only for a run that wrote no row).
+    for proc in [
+        "PlainBody",
+        "LegacyBody",
+        "NestedBody",
+        "ExtendedBody",
+        "NestedAppTableBody",
+    ] {
         assert_eq!(facts(proc), RgbaReplace::Measured, "{proc}");
     }
     for (proc, want) in [
         ("RgbaBody", "dataset holds rgba( yes (row: no)"),
         ("LabelBody", "dataset holds rgba( yes (row: no)"),
-        // Two items side by side and an extension with a trigger are no measured form.
+        // Two items side by side, and an extension with a trigger (only measured for SaveAs), are no measured form.
         ("TwoItemsBody", "data items two top-level (row: one)"),
-        ("ExtTriggerBody", "report extensions another set (row: none)"),
+        ("ExtTriggerBody", "one adding columns and an OnPreReport (row: none)"),
     ] {
         let why = not_measured(proc);
         assert!(why.contains(want), "{proc}: {why}");
@@ -248,7 +277,12 @@ fn rendered_text_email_replace_the_save_keeps_the_rgba_column_of_its_row() {
 /// of, not at the rendered content, and marks the assumption.
 #[test]
 fn rendered_text_email_replace_takes_each_form_measured_alone() {
-    for proc in ["ReplaceLegacy", "ReplaceNested", "ReplaceExtended"] {
+    for proc in [
+        "ReplaceLegacy",
+        "ReplaceNested",
+        "ReplaceExtended",
+        "ReplaceNestedAppTable",
+    ] {
         assumptions::clear_hits();
         let why = refusal(proc);
         assert!(!why.contains(USE), "{proc}: {why}");
@@ -265,7 +299,7 @@ fn rendered_text_email_replace_refuses_each_unmeasured_report_shape() {
     assumptions::clear_hits();
     for (proc, want) in [
         ("ReplaceTwoItems", "data items two top-level (row: one)"),
-        ("ReplaceExtTrigger", "report extensions another set (row: none)"),
+        ("ReplaceExtTrigger", "one adding columns and an OnPreReport (row: none)"),
         // Two forms measured one at a time.
         ("ReplaceLegacyNested", "the nearest measured renders differ in: "),
         ("ReplaceTwoRenders", "the body joins 2 renders"),

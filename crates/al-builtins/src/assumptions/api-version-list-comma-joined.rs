@@ -5,7 +5,7 @@ ApiVersionListCommaJoined => {
     probe: "Corpus PR 1602 (merged on corpus master, not yet in the pin), tests/al-language/pages/properties/PageMetadataMultiApiVersion.al: page three versions :98 (PageMetadata_ThreeVersions_InDeclaredOrder), page two descending :112, page SetRange full list and first version :124, query three versions :140, query two versions :214 (QueryMetadata_TwoVersions), query Format and StrLen :230, query SetRange full list and one version :244, page SetFilter '*v2.0*', 'v1.0*', '*beta', '*v1.0', 'v2.0*' and OR filters :270, query SetFilter wildcards and OR :305, page Format, FieldRef.Value and FieldRef.Length :330, page four versions with SetRange and '*v3.0*' :350, query four versions with SetRange :374.",
     awaiting: Awaiting {
         issues: &[7818],
-        files: &["tests/al-language/pages/properties/PageMetadataMultiApiVersion.al"],
+        cases: &[r#"corpus-pr1602:"LT MAV Multi ApiVersion""#, r#"corpus-pr1602:"LT MAV Multi ApiVersion Obs""#],
         since: "2026-11-26",
     },
 }

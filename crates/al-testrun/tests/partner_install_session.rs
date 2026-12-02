@@ -844,7 +844,7 @@ fn expect_main_rows(got: Outcome) {
 }
 
 // Review of PR 9620, round 6 (audit item 3): the stopped subscriber built a local StringBuilder through members served in
-// process, which touch no lasting resource (al-vm `install_footprint.rs` `dotnet_member_kept`); its handle goes with the
+// process, which touch no lasting resource (al-vm `dotnet/mod.rs` `member_kept_at_stop`); its handle goes with the
 // frame. The install code runs as on main (red: refused as "dotnet", the host session it opened).
 #[test]
 fn a_stop_after_a_local_string_builder_keeps_mains_install_run() {
@@ -872,6 +872,24 @@ fn a_stop_that_made_a_host_dotnet_call_is_refused() {
             "Partner Co",
             dependency_with_builder("B := B.StringBuilder(); B.Insert(0, 'x'); GlobalLanguage(-5);"),
         ),
+    ]);
+    expect_refused_for(got, "dotnet");
+}
+
+// Review of PR 9812, round 1 (MED 1): the stopped subscriber made `MailAddress` calls (ADR-079 amendment 2 listed them for the
+// install footprint, deleted by ADR-082). Their stop stays main's: a host call the stop does not see into, refused (red: the install
+// code ran as on main).
+#[test]
+fn a_stop_after_mail_address_calls_is_refused() {
+    let decl = r#"dotnet { assembly("System") { type("System.Net.Mail.MailAddress"; "MailAddr") { } } }
+"#;
+    let dep = dependency_with_var(
+        "M: DotNet MailAddr; T: Text;",
+        "M := M.MailAddress('john.doe@example.com'); T := M.ToString(); GlobalLanguage(-5);",
+    );
+    let got = on_dotnet(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (DEP_ID, &[], "Partner Co", format!("{decl}{dep}")),
     ]);
     expect_refused_for(got, "dotnet");
 }

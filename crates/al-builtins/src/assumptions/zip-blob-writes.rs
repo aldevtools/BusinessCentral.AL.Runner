@@ -5,11 +5,7 @@ ZipBlobWrites => {
     probe: "Corpus pull request 1633 (merged, not pinned yet), tests/al-language-onprem-dotnet/dotnet/zip-blob-writes/ZipBlobUpdateFreshOutStream.al:49-223 (part 1), ZipBlobUpdateBlobChanged.al:98, :152 (part 2), ZipBlobDotNetOverwrite.al:25-96 (part 3); the same values on every BC version the corpus runs.",
     awaiting: Awaiting {
         issues: &[9246, 9291, 7947, 9373],
-        files: &[
-            "tests/al-language-onprem-dotnet/dotnet/zip-blob-writes/ZipBlobUpdateFreshOutStream.al",
-            "tests/al-language-onprem-dotnet/dotnet/zip-blob-writes/ZipBlobUpdateBlobChanged.al",
-            "tests/al-language-onprem-dotnet/dotnet/zip-blob-writes/ZipBlobDotNetOverwrite.al",
-        ],
+        cases: &[r#"corpus-pr1633:"LT ZB Update Fresh Out""#, r#"corpus-pr1633:"LT ZB Update Blob Changed""#, r#"corpus-pr1633:"LT ZB DotNet Overwrite""#],
         since: "2026-11-27",
     },
 }

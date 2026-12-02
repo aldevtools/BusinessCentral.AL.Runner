@@ -5,7 +5,7 @@ NoClientCurrentIsOData => {
     probe: "Written: corpus branch probe-geturl-current-noclient-9707, tests/al-language-webservice-geturl (an app of its own; codeunit 97414 published as the web service LTWSUGetUrlProbe, its Observe returns every cell; test codeunit 97416 asserts them). Local commit 506785a2f, not pushed yet: the corpus CI was over its limit of runs; the coordinator pushes it and opens the probe PR. Corpus CI cannot run it: its sessions have a client. Still to measure: a company with a digit, the empty company with other objects, a page or query published as a web service, and records on other pages or with other filters.",
     awaiting: Awaiting {
         issues: &[9707],
-        files: &["tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al"],
+        cases: &[r#"corpus-pr1718:"LT WSU GetUrl Tests""#, r#"corpus-pr1718:codeunit:"LT WSU GetUrl Probe""#],
         since: "2026-11-29",
     },
 }

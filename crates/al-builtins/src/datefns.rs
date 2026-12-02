@@ -576,7 +576,7 @@ fn less_or_equal_date(text: &str) -> Option<String> {
 fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
     let refuse = || unsupported(format!("date formula `{text}`: this form is not pinned by the corpus"));
     // The empty formula, `<>`, `<` and a text of white space are formulas without a term; CalcDate with
-    // them returns the date (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage, corpus:"Probe DateFormula Duration"/Formats, corpus:"Probe DateFormula Duration"/Duration_StandardFormats_ZeroAndMillisecondsOnly,
+    // them returns the date (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage,
     // corpus:"LT Date Formula Edges"/ClosingBracket_MissingAfterPlus).
     if is_blank_formula(text) {
         return Ok(Vec::new());
@@ -856,7 +856,7 @@ fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
 
 /// The formulas without a term: the empty text, `<>` and white space. `Evaluate` accepts them and
 /// stores the empty formula, which `Format` prints as an empty text
-/// (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage, corpus:"Probe DateFormula Duration"/Formats, corpus:"Probe DateFormula Duration"/Duration_StandardFormats_ZeroAndMillisecondsOnly: `''`, `'<>'`, `' '`).
+/// (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage: `''`, `'<>'`, `' '`).
 pub fn is_blank_formula(text: &str) -> bool {
     matches!(text, "<>" | "<") || text.trim().is_empty()
 }
@@ -949,7 +949,7 @@ fn normalize_formula(text: &str) -> Result<String, Signal> {
 
 /// Whether `Evaluate` rejects `text` as a date formula: it holds a letter that no formula uses
 /// (the letters are C, D, W, M, Q and Y). Only `xyz` is pinned
-/// (corpus:"Probe DateFormula Duration"/Formats); the rest of the texts the parser does not
+/// (corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage); the rest of the texts the parser does not
 /// know stay refused, not rejected (docs/probes-needed.md).
 pub fn is_garbage_formula(text: &str) -> bool {
     text.bytes()
@@ -2118,7 +2118,7 @@ mod tests {
         );
     }
 
-    // corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage, corpus:"Probe DateFormula Duration"/Formats, corpus:"Probe DateFormula Duration"/Duration_StandardFormats_ZeroAndMillisecondsOnly.
+    // corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage.
     #[test]
     fn evaluate_reads_the_blank_like_formulas_and_rejects_garbage() {
         let f = lookup("System.Evaluate#1").unwrap();
@@ -2191,7 +2191,7 @@ mod tests {
             Ok(Value::Boolean(true))
         ));
         assert!(matches!(&args[0], Value::DateFormula(s) if s == "<1D>"));
-        // A text with letters no formula uses is rejected (corpus:"Probe DateFormula Duration"/Formats).
+        // A text with letters no formula uses is rejected (corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage).
         let mut args = vec![Value::DateFormula(String::new()), t("not a formula")];
         assert!(matches!(
             f(&mut TestCtx::default(), None, &mut args),

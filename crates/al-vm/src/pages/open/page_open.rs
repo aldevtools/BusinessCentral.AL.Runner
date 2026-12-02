@@ -217,9 +217,16 @@ impl Session {
 
     /// `page_instance`, for the open of a page in a session whose permissions a test lowered (ADR-062 stage 3): a page opened without
     /// Execute on it ends with FormAbort:Permission (Y24PermExecute.al Y24_P20_ExecuteTableDataOnly tdonly_testpage_openview,
-    /// Y24_P20_ExecutePageRun tdonly_page_run); a page with AccessByPermission is refused (probe P21).
-    fn page_instance_gated(&mut self, st: &St, as_part: bool, page: &al_ir::Page) -> Result<(), Signal> {
+    /// Y24_P20_ExecutePageRun tdonly_page_run); a page with AccessByPermission is refused (probe P21). Whether its control
+    /// expressions with arithmetic are in a measured shape is decided here, before OnInit (`client_arithmetic_gate`).
+    fn page_instance_gated(
+        &mut self,
+        st: &St,
+        (as_part, mode, test_open): (bool, PageMode, bool),
+        page: &al_ir::Page,
+    ) -> Result<(), Signal> {
         self.page_instance(st)?;
+        self.client_arithmetic_gate(st, mode, test_open);
         st.borrow_mut().permission_roles = self.permission_roles.clone();
         if self.permissions.is_none() {
             return Ok(());
@@ -278,7 +285,7 @@ impl Session {
     }
 
     /// The object index of the source table of the page `st` runs; `None` for a page without one.
-    fn page_source_table(&self, st: &St) -> Option<usize> {
+    pub(in crate::pages) fn page_source_table(&self, st: &St) -> Option<usize> {
         let engine = self.engine();
         let o = &engine.program.objects[st.borrow().object as usize];
         o.rec_slot.and_then(|s| match o.globals.get(s).map(|g| &g.ty) {
@@ -306,7 +313,7 @@ impl Session {
         for a in &page.assumes {
             al_builtins::assumptions::assume(*a);
         }
-        self.page_instance_gated(st, as_part, page)?;
+        self.page_instance_gated(st, (as_part, mode, test_open), page)?;
         let language = al_builtins::format::FormatCtx::language(&*self);
         {
             let mut s = st.borrow_mut();
@@ -419,6 +426,8 @@ impl Session {
         // writes, counts and steps to) is not pinned: refused (docs/probes-needed.md).
         // A record keyed on a row-dependent FlowField: refused (`page_record_refusal`).
         self.page_record_refusal(st, record.as_ref(), has_source)?;
+        note_handed_primary(st, record.as_ref());
+
         if let (Some(r), true) = (&record, has_source) {
             let rec = self.page_rec(st);
             let src = r.borrow();
@@ -485,7 +494,7 @@ impl Session {
             }
             self.set_view_in(&rec, &table, &view, Some(2), sub_view.is_some(), false, false)?;
             merge_view_filters(&mut rec.borrow_mut(), &enum_consts, kept);
-            self.mark_page_view(st, test_open && record.is_none() && sub_view.is_none(), &rec);
+            self.mark_page_view(st, (test_open, record.is_some(), sub_view.is_some()), &rec);
         }
         // A repeater with ShowAsTree over an IndentationColumn that is a field but not an Integer field is not pinned. One over a page
         // variable is refused when the TestPage moves between its rows (`tree_over_variable`). The cut itself is made after
@@ -600,6 +609,7 @@ impl Session {
             }
             self.page_event(st, "onopenpageevent", None, None)?;
             self.cut_rec_after_onopenpage(st, has_source)?;
+            crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
             if unattended {
                 return Ok(());
             }
@@ -629,6 +639,7 @@ impl Session {
             st.borrow_mut().test_opened_new = false;
             st.borrow_mut().field_captions_settled = true;
             self.open_row_error(st, mode, test_open, loaded, origin)?;
+            self.client_arithmetic_open_error(st)?;
             // A card over a table with no row to show stands on a blank Rec that was never stored: an action cannot have deleted it.
             if has_source && !self.is_list(st) && st.borrow().cursor == Cursor::Row && !st.borrow().draft {
                 let rec = self.page_rec(st);
@@ -638,25 +649,13 @@ impl Session {
             self.sync_parts_at_list_open(st)?;
             self.refresh_parts_then_fn_tail(st, &waiting)
         })();
-        if let Err(e) = result {
+        if let Err(e) = result.map_err(|e| self.client_arithmetic_failed_open(st, e)) {
             // The open raises the error itself and leaves the variable closed
             // (corpus testpage/lifecycle/TestPageTeardown.al:3-24).
             self.mark_closed(st);
             return Err(e);
         }
-        // A Worksheet run modally: First right after the open, on the row it opened on, reads nothing (testpage/
-        // RmWorksheetGoneRow.al:381 RM_Ws_RunModal_DeleteAllUpdate `handler first = Yes`, `handler open log` only the open's reads).
-        // Opened by OpenEdit, OpenView or Page.Run, or another page type, First keeps reading the row as before (not pinned).
-        if st.borrow().modal
-            && engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet)
-            && self.is_list(st)
-            && st.borrow().cursor == Cursor::Row
-            && !st.borrow().draft
-            && !self.declares(st, "onfindrecord")
-            && !self.declares(st, "onnextrecord")
-        {
-            st.borrow_mut().settled_first_row = true;
-        }
+        self.settle_modal_worksheet_first_row(st);
         // Every page of the tree computes its expression values as it opens (QjPartPropagation.al:4635 `opened`).
         if !as_part {
             self.shown_opened(st);
@@ -826,6 +825,23 @@ impl Session {
         Ok(())
     }
 
+    /// A Worksheet run modally: First right after the open, on the row it opened on, reads nothing (testpage/
+    /// RmWorksheetGoneRow.al:381 RM_Ws_RunModal_DeleteAllUpdate `handler first = Yes`, `handler open log` only the open's reads).
+    /// Opened by OpenEdit, OpenView or Page.Run, or another page type, First keeps reading the row as before (not pinned).
+    fn settle_modal_worksheet_first_row(&self, st: &St) {
+        let engine = self.engine();
+        if st.borrow().modal
+            && engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet)
+            && self.is_list(st)
+            && st.borrow().cursor == Cursor::Row
+            && !st.borrow().draft
+            && !self.declares(st, "onfindrecord")
+            && !self.declares(st, "onnextrecord")
+        {
+            st.borrow_mut().settled_first_row = true;
+        }
+    }
+
     /// An AL error escaping the first row a TestPage reads when it opens. OpenEdit of a card turns an error of OnFindRecord,
     /// OnAfterGetRecord or OnAfterGetCurrRecord into "Page <caption> has to close." (corpus testpage/
     /// CcPageLeads.al:520-557, TriggerError_OnFindRecord, _OnAfterGetRecord, _OnAfterGetCurrRecord). OpenView raises the error
@@ -866,6 +882,9 @@ impl Session {
             }
         }
         if self.is_card(st) && self.has_source(st) {
+            if let Some(withheld) = self.client_arithmetic_row_trigger_error(st) {
+                return Err(withheld);
+            }
             let caption = self.page_caption(st);
             return Err(self.has_to_close(st, &e, caption));
         }
@@ -1653,6 +1672,17 @@ fn measured_first_open(s: &crate::pages::PageState) -> bool {
         && calls.next() == Some(&TestCall::Page(PageMethod::Close))
         && calls.next() == Some(&TestCall::Page(PageMethod::OpenEdit))
         && calls.next().is_none()
+}
+
+/// Notes whether a record handed to page `st` at its open is in the primary key, ascending, with no ad hoc sort order, as
+/// the cells of ListNewLineExtraCodeCodedSortedView.al hand theirs (`PageState::open_handed_primary`, read by
+/// `coded_view_sorted`); a record handed descending keeps main's way (review of al-runner PR 9610, 11:38Z; the neighbor
+/// NewLine_ViewSortedRecordHandedDescending).
+fn note_handed_primary(st: &St, record: Option<&Rec>) {
+    st.borrow_mut().open_handed_primary = record.is_some_and(|r| {
+        let r = r.borrow();
+        r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
+    });
 }
 
 #[cfg(test)]

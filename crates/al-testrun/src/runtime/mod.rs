@@ -258,6 +258,7 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
 }
 
 /// Every corpus test's outcome on this runtime, keyed by (codeunit id, procedure).
+#[derive(Clone)]
 pub struct CorpusRuntime {
     /// Keyed by (suite, test codeunit id, lower-cased procedure). A suite is one test runner run
     /// over some of the apps; the same codeunit can be in two (the isolation probe).
@@ -482,11 +483,6 @@ pub struct Phases {
     pub memory: memory::MemoryReport,
     /// The ids of the assumptions the install baseline relied on (a JUnit suite-level property).
     pub baseline_assumptions: Vec<String>,
-    /// The partner apps the install baseline or the install code of the apps under test installed in several orders,
-    /// one line each (ADR-046 amendment 7, `--timings`).
-    pub baseline_install_orders: Vec<String>,
-    /// Every difference those orders left, one note each (al-runner issue 9058; `--verbose` prints them).
-    pub install_order_differences: Vec<String>,
     /// Install roots that ran to their end, and how many there were; `None` when no baseline ran.
     pub baseline_roots: Option<(usize, usize)>,
     pub compile: std::time::Duration,
@@ -622,15 +618,9 @@ impl Phases {
     /// One line for `--timings`: whether the install baseline ran, and if the rule that skips it
     /// was tried and said no, the first construct a selected test reaches that could observe it.
     /// `None` when there was nothing to say (no dependency app).
-    /// With partner apps installed in several orders (ADR-046 amendment 7; by the baseline or by the install code of the
-    /// apps under test, both labeled `install baseline:`), one more line per group of them.
     /// When the install code of the apps under test ran more than once, one more line: how many times it ran and the
     /// first reason noted that its run cannot be shared (`install_rerun`).
     pub fn baseline_line(&self) -> Option<String> {
-        let orders = self
-            .baseline_install_orders
-            .iter()
-            .map(|l| format!("install baseline: {l}"));
         let rerun = (self.install_rerun.as_ref())
             .filter(|_| self.install_runs > 1)
             .map(|why| {
@@ -640,7 +630,6 @@ impl Phases {
                 )
             });
         let lines: Vec<String> = (self.baseline_rule_line().into_iter())
-            .chain(orders)
             .chain(self.install_snapshot_line())
             .chain(rerun)
             .collect();
@@ -714,8 +703,8 @@ pub(crate) struct Unit {
     clock_set: bool,
     /// Note what each test raised and touched (`RunOptions::impact_trace`).
     impact: bool,
-    /// See `RunOptions::run_only`.
-    run_only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
+    /// The test methods that run (`compiled::RunOnly`).
+    run_only: compiled::RunOnly,
     /// See `Scratch::hub`.
     hub: bool,
     /// BC runs it on the TestRunnerHub (`corpus.rs` `on_hub`), before the codeunits runner 130450 runs.
@@ -785,12 +774,14 @@ pub(crate) struct Scratch {
     /// The time each test that slept asked `Sleep` for (`TestResult::slept_ms`).
     slept: Vec<(String, u64)>,
     /// The tests `skip_after_timeout` or a stop (`stop.rs`) left out, with the reason they were given
-    /// (`TestResult::skipped_by_option`).
+    /// (`TestResult::skipped_by_option`), and the tests the test runner skipped (`accounted::BY_RUNNER`).
     skipped: Vec<(String, String)>,
+    /// The codeunit has no rows by design: its OnRun raised, as in Microsoft's Test Runner app (`accounted.rs` adds none).
+    no_rows: bool,
     /// With `trace`: the workspace objects each test entered and whether it ran DotNet (`TestResult::entered`).
     entered: Vec<(String, Vec<String>, bool)>,
-    /// See `RunOptions::run_only`.
-    run_only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
+    /// The test methods that run (`compiled::RunOnly`).
+    run_only: compiled::RunOnly,
     /// The isolation is the codeunit's `RequiredTestIsolation` under BC's TestRunnerHub (`RunOptions::required_isolation`).
     hub: bool,
     /// See `Unit::hub_leg`. Not set (a run outside the corpus routing): runner 130450, as before the hub leg existed.
@@ -899,6 +890,7 @@ impl Scratch {
             cells: Default::default(),
             slept: Default::default(),
             skipped: Default::default(),
+            no_rows: false,
             entered: Default::default(),
             run_only: Default::default(),
             hub: Default::default(),
@@ -980,23 +972,6 @@ pub(crate) struct UnitResult {
     sidecar_start: std::time::Duration,
 }
 
-/// ADR-066 amendment 10, decision 6: once the run stopped at its hard memory limit, the tests of `u` that have no
-/// outcome are not run, with the limit as the reason (the tests already done keep theirs).
-fn not_reached(lowered: &Lowered, u: &Unit, mut done: UnitOutcomes) -> UnitOutcomes {
-    let Some(why) = crate::events::halted() else {
-        return done;
-    };
-    let o = &lowered.program.objects[u.oi];
-    for r in test_routines(o) {
-        let key = (o.id.unwrap_or(0), r.name.to_lowercase());
-        let selected = u.run_only.as_ref().is_none_or(|keep| keep.contains(&key));
-        if selected && !done.0.iter().any(|(t, _)| t.eq_ignore_ascii_case(&r.name)) {
-            done.0.push((r.name.clone(), Outcome::NotRun(why.clone())));
-        }
-    }
-    done
-}
-
 /// The `[Test]` routines of a codeunit.
 fn test_routines(o: &al_ir::Object) -> impl Iterator<Item = &al_ir::Routine> {
     o.routines
@@ -1032,7 +1007,7 @@ fn run_unit(
             Vec::new(),
             Scratch::new(clock),
         );
-        let result = Ok(not_reached(lowered, u, empty));
+        let result = Ok(accounted::accounted(lowered, u, empty));
         crate::events::uninstall();
         return UnitResult {
             si: u.si,
@@ -1099,7 +1074,7 @@ fn run_unit(
             .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
             .unwrap_or_default()
     });
-    let result = result.map(|done| not_reached(lowered, u, done));
+    let result = result.map(|done| accounted::accounted(lowered, u, done));
     // Tests the loop did not report as they finished (a codeunit refused as a whole, a panic) are reported now.
     if crate::events::wants_events() {
         let have = crate::events::reported();
@@ -1197,7 +1172,7 @@ fn scratch_unit(
         clock,
         clock_set: false,
         impact: opts.impact_trace,
-        run_only: None,
+        run_only: Default::default(),
         hub: false,
         hub_leg: false,
         carry: None,
@@ -1324,6 +1299,7 @@ impl<T: Send + 'static> Drop for Retiring<T> {
 
 #[cfg(test)]
 mod absent_publisher_tests;
+mod accounted;
 mod al_runner;
 #[cfg(test)]
 mod al_runner_tests;
@@ -1363,6 +1339,8 @@ mod install_snapshot;
 mod install_unknown_tests;
 mod internals_grant;
 #[cfg(test)]
+mod login_enum_list_cache_tests;
+#[cfg(test)]
 mod login_explain_tests;
 #[cfg(test)]
 mod login_image_tests;
@@ -1376,9 +1354,13 @@ mod login_replay_tests;
 mod login_start_tests;
 #[cfg(test)]
 mod login_tests;
+#[cfg(test)]
+mod login_wrapper_cache_tests;
 pub mod memory;
 #[cfg(test)]
 mod min_row_version_tests;
+#[cfg(test)]
+mod missing_object_caller_tests;
 pub(crate) mod narrowing;
 mod not_run_link;
 mod numbers_taken;

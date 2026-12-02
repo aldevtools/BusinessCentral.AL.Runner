@@ -22,12 +22,12 @@ use super::*;
 /// A routine a lean compile left out (`Lowered::left_out`) does not run: the compile is lean only for tests that
 /// read no data (`observe.rs`), and BC runs install code in a session of its own, so nothing else of it reaches a test's
 /// session (the install baseline, which runs it once in a session of its own, gives the same).
-/// Returned too: the notes of the install-order proof (`install::run_apps_under_test`).
 pub(crate) fn run_install_codeunits(
     lowered: &Lowered,
     session: &mut Session,
-) -> (Vec<al_vm::SkippedInstall>, Vec<String>) {
-    crate::install::run_apps_under_test(lowered, session)
+    order: crate::stability::MethodOrder,
+) -> Vec<al_vm::SkippedInstall> {
+    crate::install::run_apps_under_test(lowered, session, order)
 }
 
 /// The tables of `skipped` (what [`run_install_codeunits`] returns): the install code that could not run touches them, so
@@ -73,18 +73,26 @@ pub(crate) fn watching_skipped_installs<R>(
         return (run(session), None);
     }
     session.store_mut().watch(tables);
+    session.arm_watch_sites();
     let ran = run(session);
     let hits = session.store_mut().watch_hits();
     session.store_mut().watch(Default::default());
-    let hit = skipped_install_hit(skipped, &hits, assumed).map(|(t, why)| skipped_install_reason(lowered, t, why));
+    let sites = session.take_watch_sites();
+    let hit = skipped_install_hit(skipped, &hits, assumed).map(|(t, why)| {
+        let site = sites.get(&t).map_or(&[][..], Vec::as_slice);
+        skipped_install_reason(lowered, t, site, why)
+    });
     (ran, hit)
 }
 
-/// Why code that read or wrote table `t` of a skipped install (`why`: why that install did not run) is not run.
-pub(crate) fn skipped_install_reason(lowered: &Lowered, t: u32, why: &str) -> String {
+/// Why code that read or wrote table `t` of a skipped install (`why`: why that install did not run) is not run, with the
+/// first record operation on it that the session noted (`site`, outermost first; empty when none was: a read the store
+/// made for another operation) (al-runner issue 9114).
+pub(crate) fn skipped_install_reason(lowered: &Lowered, t: u32, site: &[al_vm::FaultFrame], why: &str) -> String {
     format!(
-        "it read or wrote table {}, whose rows install code that did not run to its end leaves unknown: {why}",
-        lowered.program.objects.get(t as usize).map_or("?", |o| o.name.as_str())
+        "it read or wrote table {}{}, whose rows install code that did not run to its end leaves unknown: {why}",
+        lowered.program.objects.get(t as usize).map_or("?", |o| o.name.as_str()),
+        crate::explain::site_suffix(&lowered.program, site)
     )
 }
 

@@ -256,7 +256,8 @@ pub(crate) enum Op {
         a: u16,
         t: u32,
     },
-    /// The stop flag is checked at each round of a loop.
+    /// The stop flag is checked at each round of a loop (`while`, `repeat`, `for`, `foreach`); `run_chunk` checks it at
+    /// each call of a routine.
     CheckStop,
     /// `d := the position of the call stack's top` (a loop remembers its line).
     SavePos {
@@ -487,7 +488,7 @@ pub(crate) struct CallSite {
     /// `Session::call_field_reads` says. Empty for almost every call.
     pub field_reads: Box<[(u16, crate::blob_transfer::FieldRead)]>,
     /// The by-value arguments that are a plain local Record variable of the calling routine (not a parameter), by
-    /// argument index (`records::Session::own_local_args`). Empty for almost every call.
+    /// argument index (`records::Session::by_value_arg_origins`). Empty for almost every call.
     pub local_values: Box<[u16]>,
 }
 
@@ -564,6 +565,18 @@ pub(crate) enum AuxSite {
     Fit {
         max: u32,
         why: String,
+    },
+    /// A comparison under `or` (`compile/discarded_operand.rs`): the operand in `a` and the one in `right`, each a record
+    /// whose field `*_pos` is read or, without a position, the value (`Session::held_back_compare`).
+    HeldBackCompare {
+        op: ir::BinOp,
+        left_pos: Option<usize>,
+        right: u16,
+        right_pos: Option<usize>,
+    },
+    /// `or` of the comparison of a `HeldBackCompare` in `a` and the operand in `other` (`records::discarded_xrec_read::joined`).
+    HeldBackOr {
+        other: u16,
     },
 }
 
@@ -672,6 +685,9 @@ pub(crate) struct Chunk {
     pub nlocals: u16,
     /// Temporaries after the locals.
     pub temps: u16,
+    /// The slots of the report variables the routine declares (not its parameters), for `Frame::declared_reports`. Empty
+    /// for almost every routine.
+    pub report_locals: Vec<usize>,
 }
 
 /// One lazily built chunk per routine, per object. The table is sized from the object heads, so building it makes no

@@ -31,7 +31,7 @@ use al_builtins::value::Value;
 use al_data::TableDef;
 
 /// What the subscribers of `Global Triggers` answered for one table.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct GlobalSetup {
     /// `GetGlobalTableTriggerMask` has the Rename bit.
     pub global_rename: bool,
@@ -39,6 +39,9 @@ pub(crate) struct GlobalSetup {
     pub modify: bool,
     pub delete: bool,
     pub rename: bool,
+    /// The codeunits whose marked single instance (`single_unmeasured.rs`) had a global read or written while the
+    /// subscribers were asked, in either raise or in code they ran (`Session::marked_uses_in`).
+    pub uses: crate::MarkedUses,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,16 +80,34 @@ impl Session {
         self.events.global_setups.clear();
     }
 
-    /// The setup of table `t`, asking the subscribers the first time (BC caches it per session).
+    /// The setup of table `t`, asking the subscribers the first time (BC caches it per session), with the codeunits whose
+    /// marked state the ask read or wrote.
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
         let table = t.object as usize;
         if let Some(s) = self.events.global_setups.get(&table) {
-            return Ok(*s);
+            return Ok(s.clone());
         }
-        let key = self.engine.events.global_key;
-        let id = crate::object_ids::declared_id(self.engine.program.objects[table].id)? as i32;
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
+        let (asked, uses) = self.marked_uses_in(|s| s.ask_global_setup(t));
+        match asked {
+            Ok(setup) => {
+                let setup = GlobalSetup { uses, ..setup };
+                self.events.global_setups.insert(table, setup.clone());
+                Ok(setup)
+            }
+            Err(e) => {
+                self.events.global_setups.remove(&table);
+                Err(e)
+            }
+        }
+    }
+
+    /// Asks the subscribers of `Global Triggers` for the setup of table `t` ([`Session::global_setup`]).
+    fn ask_global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
+        let table = t.object as usize;
+        let key = self.engine.events.global_key;
+        let id = crate::object_ids::declared_id(self.engine.program.objects[table].id)? as i32;
         let mut setup = GlobalSetup::default();
         // With no company open (the per-database part of an install) BC asks for neither the trigger mask nor the database
         // trigger setup, and raises no database event (install-upgrade/install-triggers/Y79InstallUnrelated.al:178
@@ -103,23 +124,16 @@ impl Session {
                 names: &n,
                 sender: None,
             };
-            if let Err(e) = self.raise_global(&call, &mut args) {
-                self.events.global_setups.remove(&table);
-                return Err(e);
-            }
+            self.raise_global(&call, &mut args)?;
             let mask = match &args[1] {
                 Value::Integer(m) => *m,
-                other => {
-                    self.events.global_setups.remove(&table);
-                    return unsupported(format!("Global Triggers: mask {}", other.describe()));
-                }
+                other => return unsupported(format!("Global Triggers: mask {}", other.describe())),
             };
             // The bits 16, 32, 64 and 128 raise nothing (install-upgrade/install-triggers/Y79InstallUnrelated.al:345-347,
             // :420-431: tables whose subscriber adds one of them); of the low four only 0 and 15 are pinned.
             let low = mask & MASK_ALL;
             let high = mask & !MASK_ALL;
             if (low != 0 && low != MASK_ALL) || !matches!(high, 0 | 16 | 32 | 64 | 128) {
-                self.events.global_setups.remove(&table);
                 return unsupported(format!(
                     "Global Triggers: table trigger mask {mask} for {} (the bits 16 to 128 alone and the low four together, 0 or 15, are pinned; which of the low bits is Rename is not)",
                     t.name
@@ -150,22 +164,16 @@ impl Session {
                 names: &n,
                 sender: None,
             };
-            self.events.setup_no_ops = self.setup_subscribers_changing_nothing(id);
             let outer = self.events.db_setup_table.replace(table);
             let raised = self.raise_global(&call, &mut args);
             self.events.db_setup_table = outer;
-            self.events.setup_no_ops.clear();
-            if let Err(e) = raised {
-                self.events.global_setups.remove(&table);
-                return Err(e);
-            }
+            raised?;
             let on = |v: &Value| matches!(v, Value::Boolean(true));
             setup.insert = on(&args[1]);
             setup.modify = on(&args[2]);
             setup.delete = on(&args[3]);
             setup.rename = on(&args[4]);
         }
-        self.events.global_setups.insert(table, setup);
         Ok(setup)
     }
 
@@ -280,11 +288,9 @@ impl Session {
                 names: &n,
                 sender: None,
             };
-            let table_id = crate::object_ids::declared_id(self.engine.program.objects[t.object as usize].id)? as i32;
-            self.events.setup_no_ops = self.db_event_subscribers_changing_nothing(event, table_id);
-            let raised = self.raise_global(&call, &mut args);
-            self.events.setup_no_ops.clear();
-            raised?;
+            // A table without a declared id is refused before its events are raised (`object_ids::declared_id`).
+            crate::object_ids::declared_id(self.engine.program.objects[t.object as usize].id)?;
+            self.raise_global(&call, &mut args)?;
         }
         Ok(())
     }

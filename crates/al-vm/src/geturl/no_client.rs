@@ -10,16 +10,29 @@
 use super::{encode, member, record_arg, service_row_type};
 use crate::Session;
 use crate::platform::seed::ServiceTable;
-use crate::records::Rec;
-use al_builtins::filter::FilterExpr;
+use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
-use al_builtins::value::{LibraryValue, RtType, Value};
-use al_ir::{ObjKind, PageType};
+use al_builtins::value::{LibraryValue, Value};
+use al_ir::ObjKind;
 
-/// Whether `company` is of the measured characters: ASCII letters, space and `.&/'é` (cells company_current
-/// `CRONUS International Ltd.`, company_mycompany `My Company`, company_chars `A&B/C''D é`). No measured company has a digit.
+/// Whether `company` is of the measured characters: ASCII letters and digits, space and `.&/'é%` (cells company_current
+/// `CRONUS International Ltd.`, company_mycompany `My Company`, company_chars `A&B/C''D é`, company_2 `Company 2`,
+/// company_percent `A%B`).
 fn company_measured(company: &str) -> bool {
-    company.chars().all(|c| c.is_ascii_alphabetic() || " .&/'é".contains(c))
+    company.chars().all(|c| c.is_ascii_alphanumeric() || " .&/'é%".contains(c))
+}
+
+/// What the call gives: the ODataV4 address, the empty text, or the address of a published service (its name after it).
+enum Answer {
+    Address,
+    Empty,
+    Service(String),
+}
+
+/// Whether a service name is of the measured characters: ASCII letters and digits (cells page_published `LTWSUPublishedCard`,
+/// ms_query `TopCustomerOverview`).
+fn service_name_measured(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
 /// The object kind of an `ObjectType` member the probe measured with CompanyName(): page, report, query, table, codeunit and
@@ -37,14 +50,9 @@ fn object_kind(object: Option<&str>) -> Option<ObjKind> {
 }
 
 impl Session {
-    /// `GetUrl(ClientType::Current, ...)` in the test session under `--no-client`. Served, each cell of the probe:
-    /// - alone, or with a company of the measured characters (`company_measured`), the empty company as none: the ODataV4
-    ///   address, `/ODataV4/Company('<company>')` with each `'` doubled, then percent-encoded as a query value (cells plain,
-    ///   company_current, company_empty, company_mycompany, company_chars);
-    /// - CompanyName() with an object (`current_object_cell`) or a record (`current_record_cell`), and the empty company with a
-    ///   page the app declares: the empty text.
-    ///
-    /// The checks come first, so a refused call is not marked; the owner of the client type marks a served one.
+    /// `GetUrl(ClientType::Current, ...)` in the test session under `--no-client`: what ODataV4 gives in a web-service session,
+    /// cell by cell of the probe (`NoClientCells` below names each served cell). The checks come first, so a refused call is not
+    /// marked; the owner of the client type marks a served one.
     pub(super) fn get_url_current_no_client(&mut self, args: &[Value]) -> Result<Value, Signal> {
         let refuse = |why: &str| -> Result<Value, Signal> {
             unsupported(format!(
@@ -57,126 +65,113 @@ impl Session {
             Some(Value::Text(t)) | Some(Value::Code(t)) if !t.has_marker() => t.as_str().to_string(),
             Some(_) => return refuse("a company of this type"),
         };
-        let why = match args.len() {
-            1 | 2 if company_measured(&company) => None,
-            1 | 2 => Some("a company of other characters than letters, space and .&/'é"),
-            3 | 4 => self.current_object_cell(&company, args)?,
-            5 | 6 => self.current_record_cell(&company, args)?,
-            _ => Some("this argument list"),
+        let answer = match args.len() {
+            1 | 2 if company_measured(&company) => Answer::Address,
+            1 | 2 => return refuse("a company of other characters than letters, digits, space and .&/'é%"),
+            3 | 4 => match self.current_object_cell(&company, args)? {
+                Ok(answer) => answer,
+                Err(why) => return refuse(why),
+            },
+            5 | 6 => match self.current_record_cell(&company, args)? {
+                Ok(()) => Answer::Empty,
+                Err(why) => return refuse(why),
+            },
+            _ => return refuse("this argument list"),
         };
-        if let Some(why) = why {
-            return refuse(why);
-        }
         let kind = self.no_client_client_type("GetUrl(ClientType::Current)")?;
-        match args.len() {
-            1 | 2 => self.service_address(kind, &encode(&company.replace('\'', "''"))?, args.len()),
-            _ => Ok(Value::Text("".into())),
+        let address = |session: &Self| session.service_address(kind, &encode(&company.replace('\'', "''"))?, args.len());
+        match answer {
+            Answer::Address => address(self),
+            Answer::Empty => Ok(Value::Text("".into())),
+            Answer::Service(name) => match address(self)? {
+                Value::Text(base) => Ok(Value::Text(format!("{}/{name}", base.as_str()).into())),
+                other => unsupported(format!("GetUrl address {}", other.describe())),
+            },
         }
     }
 
-    /// Why the object of a three- or four-argument call is not a measured cell, or `None` when it is: a page, report, query,
-    /// table, codeunit or xmlport id the app declares, a page id of zero or a page without an id (cells page to page_no_id), with
-    /// CompanyName(); the empty company only with a declared page id (cell empty_company_page). A Web Service or Tenant Web
-    /// Service row gives the address with its service name in a session with a client (GetUrlServiceClientRecord.al:311-317);
-    /// here only a codeunit that a Tenant Web Service row names, and no Web Service row, is measured (cell codeunit_published).
-    fn current_object_cell(&self, company: &str, args: &[Value]) -> Result<Option<&'static str>, Signal> {
+    /// Which company of a three- or four-argument call is a measured one: the session's own (`CompanyName()`), the empty text,
+    /// or the second company of the CRONUS database, `My Company` (cells other_company_*).
+    fn company_class(&self, company: &str) -> bool {
+        company.is_empty() || company == &*self.cx.company || company == "My Company"
+    }
+
+    /// The answer of a three- or four-argument call (an object, no record), or why it is not a measured cell.
+    fn current_object_cell(&self, company: &str, args: &[Value]) -> Result<Result<Answer, &'static str>, Signal> {
         let object = member(args.get(2));
-        let kind = object_kind(object.as_deref());
+        let Some(kind) = object_kind(object.as_deref()) else {
+            return Ok(Err("this object type"));
+        };
         let id = match args.get(3) {
             Some(Value::Integer(n)) => Some(*n),
             None => None,
-            Some(_) => return Ok(Some("an object id that is no Integer")),
+            Some(_) => return Ok(Err("an object id that is no Integer")),
         };
-        let object_measured = match (kind, id) {
-            (Some(ObjKind::Page), None | Some(0)) => true,
-            (Some(k), Some(n)) => n > 0 && self.object_declared(k, n),
-            _ => false,
+        if !self.company_class(company) {
+            return Ok(Err("a company other than CompanyName(), the empty text or My Company with an object"));
+        }
+        // A page of any id (declared, undeclared, zero, below zero, or none) and any other kind with the id of an object the
+        // program has (the app's own or a dependency's) give the empty text, except an object a service row publishes.
+        let measured = match (kind, id) {
+            (ObjKind::Page, _) => true,
+            (_, Some(n)) => n > 0 && self.object_declared(kind, n),
+            (_, None) => false,
         };
-        if !object_measured {
-            return Ok(Some("this object type or id"));
+        if !measured {
+            return Ok(Err("this object type or id"));
         }
-        if company.is_empty() {
-            if !matches!((kind, id), (Some(ObjKind::Page), Some(n)) if n > 0) {
-                return Ok(Some("the empty company with this object"));
+        let (Some(ty), Some(n)) = (service_row_type(object.as_deref()), id) else {
+            return Ok(Ok(Answer::Empty));
+        };
+        let web = self.service_table_row_name(ServiceTable::WebService, ty, n)?;
+        let tenant = self.service_table_row_name(ServiceTable::TenantWebService, ty, n)?;
+        match (kind, web, tenant) {
+            (_, None, None) => Ok(Ok(Answer::Empty)),
+            // A codeunit a Tenant Web Service row names (cell codeunit_row_inserted) or a Web Service row names (cell
+            // codeunit_web_service_row): the empty text.
+            (ObjKind::Codeunit, _, _) => Ok(Ok(Answer::Empty)),
+            (_, Some(name), None) | (_, None, Some(name)) if !company.is_empty() && service_name_measured(&name) => {
+                Ok(Ok(Answer::Service(name)))
             }
-        } else if company != &*self.cx.company {
-            return Ok(Some(
-                "a company other than CompanyName() or the empty text with an object",
-            ));
+            _ => Ok(Err("an object published as a web service")),
         }
-        if let (Some(ty), Some(n)) = (service_row_type(object.as_deref()), id)
-            && self.web_service_row_names(ty, n)?
-        {
-            let tenant_codeunit = kind == Some(ObjKind::Codeunit)
-                && self.service_table_row_names(ServiceTable::TenantWebService, ty, n)?
-                && !self.service_table_row_names(ServiceTable::WebService, ty, n)?;
-            if !tenant_codeunit {
-                return Ok(Some("an object published as a web service"));
-            }
-        }
-        Ok(None)
     }
 
-    /// Why the record of a five- or six-argument call is not a measured cell, or `None` when it is (cells page_record,
-    /// page_record_usefilters_false, page_record_usefilters_true, page_recordref): CompanyName(); a page the app compiled, of
-    /// PageType Card, whose source table is the record's and that no Web Service or Tenant Web Service row names; a Record
-    /// (UseFilters absent, false or true) or an open RecordRef (no UseFilters), not temporary, of the session company, with no
-    /// marks, whose row is stored, filtered by exactly one SetRange on its key of one Code[20] field, to the key's own value.
-    fn current_record_cell(&mut self, company: &str, args: &[Value]) -> Result<Option<&'static str>, Signal> {
-        let session_company = !company.is_empty() && company == &*self.cx.company;
-        if !session_company {
-            return Ok(Some("this company with a record"));
+    /// Why the record of a five- or six-argument call is not a measured cell, or `Ok` when it is (cells page_record,
+    /// page_record_usefilters_*, page_recordref, page_list_record, rec_*): CompanyName(); a page of id zero, or a compiled page
+    /// over the record's table (Card or List) that no Web Service or Tenant Web Service row names; a Record (UseFilters absent,
+    /// false or true) or an open RecordRef (UseFilters absent, false or true), in any state of its row, filters and
+    /// temporariness: the empty text.
+    fn current_record_cell(&mut self, company: &str, args: &[Value]) -> Result<Result<(), &'static str>, Signal> {
+        if company.is_empty() || company != &*self.cx.company {
+            return Ok(Err("a company other than CompanyName() with a record"));
         }
         let rec = match (args.get(4), args.get(5)) {
             (Some(Value::Record(r)), None | Some(Value::Boolean(_))) => r.clone(),
-            (v @ Some(Value::Library(_, l)), None) if matches!(&*l.borrow(), LibraryValue::RecordRef(_)) => {
+            (v @ Some(Value::Library(_, l)), None | Some(Value::Boolean(_)))
+                if matches!(&*l.borrow(), LibraryValue::RecordRef(_)) =>
+            {
                 record_arg(v)?
             }
-            _ => return Ok(Some("this argument list")),
+            _ => return Ok(Err("this argument list")),
         };
         let table = self.table(&rec)?;
-        let page = match (member(args.get(2)).as_deref(), args.get(3)) {
-            (Some("Page"), Some(Value::Integer(n))) if *n > 0 => {
-                self.compiled_object(ObjKind::Page, *n).map(|p| (p, *n))
-            }
-            _ => None,
+        let page_id = match (member(args.get(2)).as_deref(), args.get(3)) {
+            (Some("Page"), Some(Value::Integer(n))) if *n >= 0 => *n,
+            _ => return Ok(Err("this object with a record")),
         };
-        let card_over_table = page.filter(|&(p, _)| {
-            self.engine.object_facts[p].page_type == Some(PageType::Card)
-                && self.page_source_table_is(p, table.object as usize)
-        });
-        let (Some((_, page_id)), Some(page_row_type)) = (card_over_table, service_row_type(Some("Page"))) else {
-            return Ok(Some("this page with a record"));
-        };
-        if self.web_service_row_names(page_row_type, page_id)? {
-            return Ok(Some("this page with a record"));
+        if page_id == 0 {
+            return Ok(Ok(()));
         }
-        if !self.record_filtered_on_its_stored_key(&rec, &table)? {
-            return Ok(Some("this record"));
+        let over_table = self
+            .compiled_object(ObjKind::Page, page_id)
+            .is_some_and(|p| self.page_source_table_is(p, table.object as usize));
+        if !over_table {
+            return Ok(Err("this page with a record"));
         }
-        Ok(None)
-    }
-
-    /// Whether `rec` is the probe's record: not temporary, of the session company, no marks, its row stored, and its one filter
-    /// a SetRange in filter group 0 on its key of one Code[20] field, to the value the key holds.
-    fn record_filtered_on_its_stored_key(&mut self, rec: &Rec, table: &al_data::TableDef) -> Result<bool, Signal> {
-        let shape = {
-            let r = rec.borrow();
-            let key = &table.keys[0];
-            let plain = !r.temporary
-                && r.company.is_none()
-                && r.marks.is_empty()
-                && !r.marked_only
-                && r.filter_group == 0
-                && r.decimal_cut_filters.is_empty();
-            plain
-                && key.len() == 1
-                && matches!(table.fields[key[0]].ty, RtType::Code(Some(20)))
-                && matches!(r.filters.as_slice(), [f] if f.field == key[0] && f.group == 0
-                    && matches!((&f.expr, &r.fields[key[0]]),
-                        (FilterExpr::Range(Some(Value::Code(a)), Some(Value::Code(b))), Value::Code(k))
-                            if a.as_str() == k.as_str() && b.as_str() == k.as_str()))
-        };
-        Ok(shape && self.row_exists(rec)?)
+        if self.web_service_row_names(service_row_type(Some("Page")).unwrap_or(8), page_id)? {
+            return Ok(Err("a page published as a web service with a record"));
+        }
+        Ok(Ok(()))
     }
 }

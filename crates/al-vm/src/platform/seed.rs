@@ -284,6 +284,17 @@ impl Session {
         object_type: i32,
         object_id: i32,
     ) -> Result<bool, al_builtins::native::Signal> {
+        Ok(self.service_table_row_name(which, object_type, object_id)?.is_some())
+    }
+
+    /// The Service Name of the first row of the table `which` that names the object, or `None` when no row does: the store's
+    /// rows when the program has the table, else the rows of a fresh tenant.
+    pub(crate) fn service_table_row_name(
+        &self,
+        which: ServiceTable,
+        object_type: i32,
+        object_id: i32,
+    ) -> Result<Option<String>, al_builtins::native::Signal> {
         let (table, seed) = match which {
             ServiceTable::WebService => (WEB_SERVICE, WEB_SERVICES),
             ServiceTable::TenantWebService => (TENANT_WEB_SERVICE, TENANT_WEB_SERVICES),
@@ -294,7 +305,10 @@ impl Session {
             .position(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(table))
             .and_then(|oi| self.engine.tables[oi].clone());
         let Some(t) = loaded else {
-            return Ok(seed.iter().any(|&(ty, _, id)| ty == object_type && id == object_id));
+            return Ok(seed
+                .iter()
+                .find(|&&(ty, _, id)| ty == object_type && id == object_id)
+                .map(|&(_, name, _)| name.to_string()));
         };
         let eq = |id: u32, v: Value| al_builtins::filter::FieldFilter {
             lang: al_builtins::filter::filter_language(),
@@ -306,9 +320,21 @@ impl Session {
             eq(3, super::option(&t, 3, object_type)),
             eq(6, Value::Integer(object_id)),
         ];
-        self.store
-            .exists(&self.cx, &t, &filters)
-            .map_err(|e| al_builtins::native::Signal::unsupported(format!("{e}")))
+        use al_data::Store;
+        let scan = al_data::Scan {
+            key: 0,
+            filters: &filters,
+            ascending: true,
+            after: None,
+        };
+        let row = self
+            .store
+            .next(&self.cx, &t, &scan)
+            .map_err(|e| al_builtins::native::Signal::unsupported(format!("{e}")))?;
+        Ok(row.map(|r| match &r[pos(&t, 9)] {
+            Value::Text(n) | Value::Code(n) => n.as_str().to_string(),
+            _ => String::new(),
+        }))
     }
 
     /// The seed rows that depend on the program only (All Profile, Web Service, Tenant Web Service), without their

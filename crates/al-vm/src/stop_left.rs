@@ -16,9 +16,14 @@
 //!   starts a sequence of its own (hostvalues.rs, types/TestRandomSeededContracts.al:111-131).
 //!
 //! The mark lives until the runner session ends: a test session is a new session from the baseline's data (`baseline.rs`).
+//!
+//! What a run of code left besides rows, in one place ([`BeforeCode`], [`CodeLeft`]): the wider stamp (`LeftStamp`), its
+//! group 1 filters and the session field table above. Read after a set-back of stopped Company Triggers
+//! ([`Session::left_by_stopped_code`], al-testrun `baseline_roots.rs` `BeforeOpen`), or read-only, setting nothing back
+//! ([`Session::code_left`], al-testrun `suite_rows.rs`: the Test Runner's setup ask that read a kept login cache).
 
 use al_builtins::native::{Signal, unsupported};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// The mark (`CoverageState::stop_left`).
 #[derive(Default)]
@@ -45,6 +50,29 @@ pub struct BeforeStop {
     /// The Event Subscription table's count of bound instances (`events.event_stats.active`, a cache synced at bind,
     /// unbind and page hold) and the live instances it counts: a stop whose bindings all died leaves main's cache.
     active: (HashMap<usize, i64>, HashMap<usize, i64>),
+}
+
+/// The session before a run of code, for [`Session::code_left`] and [`Session::left_by_stopped_code`]: the wider stamp and
+/// the session fields.
+pub struct BeforeCode {
+    left: crate::LeftStamp,
+    fields: BeforeStop,
+}
+
+/// What a run of code left besides rows: the stamp's change by kind, the tables whose group 1 filters differ, and the
+/// first row of the session field table that differs ([`Session::left_by_stop`]'s text).
+pub struct CodeLeft {
+    pub change: crate::LeftChange,
+    pub group1: BTreeSet<u32>,
+    pub fields: Option<String>,
+}
+
+impl CodeLeft {
+    /// Nothing: every kind of the stamp ([`crate::LeftChange::declared_form`] included), every group 1 filter and every
+    /// row of the session field table holds what it held before.
+    pub fn is_nothing(&self) -> bool {
+        self.change == crate::LeftChange::default() && self.group1.is_empty() && self.fields.is_none()
+    }
 }
 
 /// One row of the table of what a later read sees, as [`BeforeStop`] took it.
@@ -97,15 +125,138 @@ impl crate::Session {
         if self.live_active_instances() == live {
             *self.events.event_stats.active.borrow_mut() = cache;
         }
-        let rows: Vec<_> = self.seen_rows().into_iter().zip(before.reads).collect();
-        let changed = rows.iter().find(|((_, now), then)| match (then, now) {
-            (Seen::AsNew(held), Seen::AsNew(holds)) => *held && !holds,
-            (then, now) => then != now,
+        self.rows_left(&before.reads, &|_, _| false)
+    }
+
+    /// The session now, for [`Session::code_left`] or [`Session::left_by_stopped_code`].
+    pub fn before_code(&mut self) -> BeforeCode {
+        BeforeCode {
+            left: self.left_stamp(),
+            fields: self.before_stop(),
+        }
+    }
+
+    /// What code run since `before` left, setting nothing back: the rows of the session field table as
+    /// [`Session::left_by_stop`] compares them, but a changed row whose field `own` names as the code's own effect, and
+    /// the noted isolated storage keys and the Event Subscription table's count of bound instances with the live
+    /// instances it counts, each as it was.
+    pub fn code_left(&mut self, before: &BeforeCode, own: &dyn Fn(&Self, &str) -> bool) -> CodeLeft {
+        let BeforeStop {
+            reads,
+            isolated_set,
+            active,
+        } = &before.fields;
+        let fields = self.rows_left(reads, own).or_else(|| {
+            let keys = [&self.isolated_set_in_test, &self.isolated_written_in_codeunit];
+            let count = (
+                self.events.event_stats.active.borrow().clone(),
+                self.live_active_instances(),
+            );
+            (keys != [&isolated_set[0], &isolated_set[1]] || count != *active)
+                .then(|| "session state (isolated storage keys or bound instances)".to_string())
+        });
+        self.left_since(&before.left, fields)
+    }
+
+    /// The open transaction as the debug format writes it, but for its count of database reads (`TxLocks::db_reads`):
+    /// two equal lines around code tell that the code added at most database reads to it, no write, lock, locking read,
+    /// read after a rollback or deferred error (al-testrun `suite_rows.rs`). Every field is named: a new one does not
+    /// compile here until it is decided.
+    pub fn open_tx_line_but_reads(&self) -> String {
+        let crate::state::OpenTx {
+            rows_touched,
+            tables_inserted,
+            locked_tables,
+            writes,
+            writers_kept,
+            table_writes,
+            reads_after_rollback,
+            deferred_insert,
+            insert_buffer,
+            row_versions,
+            inconsistent,
+            locks:
+                crate::state::TxLocks {
+                    lock_tx,
+                    lock_unpinned,
+                    recref_lock_tx,
+                    isolation_lock,
+                    isolation_lock_tables,
+                    locking_reads,
+                    db_reads: _,
+                    locking_read_tx_unpinned,
+                },
+            moment,
+            runner_tx,
+        } = &self.tx.open;
+        let locks = (
+            lock_tx,
+            lock_unpinned,
+            recref_lock_tx,
+            isolation_lock,
+            isolation_lock_tables,
+            locking_reads,
+        );
+        crate::state_render::content(&(
+            (
+                rows_touched,
+                tables_inserted,
+                locked_tables,
+                writes,
+                table_writes,
+                reads_after_rollback,
+            ),
+            (deferred_insert, insert_buffer, row_versions, inconsistent, writers_kept),
+            (locks, locking_read_tx_unpinned, moment, runner_tx),
+        ))
+    }
+
+    /// What the ends of transactions and the transaction type leave that no row of the session field table compares, as
+    /// the debug format writes it: the count of ended transactions (`TxState::ended`, a Commit or a rollback), of Commits,
+    /// what the last one wrote and made durable, and the transaction type with what it rests on (`TxState::type_origin`,
+    /// which a Commit marks, `transaction_type.rs` `keep_type_at_commit`). Two equal lines around code tell that the code
+    /// ended no transaction and set no type (al-testrun `suite_rows.rs`); a Commit on a clear transaction leaves the open
+    /// transaction's line ([`Session::open_tx_line_but_reads`]) as it was.
+    pub fn tx_ends_line(&self) -> String {
+        let tx = &self.tx;
+        crate::state_render::content(&(
+            (tx.ended, self.commits, tx.last_commit_wrote, tx.committed_row_version),
+            (tx.transaction_type, tx.type_origin),
+        ))
+    }
+
+    /// [`Session::code_left`] after a set-back of stopped Company Triggers: the session fields by
+    /// [`Session::left_by_stop`], which puts the noted isolated storage keys and the count of bound instances back.
+    pub fn left_by_stopped_code(&mut self, before: BeforeCode) -> CodeLeft {
+        let fields = self.left_by_stop(before.fields);
+        self.left_since(&before.left, fields)
+    }
+
+    fn left_since(&mut self, before: &crate::LeftStamp, fields: Option<String>) -> CodeLeft {
+        let after = self.left_stamp();
+        CodeLeft {
+            change: before.changed(&after),
+            group1: before.group1_changed(&after),
+            fields,
+        }
+    }
+
+    /// The first row of the session field table that differs from `before` ([`Session::left_by_stop`]), but a row whose
+    /// field `own` names as the code's own effect, changed or holding state before.
+    fn rows_left(&self, before: &[Seen], own: &dyn Fn(&Self, &str) -> bool) -> Option<String> {
+        let rows: Vec<_> = self.seen_rows().into_iter().zip(before).collect();
+        let changed = rows.iter().find(|((f, now), then)| {
+            let differs = match (*then, now) {
+                (Seen::AsNew(held), Seen::AsNew(holds)) => *held && !holds,
+                (then, now) => then != now,
+            };
+            differs && !own(self, f)
         });
         if let Some(((f, _), _)) = changed {
             return Some(format!("session state ({f})"));
         }
-        let held = (rows.iter()).find_map(|((f, _), then)| (*then == Seen::AsNew(false)).then_some(*f))?;
+        let held =
+            (rows.iter()).find_map(|((f, _), then)| (**then == Seen::AsNew(false) && !own(self, f)).then_some(*f))?;
         Some(format!(
             "session state ({held}, which already held state before they ran)"
         ))

@@ -195,6 +195,7 @@ dependencies = [
  "al-ir",
  "al-sema",
  "al-testrun",
+ "al-version",
  "al-vm",
 ]
 

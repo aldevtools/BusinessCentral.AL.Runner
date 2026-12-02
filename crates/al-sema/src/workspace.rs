@@ -186,6 +186,8 @@ pub struct ObjectSym {
     pub ordinal: usize,
     /// `extends X` of an extension object, as name parts.
     pub extends: Option<Vec<String>>,
+    /// The names after the first of an interface's `extends` list, as name parts (`interface I extends A, B`: B).
+    pub extends_more: Vec<Vec<String>>,
     pub implements: Vec<Vec<String>>,
     /// Event subscriptions it declares, for objects of scanned files.
     pub subscribers: Vec<al_syntax::scan::ScannedSubscriber>,
@@ -268,8 +270,8 @@ pub struct Workspace {
     subscribers_by_publisher: HashMap<usize, Vec<(usize, usize)>>,
     /// Scanned objects that implement an interface, by lower-case interface name.
     implementers_of: HashMap<String, Vec<usize>>,
-    /// For an interface that `extends` another, the interface it extends.
-    iface_base: HashMap<usize, usize>,
+    /// For an interface that `extends` others, the interfaces it extends directly, in the order of its list.
+    iface_base: HashMap<usize, Vec<usize>>,
     /// For an interface, the interfaces that extend it directly, in object order.
     iface_derived: HashMap<usize, Vec<usize>>,
     /// Per object: whether it can be used (see `usable`); filled on first ask.
@@ -542,7 +544,7 @@ impl Workspace {
         self.ext_of.retain(|&k, v| k < n_obj && keep(v));
         self.implementers_of.retain(|_, v| keep(v));
         self.iface_derived.retain(|&k, v| k < n_obj && keep(v));
-        self.iface_base.retain(|&k, &mut b| k < n_obj && b < n_obj);
+        self.iface_base.retain(|&k, v| k < n_obj && keep(v));
         self.subscribers_of.retain(|_, v| {
             v.retain(|&(o, _)| o < n_obj);
             !v.is_empty()
@@ -685,6 +687,7 @@ impl Workspace {
                     offset: o.offset,
                     ordinal,
                     extends: o.extends,
+                    extends_more: o.extends_more,
                     implements: o.implements,
                     subscribers: o.subscribers,
                     scanned_properties: o.properties,
@@ -757,7 +760,8 @@ impl Workspace {
         let same = in_file.len() == parsed.objects.len()
             && in_file.iter().zip(&parsed.objects).all(|(&i, n)| {
                 let o = &self.objects[i];
-                (o.kind, o.id, &o.name, &o.extends, &o.implements) == (n.kind, n.id, &n.name, &n.extends, &n.implements)
+                (o.kind, o.id, &o.name, &o.extends, &o.extends_more, &o.implements)
+                    == (n.kind, n.id, &n.name, &n.extends, &n.extends_more, &n.implements)
             })
             && parsed.namespace == self.files[fi].namespace
             && parsed.usings == self.files[fi].usings;
@@ -811,13 +815,19 @@ impl Workspace {
         }
         for i in first..self.objects.len() {
             let o = &self.objects[i];
-            if let (ObjKind::Interface, Some(parts)) = (o.kind, &o.extends) {
-                // Like the extension targets above: no parse of the base interface's file.
-                if let Resolution::Found(b) =
-                    self.resolve_in_scope(o.file, ObjKind::Interface, parts, Tiers::Compiler, false)
-                {
-                    self.iface_base.insert(i, b);
-                    self.iface_derived.entry(b).or_default().push(i);
+            if let (ObjKind::Interface, Some(first_base)) = (o.kind, &o.extends) {
+                // Like the extension targets above: no parse of the base interface's file. A base that does not resolve
+                // is left out (`alcodes::interface_extends` reports it).
+                for parts in std::iter::once(first_base).chain(&o.extends_more) {
+                    if let Resolution::Found(b) =
+                        self.resolve_in_scope(o.file, ObjKind::Interface, parts, Tiers::Compiler, false)
+                    {
+                        let bases = self.iface_base.entry(i).or_default();
+                        if !bases.contains(&b) {
+                            bases.push(b);
+                            self.iface_derived.entry(b).or_default().push(i);
+                        }
+                    }
                 }
             }
         }
@@ -839,20 +849,45 @@ impl Workspace {
         }
     }
 
-    /// The interfaces interface `i` extends, nearest first (`interface I extends J`, and J's own
-    /// base after it). A cycle ends the list. Pinned by codeunits/TestInterfaceRuntimeContracts.al:
-    /// `Probe IBar extends Probe IFoo` (:19).
+    /// The interfaces interface `i` extends, nearest first: its direct bases in the order of its `extends` list, then theirs
+    /// (`interface I extends J, K`; a base reached twice is listed once). A cycle ends the list. Pinned by
+    /// codeunits/TestInterfaceRuntimeContracts.al: `Probe IBar extends Probe IFoo` (:19) for one base; two or more bases
+    /// and a diamond are assumption `interface-multi-extends` (corpus probe `LT IX Multi Extends`).
     pub fn interface_bases(&self, i: usize) -> Vec<usize> {
-        let mut out = Vec::new();
-        let mut at = i;
-        while let Some(&b) = self.iface_base.get(&at) {
-            if b == i || out.contains(&b) {
-                break;
+        let mut out: Vec<usize> = Vec::new();
+        let mut next = 0;
+        let mut at = vec![i];
+        while next < at.len() {
+            for &b in self.interface_direct_bases(at[next]) {
+                if b != i && !out.contains(&b) {
+                    out.push(b);
+                    at.push(b);
+                }
             }
-            out.push(b);
-            at = b;
+            next += 1;
         }
         out
+    }
+
+    /// Whether interface `i`, an interface it extends or one that extends it lists two or more bases: the shapes of assumption
+    /// `interface-multi-extends` (a diamond needs two bases too).
+    pub fn interface_multi_extends(&self, i: usize) -> bool {
+        self.interface_family(i)
+            .into_iter()
+            .chain(self.interface_bases(i))
+            .any(|k| self.interface_direct_bases(k).len() >= 2)
+    }
+
+    /// The interfaces of the `extends` list of interface `i` that resolve, in its order.
+    pub fn interface_direct_bases(&self, i: usize) -> &[usize] {
+        self.iface_base.get(&i).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether interface `i` declares a member with a body (a default member, runtime 18).
+    pub fn interface_has_default_member(&self, i: usize) -> bool {
+        ast::routines_in(self.object_ast(i).syntax())
+            .iter()
+            .any(|r| r.body().is_some())
     }
 
     /// Interface `i` and every interface that extends it, directly or through others.
@@ -1027,6 +1062,7 @@ impl Workspace {
                         name: o.name.clone(),
                         offset: o.offset,
                         extends: o.extends.clone(),
+                        extends_more: o.extends_more.clone(),
                         implements: o.implements.clone(),
                         subscribers: o.subscribers.clone(),
                         properties: o.scanned_properties.clone(),
@@ -1590,6 +1626,11 @@ impl Workspace {
         self.kinds[self.objects[i].app] == AppKind::Dependency
     }
 
+    /// Whether object `i` is declared by an app of the workspace (not a dependency app).
+    pub fn is_workspace(&self, i: usize) -> bool {
+        self.kinds[self.objects[i].app] == AppKind::Workspace
+    }
+
     /// The syntax node of object `i`.
     pub fn object_ast(&self, i: usize) -> ast::Object {
         self.object_node(&self.objects[i])
@@ -1698,6 +1739,8 @@ pub struct FileObject {
     pub name: String,
     pub offset: usize,
     pub extends: Option<Vec<String>>,
+    #[serde(default)]
+    pub extends_more: Vec<Vec<String>>,
     pub implements: Vec<Vec<String>>,
     pub subscribers: Vec<al_syntax::scan::ScannedSubscriber>,
     pub properties: Vec<(String, String)>,
@@ -1764,6 +1807,7 @@ fn parsed_file(parse: al_syntax::Parse) -> ParsedFile {
                 name: o.name(),
                 offset: o.syntax().text_range().start().into(),
                 extends: o.extends_parts(),
+                extends_more: o.extends_all_parts().into_iter().skip(1).collect(),
                 implements: o.implements_parts(),
                 subscribers: Vec::new(),
                 properties: Vec::new(),
@@ -1806,6 +1850,7 @@ fn scanned_file(src: &str, symbols: &BTreeSet<String>) -> ParsedFile {
                 name: o.name,
                 offset: o.offset,
                 extends: o.extends,
+                extends_more: o.extends_more,
                 implements: o.implements,
                 subscribers: o.subscribers,
                 properties: o.properties,

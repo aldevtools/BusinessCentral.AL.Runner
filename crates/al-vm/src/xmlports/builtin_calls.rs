@@ -22,15 +22,13 @@ impl Session {
             }
             _ => return unsupported(format!("{id} outside the triggers where it is pinned")),
         }
-        let kind = match id {
-            ids::XMLPORT_BREAK_1 => "1",
-            ids::XMLPORT_BREAKUNBOUND_1 => "2",
-            ids::XMLPORT_SKIP_1 => "4",
-            _ => "3",
+        let flow = match id {
+            ids::XMLPORT_BREAK_1 => Flow::Break,
+            ids::XMLPORT_BREAKUNBOUND_1 => Flow::Unbound,
+            ids::XMLPORT_SKIP_1 => Flow::Skip,
+            _ => Flow::Quit,
         };
-        let mut s = inst.borrow_mut();
-        s.xp_text.retain(|(k, _)| *k != 8);
-        s.xp_text.push((8, kind.to_string()));
+        Self::xp_set_flow(&inst, flow);
         Err(Signal::Exit(None))
     }
 
@@ -118,7 +116,7 @@ impl Session {
         let Some(Value::Integer(n)) = args.first() else {
             return unsupported(format!("{id} with an id that is not an integer"));
         };
-        let object = self.xp_static_object(id, *n)?;
+        let object = self.xp_static_object(id, *n, args.len())?;
         let inst = self.instance(object);
         let schema = self.xp_schema(&inst)?;
         let (slot, want) = match dir {
@@ -168,7 +166,11 @@ impl Session {
                     "Xmlport.Run of xmlport {n}, which belongs to a dependency app and was not compiled (no code the workspace reaches uses it)"
                 ));
             }
-            return Err(self.missing_object("XmlPort", i64::from(*n)));
+            return Err(self.missing_object_of_run(
+                crate::missing_object::RunById::XmlportRun,
+                i64::from(*n),
+                args.len(),
+            ));
         };
         let import = matches!(args.get(2), Some(Value::Boolean(true)));
         let inst = self.instance(object);

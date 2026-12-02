@@ -124,12 +124,15 @@ impl Selection {
         };
         let included = self.includes_none() || self.codeunits.contains(&codeunit) || by_name;
         included
-            && !self.excludes.iter().any(|x| Self::matches(x, codeunit, test))
-            && !self
-                .excludes_exact
-                .iter()
-                .any(|x| Self::matches_exact(x, codeunit, test))
+            && !self.leaves_out(codeunit, test)
             && !self.parity.as_ref().is_some_and(|d| d.is_disabled(codeunit, test))
+    }
+
+    /// Whether `--exclude-test` or `--exclude-test-exact` leaves out test `test` of codeunit `codeunit`. Such a test is
+    /// not picked, and does not run either (issue 9941, `left_out`).
+    fn leaves_out(&self, codeunit: u32, test: &str) -> bool {
+        self.excludes.iter().any(|x| Self::matches(x, codeunit, test))
+            || (self.excludes_exact.iter()).any(|x| Self::matches_exact(x, codeunit, test))
     }
 }
 
@@ -221,7 +224,7 @@ fn disabled_line(
         match r.outcome {
             Outcome::Pass => pass += 1,
             Outcome::Fail(_) => fail += 1,
-            Outcome::NotRun(_) => not_run += 1,
+            Outcome::NotRun(_) | Outcome::Skipped(_) => not_run += 1,
         }
     }
     format!("Disabled by Microsoft: {n} of the tests run ({pass} passed, {fail} failed, {not_run} not run; {list})")
@@ -745,17 +748,63 @@ fn run_only_picks(
     selection: &Selection,
     found: &[Found],
 ) -> Option<Arc<std::collections::BTreeSet<(u32, String)>>> {
-    (selection.active() && !a.execute)
-        .then(|| {
-            let picked: std::collections::BTreeSet<(u32, String)> = found
-                .iter()
-                .flat_map(|f| f.tests.iter().map(move |t| (f.id, t)))
-                .filter(|(id, t)| selection.picks(*id, t))
-                .map(|(id, t)| (id, t.to_lowercase()))
-                .collect();
-            (selected_only(a) || (a.single_test_alone && picked.len() == 1)).then(|| Arc::new(picked))
-        })
-        .flatten()
+    if !selection.active() || a.execute {
+        return None;
+    }
+    let picked = picked_tests(selection, found);
+    (selected_only(a) || (a.single_test_alone && picked.len() == 1)).then(|| Arc::new(picked))
+}
+
+/// The options of `RunOptions` that say which tests of a codeunit run; the others at their defaults.
+fn selection_options(a: &TestArgs, selection: &Selection, found: &[Found]) -> RunOptions {
+    RunOptions {
+        // `--run-selected-only` (issue 5611): the selected tests of the selected codeunits; the rest do not run.
+        run_only: run_only_picks(a, selection, found),
+        // `--exclude-test` and `--exclude-test-exact` (issue 9941): the excluded tests do not run.
+        left_out: left_out(a, selection),
+        // `--parity` (issue 9744): the tests on Microsoft's list do not run, in every entry.
+        disabled_tests: selection.parity.clone(),
+        ..Default::default()
+    }
+}
+
+/// Issue 9941: the tests `--exclude-test` and `--exclude-test-exact` leave out (`Selection::leaves_out`) do not run, also
+/// of a codeunit that otherwise runs whole (`RunOptions::left_out`, matched against the program's test methods): an
+/// excluded test costs no time, and its state does not reach the later tests, as BC's test tool skips a test method
+/// that is not enabled (issue 5611, `--run-selected-only`). `None` without an exclusion, and in a scratch run.
+fn left_out(a: &TestArgs, selection: &Selection) -> Option<al_testrun::runtime::LeftOut> {
+    if a.execute || (selection.excludes.is_empty() && selection.excludes_exact.is_empty()) {
+        return None;
+    }
+    let selection = selection.clone();
+    Some(al_testrun::runtime::LeftOut(Arc::new(move |id, test| {
+        selection.leaves_out(id, test)
+    })))
+}
+
+/// The tests of `found` that `selection` picks, as (codeunit id, test name in lower case).
+fn picked_tests(selection: &Selection, found: &[Found]) -> std::collections::BTreeSet<(u32, String)> {
+    found
+        .iter()
+        .flat_map(|f| f.tests.iter().map(move |t| (f.id, t)))
+        .filter(|(id, t)| selection.picks(*id, t))
+        .map(|(id, t)| (id, t.to_lowercase()))
+        .collect()
+}
+
+/// Each resource file an entry replaces (issue 5635) is one an app under test has: an entry adds none.
+fn check_entry_resources(entries: &[Entry], inputs: &[AppInput]) -> Result<(), String> {
+    for name in entries.iter().flat_map(|e| e.resources.keys()) {
+        if !inputs
+            .iter()
+            .any(|i| i.manifest.resources.iter().any(|(n, _)| n == name))
+        {
+            return Err(format!(
+                "`entries`: no app under test has a resource file `{name}` (an entry replaces the text of one; it adds none)"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// ADR-046 decision 2: a companies list names the session company `session` first. The message names the serve field when the
@@ -815,16 +864,23 @@ fn run_license(
 }
 
 /// The emit version of the build the run uses (`al_testrun::emit_version`), read when the missing-object error first needs
-/// it; a server keeps it for its next request of that build. No build: none.
+/// it; a server keeps it for its next request of that build. The build is the one the Microsoft apps came from; when
+/// every dependency was on disk (`--package-cache`, `--dep`, `.alpackages`) no artifact chose one, and it is the build
+/// `--bc-version` names exactly (al-runner issue 9714). No build: none.
 fn run_emit_version(
     a: &TestArgs,
     warm: Option<&mut WarmCtx>,
     dependencies: &deps::Dependencies,
 ) -> al_vm::emit_version::EmitVersion {
-    let Some(u) = &dependencies.build else {
+    let named = || {
+        a.bc_version
+            .as_deref()
+            .and_then(|v| al_deps::build::BuildId::parse(v).ok())
+    };
+    let Some(run_build) = dependencies.build.as_ref().map(|u| u.build.clone()).or_else(named) else {
         return Default::default();
     };
-    let build = u.build.to_string();
+    let build = run_build.to_string();
     if let Some((_, v)) = warm
         .as_deref()
         .and_then(|w| w.emit_version.as_ref())
@@ -833,7 +889,7 @@ fn run_emit_version(
         return v.clone();
     }
     let v = al_testrun::emit_version::of_build(
-        &u.build,
+        &run_build,
         &al_deps::cache::cache_root_from_env(a.cache_dir.as_deref()),
         !a.no_download,
         al_deps::cache::bcartifacts_sandbox_from_env().as_deref(),
@@ -877,12 +933,7 @@ fn entry_runs(
             // runner call per method does in BC (issue 7207; BC 28.4 measured by the reporter): the siblings that
             // would run first do not leave their WorkDate or other state behind. Entries are not in v2, so the
             // "selection runs whole codeunits" rule of the plain `test` field stays as it is.
-            let picked: std::collections::BTreeSet<(u32, String)> = found
-                .iter()
-                .flat_map(|f| f.tests.iter().map(move |t| (f.id, t)))
-                .filter(|(id, t)| sel.picks(*id, t))
-                .map(|(id, t)| (id, t.to_lowercase()))
-                .collect();
+            let picked = picked_tests(sel, found);
             let single_method = picked.len() == 1 && sel.active() && !a.execute;
             let run_only = ((selected_only(a) && sel.active()) || single_method).then(|| Arc::new(picked));
             let resources = e.resources_in(
@@ -897,6 +948,7 @@ fn entry_runs(
             al_testrun::runtime::EntryRun {
                 only: Some(units),
                 run_only,
+                left_out: left_out(a, sel),
                 hooks: al_testrun::events::Hooks {
                     on_test: forward.map(|f| {
                         Arc::new(move |mut e: al_testrun::events::TestEvent| {
@@ -1100,16 +1152,7 @@ fn test_inner(
     };
     // A request with entries (issue 5635): each entry selects its own tests; the run compiles for all of them.
     let entries: Vec<Entry> = warm.as_deref().map(|w| w.entries.clone()).unwrap_or_default();
-    for name in entries.iter().flat_map(|e| e.resources.keys()) {
-        if !inputs
-            .iter()
-            .any(|i| i.manifest.resources.iter().any(|(n, _)| n == name))
-        {
-            return Err(format!(
-                "`entries`: no app under test has a resource file `{name}` (an entry replaces the text of one; it adds none)"
-            ));
-        }
-    }
+    check_entry_resources(&entries, &inputs)?;
     let entry_selections: Vec<Selection> = entries
         .iter()
         .map(|e| Selection {
@@ -1405,7 +1448,7 @@ fn test_inner(
     let driver = a.test_driver.unwrap_or_default();
     // `--stability-replay` (ADR-058): one variant as a normal run, in the order of its stability run (ADR-070 decision 7).
     let cell = format!("{}.{}-{}", chosen.target.bc.major, chosen.target.bc.minor, country);
-    let replayed = crate::stability::replay(a, &cell)?;
+    let replayed = crate::stability::replay(a, &cell, test_data.is_some())?;
     let (bc_order, order_mode) = crate::order_mode::OrderMode::of_run(a, driver, replayed.as_ref());
     if a.required_isolation && driver == al_testrun::runtime::TestDriver::BcContainerHelper {
         return Err("--isolation required follows the TestRunnerHub of the bc-linux driver; --test-driver bccontainerhelper has no hub".into());
@@ -1677,7 +1720,7 @@ fn test_inner(
         // `ALRUNNER_REPORT_UNPINNED_ERRORS=1` (issue 6487, opt-in): an unpinned error text fails the test, marked.
         report_unpinned_errors: crate::unpinned::enabled(),
         permissions_off: a.permissions_off, // `--permissions off` (ADR-062 section 5).
-        dev_endpoint_ui: crate::dev_endpoint_ui::for_major(a.dev_endpoint_ui, chosen.target.bc.major)?, // issue 3697
+        dev_endpoint_ui: crate::dev_endpoint_ui::for_major(a.dev_endpoint_ui, chosen.target.bc.major), // issue 3697
         no_client: a.no_client,             // issue 7564
         allow_write_in_try_functions: a.allow_write_in_try_functions, // issue 7143
         dependencies_published_global: a.dependencies_published_global, // issue 7169
@@ -1686,14 +1729,13 @@ fn test_inner(
         memory: crate::memory_budget::budget(a.max_memory, warm.is_none() && debug.is_none()), // `--max-memory`
         private_baseline: std::env::var_os("AL_PRIVATE_BASELINE").is_some(), // ADR-069 decision 11
         test_driver: driver,
-        // `--run-selected-only` (issue 5611): the selected tests of the selected codeunits; the rest do not run.
-        run_only: run_only_picks(a, &selection, &found),
         test_data: test_data.as_ref().map(|(d, _)| d.clone()),
         company_data: company_data.clone(),
         workspace_cache: crate::workspace_layer::options(a, &inputs),
         compile_cache: compile_cache_on.then(|| compile_cache(a, &country)),
-        // Left at their defaults: `perturb` (set per variant in stability mode), `check_baseline_rule`.
-        ..Default::default()
+        // The tests that run (`selection_options`); left at their defaults: `perturb` (set per variant in stability mode),
+        // `check_baseline_rule`.
+        ..selection_options(a, &selection, &found)
     };
     login_replay.apply(&mut opts);
     laps.lap(Part::Prepare);
@@ -1719,7 +1761,7 @@ fn test_inner(
     };
     // `--stability` (ADR-058): the variants of the config, run over one compile; `--stability-replay`: one variant as a
     // normal run.
-    let stability_plan = crate::stability::plan(a, &cell)?;
+    let stability_plan = crate::stability::plan(a, &cell, test_data.is_some())?;
     if let Some(v) = replayed {
         opts.perturb = v.perturb;
     }
@@ -2031,9 +2073,9 @@ fn test_inner(
                         style::cyan(" (flagged)")
                     }
                 ),
-                Outcome::NotRun(why) if a.verbose => format!(
+                Outcome::NotRun(why) | Outcome::Skipped(why) if a.verbose => format!(
                     "{} {} {} {}.{}: {}",
-                    style::yellow("NOT RUN"),
+                    style::yellow(output::not_run_label(&r.outcome)),
                     ms(r.time),
                     r.codeunit,
                     r.codeunit_name,
@@ -2497,7 +2539,7 @@ fn explain(
         println!("{}", al_testrun::flagged::render_explain(&r.assumptions, &r.outcome));
     }
     Ok(match r.outcome {
-        Outcome::Pass => 0,
+        Outcome::Pass | Outcome::Skipped(_) => 0,
         Outcome::Fail(_) => 1,
         Outcome::NotRun(_) => 7,
     })

@@ -538,6 +538,76 @@ fn list_changes_tells_accepted_regressions_from_new_cases() {
     assert!(md.contains("No list changed."), "{md}");
 }
 
+// ADR-081 decision 1b: a pull request that moves the corpus pin may add a list line only for a case the base oracle did
+// not have. A line for a case it had (a lost pass) exits 6, which PR CI turns into an error; the same line without a
+// pin move stays the accepted regression of exit 1.
+#[test]
+fn list_changes_refuses_a_lost_pass_line_when_the_pin_moves() {
+    let root = root_with_a_failing_test();
+    let toml = root.path().join("oracle/oracle.toml");
+    let t = std::fs::read_to_string(&toml)
+        .unwrap()
+        .replace("metrics/27/not-passing.txt", "not-passing.txt");
+    std::fs::write(&toml, &t).unwrap();
+    std::fs::write(root.path().join("not-passing.txt"), "").unwrap();
+    commit_oracle(root.path());
+    let changes = |toml_text: &str| {
+        std::fs::write(&toml, toml_text).unwrap();
+        std::fs::write(root.path().join("not-passing.txt"), "60900 FailsOnPurpose\n").unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
+            .arg("--root")
+            .arg(root.path())
+            .args(["--list-changes", "HEAD"])
+            .output()
+            .unwrap();
+        (
+            o.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&o.stdout).to_string(),
+        )
+    };
+    let (code, md) = changes(&t);
+    assert_eq!(code, 1, "{md}");
+    // The bump: a new pin in oracle.toml.
+    let (code, md) = changes(&t.replace("corpus_commit = \"", "corpus_commit = \"1"));
+    assert_eq!(code, 6, "{md}");
+    assert!(
+        md.contains("the corpus pin moves") && md.contains("60900 FailsOnPurpose"),
+        "{md}"
+    );
+}
+
+// ADR-081 decision 2: metrics/awaiting-pending.txt gains an id only at a new pin. An id added at the pin of the base
+// file makes `--list-changes` exit 3 (a list that may only shrink grew); a deleted one does not.
+#[test]
+fn list_changes_refuses_a_pending_id_added_at_the_same_pin() {
+    let root = root_with_a_failing_test();
+    let pending = root.path().join("metrics/awaiting-pending.txt");
+    std::fs::create_dir_all(pending.parent().unwrap()).unwrap();
+    std::fs::write(&pending, "corpus abc\nkept\n").unwrap();
+    commit_oracle(root.path());
+    let changes = |text: &str| {
+        std::fs::write(&pending, text).unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
+            .arg("--root")
+            .arg(root.path())
+            .args(["--list-changes", "HEAD"])
+            .output()
+            .unwrap();
+        (
+            o.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&o.stdout).to_string(),
+        )
+    };
+    let (code, md) = changes("corpus abc\nadded\nkept\n");
+    assert_eq!(code, 3, "{md}");
+    assert!(
+        md.contains("metrics/awaiting-pending.txt") && md.contains("added"),
+        "{md}"
+    );
+    assert_eq!(changes("corpus abc\n").0, 0);
+    assert_eq!(changes("corpus def\nadded\nkept\n").0, 0);
+}
+
 /// The base oracle of the rename-map tests: `FailsOnPurpose` was called `WasFailing` on the old pin.
 const ORACLE_OLD_NAME: &str = r#"<?xml version='1.0' encoding='utf-8'?>
 <testsuites name="DEFAULT" tests="2" failures="0" errors="0" skipped="0">

@@ -6,8 +6,8 @@
 //!
 //! What the rollback of a runner codeunit's Function isolation leaves of a key or sequence the test changed is decided by
 //! `runner_rollback.rs` from the calls of OnRun and of the test (`begin_runner_log`): a measured one is kept or put back
-//! and its later readers pass through assumption `runner-function-storage`; the rest is put back and refused (al-runner
-//! issue 8002). Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`,
+//! and its later readers pass through the assumption of its cell (`runner-function-storage`, corpus PR 1624;
+//! `runner-function-no-commit`, corpus PR 1749); the rest is put back and refused (al-runner issue 8002). Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`,
 //! `refuse_unmeasured_key`, `refuse_unmeasured_sequence`, `clear_unmeasured`, `mark_numbers_unmeasured`.
 
 pub(crate) mod runner_rollback;
@@ -30,8 +30,9 @@ pub struct StorageCheckpoint {
 }
 
 /// What a checkpoint held and a test changed or removed ([`Session::restore_storage_checkpoint`]): isolated storage
-/// slots by (scope, key) and number sequences by (company, name). `served_*`: those whose state corpus PR 1624 measures
-/// for the next test only (assumption `runner-function-storage`); the rest is not measured.
+/// slots by (scope, key) and number sequences by (company, name). `served_*`: those whose state corpus PR 1624 or 1749
+/// measures for the next test only (assumption `runner-function-storage` or `runner-function-no-commit`); the rest is not
+/// measured.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Unkept {
     pub isolated: Vec<Key>,
@@ -54,12 +55,13 @@ pub(crate) struct Unmeasured {
     in_body: HashMap<Key, String>,
     /// The NumberSequence log of a test codeunit under the hub's Function isolation (`hub_sequences.rs`).
     pub(crate) hub_log: Option<crate::hub_sequences::Log>,
-    /// Isolated storage slots whose state runs on an assumption (`runner-function-storage`).
-    assumed_keys: HashMap<Key, Assumption>,
+    /// Isolated storage slots whose state runs on an assumption (`runner-function-storage`, `runner-function-no-commit`),
+    /// and whether the run's major inherits its answer (`version-inherits-nearest-measured`, marked with it at each call).
+    assumed_keys: HashMap<Key, (Assumption, bool)>,
     /// The calls of a test codeunit under a runner codeunit's Function isolation (`runner_rollback.rs`).
     runner_log: Option<runner_rollback::Log>,
     /// Refusals that begin when the next test ends ([`Session::end_next_test_marks`]): of the slots and sequences served
-    /// by assumption `runner-function-storage`, whose cells read them in the next test only.
+    /// by assumption `runner-function-storage` or `runner-function-no-commit`, whose cells read them in the next test only.
     next_refusals: Vec<(runner_rollback::Kind, Key, String)>,
 }
 
@@ -140,14 +142,14 @@ impl Session {
         }
     }
 
-    /// Puts the isolated storage and the number sequences back as they were at `cp`, but a sequence corpus PR 1624 measured
-    /// as kept (`runner_rollback.rs`). `end`: how the test ended, under a runner the probe ran (`None` otherwise, and then
-    /// nothing is measured). A key or sequence `cp` already held that the test changed in a measured way gets assumption
-    /// `runner-function-storage` for the next test (`served_*`). `None`: nothing else changed since `cp`; otherwise the keys
-    /// and sequences `cp` already held that changed or went away in a way no cell measures (put back too). First the marks
-    /// the test before this one served end ([`Session::end_next_test_marks`]).
+    /// Puts the isolated storage and the number sequences back as they were at `cp`, but a sequence corpus PR 1624 or 1749
+    /// measured as kept (`runner_rollback.rs`). `end`: how the test ended, under a runner the probes ran (`None` otherwise,
+    /// and then nothing is measured). A key or sequence `cp` already held that the test changed in a measured way gets the
+    /// assumption of its cell (`runner-function-storage` or `runner-function-no-commit`) for the next test (`served_*`). `None`: nothing else changed since `cp`; otherwise the keys
+    /// and sequences `cp` already held that changed or went away in a way no cell measures (put back too). Then the marks
+    /// the test before this one served end ([`Session::end_next_test_marks`]), but on a sequence this test served again.
     pub fn restore_storage_checkpoint(&mut self, cp: &StorageCheckpoint, end: Option<TestEnd>) -> Option<Unkept> {
-        self.end_next_test_marks();
+        let ending = std::mem::take(&mut self.unmeasured.next_refusals);
         // What the later tests start from: the checkpoint, with the sequences earlier tests kept.
         let mut sequences = cp.sequences.clone();
         let mut test = None;
@@ -159,14 +161,20 @@ impl Session {
         if self.isolated_storage != cp.isolated || self.sequences != sequences {
             changes.isolated = unkept(&cp.isolated, &self.isolated_storage);
             changes.sequences = unkept(&sequences, &self.sequences);
-            // corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`).
-            let measured = self.engine.target.as_ref().map(|t| t.bc.major) == Some(28);
-            if let (Some(end), Some(test), true) = (end, &test, measured) {
-                self.serve_measured(&mut changes, &mut sequences, &cp.isolated, end, test);
+            // corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`), corpus PR 1749 on BC 28.4 and 29
+            // (assumption `runner-function-no-commit`); another major inherits them (`serve_measured`).
+            let target = self.engine.target.as_ref();
+            let measured = (
+                al_version::runner_function_storage_measured(target),
+                al_version::runner_function_no_commit_measured(target),
+            );
+            if let (Some(end), Some(test), true) = (end, &test, measured.0.is_some() || measured.1.is_some()) {
+                self.serve_measured(&mut changes, &mut sequences, &cp.isolated, end, test, measured);
             }
         }
+        self.end_next_test_marks(ending, &changes.served_sequences);
         if let Some(log) = &mut self.unmeasured.runner_log {
-            log.note_ended();
+            log.note_ended(test);
         }
         self.isolated_storage = cp.isolated.clone();
         self.isolated_committed = cp.isolated.clone();
@@ -174,9 +182,11 @@ impl Session {
         (changes != Unkept::default()).then_some(changes)
     }
 
-    /// Moves out of `changes` into its `served_*` lists what corpus PR 1624 measures (`runner_rollback::left`): a kept
-    /// sequence goes into `sequences` as the test left it, and every served key and sequence gets assumption
-    /// `runner-function-storage`. `checkpoint`: the slots at the checkpoint.
+    /// Moves out of `changes` into its `served_*` lists what corpus PRs 1624 and 1749 measure (`runner_rollback::left`): a
+    /// kept sequence goes into `sequences` as the test left it, and every served key and sequence gets the assumption of its
+    /// cell. `checkpoint`: the slots at the checkpoint; `e_measured`, `no_commit_measured`: where the target stands to the
+    /// majors each PR ran on (`None`: not served); on a major that inherits it, a served cell's reader takes the inherited
+    /// mark too.
     fn serve_measured(
         &mut self,
         changes: &mut Unkept,
@@ -184,57 +194,108 @@ impl Session {
         checkpoint: &HashMap<Key, (String, bool, bool)>,
         end: TestEnd,
         test: &runner_rollback::Stretch,
+        (e_measured, no_commit_measured): (Option<al_version::Resolved<()>>, Option<al_version::Resolved<()>>),
     ) {
-        use runner_rollback::{Facts, Kind, Left};
+        let (e_cells, no_commit_cells) = (e_measured.is_some(), no_commit_measured.is_some());
+        use runner_rollback::{Facts, Kind, Left, Scope};
         let company = self.cx.company.to_string();
         let Some(log) = &mut self.unmeasured.runner_log else {
             return;
         };
-        let left = |log: &runner_rollback::Log, kind, key: &Key, module_scope, plain| {
+        // `present`: the key is there after the test, and was there at the checkpoint.
+        let left = |log: &runner_rollback::Log, kind, key: &Key, scope, plain, present: (bool, bool)| {
             let loose = loose(&key.0, &key.1);
             let facts = Facts {
                 kind,
                 key: &loose,
                 company: &company,
-                module_scope,
+                scope,
                 plain,
                 first_test: log.first_test(),
+                first: log.first_when_second(),
+                kept_before: log.kept(key),
                 end,
+                e_cells,
+                no_commit_cells,
+                now_present: present.0,
+                then_present: present.1,
             };
             runner_rollback::left(&facts, log.on_run(), test)
         };
+        // A slot's scope: Module, or Company of the session's company (sessionops `storage_scope`).
+        let company_scope = format!("company:{company}");
+        let scope_of = |scope: &str| match scope.split_once(':') {
+            _ if Session::module_scope(scope) => Scope::Module,
+            Some((_, rest)) if rest == company_scope => Scope::Company,
+            _ => Scope::Other,
+        };
         let (mut served_sequences, mut served_slots) = (Vec::new(), Vec::new());
         changes.sequences.retain(|key| {
-            let answer = left(log, Kind::Sequence, key, false, false);
-            if answer == Left::Kept {
-                if let (Some(now), Some(then)) = (self.sequences.get(key), sequences.get(key)) {
-                    log.keep(key.clone(), now.clone(), then.clone());
-                    sequences.insert(key.clone(), now.clone());
+            let present = (self.sequences.contains_key(key), sequences.contains_key(key));
+            match left(log, Kind::Sequence, key, Scope::Other, false, present) {
+                // `left` serves a kept or put-back sequence only when it was there at the checkpoint and is there
+                // after the test (gone after its own Delete for E5): a missing value is no cell's shape.
+                Left::Kept(a) => {
+                    if let (Some(now), Some(then)) = (self.sequences.get(key), sequences.get(key)) {
+                        log.keep(key.clone(), now.clone(), then.clone());
+                        sequences.insert(key.clone(), now.clone());
+                    }
+                    served_sequences.push((key.clone(), a));
+                    false
                 }
+                Left::Restored(a) => {
+                    served_sequences.push((key.clone(), a));
+                    false
+                }
+                Left::Unmeasured => true,
             }
-            if answer != Left::Unmeasured {
-                served_sequences.push(key.clone());
-            }
-            answer == Left::Unmeasured
         });
         changes.isolated.retain(|slot| {
             let plain = checkpoint
                 .get(slot)
                 .is_some_and(|(_, enc, secret)| (*enc, *secret) == (false, false));
-            let answer = left(log, Kind::Storage, slot, Session::module_scope(&slot.0), plain);
-            if answer == Left::Restored {
-                served_slots.push(slot.clone());
+            let present = (self.isolated_storage.contains_key(slot), checkpoint.contains_key(slot));
+            match left(log, Kind::Storage, slot, scope_of(&slot.0), plain, present) {
+                Left::Restored(a) => {
+                    served_slots.push((slot.clone(), a));
+                    false
+                }
+                Left::Kept(_) | Left::Unmeasured => true,
             }
-            answer != Left::Restored
         });
-        for key in &served_sequences {
-            self.assume_sequence(key, Assumption::RunnerFunctionStorage);
+        // A served cell of a major that inherits the answer: its reader in the next test takes the inherited mark too.
+        let (e_inherited, no_commit_inherited) = {
+            let target = self.engine.target.as_ref();
+            let served = |a| served_sequences.iter().chain(&served_slots).any(|(_, x)| *x == a);
+            let noted = |r: Option<al_version::Resolved<()>>| {
+                r.is_some_and(|r| al_builtins::assumptions::inherited_noted(target, r.source))
+            };
+            (
+                served(Assumption::RunnerFunctionStorage) && noted(e_measured),
+                served(Assumption::RunnerFunctionNoCommit) && noted(no_commit_measured),
+            )
+        };
+        let inherited = |a: Assumption| {
+            if a == Assumption::RunnerFunctionNoCommit {
+                no_commit_inherited
+            } else {
+                e_inherited
+            }
+        };
+        for (key, a) in &served_sequences {
+            self.assume_sequence(key, *a);
+            if inherited(*a) {
+                self.assume_sequence(key, Assumption::VersionInheritsNearestMeasured);
+            }
         }
-        for slot in &served_slots {
-            self.unmeasured
-                .assumed_keys
-                .insert(loose(&slot.0, &slot.1), Assumption::RunnerFunctionStorage);
+        for (slot, a) in &served_slots {
+            let marks = (*a, inherited(*a));
+            self.unmeasured.assumed_keys.insert(loose(&slot.0, &slot.1), marks);
         }
+        let (served_sequences, served_slots) = (
+            served_sequences.into_iter().map(|(k, _)| k).collect(),
+            served_slots.into_iter().map(|(k, _)| k).collect(),
+        );
         changes.served_sequences = served_sequences;
         changes.served_isolated = served_slots;
     }
@@ -259,9 +320,13 @@ impl Session {
     /// A test of the running codeunit ended: what the test before it served for the next test only
     /// ([`Session::refuse_key_after_next_test`]) loses its assumption and is refused from now on. Only al-runner's own
     /// runner is served (al-testrun `isolation::runner_function_measured`), and it skips no test, so each test ends here.
-    fn end_next_test_marks(&mut self) {
-        for (kind, key, reason) in std::mem::take(&mut self.unmeasured.next_refusals) {
+    /// `served_again`: the sequences the test that ended served for the test after it (C1 of corpus PR 1749), whose marks
+    /// last one more test.
+    fn end_next_test_marks(&mut self, ending: Vec<(runner_rollback::Kind, Key, String)>, served_again: &[Key]) {
+        let again: Vec<Key> = served_again.iter().map(|k| loose(&k.0, &k.1)).collect();
+        for (kind, key, reason) in ending {
             match kind {
+                runner_rollback::Kind::Sequence if again.contains(&key) => {}
                 runner_rollback::Kind::Storage => {
                     self.unmeasured.assumed_keys.remove(&key);
                     self.unmeasured.isolated.insert(key, reason);
@@ -269,6 +334,8 @@ impl Session {
                 runner_rollback::Kind::Sequence => {
                     if let Some(marks) = self.unmeasured.assumed.get_mut(&key) {
                         marks.remove(&Assumption::RunnerFunctionStorage);
+                        marks.remove(&Assumption::RunnerFunctionNoCommit);
+                        marks.remove(&Assumption::VersionInheritsNearestMeasured);
                         if marks.is_empty() {
                             self.unmeasured.assumed.remove(&key);
                         }
@@ -369,8 +436,11 @@ impl Session {
         if let Some(reason) = self.unmeasured.isolated.get(&key) {
             return unsupported(reason.clone());
         }
-        if let Some(a) = self.unmeasured.assumed_keys.get(&key) {
-            assume(*a);
+        if let Some(&(a, inherited)) = self.unmeasured.assumed_keys.get(&key) {
+            assume(a);
+            if inherited {
+                assume(Assumption::VersionInheritsNearestMeasured);
+            }
         }
         Ok(())
     }

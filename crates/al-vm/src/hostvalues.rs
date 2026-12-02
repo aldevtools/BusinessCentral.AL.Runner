@@ -46,6 +46,11 @@ impl Session {
         self.host.clock.now_utc_millis() + self.waited_ms
     }
 
+    /// The clock now, in milliseconds since the Unix epoch, without moving it on.
+    pub fn clock_now_millis(&self) -> i64 {
+        self.now_millis()
+    }
+
     /// One reading of the clock by AL code (`Today`, `Time`, `CurrentDateTime`, the .NET clock
     /// members): the instant now, after which the clock moves on by the host's step (1 ms, the resolution of `DateTime`
     /// and `Time`; `Host::clock_step_ms`), so the next

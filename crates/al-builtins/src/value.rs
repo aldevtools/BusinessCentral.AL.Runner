@@ -691,6 +691,9 @@ pub struct RecordState {
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
     pub fields_from_other: bool,
+    /// A `Record.Copy` or `RecordRef.Copy` put another record's buffer and view into this one since the last `Clear` (al-vm
+    /// `recmeta.rs` `record_copy`). Read only by the measured call of al-vm `records/insert_delete_xrec.rs`.
+    pub copied_in: bool,
     /// What a RecordRef last read or wrote into the buffer: `RecordRef.IsDirty` compares with it, not with the stored row
     /// (corpus:"LT RecRef IsDirty Edges"/IsDirty_TwoRefs_OtherModifies). `None` when the
     /// buffer came from elsewhere (GetTable, Init).
@@ -734,21 +737,45 @@ pub struct RecordState {
     pub run_page_link: Option<Rc<Vec<crate::filter::FieldFilter>>>,
     /// The Rec of a List or Document page whose SourceTableView put its group-2 filters (al-vm `consistent_marks/page_view.rs`).
     pub page_view: PageViewMark,
+    /// The record methods the variable ran (see [`crate::record_op::MethodTrail`]).
+    pub methods: crate::record_op::MethodTrail,
+    /// The buffer holds the row a Get or FindFirst of codeunit code read (see [`CodeunitRead`]).
+    pub codeunit_read: CodeunitRead,
+}
+
+/// The buffer holds the row a `Get` or `FindFirst` statement of codeunit code (no event subscriber) read into this variable,
+/// and since then no record method ran on it but Validate and the Insert and Modify of AL code, and no whole record was
+/// written into it: the record of the group A cells of assumption `by-value-hand-on-view` (al-vm
+/// `records/codeunit_read.rs`, which sets and ends it).
+///
+/// `Clone` gives `false`: a copy of a record state (`:=`, Record.Copy, a record passed by value, xRec, a RecordRef's
+/// record) is not the variable that read the row, and no cell measures one.
+#[derive(Debug, Default)]
+pub struct CodeunitRead(pub bool);
+
+impl Clone for CodeunitRead {
+    fn clone(&self) -> Self {
+        CodeunitRead(false)
+    }
 }
 
 /// The group-2 filters a List or Document page's SourceTableView put on its Rec, as the page applied them, with the page
-/// (its object index and the address of its state): read only by al-vm `consistent_marks/page_view.rs`, set by the page
-/// open, kept by `Record.Copy` and ended by `Reset`, `SetView`, `Clear`, `CopyFilters` and a SetRange or SetFilter in filter
-/// group 2 (al-vm `page_view_op`).
+/// (its object index, its open and how it was opened) and the group-0 filters its open and the TestPage filters left: read
+/// only by al-vm `consistent_marks/page_view.rs`, set by the page open, kept by `Record.Copy` and ended by `Reset`,
+/// `SetView`, `Clear`, `CopyFilters` and a SetRange or SetFilter in filter group 2 (al-vm `page_view_op`).
+///
+/// The `bool` is whether this record holds the mark as a by-value copy for a Variant parameter of the page's Rec, of another
+/// such copy, or a `Record.Copy` of one (al-vm `page_view_into_variant`, `page_view_copied`): the hand-on of the posting
+/// preview cells. It is the record's own, not the shared [`PageView`]'s.
 ///
 /// `Clone` gives `None`: a copy of a record state (`:=`, a record passed by value, a Variant's or a RecordRef's record) is
 /// not the page's Rec, and no probe measured one.
 #[derive(Debug, Default)]
-pub struct PageViewMark(pub Option<Rc<PageView>>);
+pub struct PageViewMark(pub Option<Rc<PageView>>, pub bool);
 
 impl Clone for PageViewMark {
     fn clone(&self) -> Self {
-        PageViewMark(None)
+        PageViewMark(None, false)
     }
 }
 
@@ -759,8 +786,26 @@ pub struct PageView {
     /// The open of the page that set the mark (al-vm `PageState::open_id`).
     pub open_id: u64,
     pub group2: Vec<crate::filter::FieldFilter>,
+    /// How the page was opened.
+    pub open: PageViewOpen,
+    /// The group-0 filters as the page's open (its OnOpenPage included) and the test's TestPage filters left them; a
+    /// record method that changes group 0 does not update it.
+    pub group0: std::cell::RefCell<Vec<crate::filter::FieldFilter>>,
+    /// The fields of the TestPage filters in `group0`, in the order the test set them.
+    pub test_filters: std::cell::RefCell<Vec<usize>>,
     /// The page's Rec the open marked (a `Record.Copy` of it holds the same mark, but is not this record).
     pub origin: std::rc::Weak<std::cell::RefCell<RecordState>>,
+}
+
+/// How the page of a [`PageView`] was opened (al-vm `consistent_marks/page_view.rs`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PageViewOpen {
+    /// The test's own `TestPage.OpenView`.
+    TestOpenView,
+    /// The test's own `TestPage.OpenEdit`.
+    TestOpenEdit,
+    /// `Page.Run(Page, Record)` from AL code, caught by `TestPage.Trap()`.
+    RunTrapped,
 }
 
 /// The record is one whose Blobs the Blob copy probes measured as the source of a record-wide move (a record passed by
@@ -1902,6 +1947,9 @@ pub enum SingleMark {
     Refused(Rc<str>),
     /// What it holds is BC's value by this assumption entry: every read of one of its globals marks it.
     Assumed(crate::assumptions::Assumption),
+    /// Like `Assumed`, for a read from a test method, the code it reaches but handler functions, and session-open code;
+    /// a read in a handler function or one of the test runner's steps around a test is refused.
+    AssumedInTest(crate::assumptions::Assumption),
 }
 
 thread_local! {

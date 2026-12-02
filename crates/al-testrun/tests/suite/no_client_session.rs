@@ -752,12 +752,14 @@ fn a_report_run_the_reporter_did_not_measure_is_not_run() {
     }
 }
 
-// The reporter measured the web-service session on BC 28.4 only. On 27 and 29 every new answer is refused under --no-client:
-// the dialogs (with or without a handler) and the skipped request page; a RequestPageHandler that takes a
-// TestRequestPage is refused before the test starts, as before. GuiAllowed keeps its earlier answer, false and flagged (the
-// page background task worker's pin on every major, the file header of corpus:"LT BJ NoGui Tests"), and so does WorkDate.
+// The reporter measured the web-service session on BC 28.4 only. 27 and 29 inherit its answers under --no-client (owner
+// 2026-12-01, ADR-015 amendment): the dialogs (with or without a handler), the skipped request page and the
+// RequestPageHandler that takes a TestRequestPage give the 28.4 result, flagged `no-client-session` and
+// `version-inherits-nearest-measured`. GuiAllowed keeps its earlier answer, false and flagged (the page background task worker's
+// pin on every major, the file header of corpus:"LT BJ NoGui Tests"), and so does WorkDate.
 #[test]
-fn on_the_majors_not_measured_the_new_answers_are_not_run() {
+fn on_the_majors_not_measured_the_answers_of_28_are_inherited() {
+    let rt28 = run(true);
     for bc in ["27.5", "29.0"] {
         let rt = run_major(true, bc);
         for test in [
@@ -771,15 +773,17 @@ fn on_the_majors_not_measured_the_new_answers_are_not_run() {
             "ReportRunSkipsRequestPage",
             "ReportRunModalSkipsRequestPage",
             "ReportRunWithReportHandler",
-        ] {
-            refused_as(&rt, test, "in a session without a client (--no-client)");
-            assert!(!flagged(&rt, test), "{bc} {test}");
-        }
-        refused_as(
-            &rt,
             "ReportRunWithRequestPageHandler",
-            "which takes a TestPage or TestRequestPage, in a session without a client (--no-client): BC fails a TestPage open there",
-        );
+        ] {
+            assert_eq!(result(&rt, test).outcome, result(&rt28, test).outcome, "{bc} {test}");
+            assert_eq!(flagged(&rt, test), flagged(&rt28, test), "{bc} {test}");
+            assert!(
+                result(&rt, test)
+                    .assumptions
+                    .contains(&Assumption::VersionInheritsNearestMeasured),
+                "{bc} {test}"
+            );
+        }
         for test in ["Gui", "ReadsWorkDate"] {
             assert_eq!(result(&rt, test).outcome, Outcome::Pass, "{bc} {test}");
             assert!(flagged(&rt, test), "{bc} {test}");

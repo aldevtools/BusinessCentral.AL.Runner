@@ -890,6 +890,7 @@ impl Session {
             rec_free: false,
             noted_log: self.tx.write_log_mark(),
         });
+        self.tx.open.writers_kept = true;
         st.borrow_mut().code_inserted_save = match asked {
             true => CodeInsertedSave::Asked(view),
             false => CodeInsertedSave::Saved(view),
@@ -986,9 +987,10 @@ impl Session {
         // The later SetValue's cells keep Rec as the save left it up to the Update (another table written, :746, or the row
         // modified through another record, :782), or change it only by writing or reading Rec itself again after the save, at
         // Update(false) (ListNewLineExtraCodeCodedRecModify.al :594-:651: Rec's SystemRowVersion moves); Update(true) follows
-        // the save with nothing written (:804). Rows of other tables written there are rows inserted (:746). A field of Rec
-        // set without that, a row of another table modified or deleted, or a write before Update(true), is not measured
-        // (reviews of al-runner PR 8847, 01:00Z and 02:55Z).
+        // the save with nothing written (:804). Rows of other tables written there are rows inserted (:746), or rows stored
+        // before the open that a measured Modify wrote (ListNewLineExtraCodeCodedLaterOtherWrites.al:1267, `typed_other_rows_modified`).
+        // A field of Rec set without that, another modify or a delete of a row of another table, or a write before
+        // Update(true), is not measured (reviews of al-runner PR 8847, 01:00Z and 02:55Z).
         let mut rec_written = false;
         if typed_extra {
             let rec = self.page_rec(st);

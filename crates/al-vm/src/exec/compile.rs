@@ -63,6 +63,7 @@ fn compile_form(
             variant_copies: Vec::new(),
             nlocals,
             temps: 0,
+            report_locals: report_locals(program, r),
         },
         next: nlocals,
         max: nlocals,
@@ -94,6 +95,15 @@ fn compile_form(
         }
     }
     Some(c.chunk)
+}
+
+/// The slots of the report variables routine `r` declares, not its parameters (`Chunk::report_locals`).
+fn report_locals(program: &ir::Program, r: &ir::Routine) -> Vec<usize> {
+    let heads = program.objects.heads();
+    let report = |t: &RtType| matches!(t, RtType::Codeunit(o) if heads[*o as usize].is_kind(ir::ObjKind::Report));
+    (r.params..r.locals.len())
+        .filter(|&i| report(&r.locals[i].ty))
+        .collect()
 }
 
 struct LoopCtx {
@@ -551,6 +561,7 @@ impl<'a> Compiler<'a> {
                 self.emit(Op::ConstBesideLiteral { d: b, k: kr });
                 self.emit(Op::Bin { op: *op, d, a, b });
             }
+            E::Binary(op, l, r) if self.discarded_operand(*op, l, r, d)? => {}
             E::Binary(op, l, r) if self.typed_binary(*op, l, r, d)? => {}
             E::Binary(op, l, r) => {
                 let (a, b) = self.pair(l, r)?;
@@ -1077,6 +1088,8 @@ impl<'a> Compiler<'a> {
         self.emit(Op::ForeachInit { s: site });
         let top = self.here();
         let next = self.emit(Op::ForeachNext { s: site, t: 0 });
+        // Each round, as the other loops (al-runner issue 9941: nested `foreach` ran past the time limit).
+        self.emit(Op::CheckStop);
         self.loops.push(LoopCtx {
             depth: self.cap_depth,
             brk: Vec::new(),
@@ -1823,6 +1836,7 @@ fn plain_builtin(
         && !args.iter().any(by_ref)
 }
 
+mod discarded_operand;
 #[cfg(test)]
 #[path = "stream_local_tests.rs"]
 mod stream_local_tests;

@@ -174,8 +174,18 @@ pub fn outcomes_and_marks_in(
     src: &str,
     codeunit: &str,
 ) -> Vec<(String, al_testrun::Outcome, Vec<al_builtins::assumptions::Assumption>)> {
+    outcomes_and_marks_on(src, codeunit, None)
+}
+
+/// [`outcomes_and_marks_in`] on an engine that runs as `target` (ADR-015 3.4), as `al-runner test --bc-version` does.
+#[cfg(feature = "runner")]
+pub fn outcomes_and_marks_on(
+    src: &str,
+    codeunit: &str,
+    target: Option<al_version::Target>,
+) -> Vec<(String, al_testrun::Outcome, Vec<al_builtins::assumptions::Assumption>)> {
     let l = compile_apps(vec![app(src)]);
-    let engine = Engine::new(l.program.clone(), blocked(&l));
+    let engine = Engine::with_config(l.program.clone(), blocked(&l), target, Default::default());
     let oi = l
         .program
         .objects

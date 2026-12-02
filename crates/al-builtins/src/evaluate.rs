@@ -2461,7 +2461,7 @@ fn evaluate_with_max(
         Value::Option(_, members) if variable_option => option_text::variable(c, members, &text)?,
         Value::Option(_, members) => option_text::field(c, members, &text)?,
         // The blank-like texts store the empty formula; garbage fails and leaves the value
-        // (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage, corpus:"Probe DateFormula Duration"/Formats, corpus:"Probe DateFormula Duration"/Duration_StandardFormats_ZeroAndMillisecondsOnly, corpus:"Probe DateFormula Leftovers").
+        // (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage, corpus:"Probe DateFormula Leftovers").
         // The letters of the global language (corpus:"LT Y62 DateFormula Format", `date_formula_language`).
         // A comparison operator before a slashed date is no formula, with the result used: Filter Tokens.MakeDateFilter gives
         // `<=11/09/26`, `>=11/09/26` and `<=11/09/2026` back unchanged, which needs its Evaluate into a DateFormula to answer

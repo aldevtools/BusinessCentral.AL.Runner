@@ -5,11 +5,7 @@ GuardedRunConsistentFail => {
     probe: "Corpus PR 1586 (merged as 091453a7), tests/al-language/errors/ConsistentGuardedRunFail.al, codeunit 88974 \"GRF Tests\", section (2): the cells named at `fail_probe_end`, green in the PR's CI on every pinned BC major. Corpus PR 1590 (merged as f9bb365e), tests/al-language/errors/ConsistentGuardedRunRecFail.al, codeunit 88983 \"GRR Tests\": the RecZ_, RecX_ and RecTemp_ cells named at `FailProbeArg`, green in the PR's CI on every pinned BC major. Corpus PR 1598 (merged as 9f7e6bb4), tests/al-language/errors/ConsistentGuardedRunRecFiltered.al, codeunit 88992 \"GRQ Tests\": all 112 cells (the RecZ_, RecX_, RecY_, RecTempX_ and Plain_ cells named at `fail_probe_end` and `ArgFilter`), the same on every pinned BC major.",
     awaiting: Awaiting {
         issues: &[8970],
-        files: &[
-            "tests/al-language/errors/ConsistentGuardedRunFail.al",
-            "tests/al-language/errors/ConsistentGuardedRunRecFail.al",
-            "tests/al-language/errors/ConsistentGuardedRunRecFiltered.al",
-        ],
+        cases: &[r#"corpus-pr1586:"GRF Tests""#, r#"corpus-pr1590:"GRR Tests""#, r#"corpus-pr1598:"GRQ Tests""#],
         since: "2026-11-25",
     },
 }

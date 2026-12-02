@@ -1,0 +1,11 @@
+{
+  "id": "6d1f3a52-8c47-4e0b-9a1d-8991a0f3c2b8",
+  "name": "Neighbors RecordRef var write-back, review round 3",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50000, "to": 50199 }],
+  "dependencies": []
+}

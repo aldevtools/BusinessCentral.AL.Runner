@@ -37,11 +37,12 @@ pub(crate) struct RootRun<'a> {
     pub notes: &'a mut Vec<String>,
     /// The roots that stopped or were not run.
     pub stopped: &'a mut Vec<StoppedRoot>,
-    pub ran: usize,
+    /// The roots that ran to their end, and those that stopped, in any company (a root of an app's install session runs
+    /// once per company, so these are positions in `roots`, not runs: a count of runs passed the count of roots).
+    pub ran: BTreeSet<usize>,
+    pub stopped_roots: BTreeSet<usize>,
     pub steps_built: usize,
     pub step_failed: bool,
-    /// Tables whose rows depend on the install order of partner apps, and why (`install_orders.rs`).
-    pub refused: Vec<al_vm::SkippedInstall>,
     /// The app whose install session holds a language or WorkDate the runner does not know, and why
     /// (`stopped_state::roll_back_stopped_install`): its later install roots are not run.
     pub unknown_session: Option<(u32, String)>,
@@ -51,6 +52,11 @@ pub(crate) struct RootRun<'a> {
 }
 
 impl RootRun<'_> {
+    /// How many roots ran to their end in every company they ran in (never more than there are roots).
+    pub(crate) fn roots_ran(&self) -> usize {
+        self.ran.difference(&self.stopped_roots).count()
+    }
+
     /// Runs root `k`.
     pub(crate) fn run_root(&mut self, session: &mut Session, k: usize) {
         let company_name = self.company_name.clone();
@@ -86,6 +92,7 @@ impl RootRun<'_> {
             .filter(|(a, _)| install_session && *a == app)
         {
             self.notes.push(format!("{label} was not run: {why}"));
+            self.stopped_roots.insert(k);
             self.stopped.push(StoppedRoot {
                 tables: crate::baseline::tables_written_or_loaded(self.lowered, oi, ri),
                 kept: false,
@@ -149,7 +156,7 @@ impl RootRun<'_> {
         session.set_company(company_name);
         match why {
             None => {
-                self.ran += 1;
+                self.ran.insert(k);
                 self.steps_built += usize::from(is_step);
                 session.commit_transaction();
             }
@@ -185,6 +192,7 @@ impl RootRun<'_> {
                         }
                     ));
                 }
+                self.stopped_roots.insert(k);
                 self.stopped.push(StoppedRoot {
                     tables,
                     kept: keep_prefix,
@@ -222,7 +230,7 @@ impl RootRun<'_> {
             al_vm::group1_sessions::Group1InstallShape::Off
         });
         session.set_install_without_client(true);
-        let open = crate::install::company_open(self.lowered, session, skipped, true, true);
+        let open = crate::install::company_open(self.lowered, session, skipped, true);
         session.set_install_without_client(false);
         session.end_group1_install_routine(open.is_ok());
         session.set_group1_install_shape(al_vm::group1_sessions::Group1InstallShape::Off);
@@ -322,7 +330,7 @@ impl RootRun<'_> {
             let open = if partner {
                 self.open_company(session, &skipped, company == self.company_name)
             } else {
-                crate::install::company_open(self.lowered, session, &skipped, true, false)
+                crate::install::company_open(self.lowered, session, &skipped, true)
             };
             match open {
                 Ok(()) => {
@@ -332,6 +340,8 @@ impl RootRun<'_> {
                     }
                 }
                 Err(stopped) => {
+                    // Its roots did not run in this company: they are not complete, whatever they did in another.
+                    self.stopped_roots.extend(company_roots.iter().copied());
                     let mut why = stopped.why.clone();
                     let mut tables = BTreeSet::new();
                     for (oi, ri) in self.installed_company_open_subscribers(session) {
@@ -414,56 +424,27 @@ pub(crate) struct DependencyInstalls<'r, 'a> {
 }
 
 impl crate::install_orders::AppInstalls for DependencyInstalls<'_, '_> {
-    type Mark = (usize, usize, usize, usize, Option<(u32, String)>);
-
-    fn mark(&self) -> Self::Mark {
-        (
-            self.run.notes.len(),
-            self.run.stopped.len(),
-            self.run.ran,
-            self.run.refused.len(),
-            self.run.unknown_session.clone(),
-        )
-    }
-
-    fn rewind(&mut self, m: &Self::Mark) {
-        self.run.notes.truncate(m.0);
-        self.run.stopped.truncate(m.1);
-        self.run.ran = m.2;
-        self.run.refused.truncate(m.3);
-        self.run.unknown_session = m.4.clone();
-    }
-
     fn install(&mut self, session: &mut Session, app: u32) {
-        // Each install of an app, in every order tried, is an install session of its own.
+        // Each install of an app is an install session of its own.
         self.run.install_app = None;
         let roots: Vec<_> = (self.from..self.to)
             .filter(|&k| self.run.lowered.program.objects[self.run.roots[k].0].app == app)
             .collect();
         self.run.run_app(session, &roots, true);
     }
-
-    fn refuse(&mut self, tables: BTreeSet<u32>, why: String) {
-        self.run.refused.push(al_vm::SkippedInstall::new(tables, why));
-    }
-
-    fn note(&mut self, line: String) {
-        self.run.notes.push(line);
-    }
 }
 
 /// The session before the install session of a partner dependency app raises the Company Triggers in a company: the
 /// committed rows with the isolated storage and the number sequences (`isolation::Checkpoint`), the AutoIncrement
 /// counters, the language and the WorkDate. A stop there sets the session back to it (`RootRun::open_stopped_in_partner_session`).
-/// `left` is the wider stamp (al-vm `LeftStamp`: also the manual bindings, the `Random` sequence and the group 1 filters)
-/// and `fields` the session fields (al-vm `stop_left.rs` `BeforeStop`): what tells what the set-back did not cover. It is
-/// taken after the app's install session began (`RootRun::run_app`).
+/// `left` is what tells what the set-back did not cover (al-vm `stop_left.rs` `BeforeCode`: the wider stamp, with the
+/// manual bindings, the `Random` sequence and the group 1 filters, and the session fields). It is taken after the app's
+/// install session began (`RootRun::run_app`).
 struct BeforeOpen {
     data: crate::isolation::Checkpoint,
     auto_increment: al_vm::AutoIncrementCounters,
     carried: al_vm::CarriedState,
-    left: al_vm::LeftStamp,
-    fields: al_vm::stop_left::BeforeStop,
+    left: al_vm::stop_left::BeforeCode,
 }
 
 impl BeforeOpen {
@@ -472,8 +453,7 @@ impl BeforeOpen {
             data: crate::isolation::Checkpoint::take(session),
             auto_increment: session.auto_increment_counters(),
             carried: session.carried_state(),
-            left: session.left_stamp(),
-            fields: session.before_stop(),
+            left: session.before_code(),
         }
     }
 
@@ -485,14 +465,12 @@ impl BeforeOpen {
         session.restore_auto_increment_counters(self.auto_increment);
         session.restore_carried(self.carried);
         session.reset_single_instances();
-        let fields = session.left_by_stop(self.fields);
-        let after = session.left_stamp();
-        let change = self.left.changed(&after);
+        let al_vm::stop_left::CodeLeft { change, group1, fields } = session.left_by_stopped_code(self.left);
         let other = change.number_sequences || change.isolated_storage || !change.singles.is_empty();
         let left = (change.session.map(str::to_string))
             .or_else(|| other.then(|| "session state".to_string()))
             .or(fields)
-            .or_else(|| (!self.left.group1_changed(&after).is_empty()).then(|| "group 1 filters".to_string()));
+            .or_else(|| (!group1.is_empty()).then(|| "group 1 filters".to_string()));
         (change.random, left)
     }
 }
