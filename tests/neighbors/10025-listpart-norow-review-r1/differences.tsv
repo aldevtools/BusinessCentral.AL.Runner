@@ -1,0 +1,4 @@
+# key	entry
+NB R1 Tests::ProbeView_KeyValue	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 NoRowPartListTemp.al:5180 Rec_LT_L2_V1_A, the probe form on a view host: main leaves Rec blank, BC holds the key value)
+NB R1 Tests::ProbeGoToKey_KeyValue	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 NoRowPartListTemp.al:4575 GoToKey H2 as the first step of a view host: main leaves Rec blank, BC holds H2)
+NB R1 Tests::ReporterRoute_KeyValue	ASSUMED no-row-part-view-or-non-key-link (al-runner issue 10025, the reporter route and form, PartWithAViewAndANonKeyLinkHandsTheLinkedNo: main leaves Rec blank, BC holds the key value)
