@@ -103,7 +103,8 @@ pub fn check_server_url(url: &str) -> Result<String, String> {
 /// (`--environment`, ADR-014 amendment 2026-10-15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Environment {
-    /// The probed oracle tier: a SaaS-like sandbox (`IsSaaS` and `IsSandbox` Yes, `IsProduction` No).
+    /// The probed oracle tier: a SaaS-like sandbox (`IsSaaS` and `IsSandbox` Yes, `IsProduction` No). `IsOnPrem` is
+    /// Yes as well: it reads `Session.ApplicationIdentifier()` ('NAV'), not this setting (al-builtins `native/registry.rs`).
     #[default]
     Saas,
     /// An on-prem server, which Microsoft's own test suites run on: `IsSaaS`, `IsSandbox` No until
