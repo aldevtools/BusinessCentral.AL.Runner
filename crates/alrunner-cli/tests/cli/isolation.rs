@@ -518,3 +518,42 @@ fn isolation_required_with_the_bccontainerhelper_driver_is_an_error() {
     let o = alrunner(&["test", a, "--no-download", "--test-driver", "bccontainerhelper"]);
     assert_eq!(code(&o), 0, "{}", text(&o));
 }
+
+/// Corpus PR 1749 (assumption `runner-function-no-commit`) measured its cells on BC 28.4 and 29 alone: N1, one Next on a
+/// sequence of every company with no Commit() in test a, which the next test reads kept. BC 27 inherits the answer of 28
+/// and BC 30 that of 29 (al-version `runner_function_no_commit_measured`), a flagged pass; main refused the read there.
+#[test]
+fn an_unmeasured_major_inherits_the_no_commit_runner_cells_flagged() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("seq");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000009886", "Seq", &[]),
+    );
+    write(
+        &dir,
+        "src/Tests.al",
+        "codeunit 50693 \"Seq Install\"\n{\n    Subtype = Install;\n\n    trigger OnInstallAppPerCompany()\n    begin\n        NumberSequence.Insert('NC1', 100, 1, false);\n        if NumberSequence.Next('NC1', false) = 0 then;\n    end;\n}\n\n\
+         codeunit 50694 \"Seq No Commit\"\n{\n    Subtype = Test;\n\n    var\n        Base: BigInteger;\n\n    [Test]\n    procedure T1_Next()\n    begin\n        Base := NumberSequence.Current('NC1', false);\n        if NumberSequence.Next('NC1', false) = 0 then;\n    end;\n\n    [Test]\n    procedure T2_Reads()\n    begin\n        if NumberSequence.Current('NC1', false) <> Base + 1 then\n            Error('current %1, base %2', NumberSequence.Current('NC1', false), Base);\n    end;\n}\n",
+    );
+    for bc in ["27.5.0.0", "30.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        let read = row(&doc, "Codeunit50694.T2_Reads");
+        assert_eq!(
+            (&read["status"], &read["flagged"]),
+            (&"pass".into(), &true.into()),
+            "{bc}: {doc}"
+        );
+    }
+}

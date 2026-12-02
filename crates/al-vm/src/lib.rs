@@ -1182,7 +1182,7 @@ pub struct Session {
     /// The constants of the program that cost something to build (a Decimal parsed from its text, a shared text, an
     /// Option's member list), built the first time a node is evaluated, by the address of the node: the program does not
     /// change while the session runs.
-    constants: std::collections::HashMap<usize, Value, PtrHash>,
+    constants: std::collections::HashMap<usize, Value, interp::PtrHash>,
     /// Set from another thread to stop the AL code of this session: every loop iteration checks it
     /// and ends the running test with `Signal::Unsupported` (the runner's per-test time limit).
     pub(crate) stop: Arc<std::sync::atomic::AtomicBool>,
@@ -1205,6 +1205,7 @@ pub struct Session {
     /// A `ModifyAll(Field, Value, false)` of a table without modify events is running: every row is written, also one whose value
     /// does not change (recmeta.rs `modify_all`).
     pub(crate) bulk_modify: bool,
+    pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
     pub(crate) variant_refs: recordref_variant::VariantRefs,
@@ -1421,7 +1422,6 @@ impl Session {
             .as_ref()
             .and_then(|td| td.provider.last_row_version())
             .map_or(0, |v| i64::try_from(v).unwrap_or(i64::MAX));
-        let language = host.identity.global_language();
         let mut session = Session {
             global_language: session_language::SessionLanguage::unset(),
             caption_translations: Vec::new(),
@@ -1603,6 +1603,7 @@ impl Session {
             media,
             media_removed: Default::default(),
             bulk_modify: false,
+            appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
             host_new_running: None,
@@ -1625,7 +1626,7 @@ impl Session {
             coverage: CoverageState::default(),
             report: ReportState::default(),
         };
-        session.set_language(language);
+        session.set_language(session.host.identity.global_language());
         session.seed_platform_rows(&ident);
         session
     }
@@ -2648,6 +2649,7 @@ impl Session {
             object,
             routine,
             instance,
+            declared_reports: Self::declared_reports(chunk, &locals),
             locals,
             aliases,
             var_lens: self.take_var_lens(facts.var_lens),
@@ -2929,6 +2931,9 @@ struct Frame {
     var_codeunits: Vec<Option<clear_shared_codeunit::VarCodeunit>>,
     /// The `var` Decimal parameters bound to a record field, with the field's value (`var_decimal_field::Bound`).
     decimal_fields: Option<Box<var_decimal_field::Bound>>,
+    /// The report variables the routine declares (not its parameters), by slot, with the instance the declaration made
+    /// (`reports/save_trigger_error.rs` `report_variable_fresh`). Empty for a routine that declares none.
+    declared_reports: Vec<(usize, std::rc::Weak<RefCell<Instance>>)>,
 }
 
 fn int(v: &Value) -> Result<i64, Signal> {
@@ -2950,29 +2955,4 @@ fn int(v: &Value) -> Result<i64, Signal> {
 pub(crate) fn value_kind(v: &Value) -> String {
     let d = v.describe();
     d.split(|c: char| !c.is_alphanumeric()).next().unwrap_or("").to_string()
-}
-
-/// Hashes a node address: a multiply, where the default hasher reads eight bytes through SipHash.
-#[derive(Default, Clone, Copy)]
-pub(crate) struct PtrHash(u64);
-
-impl std::hash::BuildHasher for PtrHash {
-    type Hasher = PtrHash;
-    fn build_hasher(&self) -> PtrHash {
-        PtrHash(0)
-    }
-}
-
-impl std::hash::Hasher for PtrHash {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        for b in bytes {
-            self.0 = (self.0.rotate_left(8) ^ u64::from(*b)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-        }
-    }
-    fn write_usize(&mut self, n: usize) {
-        self.0 = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    }
 }

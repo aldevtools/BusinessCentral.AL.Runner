@@ -38,6 +38,17 @@ pub fn web_service_session_measured(target: Option<&Target>) -> Option<Resolved<
     measured_on(&[(Span::major(28), ())], target)
 }
 
+/// Whether the cells of open corpus PR 1749 (tests/al-language-isolation-probe/src/SqNextNoCommit.al, al-runner issue 8002)
+/// are measured on the target's major: what a test runner codeunit with TestIsolation = Function leaves of a number sequence
+/// or an isolated storage key a test changed without a Commit(), the same in every cell on BC 28.4 and BC 29.0, on BC on
+/// Linux with an OData test-suite driver (corpus PR 1749, its comment of 2026-12-01 with the runner readings,
+/// https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/1749#issuecomment-7301977897). Measured on 28 and
+/// 29; another major inherits the nearest one ([`measured_on`]); no target is `None` (assumption `runner-function-no-commit`,
+/// al-vm `storage_checkpoint/runner_rollback.rs`).
+pub fn runner_function_no_commit_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
+}
+
 /// Whether `Base64Convert.ToBase64(InStream, true)` of a temporary table's own Blob field is measured on the target's major:
 /// the reporter of al-runner issue 9322 ran the repro on BC 28.4 (a CR LF at position 77, 138 characters, as the Temp Blob
 /// stream of tests/al-language/streams/Base64LineBreaks.al:120-134 gives). Measured on 28; another major inherits it
@@ -89,6 +100,20 @@ pub fn app_logo_jpeg_sizes_measured(target: Option<&Target>) -> Resolved<bool> {
 /// where a TestPage's OpenEdit, OpenView or OpenNew of the page raises "The identifier '<field>' could not be found."
 /// (the probe's `#if not BC29PLUS` tests); a major the probe did not measure inherits the nearest one below it.
 pub fn visible_names_row_field_reads_yes(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
+/// What open corpus PR 1706 (tests/al-language/pages/controls/ControlExpressionArithmetic.al, al-runner issues 9694 and 9695)
+/// measured for a control expression with a binary arithmetic operator on the target's major. An Editable or Enabled fails the
+/// open with code Expression:Parse on 27, 28 and 29. A field control's Visible: `true` on 29, where it reads Yes on a Card and
+/// No in a List page's repeater; `false` on 27 and 28, where it fails the open as an Editable does. Another major inherits
+/// the nearest measured one ([`resolve_for`]); no target is the newest, 29.
+pub fn control_expr_arithmetic_visible_reads(target: Option<&Target>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
         (Span::major(28), false),
@@ -226,6 +251,33 @@ mod tests {
         assert_eq!(at("30.0"), (true, true));
         assert_eq!(at("26.0"), (true, true));
         let none = app_logo_jpeg_sizes_measured(None);
+        assert_eq!((none.value, none.source), (true, Source::Measured));
+    }
+
+    #[test]
+    fn the_no_commit_runner_cells_are_measured_on_28_and_29_and_others_inherit() {
+        let at = |v: &str| is(runner_function_no_commit_measured(Some(&target(v))));
+        for v in ["28.4", "28.5", "29.0", "29.1"] {
+            assert_eq!(at(v), Some(false), "{v}");
+        }
+        for v in ["27.5", "30.0"] {
+            assert_eq!(at(v), Some(true), "{v}");
+        }
+        assert_eq!(is(runner_function_no_commit_measured(None)), None);
+    }
+
+    #[test]
+    fn the_control_expr_arithmetic_majors_are_measured_and_others_inherit() {
+        let at = |v: &str| {
+            let r = control_expr_arithmetic_visible_reads(Some(&target(v)));
+            (r.value, r.source.is_inherited())
+        };
+        assert_eq!(at("27.5"), (false, false));
+        assert_eq!(at("28.5"), (false, false));
+        assert_eq!(at("29.0"), (true, false));
+        assert_eq!(at("26.0"), (false, true));
+        assert_eq!(at("30.0"), (true, true));
+        let none = control_expr_arithmetic_visible_reads(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
     }
 }

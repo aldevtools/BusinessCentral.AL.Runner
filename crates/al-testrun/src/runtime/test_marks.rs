@@ -24,7 +24,8 @@ impl Scratch {
     }
 
     /// The outcome of the test `name` that `skip_after_timeout` or a stop (`stop.rs`) leaves out for `why`; the
-    /// test is marked (`TestResult::skipped_by_option`) while its outcome is still that one.
+    /// test is marked (`TestResult::skipped_by_option`) while its outcome is still that one. A test the test runner
+    /// skipped is kept here too, with `accounted::BY_RUNNER` (its row is `Outcome::Skipped`, never marked).
     pub(super) fn skip(&mut self, name: &str, why: &str) -> crate::Outcome {
         self.skipped.push((name.to_string(), why.to_string()));
         crate::Outcome::NotRun(why.to_string())

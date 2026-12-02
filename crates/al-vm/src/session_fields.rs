@@ -267,6 +267,8 @@ macro_rules! session_fields {
                 form => |s: &Session| s.form == crate::Form::Plain,
                 debug => |s: &Session| s.debug.is_none(),
                 error_scopes => |s: &Session| s.error_scopes.as_new(),
+                // A buffer holding the appended-key mark (`records/appended_key.rs`) is one the image and install code do not carry.
+                appended_key_marked => |s: &Session| !s.appended_key_marked,
                 // Install code is held to `as_new` (`install_left`); a list of gone handles answers as an empty one.
                 variant_refs [image_only] => |s: &Session| s.variant_refs.holds_no_live_handle(),
                 // The .NET host process is the session's own.
