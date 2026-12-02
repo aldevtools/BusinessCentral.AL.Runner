@@ -85,9 +85,15 @@ pub(super) fn write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
 
 /// `XmlAttribute.WriteTo(OutStream)`: the attribute's text in UTF-8, without a byte order mark
 /// (xml/xml/P97AttrWrite.al:150 WriteTo_OutStream `k1`..`k6`: `a="plain"` is 9 bytes, the first
-/// character `a`). Pinned only for a stream nothing was written to: a stream that holds bytes is refused.
+/// character `a`). Into a stream that holds bytes it writes as `write_to_position` says (assumed `xml-stream-states`).
 pub(super) fn attribute_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv(r)?;
+    // A value XML allows writes where `write_to_position` says (corpus PR 1867); every other keeps main's write.
+    if let Ok(text) = serialize_checked(&h, false)? {
+        if super::write_to_position::write_at_position(&h, &mut a[0], &text, false)? {
+            return Ok(Value::Boolean(true));
+        }
+    }
     let text = serialize(&h)?;
     crate::stream::write_raw_bytes_fresh(&mut a[0], text.as_bytes())?;
     Ok(Value::Boolean(true))
@@ -137,7 +143,7 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         },
     };
     let is_doc = with(&h, |d| matches!(d, XData::Document { .. }));
-    let mut utf16 = false;
+    let (mut utf16, mut latin1) = (false, false);
     text = if is_doc && !text.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"") {
         match outstream_declaration(&h, options) {
             Some(OutDecl::AddUtf8) => text.replacen(
@@ -146,6 +152,10 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
                 1,
             ),
             Some(OutDecl::Keep) => text,
+            Some(OutDecl::Latin1) => {
+                latin1 = true;
+                text
+            }
             Some(OutDecl::Utf16) => {
                 utf16 = true;
                 text
@@ -168,6 +178,16 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     let appends = !utf16 && measured_stream && matches!(kind(&h), "XmlDocument" | "XmlElement");
     if appends || partial {
         crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToOutStreamState);
+    }
+    if options.is_none() && !utf16 && bad.is_none() {
+        if super::write_to_position::write_at_position(&h, &mut a[stream], &text, latin1)? {
+            return Ok(Value::Boolean(true));
+        }
+    }
+    if latin1 {
+        return unsupported(
+            "WriteTo(OutStream) of an iso-8859-1 document with a character that encoding has no byte for (not pinned)",
+        );
     }
     let bytes = if utf16 {
         let mut b = vec![0xFF, 0xFE];
@@ -256,6 +276,9 @@ pub(super) enum OutDecl {
     Keep,
     /// `encoding="utf-16"`: UTF-16 LE with its byte order mark.
     Utf16,
+    /// `XmlDeclaration.Create('1.0', 'iso-8859-1', '')`, no options: ISO-8859-1 bytes without a byte order mark (assumed
+    /// `xml-stream-states`, corpus PR 1867 XmlWriteToStreamWriters.al `DeclarationLatin1_*`, `write_to_position`).
+    Latin1,
 }
 
 /// The pinned shapes, all of a document with one root element and nothing else:
@@ -321,6 +344,7 @@ pub(super) fn outstream_declaration(h: &Handle, options: Option<&Value>) -> Opti
                 // Pinned by corpus:"LT DE Xml Declaration Encoding" TV_WriteToOutStream_BuiltWithoutDeclaration_Options, TV_WriteToOutStream_Utf8Declaration_OtherStreams, TV_WriteToOutStream_Utf16AndNoEncodingDeclarations, TV_XmlWriteOptions_AsContent_DocumentAdd (was assumption `xml-write-to-outstream-built`).
                 Some(OutDecl::Keep)
             }
+            ("iso-8859-1", "", false) if options.is_none() => Some(OutDecl::Latin1),
             ("utf-16", "" | "yes", false) | ("", "", false) => {
                 // Pinned by corpus:"LT DE Xml Declaration Encoding" TV_WriteToOutStream_BuiltWithoutDeclaration_Options, TV_WriteToOutStream_Utf8Declaration_OtherStreams, TV_WriteToOutStream_Utf16AndNoEncodingDeclarations, TV_XmlWriteOptions_AsContent_DocumentAdd (was assumption `xml-write-to-outstream-built`).
                 Some(OutDecl::Utf16)
