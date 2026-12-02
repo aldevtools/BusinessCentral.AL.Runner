@@ -60,20 +60,17 @@ impl Session {
         } else {
             ReadBy::OtherRead
         };
-        let read_at = Some(self.tx.write_log_mark());
         match version {
             Some(Value::BigInteger(v)) if (via_get || via_sysid || via_find) && *v > self.tx.committed_row_version => {
                 Some(RowOrigin {
                     read_in_write_tx: true,
                     read_by,
-                    read_at,
                     ..RowOrigin::new(true, *v, self.commits)
                 })
             }
             Some(Value::BigInteger(v)) if via_get || via_find => Some(RowOrigin {
                 from_find: !via_get,
                 read_by,
-                read_at,
                 ..RowOrigin::new(false, *v, self.commits)
             }),
             _ => None,

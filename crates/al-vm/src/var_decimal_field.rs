@@ -175,7 +175,7 @@ pub(crate) fn mark_written_back(f: &Frame, args: &[ir::Arg]) {
 }
 
 /// Marks the parameter of frame `f` that `place` names written. The one mark of every by-reference write of a native pass
-/// (`Session::note_by_ref_write`: a builtin's operands, a DotNet member's `var` arguments) and of a call's
+/// (a builtin's operands, `interp.rs` `builtin_write_back`; a DotNet member's `var` arguments, `dotnet/mod.rs`) and of a call's
 /// write-back ([`mark_written_back`]).
 pub(crate) fn mark_place_written(f: &Frame, place: &ir::Place) {
     if let (Some(bound), ir::Place::Local(i)) = (f.decimal_fields.as_deref(), place) {
@@ -368,7 +368,7 @@ impl Session {
     /// The values builtin `id` left in its by-reference operands `values` (`args`), before they are written back, in a frame
     /// with a bound parameter: `L.Get(1, X)` as a statement, the index 1, into a bound `X` goes to the field range rule as
     /// `VarStore::ListGet` (codeunit 73113 `ListGet`, `field_listget_1e16`, `field_listget_back`). Every other builtin keeps
-    /// main's write-back. `Session::note_by_ref_write` then marks each by-reference operand written.
+    /// main's write-back. `builtin_write_back` then marks each by-reference operand written (`mark_place_written`).
     pub(crate) fn var_decimal_builtin_back(
         &self,
         id: BuiltinId,

@@ -1634,14 +1634,14 @@ impl Session {
             let v = self.wire_to_value(v).map_err(|e| prefix(e, shown))?;
             let ty = self.place_type(place, f);
             let v = fit(v, &ty).map_err(|e| prefix(e, shown))?;
-            self.note_by_ref_write(place, f)?;
+            crate::var_decimal_field::mark_place_written(f, place);
             self.write(place, v, f)?;
         }
         Ok(value)
     }
 
-    /// Writes the `var` arguments of a registry member back to their places, after noting each
-    /// write for the xRec routes gate (`note_by_ref_write`, issue 9161).
+    /// Writes the `var` arguments of a registry member back to their places, each marked written
+    /// (`var_decimal_field::mark_place_written`).
     fn write_back_registry_args(
         &mut self,
         places: &[Option<ir::Place>],
@@ -1653,7 +1653,7 @@ impl Session {
             let Some(place) = place else { continue };
             let ty = self.place_type(place, f);
             let v = fit(values[i].clone(), &ty).map_err(|e| prefix(e, shown))?;
-            self.note_by_ref_write(place, f)?;
+            crate::var_decimal_field::mark_place_written(f, place);
             self.write(place, v, f)?;
         }
         Ok(())

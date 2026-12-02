@@ -891,7 +891,7 @@ pub(crate) struct ReportState {
     /// argument and not swapped by SubstituteReport (`run_started_as`): not on a report variable, not another overload.
     pub(crate) run_bare: bool,
     /// The report running now was started by `Run` or `RunModal` on a report variable (`reports.rs`), not by a static form
-    /// (`run_started_as`); read by `report_procedure_caller` (records/xrec_route_cells.rs).
+    /// (`run_started_as`).
     pub(crate) run_by_variable: bool,
     /// The report running now was started with SystemPrinter `true` (`Report.Run(Id, .., true)`): a run that renders would
     /// print (`report_placeholder::run`).

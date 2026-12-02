@@ -1052,13 +1052,9 @@ pub struct RowOrigin {
     pub own_modified: bool,
     /// A read by a Find, FindFirst, FindLast, FindSet or Next, not by Get, gave the buffer its committed version.
     pub from_find: bool,
-    /// Which read gave the buffer its version, committed or written in the open transaction. Read only by the xRec rule of
-    /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `measured_buffer`).
+    /// Which read gave the buffer its version, committed or written in the open transaction (al-vm
+    /// `consistent_marks/set_site.rs`).
     pub read_by: ReadBy,
-    /// Where the open transaction's write log ended when a Get or Find gave the buffer its version (al-vm `load_origin`);
-    /// `None` for an origin no read gave. Read only by the pinned buffers of corpus:"XTC XRec Through Cu Tests"
-    /// (al-vm `records/xrec_buffer_cells.rs`).
-    pub read_at: Option<WriteLogMark>,
 }
 
 /// A position in the open transaction's write log (al-vm `OpenTx::writes`), with how many transactions had ended then: the
@@ -1105,7 +1101,6 @@ impl PartialEq for RowOrigin {
             own_modified,
             from_find,
             read_by: _,
-            read_at: _,
         } = *self;
         (
             own_write,
@@ -1141,7 +1136,6 @@ impl RowOrigin {
             own_modified: false,
             from_find: false,
             read_by: ReadBy::NoRead,
-            read_at: None,
         }
     }
 }

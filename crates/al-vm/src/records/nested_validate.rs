@@ -1,21 +1,10 @@
-//! The xRec of table code. What a Validate hands its triggers (`RecordOp::Validate`): nested in a Validate of the same record,
-//! in a plain table procedure call, in a page's OnModifyRecord, else the record before the call. What a table procedure called
-//! on a record value (`Rec.Proc()`) runs with (`table_proc_xrec`, by `call_site` in `interp.rs`). Where a Validate was called
-//! from (`ValidateSite`, `validate_at`). What a table procedure called on a record through other code sees while a call on the
-//! same record runs: `running_call_xrec.rs` (record/validate/XRecTableProcThroughCodeunit.al, XRecTableProcThroughSubscriber.al).
-//!
-//! The xRec of table code: the before-image a Validate hands its triggers (nested, plain table
-//! procedure, page OnModifyRecord) and the caller's xRec a table procedure called on a record value
-//! shares (the page's Rec from page code; Rec from a field OnValidate of the table or a field
-//! OnValidate / modify OnAfterValidate of its table extensions, al-runner issues 7785 and 7792;
-//! called from code other than the table and its extensions: `records/running_call_xrec.rs`). Every
-//! Validate names its call site (`ValidateSite`) and the call-stack depth its trigger runs at; only
-//! one un-nested `Record.Validate` from AL code is the pinned clean path (`sole_validate_from_al`),
-//! every other site keeps the assumption mark. A Validate the table's own code nests in a running Validate of the same
-//! record variable gets the outer Validate's own xRec handle in the measured nest (`nested_validate_xrec`), else a copy of
-//! the outer before-image. Entry points: `validate_at`, `platform_validate`, `outer_validate_before`,
-//! `validate_before_image`, `nested_validate_xrec`, `while_validating` (by the Validate arm of `records/op_inner.rs`),
-//! `table_proc_xrec` and `ProcXrec` (by `call_site` in `interp.rs`).
+//! The xRec of table code. What a Validate hands its triggers (`validate_before_image`): nested in a Validate of the same
+//! record by the table's own code, the outer before-image (`outer_validate_before`); in a plain table procedure call, its
+//! blank xRec; in a page's OnModifyRecord, the page's; else the record before the call. What a table procedure called on a
+//! record value (`Rec.Proc()`) runs with (`table_proc_xrec`, by `call_site` in `interp.rs`): the page's xRec from page code,
+//! an operation's (`records/xrec.rs` `xrec_for_table_call`), else `records/running_call_xrec.rs`. Where a Validate was
+//! called from (`ValidateSite`, `validate_at`) and the depth its trigger runs at (`ValidateRun`, `while_validating`, by the
+//! Validate arm of `records/op_inner.rs`).
 
 use crate::records::Rec;
 use crate::{Frame, Session};
@@ -188,23 +177,9 @@ impl Session {
         }
     }
 
-    /// Notes a by-reference write into `place` while a Validate runs: when `place` is a field of a record, each running
-    /// Validate of that record counts as touched. The one note for every by-reference write-back of a native call: a
-    /// builtin's operands (`interp.rs` `builtin_write_back`, shared by `run_native` and `run_stream_builtin`: `Evaluate`,
-    /// `Clear`, `InStream.ReadText`, `Dictionary.Get` into a field and the like), a builtin's receiver
-    /// (`note_builtin_field_write`), and a DotNet member's `var` arguments (`dotnet/mod.rs`: a registry member with
-    /// `call_ref` such as `Dictionary.TryGetValue`, and the by-reference values the .NET sidecar returns such as
-    /// `Int32.TryParse`) (issue 9161, reviews of PR 9163). No cell of assumption `xrec-table-proc-routes` writes a field
-    /// through one.
-    /// It also marks a bound `var` Decimal parameter written (`var_decimal_field::mark_place_written`, issue 9548).
-    pub(crate) fn note_by_ref_write(&mut self, place: &al_ir::Place, f: &mut Frame) -> Result<(), Signal> {
-        crate::var_decimal_field::mark_place_written(f, place);
-        Ok(())
-    }
-
     /// Puts `fields`, taken from another record, into the record `rec` (its state `d`, borrowed) in place of its own, and notes
     /// that (`Session::note_fields_from_other_record`). The one owner for each writer of a whole record into a record variable
-    /// that is no record method (those note `Session::note_record_op_under_validate`): an assignment and a write-back
+    /// that is no record method: an assignment and a write-back
     /// (`interp.rs` `write_as_general`), `RecordRef.SetTable` (`refs.rs`), `Page.GetRecord` (`page_get_record.rs`) and
     /// `Page.SetSelectionFilter` (`pageops.rs`). It also notes the write on a running `Insert(true)` or `Delete(true)` of `rec`
     /// (`Session::note_ext_before_touch`). An assignment then puts its source's version in place of the marked one. Returns
