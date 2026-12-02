@@ -295,3 +295,54 @@ pub(crate) fn report(e: TestEvent) {
         h(e);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use al_builtins::native::{AlError, ErrorFrame};
+
+    /// Issue 9985: a frame names its object and routine; it has a place only where the program has the statement's
+    /// source, and a frame of no object of the program is left out.
+    #[test]
+    fn a_frame_has_a_place_only_where_the_program_has_its_source() {
+        let src = "codeunit 50300 ProbeLib\n{\n    procedure Boom()\n    begin\n        Error('boom');\n    end;\n}\n";
+        let program = al_sema::lower::compile(
+            vec![al_sema::workspace::AppSource {
+                id: "a".into(),
+                name: "a".into(),
+                dependencies: vec![],
+                files: vec![("src/Lib.al".into(), src.into())],
+            }],
+            &Default::default(),
+        )
+        .1
+        .program;
+        let object = (0..program.objects.heads().len())
+            .find(|&i| program.objects.heads()[i].name == "ProbeLib")
+            .unwrap();
+        let routines = &program.objects.get(object).unwrap().routines;
+        let routine = routines.iter().position(|r| r.name == "Boom").unwrap();
+        let frame = |object: usize, pos: u32| ErrorFrame {
+            object: object as u32,
+            routine: routine as u32,
+            pos,
+        };
+        let e = AlError {
+            frames: vec![
+                frame(object, routines[routine].pos),
+                frame(object, al_ir::NO_POS),
+                frame(program.objects.heads().len(), 0),
+            ],
+            ..Default::default()
+        };
+        let frames = FrameAt::of_error(&program, &[7], &e);
+        assert_eq!(frames.len(), 2, "{frames:?}");
+        assert_eq!(
+            (frames[0].object_kind, frames[0].object_id, frames[0].object_name.as_str(), frames[0].routine.as_str()),
+            (al_ir::ObjKind::Codeunit, Some(50300), "ProbeLib", "Boom")
+        );
+        let at = frames[0].at.as_ref().unwrap();
+        assert_eq!((at.app, at.file.as_str(), at.line, at.column), (7, "src/Lib.al", 3, 5));
+        assert_eq!(frames[1].at, None);
+    }
+}
