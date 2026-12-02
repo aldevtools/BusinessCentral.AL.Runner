@@ -751,7 +751,7 @@ codeunit 79630 "NB R1 Tests"
         Store: Codeunit "NB R1 Store";
         Host: TestPage "NB R1 H Q View";
     begin
-        // The probe form on a view host (NoRowPartListTemp.al:5180 Rec_LT_L2_V1_A): served.
+        // The probe form on an InsertAllowed part on a view host (NoRowPartInsertAllowed.al:1118 Rec_LI_L2_V1_A): served.
         Seed();
         Store.SetRead('NOT READ');
         Host.OpenView();
@@ -781,7 +781,7 @@ codeunit 79630 "NB R1 Tests"
         Store: Codeunit "NB R1 Store";
         Host: TestPage "NB R1 H Q Plain";
     begin
-        // GoToKey as the first step of a view host: served.
+        // GoToKey as the first step of a view host, on an InsertAllowed part (NoRowPartInsertAllowed.al:873 Rec_LI_L1_V0_A, :903-916): served.
         Seed();
         Store.SetRead('NOT READ');
         Host.OpenView();
