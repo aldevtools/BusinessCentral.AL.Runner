@@ -271,6 +271,22 @@ codeunit 50940 "N9956 Served Tests"
         Page.RunModal(Page::"N9956 Card", Row);
     end;
 
+    [Test]
+    procedure ListPlusTypes_OpenEdit_BooleanAndDate()
+    var
+        Row: Record "N9956 Row";
+        P: TestPage "N9956 Types";
+    begin
+        Init(Row, true);
+        P.OpenEdit();
+        Log.Take();
+        P.FlagCtl.SetValue(true);
+        Log.Expect('ext.before.FlagCtl(Yes);page.FlagCtl(Yes);ext.after.FlagCtl(Yes);');
+        P.DayCtl.SetValue(DMY2Date(3, 2, 2025));
+        Log.Expect('ext.before.DayCtl(02/03/25);page.DayCtl(02/03/25);ext.after.DayCtl(02/03/25);');
+        P.Close();
+    end;
+
     [PageHandler]
     procedure ListPlusPageHandler(var P: TestPage "N9956 ListPlus")
     begin
@@ -825,6 +841,242 @@ codeunit 50959 "N9956 R Document View"
         P.ViewBy.SetValue(Enum::"N9956 Period"::Month);
         Log.Expect('ext.before.ViewBy(Month);page.ViewBy(Month);ext.after.ViewBy(Month);');
         CheckMonth(P.ViewBy.Value());
+        P.Close();
+    end;
+}
+
+// A Time control on a ListPlus page opened with OpenEdit: no cell has the type.
+codeunit 50960 "N9956 R Types Time"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N9956 Log";
+
+    local procedure Init(var Row: Record "N9956 Row"; WithRow: Boolean)
+    begin
+        Row.DeleteAll();
+        if WithRow then begin
+            Row."No." := 'ROW';
+            Row.Insert();
+            Row.SetRecFilter();
+        end;
+        Log.Take();
+    end;
+
+    [Test]
+    procedure ListPlusTypes_OpenEdit_Time()
+    var
+        Row: Record "N9956 Row";
+        P: TestPage "N9956 Types";
+    begin
+        Init(Row, true);
+        P.OpenEdit();
+        P.TimeCtl.SetValue(120000T);
+        Log.Expect('ext.before.TimeCtl;page.TimeCtl;ext.after.TimeCtl;');
+        P.Close();
+    end;
+}
+
+// A Boolean control on a List opened with OpenEdit: the List cell has an Enum control.
+codeunit 50961 "N9956 R List Boolean"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N9956 Log";
+
+    local procedure Init(var Row: Record "N9956 Row"; WithRow: Boolean)
+    begin
+        Row.DeleteAll();
+        if WithRow then begin
+            Row."No." := 'ROW';
+            Row.Insert();
+            Row.SetRecFilter();
+        end;
+        Log.Take();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_Boolean()
+    var
+        Row: Record "N9956 Row";
+        P: TestPage "N9956 List";
+    begin
+        Init(Row, true);
+        P.OpenEdit();
+        P.FlagCtl.SetValue(true);
+        Log.Expect('ext.before.FlagCtl(Yes);page.FlagCtl(Yes);ext.after.FlagCtl(Yes);');
+        P.Close();
+    end;
+}
+
+// An Enum control bound to a page variable inside the repeater of a List.
+codeunit 50962 "N9956 R List Repeater"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N9956 Log";
+
+    local procedure Init(var Row: Record "N9956 Row"; WithRow: Boolean)
+    begin
+        Row.DeleteAll();
+        if WithRow then begin
+            Row."No." := 'ROW';
+            Row.Insert();
+            Row.SetRecFilter();
+        end;
+        Log.Take();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_ControlInRepeater()
+    var
+        Row: Record "N9956 Row";
+        P: TestPage "N9956 List";
+    begin
+        Init(Row, true);
+        P.OpenEdit();
+        P.RowViewBy.SetValue(Enum::"N9956 Period"::Month);
+        Log.Expect('ext.before.RowViewBy(Month);page.RowViewBy(Month);ext.after.RowViewBy(Month);');
+        P.Close();
+    end;
+}
+
+// An Enum control without an OnValidate of its own on a Document opened with OpenEdit.
+codeunit 50963 "N9956 R Document Plain"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N9956 Log";
+
+    local procedure Init(var Row: Record "N9956 Row"; WithRow: Boolean)
+    begin
+        Row.DeleteAll();
+        if WithRow then begin
+            Row."No." := 'ROW';
+            Row.Insert();
+            Row.SetRecFilter();
+        end;
+        Log.Take();
+    end;
+
+    [Test]
+    procedure Document_OpenEdit_WithoutOwnTrigger()
+    var
+        Row: Record "N9956 Row";
+        P: TestPage "N9956 Document";
+    begin
+        Init(Row, true);
+        P.OpenEdit();
+        P.PlainCtl.SetValue(Enum::"N9956 Period"::Month);
+        Log.Expect('ext.before.PlainCtl(Month);ext.after.PlainCtl(Month);');
+        P.Close();
+    end;
+}
+
+// A ListPlus page opened with OpenEdit, moved with Next before the SetValue.
+codeunit 50964 "N9956 R ListPlus After Next"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N9956 Log";
+
+    local procedure Init(var Row: Record "N9956 Row"; WithRow: Boolean)
+    begin
+        Row.DeleteAll();
+        if WithRow then begin
+            Row."No." := 'ROW';
+            Row.Insert();
+            Row.SetRecFilter();
+        end;
+        Log.Take();
+    end;
+
+    [Test]
+    procedure ListPlus_OpenEdit_NextThenSetValue()
+    var
+        Row: Record "N9956 Row";
+        P: TestPage "N9956 ListPlus";
+    begin
+        Init(Row, true);
+        P.OpenEdit();
+        P.Next();
+        Log.Take();
+        P.ViewBy.SetValue(Enum::"N9956 Period"::Month);
+        Log.Expect('low.before.ViewBy(Month);page.ViewBy(Month);low.after.ViewBy(Month);high.after.ViewBy(Month);');
+        P.Close();
+    end;
+}
+
+// A Document opened with OpenView and switched to edit by the Edit action.
+codeunit 50965 "N9956 R Document View Edit"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N9956 Log";
+
+    local procedure Init(var Row: Record "N9956 Row"; WithRow: Boolean)
+    begin
+        Row.DeleteAll();
+        if WithRow then begin
+            Row."No." := 'ROW';
+            Row.Insert();
+            Row.SetRecFilter();
+        end;
+        Log.Take();
+    end;
+
+    [Test]
+    procedure Document_OpenViewThenEdit()
+    var
+        Row: Record "N9956 Row";
+        P: TestPage "N9956 Document";
+    begin
+        Init(Row, true);
+        P.OpenView();
+        P.Edit().Invoke();
+        Log.Take();
+        P.ViewBy.SetValue(Enum::"N9956 Period"::Month);
+        Log.Expect('ext.before.ViewBy(Month);page.ViewBy(Month);ext.after.ViewBy(Month);');
+        P.Close();
+    end;
+}
+
+// A Boolean control on a ListPlus page caught by TestPage.Trap: the Trap cell has an Enum control.
+codeunit 50966 "N9956 R Types Trap"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N9956 Log";
+
+    local procedure Init(var Row: Record "N9956 Row"; WithRow: Boolean)
+    begin
+        Row.DeleteAll();
+        if WithRow then begin
+            Row."No." := 'ROW';
+            Row.Insert();
+            Row.SetRecFilter();
+        end;
+        Log.Take();
+    end;
+
+    [Test]
+    procedure ListPlusTypes_TrapRunWithRecord_Boolean()
+    var
+        Row: Record "N9956 Row";
+        P: TestPage "N9956 Types";
+    begin
+        Init(Row, true);
+        P.Trap();
+        Page.Run(Page::"N9956 Types", Row);
+        P.FlagCtl.SetValue(true);
+        Log.Expect('ext.before.FlagCtl(Yes);page.FlagCtl(Yes);ext.after.FlagCtl(Yes);');
         P.Close();
     end;
 }

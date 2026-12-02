@@ -339,7 +339,7 @@ impl Session {
         let (ext_before, ext_after) = (ext_validate("onbeforevalidate"), ext_validate("onaftervalidate"));
         if !rec_bound
             && unpinned_ext_validate(&ext_before, &ext_after, self.is_request_page(st))
-            && !self.ext_validate_on_variable_served(st)
+            && !self.ext_validate_on_variable_served(st, idx, &ty)
         {
             return unsupported("OnBeforeValidate/OnAfterValidate on a control bound to a variable (not pinned)");
         }
@@ -2040,44 +2040,91 @@ impl Session {
     /// 367-386 Validate_VariableControl `low.before.VarName(first);high.before.VarName(first);page.VarName(first);
     /// low.after.VarName(first);high.after.VarName(first);`, :388-401 Validate_VariableControlWithoutOwnTrigger; al-runner issue
     /// 7372), and on a StandardDialog page with no source table, run modally and set from a ModalPageHandler or opened with
-    /// OpenEdit (pages/extensions/ModifyVariableControlOnDialog.al:188-190, :207, :232, :258, :282-284). The other page types
-    /// and routes corpus PR 1822 measures (pages/extensions/ModifyVariableControlPageTypes.al, al-runner issue 9956) run
-    /// through assumption `ext-validate-variable-control-page-types`, on a page with a source table: a ListPlus page on the routes
-    /// of `opened_by_a_validate_cell_route` (:649-:874); a Card run by `Page.RunModal(Id, Rec)` under a ModalPageHandler (:1044;
-    /// its `Page.Run` under a PageHandler, :1027, is not modal and takes the pinned arm); a List, Document, Worksheet,
-    /// NavigatePage, ConfirmationDialog or StandardDialog page the test opened with
-    /// OpenEdit (:892-:1002). A part, a page without a source table other than that StandardDialog, every other page type and
-    /// every other route are not measured.
-    fn ext_validate_on_variable_served(&self, st: &St) -> bool {
-        use al_ir::PageType as T;
-        let (page_type, modal, measured_route) = {
+    /// OpenEdit (pages/extensions/ModifyVariableControlOnDialog.al:188-190, :207, :232, :258, :282-284). The cells corpus PR
+    /// 1822 measures (pages/extensions/ModifyVariableControlPageTypes.al, al-runner issue 9956) run through assumption
+    /// `ext-validate-variable-control-page-types` (`ext_validate_on_variable_assumed`). A part, and every other page type are
+    /// not measured.
+    fn ext_validate_on_variable_served(&self, st: &St, idx: usize, ty: &RtType) -> bool {
+        let (page_type, modal) = {
             let s = st.borrow();
             if s.host.is_some() {
                 return false;
             }
-            let page_type = self.engine.object_facts[s.object as usize].page_type.clone();
-            let measured_route = match page_type {
-                Some(T::ListPlus) => s.opened_by_a_validate_cell_route(),
-                Some(T::Card) => s.modal && s.opened_by_a_cell_route(),
-                Some(
-                    T::List | T::Document | T::Worksheet | T::NavigatePage | T::ConfirmationDialog | T::StandardDialog,
-                ) => s.test_open_edit(),
-                _ => false,
-            };
-            (page_type, s.modal, measured_route)
+            (self.engine.object_facts[s.object as usize].page_type.clone(), s.modal)
         };
-        let has_source = self.has_source(st);
-        match (page_type, modal) {
-            (Some(T::Card), false) => true,
-            (Some(T::StandardDialog), _) if !has_source => true,
+        match (&page_type, modal) {
+            (Some(al_ir::PageType::Card), false) => true,
+            (Some(al_ir::PageType::StandardDialog), _) if !self.has_source(st) => true,
             _ => {
-                measured_route
-                    && has_source
+                self.ext_validate_on_variable_assumed(st, idx, ty, page_type.as_ref())
                     && al_builtins::assumptions::hit(
                         al_builtins::assumptions::Assumption::ExtValidateVariableControlPageTypes,
                     )
             }
         }
+    }
+
+    /// Whether the SetValue of control `idx` (of type `ty`) on this page, which is not a part and has a source table, equals a
+    /// cell of corpus PR 1822 (ModifyVariableControlPageTypes.al). In every cell the control is the page's own, bound to a page
+    /// variable and outside a repeater, and the test made no other call on the page since it opened than reads and writes of
+    /// such controls (`PageState::tree_calls`). Then by page type and route:
+    /// - a ListPlus page the test opened with OpenEdit: a control of type Enum, Text, Boolean, Integer, Decimal, Date, Code or
+    ///   Option, with or without an OnValidate of its own (:647, :674, :839, :1100);
+    /// - a ListPlus page on another route of `opened_by_a_validate_cell_route` (:695-:867); a Card run by `Page.RunModal(Id, Rec)`
+    ///   under a ModalPageHandler (:1037; its `Page.Run` under a PageHandler, :1020, is not modal and takes the pinned arm); a
+    ///   List, Document, Worksheet, NavigatePage, ConfirmationDialog or StandardDialog page the test opened with OpenEdit, its
+    ///   mode never switched since (:885-:995): an Enum control with an OnValidate of its own.
+    fn ext_validate_on_variable_assumed(
+        &self,
+        st: &St,
+        idx: usize,
+        ty: &RtType,
+        page_type: Option<&al_ir::PageType>,
+    ) -> bool {
+        use al_ir::PageType as T;
+        if !self.has_source(st) || self.in_repeater(st, idx) {
+            return false;
+        }
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let var_control = |i: usize| matches!(page.controls[i].binding, ir::Binding::Var(_));
+        let s = st.borrow();
+        let calls_measured = super::pinned_shape::tree_calls_all_kept(&s)
+            && s.tree_calls.iter().all(|c| {
+                c.part.is_none()
+                    && !c.failed
+                    && match c.call {
+                        TestCall::Read => true,
+                        TestCall::Write(i) => var_control(i),
+                        _ => false,
+                    }
+            });
+        if !var_control(idx) || !calls_measured {
+            return false;
+        }
+        let test_open_edit = s.test_open_edit() && !s.mode_switched_since_open && !s.lookup;
+        if matches!(page_type, Some(T::ListPlus)) && test_open_edit {
+            return matches!(
+                ty,
+                RtType::Enum(_)
+                    | RtType::Text(_)
+                    | RtType::Boolean
+                    | RtType::Integer
+                    | RtType::Decimal
+                    | RtType::Date
+                    | RtType::Code(_)
+                    | RtType::Option(_)
+            );
+        }
+        let route = match page_type {
+            Some(T::ListPlus) => s.opened_by_a_validate_cell_route(),
+            Some(T::Card) => s.modal && s.opened_by_a_cell_route(),
+            Some(
+                T::List | T::Document | T::Worksheet | T::NavigatePage | T::ConfirmationDialog | T::StandardDialog,
+            ) => test_open_edit,
+            _ => false,
+        };
+        route && matches!(ty, RtType::Enum(_)) && page.controls[idx].trigger("onvalidate").is_some()
     }
 
     /// Cancel of a list with OnFindRecord that the static Page.RunModal opened in lookup mode finds the current row again (`=`) and

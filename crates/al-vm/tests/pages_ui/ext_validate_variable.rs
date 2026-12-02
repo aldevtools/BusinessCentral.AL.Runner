@@ -278,7 +278,7 @@ fn refused(routine: &str) {
     }
 }
 
-/// ModifyVariableControlPageTypes.al:649 ModifyVariableControl_ListPlus_OpenEdit_BeforePageAfterInExtensionOrder: the
+/// ModifyVariableControlPageTypes.al:647 ModifyVariableControl_ListPlus_OpenEdit_BeforePageAfterInExtensionOrder: the
 /// extensions' OnBeforeValidate, the control's own OnValidate, the extensions' OnAfterValidate in extension order, each
 /// reading the new value (Low has both triggers, High OnAfterValidate alone: the reported extension of Work Center Load).
 #[test]
@@ -289,7 +289,7 @@ fn a_variable_control_of_a_list_plus_runs_the_modify_triggers_around_its_own_on_
     );
 }
 
-/// ModifyVariableControlPageTypes.al:892 (List) and :1002 (StandardDialog with a source table), both opened with OpenEdit.
+/// ModifyVariableControlPageTypes.al:885 (List) and :995 (StandardDialog with a source table), both opened with OpenEdit.
 #[test]
 fn a_variable_control_of_a_list_or_a_dialog_over_a_table_opened_with_open_edit_runs_them_too() {
     let order = "ext.before.ViewBy(Month);page.ViewBy(Month);ext.after.ViewBy(Month);Month";

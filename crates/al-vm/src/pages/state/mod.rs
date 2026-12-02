@@ -1226,9 +1226,9 @@ impl PageState {
     }
 
     /// Whether this page was opened on one of the routes the probe of a variable control's modify() validate triggers measures on
-    /// a ListPlus page (corpus PR 1822, pages/extensions/ModifyVariableControlPageTypes.al:649-:841): the routes of
-    /// `opened_by_a_cell_route`, the test's own OpenNew (:724), and the static `Page.RunModal(Id)` without a record, called as a
-    /// statement, answered by a ModalPageHandler (:828). Every route is still as it opened: no Edit or View action since, and the
+    /// a ListPlus page (corpus PR 1822, pages/extensions/ModifyVariableControlPageTypes.al:647-:867): the routes of
+    /// `opened_by_a_cell_route`, the test's own OpenNew (:717), and the static `Page.RunModal(Id)` without a record, called as a
+    /// statement, answered by a ModalPageHandler (:821). Every route is still as it opened: no Edit or View action since, and the
     /// page is not, and never was, in lookup mode.
     pub(crate) fn opened_by_a_validate_cell_route(&self) -> bool {
         let as_opened = self.open

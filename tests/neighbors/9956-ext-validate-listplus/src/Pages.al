@@ -67,12 +67,20 @@ page 50913 "N9956 List"
             group(Options)
             {
                 field(ViewBy; ViewBy) { trigger OnValidate() begin Log.Add('page.ViewBy(' + Format(ViewBy) + ')'); end; }
+                field(FlagCtl; FlagValue) { trigger OnValidate() begin Log.Add('page.FlagCtl(' + Format(FlagValue) + ')'); end; }
             }
-            repeater(Rows) { field("No."; Rec."No.") { } }
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { }
+                field(RowViewBy; RowViewBy) { trigger OnValidate() begin Log.Add('page.RowViewBy(' + Format(RowViewBy) + ')'); end; }
+            }
         }
     }
     var Log: Codeunit "N9956 Log";
-    protected var ViewBy: Enum "N9956 Period";
+    protected var
+        ViewBy: Enum "N9956 Period";
+        FlagValue: Boolean;
+        RowViewBy: Enum "N9956 Period";
 }
 
 pageextension 50914 "N9956 List Ext" extends "N9956 List"
@@ -83,6 +91,16 @@ pageextension 50914 "N9956 List Ext" extends "N9956 List"
         {
             trigger OnBeforeValidate() begin Log.Add('ext.before.ViewBy(' + Format(ViewBy) + ')'); end;
             trigger OnAfterValidate() begin Log.Add('ext.after.ViewBy(' + Format(ViewBy) + ')'); end;
+        }
+        modify(FlagCtl)
+        {
+            trigger OnBeforeValidate() begin Log.Add('ext.before.FlagCtl(' + Format(FlagValue) + ')'); end;
+            trigger OnAfterValidate() begin Log.Add('ext.after.FlagCtl(' + Format(FlagValue) + ')'); end;
+        }
+        modify(RowViewBy)
+        {
+            trigger OnBeforeValidate() begin Log.Add('ext.before.RowViewBy(' + Format(RowViewBy) + ')'); end;
+            trigger OnAfterValidate() begin Log.Add('ext.after.RowViewBy(' + Format(RowViewBy) + ')'); end;
         }
     }
     var Log: Codeunit "N9956 Log";
@@ -99,11 +117,14 @@ page 50915 "N9956 Document"
             group(Options)
             {
                 field(ViewBy; ViewBy) { trigger OnValidate() begin Log.Add('page.ViewBy(' + Format(ViewBy) + ')'); end; }
+                field(PlainCtl; PlainViewBy) { }
             }
         }
     }
     var Log: Codeunit "N9956 Log";
-    protected var ViewBy: Enum "N9956 Period";
+    protected var
+        ViewBy: Enum "N9956 Period";
+        PlainViewBy: Enum "N9956 Period";
 }
 
 pageextension 50916 "N9956 Document Ext" extends "N9956 Document"
@@ -114,6 +135,11 @@ pageextension 50916 "N9956 Document Ext" extends "N9956 Document"
         {
             trigger OnBeforeValidate() begin Log.Add('ext.before.ViewBy(' + Format(ViewBy) + ')'); end;
             trigger OnAfterValidate() begin Log.Add('ext.after.ViewBy(' + Format(ViewBy) + ')'); end;
+        }
+        modify(PlainCtl)
+        {
+            trigger OnBeforeValidate() begin Log.Add('ext.before.PlainCtl(' + Format(PlainViewBy) + ')'); end;
+            trigger OnAfterValidate() begin Log.Add('ext.after.PlainCtl(' + Format(PlainViewBy) + ')'); end;
         }
     }
     var Log: Codeunit "N9956 Log";
@@ -386,3 +412,49 @@ pageextension 50934 "N9956 XA ListPlus Ext" extends "N9956 XA ListPlus"
     var Log: Codeunit "N9956 Log";
 }
 
+// Controls of further types on a ListPlus page: Boolean and Date are measured (with OpenEdit), Time is not.
+page 50935 "N9956 Types"
+{
+    PageType = ListPlus;
+    SourceTable = "N9956 Row";
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(FlagCtl; FlagValue) { trigger OnValidate() begin Log.Add('page.FlagCtl(' + Format(FlagValue) + ')'); end; }
+                field(DayCtl; DayValue) { trigger OnValidate() begin Log.Add('page.DayCtl(' + Format(DayValue) + ')'); end; }
+                field(TimeCtl; TimeValue) { trigger OnValidate() begin Log.Add('page.TimeCtl'); end; }
+            }
+        }
+    }
+    var Log: Codeunit "N9956 Log";
+    protected var
+        FlagValue: Boolean;
+        DayValue: Date;
+        TimeValue: Time;
+}
+
+pageextension 50936 "N9956 Types Ext" extends "N9956 Types"
+{
+    layout
+    {
+        modify(FlagCtl)
+        {
+            trigger OnBeforeValidate() begin Log.Add('ext.before.FlagCtl(' + Format(FlagValue) + ')'); end;
+            trigger OnAfterValidate() begin Log.Add('ext.after.FlagCtl(' + Format(FlagValue) + ')'); end;
+        }
+        modify(DayCtl)
+        {
+            trigger OnBeforeValidate() begin Log.Add('ext.before.DayCtl(' + Format(DayValue) + ')'); end;
+            trigger OnAfterValidate() begin Log.Add('ext.after.DayCtl(' + Format(DayValue) + ')'); end;
+        }
+        modify(TimeCtl)
+        {
+            trigger OnBeforeValidate() begin Log.Add('ext.before.TimeCtl'); end;
+            trigger OnAfterValidate() begin Log.Add('ext.after.TimeCtl'); end;
+        }
+    }
+    var Log: Codeunit "N9956 Log";
+}
