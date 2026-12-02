@@ -193,6 +193,7 @@ impl Session {
         // keeps main's way (NewLine_SortedViewOnTwoFieldsWithEveryPropertyKind).
         let wide_sorting = |p: &(String, String)| Self::coded_sorting_view_fields(p, base) == Some(1);
         let sorted_wide = wide && properties.iter().any(&wide_sorting);
+        let has_view = engine.object_facts[object].has_source_table_view;
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
                 wide && Self::coded_wide_control_prop(&engine, object, place, k, v)
@@ -252,8 +253,12 @@ impl Session {
                             // Under the page properties only the relation of
                             // ListNewLineExtraCodeCodedPagePropertiesRelation.al:1164-:1241, 2/1 by key links; the other
                             // counts are measured on the plain page only (review of al-runner PR 9739, 2026-12-01 04:45Z;
-                            // the neighbor NewLine_LaterSetValueRelationThreeFieldThreeConstWithPageProperties).
-                            || (Self::later_relation_exact(&engine, c, &table).is_some_and(|exact| exact || !wide)
+                            // the neighbor NewLine_LaterSetValueRelationThreeFieldThreeConstWithPageProperties), with no
+                            // SourceTableView: ListNewLineExtraCodeCodedSortedViewRelation.al:1175-:1252 (corpus pull request
+                            // 1679) measures the sorted view with the exact relation only (review of al-runner PR 9739,
+                            // 2026-12-01 19:22Z; the neighbor NewLine_LaterSetValueRelationThreeFieldThreeConstWithSortedView).
+                            || (Self::later_relation_exact(&engine, c, &table)
+                                .is_some_and(|exact| exact || !(wide || has_view))
                                 && related_wide(RELATED_WIDE.1)))
                 }
                 ir::ControlKind::Action => props(&["applicationarea"], Place::HostAction) && triggers("onaction"),

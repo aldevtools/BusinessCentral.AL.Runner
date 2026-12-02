@@ -54,12 +54,12 @@ fn issue_9733_later_relation_neighbors() {
     }
 }
 
-/// 2/1 with a field condition outside the keys, and the 3/3 relation with the page properties, keep main's refusal
-/// (review of PR 9739, 2026-12-01 04:45Z).
+/// 2/1 with a field condition outside the keys, the 3/3 relation with the page properties, and the 3/3 relation with a sorted
+/// SourceTableView keep main's refusal (reviews of PR 9739, 2026-12-01 04:45Z and 19:22Z).
 #[test]
 fn issue_9739_exact_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{EXACT}"), "LT NX5 Exact Nb Tests");
-    assert_eq!(o.len(), 2);
+    assert_eq!(o.len(), 3);
     for (name, r, _) in &o {
         let Outcome::NotRun(why) = r else {
             panic!("{name}: {r:?}");
