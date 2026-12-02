@@ -6,6 +6,7 @@ table 50450 "NXP Item"
         field(1; Code; Code[20]) { }
         field(2; Name; Text[50]) { }
         field(3; Extra; Text[50]) { }
+        field(4; Due; Date) { }
     }
     keys { key(PK; Code) { Clustered = true; } }
 }
@@ -308,4 +309,70 @@ xmlport 50463 "NXP Root Only"
             }
         }
     }
+}
+
+xmlport 50464 "NXP Plain Date Xml"
+{
+    Format = Xml;
+    Direction = Both;
+    UseRequestPage = false;
+    FormatEvaluate = Xml;
+
+    schema
+    {
+        textelement(Items)
+        {
+            tableelement(Item; "NXP Item")
+            {
+                fieldelement(Code; Item.Code) { }
+                fieldelement(Due; Item.Due) { }
+            }
+        }
+    }
+}
+
+xmlport 50465 "NXP All Attr"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            NamespacePrefix = 'p';
+            tableelement(Item; "NXP Item")
+            {
+                NamespacePrefix = 'p';
+                fieldattribute(Code; Item.Code) { }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
+            }
+        }
+    }
+}
+
+codeunit 50478 "NXP Insert Counter"
+{
+    SingleInstance = true;
+
+    var
+        Inserts: Integer;
+
+    procedure Reset()
+    begin
+        Inserts := 0;
+    end;
+
+    procedure Count(): Integer
+    begin
+        exit(Inserts);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXP Item", 'OnAfterInsertEvent', '', false, false)]
+    local procedure OnAfterInsert(var Rec: Record "NXP Item")
+    begin
+        Inserts += 1;
+    end;
 }

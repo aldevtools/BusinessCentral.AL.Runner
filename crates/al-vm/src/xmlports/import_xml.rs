@@ -316,7 +316,7 @@ impl Session {
         }
         // A port without namespaces ignores a prefix that the root declares and no element uses
         // (XpTNamespaces.al:Import_NoNamespaceXmlportWithUnusedPrefixDecl, `xmlns:z` on the root: imported).
-        let mut root = root;
+        let mut root = prefixed_import::fields_only_rows(xp, root);
         if xp.namespaces.is_empty() {
             fn uses_prefix(e: &Elem, p: &str) -> bool {
                 e.name.split_once(':').is_some_and(|(q, _)| q == p) || e.elements().any(|c| uses_prefix(c, p))
@@ -830,6 +830,9 @@ impl Session {
             !declares_ns(name, value) && Self::xp_child_named(schema, node, name, true).is_none()
         });
         if let Some((name, _)) = unknown {
+            if let Some(e) = prefixed_import::undeclared_attribute(schema, node, name) {
+                return Err(e);
+            }
             // An attribute written with the prefix of the port's namespace is not the port's attribute, which is in no namespace,
             // when a field attribute of that prefix and name is declared (xmlports/shapes-properties/Y83XpNsTests.al:
             // Ns_PrefixAttrOnly `import prefixed`, needs the corpus bump; it wins over the missing required attribute); the declaration on the
@@ -1176,7 +1179,12 @@ impl Session {
                     None => None,
                 }
             };
-            self.xp_value_xml(text, &ty, members.map(|(_, m)| m))?
+            match self.xp_value_xml(text, &ty, members.map(|(_, m)| m)) {
+                Err(Signal::Error(_)) if ty == RtType::Date && prefixed_import::long_date_error(schema.xp()) => {
+                    return Err(self.xp_date_format_error(text));
+                }
+                other => other?,
+            }
         } else if !schema.xp().format_evaluate_declared && ty == RtType::Guid {
             self.xp_legacy_guid(inst, schema, n.kind, written, raw)?
         } else if !schema.xp().format_evaluate_declared {
@@ -1199,25 +1207,7 @@ impl Session {
                     }
                     // A Date that neither reads gives the long text with the code Evaluate (XpTImportBasic.al: Import_BadDate,
                     // Import_DateWrongFormat).
-                    Err(Signal::Error(_)) if matches!(ty, RtType::Date) => {
-                        // In German the same text in German (xmlports/shapes-properties/Y83XpMiscTests.al:DateDecimal_XML_German,
-                        // needs the corpus bump; the text as Evaluate gives it, format-evaluate/EvalLastError.al:463-481).
-                        let message = if self.global_language() == 1031 {
-                            format!(
-                                "Das Format Date \u{201e}{text}\u{201c} stimmt nicht mit den Datumseinstellungen Ihres Ger\u{e4}ts \u{fc}berein.\\\\Stellen Sie sicher, dass Tag, Monat und Jahr die richtige Reihenfolge aufweisen und das richtige Trennzeichen verwendet wird (z. b. - oder /). Alternativ k\u{f6}nnen Sie das Format \u{201e}jjjj-mm-tt\u{201c} verwenden."
-                            )
-                        } else {
-                            format!(
-                                "The format of the Date '{text}' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'."
-                            )
-                        };
-                        return Err(Signal::Error(Box::new(al_builtins::native::AlError {
-                            message,
-                            code: "Evaluate".into(),
-                            call_stack: String::new(),
-                            ..Default::default()
-                        })));
-                    }
+                    Err(Signal::Error(_)) if matches!(ty, RtType::Date) => return Err(self.xp_date_format_error(text)),
                     Err(Signal::Error(_)) => return Err(Signal::Error(first)),
                     Err(other) => return Err(other),
                 },
@@ -1462,6 +1452,31 @@ pub(super) fn read_failure(failure: ReadFailure) -> Signal {
         ReadFailure::RootInNamespace { .. } => {
             Signal::unsupported("XmlPort import of a document whose root element is in a namespace (not pinned)")
         }
+    }
+}
+
+impl Session {
+    /// The error of a Date text that the import does not read: the long text with the code Evaluate (XpTImportBasic.al:
+    /// Import_BadDate, Import_DateWrongFormat, without FormatEvaluate; with FormatEvaluate = Xml in a `Prefixed` port,
+    /// `prefixed_import::long_date_error`). In German the same text
+    /// in German (xmlports/shapes-properties/Y83XpMiscTests.al:DateDecimal_XML_German, needs the corpus bump; the text as
+    /// Evaluate gives it, format-evaluate/EvalLastError.al:463-481).
+    pub(super) fn xp_date_format_error(&self, text: &str) -> Signal {
+        let message = if self.global_language() == 1031 {
+            format!(
+                "Das Format Date \u{201e}{text}\u{201c} stimmt nicht mit den Datumseinstellungen Ihres Ger\u{e4}ts \u{fc}berein.\\\\Stellen Sie sicher, dass Tag, Monat und Jahr die richtige Reihenfolge aufweisen und das richtige Trennzeichen verwendet wird (z. b. - oder /). Alternativ k\u{f6}nnen Sie das Format \u{201e}jjjj-mm-tt\u{201c} verwenden."
+            )
+        } else {
+            format!(
+                "The format of the Date '{text}' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'."
+            )
+        };
+        Signal::Error(Box::new(al_builtins::native::AlError {
+            message,
+            code: "Evaluate".into(),
+            call_stack: String::new(),
+            ..Default::default()
+        }))
     }
 }
 
