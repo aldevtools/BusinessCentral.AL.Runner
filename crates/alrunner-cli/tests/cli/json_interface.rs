@@ -406,6 +406,39 @@ fn output_json_names_where_a_refused_test_was_refused() {
         .unwrap_or_else(|| panic!("no raisedIn: {v}"));
     assert_eq!(raised.len(), 1, "{v}");
     assert_eq!(raised[0]["who"], "codeunit 63100 \"T\".ReadsTheUndefinedDate");
-    assert!(raised[0]["at"].as_str().unwrap().ends_with("src/t.al:15:9"), "{v}");
+    // App name and a path relative to the app: no host path.
+    assert_eq!(raised[0]["at"], "RefSite: src/t.al:15:9", "{v}");
+    assert!(refused.get("refusedIn").is_none(), "{v}");
     assert!(row(&v, "Codeunit63100.Passes").get("raisedIn").is_none());
+}
+
+/// Al-runner issue 9971: a test refused before the run (a lowering reason) has `refusedIn`, the statement the reason came
+/// from, and no `raisedIn` (pinned for `--explain` in `al-test-cli` `explain_site.rs`).
+#[test]
+fn output_json_names_the_routine_a_test_was_refused_in_before_the_run() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("refsite2");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000009972", "RefSite", &[]),
+    );
+    write(
+        &dir,
+        "src/t.al",
+        "codeunit 63101 T\n{\n    Subtype = Test;\n\n    [Test]\n    procedure NeedsAnUnimplementedBuiltin()\n    var\n        v: Text;\n    begin\n        v := Debugger.GetLastErrorText();\n    end;\n}\n",
+    );
+    let o = alrunner(&["test", dir.to_str().unwrap(), "--no-download", "--output-json"]);
+    let v = json_of(&o);
+    let refused = row(&v, "Codeunit63101.NeedsAnUnimplementedBuiltin");
+    assert_eq!(refused["notRun"], true, "{v}");
+    assert_eq!(
+        refused["refusedIn"]["who"], "codeunit 63101 \"T\".NeedsAnUnimplementedBuiltin",
+        "{v}"
+    );
+    assert_eq!(
+        refused["refusedIn"]["at"], "RefSite: src/t.al:10:9 (the statement the refusal came from)",
+        "{v}"
+    );
+    assert!(refused.get("raisedIn").is_none(), "{v}");
 }
