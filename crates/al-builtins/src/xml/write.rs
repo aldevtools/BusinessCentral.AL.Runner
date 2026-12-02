@@ -533,10 +533,7 @@ pub(super) fn check_xml_chars(h: &Handle, written: &str) -> Result<(), Signal> {
     let Some(bad) = written.chars().find(|c| parse::is_invalid_xml_char(*c)) else {
         return Ok(());
     };
-    if !(kind(h) == "XmlDocument"
-        && is_one_element_with_one_text(h)
-        && matches!(bad, '\u{1}' | '\u{B}'))
-    {
+    if !(kind(h) == "XmlDocument" && is_one_element_with_one_text(h) && matches!(bad, '\u{1}' | '\u{B}')) {
         crate::assumptions::assume(crate::assumptions::Assumption::XmlInvalidChars);
     }
     Err(nav_argument())
