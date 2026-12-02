@@ -105,9 +105,18 @@ fn clean(hits: &[(String, Vec<&'static str>)]) -> bool {
     hits.iter().all(|(_, h)| h.is_empty())
 }
 
+/// The mark of a test that ran after a refused test of its codeunit (ADR-083 decision 1).
+const RAN: &str = "ran-after-refused-step";
+
+/// The only mark of each test is [`RAN`]: the first test was refused, and every later one ran after it.
+fn only_after_refused(hits: &[(String, Vec<&'static str>)]) -> bool {
+    hits.iter().all(|(_, h)| *h == [RAN])
+}
+
 // Scenario s09: the partner subscriber's group 1 filter is in the test session (corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode). On main the
 // test counted 2 rows and failed; the filter another record set is now there, and the runtime refuses a record without it
-// (al-vm group1_sessions.rs `Session::group1_use`). The tests that do not touch the table pass clean.
+// (al-vm group1_sessions.rs `Session::group1_use`). The tests that do not touch the table pass, marked as having run
+// after the refused one (ADR-083 decision 1).
 #[test]
 fn a_partner_login_subscribers_group1_filter_reaches_the_test_session() {
     let (o, hits) = run(SETS_FILTER);
@@ -115,7 +124,8 @@ fn a_partner_login_subscribers_group1_filter_reaches_the_test_session() {
     for k in 1..4 {
         assert_eq!(o[k].1, Outcome::Pass, "{o:?}");
     }
-    assert!(clean(&hits), "{hits:?}");
+    assert_eq!(hits.len(), 3, "{hits:?}");
+    assert!(only_after_refused(&hits), "{hits:?}");
 }
 
 // A neighbor that keeps main's result: the subscriber of a dependency app published by Microsoft is not run here (only the
@@ -140,14 +150,15 @@ fn under_disabled_isolation_the_partner_subscriber_keeps_mains_result() {
     assert!(matches!(&o[0].1, Outcome::Fail(m) if m.contains("rows 2")), "{o:?}");
 }
 
-// Rows the subscriber writes are not measured: a test that touches the table is not run, the others run clean.
+// Rows the subscriber writes are not measured: a test that touches the table is not run; the others run, marked as having
+// run after it (ADR-083 decision 1).
 #[test]
 fn a_test_that_touches_a_table_the_partner_subscriber_wrote_is_not_run() {
     let (o, hits) = run(INSERTS);
     assert!(not_run_for(&o[0].1, "partner dependency apps"), "{o:?}");
     assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
     assert_eq!(o[3].1, Outcome::Pass, "{o:?}");
-    assert!(clean(&hits), "{hits:?}");
+    assert!(only_after_refused(&hits), "{hits:?}");
 }
 
 // A SingleInstance global of the measured shape the subscriber sets is in the test session (corpus:"LT PL Login Singles A"/PlA_T1_FirstRead_ThenCntPlusOne):
@@ -410,7 +421,7 @@ fn two_subscribers_that_change_the_same_global_of_one_memo_refuse_its_reads() {
         );
         assert!(not_run_for(&o[0].1, &why), "{login3}: {o:?}");
         assert_eq!(o[1].1, Outcome::Pass, "{login3}: {o:?}");
-        assert!(marks(&hits, "ReadsNothing").is_empty(), "{hits:?}");
+        assert_eq!(marks(&hits, "ReadsNothing"), [RAN], "{hits:?}");
     }
 }
 
@@ -622,18 +633,17 @@ fn a_partner_subscriber_that_cannot_run_refuses_the_codeunit() {
     );
 }
 
-// The test codeunit's OnRun reads the table the subscriber wrote: the codeunit is not run.
+// The test codeunit's OnRun reads the table the subscriber wrote: OnRun is refused, and the tests run after it, marked
+// (ADR-083 decision 2).
 #[test]
-fn an_onrun_that_reads_a_table_the_partner_subscriber_wrote_refuses_the_codeunit() {
+fn an_onrun_that_reads_a_table_the_partner_subscriber_wrote_marks_the_codeunits_tests() {
     let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
         codeunit 60912 T { Subtype = Test;
             trigger OnRun() var O: Record Other; begin if O.IsEmpty() then; end;
             [Test] procedure NoTable() begin end; }";
-    let (o, _) = run_with("Probe", INSERTS, tests, false, TestIsolation::Codeunit);
-    assert!(
-        not_run_for(&o[0].1, "OnRun: the login subscribers of the partner"),
-        "{o:?}"
-    );
+    let (o, hits) = run_with("Probe", INSERTS, tests, false, TestIsolation::Codeunit);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert_eq!(marks(&hits, "NoTable"), [RAN], "{hits:?}");
 }
 
 // Probe n8 of the review of al-runner PR 8119: an app under test with its own OnAfterLogin subscriber (Login::Own) next to
@@ -703,7 +713,7 @@ fn an_own_login_subscriber_that_changes_a_memo_after_a_partner_one_refuses_its_r
         "{o:?}"
     );
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
-    assert_eq!(marks(&hits, "ReadsCounter"), [MEMO_KEPT], "{hits:?}");
+    assert_eq!(marks(&hits, "ReadsCounter"), [MEMO_KEPT, RAN], "{hits:?}");
     assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
 }
 

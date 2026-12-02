@@ -6,7 +6,7 @@
 //! record/duplicate-insert/Y7407DuplicateInsertBuffer.al:98-123, the statement after the Insert inside the asserterror is
 //! reached). Whether the end of an asserterror body that raised nothing sends the pending duplicate is not measured: refused.
 
-use al_testkit::outcomes_in;
+use al_testkit::{outcomes_alone_in, outcomes_in};
 use al_testrun::Outcome;
 
 /// The reporter's repro, unchanged.
@@ -221,7 +221,8 @@ fn a_body_that_raises_another_error_with_the_duplicate_pending_keeps_main_s_resu
 
 #[test]
 fn the_measured_neighbors_keep_their_results() {
-    let out = outcomes_in(NEIGHBORS, "Dup Neighbors");
+    // Each test alone: the test pins each neighbor's own result, not what an earlier refused one leaves (ADR-083).
+    let out = outcomes_alone_in(NEIGHBORS, "Dup Neighbors");
     assert_eq!(of(&out, "ReadInsideTheAssertError"), Outcome::Pass);
     assert_eq!(of(&out, "BlobTableRaisesAtTheInsert"), Outcome::Pass);
     assert_eq!(

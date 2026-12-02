@@ -654,8 +654,9 @@ fn install_app_under_test(
     // The group 1 filters of the install session before it are gone (al-vm `group1_sessions.rs`).
     session.end_group1_install_session();
     let login = crate::login::after_login_subscribers(lowered, &engine.events);
-    // Why the session's language or WorkDate is not known since install code stopped (`stopped_state`): the rest of the
-    // app's install code is not run.
+    // Why the session's state outside the database is not known since install code stopped (`stopped_state`) or ran on
+    // rows that are not known ([`leaves_outside_rows`]): what the rest of the app's install code writes is watched
+    // ([`run_watched`]).
     let mut unknown: Option<String> = None;
     for part in [Part::Company, Part::Database] {
         let routines = app.part(part);
@@ -679,20 +680,7 @@ fn install_app_under_test(
             // company without backup data (decision 5); selected backup companies also run their subscribers
             // (ADR-046 amendment 9).
             let with_dependencies = in_company == company || engine.test_data.is_some();
-            if let Some(why) = &unknown {
-                let subscribers = if part == Part::Company {
-                    company_open_subscribers(lowered, &engine.events, |o| {
-                        installed_now(lowered, session, o) && (with_dependencies || !lowered.dependency[o])
-                    })
-                } else {
-                    Vec::new()
-                };
-                for &(oi, ri) in subscribers.iter().chain(routines) {
-                    let why = format!("install code {} was not run: {why}", label(lowered, oi, ri));
-                    refuse(lowered, session, skipped, &in_company, &company, ((oi, ri), why));
-                }
-                continue;
-            }
+            let at = (in_company.as_str(), company.as_str());
             // The group 1 probe measured the per-company part in the session company (al-vm `group1_sessions.rs`): there the
             // Company Triggers run in the `Login` shape. Off again before the next company or part.
             let measured = part == Part::Company && in_company == company;
@@ -706,18 +694,25 @@ fn install_app_under_test(
                 installed_now(lowered, session, o) && (with_dependencies || !lowered.dependency[o])
             });
             let open = if part == Part::Company {
-                company_open(lowered, session, skipped, with_dependencies)
+                let all = installed_open_subscribers(lowered, session, with_dependencies);
+                let what = "the Company Triggers subscribers of the install session";
+                run_watched(lowered, session, skipped, at, (what, &all), unknown.as_deref(), |s| {
+                    run_subscribers(lowered, s, &all)
+                })
             } else {
-                Ok(())
+                Ok(None)
             };
             session.end_group1_install_routine(open.is_ok());
-            match open {
+            // ADR-083 decision 2: the routines run after a Company Triggers subscriber that could not run too; what they
+            // write is watched.
+            let open_stopped = match open {
                 Err(stopped) => {
-                    let refused: Vec<_> = open_subscribers.iter().chain(routines).copied().collect();
-                    unknown = stopped.roll_back(lowered, session, skipped, (&in_company, &company), &refused);
+                    unknown = stopped
+                        .roll_back(lowered, session, skipped, at, &open_subscribers)
+                        .or(unknown);
                     let why = stopped.why;
                     // What the subscribers wrote before the one that could not run is rolled back, and BC would have
-                    // kept it: a test that touches what any of them can write is not run either.
+                    // kept it: a test that touches what any of them can write runs marked too (ADR-083 decision 2).
                     for &(so, sr) in &open_subscribers {
                         refuse(
                             lowered,
@@ -740,57 +735,45 @@ fn install_app_under_test(
                             ),
                         );
                     }
-                    for &(oi, ri) in routines {
-                        refuse(
-                            lowered,
-                            session,
-                            skipped,
-                            &in_company,
-                            &company,
-                            (
-                                (oi, ri),
-                                format!(
-                                    "install routine {} could not run: Company Triggers before it: {why}",
-                                    label(lowered, oi, ri)
-                                ),
-                            ),
-                        );
-                    }
+                    Some(format!("Company Triggers before it could not run: {why}"))
                 }
-                Ok(()) => {
+                Ok(left) => {
                     session.commit_transaction();
-                    for &(oi, ri) in routines {
-                        session.set_group1_install_shape(group1_trigger_shape(lowered, measured, (oi, ri)));
-                        if let Some(why) = &unknown {
-                            let why = format!("install code {} was not run: {why}", label(lowered, oi, ri));
-                            refuse(lowered, session, skipped, &in_company, &company, ((oi, ri), why));
-                        } else if let Err(stopped) = watching_skipped(lowered, session, skipped, &[(oi, ri)], |s| {
-                            run_routine(lowered, s, oi, ri)
-                        }) {
-                            session.end_group1_install_routine(false);
-                            unknown =
-                                stopped.roll_back(lowered, session, skipped, (&in_company, &company), &[(oi, ri)]);
-                            refuse(
-                                lowered,
-                                session,
-                                skipped,
-                                &in_company,
-                                &company,
-                                (
-                                    (oi, ri),
-                                    format!(
-                                        "install routine {} could not run: {}",
-                                        label(lowered, oi, ri),
-                                        stopped.why
-                                    ),
-                                ),
-                            );
-                        } else {
-                            session.end_group1_install_routine(true);
-                            // A routine that ran is durable before the next one starts: a later one that cannot run
-                            // must not take its writes with it.
-                            al_builtins::native::Ctx::commit(session).expect("commit");
-                        }
+                    unknown = left.or(unknown);
+                    None
+                }
+            };
+            for &(oi, ri) in routines {
+                session.set_group1_install_shape(group1_trigger_shape(lowered, measured, (oi, ri)));
+                let after = open_stopped.clone().or_else(|| unknown.clone());
+                let what = format!("install code {}", label(lowered, oi, ri));
+                match run_watched(
+                    lowered,
+                    session,
+                    skipped,
+                    at,
+                    (&what, &[(oi, ri)]),
+                    after.as_deref(),
+                    |s| run_routine(lowered, s, oi, ri),
+                ) {
+                    Err(stopped) => {
+                        session.end_group1_install_routine(false);
+                        unknown = stopped
+                            .roll_back(lowered, session, skipped, at, &[(oi, ri)])
+                            .or(unknown);
+                        let why = format!(
+                            "install routine {} could not run: {}",
+                            label(lowered, oi, ri),
+                            stopped.why
+                        );
+                        refuse(lowered, session, skipped, &in_company, &company, ((oi, ri), why));
+                    }
+                    Ok(left) => {
+                        session.end_group1_install_routine(true);
+                        unknown = left.or(unknown);
+                        // A routine that ran is durable before the next one starts: a later one that cannot run must
+                        // not take its writes with it.
+                        al_builtins::native::Ctx::commit(session).expect("commit");
                     }
                 }
             }
@@ -816,9 +799,9 @@ pub(crate) fn group1_trigger_shape(lowered: &Lowered, measured: bool, (oi, ri): 
 }
 
 /// Records that install routine `what.0` could not run in company `in_company` (`what.1` says why). In the session
-/// company, or in the per-database part, a test that touches a table the routine touches is not run. In another declared
-/// company (`--companies`, ADR-046 decision 6) the tables the routine would have written there are not known: a shared one
-/// everywhere (a test that touches it is not run), a per-company one only in that company, refused at run time
+/// company, or in the per-database part, a test that touches a table the routine touches runs after it, marked (ADR-083
+/// decision 2). In another declared company (`--companies`, ADR-046 decision 6) the tables the routine would have written
+/// there are not known: a shared one everywhere (a test that touches it runs marked), a per-company one only in that company, refused at run time
 /// (`Session::mark_company_unknown`).
 fn refuse(
     lowered: &Lowered,
@@ -881,7 +864,7 @@ fn with_subscribers(
 
 /// Assumption `subscriber-publisher-by-id` for install code: an Extension Triggers install subscriber of an app under test
 /// written with the bare id 2000000010 runs as the one that names the codeunit (corpus PR 1466, SbiSubscriberByIdTests.al:276;
-/// al-vm `Registry::is_by_id_install`; a dependency app's one refuses every test, `Registry::dependency_platform_by_id`). Its
+/// al-vm `Registry::is_by_id_install`; a dependency app's one is a refused step every test runs after, `Registry::dependency_platform_by_id`). Its
 /// row changes exist only through it, so every table it and the subscribers it reaches insert into, modify, rename or delete
 /// from (`baseline::tables_changed_or_loaded`) marks a test that touches it (`InstallFacts::assumed`).
 fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, order: MethodOrder, out: &mut InstallFacts) {
@@ -903,7 +886,7 @@ fn in_session_company(in_company: &str, session_company: &str) -> bool {
 }
 
 /// Records that install code that ran in declared company `in_company`, not the session company, may have written the
-/// tables `written` there, which are then not known: a shared one everywhere (a test that touches it is not run), a
+/// tables `written` there, which are then not known: a shared one everywhere (a test that touches it runs marked), a
 /// per-company one only in that company, refused at run time (`Session::mark_company_unknown`).
 fn refuse_in_other_company(
     lowered: &Lowered,
@@ -1140,8 +1123,10 @@ pub(crate) fn company_open_subscribers(
 /// BC does in each company before the per-company install routines (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder,
 /// subscribers at corpus:"LT BF Company Open Subs"). Pinned for the app's own subscribers; the owner
 /// decided that every installed app's subscribers get them (ADR-046 amendment 1, A4 item 4, 2026-10-19), an assumption until
-/// probe Q3: the tables that relies on mark the tests that touch them (`facts`, `InstallFacts::assumed`). A subscriber of
-/// any app that cannot run here stops the app's per-company install routines, and what it and they touch is refused.
+/// probe Q3: the tables that relies on mark the tests that touch them (`facts`, `InstallFacts::assumed`). This runs them
+/// for the install baseline (`baseline_roots.rs`): a subscriber of any app that cannot run here stops the app's
+/// per-company install routines, and what it and they touch is refused. The apps under test run the same subscribers
+/// through [`run_watched`] (`install_app_under_test`, ADR-083 decision 2).
 ///
 /// `with_dependencies` false (a company other than the session company under `--companies`): the dependency apps'
 /// subscribers do not run there without backup data (ADR-046 decision 5, amendment 2). Selected backup companies also
@@ -1153,16 +1138,21 @@ pub(crate) fn company_open(
     skipped: &[al_vm::SkippedInstall],
     with_dependencies: bool,
 ) -> Result<(), Stopped> {
-    let engine = session.engine.clone();
-    let not_installed = session.apps_not_installed().cloned().unwrap_or_default();
-    let objs = &lowered.program.objects;
-    let all = company_open_subscribers(lowered, &engine.events, |o| {
-        !not_installed.contains(&objs[o].app) && (with_dependencies || !lowered.dependency[o])
-    });
+    let all = installed_open_subscribers(lowered, session, with_dependencies);
     if all.is_empty() {
         return Ok(());
     }
     watching_skipped(lowered, session, skipped, &all, |s| run_subscribers(lowered, s, &all))
+}
+
+/// The Company Triggers subscribers [`company_open`] runs: those of the installed apps, without the dependency apps' when
+/// `with_dependencies` is false.
+fn installed_open_subscribers(lowered: &Lowered, session: &Session, with_dependencies: bool) -> Vec<(usize, usize)> {
+    let not_installed = session.apps_not_installed().cloned().unwrap_or_default();
+    let objs = &lowered.program.objects;
+    company_open_subscribers(lowered, &session.engine.events, |o| {
+        !not_installed.contains(&objs[o].app) && (with_dependencies || !lowered.dependency[o])
+    })
 }
 
 /// Runs `subs` in order; why the first that cannot run cannot.
@@ -2031,23 +2021,73 @@ impl Stopped {
             label(lowered, self.root.0, self.root.1),
             self.why
         );
-        if at_home {
-            written.retain(|&x| !crate::runtime::listed_from_objects(lowered, x));
-            if !written.is_empty() {
-                skipped.push(al_vm::SkippedInstall::new(written, why));
-            }
-        } else {
-            refuse_in_other_company(lowered, session, skipped, in_company, written, why);
-        }
+        watch_written(lowered, session, skipped, (in_company, session_company), written, why);
         unknown
     }
 }
 
-/// Runs install code `run` (`roots`: the routines it runs, the first of them first) with the tables of `skipped` watched
-/// (`runtime::watching_skipped_installs`): the install code before it that could not run touches them, and on BC it ran
-/// to its end (scenario s15 of al-runner issue 8115: B counted 0 rows of A's rolled-back routine, BC 2). Install code that
-/// read or wrote one, through any path, did not run to its end either: it is rolled back and refused like a routine the
-/// runner stopped. No statement stopped it, so nothing of the session language and WorkDate is set back
+/// Records that install code in company `in_company` (`session_company`: the session company) wrote `written`, whose rows
+/// are not BC's for reason `why`: in the session company, or the per-database part, the tables join `skipped` (a test that
+/// touches one is marked); in another declared company, [`refuse_in_other_company`].
+fn watch_written(
+    lowered: &Lowered,
+    session: &mut Session,
+    skipped: &mut Vec<al_vm::SkippedInstall>,
+    (in_company, session_company): (&str, &str),
+    mut written: BTreeSet<u32>,
+    why: String,
+) {
+    if in_session_company(in_company, session_company) {
+        written.retain(|&x| !crate::runtime::listed_from_objects(lowered, x));
+        if !written.is_empty() {
+            skipped.push(al_vm::SkippedInstall::new(written, why));
+        }
+    } else {
+        refuse_in_other_company(lowered, session, skipped, in_company, written, why);
+    }
+}
+
+/// Runs install code `what.1` of an app under test (`what.0`: its name; `run` runs it, the first routine first) in company
+/// `at.0` (`at.1`: the session company) with the tables of `skipped` watched (`runtime::watching_skipped_installs`): the
+/// install code before it that did not run to its end touches them, and on BC it ran to its end (scenario s15 of al-runner
+/// issue 8115: B counted 0 rows of A's rolled-back routine, BC 2).
+///
+/// ADR-083 decision 2: it runs to its end. When it read or wrote one of those tables, through any path, or it runs after
+/// install code that left the session's state outside the database unknown (`after`: why), the tables it wrote join
+/// `skipped` ([`watch_written`]). `Ok(Some(why))`: it read or wrote one of them and its reach can leave state outside the
+/// database ([`leaves_outside_rows`]), so what later install code writes is watched too. `Err`: it did not run to its end;
+/// every routine of it is rolled back by the caller, those before the one that stopped too.
+fn run_watched(
+    lowered: &Lowered,
+    session: &mut Session,
+    skipped: &mut Vec<al_vm::SkippedInstall>,
+    at: (&str, &str),
+    (what, roots): (&str, &[(usize, usize)]),
+    after: Option<&str>,
+    run: impl FnOnce(&mut Session) -> Result<(), Stopped>,
+) -> Result<Option<String>, Stopped> {
+    let mark = session.store_mut().change_counter();
+    let (ran, hit) =
+        crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Refused, run);
+    ran.map_err(|stopped| Stopped { mark, ..stopped })?;
+    let leaves = hit
+        .as_ref()
+        .and_then(|_| leaves_outside_rows(&session.engine.clone(), lowered, roots));
+    let why = match (hit, after) {
+        (Some(hit), _) => format!("{what} ran, but {hit}"),
+        (None, Some(after)) => format!("{what} ran after: {after}"),
+        (None, None) => return Ok(None),
+    };
+    let written = session.store_mut().tables_changed_since(mark);
+    watch_written(lowered, session, skipped, at, written, why);
+    Ok(leaves)
+}
+
+/// Runs install code `run` of the install baseline ([`company_open`]; `roots`: the routines it runs, the first of them
+/// first) with the tables of `skipped` watched (`runtime::watching_skipped_installs`): the install code before it that
+/// could not run touches them, and on BC it ran to its end (scenario s15 of al-runner issue 8115). Install code that read
+/// or wrote one, through any path, did not run to its end either: it is rolled back and refused like a routine the runner
+/// stopped (main's result; the apps under test run it, [`run_watched`]). No statement stopped it, so nothing of the session language and WorkDate is set back
 /// (`stopped_state`); and where its reach shows that it can leave something else outside the database (a SingleInstance
 /// codeunit's global, other session state), the rest of the app's install code in this install session is not run
 /// ([`leaves_outside_rows`]; review of al-runner PR 8119, probe n1b).
@@ -2082,12 +2122,15 @@ fn leaves_outside_rows(engine: &Engine, lowered: &Lowered, roots: &[(usize, usiz
     let index = engine.derived(|| crate::runtime::written::ReachIndex::new(&engine.events, lowered));
     roots.iter().find_map(|&(o, r)| {
         let facts = crate::runtime::written::reach_facts(&engine.events, lowered, &index, o, r);
-        let single_instance_global = facts.globals_written.iter().any(|&(g, _)| crate::login::single_instance(lowered, g));
+        let single_instance_global = facts
+            .globals_written
+            .iter()
+            .any(|&(g, _)| crate::login::single_instance(lowered, g));
         let leaves = facts.unknown.is_none() && (single_instance_global || facts.state_writes != 0);
         leaves.then(|| {
             format!(
-                "install code {} read or wrote a table whose rows are not known and was rolled back, but it can change a \
-                 SingleInstance codeunit's global or the session state, which the roll back does not set back",
+                "install code {} read or wrote a table whose rows are not known, and it can change a SingleInstance \
+                 codeunit's global or the session state, which no roll back sets back",
                 label(lowered, o, r)
             )
         })
