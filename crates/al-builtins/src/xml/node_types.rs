@@ -117,11 +117,11 @@ pub(super) fn plain_attribute(name: String, value: String) -> NResult {
 pub(super) fn attribute_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let name = arg_text(a, 0)?;
     create_names::check_create_name(&name, create_names::Site::Attribute)?;
-    plain_attribute(name, arg_text(a, 1)?)
+    plain_attribute(name, content_text(a, 1)?)
 }
 
 pub(super) fn attribute_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let (local, ns, value) = (arg_text(a, 0)?, arg_text(a, 1)?, arg_text(a, 2)?);
+    let (local, ns, value) = (arg_text(a, 0)?, arg_text(a, 1)?, content_text(a, 2)?);
     create_names::check_create_name(&local, create_names::Site::AttributeNs(&ns))?;
     if ns.is_empty() {
         return plain_attribute(local, value);
@@ -173,7 +173,7 @@ pub(super) fn attribute_create_ns_decl(_: &mut dyn Ctx, _: Option<&mut Value>, a
 }
 
 pub(super) fn text_like_create(tag: &'static str, a: &[Value]) -> NResult {
-    let t = arg_text(a, 0)?;
+    let t = content_text(a, 0)?;
     Ok(tagged(
         tag,
         new_node(match tag {
@@ -341,7 +341,7 @@ pub(super) fn pi_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
         "XmlProcessingInstruction",
         new_node(XData::Pi {
             target,
-            data: arg_text(a, 1)?,
+            data: content_text(a, 1)?,
         }),
     ))
 }

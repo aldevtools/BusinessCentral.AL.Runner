@@ -15,7 +15,7 @@ pub(super) fn name_table(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]
 pub(super) fn set_attribute(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     unassigned_element::check(&r, unassigned_element::Member::SetAttribute, a, c.ret_used())?;
     let h = recv(r)?;
-    let (name, value) = (arg_text(a, 0)?, arg_text(a, 1)?);
+    let (name, value) = (arg_text(a, 0)?, content_text(a, 1)?);
     // `SetAttribute('xmlns:q', ..)` raises the XML name error at the colon and adds nothing
     // (corpus:"LT XmT Attributes"/Attribute_Xmlns_Handling Attribute_Xmlns_Handling `af404`, `set_xmlns_q`). Other prefixed names are not pinned.
     if name.strip_prefix("xmlns:").is_some_and(is_ncname) {
@@ -228,7 +228,7 @@ pub(super) fn attrs_remove_all(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [
 
 /// `by_set_attribute`: called for `XmlElement.SetAttribute`, whose attribute keeps that origin (`set_by_set_attribute`).
 pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_attribute: bool) -> NResult {
-    let (name, ns, value) = (arg_text(a, 0)?, arg_text(a, 1)?, arg_text(a, 2)?);
+    let (name, ns, value) = (arg_text(a, 0)?, arg_text(a, 1)?, content_text(a, 2)?);
     check_name(&name)?;
     if ns.is_empty() {
         return unsupported("XmlAttributeCollection.Set with an empty namespace URI (not pinned)");
@@ -273,21 +273,33 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
     Ok(Value::Null)
 }
 
+/// `XmlAttributeCollection.Get(Index, var Attribute)` out of range as a statement raises the index itself as the text, with the
+/// code `IndexOutOfBounds`; the Boolean form returns false and leaves the variable. Assumed (`xml-attrs-get-out-of-range`,
+/// corpus PR 1856, corpus:"LT Xml List Get Bounds"/AttributeCollection_TwoAttributes, AttributeCollection_NoAttributes): an element
+/// of two or of no attributes, the indexes -1, 0, Count+1, Count+2 and 2147483647. Every other count or index keeps its refusal.
 pub(super) fn attrs_get_index(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let owner = owner_of(r)?;
     let Value::Integer(i) = a[0] else {
         return unsupported("attribute index that is not an Integer");
     };
-    match usize::try_from(i - 1)
-        .ok()
-        .and_then(|i| attrs_of(&owner).get(i).cloned())
-    {
+    let attrs = attrs_of(&owner);
+    match usize::try_from(i - 1).ok().and_then(|i| attrs.get(i).cloned()) {
         Some(at) => {
             a[1] = tagged("XmlAttribute", at);
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
-        None => unsupported("XmlAttributeCollection.Get out of range, result unused (error text not pinned yet)"),
+        None => {
+            let count = i32::try_from(attrs.len()).unwrap_or(i32::MAX);
+            let measured_index = [-1, 0, count.saturating_add(1), count.saturating_add(2), i32::MAX].contains(&i);
+            if !matches!(count, 0 | 2) || !measured_index {
+                return unsupported(
+                    "XmlAttributeCollection.Get out of range of a collection the corpus does not measure, result unused",
+                );
+            }
+            crate::assumptions::assume(crate::assumptions::Assumption::XmlAttrsGetOutOfRange);
+            crate::native::raise(i.to_string(), "IndexOutOfBounds")
+        }
     }
 }
 

@@ -168,11 +168,11 @@ pub(super) fn get_child_elements(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     unassigned_element::check(&r, unassigned_element::Member::GetChildElements, a, c.ret_used())?;
     let h = recv(r)?;
     Ok(match a.len() {
-        0 => list_of(child_elements(&h, None)),
+        0 => list_from(child_elements(&h, None), ListOrigin::ChildElements),
         1 => {
             let n = arg_text(a, 0)?;
             check_name(&n)?;
-            list_of(child_elements(&h, Some((&n, None))))
+            list_from(child_elements(&h, Some((&n, None))), ListOrigin::ChildElementsNamed)
         }
         _ => {
             let (n, u) = (arg_text(a, 0)?, arg_text(a, 1)?);
@@ -184,7 +184,7 @@ pub(super) fn get_child_elements(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
 
 pub(super) fn get_child_nodes(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     unassigned_element::check(&r, unassigned_element::Member::GetChildNodes, a, c.ret_used())?;
-    Ok(list_of(children_of(&recv(r)?)))
+    Ok(list_from(children_of(&recv(r)?), ListOrigin::ChildNodes))
 }
 
 pub(super) fn all_descendants(h: &Handle, out: &mut Vec<Handle>) {

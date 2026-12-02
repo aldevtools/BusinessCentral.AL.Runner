@@ -517,6 +517,42 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
     Ok(w.out)
 }
 
+/// `WriteTo` of a document, element or text node whose written text holds a character XML 1.0 does not allow (U+0001 to U+0008,
+/// U+000B, U+000C, U+000E to U+001F, U+FFFE, U+FFFF, or half of a surrogate pair, held as [`crate::native::XML_LONE_HALF_MARK`])
+/// raises `NavNCLArgumentException` with code `Argument`, writing nothing; the nodes were made without error.
+/// - Pinned: `XmlDocument.WriteTo` (Text and OutStream) of a document with one element that holds one text, for U+0001, U+000B and
+///   half of a surrogate pair (xml/XmlDocReadWrite.al:878, corpus:"LT XmT Doc ReadWrite"/WriteTo_Char_Not_Allowed_In_Xml).
+/// - Assumed (`xml-invalid-chars`, corpus PR 1856, corpus:"LT Xml Invalid Chars"): every other document, element and text node, the
+///   characters above, in text, attribute values, CDATA, comments and processing instructions, `WriteTo(Text)`, `WriteTo(OutStream)`.
+/// - Not checked, so main's result stays: an attribute, CDATA, comment, processing instruction or document type written on its own,
+///   `WriteTo` with `XmlWriteOptions` and `InnerXml`.
+pub(super) fn check_xml_chars(h: &Handle, written: &str) -> Result<(), Signal> {
+    if !matches!(kind(h), "XmlDocument" | "XmlElement" | "XmlText") {
+        return Ok(());
+    }
+    let Some(bad) = written.chars().find(|c| parse::is_invalid_xml_char(*c)) else {
+        return Ok(());
+    };
+    if !(kind(h) == "XmlDocument"
+        && is_one_element_with_one_text(h)
+        && matches!(bad, '\u{1}' | '\u{B}' | crate::native::XML_LONE_HALF_MARK))
+    {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlInvalidChars);
+    }
+    Err(nav_argument())
+}
+
+/// A document whose only child is an element without attributes whose only child is a text (the shape of the pin).
+fn is_one_element_with_one_text(doc: &Handle) -> bool {
+    let kids = children_of(doc);
+    let [root] = kids.as_slice() else { return false };
+    if !with(root, |d| matches!(d, XData::Element { attrs, .. } if attrs.is_empty())) {
+        return false;
+    }
+    let inner = children_of(root);
+    matches!(inner.as_slice(), [t] if with(t, |d| matches!(d, XData::Text(_))))
+}
+
 /// The content of `h` without indentation (`InnerXml`).
 pub(super) fn serialize_inner(h: &Handle) -> Result<String, Signal> {
     let mut w = Writer::new(false);

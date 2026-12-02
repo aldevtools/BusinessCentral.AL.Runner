@@ -137,6 +137,11 @@ pub(super) fn read_from_stream(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [
             )
         };
     };
+    if text.chars().any(parse::is_invalid_xml_char) {
+        return unsupported(
+            "XmlDocument.ReadFrom(InStream) of text with a character XML does not allow (only the Text form is measured)",
+        );
+    }
     let mut args = [Value::Text(text.into()), a[1].clone()];
     let result = read_from_text(c, None, &mut args)?;
     a[1] = args[1].clone();

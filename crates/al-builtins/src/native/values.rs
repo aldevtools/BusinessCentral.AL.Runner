@@ -351,7 +351,10 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         }
         Value::Library(name, _) if name.as_str() == "XmlNodeList" => Value::Library(
             name.clone(),
-            std::rc::Rc::new(std::cell::RefCell::new(crate::value::LibraryValue::XmlList(Vec::new()))),
+            std::rc::Rc::new(std::cell::RefCell::new(crate::value::LibraryValue::XmlList(
+                Vec::new(),
+                crate::xml::ListOrigin::Other,
+            ))),
         ),
         Value::Library(name, _) if name.as_str() == "Dialog" => dialog::cleared(name),
         // A cleared Version reads 0.0.0.0 (corpus:"LT Y64 Clear Types"/Y64_Clear_Scalars Y64_Clear_Scalars).

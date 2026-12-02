@@ -20,6 +20,25 @@ pub(super) enum ParseError {
     Unsupported(&'static str),
 }
 
+/// Whether XML 1.0 does not allow `c` in a document, or this runtime holds a lone half of a surrogate pair as `c`
+/// ([`crate::native::XML_LONE_HALF_MARK`]). U+0000 is no Text character (corpus PR 1856, Nul_Is_Not_Held_By_Text).
+pub(super) fn is_invalid_xml_char(c: char) -> bool {
+    matches!(c, '\u{1}'..='\u{8}' | '\u{B}' | '\u{C}' | '\u{E}'..='\u{1F}' | '\u{FFFE}' | '\u{FFFF}')
+        || c == crate::native::XML_LONE_HALF_MARK
+}
+
+/// The message of .NET for the character `shown` that XML does not allow (corpus:"LT XmT Entities Misc"/Entities_CharRefs).
+fn invalid_char_message(shown: u32) -> String {
+    let text = if shown == 0 {
+        ".".to_string()
+    } else if shown < 0x20 || (0xD800..=0xDFFF).contains(&shown) || shown > 0xFFFF || shown >= 0xFFFE {
+        format!("\\u{shown:04X}")
+    } else {
+        char::from_u32(shown).map(String::from).unwrap_or_default()
+    };
+    format!("'{text}', hexadecimal value 0x{shown:02X}, is an invalid character.")
+}
+
 pub(super) struct Parser<'a> {
     s: &'a str,
     i: usize,
@@ -129,6 +148,13 @@ impl Parser<'_> {
             match c {
                 '&' => i = self.reference(raw, i, base, &mut out)?,
                 '<' if attr => return Err(ParseError::Invalid),
+                // A character XML 1.0 does not allow, read from the text itself: the same error as for its character reference
+                // (assumed `xml-invalid-chars`, corpus PR 1856, corpus:"LT Xml Invalid Chars"/ReadFrom_Text_Content_NamesTheCharacter:
+                // U+0001, U+000B, U+001F, U+FFFE and U+FFFF raise code Xml:Xml naming the character; the place is not asserted there).
+                c if self.dom && is_invalid_xml_char(c) => {
+                    crate::assumptions::assume(crate::assumptions::Assumption::XmlInvalidChars);
+                    return self.fail_at(&invalid_char_message(u32::from(c)), base + here);
+                }
                 '\r' => {
                     if raw[i..].starts_with('\n') {
                         i += 1;
@@ -138,7 +164,6 @@ impl Parser<'_> {
                 '\n' | '\t' if attr => out.push(' '),
                 c => out.push(c),
             }
-            let _ = here;
         }
         Ok(out)
     }
@@ -182,17 +207,7 @@ impl Parser<'_> {
                 } else {
                     v
                 };
-                let text = if shown == 0 {
-                    ".".to_string()
-                } else if shown < 0x20 || (0xD800..=0xDFFF).contains(&shown) || shown > 0xFFFF || shown >= 0xFFFE {
-                    format!("\\u{shown:04X}")
-                } else {
-                    char::from_u32(shown).map(String::from).unwrap_or_default()
-                };
-                return self.fail_at(
-                    &format!("'{text}', hexadecimal value 0x{shown:02X}, is an invalid character."),
-                    base + d,
-                );
+                return self.fail_at(&invalid_char_message(shown), base + d);
             }
             out.push(char::from_u32(v).unwrap_or('\u{fffd}'));
             return Ok(end + 1);

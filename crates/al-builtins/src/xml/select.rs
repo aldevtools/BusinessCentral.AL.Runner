@@ -156,7 +156,7 @@ pub(super) fn select_nodes(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
         return Ok(Value::Boolean(false));
     }
     let found = select(c, &h, &arg_text(a, 0)?, None)?;
-    a[1] = list_of(found.clone().unwrap_or_default());
+    a[1] = list_from(found.clone().unwrap_or_default(), ListOrigin::SelectNodes);
     Ok(Value::Boolean(found.is_some()))
 }
 

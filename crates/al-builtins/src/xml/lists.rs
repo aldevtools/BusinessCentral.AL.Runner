@@ -10,7 +10,7 @@ pub fn node_list_items(v: &Value) -> Option<Vec<Value>> {
         // interface) runs zero times (corpus:"LT Y44 Foreach Fresh NodeList"/ForeachNodeList_NeverAssigned ForeachNodeList_NeverAssigned,
         // corpus:"LT Y44 Foreach Fresh NodeList"/ForeachNodeList_InterfaceEmptyReturn ForeachNodeList_InterfaceEmptyReturn, corpus:"LT Y44 Foreach Fresh NodeList"/ForeachNodeList_LocalEmptyReturn ForeachNodeList_LocalEmptyReturn).
         LibraryValue::Empty if name.eq_ignore_ascii_case("XmlNodeList") => Some(Vec::new()),
-        LibraryValue::XmlList(items) => Some(items.iter().map(|n| tagged("XmlNode", n.clone())).collect()),
+        LibraryValue::XmlList(items, _) => Some(items.iter().map(|n| tagged("XmlNode", n.clone())).collect()),
         // An XmlAttributeCollection gives its XmlAttributes in document order (corpus:"PV Label Foreach Probe",
         // staging 8217373).
         LibraryValue::XmlAttrs(owner) => Some(attrs_of(owner).into_iter().map(|a| tagged("XmlAttribute", a)).collect()),
@@ -21,7 +21,7 @@ pub fn node_list_items(v: &Value) -> Option<Vec<Value>> {
 pub(super) fn list_items(r: Option<&mut Value>) -> Result<Vec<Handle>, Signal> {
     match r {
         Some(Value::Library(_, h)) => match &*h.borrow() {
-            LibraryValue::XmlList(v) => Ok(v.clone()),
+            LibraryValue::XmlList(v, _) => Ok(v.clone()),
             LibraryValue::Empty => Ok(Vec::new()),
             _ => unsupported("XmlNodeList method on something else"),
         },
@@ -33,8 +33,57 @@ pub(super) fn list_count(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]
     Ok(Value::Integer(list_items(r)?.len() as i32))
 }
 
+/// The call that made the list in `r`; [`ListOrigin::Other`] for a list nobody assigned.
+fn list_origin(r: &Option<&mut Value>) -> ListOrigin {
+    match r {
+        Some(Value::Library(_, h)) => match &*h.borrow() {
+            LibraryValue::XmlList(_, origin) => *origin,
+            _ => ListOrigin::Other,
+        },
+        _ => ListOrigin::Other,
+    }
+}
+
+/// `XmlNodeList.Get(Index, var Node)` out of range as a statement raises, with the code `IndexOutOfBounds`: index 0 the text
+/// `The parameter index must have a value greater than zero.`, any other index `Index out of bounds.`. The Boolean form returns
+/// false and leaves the variable (the caller).
+/// - Pinned: `GetChildElements(Name)` of three nodes, indexes -1, 0 and 4, and `GetChildNodes()` of an empty element, index 1
+///   (corpus:"LT DE XmlNodeList Get"/Get_WithoutBoolean_Indexes, Get_WithoutBoolean_EmptyList).
+/// - Assumed (`xml-list-get-out-of-range`, corpus PR 1856, corpus:"LT Xml List Get Bounds"): `SelectNodes(Path, List)` of none or
+///   one node, `GetChildNodes()` of none, `GetChildElements()` and `GetChildElements(Name)` of three; the indexes -1, 0, Count+1,
+///   Count+2 and 2147483647.
+/// - Every other list or index keeps its refusal.
+fn out_of_range(origin: ListOrigin, count: usize, i: i32) -> NResult {
+    let count = i32::try_from(count).unwrap_or(i32::MAX);
+    let pinned = matches!(
+        (origin, count, i),
+        (ListOrigin::ChildElementsNamed, 3, -1 | 0 | 4) | (ListOrigin::ChildNodes, 0, 1)
+    );
+    let measured_index = [-1, 0, count.saturating_add(1), count.saturating_add(2), i32::MAX].contains(&i);
+    let measured_list = matches!(
+        (origin, count),
+        (ListOrigin::SelectNodes, 0 | 1)
+            | (ListOrigin::ChildNodes, 0)
+            | (ListOrigin::ChildElements | ListOrigin::ChildElementsNamed, 3)
+    );
+    if !pinned && !(measured_list && measured_index) {
+        return unsupported("XmlNodeList.Get out of range of a list the corpus does not measure, result unused");
+    }
+    if !pinned {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlListGetOutOfRange);
+    }
+    match i {
+        0 => crate::native::raise(
+            "The parameter index must have a value greater than zero.",
+            "IndexOutOfBounds",
+        ),
+        _ => crate::native::raise("Index out of bounds.", "IndexOutOfBounds"),
+    }
+}
+
 pub(super) fn list_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let never_assigned = matches!(&r, Some(Value::Library(_, h)) if matches!(&*h.borrow(), LibraryValue::Empty));
+    let origin = list_origin(&r);
     let items = list_items(r)?;
     let Value::Integer(i) = a[0] else {
         return unsupported("node list index that is not an Integer");
@@ -45,10 +94,9 @@ pub(super) fn list_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) 
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
-        // Get as a statement on a never-assigned list raises (corpus:"LT Y44 Foreach Fresh NodeList"/NodeList_NeverAssigned_Members NodeList_NeverAssigned_Members);
-        // on a filled list out of range it is not pinned.
+        // Get as a statement on a never-assigned list raises (corpus:"LT Y44 Foreach Fresh NodeList"/NodeList_NeverAssigned_Members NodeList_NeverAssigned_Members).
         None if never_assigned => crate::native::raise("Index out of bounds.", "IndexOutOfBounds"),
-        None => unsupported("XmlNodeList.Get out of range, result unused (error text not pinned yet)"),
+        None => out_of_range(origin, items.len(), i),
     }
 }
 

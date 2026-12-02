@@ -9,7 +9,9 @@ pub(super) fn write_to_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
         return Err(uninitialized("XmlNode"));
     }
     let h = recv_write_to(r)?;
-    a[0] = Value::Text(serialize(&h)?.into());
+    let written = serialize(&h)?;
+    check_xml_chars(&h, &written)?;
+    a[0] = Value::Text(written.into());
     Ok(Value::Boolean(true))
 }
 
@@ -84,6 +86,9 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         Some(_) => return unsupported("WriteTo with something that is not an XmlWriteOptions"),
     };
     let text = serialize_with(&h, indent)?;
+    if options.is_none() {
+        check_xml_chars(&h, &text)?;
+    }
     let is_doc = with(&h, |d| matches!(d, XData::Document { .. }));
     let mut utf16 = false;
     let text = if is_doc && !text.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"") {

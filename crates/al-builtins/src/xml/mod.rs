@@ -78,10 +78,30 @@ use xpath::*;
 
 pub(super) type NResult = Result<Value, Signal>;
 
+/// The call that made an `XmlNodeList`: `NodeList.Get` out of range answers only for the calls its probes measured
+/// (`lists::list_get`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListOrigin {
+    /// `SelectNodes(Path, List)` without a namespace manager.
+    SelectNodes,
+    /// `GetChildNodes()`.
+    ChildNodes,
+    /// `GetChildElements()`.
+    ChildElements,
+    /// `GetChildElements(Name)`.
+    ChildElementsNamed,
+    /// Every other call, and a list nobody assigned.
+    Other,
+}
+
 pub(super) fn list_of(items: Vec<Handle>) -> Value {
+    list_from(items, ListOrigin::Other)
+}
+
+pub(super) fn list_from(items: Vec<Handle>, origin: ListOrigin) -> Value {
     Value::Library(
         "XmlNodeList".into(),
-        Rc::new(RefCell::new(LibraryValue::XmlList(items))),
+        Rc::new(RefCell::new(LibraryValue::XmlList(items, origin))),
     )
 }
 
@@ -90,6 +110,20 @@ pub(super) fn arg_text(a: &[Value], i: usize) -> Result<String, Signal> {
         .and_then(crate::native::text_of)
         .map(String::from)
         .ok_or_else(|| Signal::unsupported(format!("XML argument {i} is not text")))
+}
+
+/// The content of a text node, attribute value, CDATA section, comment or processing instruction, from argument `i`. A text that
+/// holds half of a surrogate pair is taken (assumed `xml-invalid-chars`, corpus PR 1856, corpus:"LT Xml Invalid Chars"/
+/// Text_Create, SetAttribute: Create and SetAttribute accept it): the tree holds Rust strings, so each half becomes
+/// [`crate::native::XML_LONE_HALF_MARK`], which `write::check_xml_chars` raises for and every text read back is marked for.
+/// Names and every other argument go through [`arg_text`], which refuses such a text.
+pub(super) fn content_text(a: &[Value], i: usize) -> Result<String, Signal> {
+    match a.get(i) {
+        Some(Value::Text(t) | Value::Code(t)) if t.has_lone() && !t.has_marker() => Ok(char::decode_utf16(t.units())
+            .map(|r| r.unwrap_or(crate::native::XML_LONE_HALF_MARK))
+            .collect()),
+        _ => arg_text(a, i),
+    }
 }
 
 /// The implementation of one catalog overload, if the corpus pins enough of it.
