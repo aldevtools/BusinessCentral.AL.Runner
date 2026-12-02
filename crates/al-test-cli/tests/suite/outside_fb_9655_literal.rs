@@ -27,9 +27,6 @@ const REVIEW: &str = include_str!("../../../../tests/neighbors/9655-literal-prop
 const RELATION: &str =
     include_str!("../../../../tests/neighbors/9655-literal-properties/src/LiteralRelationNeighbors.al");
 
-/// The neighbor of a literal on a page with a sorted view (review of PR 9666, 2026-12-02 00:21Z), with BC's answer (BC 29.1).
-const SORTED: &str = include_str!("../../../../tests/neighbors/9655-literal-properties/src/LiteralSortedNeighbors.al");
-
 /// Every cell passes, flagged with the new entry: both controls of the repro, and each literal alone.
 #[test]
 fn issue_9655_literal_property_cells() {
@@ -111,14 +108,6 @@ fn issue_9666_review_neighbors() {
 #[test]
 fn issue_9666_literal_on_a_related_control_keeps_main() {
     keeps_main_refusal(RELATION, "LT NT3 Nb Tests");
-}
-
-/// The page of corpus pull request 1692 :840 (the literal Editable = true) with the sorted view of
-/// ListNewLineExtraCodeCodedSortedViewPageProperties.al keeps main's refusal at the landing's refresh: no cell gives a literal
-/// on a sorted page (review of PR 9666, 2026-12-02 00:21Z).
-#[test]
-fn issue_9666_literal_on_a_sorted_page_keeps_main() {
-    keeps_main_refusal(SORTED, "LT NT5 Nb Tests");
 }
 
 /// The one test of codeunit `codeunit` in `source` keeps main's refusal at the landing's refresh.

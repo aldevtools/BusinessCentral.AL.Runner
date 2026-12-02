@@ -250,11 +250,12 @@ impl Session {
                         // (ListNewLineExtraCodeCodedLiteralPropertiesValidate.al, corpus pull request 1754, merged at 00ce4f82; review of
                         // al-runner PR 9666, 2026-11-30 09:17Z): a variable's control keeps main's way, and so does a control
                         // with a TableRelation, which no cell gives a literal (LiteralRelationNeighbors.al; review of al-runner
-                        // PR 9666, 2026-12-01 04:39Z). Nor on a page with a sorted view: no cell gives a literal there (review
-                        // of al-runner PR 9666, 2026-12-02 00:21Z; the neighbor
-                        // NewLine_SortedViewPagePropertiesLiteralEditableTrue).
-                        && (!Self::carries_literal(c)
-                            || (matches!(c.binding, ir::Binding::Field(_)) && !related && !sorted_wide))
+                        // PR 9666, 2026-12-01 04:39Z). On a page with a sorted view too:
+                        // ListNewLineExtraCodeCodedSortedViewLiteralProperties.al (corpus pull request 1847, open, al-runner issue
+                        // 10024) measures each literal shape of the two files with the view (:855-:897, :1891-:1933) and on the
+                        // view's page with the page properties (:2591-:2647); a related control with a literal there is the
+                        // neighbor NewLine_SortedViewPagePropertiesLaterRelationWithLiteralEditableTrueNotWritten.
+                        && (!Self::carries_literal(c) || (matches!(c.binding, ir::Binding::Field(_)) && !related))
                         && (!related
                             || (!wide && Self::coded_related_value_field(&engine, c, &table))
                             || (Self::coded_landing_related_field(&engine, c, &table) && related_wide(RELATED_WIDE.0))
@@ -1742,7 +1743,7 @@ impl Session {
             (Place::HostField, "applicationarea" | "caption" | "tooltip" | "obsoletetag" | "obsoletereason") => text(),
             // Editable = true, Visible = false and Style = None as literals: ListNewLineExtraCodeCodedLiteralProperties.al
             // (issue 9655, `literal_prop`; `coded_extra_shape_as` takes them only on a control bound to a field of Rec without
-            // a TableRelation, on a page without a sorted view).
+            // a TableRelation).
             (Place::HostField, "editable") => lit(value, "false") || literal_prop(name, value) || pure(),
             (Place::HostField, "styleexpr") => named(),
             (Place::HostField, "visible") => literal_prop(name, value) || pure(),
