@@ -426,6 +426,9 @@ page 50935 "N9956 Types"
                 field(FlagCtl; FlagValue) { trigger OnValidate() begin Log.Add('page.FlagCtl(' + Format(FlagValue) + ')'); end; }
                 field(DayCtl; DayValue) { trigger OnValidate() begin Log.Add('page.DayCtl(' + Format(DayValue) + ')'); end; }
                 field(TimeCtl; TimeValue) { trigger OnValidate() begin Log.Add('page.TimeCtl'); end; }
+                field(GuidCtl; GuidValue) { trigger OnValidate() begin Log.Add('page.GuidCtl'); end; }
+                field(DurCtl; DurValue) { trigger OnValidate() begin Log.Add('page.DurCtl'); end; }
+                field(ArrCtl; ArrValue[1]) { trigger OnValidate() begin Log.Add('page.ArrCtl(' + Format(ArrValue[1]) + ')'); end; }
             }
         }
     }
@@ -434,6 +437,9 @@ page 50935 "N9956 Types"
         FlagValue: Boolean;
         DayValue: Date;
         TimeValue: Time;
+        GuidValue: Guid;
+        DurValue: Duration;
+        ArrValue: array[2] of Enum "N9956 Period";
 }
 
 pageextension 50936 "N9956 Types Ext" extends "N9956 Types"
@@ -455,6 +461,28 @@ pageextension 50936 "N9956 Types Ext" extends "N9956 Types"
             trigger OnBeforeValidate() begin Log.Add('ext.before.TimeCtl'); end;
             trigger OnAfterValidate() begin Log.Add('ext.after.TimeCtl'); end;
         }
+        modify(GuidCtl)
+        {
+            trigger OnBeforeValidate() begin Log.Add('ext.before.GuidCtl'); end;
+            trigger OnAfterValidate() begin Log.Add('ext.after.GuidCtl'); end;
+        }
+        modify(DurCtl)
+        {
+            trigger OnBeforeValidate() begin Log.Add('ext.before.DurCtl'); end;
+            trigger OnAfterValidate() begin Log.Add('ext.after.DurCtl'); end;
+        }
+        modify(ArrCtl)
+        {
+            trigger OnBeforeValidate() begin Log.Add('ext.before.ArrCtl'); end;
+            trigger OnAfterValidate() begin Log.Add('ext.after.ArrCtl'); end;
+        }
     }
+    var Log: Codeunit "N9956 Log";
+}
+
+// The neighbor app's extension of the page the dependency XB extends too.
+pageextension 50937 "N9956 XA ListPlus Two Ext" extends "N9956 XA ListPlus Two"
+{
+    layout { modify(ViewBy) { trigger OnAfterValidate() begin Log.Add('ext.after.ViewBy(' + Format(ViewBy) + ')'); end; } }
     var Log: Codeunit "N9956 Log";
 }

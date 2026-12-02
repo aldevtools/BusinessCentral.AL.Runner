@@ -45,3 +45,22 @@ page 50903 "N9956 XA ListPlus"
     var Log: Codeunit "N9956 Log";
     protected var ViewBy: Enum "N9956 Period";
 }
+
+// A ListPlus page that two other apps extend (the dependency XB and the neighbor app).
+page 50904 "N9956 XA ListPlus Two"
+{
+    PageType = ListPlus;
+    SourceTable = "N9956 Row";
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { trigger OnValidate() begin Log.Add('xa.ViewBy(' + Format(ViewBy) + ')'); end; }
+            }
+        }
+    }
+    var Log: Codeunit "N9956 Log";
+    protected var ViewBy: Enum "N9956 Period";
+}

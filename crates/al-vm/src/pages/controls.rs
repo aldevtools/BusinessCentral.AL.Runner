@@ -2067,7 +2067,8 @@ impl Session {
     /// Whether the SetValue of control `idx` (of type `ty`) on this page, which is not a part and has a source table, equals a
     /// cell of corpus PR 1822 (ModifyVariableControlPageTypes.al). In every cell the control is the page's own, bound to a page
     /// variable and outside a repeater, and the test made no other call on the page since it opened than reads and writes of
-    /// such controls (`PageState::tree_calls`). Then by page type and route:
+    /// such controls (`PageState::tree_calls`). The validate triggers come from one or two extensions of the page's own app, or
+    /// from one extension of another app. Then by page type and route:
     /// - a ListPlus page the test opened with OpenEdit: a control of type Enum, Text, Boolean, Integer, Decimal, Date, Code or
     ///   Option, with or without an OnValidate of its own (:647, :674, :839, :1100);
     /// - a ListPlus page on another route of `opened_by_a_validate_cell_route` (:695-:867); a Card run by `Page.RunModal(Id, Rec)`
@@ -2099,10 +2100,27 @@ impl Session {
                         _ => false,
                     }
             });
-        if !var_control(idx) || !calls_measured {
+        // The extensions that give the control a validate trigger: one or two of the page's own app (ListPlus :647, the other
+        // page types :885-:1037), or one of another app (XApp A's ListPlus :839, :867).
+        let objects = &engine.program.objects;
+        let mut extensions: Vec<usize> = page.controls[idx]
+            .ext_triggers
+            .iter()
+            .filter(|(name, _, _)| name == "onbeforevalidate" || name == "onaftervalidate")
+            .map(|(_, e, _)| *e)
+            .collect();
+        extensions.sort_unstable();
+        extensions.dedup();
+        let page_app = objects[s.object as usize].app;
+        let extensions_measured = match extensions.as_slice() {
+            [_] => true,
+            [a, b] => objects[*a].app == page_app && objects[*b].app == page_app,
+            _ => false,
+        };
+        if !var_control(idx) || !calls_measured || !extensions_measured {
             return false;
         }
-        let test_open_edit = s.test_open_edit() && !s.mode_switched_since_open && !s.lookup;
+        let test_open_edit = s.test_open_edit() && s.still_as_opened();
         if matches!(page_type, Some(T::ListPlus)) && test_open_edit {
             return matches!(
                 ty,

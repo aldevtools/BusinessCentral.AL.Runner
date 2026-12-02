@@ -1080,3 +1080,171 @@ codeunit 50966 "N9956 R Types Trap"
         P.Close();
     end;
 }
+
+// A List opened with OpenView and switched to edit by the Edit action.
+codeunit 50967 "N9956 R List View Edit"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N9956 Log";
+
+    local procedure Init(var Row: Record "N9956 Row"; WithRow: Boolean)
+    begin
+        Row.DeleteAll();
+        if WithRow then begin
+            Row."No." := 'ROW';
+            Row.Insert();
+            Row.SetRecFilter();
+        end;
+        Log.Take();
+    end;
+
+    [Test]
+    procedure List_OpenViewThenEdit()
+    var
+        Row: Record "N9956 Row";
+        P: TestPage "N9956 List";
+    begin
+        Init(Row, true);
+        P.OpenView();
+        P.Edit().Invoke();
+        Log.Take();
+        P.ViewBy.SetValue(Enum::"N9956 Period"::Month);
+        Log.Expect('ext.before.ViewBy(Month);page.ViewBy(Month);ext.after.ViewBy(Month);');
+        P.Close();
+    end;
+}
+
+// A Guid control on a ListPlus page opened with OpenEdit: no cell has the type.
+codeunit 50968 "N9956 R Types Guid"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N9956 Log";
+
+    local procedure Init(var Row: Record "N9956 Row"; WithRow: Boolean)
+    begin
+        Row.DeleteAll();
+        if WithRow then begin
+            Row."No." := 'ROW';
+            Row.Insert();
+            Row.SetRecFilter();
+        end;
+        Log.Take();
+    end;
+
+    [Test]
+    procedure ListPlusTypes_OpenEdit_Guid()
+    var
+        Row: Record "N9956 Row";
+        P: TestPage "N9956 Types";
+    begin
+        Init(Row, true);
+        P.OpenEdit();
+        P.GuidCtl.SetValue(CreateGuid());
+        Log.Expect('ext.before.GuidCtl;page.GuidCtl;ext.after.GuidCtl;');
+        P.Close();
+    end;
+}
+
+// A Duration control on a ListPlus page opened with OpenEdit: no cell has the type.
+codeunit 50969 "N9956 R Types Duration"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N9956 Log";
+
+    local procedure Init(var Row: Record "N9956 Row"; WithRow: Boolean)
+    begin
+        Row.DeleteAll();
+        if WithRow then begin
+            Row."No." := 'ROW';
+            Row.Insert();
+            Row.SetRecFilter();
+        end;
+        Log.Take();
+    end;
+
+    [Test]
+    procedure ListPlusTypes_OpenEdit_Duration()
+    var
+        Row: Record "N9956 Row";
+        P: TestPage "N9956 Types";
+    begin
+        Init(Row, true);
+        P.OpenEdit();
+        P.DurCtl.SetValue(1000);
+        Log.Expect('ext.before.DurCtl;page.DurCtl;ext.after.DurCtl;');
+        P.Close();
+    end;
+}
+
+// A control bound to an element of an array variable on a ListPlus page opened with OpenEdit.
+codeunit 50970 "N9956 R Types Array"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N9956 Log";
+
+    local procedure Init(var Row: Record "N9956 Row"; WithRow: Boolean)
+    begin
+        Row.DeleteAll();
+        if WithRow then begin
+            Row."No." := 'ROW';
+            Row.Insert();
+            Row.SetRecFilter();
+        end;
+        Log.Take();
+    end;
+
+    [Test]
+    procedure ListPlusTypes_OpenEdit_ArrayElement()
+    var
+        Row: Record "N9956 Row";
+        P: TestPage "N9956 Types";
+    begin
+        Init(Row, true);
+        P.OpenEdit();
+        P.ArrCtl.SetValue(Enum::"N9956 Period"::Month);
+        Log.Expect('ext.before.ArrCtl;page.ArrCtl(Month);ext.after.ArrCtl;');
+        P.Close();
+    end;
+}
+
+// A ListPlus page of the dependency that two other apps extend (XB and this app).
+codeunit 50971 "N9956 R Two Apps"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N9956 Log";
+
+    local procedure Init(var Row: Record "N9956 Row"; WithRow: Boolean)
+    begin
+        Row.DeleteAll();
+        if WithRow then begin
+            Row."No." := 'ROW';
+            Row.Insert();
+            Row.SetRecFilter();
+        end;
+        Log.Take();
+    end;
+
+    [Test]
+    procedure XAppListPlusTwo_OpenEdit_TwoApps()
+    var
+        Row: Record "N9956 Row";
+        P: TestPage "N9956 XA ListPlus Two";
+    begin
+        Init(Row, true);
+        P.OpenEdit();
+        Log.Take();
+        P.ViewBy.SetValue(Enum::"N9956 Period"::Month);
+        Log.Expect('xa.ViewBy(Month);xb.after.ViewBy(Month);ext.after.ViewBy(Month);');
+        P.Close();
+    end;
+}
