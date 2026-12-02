@@ -55,7 +55,11 @@ fn raise(publisher: &str, dependent: &str, dependent_src: String) -> (String, Ve
     ];
     let mut lowered = al_testkit::compile_apps(apps);
     let program = Arc::make_mut(&mut lowered.program);
-    let at = program.apps.iter().position(|a| a.id == dependent).expect("the dependent app");
+    let at = program
+        .apps
+        .iter()
+        .position(|a| a.id == dependent)
+        .expect("the dependent app");
     program.apps[at].implied_dependencies = vec![publisher.into()];
     let mut b = al_testkit::Built::new(lowered);
     assumptions::clear_hits();
@@ -69,7 +73,10 @@ fn an_order_that_differs_without_the_implied_dependency_is_flagged() {
     // runs first.
     let (log, hits) = raise("z-floor-publisher", "b-floor-dependent", sub(61210, "D"));
     assert_eq!(log, "P;D;");
-    assert!(hits.contains(&Assumption::ApplicationFloorImpliesDependencies), "{hits:?}");
+    assert!(
+        hits.contains(&Assumption::ApplicationFloorImpliesDependencies),
+        "{hits:?}"
+    );
 }
 
 #[test]
@@ -77,13 +84,23 @@ fn an_order_that_is_the_same_without_the_implied_dependency_is_clean() {
     // Without the dependency the lower app id ("a...") runs first: the same order.
     let (log, hits) = raise("a-floor-publisher", "b-floor-dependent", sub(61210, "D"));
     assert_eq!(log, "P;D;");
-    assert!(!hits.contains(&Assumption::ApplicationFloorImpliesDependencies), "{hits:?}");
+    assert!(
+        !hits.contains(&Assumption::ApplicationFloorImpliesDependencies),
+        "{hits:?}"
+    );
 }
 
 #[test]
 fn a_raise_within_one_app_is_clean() {
     // Only P subscribes when D's app holds no subscriber: one app, no order across apps to ask.
-    let (log, hits) = raise("z-floor-publisher", "b-floor-dependent", "codeunit 61211 \"Floor Empty\" { }".into());
+    let (log, hits) = raise(
+        "z-floor-publisher",
+        "b-floor-dependent",
+        "codeunit 61211 \"Floor Empty\" { }".into(),
+    );
     assert_eq!(log, "P;");
-    assert!(!hits.contains(&Assumption::ApplicationFloorImpliesDependencies), "{hits:?}");
+    assert!(
+        !hits.contains(&Assumption::ApplicationFloorImpliesDependencies),
+        "{hits:?}"
+    );
 }
