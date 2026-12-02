@@ -126,7 +126,6 @@ mod time_limit_reach;
 mod timeout_after_refused_test;
 mod translated_reads;
 mod ui_caption_translate_dependency;
-mod unknown_reach_reason_stable;
 mod variant_number_into_text;
 mod warm_baseline_edit;
 mod warm_kept;

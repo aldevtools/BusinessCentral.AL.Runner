@@ -1,0 +1,23 @@
+{
+  "id": "7a083d00-0b83-4c83-9e83-ad0830000083",
+  "name": "ADR-083 neighbors",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 58300,
+      "to": 58399
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f",
+      "name": "System Application",
+      "publisher": "Microsoft",
+      "version": "27.0.0.0"
+    }
+  ]
+}

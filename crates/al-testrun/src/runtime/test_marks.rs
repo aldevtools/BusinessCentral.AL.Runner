@@ -52,6 +52,8 @@ impl Scratch {
         if let Some(i) = self.ui_answered.iter().position(|(n, _)| n == name) {
             r.ui_answered = std::mem::take(&mut self.ui_answered[i].1);
         }
+        // ADR-083 decision 5: the reporter line of a test after a refused step.
+        r.ran_after_refused = super::after_refused::take_line(&mut self.after_refused, name);
         // A later step may have put another outcome in place of the one the option gave (`corpus::refuse_all`).
         if let Some(i) = self.skipped.iter().position(|(n, _)| n == name) {
             let (_, why) = self.skipped.swap_remove(i);
@@ -67,6 +69,34 @@ mod tests {
 
     fn bare(outcome: Outcome) -> TestResult {
         TestResult::bare(0, 0, 50100, "C".into(), "T".into(), outcome)
+    }
+
+    /// ADR-083 decision 5: a test after refused steps gets one reporter line naming each step once.
+    #[test]
+    fn a_pass_after_refused_steps_gets_one_line_naming_each_step() {
+        use super::super::after_refused::{Step, note};
+        let mut scratch = Scratch::new(crate::host::RunClock::begin());
+        let (a, b) = (
+            Step::new("refused test T1", "r1"),
+            Step::new("refused codeunit C", "r2"),
+        );
+        note(&mut scratch.after_refused, "T", std::slice::from_ref(&a));
+        note(&mut scratch.after_refused, "T", &[a, b]);
+        note(&mut scratch.after_refused, "U", &[Step::new("refused OnRun", "r3")]);
+        let mut r = bare(Outcome::Pass);
+        scratch.move_marks("T", Some(&mut r));
+        assert_eq!(
+            r.ran_after_refused.as_deref(),
+            Some("ran after refused test T1 (r1), refused codeunit C (r2); the missing state may cause this")
+        );
+        let mut f = bare(Outcome::Fail("x".into()));
+        f.test = "U".into();
+        scratch.move_marks("U", Some(&mut f));
+        assert_eq!(
+            f.ran_after_refused.as_deref(),
+            Some("ran after refused OnRun (r3); the missing state may cause this")
+        );
+        assert!(scratch.after_refused.is_empty());
     }
 
     #[test]

@@ -119,7 +119,11 @@ fn copy_fields_into_a_table_with_an_extension_of_another_app_runs() {
 }
 
 #[test]
+// ADR-083 decision 2: the install code stays refused; the test that reads its table runs after it and names it.
 fn copy_rows_into_a_table_with_an_extension_of_another_app_stays_refused() {
     let o = outcome(MAIN_ROWS);
-    assert!(matches!(o, Outcome::NotRun(_)), "{o:?}");
+    assert!(
+        matches!(&o, Outcome::Fail(m) if m.contains("\nran after refused install code (") && m.contains("DataTransfer into")),
+        "{o:?}"
+    );
 }

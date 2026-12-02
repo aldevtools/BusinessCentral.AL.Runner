@@ -164,7 +164,7 @@ pub fn runner_function_measured(runner: Option<(u32, &str)>) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TestEnding {
     Passed,
-    /// `trusted`: the failure is an error the body raised and is not judged not trusted.
+    /// `trusted`: the failure is an error the body raised, after no refused step (ADR-083).
     Failed {
         trusted: bool,
     },
@@ -175,7 +175,7 @@ pub enum TestEnding {
 /// What the end of a test puts back besides its transaction, by the runner's TestIsolation. Under Function the
 /// checkpoint (with the isolated storage and the number sequences for a runner codeunit, `runner_function`). Under
 /// Codeunit (`sequences`) what a failed test leaves of the number sequences (`CodeunitSequences::after_test`;
-/// `trusted`: the failure is not judged not trusted).
+/// `trusted`: the failure ran after no refused step, ADR-083).
 ///
 /// A key or a sequence whose state after that rollback is not measured (it was there before and the test changed it) is
 /// handed to the session: a later test of the codeunit that calls IsolatedStorage or NumberSequence on it is refused at
