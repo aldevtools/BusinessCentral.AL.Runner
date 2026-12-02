@@ -6,7 +6,7 @@
 //! probe and the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedArrayElementControl,
+    ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedArrayElementControl,
 };
 use al_test_cli::report::Outcome;
 
@@ -38,7 +38,6 @@ fn issue_9655_array_element_cells() {
         for id in [
             ListNewLineExtraCodeCodedArrayElementControl,
             ListNewLineExtraCodeCoded,
-            ListNewLineExtraCode,
         ] {
             assert!(marks.contains(&id), "{name}: {marks:?}");
         }

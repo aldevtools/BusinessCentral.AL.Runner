@@ -782,10 +782,10 @@ fn an_update_report_without_its_page_runs_at_the_measured_moments_and_is_refused
             "AfterCommitWithoutWrite after Update: expected its own refusal, got {other:?}"
         )),
     }
-    // A test refused while it ran whose reach sets the type leaves a type that is not known: the next test's pinned shape
-    // refuses. One whose reach sets none leaves the type it had.
+    // A test refused while it ran after it set the type: the next test runs from the type it left (ADR-083 decision 1),
+    // a moment no cell measures, so it is refused with its own reason. One whose reach sets none leaves the type it had.
     match run_alone(&["SetSnapshotAtTestStart", "AtTestStartWithoutWrite"]) {
-        Outcome::NotRun(r) if r.contains("did not run to its end and could set it") => {}
+        Outcome::NotRun(r) if r.starts_with("TransactionType = Update report") && r.contains(UNMEASURED) => {}
         other => wrong.push(format!(
             "AtTestStartWithoutWrite after a refused test that sets the type: expected a refusal, got {other:?}"
         )),

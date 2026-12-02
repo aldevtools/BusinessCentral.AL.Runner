@@ -7,7 +7,7 @@
 //! probe and the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingFieldRelation,
+    ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingFieldRelation,
     ListNewLineExtraCodeCodedLandingRelation, ListNewLineExtraCodeCodedLaterRelationCode,
     ListNewLineExtraCodeCodedPageProperties, ListNewLineExtraCodeCodedSortedView,
     ListNewLineExtraCodeCodedSortedViewPageProperties,
@@ -47,7 +47,6 @@ fn issue_9835_probe_cells() {
             ListNewLineExtraCodeCodedSortedView,
             ListNewLineExtraCodeCodedPageProperties,
             ListNewLineExtraCodeCoded,
-            ListNewLineExtraCode,
         ] {
             assert!(marks.contains(&id), "{name}: {marks:?}");
         }

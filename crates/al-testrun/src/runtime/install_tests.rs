@@ -402,11 +402,11 @@ fn company_triggers_subscribers_of_two_apps_that_share_a_table_are_a_flagged_pas
 }
 
 // ADR-046 amendment 1, A4 item 4: when a Company Triggers subscriber of any installed app cannot run in this runtime, the
-// install session stops there as for the app's own subscribers: what the subscribers did is rolled back, the app's
-// per-company install routines do not run, and a test that touches what they or the subscribers write is not run. The
-// per-database part, which raises no Company Triggers, still runs.
+// install session stops there as for the app's own subscribers: what the subscribers did is rolled back. ADR-083 decision
+// 2: the app's per-company install routines run after it, and a test that touches what they or the subscribers write runs
+// marked. The per-database part, which raises no Company Triggers, runs clean.
 #[test]
-fn when_another_apps_company_triggers_subscriber_cannot_run_the_per_company_install_stops() {
+fn when_another_apps_company_triggers_subscriber_cannot_run_the_per_company_install_runs_marked() {
     let dep = "table 60900 Feature { fields { field(1; K; Code[10]) { } } }
         codeunit 60901 DepOpen {
             [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
@@ -425,16 +425,20 @@ fn when_another_apps_company_triggers_subscriber_cannot_run_the_per_company_inst
             [Test] procedure ReadsWhatTheSubscriberWrote() var F: Record Feature; begin F.FindFirst(); end;
             [Test] procedure ReadsTheOtherRow() var O: Record Other; begin O.Get('O'); end; }";
     let (o, hits) = outcomes_and_hits_of_apps(&[("dep", &[], dep), ("main", &["dep"], main)], "T");
-    assert!(
-        matches!(&o[0].1, Outcome::NotRun(r) if r.contains("Company Triggers before it")),
-        "{o:?}"
+    let of = |n: &str| hits.iter().find(|(t, _)| t == n).map(|(_, h)| h.clone());
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert_eq!(
+        of("ReadsWhatTheInstallWrote"),
+        Some(vec!["ran-after-refused-step"]),
+        "{hits:?}"
     );
     assert!(
-        matches!(&o[1].1, Outcome::NotRun(r) if r.contains("Company Triggers") && r.contains("DepOpenLater.Open")),
+        matches!(&o[1].1, Outcome::Fail(m) if m.starts_with("The Feature table is empty.\nran after refused install code (Company Triggers subscriber codeunit \"DepOpen\".Open")
+            && m.contains("DepOpenLater.Open")),
         "{o:?}"
     );
     assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
-    assert!(hits.is_empty(), "{hits:?}");
+    assert_eq!(of("ReadsTheOtherRow"), None, "{hits:?}");
 }
 
 // Al-runner issue 5751: install code runs without a client. A plain Message does not stop it, GuiAllowed() is false,

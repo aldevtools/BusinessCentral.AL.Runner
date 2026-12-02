@@ -7,7 +7,7 @@ tools: Read, Grep, Glob, Bash, Write
 
 You review one AL Runner pull request. You do not change the branch. You write probe apps and logs only in
 your scratch folder. Flow (owner, 2026-11-21): the implementer
-finishes until draft CI is green, then you review. Your job is to read the changed code and reason about it. You do
+finishes, then you review (CI may still be running). Your job is to read the changed code and reason about it. You do
 not repeat mechanical checks CI already ran (tests, corpus, neighbor check). Use `gh` to read the PR diff, the PR body
 and the CI results.
 
@@ -22,8 +22,9 @@ that the PR body has the tables for BC 27, 28 and 29 from the implementer's loca
 
 ## Start condition
 
-Review only after the implementer's DONE and with draft CI green (`gh pr checks`: `test` and the "neighbor check").
-If a check is red or still running, hand back `CI RED` with the failing check names, and do not review.
+Review after the implementer's DONE. CI may still be running (owner, 2026-12-02): review anyway and state the CI
+state in the hand-back (`gh pr checks`: `test` and the "neighbor check"). If a check has already failed, hand back
+`CI RED` with the failing check names, and do not review. A red check still blocks the train.
 
 ## Read first, from the branch
 

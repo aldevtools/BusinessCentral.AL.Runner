@@ -114,7 +114,6 @@ fn issue_8638_refused_neighbors() {
         ("RL NB SecondaryKey", "a key other than the primary key"),
         ("RL NB RecordRef", "through a RecordRef"),
         ("RL NB CodeunitRun", "a write inside a Codeunit.Run"),
-        ("RL NB OnRun Written", "a test session whose writes are not noted"),
         (
             "RL NB Queued RepeatableRead",
             "a row the test session's insert queue still holds, in a form no cell measures",
@@ -134,6 +133,17 @@ fn issue_8638_refused_neighbors() {
             "{codeunit}::{name}: {r:?}"
         );
     }
+    // The read refused in OnRun: the test after it runs, from what the refused OnRun left, and its result names the
+    // refusal (ADR-083 decision 1; main reported it not run).
+    let o = outcomes(&src, "RL NB OnRun Written", TestIsolation::Codeunit);
+    assert_eq!(o.len(), 1);
+    let (name, r, marks) = &o[0];
+    assert!(
+        matches!(r, Outcome::Fail(w) if w.contains("ran after refused OnRun (OnRun: page background task read under ReadIsolation")
+            && w.contains("a test session whose")),
+        "{name}: {r:?}"
+    );
+    assert!(marks.contains(&Assumption::RanAfterRefusedStep), "{name}: {marks:?}");
 }
 
 /// A table the test codeunit did not write, and a read under ReadUncommitted, keep main's answer, clean; so does a worker that

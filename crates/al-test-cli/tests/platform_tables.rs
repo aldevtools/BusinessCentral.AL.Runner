@@ -2224,23 +2224,33 @@ codeunit 50000 "T" { Subtype = Test;
     assert!(why.contains("TableType `CDS`"), "{why}");
 }
 
-/// An install codeunit that cannot run (here: Confirm, which raises CallbackNotAllowed in install code) holds back the tests that touch the
-/// tables it could have written. AllObj and AllObjWithCaption are listed from the compiled objects only, so an
-/// install that reads them changes nothing a test reads there: a test that reads them still runs
-/// (metadata/CmInstallObjects.al:73-79 reads AllObjWithCaption and then calls Confirm).
+/// An install codeunit that cannot run (here: Confirm, which raises CallbackNotAllowed in install code) is a refused step
+/// (ADR-083): a test that touches the tables it could have written runs after it, flagged `ran-after-refused-step`.
+/// AllObj and AllObjWithCaption are listed from the compiled objects only, so an install that reads them changes nothing
+/// a test reads there: a test that reads them runs unflagged (metadata/CmInstallObjects.al:73-79 reads AllObjWithCaption
+/// and then calls Confirm).
 #[test]
-fn an_install_that_cannot_run_does_not_hold_back_tests_of_the_object_listings() {
-    let o = outcomes(
+fn an_install_that_cannot_run_flags_the_tests_after_it_and_not_the_object_listings() {
+    let o = hits_as(
         r#"table 50001 "Seed" { fields { field(1; Code; Code[30]) { } } keys { key(PK; Code) { Clustered = true; } } }
 codeunit 50002 "Inst" { Subtype = Install;
   trigger OnInstallAppPerCompany() var A: Record AllObjWithCaption; S: Record Seed; begin S.Code := Format(A.Count()); S.Insert(); if Confirm('q') then; end; }
 codeunit 50000 "T" { Subtype = Test;
   [Test] procedure ReadsAllObj() var A: Record AllObjWithCaption; begin A.Get(A."Object Type"::Table, 50001); end;
   [Test] procedure ReadsSeed() var S: Record Seed; begin if S.FindFirst() then; end; }"#,
+        None,
+        "27.5.0.0",
     );
-    passes(&o, "ReadsAllObj");
-    let why = not_run(&o, "ReadsSeed");
-    assert!(why.contains("\"Inst\".OnInstallAppPerCompany could not run"), "{why}");
+    let get = |n: &str| o.iter().find(|(x, _, _)| x == n).cloned().expect(n);
+    assert_eq!(
+        (get("ReadsAllObj").1, get("ReadsAllObj").2),
+        (Outcome::Pass, Vec::<&str>::new())
+    );
+    // ADR-083: the install wrote Seed before it was refused, so a test that reads Seed runs after that step, flagged.
+    assert_eq!(
+        (get("ReadsSeed").1, get("ReadsSeed").2),
+        (Outcome::Pass, vec!["ran-after-refused-step"])
+    );
 }
 
 /// Table Metadata DataCaptionFields lists the ids of the fields named, a table extension's included; LinkedObject reads the
@@ -3059,7 +3069,7 @@ fn feature_key_rows_follow_the_platform_build() {
     let mut wrong = Vec::new();
     // The 14 rows.
     for (bc, platform) in [("29.1.0.0", "29.0.57943.0"), ("29.1.0.0", "29.0.58337.0")] {
-        let (out, _) = run(bc, platform);
+        let (out, hits) = run(bc, platform);
         assert_eq!(out.len(), 9, "{bc} on {platform}: {out:?}");
         for (n, o) in &out {
             if *o != Outcome::Pass || hits.iter().any(|(_, m)| m.contains(&inherits)) {
@@ -3076,7 +3086,7 @@ fn feature_key_rows_follow_the_platform_build() {
         "29.0.61000.0",
         "1.0.0.0",
     ] {
-        let (out, _) = run("29.0.0.0", platform);
+        let (out, hits) = run("29.0.0.0", platform);
         for (n, o) in &out {
             let ok = match n.as_str() {
                 "Bar" | "BarTexts" | "RowCount" | "Order" => matches!(o, Outcome::Fail(_)),
@@ -3100,7 +3110,7 @@ fn feature_key_rows_follow_the_platform_build() {
         ("29.1.0.0", "1.0.0.0", false),
         ("29.2.0.0", "29.0.58337.0", true),
     ] {
-        let (out, _) = run(bc, platform);
+        let (out, hits) = run(bc, platform);
         for (n, o) in &out {
             let ok = match n.as_str() {
                 "Bar" | "BarTexts" | "RowCount" | "Order" if !fourteen => matches!(o, Outcome::Fail(_)),
@@ -4683,7 +4693,12 @@ fn ext_event_outcomes(src: &str, dep: Option<&str>) -> Vec<(String, Outcome, boo
 
 /// Runs test codeunit `T` of `src` and gives each test's outcome and the ids of the assumptions it passed through.
 fn ext_event_hits(src: &str, dep: Option<&str>) -> Vec<(String, Outcome, Vec<&'static str>)> {
-    let (engine, l) = engine_over("main", src, dep, al_sema::check::Roots::default(), FALLBACK_BC);
+    hits_as(src, dep, FALLBACK_BC)
+}
+
+/// [`ext_event_hits`] run as BC build `bc`.
+fn hits_as(src: &str, dep: Option<&str>, bc: &str) -> Vec<(String, Outcome, Vec<&'static str>)> {
+    let (engine, l) = engine_over("main", src, dep, al_sema::check::Roots::default(), bc);
     let oi = l.program.objects.iter().position(|o| o.name == "T").expect("T");
     let mut hits = Vec::new();
     let out = al_testrun::runtime::run_codeunit_full(
@@ -4815,12 +4830,26 @@ codeunit 50111 "EE Plain Sub" {
   [Test] procedure PlainCalls() var E: Record "Event Subscription"; begin E.Get(50111, 'OnPlainSub'); if E."Number of Calls" <> 0 then Error('calls'); end;
 "#;
     let src = format!("{EXT_EVENT_OBJECTS}{subs}codeunit 50000 \"T\" {{ Subtype = Test;\n{tests}}}");
-    let out = ext_event_outcomes(&src, None);
+    let hits = ext_event_hits(&src, None);
+    let out: Vec<_> = hits
+        .iter()
+        .map(|(n, o, ids)| (n.clone(), o.clone(), !ids.is_empty()))
+        .collect();
     let get = |n: &str| out.iter().find(|(x, _, _)| x == n).cloned().expect(n);
-    assert_clean_passes(&[get("BoundRow"), get("Unbound")]);
+    let ids_of = |n: &str| hits.iter().find(|(x, _, _)| x == n).expect(n).2.clone();
+    assert_clean_passes(&[get("BoundRow")]);
+    // Unbound runs after the refused BoundInstances, a step whose state it shares (ADR-083): it passes, flagged.
+    assert_eq!(
+        (get("Unbound").1, ids_of("Unbound")),
+        (Outcome::Pass, vec!["ran-after-refused-step"]),
+        "Unbound runs after a refused test"
+    );
     assert_refused(&[get("BoundInstances"), get("Calls"), get("CallsFilter")]);
-    let plain = get("PlainCalls");
-    assert_eq!((plain.1, plain.2), (Outcome::Pass, false), "main's answer, no flag");
+    assert_eq!(
+        (get("PlainCalls").1, ids_of("PlainCalls")),
+        (Outcome::Pass, vec!["ran-after-refused-step"]),
+        "main's answer; flagged only as a test after a refused one (ADR-083)"
+    );
 }
 
 /// al-runner #8060, object facts corpus PR 1412 holds by one value each: a table of no TableType (ExtensionEventSubscriptionRows.al

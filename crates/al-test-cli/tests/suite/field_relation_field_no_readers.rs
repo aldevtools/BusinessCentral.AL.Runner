@@ -5,7 +5,7 @@
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
-use super::field_extension_package_ids::run;
+use super::field_extension_package_ids::run_alone;
 use super::field_relation_field_no::{assert_clean_pass, assert_refused, outcome};
 use al_sema::workspace::AppKind;
 use al_test_cli::report::Outcome;
@@ -395,7 +395,7 @@ codeunit 50120 T
 /// keep main's clean result, and a Record read passes clean under the pin (FieldRelationFieldNo.al:161-260).
 #[test]
 fn issue_8249_relation_field_no_readers() {
-    let o = run(&[(APP_ID, AppKind::Workspace, SRC)]);
+    let o = run_alone(&[(APP_ID, AppKind::Workspace, SRC)]);
     assert_clean_pass(
         &o,
         &[

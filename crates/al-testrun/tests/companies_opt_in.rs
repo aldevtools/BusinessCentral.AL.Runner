@@ -426,12 +426,13 @@ fn install_code_that_reads_a_dependency_table_stops_in_the_other_company_only() 
     );
     let o = outcomes_of_apps(&[("dep", &[], dep), ("main", &["dep"], &main)]);
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
-    for i in [1, 2] {
-        assert!(
-            matches!(&o[i].1, Outcome::NotRun(r) if r.contains("My Company") && r.contains("decision 6")),
-            "{i}: {o:?}"
-        );
-    }
+    assert!(
+        matches!(&o[1].1, Outcome::NotRun(r) if r.contains("My Company") && r.contains("decision 6")),
+        "{o:?}"
+    );
+    // ADR-083 decision 2: the shared table is not known everywhere; the test that reads it runs after the refused install
+    // code (a flagged pass: the row the other company's run would add is missing).
+    assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
 }
 
 /// Base Application's tables the corpus pins for "My Company" (CDS Connection Setup holds no row there) and one table that
@@ -689,7 +690,7 @@ fn a_company_made_in_the_run_starts_without_company_information_and_copies() {
 // `group1_sessions.rs`) keeps main's refusal: it does not end with A's install session, and B's install code that reads
 // the table is not run.
 #[test]
-fn a_group1_filter_set_in_the_other_company_keeps_mains_refusal() {
+fn a_group1_filter_set_in_the_other_company_marks_the_later_install_codes_reader() {
     let a = format!(
         "table 60950 Item {{ fields {{ field(1; No; Code[20]) {{ }} field(2; Blocked; Boolean) {{ }} }} }}
         codeunit 60952 InstA {{ Subtype = Install;
@@ -702,8 +703,9 @@ fn a_group1_filter_set_in_the_other_company_keeps_mains_refusal() {
         codeunit 60962 T { Subtype = Test;
             [Test] procedure InstallRan() var S: Record Setup; begin S.Get(); end; }";
     let o = outcomes_of_apps(&[("a", &[], &a), ("b", &["a"], b)]);
+    // ADR-083 decision 2: the test runs after the refused install code and names it.
     assert!(
-        matches!(&o[0].1, Outcome::NotRun(r) if r.contains("filter group 1")),
+        matches!(&o[0].1, Outcome::Fail(r) if r.contains("\nran after refused install code (install routine codeunit \"InstB\"")),
         "{o:?}"
     );
 }
@@ -712,7 +714,7 @@ fn a_group1_filter_set_in_the_other_company_keeps_mains_refusal() {
 // then the runner stops it. The roll back takes the row, and the static reach does not name the table: as for a shared table
 // the routine names, a test that reads it is not run (decision 6).
 #[test]
-fn a_shared_table_a_stopped_routine_wrote_through_a_recordref_in_the_other_company_is_refused() {
+fn a_shared_table_a_stopped_routine_wrote_through_a_recordref_in_the_other_company_marks_its_reader() {
     let main = format!(
         "{COMPANY_TABLE}
         table 60902 Shared {{ DataPerCompany = false; fields {{ field(1; K; Code[40]) {{ }} field(2; Blocked; Boolean) {{ }} }} }}
@@ -725,8 +727,9 @@ fn a_shared_table_a_stopped_routine_wrote_through_a_recordref_in_the_other_compa
             [Test] procedure NoTable() begin end; }}"
     );
     let o = outcomes_of_apps(&[("main", &[], &main)]);
+    // ADR-083 decision 2: the test that reads the shared table runs after the refused install code and names it.
     assert!(
-        matches!(&o[0].1, Outcome::NotRun(r) if r.contains("My Company") && r.contains("decision 6")),
+        matches!(&o[0].1, Outcome::Fail(r) if r.starts_with("no row\nran after refused install code (install routine codeunit \"Inst\"")),
         "{o:?}"
     );
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");

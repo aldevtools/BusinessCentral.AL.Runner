@@ -2,7 +2,7 @@
 
 use crate::Session;
 use crate::isolated_storage_reads::{isolated_long_key, refuse_missing_key_form};
-use crate::storage_checkpoint::runner_rollback::Kind;
+use crate::storage_checkpoint::runner_rollback::{Kind, writes};
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -547,6 +547,14 @@ impl Session {
         !scope.contains(':')
     }
 
+    /// The slot scope of DataScope::Company of `company`, as [`Session::storage_scope`] writes it.
+    pub(crate) fn company_scope(scope: &str, company: &str) -> bool {
+        scope
+            .split_once(':')
+            .and_then(|(_, rest)| rest.strip_prefix("company:"))
+            == Some(company)
+    }
+
     fn storage_scope(&self, scope: Option<&Value>) -> Result<String, Signal> {
         let app = self.calling_app();
         match scope {
@@ -604,19 +612,24 @@ impl Session {
             return r;
         }
         let scope = self.storage_scope(scope_at.and_then(|i| args.get(i)))?;
-        self.check_unmeasured_key(&scope, &key)?;
+        self.check_unmeasured_key(&scope, &key, method)?;
         // A key that matches a stored key only without their trailing spaces (isolated_storage_reads.rs `trailing_twin`).
         let slot = self.trailing_twin(method, scope, &key)?;
-        // The runner log keeps the writes by name, a Set of a value that is not a Text apart; a read is logged as one
-        // (runner_rollback.rs).
+        // The runner log keeps the writes by name, a Set or SetEncrypted of a value that is not a Text apart; a read is
+        // logged as one (runner_rollback.rs).
+        let text = matches!(args.get(1), Some(Value::Text(_)));
         let logged = match method {
-            "Set" if matches!(args.get(1), Some(Value::Text(_))) => "Set",
+            "Set" if text => "Set",
             "Set" => "SetNotText",
-            "SetEncrypted" => "SetEncrypted",
+            "SetEncrypted" if text => "SetEncrypted",
+            "SetEncrypted" => "SetEncryptedNotText",
             "Delete" => "Delete",
             _ => "Get",
         };
         self.runner_log_call(Kind::Storage, logged, &slot);
+        if writes(Kind::Storage, logged) {
+            self.note_hub_key_written(&slot);
+        }
         let found = self.ret_used;
         match method {
             "Set" | "SetEncrypted" => {

@@ -5,7 +5,7 @@
 //! pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLaterOtherWrites,
+    ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLaterOtherWrites,
 };
 use al_test_cli::report::Outcome;
 

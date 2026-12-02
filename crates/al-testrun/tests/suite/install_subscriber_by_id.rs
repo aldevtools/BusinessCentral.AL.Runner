@@ -1,8 +1,9 @@
 //! An Extension Triggers install subscriber of the app under test written with the bare id 2000000010 runs as the one that
 //! names the codeunit (corpus tests/al-language/events/subscriber-by-id/SbiSubscriberByIdTests.al:276-298): a test that
 //! reads a table it inserts into or deletes from is a clean pass, as with the name form. The same subscriber in a dependency
-//! app is not measured: every test refuses (`dependency_platform_by_id`).
+//! app is not measured: every test runs after it as a refused step (`dependency_platform_by_id`, ADR-083 owner answer 4).
 
+use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun};
@@ -71,6 +72,16 @@ fn run(publisher: &str, dependency: bool) -> (Outcome, bool) {
 /// The outcome of test `test` of a run of `apps` (of the kinds `kinds`) and whether it ran through an unprobed assumption
 /// (a flagged pass).
 pub(super) fn run_apps(apps: Vec<AppSource>, kinds: Vec<al_sema::AppKind>, test: &str) -> (Outcome, bool) {
+    let r = result_of(apps, kinds, test);
+    (r.outcome, !r.assumptions.is_empty())
+}
+
+/// The result of test `test` of a run of `apps`.
+pub(super) fn result_of(
+    apps: Vec<AppSource>,
+    kinds: Vec<al_sema::AppKind>,
+    test: &str,
+) -> al_testrun::runtime::TestResult {
     let manifests = vec![Manifest::default(); apps.len()];
     let rt = CorpusRuntime::try_run_suites_with(
         apps,
@@ -83,13 +94,11 @@ pub(super) fn run_apps(apps: Vec<AppSource>, kinds: Vec<al_sema::AppKind>, test:
         &RunOptions::default(),
     )
     .expect("runs");
-    let r = rt
-        .results()
+    rt.results()
         .iter()
         .find(|t| t.test == test)
         .expect("the test ran")
-        .clone();
-    (r.outcome, !r.assumptions.is_empty())
+        .clone()
 }
 
 const NAME: &str = "Codeunit::\"Extension Triggers\"";
@@ -100,13 +109,27 @@ fn a_test_reading_the_row_of_a_bare_id_install_subscriber_of_the_app_under_test_
     assert!(matches!(o, Outcome::Pass) && !flagged, "{o:?}, flagged {flagged}");
 }
 
-/// The probe measured a bare-id subscriber of the app under test only: one of a dependency app refuses every test.
+/// The probe measured a bare-id subscriber of the app under test only: one of a dependency app is a refused step, and every
+/// test runs after it (ADR-083 owner answer 4). The subscriber did not insert its row, so this test fails and names it.
 #[test]
-fn a_bare_id_install_subscriber_of_a_dependency_refuses_the_test() {
-    let (o, _) = run("2000000010", true);
+fn a_bare_id_install_subscriber_of_a_dependency_is_a_refused_step_of_the_test() {
+    let r = result_of(
+        vec![
+            app("test", &["lib"], TEST.into()),
+            app("lib", &[], installer("2000000010")),
+        ],
+        vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency],
+        "ReadsRow",
+    );
     assert!(
-        matches!(&o, Outcome::NotRun(why) if why.contains("2000000010")),
-        "{o:?}"
+        matches!(&r.outcome, Outcome::Fail(why) if why.contains("\nran after refused dependency subscriber (") && why.contains("2000000010")),
+        "{:?}",
+        r.outcome
+    );
+    assert!(
+        r.assumptions.contains(&Assumption::RanAfterRefusedStep),
+        "{:?}",
+        r.assumptions
     );
 }
 

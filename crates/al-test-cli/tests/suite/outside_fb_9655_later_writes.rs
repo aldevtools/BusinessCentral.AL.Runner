@@ -6,7 +6,7 @@
 //! neighbor app. Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLaterOtherWrites,
+    ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLaterOtherWrites,
 };
 use al_test_cli::report::Outcome;
 
@@ -30,7 +30,6 @@ fn issue_9655_later_other_writes_cells() {
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
         assert!(marks.contains(&ListNewLineExtraCodeCoded), "{name}: {marks:?}");
-        assert!(marks.contains(&ListNewLineExtraCode), "{name}: {marks:?}");
         assert_eq!(
             marks.contains(&ListNewLineExtraCodeCodedLaterOtherWrites),
             !name.contains("ModifyAlls"),
