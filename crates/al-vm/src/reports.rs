@@ -5,6 +5,7 @@
 //! (`Signal::Unsupported`) and listed in docs/probes-needed.md. In particular a run whose request
 //! page would open is refused: request pages arrive with the page work.
 
+use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
 use crate::transactions::TxModel;
@@ -3327,9 +3328,8 @@ impl Session {
         fn walk(vm: &Session, run: &Run, r: ItemRef, out: &mut Vec<dataset::DeclaredItem>) -> Result<(), Signal> {
             let item = run.item(r);
             let table = item.table.and_then(|t| vm.engine.tables.get(t).cloned().flatten());
-            let major = vm.engine.target.as_ref().map_or(29, |t| t.bc.major);
             let ty = |o: usize, c: &ir::ReportColumn| -> Result<(String, Option<&'static str>), Signal> {
-                let ty = crate::data_file_types::column(vm, o, table.as_deref(), c, major);
+                let ty = crate::data_file_types::column(vm, o, table.as_deref(), c, vm.engine.target.as_ref());
                 Ok((dataset::dataset_name(&c.name)?, ty))
             };
             let mut columns = Vec::new();
@@ -3704,11 +3704,11 @@ impl Session {
             }
         };
         // A Time, DateTime, Duration, BigInteger or Guid column (data_file_types.rs); under a FormatRegion it is not pinned.
-        let major = self.engine.target.as_ref().map_or(29, |t| t.bc.major);
-        let (schema_type, data) = match crate::data_file_types::of_value(&value, major) {
+        let target = self.engine.target.as_ref();
+        let (schema_type, data) = match crate::data_file_types::of_value(&value, target) {
             Some((ty, d)) if schema_type.is_none() && !regional && !media => (Some(ty), d),
             // An empty Media or MediaSet field: the Guid type, the element left out (Y67SaveAsXmlColumns.al:388).
-            _ if media => (crate::data_file_types::guid_type(major), dataset::DataFileText::Omit),
+            _ if media => (Some(guid_type(target)), dataset::DataFileText::Omit),
             _ => (schema_type.or_else(|| self.data_file_member_type(&value, &text)), data),
         };
         Ok(Column {

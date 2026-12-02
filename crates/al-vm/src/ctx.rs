@@ -150,10 +150,12 @@ impl al_builtins::native::Ctx for Session {
         Session::supported_major(self)
     }
     fn http_probe_1424_measured(&self) -> bool {
-        al_version::http_probe_1424_measured(self.engine.target.as_ref())
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::measured_in(target, al_version::http_probe_1424_measured(target))
     }
     fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
-        al_builtins::media::measured_jpeg_logo(bytes, self.engine.target.as_ref())
+        let target = self.engine.target.as_ref();
+        al_builtins::media::measured_jpeg_logo(bytes, target).map(|r| al_builtins::assumptions::inherited_in(target, r))
     }
     fn error_text_raise(&self) -> Result<(), Signal> {
         // An Error of a CaptionClass run is measured only where `CaptionDialogs` lets it raise (record/captions/
@@ -369,7 +371,8 @@ impl al_builtins::native::Ctx for Session {
         self.test_local_blob_fields.holds(b)
     }
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
-        al_version::temporary_table_blob_line_breaks_measured(self.engine.target.as_ref())
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::measured_in(target, al_version::temporary_table_blob_line_breaks_measured(target))
     }
     fn calling_object(&self) -> Option<(String, String)> {
         let obj = *self.frames.last()?;
