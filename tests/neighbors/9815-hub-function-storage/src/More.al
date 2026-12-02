@@ -185,3 +185,138 @@ codeunit 98176 "N15 Next Writes Third Reads"
             Error('got %1', V);
     end;
 }
+
+// Chains longer than the cells read: K4's shape with the key read in the third test, K5's with the fourth, and the fifth (an
+// extrapolation of the readings of the probe in assumption hub-function-storage).
+codeunit 98177 "N15 K4 Third Test Reads"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Commit();
+        IsolatedStorage.SetEncrypted('NB36', 'v1', DataScope::Module);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB36', DataScope::Module, V);
+        if V <> 'v0' then
+            Error('got %1', V);
+    end;
+
+    [Test]
+    procedure C_Reads()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB36', DataScope::Module, V);
+        if V <> 'v0' then
+            Error('got %1', V);
+    end;
+}
+
+codeunit 98178 "N15 K5 Fourth Test Reads"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Commit();
+        IsolatedStorage.Set('NB37', 'v1', DataScope::Company);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB37', DataScope::Company, V);
+        if V <> 'v0' then
+            Error('got %1', V);
+    end;
+
+    [Test]
+    procedure C_Reads()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB37', DataScope::Company, V);
+        if V <> 'v0' then
+            Error('got %1', V);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB37', DataScope::Company, V);
+        if V <> 'v0' then
+            Error('got %1', V);
+    end;
+}
+
+codeunit 98179 "N15 K5 Fifth Test Reads"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Commit();
+        IsolatedStorage.Set('NB38', 'v1', DataScope::Company);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB38', DataScope::Company, V);
+        if V <> 'v0' then
+            Error('got %1', V);
+    end;
+
+    [Test]
+    procedure C_Reads()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB38', DataScope::Company, V);
+        if V <> 'v0' then
+            Error('got %1', V);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB38', DataScope::Company, V);
+        if V <> 'v0' then
+            Error('got %1', V);
+    end;
+
+    [Test]
+    procedure E_Reads()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB38', DataScope::Company, V);
+        if V <> 'v0' then
+            Error('got %1', V);
+    end;
+}
+

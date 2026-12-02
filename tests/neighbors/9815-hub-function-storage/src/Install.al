@@ -27,5 +27,8 @@ codeunit 98150 "N15 Install"
         IsolatedStorage.Set('NB33', 'v0', DataScope::Company);
         IsolatedStorage.Set('NB34', 'v0', DataScope::Company);
         IsolatedStorage.Set('NB35', 'v0', DataScope::Company);
+        IsolatedStorage.Set('NB36', 'v0', DataScope::Module);
+        IsolatedStorage.Set('NB37', 'v0', DataScope::Company);
+        IsolatedStorage.Set('NB38', 'v0', DataScope::Company);
     end;
 }

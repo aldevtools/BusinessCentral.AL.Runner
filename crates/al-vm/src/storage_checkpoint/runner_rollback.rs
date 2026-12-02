@@ -102,9 +102,20 @@ pub(crate) struct Log {
     kept_values: HashMap<Key, (Sequence, Sequence)>,
     /// The calls of the codeunit's first test, once it ended.
     first: Option<Stretch>,
+    /// Only IsolatedStorage calls are kept: the log of the hub's Function isolation (`hub_rollback.rs`), which keeps its own
+    /// log of NumberSequence calls (`hub_sequences.rs`).
+    storage_only: bool,
 }
 
 impl Log {
+    /// A log of IsolatedStorage calls only.
+    pub(crate) fn storage_only() -> Log {
+        Log {
+            storage_only: true,
+            ..Log::default()
+        }
+    }
+
     /// The stretch that runs now: OnRun until the checkpoint, then the running test.
     fn running(&mut self) -> &mut Stretch {
         if self.in_tests {
@@ -115,6 +126,9 @@ impl Log {
     }
 
     pub(crate) fn call(&mut self, kind: Kind, method: &'static str, key: Key) {
+        if self.storage_only && kind != Kind::Storage {
+            return;
+        }
         let stretch = self.running();
         let commits_before = stretch.commits;
         stretch

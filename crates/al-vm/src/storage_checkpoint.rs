@@ -139,6 +139,12 @@ impl Session {
         self.unmeasured.runner_log = on.then(runner_rollback::Log::default);
     }
 
+    /// As [`Session::begin_runner_log`] for a test codeunit under BC's TestRunnerHub with Function isolation: only the
+    /// IsolatedStorage calls are logged (the hub's NumberSequence calls have their own log, `hub_sequences.rs`).
+    pub fn begin_storage_log(&mut self, on: bool) {
+        self.unmeasured.runner_log = on.then(runner_rollback::Log::storage_only);
+    }
+
     /// Logs the NumberSequence or IsolatedStorage (`kind`) call `method` on `key` ([`Session::begin_runner_log`]).
     pub(crate) fn runner_log_call(&mut self, kind: runner_rollback::Kind, method: &'static str, key: &Key) {
         if let Some(log) = &mut self.unmeasured.runner_log {
