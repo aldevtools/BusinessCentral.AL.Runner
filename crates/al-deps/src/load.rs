@@ -642,6 +642,82 @@ pub fn ships_package_data(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// The `WebServices.xml` at the root of the app folder or package at `path` (BC publishes its rows when it installs the app):
+/// `None` when there is none, `Unread` when it cannot be read or is not of the form `ExportedData`, then
+/// `TenantWebServiceCollection` or `WebServiceCollection` elements, then `TenantWebService` or `WebService` elements of
+/// `ObjectType`, `ObjectID`, `ServiceName` and `Published` texts. A package's entry is read alone (its directory, not the
+/// whole file).
+pub fn web_services_xml(path: &Path) -> al_ir::WebServicesXml {
+    use al_ir::LayoutSource;
+    let bytes = crate::lazy::PackageFiles::new(path.to_path_buf()).file("WebServices.xml");
+    match bytes {
+        None => al_ir::WebServicesXml::None,
+        Some(b) => match parse_web_services(&String::from_utf8_lossy(&b)) {
+            Ok(rows) => al_ir::WebServicesXml::Rows(rows),
+            Err(why) => al_ir::WebServicesXml::Unread(format!("{}: WebServices.xml: {why}", path.display())),
+        },
+    }
+}
+
+/// The rows of a `WebServices.xml` text ([`web_services_xml`]).
+fn parse_web_services(text: &str) -> Result<Vec<al_ir::WebServicesXmlRow>, String> {
+    use quick_xml::events::Event;
+    let mut reader = quick_xml::Reader::from_str(text.trim_start_matches('\u{feff}'));
+    reader.config_mut().trim_text(true);
+    let (mut path, mut rows, mut fields) = (Vec::<String>::new(), Vec::new(), Vec::<(String, String)>::new());
+    loop {
+        match reader.read_event().map_err(|e| e.to_string())? {
+            Event::Eof => break,
+            Event::Start(e) => {
+                let name = String::from_utf8_lossy(e.name().as_ref()).into_owned();
+                let parent = path.last().map(String::as_str);
+                let allowed = matches!(
+                    (path.len(), parent, name.as_str()),
+                    (0, None, "ExportedData")
+                        | (1, _, "TenantWebServiceCollection" | "WebServiceCollection")
+                        | (2, Some("TenantWebServiceCollection"), "TenantWebService")
+                        | (2, Some("WebServiceCollection"), "WebService")
+                        | (3, _, "ObjectType" | "ObjectID" | "ServiceName" | "Published")
+                );
+                if !allowed {
+                    return Err(format!("element <{name}> at depth {}", path.len()));
+                }
+                path.push(name);
+            }
+            Event::Text(t) if path.len() == 4 => {
+                let text = t.unescape().map_err(|e| e.to_string())?.into_owned();
+                fields.push((path[3].clone(), text));
+            }
+            Event::End(_) => {
+                let closed = path.pop().unwrap_or_default();
+                if closed == "TenantWebService" || closed == "WebService" {
+                    let field = |k: &str| -> Result<String, String> {
+                        match fields.iter().filter(|(n, _)| n == k).collect::<Vec<_>>()[..] {
+                            [(_, v)] => Ok(v.clone()),
+                            _ => Err(format!("a <{closed}> without exactly one <{k}>")),
+                        }
+                    };
+                    rows.push(al_ir::WebServicesXmlRow {
+                        tenant: closed == "TenantWebService",
+                        object_type: field("ObjectType")?,
+                        object_id: field("ObjectID")?,
+                        service_name: field("ServiceName")?,
+                        published: field("Published")?,
+                    });
+                    fields.clear();
+                }
+            }
+            Event::Decl(_) | Event::Comment(_) => {}
+            Event::Text(_) if path.len() < 4 => {}
+            _ => return Err(format!("unexpected content at depth {}", path.len())),
+        }
+    }
+    if !path.is_empty() {
+        return Err("the file ends inside an element".into());
+    }
+    Ok(rows)
+}
+
 /// The package data files of the app folder `dir` (`*.navxdata`, `NavApp.LoadPackageData`): path relative to the app (`/`
 /// separators) and content, sorted by path. A folder that holds an `app.json` of its own is another app and is not entered.
 /// A package file gives none (where a package keeps them is not measured).
@@ -836,6 +912,45 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
 mod tests {
     use super::*;
     use crate::zip::testutil::{Builder, navx};
+
+    /// The WebServices.xml of an app folder: its rows in file order (the form of the probe app
+    /// tests/al-language-webservice-geturl/WebServices.xml), none without the file, and `Unread` for another form.
+    #[test]
+    fn an_app_folders_web_services_xml() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(web_services_xml(dir.path()), al_ir::WebServicesXml::None);
+        let file = dir.path().join("WebServices.xml");
+        std::fs::write(
+            &file,
+            "\u{feff}<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ExportedData>\n  <TenantWebServiceCollection>\n    <TenantWebService>\n      <ObjectType>Page</ObjectType>\n      <ServiceName>A&amp;B</ServiceName>\n      <ObjectID>97401</ObjectID>\n      <Published>true</Published>\n    </TenantWebService>\n  </TenantWebServiceCollection>\n  <WebServiceCollection><WebService><ObjectType>Query</ObjectType><ServiceName>Q</ServiceName><ObjectID>100</ObjectID><Published>false</Published></WebService></WebServiceCollection>\n</ExportedData>\n",
+        )
+        .unwrap();
+        let row = |tenant, ty: &str, id: &str, name: &str, published: &str| al_ir::WebServicesXmlRow {
+            tenant,
+            object_type: ty.into(),
+            object_id: id.into(),
+            service_name: name.into(),
+            published: published.into(),
+        };
+        assert_eq!(
+            web_services_xml(dir.path()),
+            al_ir::WebServicesXml::Rows(vec![
+                row(true, "Page", "97401", "A&B", "true"),
+                row(false, "Query", "100", "Q", "false"),
+            ])
+        );
+        for other in [
+            "<ExportedData><TenantWebServiceCollection><TenantWebService><ObjectType>Page</ObjectType></TenantWebService></TenantWebServiceCollection></ExportedData>",
+            "<ExportedData><Other/></ExportedData>",
+            "<ExportedData><TenantWebServiceCollection>",
+        ] {
+            std::fs::write(&file, other).unwrap();
+            assert!(
+                matches!(web_services_xml(dir.path()), al_ir::WebServicesXml::Unread(_)),
+                "{other}"
+            );
+        }
+    }
 
     fn manifest(id: &str, name: &str, version: &str, deps: &[(&str, &str, &str)]) -> String {
         let deps: String = deps
