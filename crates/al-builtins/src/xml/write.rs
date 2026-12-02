@@ -98,7 +98,10 @@ fn checked_values(d: &XData) -> Vec<(String, bool, &'static [char])> {
         XData::Pi { data, .. } => vec![(data.clone(), false, &[])],
         XData::Attribute { value, .. } => vec![(value.clone(), false, &[])],
         XData::DocType { public, subset, .. } => {
-            vec![(public.clone(), false, PUBLIC_ID_MEASURED), (subset.clone(), false, &[])]
+            vec![
+                (public.clone(), false, PUBLIC_ID_MEASURED),
+                (subset.clone(), false, &[]),
+            ]
         }
         _ => Vec::new(),
     }
@@ -126,13 +129,26 @@ impl Writer {
         if !self.check {
             return Ok(());
         }
-        if let Some(c) = value.chars().find(|c| parse::is_invalid_xml_char(*c) || also.contains(c)) {
+        if let Some(c) = value
+            .chars()
+            .find(|c| parse::is_invalid_xml_char(*c) || also.contains(c))
+        {
             self.bad = Some(Unwritable {
                 c,
                 in_text,
                 written: self.out.clone(),
             });
             return Err(nav_argument());
+        }
+        Ok(())
+    }
+
+    /// [`Self::guard`] on each value of the node `h` that [`checked_values`] names.
+    fn guard_node(&mut self, h: &Handle) -> Result<(), Signal> {
+        if self.check {
+            for (value, in_text, also) in with(h, |d| checked_values(d)) {
+                self.guard(&value, in_text, also)?;
+            }
         }
         Ok(())
     }
@@ -176,11 +192,7 @@ impl Writer {
     }
 
     fn node(&mut self, h: &Handle) -> Result<(), Signal> {
-        if self.check {
-            for (value, in_text, also) in with(h, |d| checked_values(d)) {
-                self.guard(&value, in_text, also)?;
-            }
-        }
+        self.guard_node(h)?;
         enum Plan {
             Element {
                 prefix: String,
@@ -519,7 +531,13 @@ pub(super) fn serialize_checked(h: &Handle, indent: bool) -> Result<Result<Strin
     let mut w = Writer::new(indent);
     w.check = matches!(
         kind(h),
-        "XmlDocument" | "XmlElement" | "XmlText" | "XmlCData" | "XmlComment" | "XmlProcessingInstruction" | "XmlAttribute"
+        "XmlDocument"
+            | "XmlElement"
+            | "XmlText"
+            | "XmlCData"
+            | "XmlComment"
+            | "XmlProcessingInstruction"
+            | "XmlAttribute"
     );
     match write_tree(h, &mut w) {
         Ok(()) => Ok(Ok(w.out)),
@@ -529,11 +547,7 @@ pub(super) fn serialize_checked(h: &Handle, indent: bool) -> Result<Result<Strin
 
 fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
     if let Some(t) = attribute_markup(h) {
-        if w.check {
-            for (value, in_text, also) in with(h, |d| checked_values(d)) {
-                w.guard(&value, in_text, also)?;
-            }
-        }
+        w.guard_node(h)?;
         w.out = t?;
         return Ok(());
     }

@@ -3,14 +3,14 @@
 use super::*;
 
 pub(super) fn read_from_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    read_text_into(c, r, a, 1, Statement::Raises)
+    read_text_into(c, r, a, 1, Statement::Raises, true)
 }
 
 /// `XmlDocument.ReadFrom(Text, XmlReadOptions, var XmlDocument)`: the document reads as the form without options
 /// does, whether the options are the default or `PreserveWhitespace` is true or false, for white space inside the
 /// text, around the root and between tags (corpus:"W4 Xml Options Tests": W4 Xml Options Tests.ReadFrom_*, BC 27.5 and 29.0).
 pub(super) fn read_from_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    read_text_into(c, r, a, 2, Statement::Raises)
+    read_text_into(c, r, a, 2, Statement::Raises, true)
 }
 
 /// Which statement forms of a read that fails raise.
@@ -57,9 +57,10 @@ pub(super) fn read_text_into(
     a: &mut [Value],
     out: usize,
     statement: Statement,
+    raw_chars: bool,
 ) -> NResult {
     let text = arg_text(a, 0)?;
-    match parse_document_detail(&text, true)? {
+    match parse_document_detail(&text, true, raw_chars)? {
         Ok(doc) => {
             a[out] = tagged("XmlDocument", doc);
             Ok(Value::Boolean(true))
@@ -105,18 +106,19 @@ pub(super) fn read_text_into(
 /// wrote, a UTF-8 document with a byte order mark). The encoding is the byte order mark's, else UTF-8;
 /// a UTF-16 document and bytes that are not UTF-8 are refused (not pinned).
 pub(super) fn read_from_stream(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let text = match stream_text(c, &a[0]) {
-        Ok(text) => text,
+    let (text, utf8) = match stream_text(c, &a[0]) {
+        Ok(read) => read,
         Err(answer) => return answer,
     };
     let mut args = [Value::Text(text.into()), a[1].clone()];
-    let result = read_text_into(c, None, &mut args, 1, Statement::Raises)?;
+    let result = read_text_into(c, None, &mut args, 1, Statement::Raises, utf8)?;
     a[1] = args[1].clone();
     Ok(result)
 }
 
-/// The text `ReadFrom(InStream, ..)` parses, or its answer when the stream holds none.
-fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<String, NResult> {
+/// The text `ReadFrom(InStream, ..)` parses and whether it was UTF-8 (the encoding corpus PR 1856 read characters XML does not
+/// allow from, XmlReadFromErrors.al:321, :341), or its answer when the stream holds none.
+fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResult> {
     // The stream is read from its position without moving it: `EOS` stays false afterwards (corpus:"PA Xml Contracts":
     // ReadFrom_Stream_Encodings, `ok=Yes eos=No`).
     let bytes = match stream {
@@ -128,7 +130,9 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<String, NResult> {
     };
     // A byte order mark names the encoding; without one, UTF-8, else UTF-16 little endian when the second byte is zero
     // (a text written with TextEncoding::UTF16). Bytes that are neither read as no document.
-    let decoded: Option<String> = if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
+    let bom16 = bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]);
+    let bare16 = bytes.len() >= 2 && bytes.len() % 2 == 0 && bytes[0] != 0 && bytes[1] == 0;
+    let decoded: Option<String> = if bom16 {
         let le = bytes[0] == 0xFF;
         let units: Vec<u16> = bytes[2..]
             .chunks_exact(2)
@@ -141,7 +145,7 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<String, NResult> {
             })
             .collect();
         String::from_utf16(&units).ok()
-    } else if bytes.len() >= 2 && bytes.len() % 2 == 0 && bytes[0] != 0 && bytes[1] == 0 {
+    } else if bare16 {
         let units: Vec<u16> = bytes
             .chunks_exact(2)
             .map(|p| u16::from_le_bytes([p[0], p[1]]))
@@ -159,7 +163,8 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<String, NResult> {
             }
         }
     }
-    decoded.ok_or_else(|| {
+    let utf8 = !(bom16 || bare16);
+    decoded.map(|text| (text, utf8)).ok_or_else(|| {
         if c.ret_used() {
             Ok(Value::Boolean(false))
         } else {
@@ -181,8 +186,8 @@ pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a
         Some(Value::Library(..)) => {}
         other => return unsupported(format!("XmlDocument.ReadFrom with options of {}", other.describe())),
     }
-    let text = match stream_text(c, &a[0]) {
-        Ok(text) => text,
+    let (text, utf8) = match stream_text(c, &a[0]) {
+        Ok(read) => read,
         Err(Err(e @ Signal::Unsupported(_))) => return Err(e),
         Err(Err(_)) => {
             return unsupported(
@@ -194,7 +199,7 @@ pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a
     // A character XML does not allow raises in the statement form too (assumed `xml-read-invalid-chars`, corpus PR 1856,
     // XmlReadFromErrors.al:341 Stream_Options_Form).
     let mut args = [Value::Text(text.into()), a[2].clone()];
-    let result = read_text_into(c, None, &mut args, 1, Statement::InvalidCharOnly)?;
+    let result = read_text_into(c, None, &mut args, 1, Statement::InvalidCharOnly, utf8)?;
     a[2] = args[1].clone();
     Ok(result)
 }

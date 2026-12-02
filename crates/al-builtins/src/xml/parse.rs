@@ -30,7 +30,10 @@ pub(super) fn is_invalid_xml_char(c: char) -> bool {
 /// The message of .NET for a character XML does not allow met in the text itself: the character is quoted as it is, its code in
 /// hexadecimal (assumed `xml-read-invalid-chars`, corpus PR 1856, XmlReadFromErrors.al:227-:448).
 fn raw_invalid_char_message(c: char) -> String {
-    format!("'{c}', hexadecimal value 0x{:02X}, is an invalid character.", u32::from(c))
+    format!(
+        "'{c}', hexadecimal value 0x{:02X}, is an invalid character.",
+        u32::from(c)
+    )
 }
 
 /// The message of .NET for the character reference `shown` that XML does not allow (corpus:"LT XmT Entities Misc"/Entities_CharRefs).
@@ -55,6 +58,9 @@ pub(super) struct Parser<'a> {
     depth: usize,
     /// Parsing for `XmlDocument.ReadFrom`, whose errors are worded differently from an XmlPort import's.
     dom: bool,
+    /// Whether a character XML 1.0 does not allow, met in the text itself, raises: `XmlDocument.ReadFrom` of a text or of a
+    /// UTF-8 stream (the forms corpus PR 1856 measured). Otherwise it is read as main read it.
+    raw_chars: bool,
     /// Where the root element starts.
     root_at: usize,
 }
@@ -98,9 +104,7 @@ impl Parser<'_> {
     /// XmlReadFromErrors.al:355, :368, :381 and the stream forms :394-:420).
     fn invalid_char_in(&self, body: &str, base: usize) -> PResult<()> {
         match body.char_indices().find(|(_, c)| is_invalid_xml_char(*c)) {
-            Some((at, c)) if self.dom => {
-                self.fail_invalid_char(c, base + at)
-            }
+            Some((at, c)) if self.raw_chars => self.fail_invalid_char(c, base + at),
             _ => Ok(()),
         }
     }
@@ -176,7 +180,7 @@ impl Parser<'_> {
                 '<' if attr => return Err(ParseError::Invalid),
                 // A character XML 1.0 does not allow in text or an attribute value raises at its own line and position
                 // (assumed `xml-read-invalid-chars`, corpus PR 1856, XmlReadFromErrors.al:227, :243, :265).
-                c if self.dom && is_invalid_xml_char(c) => {
+                c if self.raw_chars && is_invalid_xml_char(c) => {
                     return self.fail_invalid_char(c, base + here);
                 }
                 '\r' => {
@@ -657,7 +661,7 @@ impl Parser<'_> {
                 self.root_at = self.i;
                 children.push(self.element()?);
                 root_seen = true;
-            } else if let Some(c) = self.peek().filter(|c| self.dom && is_invalid_xml_char(*c)) {
+            } else if let Some(c) = self.peek().filter(|c| self.raw_chars && is_invalid_xml_char(*c)) {
                 // A character XML 1.0 does not allow before or after the root element (assumed `xml-read-invalid-chars`, corpus
                 // PR 1856, XmlReadFromErrors.al:433 `before root`, `after root`).
                 return self.fail_invalid_char(c, self.i);
@@ -696,7 +700,11 @@ pub(super) struct Failure {
 
 /// `Ok(Err(detail))`: not well-formed XML; `detail` is BC's exception text with its position
 /// where the runtime knows it.
-pub(super) fn parse_document_detail(text: &str, dom: bool) -> Result<Result<Handle, Option<Failure>>, Signal> {
+pub(super) fn parse_document_detail(
+    text: &str,
+    dom: bool,
+    raw_chars: bool,
+) -> Result<Result<Handle, Option<Failure>>, Signal> {
     let mut p = Parser {
         s: text,
         i: 0,
@@ -704,6 +712,7 @@ pub(super) fn parse_document_detail(text: &str, dom: bool) -> Result<Result<Hand
         scope: Vec::new(),
         depth: 0,
         dom,
+        raw_chars: dom && raw_chars,
         root_at: 0,
     };
     match p.document() {

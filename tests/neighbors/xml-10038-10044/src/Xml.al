@@ -181,16 +181,13 @@ codeunit 50207 "NXI Invalid Chars Main"
         D.Add(E);
     end;
 
-    [Test] procedure Name_AttributeName() var E: XmlElement; begin E := XmlElement.Create('r'); E.SetAttribute('a' + Ctl(), 'v'); end;
-    [Test] procedure Name_PITarget() var P: XmlProcessingInstruction; begin P := XmlProcessingInstruction.Create('t' + Ctl(), 'd'); end;
-    [Test] procedure Name_ReadFromElementName() var D: XmlDocument; begin if XmlDocument.ReadFrom('<a' + Ctl() + '/>', D) then Error('read'); end;
-    [Test] procedure Name_ReadFromAttributeName() var D: XmlDocument; begin if XmlDocument.ReadFrom('<a b' + Ctl() + '="1"/>', D) then Error('read'); end;
     [Test] procedure OutStream_CDataAlone() var C: XmlCData; T: Record "NXI Blob"; O: OutStream; begin C := XmlCData.Create(Ctl()); T.B.CreateOutStream(O); C.WriteTo(O); end;
     [Test] procedure OutStream_PIAlone() var P: XmlProcessingInstruction; T: Record "NXI Blob"; O: OutStream; begin P := XmlProcessingInstruction.Create('t', Ctl()); T.B.CreateOutStream(O); P.WriteTo(O); end;
     [Test] procedure OutStream_AttributeAlone() var A: XmlAttribute; T: Record "NXI Blob"; O: OutStream; begin A := XmlAttribute.Create('a', Ctl()); T.B.CreateOutStream(O); A.WriteTo(O); end;
     [Test] procedure OutStream_DocCharInAttributeValue() var E: XmlElement; T: Record "NXI Blob"; O: OutStream; begin E := XmlElement.Create('r'); E.SetAttribute('a', Ctl()); T.B.CreateOutStream(O); DocOf(E).WriteTo(O); end;
     [Test] procedure OutStream_DocCharInComment() var E: XmlElement; T: Record "NXI Blob"; O: OutStream; begin E := XmlElement.Create('r'); E.Add(XmlComment.Create(Ctl())); T.B.CreateOutStream(O); DocOf(E).WriteTo(O); end;
     [Test] procedure OutStream_TextIntoWrittenStream() var X: XmlText; T: Record "NXI Blob"; O: OutStream; begin X := XmlText.Create('ok'); T.B.CreateOutStream(O); O.WriteText('abc'); X.WriteTo(O); end;
+    [Test] procedure ReadFrom_Utf16InStream() var D: XmlDocument; T: Record "NXI Blob"; O: OutStream; I: InStream; begin T.B.CreateOutStream(O, TextEncoding::UTF16); O.WriteText('<r>' + Ctl() + '</r>'); T.B.CreateInStream(I, TextEncoding::UTF16); if not XmlDocument.ReadFrom(I, D) then Error('not read'); end;
     [Test] procedure OutStream_WithOptions() var E: XmlElement; W: XmlWriteOptions; T: Record "NXI Blob"; O: OutStream; begin E := XmlElement.Create('r', '', Ctl()); W.PreserveWhitespace(true); T.B.CreateOutStream(O); E.WriteTo(W, O); end;
 }
 
@@ -204,6 +201,25 @@ codeunit 50208 "NXI List Get Refused 2"
     [Test] procedure ListGet_ChildNodesFour_Out_Statement() var D: XmlDocument; R: XmlElement; L: XmlNodeList; N: XmlNode; begin XmlDocument.ReadFrom('<r><a/><b/><c/><d/></r>', D); D.GetRoot(R); L := R.GetChildNodes(); asserterror L.Get(5, N); end;
     [Test] procedure ListGet_ElementSelectNodesNs_Out_Statement() var D: XmlDocument; R: XmlElement; M: XmlNamespaceManager; L: XmlNodeList; N: XmlNode; begin XmlDocument.ReadFrom('<r><a/></r>', D); D.GetRoot(R); M.NameTable(D.NameTable()); R.SelectNodes('a', M, L); asserterror L.Get(2, N); end;
     [Test] procedure AttrGet_FourAttrs_Out_Statement() var A: XmlAttributeCollection; X: XmlAttribute; E: XmlElement; begin E := XmlElement.Create('r'); E.SetAttribute('a', '1'); E.SetAttribute('b', '2'); E.SetAttribute('c', '3'); E.SetAttribute('d', '4'); A := E.Attributes(); asserterror A.Get(5, X); end;
+}
+
+// Names with a character XML does not allow: main's result (corpus PR 1856 measured the error, not yet served).
+codeunit 50209 "NXI Names Main"
+{
+    Subtype = Test;
+
+    local procedure Ctl(): Text
+    var
+        C: Text[1];
+    begin
+        C[1] := 2;
+        exit('x' + C + 'y');
+    end;
+
+    [Test] procedure Name_AttributeName() var E: XmlElement; begin E := XmlElement.Create('r'); E.SetAttribute('a' + Ctl(), 'v'); end;
+    [Test] procedure Name_PITarget() var P: XmlProcessingInstruction; begin P := XmlProcessingInstruction.Create('t' + Ctl(), 'd'); end;
+    [Test] procedure Name_ReadFromElementName() var D: XmlDocument; begin if XmlDocument.ReadFrom('<a' + Ctl() + '/>', D) then Error('read'); end;
+    [Test] procedure Name_ReadFromAttributeName() var D: XmlDocument; begin if XmlDocument.ReadFrom('<a b' + Ctl() + '="1"/>', D) then Error('read'); end;
 }
 
 table 50202 "NXI Blob" { fields { field(1; Id; Integer) { } field(2; B; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
