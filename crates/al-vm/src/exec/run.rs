@@ -411,7 +411,6 @@ impl Session {
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::Special { s, d } => {
-                    self.runner_log_op(None);
                     let v = self.run_special(&chunk.specials[s as usize], f, nl)?;
                     set(&mut f.locals[d as usize], v);
                 }
@@ -488,10 +487,7 @@ impl Session {
                         pc = t as usize;
                     }
                 }
-                Op::DotNet { s, d } => {
-                    self.runner_log_op(None);
-                    self.op_dotnet(&chunk.dotnets[s as usize], f, d, nl)?
-                }
+                Op::DotNet { s, d } => self.op_dotnet(&chunk.dotnets[s as usize], f, d, nl)?,
                 Op::ThisInstance { d } => Self::op_this(f, d),
                 Op::BaseInstance { d } => self.op_base(f, d)?,
                 // A `var` Decimal store reads the value in its register (`var_decimal_aux`).
@@ -622,6 +618,7 @@ impl Session {
     #[inline(never)]
     fn run_special(&mut self, site: &SpecialSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         use al_builtins::builtin_id::ids;
+        self.runner_log_op(Some(site.id));
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
                 let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
@@ -793,6 +790,7 @@ impl Session {
 
     #[inline(never)]
     fn op_dotnet(&mut self, site: &DotNetSite, f: &mut Frame, d: u16, nl: u16) -> Result<(), Signal> {
+        self.runner_log_op(None);
         let v = self.run_dotnet(site, f, nl)?;
         set(&mut f.locals[d as usize], v);
         Ok(())

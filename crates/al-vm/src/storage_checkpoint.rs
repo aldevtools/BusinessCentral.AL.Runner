@@ -170,7 +170,7 @@ impl Session {
     }
 
     /// AL code ran builtin `id` ([`runner_rollback::Log::op`]), or an operation that is no builtin call (`None`: a DotNet
-    /// call, a builtin the VM runs on its own operands, an event subscriber).
+    /// call, an event subscriber).
     #[inline]
     pub(crate) fn runner_log_op(&mut self, id: Option<al_builtins::builtin_id::BuiltinId>) {
         if let Some(log) = &mut self.unmeasured.runner_log {

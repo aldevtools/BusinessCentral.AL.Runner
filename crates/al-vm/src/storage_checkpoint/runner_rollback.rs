@@ -187,8 +187,7 @@ impl Log {
         self.running().commits += 1;
     }
 
-    /// AL code ran builtin `id`, or (`None`) an operation that is no builtin call: a DotNet call, a builtin the VM runs on
-    /// its own operands (`Op::Special`), an event subscriber. The running stretch is no longer quiet unless [`measured_op`]
+    /// AL code ran builtin `id`, or (`None`) an operation that is no builtin call: a DotNet call or an event subscriber. The running stretch is no longer quiet unless [`measured_op`]
     /// lists it.
     #[inline]
     pub(crate) fn op(&mut self, id: Option<BuiltinId>) {
