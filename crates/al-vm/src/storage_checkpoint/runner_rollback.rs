@@ -670,6 +670,36 @@ mod tests {
     }
 
     #[test]
+    fn quiet_needs_every_condition() {
+        let seq = Kind::Sequence;
+        let all = key("");
+        let quiet = stretch(seq, &all, &[("Next", 0)], 0);
+        assert!(quiet.quiet());
+        // One fact flipped each: an AL Commit(), a run commit, a failed run, a written row or temporary Record call.
+        let flipped = [
+            Stretch {
+                commits: 1,
+                ..stretch(seq, &all, &[("Next", 0)], 0)
+            },
+            Stretch {
+                run_commits: 1,
+                ..stretch(seq, &all, &[("Next", 0)], 0)
+            },
+            Stretch {
+                failed_runs: 1,
+                ..stretch(seq, &all, &[("Next", 0)], 0)
+            },
+            Stretch {
+                wrote_rows: true,
+                ..stretch(seq, &all, &[("Next", 0)], 0)
+            },
+        ];
+        for s in &flipped {
+            assert!(!s.quiet());
+        }
+    }
+
+    #[test]
     fn the_no_commit_cells_and_one_fact_flipped_each() {
         let seq = Kind::Sequence;
         let (all, own) = (key(""), key("c"));
