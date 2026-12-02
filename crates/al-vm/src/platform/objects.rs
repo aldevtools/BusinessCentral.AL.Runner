@@ -339,7 +339,7 @@ impl<'a> Catalog<'a> {
             .iter()
             .position(|a| a.id.eq_ignore_ascii_case(al_sema_platform_app_id()));
         let lookup = |graph: crate::app_graph::View<'_>| {
-            let found = match (from.filter(|&a| (a as usize) < graph.apps()), maps.named_in.get(&key)) {
+            match (from.filter(|&a| (a as usize) < graph.apps()), maps.named_in.get(&key)) {
                 (Some(from), Some(apps)) => {
                     let sees = |a: usize| a == from as usize || Some(a) == platform || graph.depends(from as usize, a);
                     let seen: Vec<(u32, bool)> = all
@@ -350,11 +350,10 @@ impl<'a> Catalog<'a> {
                         .collect();
                     // The app's code compiled, so a name it sees in none of its apps means the dependency list read here
                     // is short (an app known under another id): the name is looked up in every app, as before.
-                    if seen.is_empty() { all.to_vec() } else { seen }
+                    one_id(if seen.is_empty() { all } else { &seen[..] })
                 }
-                _ => all.to_vec(),
-            };
-            one_id(&found)
+                _ => one_id(all),
+            }
         };
         // The answer rests on an implied dependency where it differs without them (`app_graph.rs`).
         match self.graph.answer(lookup) {

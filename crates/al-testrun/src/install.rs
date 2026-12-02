@@ -870,7 +870,7 @@ fn with_subscribers(
 /// the subscribers it reaches change or load ([`with_subscribers`], `baseline::tables_changed_or_loaded`):
 /// those rows are what their install leaves to the tests of the other apps.
 fn assume_implied_install_order(engine: &Engine, lowered: &Lowered, order: MethodOrder, out: &mut InstallFacts) {
-    let apps = implied_install_apps(lowered, order);
+    let apps = implied_install_apps(lowered, &engine.events.apps, order);
     if apps.is_empty() {
         return;
     }
@@ -893,11 +893,11 @@ fn assume_implied_install_order(engine: &Engine, lowered: &Lowered, order: Metho
 
 /// The apps whose install answers in the install order `order` differ without the implied dependencies of a corpus run
 /// (`AppInfo::implied_dependencies`, assumption `application-floor-implies-dependencies`): none when the program has none.
-pub(crate) fn implied_install_apps(lowered: &Lowered, order: MethodOrder) -> BTreeSet<u32> {
+/// `graph` is the program's (`events::Registry::apps`).
+pub(crate) fn implied_install_apps(lowered: &Lowered, graph: &AppGraph, order: MethodOrder) -> BTreeSet<u32> {
     let partner: Vec<bool> = (0..lowered.program.apps.len() as u32)
         .map(|a| crate::install_orders::is_partner(lowered, a))
         .collect();
-    let graph = AppGraph::new(&lowered.program.apps);
     differing_apps(graph.both(|v| install_answers(&InstallView::of(lowered, v, order), &partner)))
 }
 
