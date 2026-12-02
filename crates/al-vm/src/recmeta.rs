@@ -987,7 +987,7 @@ impl Session {
             }
             RecordOp::SetView => {
                 let view = al_builtins::native::text_of(args.first().unwrap_or(&Value::Null)).unwrap_or_default();
-                self.set_view(rec, t, &view).map(|()| Value::Null)
+                self.record_set_view(rec, t, &view).map(|()| Value::Null)
             }
             // Returns the group it sets, or the current one without an argument (corpus
             // record/TestRecordRuntimeTextsAndViews.al:Record_FilterGroup_ReturnsTheGroupJustSet_...).

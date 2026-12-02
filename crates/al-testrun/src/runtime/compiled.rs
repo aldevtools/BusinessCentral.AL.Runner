@@ -201,6 +201,9 @@ pub struct RunOptions {
     /// Microsoft app keeps its layout files in the package, and `Media.ExportStream` of a Report Layout List layout reads one
     /// when it is asked for.
     pub layout_sources: Vec<(String, al_ir::LayoutSourceRef)>,
+    /// The assumptions the caller's assembly of the apps rests on, which every test of the program then carries
+    /// (`ir::Program::assumes`): `deps::Dependencies::add_implied_to_folders` of a corpus run (al-runner issue 10028).
+    pub assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The process ends right after this run (the one-shot command lines `al-test-cli` and `al-runner test`): the
     /// compile and the engines are not freed at the end of the run (`retire_at_end`). Never set by a server or by a
     /// caller that runs again in the same process. Default `false`: they are freed on another thread.
