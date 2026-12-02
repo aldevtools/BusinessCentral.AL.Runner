@@ -60,6 +60,38 @@ impl Session {
             && !self.install_scope
     }
 
+    /// The read-side checks of a record operation before it runs: the unseeded-read, coverage and company-table refusals.
+    fn read_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
+        if matches!(
+            method,
+            RecordOp::Find
+                | RecordOp::FindFirst
+                | RecordOp::FindLast
+                | RecordOp::FindSet
+                | RecordOp::Next
+                | RecordOp::Count
+                | RecordOp::IsEmpty
+                | RecordOp::CalcSums
+        ) {
+            let temporary = rec.borrow().temporary;
+            self.unseeded_read(t, temporary, method.name())?;
+            self.coverage_read(t, temporary)?;
+            // `Count` stays answered (it counts only the companies the runtime knows): refusing it loses the baseline case
+            // session-system/TestProbeSessionMiscContracts.al:Company_Names (69815, `Count() >= 1`). Kept, not pinned.
+            if !temporary && self.is_company_table(t) && method != RecordOp::Count {
+                self.company_table_read(rec, method.name())?;
+            }
+        }
+        if matches!(
+            method,
+            RecordOp::Get | RecordOp::GetBySystemId | RecordOp::CalcFields | RecordOp::LoadFields
+        ) {
+            let temporary = rec.borrow().temporary;
+            self.coverage_read(t, temporary)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.connection_check(rec)?;
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
@@ -87,33 +119,7 @@ impl Session {
             self.note_watch_site(t.object);
         }
         self.note_row_code_record_op(method, rec);
-        if matches!(
-            method,
-            RecordOp::Find
-                | RecordOp::FindFirst
-                | RecordOp::FindLast
-                | RecordOp::FindSet
-                | RecordOp::Next
-                | RecordOp::Count
-                | RecordOp::IsEmpty
-                | RecordOp::CalcSums
-        ) {
-            let temporary = rec.borrow().temporary;
-            self.unseeded_read(&t, temporary, method.name())?;
-            self.coverage_read(&t, temporary)?;
-            // `Count` stays answered (it counts only the companies the runtime knows): refusing it loses the baseline case
-            // session-system/TestProbeSessionMiscContracts.al:Company_Names (69815, `Count() >= 1`). Kept, not pinned.
-            if !temporary && self.is_company_table(&t) && method != RecordOp::Count {
-                self.company_table_read(rec, method.name())?;
-            }
-        }
-        if matches!(
-            method,
-            RecordOp::Get | RecordOp::GetBySystemId | RecordOp::CalcFields | RecordOp::LoadFields
-        ) {
-            let temporary = rec.borrow().temporary;
-            self.coverage_read(&t, temporary)?;
-        }
+        self.read_checks(method, rec, &t)?;
         let cx = self.cx_for(rec, &t)?;
         // A Count or IsEmpty of a table whose demo rows the corpus database holds, before the session's own code wrote to it:
         // BC counts 1 Company Information row and 36 Accounting Period rows (session-system/company/
@@ -493,7 +499,8 @@ impl Session {
                     // The extension's triggers bracket the base table's own (tableextensiontrigger/
                     // TestTableExtensionTableTriggers_Tests.al); Insert(false) runs none of them.
                     self.run_insert_delete_ext_trigger(&t, "OnBeforeInsert", rec, call.as_ref())?;
-                    self.run_insert_delete_table_trigger(&t, "OnInsert", rec, call.as_ref(), at_call, insert_xrec)?;
+                    let by = ByStatement::of(call.as_ref(), of_al);
+                    self.run_insert_delete_table_trigger(&t, "OnInsert", rec, by, at_call, insert_xrec)?;
                     self.document_service_insert(&t, rec)?;
                     self.run_insert_delete_ext_trigger(&t, "OnInsert", rec, call.as_ref())?;
                 }
