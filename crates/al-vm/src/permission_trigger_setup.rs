@@ -39,10 +39,7 @@ impl Session {
         let caller_is_mgt = self.frames.last().is_some_and(|&o| {
             heads[o].is_kind(al_ir::ObjKind::Codeunit)
                 && heads[o].id == Some(API_WEBHOOK_NOTIFICATION_MGT)
-                && program
-                    .apps
-                    .get(program.objects[o].app as usize)
-                    .is_some_and(|a| a.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID))
+                && self.of_base_application(program.objects[o].app)
         });
         let measured = self.events.db_setup_table.is_some()
             && method == RecordOp::IsEmpty

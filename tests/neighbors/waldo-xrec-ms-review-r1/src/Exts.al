@@ -50,3 +50,13 @@ tableextension 50005 "NXR M Item" extends "NXR Item"
         Log.Add('M=' + xRec.Name);
     end;
 }
+
+tableextension 50006 "NXR M Partner Vendor" extends "NXR Partner Vendor"
+{
+    trigger OnAfterInsert()
+    var
+        Log: Codeunit "NXR Log";
+    begin
+        Log.Add('M=' + xRec.Name);
+    end;
+}

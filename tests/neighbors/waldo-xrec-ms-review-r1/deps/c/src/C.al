@@ -30,3 +30,15 @@ tableextension 60202 "NXR C Item" extends "NXR Item"
     end;
 }
 
+
+tableextension 60203 "NXR C Partner Vendor" extends "NXR Partner Vendor"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NXR Log";
+    begin
+        if Rec.IsTemporary() then
+            Error('temporary');
+        Log.Add('C=' + xRec.Name);
+    end;
+}

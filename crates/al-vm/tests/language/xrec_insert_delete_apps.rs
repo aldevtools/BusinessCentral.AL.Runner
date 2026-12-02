@@ -326,13 +326,10 @@ fn an_order_that_moves_only_empty_bodies_keeps_the_id_order_unflagged() {
     assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::TableExtSameDependencyApp)));
 }
 
-/// Stand-in Sales Header (table 36) of a Microsoft app, with one OnAfterInsert extension in each of B, D and C (C on B and
-/// D) and two in the app under test, the lowest ids: no cell of corpus PR 1829 has two extensions of one app that declare
-/// the same trigger (XRecMsTablesTests.al:109-612), and `ext_validate_order.rs` `cross_app_order` gives no order there
-/// (review of PR 9995 r1, H1). Main's answer: xRec in an extension's insert trigger refuses.
-#[test]
-fn two_extensions_of_one_app_on_one_trigger_of_a_microsoft_table_keep_mains_answer() {
-    const MS: &str = "e0000000-0000-0000-0000-000000000005";
+/// Stand-in Sales Header (table 36) of the Microsoft app with app id `ms`, with one OnAfterInsert extension in each of B, D
+/// and C (C on B and D) and `main` OnAfterInsert extensions in the app under test, the lowest ids. The insert's result and
+/// the log of the extensions' triggers.
+fn stand_in_sales_header(ms: &str, main: usize) -> (Result<al_builtins::value::Value, Signal>, String) {
     const D: &str = "f0000000-0000-0000-0000-000000000006";
     const C: &str = "a1000000-0000-0000-0000-000000000007";
     let table = r#"
@@ -385,11 +382,20 @@ codeunit 50060 "XO Hdr Test"
         files: vec![(format!("{id}.al"), src)],
     };
     let apps = vec![
-        app(MS, &[], table.to_string()),
-        app(B, &[MS], ext(60100, "B")),
-        app(D, &[MS], ext(60300, "D")),
-        app(C, &[MS, B, D], ext(60200, "C")),
-        app(W, &[MS, C], format!("{}{}{test}", ext(50001, "M1"), ext(50002, "M2"))),
+        app(ms, &[], table.to_string()),
+        app(B, &[ms], ext(60100, "B")),
+        app(D, &[ms], ext(60300, "D")),
+        app(C, &[ms, B, D], ext(60200, "C")),
+        app(
+            W,
+            &[ms, C],
+            format!(
+                "{}{test}",
+                (1..=main)
+                    .map(|i| ext(50000 + i as u32, &format!("M{i}")))
+                    .collect::<String>()
+            ),
+        ),
     ];
     let kinds = vec![
         AppKind::Dependency,
@@ -401,10 +407,36 @@ codeunit 50060 "XO Hdr Test"
     let (w, mut l) = al_sema::lower::compile_apps_with(apps, kinds, &Default::default(), None, Default::default());
     assert!(w.diagnostics.is_empty(), "{:?}", w.diagnostics);
     for a in &mut std::sync::Arc::make_mut(&mut l.program).apps {
-        a.publisher = if a.id == MS { "Microsoft" } else { "Partner" }.to_string();
+        a.publisher = if a.id == ms { "Microsoft" } else { "Partner" }.to_string();
     }
     let mut built = al_testkit::Built::new(l);
     let got = built.run_in("XO Hdr Test", "Go");
     let log = al_testkit::text(built.run_in("XO Hdr Test", "Read"));
+    (got, log)
+}
+
+/// No cell of corpus PR 1829 has two extensions of one app that declare the same trigger (XRecMsTablesTests.al:109-612), and
+/// `ext_validate_order.rs` `cross_app_order` gives no order there (review of PR 9995 r1, H1). Main's answer: xRec in an
+/// extension's insert trigger refuses.
+#[test]
+fn two_extensions_of_one_app_on_one_trigger_of_a_microsoft_table_keep_mains_answer() {
+    let (got, log) = stand_in_sales_header(al_ir::BASE_APPLICATION_APP_ID, 2);
+    assert!(matches!(got, Err(Signal::Unsupported(_))), "{log}");
+}
+
+/// The measured layout (one declaring extension per app) on table 36 of Base Application's app id runs in the cells' order,
+/// app by dependency (XRecMsTablesTests.al:109-612, assumption `xrec-insert-delete-call`).
+#[test]
+fn one_declaring_extension_per_app_on_base_applications_table_runs_in_app_order() {
+    let (got, log) = stand_in_sales_header(al_ir::BASE_APPLICATION_APP_ID, 1);
+    assert!(got.is_ok(), "{got:?} {log}");
+    assert_eq!(log, "B=CALLER;D=CALLER;C=CALLER;M1=CALLER;");
+}
+
+/// The same layout on a table 36 of another app published as "Microsoft": the cells measure Base Application's tables
+/// only, so main's answer (orchestrator note on PR 9999's review: objects by app id, not by table id and publisher).
+#[test]
+fn a_table_of_a_measured_id_in_another_microsoft_app_keeps_mains_answer() {
+    let (got, log) = stand_in_sales_header("e0000000-0000-0000-0000-000000000005", 1);
     assert!(matches!(got, Err(Signal::Unsupported(_))), "{log}");
 }

@@ -32,3 +32,16 @@ tableextension 60102 "NXR B Item" extends "NXR Item"
     end;
 }
 
+
+// Stand-in, in this partner app, of a table id of corpus PR 1829 (23, Vendor): no Base Application table (orchestrator
+// note on the review of PR 9999: a gate reads Base Application's objects by app id).
+table 23 "NXR Partner Vendor"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+}
