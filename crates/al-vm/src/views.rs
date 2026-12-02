@@ -1306,7 +1306,7 @@ fn balanced_with(s: &str, quotes: bool) -> Option<(&str, &str)> {
 }
 
 /// `s` split at each `sep` outside parentheses and quotes (see `balanced`).
-fn split_top(s: &str, sep: char) -> Vec<&str> {
+pub(crate) fn split_top(s: &str, sep: char) -> Vec<&str> {
     split_top_with(s, sep, true).unwrap_or_else(|| split_top_with(s, sep, false).unwrap_or_else(|| vec![s]))
 }
 
