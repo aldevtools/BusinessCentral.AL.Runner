@@ -255,7 +255,7 @@ fn web_service_rows(t: &TableDef, id: u32) -> Vec<Row> {
         .collect()
 }
 
-/// The table of a web service row: Web Service (the system's) or Tenant Web Service (`Session::service_table_row_names`).
+/// The table of a web service row: Web Service (the system's) or Tenant Web Service (`Session::service_table_row`).
 #[derive(Clone, Copy)]
 pub(crate) enum ServiceTable {
     WebService,
@@ -296,23 +296,12 @@ impl Session {
         object_type: i32,
         object_id: i32,
     ) -> Result<bool, al_builtins::native::Signal> {
-        Ok(
-            self.service_table_row_names(ServiceTable::WebService, object_type, object_id)?
-                || self.service_table_row_names(ServiceTable::TenantWebService, object_type, object_id)?,
-        )
-    }
-
-    /// [`Session::web_service_row_names`] for the one table `which`.
-    fn service_table_row_names(
-        &self,
-        which: ServiceTable,
-        object_type: i32,
-        object_id: i32,
-    ) -> Result<bool, al_builtins::native::Signal> {
-        Ok(!matches!(
-            self.service_table_row(which, object_type, object_id)?,
-            ServiceRow::None
-        ))
+        for which in [ServiceTable::WebService, ServiceTable::TenantWebService] {
+            if !matches!(self.service_table_row(which, object_type, object_id)?, ServiceRow::None) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// The rows of the table `which` that name the object: the store's rows when the program has the table, else the rows of
