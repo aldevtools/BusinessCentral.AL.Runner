@@ -1168,13 +1168,17 @@ extra_apps = [{{ id = "{ENV_APP_ID}", name = "Harness Env Lib" }}]
     root
 }
 
-/// Runs the CLI on `root` with the Microsoft apps off (`--no-download`) and the env app as a package folder.
+/// Runs the CLI on `root` with the Microsoft apps off (`--no-download`) and the env app as a package folder. The
+/// platform layer is always present (ADR-084 decision 2): the pinned build's `System.app` from the artifact cache is a
+/// second `--deps` entry, since `--no-download` reads no cache and a run without `System.app` stops.
 fn cli_env(root: &Path, args: &[&str]) -> (i32, String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
         .arg("--root")
         .arg(root)
         .args(["--bc-version", "27", "--no-download", "--deps"])
         .arg(root.join("env-lib"))
+        .arg("--deps")
+        .arg(al_testfiles::system_app())
         .args(args)
         .output()
         .unwrap();
