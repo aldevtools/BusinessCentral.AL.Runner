@@ -68,7 +68,6 @@ page 50867 "PG Trapped Card"
 {
     PageType = Card;
     SourceTable = "PG Trapped Card Header";
-    SourceTableView = where("Kind Filter" = const(Selected));
     ApplicationArea = All;
 
     layout
@@ -106,6 +105,7 @@ page 50867 "PG Trapped Card"
 
     trigger OnAfterGetCurrRecord()
     begin
+        // Keep the host current-record callback in the trapped Card lifecycle under test.
         CurrentId := Rec.Id;
     end;
 

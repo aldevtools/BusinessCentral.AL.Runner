@@ -445,24 +445,24 @@ impl Session {
         let source = rec.borrow();
         let default_buffer = ops::compare(&source.fields[field], &default)?.is_eq();
         let mut filters = source.filters.iter().filter(|filter| filter.field == field);
-        let on_trapped_card = |site| {
-            matches!(
-                site,
-                Some(ValidateSite::TestPageControl {
-                    trapped_multi_part_card_new_edit: true,
-                    ..
-                })
-            )
-        };
-        // A control's table trigger may validate another field on the same record.
-        let nested_on_trapped_card = site == Some(ValidateSite::AlRecordValidate)
-            && self
-                .validate_sites
-                .last()
-                .is_some_and(|outer| outer.handle == Rc::as_ptr(rec) as usize && on_trapped_card(outer.site));
-        let local_trapped = (on_trapped_card(site) || nested_on_trapped_card)
+        // Corpus PR 1797 measures Record.Validate called directly by the saved Card buffer's table field trigger.
+        let local_trapped = site == Some(ValidateSite::AlRecordValidate)
+            && self.validate_sites.last().is_some_and(|outer| {
+                outer.handle == Rc::as_ptr(rec) as usize
+                    && outer.with_value
+                    && !outer.whole_write
+                    && matches!(
+                        outer.site,
+                        Some(ValidateSite::TestPageControl {
+                            trapped_multi_part_card_new_edit: true,
+                            ..
+                        })
+                    )
+                    && self.frames.len() == outer.depth + 1
+                    && self.field_on_validate_at(table.object as usize, outer.depth)
+            })
             && !source.temporary
-            && matches!(table.fields[field].ty, RtType::Enum(_));
+            && self.enum_ordinals_are_positions(&table.fields[field].ty);
         let exact = match (filters.next(), filters.next()) {
             (None, _) if !default_buffer => return Ok(None),
             (None, _) if source.filter_group == 0 => None,
@@ -481,14 +481,13 @@ impl Session {
                     && filter.group == 2
                     && (local_trapped || self.group_two_enum_pinned(&source, &table.fields[field].ty, site)) =>
             {
-                if local_trapped {
-                    al_builtins::assumptions::assume(
-                        al_builtins::assumptions::Assumption::LocalTrappedCardEnumFlowFilter,
-                    );
-                }
                 match &filter.expr {
-                    FilterExpr::Eq(value) if local_trapped => Some(value.clone()),
                     FilterExpr::Range(Some(lower), Some(upper)) if ops::compare(lower, upper)?.is_eq() => {
+                        if local_trapped {
+                            al_builtins::assumptions::assume(
+                                al_builtins::assumptions::Assumption::LocalTrappedCardEnumFlowFilter,
+                            );
+                        }
                         Some(lower.clone())
                     }
                     _ => return unsupported(EXACT_VALUE_REFUSAL),
@@ -508,14 +507,6 @@ impl Session {
     /// validated by `Record.Validate` on a record never read or inserted (:96-108), or by a TestPage SetValue on the line `New()`
     /// started on a Card a trapped static `Page.Run(Id, Rec)` opened (:67-93, :110-119).
     fn group_two_enum_pinned(&self, source: &RecordState, ty: &RtType, site: Option<ValidateSite>) -> bool {
-        let RtType::Enum(id) = ty else {
-            return false;
-        };
-        let ordinals_are_positions = self.engine.program.objects[*id as usize]
-            .enum_values
-            .iter()
-            .enumerate()
-            .all(|(index, (ordinal, _))| usize::try_from(*ordinal) == Ok(index));
         let pinned_site = match site {
             Some(ValidateSite::AlRecordValidate) => source.row_origin.is_none() && source.position.is_none(),
             Some(ValidateSite::TestPageControl {
@@ -524,7 +515,18 @@ impl Session {
             }) => new_line_of_trapped_static_card,
             _ => false,
         };
-        ordinals_are_positions && !source.temporary && pinned_site
+        pinned_site && !source.temporary && self.enum_ordinals_are_positions(ty)
+    }
+
+    fn enum_ordinals_are_positions(&self, ty: &RtType) -> bool {
+        let RtType::Enum(id) = ty else {
+            return false;
+        };
+        self.engine.program.objects[*id as usize]
+            .enum_values
+            .iter()
+            .enumerate()
+            .all(|(index, (ordinal, _))| usize::try_from(*ordinal) == Ok(index))
     }
 
     /// The error code of a failed TableRelation check of field `pos` of `t` against `related` (the related field `rel_pos`, the

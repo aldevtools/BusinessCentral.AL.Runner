@@ -77,7 +77,7 @@ pub(crate) enum ValidateSite {
     /// `GoToKey`, the test's only call since the open (`Session::write_after_go_to_key_on_card`).
     TestPageControl {
         new_line_of_trapped_static_card: bool,
-        /// Direct control edit on the row created by New on a trapped Card with multiple parts.
+        /// Control edit on the saved row created by New on a trapped Card with two linked parts.
         trapped_multi_part_card_new_edit: bool,
         after_go_to_key_on_card: bool,
         /// The control is on the line of a List page that a static `Page.Run(Id, Rec)` opened and `TestPage.Trap()` caught:
@@ -265,6 +265,7 @@ impl Session {
                 site: Some(ValidateSite::TestPageControl {
                     new_line_of_trapped_static_card: false,
                     after_go_to_key_on_card: false,
+                    trapped_multi_part_card_new_edit: false,
                     trapped_static_list_line: true,
                 }),
                 depth: d,

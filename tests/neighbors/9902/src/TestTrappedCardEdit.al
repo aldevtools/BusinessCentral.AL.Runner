@@ -2,6 +2,7 @@
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/record/record-validate-method
 // Scope: Cloud-compatible
 // BC versions: 27.5+
+// Fixtures: PG Trapped Card Header, Detail, Target, Card, Part, Kind and Trace.
 
 codeunit 50867 "PG Trapped Card Edit Tests"
 {
@@ -86,6 +87,7 @@ codeunit 50867 "PG Trapped Card Edit Tests"
     var
         Card: TestPage "PG Trapped Card";
         ErrorText: Text;
+        ExpectedErrorLbl: Label 'Validation error for Field: Choice,  Message = ''The field Target of table PG Trapped Card Header contains a value (OTHER) that cannot be found in the related table (PG Trapped Card Target). (Select Refresh to discard errors)''', Locked = true;
     begin
         Initialize();
         AddTarget('OTHER', Enum::"PG Trapped Card Kind"::Other);
@@ -96,9 +98,133 @@ codeunit 50867 "PG Trapped Card Edit Tests"
 
         asserterror Card.Choice.SetValue('OTHER');
         ErrorText := GetLastErrorText();
-        if StrPos(ErrorText, 'OTHER') = 0 then
-            Error('Expected validation to reject OTHER. Actual %1.', ErrorText);
+        if ErrorText <> ExpectedErrorLbl then
+            Error('Expected <%1>. Actual <%2>.', ExpectedErrorLbl, ErrorText);
         Card.Close();
+    end;
+
+    [Test]
+    procedure TestPage_New_AgainOnDraft()
+    var
+        Card: TestPage "PG Trapped Card";
+        Trace: Codeunit "PG Trapped Card Trace";
+    begin
+        Initialize();
+        OpenCard(Card);
+        Card.New();
+        Trace.Reset();
+
+        Card.New();
+
+        if Trace.HostNewCount() <> 1 then
+            Error('Expected the second New to start one draft.');
+        Card.Close();
+    end;
+
+    [Test]
+    procedure TestPage_New_PartWithCurrentRecordSubscriberOnly()
+    var
+        Card: TestPage "PG Card Subscriber Part";
+        Header: Record "PG Trapped Card Header";
+        Trace: Codeunit "PG Trapped Card Trace";
+    begin
+        Initialize();
+        GetFilteredHeader(Header);
+        Card.Trap();
+        Page.Run(Page::"PG Card Subscriber Part", Header);
+        Trace.Reset();
+
+        Card.New();
+
+        if Trace.PartCurrentCount() <> 0 then
+            Error('Expected no empty part current-record calls.');
+        Card.Close();
+    end;
+
+    [Test]
+    procedure TestPage_New_PartWithAutoSplitKey()
+    var
+        Card: TestPage "PG Card Split Part";
+        Header: Record "PG Trapped Card Header";
+        Trace: Codeunit "PG Trapped Card Trace";
+    begin
+        Initialize();
+        GetFilteredHeader(Header);
+        Card.Trap();
+        Page.Run(Page::"PG Card Split Part", Header);
+        Trace.Reset();
+
+        Card.New();
+
+        if Trace.PartCurrentCount() <> 0 then
+            Error('Expected no empty part current-record calls.');
+        Card.Close();
+    end;
+
+    [Test]
+    procedure TestField_SetValue_DraftWithControlValidation()
+    var
+        Card: TestPage "PG Card Control Validate";
+        Header: Record "PG Trapped Card Header";
+    begin
+        Initialize();
+        AddDetail(0, 100, 'Blank link');
+        AddDetail(10, 200, 'Assigned link');
+        GetFilteredHeader(Header);
+        Card.Trap();
+        Page.Run(Page::"PG Card Control Validate", Header);
+        Card.New();
+
+        Card.Title.SetValue('First edit');
+        Card.Note.SetValue('Second edit');
+        Card.Entries.First();
+        Card.Entries.DetailText.AssertEquals('Assigned link');
+        Card.Close();
+
+        Header.Get(10);
+        Header.TestField(Description, 'Changed by control');
+    end;
+
+    [Test]
+    procedure Record_Validate_NestedFromCard_WithViewOnlyFilter()
+    var
+        Card: TestPage "PG Card View Filter";
+        Header: Record "PG Trapped Card Header";
+    begin
+        Initialize();
+        AddTarget('MATCH', Enum::"PG Trapped Card Kind"::Selected);
+        Header.Get(1);
+        Card.Trap();
+        Page.Run(Page::"PG Card View Filter", Header);
+        Card.New();
+        Card.Title.SetValue('Create record');
+        Card.Note.SetValue('Save record');
+
+        Card.Choice.SetValue('MATCH');
+        Card.Close();
+
+        Header.Get(10);
+        Header.TestField(Target, 'MATCH');
+    end;
+
+    [Test]
+    procedure TestField_SetValue_TargetDirectly()
+    var
+        Card: TestPage "PG Trapped Card";
+        Header: Record "PG Trapped Card Header";
+    begin
+        Initialize();
+        AddTarget('MATCH', Enum::"PG Trapped Card Kind"::Selected);
+        OpenCard(Card);
+        Card.New();
+        Card.Title.SetValue('Create record');
+        Card.Note.SetValue('Save record');
+
+        Card.Target.SetValue('MATCH');
+        Card.Close();
+
+        Header.Get(10);
+        Header.TestField(Target, 'MATCH');
     end;
 
     local procedure Initialize()
@@ -122,12 +248,17 @@ codeunit 50867 "PG Trapped Card Edit Tests"
     var
         Header: Record "PG Trapped Card Header";
     begin
+        GetFilteredHeader(Header);
+        Card.Trap();
+        Page.Run(Page::"PG Trapped Card", Header);
+    end;
+
+    local procedure GetFilteredHeader(var Header: Record "PG Trapped Card Header")
+    begin
         Header.Get(1);
         Header.FilterGroup(2);
         Header.SetRange("Kind Filter", Header."Kind Filter"::Selected);
         Header.FilterGroup(0);
-        Card.Trap();
-        Page.Run(Page::"PG Trapped Card", Header);
     end;
 
     local procedure AddDetail(HeaderId: Integer; Id: Integer; TextValue: Text[30])

@@ -2,3 +2,6 @@ PG Trapped Card Edit Tests::TestPage_New_EmptyLinkedParts_SkipsPartCurrentRecord
 PG Trapped Card Edit Tests::TestField_SetValue_SavedCardWithRelinkedParts_AcceptsNextEdit	ASSUMED local-trapped-linked-card-set-value
 PG Trapped Card Edit Tests::Record_Validate_NestedFromCard_AcceptsLinkedEnumMember	ASSUMED local-trapped-card-empty-part,local-trapped-card-enum-flowfilter
 PG Trapped Card Edit Tests::Record_Validate_NestedFromCard_RejectsOtherEnumMember	ASSUMED local-trapped-card-empty-part,local-trapped-card-enum-flowfilter
+# Both sides refuse these neighbors. The head records the assumption from the first, supported New.
+PG Trapped Card Edit Tests::TestPage_New_AgainOnDraft	ASSUMED local-trapped-card-empty-part (first New only. The second New refuses)
+PG Trapped Card Edit Tests::TestField_SetValue_TargetDirectly	ASSUMED local-trapped-card-empty-part (first New only. Direct validation refuses)

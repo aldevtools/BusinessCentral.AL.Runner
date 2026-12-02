@@ -399,6 +399,17 @@ impl Session {
                 "TestPage.{name} on a card whose OnNewRecord inserted the new row itself (not pinned)"
             ));
         }
+        // New on the untouched draft may keep its parts, bypassing the landing guard that checks the stored source row.
+        // Corpus PR 1797 measures the first New from that row.
+        if name == PageMethod::New {
+            let mut page = st.borrow_mut();
+            if page.draft && page.trapped_empty_part_skipped {
+                return unsupported(
+                    "TestPage.New() on an existing trapped Card draft after skipping an empty part's callback (not pinned)",
+                );
+            }
+            page.trapped_empty_part_skipped = false;
+        }
         // The row the host stands on before a First, Last, GoToKey or GoToRecord, to tell a move from a stay (see below).
         let new_from_row = name == PageMethod::New && st.borrow().cursor == Cursor::Row;
         let before = if matches!(

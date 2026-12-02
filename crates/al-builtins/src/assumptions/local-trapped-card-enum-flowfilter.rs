@@ -1,8 +1,8 @@
 LocalTrappedCardEnumFlowFilter => {
     id: "local-trapped-card-enum-flowfilter",
-    assumed: "TableRelation validation while editing the row started by New on a multi-part Card caught by Trap, including a nested Validate on its same record buffer, uses one exact group 2 Enum FlowFilter with a blank buffer value and active group zero, whether supplied by SetRange or the page view.",
-    tests: "A neighboring shape is pinned by TestRecordEnumFlowFilterGroup.al. The draft probe is PG Trapped Card Edit Tests, Record_Validate_NestedFromCard_AcceptsLinkedEnumMember and Record_Validate_NestedFromCard_RejectsOtherEnumMember.",
-    probe: "Compare direct and nested non-key field validations on a trapped multi-part Card with an enum FlowFilter set by the source view and by SetRange.",
+    assumed: "TableRelation validation in a nested Record.Validate from a table field trigger on the saved host buffer of a trapped Card with two linked parts uses one exact group 2 SetRange on an Enum FlowFilter whose ordinals are its positions. The buffer value is blank and the active group is zero.",
+    tests: "A neighboring shape is pinned by TestRecordEnumFlowFilterGroup.al. The corpus probe is PG Trapped Card Edit Tests, Record_Validate_NestedFromCard_AcceptsLinkedEnumMember and Record_Validate_NestedFromCard_RejectsOtherEnumMember.",
+    probe: "Measure a nested validation on a saved trapped Card with a single-value enum FlowFilter set by the caller in group 2.",
     awaiting: Awaiting {
         issues: &[9902],
         cases: &[

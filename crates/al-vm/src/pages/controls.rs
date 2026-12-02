@@ -1259,10 +1259,6 @@ impl Session {
             let ok = matches!(&c.target, ControlTarget::BuiltIn(n) if n == "OK") && m == PageMethod::Invoke;
             let activate = m == PageMethod::Activate && matches!(c.target, ControlTarget::Control(_));
             let host_field_read = field_read && matches!(c.target, ControlTarget::Control(_));
-            // After the measured SetValue only a read of a host field follows (`trapped_card_blank_part.rs`).
-            if st.borrow().trapped_blank_part_edit && !host_field_read {
-                return blank_part_host_refusal(m);
-            }
             let trapped_card_edit = if m == PageMethod::SetValue
                 && let ControlTarget::Control(index) = c.target
             {
@@ -1270,7 +1266,9 @@ impl Session {
             } else {
                 false
             };
-            if !host_field_read && !ok && !activate && !trapped_card_edit {
+            // A second edit may move focus and save the measured two-part draft. The single-part shape is read/Close only.
+            let guarded_edit = st.borrow().trapped_blank_part_edit;
+            if !host_field_read && !trapped_card_edit && (guarded_edit || (!ok && !activate)) {
                 return blank_part_host_refusal(m);
             }
         }
@@ -1903,7 +1901,11 @@ impl Session {
         ValidateSite::TestPageControl {
             new_line_of_trapped_static_card: self.new_line_of_trapped_static_card(st),
             trapped_multi_part_card_new_edit: self.trapped_card_with_linked_parts(st)
-                && st.borrow().new_by_call
+                && {
+                    let page = st.borrow();
+                    page.new_by_call && !page.draft && page.cursor == Cursor::Row
+                }
+                && matches!(self.trapped_card_blank_part_shape(st, false), Ok(true))
                 && Self::test_calls_all_succeeded(st).is_some_and(|calls| {
                     matches!(calls.split_first(), Some((TestCall::Page(PageMethod::New), edits))
                         if edits.iter().all(|edit| matches!(edit, TestCall::Read | TestCall::Write(_))))

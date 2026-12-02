@@ -1,8 +1,8 @@
 LocalTrappedLinkedCardSetValue => {
     id: "local-trapped-linked-card-set-value",
-    assumed: "SetValue on a non-key field of a new unsaved multi-part Card caught by Trap after static Page.Run(Id, Rec) uses normal host field validation when a linked part shows rows of the blank key. After the host inserts under an assigned key and its parts relink, subsequent controls use the saved host.",
-    tests: "A neighboring shape is pinned by TestTrappedCardBlankPart.al. The draft probe is PG Trapped Card Edit Tests, TestField_SetValue_SavedCardWithRelinkedParts_AcceptsNextEdit.",
-    probe: "Measure repeated field validation with multiple linked parts on the draft, then save under its assigned key.",
+    assumed: "A non-key SetValue on the blank-key draft of a trapped Card with two ListParts linked to the full primary key changes only the typed field. The next edit on another non-key control saves under the assigned key and relinks the parts before validation.",
+    tests: "A neighboring shape is pinned by TestTrappedCardBlankPart.al. The corpus probe is PG Trapped Card Edit Tests, TestField_SetValue_SavedCardWithRelinkedParts_AcceptsNextEdit.",
+    probe: "Measure a non-key draft edit, the next edit that saves the host under its assigned key, and the subsequent linked part read.",
     awaiting: Awaiting {
         issues: &[9902],
         cases: &[
