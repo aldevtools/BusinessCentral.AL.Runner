@@ -460,7 +460,7 @@ impl Session {
 /// Whether element `i` (0 is `[1]`) of an array global of a reached instance is in a state the tree cells measure:
 /// "CSB K Node" of ClearSharedCodeunitTreeKinds.al (corpus PR 1789, merged, not pinned) :38 and :63-65 (header :7,
 /// "array[3] of RecordRef (one open)") and "CSX Unit" of ClearSharedCodeunitSaleTreeIfaceView*.al (corpus PR 1810) hold
-/// every element not open, except the first, open on a table that is not temporary, with one field filter (`'K*'`) and no
+/// every element not open, except the first, open on a table that is not temporary, with exactly one field filter (`'K*'`) and no
 /// row read or written (ClearSharedCodeunitSaleTree.al lists a RecordRef with a loaded row as not measured), and only
 /// that element holds its record (`X := RR` shares the buffer, `recordref_variant::own_copy`). An element that is no
 /// library value is not a reference to a record.
@@ -476,9 +476,8 @@ fn walk_ref(i: usize, e: &Value) -> bool {
         LibraryValue::RecordRef(r) => {
             i == 0
                 && Rc::strong_count(r) == 1
-                && r.try_borrow().is_ok_and(|r| {
-                    !r.temporary && matches!(r.filters.len(), 0 | 1) && crate::state_stamp::no_row_io(&r)
-                })
+                && r.try_borrow()
+                    .is_ok_and(|r| !r.temporary && r.filters.len() == 1 && crate::state_stamp::no_row_io(&r))
         }
         _ => false,
     }

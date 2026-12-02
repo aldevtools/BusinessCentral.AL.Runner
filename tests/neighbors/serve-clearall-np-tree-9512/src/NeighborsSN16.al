@@ -1,5 +1,5 @@
 // Neighbor of the sale-tree ClearAll cell (corpus PR 1789; the ClearAll walk, assumption clear-all-walk): OpenRecordRef.
-// Expected: the root (and every non-SingleInstance node) is reset in place, the SingleInstance node keeps its state.
+// Expected: keeps main's answer. The first array element is open with no filter; no cell measures that state (every measured open element has one field filter).
 
 table 91338 "SN16 Rec"
 {
