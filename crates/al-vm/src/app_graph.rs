@@ -2,7 +2,7 @@
 //! `dependencies` by app id), read by the subscriber order across apps (`dispatch.rs`), the visit order of BC
 //! (`dispatch::visit_orders`, `ext_validate_order.rs`), `ModuleInfo.Dependencies` (`lib.rs`), name lookup from an app
 //! (`platform/objects.rs`), the module lookup (`ctx.rs`), the xRec placement cells (`records/insert_delete_xrec.rs`) and
-//! the partner login replay (`al-testrun`).
+//! the partner login replay and the install order (`al-testrun`).
 //!
 //! An app's `dependencies` may hold ids a corpus run added for the app's floors (`AppInfo::implied_dependencies`,
 //! assumption `application-floor-implies-dependencies`, al-runner issue 10087). Every question goes through
@@ -32,6 +32,9 @@ struct Graph {
     /// Per app: its direct dependencies that are apps of the program (first app of each id, not the app itself), in
     /// ascending lower-case app id.
     direct: Vec<Vec<usize>>,
+    /// Per app: its dependencies that are apps of the program, in app.json order, matched by the id without spaces and
+    /// braces (the install order's match, al-testrun `install::InstallView`; ADR-082 decision 2).
+    listed: Vec<Vec<usize>>,
     /// `closure[a][b]`: app `a` depends on app `b`, directly or through other apps.
     closure: Vec<Vec<bool>>,
 }
@@ -67,6 +70,20 @@ impl Graph {
                 out
             })
             .collect();
+        let bare = |s: &str| {
+            s.trim()
+                .trim_start_matches('{')
+                .trim_end_matches('}')
+                .to_ascii_lowercase()
+        };
+        let listed: Vec<Vec<usize>> = ids
+            .iter()
+            .map(|named| {
+                (named.iter())
+                    .filter_map(|d| apps.iter().position(|b| bare(&b.id) == bare(d)))
+                    .collect()
+            })
+            .collect();
         let n = apps.len();
         let mut closure = vec![vec![false; n]; n];
         for (a, row) in closure.iter_mut().enumerate() {
@@ -85,7 +102,12 @@ impl Graph {
                 }
             }
         }
-        Graph { ids, direct, closure }
+        Graph {
+            ids,
+            direct,
+            listed,
+            closure,
+        }
     }
 }
 
@@ -126,6 +148,11 @@ impl<'g> View<'g> {
         self.graph.direct.get(a).map_or(&[], Vec::as_slice)
     }
 
+    /// The apps app `a` names as dependencies, in app.json order (the install order's reading, [`Graph::listed`]).
+    pub fn listed(&self, a: usize) -> &'g [usize] {
+        self.graph.listed.get(a).map_or(&[], Vec::as_slice)
+    }
+
     /// The dependency ids app `a` names, apps of the program or not.
     pub fn ids(&self, a: usize) -> &'g [String] {
         self.graph.ids.get(a).map_or(&[], Vec::as_slice)
@@ -153,12 +180,18 @@ impl AppGraph {
         View { graph: &self.all }
     }
 
+    /// The answers of `ask` with every edge and with the declared edges only, when the program has implied edges: for a
+    /// reader that works out once per run which of its answers differ (al-testrun `install::implied_install_apps`).
+    pub fn both<T>(&self, ask: impl Fn(View<'_>) -> T) -> Option<(T, T)> {
+        let declared = self.declared.as_ref()?;
+        Some((ask(self.view_all()), ask(View { graph: declared })))
+    }
+
     /// The assumption an answer of `ask` rests on: `Some` when the program has implied edges and the answer differs
     /// without them. Marks nothing; the caller marks where the answer is used.
     pub fn differs<T: PartialEq>(&self, ask: impl Fn(View<'_>) -> T) -> Option<Assumption> {
-        let declared = self.declared.as_ref()?;
-        (ask(View { graph: declared }) != ask(self.view_all()))
-            .then_some(Assumption::ApplicationFloorImpliesDependencies)
+        let (all, declared) = self.both(ask)?;
+        (all != declared).then_some(Assumption::ApplicationFloorImpliesDependencies)
     }
 
     /// `ask` with every edge. When the program has implied edges, `ask` runs again with the declared edges only, and

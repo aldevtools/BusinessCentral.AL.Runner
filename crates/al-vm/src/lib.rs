@@ -360,6 +360,9 @@ pub struct InstallFacts {
     /// Tables of the apps under test refused in a declared company other than the session company (decision 5): see
     /// al-testrun `install::refuse_company_open_elsewhere`.
     pub company_open_elsewhere: std::collections::HashSet<usize>,
+    /// App (index in `Program::apps`) -> the assumptions every test of its test codeunits carries: the apps whose
+    /// install rests on an assumption (al-testrun `install::assume_implied_install_order`).
+    pub assumed_apps: std::collections::HashMap<u32, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
 }
 
 /// The codeunit objects with one id, first in program order.

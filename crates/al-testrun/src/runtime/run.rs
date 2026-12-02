@@ -1062,7 +1062,12 @@ fn run_codeunit_inner(
                             .watch_appends(company_open.partner_login.tables.clone());
                         session.last_error = Default::default();
                         al_builtins::assumptions::clear_hits();
-                        mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
+                        mark_test_start_assumptions(
+                            lowered,
+                            on_run_shape_assumed,
+                            company_open_marks | on_run_marks,
+                            &app_install_marks(engine, lowered, object),
+                        );
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.
@@ -2410,21 +2415,34 @@ fn start_min_row_version(session: &mut Session, isolation: TestIsolation, hub: b
 }
 
 /// The marks every test of the codeunit starts with: the program's own (`ir::Program::assumes`: it compiled only through
-/// them), when the codeunit's OnRun shape is assumed `TestCodeunitOnRunRows`, and `company_open`, the marks of the login
+/// them), the marks of the install of the codeunit's app (`app_install`, [`app_install_marks`]), when the codeunit's OnRun shape is assumed `TestCodeunitOnRunRows`, and `company_open`, the marks of the login
 /// and Company Triggers step that opened the company for this session before its first test (orchestrator decision
 /// 2026-11-15, al-runner issue 8060: every test of the session runs on what that step left).
 fn mark_test_start_assumptions(
     lowered: &Lowered,
     on_run_shape_assumed: bool,
     company_open: al_builtins::assumptions::HitBits,
+    app_install: &[Assumption],
 ) {
     al_builtins::assumptions::add_hit_bits(company_open);
+    for &a in app_install {
+        al_builtins::assumptions::assume(a);
+    }
     if on_run_shape_assumed {
         al_builtins::assumptions::assume(Assumption::TestCodeunitOnRunRows);
     }
     for &a in &lowered.program.assumes {
         al_builtins::assumptions::assume(a);
     }
+}
+
+/// The assumptions the install of the app of test codeunit `object` rests on (`InstallFacts::assumed_apps`, set by
+/// al-testrun `install::ensure_facts` before the codeunit's first test).
+fn app_install_marks(engine: &Engine, lowered: &Lowered, object: usize) -> Vec<Assumption> {
+    let app = lowered.program.objects.get(object).map(|o| o.app);
+    (engine.install_facts.get())
+        .and_then(|f| f.assumed_apps.get(&app?))
+        .map_or_else(Vec::new, |s| s.iter().copied().collect())
 }
 
 #[cfg(test)]
