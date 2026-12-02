@@ -291,7 +291,7 @@ pub(super) fn attrs_get_index(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
         None if c.ret_used() => Ok(Value::Boolean(false)),
         None => {
             let count = i32::try_from(attrs.len()).unwrap_or(i32::MAX);
-            let measured_index = [-1, 0, count.saturating_add(1), count.saturating_add(2), i32::MAX].contains(&i);
+            let measured_index = is_measured_get_index(count, i);
             if !matches!(count, 0 | 2) || !measured_index {
                 return unsupported(
                     "XmlAttributeCollection.Get out of range of a collection the corpus does not measure, result unused",

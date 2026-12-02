@@ -59,7 +59,7 @@ fn out_of_range(origin: ListOrigin, count: usize, i: i32) -> NResult {
         (origin, count, i),
         (ListOrigin::ChildElementsNamed, 3, -1 | 0 | 4) | (ListOrigin::ChildNodes, 0, 1)
     );
-    let measured_index = [-1, 0, count.saturating_add(1), count.saturating_add(2), i32::MAX].contains(&i);
+    let measured_index = is_measured_get_index(count, i);
     let measured_list = matches!(
         (origin, count),
         (ListOrigin::SelectNodes, 0 | 1)

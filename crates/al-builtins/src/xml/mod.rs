@@ -78,6 +78,12 @@ use xpath::*;
 
 pub(super) type NResult = Result<Value, Signal>;
 
+/// Whether `i` is one of the indexes the probes of corpus PR 1856 (corpus:"LT Xml List Get Bounds") call `Get` with on a list or
+/// collection of `count` items: -1, 0, `count` + 1, `count` + 2 and the largest Integer.
+pub(super) fn is_measured_get_index(count: i32, i: i32) -> bool {
+    [-1, 0, count.saturating_add(1), count.saturating_add(2), i32::MAX].contains(&i)
+}
+
 /// The call that made an `XmlNodeList`: `NodeList.Get` out of range answers only for the calls its probes measured
 /// (`lists::list_get`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
