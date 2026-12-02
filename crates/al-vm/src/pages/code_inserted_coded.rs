@@ -294,10 +294,23 @@ impl Session {
             let any_related = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
             page_set == SORTED_WIDE_PAGE || (page_set.is_empty() && !any_related)
         };
+        // A joined Visible (`joined_visible`) only on the pages its cells measure (1720, 1809, 1853): beside no array-element
+        // control, no cue-group part, no FactBox enqueuing through a procedure and no control with a TableRelation (review of
+        // al-runner PR 9735, 2026-12-02; the
+        // neighbors NewLine_ActionVisibleJoinedBesideAnArrayElementControl, NewLine_ActionVisibleJoinedBesideACueGroupPart
+        // NewLine_ActionVisibleJoinedBesideAFactBoxEnqueuingThroughAProcedure and
+        // NewLine_ActionVisibleJoinedBesideALandingControlWithATableRelation, which BC 29.1 shows and saves, 3 runs of 3;
+        // a later control with a TableRelation is refused by the same check).
+        let beside_unmeasured = page.controls.iter().any(|c| c.prop("tablerelation").is_some())
+            || Self::coded_array_element_page(&engine, st)
+            || Self::coded_cue_part(&engine, st)
+            || Self::coded_indirect_enqueue_page(&engine, st);
+        let joined_alone = !(Self::coded_joined_visible_page(&engine, st) && beside_unmeasured);
         drop(engine);
         Ok(split
             && pinned
             && sorted_wide_sets
+            && joined_alone
             && host_triggers
             && controls
             && array_whole
@@ -565,50 +578,19 @@ impl Session {
                 assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedSortedViewPageProperties);
             }
         }
-        let cue_part = {
-            let engine = self.engine();
-            st.borrow()
-                .parts
-                .last()
-                .is_some_and(|(_, part)| Self::coded_cue_group_part(page_of(&engine, part)))
-        };
+        let cue_part = Self::coded_cue_part(&self.engine(), st);
         if extra && cue_part {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedCueGroupPart);
         }
-        let array_element = {
-            let engine = self.engine();
-            let object = st.borrow().object as usize;
-            page_of(&engine, st)
-                .controls
-                .iter()
-                .any(|c| Self::coded_array_element_binding(&engine, object, c))
-        };
+        let array_element = Self::coded_array_element_page(&self.engine(), st);
         if extra && array_element {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedArrayElementControl);
         }
-        let joined = {
-            let engine = self.engine();
-            let object = st.borrow().object as usize;
-            page_of(&engine, st).controls.iter().any(|c| {
-                c.kind == ir::ControlKind::Action
-                    && c.prop("visible")
-                        .is_some_and(|v| Self::joined_visible(&engine, object, v))
-            })
-        };
+        let joined = Self::coded_joined_visible_page(&self.engine(), st);
         if extra && joined {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedJoinedVisible);
         }
-        let indirect_enqueue = {
-            let engine = self.engine();
-            st.borrow().parts.iter().any(|(_, part)| {
-                let object = part.borrow().object as usize;
-                page_of(&engine, part).triggers.iter().any(|(n, r)| {
-                    n == "onaftergetcurrrecord"
-                        && !Self::routine_calls(&engine, object, *r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
-                        && Self::coded_enqueue_through_procedure(&engine, object, *r)
-                })
-            })
-        };
+        let indirect_enqueue = Self::coded_indirect_enqueue_page(&self.engine(), st);
         if extra && indirect_enqueue {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedIndirectEnqueue);
         }
@@ -1409,6 +1391,45 @@ impl Session {
         }
     }
 
+    /// Whether the third part of host `st` is a cue-group part (`coded_cue_group_part`; the cells put it only there).
+    fn coded_cue_part(engine: &crate::Engine, st: &St) -> bool {
+        st.borrow()
+            .parts
+            .last()
+            .is_some_and(|(_, part)| Self::coded_cue_group_part(page_of(engine, part)))
+    }
+
+    /// Whether host `st` has a control bound to an element of an array of the page (`coded_array_element_binding`).
+    fn coded_array_element_page(engine: &crate::Engine, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        page_of(engine, st)
+            .controls
+            .iter()
+            .any(|c| Self::coded_array_element_binding(engine, object, c))
+    }
+
+    /// Whether a part of host `st` enqueues its task through a procedure (`coded_enqueue_through_procedure`).
+    fn coded_indirect_enqueue_page(engine: &crate::Engine, st: &St) -> bool {
+        st.borrow().parts.iter().any(|(_, part)| {
+            let object = part.borrow().object as usize;
+            page_of(engine, part).triggers.iter().any(|(n, r)| {
+                n == "onaftergetcurrrecord"
+                    && !Self::routine_calls(engine, object, *r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
+                    && Self::coded_enqueue_through_procedure(engine, object, *r)
+            })
+        })
+    }
+
+    /// Whether host `st` has an action whose Visible joins two comparisons (`joined_visible`).
+    fn coded_joined_visible_page(engine: &crate::Engine, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        page_of(engine, st).controls.iter().any(|c| {
+            c.kind == ir::ControlKind::Action
+                && c.prop("visible")
+                    .is_some_and(|v| Self::joined_visible(engine, object, v))
+        })
+    }
+
     /// Whether field control `control` of page `object` is bound, read-only, to an element of an array variable of the
     /// page at a constant index, as the controls of ListNewLineExtraCodeCodedArrayElementControl.al are (corpus pull
     /// request 1693, merged at 787bf7de, not pinned yet, al-runner issue 9655), in a shape the cells measure, by
@@ -1756,7 +1777,11 @@ impl Session {
     /// false :567 and true :595. The expression may change while the page is open, through Rec or through another record, at
     /// the landing or at the later SetValue (ListNewLineExtraCodeCodedActionVisibleJoinedChanged.al, corpus pull request 1809,
     /// open, the cells :564-800, both forms both ways at each of the four; reviews of al-runner PR 9735, 2026-12-01 16:28Z,
-    /// and of corpus pull request 1809, 2026-12-02 00:37Z). Three comparisons, an `or` of an enum and an Integer comparison,
+    /// and of corpus pull request 1809, 2026-12-02 00:37Z). With every property kind of
+    /// ListNewLineExtraCodeCodedPageProperties.al, and with the sorted view with or without them:
+    /// ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al (corpus pull request 1853, open), :570, :584, :1721,
+    /// :1735 and :2864-:2906; beside an array-element control, a cue-group part or a control with a TableRelation it keeps
+    /// main's way (`coded_extra_shape_as`). Three comparisons, an `or` of an enum and an Integer comparison,
     /// an `and` of two enum comparisons, an Integer field compared with an enum value and a variable operand keep main's way
     /// (the neighbors, reviews of al-runner PR 9735, 2026-11-30 and 2026-12-01 16:28Z). A page with such an action runs under
     /// `list-new-line-extra-code-coded-joined-visible` from its open on.
