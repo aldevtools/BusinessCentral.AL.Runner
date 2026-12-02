@@ -201,7 +201,7 @@ impl Plan {
         if !self.strict {
             return None;
         }
-        let own = super::strict_taint::unit_facts(engine, lowered, oi);
+        let own = unit_facts(engine, lowered, oi);
         let objs = &lowered.program.objects;
         for (v, vid, _, f) in &self.onruns {
             let name = &objs[*v].name;
@@ -348,7 +348,7 @@ pub(super) fn refuse_after_pass(
         if strict || changed.is_empty() {
             continue;
         }
-        let reads = super::strict_taint::unit_facts(engine, lowered, oi).globals_read;
+        let reads = unit_facts(engine, lowered, oi).globals_read;
         if let Some(&(o, g)) = reads.intersection(&changed).next() {
             let why = format!(
                 "BcContainerHelper's discovery pass changed the SingleInstance global {}.{} that this codeunit reads; without --strict-order every test codeunit starts with fresh SingleInstance state",
@@ -387,7 +387,7 @@ fn unpinned_reach(
             "BcContainerHelper's discovery pass ran the OnRun trigger of codeunit {id}, and it changed a number sequence or isolated storage, which this codeunit can read: only the rows and SingleInstance state the pass leaves are pinned"
         ));
     }
-    let facts = super::strict_taint::unit_facts(engine, lowered, oi);
+    let facts = unit_facts(engine, lowered, oi);
     let table = |t: u32| objs.get(t as usize).map_or("?", |o| o.name.as_str()).to_string();
     let dynamic = facts.unknown.is_some() || facts.reads_any;
     session.iter().filter(|w| w.1 > cu).find_map(|(_, id, tables, _)| {
@@ -523,6 +523,7 @@ pub(super) fn run_pass(
         storage_why: unfinished.clone().filter(|_| everything),
         unfinished,
         everything,
+        after_refused: None,
         as_started: false,
     };
     super::run::CARRIED.with(|c| *c.borrow_mut() = Some(carried));
@@ -564,8 +565,17 @@ pub(super) fn not_known(why: &str) -> Carried {
         unfinished: Some(why.clone()),
         everything: true,
         storage_why: Some(why),
+        after_refused: None,
         as_started: false,
     }
+}
+
+/// The reach of everything test codeunit `oi` runs: its OnRun trigger, its test methods and their handler functions, in
+/// one walk.
+pub(super) fn unit_facts(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> super::written::ReachFacts {
+    let index = engine.derived(|| super::written::ReachIndex::new(&engine.events, lowered));
+    let roots = super::handlers::unit_roots(lowered, oi, true);
+    super::written::union_reach_facts_skipping(&engine.events, lowered, &index, &roots, &[])
 }
 
 #[cfg(test)]

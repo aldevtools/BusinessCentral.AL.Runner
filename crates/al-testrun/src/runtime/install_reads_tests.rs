@@ -64,28 +64,37 @@ impl OutcomesAndHitsByName {
     fn marked(&self, name: &str) -> bool {
         self.h.iter().any(|(n, h)| n == name && h.contains(&ASSUMED))
     }
-}
-
-fn not_run(o: &Outcome) -> bool {
-    matches!(o, Outcome::NotRun(_))
+    /// Test `name` touched a table the stopped install code touches: it ran after that refused step (ADR-083 decision
+    /// 2), a pass flagged `ran-after-refused-step`, a failure with the reporter line.
+    fn after_install(&self, name: &str) -> bool {
+        match self.outcome(name) {
+            Outcome::Pass => self
+                .h
+                .iter()
+                .any(|(n, h)| n == name && h.contains(&"ran-after-refused-step")),
+            Outcome::Fail(m) => m.contains("\nran after refused install code ("),
+            Outcome::NotRun(_) | Outcome::Skipped(_) => false,
+        }
+    }
 }
 
 // The mechanism of al-runner issue 8238 (a stand-in, not the reporter's repro): the stopped install routine only calls
 // Company.IsEmpty() (TiCompanyReadEventTests.al:26-70 of corpus PR 1431: no table event). A test that reads a table only
-// the Company subscriber's reach writes runs, marked; one that reads the routine's own table is not run; one that reads
-// no table runs unmarked.
+// the Company subscriber's reach writes runs, marked; one that reads the routine's own table runs after the refused
+// install code (ADR-083 decision 2); one that reads no table runs unmarked.
 #[test]
 fn a_test_that_reads_only_what_a_table_event_subscriber_would_write_runs_marked() {
     let r = run(&app(COMPANY, IS_EMPTY, ""));
     assert_eq!(r.outcome("ReadsOpenRow"), &Outcome::Pass, "{:?}", r.o);
     assert!(r.marked("ReadsOpenRow"), "{:?}", r.h);
-    assert!(not_run(r.outcome("ReadsInstallRow")), "{:?}", r.o);
+    assert!(r.after_install("ReadsInstallRow"), "{:?}", r.o);
     assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{:?}", r.o);
     assert!(!r.marked("NoTable"), "{:?}", r.h);
 }
 
 // Neighbors that keep main's result: a Company call the probe did not measure (Init), a temporary Company record, and a
-// write that raises the table event (Delete) leave the subscriber in the reach, so a test that reads `Open Row` is not run.
+// write that raises the table event (Delete) leave the subscriber in the reach, so a test that reads `Open Row` runs after the
+// refused install code (ADR-083 decision 2).
 #[test]
 fn an_unmeasured_use_of_the_table_keeps_the_full_reach() {
     for (var, body) in [
@@ -94,21 +103,26 @@ fn an_unmeasured_use_of_the_table_keeps_the_full_reach() {
         (COMPANY, "if Company.Get('X') then Company.Delete();"),
     ] {
         let r = run(&app(var, body, ""));
-        assert!(not_run(r.outcome("ReadsOpenRow")), "{var} {body}: {:?}", r.o);
+        assert!(r.after_install("ReadsOpenRow"), "{var} {body}: {:?}", r.o);
         assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{var} {body}: {:?}", r.o);
     }
 }
 
-// The test codeunit's OnRun counts toward no test: its read of a table only the left-out subscriber writes refuses the
-// codeunit, as on main.
+// The test codeunit's OnRun counts toward no test: its read of a table only the left-out subscriber writes refuses OnRun,
+// as on main, and the tests run after it, marked (ADR-083 decision 2).
 #[test]
-fn an_on_run_that_reads_an_assumed_table_is_refused_as_before() {
+fn an_on_run_that_reads_an_assumed_table_is_refused_and_its_tests_run_marked() {
     let a = app(COMPANY, IS_EMPTY, "").replace(
         "codeunit 60973 T { Subtype = Test;",
         "codeunit 60973 T { Subtype = Test; trigger OnRun() var R: Record \"Open Row\"; begin if R.Get('B') then; end;",
     );
     let r = run(&a);
-    assert!(r.o.iter().all(|(_, o)| not_run(o)), "{:?}", r.o);
+    assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{:?}", r.o);
+    assert!(
+        matches!(r.outcome("ReadsInstallRow"), Outcome::Fail(m) if m.contains("\nran after refused OnRun (OnRun: ")),
+        "{:?}",
+        r.o
+    );
 }
 
 // The code that runs when the test session opens the company reads a table only the left-out subscriber writes: the
@@ -121,7 +135,7 @@ fn a_company_open_subscriber_that_reads_an_assumed_table_marks_every_test() {
     let r = run(&app(COMPANY, IS_EMPTY, open));
     assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{:?}", r.o);
     assert!(r.marked("NoTable"), "{:?}", r.h);
-    assert!(not_run(r.outcome("ReadsInstallRow")), "{:?}", r.o);
+    assert!(r.after_install("ReadsInstallRow"), "{:?}", r.o);
 }
 
 // Install code that runs after the stopped routine and reads a table only the left-out subscriber writes is refused, as
@@ -136,20 +150,20 @@ fn later_install_code_that_reads_an_assumed_table_is_refused_as_before() {
         "[Test] procedure NoTable() begin end; [Test] procedure ReadsSeen() var S: Record Seen; begin if S.Get() then; end;",
     );
     let r = run(&a);
-    assert!(not_run(r.outcome("ReadsSeen")), "{:?}", r.o);
+    assert!(r.after_install("ReadsSeen"), "{:?}", r.o);
     assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{:?}", r.o);
 }
 
 /// The stopped routine reads Company with a measured call (`Company.IsEmpty()`) and changes Company another way: the
-/// full reach stays (main's result), so the test that reads what the Company delete subscriber writes is not run, and the
-/// test that reads no table passes. `vars`: the locals of the procedure after the stop; `extra`: more objects.
+/// full reach stays (main's result), so the test that reads what the Company delete subscriber writes runs after the
+/// refused install code (ADR-083 decision 2), and the test that reads no table passes. `vars`: the locals of the procedure after the stop; `extra`: more objects.
 fn assert_full_reach(vars: &str, body: &str, extra: &str) {
     let r = run(&app_vars(
         &format!("Company: Record Company; {vars}"),
         &format!("{IS_EMPTY_THEN} {body}"),
         extra,
     ));
-    assert!(not_run(r.outcome("ReadsOpenRow")), "{vars} {body}: {:?}", r.o);
+    assert!(r.after_install("ReadsOpenRow"), "{vars} {body}: {:?}", r.o);
     assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{vars} {body}: {:?}", r.o);
 }
 

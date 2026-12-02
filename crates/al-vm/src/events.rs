@@ -20,8 +20,8 @@
 //! tables al-testrun `install::assume_by_id_install_tables` lists from `is_by_id_install`); every
 //! other bare-id shape refuses its event (`MissingWhy::PublisherByIdNotMeasured`), except a
 //! dependency app's bare-id subscriber to Global Triggers, Caption Class, Company Triggers or
-//! Extension Triggers: registered nowhere, every test refuses (`dependency_platform_by_id`, read by
-//! al-testrun `runtime/run.rs`). `subscribers_at` and `is_subscribed` mark the twin assumption.
+//! Extension Triggers: registered nowhere, a refused step every test of the run runs after, flagged
+//! `ran-after-refused-step` (ADR-083; `dependency_platform_by_id`, read by al-testrun `runtime/run.rs`). `subscribers_at` and `is_subscribed` mark the twin assumption.
 //! `dispatch.rs` `Session::receiving_dependency_subscriber` finds a dependency-app subscriber a
 //! runtime-raised platform event would reach, other than the System Application codeunit the runtime
 //! stands in for (`filterevents.rs`, `pages/ui_caption_translate.rs` and `pages/caption_class.rs`
@@ -1079,7 +1079,7 @@ impl Registry {
 
     /// Lists subscriber routine `name` of object `o` when it is a dependency app's subscriber to an event of
     /// [`platform_by_id_events`] written with the bare id `by_id` (kind `kind`): not measured, so it is registered nowhere
-    /// and every test refuses ([`Registry::dependency_platform_by_id`]). Whether it listed it.
+    /// and every test runs after it as a refused step, flagged (ADR-083, [`Registry::dependency_platform_by_id`]). Whether it listed it.
     fn list_dependency_platform_by_id(
         &mut self,
         apps: &[ir::AppInfo],
@@ -1097,10 +1097,10 @@ impl Registry {
         true
     }
 
-    /// Why every test of the run is not run: a dependency app subscribes to a platform codeunit event by its bare id, which corpus
-    /// PR 1466 measured for a subscriber of the app under test only (SbiSubscriberByIdTests.al). Such a subscriber is
-    /// registered nowhere: it would act before or outside any one test (an install or company-open subscriber, Global Triggers,
-    /// Caption Class).
+    /// The refused step every test of the run runs after (ADR-083, flagged): a dependency app subscribes to a platform
+    /// codeunit event by its bare id, which corpus PR 1466 measured for a subscriber of the app under test only
+    /// (SbiSubscriberByIdTests.al). Such a subscriber is registered nowhere: it would act before or outside any one test
+    /// (an install or company-open subscriber, Global Triggers, Caption Class).
     pub fn dependency_platform_by_id(&self) -> Option<String> {
         let (subscriber, id) = self.dependency_platform_by_id.first()?;
         Some(format!(
