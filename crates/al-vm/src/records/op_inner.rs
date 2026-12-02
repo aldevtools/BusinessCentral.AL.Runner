@@ -476,6 +476,7 @@ impl Session {
                     .position(|f| f.id == 2_000_000_000)
                     .map(|i| rec.borrow().fields[i].clone());
                 let at_call = self.rec_at_ext_before_call(&t, run, "OnBeforeInsert", "OnInsert", false, rec);
+                let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec, None);
                 self.assign_system_id(&t, rec, keep_id);
                 let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
                 // The id the platform gave the row, before any event or trigger could change it.
@@ -491,13 +492,10 @@ impl Session {
                 if run {
                     // The extension's triggers bracket the base table's own (tableextensiontrigger/
                     // TestTableExtensionTableTriggers_Tests.al); Insert(false) runs none of them.
-                    self.run_ext_trigger_unmeasured_xrec(&t, "OnBeforeInsert", rec)?;
-                    let insert_xrec = at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(insert_xrec);
-                    if let Some(tr) = self.table_trigger(&t, "OnInsert") {
-                        self.run_trigger(t.object as usize, tr, rec, insert_xrec.as_ref())?;
-                    }
+                    self.run_insert_delete_ext_trigger(&t, "OnBeforeInsert", rec, call.as_ref())?;
+                    self.run_insert_delete_table_trigger(&t, "OnInsert", rec, call.as_ref(), at_call, insert_xrec)?;
                     self.document_service_insert(&t, rec)?;
-                    self.run_ext_trigger_unmeasured_xrec(&t, "OnInsert", rec)?;
+                    self.run_insert_delete_ext_trigger(&t, "OnInsert", rec, call.as_ref())?;
                 }
                 // The SystemId the OnBeforeInsertEvent subscribers and the insert triggers left in the buffer.
                 let mut set_by_code = id_slot.map(|i| rec.borrow().fields[i].clone());
@@ -627,12 +625,13 @@ impl Session {
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
+                // A whole key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
                 match self
                     .store_for(rec)?
-                    .insert(&cx, &t, stored)
+                    .insert_appending(&cx, &t, stored, appended_key::counter_gave_the_key(&t, auto, taken))
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
-                    InsertOutcome::Inserted => {
+                    (InsertOutcome::Inserted, appended) => {
                         if let Some(ops) = pre_ops {
                             let plain = !run && auto.is_none() && rec.borrow().company.is_none();
                             self.sql.pre_insert(t.object, plain, ops);
@@ -646,16 +645,17 @@ impl Session {
                         if let (Some(a), false) = (auto, taken) {
                             self.note_explicit_key(&t, a, &row, &cx.company);
                         }
+                        self.mark_appended_key(rec, auto, appended);
                         if user_row {
                             self.user_after_insert(&t, rec)?;
                         }
                         if run {
-                            self.run_ext_trigger_unmeasured_xrec(&t, "OnAfterInsert", rec)?;
+                            self.run_insert_delete_ext_trigger(&t, "OnAfterInsert", rec, call.as_ref())?;
                         }
                         self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                         Ok(Value::Boolean(true))
                     }
-                    InsertOutcome::AlreadyExists => {
+                    (InsertOutcome::AlreadyExists, _) => {
                         // A duplicate key in Active Session: Insert with a return value answers false and leaves an error whose
                         // text is not pinned (metadata/platform-tables/RvActiveSessionWrites.al:136-171, "Error code:
                         // 85132273" on Linux, a suspect). Its statement form is not pinned.
@@ -715,7 +715,7 @@ impl Session {
                             // DK_AfterEvent_InsertFalse, DK_ExtAfterTrigger_Statement, DK_AfterEvent_ReadInsideSubscriber;
                             // events/binding-senders/DbtEvents.al:347 Insert_DuplicateKey).
                             if run {
-                                self.run_ext_trigger_unmeasured_xrec(&t, "OnAfterInsert", rec)?;
+                                self.run_insert_delete_ext_trigger(&t, "OnAfterInsert", rec, call.as_ref())?;
                             }
                             self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                             return Ok(Value::Boolean(true));
@@ -839,6 +839,7 @@ impl Session {
                     .take()
                     .unwrap_or_else(|| rec.borrow().fields.to_vec());
                 let xrec = Some(Self::xrec_handle(rec, before_image));
+                self.serve_modify_all_pk_xrec(caller, xrec.as_ref());
                 self.table_event(&t, "onbeforemodifyevent", rec, xrec.as_ref(), run, None)?;
                 if run {
                     self.run_ext_trigger(&t, "OnBeforeModify", rec, xrec.as_ref())?;
@@ -2220,6 +2221,7 @@ impl Session {
         r.fields = fresh;
         r.assigned = false;
         r.fields_from_other = false;
+        r.copied_in = false;
         r.inserted = false;
         r.filters.clear();
         r.filter_group = 0;

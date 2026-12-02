@@ -14,6 +14,7 @@
 use crate::Session;
 use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
+use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -1068,7 +1069,7 @@ impl Session {
                             .collect(),
                     )
                 };
-                self.note_record_touch(None, dst);
+                self.note_record_touch(None, dst, &[]);
                 Self::put_copied_filters(dst, to, to_group, copied);
                 Ok(Value::Null)
             }
@@ -1131,6 +1132,7 @@ impl Session {
         (d.fields, d.row_origin) = (s.fields, s.row_origin);
         // And the version's entry (corpus PR 1523, record/crud/TestRecordFailedInsertMovedKey.al:1078 S3).
         d.version_entry = s.version_entry.carried(al_builtins::value::VersionVia::Copied);
+        d.copied_in = true;
         // The Blobs move as `BlobMove::RecordCopy` says.
         let table = d.table as usize;
         let how = BlobMove::RecordCopy {
@@ -2297,8 +2299,7 @@ impl Session {
             && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         let outer = std::mem::replace(&mut self.bulk_modify, bulk);
-        let row_of_al = of_al && run_trigger;
-        let r = self.modify_all_rows(rec, rows, pos, &value, (run_trigger, row_of_al), shared);
+        let r = self.modify_all_rows(rec, rows, pos, &value, (run_trigger, of_al), shared);
         self.bulk_modify = outer;
         r
     }
@@ -2383,9 +2384,18 @@ impl Session {
         rows: Vec<Vec<Value>>,
         pos: usize,
         value: &Value,
-        (run_trigger, row_of_al): (bool, bool),
+        (run_trigger, of_al): (bool, bool),
         shared: al_builtins::value::TableGlobals,
     ) -> Result<Value, Signal> {
+        let row_of_al = of_al && run_trigger;
+        // In the placement of `records/same_dep_cell.rs` each row's record, or only its xRec, has the primary key as its
+        // current key (`Session::same_dep_bulk_row`). A bulk write raises no event and runs no trigger.
+        let serve = if of_al && !self.bulk_modify {
+            let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");
+            self.same_dep_bulk_row(&t, &rec.borrow(), BulkRow::ModifyAll, (rows.len(), run_trigger))?
+        } else {
+            BulkServe::Main
+        };
         for mut row in rows {
             // ModifyAll(Field, 00:00:00) over a row whose Field is held past the day: whether it writes 00:00:00 is not probed.
             if crate::sqltime::is_rolled(&row[pos]) && matches!(value, Value::Time(1)) {
@@ -2422,12 +2432,18 @@ impl Session {
                     ..r.clone()
                 }
             };
+            let mut copy = copy;
+            if serve == BulkServe::Row {
+                copy.key = 0;
+            }
             let copy = Rc::new(RefCell::new(copy));
             // ModifyAll(.., true) of AL code on a Record variable modifies each row as its own Modify (`records/sql_range.rs`).
             if row_of_al {
                 self.tx.write_of_al = Some(crate::state::WriteOfAl::ModifyAllRow);
             }
+            let outer = std::mem::replace(&mut self.modify_all_pk_xrec, serve == BulkServe::XRecKey);
             let r = self.record_op(RecordOp::Modify, &copy, &mut [Value::Boolean(run_trigger)]);
+            self.modify_all_pk_xrec = outer;
             self.tx.write_of_al = None;
             r?;
         }

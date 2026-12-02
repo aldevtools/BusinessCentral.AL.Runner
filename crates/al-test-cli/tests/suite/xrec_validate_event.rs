@@ -5,9 +5,9 @@ use al_builtins::assumptions::Assumption;
 use al_testkit::{blocked, compile};
 use al_testrun::isolation::TestIsolation;
 
-/// Each test of codeunit `codeunit` in `src`, each rolled back on its own: its outcome (debug form) and the assumptions it ran
+/// Each test of codeunit `codeunit` in `src`, each run alone (`run_codeunit_each_test_alone`): its outcome (debug form) and the assumptions it ran
 /// through.
-fn run(src: &str, codeunit: &str) -> Vec<(String, String, Vec<Assumption>)> {
+pub(crate) fn run(src: &str, codeunit: &str) -> Vec<(String, String, Vec<Assumption>)> {
     let l = compile(src);
     let engine = al_vm::Engine::new(l.program.clone(), blocked(&l));
     let oi = l
@@ -17,19 +17,7 @@ fn run(src: &str, codeunit: &str) -> Vec<(String, String, Vec<Assumption>)> {
         .position(|o| o.name == codeunit)
         .expect("test codeunit");
     let mut hits = Vec::new();
-    let o = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
-        oi,
-        None,
-        TestIsolation::Function,
-        None,
-        &mut Vec::new(),
-        &mut Vec::new(),
-        &mut hits,
-        None,
-        al_testrun::host::RunClock::begin(),
-    );
+    let o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, TestIsolation::Function, &mut hits);
     o.into_iter()
         .map(|(name, outcome)| {
             let h = hits

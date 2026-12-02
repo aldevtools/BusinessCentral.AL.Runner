@@ -2224,7 +2224,7 @@ fn jfif_logo_size_takes_the_measured_structure_only() {
     assert_eq!(al_builtins::media::jfif_progressive_logo_size(base), None);
     assert_eq!(al_builtins::media::jfif_progressive_logo_size(prog), Some((535, 534)));
     assert_eq!(al_builtins::media::jfif_logo_size(prog), None);
-    let probed = |b: &[u8]| al_builtins::media::measured_jpeg_logo(b, None);
+    let probed = |b: &[u8]| al_builtins::media::measured_jpeg_logo(b, None).map(|r| r.value);
     use al_builtins::media::MeasuredJpegLogo::{Fixture8x8, Sized};
     assert_eq!(probed(&base[..]), Some(Sized(535, 534)));
     assert_eq!(probed(&prog[..]), Some(Sized(535, 534)));

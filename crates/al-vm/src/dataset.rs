@@ -1283,9 +1283,14 @@ mod tests {
     // al-language-onprem/reports/layouts-saveas/Y51SaveAsXmlTime.al:276: a Guid names its .NET type in `msdata:DataType`.
     #[test]
     fn a_guid_column_names_its_dotnet_type() {
-        let g = crate::data_file_types::of_value(&al_builtins::value::Value::Guid([0; 16]), 29)
-            .unwrap()
-            .0;
+        let g = crate::data_file_types::of_value(
+            &al_builtins::value::Value::Guid([0; 16]),
+            Some(&al_version::Target::for_bc(
+                al_version::BcVersion::parse("29.0").unwrap(),
+            )),
+        )
+        .unwrap()
+        .0;
         let items = declared(&[("Row", &[("GC", g)])]);
         let mut d = Dataset::default();
         d.begin(

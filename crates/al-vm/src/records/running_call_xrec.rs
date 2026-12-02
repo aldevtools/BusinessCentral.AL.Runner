@@ -126,8 +126,13 @@ impl Session {
     /// trigger: `Session::note_ext_before_touch` (ext_trigger_xrec.rs) and `Session::note_write_trigger_touch`; and to the
     /// record's `codeunit_read` mark (`Session::end_codeunit_read`, codeunit_read.rs).
     #[inline]
-    pub(crate) fn note_record_touch(&mut self, method: Option<al_builtins::record_op::RecordOp>, rec: &Rec) {
-        self.end_codeunit_read(method, rec);
+    pub(crate) fn note_record_touch(
+        &mut self,
+        method: Option<al_builtins::record_op::RecordOp>,
+        rec: &Rec,
+        args: &[Value],
+    ) {
+        self.end_codeunit_read(method, rec, args);
         if !self.ext_before_watch.borrow().is_empty() {
             self.note_ext_before_touch(method, rec);
         }
@@ -173,6 +178,10 @@ impl Session {
     /// - Else, and when no call on the record runs: a plain call (record/PWTableGlobals.al:196-260 XRecPlainProc_*).
     pub(super) fn running_call_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         let table = rc.borrow().table as usize;
+        // The chains of a measured Insert(true) or Delete(true) (`insert_delete_xrec.rs`).
+        if let Some(x) = self.insert_delete_proc_xrec(object, rc, f) {
+            return x;
+        }
         // A table extension's insert or delete trigger runs on the record: its xRec is not measured, nor is the procedure's.
         if self.ext_trigger_xrec_running(table, rc) {
             return ProcXrec::PlainUnpinned(super::XREC_OF_EXT_INSERT_DELETE_TRIGGER);
@@ -229,7 +238,7 @@ impl Session {
     }
 
     /// The object of the instance of frame `f` (ADR-021), and the Rec and xRec its slots hold.
-    fn instance_rec_xrec(&self, f: &Frame) -> Option<(usize, Rec, Rec)> {
+    pub(super) fn instance_rec_xrec(&self, f: &Frame) -> Option<(usize, Rec, Rec)> {
         let fi = f.instance.borrow();
         let o = &self.engine.program.objects[fi.object as usize];
         let slot = |s: Option<usize>| s.and_then(|s| fi.globals.get(s));
@@ -572,7 +581,7 @@ impl Session {
 
     /// `[Scope('OnPrem')]` on the test procedure (record/validate/XRecTableProcRoutes.al, corpus PR 1583, merged on 2026-11-26,
     /// not pinned yet: `Caller_ScopeOnPremTest_IntegrationEvent`, `Caller_ScopeOnPremTestWithHandler_Nested`).
-    fn scope_on_prem(a: &al_ir::Attribute) -> bool {
+    pub(crate) fn scope_on_prem(a: &al_ir::Attribute) -> bool {
         a.name.eq_ignore_ascii_case("Scope") && a.args == [al_ir::Const::Text("OnPrem".to_string())]
     }
 

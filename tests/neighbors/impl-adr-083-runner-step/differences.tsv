@@ -1,0 +1,3 @@
+# key	entry	version
+# Same on both: A_First passes, B_PassAfterRunnerStep keeps the refusal of the runner step before it.
+ARR After Runner Step::C_FailAfterRunnerStep	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)

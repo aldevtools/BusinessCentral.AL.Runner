@@ -781,6 +781,10 @@ pub struct PageState {
     pub tree_calls_unknown: bool,
     /// The store's write mark when the last call on the page or its parts ended; `None` before the first one ended.
     pub tree_calls_mark: Option<(i64, u64)>,
+    /// The store when the last call on the page or its parts ended (`tree_gap.rs`).
+    pub tree_call_end: Option<crate::pages::tree_gap::CallEnd>,
+    /// What the writes between two calls were (`tree_gap.rs`); `tree_calls_unknown` is set for each of them.
+    pub tree_gap: crate::pages::tree_gap::TreeGap,
     /// A ListPart that shows no row on a top-level List host landed in a cell BC was measured at: Rec holds the link values
     /// only inside a measured read (`empty_part_rec.rs`, `reading_empty_list_rec`).
     pub empty_list_landing: Option<crate::pages::empty_part_rec::EmptyListLanding>,
@@ -1200,6 +1204,56 @@ impl PageState {
         self.opened_by_test && self.mode == PageMode::View && !self.modal && self.host.is_none()
     }
 
+    /// Whether this page was opened on one of the routes the page-event and page-procedure probes measure (corpus PRs
+    /// 1798 and 1799) and is still as it opened: the test's own OpenView or OpenEdit; the static `Page.Run(Id, Rec)` caught
+    /// by `TestPage.Trap` (`PageRunCall::StaticWithRecord`) or answered by a PageHandler; the static
+    /// `Page.RunModal(Id, Rec)`, called as a statement, answered by a ModalPageHandler. On every route: no Edit or View
+    /// action switched the mode since the open and the page is not, and never was, in lookup mode. Not OpenNew, a Page
+    /// variable's run (SetRecord, SetTableView, LookupMode), a field argument or a RunModal whose result is used.
+    pub(crate) fn opened_by_a_cell_route(&self) -> bool {
+        let test_open = self.opened_by_test && matches!(self.mode, PageMode::View | PageMode::Edit);
+        let trapped =
+            self.caught_by_trap && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord);
+        let run = !self.caught_by_trap && self.page_run.as_ref().is_some_and(|r| r.is_static_with_record());
+        let modal =
+            self.modal && !self.caught_by_trap && self.static_run_record_only && self.modal_run == ModalRun::Static;
+        self.open
+            && !self.mode_switched_since_open
+            && !self.lookup
+            && self.lookup_kind == LookupKind::None
+            && !self.lookup_page_from_table
+            && (test_open || trapped || run || modal)
+    }
+
+    /// Whether this page's rows were read only the way the probes' cells read them since it opened: the test client's
+    /// reads, `First` (while no `Next` came before it) and `Next`, action invokes when `after_actions` (the page-event cells read their OnAfterGetRecord log
+    /// after an action; the page-procedure cells hand nothing over after one), and no `CurrPage.Update` or `SaveRecord` of
+    /// the page's own code (its `code_calls`, kept only while fewer than three). A `GoToKey`, `Previous`, `Last`, a filter
+    /// set through the TestPage or any other call is not measured.
+    pub(crate) fn rows_read_by_open_or_next(&self, after_actions: bool) -> bool {
+        use crate::pages::pinned_shape::TestCall;
+        use al_builtins::page_op::PageMethod;
+        // `First` only while no `Next` came before it: the cells call First right after the open, then Next.
+        let mut next_seen = false;
+        !self.test_calls_overflow
+            && self.code_calls.len() < 3
+            && !self
+                .code_calls
+                .iter()
+                .any(|m| matches!(m, PageMethod::Update | PageMethod::SaveRecord))
+            && self.test_calls.iter().all(|c| {
+                let first_after_next = next_seen && *c == TestCall::Page(PageMethod::First);
+                next_seen |= *c == TestCall::Page(PageMethod::Next);
+                !first_after_next
+                    && (matches!(
+                        c,
+                        TestCall::Read
+                            | TestCall::Page(PageMethod::First | PageMethod::Next)
+                            | TestCall::Other(PageMethod::Value)
+                    ) || after_actions && *c == TestCall::Other(PageMethod::Invoke))
+            })
+    }
+
     /// The cursor leaves the line `New()` started: `after_new` is taken and its write marks are cleared with it.
     pub(crate) fn take_after_new(&mut self) -> Option<Vec<Value>> {
         self.new_line_writes = None;
@@ -1283,6 +1337,8 @@ impl PageState {
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;
+        self.tree_call_end = None;
+        self.tree_gap = Default::default();
         self.open_end = None;
         self.empty_list_landing = None;
         self.factbox_line = Default::default();

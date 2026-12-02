@@ -122,7 +122,7 @@ fn every_app_gives_a_result_and_an_app_without_on_run_gives_none() {
 }
 
 #[test]
-fn a_message_in_a_test_run_is_still_refused_outside_a_test_method() {
+fn a_message_in_a_test_run_outside_a_test_method_is_a_refused_step() {
     // The same call from a normal run (not a scratch run) keeps its refusal: nothing pins what BC does.
     let apps = vec![app(
         "a",
@@ -143,10 +143,13 @@ fn a_message_in_a_test_run_is_still_refused_outside_a_test_method() {
         &RunOptions::default(),
     )
     .unwrap();
+    // ADR-083 decision 2: the refused OnRun no longer refuses its tests; P runs and its pass is flagged.
     let r = rt.results();
+    assert!(matches!(&r[0].outcome, Outcome::Pass), "{:?}", r[0].outcome);
     assert!(
-        matches!(&r[0].outcome, Outcome::NotRun(m) if m.contains("outside a test method")),
+        r[0].assumptions
+            .contains(&al_builtins::assumptions::Assumption::RanAfterRefusedStep),
         "{:?}",
-        r[0].outcome
+        r[0].assumptions
     );
 }

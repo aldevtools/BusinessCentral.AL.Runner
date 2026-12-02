@@ -16,7 +16,7 @@
 //! Every other pair (a Code beside a Guid raises InvalidGuidFormat for a text that is no GUID) reads as main does, and the
 //! read refuses. `and` is not admitted: `false and false`, one of the cells it needs, is not pinned.
 
-use super::{XREC_OF_RUNNING_CALL, buffer_read_refused};
+use super::XREC_OF_RUNNING_CALL;
 use crate::Session;
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -25,7 +25,7 @@ use al_builtins::value::Value;
 /// read refuses, `buffer_read_refused`), with the field's stored value; None for every other operand.
 fn held_back_mark(v: &Value, pos: Option<usize>) -> Option<(&'static str, Value)> {
     let Value::Record(rc) = v else { return None };
-    let why = buffer_read_refused(rc).filter(|w| *w == XREC_OF_RUNNING_CALL)?;
+    let why = rc.borrow().unpinned_buffer.filter(|w| *w == XREC_OF_RUNNING_CALL)?;
     Some((why, stored(v, Some(pos?))?))
 }
 

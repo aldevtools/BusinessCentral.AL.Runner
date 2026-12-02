@@ -3,8 +3,9 @@
 //! Microsoft's Legacy test lane that is the DemoTool's `Create Demo Data from Config` (codeunit 101899), which BCApps'
 //! CI runs through page 101900 "Demonstration Data Tool" in a new company after `Company-Initialize`
 //! (`build/scripts/ImportTestDataInBcContainer.ps1`, `Invoke-LegacyDemoDataTool`). Nothing is faked: the rows are what
-//! the codeunit writes, and a codeunit that does not run to its end blocks the company (every test is not run, with the
-//! reason), since a part of the company is not the company Microsoft's tests run against.
+//! the codeunit writes, and a codeunit that does not run to its end blocks the company: a refused step every test runs
+//! after, flagged `ran-after-refused-step` with the reason (ADR-083), since a part of the company is not the company
+//! Microsoft's tests run against.
 //!
 //! The codeunit reads its resource files (`DemoDataConfig.xml`, pictures, text files) through the `File` type, by paths
 //! relative to the server's user folder, where BCApps' script copies them. [`ResourceFiles`] serves them from one
@@ -12,7 +13,7 @@
 //!
 //! A company built by a dependency codeunit in the baseline (`--company-data demotool`):
 //! `CompanyData` (codeunit, resources, key text), `ResourceFiles` (read-only resource folder matched
-//! without case, writes in memory), the blocked note that leaves every test not run
+//! without case, writes in memory), the blocked note every test runs after, flagged
 //! (`Engine::company_refusal`). Entry points: `CompanyData`, `ResourceFiles`, `blocked`.
 
 use al_host::{FileSystem, MemFileSystem};

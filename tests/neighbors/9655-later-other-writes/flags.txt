@@ -1,0 +1,4 @@
+# Two companies, so the neighbor NewLine_LaterSetValueModifiesATallyRowOfAnotherCompanyBetweenSaveAndUpdate can modify a row
+# in another company.
+--companies
+CRONUS International Ltd.,Contoso

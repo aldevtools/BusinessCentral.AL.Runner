@@ -36,6 +36,16 @@ its procedure name (`al-testrun` `runtime/run.rs`, `test_handlers_refusal`, `dat
 3. Both changes touch the result model shared by `al-test-cli` and `al-runner` (`al-testrun` `Outcome`,
    `CaseId`, JUnit and JSON writers, the `--affected` store, the ratchet). They are built behind this ADR only.
 
+### Note, 2026-12-01: the first use of `Skipped` (al-runner issue 6924)
+
+`Outcome::Skipped` is built, for a shape decision 1 does not name: a test the test runner codeunit of the run skips,
+because its `OnBeforeTestRun` answered false (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun: neither the body nor
+`OnAfterTestRun` runs). Such a test had no row before. It is the only shape that gives `Skipped` today
+(`al-testrun` `runtime/accounted.rs`); its row keeps the assumption marks the skip decision ran through.
+`TestHandlerContext.Skip` still gives NotRun (`runtime/test_handlers.rs`). In al-runner, `Skipped` is counted apart
+(`skipped` in the JSON document and the summary line) and does not change the exit code. al-test-cli does not follow
+decision 1 yet: its pass-rate report, the not-passing list and the rename map count `Skipped` as not run.
+
 ## Consequences
 
 - Test codeunits that use `TestHandlers` or `[TestDataSource]` can be supported without being counted as runner
