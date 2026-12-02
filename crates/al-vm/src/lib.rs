@@ -1437,16 +1437,7 @@ impl Session {
         let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
-        let mut store = al_data::memory::MemStore::with_virtual_tables(Rc::new(platform::Providers::new(
-            &engine,
-            ident.clone(),
-            event_stats.clone(),
-            media.clone(),
-        )))
-        .as_database();
-        if let Some(td) = &engine.test_data {
-            store = store.with_backing(Rc::new(testdata::TestBacking::new(&engine, td.clone())));
-        }
+        let store = session_store(&engine, &ident, &event_stats, &media);
         let sequences = restored_sequences(&engine, &company);
         // A restored database hands out row versions after its own: every row a session writes sorts after the restored
         // rows, as on BC, where the counter is database wide (`TableProvider::last_row_version`).
@@ -2994,4 +2985,25 @@ fn int(v: &Value) -> Result<i64, Signal> {
 pub(crate) fn value_kind(v: &Value) -> String {
     let d = v.describe();
     d.split(|c: char| !c.is_alphanumeric()).next().unwrap_or("").to_string()
+}
+
+/// The database a new session works on: virtual tables from the platform providers, backed by the restored test data
+/// when the run has some.
+fn session_store(
+    engine: &Arc<Engine>,
+    ident: &platform::Ident,
+    event_stats: &Rc<platform::EventStats>,
+    media: &al_builtins::media::MediaStore,
+) -> al_data::memory::MemStore {
+    let store = al_data::memory::MemStore::with_virtual_tables(Rc::new(platform::Providers::new(
+        engine,
+        ident.clone(),
+        event_stats.clone(),
+        media.clone(),
+    )))
+    .as_database();
+    match &engine.test_data {
+        Some(td) => store.with_backing(Rc::new(testdata::TestBacking::new(engine, td.clone()))),
+        None => store,
+    }
 }
