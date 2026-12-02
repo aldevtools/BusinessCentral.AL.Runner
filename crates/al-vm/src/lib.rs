@@ -2815,7 +2815,7 @@ impl Session {
     }
 
     /// The flag that stops this session's AL code (see `stop`). Setting it from another thread
-    /// ends the running test at its next loop iteration; `clear_stop` rearms it.
+    /// ends the running test at its next loop iteration or routine call; `clear_stop` rearms it.
     pub fn stop_flag(&self) -> Arc<std::sync::atomic::AtomicBool> {
         self.stop.clone()
     }

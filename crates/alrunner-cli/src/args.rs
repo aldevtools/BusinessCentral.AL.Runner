@@ -682,8 +682,9 @@ selects only the tests both match)
                          one test has) and print
                          its outcome and, for a failure or a refusal, the routines and source
                          lines it left from. Selects that test like --filter.
-    A selected test's codeunit runs whole (tests of a codeunit share state); only the selected
-    tests are reported. Only the selected codeunits are compiled.
+    A selected test's codeunit runs whole (tests of a codeunit share state), but for the tests
+    --exclude-test and --exclude-test-exact leave out: those do not run. Only the selected tests
+    are reported. Only the selected codeunits are compiled.
     --run-selected-only  Run only the selected tests of each codeunit, as BC's test tool runs only
                          the test methods that are enabled: the other tests do not run, so their
                          globals, rows, time and refusals do not reach the selected ones. The

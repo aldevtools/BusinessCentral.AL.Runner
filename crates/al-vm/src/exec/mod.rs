@@ -256,7 +256,8 @@ pub(crate) enum Op {
         a: u16,
         t: u32,
     },
-    /// The stop flag is checked at each round of a loop.
+    /// The stop flag is checked at each round of a loop (`while`, `repeat`, `for`, `foreach`); `run_chunk` checks it at
+    /// each call of a routine.
     CheckStop,
     /// `d := the position of the call stack's top` (a loop remembers its line).
     SavePos {
