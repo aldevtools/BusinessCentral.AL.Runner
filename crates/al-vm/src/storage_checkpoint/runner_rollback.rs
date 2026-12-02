@@ -85,10 +85,10 @@ impl Stretch {
         }
     }
 
-    /// Every builtin the stretch ran is one [`measured_op`] lists, and it ran no other operation: test a of cells T1, T4, T5
-    /// and T6 of corpus PR 1841 and their OnRun.
+    /// The stretch ran no AL Commit(), every builtin it ran is one [`measured_op`] lists, and it ran no other operation:
+    /// test a of cells T1, T4, T5 and T6 of corpus PR 1841 and their OnRun.
     fn quiet(&self) -> bool {
-        !self.unmeasured_op
+        (self.commits, self.unmeasured_op) == (0, false)
     }
 
     /// The calls on `key` that change it, in order.
