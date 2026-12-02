@@ -1167,10 +1167,7 @@ impl Session {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
             self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.as_ref())?;
-            let by = ByStatement {
-                call: call.as_ref(),
-                statement: of_al && delete_all.is_none(),
-            };
+            let by = ByStatement::of(call.as_ref(), of_al && delete_all.is_none());
             self.run_insert_delete_table_trigger(t, "OnDelete", rec, by, at_call, Some(x))?;
             self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.as_ref())?;
         }

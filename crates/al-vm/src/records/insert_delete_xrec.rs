@@ -132,8 +132,14 @@ impl LiveCall {
 /// and whether a single `Insert(true)` or `Delete(true)` statement of AL code on a Record variable runs it (no row of a
 /// `DeleteAll`).
 pub(crate) struct ByStatement<'a> {
-    pub(crate) call: Option<&'a CallXRec>,
-    pub(crate) statement: bool,
+    call: Option<&'a CallXRec>,
+    statement: bool,
+}
+
+impl<'a> ByStatement<'a> {
+    pub(crate) fn of(call: Option<&'a CallXRec>, statement: bool) -> Self {
+        Self { call, statement }
+    }
 }
 
 /// A measured call while it runs; its [`LiveCall`] leaves the session's lists when this is dropped.
