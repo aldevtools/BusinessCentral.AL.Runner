@@ -262,7 +262,12 @@ release and is deprecated.
   `durationMs` does not hold it; absent when the test did not sleep), `message`
   and `stackTrace`, plus `passed`, `failed`, `errors`, `skipped`, `total`, `notRun`,
   `exitCode`, `wallSeconds`, `notRunSeconds` (the time the tests that ended not run took), and the run seed as `seed` and `seedSource` (`option`, `env` or `fresh`). A test that did not run is `error` with the message
-  `NotRun: out-of-scope: <reason>`. A test the time limit stopped is `error` with
+  `NotRun: out-of-scope: <reason>`. A not-run row names where the refusal was raised: `raisedIn`, a list of
+  `{who, at}` (the AL routine, and `at` = app, file relative to the app, line, column), the routines the refusal left from,
+  innermost first (the stack `--explain` prints), or `refusedIn`, one `{who, at}`, for a refusal decided before the run.
+  The key is absent (not `null`) on a row refused before any routine ran (a whole codeunit, install code, handler
+  resolution, company open, the time limit, a test left out by an option); the `message` names the site for install code.
+  A test the time limit stopped is `error` with
   `Test exceeded <N>s timeout.` and a `clock` field (`cpu` or `virtual`). Without FILE, the document is the only thing on
   stdout and the report goes to stderr.
 - `--coverage`, `--coverage-out FILE`, `--coverage-json FILE`: see [Editor and tool integration](editor-tools.md).

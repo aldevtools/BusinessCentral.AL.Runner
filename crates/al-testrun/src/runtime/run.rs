@@ -1415,6 +1415,11 @@ fn run_codeunit_inner(
                     stacks.push((name.clone(), e.call_stack.clone()));
                 }
             }
+            if matches!(outcome, Outcome::NotRun(_)) {
+                scratch
+                    .refusal_sites
+                    .note(lowered, &name, session.refusal_site().unwrap_or_default(), refused_in);
+            }
             let marks = al_builtins::assumptions::take_hits();
             if !marks.is_empty() {
                 hits.push((name.clone(), marks.clone()));
@@ -1460,6 +1465,7 @@ fn run_codeunit_inner(
                     entry: None,
                     assumptions: marks,
                     ran_after_refused: after_refused::line_of(&scratch.after_refused, &name),
+                    refusal: scratch.refusal_sites.of(&name),
                 });
             }
             if covering {
@@ -1600,6 +1606,7 @@ fn not_run_after_panic(
                 entry: None,
                 assumptions: Vec::new(),
                 ran_after_refused: None,
+                refusal: None,
             });
         }
         out.push((name, outcome));
