@@ -941,6 +941,7 @@ impl Session {
         al_data::Store::commit(&mut self.store);
         self.crm_committed();
         self.commits += 1;
+        self.sequence_tx_commit();
         self.note_tx_end(true);
         self.sql.committed();
         self.truncate_undo.clear();

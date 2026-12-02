@@ -956,6 +956,8 @@ pub struct Session {
     pub(crate) sequences_changed: std::collections::HashMap<(String, String), sessionops::SequenceChange>,
     /// What AL code reached of the table data and when each sequence was inserted (`sequence_start.rs`).
     access_notes: sequence_start::Notes,
+    /// The number sequences of the running test codeunit as transactional state (`sequence_tx.rs`).
+    sequence_tx: sequence_tx::SequenceTx,
     /// Why no NumberSequence call of this session can have BC's answer (`storage_checkpoint.rs`); `None`: every call runs.
     numbers_unmeasured: Option<Rc<str>>,
     /// The one instance of each `SingleInstance = true` codeunit in this session.
@@ -1579,6 +1581,7 @@ impl Session {
             sequences,
             sequences_changed: Default::default(),
             access_notes: Default::default(),
+            sequence_tx: Default::default(),
             table_connections: Default::default(),
             default_table_connection: Default::default(),
             crm_stores: Default::default(),

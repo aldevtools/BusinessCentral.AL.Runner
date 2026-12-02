@@ -278,6 +278,9 @@ impl Session {
         call: impl FnOnce(&mut Session) -> Result<V, Signal>,
     ) -> Result<V, Signal> {
         let outermost = self.access_notes.table_depth == 0;
+        if outermost && matches!(kind, TableCall::Record { temporary: true, .. }) {
+            self.note_sequence_tx_other();
+        }
         let access = &mut self.access_notes.access;
         match kind {
             TableCall::Record { op, temporary } => {
@@ -314,6 +317,9 @@ impl Session {
         }
         if self.access_notes.table_depth == 0 {
             let read = self.store.accesses().saturating_sub(store);
+            if read > 0 {
+                self.note_sequence_tx_table();
+            }
             let access = &mut self.access_notes.access;
             access.table_store += read;
             access.table_writes += self.store.writes().saturating_sub(writes);
@@ -396,6 +402,7 @@ impl Session {
         if self.access_notes.table_depth > 0 && self.running_microsoft_code() {
             return;
         }
+        self.note_sequence_tx_other();
         self.access_notes.access.other_calls += 1;
     }
 
@@ -415,6 +422,7 @@ impl Session {
 
     /// AL code called a Page or TestPage method ([`DataAccess::page_calls`]).
     pub(crate) fn note_page_call(&mut self) {
+        self.note_sequence_tx_other();
         self.access_notes.access.page_calls += 1;
     }
 
@@ -483,6 +491,7 @@ impl Session {
     /// A test method body begins (`start`) or ends: noted while [`Session::note_tx_ends`] notes.
     pub fn note_body(&mut self, start: bool) {
         self.end_body_refusals();
+        self.note_sequence_tx_body(start);
         if start {
             self.access_notes.held_at_rollback = None;
         }
