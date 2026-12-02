@@ -36,6 +36,7 @@ mod failure_after_untrusted_failure_test;
 mod fieldref_calcfield_blob;
 mod filter_page_caption_assign;
 mod hidden_part_turns;
+mod hub_function_storage;
 mod impact_static;
 mod impact_trace;
 mod incremental;
