@@ -23,17 +23,17 @@ pub(crate) struct CommitSite {
 
 /// The frames of an AL Commit() outside any guarded run that the cells measure keeping (corpus PR 1713, SqCalledCommit.al;
 /// RC10, RC16, RC17, RC20 of corpus PR 1827), on BC 27.5, 28.5 and 29.0: P, in the body (C1 SqCommitFail.al:31, SqMixedAccess.al
-/// MA, SqEarlierCommit.al EA-EG); PP, in a local procedure or a method of another codeunit (CA :28, CB :103, CG :473, CM
-/// :951; the Initialize of RC10 Rc10.Codeunit.al:55, RC16, RC17 Rc17.Codeunit.al:55, RC20); PPP, two local procedures
-/// down (CN :1032); PPPP, three procedure calls down (CC :174); PPRP, in a local procedure of the OnRun of a codeunit run
-/// by id below a library method (CL :880); PPPR, in the OnRun of a codeunit run below a local procedure and a library
-/// method (CR :1334); PPPRPPP, two local procedures below the OnRun of a poster run by id or through a codeunit variable
-/// below a local procedure and a library method (CD :248, CE :322, CF :396, CH :551, CI :632, CJ :710, CK :792).
+/// MA, SqEarlierCommit.al EA-EG); PP, in a local procedure or a method of another codeunit (CA :40, CB :115, CG :485, CM
+/// :963; the Initialize of RC10 Rc10.Codeunit.al:55, RC16, RC17 Rc17.Codeunit.al:55, RC20); PPP, two local procedures
+/// down (CN :1044); PPPP, three procedure calls down (CC :186); PPRP, in a local procedure of the OnRun of a codeunit run
+/// by id below a library method (CL :892); PPPR, in the OnRun of a codeunit run below a local procedure and a library
+/// method (CR :1346); PPPRPPP, two local procedures below the OnRun of a poster run by id or through a codeunit variable
+/// below a local procedure and a library method (CD :260, CE :334, CF :408, CH :563, CI :644, CJ :722, CK :804).
 const UNGUARDED_COMMIT_FRAMES: [&str; 7] = ["P", "PP", "PPP", "PPPP", "PPRP", "PPPR", "PPPRPPP"];
 
 /// The frames of an AL Commit() inside one guarded Codeunit.Run, each with the frames of the run's own commit, which must
-/// end the next transaction: the poster of CD run guarded by a library method (SqCalledCommit.al CP :1186, PPPRPPP then
-/// PPP), and run guarded inside a receipt poster run unguarded (CO :1112, PPPRPRPPP then PPPRP).
+/// end the next transaction: the poster of CD run guarded by a library method (SqCalledCommit.al CP :1198, PPPRPPP then
+/// PPP), and run guarded inside a receipt poster run unguarded (CO :1124, PPPRPRPPP then PPPRP).
 const GUARDED_COMMIT_FRAMES: [(&str, &str); 2] = [("PPPRPPP", "PPP"), ("PPPRPRPPP", "PPPRP")];
 
 /// The frames of the own commit of one guarded Codeunit.Run with no Commit() of its own after the change: run by a library

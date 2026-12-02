@@ -11,7 +11,9 @@
 //!   steps between the bodies do not count, S1R of PR 1572). Each site has its own list of the intervals that open the
 //!   transaction, each arm citing its cell: an AL Commit() in a body ([`SequenceTx::opens_at_body_commit`]), the runner's
 //!   commit after a passing test ([`SequenceTx::opens_at_runner_commit`]) and a failed test's rollback
-//!   ([`SequenceTx::opens_at_failure`]). Any other interval at a site gives up.
+//!   ([`SequenceTx::opens_at_failure`]). Any other interval at a site gives up. The reads PR 1827 and 1833 measured (one
+//!   Record.FindFirst, one SetFilter alone, RecordRef.FindFirst) are answered at the runner's commit and at a failed test's rollback
+//!   under runner 130450 and al-runner's own runner alone ([`SequenceTx::runner_keeps`]).
 //! - A commit with the transaction open keeps the entries (C1 SqCommitFail.al:31, S1X SqFailedSeq.al:2451); with none
 //!   open it keeps nothing and the entries stay pending (S1R :1411, C2 SqCommitFail.al:64). The runner's commit after a
 //!   passing test keeps them as an AL Commit() does, under runner 130450 and al-runner's own runner only (PR 1827 RC1-RC20).
@@ -168,27 +170,34 @@ impl SequenceTx {
     }
 
     /// Whether `reached` had opened the transaction at a failed test's rollback; `None`: no cell measures it. Nothing (C13
-    /// SqCommitFail.al:541), RecordRef.Open and Close alone (R14N, R2N of PR 1468; RC31 Rc31.Codeunit.al:29 of corpus PR
-    /// 1833) and one Record.SetFilter (RC26 :29) do not; a Record write (C2 SqCommitFail.al:64), Record.SetRange and FindLast
+    /// SqCommitFail.al:541), RecordRef.Open and Close alone (R14N, R2N of PR 1468; RC31 Rc31.Codeunit.al:25 of corpus PR
+    /// 1833) and one Record.SetFilter (RC26 :25) do not; a Record write (C2 SqCommitFail.al:64), Record.SetRange and FindLast
     /// (R14R, R2R), RecordRef table calls (PR 1468), one Record.FindFirst, found or not, with one SetFilter or none (RC15
-    /// Rc15.Codeunit.al:27 of PR 1827; RC25 Rc25.Codeunit.al:28, RC27 :29 of PR 1833) and RecordRef.Open, FindFirst and
-    /// Close (RC30 Rc30.Codeunit.al:28) do; all on BC 27.5, 28.5 and 29.0. The helper and a Record write do, measured on BC
+    /// Rc15.Codeunit.al:27 of PR 1827; RC25 Rc25.Codeunit.al:25, RC27 :25 of PR 1833) and RecordRef.Open, FindFirst and
+    /// Close (RC30 Rc30.Codeunit.al:25) do; all on BC 27.5, 28.5 and 29.0. One Record.FindFirst, one SetFilter alone and the
+    /// RecordRef.FindFirst (RC15, RC25-RC27, RC30) are measured under runner 130450 and al-runner's own runner alone (`runner_keeps`). The helper and a Record write do, measured on BC
     /// 29.0 alone (S2E SqFailedSeq.al:2031).
     fn opens_at_failure(&self, reached: Interval) -> Option<bool> {
+        let runner_keeps = self.runner_keeps();
         match reached {
-            Interval::Untouched | Interval::OpenClose | Interval::FilterOnly => Some(false),
-            Interval::RecordWrite
-            | Interval::FindLast
-            | Interval::Ref
-            | Interval::FindFirst {
+            Interval::Untouched | Interval::OpenClose => Some(false),
+            Interval::FilterOnly => runner_keeps.then_some(false),
+            Interval::RecordWrite | Interval::FindLast | Interval::Ref => Some(true),
+            Interval::FindFirst {
                 set_filters: 0 | 1,
                 finds: 1,
                 upd_lock: false,
             }
-            | Interval::RefFindFirst { closed: true } => Some(true),
+            | Interval::RefFindFirst { closed: true } => runner_keeps.then_some(true),
             Interval::Helper { writes: true } => self.newest.then_some(true),
             _ => None,
         }
+    }
+
+    /// Whether the runner is one PR 1827 and PR 1833 measured (runner 130450, al-runner's own runner), for entries made inside
+    /// bodies: the reads they measured are answered under it alone.
+    fn runner_keeps(&self) -> bool {
+        self.runner_commit_measured && !self.pending_unmeasured_origin
     }
 
     /// A change of `key`, whose state was `before`; `pages`: [`DataAccess::page_calls`] now.
@@ -240,7 +249,7 @@ impl SequenceTx {
         if self.pending.is_empty() {
             return;
         }
-        let runner_keeps = self.runner_commit_measured && !self.pending_unmeasured_origin;
+        let runner_keeps = self.runner_keeps();
         if self.foreign_rollback || self.rechanged {
             return self.give_up();
         }
@@ -626,6 +635,16 @@ mod tests {
         let (tx, s) = run("(in)x");
         assert_eq!(s.get(&key()), Some(&seq(Some(1))));
         assert!(tx.pending.contains_key(&key()));
+    }
+
+    #[test]
+    fn a_failed_tests_find_first_is_answered_under_the_measured_runners_only() {
+        // RC15, RC25 (PR 1827, 1833): measured under runner 130450 and the own runner, not under 61301.
+        assert!(run_under("(ig)x", true).1.is_empty());
+        let (tx, s) = run_under("(ig)x", false);
+        assert!(tx.gave_up && s.contains_key(&key()));
+        // PR 1465's arm (a Record write) ran under 61301 too.
+        assert!(run_under("(iw)x", false).1.is_empty());
     }
 
     #[test]
