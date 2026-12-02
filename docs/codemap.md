@@ -361,6 +361,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `awaited.rs`: Behavior that differs between BC versions… Entry: `journal_temp_part_reads_after_refresh`.
 - `choose.rs`: How the target of a run is chosen (ADR-015 3.2, 3.8). Entry: `AppVersions`.
 - `gates.rs`: Behaviour that differs between BC versions. Entry: `Evidence`.
+- `inherit.rs`: The one resolver of the per-version value tables. Entry: `resolve`.
 - `lib.rs`: BC versions and the run target (ADR-015). Entry: `VersionError`.
 - `symbols.rs`: Preprocessor symbols. Entry: `ReleasedMinors`.
 

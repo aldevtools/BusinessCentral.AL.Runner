@@ -95,7 +95,7 @@ const FEATURE_KEY_DESCRIPTIONS_291: &[(&str, &str)] = &[
 /// (FeatureKey_RowsPerId_PerMeasuredVersion; the state is per tenant); `Enabled` and `Data Update Required` of the first major
 /// also record/TestFieldLenAndFeatureKeyContracts.al:83-125. The three lists are the newest minor of each major; 27.0 and
 /// 28.0 differ in one row. The fourth list, the 29.0 list and NewNotificationBar, is served on an assumption
-/// ([`feature_key_list`]). Other minors the corpus did not measure are refused. The Description columns are pinned for
+/// ([`feature_key_list`]). Other minors inherit the nearest measured one (`al_version::feature_key_rows`). The Description columns are pinned for
 /// the keys of `FEATURE_KEY_TEXTS` only.
 pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entry> {
     // (ID, Enabled is All Users, Mandatory By Version major, Can Try, Is One Way, Data Update Required)
@@ -189,18 +189,14 @@ pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entr
     use al_version::FeatureKeyRows;
     let which = feature_key_list(engine);
     let (rows, added): (&[Row], &[Row]) = match which {
-        Some(FeatureKeyRows::Bc27 | FeatureKeyRows::Bc27_0) => (ROWS_FIRST, &[]),
-        Some(FeatureKeyRows::Bc28 | FeatureKeyRows::Bc28_0) => (ROWS_SECOND, &[]),
-        Some(FeatureKeyRows::Bc29) => (ROWS_THIRD, &[]),
-        Some(FeatureKeyRows::Bc29NotificationBar) => (ROWS_THIRD, NEW_NOTIFICATION_BAR),
-        None => {
-            let why = al_version::feature_key_refusal(engine.target.as_ref(), platform_version(engine));
-            return vec![Entry::poisoned_prefix(blank(t), 0, why)];
-        }
+        FeatureKeyRows::Bc27 | FeatureKeyRows::Bc27_0 => (ROWS_FIRST, &[]),
+        FeatureKeyRows::Bc28 | FeatureKeyRows::Bc28_0 => (ROWS_SECOND, &[]),
+        FeatureKeyRows::Bc29 => (ROWS_THIRD, &[]),
+        FeatureKeyRows::Bc29NotificationBar => (ROWS_THIRD, NEW_NOTIFICATION_BAR),
     };
     // 27.0 and 28.0 differ from the newest minor of their major in one row: SemanticMetadataSearch is None on 27.0 (RowsA)
     // and All Users on 28.0 (RowsC), record/PFFeatureKeyColumns.al:96-160.
-    let flipped = matches!(which, Some(FeatureKeyRows::Bc27_0 | FeatureKeyRows::Bc28_0));
+    let flipped = matches!(which, FeatureKeyRows::Bc27_0 | FeatureKeyRows::Bc28_0);
     rows.iter()
         .chain(added)
         .map(|&(id, all_users, version, can_try, one_way, data_update)| {
@@ -227,7 +223,7 @@ pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entr
             let texts = FEATURE_KEY_TEXTS.iter().find(|(k, _, _)| *k == id);
             for col in [3, 4, 10] {
                 if t.fields.iter().any(|f| f.id == col) {
-                    let only_desc = (which == Some(FeatureKeyRows::Bc29NotificationBar) && col == 3)
+                    let only_desc = (which == FeatureKeyRows::Bc29NotificationBar && col == 3)
                         .then(|| FEATURE_KEY_DESCRIPTIONS_291.iter().find(|(k, _)| *k == id))
                         .flatten();
                     r[pos(t, col)] = match (texts, only_desc) {
@@ -244,9 +240,11 @@ pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entr
 }
 
 /// Which Feature Key list `engine` serves: its target and the version of the System app its program holds, which is
-/// the platform build (`al_version::feature_key_rows`).
-fn feature_key_list(engine: &crate::Engine) -> Option<al_version::FeatureKeyRows> {
-    al_version::feature_key_rows(engine.target.as_ref(), platform_version(engine))
+/// the platform build (`al_version::feature_key_rows`). A version not measured takes the nearest measured one's list,
+/// as a flagged pass (`al_builtins::assumptions::inherited_in`).
+fn feature_key_list(engine: &crate::Engine) -> al_version::FeatureKeyRows {
+    let r = al_version::feature_key_rows(engine.target.as_ref(), platform_version(engine));
+    al_builtins::assumptions::inherited_in(engine.target.as_ref(), r)
 }
 
 /// The version of the System app `engine`'s program holds, the platform build; `None` when it holds none.
@@ -264,7 +262,7 @@ fn platform_version(engine: &crate::Engine) -> Option<&str> {
 /// `None` where the corpus pins the list.
 pub(super) fn feature_key_assumption(engine: &crate::Engine) -> Option<al_builtins::assumptions::Assumption> {
     use al_version::FeatureKeyRows;
-    match feature_key_list(engine)? {
+    match feature_key_list(engine) {
         FeatureKeyRows::Bc29NotificationBar => {
             Some(al_builtins::assumptions::Assumption::FeatureKeyRowsContainerMeasured)
         }

@@ -195,18 +195,24 @@ const PROBED_PROGRESSIVE_SIZE: (i32, i32) = (535, 534);
 /// Which logo of open corpus PR 1594 `b` is built as, on a major the probe measured on Windows BC
 /// ([`al_version::app_logo_jpeg_sizes_measured`]: 27 and 29): the probe's JFIF header by equality, then a baseline walk
 /// ([`jfif_logo_size`]) of 8 x 8 (fixture E) or of one of the baseline sizes, or a progressive walk ([`jfif_progressive_logo_size`])
-/// of the progressive size. `None` for every other file and major (BC 28: only BC on Linux ran the probe, whose Mime Type
-/// differs from Windows on 27.5).
-pub fn measured_jpeg_logo(b: &[u8], target: Option<&al_version::Target>) -> Option<MeasuredJpegLogo> {
-    if !al_version::app_logo_jpeg_sizes_measured(target) || !jfif_header_of_measured_logos(b) {
+/// of the progressive size. `None` for every other file and on BC 28 (only BC on Linux ran the probe, whose Mime Type differs
+/// from Windows on 27.5). A major the probe did not measure inherits the nearest measured one: the caller that uses the logo
+/// marks it (`crate::assumptions::inherited_in`).
+pub fn measured_jpeg_logo(
+    b: &[u8],
+    target: Option<&al_version::Target>,
+) -> Option<al_version::Resolved<MeasuredJpegLogo>> {
+    let served = al_version::app_logo_jpeg_sizes_measured(target);
+    if !served.value || !jfif_header_of_measured_logos(b) {
         return None;
     }
-    match (jfif_logo_size(b), jfif_progressive_logo_size(b)) {
-        (Some((8, 8)), None) => Some(MeasuredJpegLogo::Fixture8x8),
-        (Some((w, h)), None) if PROBED_BASELINE_SIZES.contains(&(w, h)) => Some(MeasuredJpegLogo::Sized(w, h)),
-        (None, Some((w, h))) if (w, h) == PROBED_PROGRESSIVE_SIZE => Some(MeasuredJpegLogo::Sized(w, h)),
-        _ => None,
-    }
+    let logo = match (jfif_logo_size(b), jfif_progressive_logo_size(b)) {
+        (Some((8, 8)), None) => MeasuredJpegLogo::Fixture8x8,
+        (Some((w, h)), None) if PROBED_BASELINE_SIZES.contains(&(w, h)) => MeasuredJpegLogo::Sized(w, h),
+        (None, Some((w, h))) if (w, h) == PROBED_PROGRESSIVE_SIZE => MeasuredJpegLogo::Sized(w, h),
+        _ => return None,
+    };
+    Some(served.map(|_| logo))
 }
 
 /// The Guided Experience icon of a logo of open corpus PR 1594: what `GuidedExperienceImpl.InsertGuidedExperienceItem` stores
