@@ -1,6 +1,1 @@
 # key	entry
-# The relation page of the review, a TableRelation without a where part on the field with code, now opens in the page-with-code
-# steps (ListNewLineExtraCodeCodedLaterRelationSixConditions.al measures that relation): its later SetValue runs and gives
-# BC's answer; the read of the page after the landing is refused at that call, as main refused the page.
-LT NT7 Rel Tests::NewLine_TableRelationOnValue_LaterSetValue_Refuses	ASSUMED list-new-line-extra-code-coded-later-relation-code,list-new-line-extra-code-coded-later-relation-conditions,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table,ran-after-refused-step (corpus PR 1722, merged at 18d3c489, not pinned yet: ListNewLineExtraCodeCodedLaterRelationSixConditions.al:1523)
-LT NT7 Rel Tests::NewLine_TableRelationOnValue_OpenReadOk_KeepsMain	REFUSED a call on a List page with a CardPart FactBox, on the row its new line became

@@ -1173,10 +1173,11 @@ impl Session {
     /// ListNewLineExtraCodeCodedLaterRelationSixConditions.al (corpus pull request 1722, merged at 18d3c489, not pinned
     /// yet, al-runner issue 9733; the maintainer asked there for any number of `field` and `const` conditions) measures
     /// the counts 3/3 :1428-:1475, 3/1 :1491, 2/3 :1507, none :1523, 1/1 :1539, 2/0 :1555, 2/2 :1571 and 4/3 :1587,
-    /// each `field` condition between fields of the same type and inside or outside the keys; the value typed is never
-    /// looked up (:1459 a row an extra `field` condition filters out, :1475 one an extra `const` condition filters
-    /// out). A `filter` condition is the neighbor, and a `field` condition between fields of different types is no
-    /// cell's. `None` for another shape.
+    /// each `field` condition between fields of the same type in the roles below; the value typed is never looked up
+    /// (:1459 a row an extra `field` condition filters out, :1475 one an extra `const` condition filters out; and on each
+    /// page the classes of 1681 that 1722 does not measure there, ListNewLineExtraCodeCodedLaterRelationSixConditionsValues.al :1603-:2204,
+    /// corpus pull request 1854, open). A `filter` condition is the neighbor, and a `field` condition between fields of
+    /// different types is no cell's. `None` for another shape.
     fn later_relation_counts(
         engine: &crate::Engine,
         control: &ir::Control,
@@ -1196,37 +1197,78 @@ impl Session {
         }
         let (related, target, conditions) = super::relation_lookup::control_relation_target(engine, control)?;
         let named = |def: &al_data::TableDef, n: &str| def.fields.iter().position(|d| d.name.eq_ignore_ascii_case(n));
-        let link = |(field, kind, value): &super::relation_lookup::RelationCondition| {
-            kind == "field"
-                && named(&related, field)
-                    .zip(named(table, value))
-                    .is_some_and(|(a, b)| related.fields[a].ty == table.fields[b].ty)
+        // Main's relation of #9612, unchanged: two `field` conditions between key fields, in either order, and one `const`
+        // on any field, over a Text target in the related key (corpus pull request 1681, :430-:507). The neighbors
+        // NewLine_LaterSetValueRelationConstBeforeAKeyLink and NewLine_LaterSetValueRelationConstOnAnIntegerField run so, as on
+        // main.
+        let in_key = |def: &al_data::TableDef, n: &str| named(def, n).is_some_and(|p| def.keys[0].contains(&p));
+        let main_link = |(field, kind, value): &super::relation_lookup::RelationCondition| {
+            kind == "field" && in_key(&related, field) && in_key(table, value)
         };
-        let key_link = |c: &super::relation_lookup::RelationCondition| {
-            link(c)
-                && named(&related, &c.0).is_some_and(|p| related.keys[0].contains(&p))
-                && named(table, &c.2).is_some_and(|p| table.keys[0].contains(&p))
-        };
-        let constant = |(field, kind, _): &super::relation_lookup::RelationCondition| {
+        let main_const = |(field, kind, _): &super::relation_lookup::RelationCondition| {
             kind == "const" && named(&related, field).is_some()
         };
-        let target_ok = matches!(related.fields[target].ty, RtType::Text(_)) && related.keys[0].contains(&target);
-        if !(target_ok && conditions.iter().all(|c| link(c) || constant(c))) {
+        if conditions.len() == 3
+            && conditions.iter().filter(|c| main_link(c)).count() == 2
+            && conditions.iter().filter(|c| main_const(c)).count() == 1
+            && matches!(related.fields[target].ty, RtType::Text(_))
+            && related.keys[0].contains(&target)
+        {
+            return Some(KEY_LINK_RELATION);
+        }
+        // Each other relation only with each condition in the role the cells give it (review of al-runner PR 9739,
+        // 2026-12-02): the `field`
+        // conditions first, the first two linking the first and second field of the related table's primary key to those of
+        // the page table's ("Group Code" and "Line Entry No." = field("Entry No."): ListNewLineExtraCodeCodedLaterRelationCode.al:308
+        // and the relations of ListNewLineExtraCodeCodedLaterRelationSixConditions.al:313-:1307), every further one an Integer field outside both keys to the page table's field of the same name
+        // ("Slot No.", "Bin No."), and every `const` on a Boolean or Option field outside the related key (Active, Blocked,
+        // "Choice Type"); so no condition is on the target. Other roles are the neighbors (RoleNeighbors.al).
+        let link = |i: usize, (field, kind, value): &super::relation_lookup::RelationCondition| {
+            kind == "field"
+                && named(&related, field).zip(named(table, value)).is_some_and(|(a, b)| {
+                    related.fields[a].ty == table.fields[b].ty
+                        && if i < 2 {
+                            related.keys[0].get(i) == Some(&a) && table.keys[0].get(i) == Some(&b)
+                        } else {
+                            field.eq_ignore_ascii_case(value)
+                                && matches!(related.fields[a].ty, RtType::Integer)
+                                && !related.keys[0].contains(&a)
+                                && !table.keys[0].contains(&b)
+                        }
+                })
+        };
+        let constant = |(field, kind, _): &super::relation_lookup::RelationCondition| {
+            kind == "const"
+                && named(&related, field).is_some_and(|a| {
+                    !related.keys[0].contains(&a) && matches!(related.fields[a].ty, RtType::Boolean | RtType::Option(_))
+                })
+        };
+        // The target is the third and last field of a three-field related key, as in every cell (1722 and 1681: "Group
+        // Code", "Line Entry No.", Value); a target alone in its key is the neighbor NewLine_TableRelationOnValue_LaterSetValue_Refuses
+        // (tests/neighbors/8848-later-setvalue-field-code-rec-modify).
+        let target_ok = matches!(related.fields[target].ty, RtType::Text(_))
+            && related.keys[0].len() == 3
+            && related.keys[0][2] == target;
+        let links = conditions.iter().take_while(|c| c.1 == "field").count();
+        let (field_conditions, const_conditions) = conditions.split_at(links);
+        // Each related field in one condition only, over a page table with a two-field key, as in every cell; the same const
+        // twice is the neighbor NewLine_LaterSetValueRelationTheSameConstTwice.
+        let distinct = conditions
+            .iter()
+            .enumerate()
+            .all(|(i, c)| conditions[..i].iter().all(|d| !d.0.eq_ignore_ascii_case(&c.0)));
+        if !(target_ok
+            && distinct
+            && table.keys[0].len() == 2
+            && field_conditions.iter().enumerate().all(|(i, c)| link(i, c))
+            && const_conditions.iter().all(constant))
+        {
             return None;
         }
         // Only the (field, const) counts the cells measure (review of al-runner PR 9739, 2026-11-30 16:28Z); other counts keep
         // main's refusal: 1/0, 0/1, 5/3 and 3/4 are the neighbors (ReviewNeighbors.al).
-        let counts = (
-            conditions.iter().filter(|c| link(c)).count(),
-            conditions.iter().filter(|c| constant(c)).count(),
-        );
+        let counts = (field_conditions.len(), const_conditions.len());
         if !MEASURED_RELATION_COUNTS.contains(&counts) {
-            return None;
-        }
-        // 2/1 only as the key links of corpus pull request 1681 (:430-:507); a `field` condition outside the keys there is
-        // the neighbor NewLine_LaterSetValueRelationTwoFieldOneConstOneFieldOutsideTheKeys (review of al-runner PR 9739,
-        // 2026-12-01 04:45Z).
-        if counts == KEY_LINK_RELATION && conditions.iter().filter(|c| key_link(c)).count() != 2 {
             return None;
         }
         Some(counts)

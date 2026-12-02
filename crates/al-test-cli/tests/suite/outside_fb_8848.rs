@@ -5,9 +5,7 @@
 //! SetValue on a field with its own OnValidate, and Rec modified after its save. The probes are read from their copies in the
 //! neighbor app. Delete this file when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLaterRelationConditions,
-};
+use al_builtins::assumptions::Assumption::{ListNewLineExtraCode, ListNewLineExtraCodeCoded};
 use al_test_cli::report::Outcome;
 
 /// The field probe, whole, as the neighbor app holds it (its first line says so).
@@ -73,23 +71,15 @@ fn issue_8848_8849_neighbors_are_refused() {
     assert!(ran.is_empty(), "{ran:#?}");
 }
 
-/// A later SetValue on a control with its own OnValidate and a TableRelation without a where part to a Text key runs,
-/// flagged, as ListNewLineExtraCodeCodedLaterRelationSixConditions.al:1523 (corpus pull request 1722, merged at
-/// 18d3c489, not pinned yet) measures that shape, and gives BC's answer; the same page opened, read and closed with OK
-/// keeps main's outcome.
+/// A later SetValue on a control with its own OnValidate and a TableRelation without a where part to a Text field alone in
+/// its key keeps main's refusal: ListNewLineExtraCodeCodedLaterRelationSixConditions.al:1523 (corpus pull request 1722)
+/// measures no where part only with the target the third field of a three-field key (review of PR 9739, 2026-12-02). The
+/// same page opened, read and closed with OK keeps main's outcome.
 #[test]
-fn issue_8848_table_relation_neighbors_keep_main_or_refuse() {
+fn issue_8848_table_relation_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{FIELD_PROBE}\n{REC_PROBE}\n{NEIGHBORS}"), "LT NT7 Rel Tests");
     assert_eq!(o.len(), 2);
-    for (name, r, marks) in &o {
-        if name == "NewLine_TableRelationOnValue_LaterSetValue_Refuses" {
-            assert_eq!(*r, Outcome::Pass, "{name}");
-            assert!(
-                marks.contains(&ListNewLineExtraCodeCodedLaterRelationConditions),
-                "{name}: {marks:?}"
-            );
-        } else {
-            assert!(matches!(r, Outcome::NotRun(_)), "{name}: {r:?}");
-        }
+    for (name, r, _) in &o {
+        assert!(matches!(r, Outcome::NotRun(_)), "{name}: {r:?}");
     }
 }
