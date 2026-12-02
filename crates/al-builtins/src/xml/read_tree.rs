@@ -114,7 +114,7 @@ pub(crate) fn read_tree(
         _ => unreachable!("the root is an element"),
     });
     if !ns.is_empty() && prefixed_root != Some((prefix.as_str(), ns.as_str())) {
-        return Err(ReadFailure::RootInNamespace { local, ns });
+        return Err(ReadFailure::RootInNamespace { prefix, local, ns });
     }
     convert(&root).map_err(ReadFailure::Unsupported)
 }

@@ -98,9 +98,9 @@ pub enum ReadFailure {
     Malformed(Option<String>),
     /// Well-formed, but uses something the runtime does not read yet.
     Unsupported(String),
-    /// Well-formed, with the root element in namespace `ns` (by a prefix or by default), which the port reports
-    /// (al-vm xmlports/import_xml.rs).
-    RootInNamespace { local: String, ns: String },
+    /// Well-formed, with the root element in namespace `ns` (by `prefix`, empty for a default namespace), which the port
+    /// reports (al-vm xmlports/import_xml.rs).
+    RootInNamespace { prefix: String, local: String, ns: String },
 }
 
 /// Reads the root element of `text`.
@@ -511,6 +511,7 @@ mod tests {
         assert_eq!(
             parse("<a xmlns=\"u\"/>"),
             Err(ReadFailure::RootInNamespace {
+                prefix: String::new(),
                 local: "a".into(),
                 ns: "u".into()
             })

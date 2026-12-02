@@ -162,10 +162,7 @@ impl Session {
         // XpUseDefaultNsWithDefault.al XDN_TextLeaf_Import, XDN_Item_Import, XDN_TableRoot_Import, XDN_AttrDefault_Import,
         // XDN_AttrNoDefault_Import; BC 27.5, 28.5 and 29.0 alike).
         if xp.udn_root_prefix {
-            return Err(xerr(
-                "The prefix  is not defined in the Namespaces property of the XMLPort.",
-                "XmlPortNodeProcess",
-            ));
+            return Err(prefixed_import::empty_prefix_error());
         }
         if xp.text_encoding.as_deref() == Some("msdos") {
             return unsupported("XmlPort import into a VariableText port with TextEncoding = MSDOS (not pinned)");
@@ -225,8 +222,10 @@ impl Session {
             return self.xp_import_text(inst, schema, top, &text);
         }
 
-        if let Some(prefixed_import::Layout::AllPrefixed { prefix, uri }) = prefixed_import::layout(xp) {
-            return self.xp_import_all_prefixed(inst, schema, top, &text, (prefix, uri));
+        if let Some(layout) = prefixed_import::layout(xp) {
+            if let Some(result) = self.xp_import_prefixed(inst, schema, top, &text, layout) {
+                return result;
+            }
         }
         // PreserveWhiteSpace with a default namespace imports as without one (corpus PR 896, streams/Np4XmlPort.al
         // Y9_XmlPort_Import_PreserveWhiteSpace_WithNamespace).
@@ -241,7 +240,7 @@ impl Session {
             // port whose DefaultNamespace is not used, Import_DefaultNsMatching, _DefaultNsWrong, _DefaultNsViaPrefixDeclaration;
             // xmlports/shapes-properties/BdXmlPort.al:315 BdDefaultNamespace_OnRoot, strict and lax; pages/properties/
             // 06-xmlport-dnsfalse.al:45). Pinned for a text element root of the document's local name.
-            Err(ReadFailure::RootInNamespace { local, ns }) => {
+            Err(ReadFailure::RootInNamespace { prefix, local, ns }) => {
                 if prefixed_import::empty_prefix_port(xp, top) {
                     return Err(prefixed_import::empty_prefix_error());
                 }
@@ -259,7 +258,7 @@ impl Session {
                 {
                     return Err(element_not_found(&local));
                 }
-                return Err(read_failure(ReadFailure::RootInNamespace { local, ns }));
+                return Err(read_failure(ReadFailure::RootInNamespace { prefix, local, ns }));
             }
             Err(failure) => return Err(read_failure(failure)),
         };
@@ -1432,7 +1431,7 @@ pub(super) fn utf16_declared_utf8(text: String) -> Result<String, Signal> {
 
 /// Only the prefixes the port declares are pinned (YXmlPortProps.al:NodeProperties_Import_NamesPrefixes): whether an
 /// element or a declaration of the tree uses another.
-pub(super) fn foreign_prefix(e: &Elem, declared: &[(String, String)]) -> bool {
+fn foreign_prefix(e: &Elem, declared: &[(String, String)]) -> bool {
     e.name
         .split_once(':')
         .is_some_and(|(p, _)| !declared.iter().any(|(q, _)| q == p))

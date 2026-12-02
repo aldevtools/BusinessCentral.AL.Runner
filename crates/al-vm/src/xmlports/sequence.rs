@@ -127,6 +127,20 @@ impl Sequence {
         match expected.len() {
             0 => Ok(head),
             1 => Ok(format!("{head} List of possible elements expected: {}.", expected[0])),
+            // All in the namespace of a `Prefixed` port: `'Name, Qty' in namespace 'urn:xp'` (XpPrefixedImportWhole.al:1022
+            // MinOccursZero_AllPrefixed `doc Name missing, plain Name present`).
+            _ if self.naming.parent_ns.is_some() && expected.iter().all(|e| e.ends_with(&self.naming.shown_ns())) => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportPrefixedImport);
+                let suffix = self.naming.shown_ns();
+                let names: Vec<&str> = expected
+                    .iter()
+                    .map(|e| e.trim_end_matches(&suffix).trim_matches('\''))
+                    .collect();
+                Ok(format!(
+                    "{head} List of possible elements expected: '{}'{suffix}.",
+                    names.join(", ")
+                ))
+            }
             _ if expected.iter().any(|e| e.contains(" in namespace ")) => unsupported(
                 "a schema error that lists several possible elements, one of them in a namespace (the list form is not pinned)",
             ),
@@ -157,9 +171,6 @@ impl Sequence {
                 }
                 return Ok(None);
             }
-            if let Some(e) = self.naming.unmeasured() {
-                return Err(e);
-            }
             return Err(schema_error(self.list(format!(
                 "The element '{}' has invalid child element '{name}' in namespace '{ns}'.",
                 self.parent
@@ -170,7 +181,7 @@ impl Sequence {
         }
         let shown_name = match &self.qualify {
             Some(ns) => format!("{name}' in namespace '{ns}"),
-            None => self.naming.child(name)?,
+            None => self.naming.child(name),
         };
         Err(schema_error(self.list(format!(
             "The element '{}' has invalid child element '{shown_name}'.",
@@ -211,9 +222,6 @@ impl Sequence {
         let done = self.seen >= 1 || self.optional[self.pos];
         if done && (self.pos + 1..self.decl.len()).all(|j| self.optional[j]) {
             return Ok(());
-        }
-        if let Some(e) = self.naming.unmeasured() {
-            return Err(e);
         }
         Err(schema_error(self.list(format!(
             "The element '{}' has incomplete content.",
