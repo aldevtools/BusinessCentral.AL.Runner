@@ -16,6 +16,9 @@ pub(crate) struct TxState {
     /// How many times such a construct began since the session started (never goes down): a stretch that entered none of
     /// them did no `Codeunit.Run`, report, XMLport or TestPage operation ([`TxState::enter_world`]).
     pub(crate) worlds_entered: u64,
+    /// The part of `Session::commits` the runner made itself at the boundary of a codeunit's OnRun or a test method
+    /// ([`Session::commit_at_boundary`]), not the code under test.
+    pub(crate) boundary_commits: u64,
     /// The `[CommitBehavior]` of the innermost procedure that declares one.
     pub(crate) commit_behavior: transactions::CommitBehavior,
     /// How far the transaction has started since the test method began or the last `Commit()`: nothing yet, a read call or a
@@ -510,6 +513,7 @@ impl TxState {
         TxState {
             tx_world: 0,
             worlds_entered: 0,
+            boundary_commits: 0,
             commit_behavior: Default::default(),
             phase: crate::transactions::TxPhase::Fresh,
             transaction_type: 0,

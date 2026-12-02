@@ -867,7 +867,7 @@ fn run_codeunit_inner(
                         );
                     }
                     Ok(_) => {
-                        session.commit_transaction();
+                        session.commit_at_boundary();
                         // OnRun ran outside the codeunit isolation of runner 130450: the later codeunits start from what it left,
                         // committed and open, whatever the tests do (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees #else).
                         if let Some(start) = &onrun_from {
@@ -1105,7 +1105,7 @@ fn run_codeunit_inner(
                         // Test08). Nothing is pending here, because every earlier test ended its
                         // transaction at its own boundary, so which way it ends is not observable.
                         if model == al_vm::TxModel::None {
-                            session.commit_transaction();
+                            session.commit_at_boundary();
                         }
                         session.tx_model = model;
                         session.clear_stop();
@@ -1240,7 +1240,7 @@ fn run_codeunit_inner(
                             // The default TransactionModel commits at the test boundary; a failed
                             // test's transaction is rolled back (corpus codeunits/TestWriteTxTestBoundary.al:26).
                             Ok(_) if unexecuted.is_empty() => {
-                                session.commit_transaction();
+                                session.commit_at_boundary();
                                 Outcome::Pass
                             }
                             // corpus ui-handlers/TestPageQueryCloseMessageHandler_Tests.al:51: a declared

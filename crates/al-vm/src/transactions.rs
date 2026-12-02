@@ -942,6 +942,21 @@ impl Session {
         r
     }
 
+    /// The runner's own commit at the boundary of a codeunit's OnRun or a test method (the end of OnRun, the checkpoint, the
+    /// start of a TransactionModel::None test, the end of a test of the default model). It is a commit of the session, but
+    /// [`Session::commits_by_code`] leaves it out.
+    pub fn commit_at_boundary(&mut self) {
+        self.tx.boundary_commits += 1;
+        self.commit_transaction();
+    }
+
+    /// The commits of the session since it started that the code under test made: every one but the runner's
+    /// ([`Session::commit_at_boundary`]), whoever made it (an AL `Commit()`, a Codeunit.Run, a report, an XMLport import, a
+    /// TestPage operation, an isolated event's subscriber).
+    pub fn commits_by_code(&self) -> u64 {
+        self.commits - self.tx.boundary_commits
+    }
+
     /// Makes every change so far durable (and a Truncate of this transaction final).
     pub fn commit_transaction(&mut self) {
         self.note_commit_for_version_entries();

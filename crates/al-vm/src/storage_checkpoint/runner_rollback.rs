@@ -25,13 +25,26 @@ use std::collections::HashMap;
 type Key = (String, String);
 
 /// What a stretch can change besides number sequences, counted from the session's start
-/// ([`Session::runner_log_rows`](crate::Session::runner_log_rows)): the writes of the session's tables (al-data
-/// `MemStore::writes`), the calls of a temporary Record from AL code (`DataAccess::temporary_record_calls`, a temporary
-/// table having a store of its own), every commit of the session (`Session::commits`, whoever commits: an AL `Commit()`,
-/// a guarded or unguarded `Codeunit.Run`, a report, an XMLport import, a TestPage operation, an isolated event's
-/// subscriber), the writes of the CRM table connections' stores and the transaction worlds entered (`TxState::worlds_entered`:
-/// a `Codeunit.Run`, a report, an XMLport or a TestPage operation, whether it committed or not).
-pub(crate) type Rows = (u64, u64, u64, u64, u64);
+/// ([`Session::runner_log_rows`](crate::Session::runner_log_rows)); two values compared say whether the code between them
+/// did any of it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Rows {
+    /// The writes of the session's tables (al-data `MemStore::writes`).
+    pub table_writes: u64,
+    /// The calls of a temporary Record from AL code (`DataAccess::temporary_record_calls`, a temporary table having a store of
+    /// its own).
+    pub temporary_record_calls: u64,
+    /// The commits of the code under test (`Session::commits_by_code`): an AL `Commit()`, a Codeunit.Run, a report, an XMLport
+    /// import, a TestPage operation, an isolated event's subscriber.
+    pub commits: u64,
+    /// The writes of the CRM table connections' stores.
+    pub crm_writes: u64,
+    /// The transaction worlds entered (`TxState::worlds_entered`: a `Codeunit.Run`, a report, an XMLport or a TestPage
+    /// operation, whether it committed or not).
+    pub worlds_entered: u64,
+    /// The calls of a Page or TestPage method from AL code (`DataAccess::page_calls`).
+    pub page_calls: u64,
+}
 
 /// The assumptions of the cells whose majors al-version `runner_function_no_commit_measured` names: a served reader on
 /// a major that inherits them takes the inherited mark too (`Session::serve_measured`).

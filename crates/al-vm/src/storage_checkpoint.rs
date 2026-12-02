@@ -172,16 +172,18 @@ impl Session {
         }
     }
 
-    /// The table rows the session wrote, its temporary Record calls, its commits and its CRM rows written so far, for the
-    /// log's stretches.
+    /// What the code under test changed so far besides number sequences, for the log's stretches
+    /// ([`runner_rollback::Rows`]).
     fn runner_log_rows(&self) -> runner_rollback::Rows {
-        (
-            self.store.writes(),
-            self.data_access().temporary_record_calls,
-            self.commits,
-            self.crm_writes(),
-            self.tx.worlds_entered,
-        )
+        let access = self.data_access();
+        runner_rollback::Rows {
+            table_writes: self.store.writes(),
+            temporary_record_calls: access.temporary_record_calls,
+            commits: self.commits_by_code(),
+            crm_writes: self.crm_writes(),
+            worlds_entered: self.tx.worlds_entered,
+            page_calls: access.page_calls,
+        }
     }
 
     /// A run that failed was rolled back ([`Session::begin_runner_log`]).

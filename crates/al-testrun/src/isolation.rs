@@ -115,7 +115,7 @@ pub struct Checkpoint(al_data::memory::MemStore, al_vm::StorageCheckpoint);
 impl Checkpoint {
     /// The session's committed data now.
     pub fn take(session: &mut Session) -> Checkpoint {
-        session.commit_transaction();
+        session.commit_at_boundary();
         session.media_checkpoint();
         let storage = session.storage_checkpoint();
         Checkpoint(al_data::SnapshotStore::snapshot(session.store_mut()), storage)
