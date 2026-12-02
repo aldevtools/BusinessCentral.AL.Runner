@@ -771,6 +771,11 @@ fn run_codeunit_inner(
     // Corpus PR 1465 measured what a failed test leaves under this runner (isolation::failed_test_runner_measured).
     let runner = runner_key(lowered, al_runner_object);
     let measured_runner = crate::isolation::failed_test_runner_measured(isolation, runner, scratch.hub, execute);
+    // BcContainerHelper's route: the codeunit's transaction, and with it that of its number sequences, begins before OnRun
+    // (corpus PR 1713 PB3n, PB4n, SqPlainRow.al:48-49; al-vm `sequence_tx.rs`).
+    if measured_runner && scratch.driver.one_session() {
+        session.begin_sequence_tx(crate::isolation::runner_commit_measured(runner), false);
+    }
     // Corpus PR 1624 ran under this runner with TestIsolation = Function (isolation::runner_function_measured).
     let runner_function_measured = crate::isolation::runner_function_measured(runner);
     // The test codeunit run: called here, or from the OnRun of the test runner codeunit `al_runner_object` when it runs
@@ -781,9 +786,16 @@ fn run_codeunit_inner(
      -> Result<super::al_runner::Outcomes, super::al_runner::Outcomes> {
         let instance = session.codeunit_instance(object);
         begin_hub_log(session, isolation, scratch.hub, execute);
-        // A runner codeunit with TestIsolation = Function: the calls of OnRun and of each test decide what the end of a
-        // test leaves of a key or sequence there before (al-vm `storage_checkpoint/runner_rollback.rs`).
-        session.begin_runner_log(runner_function && runs_from_the_first_test(obj, &tests, &data_driven));
+        // A runner codeunit or BC's TestRunnerHub with TestIsolation = Function: the calls of OnRun and of each test
+        // decide what the end of a test leaves of a key or sequence there before (al-vm `storage_checkpoint/
+        // runner_rollback.rs`, `hub_rollback.rs`).
+        let hub_function = isolation == TestIsolation::Function && scratch.hub && !execute;
+        let from_the_first_test = runs_from_the_first_test(obj, &tests, &data_driven);
+        if hub_function {
+            session.begin_storage_log(from_the_first_test);
+        } else {
+            session.begin_runner_log(runner_function && from_the_first_test);
+        }
         let measured_bindings = measured_runner.then_some((lowered, &instance));
         // The ITestHandler callbacks (BC 29): OnBeforeTestCodeunitRun comes before OnRun (the file header of corpus:"LT BI DD Only", corpus:"LT BI DH Default Only"/BiDh_Z_Observe).
         let th = super::test_handlers::Handlers::begin(session, lowered, object, execute)
@@ -1480,6 +1492,7 @@ fn run_codeunit_inner(
         }
         session.clear_unmeasured();
         session.stop_noting_tx_ends();
+        session.end_sequence_tx();
         ends.set(ends_of(&unfinished, panicked, ran_after_install));
         th.end_codeunit(session, lowered, &mut out);
         Ok(out)

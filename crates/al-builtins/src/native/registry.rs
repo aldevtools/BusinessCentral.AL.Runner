@@ -124,6 +124,8 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             .into();
         Ok(Value::Option(0, members))
     }),
+    // 'NAV' on the probed sandbox tier, so System Application's IsOnPrem() is true there together with IsSaaS():
+    // corpus:"Probe Environment Contracts"/SystemFunctions_Answers, corpus:"Probe Environment Contracts"/EnvironmentInformation_Answers.
     ("Session.ApplicationIdentifier#1", |_, _, _| {
         Ok(Value::Text("NAV".into()))
     }),

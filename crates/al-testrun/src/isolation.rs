@@ -34,7 +34,7 @@
 mod failed_test;
 
 use al_vm::Session;
-pub use failed_test::{CodeunitSequences, failed_test_runner_measured, noting_body};
+pub use failed_test::{CodeunitSequences, failed_test_runner_measured, noting_body, runner_commit_measured};
 
 /// The `TestIsolation` property of a test runner codeunit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -122,8 +122,7 @@ impl Checkpoint {
     }
 
     /// Discards everything since: the open transaction, and any commit the test made. The isolated storage and the
-    /// number sequences stay as the test left them (BC's TestRunnerHub under RequiredTestIsolation = Function; not
-    /// measured there).
+    /// number sequences stay as the test left them.
     pub fn restore(&self, session: &mut Session) {
         session.rollback_transaction();
         session.crm_restored();
@@ -141,6 +140,14 @@ impl Checkpoint {
     pub fn restore_for_runner(&self, session: &mut Session, end: Option<al_vm::TestEnd>) -> Option<al_vm::Unkept> {
         self.restore(session);
         session.restore_storage_checkpoint(&self.1, end)
+    }
+
+    /// [`Checkpoint::restore`] as BC's TestRunnerHub with RequiredTestIsolation = Function does it: the isolated storage
+    /// keys cells K4 and K5 of corpus PR 1749 measure go back too (al-vm `storage_checkpoint/hub_rollback.rs`); every
+    /// other key and the number sequences stay as the test left them (not measured there).
+    pub fn restore_for_hub(&self, session: &mut Session, end: al_vm::TestEnd) {
+        self.restore(session);
+        session.restore_hub_keys(&self.1, end);
     }
 }
 
@@ -183,8 +190,16 @@ pub fn after_test(
     routine: &str,
 ) {
     if let Some(cp) = checkpoint {
+        // How the test ended, for what its end puts back of a key or sequence there before.
+        let end = match ending {
+            TestEnding::Passed => al_vm::TestEnd::Passed,
+            TestEnding::Failed { trusted: true } => al_vm::TestEnd::FailedTrusted,
+            TestEnding::Failed { trusted: false } | TestEnding::NotRun => al_vm::TestEnd::Other,
+        };
         let Some(probe_ran) = runner_function else {
-            cp.restore(session);
+            // BC's TestRunnerHub: the keys cells K4 and K5 of corpus PR 1749 measure are put back; the tests of the
+            // codeunit up to its thirtieth read them through assumption hub-function-storage.
+            cp.restore_for_hub(session, end);
             // BC's TestRunnerHub: the number sequences the later tests may not use (al-vm `hub_sequences.rs`, issue 9250).
             session.refuse_hub_sequences(|key| {
                 format!(
@@ -199,12 +214,7 @@ pub fn after_test(
         // A new key's IsolatedStorage.Set and a new NumberSequence.Insert are rolled back
         // (corpus:"LT DJ Isol After Rollback" S1-S9 under runner 61300); a key or sequence there before, by the cells of
         // corpus PR 1624 (al-vm `storage_checkpoint/runner_rollback.rs`).
-        let end = probe_ran.then_some(match ending {
-            TestEnding::Passed => al_vm::TestEnd::Passed,
-            TestEnding::Failed { trusted: true } => al_vm::TestEnd::FailedTrusted,
-            TestEnding::Failed { trusted: false } | TestEnding::NotRun => al_vm::TestEnd::Other,
-        });
-        let Some(unkept) = cp.restore_for_runner(session, end) else {
+        let Some(unkept) = cp.restore_for_runner(session, probe_ran.then_some(end)) else {
             return;
         };
         let why = |what: &str, name: &str, only: &str| {
