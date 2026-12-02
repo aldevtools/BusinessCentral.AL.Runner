@@ -27,8 +27,8 @@
 //! Only those shapes are changed (`card_part_shape`). The part has no PopulateAllFields and no OnNewRecord (trigger or
 //! subscriber); its control has no SubPageView and no Provider; every filter is its SubPageLink, or exactly its SourceTableView
 //! in filter group 2; a filter outside the key has one value, a view filter on a key field is a const, a filter() of one value
-//! or a range; the host is a top-level Card or Document page; the part lands as the host opens or after a GoToRecord of a host
-//! opened for view. The values are those `stamp_from_filters` puts on a new line (key fields only). A part of a top-level List
+//! or a range, and a key field the view and the link both name has one value in each; the host is a top-level Card or
+//! Document page; the part lands as the host opens or after a GoToRecord of a host opened for view. The values are those `stamp_from_filters` puts on a new line (key fields only). A part of a top-level List
 //! host outside the cells gets the fields its filters name unknown, and a read of one is refused (al-runner issue 6924: the
 //! blank record there was a wrong result on a List host whose part control has UpdatePropagation = Both). Every other part
 //! keeps the blank record it had before (`suite/empty_part_rec_link.rs` `empty_list_part_rec_outside_the_measured_shape`).
@@ -336,12 +336,15 @@ impl Session {
         let key = &table.keys[0];
         let r = rec.borrow();
         let mut beyond_1335 = view.is_some();
+        let named_twice = |field: usize| r.filters.iter().filter(|g| g.field == field).count() > 1;
         for f in &r.filters {
             let in_key = key.contains(&f.field);
             let measured = match f.group {
+                // A key field the view and the link both name: one value in each, the same (EmptyPartRecLinkView.al:2479)
+                // or another (:2524); a range or another form next to it is no cell.
+                _ if in_key && named_twice(f.field) && !single_value(&f.expr) => false,
                 LINK_GROUP if in_key => true,
-                // EmptyPartRecLinkView.al:1620 const, :1800 field(), :1935 every link field outside the key; on a key field
-                // next to a view filter on it :2479 (the same value) and :2524 (another value).
+                // :1620 const, :1800 field(), :1935 every link field outside the key.
                 LINK_GROUP => single_value(&f.expr),
                 // :1845 const and :2025 filter() of one value (stamped), :2070 a range (not stamped); :1530 const outside the key.
                 SOURCE_VIEW_GROUP if view_filters.is_some() => {

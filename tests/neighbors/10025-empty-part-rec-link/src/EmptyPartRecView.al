@@ -877,6 +877,29 @@ page 50142 "NB EPV Card KeyOther"
     }
 }
 
+page 50143 "NB EPV Card KeyRangeLink"
+{
+    PageType = Card;
+    SourceTable = "NB EPV Head";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+            part(Box; "NB EPV Part KeyView")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Item No." = field("No."), Line = filter(5 .. 9);
+            }
+        }
+    }
+}
+
 page 50136 "NB EPV Card Enum"
 {
     PageType = Card;
@@ -1208,6 +1231,18 @@ codeunit 50140 "NB EPV Tests"
         Host.Close();
         if Log.Get() <> 'act=A/0/false/' then
             Error('expected <act=A/0/false/> got <%1>', Log.Get());
+    end;
+
+    [Test]
+    procedure KeyViewAndKeyRangeLink_KeepsMain()
+    var
+        Host: TestPage "NB EPV Card KeyRangeLink";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Box.ReadRec.Invoke();
+        Host.Close();
+        Error(Log.Get());
     end;
 
     [Test]
