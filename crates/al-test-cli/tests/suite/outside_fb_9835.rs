@@ -103,16 +103,11 @@ fn issue_9835_unrelated_subset_runs() {
 
 /// Each neighbor keeps main's refusal at the landing's refresh: a view on two fields with the page properties, and the
 /// sorted view with a subset of the properties the cells set together (review of al-runner PR 9836, 2026-12-01 09:42Z): the
-/// related landing control with only a ToolTip, the page with only a Caption, the related later control with only an
-/// Editable expression.
+/// related landing control with only a ToolTip, the page with only a Caption. The related later control with only an
+/// Editable expression (LT NT2) runs since corpus pull request 1846 measures it (outside_fb_10023.rs).
 #[test]
 fn issue_9835_neighbors_keep_main() {
-    for codeunit in [
-        "LT NY4 Nb Tests",
-        "LT NY9 Nb Tests",
-        "LT NT1 Nb Tests",
-        "LT NT2 Nb Tests",
-    ] {
+    for codeunit in ["LT NY4 Nb Tests", "LT NY9 Nb Tests", "LT NT1 Nb Tests"] {
         let o = super::outside_fb_8712::outcomes(NEIGHBORS, codeunit);
         assert_eq!(o.len(), 1, "{codeunit}");
         for (name, r, _) in &o {
