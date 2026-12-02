@@ -1632,9 +1632,6 @@ impl Session {
                     if rec.borrow().load.partial {
                         rec.borrow_mut().load.touch(pos);
                     }
-                    if let (Value::Option(o, _), Some(captions)) = (&v, self.fieldref_value_option_captions(&t, pos)) {
-                        return Ok(Value::Option(*o, captions));
-                    }
                     if let (Value::Option(o, _), Ok(Some((false, members)))) = (&v, self.members_of_field(&t, pos)) {
                         let captions: std::sync::Arc<[String]> =
                             members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();

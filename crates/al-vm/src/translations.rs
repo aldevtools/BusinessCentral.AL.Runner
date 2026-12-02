@@ -426,7 +426,9 @@ impl Session {
         caption_read: bool,
     ) -> Result<Option<String>, String> {
         let Some(why) = self.field_caption_translated(t, pos) else {
-            return Ok(caption_read.then(|| self.implicit_field_caption_translation(t, pos)).flatten());
+            return Ok(caption_read
+                .then(|| self.implicit_field_caption_translation(t, pos))
+                .flatten());
         };
         let object = t.object as usize;
         let Some(o) = self.engine.program.objects.get(object) else {
@@ -460,6 +462,11 @@ impl Session {
         })
     }
 
+    /// Whether the session language is [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`], the one language the `xliff-*` paths serve.
+    fn under_probe_language(&self) -> bool {
+        al_builtins::format::FormatCtx::language(self) == TRANSLATED_CAPTIONS_PROBE_LANGUAGE
+    }
+
     /// The caption of field `pos` of `t`, a field of its table's own declaration with no Caption, CaptionML or CaptionClass,
     /// whose table no extension extends, under [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`]: the target of the unit `Table <table> -
     /// Field <field> - Property Caption` the app's file gives (assumption `xliff-implicit-field-caption`, corpus PR 1862
@@ -469,7 +476,7 @@ impl Session {
         let object = t.object as usize;
         let o = self.engine.program.objects.get(object)?;
         let declares = |k: &str| self.field_property(t, pos, k).is_some();
-        let shape = al_builtins::format::FormatCtx::language(self) == TRANSLATED_CAPTIONS_PROBE_LANGUAGE
+        let shape = self.under_probe_language()
             && o.kind == al_ir::ObjKind::Table
             && t.fields[pos].id < 2_000_000_000
             && !declares("Caption")
@@ -495,10 +502,10 @@ impl Session {
     /// literals, and any other language.
     fn caption_ml_without_unit(&self, t: &al_data::TableDef, pos: usize, ml: &str) -> Option<String> {
         let o = self.engine.program.objects.get(t.object as usize)?;
-        if al_builtins::format::FormatCtx::language(self) != TRANSLATED_CAPTIONS_PROBE_LANGUAGE
-            || self.field_property(t, pos, "Caption").is_some()
-            || self.extended(t.object as usize)
-        {
+        let shape = self.under_probe_language()
+            && self.field_property(t, pos, "Caption").is_none()
+            && !self.extended(t.object as usize);
+        if !shape {
             return None;
         }
         if self
@@ -523,12 +530,16 @@ impl Session {
     /// target for the caption of every value of the enum (assumption `xliff-enum-fieldref-captions`, corpus PR 1862
     /// TranslatedCaptionsDa.al EnumFieldCaptions: `Lav,Høj`). `None` keeps main's refusal: any other language, a value without a
     /// caption or a unit, an enum with a CaptionML value, an extended enum, and every other reader.
-    pub(crate) fn enum_field_captions_translated(&self, t: &al_data::TableDef, pos: usize) -> Option<Vec<(i32, String, String)>> {
+    pub(crate) fn enum_field_captions_translated(
+        &self,
+        t: &al_data::TableDef,
+        pos: usize,
+    ) -> Option<Vec<(i32, String, String)>> {
         let RtType::Enum(id) = &t.fields[pos].ty else {
             return None;
         };
         let o = self.engine.program.objects.get(*id as usize)?;
-        let shape = al_builtins::format::FormatCtx::language(self) == TRANSLATED_CAPTIONS_PROBE_LANGUAGE
+        let shape = self.under_probe_language()
             && o.kind == al_ir::ObjKind::Enum
             && o.enum_captions_ml.is_empty()
             && o.enum_captions.len() == o.enum_values.len()
@@ -764,31 +775,6 @@ impl Session {
             return Err(why);
         }
         Ok(unit)
-    }
-
-    /// The captions `FieldRef.Value` of Option field `pos` of `t` carries under [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`] when the
-    /// app's file translates its literal OptionCaption (no OptionCaptionML): the unit's list, one entry per member (assumption
-    /// `xliff-option-value-carriers`, corpus PR 1862 TranslatedCaptionsDa.al OptionFieldFormats: Format(FieldRef.Value) and a
-    /// Variant holding it give `Bogført`, formats 2 and 9 `1`). `None` keeps main's value: any other language, no unit, a unit
-    /// the lookup refuses, and a list of another length.
-    pub(crate) fn fieldref_value_option_captions(&self, t: &al_data::TableDef, pos: usize) -> Option<Arc<[String]>> {
-        let RtType::Option(names) = &t.fields[pos].ty else {
-            return None;
-        };
-        let shape = al_builtins::format::FormatCtx::language(self) == TRANSLATED_CAPTIONS_PROBE_LANGUAGE
-            && self.field_property(t, pos, "OptionCaption").is_some()
-            && self.field_property(t, pos, "OptionCaptionML").is_none();
-        if !shape {
-            return None;
-        }
-        let why = self.translated_read_refusal(t.object as usize, String::new)?;
-        let list = self.option_caption_translation(t, pos, why).ok()??;
-        let captions: Vec<String> = list.split(',').map(str::to_string).collect();
-        if captions.len() != names.len() {
-            return None;
-        }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffOptionValueCarriers);
-        Some(captions.into())
     }
 
     /// [`Self::option_caption_translation`] of field number `field` of table number `table`, for Format and Evaluate: `None`

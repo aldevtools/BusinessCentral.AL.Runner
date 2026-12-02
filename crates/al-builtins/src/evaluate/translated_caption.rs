@@ -12,7 +12,12 @@ use crate::value::Value;
 /// name, and a member name that is also its source caption stays (corpus:"LT TA Xliff Tests"/TA_Captions_And_Options: `Tweede`
 /// true|1, `Alpha` true|0 under 1043). Refused: a caption list of another length than the members, and any other text (a
 /// member name that is not its source caption, the source caption, an ordinal: not pinned there).
-pub fn translated_member_text(value: &Value, captions: &[String], members: &str, source: &str) -> Result<Value, Signal> {
+pub fn translated_member_text(
+    value: &Value,
+    captions: &[String],
+    members: &str,
+    source: &str,
+) -> Result<Value, Signal> {
     let Value::Text(text) = value else {
         return unsupported("an Evaluate text of this kind read against translated option captions (not pinned)");
     };
@@ -65,10 +70,10 @@ pub(super) fn field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Va
         && !t.is_empty()
         && captions.len() == names.len()
         && sources.len() == names.len();
-    let at = |list: &[&str]| list.iter().position(|x| x.eq_ignore_ascii_case(t));
-    let by_caption = at(&captions.iter().map(String::as_str).collect::<Vec<_>>());
-    let by_name = at(&names.iter().map(String::as_str).collect::<Vec<_>>());
-    let by_source = at(&sources);
+    let at = |list: &[String]| list.iter().position(|x| x.eq_ignore_ascii_case(t));
+    let by_caption = at(&captions);
+    let by_name = at(&names);
+    let by_source = sources.iter().position(|x| x.eq_ignore_ascii_case(t));
     let ordinal = (t.bytes().all(|b| b.is_ascii_digit()))
         .then(|| t.parse::<usize>().ok())
         .flatten()

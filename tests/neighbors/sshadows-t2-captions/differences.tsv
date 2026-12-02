@@ -15,7 +15,5 @@ NB TC Tests::Da_FieldCaption_EnumNoCaption	ASSUMED xliff-implicit-field-caption 
 NB TC Tests::Da_FieldCaption_NoCaption	ASSUMED xliff-implicit-field-caption (corpus PR 1862)
 NB TC Tests::Da_FieldCaption_OptionNoCaption	ASSUMED xliff-implicit-field-caption (corpus PR 1862)
 NB TC Tests::Da_FieldRefCaption_NoCaption	ASSUMED xliff-implicit-field-caption (corpus PR 1862)
-NB TC Tests::Da_Format_FieldRefValue	ASSUMED xliff-option-value-carriers (corpus PR 1862)
-NB TC Tests::Da_Format_VariantOfFieldRefValue	ASSUMED xliff-option-value-carriers (corpus PR 1862)
 NB TC Tests::Da_Label_LongerByOne	ASSUMED xliff-label-cut-to-maxlength (corpus PR 1862)
 NB TC Tests::Da_Label_LongerByThree	ASSUMED xliff-label-cut-to-maxlength (corpus PR 1862)

@@ -520,6 +520,35 @@ codeunit 50507 "NB TC Same Tests"
         Check(Format(RR.Field(3).Value), 'Posted Cap');
     end;
 
+    // Readers of FieldRef.Value under 1030 that corpus PR 1862 does not measure: main's answer (the member name) stays.
+    [Test]
+    procedure Nb_Da_StrSubstNo_FieldRefValue()
+    var
+        Row: Record "NB TC Row";
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Posted;
+        RR.GetTable(Row);
+        Check(StrSubstNo('%1', RR.Field(3).Value), 'Posted');
+    end;
+
+    [Test]
+    procedure Nb_Da_TextAssign_VariantOfFieldRefValue()
+    var
+        Row: Record "NB TC Row";
+        RR: RecordRef;
+        V: Variant;
+        T: Text;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Posted;
+        RR.GetTable(Row);
+        V := RR.Field(3).Value;
+        T := Format(V, 0, '<Text>');
+        Check(T, 'Posted');
+    end;
+
     [Test]
     procedure Nb_Da_QueryColumnCaption_NoCaption()
     var
