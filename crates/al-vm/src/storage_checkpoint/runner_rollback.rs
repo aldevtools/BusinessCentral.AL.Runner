@@ -339,7 +339,7 @@ fn no_commit_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &S
         (Kind::Sequence, ["Next"] | ["Next", "Next"] | ["Next", "Next", "Next"]) if every && none => kept,
         // D2, D1.
         (Kind::Sequence, ["Next"] | ["Next", "Next"]) if company && none => kept,
-        // L1 (through a TryFunction) and L5 (direct) of SeqNextTryDefault.al (corpus probe branch probe-8002-l1, assumption
+        // L1 (through a TryFunction) and L5 (direct) of SeqNextTryDefault.al (corpus PR 1841, assumption
         // `runner-function-company-three-nexts`): three Next on a sequence of the company, no Commit(), kept.
         (Kind::Sequence, ["Next", "Next", "Next"]) if company && none => {
             Some(Left::Kept(Assumption::RunnerFunctionCompanyThreeNexts))
@@ -554,7 +554,7 @@ mod tests {
 
     #[test]
     fn three_nexts_on_the_company_and_one_fact_flipped_each() {
-        // L1 and L5 of SeqNextTryDefault.al (corpus probe branch probe-8002-l1): three Next on a sequence of the company that
+        // L1 and L5 of SeqNextTryDefault.al (corpus PR 1841): three Next on a sequence of the company that
         // was there before the codeunit, OnRun only read it, no Commit(), the codeunit's first test passed: kept.
         let seq = Kind::Sequence;
         let own = key("c");
