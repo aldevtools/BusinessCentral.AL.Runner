@@ -515,15 +515,16 @@ impl Session {
     /// Commits the open transaction as the commit of `by` (an AL `Commit()`, a guarded `Codeunit.Run`, an isolated
     /// event's subscriber).
     pub(crate) fn commit_as(&mut self, by: CommitBy) {
-        if by == CommitBy::Statement {
-            self.runner_log_commit();
-        }
+        self.runner_log_commit(by == CommitBy::Statement);
         self.access_notes.commit_by = Some(by);
         self.commit_transaction();
     }
 
     /// A transaction ended (`commit`: by a commit), noted while [`Session::note_tx_ends`] notes.
     pub(crate) fn note_tx_end(&mut self, commit: bool) {
+        if !commit && self.rollback_by_failed_run() {
+            self.runner_log_failed_run();
+        }
         self.settle_tx_changes(commit);
         let by = self.access_notes.commit_by.take().unwrap_or(CommitBy::Other);
         self.note_tx_point(match commit {

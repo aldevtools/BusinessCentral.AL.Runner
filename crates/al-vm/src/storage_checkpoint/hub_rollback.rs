@@ -88,10 +88,11 @@ impl Session {
     pub fn restore_hub_keys(&mut self, cp: &StorageCheckpoint, end: TestEnd) {
         let major = self.engine.target.as_ref().map(|t| t.bc.major);
         let company = self.cx.company.to_string();
+        let rows = self.runner_log_rows();
         let Some(log) = &mut self.unmeasured.runner_log else {
             return;
         };
-        let test = log.end_test();
+        let test = log.end_test(rows);
         let first_test = log.first_test();
         let position = log.position();
         log.note_ended(None);

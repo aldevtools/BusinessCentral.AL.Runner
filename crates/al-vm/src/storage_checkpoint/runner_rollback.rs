@@ -24,6 +24,11 @@ use std::collections::HashMap;
 
 type Key = (String, String);
 
+/// The writes of the session's tables (al-data `MemStore::writes`) and the calls of a temporary Record from AL code
+/// (`DataAccess::temporary_record_calls`, a temporary table having a store of its own), so far
+/// ([`Session::runner_log_rows`](crate::Session::runner_log_rows)).
+pub(crate) type Rows = (u64, u64);
+
 /// The assumptions of the cells whose majors al-version `runner_function_no_commit_measured` names: a served reader on
 /// a major that inherits them takes the inherited mark too (`Session::serve_measured`).
 pub(crate) const NO_COMMIT_MAJORS: [Assumption; 2] = [
@@ -64,11 +69,18 @@ pub(crate) struct Call {
     pub commits_before: u32,
 }
 
-/// The calls of OnRun or of one test, by kind and key (the name without trailing spaces, in lower case).
+/// The calls of OnRun or of one test, by kind and key (the name without trailing spaces, in lower case), and what else
+/// the stretch did to the transaction: its AL Commit() statements (`commits`), its other commits (a guarded
+/// `Codeunit.Run` that succeeded, an isolated event's subscriber: `run_commits`), the rollbacks of a run that failed (a
+/// guarded `Codeunit.Run`, a report, an XMLport import, a background session, an isolated event's subscriber:
+/// `failed_runs`), and whether it wrote a table row or called a temporary Record (`wrote_rows`: [`Rows`] changed).
 #[derive(Debug, Default)]
 pub(crate) struct Stretch {
     calls: HashMap<(Kind, Key), Vec<Call>>,
     pub(crate) commits: u32,
+    run_commits: u32,
+    failed_runs: u32,
+    wrote_rows: bool,
 }
 
 impl Stretch {
@@ -78,7 +90,14 @@ impl Stretch {
         Stretch {
             calls: HashMap::from([((kind, key), calls)]),
             commits,
+            ..Stretch::default()
         }
+    }
+
+    /// The stretch committed nothing, no run in it failed, and it wrote no table row and called no temporary Record: test a of cells T1, T4, T5 and T6
+    /// of corpus PR 1841 and their OnRun, which only read the sequence.
+    fn quiet(&self) -> bool {
+        (self.commits, self.run_commits, self.failed_runs, self.wrote_rows) == (0, 0, 0, false)
     }
 
     /// The calls on `key` that change it, in order.
@@ -113,6 +132,8 @@ pub(crate) struct Log {
     on_run: Stretch,
     test: Stretch,
     in_tests: bool,
+    /// The [`Rows`] when the running stretch began.
+    rows_at: Rows,
     /// The tests of the codeunit that ended, whatever their end left.
     tests_ended: u32,
     /// The sequences an earlier test kept, by exact key: their state as kept and at the checkpoint.
@@ -155,18 +176,38 @@ impl Log {
             .push(Call { method, commits_before });
     }
 
-    pub(crate) fn commit(&mut self) {
-        self.running().commits += 1;
+    /// A commit: of an AL `Commit()` statement (`statement`), or of a guarded run or an isolated event's subscriber.
+    pub(crate) fn commit(&mut self, statement: bool) {
+        let stretch = self.running();
+        match statement {
+            true => stretch.commits += 1,
+            false => stretch.run_commits += 1,
+        }
     }
 
-    /// The checkpoint after OnRun is taken: the tests begin.
-    pub(crate) fn begin_tests(&mut self) {
+    /// The rollback of a run that failed.
+    pub(crate) fn failed_run(&mut self) {
+        self.running().failed_runs += 1;
+    }
+
+    /// The log begins, at `rows`.
+    pub(crate) fn begin(mut self, rows: Rows) -> Log {
+        self.rows_at = rows;
+        self
+    }
+
+    /// The checkpoint after OnRun is taken, at `rows`: the tests begin.
+    pub(crate) fn begin_tests(&mut self, rows: Rows) {
+        self.on_run.wrote_rows = rows != self.rows_at;
+        self.rows_at = rows;
         self.in_tests = true;
         self.test = Stretch::default();
     }
 
-    /// The running test ended: its calls, and the next test begins.
-    pub(crate) fn end_test(&mut self) -> Stretch {
+    /// The running test ended, at `rows`: its calls, and the next test begins.
+    pub(crate) fn end_test(&mut self, rows: Rows) -> Stretch {
+        self.test.wrote_rows = rows != self.rows_at;
+        self.rows_at = rows;
         std::mem::take(&mut self.test)
     }
 
@@ -374,7 +415,8 @@ fn no_commit_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &S
         (Kind::Sequence, ["Next"] | ["Next", "Next"]) if company && none => kept,
         // Corpus PR 1841 SqNextThree.al under runner 61300: T1 :97 (a TryFunction that succeeds), T4 :250 (Error after
         // them in the TryFunction), T5 :301 (direct), T6 :352 (Error after them in asserterror); the same reading in all four.
-        (Kind::Sequence, ["Next", "Next", "Next"]) if company && none => {
+        // In each, neither OnRun nor test a commits, runs a codeunit or writes a table row ([`Stretch::quiet`]).
+        (Kind::Sequence, ["Next", "Next", "Next"]) if company && test.quiet() && on_run.quiet() => {
             Some(Left::Kept(Assumption::RunnerFunctionCompanyThreeNexts))
         }
         // R1.
@@ -793,13 +835,13 @@ mod tests {
     #[test]
     fn only_the_second_test_sees_the_first_tests_calls() {
         let mut log = Log::default();
-        log.begin_tests();
+        log.begin_tests((0, 0));
         log.call(Kind::Sequence, "Next", key(""));
         assert!(log.first_when_second().is_none());
-        let a = log.end_test();
+        let a = log.end_test((0, 0));
         log.note_ended(Some(a));
         assert!(log.first_when_second().is_some());
-        let b = log.end_test();
+        let b = log.end_test((0, 0));
         log.note_ended(Some(b));
         assert!(log.first_when_second().is_none());
     }
@@ -807,11 +849,11 @@ mod tests {
     #[test]
     fn only_the_test_before_any_ended_test_is_the_first() {
         let mut log = Log::default();
-        log.begin_tests();
+        log.begin_tests((0, 0));
         assert!(log.first_test());
         // A test that only read a sequence ended: the next test is not the first.
         log.call(Kind::Sequence, "Current", key(""));
-        let test = log.end_test();
+        let test = log.end_test((0, 0));
         log.note_ended(Some(test));
         assert!(!log.first_test());
     }

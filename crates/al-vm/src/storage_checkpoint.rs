@@ -130,8 +130,9 @@ impl Session {
     /// TestIsolation = Function, al-testrun `isolation::Checkpoint`).
     pub fn storage_checkpoint(&mut self) -> StorageCheckpoint {
         self.hub_log_checkpoint();
+        let rows = self.runner_log_rows();
         if let Some(log) = &mut self.unmeasured.runner_log {
-            log.begin_tests();
+            log.begin_tests(rows);
         }
         StorageCheckpoint {
             isolated: self.isolated_storage.clone(),
@@ -146,13 +147,15 @@ impl Session {
     /// passes `on` only when the tests that run are the codeunit's `[Test]` methods in declaration order from its first one,
     /// none left out between them (al-testrun `run.rs` `runs_from_the_first_test`), so test a is the codeunit's first test.
     pub fn begin_runner_log(&mut self, on: bool) {
-        self.unmeasured.runner_log = on.then(runner_rollback::Log::default);
+        let rows = self.runner_log_rows();
+        self.unmeasured.runner_log = on.then(|| runner_rollback::Log::default().begin(rows));
     }
 
     /// As [`Session::begin_runner_log`] for a test codeunit under BC's TestRunnerHub with Function isolation: only the
     /// IsolatedStorage calls are logged (the hub's NumberSequence calls have their own log, `hub_sequences.rs`).
     pub fn begin_storage_log(&mut self, on: bool) {
-        self.unmeasured.runner_log = on.then(runner_rollback::Log::storage_only);
+        let rows = self.runner_log_rows();
+        self.unmeasured.runner_log = on.then(|| runner_rollback::Log::storage_only().begin(rows));
     }
 
     /// Logs the NumberSequence or IsolatedStorage (`kind`) call `method` on `key` ([`Session::begin_runner_log`]).
@@ -162,10 +165,23 @@ impl Session {
         }
     }
 
-    /// An AL `Commit()` statement ran ([`Session::begin_runner_log`]).
-    pub(crate) fn runner_log_commit(&mut self) {
+    /// A commit ran ([`Session::begin_runner_log`]): of an AL `Commit()` statement (`statement`), or of a guarded run or
+    /// an isolated event's subscriber.
+    pub(crate) fn runner_log_commit(&mut self, statement: bool) {
         if let Some(log) = &mut self.unmeasured.runner_log {
-            log.commit();
+            log.commit(statement);
+        }
+    }
+
+    /// The table rows the session wrote and its temporary Record calls so far, for the log's stretches.
+    fn runner_log_rows(&self) -> runner_rollback::Rows {
+        (self.store.writes(), self.data_access().temporary_record_calls)
+    }
+
+    /// A run that failed was rolled back ([`Session::begin_runner_log`]).
+    pub(crate) fn runner_log_failed_run(&mut self) {
+        if let Some(log) = &mut self.unmeasured.runner_log {
+            log.failed_run();
         }
     }
 
@@ -180,9 +196,10 @@ impl Session {
         // What the later tests start from: the checkpoint, with the sequences earlier tests kept.
         let mut sequences = cp.sequences.clone();
         let mut test = None;
+        let rows = self.runner_log_rows();
         if let Some(log) = &mut self.unmeasured.runner_log {
             sequences.extend(log.kept_values().map(|(k, now, _)| (k.clone(), now.clone())));
-            test = Some(log.end_test());
+            test = Some(log.end_test(rows));
         }
         let mut changes = Unkept::default();
         if self.isolated_storage != cp.isolated || self.sequences != sequences {
