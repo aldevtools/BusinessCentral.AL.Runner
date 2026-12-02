@@ -342,7 +342,10 @@ pub struct EntryRun {
 /// Whether a test (codeunit id, test method name as the program declares it) is left out of the run
 /// (`RunOptions::left_out`). The caller owns the match.
 #[derive(Clone)]
-pub struct LeftOut(pub Arc<dyn Fn(u32, &str) -> bool + Send + Sync>);
+pub struct LeftOut(pub Arc<LeftOutFn>);
+
+/// The match of [`LeftOut`]: (codeunit id, test method name) to whether the test is left out.
+pub type LeftOutFn = dyn Fn(u32, &str) -> bool + Send + Sync;
 
 impl std::fmt::Debug for LeftOut {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
