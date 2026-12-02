@@ -15,3 +15,14 @@ N15 Third Test Reads::C_Reads	ASSUMED hub-function-storage (corpus PR 1749)	29
 # The next test writes the key again (not put back), a third test reads it: main's value, through the assumption's mark.
 N15 Next Writes Third Reads::B_Writes	ASSUMED hub-function-storage (corpus PR 1749)	29
 N15 Next Writes Third Reads::C_Reads	ASSUMED hub-function-storage (corpus PR 1749)	29
+# Chains: K4 to the third test, K5 to the fourth test measured on a local BC 29.0 through the hub (standalone app, corpus issue 1759);
+# the fifth test is an extrapolation named in the entry.
+N15 K4 Third Test Reads::B_Reads	ASSUMED hub-function-storage (third test measured (local chain reading, corpus issue 1759))	29
+N15 K4 Third Test Reads::C_Reads	ASSUMED hub-function-storage (third test measured (local chain reading, corpus issue 1759))	29
+N15 K5 Fourth Test Reads::B_Reads	ASSUMED hub-function-storage (fourth test measured (local chain reading, corpus issue 1759))	29
+N15 K5 Fourth Test Reads::C_Reads	ASSUMED hub-function-storage (fourth test measured (local chain reading, corpus issue 1759))	29
+N15 K5 Fourth Test Reads::D_Reads	ASSUMED hub-function-storage (fourth test measured (local chain reading, corpus issue 1759))	29
+N15 K5 Fifth Test Reads::B_Reads	ASSUMED hub-function-storage (fourth test measured (local chain reading, corpus issue 1759))	29
+N15 K5 Fifth Test Reads::C_Reads	ASSUMED hub-function-storage (fourth test measured (local chain reading, corpus issue 1759))	29
+N15 K5 Fifth Test Reads::D_Reads	ASSUMED hub-function-storage (fourth test measured (local chain reading, corpus issue 1759))	29
+N15 K5 Fifth Test Reads::E_Reads	ASSUMED hub-function-storage (fifth test: an extrapolation, not measured (corpus issue 1759))	29
