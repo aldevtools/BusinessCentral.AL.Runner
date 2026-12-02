@@ -1,6 +1,6 @@
 //! A SaveValues request page restores its saved values before its OnOpenPage, so OnOpenPage overwrites an Editable = false
 //! global it recomputes from a caller's procedure value, and a caller's procedure value wins over a saved one without an
-//! OnOpenPage (al-runner issue 6924). Pinned on BC 27.5, 28.5 and 29.0 by corpus tests/al-language/reports/request-page/
+//! OnOpenPage (al-runner issue 6924). Pinned on BC majors 27, 28 and 29 by corpus tests/al-language/reports/request-page/
 //! SaveValuesOpenPageOrder.al (corpus PR 1162; the objects below are that file, only the observer codeunit is local).
 
 use al_test_cli::report::Outcome;

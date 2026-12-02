@@ -4047,7 +4047,7 @@ fn an_error_in_a_dotnet_foreach_header_names_the_line_of_the_body() {
 }
 
 // NavTenantSettingsHelper.GetPlatformVersion() is the platform file version: a System.Version whose ToString equals
-// "Application System Constants".PlatformFileVersion() (Base Application codeunit 9015) on 27.5, 28.5 and 29.0 (corpus
+// "Application System Constants".PlatformFileVersion() (Base Application codeunit 9015) on majors 27, 28 and 29 (corpus
 // master tests/al-language-onprem-dotnet/dotnet/platform-version/Y35PlatformVersion.al C304_GetPlatformVersion). The
 // runtime asks codeunit 9015 for the text and builds the System.Version with System.Version.Parse on the host.
 #[test]

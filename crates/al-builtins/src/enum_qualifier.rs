@@ -89,7 +89,7 @@ pub fn cross_enum_member(
 
 /// The filter value of a link or view property whose operands are qualified constants, with each operand replaced by the text
 /// `resolve(qualifier, name)` gives for it (both unquoted, the qualifier without its namespace). Pinned by
-/// corpus:"PG LV Link Value Forms" (al-runner issues 7405, 7411), on BC 27.5, 28.5 and 29.0:
+/// corpus:"PG LV Link Value Forms" (al-runner issues 7405, 7411), on BC majors 27, 28 and 29:
 /// one operand, `"Enum"::Member` or `Database::"Table"` (Part_EqQual, Part_DbFilterLink, Part_DbFilterView, Part_PageFilterView);
 /// `<>` before one operand (Part_NeQual, Part_NeQualView, Part_DbNeView, Action_RunNeQual, Action_RunNeQualView); two operands
 /// joined by `|` (Part_OrQual, Part_OrQualView, Part_DbOrView). Any other shape (`<>` before a list, three operands, another

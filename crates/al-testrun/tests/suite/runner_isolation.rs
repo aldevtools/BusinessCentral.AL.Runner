@@ -1,6 +1,6 @@
 //! `RunOptions::isolation`: every test codeunit runs under one test runner's `TestIsolation` (`al-runner test --isolation
 //! test` and `--isolation disabled`), as a runner codeunit with that property runs the whole suite. Measured by corpus
-//! writer SD on BC 27.5, 28.5 and 29.0 (the same on all three) with the isolation probe app under four runners: corpus
+//! writer SD on BC majors 27, 28 and 29 (the same on all three) with the isolation probe app under four runners: corpus
 //! branch al-runtime-rs-staging-pub-sd, commit 95c66e62 (corpus PR 735), tests/al-language-isolation-probe codeunits
 //! 61302-61320. Under such a runner the codeunit's `RequiredTestIsolation` has no effect.
 

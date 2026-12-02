@@ -1,6 +1,6 @@
 //! What the part control that shows a page says about `Visible()` of a control of that page.
 //!
-//! Pinned (corpus master pages/parts/PartVisibleBoundToRecField.al, al-runner issue 7455, same on BC 27.5, 28.5 and 29.0): a part
+//! Pinned (corpus master pages/parts/PartVisibleBoundToRecField.al, al-runner issue 7455, same on BC majors 27, 28 and 29): a part
 //! whose `Visible` is an expression over a Boolean field of the host's Rec, declared on the host page or added by a page extension
 //! to the FactBoxes, reports Visible() No for a control inside it when the expression is false; true leaves the control's own
 //! answer. A part hidden any other way (a literal `Visible = false`, a hidden group around the part control, a part further up a

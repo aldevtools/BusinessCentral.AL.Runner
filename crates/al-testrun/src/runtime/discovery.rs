@@ -5,7 +5,7 @@
 //!   without handlers runs on the TestRunnerHub on BC 28 and later, and under runner 130450 what OnRun writes reaches the
 //!   later codeunits (corpus:"LT RQ Codeunit A"/RQ_C02_SecondTest, corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees `#else`). The default.
 //! - [`TestDriver::BcContainerHelper`], `Run-TestsInBcContainer` as AL-Go runs tests (page 130455 in one client session,
-//!   measured by the corpus Windows nightly run 43058375098, BC 28.4, and on BC 27.5, 28.5 and 29.0): there is no hub; a
+//!   measured by the corpus Windows nightly run 43058375098, BC 28.4, and on BC majors 27, 28 and 29): there is no hub; a
 //!   discovery pass first runs the OnRun trigger of every test codeunit of the range in the test session, without test
 //!   isolation, and what it writes and the SingleInstance state it changes stay into the run
 //!   (the file header of corpus:"LT SW OnRun Writes", codeunit 97013 and the reader

@@ -160,7 +160,7 @@ codeunit 60302 \"Logged Tests\"
 
 // ADR-066 decision 1: the runner's OnBeforeTestRun and OnAfterTestRun run for the codeunit itself (FunctionName ''), then
 // around the OnRun trigger and each method; an answer of false skips the method (no row, no OnAfterTestRun), and
-// OnAfterTestRun gets IsSuccess. Pinned on BC 27.5, 28.5 and 29.0 by the isolation-probe reader
+// OnAfterTestRun gets IsSuccess. Pinned on BC majors 27, 28 and 29 by the isolation-probe reader
 // (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun, corpus:"LT RP Reader"/P1_TrueFromOnBeforeTestRun, corpus:"LT RP Reader"/P2_IsSuccess, corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun, corpus:"LT RP Reader"/P3_DeclaredOnRun).
 #[test]
 fn a_runner_codeunit_gets_its_triggers_around_each_test_and_can_skip_one() {
@@ -486,7 +486,7 @@ fn checking_runner(test: u32, expected: &str) -> String {
 
 // The codeunit's own '' calls come before its first method and after its last, the one after with IsSuccess false when a
 // method failed; `Ok := Codeunit.Run(...)` returns false and raises nothing (RpReader.Codeunit.al:111-116, P5 under the
-// probe runners on BC 27.5, 28.5 and 29.0; the empty last error comes from the ClearLastError of Microsoft's bookkeeping,
+// probe runners on BC majors 27, 28 and 29; the empty last error comes from the ClearLastError of Microsoft's bookkeeping,
 // which this runner copies).
 #[test]
 fn a_failing_method_makes_codeunit_run_return_false_after_the_codeunit_level_trigger_calls() {
@@ -536,7 +536,7 @@ fn codeunit_run_of_a_passing_test_codeunit_with_its_result_used_is_refused() {
 }
 
 // OnAfterTestRun of a failed method reads the failure as the last error; of a passing one an empty text
-// (corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun P2, on BC 27.5, 28.5 and 29.0).
+// (corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun P2, on BC majors 27, 28 and 29).
 #[test]
 fn on_after_test_run_of_a_failed_method_reads_the_failure_as_the_last_error() {
     let src = checking_runner(

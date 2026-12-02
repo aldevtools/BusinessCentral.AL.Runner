@@ -492,7 +492,7 @@ fn media_set_import_file_third_member_is_refused() {
 
 // onprem streams/media/MediaFiles.al:470-530 RD_Media_ImportFile_Docx pins the import of a .docx file (HasValue Yes). What BC stores is
 // a re-zipped package (on BC 27 and 28 neither the Tenant Media content nor the export is the file, :525-527; BC 29 ignores both cells,
-// :515-519; corpus PR 1469, MediaDocxRezip.al:392 Docx_MediaImportFile_Stored, measured on Windows BC 27.5, 28.5 and 29.0): a look at the
+// :515-519; corpus PR 1469, MediaDocxRezip.al:392 Docx_MediaImportFile_Stored, measured on Windows BC majors 27, 28 and 29): a look at the
 // row or at the export is refused on every major.
 const DOCX_ROW: &str =
     "Rec.Code := 'A'; Rec.Insert(); T.Get(id); T.CalcFields(Content); exit(Format(T.Content.Length()));";

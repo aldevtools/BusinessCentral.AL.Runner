@@ -2865,7 +2865,7 @@ struct TransferCall<'a> {
 /// The assumption entry under which TransferFields leaves the target field as it was, with a field declared ObsoleteState =
 /// Removed (`(source removed, target removed)`), source and target fields of one app, or `None` for a cell no probe
 /// measured. Each cell is the type pair (with its Code lengths, Option members or Enum) and its SkipFieldsNotMatchingType
-/// and InitPrimaryKeyFields, as measured, identical on BC 27.5, 28.5 and 29.0: nothing raises and the field keeps its value.
+/// and InitPrimaryKeyFields, as measured, identical on BC majors 27, 28 and 29: nothing raises and the field keeps its value.
 fn removed_pair_measured(
     removed: (bool, bool),
     (from, to): (&RtType, &RtType),

@@ -419,7 +419,7 @@ fn a_feature_key_enabled_can_be_modified_and_reads_back_and_another_column_raise
 }
 
 /// Feature Key Description, "Learn More Link" and "Description In English" of the keys metadata/platform-tables/BaFeatureKeyTexts.al
-/// pins (the same on 27.5, 28.5 and 29.0); of another key they are unknown, so a read is refused.
+/// pins (the same on majors 27, 28 and 29); of another key they are unknown, so a read is refused.
 #[test]
 fn feature_key_texts_are_pinned_for_five_keys() {
     let o = outcomes(
@@ -2393,7 +2393,7 @@ codeunit 50000 "T" { Subtype = Test;
 /// The Field rows of SystemId and the audit fields carry the platform's own DataClassification whatever the table declares
 /// (CustomerContent, ToBeClassified or nothing): EndUserPseudonymousIdentifiers (4) for SystemId (2000000000), SystemCreatedBy
 /// (2000000002) and SystemModifiedBy (2000000004); SystemMetadata (6) for SystemCreatedAt (2000000001) and SystemModifiedAt
-/// (2000000003), by `Get` and in a `SetRange(TableNo)` walk, on BC 27.5, 28.5 and 29.0 alike (corpus
+/// (2000000003), by `Get` and in a `SetRange(TableNo)` walk, on BC majors 27, 28 and 29 alike (corpus
 /// metadata/platform-tables/R6890SystemFieldClassification.al:97-157, al-runner issue 6890).
 #[test]
 fn system_field_rows_carry_the_platforms_data_classification() {
@@ -4775,7 +4775,7 @@ fn assert_refused(out: &[(String, Outcome, bool)]) {
 }
 
 /// al-runner #8060, the cells of one app that corpus PR 1412 measures (pinned; ExtensionEventSubscriptionRows.al
-/// :178-252, identical on BC 27.5, 28.5 and 29.0): the whole row of a subscriber to an event that a table, page or report
+/// :178-252, identical on BC majors 27, 28 and 29): the whole row of a subscriber to an event that a table, page or report
 /// extension declares, an integration event with and without IncludeSender, a business event, a subscriber with both Skip flags
 /// true, and a manual subscriber; Count of a codeunit's rows; Active = No and a non-blank Error Information count no row
 /// (:266-281). Each passes without an assumption: the cells are pinned.
@@ -5315,7 +5315,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// al-runner issue 6662: a User whose "Authentication Email" is a formatted Guid ('{...}@EXAMPLE.COM') was refused as not
-/// pinned. Corpus writer Y66 measured it on real BC 27.5, 28.5 and 29.0: the insert succeeds and the address is kept as given
+/// pinned. Corpus writer Y66 measured it on real BC majors 27, 28 and 29: the insert succeeds and the address is kept as given
 /// (al-language-onprem/permissions/access-control/Y66AuthEmailLocalPart.al:25-42, corpus branch
 /// pinned since corpus master 34ca226f). The reporter's snippet, plus a read
 /// back, on BC 29 and 27.
@@ -5444,7 +5444,7 @@ codeunit 50000 "T" { Subtype = Test;
 // The Field table's Class column is an Option field, not a FieldClass value: it shows the member name in formats 0 and 1 and
 // the number in 2 and 9; Evaluate reads `3` into it and shows 3, rejects the name KeyFieldReference, and its error lists the
 // members joined by `,` (format-evaluate/SoEvaluateSystemOptions.al:3826 FormatOfFieldTableClassColumn, :3843
-// FieldTableClassColumn_Evaluate; BC 27.5, 28.5 and 29.0).
+// FieldTableClassColumn_Evaluate; BC majors 27, 28 and 29).
 #[test]
 fn the_class_column_of_the_field_table_formats_and_evaluates_as_an_option_field() {
     let o = outcomes(

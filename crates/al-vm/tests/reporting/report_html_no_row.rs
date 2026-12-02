@@ -231,7 +231,7 @@ fn an_html_save_with_no_dataset_row_answers_false_and_writes_nothing() {
 }
 
 /// The false answer leaves BC's error behind without raising it (corpus probe pull request 1371, reports/html-email-body/
-/// RxEmailBodyTests.al:134-143 WordDefault_NoRow_EmailBody, BC 27.5, 28.5 and 29.0).
+/// RxEmailBodyTests.al:134-143 WordDefault_NoRow_EmailBody, BC majors 27, 28 and 29).
 #[test]
 fn an_html_save_with_no_dataset_row_leaves_the_empty_report_error() {
     assert_eq!(

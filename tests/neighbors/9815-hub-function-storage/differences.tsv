@@ -1,7 +1,7 @@
 # key	entry	version
 # Cells K4 and K5 of corpus PR 1749 (SqNextNoCommit.al, one local BC 29 reading through the hub): the next test reads the
 # key as it was before test a (al-vm storage_checkpoint/hub_rollback.rs). BC 27 and 28 keep main's result. The chain
-# readings (corpus PR 1832, IsolatedStorageHubChain.al, 27.5, 28.5 and 29.0) read v0 in every test from b to h; each row
+# readings (corpus PR 1832, IsolatedStorageHubChain.al, majors 27, 28 and 29) read v0 in every test from b to h; each row
 # names the position of the test it covers.
 Hub Key Test::B_ReadsModuleKey	ASSUMED hub-function-storage (corpus PR 1749)	29
 N15 K4 Module SetEncrypted::B_Reads	ASSUMED hub-function-storage (corpus PR 1749)	29

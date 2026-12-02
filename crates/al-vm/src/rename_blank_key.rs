@@ -2,7 +2,7 @@
 //! counts targets that key field (al-runner issue 7937).
 //!
 //! Business Central raises an error for it after the OnRename trigger and the database rename event, and OnAfterRenameEvent
-//! does not run. Pinned by corpus record/table-relation/RenameBlankKeyRelation.al, the same on BC 27.5, 28.5 and 29.0. The
+//! does not run. Pinned by corpus record/table-relation/RenameBlankKeyRelation.al, the same on BC majors 27, 28 and 29. The
 //! `:line` citations in this file are lines of that file.
 //!
 //! The error is raised only in the cells that file measures: the base cell (`:1239` from blank, `:1279` to blank) and each

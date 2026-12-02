@@ -2,7 +2,7 @@
 //! Movement Worksheet: the name's OnValidate calls CurrPage.SaveRecord, sets the name and location filters in filter group 2,
 //! calls Rec.Find('-') and CurrPage.Update(false); al-runner issue 6924). After the OnValidate the page shows the new-row line
 //! of the new batch: OnNewRecord and OnAfterGetCurrRecord run twice with the new filters' values, nothing is read or stored,
-//! and an action then sees the new batch in Rec. Measured on BC 27.5, 28.5 and 29.0 by corpus pull request 1282
+//! and an action then sees the new batch in Rec. Measured on BC majors 27, 28 and 29 by corpus pull request 1282
 //! (tests/al-language/pages/journal-batch-switch/EmptyToEmptyBatchSwitch.al: MovementWs_EmptyToEmpty_ThenAction, _NoAction,
 //! _SecondTest, MovementWs_SameName_ThenAction, JournalWs_EmptyToEmpty_ThenAction); the objects below are that file's.
 

@@ -1,6 +1,6 @@
 //! TransferFields from a source field declared ObsoleteState = Removed into a live target field of the same number, source
 //! and target of one app (al-runner issue 9782). Corpus PR 1743 (record/TransferFieldsRemovedOption.al:347-916) measured on
-//! BC 27.5, 28.5 and 29.0 that nothing raises and the target field keeps its value; the cells run on the assumption
+//! BC majors 27, 28 and 29 that nothing raises and the target field keeps its value; the cells run on the assumption
 //! transferfields-removed-source. A cell the probe did not measure keeps main's refusal.
 
 use al_builtins::assumptions::{Assumption, take_hits};

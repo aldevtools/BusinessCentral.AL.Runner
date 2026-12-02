@@ -129,7 +129,7 @@ fn leaves_at_failure(reached: Interval, after_own_commit: bool, newest: bool) ->
     match (reached, after_own_commit) {
         (Interval::Untouched | Interval::OpenClose, false) => Some(true),
         (Interval::RecordWrite | Interval::Ref | Interval::FindLast, false) => Some(false),
-        // C3 of PR 1465 (SqCommitFail.al:100, BC 27.5, 28.5 and 29.0): the Commit() comes before the insert, then
+        // C3 of PR 1465 (SqCommitFail.al:100, BC majors 27, 28 and 29): the Commit() comes before the insert, then
         // nothing: kept. The reverse order (insert, Commit(), nothing) is S2G of PR 1572, BC 29 alone: [`fate`] refuses it.
         (Interval::Untouched, true) => Some(true),
         (Interval::RecordWrite | Interval::Helper { writes: true }, true) if newest => Some(false),
@@ -293,7 +293,7 @@ impl CodeunitSequences {
     }
 
     /// What corpus PRs 1465, 1468 and 1572 measured a failed test leaves (assumption `sequence-after-failed-test`, runners
-    /// 61301 and 130450; PRs 1465 and 1468 on BC 27.5, 28.5 and 29.0, PR 1572 on BC 29.0 alone, so its arms answer on BC 29
+    /// 61301 and 130450; PRs 1465 and 1468 on BC majors 27, 28 and 29, PR 1572 on BC 29.0 alone, so its arms answer on BC 29
     /// alone). Each cell has one failed test, raised by its body under AutoCommit,
     /// no sequence an earlier failure left, and no sequence inserted since the tests began that was restarted or deleted
     /// after. `None`: a shape they do not measure, which main's rule answers.

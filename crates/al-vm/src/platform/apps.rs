@@ -91,7 +91,7 @@ pub(super) fn nav_app_installed_app_rows(p: &Providers, t: &TableDef) -> Vec<Ent
             }
             // Compatibility Major to Revision are 0, Hash Algorithm 1 and Extension Type 2, for the apps under test and for
             // Microsoft's alike; the compatibility parts do not follow the version (System Application and Base Application,
-            // whose version parts are not 0). Pinned on the 27.5, 28.5 and 29.0 legs by
+            // whose version parts are not 0). Pinned on the majors 27, 28 and 29 legs by
             // record/lt-r7142-installed-app/R7142InstalledAppCompat.al:25-63, :113-123 (corpus PR 1156; al-runner issue 7142).
             for (c, v) in [(9, 0), (10, 0), (11, 0), (12, 0), (14, 1), (15, 2)] {
                 if let Some(i) = t.fields.iter().position(|f| f.id == c) {

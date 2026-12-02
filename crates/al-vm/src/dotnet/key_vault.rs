@@ -5,7 +5,7 @@
 //! the cache, the "missing or empty" error and ClearSecrets are that codeunit's own AL.
 //!
 //! Pinned by tests/al-language-onprem-dotnet/dotnet/key-vault/Y58AzureKeyVault.al (corpus master 7330f181, PR 1019; real BC
-//! 27.5, 28.5 and 29.0):
+//! majors 27, 28 and 29):
 //! - no provider (never set, or a null one): both getters raise "Azure key vault has not been set up. Please contact your
 //!   system administrator." as a failed call of the helper, code `DotNetInvoke:` on 27 and 28 and `DotNetInvoke:InvalidOperation`
 //!   on 29 (KeyVault_NoProvider :71, KvHelper_Direct :362);

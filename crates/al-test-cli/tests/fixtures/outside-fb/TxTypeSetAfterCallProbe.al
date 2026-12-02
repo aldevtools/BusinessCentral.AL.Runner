@@ -14,7 +14,7 @@
 //     rolled back, and a set after it takes effect (TxS31 to TxS33). A temporary record writes (TxS35).
 //   Skipped: a set to another type after a read. Whether the read has started the transaction depends on whether the server
 //   answered it from its data cache: on one container the same read and set raised in one run and took effect in the next.
-//   Measured on a local BC 29.1 OnPrem w1 container (35/35 green, twice); BC 27.5, 28.5 and 29.0 are left to CI.
+//   Measured on a local BC 29.1 OnPrem w1 container (35/35 green, twice); BC majors 27, 28 and 29 are left to CI.
 // BC versions: 27, 28, 29
 table 97210 "TxS Row"
 {

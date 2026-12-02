@@ -761,7 +761,7 @@ fn in_language(language: i32, result: Result<Value, Signal>) -> Result<Value, Si
 }
 
 /// `JsonValue.AsX` of a JSON null (read from text, never assigned, or after `SetValueToNull`) raises the conversion error
-/// into the getter's .NET type, `$null` below, on BC 27.5, 28.5 and 29.0 (corpus:"JSN Null Getters Test"/NullFromText_EveryGetter,
+/// into the getter's .NET type, `$null` below, on BC majors 27, 28 and 29 (corpus:"JSN Null Getters Test"/NullFromText_EveryGetter,
 /// NeverAssigned_EveryGetter, SetValueToNull_EveryGetter). Only the JsonValue getters are measured: `GetX` of a null
 /// property or element goes on to the getter's own rule (GetText reads the empty text, the others stay refused there).
 macro_rules! typed_getters {

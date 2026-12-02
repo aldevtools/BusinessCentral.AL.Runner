@@ -1,5 +1,5 @@
 //! The edit a TestPage holds is saved before the next step (corpus probe pages/actions/
-//! Y45SaveBeforeAction.al, file header lines 7-26, measured on BC 27.5, 28.5 and 29.0): an action, a RunObject codeunit or
+//! Y45SaveBeforeAction.al, file header lines 7-26, measured on BC majors 27, 28 and 29): an action, a RunObject codeunit or
 //! page, Next, Previous, GoToRecord, GoToKey, OK and Close each save the dirty row first (OnModifyRecord, OnBeforeModifyEvent,
 //! OnModify, OnAfterModifyEvent), then run.
 //!

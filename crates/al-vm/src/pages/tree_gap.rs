@@ -2,7 +2,7 @@
 //! the list line of `Session::trapped_static_list_line`).
 //!
 //! Measured by the cells of corpus PR 1790 (merged, not pinned yet), record/filters/ByValueTriggerHandlerScopePage.al, the
-//! same on 27.5, 28.5 and 29.0: between `New()` of a list page opened by `Page.Run(Id, Rec)` and the `SetValue` of its line,
+//! same on majors 27, 28 and 29: between `New()` of a list page opened by `Page.Run(Id, Rec)` and the `SetValue` of its line,
 //! an `Insert()` into an unrelated table with no code (`Page_List_DrillDown_Full_UnrelatedWrite` :720,
 //! `Page_List_DrillDown_Plain_UnrelatedWrite` :752) gives the result of no write (:672), and an `Insert(false)` into the
 //! page's own table of a row outside the page's filters (`Page_List_DrillDown_Full_SameTableWrite` :736, `Attribute ID` 2

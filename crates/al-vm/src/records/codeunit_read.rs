@@ -47,7 +47,7 @@ impl Session {
     /// `TestField(Field)` of `rec`, with no value, of the field whose OnValidate runs, that trigger started by a
     /// `Record.Validate` statement of AL code on `rec` (`TestField(Value);` in the OnValidate of `Value` before
     /// `CheckValueUniqueness(Rec, Value)`, cell `C03_TestField` of the local probe of assumption `by-value-hand-on-view`,
-    /// observed on BC 27.5, 28.5 and 29.0: the callee's by-value copy has the view of a fresh record, as without it): it
+    /// observed on BC majors 27, 28 and 29: the callee's by-value copy has the view of a fresh record, as without it): it
     /// keeps the mark. From the test codeunit, with a value, of another field or in another trigger it ends the mark as main
     /// does.
     fn testfield_of_own_validate(&self, rec: &Rec, args: &[Value]) -> bool {

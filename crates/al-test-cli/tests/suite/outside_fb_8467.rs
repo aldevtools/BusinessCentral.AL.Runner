@@ -185,7 +185,7 @@ fn issue_8467_select_latest_version_without_a_table_neighbor() {
 }
 
 /// A commit of a ModifyAll, a DeleteAll or a Truncate of another row, then a change of the row: the neighbors assert the
-/// answer of BC 27.5, 28.5 and 29.0 for the first two (the cache entry ended, BgTaskQueryCache.al:7035, :7042). On 29.0 the
+/// answer of BC majors 27, 28 and 29 for the first two (the cache entry ended, BgTaskQueryCache.al:7035, :7042). On 29.0 the
 /// head reads the table, clean; on 29.1 it answers the first read (so the neighbors fail there); with no target, or on a minor
 /// no cell measured (29.2), it takes the 29.1 answer. A Truncate has no cell: refused on every target.
 #[test]

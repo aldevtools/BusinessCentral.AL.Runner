@@ -1,6 +1,6 @@
 //! The text encoding a VariableText import decodes its source with: the encoding in force when the port reads, which is the
 //! declared one unless the program set another with TextEncoding(...) (al-runner issue 7775; pinned by
-//! xmlports/import/XpVarTextWindowsImport.al, BC 27.5, 28.5 and 29.0 alike).
+//! xmlports/import/XpVarTextWindowsImport.al, BC majors 27, 28 and 29 alike).
 
 use super::*;
 use al_builtins::stream::Encoding;

@@ -270,7 +270,7 @@ impl Session {
             ids::SYSTEM_GETURL_1 | ids::SYSTEM_GETURL_2 | ids::SYSTEM_GETURL_3 | ids::SYSTEM_GETURL_4 => {
                 self.get_url(args)
             }
-            // Install code runs in a SOAP session on the corpus CI's publish path, the same on BC 27.5, 28.5 and 29.0
+            // Install code runs in a SOAP session on the corpus CI's publish path, the same on BC majors 27, 28 and 29
             // (errors/RlInstallUi.al:211).
             ids::SESSION_CURRENTCLIENTTYPE_1 if self.install_without_client => Ok(client_type_named("SOAP")),
             // `--no-client`: a web-service session called over OData answers ODataV4 in a test method on the measured major, else

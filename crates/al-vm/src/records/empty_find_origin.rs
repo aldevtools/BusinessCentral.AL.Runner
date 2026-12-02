@@ -85,7 +85,7 @@ impl Session {
     /// - Record: FindFirst and FindLast on every version (format-evaluate/P86LastError.al:339-353); FindSet, Find('-') and Find('+')
     ///   from BC 28 (errors/last-error/FindEmptyTableExcludeFlag.al:99-121, guarded with BC28PLUS); a temporary one: FindFirst only
     ///   (errors/last-error/LastErrorFlagRuntimeCodes.al:146 `empty_true`).
-    /// - RecordRef: the five finds of a database table, Find('-') and Find('+') of a temporary one, on BC 27.5, 28.5 and 29.0
+    /// - RecordRef: the five finds of a database table, Find('-') and Find('+') of a temporary one, on BC majors 27, 28 and 29
     ///   (LastErrorFlagRuntimeCodes.al RecordRef_EmptyTable_NoFilter_ExcludeFlag, RecordRef_Temporary_ExcludeFlag; corpus pull
     ///   request 1327, al-runner issue 7806).
     ///
@@ -132,7 +132,7 @@ impl Session {
     }
 
     /// Find('=') of an empty database table with the blank key (DB:RecordNotFound): the key hidden. Record: from BC 28
-    /// (errors/last-error/FindEmptyTableExcludeFlag.al:123, guarded with BC28PLUS). RecordRef: on BC 27.5, 28.5 and 29.0
+    /// (errors/last-error/FindEmptyTableExcludeFlag.al:123, guarded with BC28PLUS). RecordRef: on BC majors 27, 28 and 29
     /// (LastErrorFlagRuntimeCodes.al RecordRef_EmptyTable_NoFilter_ExcludeFlag `equal_true`; corpus pull request 1327). Other
     /// search strings, tables with rows, other keys and temporary records are not measured.
     pub(crate) fn record_not_found_origin(

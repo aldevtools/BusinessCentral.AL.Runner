@@ -5,7 +5,7 @@
 use super::*;
 
 /// The Option or Enum field a report's request page control is bound to, when the control has the shape
-/// reports/request-page/RequestPageOptionFieldOfGlobalRecord.al pins (:93-101, BC 27.5, 28.5 and 29.0): the report's own field
+/// reports/request-page/RequestPageOptionFieldOfGlobalRecord.al pins (:93-101, BC majors 27, 28 and 29): the report's own field
 /// control, directly in the content area, with no property but ApplicationArea and no trigger of its own, bound to an Option or
 /// Enum field of a global record variable of the report that is not temporary and is no data item (`MySetup."Logo Position"`),
 /// or to an Option field of an element of a global record array (`SetupArr[2]."Logo Position"`; `array_element_field` is set

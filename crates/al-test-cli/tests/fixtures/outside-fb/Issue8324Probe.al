@@ -20,7 +20,7 @@
 //     refuses it (TxU08, TxU20).
 //   The session's type carries into the next test method, so every test that sets a type ends with
 //   Commit() and CurrentTransactionType(TransactionType::UpdateNoLocks), as Library - Manufacturing does.
-//   Measured on a local BC 29.1 OnPrem w1 container (40/40 green); BC 27.5, 28.5 and 29.0 are left to CI.
+//   Measured on a local BC 29.1 OnPrem w1 container (40/40 green); BC majors 27, 28 and 29 are left to CI.
 // BC versions: 27, 28, 29
 table 97180 "TxU Row"
 {

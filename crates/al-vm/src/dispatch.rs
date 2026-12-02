@@ -636,7 +636,7 @@ impl Session {
             return Ok(targets);
         }
         // Across apps, app by app in dependency order (BwSubscriberOrderTests.al:52-56: `A1;A2;B1;B2;C1;C2;P;Q;R;S;T;` on
-        // BC 27.5, 28.5 and 29.0, where A, B, C and the main app depend on each other in that order), also where an app
+        // BC majors 27, 28 and 29, where A, B, C and the main app depend on each other in that order), also where an app
         // has lower subscriber codeunit ids than an app it depends on (BwSubscriberOrderTests.al:150: `A;B1;B2;C;M;`, B
         // and C with lower ids than A). The probes cannot tell dependency order from publish order (CI publishes in
         // dependency order). Apps that do not depend on each other: see `outside` below.
@@ -922,7 +922,7 @@ struct MeasuredPair {
 const BASE_APPLICATION: &str = "437dbf0e-84ff-417a-965d-ed2bb9650972";
 const TESTS_TESTLIBRARIES: &str = "5d86850b-0d76-4eca-bd7b-951ad998e997";
 
-/// Measured on BC 27.5, 28.5 and 29.0, not derived from a rule (the order of apps that do not depend on each other is not
+/// Measured on BC majors 27, 28 and 29, not derived from a rule (the order of apps that do not depend on each other is not
 /// predictable across the probes: corpus PR 883 and BwSubscriberOrderTests.al:253). Base Application's
 /// GlobalTriggerManagement (codeunit 49) .OnAfterGetDatabaseTableTriggerSetup, in the corpus TestLibraries job:
 /// - XApp D (e92be076-...) runs, then Tests-TestLibraries' 130011 "Backup Management", then the main corpus app

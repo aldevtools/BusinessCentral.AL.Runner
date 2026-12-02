@@ -1,5 +1,5 @@
 //! The syntax errors of an object's `Permissions` property that corpus writer Y93 measured (must-not-compile 2830 and 2831 on
-//! corpus branch al-runtime-rs-staging-y93, checked with BC 27.5, 28.5 and 29.0 symbols). The property of an object other than a
+//! corpus branch al-runtime-rs-staging-y93, checked with BC majors 27, 28 and 29 symbols). The property of an object other than a
 //! permission set takes table data only:
 //! - `tabledata * = i` (a wildcard, as a permission set may use): AL0107 "identifier expected" and AL0104 for `=` and `,` (2830);
 //! - `codeunit "X" = X` (another object kind): AL0104 "'tabledata' expected" (2831).

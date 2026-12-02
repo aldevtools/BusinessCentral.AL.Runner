@@ -369,7 +369,7 @@ impl VariantRefs {
     /// the argument was a Record, not a Variant. Every other GetTable gives the receiver a buffer of its own (main's path).
     ///
     /// A handle the write-back of a `var` parameter handed back (`hands_back_handle`) runs through the assumption
-    /// var-recordref-writeback-same-handle (al-runner issue 8991, measured on local BC 27.5, 28.5 and 29.0 by the probe
+    /// var-recordref-writeback-same-handle (al-runner issue 8991, measured on local BC majors 27, 28 and 29 by the probe
     /// RecordRefVarWriteBack.al, corpus pull request 1726): the rule above on the copy of a live assigned pair whose buffer
     /// such a handle holds; every other pair keeps main's answer, main's pinned check on main's holders (`typed_pair_buffer`,
     /// `main_holders`); as the receiver

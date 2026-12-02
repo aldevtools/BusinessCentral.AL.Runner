@@ -57,7 +57,7 @@ pub enum FileColumn {
     /// `Media.ImportFile`: the path as given (onprem streams/media/MediaFiles.al:337 'media file name' = '<tmp><name>').
     Path(String),
     /// `MediaSet.ImportFile`: the bare file name, without the folder (onprem corpus:"LT S Media Files"/QX_MediaAndMediaSet_ImportFile_Jpeg#'mediaset file name' 'mediaset file name' =
-    /// '<name>', corpus:"LT S Media Files"/MediaSet_ImportFile_ExportFile `filename_longer_than_name=No`; Windows BC 27.5, 28.5 and 29.0 and bc-linux dc007079, corpus bump 62).
+    /// '<name>', corpus:"LT S Media Files"/MediaSet_ImportFile_ExportFile `filename_longer_than_name=No`; Windows BC majors 27, 28 and 29 and bc-linux dc007079, corpus bump 62).
     Bare(String),
 }
 

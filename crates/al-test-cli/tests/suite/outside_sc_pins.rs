@@ -1,5 +1,5 @@
 //! The corpus writer's probes of al-runner issues 5843 and 5844 (corpus branch al-runtime-rs-staging-pub-sc @2150ff97, green
-//! on BC 27.5, 28.5 and 29.0), run here until the corpus bump lands: copies of the files in fixtures/outside-sc, with a
+//! on BC majors 27, 28 and 29), run here until the corpus bump lands: copies of the files in fixtures/outside-sc, with a
 //! stand-in for the Assert codeunit. Every test of them must pass. The probe of issue 5842 runs in platform_tables.rs, which
 //! loads the System app. Delete this file and the fixtures when the bump lands.
 

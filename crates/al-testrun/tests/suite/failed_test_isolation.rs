@@ -1,7 +1,7 @@
 //! What a failed test leaves for the later tests of its codeunit under al-runner's own runner with TestIsolation =
 //! Codeunit: the number sequences and the manual bindings. The cells copy corpus PR 1465 (merged, not yet pinned, "NumberSequence and
 //! manual bindings after a test that commits and fails"), tests/al-language-isolation-probe/src/SqCommitFail.al and
-//! SqBindFailed.al, measured on BC 27.5, 28.5 and 29.0 under runners 61301 and 130450 (assertions in SqReader.al). Until a
+//! SqBindFailed.al, measured on BC majors 27, 28 and 29 under runners 61301 and 130450 (assertions in SqReader.al). Until a
 //! corpus bump pins them, a test that reads what such a failure left is a flagged pass.
 
 use super::runner_isolation::{after_failed, not_run, results_on};

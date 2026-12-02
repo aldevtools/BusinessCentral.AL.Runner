@@ -62,7 +62,7 @@ impl Session {
     /// The same Modify when the rollback also undid the Insert of the buffer's row (no Commit after it), and nothing was written
     /// since the rollback: it answers true and writes nothing, the row stays gone, and the OnBeforeModifyEvent and
     /// OnAfterModifyEvent subscribers run once each (record/events/Y7464ModifyAfterRolledBackModify.al:281-304
-    /// Modify_AfterRolledBackInsertAndModify, BC 27.5, 28.5 and 29.0). Measured only for a table with such subscribers; a table
+    /// Modify_AfterRolledBackInsertAndModify, BC majors 27, 28 and 29). Measured only for a table with such subscribers; a table
     /// without them is refused. `None` when the buffer is not in
     /// this state.
     pub(super) fn modify_own_rolled_back_insert(

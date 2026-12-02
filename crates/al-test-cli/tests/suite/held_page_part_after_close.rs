@@ -169,7 +169,7 @@ codeunit 99633 "LT HS Shape Run"
 }
 "#;
 
-// The logs BC 27.5, 28.5 and 29.0 wrote for the first test of each shape codeunit (HeldSenderPartAccess.al HS06, HS08,
+// The logs BC majors 27, 28 and 29 wrote for the first test of each shape codeunit (HeldSenderPartAccess.al HS06, HS08,
 // HS10, HS12); `direct=N` stands for the probe's `closed.direct` observation, `V` for the part's visibility.
 const FIRST_RAW: &str = "h1.open(vis=V);sub.open;f2.open;h1.getrec(1);sub.hold;sub.curr;f2.curr(1);sub.fact(enabled=true,init=false);h1.upd;f2.refresh(id=1,n=1);T:opened;sub.qclose;T:closed;";
 const FIRST_TRY: &str = "h1.open(vis=V);sub.open;f2.open;h1.getrec(1);sub.hold;sub.curr;f2.curr(1);sub.fact(enabled=true,init=false);h1.updv;f2.refresh(id=1,n=1);ret=1;T:opened;sub.qclose;T:closed;h1.updv;f2.refresh(id=1,n=2);direct=2;";

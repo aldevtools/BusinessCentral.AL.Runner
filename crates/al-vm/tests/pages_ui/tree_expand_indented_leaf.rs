@@ -1,6 +1,6 @@
 //! Expand(true) on a row without children under a parent, on a tree with OnAfterGetRecord and OnAfterGetCurrRecord: nothing
 //! happens, no trigger runs, the cursor stays and the rows shown stay (al-runner issue 6947; corpus
-//! pages/tree-expand-leaf/TreeExpandIndentedLeaf.al, measured on BC 27.5, 28.5 and 29.0).
+//! pages/tree-expand-leaf/TreeExpandIndentedLeaf.al, measured on BC majors 27, 28 and 29).
 
 const SRC: &str = r#"
 codeunit 69970 "TL Log"

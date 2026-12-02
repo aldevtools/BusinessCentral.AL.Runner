@@ -2,7 +2,7 @@
 //! links two or three fields (al-runner issues 6466 and 6519): when the Lookup leaves it (`defer_lookup_refresh`), which calls
 //! may run while it is pending, and which call runs it (`lookup_refresh_deferred_call`).
 //!
-//! The Y54 lines cited here (TestPart moves after the Lookup) are on corpus master (corpus PR 990, BC 27.5, 28.5 and 29.0)
+//! The Y54 lines cited here (TestPart moves after the Lookup) are on corpus master (corpus PR 990, BC majors 27, 28 and 29)
 //! and not yet in the pin: the bump after it turns them into ratcheted cases.
 
 use super::shown::{Effect, shown_root, shown_tree};

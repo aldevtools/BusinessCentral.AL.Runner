@@ -1,7 +1,7 @@
 //! `Database.SetUserPassword(UserSecurityId, Password)` (OnPrem): the server sets the password of a user who signs in with
 //! a Business Central password. The runner keeps it, hashed, in the user's User Property row for the run (AL Runner issue 7447).
 //!
-//! Pinned by the OnPrem corpus app (al-language-onprem session-system/database-and-blob-operations), BC 27.5, 28.5 and 29.0:
+//! Pinned by the OnPrem corpus app (al-language-onprem session-system/database-and-blob-operations), BC majors 27, 28 and 29:
 //! - A user with no User Property row (an unknown User Security ID, the null GUID): the NothingInsideFilter error of User
 //!   Property, also inside a TryFunction (ODatabaseOps.al:73-80; SetUserPasswordStatement.al UnknownUser, NullGuid).
 //! - Inside a TryFunction whose result is used, a user who has the row: the TryFunction write error for MODIFY, whatever the
@@ -78,7 +78,7 @@ impl Session {
     }
 
     /// `NavUserAccountHelper.IsPasswordSet(UserSecurityId)`, which Base Application's "Identity Management".IsUserPasswordSet
-    /// asks and the User Card reaches (AL Runner issue 7447). Measured on BC 27.5, 28.5 and 29.0 (corpus PR 1330,
+    /// asks and the User Card reaches (AL Runner issue 7447). Measured on BC majors 27, 28 and 29 (corpus PR 1330,
     /// al-language-onprem session-system/database-and-blob-operations/SetUserPasswordStatement.al:284): No for a user row AL
     /// inserted (its User Property row has a blank Password), Yes after `SetUserPassword` with a strong and with a blank
     /// password (Password then holds the stored text), and for an unknown user the NothingInsideFilter error of User Property,

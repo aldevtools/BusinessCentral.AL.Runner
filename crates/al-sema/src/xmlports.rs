@@ -479,7 +479,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
 /// table element without a prefix, with or without a NamespacePrefix of its own, and a text attribute on a text element with a
 /// prefix, neither on the root. The attribute is written without a namespace and the namespaces stay as without it (corpus
 /// xmlports/shapes-properties/XpUseDefaultNsWithDefault.al XDN_AttrDefault_Export, XDN_AttrNoDefault_Export, XDN_AttrPrefixed_Export,
-/// BC 27.5, 28.5 and 29.0). An attribute elsewhere (on the root, on an element of another kind or prefix) is not pinned.
+/// BC majors 27, 28 and 29). An attribute elsewhere (on the root, on an element of another kind or prefix) is not pinned.
 fn udn_attributes_pinned(out: &Layout) -> bool {
     (0..out.nodes.len()).all(|i| {
         let n = &out.nodes[i];
@@ -524,7 +524,7 @@ fn bc_default_namespace(out: &mut Layout, own_namespace: Option<String>, utf8: b
     // Without DefaultNamespace, named prefixes only, and prefixes on any elements (no attributes): the export drops the root's
     // prefix and takes its uri as the default namespace, an element without a prefix declares the port's namespace where the
     // namespace in scope differs; every import fails (corpus
-    // xmlports/shapes-properties/XpUseDefaultNsPrefixes.al XUD_*_Export, XUD_*_Import, BC 27.5, 28.5 and 29.0). UseLax,
+    // xmlports/shapes-properties/XpUseDefaultNsPrefixes.al XUD_*_Export, XUD_*_Import, BC majors 27, 28 and 29). UseLax,
     // InlineSchema, V11, PreserveWhiteSpace and attributes with it are not pinned; the import is refused.
     // With DefaultNamespace the same, with the DefaultNamespace in place of the port's namespace (corpus PR 1158,
     // xmlports/shapes-properties/XpUseDefaultNsWithDefault.al XDN_*_Export, XDN_*_Import, BC 27.5,

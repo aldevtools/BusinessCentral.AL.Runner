@@ -2,7 +2,7 @@
 //!
 //! BC's test runner codeunits carry a `TestIsolation` property. The corpus nightly pins two of its three
 //! values; all three and a runner without the property are the probe of corpus writer SD (tests/al-language-isolation-probe,
-//! runners 61300, 61301, 61304 and 61305, measured on real BC 27.5, 28.5 and 29.0 on Windows containers).
+//! runners 61300, 61301, 61304 and 61305, measured on real BC majors 27, 28 and 29 on Windows containers).
 //!
 //! | Value | Database between test methods | Pinned by |
 //! |---|---|---|
@@ -100,7 +100,7 @@ pub fn runner_isolation(lowered: &al_sema::lower::Lowered, runner: u32) -> Resul
     match property("TestIsolation") {
         Some(v) => TestIsolation::parse(v)
             .ok_or_else(|| format!("test runner {runner} {}: unknown TestIsolation `{v}`", o.name)),
-        // A runner without the property gave exactly the rows of the Disabled runner on BC 27.5, 28.5 and 29.0 (corpus PR
+        // A runner without the property gave exactly the rows of the Disabled runner on BC majors 27, 28 and 29 (corpus PR
         // 735, corpus:"LT DJ Isol Runner No Property", runner 61305 against 61304;
         // measured on Windows containers by writer SD; the nightly does not run it yet).
         None => Ok(TestIsolation::Disabled),

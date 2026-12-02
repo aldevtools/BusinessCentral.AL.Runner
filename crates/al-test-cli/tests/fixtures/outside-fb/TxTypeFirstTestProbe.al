@@ -11,7 +11,7 @@
 //   transaction has started there depends on the runner and on what ran before: on a local container a set to Update
 //   raised DB:CannotChangeTransactionType after another codeunit and took effect when the codeunit ran alone, and on the
 //   BC 27.5 leg of this repository's CI it took effect.
-//   Measured on a local BC 29.1 OnPrem w1 container; BC 27.5, 28.5 and 29.0 are left to CI.
+//   Measured on a local BC 29.1 OnPrem w1 container; BC majors 27, 28 and 29 are left to CI.
 // BC versions: 27, 28, 29
 codeunit 97212 "TxF AssertError Update"
 {

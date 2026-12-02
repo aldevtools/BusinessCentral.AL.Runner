@@ -1,6 +1,6 @@
 //! GetTable on a RecordRef handed on through `var` parameters (al-runner issue 8991): the write-back of a `var` RecordRef
 //! parameter hands the callee's RecordRef back as it is (al-vm `recordref_variant::hands_back_handle`), under the assumption
-//! var-recordref-writeback-same-handle (probe RecordRefVarWriteBack.al, observed on local BC 27.5, 28.5 and 29.0).
+//! var-recordref-writeback-same-handle (probe RecordRefVarWriteBack.al, observed on local BC majors 27, 28 and 29).
 
 use crate::user_reports::run_with_deps;
 use al_test_cli::report::Outcome;

@@ -433,7 +433,7 @@ fn item_row_subscriber_attribute(a: &ir::Attribute) -> bool {
 }
 
 /// Whether the raise of `publisher` to subscriber `s` of `subscribers` has every fact of cells `B01` and `B02` of the local
-/// probe (assumption `by-value-hand-on-view`, observed on BC 27.5, 28.5 and 29.0 with the same readings; `map` is the
+/// probe (assumption `by-value-hand-on-view`, observed on BC majors 27, 28 and 29 with the same readings; `map` is the
 /// publisher parameter each subscriber parameter takes), each by equality: a report's `local` event procedure with one
 /// by-value Record parameter of a table that is not TableType = Temporary, `IntegrationEvent(true, false)`, not isolated and
 /// with no global variable access, raised with the record of a data item from the item's `OnAfterGetRecord`

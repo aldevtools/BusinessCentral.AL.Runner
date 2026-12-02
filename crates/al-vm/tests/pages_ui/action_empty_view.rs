@@ -1,5 +1,5 @@
 //! An action on a list with OnAfterGetRecord and OnAfterGetCurrRecord that filters the view down to no row, then
-//! CurrPage.Update (al-runner issue 6945; corpus pages/actions/ActionFilterEmptyView.al, measured on BC 27.5, 28.5 and 29.0).
+//! CurrPage.Update (al-runner issue 6945; corpus pages/actions/ActionFilterEmptyView.al, measured on BC majors 27, 28 and 29).
 
 const SRC: &str = r#"
 codeunit 69960 "AE Log"

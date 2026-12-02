@@ -6,7 +6,7 @@
 //! `Codeunit.Run` after it still raises the inconsistency error (errors/ConsistentGuardedRun.al:272-289).
 //!
 //! Beyond those pins, the shapes of corpus PR 1568 (errors/ConsistentGuardedRunEnd.al, codeunit 75788; the cells its CI
-//! confirmed on BC 27.5, 28.5 and 29.0) run through the assumption `guarded-run-consistent-end`: a guarded run that fails
+//! confirmed on BC majors 27, 28 and 29) run through the assumption `guarded-run-consistent-end`: a guarded run that fails
 //! drops the marks set inside it (with no Commit since it started; inside another guarded run only from a CommitBehavior
 //! Error procedure, without a record argument, and when that run then fails), a temporary record marks the database
 //! table, a Commit after another variable's `Consistent(true)` raises, and the error names a table by its Caption. The

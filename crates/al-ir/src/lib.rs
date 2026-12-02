@@ -175,7 +175,7 @@ pub const RAISED_FILTER_EVENTS: [&str; 4] = [
 ];
 
 /// The platform codeunits whose events the runtime raises without the codeunit object: id and name as the platform's System.app
-/// declares them (the System symbols of BC 27.5, 28.5 and 29.0).
+/// declares them (the System symbols of BC majors 27, 28 and 29).
 pub const FILTER_HELPER_CODEUNIT: (u32, &str) = (2_000_000_007, "Filter Helper Triggers");
 pub const UI_HELPER_CODEUNIT: (u32, &str) = (2_000_000_004, "UI Helper Triggers");
 pub const REPORTING_CODEUNIT: (u32, &str) = (2_000_000_005, "Reporting Triggers");
