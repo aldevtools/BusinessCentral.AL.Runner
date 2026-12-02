@@ -63,10 +63,13 @@ impl Session {
     /// - no read: `Init` and assignments (:188 `Cust_Cty_NotInDatabase`; `never_read_record`);
     /// - its own `Insert(true)`, nothing written to the row after it (:205 `Cust_Cty_AfterInsertTrue`;
     ///   `inserted_unwritten_in_tx`);
-    /// - a `Get` of a row its own `Insert` wrote in the open transaction, nothing written after it, also with fields assigned
-    ///   since and after a first Validate (:171, :242 `Cust_Cty_AfterAssignment`, :260 `Cust_Cty_Twice`);
-    /// - that `Get`, then its own `Modify(true)` (:223 `Cust_Cty_AfterModifyTrue`): the open transaction wrote the row by an
-    ///   Insert, then Modifies (`write_notes::inserted_then_modified`).
+    /// - a `Get` of a row the variable's own `Insert` wrote in the open transaction, nothing written to the row after it, also
+    ///   with fields assigned since and after a first Validate (:171, :242 `Cust_Cty_AfterAssignment`, :260 `Cust_Cty_Twice`);
+    /// - that `Get`, then one `Modify(true)` of the variable (:223 `Cust_Cty_AfterModifyTrue`).
+    ///
+    /// The row's writes are read by `write_notes::own_modifies_since_own_insert`: every cell deletes the rows with a DeleteAll
+    /// first (`Start`), then inserts the row by the variable (`Seed`), so what the transaction wrote before that Insert is not
+    /// read.
     ///
     /// On Customer and "VAT Registration No." (`customer_vat`) also: its own `Insert(false)` then its own `Rename`
     /// (XRecLayoutTests.al:766 `B_Main_InsertThenRename`); a `Get` of a version an Insert or a Modify of any variable wrote in
@@ -79,7 +82,7 @@ impl Session {
     /// read came before the Commit, the Rename or the load. Not run on the chain: a Find, FindFirst, Next, a Get of a row the
     /// open transaction did not write, an Insert then a Modify, a temporary record.
     fn measured_chain_buffer(&self, rc: &Rec, customer_vat: bool) -> bool {
-        use super::write_notes::{inserted_or_modified, inserted_then_modified};
+        use super::write_notes::{inserted_or_modified, own_modifies_since_own_insert};
         use al_builtins::value::ReadBy::{Get, NoRead};
         use al_builtins::value::{VersionHow, VersionVia};
         const OWN_INSERT: OriginFacts = (true, false, false, false, false, NoRead);
@@ -104,16 +107,18 @@ impl Session {
             r.fields_from_other,
         ) == (VersionVia::Own, false, false, 0, false, false);
         let this_tx = r.row_origin.is_some_and(|o| o.commits == self.commits);
+        let own_modifies =
+            self.row_writes(&r, |w, t, c, pk| own_modifies_since_own_insert(w, (t, c, pk), Rc::as_ptr(rc) as usize));
         own && this_tx
             && match (held.source.how, Self::origin_facts(&r)) {
                 (VersionHow::OwnInsert, Some(OWN_INSERT)) => self.inserted_unwritten_in_tx(&r),
                 (VersionHow::OwnRename, Some(OWN_INSERT)) => customer_vat,
                 (VersionHow::Get, Some(GET_WRITTEN_IN_TX)) if customer_vat => self.row_writes(&r, inserted_or_modified),
-                (VersionHow::Get, Some(GET_WRITTEN_IN_TX)) => self.inserted_unwritten_in_tx(&r),
+                (VersionHow::Get, Some(GET_WRITTEN_IN_TX)) => own_modifies == Some(0),
                 (VersionHow::OwnModify, Some(GET_OWN_MODIFY)) if customer_vat => {
                     self.row_writes(&r, inserted_or_modified)
                 }
-                (VersionHow::OwnModify, Some(GET_OWN_MODIFY)) => self.row_writes(&r, inserted_then_modified),
+                (VersionHow::OwnModify, Some(GET_OWN_MODIFY)) => own_modifies == Some(1),
                 _ => false,
             }
     }

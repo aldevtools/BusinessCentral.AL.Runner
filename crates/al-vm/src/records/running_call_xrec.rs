@@ -887,16 +887,16 @@ impl Session {
     }
 
     /// `test` on the open transaction's writes, the table object, the company and the primary key of the buffer `r`, when every
-    /// store write since the last Commit or rollback is noted (`stale_writes_noted`).
-    pub(super) fn row_writes(
+    /// store write since the last Commit or rollback is noted (`stale_writes_noted`); otherwise `T::default()` (false, `None`).
+    pub(super) fn row_writes<T: Default>(
         &self,
         r: &RecordState,
-        test: impl Fn(&[crate::state::TxWrite], u32, &Option<String>, &[Value]) -> bool,
-    ) -> bool {
-        let Some(t) = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref()) else {
-            return false;
-        };
-        self.stale_writes_noted() && test(&self.tx.open.writes, t.object, &r.company, &t.primary_key(&r.fields))
+        test: impl Fn(&[crate::state::TxWrite], u32, &Option<String>, &[Value]) -> T,
+    ) -> T {
+        match self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref()) {
+            Some(t) if self.stale_writes_noted() => test(&self.tx.open.writes, t.object, &r.company, &t.primary_key(&r.fields)),
+            _ => T::default(),
+        }
     }
 
     /// The facts of a buffer's origin that tell the measured buffers apart: own write, read in the write transaction, lock rule,
