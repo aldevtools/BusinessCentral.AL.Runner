@@ -60,3 +60,14 @@ tableextension 50006 "NXR M Partner Vendor" extends "NXR Partner Vendor"
         Log.Add('M=' + xRec.Name);
     end;
 }
+
+// One extension on the stand-in Customer (table 18 of NXR A, not Base Application's app id).
+tableextension 50009 "NXR M Customer" extends "NXR Customer"
+{
+    trigger OnAfterInsert()
+    var
+        Log: Codeunit "NXR Log";
+    begin
+        Log.Add('M=' + xRec.Name);
+    end;
+}

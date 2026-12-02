@@ -1,5 +1,5 @@
 // Stand-ins, published as "Microsoft", for three tables of corpus PR 1829 (XRecMsTablesTests.al): table ids 36, 37 and
-// 27, with no code. The log keeps the tags in the order the triggers ran.
+// 27, and for Customer (18, corpus PR 1812, XRecPartialMsTests.al), with no code. The log keeps the tags in the order the triggers ran.
 
 table 36 "NXR Hdr"
 {
@@ -24,6 +24,17 @@ table 37 "NXR Line"
 }
 
 table 27 "NXR Item"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+}
+
+table 18 "NXR Customer"
 {
     DataClassification = SystemMetadata;
     fields

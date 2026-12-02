@@ -56,9 +56,10 @@ use std::rc::Rc;
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger of a measured call.
 pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's insert or delete trigger: only its fields, Format, GetFilters, MarkedOnly, CurrentKey, Count, Get and an assignment of Rec into it are measured";
 
-/// The Microsoft tables whose extensions' insert and delete triggers the probes measure, by id: Customer (18), Payment Terms (3)
-/// and Payment Method (289) (corpus PR 1812, XRecPartialMsTests.al), Standard Text (7), Warehouse Class (7304) and Special
-/// Equipment (7305) (corpus PR 1802, XRecMsMultiCustTests.al and XRecMsMultiAppsTests.al). The list names the measured tables
+/// The Microsoft tables whose extensions' insert and delete triggers the probes measure, by id in Base Application's app
+/// (`Session::base_application_table`): Customer (18), Payment Terms (3) and Payment Method (289) (corpus PR 1812,
+/// XRecPartialMsTests.al), Standard Text (7), Warehouse Class (7304) and Special Equipment (7305) (corpus PR 1802,
+/// XRecMsMultiCustTests.al and XRecMsMultiAppsTests.al). The list names the measured tables
 /// only: every table gave the caller's record, whatever its own `OnInsert` and `OnDelete` do to Rec, but no cell measures
 /// another table's body. The tables of corpus PR 1829 are in `insert_delete_cells.rs` (`MEASURED_1829_TABLES`).
 const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
@@ -343,7 +344,7 @@ impl Session {
         let of_1829 = self.of_1829(table);
         let table_measured = (app_info(o.app).is_some() && !microsoft)
             || of_1829
-            || (microsoft && o.id.is_some_and(|id| MEASURED_MICROSOFT_TABLES.contains(&id)));
+            || self.base_application_table(table, &MEASURED_MICROSOFT_TABLES);
         let ext_measured = |e: usize| {
             let app = objects[e].app;
             let other_dependency =

@@ -63,6 +63,21 @@ codeunit 50011 "NXR Kept Tests"
 {
     Subtype = Test;
 
+    // One main-app extension on a table 18 of another app than Base Application: main served it as Microsoft's Customer
+    // (by id and publisher); the gate now reads Base Application's app id (recurring-findings item 25), so it refuses.
+    [Test]
+    procedure MsCustomerStandIn_Insert()
+    var
+        R: Record "NXR Customer";
+        Log: Codeunit "NXR Log";
+    begin
+        Log.Reset();
+        R."Entry No." := 1;
+        R.Name := 'CALLER';
+        R.Insert(true);
+        Expect(Log.Get(), 'M=CALLER,');
+    end;
+
     // H1: two main-app extensions declare OnAfterInsert; no cell measures that.
     [Test]
     procedure MsTwoMainDeclaring_Insert()

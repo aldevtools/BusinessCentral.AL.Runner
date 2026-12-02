@@ -147,10 +147,14 @@ impl Session {
     /// Table object `table` is one of [`MEASURED_1829_TABLES`] in Microsoft's Base Application, by app id (the cells run
     /// Base Application's own tables; a table of the same id in another app is not one, recurring-findings item 25).
     pub(super) fn of_1829(&self, table: usize) -> bool {
+        self.base_application_table(table, &MEASURED_1829_TABLES)
+    }
+
+    /// Table object `table` has one of the ids `ids` in Microsoft's Base Application, by app id: the measured Microsoft tables
+    /// are Base Application's, and a table of the same id in another app is not one (recurring-findings item 25).
+    pub(super) fn base_application_table(&self, table: usize, ids: &[u32]) -> bool {
         let o = &self.engine.program.objects[table];
-        self.of_microsoft_app(o.app)
-            && self.of_base_application(o.app)
-            && o.id.is_some_and(|id| MEASURED_1829_TABLES.contains(&id))
+        self.of_microsoft_app(o.app) && self.of_base_application(o.app) && o.id.is_some_and(|id| ids.contains(&id))
     }
 
     /// The call of `kind` on table object `table` stands where a measured cell's statement stands: in a `[Test]` method or a
