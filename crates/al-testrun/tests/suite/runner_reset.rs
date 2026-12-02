@@ -17,8 +17,11 @@ use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun};
 
+// "Reset Row" has TableType = CRM and 130301 uses a temporary record of it, so that `LockTable(true, true)` is a mid-run
+// refusal (`lock_table_wait.rs`: corpus PR 1858 measures CRM tables only through their connection). A probe of that shape
+// turns this test red.
 const BASE: &str = r#"
-table 50900 "Reset Row" { TableType = Temporary; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+table 50900 "Reset Row" { TableType = CRM; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
 
 codeunit 50900 "Reset Log"
 {
@@ -52,7 +55,7 @@ codeunit 130301 "Reset State Before Test Run"
     trigger OnRun()
     var
         L: Codeunit "Reset Log";
-        R: Record "Reset Row";
+        R: Record "Reset Row" temporary;
     begin
         Randomize(1);
         L.Add('130301');

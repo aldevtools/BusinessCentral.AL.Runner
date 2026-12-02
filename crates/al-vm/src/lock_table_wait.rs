@@ -1,13 +1,19 @@
-//! The Wait = FALSE error of `LockTable`, one owner for Record and RecordRef.
+//! The errors `LockTable` raises before it locks anything, one owner for Record and RecordRef: the Wait = FALSE error of
+//! its argument forms, and TryFunctionWrite inside a TryFunction whose result is used.
 //!
 //! Entry: `Session::lock_table_wait_check`, the first step of the Record arm (`recmeta.rs`) and of
-//! `RecordRef.LockTable` (`refs.rs`). It decides only which argument shapes raise; what a LockTable that raises
-//! nothing does (ReadIsolation, the write transaction, the locked tables) stays with its caller.
+//! `RecordRef.LockTable` (`refs.rs`). It decides only which shapes raise; what a LockTable that raises nothing does
+//! (ReadIsolation, the write transaction, the locked tables) stays with its caller.
+//!
+//! Corpus PR 1858 (open; record/crud/RcLockTableWaitShapes.al, measured on BC 27.5, 28.5 and 29.0) measures the
+//! seven argument forms as literals and Boolean variables, on Record and RecordRef, caught by asserterror, by
+//! `Codeunit.Run` and by a TryFunction whose result is used, inside and outside a write transaction, on the tables
+//! `measured_table` names. Shapes outside it keep main's answer.
 
 use crate::Session;
-use crate::transactions::al_error_code;
+use crate::transactions::{TRY_FUNCTION_WRITE, TxModel, al_error_code};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::{Signal, unsupported};
+use al_builtins::native::{Signal, unpinned_text_error, unsupported};
 use al_builtins::value::Value;
 use al_data::TableDef;
 
@@ -18,11 +24,44 @@ pub(crate) enum LockVia {
     RecordRef,
 }
 
+/// Where the LockTable runs, as far as PR 1858 tells them apart.
+enum LockPlace {
+    /// No TryFunction whose result is used is on the call stack (also inside a TryFunction called as a statement).
+    Plain,
+    /// Inside a TryFunction whose result is used, in the shape PR 1858 measures (`measured_used_try`).
+    UsedTry,
+    /// Inside a TryFunction whose result is used, in a shape PR 1858 does not measure.
+    OtherTry,
+}
+
+/// PR 1858's platform tables: Integer, Date and Company (RcLockTableWaitShapes.al:695, :719, :743).
+const MEASURED_PLATFORM_TABLES: [u32; 3] = [2_000_000_026, 2_000_000_007, 2_000_000_006];
+
 impl Session {
-    /// Raises the Wait = FALSE error for the argument shapes that raise it, before the LockTable changes anything (the
-    /// record, its filters and its ReadIsolation stay as they were). Every other shape returns Ok and runs the caller's
-    /// LockTable.
-    pub(crate) fn lock_table_wait_check(&self, t: &TableDef, args: &[Value], via: LockVia) -> Result<(), Signal> {
+    /// Raises the error a LockTable of these arguments raises, before it changes anything (the record, its filters and
+    /// its ReadIsolation stay as they were). `temporary` is the record's own temporary flag. Every other shape returns
+    /// Ok and runs the caller's LockTable.
+    pub(crate) fn lock_table_wait_check(
+        &self,
+        t: &TableDef,
+        temporary: bool,
+        args: &[Value],
+        via: LockVia,
+    ) -> Result<(), Signal> {
+        let place = self.lock_place();
+        let measured = self.measured_table(t);
+        let temp = temporary || self.table_type_is(t, Some(al_ir::TableType::Temporary));
+        // Inside a TryFunction whose result is used, on a table that is not temporary, every form raises TryFunctionWrite
+        // and the try does not trap it; its text names the call stack and is not pinned (RcLockTableWaitShapes.al:503
+        // Table_Norm `rec try` and `ref try`, the other Table_* tests of a table that is not temporary, :794
+        // Variables_Norm, :846 Direct_TryFunction_Forms).
+        if matches!(place, LockPlace::UsedTry) && measured && !temp {
+            assume(Assumption::LockTableInUsedTry);
+            return Err(Signal::Error(Box::new(unpinned_text_error(
+                TRY_FUNCTION_WRITE,
+                "the TryFunctionWrite text of LockTable",
+            ))));
+        }
         match args {
             // Wait = false, with or without VersionCheck: record/crud/RcBMeta.al:415-419 (`LockTable(false)`),
             // record/TestRecordLock.al:38 (`(false, true)`), session-system/TestBCLockingContracts.al:124
@@ -30,26 +69,58 @@ impl Session {
             [Value::Boolean(false), ..] => Err(lock_table_bad_parm(t)),
             // RecordRef.LockTable(true, true) raises the same error (recordref-fieldref/recordref/RfTViews.al:314-322).
             [Value::Boolean(true), Value::Boolean(true)] if via == LockVia::RecordRef => Err(lock_table_bad_parm(t)),
-            [Value::Boolean(true), Value::Boolean(true)] if self.record_lock_true_true_measured(t) => {
-                assume(Assumption::RecordLockTableTrueTrue);
-                Err(lock_table_bad_parm(t))
-            }
-            // The shapes the assumption does not measure keep main's refusal.
-            [Value::Boolean(true), Value::Boolean(true)] => unsupported(
-                "Record.LockTable(true, true) inside a TryFunction, or on a platform table or a table with a TableType (not pinned)",
-            ),
+            [Value::Boolean(true), Value::Boolean(true)] => match place {
+                // Outside a used try, and inside one on a temporary record or a TableType = Temporary table (the try
+                // returns false with the wait text: RcLockTableWaitShapes.al:527 Table_NormTempVar, :599 Table_TempType,
+                // :647 Table_CustTempVar).
+                LockPlace::Plain | LockPlace::UsedTry if measured => {
+                    assume(Assumption::RecordLockTableTrueTrue);
+                    Err(lock_table_bad_parm(t))
+                }
+                LockPlace::OtherTry => unsupported(
+                    "Record.LockTable(true, true) inside a TryFunction whose result is used, in a shape corpus PR 1858 does not measure",
+                ),
+                _ => unsupported(
+                    "Record.LockTable(true, true) on a table corpus PR 1858 does not measure (a TableType other than Temporary, or a platform table other than Integer, Date and Company)",
+                ),
+            },
             _ => Ok(()),
         }
     }
 
-    /// The shape corpus PR 1858 (record/crud/RcLockTableWait.al) measures for `Record.LockTable(true, true)`: a table
-    /// declared in an app (ids below 2000000000) with no TableType property, outside any TryFunction (BC rejects
-    /// LockTable inside one, with a text the corpus does not pin).
-    fn record_lock_true_true_measured(&self, t: &TableDef) -> bool {
-        let object = t.object as usize;
-        self.tx.try_depth == 0
-            && self.engine.object_facts[object].table_type.is_none()
-            && matches!(self.engine.program.objects[object].id, Some(1..=1_999_999_999))
+    /// Where a LockTable runs. `UsedTry` is the shape PR 1858 measures: the innermost TryFunction whose result is used
+    /// (`used_try_write_applies`) was called from the test codeunit with no `Codeunit.Run`, TestPage operation, report or
+    /// XmlPort around it, in the default mode of a BC container (writes in a TryFunction denied), outside install code,
+    /// under the default TransactionModel and with no XmlPort export started in a try.
+    fn lock_place(&self) -> LockPlace {
+        if self.tx.used_tries.is_empty() {
+            return LockPlace::Plain;
+        }
+        let measured_used_try = self.used_try_write_applies()
+            && self.tx.tx_world == 0
+            && !self.engine.write_in_try_allowed
+            && !self.install_without_client
+            && self.tx_model == TxModel::AutoCommit
+            && self.tx.xp_export_try_world.is_none();
+        if measured_used_try {
+            LockPlace::UsedTry
+        } else {
+            LockPlace::OtherTry
+        }
+    }
+
+    /// The tables PR 1858 measures: a table with an id below 2000000000 (of the test app, in a namespace, with a table
+    /// extension, or of a dependency app: RcLockTableWaitShapes.al:503-693) that states no TableType or TableType =
+    /// Temporary (:599), and the platform tables Integer, Date and Company (:695-765).
+    fn measured_table(&self, t: &TableDef) -> bool {
+        let id = self.engine.program.objects[t.object as usize].id;
+        let declared = matches!(id, Some(1..=1_999_999_999))
+            && (self.table_type_is(t, None) || self.table_type_is(t, Some(al_ir::TableType::Temporary)));
+        declared || id.is_some_and(|id| MEASURED_PLATFORM_TABLES.contains(&id))
+    }
+
+    fn table_type_is(&self, t: &TableDef, table_type: Option<al_ir::TableType>) -> bool {
+        self.engine.object_facts[t.object as usize].table_type == table_type
     }
 }
 

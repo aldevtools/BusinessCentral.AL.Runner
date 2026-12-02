@@ -187,7 +187,8 @@ impl Session {
         t: &TableDef,
         args: &[Value],
     ) -> Result<Value, Signal> {
-        self.lock_table_wait_check(t, args, crate::lock_table_wait::LockVia::RecordRef)?;
+        let temporary = rec.borrow().temporary;
+        self.lock_table_wait_check(t, temporary, args, crate::lock_table_wait::LockVia::RecordRef)?;
         // What a RecordRef's LockTable does to its ReadIsolation is not pinned (only Record's is,
         // record/CvReadIsolationState.al:47-48).
         if rec.borrow().read_isolation != 0 {

@@ -781,7 +781,8 @@ impl Session {
             }
             // Locking and permissions are not observable in one session: only the answers the corpus pins.
             RecordOp::LockTable => {
-                self.lock_table_wait_check(t, args, crate::lock_table_wait::LockVia::Record)?;
+                let temporary = rec.borrow().temporary;
+                self.lock_table_wait_check(t, temporary, args, crate::lock_table_wait::LockVia::Record)?;
                 // LockTable sets ReadIsolation back to Default (record/CvReadIsolationState.al:47-48, :59).
                 rec.borrow_mut().read_isolation = 0;
                 // On a database table it starts the write transaction, on a temporary one not
