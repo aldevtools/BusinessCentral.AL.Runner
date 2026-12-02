@@ -908,6 +908,7 @@ impl<'a> Checker<'a> {
                     self.al_interface_assignment(sc, rhs, target, source);
                 }
                 if plain {
+                    self.al_interface_to_interface(sc, rhs, target, source);
                     self.al_fold_overflow(sc, rhs, target);
                 }
                 if al_syntax::ast::significant_green_tokens(node).any(|t| t.kind == SyntaxKind::PlusAssign) {
