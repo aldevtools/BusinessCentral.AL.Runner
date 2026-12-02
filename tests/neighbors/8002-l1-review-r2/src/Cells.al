@@ -112,6 +112,15 @@ codeunit 91700 "LR2 Calls"
         Card.Close();
     end;
 
+    procedure TempRefCall()
+    var
+        Buffer: Record "LR2 Row" temporary;
+        Ref: RecordRef;
+    begin
+        Ref.GetTable(Buffer);
+        if Ref.IsEmpty() then;
+    end;
+
     procedure CrmInsert()
     var
         Entity: Record "LR2 Crm";
@@ -131,7 +140,7 @@ codeunit 91701 "LR2 Install"
     var
         Name: Text;
     begin
-        foreach Name in 'LR200|LR201|LR202|LR203|LR204|LR205|LR206|LR207|LR208|LR209|LR210|LR211|LR212|LR213|LR214|LR215'.Split('|') do
+        foreach Name in 'LR200|LR201|LR202|LR203|LR204|LR205|LR206|LR207|LR208|LR209|LR210|LR211|LR212|LR213|LR214|LR215|LR216'.Split('|') do
             if not NumberSequence.Exists(Name) then
                 NumberSequence.Insert(Name, 1, 1);
     end;
@@ -516,5 +525,28 @@ codeunit 91725 "LR2 CrmInsertAfter"
     procedure B_Reads()
     begin
         Calls.ReadsThree('LR215');
+    end;
+}
+
+// TempRefBefore: a RecordRef call on a temporary table before the three Next calls.
+codeunit 91726 "LR2 TempRefBefore"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Calls: Codeunit "LR2 Calls";
+
+    [Test]
+    procedure A_Takes()
+    begin
+        Calls.TempRefCall();
+        Calls.Nexts('LR216', 3);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.ReadsThree('LR216');
     end;
 }
