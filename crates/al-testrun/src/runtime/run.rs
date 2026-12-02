@@ -781,9 +781,16 @@ fn run_codeunit_inner(
      -> Result<super::al_runner::Outcomes, super::al_runner::Outcomes> {
         let instance = session.codeunit_instance(object);
         begin_hub_log(session, isolation, scratch.hub, execute);
-        // A runner codeunit with TestIsolation = Function: the calls of OnRun and of each test decide what the end of a
-        // test leaves of a key or sequence there before (al-vm `storage_checkpoint/runner_rollback.rs`).
-        session.begin_runner_log(runner_function && runs_from_the_first_test(obj, &tests, &data_driven));
+        // A runner codeunit or BC's TestRunnerHub with TestIsolation = Function: the calls of OnRun and of each test
+        // decide what the end of a test leaves of a key or sequence there before (al-vm `storage_checkpoint/
+        // runner_rollback.rs`, `hub_rollback.rs`).
+        let hub_function = isolation == TestIsolation::Function && scratch.hub && !execute;
+        let from_the_first_test = runs_from_the_first_test(obj, &tests, &data_driven);
+        if hub_function {
+            session.begin_storage_log(from_the_first_test);
+        } else {
+            session.begin_runner_log(runner_function && from_the_first_test);
+        }
         let measured_bindings = measured_runner.then_some((lowered, &instance));
         // The ITestHandler callbacks (BC 29): OnBeforeTestCodeunitRun comes before OnRun (the file header of corpus:"LT BI DD Only", corpus:"LT BI DH Default Only"/BiDh_Z_Observe).
         let th = super::test_handlers::Handlers::begin(session, lowered, object, execute)
@@ -1410,6 +1417,11 @@ fn run_codeunit_inner(
                     stacks.push((name.clone(), e.call_stack.clone()));
                 }
             }
+            if matches!(outcome, Outcome::NotRun(_)) {
+                scratch
+                    .refusal_sites
+                    .note(lowered, &name, session.refusal_site().unwrap_or_default(), refused_in);
+            }
             let marks = al_builtins::assumptions::take_hits();
             if !marks.is_empty() {
                 hits.push((name.clone(), marks.clone()));
@@ -1455,6 +1467,7 @@ fn run_codeunit_inner(
                     entry: None,
                     assumptions: marks,
                     ran_after_refused: after_refused::line_of(&scratch.after_refused, &name),
+                    refusal: scratch.refusal_sites.of(&name),
                 });
             }
             if covering {
@@ -1594,6 +1607,7 @@ fn not_run_after_panic(
                 entry: None,
                 assumptions: Vec::new(),
                 ran_after_refused: None,
+                refusal: None,
             });
         }
         out.push((name, outcome));

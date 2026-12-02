@@ -49,6 +49,16 @@ pub fn runner_function_no_commit_measured(target: Option<&Target>) -> Option<Res
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
+/// The measured versions of the client type of the test session under `al-runner test --no-client`: the probe of al-runner issue
+/// 9707 (corpus PR 1718, tests/al-language-webservice-geturl/src/WsGetUrlCurrentTests.al) read CurrentClientType and
+/// GetUrl(ClientType::Current, ...) in a web-service action on local 27.5, 28.5 and 29.0, the same cells on each. Measured on 27,
+/// 28 and 29; a newer major inherits (the caller marks it, `al_builtins::assumptions::inherited_in`); no target is the newest measured
+/// major. The probe cannot run in corpus CI (assumption `no-client-current-is-odata`, al-vm `clientless.rs`).
+pub fn web_service_client_type_measured(target: Option<&Target>) -> Resolved<()> {
+    const TABLE: &[(Span, ())] = &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether `Base64Convert.ToBase64(InStream, true)` of a temporary table's own Blob field is measured on the target's major:
 /// the reporter of al-runner issue 9322 ran the repro on BC 28.4 (a CR LF at position 77, 138 characters, as the Temp Blob
 /// stream of tests/al-language/streams/Base64LineBreaks.al:120-134 gives). Measured on 28; another major inherits it
@@ -279,5 +289,21 @@ mod tests {
         assert_eq!(at("30.0"), (true, true));
         let none = control_expr_arithmetic_visible_reads(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
+    }
+
+    #[test]
+    fn the_web_service_client_type_is_measured_on_three_majors_and_inherited_above() {
+        for v in ["27.0", "27.5", "28.4", "28.5", "29.0", "29.1"] {
+            assert_eq!(
+                web_service_client_type_measured(Some(&target(v))).source,
+                Source::Measured,
+                "{v}"
+            );
+        }
+        assert!(matches!(
+            web_service_client_type_measured(Some(&target("30.0"))).source,
+            Source::Inherited { .. }
+        ));
+        assert_eq!(web_service_client_type_measured(None).source, Source::Measured);
     }
 }
