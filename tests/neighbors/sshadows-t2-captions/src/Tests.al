@@ -1,0 +1,574 @@
+// Each test reads its cell under one GlobalLanguage and restores 1033. Da_ and En_: the cells of corpus PR 1862
+// (TranslatedCaptionsDa.al, measured on BC 27.5, 28.5 and 29.0). Nb_: a neighbor shape the PR does not measure.
+codeunit 50505 "NB TC Tests"
+{
+    Subtype = Test;
+
+    local procedure Check(Actual: Text; Expected: Text)
+    begin
+        GlobalLanguage(1033);
+        if Actual <> Expected then
+            Error('Expected <%1>, got <%2>', Expected, Actual);
+    end;
+
+    [Test]
+    procedure Da_FieldCaption_NoCaption()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1030);
+        Check(Row.FieldCaption(NoCap), 'UdenTekst');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_FieldRefCaption_NoCaption()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1030);
+        RR.Open(Database::"NB TC Row");
+        Check(RR.Field(2).Caption(), 'UdenTekst');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_FieldCaption_OptionNoCaption()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1030);
+        Check(Row.FieldCaption(Opt), 'Valgfelt');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_FieldCaption_EnumNoCaption()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1030);
+        Check(Row.FieldCaption(St), 'Opregning');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_FieldRefName_NoCaption()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1030);
+        RR.Open(Database::"NB TC Row");
+        Check(RR.Field(2).Name(), 'NoCap');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure En_FieldCaption_NoCaption()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1033);
+        Check(Row.FieldCaption(NoCap), 'NoCap');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_FieldCaption_NoCaptionNoUnit()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1030);
+        Check(Row.FieldCaption(NoUnit), 'NoUnit');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_De_FieldCaption_NoCaption()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1031);
+        Check(Row.FieldCaption(NoCap), 'NoCap');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_FieldCaption_ExtensionFieldNoCaption()
+    var
+        Base: Record "NB TC Base";
+    begin
+        GlobalLanguage(1030);
+        Check(Base.FieldCaption(ExtNoCap), 'ExtNoCap');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Format_OptionField()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Posted;
+        Check(Format(Row.Opt), 'Bogført');
+        Check(Format(Row.Opt, 0, 2), '1');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Format_FieldRefValue()
+    var
+        Row: Record "NB TC Row";
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Posted;
+        RR.GetTable(Row);
+        Check(Format(RR.Field(3).Value), 'Bogført');
+        Check(Format(RR.Field(3).Value, 0, 9), '1');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Format_VariantOfFieldRefValue()
+    var
+        Row: Record "NB TC Row";
+        RR: RecordRef;
+        V: Variant;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Posted;
+        RR.GetTable(Row);
+        V := RR.Field(3).Value;
+        Check(Format(V), 'Bogført');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Format_VariantOfField()
+    var
+        Row: Record "NB TC Row";
+        V: Variant;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Posted;
+        V := Row.Opt;
+        Check(Format(V), 'Bogført');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_FieldRef_OptionCaption()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1030);
+        RR.Open(Database::"NB TC Row");
+        Check(RR.Field(3).OptionCaption(), 'Kladde,Bogført');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure En_Format_FieldRefValue()
+    var
+        Row: Record "NB TC Row";
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1033);
+        Row.Opt := Row.Opt::Posted;
+        RR.GetTable(Row);
+        Check(Format(RR.Field(3).Value), 'Posted Cap');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Label_LongerByThree()
+    var
+        L: Codeunit "NB TC Labels";
+    begin
+        GlobalLanguage(1030);
+        Check(L.Cut(), 'Abc');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Label_LongerByOne()
+    var
+        L: Codeunit "NB TC Labels";
+    begin
+        GlobalLanguage(1030);
+        Check(L.CutByOne(), 'Mnopqr');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Label_Exact()
+    var
+        L: Codeunit "NB TC Labels";
+    begin
+        GlobalLanguage(1030);
+        Check(L.Exact(), 'Stuvwx');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Label_Shorter()
+    var
+        L: Codeunit "NB TC Labels";
+    begin
+        GlobalLanguage(1030);
+        Check(L.ShortText(), 'Kort');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure En_Label_LongerByOne()
+    var
+        L: Codeunit "NB TC Labels";
+    begin
+        GlobalLanguage(1033);
+        Check(L.CutByOne(), 'Ov');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_Label_NoMaxLength()
+    var
+        L: Codeunit "NB TC Labels";
+    begin
+        GlobalLanguage(1030);
+        Check(L.NoMax(), 'Langtekst');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_De_Label_LongerByThree()
+    var
+        L: Codeunit "NB TC Labels";
+    begin
+        GlobalLanguage(1031);
+        Check(L.Cut(), 'Abc');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_CaptionML_EnuAndDan()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1030);
+        Check(Row.FieldCaption(MLField), 'ML Felt');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_CaptionML_EnuAndDan_FieldRef()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1030);
+        RR.Open(Database::"NB TC Row");
+        Check(RR.Field(4).Caption(), 'ML Felt');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_CaptionML_EnuOnly()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1030);
+        Check(Row.FieldCaption(MLEnuOnly), 'ML Enu Only');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_CaptionML_DeuOnly()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1030);
+        Check(Row.FieldCaption(MLDeuOnly), 'MLDeuOnly');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure En_CaptionML_DeuOnly()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1033);
+        Check(Row.FieldCaption(MLDeuOnly), 'MLDeuOnly');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_CaptionML_WithUnit()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1030);
+        Check(Row.FieldCaption(MLWithUnit), 'ML Enhed');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Enum_FieldRefOptionCaption()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1030);
+        RR.Open(Database::"NB TC Row");
+        Check(RR.Field(7).OptionCaption(), 'Lav,Høj');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Enum_GetEnumValueCaption()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        GlobalLanguage(1030);
+        RR.Open(Database::"NB TC Row");
+        FR := RR.Field(7);
+        Check(FR.GetEnumValueCaption(2), 'Høj');
+        Check(FR.GetEnumValueCaption(1), 'Lav');
+        Check(FR.GetEnumValueCaption(3), '');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Enum_GetEnumValueCaptionFromOrdinal()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        GlobalLanguage(1030);
+        RR.Open(Database::"NB TC Row");
+        FR := RR.Field(7);
+        Check(FR.GetEnumValueCaptionFromOrdinalValue(1), 'Høj');
+        Check(FR.GetEnumValueCaptionFromOrdinalValue(0), 'Lav');
+        Check(FR.GetEnumValueCaptionFromOrdinalValue(5), '5');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Enum_FormatVariable()
+    var
+        K: Enum "NB TC Kind";
+    begin
+        GlobalLanguage(1030);
+        K := K::High;
+        Check(Format(K), 'Høj');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure En_Enum_GetEnumValueCaption()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        GlobalLanguage(1033);
+        RR.Open(Database::"NB TC Row");
+        FR := RR.Field(7);
+        Check(FR.GetEnumValueCaption(2), 'High Cap');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_Enum_GetEnumValueName()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        GlobalLanguage(1030);
+        RR.Open(Database::"NB TC Row");
+        FR := RR.Field(7);
+        Check(FR.GetEnumValueName(2), 'High');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Evaluate_SourceCaption()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, 'Posted Cap');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '0|0');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Evaluate_MemberName()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, 'Posted');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '1|1');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Evaluate_TranslatedCaption()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, 'Bogført');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '1|1');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Evaluate_Ordinal()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, '1');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '1|1');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Evaluate_LowercaseName()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, 'posted');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '1|1');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Evaluate_LowercaseTranslated()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, 'bogført');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '1|1');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Evaluate_TranslatedFirst()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, 'Kladde');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '1|0');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Da_Evaluate_SourceCaptionFirst()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, 'Draft Cap');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '0|0');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure En_Evaluate_SourceCaption()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1033);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, 'Posted Cap');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '1|1');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure En_Evaluate_TranslatedCaption()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1033);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, 'Bogført');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '0|0');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_Evaluate_UnknownText()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, 'Nonsense');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '0|0');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_Evaluate_SourceCaptionResultUnused()
+    var
+        Row: Record "NB TC Row";
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Draft;
+        asserterror Evaluate(Row.Opt, 'Posted Cap');
+        Check(Format(Row.Opt, 0, 2), '0');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_Evaluate_BlankText()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Posted;
+        Ok := Evaluate(Row.Opt, '');
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '1|0');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Nb_Da_Evaluate_FormatNine()
+    var
+        Row: Record "NB TC Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1030);
+        Row.Opt := Row.Opt::Draft;
+        Ok := Evaluate(Row.Opt, 'Posted', 9);
+        Check(Format(Ok, 0, 2) + '|' + Format(Row.Opt, 0, 2), '1|1');
+        GlobalLanguage(1033);
+    end;
+
+}

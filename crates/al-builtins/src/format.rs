@@ -224,6 +224,11 @@ fn format_in_region(
     )
 }
 
+/// The one language corpus PR 1862 measures translated captions in (localization/app-xliff/TranslatedCaptionsDa.al: a da-DK
+/// file, GlobalLanguage 1030; al-runner issues 10063 to 10068). The paths that serve its cells (assumptions `xliff-*` that wait
+/// for it) compare the session language with it; every other language keeps main's answer.
+pub const TRANSLATED_CAPTIONS_PROBE_LANGUAGE: i32 = 1030;
+
 /// The text of a multi-language property (`ENU = 'a,b', DEU = 'x,y'`) in session language `language`: the entry of its
 /// language code, else the ENU entry. Pinned for OptionCaptionML (corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage on a
 /// table field: 1033 ENU, 1031 DEU, 1036 falls back to ENU; corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage on a report column: an ENU-only list in 1031 gives ENU).

@@ -13,6 +13,7 @@
 //! apps, which ship none (record/filters/EnumFilterByCaption.al, pages/controls/AaFieldProps.al).
 
 use super::*;
+use al_builtins::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE;
 
 /// Whether app `a` may translate a text in `language`: it ships a translation file of that language (any culture), or one
 /// whose language is not known (a package, whose files are not read; a file that could not be read; a language without a
@@ -421,7 +422,7 @@ impl Session {
         pos: usize,
     ) -> Result<Option<String>, String> {
         let Some(why) = self.field_caption_translated(t, pos) else {
-            return Ok(None);
+            return Ok(self.implicit_field_caption_translation(t, pos));
         };
         let object = t.object as usize;
         let Some(o) = self.engine.program.objects.get(object) else {
@@ -441,22 +442,72 @@ impl Session {
             .as_ref()
             .and_then(|tb| tb.fields.get(pos))
             .is_some_and(|f| f.caption_modified);
-        if o.kind != al_ir::ObjKind::Table
-            || modified
-            || self.field_property(t, pos, "CaptionML").is_some()
-            || self.field_property(t, pos, "CaptionClass").is_some()
-        {
+        if o.kind != al_ir::ObjKind::Table || modified || self.field_property(t, pos, "CaptionClass").is_some() {
             return Err(why);
         }
-        let xliff = format!(
-            "{} - {} - {}",
-            al_ir::xliff_part("Table", &o.name),
-            al_ir::xliff_part("Field", &t.fields[pos].name),
-            al_ir::xliff_part("Property", "Caption")
-        );
-        self.app_translation(o.app as usize, &xliff, &|| {
+        if let Some(ml) = self.field_property(t, pos, "CaptionML") {
+            return self.caption_ml_without_unit(t, pos, &ml).ok_or(why).map(Some);
+        }
+        self.app_translation(o.app as usize, &field_caption_unit(o, t, pos), &|| {
             format!("the caption of field {} of table {}", t.fields[pos].name, t.name)
         })
+    }
+
+    /// The caption of field `pos` of `t`, a field of its table's own declaration with no Caption, CaptionML or CaptionClass,
+    /// whose table no extension extends, under [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`]: the target of the unit `Table <table> -
+    /// Field <field> - Property Caption` the app's file gives (assumption `xliff-implicit-field-caption`, corpus PR 1862
+    /// TranslatedCaptionsDa.al FieldCaptions: `UdenTekst`, `Valgfelt`, `Opregning`). `None` keeps the field name, main's
+    /// answer: no unit, a unit the lookup refuses, any other language and any other shape.
+    fn implicit_field_caption_translation(&self, t: &al_data::TableDef, pos: usize) -> Option<String> {
+        let object = t.object as usize;
+        let o = self.engine.program.objects.get(object)?;
+        let declares = |k: &str| self.field_property(t, pos, k).is_some();
+        let shape = al_builtins::format::FormatCtx::language(self) == TRANSLATED_CAPTIONS_PROBE_LANGUAGE
+            && o.kind == al_ir::ObjKind::Table
+            && !declares("Caption")
+            && !declares("CaptionML")
+            && !declares("CaptionClass")
+            && self.declaring_extension(t, pos).is_none()
+            && !self.extended(object)
+            && self.translated_read_refusal(object, String::new).is_some();
+        if !shape {
+            return None;
+        }
+        let text = self
+            .app_translation(o.app as usize, &field_caption_unit(o, t, pos), &String::new)
+            .ok()??;
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffImplicitFieldCaption);
+        Some(text)
+    }
+
+    /// The caption of field `pos` of `t` with CaptionML `ml` under [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`] when its app's file
+    /// has no unit for it: the DAN entry, else the ENU entry, else the field name (assumption `xliff-captionml-without-unit`,
+    /// corpus PR 1862 TranslatedCaptionsDa.al CaptionMLBesideTranslationFile: `ML Felt`, `ML Enu Only`, `MLDeuOnly`). `None`
+    /// keeps the refusal: a unit for the field (not measured), a unit the lookup refuses, a CaptionML that is not a list of
+    /// literals, and any other language.
+    fn caption_ml_without_unit(&self, t: &al_data::TableDef, pos: usize, ml: &str) -> Option<String> {
+        let o = self.engine.program.objects.get(t.object as usize)?;
+        if al_builtins::format::FormatCtx::language(self) != TRANSLATED_CAPTIONS_PROBE_LANGUAGE
+            || self.field_property(t, pos, "Caption").is_some()
+            || self.extended(t.object as usize)
+        {
+            return None;
+        }
+        if self
+            .app_translation(o.app as usize, &field_caption_unit(o, t, pos), &String::new)
+            .ok()?
+            .is_some()
+        {
+            return None;
+        }
+        let entry = |code: &str| crate::platform::objects::ml_entry(ml, code).ok();
+        let text = match (entry("DAN")?, entry("ENU")?) {
+            (Some(dan), _) => dan,
+            (None, Some(enu)) => enu,
+            (None, None) => t.fields[pos].name.clone(),
+        };
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffCaptionMlWithoutUnit);
+        Some(text)
     }
 
     /// Whether object `object` (a table, enum or page of an app that does not translate into the language in force, such as
@@ -727,6 +778,16 @@ fn unit_text(unit: Option<(&str, &al_ir::UnitState)>) -> Result<Option<String>, 
         }
         text.to_string()
     }))
+}
+
+/// The XLIFF unit id of the caption of field `pos` of table `o` (`Table <table> - Field <field> - Property Caption`).
+fn field_caption_unit(o: &al_ir::Object, t: &al_data::TableDef, pos: usize) -> String {
+    format!(
+        "{} - {} - {}",
+        al_ir::xliff_part("Table", &o.name),
+        al_ir::xliff_part("Field", &t.fields[pos].name),
+        al_ir::xliff_part("Property", "Caption")
+    )
 }
 
 fn refusal(what: &str, language: i32) -> String {

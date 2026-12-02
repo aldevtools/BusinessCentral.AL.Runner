@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="da-DK" original="Neighbors Translated Captions">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 113812347 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>TC Række</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NB TC Row - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 113812347 - Field 1726892861 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Nøgle</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NB TC Row - Field K - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 113812347 - Field 4085362997 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>UdenTekst</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NB TC Row - Field NoCap - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 113812347 - Field 3698291261 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Valgfelt</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NB TC Row - Field Opt - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 113812347 - Field 3698291261 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Kladde,Bogført</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NB TC Row - Field Opt - Property OptionCaption</note>
+        </trans-unit>
+        <trans-unit id="Table 113812347 - Field 478283073 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Opregning</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NB TC Row - Field St - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 113812347 - Field 4169414039 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>ML Enhed</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NB TC Row - Field MLWithUnit - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="TableExtension 170826641 - Field 592898454 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>UdvidetTekst</target>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension NB TC BaseExt - Field ExtNoCap - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 1972190530 - NamedType 1117537996" maxwidth="3" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Abcdef</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - NamedType CutLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 1972190530 - NamedType 982998817" maxwidth="6" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Mnopqrs</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - NamedType CutByOneLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 1972190530 - NamedType 4266826211" maxwidth="6" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Stuvwx</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - NamedType ExactLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 1972190530 - NamedType 461926420" maxwidth="10" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Kort</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - NamedType ShortLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 1972190530 - NamedType 143968465" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Langtekst</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - NamedType NoMaxLbl</note>
+        </trans-unit>
+        <trans-unit id="Enum 400689901 - EnumValue 3116416530 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Høj</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum NB TC Kind - EnumValue High - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 400689901 - EnumValue 3592530208 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Lav</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum NB TC Kind - EnumValue Low - Property Caption</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

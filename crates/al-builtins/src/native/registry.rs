@@ -447,9 +447,13 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
                 };
                 return translated_option(c, value, (what, *table, *field, source), members);
             }
-            [value, Value::Text(app), Value::Text(what), Value::Text(xliff)] => {
+            [value, Value::Text(app), Value::Text(what), Value::Text(xliff), max @ ..] if max.len() <= 1 => {
+                let max = match max.first() {
+                    Some(Value::Integer(m)) => usize::try_from(*m).ok(),
+                    _ => None,
+                };
                 return Ok(match c.translated_app_text(app, what, xliff)? {
-                    Some(text) => Value::Text(text.into()),
+                    Some(text) => Value::Text(label_within_max_length(&*c, text, max).into()),
                     None => value.clone(),
                 });
             }
@@ -696,6 +700,22 @@ pub fn registered_ids() -> Vec<&'static str> {
         .map(|(i, _)| *i)
         .chain(derived().keys().map(String::as_str))
         .collect()
+}
+
+/// The translated text of a Label with MaxLength `max`: under `TRANSLATED_CAPTIONS_PROBE_LANGUAGE` a longer text is cut to its
+/// first `max` characters (assumption `xliff-label-cut-to-maxlength`, corpus PR 1862 TranslatedCaptionsDa.al LabelsWithMaxLength:
+/// `Abcdef` with MaxLength 3 reads `Abc`, a 7-character text with MaxLength 6 its first 6). A text no longer than `max`, a Label
+/// without MaxLength and any other language keep the whole text (main's answer).
+fn label_within_max_length(c: &dyn Ctx, text: String, max: Option<usize>) -> String {
+    match max {
+        Some(max)
+            if c.language() == crate::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE && text.chars().count() > max =>
+        {
+            crate::assumptions::assume(crate::assumptions::Assumption::XliffLabelCutToMaxLength);
+            text.chars().take(max).collect()
+        }
+        _ => text,
+    }
 }
 
 /// An OptionCaption read through `System.TranslatedText#1` with its field (ADR-053 step 2): the captions a translation file
