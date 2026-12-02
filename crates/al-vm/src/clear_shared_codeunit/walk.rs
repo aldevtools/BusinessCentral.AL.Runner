@@ -111,17 +111,20 @@ impl Session {
         let inst = rc.borrow();
         for (g, slot) in inst.globals.iter().zip(&self.engine.program.objects[object].globals) {
             match (&slot.ty, g) {
-                // A codeunit global that holds no made instance and whose type is, or reaches by codeunit globals, a
-                // codeunit on the path (a self link or a cycle of types): no probe of the walk measures one (main
-                // refuses it). A made instance linked back is the tree of corpus PR 1810, visited once.
+                // A codeunit global of a plain codeunit that holds no made instance and whose type is, or reaches by
+                // codeunit globals, a codeunit on the path (a self link or a cycle of types): no probe of the walk
+                // measures one (main refuses it). A made instance linked back, the store itself among them, is visited
+                // once and the link kept (ClearSharedCodeunitSaleTreeIfaceView.al "CSX Sale" Myself :546;
+                // ClearSharedCodeunitTreeIface.al "CSI A Store" Myself :244, header: "Store links (myself, back) ...
+                // still point at the same store"). A SingleInstance codeunit is not walked: the session global of
+                // ClearSharedCodeunitTreeIface.al "CSI A Front" :201 keeps its state.
                 (RtType::Codeunit(c), g)
-                    if !matches!(g, Value::Codeunit(n) if n.borrow().initialized)
+                    if self.plain_codeunit(*c as usize)
+                        && !matches!(g, Value::Codeunit(n) if n.borrow().initialized)
                         && self.type_reaches(*c as usize, &walk.path) =>
                 {
                     walk.unmeasured = true
                 }
-                // An instance linked to itself: no probe of the walk measures one (main refuses it).
-                (RtType::Codeunit(_), Value::Codeunit(n)) if Rc::ptr_eq(n, rc) => walk.unmeasured = true,
                 (RtType::Codeunit(_), Value::Codeunit(n)) => self.walk_edge(n, walk),
                 // An interface on a plain implementing codeunit is reset in place and stays bound
                 // (ClearSharedCodeunitSaleTreeIfaceViewIfaceVar.al Tree_SessionClearAll_OverDirtyTree :454;

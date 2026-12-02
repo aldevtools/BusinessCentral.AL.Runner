@@ -134,9 +134,14 @@ impl Session {
                         continue;
                     };
                     if !self.measured_cell(owner, v, holding, hold, site) {
-                        // The walk's probes write state and share it (Holding::Shared); an instance shared with nothing
-                        // written or never made, or one holding rows, keeps main's refusal.
-                        if holding == Holding::Shared && self.clear_all_walk_in_place(owner, rc, false) {
+                        // The walk's probes share a made instance, written (Holding::Shared) or with nothing written since
+                        // a ClearAll reset it (Holding::SharedUnwritten: ClearSharedCodeunitTreeIface.al Setup :363, the
+                        // session's ClearAll over the tree the test before reset; an unwritten tree stays linked in place,
+                        // ClearSharedCodeunitSelfHold.al SelfSess_Never_ClearAll :233). One never made, or one holding
+                        // rows, keeps main's refusal.
+                        if matches!(holding, Holding::Shared | Holding::SharedUnwritten)
+                            && self.clear_all_walk_in_place(owner, rc, false)
+                        {
                             kept.push(i);
                             continue;
                         }

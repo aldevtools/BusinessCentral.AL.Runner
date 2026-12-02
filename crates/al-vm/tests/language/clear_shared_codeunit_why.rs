@@ -124,15 +124,9 @@ fn a_cycle_names_the_codeunit_past_depth_three() {
 
 #[test]
 fn an_unpinned_holding_names_the_cell() {
-    refused_naming(
-        "UnwrittenShared",
-        &[
-            "store \"WyKinds\"",
-            "owner \"OUnwritten\"",
-            "a plain codeunit",
-            "called but nothing written",
-        ],
-    );
+    // A plain owner of a shared store a call made and wrote nothing: the walk serves it (an unwritten shared instance stays
+    // linked, ClearSharedCodeunitOwnerSlotsCLX.al PlainCLX_OtherGlobal_Never :1208), a flagged pass.
+    assert_eq!(run_cell(SOURCE, "UnwrittenShared", vec![]).0, "0");
     // A SingleInstance owner of a shared store the call wrote: the walk serves it (ClearSharedCodeunitWalkFacts.al
     // C12_Owner_SingleInstanceNotSession :902), a flagged pass.
     assert_eq!(run_cell(SOURCE, "SingleShared", vec![]).0, "0");
@@ -146,10 +140,12 @@ fn a_tableno_store_is_named() {
     );
 }
 
+// A JsonObject or RecordRef global no call touched is no write: the shared store is unwritten, and the walk serves it
+// (JsonObject: ClearSharedCodeunitSaleTreeIfaceView.al :84; array of RecordRef: ClearSharedCodeunitTreeKinds.al :38).
 #[test]
-fn an_untouched_handle_global_is_no_write() {
-    for (name, owner) in [("JsonShared", "OJson"), ("RefShared", "ORef")] {
-        refused_naming(name, &[&format!("owner \"{owner}\""), "called but nothing written"]);
+fn an_untouched_handle_global_is_served_by_the_walk() {
+    for name in ["JsonShared", "RefShared"] {
+        assert_eq!(run_cell(SOURCE, name, vec![]).0, "0", "{name}");
     }
 }
 
