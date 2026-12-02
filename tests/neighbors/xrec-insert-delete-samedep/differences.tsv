@@ -1,7 +1,7 @@
 # key	entry
 LT XSD Same Tests::SameA_Insert_True	ASSUMED xrec-insert-delete-call (corpus PR 1812, XRecSameDepTests.al)
 LT XSD Same Tests::SameA_Delete_True	ASSUMED xrec-insert-delete-call (corpus PR 1812, XRecSameDepTests.al)
-LT XSD Same Tests::SameA_DeleteAll_True	ASSUMED xrec-insert-delete-call (corpus PR 1812, XRecSameDepTests.al)
+LT XSD Same Tests::SameA_DeleteAll_True	ASSUMED table-ext-same-dependency-app,xrec-insert-delete-call (corpus PR 1812, XRecSameDepTests.al; the table-ext id is new: the table now has the subscribers of XRecSameDepSubTests.al served)
 LT XSD Same Tests::SameA_ModifyAll_True	ASSUMED table-ext-same-dependency-app (corpus PR 1812, XRecSameDepTests.al)
 LT XSD Same Tests::SameAM_Insert_True	ASSUMED table-ext-same-dependency-app,xrec-insert-delete-call (corpus PR 1812, XRecSameDepTests.al)
 LT XSD Same Tests::SameAM_Modify_True	ASSUMED table-ext-same-dependency-app (corpus PR 1812, XRecSameDepTests.al)
@@ -21,4 +21,3 @@ LT XSD Same Tests::SameABM_ModifyAll_True	ASSUMED table-ext-same-dependency-app 
 LT XSD Neighbor Tests::ModifyAll_True_PrimaryKey	ASSUMED table-ext-same-dependency-app (corpus PR 1812, XRecSameDepTests.al)
 LT XSD Neighbor Tests::Rename_True	ASSUMED table-ext-same-dependency-app (subscribers of the table's events are served: corpus PR 1812 XRecSameDepSubTests.al; main refuses or answers differently)
 LT XSD Neighbor Tests::Subscriber_Insert_True	ASSUMED table-ext-same-dependency-app,xrec-insert-delete-call (subscribers of the table's events are served: corpus PR 1812 XRecSameDepSubTests.al; main refuses or answers differently)
-LT XSD Same Tests::SameA_DeleteAll_True	ASSUMED table-ext-same-dependency-app,xrec-insert-delete-call (subscribers of the table's events are served: corpus PR 1812 XRecSameDepSubTests.al; main refuses or answers differently)
