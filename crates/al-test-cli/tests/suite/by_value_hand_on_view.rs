@@ -53,6 +53,15 @@ table 50180 "HV Row"
                     Check(Rec);
             end;
         }
+        field(9; "Attribute ID"; Integer) { }
+        field(10; Code5; Code[10])
+        {
+            trigger OnValidate()
+            begin
+                TestField(Name);
+                Check(Rec);
+            end;
+        }
     }
     keys
     {
@@ -65,9 +74,19 @@ table 50180 "HV Row"
         Check(Rec);
     end;
 
+    trigger OnModify()
+    begin
+        Check(xRec);
+    end;
+
     procedure CallOwn()
     begin
         Check(Rec);
+    end;
+
+    procedure CallOwnXRec()
+    begin
+        Check(xRec);
     end;
 
     local procedure Helper()
@@ -227,10 +246,47 @@ page 50185 "HV Rows"
     }
 
     trigger OnOpenPage()
+    var
+        AttributeID: Integer;
     begin
-        Rec.FilterGroup(2);
-        Rec.SetRange(Status, 0);
-        Rec.FilterGroup(0);
+        if Rec.GetFilter("Attribute ID") <> '' then
+            AttributeID := Rec.GetRangeMin("Attribute ID");
+        if AttributeID <> 0 then begin
+            Rec.FilterGroup(2);
+            Rec.SetRange("Attribute ID", AttributeID);
+            Rec.FilterGroup(0);
+        end;
+    end;
+}
+
+page 50191 "HV Rows Wider"
+{
+    PageType = List;
+    SourceTable = "HV Row";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Id; Rec.Id) { }
+                field(Code; Rec.Code) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        AttributeID: Integer;
+    begin
+        if Rec.GetFilter("Attribute ID") <> '' then
+            AttributeID := Rec.GetRangeMin("Attribute ID");
+        if AttributeID <> 0 then begin
+            Rec.FilterGroup(2);
+            Rec.SetRange("Attribute ID", AttributeID);
+            Rec.SetRange(Status, 0);
+            Rec.FilterGroup(0);
+        end;
     end;
 }
 
@@ -372,6 +428,7 @@ codeunit 50184 "HV Test"
         R.Id := NewId;
         R.Name := NewName;
         R.Status := NewStatus;
+        R."Attribute ID" := 1;
         R.Insert();
     end;
 
@@ -779,7 +836,7 @@ codeunit 50184 "HV Test"
         Rows: TestPage "HV Rows";
     begin
         Seed();
-        R.SetRange(Status, 0);
+        R.SetRange("Attribute ID", 1);
         Rows.Trap();
         Page.Run(Page::"HV Rows", R);
         Rows.New();
@@ -795,7 +852,7 @@ codeunit 50184 "HV Test"
         Rows: TestPage "HV Rows";
     begin
         Seed();
-        R.SetRange(Status, 0);
+        R.SetRange("Attribute ID", 1);
         Rows.Trap();
         Page.Run(Page::"HV Rows", R);
         Rows.New();
@@ -804,15 +861,109 @@ codeunit 50184 "HV Test"
         ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
+    // An Insert into the page's table of a row outside the page's filters: cell Page_List_DrillDown_Full_SameTableWrite.
     [Test]
-    procedure A_PageNewLine_InsertSameTableBetween_Flagged()
+    procedure A_PageNewLine_InsertSameTableOutsideBetween_Flagged()
+    var
+        R: Record "HV Row";
+        Rows: TestPage "HV Rows";
+    begin
+        Seed();
+        R.SetRange("Attribute ID", 1);
+        Rows.Trap();
+        Page.Run(Page::"HV Rows", R);
+        Rows.New();
+        R.Reset();
+        R.Id := 9;
+        R."Attribute ID" := 2;
+        R.Insert(false);
+        Rows.Code.SetValue('X');
+        ExpectLogged('f={} n=4 key=Id asc=Yes');
+    end;
+
+    // The same Insert with RunTrigger true: the table's OnInsert runs, no cell has that (review of PR 9888, round 1).
+    [Test]
+    procedure A_PageNewLine_InsertTrueBetween_Refused()
+    var
+        R: Record "HV Row";
+        Rows: TestPage "HV Rows";
+    begin
+        Seed();
+        R.SetRange("Attribute ID", 1);
+        Rows.Trap();
+        Page.Run(Page::"HV Rows", R);
+        Rows.New();
+        R.Reset();
+        R.Id := 9;
+        R."Attribute ID" := 2;
+        R.Insert(true);
+        Rows.Code.SetValue('X');
+        ExpectLogged('f={} n=4 key=Id asc=Yes');
+    end;
+
+    // An OnOpenPage that also sets another filter in group 2: not the cells' body (review of PR 9888, round 1).
+    [Test]
+    procedure A_PageNewLine_OtherOpenPageBody_Refused()
+    var
+        R: Record "HV Row";
+        Rows: TestPage "HV Rows Wider";
+    begin
+        Seed();
+        R.SetRange("Attribute ID", 1);
+        Rows.Trap();
+        Page.Run(Page::"HV Rows Wider", R);
+        Rows.New();
+        Rows.Code.SetValue('X');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
+    // xRec handed on from OnModify and from a global procedure: the cells hand xRec on from OnValidate only.
+    [Test]
+    procedure A_XRecFromOnModify_Refused()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.Modify(true);
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
+    [Test]
+    procedure A_XRecFromProcedure_Refused()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.CallOwnXRec();
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
+    // TestField of another field than the one validated: the cell tests the validated field.
+    [Test]
+    procedure A_TestFieldOtherFieldInTrigger_Refused()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.Validate(Code5, 'X');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
+    [Test]
+    procedure A_PageNewLine_InsertSameTableBetween_Refused()
     var
         R: Record "HV Row";
         L: Record "HV Line";
         Rows: TestPage "HV Rows";
     begin
         Seed();
-        R.SetRange(Status, 0);
+        R.SetRange("Attribute ID", 1);
         Rows.Trap();
         Page.Run(Page::"HV Rows", R);
         Rows.New();
@@ -829,7 +980,7 @@ codeunit 50184 "HV Test"
         Rows: TestPage "HV Rows";
     begin
         Seed();
-        R.SetRange(Status, 0);
+        R.SetRange("Attribute ID", 1);
         Rows.Trap();
         Page.Run(Page::"HV Rows", R);
         Rows.New();
@@ -847,7 +998,7 @@ codeunit 50184 "HV Test"
         Rows: TestPage "HV Rows";
     begin
         Seed();
-        R.SetRange(Status, 0);
+        R.SetRange("Attribute ID", 1);
         Rows.Trap();
         Page.Run(Page::"HV Rows", R);
         Rows.New();
@@ -866,7 +1017,7 @@ codeunit 50184 "HV Test"
         Rows: TestPage "HV Rows";
     begin
         Seed();
-        R.SetRange(Status, 0);
+        R.SetRange("Attribute ID", 1);
         Rows.Trap();
         Page.Run(Page::"HV Rows", R);
         Rows.New();
@@ -885,7 +1036,7 @@ codeunit 50184 "HV Test"
         Rows: TestPage "HV Rows";
     begin
         Seed();
-        R.SetRange(Status, 0);
+        R.SetRange("Attribute ID", 1);
         Rows.Trap();
         Page.Run(Page::"HV Rows", R);
         Rows.New();
@@ -903,7 +1054,7 @@ codeunit 50184 "HV Test"
         Rows: TestPage "HV Rows";
     begin
         Seed();
-        R.SetRange(Status, 0);
+        R.SetRange("Attribute ID", 1);
         Rows.Trap();
         Page.Run(Page::"HV Rows", R);
         Rows.New();
@@ -1038,7 +1189,13 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
         ("A_InitAfterRead_Insert_Refused", VIEW_REFUSED, false),
         ("A_PageNewLine_SetValue_Flagged", PASS, true),
         ("A_PageNewLine_InsertUnrelatedBetween_Flagged", PASS, true),
-        ("A_PageNewLine_InsertSameTableBetween_Flagged", PASS, true),
+        ("A_PageNewLine_InsertSameTableBetween_Refused", VIEW_REFUSED, false),
+        ("A_PageNewLine_InsertSameTableOutsideBetween_Flagged", PASS, true),
+        ("A_PageNewLine_InsertTrueBetween_Refused", VIEW_REFUSED, false),
+        ("A_PageNewLine_OtherOpenPageBody_Refused", VIEW_REFUSED, false),
+        ("A_XRecFromOnModify_Refused", VIEW_REFUSED, false),
+        ("A_XRecFromProcedure_Refused", VIEW_REFUSED, false),
+        ("A_TestFieldOtherFieldInTrigger_Refused", VIEW_REFUSED, false),
         ("A_PageNewLine_TwoInsertsBetween_Refused", VIEW_REFUSED, false),
         ("A_PageNewLine_ModifyBetween_Refused", VIEW_REFUSED, false),
         ("A_PageNewLine_ModifySameTableBetween_Refused", VIEW_REFUSED, false),

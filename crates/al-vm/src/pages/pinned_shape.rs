@@ -321,9 +321,12 @@ impl Session {
         let (root, part) = Self::tree_root(st);
         let nested = root.borrow().host.is_some();
         let mark = self.write_mark();
+        let page = self.gap_page_view(&root);
         let mut r = root.borrow_mut();
         if r.tree_calls_mark.is_some_and(|m| m != mark) {
-            let inserts_only = r.tree_call_end.is_some_and(|end| self.inserts_only_since(end));
+            let inserts_only = r
+                .tree_call_end
+                .is_some_and(|end| self.inserts_only_since(end, page.as_ref()));
             r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only);
             r.tree_calls_unknown = true;
         }

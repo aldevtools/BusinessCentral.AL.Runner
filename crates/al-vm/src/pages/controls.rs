@@ -1943,7 +1943,41 @@ impl Session {
         trapped_static
             && line
             && self.is_list_page(st)
-            && (self.page_own_code_is(st, &NO_CODE) || self.page_own_code_is(st, &OPEN_PAGE_ONLY))
+            && (self.page_own_code_is(st, &NO_CODE)
+                || (self.page_own_code_is(st, &OPEN_PAGE_ONLY) && self.open_page_reads_as_cells(st)))
+    }
+
+    /// Whether the OnOpenPage of page `st` reads as that of the page of cells `R04` and `R05` (local probe, assumption
+    /// `by-value-hand-on-view`; corpus PR 1790, merged, not pinned yet, record/filters/ByValueTriggerHandlerScopePage.al:204-215),
+    /// which is also the OnOpenPage of Base Application's page 7501 "Item Attribute Values": the filter on the Integer field
+    /// `Attribute ID` of the source table copied into filter group 2, calling no procedure. Any other body keeps main's answer
+    /// (review of PR 9888, round 1).
+    fn open_page_reads_as_cells(&self, st: &St) -> bool {
+        const CELL_OPEN_PAGE: &str = "var AttributeID: Integer; begin if (Rec.GetFilter(«F») <> '') then begin AttributeID := \
+            Rec.GetRangeMin(«F»); end; if (AttributeID <> 0) then begin Rec.FilterGroup(2); Rec.SetRange(«F», AttributeID); \
+            Rec.FilterGroup(0); end; end";
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let o = &engine.program.objects[object];
+        let table = o.rec_slot.and_then(|s| match o.globals.get(s)?.ty {
+            RtType::Record(t, _) => engine.program.objects.get(t as usize)?.table.as_ref(),
+            _ => None,
+        });
+        let attribute_id = table.and_then(|t| {
+            t.fields
+                .iter()
+                .position(|f| f.name == "Attribute ID" && f.ty == RtType::Integer)
+        });
+        let (Some(page), Some(field)) = (o.page.as_ref(), attribute_id) else {
+            return false;
+        };
+        let mut callees = Vec::new();
+        let text = page
+            .triggers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case("onopenpage"))
+            .and_then(|&(_, r)| super::pinned_body::routine_text(&engine.program, object, r, &mut callees));
+        text.as_deref() == Some(CELL_OPEN_PAGE.replace("«F»", &format!("field#{field}")).as_str()) && callees.is_empty()
     }
 
     /// The control written is on a Card the test opened with its own `OpenEdit` (`PageState::test_open_edit`), right after

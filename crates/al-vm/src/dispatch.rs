@@ -122,7 +122,7 @@ impl Session {
         for (i, a) in args.into_iter().enumerate().take(r.params) {
             values.push(match (a, r.by_var.get(i).copied().unwrap_or(false)) {
                 (Value::Record(rc), false) => {
-                    item_row |= self.own_item_view_handed(&rc);
+                    item_row |= self.item_row_handed(&rc);
                     let copy = self.record_by_value_unmeasured(&rc);
                     crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
                     if matches!(

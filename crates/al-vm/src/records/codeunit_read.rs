@@ -44,13 +44,17 @@ impl Session {
         }
     }
 
-    /// `TestField(Field)` of `rec`, with no value, run by the OnValidate trigger of a `Record.Validate` statement of AL code
-    /// on `rec` (`TestField(Value);` before `CheckValueUniqueness(Rec, Value)`, cell `C03_TestField` of the local probe of
-    /// assumption `by-value-hand-on-view`, observed on BC 27.5, 28.5 and 29.0: the callee's by-value copy has the view of a
-    /// fresh record, as without it): it keeps the mark. From the test codeunit, with a value or in another trigger it ends
-    /// the mark as main does.
+    /// `TestField(Field)` of `rec`, with no value, of the field whose OnValidate runs, that trigger started by a
+    /// `Record.Validate` statement of AL code on `rec` (`TestField(Value);` in the OnValidate of `Value` before
+    /// `CheckValueUniqueness(Rec, Value)`, cell `C03_TestField` of the local probe of assumption `by-value-hand-on-view`,
+    /// observed on BC 27.5, 28.5 and 29.0: the callee's by-value copy has the view of a fresh record, as without it): it
+    /// keeps the mark. From the test codeunit, with a value, of another field or in another trigger it ends the mark as main
+    /// does.
     fn testfield_of_own_validate(&self, rec: &Rec, args: &[Value]) -> bool {
-        matches!(args, [Value::Integer(_)])
+        let validated = self
+            .frame_back(0)
+            .and_then(|(_, r, _)| r.field.filter(|_| r.is_trigger));
+        matches!((args, validated), ([Value::Integer(p)], Some(field)) if usize::try_from(*p) == Ok(field))
             && self.sole_validate_from_al_at(Rc::as_ptr(rec) as usize, self.call_stack.len().saturating_sub(1))
     }
 

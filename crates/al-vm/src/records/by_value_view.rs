@@ -396,6 +396,30 @@ fn cell_subscriber_attribute(a: &ir::Attribute) -> bool {
                 && permission.eq_ignore_ascii_case("false"))
 }
 
+/// Whether `s`, the record of a data item handed by value from its `OnAfterGetRecord`, has the view of the data item of cells
+/// `B01` and `B02` of the local probe (assumption `by-value-hand-on-view`; corpus PR 1790,
+/// record/filters/ByValueTriggerHandlerScopePage.al `Report_RunModal_Handler` and `Report_Run_Plain`, item `key=Value asc=Yes
+/// g0={Attribute ID: 1, ID: >0} g2={Blocked: No}`), and of Base Application's report 5708 "Create Warehouse Shipment", each
+/// by equality: filters on Normal fields only, in filter group 0 (a SetTableView) and in the group of the
+/// `DataItemTableView` (`ITEM_VIEW_GROUP`), the record in filter group 0; the key `item_key` the run put in force, a secondary
+/// key, ascending; no ad hoc key or field sorted by SetAscending; no marks and MarkedOnly off; no SetLoadFields,
+/// SetAutoCalcFields or ReadIsolation; not temporary.
+fn item_row_view(table: Option<&ir::Table>, s: &RecordState, item_key: Option<usize>) -> bool {
+    s.filters
+        .iter()
+        .all(|f| matches!(f.group, 0 | crate::reports::ITEM_VIEW_GROUP) && normal_field(table, f.field))
+        && s.filter_group == 0
+        && matches!((s.key, s.ascending), (1.., true))
+        && item_key == Some(s.key)
+        && s.adhoc.is_none()
+        && s.field_descending == 0
+        && s.marks.is_empty()
+        && !s.marked_only
+        && s.load.request.is_none()
+        && plain_state(s)
+        && !s.temporary
+}
+
 /// Whether `a` is the subscriber attribute of cells `B01` and `B02` of the local probe (assumption `by-value-hand-on-view`, and
 /// Base Application's `Service Warehouse Mgt.` OnWarehouseRequestOnAfterGetRecord): `[EventSubscriber]` with six arguments, the
 /// element '' and SkipOnMissingLicense `true`, SkipOnMissingPermission `false`.
@@ -675,6 +699,22 @@ impl Session {
             self.by_value_view(rc, copy, param, call, index);
         }
         v
+    }
+
+    /// Whether `rec`, handed by value now, is the record of a data item handed from its own `OnAfterGetRecord`
+    /// (`own_item_view_handed`, reports/item_view.rs) with the view of cells `B01` and `B02` ([`item_row_view`]), in a report
+    /// run that Run or RunModal started (`RunningReport::by_run`; the cells run with both): the [`EventArg::ItemRow`] shape.
+    /// A run by Execute, Print or a SaveAs keeps main's answer.
+    pub(crate) fn item_row_handed(&self, rec: &Rec) -> bool {
+        let by_run = self.report.report_running.last().is_some_and(|run| run.by_run);
+        let s = rec.borrow();
+        let table = self
+            .engine
+            .program
+            .objects
+            .get(s.table as usize)
+            .and_then(|o| o.table.as_ref());
+        by_run && self.own_item_view_handed(rec) && item_row_view(table, &s, self.item_view_key(rec))
     }
 
     /// The publisher of one raise (`publisher`: the routine `publish` raises and whether its argument is a `var` parameter of
@@ -960,7 +1000,7 @@ impl Session {
 
     /// The object, routine and event flag of the frame `back` frames below the running one (0: the running routine, the
     /// caller of a by-value call whose callee frame is not pushed yet).
-    fn frame_back(&self, back: usize) -> Option<(usize, &ir::Routine, bool)> {
+    pub(super) fn frame_back(&self, back: usize) -> Option<(usize, &ir::Routine, bool)> {
         let i = self.frames.len().checked_sub(back + 1)?;
         let (o, f) = (self.frames[i], self.call_stack.get(i)?);
         Some((o, &self.engine.program.objects[o].routines[f.routine], f.event))

@@ -94,17 +94,21 @@ impl Session {
         };
         let al_validate = || self.sole_validate_from_al_at(handle, self.call_stack.len() - 1);
         let list_line = || self.sole_validate_list_line_at(handle, self.call_stack.len() - 1);
+        let on_validate = r.is_trigger && r.field.is_some() && r.name.eq_ignore_ascii_case("OnValidate");
         let measured_routine = match (r.is_trigger, r.field) {
             (false, _) => !r.local,
-            (true, Some(_)) => r.name.eq_ignore_ascii_case("OnValidate") && (al_validate() || list_line()),
+            (true, Some(_)) => on_validate && (al_validate() || list_line()),
             (true, None) => r.name.eq_ignore_ascii_case("OnInsert") || r.name.eq_ignore_ascii_case("OnModify"),
         };
+        // xRec is handed on from a field's OnValidate only (C04, R01-R06 of the local probe; corpus PR 1790
+        // `Page_*_Full`): from OnInsert, OnModify or a global procedure it keeps main's answer (review of PR 9888, round 1).
+        let xrec_slot = callee.xrec_slot.filter(|_| on_validate);
         let holds_rec = o == call.callee
             && from_test_code
             && !f.event
             && std::ptr::eq(f.instance, Rc::as_ptr(call.instance))
             && measured_routine
-            && [callee.rec_slot, callee.xrec_slot].into_iter().flatten().any(
+            && [callee.rec_slot, xrec_slot].into_iter().flatten().any(
                 |s| matches!(call.instance.borrow().globals.get(s), Some(Value::Record(r)) if Rc::ptr_eq(r, source)),
             );
         if !holds_rec {
