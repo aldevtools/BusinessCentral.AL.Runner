@@ -319,10 +319,17 @@ pub const INVALID_GUID: &str = "invalid Guid filter value: ";
 /// caller decides whether the text is a shape it answers (al-vm `option_negative_error`); every other caller refuses it.
 pub const OPTION_NEGATIVE: &str = "Option filter value that is a negative number: ";
 
-/// The prefix of the error for a word of ASCII letters that is no member of an Option field; the word as the token holds it
+/// The prefix of the error for a word of ASCII letters (`words_of_letters`) that is no member of an Option field; the word as the token holds it
 /// follows. The caller decides whether the text is a shape it answers (al-vm `option_non_member_error`); every other caller
 /// refuses it.
 pub const OPTION_NOT_MEMBER: &str = "Option filter word that is no member: ";
+
+/// Whether `word` is words of letters with one blank between them (`Nonsense`, `Closed Cap`): the words an Option filter
+/// reports as [`OPTION_NOT_MEMBER`] (record/filters/FilterNonMemberOptionEnum.al:137; corpus PR 1861,
+/// format-evaluate/OptionEnumTextConversion.al:984).
+pub fn words_of_letters(word: &str) -> bool {
+    word.split(' ').all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphabetic()))
+}
 /// The prefix of the error for a date text no Date filter reads; the failing value follows (types/date-time/
 /// corpus:"LT P143 DePlain": `Das Format Date „17.01.27“ ...`).
 pub const INVALID_DATE: &str = "invalid Date filter value: ";
@@ -1412,7 +1419,7 @@ impl Parser<'_> {
                 None => Value::Option(
                     text.parse().map_err(|_| {
                         let word = text.trim();
-                        if !word.is_empty() && word.bytes().all(|b| b.is_ascii_alphabetic()) {
+                        if words_of_letters(word) {
                             format!("{OPTION_NOT_MEMBER}{text}")
                         } else if matches!(word, "\" \"" | "\"\"") {
                             format!(

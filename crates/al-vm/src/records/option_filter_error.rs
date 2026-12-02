@@ -13,10 +13,11 @@ impl Session {
     /// measured Record.SetFilter shape, `fieldref`: the call is FieldRef.SetFilter without a placeholder argument. Raises BC's
     /// error, which lists the members, or the captions of a field with an OptionCaption, in the pinned shapes: the word alone,
     /// after `<>`, after a member and `|`, and before `..` and a member (record/filters/FilterNonMemberOptionEnum.al:51,
-    /// :137-140 members, :172-173 captions), GlobalLanguage 1033. A blank first member with its blank caption, and
-    /// FieldRef.SetFilter, rest on assumption `option-caption-filter` (corpus PR 1861, format-evaluate/
-    /// OptionEnumTextConversion.al:969, :1016). Every other text, caller, field and language keeps main's refusal (the Danish
-    /// cells :154-157 are pinned and not answered here).
+    /// :137-140 members, :172-173 captions), GlobalLanguage 1033. The word alone on a field with a blank first member (with
+    /// a blank caption, or without OptionCaption, where the word may be words of letters) and through FieldRef.SetFilter rests
+    /// on assumption `option-caption-filter` (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:969, :991, :1016).
+    /// Every other text, caller, field and language keeps main's refusal (the Danish cells :154-157 are pinned and not
+    /// answered here).
     pub(crate) fn option_non_member_error(
         &self,
         shape: Option<&super::measured_setfilter::MeasuredSetFilter>,
@@ -33,34 +34,44 @@ impl Session {
         let Some(text) = shape.filter(|s| s.without_argument()).map(|s| s.text).or(fieldref) else {
             return refused();
         };
-        let (shown, assumed) = if self.field_property(t, pos, "OptionCaption").is_none()
-            && self.field_property(t, pos, "OptionCaptionML").is_none()
-            && members.iter().all(|m| !m.trim().is_empty())
-        {
-            (members.to_vec(), false)
+        let no_caption =
+            self.field_property(t, pos, "OptionCaption").is_none() && self.field_property(t, pos, "OptionCaptionML").is_none();
+        // `words`: the word may be words of letters with one blank between them, as `Closed Cap` on the field without
+        // OptionCaption whose first member is blank (corpus PR 1861, OptionEnumTextConversion.al:984, :991); elsewhere letters.
+        let (shown, assumed, words) = if no_caption && members.iter().all(|m| !m.trim().is_empty()) {
+            (members.to_vec(), false, false)
+        } else if no_caption && blank_first_member(members) {
+            (members.to_vec(), true, true)
         } else {
             match self.measured_option_captions(t, pos) {
-                Some((captions, blank)) => (captions.to_vec(), blank),
+                Some((captions, blank)) => (captions.to_vec(), blank, false),
                 None => return refused(),
             }
         };
+        let assumed = assumed || shape.is_none();
         let member = |x: &str| {
             members.iter().chain(shown.iter()).any(|m| !m.trim().is_empty() && m.trim().eq_ignore_ascii_case(x.trim()))
         };
-        // The pinned word is no prefix of a member; whether BC reads a prefix as the member is not pinned.
+        // The pinned word is no prefix of a member; whether BC reads a prefix as the member is not pinned. The assumed shapes
+        // measure the word alone (OptionEnumTextConversion.al:958, :984, :1010).
         let lower = word.to_lowercase();
-        let measured_form = text == word
-            || text.strip_prefix("<>") == Some(word)
+        let pinned_form = text.strip_prefix("<>") == Some(word)
             || text.split_once('|').is_some_and(|(a, b)| b == word && member(a) && !b.contains('|'))
             || text.split_once("..").is_some_and(|(a, b)| a == word && member(b) && !b.contains(".."));
+        let measured_form = text == word || (!assumed && pinned_form);
+        let measured_word = if words {
+            al_builtins::filter::words_of_letters(word)
+        } else {
+            word.bytes().all(|b| b.is_ascii_alphabetic())
+        };
         let measured = measured_form
-            && word.bytes().all(|b| b.is_ascii_alphabetic())
+            && measured_word
             && !members.iter().chain(shown.iter()).any(|m| m.to_lowercase().starts_with(&lower))
             && self.global_language() == 1033;
         if !measured {
             return refused();
         }
-        if assumed || shape.is_none() {
+        if assumed {
             assume(Assumption::OptionCaptionFilter);
         }
         let reason = format!("'{word}' is not an option. The existing options are: {}", shown.join(","));
@@ -100,4 +111,9 @@ impl Session {
         let reason = format!("'-1' is not an option. The existing options are: {}", members.join(","));
         self.filter_error(t, pos, value, &reason)
     }
+}
+
+/// Whether `members` is a blank first member and members that are not blank.
+fn blank_first_member(members: &[String]) -> bool {
+    members.split_first().is_some_and(|(first, rest)| first.trim().is_empty() && rest.iter().all(|m| !m.trim().is_empty()))
 }

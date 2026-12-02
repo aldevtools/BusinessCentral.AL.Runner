@@ -209,6 +209,9 @@ pub fn format_with_field_places(
     if template == "<Text>" && matches!(v, Value::Library(crate::library_kind::LibraryKind::TextBuilder, _)) {
         return format_value(v, length, 0, ctx).map_err(fail);
     }
+    if let Some(out) = option_number_in_length(v, length, template) {
+        return Ok(out);
+    }
     let out = format_codes(v, length, template, places, ctx)?;
     if length != 0 {
         // Whether the text may take the length (owner: `format::length`): a lone `<Standard Format,N>` by `Format(v, length, N)`,
@@ -1340,6 +1343,21 @@ fn option_number(v: &Value, code: &str) -> Option<Result<String, String>> {
     };
     crate::assumptions::assume(crate::assumptions::Assumption::OptionEnumNumberFormat);
     Some(Ok(out))
+}
+
+/// `Format(v, length, '<Number>')` of an Option or an Enum in a positive length: the ordinal padded on the right with blanks to
+/// the length and cut to it when it is longer, like `<Number,N>` (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:
+/// 345-357, :461-475, :523-526: lengths 5 and 1; `2` in 5 is `2    `, 82822 in 1 is `8`). `None` for another string, value or
+/// length (a negative length keeps its refusal).
+fn option_number_in_length(v: &Value, length: i32, template: &str) -> Option<String> {
+    if template != "<Number>" || length <= 0 {
+        return None;
+    }
+    let Some(Ok(ordinal)) = option_number(v, "Number") else {
+        return None;
+    };
+    let w = length as usize;
+    Some(format!("{:<w$}", ordinal.chars().take(w).collect::<String>()))
 }
 
 fn invalid_time_code(code: &str) -> bool {

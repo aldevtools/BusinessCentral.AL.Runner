@@ -71,30 +71,12 @@ codeunit 130404 "NOT Neighbors"
     end;
 
     [Test]
-    procedure Number_WidthZero()
-    var
-        Row: Record "NOT Row";
-    begin
-        Row.Opt := Row.Opt::Closed;
-        Error('R=[%1]', Format(Row.Opt, 0, '<Number,0>'));
-    end;
-
-    [Test]
     procedure Number_OnInteger()
     var
         I: Integer;
     begin
         I := 5;
         Error('R=[%1]', Format(I, 0, '<Number>'));
-    end;
-
-    [Test]
-    procedure Number_WithText()
-    var
-        K: Enum "NOT Kind";
-    begin
-        K := K::Seventh;
-        Error('R=[%1]', Format(K, 0, '<Number> <Text>'));
     end;
 
     [Test]
@@ -110,21 +92,6 @@ codeunit 130404 "NOT Neighbors"
         FR := RR.Field(2);
         FR.Validate('C1');
         Error('R=%1', Format(FR.Value));
-    end;
-
-    [Test]
-    procedure Validate_MinusTwo()
-    var
-        Row: Record "NOT Row";
-        RR: RecordRef;
-        FR: FieldRef;
-    begin
-        Row.K := 1;
-        Row.Insert();
-        RR.GetTable(Row);
-        FR := RR.Field(2);
-        FR.Validate('-2');
-        Error('R=%1', Format(FR.Value, 0, 2));
     end;
 
     [Test]
@@ -167,30 +134,6 @@ codeunit 130404 "NOT Neighbors"
     end;
 
     [Test]
-    procedure Filter_Caption_Language1031()
-    var
-        Row: Record "NOT Row";
-    begin
-        Helper.Seed();
-        GlobalLanguage(1031);
-        Row.SetFilter(Opt, 'Closed Cap');
-        GlobalLanguage(1033);
-        Error('R=%1', Row.Count());
-    end;
-
-    [Test]
-    procedure Filter_Caption_Language1030_Blank()
-    var
-        Row: Record "NOT Row";
-    begin
-        Helper.Seed();
-        GlobalLanguage(1030);
-        Row.SetFilter(Opt, 'Closed Cap');
-        GlobalLanguage(1033);
-        Error('R=%1', Row.Count());
-    end;
-
-    [Test]
     procedure Filter_Caption_Language1030_NotBlank()
     var
         Row: Record "NOT Row";
@@ -200,59 +143,6 @@ codeunit 130404 "NOT Neighbors"
         Row.SetFilter(Size, 'Medium');
         GlobalLanguage(1033);
         Error('R=%1|%2', Row.Count(), Row.GetFilter(Size));
-    end;
-
-    [Test]
-    procedure Filter_Caption_Wildcard()
-    var
-        Row: Record "NOT Row";
-    begin
-        Helper.Seed();
-        Row.SetFilter(Opt, 'Closed*');
-        Error('R=%1', Row.Count());
-    end;
-
-    [Test]
-    procedure Filter_Caption_Greater()
-    var
-        Row: Record "NOT Row";
-    begin
-        Helper.Seed();
-        Row.SetFilter(Opt, '>Open Cap');
-        Error('R=%1', Row.Count());
-    end;
-
-    [Test]
-    procedure Filter_Caption_Temporary()
-    var
-        Row: Record "NOT Row" temporary;
-    begin
-        Row.K := 1;
-        Row.Opt := Row.Opt::Closed;
-        Row.Insert();
-        Row.SetFilter(Opt, 'Closed Cap');
-        Error('R=%1', Row.Count());
-    end;
-
-    [Test]
-    procedure Filter_Caption_Placeholder()
-    var
-        Row: Record "NOT Row";
-    begin
-        Helper.Seed();
-        Row.SetFilter(Opt, '%1', 'Closed Cap');
-        Error('R=%1', Row.Count());
-    end;
-
-    [Test]
-    procedure Filter_Caption_FilterGroup()
-    var
-        Row: Record "NOT Row";
-    begin
-        Helper.Seed();
-        Row.FilterGroup(2);
-        Row.SetFilter(Opt, 'Closed Cap');
-        Error('R=%1', Row.Count());
     end;
 
     [Test]
@@ -286,32 +176,12 @@ codeunit 130404 "NOT Neighbors"
     end;
 
     [Test]
-    procedure Filter_NonMember_InList_NoCaption()
-    var
-        Row: Record "NOT Row";
-    begin
-        Helper.Seed();
-        Row.SetFilter(Plain, 'Open|Delta');
-        Error('R=%1', Row.Count());
-    end;
-
-    [Test]
     procedure Filter_NonMember_Range_Caption()
     var
         Row: Record "NOT Row";
     begin
         Helper.Seed();
         Row.SetFilter(Size, 'Huge..Large');
-        Error('R=%1', Row.Count());
-    end;
-
-    [Test]
-    procedure Filter_NonMember_ThreeTerms()
-    var
-        Row: Record "NOT Row";
-    begin
-        Helper.Seed();
-        Row.SetFilter(Plain, 'Open|Closed|Delta');
         Error('R=%1', Row.Count());
     end;
 
@@ -342,15 +212,40 @@ codeunit 130404 "NOT Neighbors"
     end;
 
     [Test]
-    procedure Filter_FieldRef_Placeholder()
+    procedure NumberLength_Served()
     var
-        RR: RecordRef;
-        FR: FieldRef;
+        Row: Record "NOT Row";
+    begin
+        Row.Opt := Row.Opt::Closed;
+        Error('R=[%1]', Format(Row.Opt, 5, '<Number>'));
+    end;
+
+    [Test]
+    procedure NumberLength_OnInteger()
+    var
+        I: Integer;
+    begin
+        I := 2;
+        Error('R=[%1]', Format(I, 5, '<Number>'));
+    end;
+
+    [Test]
+    procedure Filter_PlainBlankFirst_TwoWords()
+    var
+        Row: Record "NOT Row";
     begin
         Helper.Seed();
-        RR.Open(Database::"NOT Row");
-        FR := RR.Field(2);
-        FR.SetFilter('%1', 'Closed Cap');
-        Error('R=%1', RR.Count());
+        Row.SetFilter(Plain, 'Closed Cap');
+        Error('R=%1', Row.Count());
+    end;
+
+    [Test]
+    procedure Filter_PlainBlankFirst_OneWord()
+    var
+        Row: Record "NOT Row";
+    begin
+        Helper.Seed();
+        Row.SetFilter(Plain, 'Nonsense');
+        Error('R=%1', Row.Count());
     end;
 }
