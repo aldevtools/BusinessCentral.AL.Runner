@@ -612,7 +612,7 @@ impl Session {
             return r;
         }
         let scope = self.storage_scope(scope_at.and_then(|i| args.get(i)))?;
-        self.check_unmeasured_key(&scope, &key)?;
+        self.check_unmeasured_key(&scope, &key, method)?;
         // A key that matches a stored key only without their trailing spaces (isolated_storage_reads.rs `trailing_twin`).
         let slot = self.trailing_twin(method, scope, &key)?;
         // The runner log keeps the writes by name, a Set or SetEncrypted of a value that is not a Text apart; a read is

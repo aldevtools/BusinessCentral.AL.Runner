@@ -105,8 +105,8 @@ fn of<'a>(o: &'a [(String, Outcome, Vec<&'static str>)], test: &str) -> (&'a Out
 }
 
 // K4 (Module, SetEncrypted) and K5 (Company, Set) of corpus PR 1749 on BC 29: the next test reads v0 through the
-// assumption. The repro's third test reads the Company key as the next test's rollback left it (v0, the reporter's
-// expected result in issue 9815), through the same assumption: main ran it (Fail, "got v1"), so it is not refused.
+// assumption. The repro's third test reads the Company key as the next test's rollback left it (v0, the local chain reading
+// of the third test, corpus issue 1759), through the same assumption.
 #[test]
 fn issue_9815_the_later_tests_read_the_key_as_it_was_through_the_assumption() {
     let o = run(REPRO, "29.0");
@@ -132,4 +132,72 @@ fn issue_9815_on_bc_28_the_key_stays_as_the_test_left_it() {
         &Outcome::Fail("Company key: expected v0, got v1".into()),
         "{o:?}"
     );
+}
+
+/// A codeunit of a write test (A_Changes: one Commit(), one Set of a Company key) and `after` more tests, then the tests
+/// `tail` (each the body of one procedure, named `T<n>`), the keys set to v0 at install.
+fn chain(after: usize, tail: &[&str]) -> String {
+    let mut src = String::from(
+        r#"
+codeunit 50100 "Install"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    begin
+        IsolatedStorage.Set('K', 'v0', DataScope::Company);
+    end;
+}
+
+codeunit 50101 "Chain"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Commit();
+        IsolatedStorage.Set('K', 'v1', DataScope::Company);
+    end;
+"#,
+    );
+    let read = "IsolatedStorage.Get('K', DataScope::Company, V); if V <> 'v0' then Error('got %1', V);";
+    for i in 0..after {
+        src += &format!(
+            "\n    [Test]\n    procedure B{i}_Reads()\n    var V: Text;\n    begin\n        {read}\n    end;\n"
+        );
+    }
+    for (i, body) in tail.iter().enumerate() {
+        src += &format!("\n    [Test]\n    procedure T{i}()\n    var V: Text;\n    begin\n        {body}\n    end;\n");
+    }
+    src + "}\n"
+}
+
+// The chain run (a standalone app on a local BC 29.0, corpus issue 1759) read v0 in every test from b to h: the eighth
+// test (a and seven readers) is served; a Get in the ninth is refused where main fails it (got v1). A Contains, a Set, and
+// a Get after a Set of the same test keep main's result in the ninth.
+#[test]
+fn issue_9815_the_eighth_test_is_served_and_a_get_in_the_ninth_is_refused() {
+    let tail = [
+        "IsolatedStorage.Get('K', DataScope::Company, V); if V <> 'v0' then Error('got %1', V);",
+        "if not IsolatedStorage.Contains('K', DataScope::Company) then Error('missing');",
+        "IsolatedStorage.Set('K', 'v2', DataScope::Company);",
+        "IsolatedStorage.Set('K', 'v3', DataScope::Company); IsolatedStorage.Get('K', DataScope::Company, V); if V <> 'v3' then Error('got %1', V);",
+    ];
+    let o = run(&chain(7, &tail), "29.0");
+    let (r, ids) = of(&o, "B6_Reads");
+    assert_eq!(r, &Outcome::Pass, "{o:?}");
+    assert!(ids.contains(&"hub-function-storage"), "{o:?}");
+    let (r, _) = of(&o, "T0");
+    assert!(
+        matches!(r, Outcome::NotRun(m) if m.contains("hub-function-storage")),
+        "{r:?} {o:?}"
+    );
+    for test in ["T1", "T2", "T3"] {
+        let (r, ids) = of(&o, test);
+        assert_eq!(r, &Outcome::Pass, "{test}: {o:?}");
+        assert!(!ids.contains(&"hub-function-storage"), "{test}: {o:?}");
+    }
 }

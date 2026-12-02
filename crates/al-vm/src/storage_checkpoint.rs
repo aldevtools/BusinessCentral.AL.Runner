@@ -66,6 +66,9 @@ pub(crate) struct Unmeasured {
     /// Refusals that begin when the next test ends ([`Session::end_next_test_marks`]): of the slots and sequences served
     /// by assumption `runner-function-storage` or `runner-function-no-commit`, whose cells read them in the next test only.
     next_refusals: Vec<(runner_rollback::Kind, Key, String)>,
+    /// Isolated storage slots `hub-function-storage` served up to the last test it measured, with the reason a later
+    /// read of their value is refused (`hub_rollback.rs`, [`Session::check_unmeasured_key`]).
+    past_hub_keys: HashMap<Key, String>,
 }
 
 impl Unmeasured {
@@ -81,6 +84,7 @@ impl Unmeasured {
             assumed_keys,
             runner_log,
             next_refusals,
+            past_hub_keys,
         } = self;
         isolated.is_empty()
             && sequences.is_empty()
@@ -90,6 +94,7 @@ impl Unmeasured {
             && assumed_keys.is_empty()
             && runner_log.is_none()
             && next_refusals.is_empty()
+            && past_hub_keys.is_empty()
     }
 }
 
@@ -446,9 +451,19 @@ impl Session {
 
     /// Refuses an `IsolatedStorage` call on `key` in `scope` that an earlier test of the codeunit left unmeasured.
     /// Every call on a slot [`Session::restore_storage_checkpoint`] served passes through its assumption.
-    pub(crate) fn check_unmeasured_key(&self, scope: &str, key: &str) -> Result<(), Signal> {
+    pub(crate) fn check_unmeasured_key(&self, scope: &str, key: &str, method: &str) -> Result<(), Signal> {
         let key = loose(scope, key);
         if let Some(reason) = self.unmeasured.isolated.get(&key) {
+            return unsupported(reason.clone());
+        }
+        // Past the last test `hub-function-storage` measured: a Get of the value is not measured, unless this test wrote the
+        // key before; every other call keeps main's result (`hub_rollback.rs`).
+        if let (Some(reason), "Get", Some(log)) = (
+            self.unmeasured.past_hub_keys.get(&key),
+            method,
+            &self.unmeasured.runner_log,
+        ) && !log.test_wrote(&key)
+        {
             return unsupported(reason.clone());
         }
         if let Some(&(a, inherited)) = self.unmeasured.assumed_keys.get(&key) {

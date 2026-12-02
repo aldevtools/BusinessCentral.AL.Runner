@@ -1,20 +1,27 @@
 //! What the end of a test under BC's TestRunnerHub with RequiredTestIsolation = Function leaves of an isolated storage
 //! key that was there at the checkpoint after OnRun and that the test changed ([`restored`]), from the calls the
-//! codeunit's OnRun and the test made on it (the log of `runner_rollback.rs`, begun by `Session::begin_runner_log`).
+//! codeunit's OnRun and the test made on it (the log of `runner_rollback.rs`, begun by `Session::begin_storage_log`).
 //!
 //! Corpus PR 1749 (open; assumption `hub-function-storage`), tests/al-language-isolation-probe/src/SqNextNoCommit.al,
 //! one reading on a local BC 29.0 through the hub with RequiredTestIsolation = Function. Cells K4 (codeunit 79387: a
 //! SetEncrypted of a Text on a key with DataScope Module) and K5 (79388: a Set of a Text on a key with DataScope Company):
 //! install codeunit 79389 set the key to v0 with a plain Set; OnRun only read it and made no Commit(); test a, the
 //! codeunit's first test, ran Initialize's one Commit(), then its one write, and passed; test b, the next test, reads v0.
-//! Put back; every later test of the codeunit reads it through the assumption (the next test: K4 and K5; the tests
-//! after it: the reporter's expected result in al-runner issue 9815, no cell yet). Every other shape keeps main's
-//! result (the key as the test left it). Entry points: `Session::restore_hub_keys`, `restored`.
+//! Put back. Later tests of the codeunit read it through the assumption up to test [`LAST_MEASURED_TEST`]: a chain run
+//! (standalone app on a local BC 29.0 through the hub, corpus issue 1759) read v0 in every test from b to h, in chains whose
+//! readers Get the key (the reader fails), Contains it (true), or Get it and pass on v0; from test [`LAST_MEASURED_TEST`] + 1 on, a Get of the
+//! key not preceded by a write of it in the same test is refused (`past_hub_keys`), and every other call keeps main's
+//! result. Every other shape keeps main's result (the key as the test left it). Entry points: `Session::restore_hub_keys`,
+//! `restored`.
 
 use super::runner_rollback::{Kind, Stretch, TestEnd};
 use super::{Key, StorageCheckpoint, loose};
 use crate::Session;
 use al_builtins::assumptions::Assumption;
+
+/// The last test of a codeunit (the first is 1) whose read of a put-back key `hub-function-storage` measures: the chain
+/// run's tests a to h.
+pub(crate) const LAST_MEASURED_TEST: u32 = 8;
 
 /// The facts of one slot [`restored`] reads.
 pub(crate) struct Facts<'a> {
@@ -55,9 +62,9 @@ pub(crate) fn restored(f: &Facts, on_run: &Stretch, test: &Stretch) -> bool {
 
 impl Session {
     /// A test under the hub's Function isolation ended, after its database rollback: each isolated storage key `cp`
-    /// held that the test changed in a shape cells K4 and K5 measure goes back to `cp`, and its calls in every later
-    /// test of the codeunit pass through assumption `hub-function-storage` (until [`Session::clear_unmeasured`]); every
-    /// other key stays as the test left it (main's result). Nothing is logged without [`Session::begin_runner_log`].
+    /// held that the test changed in a shape cells K4 and K5 measure goes back to `cp`, and its calls in the tests
+    /// up to the [`LAST_MEASURED_TEST`]th pass through assumption `hub-function-storage`; every other key stays as the
+    /// test left it (main's result). Nothing is logged without [`Session::begin_storage_log`].
     pub fn restore_hub_keys(&mut self, cp: &StorageCheckpoint, end: TestEnd) {
         let major = self.engine.target.as_ref().map(|t| t.bc.major);
         let company = self.cx.company.to_string();
@@ -66,6 +73,7 @@ impl Session {
         };
         let test = log.end_test();
         let first_test = log.first_test();
+        let position = log.position();
         log.note_ended(None);
         let served: Vec<Key> = super::unkept(&cp.isolated, &self.isolated_storage)
             .into_iter()
@@ -89,6 +97,30 @@ impl Session {
             self.isolated_committed.insert(slot.clone(), then);
             (self.unmeasured.assumed_keys).insert(loose(&slot.0, &slot.1), (Assumption::HubFunctionStorage, false));
         }
+        if position >= LAST_MEASURED_TEST {
+            self.end_measured_tests();
+        }
+    }
+}
+
+impl Session {
+    /// The test that ended is the last one `hub-function-storage` measures: the keys it served stop being served, and a
+    /// Get of one in a later test is refused unless that test wrote the key first ([`Session::check_unmeasured_key`]).
+    fn end_measured_tests(&mut self) {
+        let unmeasured = &mut self.unmeasured;
+        unmeasured.assumed_keys.retain(|key, (a, _)| {
+            if *a != Assumption::HubFunctionStorage {
+                return true;
+            }
+            let reason = format!(
+                "a read of isolated storage key '{}' in a test after the {LAST_MEASURED_TEST}th of this codeunit, which an \
+                 earlier test changed: what BC's TestRunnerHub under RequiredTestIsolation = Function leaves of it that \
+                 late is not measured (assumption hub-function-storage, corpus issue 1759)",
+                key.1
+            );
+            unmeasured.past_hub_keys.insert(key.clone(), reason);
+            false
+        });
     }
 }
 

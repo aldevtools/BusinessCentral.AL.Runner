@@ -197,8 +197,8 @@ pub fn after_test(
             TestEnding::Failed { trusted: false } | TestEnding::NotRun => al_vm::TestEnd::Other,
         };
         let Some(probe_ran) = runner_function else {
-            // BC's TestRunnerHub: the keys cells K4 and K5 of corpus PR 1749 measure are put back; every later test of
-            // the codeunit reads them through assumption hub-function-storage.
+            // BC's TestRunnerHub: the keys cells K4 and K5 of corpus PR 1749 measure are put back; the tests of the
+            // codeunit up to its eighth read them through assumption hub-function-storage.
             cp.restore_for_hub(session, end);
             // BC's TestRunnerHub: the number sequences the later tests may not use (al-vm `hub_sequences.rs`, issue 9250).
             session.refuse_hub_sequences(|key| {
