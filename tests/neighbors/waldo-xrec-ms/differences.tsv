@@ -14,3 +14,4 @@ NXS Tests::Own_TestField_Delete	ASSUMED cross-app-table-ext-trigger-order,xrec-i
 NXS Tests::Own_TestField_Insert	ASSUMED cross-app-table-ext-trigger-order,xrec-insert-delete-call (corpus PR 1829 XRecMsTablesTests.al:877)
 NXS Tests::Own_Validate_Delete	ASSUMED cross-app-table-ext-trigger-order,xrec-insert-delete-call (corpus PR 1829 XRecMsTablesTests.al:851)
 NXS Tests::Own_Validate_Insert	ASSUMED cross-app-table-ext-trigger-order,xrec-insert-delete-call (corpus PR 1829 XRecMsTablesTests.al:823)
+NXS Tests::Own_NoMethod_Insert	ASSUMED cross-app-table-ext-trigger-order,xrec-insert-delete-call (corpus PR 1829 XRecMsTablesTests.al:769; main ran it after a refused step of the same codeunit, the refusing rows moved to NXS Kept Tests)

@@ -5,20 +5,6 @@ codeunit 50010 "NXR Tests"
 {
     Subtype = Test;
 
-    // H1: two main-app extensions declare OnAfterInsert; no cell measures that.
-    [Test]
-    procedure MsTwoMainDeclaring_Insert()
-    var
-        R: Record "NXR Hdr";
-        Log: Codeunit "NXR Log";
-    begin
-        Log.Reset();
-        R."Entry No." := 1;
-        R.Name := 'CALLER';
-        R.Insert(true);
-        Expect(Log.Get(), 'B=CALLER,D=CALLER,C=CALLER,M1=CALLER,M2=CALLER,');
-    end;
-
     // Two main-app extensions, each the only one of its app that declares its trigger, as in the cells.
     [Test]
     procedure MsTwoMainOneDeclaringEach_Insert()
@@ -45,6 +31,32 @@ codeunit 50010 "NXR Tests"
         R.Name := 'CALLER';
         R.Insert(true);
         Expect(Log.Get(), 'B=CALLER,D=CALLER,C=CALLER,M=CALLER,');
+    end;
+
+    local procedure Expect(Actual: Text; Wanted: Text)
+    begin
+        if Actual <> Wanted then
+            Error('got %1, want %2', Actual, Wanted);
+    end;
+}
+
+// The shapes that keep main's answer (not run), apart so the served rows above carry no ran-after-refused-step.
+codeunit 50011 "NXR Kept Tests"
+{
+    Subtype = Test;
+
+    // H1: two main-app extensions declare OnAfterInsert; no cell measures that.
+    [Test]
+    procedure MsTwoMainDeclaring_Insert()
+    var
+        R: Record "NXR Hdr";
+        Log: Codeunit "NXR Log";
+    begin
+        Log.Reset();
+        R."Entry No." := 1;
+        R.Name := 'CALLER';
+        R.Insert(true);
+        Expect(Log.Get(), 'B=CALLER,D=CALLER,C=CALLER,M1=CALLER,M2=CALLER,');
     end;
 
     local procedure Expect(Actual: Text; Wanted: Text)

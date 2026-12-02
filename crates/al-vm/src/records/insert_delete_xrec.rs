@@ -547,10 +547,10 @@ impl Session {
     /// write in an extension), and no cell measures such a write in the table's trigger.
     ///
     /// `by`: the measured call, if any, and whether a single `Insert(true)` or `Delete(true)` statement of AL code on a Record
-    /// variable runs the trigger (no row of a `DeleteAll`, [`ByStatement`]); only then may the trigger run the methods of `insert_delete_cells.rs` `CellReads::measured`
-    /// while the call stays measured, and stand as the call site of another table's measured call
-    /// ([`Session::statement_table_triggers`]; the cells, XRecMsTablesTests.al:769-1259, :1373, :1395, measure single
-    /// statements only).
+    /// variable runs the trigger (no row of a `DeleteAll`, [`ByStatement`]); only then may the trigger run the methods of
+    /// `insert_delete_cells.rs` `CellReads::measured` while the call stays measured, and stand as the call site of another
+    /// table's measured call ([`Session::statement_table_triggers`]; the cells, XRecMsTablesTests.al:769-1259, :1373, :1395,
+    /// measure single statements only).
     pub(crate) fn run_insert_delete_table_trigger(
         &mut self,
         t: &TableDef,

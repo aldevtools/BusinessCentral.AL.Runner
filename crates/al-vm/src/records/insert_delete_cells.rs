@@ -129,7 +129,11 @@ impl CellReads {
         let (insert, delete) = (self.kind == CallKind::Insert, self.kind == CallKind::Delete);
         match method {
             Some(
-                RecordOp::Validate | RecordOp::TestField | RecordOp::GetFilter | RecordOp::LockTable | RecordOp::CalcFields,
+                RecordOp::Validate
+                | RecordOp::TestField
+                | RecordOp::GetFilter
+                | RecordOp::LockTable
+                | RecordOp::CalcFields,
             ) => true,
             Some(RecordOp::Get) => delete,
             Some(RecordOp::FilterGroup | RecordOp::SetView) => self.of_1829 && insert,
