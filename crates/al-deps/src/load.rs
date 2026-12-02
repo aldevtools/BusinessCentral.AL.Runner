@@ -671,14 +671,14 @@ fn parse_web_services(text: &str) -> Result<Vec<al_ir::WebServicesXmlRow>, Strin
             Event::Start(e) => {
                 let name = String::from_utf8_lossy(e.name().as_ref()).into_owned();
                 let parent = path.last().map(String::as_str);
-                let allowed = match (path.len(), parent, name.as_str()) {
-                    (0, None, "ExportedData") => true,
-                    (1, _, "TenantWebServiceCollection" | "WebServiceCollection") => true,
-                    (2, Some("TenantWebServiceCollection"), "TenantWebService") => true,
-                    (2, Some("WebServiceCollection"), "WebService") => true,
-                    (3, _, "ObjectType" | "ObjectID" | "ServiceName" | "Published") => true,
-                    _ => false,
-                };
+                let allowed = matches!(
+                    (path.len(), parent, name.as_str()),
+                    (0, None, "ExportedData")
+                        | (1, _, "TenantWebServiceCollection" | "WebServiceCollection")
+                        | (2, Some("TenantWebServiceCollection"), "TenantWebService")
+                        | (2, Some("WebServiceCollection"), "WebService")
+                        | (3, _, "ObjectType" | "ObjectID" | "ServiceName" | "Published")
+                );
                 if !allowed {
                     return Err(format!("element <{name}> at depth {}", path.len()));
                 }
