@@ -280,7 +280,8 @@ fn a_landed_must_not_compile_case_is_compiled_for_its_verdict() {
 
 /// A landed test codeunit that only the BC 28 oracle records (the isolation-probe suites have no BC 29 file) is
 /// checked on BC 28: the check fails with a verdict instead of warning that the newest oracle lacks it (review r1 of
-/// PR 9637, HIGH 1).
+/// PR 9637, HIGH 1). Its tests are not run at this pin (the discovery pass changes SingleInstance globals of the XApp A
+/// app that they read; owner decision 2026-11-29, runner issue 9639), so the verdict is the BC 28 pending list.
 #[test]
 fn a_pin_recorded_on_another_version_is_checked_there() {
     let extra = concat!(
@@ -293,7 +294,11 @@ fn a_pin_recorded_on_another_version_is_checked_there() {
         out.contains("assumption `code-coverage-snapshot-while-logging` (al-runner #5806, waiting since 2020-01-02): "),
         "{out}{err}"
     );
-    assert!(out.contains("11 awaited test(s) pass as on real BC"), "{out}{err}");
+    assert!(
+        out.contains("serving pending: 22 awaited test(s) do not run yet")
+            && out.contains(r#"corpus:"Isol Probe Fixture"/T1_SetsGlobalCounterSingleInstanceAndRow on BC 28.5"#),
+        "{out}{err}"
+    );
     assert!(
         !err.contains("`code-coverage-snapshot-while-logging` (al-runner #5806): the pin landed"),
         "{out}{err}"
