@@ -1603,8 +1603,8 @@ fn run_version_inner(
     };
     // ADR-084: `--no-deps` drops the app layers, never the platform layer (`deps::load_platform`).
     // ADR-013 amendment of 2026-11-10: the corpus tree's `.alpackages` is not searched (`deps::load_corpus`).
-    let deps = if args.no_deps {
-        deps::load_platform(Some(&provision))?
+    let (deps, assumes) = if args.no_deps {
+        (deps::load_platform(Some(&provision))?, Vec::new())
     } else {
         let deps = deps::load_corpus(
             &root.join(&cfg.corpus_app),
@@ -1613,10 +1613,9 @@ fn run_version_inner(
             Some(&provision),
             &pass.extra_apps,
         )?;
-        // The corpus apps see what their `application` and `platform` floors imply, as the dependency packages do
-        // (al-runner issue 10028).
-        deps.add_implied_to_folders(&mut apps, &app_dirs)?;
-        deps
+        // A corpus app with only floors sees what they imply, as the dependency packages do (al-runner issue 10028).
+        let assumes = deps.add_implied_to_folders(&mut apps, &app_dirs)?;
+        (deps, assumes)
     };
     deps.log.iter().for_each(|line| eprintln!("{line}"));
     deps::require_platform(&deps)?;
@@ -1783,6 +1782,7 @@ fn run_version_inner(
         entries: Vec::new(),
         skipped_dependencies,
         layout_sources,
+        assumes,
         process_ends_after,
         // The corpus checks permissions where it pins them: a test that lowers its own is never run without them.
         ignore_permission_mock: false,

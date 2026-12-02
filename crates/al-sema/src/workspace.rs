@@ -1428,36 +1428,6 @@ impl Workspace {
         })
     }
 
-    /// Whether a workspace app sees an app only through the dependencies its `application` floor implies. al-deps
-    /// `load::Loaded::add_implied_dependencies` appends them after the declared ones, the `Application` aggregate first
-    /// (an app.json cannot declare it: the floor stands for it), so the declared ones are those before it. The form is
-    /// unpinned for a workspace app (assumption `application-floor-implies-dependencies`, corpus PR 1843, al-runner issue
-    /// 10028); an app whose declared dependencies already reach the same apps (it declares Base Application) is not
-    /// counted. The aggregate itself declares no objects and is not counted, also where a declared dependency package
-    /// reaches it through its own floor.
-    pub fn sees_through_application_floor(&self) -> bool {
-        let apps: Vec<&AppSource> = self.apps.iter().collect();
-        (0..apps.len())
-            .filter(|&i| self.kinds[i] == AppKind::Workspace)
-            .any(|i| {
-                let Some(at) =
-                    (apps[i].dependencies.iter()).position(|d| d.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID))
-                else {
-                    return false;
-                };
-                let declared = &apps[i].dependencies[..at];
-                let objects = |set: &BTreeSet<usize>| -> BTreeSet<usize> {
-                    set.iter()
-                        .copied()
-                        .filter(|&a| !apps[a].id.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID))
-                        .collect()
-                };
-                objects(&visible_along(&apps, i, &|from, d| {
-                    from != i || declared.iter().any(|x| x == d)
-                })) != objects(&self.visible[i])
-            })
-    }
-
     /// The id of the platform table `parts` names when nothing provides rows for it. The id is
     /// a constant of its declaration, so `Database::"X"` can name it.
     pub fn unprovided_platform_table_id(&self, file: usize, parts: &[String]) -> Option<i32> {
@@ -1920,11 +1890,6 @@ pub const BASE_APPLICATION_APP_ID: &str = "437dbf0e-84ff-417a-965d-ed2bb9650972"
 pub const PLATFORM_APP_ID: &str = "8874ed3a-0643-4247-9ced-7a7002f7135d";
 
 fn visible_from(apps: &[&AppSource], start: usize) -> BTreeSet<usize> {
-    visible_along(apps, start, &|_, _| true)
-}
-
-/// [`visible_from`] along the dependency edges `edge(app, dependency id)` keeps.
-fn visible_along(apps: &[&AppSource], start: usize, edge: &dyn Fn(usize, &str) -> bool) -> BTreeSet<usize> {
     let mut seen = BTreeSet::new();
     let mut stack = vec![start];
     if let Some(sys) = apps.iter().position(|a| a.id.eq_ignore_ascii_case(PLATFORM_APP_ID)) {
@@ -1932,7 +1897,7 @@ fn visible_along(apps: &[&AppSource], start: usize, edge: &dyn Fn(usize, &str) -
     }
     while let Some(i) = stack.pop() {
         if seen.insert(i) {
-            for d in apps[i].dependencies.iter().filter(|d| edge(i, d)) {
+            for d in &apps[i].dependencies {
                 if let Some(j) = apps.iter().position(|a| a.id.eq_ignore_ascii_case(d)) {
                     stack.push(j);
                 }

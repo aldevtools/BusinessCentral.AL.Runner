@@ -1,3 +1,4 @@
 # key	entry
-# Declared Base stand-in: no flag; ModuleInfo lists the declared apps and Application only.
-NB Floor Declared Tests::ModuleInfoListsApplicationOnly	PINNED corpus:"PA Misc Contracts"/ModuleInfo_CurrentModule
+# Declared Base stand-in, run by al-runner: main and head agree (al-runner keeps main's rule). ModuleInfoListsApplicationOnly
+# asserts the pinned list (corpus:"PA Misc Contracts"/ModuleInfo_CurrentModule) and fails on main and head alike: al-runner
+# lists the implied apps too, a gap main already has (not this change).

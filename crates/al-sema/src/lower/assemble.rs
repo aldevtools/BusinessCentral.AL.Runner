@@ -975,7 +975,12 @@ pub(crate) fn lower_core(
             .collect(),
         uncompiled_subscribers,
         tdd_stubs: tdd_stub_list(checked, &tdd_sites),
-        assumes: program_assumes(ws),
+        // `alcodes::duplicate_ids` lets a moved table stub of a dependency's table compile (al-runner issue 7914).
+        assumes: if ws.has_moved_table_stub() {
+            vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency]
+        } else {
+            Vec::new()
+        },
         ..Default::default()
     };
     let mut out = Lowered {
@@ -2650,23 +2655,6 @@ fn sorted_diagnostics(d: &[crate::workspace::Diagnostic]) -> Vec<crate::workspac
     let mut d = d.to_vec();
     d.sort_by(|a, b| (&a.file, a.app, a.offset).cmp(&(&b.file, b.app, b.offset)));
     d
-}
-
-/// The assumptions whether the whole program compiles rests on (`ir::Program::assumes`): a moved table stub of a
-/// dependency's table, which `alcodes::duplicate_ids` lets compile (al-runner issue 7914), and a workspace app that sees
-/// apps only through its `application` floor (al-runner issue 10028).
-fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
-    use al_builtins::assumptions::Assumption;
-    [
-        (ws.has_moved_table_stub(), Assumption::MovedTableStubOfDependency),
-        (
-            ws.sees_through_application_floor(),
-            Assumption::ApplicationFloorImpliesDependencies,
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(on, a)| on.then_some(a))
-    .collect()
 }
 
 #[cfg(test)]

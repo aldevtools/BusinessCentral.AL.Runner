@@ -360,8 +360,7 @@ impl Loaded {
 
     /// The one rule for every app, workspace app or dependency package (al-runner issue 10028): appends to the
     /// `dependencies` of app `id` the [`implied_dependencies`](Self::implied_dependencies) of its floors that it does not
-    /// declare. They go after the declared ones, `Application` first, which is how al-sema
-    /// `Workspace::sees_through_application_floor` tells the declared ones apart.
+    /// declare. Which apps get it is the caller's: al-testrun `Dependencies::add_implied_to_folders` for the corpus apps.
     pub fn add_implied_dependencies(
         &self,
         id: &str,
