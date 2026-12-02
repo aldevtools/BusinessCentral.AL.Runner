@@ -1,0 +1,7 @@
+# Release notes made by --generate-notes (release-tag.yml). Owner 2026-12-02: list every PR,
+# including all outside contributors' PRs, but not the merge train PRs (label merge-train,
+# set by the train tool), since each PR in a train is listed on its own.
+changelog:
+  exclude:
+    labels:
+      - merge-train
