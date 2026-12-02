@@ -443,8 +443,19 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase], compiles: &[Awa
     };
     let compile_label =
         |c: &AwaitedCompile, why: &str| format!("{MUST_NOT_COMPILE}{} on BC {} ({why})", c.stem, c.bc_version);
+    // A case that ran after a refused earlier test of its codeunit (ADR-083, mark `ran-after-refused-step`) was not run
+    // before ADR-083, and its outcome depends on that refused test. The gate keeps the verdict it gave then: such a
+    // failure is pending, not a contradiction of the assumption (ADR-081 is unchanged; orchestrator decision of
+    // 2026-12-02 on the corpus bump PR 9764).
+    let after_refusal = |c: &AwaitedCase| c.marks.contains(&Assumption::RanAfterRefusedStep.info().id);
+    let pending = |c: &AwaitedCase| match c.outcome {
+        Outcome::NotRun(_) => true,
+        Outcome::Fail(_) => !c.bc_failed && after_refusal(c),
+        Outcome::Pass | Outcome::Skipped(_) => false,
+    };
     let wrong: Vec<String> = mine
         .iter()
+        .filter(|c| !pending(c))
         .filter(|c| match c.outcome {
             Outcome::Pass => c.bc_failed,
             Outcome::Fail(_) => !c.bc_failed,
@@ -460,7 +471,7 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase], compiles: &[Awa
         return Verdict::Block { cases: wrong };
     }
     let mut by_area: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for c in mine.iter().filter(|c| matches!(c.outcome, Outcome::NotRun(_))) {
+    for c in mine.iter().filter(|c| pending(c)) {
         by_area.entry(c.area.clone()).or_default().push(label(c));
     }
     for c in &compiled {
@@ -823,6 +834,22 @@ mod tests {
             "{m}"
         );
         assert!(m.contains("1 of them still run through the assumption"), "{m}");
+    }
+
+    /// A failure after a refused earlier test of its codeunit (mark `ran-after-refused-step`, ADR-083) is pending, as
+    /// the not-run outcome it had before ADR-083; a failure without that mark still blocks.
+    #[test]
+    fn a_failure_after_a_refused_step_is_pending_not_a_block() {
+        let keys = [Landed::Codeunit(1)];
+        let after = Assumption::RanAfterRefusedStep.info().id;
+        let cases = [case(1, Outcome::Fail("e".into()), false, &[after])];
+        assert!(
+            matches!(verdict("a", &keys, &cases, &[]), Verdict::PendingServe { .. }),
+            "{:?}",
+            verdict("a", &keys, &cases, &[])
+        );
+        let cases = [case(1, Outcome::Fail("e".into()), false, &[])];
+        assert!(matches!(verdict("a", &keys, &cases, &[]), Verdict::Block { .. }));
     }
 
     #[test]
