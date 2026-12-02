@@ -53,10 +53,15 @@ codeunit 50203 "NXI Invalid Chars"
     [Test] procedure Invalid_DocumentWriteToOutStream() var D: XmlDocument; T: Record "NXI Blob"; O: OutStream; begin D := DocOf(XmlElement.Create('r', '', Ctl())); T.B.CreateOutStream(O); asserterror D.WriteTo(O); end;
     [Test] procedure Invalid_TextNodeWriteTo() var T: XmlText; S: Text; begin T := XmlText.Create(Ctl()); asserterror T.WriteTo(S); end;
     [Test] procedure Invalid_AttributeValueInElementWriteTo() var E: XmlElement; S: Text; begin E := XmlElement.Create('r'); E.SetAttribute('a', Ctl()); asserterror E.WriteTo(S); end;
-    [Test] procedure Invalid_AttributeAloneWriteTo() var A: XmlAttribute; S: Text; begin A := XmlAttribute.Create('a', Ctl()); A.WriteTo(S); end;
-    [Test] procedure Invalid_CDataAloneWriteTo() var C: XmlCData; S: Text; begin C := XmlCData.Create(Ctl()); C.WriteTo(S); end;
-    [Test] procedure Invalid_CommentAloneWriteTo() var C: XmlComment; S: Text; begin C := XmlComment.Create(Ctl()); C.WriteTo(S); end;
-    [Test] procedure Invalid_PIAloneWriteTo() var P: XmlProcessingInstruction; S: Text; begin P := XmlProcessingInstruction.Create('t', Ctl()); P.WriteTo(S); end;
+    [Test] procedure Invalid_AttributeAloneWriteTo() var A: XmlAttribute; S: Text; begin A := XmlAttribute.Create('a', Ctl()); asserterror A.WriteTo(S); end;
+    [Test] procedure Invalid_CDataAloneWriteTo() var C: XmlCData; S: Text; begin C := XmlCData.Create(Ctl()); asserterror C.WriteTo(S); end;
+    [Test] procedure Invalid_CommentAloneWriteTo() var C: XmlComment; S: Text; begin C := XmlComment.Create(Ctl()); asserterror C.WriteTo(S); end;
+    [Test] procedure Invalid_PIAloneWriteTo() var P: XmlProcessingInstruction; S: Text; begin P := XmlProcessingInstruction.Create('t', Ctl()); asserterror P.WriteTo(S); end;
+    [Test] procedure Invalid_NamespaceUriWriteTo() var E: XmlElement; S: Text; begin E := XmlElement.Create('a', 'urn:' + Ctl(), 'xy'); asserterror E.WriteTo(S); end;
+    [Test] procedure Invalid_DocWithDeclWriteTo() var D: XmlDocument; S: Text; begin D := DocOf(XmlElement.Create('r', '', Ctl())); D.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8', 'yes')); asserterror D.WriteTo(S); end;
+    [Test] procedure Invalid_TextNodeWriteToOutStream() var X: XmlText; T: Record "NXI Blob"; O: OutStream; begin X := XmlText.Create(Ctl()); T.B.CreateOutStream(O); asserterror X.WriteTo(O); end;
+    [Test] procedure Invalid_NodeWriteToOutStream() var N: XmlNode; T: Record "NXI Blob"; O: OutStream; begin N := XmlElement.Create('r', '', Ctl()).AsXmlNode(); T.B.CreateOutStream(O); asserterror N.WriteTo(O); end;
+    [Test] procedure Invalid_ReadFromComment() var D: XmlDocument; begin if XmlDocument.ReadFrom('<r><!--' + Ctl() + '--></r>', D) then Error('read'); end;
     [Test] procedure Invalid_WriteToWithOptions() var E: XmlElement; O: XmlWriteOptions; S: Text; begin E := XmlElement.Create('r', '', Ctl()); O.PreserveWhitespace(true); E.WriteTo(O, S); end;
     [Test] procedure Invalid_InnerXml() var E: XmlElement; S: Text; begin E := XmlElement.Create('r', '', Ctl()); S := E.InnerXml(); end;
     [Test] procedure Invalid_ReadFromText() var D: XmlDocument; begin if XmlDocument.ReadFrom('<r>' + Ctl() + '</r>', D) then Error('read'); end;
@@ -94,6 +99,8 @@ codeunit 50204 "NXI List Get"
     [Test] procedure ListGet_ChildElements_Zero_Statement() var D: XmlDocument; R: XmlElement; L: XmlNodeList; N: XmlNode; begin D := Tree(); D.GetRoot(R); L := R.GetChildElements(); asserterror L.Get(0, N); end;
     [Test] procedure ListGet_SelectNodes_NoMatch_Statement() var D: XmlDocument; R: XmlElement; L: XmlNodeList; N: XmlNode; begin D := Tree(); D.GetRoot(R); R.SelectNodes('/zzz', L); asserterror L.Get(1, N); end;
     [Test] procedure AttrGet_TwoAttrs_Out_Statement() var D: XmlDocument; R: XmlElement; A: XmlAttributeCollection; X: XmlAttribute; begin D := Tree(); D.GetRoot(R); A := R.Attributes(); asserterror A.Get(3, X); end;
+    [Test] procedure AttrGet_OneAttr_Out_Statement() var A: XmlAttributeCollection; X: XmlAttribute; E: XmlElement; begin E := XmlElement.Create('r'); E.SetAttribute('a', '1'); A := E.Attributes(); asserterror A.Get(3, X); end;
+    [Test] procedure ListGet_DocChildNodes_Empty_Statement() var D: XmlDocument; L: XmlNodeList; N: XmlNode; begin D := XmlDocument.Create(); L := D.GetChildNodes(); asserterror L.Get(1, N); end;
     [Test] procedure AttrGet_NoAttrs_Out_Statement() var A: XmlAttributeCollection; X: XmlAttribute; E: XmlElement; begin E := XmlElement.Create('r'); A := E.Attributes(); asserterror A.Get(1, X); end;
 }
 
@@ -153,7 +160,50 @@ codeunit 50205 "NXI List Get Refused"
     [Test] procedure ListGet_ChildElementsNamed_Out_Statement() var D: XmlDocument; R: XmlElement; L: XmlNodeList; N: XmlNode; begin D := Tree(); D.GetRoot(R); L := R.GetChildElements('a'); asserterror L.Get(5, N); end;
     [Test] procedure ListGet_ChildNodes_Out_Statement() var D: XmlDocument; R: XmlElement; L: XmlNodeList; N: XmlNode; begin D := Tree(); D.GetRoot(R); L := R.GetChildNodes(); asserterror L.Get(9, N); end;
     [Test] procedure ListGet_Descendants_Out_Statement() var D: XmlDocument; R: XmlElement; L: XmlNodeList; N: XmlNode; begin D := Tree(); D.GetRoot(R); L := R.GetDescendantElements(); asserterror L.Get(9, N); end;
-    [Test] procedure AttrGet_OneAttr_Out_Statement() var A: XmlAttributeCollection; X: XmlAttribute; E: XmlElement; begin E := XmlElement.Create('r'); E.SetAttribute('a', '1'); A := E.Attributes(); asserterror A.Get(3, X); end;
+}
+
+// Invalid characters where corpus PR 1856 did not measure the result or the stream after it: main's result.
+codeunit 50207 "NXI Invalid Chars Main"
+{
+    Subtype = Test;
+
+    local procedure Ctl(): Text
+    var
+        C: Text[1];
+    begin
+        C[1] := 2;
+        exit('x' + C + 'y');
+    end;
+
+    local procedure DocOf(E: XmlElement) D: XmlDocument
+    begin
+        D := XmlDocument.Create();
+        D.Add(E);
+    end;
+
+    [Test] procedure Name_AttributeName() var E: XmlElement; begin E := XmlElement.Create('r'); E.SetAttribute('a' + Ctl(), 'v'); end;
+    [Test] procedure Name_PITarget() var P: XmlProcessingInstruction; begin P := XmlProcessingInstruction.Create('t' + Ctl(), 'd'); end;
+    [Test] procedure Name_ReadFromElementName() var D: XmlDocument; begin if XmlDocument.ReadFrom('<a' + Ctl() + '/>', D) then Error('read'); end;
+    [Test] procedure Name_ReadFromAttributeName() var D: XmlDocument; begin if XmlDocument.ReadFrom('<a b' + Ctl() + '="1"/>', D) then Error('read'); end;
+    [Test] procedure OutStream_CDataAlone() var C: XmlCData; T: Record "NXI Blob"; O: OutStream; begin C := XmlCData.Create(Ctl()); T.B.CreateOutStream(O); C.WriteTo(O); end;
+    [Test] procedure OutStream_PIAlone() var P: XmlProcessingInstruction; T: Record "NXI Blob"; O: OutStream; begin P := XmlProcessingInstruction.Create('t', Ctl()); T.B.CreateOutStream(O); P.WriteTo(O); end;
+    [Test] procedure OutStream_AttributeAlone() var A: XmlAttribute; T: Record "NXI Blob"; O: OutStream; begin A := XmlAttribute.Create('a', Ctl()); T.B.CreateOutStream(O); A.WriteTo(O); end;
+    [Test] procedure OutStream_DocCharInAttributeValue() var E: XmlElement; T: Record "NXI Blob"; O: OutStream; begin E := XmlElement.Create('r'); E.SetAttribute('a', Ctl()); T.B.CreateOutStream(O); DocOf(E).WriteTo(O); end;
+    [Test] procedure OutStream_DocCharInComment() var E: XmlElement; T: Record "NXI Blob"; O: OutStream; begin E := XmlElement.Create('r'); E.Add(XmlComment.Create(Ctl())); T.B.CreateOutStream(O); DocOf(E).WriteTo(O); end;
+    [Test] procedure OutStream_TextIntoWrittenStream() var X: XmlText; T: Record "NXI Blob"; O: OutStream; begin X := XmlText.Create('ok'); T.B.CreateOutStream(O); O.WriteText('abc'); X.WriteTo(O); end;
+    [Test] procedure OutStream_WithOptions() var E: XmlElement; W: XmlWriteOptions; T: Record "NXI Blob"; O: OutStream; begin E := XmlElement.Create('r', '', Ctl()); W.PreserveWhitespace(true); T.B.CreateOutStream(O); E.WriteTo(W, O); end;
+}
+
+// Out of range Get on more shapes no cell measures: refused.
+codeunit 50208 "NXI List Get Refused 2"
+{
+    Subtype = Test;
+
+    [Test] procedure ListGet_DocChildElements_Out_Statement() var D: XmlDocument; L: XmlNodeList; N: XmlNode; begin XmlDocument.ReadFrom('<r/>', D); L := D.GetChildElements(); asserterror L.Get(2, N); end;
+    [Test] procedure ListGet_DocDescendants_Out_Statement() var D: XmlDocument; L: XmlNodeList; N: XmlNode; begin XmlDocument.ReadFrom('<r><a/></r>', D); L := D.GetDescendantElements(); asserterror L.Get(3, N); end;
+    [Test] procedure ListGet_ChildNodesFour_Out_Statement() var D: XmlDocument; R: XmlElement; L: XmlNodeList; N: XmlNode; begin XmlDocument.ReadFrom('<r><a/><b/><c/><d/></r>', D); D.GetRoot(R); L := R.GetChildNodes(); asserterror L.Get(5, N); end;
+    [Test] procedure ListGet_ElementSelectNodesNs_Out_Statement() var D: XmlDocument; R: XmlElement; M: XmlNamespaceManager; L: XmlNodeList; N: XmlNode; begin XmlDocument.ReadFrom('<r><a/></r>', D); D.GetRoot(R); M.NameTable(D.NameTable()); R.SelectNodes('a', M, L); asserterror L.Get(2, N); end;
+    [Test] procedure AttrGet_FourAttrs_Out_Statement() var A: XmlAttributeCollection; X: XmlAttribute; E: XmlElement; begin E := XmlElement.Create('r'); E.SetAttribute('a', '1'); E.SetAttribute('b', '2'); E.SetAttribute('c', '3'); E.SetAttribute('d', '4'); A := E.Attributes(); asserterror A.Get(5, X); end;
 }
 
 table 50202 "NXI Blob" { fields { field(1; Id; Integer) { } field(2; B; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }

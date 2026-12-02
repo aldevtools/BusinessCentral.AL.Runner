@@ -177,7 +177,7 @@ impl Writer {
 
     fn node(&mut self, h: &Handle) -> Result<(), Signal> {
         if self.check {
-            for (value, in_text, also) in with(h, checked_values) {
+            for (value, in_text, also) in with(h, |d| checked_values(d)) {
                 self.guard(&value, in_text, also)?;
             }
         }
@@ -530,7 +530,7 @@ pub(super) fn serialize_checked(h: &Handle, indent: bool) -> Result<Result<Strin
 fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
     if let Some(t) = attribute_markup(h) {
         if w.check {
-            for (value, in_text, also) in with(h, checked_values) {
+            for (value, in_text, also) in with(h, |d| checked_values(d)) {
                 w.guard(&value, in_text, also)?;
             }
         }
