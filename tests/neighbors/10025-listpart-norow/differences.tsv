@@ -1,0 +1,11 @@
+# key	entry
+NB NRP Tests::ViewAndNonKeyLink_KeyValue	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 NoRowPartListTemp.al:5180 Rec_LT_L2_V1_A: main leaves Rec blank, BC holds the key value)
+NB NRP Tests::ViewAndNonKeyLink_Edit_KeyValue	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 NoRowPartListTemp.al:5180 Rec_LT_L2_V1_A edit host action: main leaves Rec blank, BC holds the key value)
+NB NRP Tests::ViewOnly_KeyValue	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 issue 10025 PartWithAViewHandsTheLinkedNo, Rec_LT_L1_V1_A: main leaves Rec blank, BC holds the key value)
+NB NRP Tests::NonKeyConstLink_KeyValue	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 issue 10025 PartWithANonKeyLinkHandsTheLinkedNo, Rec_LT_L2_V0_A: main leaves Rec blank, BC holds the key value)
+NB NRP Tests::NonKeyCodeLink_CatStaysBlank	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 Rec_LT_L9_V0_A, Cat stays blank: main leaves Rec blank, BC holds the key value)
+NB NRP Tests::SecondKeyFieldAndView_BothValues	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 NoRowPartListTemp.al:4886 Rec_LT_L8_V0_A, with a view: main leaves Rec blank, BC holds the key value)
+NB NRP Tests::KeyConstViewNonKeyLink_KeyValue	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 NoRowPartListTemp.al:7777 Rec_LT_L7_V5_A: main leaves Rec blank, BC holds the key value)
+NB NRP Tests::SubPageViewNonKey_KeyValue	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 NoRowPartListTemp.al:5719 Rec_LT_L1_V2_A: main leaves Rec blank, BC holds the key value)
+NB NRP Tests::KeyRangeLinkAndView_Blank	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 Rec_LT_L6_V1_A: a key range sets nothing; same value as main, now served by the entry)
+NB NRP Tests::ViewRangeOnKey_Blank	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 NoRowPartListTemp.al:6895 Rec_LT_L1_V4_A: a view range on the key blanks it; same value as main, now served by the entry)

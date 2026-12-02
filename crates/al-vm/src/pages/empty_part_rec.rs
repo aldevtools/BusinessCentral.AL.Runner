@@ -17,6 +17,9 @@
 //! `stamp_from_filters` puts on a new line, which in that shape are exactly the link's single values on key fields. A part of
 //! a top-level List host outside the cells gets the fields its filters name unknown, and a read of one is refused (al-runner
 //! issue 6924: the blank record there was a wrong result on a List host whose part control has UpdatePropagation = Both).
+//! A part with a SourceTableView, a SubPageView or a link term on a field outside the key, on a top-level Card host the
+//! open lands it on, gets the same values (only the key fields' single values) under Assumption::NoRowPartViewOrNonKeyLink
+//! (corpus PR 1850, al-runner issue 10025; the cells it admits: `view_or_non_key_link`).
 //! Every other part keeps the blank record it had before (`suite/empty_part_rec_link.rs`
 //! `empty_list_part_rec_outside_the_measured_shape`).
 //!
@@ -50,8 +53,10 @@ use super::empty_part_rec_list::ListCell;
 use super::parts::LINK_GROUP;
 use super::pinned_shape::{PartStep, TestCall};
 use super::*;
-use al_builtins::filter::FilterExpr;
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
+use al_builtins::value::RtType;
+use al_data::TableDef;
 
 impl Session {
     /// Rec of part `st`, which shows no row, is the blank record with the single values of its SubPageLink on it (see the
@@ -279,23 +284,30 @@ impl Session {
         let own_view = engine.program.objects[object].properties.iter().any(|(k, v)| {
             k.eq_ignore_ascii_case("SourceTableView") || (k.eq_ignore_ascii_case("PopulateAllFields") && is_true(v))
         });
-        if own_view || self.declares(st, "onnewrecord") || engine.events.is_subscribed(object, "onnewrecordevent") {
+        let own_view_or_new =
+            own_view || self.declares(st, "onnewrecord") || engine.events.is_subscribed(object, "onnewrecordevent");
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let key_link_only = rec
+            .borrow()
+            .filters
+            .iter()
+            .all(|f| f.group == LINK_GROUP && table.keys[0].contains(&f.field));
+        if (own_view_or_new || !key_link_only) && list_cell.is_err() && self.view_or_non_key_link(st, host, &table)? {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NoRowPartViewOrNonKeyLink);
+            return Ok(Shape::Measured);
+        }
+        if own_view_or_new {
             return Ok(Shape::Miss(
                 "the part has a SourceTableView, PopulateAllFields or an OnNewRecord",
             ));
         }
-        let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
-        let r = rec.borrow();
-        let measured = r
-            .filters
-            .iter()
-            .all(|f| f.group == LINK_GROUP && table.keys[0].contains(&f.field));
-        if !measured {
+        if !key_link_only {
             return Ok(Shape::Miss(
                 "a filter of the part that is not its SubPageLink on a key field",
             ));
         }
+        let r = rec.borrow();
         let Ok(cell) = list_cell else {
             return Ok(Shape::Measured);
         };
@@ -309,6 +321,102 @@ impl Session {
             return Ok(Shape::Miss("a field link whose host value is blank"));
         }
         Ok(Shape::ListCell(cell))
+    }
+
+    /// Whether part `st` of `host`, outside the key-field-only shape, is in a cell where Rec holds the single values of its
+    /// filters on key fields and nothing else (Assumption::NoRowPartViewOrNonKeyLink, corpus PR 1850 and al-runner issue 10025;
+    /// `filter_stamps` puts on Rec exactly the key fields whose filters, in every group, name one value). Every fact as the
+    /// cells hold it: a top-level Card host on a stored row whose open lands the part (NoRowPartListTemp.al:4543-7777, hosts
+    /// `PageType = Card`, `Host.OpenView` and `Host.OpenEdit` on H1); no PopulateAllFields and no OnNewRecord (the probe's
+    /// parts all declare an OnNewRecord that only logs; the reporter's parts declare none); a SourceTableView of WHERE only,
+    /// whose filters are exactly the part's group 2 (V1, V3 to V6: :5180, :6797, :6895, :7777); a SubPageView of WHERE only
+    /// on fields outside the key (V2, :5719); every other filter in the link group (L1 to L12); each filtered field a stored
+    /// Code, Integer or Boolean field (`"Item No."`, `Line`, `"Show Line"`, `Cat`, `Kind`, NoRowPartTables.al).
+    fn view_or_non_key_link(&mut self, st: &St, host: &St, table: &TableDef) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let card_on_row = {
+            let h = host.borrow();
+            h.host.is_none()
+                && h.cursor == Cursor::Row
+                && !h.draft
+                && self.engine.object_facts[h.object as usize].page_type == Some(al_ir::PageType::Card)
+        };
+        if !(card_on_row && self.part_open_running)
+            || self.object_property(object, "PopulateAllFields").is_some()
+            || self.declares(st, "onnewrecord")
+            || engine.events.is_subscribed(object, "onnewrecordevent")
+        {
+            return Ok(false);
+        }
+        let where_only = |v: &str| {
+            crate::views::view_clauses(v)
+                == crate::views::ViewClauses {
+                    sorting: false,
+                    order: false,
+                    filters: true,
+                }
+        };
+        let rec = self.page_rec(st);
+        let sub_view = self.sub_page_view(st).map(|v| crate::views::sub_page_view_text(&v));
+        let view_filters = match self.object_property(object, "SourceTableView") {
+            None => Vec::new(),
+            Some(raw) => {
+                let view = crate::views::page_source_view(table, &crate::views::property_view(&raw))?.view;
+                if !where_only(&view) {
+                    return Ok(false);
+                }
+                self.filters_of_view(&rec, table, &view, 2, (sub_view.is_some(), false))?
+            }
+        };
+        let group2: Vec<FieldFilter> = rec.borrow().filters.iter().filter(|f| f.group == 2).cloned().collect();
+        if !crate::records::same_filters(&group2, &view_filters) {
+            return Ok(false);
+        }
+        if let Some(view) = sub_view {
+            if !where_only(&view) {
+                return Ok(false);
+            }
+            let filters = self.filters_of_view(&rec, table, &view, LINK_GROUP, (false, true))?;
+            if filters.iter().any(|f| table.keys[0].contains(&f.field)) {
+                return Ok(false);
+            }
+        }
+        let measured_type = |pos: usize| {
+            let f = &table.fields[pos];
+            f.stored && matches!(f.ty, RtType::Code(_) | RtType::Integer | RtType::Boolean)
+        };
+        let r = rec.borrow();
+        Ok(r.filters
+            .iter()
+            .all(|f| (f.group == LINK_GROUP || f.group == 2) && measured_type(f.field)))
+    }
+
+    /// The filters `view` sets in filter group `group` on a copy of `rec` without filters and without its page view mark, applied
+    /// as the part's open applies it (`set_view_in` with `keep_unnamed` and `order_needs_key`).
+    fn filters_of_view(
+        &mut self,
+        rec: &Rec,
+        table: &TableDef,
+        view: &str,
+        group: i32,
+        (keep_unnamed, order_needs_key): (bool, bool),
+    ) -> Result<Vec<FieldFilter>, Signal> {
+        let copy = Rc::new(RefCell::new(rec.borrow().clone()));
+        {
+            let mut c = copy.borrow_mut();
+            c.filters.clear();
+            c.page_view = Default::default();
+        }
+        self.set_view_in(&copy, table, view, Some(group), keep_unnamed, order_needs_key, false)?;
+        let filters = copy
+            .borrow()
+            .filters
+            .iter()
+            .filter(|f| f.group == group)
+            .cloned()
+            .collect();
+        Ok(filters)
     }
 }
 

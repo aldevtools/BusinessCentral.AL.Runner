@@ -773,7 +773,8 @@ codeunit 75191 "PG EPU Tests"
 "#;
 
 /// Every unmeasured shape of a Card or ListPlus host reads the blank record, as before the change; on the List host the read
-/// is refused, with the fact that left the measured cells. Each test raises what the part's action logged.
+/// is refused, with the fact that left the measured cells. A non-key link term and a SourceTableView on a Card host are
+/// measured since (corpus PR 1850). Each test raises what the part's action logged.
 #[test]
 fn empty_list_part_rec_outside_the_measured_shape() {
     // Each test alone: the test pins each shape's own result, not what an earlier refused one leaves (ADR-083).
@@ -785,11 +786,19 @@ fn empty_list_part_rec_outside_the_measured_shape() {
             "ListView" | "ListEdit" => !matches!(outcome, Outcome::NotRun(m)
                 if m.starts_with("a read of Rec of a part that shows no row")
                     && m.contains("(the part page has a property, a trigger")),
-            _ => {
-                !matches!(outcome, Outcome::Fail(m) if m == "act=0//0/")
-                    && !matches!(outcome, Outcome::NotRun(m) if m.ends_with("this failure is not trusted: act=0//0/"))
-            }
+            // Measured since by corpus PR 1850 (Assumption::NoRowPartViewOrNonKeyLink): a link term outside the key sets
+            // nothing and the key values stay (NoRowPartListTemp.al:5180 Rec_LT_L2_V1_A), a SourceTableView const on a key
+            // field puts its value on Rec (:7777 Rec_LT_L7_V5_A).
+            "CardView_NonKeyLink" | "CardEdit_NonKeyLink" => !flagged_fail(outcome, "act=75180//0/"),
+            "CardView_SourceTableView" | "CardEdit_SourceTableView" => !flagged_fail(outcome, "act=75180/A/5/"),
+            _ => !flagged_fail(outcome, "act=0//0/"),
         })
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Whether `outcome` is a failure with message `m`, clean or under an assumption (a failure that is not trusted).
+fn flagged_fail(outcome: &Outcome, m: &str) -> bool {
+    matches!(outcome, Outcome::Fail(f) if f == m)
+        || matches!(outcome, Outcome::NotRun(f) if f.ends_with(&format!("this failure is not trusted: {m}")))
 }
