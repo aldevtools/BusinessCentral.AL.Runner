@@ -2454,7 +2454,7 @@ impl Session {
         if !self.validate_sites.is_empty() {
             self.note_record_op_under_validate(method, rec, args);
         }
-        self.note_record_touch(Some(method), rec);
+        self.note_record_touch(Some(method), rec, args);
         self.probed_source_before(method, rec, args);
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);

@@ -1903,7 +1903,82 @@ impl Session {
         ValidateSite::TestPageControl {
             new_line_of_trapped_static_card: self.new_line_of_trapped_static_card(st),
             after_go_to_key_on_card: self.write_after_go_to_key_on_card(st),
+            trapped_static_list_line: self.trapped_static_list_line(st),
         }
+    }
+
+    /// The control written is on a line of a List page that AL code opened with a static `Page.Run(Id, Rec)` and
+    /// `TestPage.Trap()` caught, at the top level, the test's calls since the open being exactly `New()` or `First()` and
+    /// then this write, on a page whose own code is no more than the pinned shapes' (cells `R04` and `R05`, and `P01` to `P03`
+    /// of the local probe, assumption `by-value-hand-on-view`; the page of `P01` to `P03` has no code, that of `R04` and `R05`
+    /// an OnOpenPage that sets a group 2 filter and a DataCaptionFields property). The page call form of
+    /// `ValidateSite::TestPageControl` that `by_value_view/hand_on.rs` `own_rec_hand_on` takes.
+    fn trapped_static_list_line(&self, st: &St) -> bool {
+        const NO_CODE: super::pinned_shape::PinnedCode = super::pinned_shape::PinnedCode {
+            triggers: &[],
+            control_triggers: &[],
+            properties: &[],
+            action_props: Some(&[]),
+            part_props: None,
+            table_triggers: &[],
+            action_groups: false,
+        };
+        const OPEN_PAGE_ONLY: super::pinned_shape::PinnedCode = super::pinned_shape::PinnedCode {
+            triggers: &["onopenpage"],
+            properties: &["datacaptionfields"],
+            // The page of cells `R04` and `R05` of probe3 has the action of Base Application's page 7501 (`RunObject`,
+            // `RunPageLink` on two fields, a promoted action reference): the readings equal those of the page without it.
+            action_props: Some(&["runpagelink"]),
+            action_groups: true,
+            ..NO_CODE
+        };
+        let trapped_static = {
+            let s = st.borrow();
+            s.caught_by_trap && s.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord) && !s.modal
+        };
+        let line = matches!(
+            Self::test_calls_all_succeeded_over_inserts(st).as_deref(),
+            Some([TestCall::Page(PageMethod::New | PageMethod::First), TestCall::Write(_)])
+        );
+        trapped_static
+            && line
+            && self.is_list_page(st)
+            && (self.page_own_code_is(st, &NO_CODE)
+                || (self.page_own_code_is(st, &OPEN_PAGE_ONLY) && self.open_page_reads_as_cells(st)))
+    }
+
+    /// Whether the OnOpenPage of page `st` reads as that of the page of cells `R04` and `R05` (local probe, assumption
+    /// `by-value-hand-on-view`; corpus PR 1790, merged, not pinned yet, record/filters/ByValueTriggerHandlerScopePage.al:204-215),
+    /// which is also the OnOpenPage of Base Application's page 7501 "Item Attribute Values": the filter on the Integer field
+    /// `Attribute ID` of the source table, the first field of its primary key (as in the cells' table `BTS Value`, :75, and in
+    /// table 7502), copied into filter group 2, calling no procedure. Any other body or table keeps main's answer (review of
+    /// PR 9888, round 1).
+    fn open_page_reads_as_cells(&self, st: &St) -> bool {
+        const CELL_OPEN_PAGE: &str = "var AttributeID: Integer; begin if (Rec.GetFilter(«F») <> '') then begin AttributeID := \
+            Rec.GetRangeMin(«F»); end; if (AttributeID <> 0) then begin Rec.FilterGroup(2); Rec.SetRange(«F», AttributeID); \
+            Rec.FilterGroup(0); end; end";
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let o = &engine.program.objects[object];
+        let table = o.rec_slot.and_then(|s| match o.globals.get(s)?.ty {
+            RtType::Record(t, _) => engine.program.objects.get(t as usize)?.table.as_ref(),
+            _ => None,
+        });
+        let attribute_id = table.and_then(|t| {
+            let first = *t.keys.first()?.first()?;
+            let f = t.fields.get(first)?;
+            (f.name == "Attribute ID" && f.ty == RtType::Integer).then_some(first)
+        });
+        let (Some(page), Some(field)) = (o.page.as_ref(), attribute_id) else {
+            return false;
+        };
+        let mut callees = Vec::new();
+        let text = page
+            .triggers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case("onopenpage"))
+            .and_then(|&(_, r)| super::pinned_body::routine_text(&engine.program, object, r, &mut callees));
+        text.as_deref() == Some(CELL_OPEN_PAGE.replace("«F»", &format!("field#{field}")).as_str()) && callees.is_empty()
     }
 
     /// The control written is on a Card the test opened with its own `OpenEdit` (`PageState::test_open_edit`), right after
@@ -1919,6 +1994,7 @@ impl Session {
             action_props: None,
             part_props: None,
             table_triggers: &[],
+            action_groups: false,
         };
         matches!(
             Self::test_calls_all_succeeded(st).as_deref(),

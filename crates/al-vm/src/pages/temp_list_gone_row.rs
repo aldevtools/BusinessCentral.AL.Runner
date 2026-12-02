@@ -25,6 +25,7 @@ const CODE: PinnedCode = PinnedCode {
     action_props: Some(&["applicationarea"]),
     part_props: None,
     table_triggers: &["onmodify"],
+    action_groups: false,
 };
 
 impl Session {

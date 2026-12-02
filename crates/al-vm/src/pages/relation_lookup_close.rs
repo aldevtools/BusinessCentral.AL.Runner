@@ -136,6 +136,7 @@ impl Session {
                     action_props: None,
                     part_props: None,
                     table_triggers: &[],
+                    action_groups: false,
                 },
             )?;
         Ok((field_ok && lookup_page).then_some(origin))
