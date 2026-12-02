@@ -105,7 +105,7 @@ codeunit 52712 "SR F Function"
     end;
 }
 
-// Hub, Disabled after A: keeps the mark on every test (the carry it starts from holds the login).
+// Hub, Disabled after A: carries the held login (`carried_mark`); only a test that can see it keeps the mark.
 codeunit 52713 "SR D Disabled"
 {
     Subtype = Test;
@@ -118,6 +118,14 @@ codeunit 52713 "SR D Disabled"
         Lib: Codeunit "SR Lib";
     begin
         Lib.Equal(3, Lib.Sum(1, 2), 'sum');
+    end;
+
+    [Test]
+    procedure D_ReadsLoginTable()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(1, Lib.LoginRows(), 'login rows');
     end;
 }
 

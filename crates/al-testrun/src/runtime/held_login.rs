@@ -222,8 +222,7 @@ pub(super) fn held_reads(
 /// codeunit, gave it: the rows an earlier Disabled codeunit committed, which a later codeunit sees whatever the login
 /// (QuCommitIsolation.al:711-760, corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees), and session state that lasts for
 /// the session (TestCuP7BReader.al:24-37). Not moved, the session keeps them: a login of which the runner noted nothing
-/// (`held_opened` `None`); a later codeunit under Disabled isolation takes the mark again for every test (run.rs
-/// `carried_company_open`).
+/// (`held_opened` `None`). A later codeunit under Disabled isolation adds its carry mark here ([`carried_mark`]).
 pub(super) fn held_marks(
     held: Option<&al_vm::HeldLogin>,
     own_login: bool,
@@ -251,6 +250,24 @@ pub(super) fn held_marks(
         marks,
     });
     hits.without(marks)
+}
+
+/// The mark of a Disabled codeunit that carries the run's one login (`carried_company_open` `Ok(true)`): with the marks
+/// of a held login it took ([`held_marks`]), only its tests that can see that login carry it, as there; a codeunit that
+/// holds the login it ran (`LoginPlan::HoldHub`) marks every test (LgnDisabledLoginWrites.al:348, :471: one login,
+/// none in a later Disabled codeunit).
+pub(super) fn carried_mark(
+    mut wrote: crate::install::CompanyOpenWrites,
+    hits: al_builtins::assumptions::HitBits,
+) -> (crate::install::CompanyOpenWrites, al_builtins::assumptions::HitBits) {
+    let mark = al_builtins::assumptions::Assumption::HubDisabledLoginOnce;
+    match wrote.held_marks.as_mut() {
+        Some(held) => {
+            held.marks = held.marks.with(mark);
+            (wrote, hits)
+        }
+        None => (wrote, hits.with(mark)),
+    }
 }
 
 /// How what the session wrote when it opened the company meets what a Disabled codeunit carries: `Ok(true)` when the

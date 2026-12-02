@@ -742,11 +742,12 @@ fn run_codeunit_inner(
     // meet the ones carried over is not pinned, except for the run's one login on the hub (`login_once_on_hub`).
     let carries = isolation == TestIsolation::Disabled && !execute;
     let held = session.login_held().is_some();
-    let company_open_marks = match carried_company_open(held, scratch.hub, isolation, execute, carries, &company_open) {
-        Ok(true) => company_open_marks.with(al_builtins::assumptions::Assumption::HubDisabledLoginOnce),
-        Ok(false) => company_open_marks,
-        Err(why) => return all(Outcome::NotRun(why.into())),
-    };
+    let (company_open, company_open_marks) =
+        match carried_company_open(held, scratch.hub, isolation, execute, carries, &company_open) {
+            Ok(true) => held_login::carried_mark(company_open, company_open_marks),
+            Ok(false) => (company_open, company_open_marks),
+            Err(why) => return all(Outcome::NotRun(why.into())),
+        };
     let changes_from = session.store_mut().change_counter();
     let row_versions_from = session.row_versions_handed_out();
     let carried_from = carries.then(|| session.capture_baseline());

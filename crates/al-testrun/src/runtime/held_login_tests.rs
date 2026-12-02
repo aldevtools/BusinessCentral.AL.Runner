@@ -380,3 +380,25 @@ fn without_a_noted_held_login_the_session_keeps_its_marks() {
     );
     assert!(wrote.held_marks.is_none());
 }
+
+// A Disabled codeunit that carries the held login: with held marks, the carry mark joins them (only a test that can see the
+// login carries it); the codeunit that holds the login it ran (no held marks) marks every test.
+#[test]
+fn a_disabled_codeunit_after_the_holder_marks_only_tests_that_see_the_login() {
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let mark = Assumption::HubDisabledLoginOnce;
+    let (_, every) = super::held_login::carried_mark(CompanyOpenWrites::default(), HitBits::EMPTY);
+    assert_eq!(every, HitBits::EMPTY.with(mark));
+    let with_held = CompanyOpenWrites {
+        held_marks: Some(crate::install::HeldMarks {
+            tables: Default::default(),
+            singles: Default::default(),
+            session: false,
+            marks: HitBits::EMPTY,
+        }),
+        ..Default::default()
+    };
+    let (wrote, hits) = super::held_login::carried_mark(with_held, HitBits::EMPTY);
+    assert_eq!(hits, HitBits::EMPTY);
+    assert_eq!(wrote.held_marks.map(|m| m.marks), Some(HitBits::EMPTY.with(mark)));
+}
