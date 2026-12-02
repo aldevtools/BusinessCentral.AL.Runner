@@ -232,8 +232,10 @@ def check_nightly_identical(repo, run_id, n, versions, which, decision):
 def check_nightly_comparison(repo, corpus, run_id, run, manifest):
     """Decision 5: the newest nightly run at or before the run's commit does not report a difference
     (check_nightly_identical, for every BC version of the run's manifest). With no nightly at or before the commit, a
-    full run passes (no comparison is open) and a run that reuses results is refused (nothing compared them)."""
-    nightlies = list_nightlies(repo, run_id, run, completed=True)
+    full run passes (no comparison is open) and a run that reuses results is refused (nothing compared them).
+    A cancelled nightly compared nothing and is passed over: since the corpus owner decision of 2026-12-02 (corpus ci.yml,
+    job prepare) a scheduled run of a commit that already has a green scheduled run cancels itself before any leg."""
+    nightlies = [n for n in list_nightlies(repo, run_id, run, completed=True) if n.get("conclusion") != "cancelled"]
     before = [n for n in nightlies if is_ancestor(corpus, n["headSha"], run["headSha"])]
     if not before:
         if is_full(manifest):

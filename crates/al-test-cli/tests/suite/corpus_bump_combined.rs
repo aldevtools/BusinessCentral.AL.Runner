@@ -804,6 +804,23 @@ fn only_the_newest_nightly_at_or_before_the_commit_counts() {
 }
 
 #[test]
+fn a_cancelled_nightly_at_or_before_the_commit_is_passed_over() {
+    // Corpus owner decision 2026-12-02 (corpus ci.yml, job prepare): a scheduled run of a commit that already has a
+    // green scheduled run cancels itself before any leg, so it has no manifest and compared nothing. The newest nightly
+    // at or before the commit that was not cancelled is the one that counts.
+    let c = corpus();
+    let mut s = Spec::full(&c, &c.c1);
+    let mut skipped = night(16, &c.c1, None);
+    skipped.conclusion = "cancelled".into();
+    s.nightlies = vec![night(15, &c.c0, Some("identical")), skipped];
+    let out = accepted(&c, &s);
+    assert!(
+        out.contains("nightly run 15 at or before its commit reports no difference"),
+        "{out}"
+    );
+}
+
+#[test]
 fn a_combined_run_with_no_nightly_before_it_is_refused() {
     let c = corpus();
     let mut s = Spec::combined(&c);
