@@ -1221,6 +1221,23 @@ impl PageState {
             && (test_open || trapped || run || modal)
     }
 
+    /// Whether this page was opened on one of the routes the probe of a variable control's modify() validate triggers measures on
+    /// a ListPlus page (corpus PR 1822, pages/extensions/ModifyVariableControlPageTypes.al:649-:841): the routes of
+    /// `opened_by_a_cell_route`, the test's own OpenNew (:724), and the static `Page.RunModal(Id)` without a record, called as a
+    /// statement, answered by a ModalPageHandler (:828). Every route is still as it opened: no Edit or View action since, and the
+    /// page is not, and never was, in lookup mode.
+    pub(crate) fn opened_by_a_validate_cell_route(&self) -> bool {
+        let as_opened = self.open
+            && !self.mode_switched_since_open
+            && !self.lookup
+            && self.lookup_kind == LookupKind::None
+            && !self.lookup_page_from_table;
+        let test_new = self.opened_by_test && self.mode == PageMode::New;
+        let modal_without_record =
+            self.modal && !self.caught_by_trap && !self.static_run_record && self.modal_run == ModalRun::Static;
+        self.opened_by_a_cell_route() || (as_opened && (test_new || modal_without_record))
+    }
+
     /// Whether this page's rows were read only the way the probes' cells read them since it opened: the test client's
     /// reads, `First` (while no `Next` came before it) and `Next`, action invokes when `after_actions` (the page-event cells read their OnAfterGetRecord log
     /// after an action; the page-procedure cells hand nothing over after one), and no `CurrPage.Update` or `SaveRecord` of
