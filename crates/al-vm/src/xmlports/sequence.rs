@@ -157,10 +157,8 @@ impl Sequence {
                 }
                 return Ok(None);
             }
-            if self.naming.all_prefixed {
-                return unsupported(
-                    "XmlPort import of an element that declares a default namespace into a port whose every element has a prefix (not pinned)",
-                );
+            if let Some(e) = self.naming.unmeasured() {
+                return Err(e);
             }
             return Err(schema_error(self.list(format!(
                 "The element '{}' has invalid child element '{name}' in namespace '{ns}'.",
@@ -170,14 +168,9 @@ impl Sequence {
         if let Some(found) = self.accept_name(schema, name)? {
             return Ok(Some(found));
         }
-        let shown_name = match (&self.qualify, self.naming.child(name)) {
-            (Some(ns), _) => format!("{name}' in namespace '{ns}"),
-            (None, Some(shown)) => shown,
-            (None, None) => {
-                return unsupported(
-                    "XmlPort import of a prefixed element where another is expected, into a port whose every element has a prefix (not pinned)",
-                );
-            }
+        let shown_name = match &self.qualify {
+            Some(ns) => format!("{name}' in namespace '{ns}"),
+            None => self.naming.child(name)?,
         };
         Err(schema_error(self.list(format!(
             "The element '{}' has invalid child element '{shown_name}'.",
@@ -219,10 +212,8 @@ impl Sequence {
         if done && (self.pos + 1..self.decl.len()).all(|j| self.optional[j]) {
             return Ok(());
         }
-        if self.naming.all_prefixed {
-            return unsupported(
-                "XmlPort import of an element with incomplete content into a port whose every element has a prefix (not pinned)",
-            );
+        if let Some(e) = self.naming.unmeasured() {
+            return Err(e);
         }
         Err(schema_error(self.list(format!(
             "The element '{}' has incomplete content.",

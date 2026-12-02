@@ -8,8 +8,8 @@
 //! (xmlports/import/XpTNamespaces.al:44-97, :231 Import_PrefixedAsExported). Every other layout keeps the rules of
 //! `import_xml.rs`.
 
-use super::*;
 use super::import_xml::{foreign_prefix, read_failure};
+use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 /// Which elements of a measured schema (`measured_nodes`) carry the one prefix `p` the port declares.
@@ -95,25 +95,16 @@ fn measured_nodes(xp: &ir::XmlPort) -> Option<(usize, usize, [usize; 2])> {
 }
 
 /// Whether every import into the port fails with the empty-prefix error, whatever the document: a prefix on the root text
-/// element and a table element, the field elements without one (XpTNamespaces.al:44-97, :231), and the root-only and
-/// table-only layouts (XpPrefixedImport.al:357 "LT XpP Import Root Only", :402 "LT XpP Import Table Only"). A port whose
-/// every element carries a prefix in another layout than `AllPrefixed` is refused: BC imports into the measured one
-/// (XpPrefixedImport.al:312) and gives a schema error for one with two prefixes (:537 TwoPrefixes_Outcomes), whose text
-/// is not modelled.
-pub(super) fn empty_prefix_port(xp: &ir::XmlPort, top: usize) -> Result<bool, Signal> {
+/// element and a table element (XpTNamespaces.al:44-97, :231), and the root-only and table-only layouts
+/// (XpPrefixedImport.al:357 "LT XpP Import Root Only", :402 "LT XpP Import Table Only"). A port whose every element carries
+/// a prefix outside the measured layouts (three fields, a trigger, two prefixes, ...) keeps this answer, as on main, until a
+/// probe measures it; `AllPrefixed` does not reach here.
+pub(super) fn empty_prefix_port(xp: &ir::XmlPort, top: usize) -> bool {
     if matches!(layout(xp), Some(Layout::RootOnly | Layout::TableOnly)) {
         assume(Assumption::XmlportPrefixedImport);
-        return Ok(true);
+        return true;
     }
-    if !prefixed_root_and_table(xp, top) {
-        return Ok(false);
-    }
-    if xp.nodes.iter().all(|n| n.ns_prefix.is_some()) {
-        return unsupported(
-            "XmlPort import into a port whose every element has a NamespacePrefix, in a layout other than the measured one (not pinned)",
-        );
-    }
-    Ok(true)
+    prefixed_root_and_table(xp, top)
 }
 
 /// Whether the root text element and a table element below it both carry a NamespacePrefix that the port declares.
@@ -154,7 +145,7 @@ pub(super) fn fields_only_root(xp: &ir::XmlPort, top: usize, local: &str, ns: &s
 pub(super) struct Naming {
     /// The port's namespace, for a parent element that carries the prefix (`AllPrefixed`).
     pub(super) parent_ns: Option<String>,
-    /// The layout is `AllPrefixed`: an error other than an unprefixed child where another is expected is refused.
+    /// The layout is `AllPrefixed`: an error other than an unprefixed child where another is expected is `unmeasured`.
     pub(super) all_prefixed: bool,
     /// The prefix and namespace of a `FieldsOnly` port: a child written `p:Name` is shown as `Name` in that namespace.
     pub(super) child_ns: Option<(String, String)>,
@@ -186,22 +177,29 @@ impl Naming {
         }
     }
 
-    /// The name of an invalid child element `name` as the error shows it, `None` when it is not modelled.
-    pub(super) fn child(&self, name: &str) -> Option<String> {
+    /// The error of a child the `AllPrefixed` port's check does not model (a prefixed child where another is expected,
+    /// an element that declares a default namespace, incomplete content): main's answer for this port, the empty-prefix
+    /// error (XpTNamespaces.al:52), until a probe measures it. `None` in any other port.
+    pub(super) fn unmeasured(&self) -> Option<Signal> {
+        self.all_prefixed.then(empty_prefix_error)
+    }
+
+    /// The name of an invalid child element `name` as the error shows it, the `unmeasured` error when it is not modelled.
+    pub(super) fn child(&self, name: &str) -> Result<String, Signal> {
         let prefixed = name.split_once(':');
         if self.all_prefixed {
             if prefixed.is_some() {
-                return None;
+                return Err(empty_prefix_error());
             }
             assume(Assumption::XmlportPrefixedImport);
-            return Some(name.to_string());
+            return Ok(name.to_string());
         }
         match (prefixed, &self.child_ns) {
             (Some((p, local)), Some((q, uri))) if p == q => {
                 assume(Assumption::XmlportPrefixedImport);
-                Some(format!("{local}' in namespace '{uri}"))
+                Ok(format!("{local}' in namespace '{uri}"))
             }
-            _ => Some(name.to_string()),
+            _ => Ok(name.to_string()),
         }
     }
 }
@@ -210,7 +208,9 @@ impl Session {
     /// An import into an `AllPrefixed` port (XpPrefixedImport.al:312 Import_Documents_Outcomes, :334
     /// Import_TwoRows_AndExportRoundTrip, :558 Attribute_Outcomes): the root written `p:<root name>` with `p` declared as
     /// the port's uri is walked with prefixed element names; a root of the root name in no namespace, in a default
-    /// namespace, with another prefix or with `p` bound to another uri is not found. A root of another name is refused.
+    /// namespace, with another prefix or with `p` bound to another uri is not found. A document the probe does not measure
+    /// (a root of another name, a namespace the port does not declare, a child the child-order check does not model, `Naming::unmeasured`) keeps
+    /// main's answer for this port, the empty-prefix error (XpTNamespaces.al:52), until a probe measures it.
     pub(super) fn xp_import_all_prefixed(
         &mut self,
         inst: &Inst,
@@ -219,9 +219,9 @@ impl Session {
         text: &str,
         (prefix, uri): (&str, &str),
     ) -> Result<(), Signal> {
-        assume(Assumption::XmlportPrefixedImport);
         let name = &schema.node(top).xml_name;
         let not_found = || {
+            assume(Assumption::XmlportPrefixedImport);
             xerr(
                 format!("The element <{name}> cannot be found in the object description."),
                 "XmlPortElementNotFound",
@@ -230,17 +230,16 @@ impl Session {
         let root = match al_builtins::xmlport::parse_prefixed_root(text, prefix, uri) {
             Ok(root) => root,
             Err(ReadFailure::RootInNamespace { local, .. }) if local == *name => return Err(not_found()),
+            Err(ReadFailure::RootInNamespace { .. }) => return Err(empty_prefix_error()),
             Err(failure) => return Err(read_failure(failure)),
         };
         if root.name == *name {
             return Err(not_found());
         }
-        if root.name != format!("{prefix}:{name}") {
-            return unsupported("XmlPort import of a root element of another name into a port whose every element has a prefix (not pinned)");
+        if root.name != format!("{prefix}:{name}") || foreign_prefix(&root, &schema.xp().namespaces) {
+            return Err(empty_prefix_error());
         }
-        if foreign_prefix(&root, &schema.xp().namespaces) {
-            return unsupported("XmlPort import of a document with namespaces the port does not declare (not pinned)");
-        }
+        assume(Assumption::XmlportPrefixedImport);
         self.xp_import_container(inst, schema, top, &root)
     }
 }

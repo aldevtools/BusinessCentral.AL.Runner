@@ -1,0 +1,15 @@
+# key	entry
+# Measured by corpus PR 1859 (XpPrefixedImport.al), served through the assumption until a bump pins it.
+NXP Repros::AllPrefixed_NoNamespace_NotFound	ASSUMED xmlport-prefixed-import (corpus PR 1859)
+NXP Repros::AllPrefixed_OtherPrefixSameUri_NotFound	ASSUMED xmlport-prefixed-import (corpus PR 1859)
+NXP Repros::AllPrefixed_PrefixedDocument_Imports	ASSUMED xmlport-prefixed-import (corpus PR 1859)
+NXP Repros::AllPrefixed_UnprefixedItem_SchemaError	ASSUMED xmlport-prefixed-import (corpus PR 1859)
+NXP Repros::FieldsOnly_PrefixedItem_InNamespace	ASSUMED xmlport-prefixed-import (corpus PR 1859)
+NXP Repros::FieldsOnly_PrefixedRoot_NotDeclared	ASSUMED xmlport-prefixed-import (corpus PR 1859)
+NXP Repros::Issue10045_InstanceForm_Imports	ASSUMED xmlport-prefixed-import (corpus PR 1859)
+NXP Repros::RootOnly_PlainDocument_EmptyPrefixError	ASSUMED xmlport-prefixed-import (corpus PR 1859)
+NXP Repros::TableOnly_PrefixedDocument_EmptyPrefixError	ASSUMED xmlport-prefixed-import (corpus PR 1859)
+# Unmeasured documents of the all-prefixed port: main's empty-prefix error is kept; the result is flagged because the prefixed walk ran before the unmeasured child.
+NXP Unmeasured::AllPrefixed_DefaultNamespaceInside	ASSUMED xmlport-prefixed-import (corpus PR 1859; main's answer kept)
+NXP Unmeasured::AllPrefixed_IncompleteItem	ASSUMED xmlport-prefixed-import (corpus PR 1859; main's answer kept)
+NXP Unmeasured::AllPrefixed_PrefixedWrongChild	ASSUMED xmlport-prefixed-import (corpus PR 1859; main's answer kept)

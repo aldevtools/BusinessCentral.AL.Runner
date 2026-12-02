@@ -242,30 +242,27 @@ impl Session {
             // xmlports/shapes-properties/BdXmlPort.al:315 BdDefaultNamespace_OnRoot, strict and lax; pages/properties/
             // 06-xmlport-dnsfalse.al:45). Pinned for a text element root of the document's local name.
             Err(ReadFailure::RootInNamespace { local, ns }) => {
-                    if prefixed_import::empty_prefix_port(xp, top)? {
-                        return Err(prefixed_import::empty_prefix_error());
-                    }
-                    if let Some(e) = prefixed_import::fields_only_root(xp, top, &local, &ns) {
-                        return Err(e);
-                    }
-                    // Named prefixes on field elements do not change it (xmlports/shapes-properties/Y83XpNsTests.al:Ns_DnNsprefix,
-                    // Ns_PwsPrefix `import dn`, needs the corpus bump).
-                    if xp.namespaces.iter().all(|(p, _)| !p.is_empty())
-                        && xp.nodes.iter().all(|n| {
-                            n.ns_prefix.is_none()
-                                || matches!(n.kind, ir::XmlNodeKind::Field | ir::XmlNodeKind::FieldAttr)
-                        })
-                        && xp.nodes[top].kind == ir::XmlNodeKind::Text
-                        && local == xp.nodes[top].xml_name
-                    {
-                        return Err(xerr(
-                            format!("The element <{local}> cannot be found in the object description."),
-                            "XmlPortElementNotFound",
-                        ));
-                    }
-                    return unsupported(
-                        "XmlPort import of a document whose root element is in a namespace (not pinned)",
-                    );
+                if prefixed_import::empty_prefix_port(xp, top) {
+                    return Err(prefixed_import::empty_prefix_error());
+                }
+                if let Some(e) = prefixed_import::fields_only_root(xp, top, &local, &ns) {
+                    return Err(e);
+                }
+                // Named prefixes on field elements do not change it (xmlports/shapes-properties/Y83XpNsTests.al:Ns_DnNsprefix,
+                // Ns_PwsPrefix `import dn`, needs the corpus bump).
+                if xp.namespaces.iter().all(|(p, _)| !p.is_empty())
+                    && xp.nodes.iter().all(|n| {
+                        n.ns_prefix.is_none() || matches!(n.kind, ir::XmlNodeKind::Field | ir::XmlNodeKind::FieldAttr)
+                    })
+                    && xp.nodes[top].kind == ir::XmlNodeKind::Text
+                    && local == xp.nodes[top].xml_name
+                {
+                    return Err(xerr(
+                        format!("The element <{local}> cannot be found in the object description."),
+                        "XmlPortElementNotFound",
+                    ));
+                }
+                return unsupported("XmlPort import of a document whose root element is in a namespace (not pinned)");
             }
             Err(failure) => return Err(read_failure(failure)),
         };
@@ -311,7 +308,7 @@ impl Session {
         // A prefix on both the root text element and a table element fails every import with an empty prefix in the text
         // (XpTNamespaces.al:44-97 Import_Prefixed*, :231 Import_PrefixedAsExported); other layouts are pinned for the export only
         // (Y17XmlPortNamespacesTests.al:60).
-        if prefixed_import::empty_prefix_port(xp, top)? {
+        if prefixed_import::empty_prefix_port(xp, top) {
             return Err(prefixed_import::empty_prefix_error());
         }
         if xp
@@ -1461,9 +1458,9 @@ pub(super) fn read_failure(failure: ReadFailure) -> Signal {
             Signal::unsupported("XmlPort import of a malformed document whose error text is not pinned")
         }
         ReadFailure::Unsupported(why) => Signal::unsupported(format!("XmlPort import of {why}")),
-        ReadFailure::RootInNamespace { .. } => Signal::unsupported(
-            "XmlPort import of a document whose root element is in a namespace (not pinned)",
-        ),
+        ReadFailure::RootInNamespace { .. } => {
+            Signal::unsupported("XmlPort import of a document whose root element is in a namespace (not pinned)")
+        }
     }
 }
 

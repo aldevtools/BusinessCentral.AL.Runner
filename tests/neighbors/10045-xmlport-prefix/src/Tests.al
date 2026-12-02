@@ -174,9 +174,9 @@ codeunit 50472 "NXP MainKept"
         Helper.Check(50460, '<Items xmlns:p=''urn:xp''><Item><p:Code>Q1</p:Code><Name>n</Name></Item></Items>', 'ok:Q1=n;');
     end;
 
-    // root only with three fields: main refuses
+    // root only with three fields: outside the measured layouts, main keeps its answer
     [Test]
-    procedure RootOnlyThreeFields_Refused()
+    procedure RootOnlyThreeFields()
     var
         Helper: Codeunit "NXP Helper";
     begin
@@ -184,7 +184,7 @@ codeunit 50472 "NXP MainKept"
     end;
 }
 
-codeunit 50473 "NXP Refused"
+codeunit 50473 "NXP Unmeasured"
 {
     Subtype = Test;
 

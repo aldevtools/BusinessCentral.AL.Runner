@@ -503,14 +503,17 @@ mod tests {
         // An element that inherits a default namespace is not carried over; the element that declares it keeps the declaration
         // as its `xmlns` attribute (the port names or skips it, corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements).
         assert!(matches!(
-            parse("<a xmlns=\"u\"><b/></a>"),
+            parse("<a><c xmlns=\"u\"><b/></c></a>"),
             Err(ReadFailure::Unsupported(_))
         ));
         // A root element in a namespace is told apart for the port to report (al-vm xmlports.rs); an empty default namespace
         // is none.
         assert_eq!(
             parse("<a xmlns=\"u\"/>"),
-            Err(ReadFailure::RootInNamespace { local: "a".into(), ns: "u".into() })
+            Err(ReadFailure::RootInNamespace {
+                local: "a".into(),
+                ns: "u".into()
+            })
         );
         // A root in the namespace of the port's prefix, written with that prefix, is read with its prefix; any other root in a
         // namespace stays told apart.
@@ -520,7 +523,10 @@ mod tests {
         assert_eq!((e.name.as_str(), e.attr("xmlns:p")), ("p:a", Some("u")));
         for doc in ["<x:a xmlns:x=\"u\"/>", "<p:a xmlns:p=\"v\"/>", "<a xmlns=\"u\"/>"] {
             assert!(
-                matches!(parse_prefixed_root(doc, "p", "u"), Err(ReadFailure::RootInNamespace { .. })),
+                matches!(
+                    parse_prefixed_root(doc, "p", "u"),
+                    Err(ReadFailure::RootInNamespace { .. })
+                ),
                 "{doc}"
             );
         }
