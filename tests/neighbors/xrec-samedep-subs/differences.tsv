@@ -1,7 +1,7 @@
 # key	entry
 LT NB Bulk Tests::Bulk_DeleteAll_True_Filtered	ASSUMED table-ext-same-dependency-app (corpus PR 1812 XRecSameDepSubTests.al: subscribers of the table events in a table's own dependency app; main answers with the caller's key or the extension's app order)
 LT NB Bulk Tests::Bulk_ModifyAll_True_SecondKey	ASSUMED table-ext-same-dependency-app (corpus PR 1812 XRecSameDepSubTests.al: subscribers of the table events in a table's own dependency app; main answers with the caller's key or the extension's app order)
-LT NB Sub Tests::Raise_Insert_True	REFUSED an error raised by a subscriber of a table event (main passes it; no cell of corpus PR 1812 measures a raising subscriber)
+LT NB Sub Tests::Raise_Insert_True	REFUSED an error raised by a subscriber of a table event of a table placed as in corpus PR 1812 XRecSameDepSubTests.al
 LT NB Sub Tests::Served_Insert_True	ASSUMED xrec-insert-delete-call (corpus PR 1812 XRecSameDepSubTests.al: subscribers of the table events in a table's own dependency app; main refuses the xRec of Insert/Delete with a subscriber)
 LT XSD Same Tests::SameABM_Rename	ASSUMED table-ext-same-dependency-app (corpus PR 1812 XRecSameDepSubTests.al: subscribers of the table events in a table's own dependency app; main answers with the caller's key or the extension's app order)
 LT XSD Same Tests::SameAB_Rename	ASSUMED table-ext-same-dependency-app (corpus PR 1812 XRecSameDepSubTests.al: subscribers of the table events in a table's own dependency app; main answers with the caller's key or the extension's app order)
