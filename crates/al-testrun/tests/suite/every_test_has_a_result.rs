@@ -265,3 +265,66 @@ codeunit 50832 "Stub Skipped" { Subtype = Test; [Test] procedure A() begin end; 
     assert!(matches!(t.outcome, Outcome::Skipped(_)), "{:?}", t.outcome);
     assert!(!t.stubs.is_empty(), "{:?}", t.stubs);
 }
+
+/// Al-runner issue 9941 (review round 1 of its pull request): the time limit stops OnRun at a routine call too. The test
+/// runner codeunit's OnAfterTestRun for the stopped OnRun then runs to its end, as after a stopped test method
+/// (`Steps::after_on_run` clears the stop first), and the codeunit's rows keep the time-limit reason.
+#[test]
+fn on_after_test_run_after_a_stopped_on_run_runs_to_its_end() {
+    const EXTRA: &str = r#"
+codeunit 50840 "Spin OnRun" { procedure Twice(N: Integer) begin if N = 0 then exit; Twice(N - 1); Twice(N - 1); end; }
+codeunit 50841 "After Log" { SingleInstance = true; var Calls: Integer; procedure Add() begin Calls += 1; end; procedure Count(): Integer begin exit(Calls); end; }
+codeunit 50842 "Counting Runner"
+{
+    Subtype = TestRunner;
+    TableNo = "Test Method Line";
+    trigger OnRun() begin Codeunit.Run(Rec."Test Codeunit"); end;
+    trigger OnAfterTestRun(CodeunitId: Integer; CodeunitName: Text; FunctionName: Text; FunctionTestPermissions: TestPermissions; IsSuccess: Boolean)
+    var L: Codeunit "After Log";
+    begin
+        L.Add();
+    end;
+}
+codeunit 50843 "Stopped OnRun"
+{
+    Subtype = Test;
+    trigger OnRun() var S: Codeunit "Spin OnRun"; begin S.Twice(60); end;
+    [Test] procedure A() begin end;
+}
+"#;
+    let run = || {
+        CorpusRuntime::run_suites_with(
+            vec![AppSource {
+                id: "main".into(),
+                name: "main".into(),
+                dependencies: vec![],
+                files: vec![("main.al".into(), format!("{SRC}\n{EXTRA}"))],
+            }],
+            vec![al_sema::AppKind::Workspace],
+            &[],
+            &Default::default(),
+            None,
+            Default::default(),
+            &[SuiteRun::everything()],
+            &RunOptions {
+                test_runner: TestRunner::Codeunit(50842),
+                test_time_limit: Some(std::time::Duration::from_secs(1)),
+                ..RunOptions::default()
+            },
+        )
+    };
+    let rt = std::thread::Builder::new()
+        .stack_size(al_testrun::RUNNER_STACK)
+        .spawn(run)
+        .unwrap()
+        .join()
+        .unwrap();
+    let rows: Vec<_> = rt.results().iter().filter(|t| t.codeunit == 50843).collect();
+    assert!(!rows.is_empty(), "{:?}", rt.results());
+    for t in rows {
+        match &t.outcome {
+            Outcome::NotRun(r) => assert!(r.contains("time limit"), "{}: {r}", t.test),
+            o => panic!("{}: {o:?}", t.test),
+        }
+    }
+}

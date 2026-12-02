@@ -399,6 +399,66 @@ fn parity_without_the_first_test_refuses_a_runner_function_sequence_read() {
     );
 }
 
+/// Issue 9941 (review round 1): an excluded test does not run. Under `--isolation test` (a runner with TestIsolation =
+/// Function) the NumberSequence and IsolatedStorage log of a codeunit is kept only when the tests that run are its
+/// `[Test]` methods in declaration order from the first one, none left out between them (al-testrun `run.rs`
+/// `runs_from_the_first_test`), as with `--run-selected-only` and `--parity`. So an excluded test that is not the last one
+/// turns the log off for the whole codeunit, and the read in test b of the E1 cell of corpus PR 1624 (assumption
+/// `runner-function-storage`) is not run. Main ran the excluded test and served the read (flagged), from a run of a
+/// program BC does not run; no cell measures a codeunit with a test left out. Without the exclusion it is still served.
+#[test]
+fn an_excluded_later_test_refuses_a_runner_function_sequence_read() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("seq");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000009945", "SeqExcluded", &[]),
+    );
+    write(
+        &dir,
+        "src/Tests.al",
+        "codeunit 50740 \"Seq Install\"\n{\n    Subtype = Install;\n\n    trigger OnInstallAppPerCompany()\n    begin\n        NumberSequence.Insert('CLS1', 100, 1, false);\n        if NumberSequence.Next('CLS1', false) = 0 then;\n    end;\n}\n\n\
+         codeunit 50741 \"Seq Excluded\"\n{\n    Subtype = Test;\n\n    var\n        Base: BigInteger;\n\n    [Test]\n    procedure T1_Changes()\n    begin\n        Base := NumberSequence.Current('CLS1', false);\n        Commit();\n        if NumberSequence.Next('CLS1', false) = 0 then;\n    end;\n\n    [Test]\n    procedure T2_Reads()\n    begin\n        if NumberSequence.Current('CLS1', false) <> Base + 1 then\n            Error('current %1, base %2', NumberSequence.Current('CLS1', false), Base);\n    end;\n\n    [Test]\n    procedure T3_Excluded()\n    begin\n    end;\n\n    [Test]\n    procedure T4_Other()\n    begin\n    end;\n}\n",
+    );
+    let run = |extra: &[&str]| {
+        let mut args = vec![
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            "28.5.0.0",
+        ];
+        args.extend_from_slice(extra);
+        json_of(&alrunner(&args))
+    };
+    let doc = run(&[]);
+    let served = row(&doc, "Codeunit50741.T2_Reads");
+    assert_eq!(
+        (&served["status"], &served["flagged"]),
+        (&"pass".into(), &true.into()),
+        "{doc}"
+    );
+    let doc = run(&["--exclude-test-exact", "Codeunit50741.T3_Excluded"]);
+    assert!(!doc.to_string().contains("T3_Excluded"), "{doc}");
+    let reads = row(&doc, "Codeunit50741.T2_Reads");
+    assert_eq!(
+        (&reads["status"], &reads["notRun"]),
+        (&"error".into(), &true.into()),
+        "{doc}"
+    );
+    assert!(
+        reads["message"]
+            .as_str()
+            .unwrap()
+            .contains("changed number sequence 'CLS1' that existed before it"),
+        "{doc}"
+    );
+}
+
 /// Issue 6133 (finding 3): `AL_PROFILE` writes its file when the run ends, also for a run shorter than the profiler's
 /// periodic write (5 s), such as one test with `--run-selected-only`.
 #[test]
