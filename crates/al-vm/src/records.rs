@@ -522,7 +522,34 @@ impl Session {
         }
     }
 
-    /// Why the caption of the table with object index `object` is not pinned, if it is not.
+    /// The key values of `Get(RecordId)` on table `t` (`args`), or the answer of `Get` when the RecordId names no row of `t`;
+    /// `Continue(None)` when `args` is no RecordId. `Get(RecordId)`: the row the RecordId names, as RecordRef.Get(RecordId)
+    /// does (corpus recordref-fieldref/recordref/TestRecordRefKeys.al:48). The Record form is pinned for a row that exists
+    /// (record/TestSetAutoCalcFieldsOnGet.Codeunit.al:68-79; Base Application's Item Category Management does
+    /// `ItemCategory.Get(RecId)`).
+    pub(crate) fn get_record_id_key(
+        &mut self,
+        t: &TableDef,
+        args: &[Value],
+    ) -> std::ops::ControlFlow<Result<Value, Signal>, Option<Vec<Value>>> {
+        use al_builtins::value::LibraryValue as L;
+        use std::ops::ControlFlow::{Break, Continue};
+        let [Value::Library(_, l)] = args else {
+            return Continue(None);
+        };
+        match &*l.borrow() {
+            L::RecordId { table, key, .. } if *table == t.object => Continue(Some(key.clone())),
+            L::RecordId { table, .. } => Break(self.get_other_tables_record_id(t, *table as usize)),
+            L::RecordIdNoTable(_) => Break(Err(Signal::unsupported(
+                "Get of a RecordId of a table number no table has (not pinned)",
+            ))),
+            // An empty RecordId finds no row: false, no error (record/lt-record-conversion-assumptions/
+            // GetRecordId.al: P98_Get_RecordId_Empty). With the result unused the outcome is not pinned.
+            L::Empty if self.ret_used => Break(Ok(Value::Boolean(false))),
+            _ => Continue(None),
+        }
+    }
+
     /// `Get` with the RecordId of table `other` (record/crud/GetRecordId.al:123-164, al-runner
     /// issue 5795): with the result used it answers false and raises nothing (P98_Get_RecordId_OtherTable_ResultUsed) and
     /// sets no last error: after ClearLastError both texts stay empty, an earlier error stays the last one

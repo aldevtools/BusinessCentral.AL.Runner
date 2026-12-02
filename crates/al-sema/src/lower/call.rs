@@ -354,10 +354,15 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The id of the implementation for a call whose argument is written as a Variant, where BC treats it apart.
+    /// The id of the implementation for a call whose argument is written as a Variant, or typed RecordId, where BC treats
+    /// it apart.
     fn variant_argument_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
         let variant = |i: usize| args.get(i).is_some_and(|a| matches!(self.ty_of(a), Ty::Variant));
         match id {
+            // A RecordId that `Evaluate` made from a table number no table has formats as `Table <number>` when the argument
+            // is typed RecordId (corpus PR 1863, EvaluateRecordIdTableNumber.al:139, :158, :259); through a Variant it is not
+            // measured and refuses (al-builtins `format_value`).
+            "System.Format#1" if args.first().is_some_and(|a| self.is_record_id(a)) => Some("System.FormatRecordId#1"),
             "System.Format#1" if args.len() >= 3 && variant(0) => Some("System.FormatVariant#1"),
             // A record that reaches GetTable through a Variant loses its ChangeCompany (types/lt-cw-variant-leads/
             // CwVariantChangeCompany.al:CW_Variant_KeepsOrDropsChangeCompany `variant to recordref`).
@@ -738,11 +743,6 @@ impl Lowerer<'_> {
                     "ErrorInfo.CreateLiteral#1".to_string()
                 } else if matches!(id.as_str(), "Record.FieldError#1" | "Record.FieldError#2") && args.len() == 2 {
                     self.field_error_variant_id(&id, args)
-                } else if id == "System.Format#1" && args.first().is_some_and(|a| self.is_record_id(a)) {
-                    // A RecordId that `Evaluate` made from a table number no table has formats as `Table <number>` when the
-                    // argument is typed RecordId (corpus PR 1863, EvaluateRecordIdTableNumber.al:139, :158, :259); through a
-                    // Variant it is not measured and refuses (al-builtins `format_value`).
-                    "System.FormatRecordId#1".to_string()
                 } else if let Some(variant_id) = self.variant_argument_id(&id, args) {
                     variant_id.to_string()
                 } else if let Some(field_value_id) = self.field_value_argument_id(&id, args) {

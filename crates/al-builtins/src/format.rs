@@ -325,7 +325,8 @@ fn bigtext_text(l: &crate::value::LibraryValue) -> Result<String, String> {
     }
 }
 
-/// The values `Format` does not read: a column a platform row leaves unknown (refused), and a SQL counter value.
+/// The values `Format` does not read: a column a platform row leaves unknown (refused), a SQL counter value, and a RecordId of
+/// a table number no table has.
 fn format_unread(v: &Value, length: i32, standard: i32) -> Option<Result<String, FormatFail>> {
     match v {
         Value::Unknown(why) => Some(Err(FormatFail::Unsupported(why.to_string()))),
@@ -344,6 +345,11 @@ fn format_unread(v: &Value, length: i32, standard: i32) -> Option<Result<String,
         Value::SqlCount(_) => Some(Err(FormatFail::Unsupported(crate::sqlcount::refusal_text(
             "Format with a length or a standard format",
         )))),
+        // Served by `System.FormatRecordId#1` only (`native::format_fns::format_record_id_no_table`).
+        v if crate::value::record_id_no_table(v).is_some() => Some(Err(FormatFail::Unsupported(
+            "a RecordId of a table number no table has, formatted other than by Format with format 0 or 9 (not pinned)"
+                .into(),
+        ))),
         _ => None,
     }
 }
@@ -714,13 +720,6 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
                 } else {
                     format!("{shown}: {}", key.join(","))
                 }
-            }
-            // Served by `System.FormatRecordId#1` only (`native::format_fns::format_record_id_no_table`).
-            crate::value::LibraryValue::RecordIdNoTable(_) => {
-                return Err(FormatFail::Unsupported(
-                    "a RecordId of a table number no table has, formatted other than by Format with format 0 or 9 (not pinned)"
-                        .into(),
-                ));
             }
             _ => String::new(),
         },
