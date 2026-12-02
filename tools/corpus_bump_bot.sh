@@ -3,9 +3,10 @@
 # follows the corpus branch master without a person starting it. Three steps, each usable on its own:
 #
 #   tools/corpus_bump_bot.sh find
-#       Prints `run=ID` and `sha=COMMIT` of the newest green corpus CI push or nightly (schedule) run whose commit
-#       is on master after the pin and passes the checks of tools/corpus_bump.sh (--dry-run). Prints nothing when there
-#       is none.
+#       Prints `run=ID` and `sha=COMMIT` of the newest green corpus CI push, nightly (schedule) or by-hand
+#       (workflow_dispatch) run whose commit is on master after the pin and passes the checks of tools/corpus_bump.sh
+#       (--dry-run). Prints nothing when there is none. When no green run of these is at master's head, it says on
+#       stderr how to start one; it never starts one (owner, 2026-12-02, "Cron plus a run per bump").
 #   tools/corpus_bump_bot.sh bump RUN OUT
 #       In the checkout this script belongs to: the corpus outcomes on the old pin, then tools/corpus_bump.sh RUN
 #       without the not-passing lists (pin, oracle, harness counts), then one run on the new pin that writes the two
@@ -72,6 +73,16 @@ find_run() {
     --json databaseId,headSha,createdAt)"
   nightly="$("$gh" run list -R "$repo" --workflow "$workflow" --event schedule --branch master --status success -L 40 \
     --json databaseId,headSha,createdAt)"
+  # A full run started by hand on master (owner, 2026-12-02: the orchestrator starts one when master's head has no
+  # green full run; the corpus writes its manifest only without inputs, and corpus_bump.sh refuses one without).
+  byhand="$("$gh" run list -R "$repo" --workflow "$workflow" --event workflow_dispatch --branch master --status success \
+    -L 40 --json databaseId,headSha,createdAt)"
+  # Master is tested on a schedule that can start hours late (corpus PR 1828), so its head may have no green run yet.
+  head="$(git -C "$corpus" rev-parse "$ref")"
+  if ! python3 -c 'import json, sys; sys.exit(0 if any(r["headSha"] == sys.argv[1] for a in sys.argv[2:]
+for r in json.loads(a)) else 1)' "$head" "$nightly" "$byhand"; then
+    echo "no green full master run on ${head:0:12}: start one with gh workflow run ci.yml -R $repo --ref master" >&2
+  fi
   # Both lists merged, newest created first.
   while read -r id sha; do
     [ -n "$id" ] || continue
@@ -89,9 +100,9 @@ find_run() {
     echo "run $id: refused by the bump checks, skipped" >&2
   done < <(python3 -c '
 import json, sys
-runs = json.loads(sys.argv[1]) + json.loads(sys.argv[2])
+runs = [r for a in sys.argv[1:] for r in json.loads(a)]
 for r in sorted(runs, key=lambda r: r["createdAt"], reverse=True):
-    print(r["databaseId"], r["headSha"])' "$push" "$nightly")
+    print(r["databaseId"], r["headSha"])' "$push" "$nightly" "$byhand")
   echo "no green corpus run after the pin ${pin:0:12}" >&2
 }
 
