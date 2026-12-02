@@ -874,7 +874,7 @@ impl Session {
     /// assignments; the record the OnInsert cells :567-587 insert, `InsertWith` :527): not temporary, no row origin, no position
     /// (`RecordState::position`), no row version, and no `:=`, TransferFields or other copy of another record's fields
     /// (`RecordState::fields_from_other`).
-    fn never_read_record(&self, r: &RecordState) -> bool {
+    pub(super) fn never_read_record(&self, r: &RecordState) -> bool {
         (
             r.temporary,
             r.row_origin,
@@ -887,7 +887,7 @@ impl Session {
     /// Whether the open transaction inserted the row of the buffer `r` and wrote nothing to it since: every store write since
     /// the last Commit or rollback is noted (`stale_writes_noted`: a DeleteAll the store did in one step counts as its own note,
     /// and the cells' `AfterInsert` starts with `Item.DeleteAll()`, :336-345), and `write_notes::inserted_unwritten` holds.
-    fn inserted_unwritten_in_tx(&self, r: &RecordState) -> bool {
+    pub(super) fn inserted_unwritten_in_tx(&self, r: &RecordState) -> bool {
         self.row_writes(r, super::write_notes::inserted_unwritten)
     }
 

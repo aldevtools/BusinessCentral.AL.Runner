@@ -1,9 +1,12 @@
 //! The two call chains of corpus PR 1837 (open; table-objects/extensions/xrec-insert-delete/XRecChainsTests.al, the subscriber in
-//! XRecChainsObjects.al, the extensions and codeunits in XApp A WxcXaObjects.al; assumption `xrec-partner-chains`, al-runner
-//! issue 6924), each fact of a measured cell by equality. Every other shape keeps main's answer.
+//! XRecChainsObjects.al, the extensions and codeunits in XApp A WxcXaObjects.al) in the seven app layouts of corpus PR 1843
+//! (open; XRecLayoutTests.al, XRecLayoutObjects.al, XApps A, P, Q and R; assumption `xrec-partner-chains`, al-runner issue
+//! 6924), each fact of a measured cell by equality. Every other shape keeps main's answer.
 //!
-//! Both chains run on Base Application's tables only (its app id and the table id, never the id or a name alone), with the
-//! extension and its codeunit in one app laid out against the test codeunit's app as XApp A (`partner_app_pair`).
+//! Both chains run on Base Application's tables only (its app id and the table id, never the id or a name alone). The app that
+//! holds the extension, the codeunit or the subscriber, and what its manifest declares, are not read: 1843 gave the same
+//! values in every layout (XRecLayoutTests.al:31-32). Only the one layout it did not run keeps main's answer
+//! (`measured_layout`).
 //!
 //! Chain A, a field write to the xRec of an `Insert(true)` or `Delete(true)` of a Sales Line (table 37) that
 //! `insert_delete_xrec.rs` serves marked `XREC_OF_INSERT_DELETE_CALL` ([`Session::partner_chain_xrec_write`]): the table
@@ -14,16 +17,16 @@
 //! procedure calls, to its by-value copy, stays in the copy (:276 `A_Insert_CodeunitChangesCopy`, :322
 //! `A_Delete_CodeunitChangesCopy`). The triggers after a changed xRec keep main's answer (`LiveCall::changed`).
 //!
-//! Chain B, the xRec of a table extension procedure that the one subscriber of Customer's `OnBeforeVATRegistrationValidation`
+//! Chain B, the xRec of a table extension procedure that a subscriber of Customer's `OnBeforeVATRegistrationValidation`
 //! calls on its `var Customer` ([`Session::vat_registration_chain`], read by `through_subscriber` in `running_call_xrec.rs`):
 //! the Validate of "VAT Registration No." (field 86) runs its OnValidate, which calls `VATRegistrationValidation`, which raises
 //! the event; the procedure shares the OnValidate's xRec for reading, the record before the Validate (:406-560): every cell
 //! only reads it, so a change refuses (`XREC_CHANGED_IN_PARTNER_CHAIN`). The record untouched since the Validate started
 //! (`cell_facts`), the Validate called by the test codeunit's own procedures, the buffer one the cells made
-//! (`measured_customer_buffer`). The subscriber is in the test codeunit's app (XRecChainsObjects.al).
+//! (`measured_customer_buffer`).
 
 use super::insert_delete_xrec::CallKind;
-use super::running_call_xrec::all_params_by_var;
+use super::running_call_xrec::{OriginFacts, all_params_by_var};
 use crate::records::Rec;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, hit};
@@ -55,7 +58,7 @@ impl Session {
     /// Whether an assignment to field `pos` of `rc` (`base` is the place that holds `rc` in frame `f`, the innermost one) is
     /// a write of chain A: `rc` carries `XREC_OF_INSERT_DELETE_CALL` (the caller checks it), the newest measured call is an
     /// `Insert(true)` or `Delete(true)` of a Sales Line in its measured shape, and below `f` run, on one instance of one
-    /// table extension of a partner app (`partner_app_pair`): its `OnInsert` or `OnDelete` trigger, a `local` procedure that is
+    /// table extension: its `OnInsert` or `OnDelete` trigger, a `local` procedure that is
     /// no trigger (`ChainWxc`, WxcXaObjects.al:90), a procedure that is no trigger.
     /// - `f` is the last of these, `base` its `var` parameter, `rc` the trigger's xRec (`HandleSalesLineWxc` mode `varchg`,
     ///   WxcXaObjects.al:118-121);
@@ -104,7 +107,7 @@ impl Session {
             _ => None,
         };
         let measured = if n == d + 3 {
-            param_by_var == Some(true) && Rc::ptr_eq(rc, &t.xrec) && self.partner_app_pair(t.ext, t.ext)
+            param_by_var == Some(true) && Rc::ptr_eq(rc, &t.xrec)
         } else {
             let cu = &objects[f.object];
             let caller = self.routine_at(d + 2).1;
@@ -113,7 +116,7 @@ impl Session {
                     && matches!(caller.locals.get(i).map(|l| &l.ty), Some(RtType::Record(tb, _)) if *tb as usize == t.table)
             });
             cu.kind == ObjKind::Codeunit
-                && self.partner_app_pair(t.ext, f.object)
+                && self.measured_layout(t.ext, f.object)
                 && !Self::is_test_codeunit(cu)
                 && !self.engine.object_facts[f.object].single_instance
                 && !self.call_stack[n - 1].event
@@ -154,72 +157,92 @@ impl Session {
         self.frames.get(self.test_frame_base()).map(|&o| objects[o].app)
     }
 
-    /// Whether objects `ext` and `cu` are in one app, placed as XApp A of corpus PR 1837 against the test codeunit's app (the
-    /// tests in the main app, XRecChainsTests.al:39; the extensions and codeunits in XApp A, WxcXaObjects.al:1-6), every fact
-    /// of the manifests by equality:
-    /// - the test codeunit's app declares that app as a dependency (tests/al-language/app.json:22-27);
-    /// - that app declares exactly System Application and Base Application (tests/al-language-xapp-a/app.json:14-27);
-    /// - it is not the test codeunit's app, and not one of Microsoft's (`of_microsoft_app`; AL Language, app.json:4).
-    ///
-    /// The manifests, not how the runner loaded the app: the corpus harness compiles XApp A beside the test app, so
-    /// `AppInfo::dependency` is false for it in the cells. The header of XRecChainsTests.al lists the extension and the
-    /// codeunit in different apps as not measured.
-    fn partner_app_pair(&self, ext: usize, cu: usize) -> bool {
-        let program = &self.engine.program;
-        let app = program.objects[ext].app;
-        let (Some(x), Some(t)) = (program.apps.get(app as usize), self.test_app()) else {
-            return false;
-        };
-        let declares = |a: &al_ir::AppInfo, id: &str| a.dependencies.iter().any(|d| d.eq_ignore_ascii_case(id));
-        let mut deps: Vec<String> = x.dependencies.iter().map(|d| d.to_ascii_lowercase()).collect();
-        deps.sort();
-        program.objects[cu].app == app
-            && t != app
-            && program.apps.get(t as usize).is_some_and(|ta| declares(ta, &x.id))
-            && deps == [al_ir::BASE_APPLICATION_APP_ID, al_ir::SYSTEM_APPLICATION_APP_ID]
-            && !self.of_microsoft_app(app)
+    /// Whether the extension `ext` and the codeunit `cu` it calls are in a layout corpus PR 1843 measured
+    /// (XRecLayoutTests.al:15-26): one app holds both (layouts Main, A, AMainSub, AOtherSub, P and Q), or the extension is in
+    /// the test codeunit's app (Split: the codeunit in XApp A). Which app that is and what its manifest declares (`platform`,
+    /// `application`, dependencies) is not read: every layout gave the same values (:31-32). The layout 1843 did not run, the
+    /// extension and the codeunit in two apps neither of which is the test codeunit's, keeps main's answer.
+    fn measured_layout(&self, ext: usize, cu: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let app = objects[ext].app;
+        objects[cu].app == app || self.test_app() == Some(app)
     }
 
-    /// Whether every procedure routine `r` of object `o` calls by name is of an object in `o`'s app, and it calls none through
-    /// an interface: the extension procedure of chain B calls its codeunit in XApp A (WxcXaObjects.al:160-165).
-    fn callees_in_own_app(&self, o: usize, r: usize) -> bool {
+    /// Whether every procedure routine `r` of the extension `o` calls by name is of an object in a measured layout with it
+    /// (`measured_layout`), and it calls none through an interface: the extension procedure of chain B calls its codeunit
+    /// directly (WxlXaObjects.al:163-200, XRecLayoutObjects.al).
+    fn calls_in_measured_layout(&self, o: usize, r: usize) -> bool {
         let objects = &self.engine.program.objects;
-        let app = objects[o].app;
-        let mut own = true;
+        let mut measured = true;
         al_ir::types::for_each_expr_post(objects[o].routines[r].body.stmts(), &mut |e| match e {
-            al_ir::Expr::Call { object, .. } => own &= objects[*object].app == app,
-            al_ir::Expr::InterfaceCall { .. } => own = false,
+            al_ir::Expr::Call { object, .. } => measured &= self.measured_layout(o, *object),
+            al_ir::Expr::InterfaceCall { .. } => measured = false,
             _ => {}
         });
-        own
+        measured
     }
 
     /// Whether the Customer buffer `rc` is one the chain B cells made, read when the subscriber calls the extension procedure:
-    /// not temporary, no filter, mark, key or sort set (`XrecView::untouched`), and its origin one of four:
-    /// - none: `Init` and assignments, never in the database (XRecChainsTests.al:503 `B_Validate_NotInDatabase`);
-    /// - its own `Insert(true)` or `Insert(false)`, nothing after it (:461, :482; `buffer_of_own_insert`);
-    /// - a `Get` of the row the open transaction inserted, then its own `Modify(true)` or `Modify(false)` (:423, :442);
-    /// - a `Get` of the row the open transaction inserted, nothing after it but assignments and earlier Validates of the field
-    ///   (:406, :523, :541, :560; `SeedCust`, :97-106).
+    /// not temporary, no filter, mark, key or sort set (`XrecView::untouched`), and its origin one of these, each told apart by
+    /// the read or write that gave the buffer its row version (`VersionSource::how`), held by the variable itself with no other
+    /// record's fields copied in, in the open transaction, and the origin facts (`origin_facts`):
+    /// - no read: `Init` and assignments (XRecChainsTests.al:503 `B_Validate_NotInDatabase`; `never_read_record`);
+    /// - its own `Insert(true)` or `Insert(false)`, nothing written to the row after it (:461, :482; `inserted_unwritten_in_tx`);
+    /// - its own `Insert(false)`, then its own `Rename` (XRecLayoutTests.al:766 `B_Main_InsertThenRename` and its layouts);
+    /// - a `Get` of a version the open transaction wrote, by an Insert or a Modify of any variable (XRecChainsTests.al:406,
+    ///   :523, :541, :560; XRecLayoutTests.al:792 `B_Main_GetOfRowOtherVarModified`), or a `Get` then its own `Modify(true)`
+    ///   or `Modify(false)` in the same transaction (XRecChainsTests.al:423, :442; XRecLayoutTests.al:648
+    ///   `B_Main_GetCommittedThenModify`): the open transaction wrote the row only by an Insert or a Modify, then Modifies
+    ///   (`write_notes::inserted_or_modified`).
     ///
-    /// A Find, FindFirst, Next, Rename, a Get of a committed row and a temporary record were not run on this chain.
-    fn measured_customer_buffer(rc: &Rec) -> bool {
-        use al_builtins::value::ReadBy::Get;
+    /// Measured by corpus PR 1843 but not told apart here, so main's answer: a `Get` before a Commit and a `Modify` after it
+    /// (:736), a `Get` then a `Rename` (:678) and a `GetBySystemId` (:707): the buffer does not keep which read came before the
+    /// Commit, the Rename or the load. Not run on the chain: a Find, FindFirst, Next, a Get of a row the open transaction did
+    /// not write, a temporary record.
+    fn measured_customer_buffer(&self, rc: &Rec) -> bool {
+        use al_builtins::value::ReadBy::{Get, NoRead};
+        use al_builtins::value::{VersionHow, VersionVia};
+        const OWN_INSERT: OriginFacts = (true, false, false, false, false, NoRead);
+        const GET_WRITTEN_IN_TX: OriginFacts = (true, true, false, false, false, Get);
+        const GET_OWN_MODIFY: OriginFacts = (true, false, false, true, false, Get);
         let r = rc.borrow();
-        let origin = Self::origin_facts(&r);
-        let measured_origin = origin.is_none()
-            || Self::buffer_of_own_insert(&r)
-            || origin == Some((true, false, false, true, false, Get))
-            || origin == Some((true, true, false, false, false, Get));
-        !r.temporary && super::XrecView::of(&r).untouched() && measured_origin
+        if r.temporary || !super::XrecView::of(&r).untouched() {
+            return false;
+        }
+        if self.never_read_record(&r) {
+            return true;
+        }
+        let Some(held) = r.version_entry.0.as_ref() else {
+            return false;
+        };
+        let own = (
+            held.via,
+            held.fields_replaced,
+            held.deleted,
+            held.failed_inserts,
+            held.failed_insert_before_copy,
+            r.fields_from_other,
+        ) == (VersionVia::Own, false, false, 0, false, false);
+        let this_tx = r.row_origin.is_some_and(|o| o.commits == self.commits);
+        own && this_tx
+            && match (held.source.how, Self::origin_facts(&r)) {
+                (VersionHow::OwnInsert, Some(OWN_INSERT)) => self.inserted_unwritten_in_tx(&r),
+                (VersionHow::OwnRename, Some(OWN_INSERT)) => true,
+                (VersionHow::Get, Some(GET_WRITTEN_IN_TX)) | (VersionHow::OwnModify, Some(GET_OWN_MODIFY)) => {
+                    self.row_writes(&r, super::write_notes::inserted_or_modified)
+                }
+                _ => false,
+            }
     }
 
     /// The frame of the field OnValidate when a call of procedure `object` on `rc` from the subscriber in frame `f` (the
     /// innermost one) is chain B, every fact by equality:
-    /// - `object` is a table extension of Base Application's Customer, in a partner app (`partner_app_pair`), whose procedure
-    ///   `routine` calls procedures of its own app only (`callees_in_own_app`);
-    /// - `f` runs the one subscriber of the event, of a codeunit of the test codeunit's app not bound manually, with the event's two parameters by `var`,
-    ///   calling the procedure on its first, `rc`;
+    /// - `object` is a table extension of Base Application's Customer whose procedure `routine` calls procedures in a measured
+    ///   layout with it (`calls_in_measured_layout`), on a buffer the cells made (`measured_customer_buffer`);
+    /// - `f` runs a subscriber of the event bound statically, of a codeunit in any app, with the event's two parameters by
+    ///   `var`, calling the procedure on its first, `rc`. Other subscribers of the event may run: 1843 has one per layout
+    ///   (XRecLayoutObjects.al, WxlXaObjects.al:203-230), each acting only in its own tests; the record must be untouched
+    ///   since the Validate started (`cell_facts`, read by `through_subscriber`);
     /// - below it the event frame: Customer's `OnBeforeVATRegistrationValidation`, `[IntegrationEvent(false, false)]`, with
     ///   `var` a Customer and `var` a Boolean; below that `VATRegistrationValidation` of Customer, no trigger, no parameter,
     ///   on the instance of the OnValidate below it; below that the OnValidate of field 86, the trigger of the one
@@ -238,10 +261,9 @@ impl Session {
             return None;
         }
         let ext = object != table
-            && Self::measured_customer_buffer(rc)
+            && self.measured_customer_buffer(rc)
             && self.table_or_its_extension(object, table)
-            && self.partner_app_pair(object, object)
-            && self.callees_in_own_app(object, routine);
+            && self.calls_in_measured_layout(object, routine);
         let (cu, sub) = (self.frames[n - 1], self.call_stack[n - 1]);
         let (pub_o, pub_frame) = (self.frames[n - 2], self.call_stack[n - 2]);
         let (proc_o, proc_frame) = (self.frames[n - 3], self.call_stack[n - 3]);
@@ -251,9 +273,9 @@ impl Session {
             self.routine_at(n - 3).1,
         );
         let param_is = |i: usize, ty: &dyn Fn(&RtType) -> bool| publisher.locals.get(i).is_some_and(|l| ty(&l.ty));
-        let one_subscriber = self
+        let bound_statically = self
             .subscribers_of(pub_o, publisher)
-            .is_some_and(|s| matches!(s.as_slice(), [s] if s.object == cu && s.routine == sub.routine && !s.manual));
+            .is_some_and(|s| s.iter().any(|s| s.object == cu && s.routine == sub.routine && !s.manual));
         let publisher_measured = pub_o == table
             && pub_frame.event
             && publisher.name.eq_ignore_ascii_case(CHAIN_B_EVENT)
@@ -266,12 +288,11 @@ impl Session {
             && f.routine == sub.routine
             && !sub.event
             && objects[cu].kind == ObjKind::Codeunit
-            && self.test_app() == Some(objects[cu].app)
             && !self.engine.object_facts[cu].manual_subscriber
             && subscriber.params == 2
             && all_params_by_var(subscriber)
             && matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
-            && one_subscriber;
+            && bound_statically;
         let procedure_measured = proc_o == table
             && !proc_frame.event
             && !proc.is_trigger
