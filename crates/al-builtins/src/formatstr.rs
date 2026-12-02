@@ -1369,11 +1369,7 @@ fn option_number_in_length(v: &Value, length: i32, template: &str) -> Option<Str
     if template != "<Number>" || length <= 0 {
         return None;
     }
-    let Some(Ok(ordinal)) = option_number(v, "Number") else {
-        return None;
-    };
-    let w = length as usize;
-    Some(format!("{:<w$}", ordinal.chars().take(w).collect::<String>()))
+    option_number(v, &format!("Number,{length}"))?.ok()
 }
 
 fn invalid_time_code(code: &str) -> bool {
@@ -1660,7 +1656,13 @@ mod tests {
         let members: std::sync::Arc<[String]> = vec![" ".to_string(), "Open".into(), "Closed".into()].into();
         let option = Value::Option(2, members);
         take_hits();
-        assert!(call("System.Format#2", vec![option.clone(), Value::Integer(-5), t("<Number>")]).is_err());
+        assert!(
+            call(
+                "System.Format#2",
+                vec![option.clone(), Value::Integer(-5), t("<Number>")]
+            )
+            .is_err()
+        );
         assert!(!take_hits().contains(&Assumption::OptionEnumNumberFormat));
         assert!(fmt(option, "<Number>").is_ok());
         assert!(take_hits().contains(&Assumption::OptionEnumNumberFormat));

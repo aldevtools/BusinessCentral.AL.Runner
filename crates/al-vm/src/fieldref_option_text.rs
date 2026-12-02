@@ -39,13 +39,7 @@ impl Session {
         if s.is_empty() || !s.bytes().all(|b| b.is_ascii_alphabetic() || b == b' ') {
             return Ok(None);
         }
-        let Some((_, members)) = self.members_of_field(t, pos)? else {
-            return Ok(None);
-        };
-        let named = members
-            .iter()
-            .any(|(_, name, caption)| name.eq_ignore_ascii_case(s) || caption.eq_ignore_ascii_case(s));
-        if !named {
+        if self.text_names_member(t, pos, s)? != Some(true) {
             return Ok(None);
         }
         assume(Assumption::FieldrefOptionText);
@@ -54,5 +48,15 @@ impl Session {
             al_version::member_text_into_option_evaluate_error(self.engine.target.as_ref()),
         );
         Ok(al_builtins::fieldref_variant_cells::text_evaluate_error(s, ty, from28).map(Err))
+    }
+
+    /// Whether the text `s` names a member of the Option or Enum field at `pos` by its name or caption, in any case; `None` when
+    /// the field's members are not known.
+    pub(crate) fn text_names_member(&self, t: &TableDef, pos: usize, s: &str) -> Result<Option<bool>, Signal> {
+        Ok(self.members_of_field(t, pos)?.map(|(_, members)| {
+            members
+                .iter()
+                .any(|(_, name, caption)| name.eq_ignore_ascii_case(s) || caption.eq_ignore_ascii_case(s))
+        }))
     }
 }

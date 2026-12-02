@@ -36,14 +36,14 @@ pub fn with_captions<R>(captions: Arc<[String]>, f: impl FnOnce() -> R) -> (R, C
 /// a [`with_captions`] parse runs; `None` otherwise.
 pub(crate) fn member(text: &str) -> Option<usize> {
     let text = text.trim();
-    let i = CAPTIONS.with(|c| {
+    let (i, exact) = CAPTIONS.with(|c| {
         c.borrow().as_ref().and_then(|captions| {
             captions
                 .iter()
                 .position(|x| !x.trim().is_empty() && x.trim().eq_ignore_ascii_case(text))
+                .map(|i| (i, captions[i].trim() == text))
         })
     })?;
-    let exact = CAPTIONS.with(|c| c.borrow().as_ref().is_some_and(|captions| captions[i].trim() == text));
     MATCHES.with(|m| {
         let mut now = m.get();
         if exact {
