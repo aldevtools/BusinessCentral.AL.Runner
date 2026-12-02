@@ -54,6 +54,8 @@ impl Scratch {
         }
         // ADR-083 decision 5: the reporter line of a test after a refused step.
         r.ran_after_refused = super::after_refused::take_line(&mut self.after_refused, name);
+        // Where a not-run test was refused (al-runner issue 9971).
+        self.refusal_sites.move_onto(name, r);
         // A later step may have put another outcome in place of the one the option gave (`corpus::refuse_all`).
         if let Some(i) = self.skipped.iter().position(|(n, _)| n == name) {
             let (_, why) = self.skipped.swap_remove(i);
