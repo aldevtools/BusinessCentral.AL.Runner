@@ -4,16 +4,21 @@
 //! the test app, XRecSameDepObjects.al). [`Session::same_dep_cell`] is the one predicate; three rules read it:
 //! - the xRec of an `Insert(true)`, `Delete(true)` or `DeleteAll(true)` (`insert_delete_xrec.rs` `placement_measured`): as
 //!   in the other placements of that file (cells `Same*_Insert_True`, `Same*_Delete_True`, `Same*_DeleteAll_True`);
-//! - the order of the extensions' insert, modify and delete triggers (`ext_validate_order.rs` `cross_app_order`): XApp A
-//!   (the table's app), then XApp B, then the test app, although the extensions of B and the test app have lower object ids
-//!   (header "Order", cells `SameAB*` and `SameABM*`);
-//! - the record of each row of a `ModifyAll` or `DeleteAll` ([`Session::same_dep_bulk_row`]): the primary key as its current
-//!   key, not the caller's `SetCurrentKey` (header "ModifyAll(true)", cells `Same*_ModifyAll_True` `xk=Entry No.`,
-//!   `Sub*_ModifyAll_*` `rk=Entry No.`), and the caller's filters on the rows of a `DeleteAll` (`Sub*_DeleteAll_*`).
+//! - the order of the extensions' insert, modify, delete and rename triggers (`ext_validate_order.rs` `cross_app_order`):
+//!   XApp A (the table's app), then XApp B, then the test app, although the extensions of B and the test app have lower
+//!   object ids (header "Order", cells `SameAB*` and `SameABM*`; the rename triggers only where every extension declares
+//!   all three, as in the cells `Same*_Rename` and `Sub*_Rename`);
+//! - the record of each row of a `ModifyAll` or `DeleteAll` ([`Session::same_dep_bulk_row`]): with a subscriber of the
+//!   statement's events, the primary key as the current key of a `ModifyAll` row (cells `Sub*_ModifyAll_*` `rk=Entry No.`)
+//!   and the caller's filters on a `DeleteAll` row (`Sub*_DeleteAll_*` `rf=`); with no subscriber of the table, only the
+//!   xRec of a `ModifyAll(.., true)` row gets the primary key (header "ModifyAll(true)", cells `Same*_ModifyAll_True`
+//!   `xk=Entry No.`).
 //!
-//! Entry points: `Session::same_dep_cell`, `Session::same_dep_bulk_row`.
+//! Entry points: `Session::same_dep_cell`, `Session::same_dep_bulk_row`, `Session::serve_modify_all_pk_xrec`.
 
+use super::Rec;
 use super::insert_delete_xrec::record_as_measured;
+use super::sql_range::ModifyCaller;
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
@@ -29,8 +34,9 @@ pub(crate) type SameDepCell = std::sync::OnceLock<bool>;
 impl Session {
     /// Whether table object `table` is placed as in the cell: the table in a known dependency app outside Microsoft's apps
     /// (XApp A); exactly one extension in that app; one to [`MOST_EXTENSIONS`] extensions, each in an app of its own, the
-    /// others at most one in the app under test and at most one in another known dependency app outside Microsoft's (XApp B); no
-    /// subscriber of any event of the table (the cells declare none; the header lists subscribers as not measured).
+    /// others at most one in the app under test and at most one in another known dependency app outside Microsoft's (XApp B); the
+    /// subscribers of the table's events, if any, as in the cells of XRecSameDepSubTests.al ([`subscriber_apps`]), their apps
+    /// counted with the extensions' apps.
     pub(crate) fn same_dep_cell(&self, table: usize) -> bool {
         let (program, events) = (&self.engine.program, &self.engine.events);
         *self.engine.table_facts[table].same_dep_cell.get_or_init(|| {
@@ -39,26 +45,29 @@ impl Session {
         })
     }
 
-    /// Whether each row of the `ModifyAll` or `DeleteAll` (`bulk`) of AL code on `caller`, a Record variable of table object
-    /// `t`, runs on a record as in the cells: `rows` rows run, the table is placed as in the cell, the call is in a test
-    /// method or the procedures it called outside a TryFunction, the caller's record is as measured (a normal record with
-    /// `SetFilter` ranges with both ends in filter group 0, no marks, `SetCurrentKey(Name)`: cells `Same*_ModifyAll_True`,
-    /// `Sub*_ModifyAll_*`, `Sub*_DeleteAll_*`; the `A|B` and wildcard forms of a DeleteAll's xRec are not measured here) and
-    /// something observes the row's record: a subscriber of the bulk statement's table events, or, with `run`, a trigger of
-    /// the table or an extension. Then the row's record differs from main's in one fact, and the test passes flagged:
-    /// - `ModifyAll` (true and false): its current key is the primary key, so the Rec and the xRec of the row's modify
-    ///   events and triggers have it (`xk=Entry No.`, `rk=Entry No.`). Only when the caller's key is another one.
-    /// - `DeleteAll` (true and false): it keeps the caller's filters, so the Rec of the row's delete events and triggers
-    ///   has them (`rf=[Entry No.: 1..2]`; main clears them). Only when the caller has filters.
-    ///
-    /// Every other bulk call keeps main's row record, and runs clean.
+    /// What each row of the `ModifyAll` or `DeleteAll` (`bulk`) of AL code on `caller`, a Record variable of table object `t`,
+    /// runs on. Measured: `rows` rows run, the table is placed as in the cell, the call is in a test method or the procedures
+    /// it called outside a TryFunction, and the caller's record is as measured (a normal record with `SetFilter` ranges with
+    /// both ends in filter group 0, no marks, `SetCurrentKey(Name)`; the `A|B` and wildcard forms of a DeleteAll's xRec are
+    /// not measured here). Then, by who observes the row's record in the cells:
+    /// - [`BulkServe::Row`]: a subscriber of the statement's before or after event. Its Rec differs from main's in one fact
+    ///   (cells `Sub*_ModifyAll_*` `rk=Entry No.`, `Sub*_DeleteAll_*` `rf=[Entry No.: 1..2]`, logged by the subscribers
+    ///   "XA/XB/LT XSD Sub Subs"): a `ModifyAll` row has the primary key as its current key when the caller's key is another
+    ///   one, so its xRec has it too; a `DeleteAll` row keeps the caller's filters (main clears them) when the caller has
+    ///   filters. Flagged.
+    /// - [`BulkServe::XRecKey`]: a `ModifyAll(.., true)` on a table with no subscriber of any event (cells
+    ///   `Same*_ModifyAll_True`, whose triggers log `xk=Entry No.` and no key of Rec): the xRec of the row's modify triggers
+    ///   has the primary key; the Rec keeps the caller's key (main's). Flagged where the Modify serves it
+    ///   ([`Session::serve_modify_all_pk_xrec`]).
+    /// - [`BulkServe::Main`]: every other bulk call, also one whose triggers alone read the row's filters or Rec key (no
+    ///   cell logs them in a trigger): main's row record, clean.
     pub(crate) fn same_dep_bulk_row(
         &mut self,
         t: &TableDef,
         caller: &RecordState,
         bulk: BulkRow,
         (rows, run): (usize, bool),
-    ) -> Result<bool, Signal> {
+    ) -> Result<BulkServe, Signal> {
         let differs = match bulk {
             BulkRow::ModifyAll => caller.key != 0,
             BulkRow::DeleteAll => !caller.filters.is_empty(),
@@ -74,30 +83,47 @@ impl Session {
             && self.no_trigger_frame()
             && self.same_dep_cell(table);
         if !measured {
-            return Ok(false);
+            return Ok(BulkServe::Main);
         }
-        let (before, after, triggers) = match bulk {
-            BulkRow::ModifyAll => (
-                "onbeforemodifyevent",
-                "onaftermodifyevent",
-                ["OnBeforeModify", "OnModify", "OnAfterModify"],
-            ),
-            BulkRow::DeleteAll => (
-                "onbeforedeleteevent",
-                "onafterdeleteevent",
-                ["OnBeforeDelete", "OnDelete", "OnAfterDelete"],
-            ),
+        let (before, after) = match bulk {
+            BulkRow::ModifyAll => ("onbeforemodifyevent", "onaftermodifyevent"),
+            BulkRow::DeleteAll => ("onbeforedeleteevent", "onafterdeleteevent"),
         };
-        let mut observed = self.listened(t, before, None)? || self.listened(t, after, None)?;
-        if run {
-            observed |= self.table_trigger(t, triggers[1]).is_some()
-                || triggers.iter().any(|n| !self.ext_triggers(t, n).is_empty());
+        if self.listened(t, before, None)? || self.listened(t, after, None)? {
+            assume(Assumption::TableExtSameDependencyApp);
+            return Ok(BulkServe::Row);
         }
-        if observed {
+        let same_cell = !self.engine.events.any_subscriber_of(table);
+        Ok(if bulk == BulkRow::ModifyAll && run && same_cell {
+            BulkServe::XRecKey
+        } else {
+            BulkServe::Main
+        })
+    }
+
+    /// Gives `xrec`, the xRec of a Modify by `caller`, the primary key as its current key when the Modify is one row of a
+    /// `ModifyAll(.., true)` served [`BulkServe::XRecKey`] (`recmeta.rs` `modify_all_rows` sets the session field for that
+    /// row); the test passes flagged. Every other Modify keeps its xRec.
+    pub(super) fn serve_modify_all_pk_xrec(&self, caller: ModifyCaller, xrec: Option<&Rec>) {
+        if let Some(x) = xrec
+            && caller == ModifyCaller::ModifyAllRow
+            && self.modify_all_pk_xrec
+        {
+            x.borrow_mut().key = 0;
             assume(Assumption::TableExtSameDependencyApp);
         }
-        Ok(observed)
     }
+}
+
+/// What each row of a bulk statement runs on ([`Session::same_dep_bulk_row`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BulkServe {
+    /// Main's row record.
+    Main,
+    /// The row's Rec as the subscribers of the cells observe it.
+    Row,
+    /// Main's Rec; the xRec of the row's Modify has the primary key as its current key.
+    XRecKey,
 }
 
 /// The bulk statement of [`Session::same_dep_bulk_row`].

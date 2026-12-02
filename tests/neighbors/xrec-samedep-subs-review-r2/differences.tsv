@@ -1,0 +1,2 @@
+# key	entry
+LT R2 Tests::Rename_True_NoOrderRead	ASSUMED table-ext-same-dependency-app (corpus PR 1812 XRecSameDepTests.al cells Same*_Rename: the cell runs the rename triggers of XApp A before those of the app under test, main in object id order; nothing reads the order, a clean pass on main becomes flagged)

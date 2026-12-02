@@ -14,7 +14,7 @@
 use crate::Session;
 use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
-use crate::records::same_dep_cell::BulkRow;
+use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -2388,11 +2388,13 @@ impl Session {
         shared: al_builtins::value::TableGlobals,
     ) -> Result<Value, Signal> {
         let row_of_al = of_al && run_trigger;
-        // Each row's record has the primary key as its current key in the placement of `records/same_dep_cell.rs`, so the
-        // Rec and xRec of its modify events and triggers have it (`Session::same_dep_bulk_row`). A bulk write raises none.
-        let pk_row = of_al && !self.bulk_modify && {
+        // In the placement of `records/same_dep_cell.rs` each row's record, or only its xRec, has the primary key as its
+        // current key (`Session::same_dep_bulk_row`). A bulk write raises no event and runs no trigger.
+        let serve = if of_al && !self.bulk_modify {
             let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");
             self.same_dep_bulk_row(&t, &rec.borrow(), BulkRow::ModifyAll, (rows.len(), run_trigger))?
+        } else {
+            BulkServe::Main
         };
         for mut row in rows {
             // ModifyAll(Field, 00:00:00) over a row whose Field is held past the day: whether it writes 00:00:00 is not probed.
@@ -2431,7 +2433,7 @@ impl Session {
                 }
             };
             let mut copy = copy;
-            if pk_row {
+            if serve == BulkServe::Row {
                 copy.key = 0;
             }
             let copy = Rc::new(RefCell::new(copy));
@@ -2439,7 +2441,9 @@ impl Session {
             if row_of_al {
                 self.tx.write_of_al = Some(crate::state::WriteOfAl::ModifyAllRow);
             }
+            let outer = std::mem::replace(&mut self.modify_all_pk_xrec, serve == BulkServe::XRecKey);
             let r = self.record_op(RecordOp::Modify, &copy, &mut [Value::Boolean(run_trigger)]);
+            self.modify_all_pk_xrec = outer;
             self.tx.write_of_al = None;
             r?;
         }

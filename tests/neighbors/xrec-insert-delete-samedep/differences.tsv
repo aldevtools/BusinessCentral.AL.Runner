@@ -1,4 +1,2 @@
 # key	entry
-LT XSD Same Tests::SameA_DeleteAll_True	ASSUMED table-ext-same-dependency-app,xrec-insert-delete-call (corpus PR 1812, XRecSameDepTests.al; the DeleteAll keeps the caller's filters on the row record that the delete trigger and subscribers get; main clears them)
-LT XSD Neighbor Tests::Rename_True	ASSUMED table-ext-same-dependency-app (corpus PR 1812 XRecSameDepSubTests.al: main runs the rename triggers in object id order; the cell runs the table's app first)
 LT XSD Neighbor Tests::Subscriber_Insert_True	ASSUMED table-ext-same-dependency-app,xrec-insert-delete-call (corpus PR 1812 XRecSameDepSubTests.al: main refuses the xRec of an Insert on a table with a subscriber of its events; the cell serves it)

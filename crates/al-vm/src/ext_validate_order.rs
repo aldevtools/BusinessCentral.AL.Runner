@@ -180,7 +180,7 @@ impl Session {
                 Assumption::CrossAppTableExtTriggerOrder
             } else if one_per_app
                 && SAME_DEP_TRIGGERS.contains(&name)
-                && triggers.len() == extensions
+                && self.declared_as_in_same_dep_cells(t, name, extensions)
                 && self.same_dep_cell(table)
             {
                 Assumption::TableExtSameDependencyApp
@@ -191,6 +191,18 @@ impl Session {
         let mut sorted = triggers.to_vec();
         sorted.sort_by_key(|t| order.iter().position(|&a| a == app(t)));
         Some((sorted, assumption))
+    }
+
+    /// Whether every one of the `extensions` extensions of `t` declares trigger `name` as in the cells of
+    /// `records/same_dep_cell.rs`: a rename trigger only where each declares all three rename triggers (cells `Same*_Rename`
+    /// and `Sub*_Rename`, extensions of XsdXaObjects.al, XsdXbExts.al and XRecSameDepObjects.al; review of PR 9954 r2, H2);
+    /// an insert, modify or delete trigger where each declares it.
+    fn declared_as_in_same_dep_cells(&self, t: &TableDef, name: &str, extensions: usize) -> bool {
+        let group: &[&str] = match name {
+            "OnBeforeRename" | "OnRename" | "OnAfterRename" => &SAME_DEP_TRIGGERS[9..],
+            _ => &[name],
+        };
+        group.iter().all(|n| self.ext_triggers(t, n).len() == extensions)
     }
 
     /// Notes the assumption when `triggers` (table-level trigger `name` of the table extensions of table `t`, in id order:
