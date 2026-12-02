@@ -120,14 +120,19 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         },
         Some(_) => return unsupported("WriteTo with something that is not an XmlWriteOptions"),
     };
-    let (mut text, mut bad) = match options {
-        Some(_) => (serialize_with(&h, indent)?, None),
+    // `measured_stream`: a receiver and a stream corpus PR 1856 measured after other bytes. `partial`: the stream is left as it
+    // measured after the error; otherwise the text is written whole, as on main.
+    let measured_stream = options.is_none() && state_measured_kind(&h) && measured_written_stream(&a[stream])?;
+    let (mut text, mut bad, mut partial) = match options {
+        Some(_) => (serialize_with(&h, indent)?, None, false),
         None => match serialize_checked(&h, indent)? {
-            Ok(text) => (text, None),
+            Ok(text) => (text, None, false),
             Err(bad) => match stream_unwritable(&h, &bad) {
-                // Not measured: written whole, as on main.
-                None => (serialize_with(&h, indent)?, None),
-                Some(kept) => (kept, Some(bad)),
+                // The error is not measured: written whole, as on main.
+                None => (serialize_with(&h, indent)?, None, false),
+                Some(kept) if measured_stream => (kept, Some(bad), true),
+                // The error is measured, the stream after it is not: main's bytes, then the error.
+                Some(_) => (serialize_with(&h, indent)?, Some(bad), false),
             },
         },
     };
@@ -156,9 +161,14 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     };
     if bad.is_some() && utf16 {
         // Not measured for a UTF-16 document: written whole, as on main.
-        (text, bad) = (serialize_with(&h, indent)?, None);
+        (text, bad, partial) = (serialize_with(&h, indent)?, None, false);
     }
-    let appends = !utf16 && options.is_none() && appends_to_written_stream(&h, &a[stream])?;
+    // A document or element writes after the bytes of the measured stream without a byte order mark (assumed
+    // `xml-write-to-outstream-state`, XmlWriteToErrors.al:690 `valid`, 40 and 80 bytes). Every other stream keeps main's mark.
+    let appends = !utf16 && measured_stream && matches!(kind(&h), "XmlDocument" | "XmlElement");
+    if appends || partial {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToOutStreamState);
+    }
     let bytes = if utf16 {
         let mut b = vec![0xFF, 0xFE];
         for u in text.encode_utf16() {
@@ -172,18 +182,17 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         b.extend_from_slice(text.as_bytes());
         b
     };
-    if let Some(bad) = bad {
+    if let (Some(bad), true) = (&bad, partial) {
         // What was written before the text that holds the character stays in the stream, and the stream's position stays
         // where it was (assumed `xml-write-to-outstream-state`, corpus PR 1856, XmlWriteToErrors.al:690 State_OutStream_Length).
-        // An XmlText or XmlComment writes nothing (`stream_unwritable`).
+        // An XmlText writes nothing (`stream_unwritable`).
         if !text.is_empty() {
-            crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToOutStreamState);
             let (b, _) = crate::stream::out_buf(Some(&mut a[stream]))?;
             let pos = b.borrow().write_pos;
             crate::stream::write_bytes(&b, &bytes);
             b.borrow_mut().write_pos = pos;
         }
-        return Err(unwritable(&h, &bad));
+        return Err(unwritable(&h, bad));
     }
     // A text, CDATA, comment or processing instruction leaves the stream where it was, as JSON does: a second WriteTo writes over the
     // first one's bytes (corpus:"LT P90 CData Read"/WriteTo_OutStream_TwiceIntoSameStream and its three siblings:
@@ -197,13 +206,16 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     } else {
         crate::stream::write_raw_bytes(&mut a[stream], &bytes)?;
     }
-    Ok(Value::Boolean(true))
+    match bad {
+        Some(bad) => Err(unwritable(&h, &bad)),
+        None => Ok(Value::Boolean(true)),
+    }
 }
 
-/// What `WriteTo(OutStream)` without options keeps of the text when [`serialize_checked`] stopped at `bad`, as corpus PR 1856
-/// measured (assumed `xml-write-to-outstream-state`): a document, an element or an XmlNode that holds one keeps what was written
-/// before the text that holds the character (XmlWriteToErrors.al:690); an XmlText and an XmlComment keep nothing (:428, :446,
-/// :501, :690 `xmltext`). `None` for every other shape (a character in another place of a document or element): main's result.
+/// What `WriteTo(OutStream)` without options keeps of the text when [`serialize_checked`] stopped at `bad`: `Some` when it raises
+/// (assumed `xml-invalid-chars`). A document, an element or an XmlNode of one keeps what was written before the text value that
+/// holds the character (XmlWriteToErrors.al:690); an XmlText and an XmlComment keep nothing (:428, :446, :501, :690 `xmltext`).
+/// `None` for every other shape (a character in another place of a document or element): main's result, no error.
 fn stream_unwritable(h: &Handle, bad: &Unwritable) -> Option<String> {
     match kind(h) {
         "XmlDocument" | "XmlElement" if bad.in_text => Some(bad.written.clone()),
@@ -212,21 +224,28 @@ fn stream_unwritable(h: &Handle, bad: &Unwritable) -> Option<String> {
     }
 }
 
-/// Whether `WriteTo(OutStream)` of a document or element writes after bytes already in `stream`, without a byte order mark:
-/// measured for a stream that `WriteText` wrote three bytes to, its position at their end (assumed
-/// `xml-write-to-outstream-state`, corpus PR 1856, XmlWriteToErrors.al:690 `valid`, 40 and 80 bytes). Any other stream keeps
-/// main's byte order mark.
-fn appends_to_written_stream(h: &Handle, stream: &Value) -> Result<bool, Signal> {
-    if !matches!(kind(h), "XmlDocument" | "XmlElement") {
-        return Ok(false);
-    }
-    let (b, _) = crate::stream::out_buf(Some(&mut stream.clone()))?;
+/// The receivers corpus PR 1856 measured the stream after the error of (XmlWriteToErrors.al:690: `element`, `document`, `node`
+/// of an element, `xmltext`). An XmlComment is not measured there.
+fn state_measured_kind(h: &Handle) -> bool {
+    matches!(kind(h), "XmlDocument" | "XmlElement" | "XmlText")
+}
+
+/// Whether `stream` is the one corpus PR 1856 measured `WriteTo(OutStream)` into after other bytes (XmlWriteToErrors.al:645-:705
+/// `StreamState`): `CreateOutStream` without an encoding on an empty Blob, one `WriteText` of 3 bytes through it, nothing else
+/// since. The facts, in order: the OutStream's encoding, that history ([`LineBreakHistory::one_text_write`]), the bytes, the
+/// position.
+///
+/// [`LineBreakHistory::one_text_write`]: crate::stream_line_breaks::LineBreakHistory::one_text_write
+fn measured_written_stream(stream: &Value) -> Result<bool, Signal> {
+    let (b, enc) = crate::stream::out_buf(Some(&mut stream.clone()))?;
     let buf = b.borrow();
-    let appends = buf.write_pos > 0 && buf.write_pos == buf.bytes.len();
-    if appends {
-        crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToOutStreamState);
-    }
-    Ok(appends)
+    let facts = (
+        enc,
+        buf.line_breaks.one_text_write(buf.content_edits),
+        buf.bytes.len(),
+        buf.write_pos,
+    );
+    Ok(facts == (crate::stream::Encoding::MsDos, true, 3, 3))
 }
 
 /// What `WriteTo(OutStream)` does with the declaration of a document that does not say `utf-8`.

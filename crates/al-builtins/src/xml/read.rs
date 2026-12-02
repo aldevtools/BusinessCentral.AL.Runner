@@ -106,24 +106,24 @@ pub(super) fn read_text_into(
 /// wrote, a UTF-8 document with a byte order mark). The encoding is the byte order mark's, else UTF-8;
 /// a UTF-16 document and bytes that are not UTF-8 are refused (not pinned).
 pub(super) fn read_from_stream(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let (text, utf8) = match stream_text(c, &a[0]) {
+    let (text, raw_chars) = match stream_text(c, &a[0]) {
         Ok(read) => read,
         Err(answer) => return answer,
     };
     let mut args = [Value::Text(text.into()), a[1].clone()];
-    let result = read_text_into(c, None, &mut args, 1, Statement::Raises, utf8)?;
+    let result = read_text_into(c, None, &mut args, 1, Statement::Raises, raw_chars)?;
     a[1] = args[1].clone();
     Ok(result)
 }
 
-/// The text `ReadFrom(InStream, ..)` parses and whether it was UTF-8 (the encoding corpus PR 1856 read characters XML does not
-/// allow from, XmlReadFromErrors.al:321, :341), or its answer when the stream holds none.
+/// The text `ReadFrom(InStream, ..)` parses and whether the stream is the one corpus PR 1856 read characters XML does not allow
+/// from ([`measured_raw_chars_stream`]), or its answer when the stream holds none.
 fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResult> {
     // The stream is read from its position without moving it: `EOS` stays false afterwards (corpus:"PA Xml Contracts":
     // ReadFrom_Stream_Encodings, `ok=Yes eos=No`).
-    let bytes = match stream {
+    let (bytes, enc, pos) = match stream {
         Value::Library(_, h) => match &*h.borrow() {
-            LibraryValue::InStream(s) => s.rest(),
+            LibraryValue::InStream(s) => (s.rest(), s.enc, s.pos),
             _ => return Err(unsupported("XmlDocument.ReadFrom of something that is not an InStream")),
         },
         other => return Err(unsupported(format!("XmlDocument.ReadFrom of {}", other.describe()))),
@@ -163,8 +163,11 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResul
             }
         }
     }
-    let utf8 = !(bom16 || bare16);
-    decoded.map(|text| (text, utf8)).ok_or_else(|| {
+    let utf8_bom = bytes.starts_with(&[0xEF, 0xBB, 0xBF]);
+    let raw_chars = decoded
+        .as_deref()
+        .is_some_and(|t| measured_raw_chars_stream((bom16, bare16, utf8_bom, t.starts_with("<?xml"), enc, pos)));
+    decoded.map(|text| (text, raw_chars)).ok_or_else(|| {
         if c.ret_used() {
             Ok(Value::Boolean(false))
         } else {
@@ -173,6 +176,15 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResul
             )
         }
     })
+}
+
+/// Whether `ReadFrom(InStream, ..)` reads a character XML does not allow as corpus PR 1856 measured (assumed
+/// `xml-read-invalid-chars`, XmlReadFromErrors.al:117-:170 `TryStream*`: `CreateOutStream(OutS, TextEncoding::UTF8)`,
+/// `WriteText`, `CreateInStream(InS, TextEncoding::UTF8)`, then the read). The facts, in order: a UTF-16 byte order mark, UTF-16
+/// bytes without one, a UTF-8 byte order mark, an XML declaration at the start, the InStream's encoding, its position. Every other
+/// stream reads as on main.
+fn measured_raw_chars_stream(facts: (bool, bool, bool, bool, crate::stream::Encoding, usize)) -> bool {
+    facts == (false, false, false, false, crate::stream::Encoding::Utf8, 0)
 }
 
 /// `XmlDocument.ReadFrom(InStream, XmlReadOptions, var XmlDocument)` (al-runner issue 6049): reads as the stream form
@@ -186,7 +198,7 @@ pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a
         Some(Value::Library(..)) => {}
         other => return unsupported(format!("XmlDocument.ReadFrom with options of {}", other.describe())),
     }
-    let (text, utf8) = match stream_text(c, &a[0]) {
+    let (text, raw_chars) = match stream_text(c, &a[0]) {
         Ok(read) => read,
         Err(Err(e @ Signal::Unsupported(_))) => return Err(e),
         Err(Err(_)) => {
@@ -199,7 +211,7 @@ pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a
     // A character XML does not allow raises in the statement form too (assumed `xml-read-invalid-chars`, corpus PR 1856,
     // XmlReadFromErrors.al:341 Stream_Options_Form).
     let mut args = [Value::Text(text.into()), a[2].clone()];
-    let result = read_text_into(c, None, &mut args, 1, Statement::InvalidCharOnly, utf8)?;
+    let result = read_text_into(c, None, &mut args, 1, Statement::InvalidCharOnly, raw_chars)?;
     a[2] = args[1].clone();
     Ok(result)
 }

@@ -21,5 +21,5 @@ NXI List Get::ListGet_ChildElements_Out_Statement	ASSUMED xml-list-get-out-of-ra
 NXI List Get::ListGet_ChildElements_Zero_Statement	ASSUMED xml-list-get-out-of-range (corpus PR 1856, al-runner issue 10044)
 NXI List Get::ListGet_DocChildNodes_Empty_Statement	ASSUMED xml-list-get-out-of-range (corpus PR 1856, al-runner issue 10044)
 NXI List Get::ListGet_SelectNodes_NoMatch_Statement	ASSUMED xml-list-get-out-of-range (corpus PR 1856, al-runner issue 10044)
-NXI Invalid Chars::Invalid_DocumentWriteToOutStream	ASSUMED xml-invalid-chars,xml-write-to-outstream-state (corpus PR 1856, al-runner issue 10038)
-NXI Invalid Chars::Invalid_NodeWriteToOutStream	ASSUMED xml-invalid-chars,xml-write-to-outstream-state (corpus PR 1856, al-runner issue 10038)
+NXI Invalid Chars::Invalid_DocumentWriteToOutStream	ASSUMED xml-invalid-chars (corpus PR 1856, al-runner issue 10038; a stream nothing was written to keeps main's bytes)
+NXI Invalid Chars::Invalid_NodeWriteToOutStream	ASSUMED xml-invalid-chars (corpus PR 1856, al-runner issue 10038; a stream nothing was written to keeps main's bytes)
