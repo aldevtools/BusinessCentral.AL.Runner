@@ -8,6 +8,7 @@
 //! install codeunit 79389 set the key to v0 with a plain Set; OnRun only read it and made no Commit(); test a, the
 //! codeunit's first test, ran Initialize's one Commit(), then its one write, and passed; test b, the next test, reads v0.
 //! Put back. Later tests read it through the assumption up to test [`LAST_MEASURED_TEST`], for two seeds ([`seeded`]):
+//!
 //! - install code, OnRun with no write and no Commit(): corpus PR 1836 (open draft),
 //!   tests/al-language/session-system/IsolatedStorageHubChain30.al, chains at lines 20 and 314 (a Get in tests 2 to 30)
 //!   and late readers at 604 and 810 (no read in tests 2 to 29, a Get in test 30), keys set by install codeunit 73339
@@ -15,6 +16,7 @@
 //! - OnRun's one plain Set, then its one Commit(): the same file, lines 1016, 1313, 1606 and 1815; and corpus PR 1832
 //!   (open), tests/al-language/session-system/IsolatedStorageHubChain.al, tests 2 to 8 (chains at 76 and 180, Contains
 //!   readers at 886 and 955, no read, OnRun read only and a skipped test b at 284 to 787).
+//!
 //! Every reader read v0 on 27.5, 28.5 and 29.0 (the standalone run of PR 1836's codeunits: 248 of 248 passed on each).
 //! From test [`LAST_MEASURED_TEST`] + 1 on (not measured), a Get of the key not preceded by a write of it in the same test
 //! is refused (`past_hub_keys`), and every other call keeps main's result. Every other shape keeps main's result (the key
