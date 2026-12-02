@@ -122,7 +122,8 @@ pub fn run_codeunit_limited(
 /// [`run_codeunit_full`] with each test method of the codeunit in a run of its own (as `al-runner test --test-exact`
 /// for each), in declaration order: no test runs after another test of the codeunit, so none is marked
 /// `ran-after-refused-step` (ADR-083) for an earlier test's refusal. For tests whose point is the result of one test,
-/// not the run order.
+/// not the run order. Test support: no run calls it. It is `pub` (and hidden) because the tests of `al-test-cli` and
+/// `al-testkit` are other crates and `run_codeunit_core` (which it needs) stays private, like `run_codeunit_full`.
 #[doc(hidden)]
 pub fn run_codeunit_each_test_alone(
     engine: &Arc<Engine>,
