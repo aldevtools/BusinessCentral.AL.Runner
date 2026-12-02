@@ -257,12 +257,9 @@ impl Session {
                     && xp.nodes[top].kind == ir::XmlNodeKind::Text
                     && local == xp.nodes[top].xml_name
                 {
-                    return Err(xerr(
-                        format!("The element <{local}> cannot be found in the object description."),
-                        "XmlPortElementNotFound",
-                    ));
+                    return Err(element_not_found(&local));
                 }
-                return unsupported("XmlPort import of a document whose root element is in a namespace (not pinned)");
+                return Err(read_failure(ReadFailure::RootInNamespace { local, ns }));
             }
             Err(failure) => return Err(read_failure(failure)),
         };
@@ -407,10 +404,7 @@ impl Session {
         let root_decls: &[(String, String)] = if unused_prefix_port(xp) { &xp.namespaces } else { &[] };
         match al_builtins::xmlport::parse_in_namespace(text, ns, root_decls) {
             Ok(InNamespace::Tree(e)) => Ok(Ok(e)),
-            Ok(InNamespace::RootElsewhere(local)) if local == root_node.xml_name => Err(xerr(
-                format!("The element <{local}> cannot be found in the object description."),
-                "XmlPortElementNotFound",
-            )),
+            Ok(InNamespace::RootElsewhere(local)) if local == root_node.xml_name => Err(element_not_found(&local)),
             Ok(InNamespace::FirstChildInNone { root, child })
                 if root == root_node.xml_name
                     && matches!(schema.children(top)[..], [only] if xp.nodes[only].xml_name == child) =>
@@ -1447,6 +1441,14 @@ pub(super) fn foreign_prefix(e: &Elem, declared: &[(String, String)]) -> bool {
                 .is_some_and(|p| !declared.iter().any(|(q, _)| q == p))
         })
         || e.elements().any(|c| foreign_prefix(c, declared))
+}
+
+/// The error of a document whose root element the port does not find (XpTNamespaces.al:Import_NoNamespaceXmlportWithNamespacedInput).
+pub(super) fn element_not_found(name: &str) -> Signal {
+    xerr(
+        format!("The element <{name}> cannot be found in the object description."),
+        "XmlPortElementNotFound",
+    )
 }
 
 /// The signal of a document the import cannot read: the .NET message of a malformed one

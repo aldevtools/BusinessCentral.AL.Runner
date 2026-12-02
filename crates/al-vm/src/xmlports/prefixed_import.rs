@@ -8,7 +8,7 @@
 //! (xmlports/import/XpTNamespaces.al:44-97, :231 Import_PrefixedAsExported). Every other layout keeps the rules of
 //! `import_xml.rs`.
 
-use super::import_xml::{foreign_prefix, read_failure};
+use super::import_xml::{element_not_found, foreign_prefix, read_failure};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -222,10 +222,7 @@ impl Session {
         let name = &schema.node(top).xml_name;
         let not_found = || {
             assume(Assumption::XmlportPrefixedImport);
-            xerr(
-                format!("The element <{name}> cannot be found in the object description."),
-                "XmlPortElementNotFound",
-            )
+            element_not_found(name)
         };
         let root = match al_builtins::xmlport::parse_prefixed_root(text, prefix, uri) {
             Ok(root) => root,
