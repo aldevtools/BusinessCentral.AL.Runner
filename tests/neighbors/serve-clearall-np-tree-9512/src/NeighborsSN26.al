@@ -1,4 +1,4 @@
-// Neighbor of the sale-tree ClearAll cell (assumption clear-all-sale-tree, corpus PR 1789): SessionViaWrapper. Shape: a routine of another codeunit calls the session routine that runs the ClearAll. Refused as on main; no cell measures it.
+// Neighbor of the sale-tree ClearAll cell (corpus PR 1789; the ClearAll walk, assumption clear-all-walk): SessionViaWrapper. Shape: a routine of another codeunit calls the session routine that runs the ClearAll. Refused as on main; no cell measures it.
 // Expected: the root (and every non-SingleInstance node) is reset in place, the SingleInstance node keeps its state.
 
 table 91538 "SN26 Rec"

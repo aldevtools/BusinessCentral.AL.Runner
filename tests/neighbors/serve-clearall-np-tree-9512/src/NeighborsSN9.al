@@ -1,4 +1,4 @@
-// Neighbor of the sale-tree ClearAll cell (assumption clear-all-sale-tree, corpus PR 1789): PlainCycle.
+// Neighbor of the sale-tree ClearAll cell (corpus PR 1789; the ClearAll walk, assumption clear-all-walk): PlainCycle.
 // Expected: refused on main and head. "SN9 Other".Back is a codeunit global no call made, whose type ("SN9 Mid") is on the
 // path from the root: no probe of the ClearAll walk measures one, so the walk keeps main's refusal.
 

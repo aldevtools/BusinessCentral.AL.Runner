@@ -1,4 +1,4 @@
-// Neighbor of the sale-tree ClearAll cell (assumption clear-all-sale-tree, corpus PR 1789): SessionDirect. Shape: the test method calls the session routine that runs the ClearAll (ClearSharedCodeunitSaleTree.al Tree_SessionClearAll). Served.
+// Neighbor of the sale-tree ClearAll cell (corpus PR 1789; the ClearAll walk, assumption clear-all-walk): SessionDirect. Shape: the test method calls the session routine that runs the ClearAll (ClearSharedCodeunitSaleTree.al Tree_SessionClearAll). Served.
 // Expected: the root (and every non-SingleInstance node) is reset in place, the SingleInstance node keeps its state.
 
 table 91558 "SN27 Rec"

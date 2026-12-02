@@ -1,4 +1,4 @@
-// Neighbor of the sale-tree ClearAll cell (assumption clear-all-sale-tree, corpus PR 1789): SessionViaHelper. Shape: a local helper of the test codeunit calls the session routine that runs the ClearAll (the shape of Setup() calling Sess.Construct(), ClearSharedCodeunitSaleTree.al Tree_ClearAllSameTest). Served.
+// Neighbor of the sale-tree ClearAll cell (corpus PR 1789; the ClearAll walk, assumption clear-all-walk): SessionViaHelper. Shape: a local helper of the test codeunit calls the session routine that runs the ClearAll (the shape of Setup() calling Sess.Construct(), ClearSharedCodeunitSaleTree.al Tree_ClearAllSameTest). Served.
 // Expected: the root (and every non-SingleInstance node) is reset in place, the SingleInstance node keeps its state.
 
 table 91518 "SN25 Rec"

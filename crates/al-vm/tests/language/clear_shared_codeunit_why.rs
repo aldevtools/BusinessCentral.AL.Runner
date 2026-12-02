@@ -11,9 +11,9 @@ codeunit 50901 WyByte { var B: Byte; N: Integer;
     procedure Bump() begin N += 1; end;
     procedure Get(): Integer begin exit(N); end; }
 codeunit 50902 WyOuter { var Inner: Codeunit WyInner; N: Integer;
-    procedure Bump() begin Inner.Touch(); N += 1; end;
+    procedure Bump() begin N += 1; end;
     procedure Get(): Integer begin exit(N); end; }
-codeunit 50903 WyInner { var F: DateFormula; procedure Touch() begin end; }
+codeunit 50903 WyInner { var F: DateFormula; }
 codeunit 50904 WyA { var B: Codeunit WyB; N: Integer;
     procedure Bump() begin N += 1; end;
     procedure Get(): Integer begin exit(N); end; }
@@ -30,7 +30,7 @@ interface WyFace { procedure Get(): Integer; }
 codeunit 50908 WyByteLeaf implements WyFace { var B: Byte; N: Integer;
     procedure Get(): Integer begin exit(N); end; }
 codeunit 50909 WyFaceStore { var N: Integer; F: Interface WyFace;
-    procedure Bump() var L: Codeunit WyByteLeaf; begin L.Get(); F := L; N += 1; end;
+    procedure Bump() var L: Codeunit WyByteLeaf; begin F := L; N += 1; end;
     procedure Get(): Integer begin exit(N); end; }
 codeunit 50916 WyJson { var N: Integer; J: JsonObject;
     procedure Get(): Integer begin exit(N); end; }
@@ -124,12 +124,19 @@ fn a_cycle_names_the_codeunit_past_depth_three() {
 
 #[test]
 fn an_unpinned_holding_names_the_cell() {
-    // A plain owner of a shared store a call made and wrote nothing: the walk serves it (an unwritten shared instance stays
-    // linked, ClearSharedCodeunitOwnerSlotsCLX.al PlainCLX_OtherGlobal_Never :1208), a flagged pass.
-    assert_eq!(run_cell(SOURCE, "UnwrittenShared", vec![]).0, "0");
-    // A SingleInstance owner of a shared store the call wrote: the walk serves it (ClearSharedCodeunitWalkFacts.al
-    // C12_Owner_SingleInstanceNotSession :902), a flagged pass.
-    assert_eq!(run_cell(SOURCE, "SingleShared", vec![]).0, "0");
+    refused_naming(
+        "UnwrittenShared",
+        &[
+            "store \"WyKinds\"",
+            "owner \"OUnwritten\"",
+            "a plain codeunit",
+            "called but nothing written",
+        ],
+    );
+    refused_naming(
+        "SingleShared",
+        &["store \"WyKinds\"", "a SingleInstance codeunit", "written"],
+    );
 }
 
 #[test]
@@ -140,21 +147,29 @@ fn a_tableno_store_is_named() {
     );
 }
 
-// A JsonObject or RecordRef global no call touched is no write: the shared store is unwritten, and the walk serves it
-// (JsonObject: ClearSharedCodeunitSaleTreeIfaceView.al :84; array of RecordRef: ClearSharedCodeunitTreeKinds.al :38).
 #[test]
-fn an_untouched_handle_global_is_served_by_the_walk() {
-    for name in ["JsonShared", "RefShared"] {
-        assert_eq!(run_cell(SOURCE, name, vec![]).0, "0", "{name}");
+fn an_untouched_handle_global_is_no_write() {
+    for (name, owner) in [("JsonShared", "OJson"), ("RefShared", "ORef")] {
+        refused_naming(name, &[&format!("owner \"{owner}\""), "called but nothing written"]);
     }
 }
 
-// A Label with a property is a kind of corpus PR 1620 (tree_kind: Comment, Locked), so the walk serves the shared store.
 #[test]
-fn a_label_with_a_property_is_served_by_the_walk() {
-    for name in ["LabelShared", "LockedShared"] {
-        assert_eq!(run_cell(SOURCE, name, vec![]).0, "0", "{name}");
-    }
+fn a_label_with_a_property_is_named() {
+    refused_naming(
+        "LabelShared",
+        &[
+            "store \"WyLabel\"",
+            "global \"L\" of \"WyLabel\" is a Label with a property",
+        ],
+    );
+    refused_naming(
+        "LockedShared",
+        &[
+            "store \"WyLocked\"",
+            "global \"L\" of \"WyLocked\" is a Label with a property",
+        ],
+    );
 }
 
 #[test]

@@ -1,5 +1,5 @@
 
-// Neighbors of the interface cells of corpus PR 1805 (assumption clear-all-interface-tree): the shape of
+// Neighbors of the interface cells of corpus PR 1805 (the ClearAll walk, assumption clear-all-walk): the shape of
 // ClearSharedCodeunitTreeIfaceTestGlobal.al (a store that holds itself and, through an Interface global, a node that
 // implements the interface and holds the store back; a SingleInstance session that holds the store), one fact changed per test.
 interface "NI Get Set"

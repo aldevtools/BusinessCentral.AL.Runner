@@ -1,4 +1,4 @@
-// Neighbor of the sale-tree ClearAll cell (assumption clear-all-sale-tree, corpus PR 1789): ServedOpenFiltered.
+// Neighbor of the sale-tree ClearAll cell (corpus PR 1789; the ClearAll walk, assumption clear-all-walk): ServedOpenFiltered.
 // Shape: an open filtered first element: closed by the ClearAll (ClearSharedCodeunitTreeKinds.al:272-273, :285-286). Served. The root is reset in place, the SingleInstance node keeps its state.
 
 table 91498 "SN24 Rec"

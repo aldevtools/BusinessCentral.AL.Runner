@@ -33,14 +33,12 @@ codeunit 50953 T {
 
 const WHY: &str = "a variable or a pair of owner and holder the corpus does not measure holds the instance";
 
-// PlainOwner_NoHolder_ClearAll (ClearSharedCodeunitSelfHold.al:718) runs. A Variant local as the one other holder goes to
-// the walk (`walk.rs`): the self link is kept (ClearSharedCodeunitTreeIface.al :244, "Store links (myself, back) ... still
-// point at the same store") and a Variant local reads the store reset in place (ClearSharedCodeunitOwnerSlotsCLX.al
-// PlainCLX_VariantLocal_Written :868), a flagged pass.
+// PlainOwner_NoHolder_ClearAll (ClearSharedCodeunitSelfHold.al:718) runs; a Variant local as the one other holder is
+// measured by no cell.
 #[test]
-fn a_variant_local_holding_the_store_is_served_by_the_walk() {
+fn a_variant_local_holding_the_store_refuses() {
     assert_eq!(run_cell(SOURCE, "SelfOnly", vec![]).0, "0");
-    assert_eq!(run_cell(SOURCE, "VariantLocal", vec![]).0, "0");
+    assert_refused("VariantLocal", &run_cell(SOURCE, "VariantLocal", vec![]).0, WHY);
 }
 
 // The second instance a read through the unassigned self link made, at 0 (SelfSess_NoInit_ClearAll :259), runs; written

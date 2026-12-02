@@ -1,4 +1,4 @@
-// Neighbor of the sale-tree ClearAll cell (assumption clear-all-sale-tree, corpus PR 1789): LoadedRow.
+// Neighbor of the sale-tree ClearAll cell (corpus PR 1789; the ClearAll walk, assumption clear-all-walk): LoadedRow.
 // Shape: an open RecordRef element that wrote a row. Refused as on main; no cell measures it. The root is reset in place, the SingleInstance node keeps its state.
 
 table 91418 "SN20 Rec"

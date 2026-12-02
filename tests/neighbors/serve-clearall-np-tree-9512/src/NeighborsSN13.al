@@ -1,4 +1,4 @@
-// Neighbor of the sale-tree ClearAll cell (assumption clear-all-sale-tree, corpus PR 1789): PlainOwner.
+// Neighbor of the sale-tree ClearAll cell (corpus PR 1789; the ClearAll walk, assumption clear-all-walk): PlainOwner.
 // Expected: the root (and every non-SingleInstance node) is reset in place, the SingleInstance node keeps its state.
 
 codeunit 91260 "SN13 Root"

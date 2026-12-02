@@ -1,4 +1,4 @@
-// Neighbor of the sale-tree ClearAll cell (assumption clear-all-sale-tree, corpus PR 1789): TemporaryRef.
+// Neighbor of the sale-tree ClearAll cell (corpus PR 1789; the ClearAll walk, assumption clear-all-walk): TemporaryRef.
 // Shape: an open temporary RecordRef element. Refused as on main; no cell measures it. The root is reset in place, the SingleInstance node keeps its state.
 
 table 91438 "SN21 Rec"

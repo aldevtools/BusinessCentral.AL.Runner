@@ -1,4 +1,4 @@
-// Neighbor of the sale-tree ClearAll cell (assumption clear-all-sale-tree, corpus PR 1789): SharedWithVariant.
+// Neighbor of the sale-tree ClearAll cell (corpus PR 1789; the ClearAll walk, assumption clear-all-walk): SharedWithVariant.
 // Shape: an open RecordRef element a Variant global shares. Refused as on main; no cell measures it. The root is reset in place, the SingleInstance node keeps its state.
 
 table 91458 "SN22 Rec"

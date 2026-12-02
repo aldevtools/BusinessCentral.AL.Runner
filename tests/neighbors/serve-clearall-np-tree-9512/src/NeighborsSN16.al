@@ -1,4 +1,4 @@
-// Neighbor of the sale-tree ClearAll cell (assumption clear-all-sale-tree, corpus PR 1789): OpenRecordRef.
+// Neighbor of the sale-tree ClearAll cell (corpus PR 1789; the ClearAll walk, assumption clear-all-walk): OpenRecordRef.
 // Expected: the root (and every non-SingleInstance node) is reset in place, the SingleInstance node keeps its state.
 
 table 91338 "SN16 Rec"

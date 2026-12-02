@@ -7,8 +7,7 @@
 //! refuses with no call: no cell shares it through an Interface, List or Dictionary slot before a call. For the wrapper,
 //! the 2-D store, the register and the price store every cell that runs made the instance with a call that wrote a scalar
 //! first (ClearSharedCodeunitHolderKinds.al Price_VarParam_Never :1323 and the other `_Never` cells), so the shapes with
-//! no call (measured since corpus PR 1564 commit b77f20dc, not opened yet) refuse; a call that wrote nothing goes to the
-//! walk of `ClearAll` (`walk.rs`).
+//! no call (measured since corpus PR 1564 commit b77f20dc, not opened yet) and with calls that wrote nothing refuse.
 
 use crate::clear_shared_codeunit::{assert_refused, run_cell};
 
@@ -113,20 +112,15 @@ fn clear_all_of_a_shared_store_no_call_made_runs_where_measured() {
     }
 }
 
-// A call that wrote nothing made the shared instance: the walk resets it in place and keeps the link (`walk.rs`; an unwritten
-// shared instance stays linked, ClearSharedCodeunitOwnerSlotsCLX.al PlainCLX_OtherGlobal_Never :1208), flagged under
-// clear-all-walk. The register has a TableNo and the 2-D store a two-dimensional array of temporary records, which no walk
-// probe measures: they keep main's refusal.
+// A call that wrote nothing made the shared instance: every cell of the wrapper, the 2-D store, the register and the price
+// store writes a scalar first, so this refuses. The four stores measured with no call keep running.
 #[test]
 fn clear_all_of_a_shared_store_a_call_that_wrote_nothing_made() {
     for name in MEASURED_UNCALLED {
         assert_eq!(cell(name, WRITES_NOTHING), ("done".to_string(), true), "{name}");
     }
-    for name in ["Wrap", "Price"] {
-        assert_eq!(cell(name, WRITES_NOTHING).0, "done", "{name}");
-    }
-    let why = "ClearAll of a global codeunit variable whose instance another variable shares";
-    for name in ["TwoDim", "Reg"] {
+    for name in UNMEASURED_UNCALLED {
+        let why = "ClearAll of a global codeunit variable whose instance another variable shares";
         assert_refused(name, &cell(name, WRITES_NOTHING).0, why);
     }
 }

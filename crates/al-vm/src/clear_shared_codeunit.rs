@@ -78,7 +78,7 @@ impl Session {
                         // `walk.rs`). Where the walk does not serve, a shared one refuses and an unshared one keeps main's
                         // answer (the interface cleared).
                         Some(RtType::Interface(_)) => {
-                            if self.clear_all_walk_in_place(owner, rc, true) {
+                            if self.clear_all_walk_in_place(site, i, rc, true) {
                                 kept.push(i);
                                 continue;
                             } else if !shared {
@@ -128,19 +128,21 @@ impl Session {
                     } else {
                         // Main's fresh instance, unless a reference outside the walk holds an instance the global reaches
                         // (ClearSharedCodeunitWalkFactsNested.al C9_UnsharedRoot_NestedHeldByLocal :159: the local reads 0).
-                        if self.clear_all_walk_in_place(owner, rc, false) {
+                        if self.clear_all_walk_in_place(site, i, rc, false) {
                             kept.push(i);
                         }
                         continue;
                     };
                     if !self.measured_cell(owner, v, holding, hold, site) {
-                        // The walk's probes share a made instance, written (Holding::Shared) or with nothing written since
-                        // a ClearAll reset it (Holding::SharedUnwritten: ClearSharedCodeunitTreeIface.al Setup :363, the
-                        // session's ClearAll over the tree the test before reset; an unwritten tree stays linked in place,
-                        // ClearSharedCodeunitSelfHold.al SelfSess_Never_ClearAll :233). One never made, or one holding
-                        // rows, keeps main's refusal.
-                        if matches!(holding, Holding::Shared | Holding::SharedUnwritten)
-                            && self.clear_all_walk_in_place(owner, rc, false)
+                        // The walk's probes share a made instance that is written (Holding::Shared), or, in the
+                        // SingleInstance session only, one with nothing written since a ClearAll reset it
+                        // (Holding::SharedUnwritten: ClearSharedCodeunitTreeIface.al Setup :363, the session's ClearAll
+                        // over the tree the test before reset). One never made, one holding rows, or an unwritten one in
+                        // any other owner keeps main's refusal.
+                        let unwritten_session = holding == Holding::SharedUnwritten
+                            && self.owner_kind(owner) == Some(Owner::SingleInstance);
+                        if (holding == Holding::Shared || unwritten_session)
+                            && self.clear_all_walk_in_place(site, i, rc, false)
                         {
                             kept.push(i);
                             continue;
