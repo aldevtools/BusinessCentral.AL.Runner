@@ -268,3 +268,41 @@ codeunit 50137 "NG R OtherSourceTablePage"
     local procedure Show(Url: Text) begin Error('URL %1', Url); end;
     [Test] procedure OtherSourceTablePage() var R: Record "NGD Row"; begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
 }
+// Review round 3: a seeded row a program changed (Published = No) is not the row of a fresh tenant.
+codeunit 50138 "NG R SeededPageUnpublished"
+{
+    Subtype = Test;
+    [Test] procedure SeededPageUnpublished()
+    var
+        Ws: Record "Web Service";
+    begin
+        Ws.Get(Ws."Object Type"::Page, 'AccountantPortalActivityCues');
+        Ws.Published := false;
+        Ws.Modify();
+        Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Seeded Page"));
+    end;
+}
+// Review round 3: service rows with the empty company and `My Company`.
+codeunit 50139 "NG ServiceRowCompanies"
+{
+    Subtype = Test;
+    local procedure Show(Url: Text) begin Error('URL %1', Url); end;
+    [Test] procedure SeededQueryEmptyCompany() begin Show(GetUrl(ClientType::Current, '', ObjectType::Query, Query::"NG Seeded Query")); end;
+    [Test] procedure SeededQueryMyCompany() begin Show(GetUrl(ClientType::Current, 'My Company', ObjectType::Query, Query::"NG Seeded Query")); end;
+}
+codeunit 50140 "NG PublishedCodeunitCompanies"
+{
+    Subtype = Test;
+    local procedure Publish()
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Ws."Object Type" := Ws."Object Type"::Codeunit;
+        Ws."Service Name" := 'NGHelper';
+        Ws."Object ID" := Codeunit::"NG Helper";
+        Ws.Published := true;
+        Ws.Insert();
+    end;
+    [Test] procedure PublishedCodeunitEmptyCompany() begin Publish(); Error('URL %1', GetUrl(ClientType::Current, '', ObjectType::Codeunit, Codeunit::"NG Helper")); end;
+    [Test] procedure PublishedCodeunitMyCompany() begin Publish(); Error('URL %1', GetUrl(ClientType::Current, 'My Company', ObjectType::Codeunit, Codeunit::"NG Helper")); end;
+}

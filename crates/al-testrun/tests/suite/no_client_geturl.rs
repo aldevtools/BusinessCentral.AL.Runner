@@ -296,3 +296,101 @@ fn without_the_option_current_keeps_the_web_address() {
     );
     assert!(!flagged(&rt, "Plain"));
 }
+
+// Objects the app's own WebServices.xml publishes (review round 3 of the pull request for al-runner issue 9707). The probe's
+// page_published cell measures a page published by a TenantWebService element (ObjectType `Page`, Published `true`): the
+// service address, with CompanyName(), the empty text and `My Company`; its codeunit_published cell a codeunit (`CodeUnit`)
+// with CompanyName(): the empty text. Every other shape of the file is not run, and so is a file the runner cannot read.
+const XML_SHAPES: &str = r#"
+table 50150 "X Row" { fields { field(1; "No."; Code[20]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+page 50151 "X Card" { PageType = Card; SourceTable = "X Row"; }
+query 50152 "X Query" { elements { dataitem(Row; "X Row") { column(No; "No.") { } } } }
+codeunit 50153 "X Service" { }
+page 50154 "X Unpublished" { PageType = Card; SourceTable = "X Row"; }
+codeunit 50160 "X Tests"
+{
+    Subtype = Test;
+    local procedure Show(Url: Text) begin Error('URL %1', Url); end;
+    [Test] procedure XmlPage() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 50151)); end;
+    [Test] procedure XmlPageEmptyCompany() begin Show(GetUrl(ClientType::Current, '', ObjectType::Page, 50151)); end;
+    [Test] procedure XmlPageMyCompany() begin Show(GetUrl(ClientType::Current, 'My Company', ObjectType::Page, 50151)); end;
+    [Test] procedure XmlCodeunit() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Codeunit, 50153)); end;
+    [Test] procedure XmlCodeunitEmptyCompany() begin Show(GetUrl(ClientType::Current, '', ObjectType::Codeunit, 50153)); end;
+    [Test] procedure XmlQuery() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Query, 50152)); end;
+    [Test] procedure XmlUnpublished() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 50154)); end;
+    [Test] procedure XmlPageRecord() var R: Record "X Row"; begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 50151, R)); end;
+}
+"#;
+
+fn xml_row(object_type: &str, id: &str, name: &str, published: &str) -> al_ir::WebServicesXmlRow {
+    al_ir::WebServicesXmlRow {
+        tenant: true,
+        object_type: object_type.into(),
+        object_id: id.into(),
+        service_name: name.into(),
+        published: published.into(),
+    }
+}
+
+fn run_with_xml(web_services: al_ir::WebServicesXml) -> CorpusRuntime {
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("29.1").unwrap());
+    CorpusRuntime::run_suites_with(
+        vec![AppSource {
+            id: "main".into(),
+            name: "main".into(),
+            dependencies: vec![],
+            files: vec![("main.al".into(), XML_SHAPES.into())],
+        }],
+        vec![al_sema::AppKind::Workspace],
+        &[al_testrun::runtime::Manifest {
+            web_services,
+            ..Default::default()
+        }],
+        &Default::default(),
+        Some(&target),
+        Default::default(),
+        &[SuiteRun::everything()],
+        &RunOptions {
+            no_client: true,
+            ..Default::default()
+        },
+    )
+}
+
+#[test]
+fn an_object_the_apps_web_services_xml_publishes() {
+    let rt = run_with_xml(al_ir::WebServicesXml::Rows(vec![
+        xml_row("Page", "50151", "XCard", "true"),
+        xml_row("CodeUnit", "50153", "XService", "true"),
+        xml_row("Query", "50152", "XQuery", "true"),
+        xml_row("Page", "50154", "XUnpublished", "false"),
+    ]));
+    for (test, url) in [
+        (
+            "XmlPage",
+            "URL http://localhost:7048/BC/ODataV4/Company('CRONUS%20International%20Ltd.')/XCard",
+        ),
+        ("XmlPageEmptyCompany", "URL http://localhost:7048/BC/ODataV4/XCard"),
+        (
+            "XmlPageMyCompany",
+            "URL http://localhost:7048/BC/ODataV4/Company('My%20Company')/XCard",
+        ),
+        ("XmlCodeunit", "URL "),
+    ] {
+        assert_eq!(result(&rt, test).outcome, Outcome::Fail(url.into()), "{test}");
+        assert!(flagged(&rt, test), "{test} is not flagged");
+    }
+    for (test, why) in [
+        ("XmlCodeunitEmptyCompany", "an object published as a web service"),
+        ("XmlQuery", "an object published as a web service"),
+        ("XmlUnpublished", "an object published as a web service"),
+        ("XmlPageRecord", "a page published as a web service with a record"),
+    ] {
+        not_run(&rt, test, why);
+    }
+    // A file the runner cannot read may publish any of them.
+    let rt = run_with_xml(al_ir::WebServicesXml::Unread("WebServices.xml: element <Other>".into()));
+    for test in ["XmlPage", "XmlCodeunit", "XmlQuery"] {
+        not_run(&rt, test, "an object published as a web service");
+    }
+}

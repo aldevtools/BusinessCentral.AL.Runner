@@ -8,7 +8,8 @@
 
 use super::{encode, member, record_arg, service_row_type};
 use crate::Session;
-use crate::platform::seed::{ServiceTable, seeded_service_name};
+use crate::platform::seed::{ServiceRow, ServiceTable};
+use al_ir::WebServicesXml;
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{LibraryValue, Value};
@@ -28,6 +29,14 @@ enum Answer {
     Address,
     Empty,
     Service(String),
+}
+
+/// What the apps' WebServices.xml say about one object: no row names it, one row of the measured form names it (its Service
+/// Name), or anything else (more rows, another form, a file the runner cannot read).
+enum Xml {
+    None,
+    Measured(String),
+    Other,
 }
 
 /// Whether a service name is of the measured characters: ASCII letters and digits (cells page_published `LTWSUPublishedCard`,
@@ -127,29 +136,74 @@ impl Session {
         let (Some(ty), Some(n)) = (service_row_type(object.as_deref()), id) else {
             return Ok(Ok(Answer::Empty));
         };
-        let web = self.service_table_row_name(ServiceTable::WebService, ty, n)?;
-        let tenant = self.service_table_row_name(ServiceTable::TenantWebService, ty, n)?;
-        // The rows of a fresh tenant (what the cells ran against): a row an AL program wrote is not a measured shape.
-        let fresh = |which, name: &Option<String>| name.as_deref() == seeded_service_name(which, ty, n);
-        match (kind, &web, &tenant) {
-            (_, None, None) => Ok(Ok(Answer::Empty)),
-            // A codeunit a Tenant Web Service row names (cell codeunit_row_inserted) or a Web Service row names (cell
-            // codeunit_web_service_row): the empty text.
-            (ObjKind::Codeunit, _, _) => Ok(Ok(Answer::Empty)),
-            // A page a Web Service row names (cell page_web_service_row) or a Tenant Web Service row names (cell
-            // page_published), a query a Web Service row names (cell ms_query): the service address.
-            (ObjKind::Page, Some(name), None) | (ObjKind::Query, Some(name), None)
-                if fresh(ServiceTable::WebService, &web) && service_name_measured(name) =>
+        let xml = self.web_services_xml_row(kind, n);
+        let web = self.service_table_row(ServiceTable::WebService, ty, n)?;
+        let tenant = self.service_table_row(ServiceTable::TenantWebService, ty, n)?;
+        let own = company == &*self.cx.company;
+        use ServiceRow::{None as No, Plain};
+        Ok(match (kind, xml, web, tenant) {
+            (_, Xml::None, No, No) => Ok(Answer::Empty),
+            // A page an app's WebServices.xml publishes as a Tenant Web Service (cell page_published, with CompanyName(), the
+            // empty text and `My Company`): the service address.
+            (ObjKind::Page, Xml::Measured(name), No, No) if service_name_measured(&name) => Ok(Answer::Service(name)),
+            // With CompanyName(): a codeunit an app's WebServices.xml publishes (cell codeunit_published), that a Web Service
+            // row of a fresh tenant names (cell codeunit_web_service_row) or that a Tenant Web Service row a program
+            // inserted names (cell codeunit_row_inserted): the empty text.
+            (ObjKind::Codeunit, Xml::Measured(_), No, No)
+            | (ObjKind::Codeunit, Xml::None, Plain { seeded: true, .. }, No)
+            | (ObjKind::Codeunit, Xml::None, No, Plain { .. })
+                if own =>
             {
-                Ok(Ok(Answer::Service(name.clone())))
+                Ok(Answer::Empty)
             }
-            (ObjKind::Page, None, Some(name))
-                if fresh(ServiceTable::TenantWebService, &tenant) && service_name_measured(name) =>
+            // With CompanyName(): a page or query a Web Service row of a fresh tenant names (cells page_web_service_row,
+            // ms_query): the service address.
+            (ObjKind::Page | ObjKind::Query, Xml::None, Plain { name, seeded: true }, No)
+                if own && service_name_measured(&name) =>
             {
-                Ok(Ok(Answer::Service(name.clone())))
+                Ok(Answer::Service(name))
             }
-            _ => Ok(Err("an object published as a web service")),
+            _ => Err("an object published as a web service"),
+        })
+    }
+
+    /// The row of the apps' WebServices.xml that names the object of `kind` and `id` ([`Xml`]).
+    fn web_services_xml_row(&self, kind: ObjKind, id: i32) -> Xml {
+        let mut found = Vec::new();
+        for app in &self.engine.program.apps {
+            match &app.web_services {
+                WebServicesXml::None => {}
+                WebServicesXml::Unread(_) => return Xml::Other,
+                WebServicesXml::Rows(rows) => found.extend(rows.iter().filter(|r| {
+                    let named = match r.object_type.to_ascii_lowercase().as_str() {
+                        "page" => Some(ObjKind::Page),
+                        "query" => Some(ObjKind::Query),
+                        "codeunit" => Some(ObjKind::Codeunit),
+                        _ => None,
+                    };
+                    named == Some(kind) && r.object_id.trim().parse() == Ok(id)
+                })),
+            }
         }
+        match &found[..] {
+            [] => Xml::None,
+            // The rows the probe's WebServices.xml has (tests/al-language-webservice-geturl/WebServices.xml): a
+            // TenantWebService element, ObjectType `Page` or `CodeUnit`, the id in digits, Published `true`.
+            [r] if r.tenant
+                && r.published == "true"
+                && r.object_id == id.to_string()
+                && matches!((kind, r.object_type.as_str()), (ObjKind::Page, "Page") | (ObjKind::Codeunit, "CodeUnit")) =>
+            {
+                Xml::Measured(r.service_name.clone())
+            }
+            _ => Xml::Other,
+        }
+    }
+
+    /// Whether a WebServices.xml of an app, or a row of the Web Service or Tenant Web Service table, names page `id`.
+    fn page_published(&self, id: i32) -> Result<bool, Signal> {
+        let ty = service_row_type(Some("Page")).unwrap_or(8);
+        Ok(!matches!(self.web_services_xml_row(ObjKind::Page, id), Xml::None) || self.web_service_row_names(ty, id)?)
     }
 
     /// Why the record of a five- or six-argument call is not a measured cell, or `Ok` when it is (cells page_record,
@@ -184,7 +238,7 @@ impl Session {
         if !over_table {
             return Ok(Err("this page with a record"));
         }
-        if self.web_service_row_names(service_row_type(Some("Page")).unwrap_or(8), page_id)? {
+        if self.page_published(page_id)? {
             return Ok(Err("a page published as a web service with a record"));
         }
         Ok(Ok(()))
