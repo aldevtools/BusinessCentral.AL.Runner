@@ -35,21 +35,6 @@ codeunit 54880 "NWC Tests"
             Error('log %1, want %2', Log.All(), Want);
     end;
 
-    local procedure SeedCust(var C: Record "NWC Cust")
-    var
-        Old: Record "NWC Cust";
-    begin
-        Log.Reset();
-        Old.DeleteAll(false);
-        C.Init();
-        C."No." := 'C1';
-        C.Name := 'OLDN';
-        C."VAT Registration No." := 'OLDVAT';
-        C.Insert(false);
-        Clear(C);
-        C.Get('C1');
-    end;
-
     [Test]
     procedure A_Insert_VarChangesXRec()
     var
@@ -266,6 +251,37 @@ codeunit 54880 "NWC Tests"
         Log.SetMode('var');
         L.Insert(true);
         Log.SetMode('');
+    end;
+}
+
+// Chain B in its own codeunit: a refused A neighbor above does not mark these tests (ran-after-refused-step).
+codeunit 54881 "NWC B Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NWC Log";
+
+    local procedure Expect(Want: Text)
+    begin
+        if Log.All() <> Want then
+            Error('log %1, want %2', Log.All(), Want);
+    end;
+
+    local procedure SeedCust(var C: Record "NWC Cust")
+    var
+        Old: Record "NWC Cust";
+    begin
+        Log.Reset();
+        Old.DeleteAll(false);
+        C.Init();
+        C."No." := 'C1';
+        C.Name := 'OLDN';
+        C."VAT Registration No." := 'OLDVAT';
+        C.Insert(false);
+        Clear(C);
+        C.Get('C1');
     end;
 
     [Test]

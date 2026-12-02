@@ -43,4 +43,19 @@ codeunit 54913 "NWT Tests"
         C.Insert(false);
         C.Validate("VAT Registration No.", 'NEWVAT');
     end;
+
+    [Test]
+    procedure Control_TwoSubscribersNoXRecRead()
+    var
+        C: Record "NWT Cust";
+    begin
+        // Control: same two subscribers, no xRec read; passes on both binaries so the app is compared.
+        C."No." := 'C2';
+        C.Name := 'OTHER';
+        C."VAT Registration No." := 'OLDVAT';
+        C.Insert(false);
+        C.Validate("VAT Registration No.", 'NEWVAT');
+        if C."No." <> 'C2' then
+            Error('No. changed to %1', C."No.");
+    end;
 }
