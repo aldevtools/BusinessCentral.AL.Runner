@@ -63,11 +63,6 @@ pub(crate) mod state {
     pub const TRANSACTION_TYPE: u16 = 1 << 11;
     /// [`OTHER`] as every reader of it but the watched login takes it: with [`SERVER_ANSWER`].
     pub const MAY_LEAVE: u16 = OTHER | SERVER_ANSWER;
-    /// The session's identity, read only: `SessionId()`, `Session.IsSessionActive`, `Session.StopSession`, and the ids
-    /// `Session.StartSession` hands out (al-vm hostvalues.rs, bgsession.rs). With the Session and Active Session tables
-    /// ([`ReachFacts::reads_session`]) it is what a test sees of the session runner 130450 runs its codeunits in after
-    /// the held login, whose id is its own (al-vm held_login.rs `OwnLogin`; runtime/held_login.rs `held_marks`).
-    pub const SESSION: u16 = 1 << 12;
 }
 
 /// What [`Walk::entered`] notes besides the bits of [`ops`].
@@ -183,20 +178,6 @@ impl ReachFacts {
     /// Whether the reach can draw from or reseed the session's `Random` sequence.
     pub fn random(&self) -> bool {
         self.state_writes & state::RANDOM != 0 || self.unknown.is_some()
-    }
-
-    /// Whether the reach reads the session's identity: [`state::SESSION`], or a record of the Session or Active Session
-    /// table, whose row holds the session's id (al-vm platform/identity.rs `session_row`, `active_session_row`). A
-    /// `RecordRef` is [`ReachFacts::reads_any`], not this.
-    pub fn reads_session(&self, lowered: &Lowered) -> bool {
-        self.state_reads & state::SESSION != 0
-            || self.touched.iter().any(|&t| {
-                let o = &lowered.program.objects[t as usize];
-                o.is_kind(ObjKind::Table)
-                    && o.id
-                        .and_then(al_builtins::platform::virtual_table)
-                        .is_some_and(session_rows)
-            })
     }
 
     /// Whether the reach can reseed the session's `Random` sequence with `Randomize(n)`.
@@ -1829,14 +1810,10 @@ impl Rec<'_> {
             // Under Disabled isolation the session runs its codeunit to its end inside the call (al-vm bgsession.rs): what
             // that can change is what a run of the codeunit can (a superset: its own session state is not the caller's).
             // Elsewhere the call raises or is refused and changes nothing.
-            // The id it hands out follows the session's own ([`state::SESSION`]).
-            Class::StartSession => {
-                self.out.state_reads |= state::SESSION;
-                match const_arg(1) {
-                    Some(n) => self.enter_by_id(ObjKind::Codeunit, n),
-                    None => self.unknown(|| format!("{name} with a codeunit id known only at run time")),
-                }
-            }
+            Class::StartSession => match const_arg(1) {
+                Some(n) => self.enter_by_id(ObjKind::Codeunit, n),
+                None => self.unknown(|| format!("{name} with a codeunit id known only at run time")),
+            },
             Class::Task { write, insert } => {
                 self.out.state_writes |= OTHER;
                 match (self.platform_table(al_vm::SCHEDULED_TASK), write, insert) {
@@ -1875,14 +1852,6 @@ impl Rec<'_> {
             self.out.state_reads |= state::FILES;
         }
     }
-}
-
-/// The Session and Active Session tables (al-builtins `platform::REGISTRY`): their rows hold the session's id.
-fn session_rows(v: al_builtins::platform::Virtual) -> bool {
-    matches!(
-        v,
-        al_builtins::platform::Virtual::Session | al_builtins::platform::Virtual::ActiveSession
-    )
 }
 
 #[cfg(test)]

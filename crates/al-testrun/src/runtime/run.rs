@@ -798,8 +798,6 @@ fn run_codeunit_inner(
         let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
         company_open.refuses(&test_reach_facts(&engine.events, lowered, &index, object, r), lowered)
     };
-    // The marks a routine (a test, or the OnRun for every test) carries before it starts (`held_login::marks_at_start`).
-    let start_marks = |r| company_open_marks | held_login::marks_at_start(&company_open, engine, lowered, object, r);
     // A test codeunit with SingleInstance = true runs its tests on the session's single instance: a variable of its own type
     // and its manual subscriber share its globals, and the second test sees what the first left
     // (corpus:"LT QI SI Manual Test"/QI_SI_1_OwnTypeVariableAndManualSubscriber QI_SI_1_OwnTypeVariableAndManualSubscriber, corpus:"LT QI SI Manual Test"/QI_SI_2_SecondTestSeesTheFirst QI_SI_2_SecondTestSeesTheFirst).
@@ -959,7 +957,7 @@ fn run_codeunit_inner(
                     }
                     Err(_) => {}
                 }
-                on_run_marks = al_builtins::assumptions::take_hit_bits() | start_marks(on_run);
+                on_run_marks = al_builtins::assumptions::take_hit_bits();
                 on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
                 None
             };
@@ -1098,7 +1096,7 @@ fn run_codeunit_inner(
                             .watch_appends(company_open.partner_login.tables.clone());
                         session.last_error = Default::default();
                         al_builtins::assumptions::clear_hits();
-                        mark_test_start_assumptions(lowered, on_run_shape_assumed, on_run_marks | start_marks(r));
+                        mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.

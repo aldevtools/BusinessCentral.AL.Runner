@@ -1355,8 +1355,8 @@ impl HeldReads {
 /// The marks of a held login a test carries only when it sees what that login did while it runs (al-testrun
 /// runtime/held_login.rs `held_marks`): it touched one of `tables` ([`CompanyOpenWrites::held_hit`]) or read a global of a
 /// SingleInstance codeunit of `singles` the session held after it opened the company (al-vm `SingleMark::Held`,
-/// runtime/held_login.rs `mark_held_singles`), or, in the session runner 130450 runs its codeunits in (`session`), its
-/// static reach can read the session's identity ([`HeldMarks::at_start`]).
+/// runtime/held_login.rs `mark_held_singles`), or, in the session runner 130450 runs its codeunits in (`session`), read
+/// the session's identity (al-vm `Session::mark_identity_reads`, runtime/held_login.rs `mark_held_singles`).
 #[derive(Debug, Clone)]
 pub(crate) struct HeldMarks {
     /// The tables the logins wrote.
@@ -1366,23 +1366,6 @@ pub(crate) struct HeldMarks {
     /// The SingleInstance codeunits (object index) whose globals mark a read; `None`: every one the session holds.
     pub singles: Option<BTreeSet<usize>>,
     pub marks: al_builtins::assumptions::HitBits,
-}
-
-impl HeldMarks {
-    /// The marks of a test whose static reach is `facts`, before it starts: in the session runner 130450 runs its
-    /// codeunits in, a reach that reads the session's identity, uses a `RecordRef` (the Session and Active Session rows
-    /// are not watched) or is not known. Elsewhere none: what the test reads decides while it runs.
-    pub(crate) fn at_start(
-        &self,
-        facts: &crate::runtime::written::ReachFacts,
-        lowered: &Lowered,
-    ) -> al_builtins::assumptions::HitBits {
-        if self.session && (facts.unknown.is_some() || facts.reads_any || facts.reads_session(lowered)) {
-            self.marks
-        } else {
-            al_builtins::assumptions::HitBits::EMPTY
-        }
-    }
 }
 
 /// The test session raises Company Triggers OnCompanyOpen, then OnCompanyOpenCompleted, once, before the first test of a
@@ -1986,7 +1969,7 @@ fn memo_key(session: &mut Session) -> Option<MemoKey> {
 
 /// The globals of LogInManagement a run may have changed and their values after it, when the run can be replayed: it raised no event, wrote nothing,
 /// used no page, report or .NET, read only stored tables, and the routines it called read no session state but
-/// WorkDate and the session's id (`state::SESSION`), change none, are all known, and name no global of another codeunit; the globals they may change hold Dates.
+/// WorkDate, change none, are all known, and name no global of another codeunit; the globals they may change hold Dates.
 fn replayable(
     engine: &Engine,
     lowered: &Lowered,
@@ -2013,7 +1996,7 @@ fn replayable(
         && facts.writes.is_empty()
         && !facts.writes_any
         && facts.state_writes == 0
-        && facts.state_reads & !(state::WORK_DATE | state::SESSION) == 0
+        && facts.state_reads & !state::WORK_DATE == 0
         && facts
             .globals_read
             .iter()

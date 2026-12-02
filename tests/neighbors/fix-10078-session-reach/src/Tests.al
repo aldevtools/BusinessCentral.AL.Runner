@@ -294,6 +294,50 @@ codeunit 52720 "SR R Runner"
     end;
 
     [Test]
+    procedure R_SessionByRecordRef()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        if Lib.RefRows(Database::"Active Session") = 0 then
+            Error('no Active Session row by RecordRef');
+    end;
+
+    [Test]
+    procedure R_StartSession()
+    var
+        N: Integer;
+    begin
+        StartSession(N, Codeunit::"SR Noop");
+        if N = 0 then
+            Error('no session started');
+    end;
+
+    [Test]
+    procedure R_StopOtherSession()
+    begin
+        if Session.StopSession(99999) then
+            Error('stopped a session no one had');
+    end;
+
+    [Test]
+    procedure R_RunByRuntimeId()
+    var
+        Id: Integer;
+    begin
+        Id := Codeunit::"SR Noop";
+        Codeunit.Run(Id);
+    end;
+
+    [Test]
+    procedure R_RunByRuntimeIdReadsSession()
+    var
+        Id: Integer;
+    begin
+        Id := Codeunit::"SR Session Reader";
+        Codeunit.Run(Id);
+    end;
+
+    [Test]
     procedure R_ReadsMemo()
     var
         Lib: Codeunit "SR Lib";
@@ -359,5 +403,26 @@ codeunit 52721 "SR R2 Runner"
     begin
         if Lib.LoginRows() = 0 then
             Error('no login rows');
+    end;
+}
+
+// Runner 130450, after "SR R2 Runner": its OnRun reads the session's id, so every test of it does.
+codeunit 52722 "SR R3 Runner"
+{
+    Subtype = Test;
+    TestPermissions = NonRestrictive;
+
+    trigger OnRun()
+    begin
+        if SessionId() = 0 then
+            Error('no session id');
+    end;
+
+    [Test]
+    procedure R3_ReadsNothing()
+    var
+        Lib: Codeunit "SR Lib";
+    begin
+        Lib.Equal(3, Lib.Sum(1, 2), 'sum');
     end;
 }

@@ -219,8 +219,8 @@ pub(super) fn held_reads(
 /// it opened the company ([`mark_held_singles`]), each only where it differs from what a login of the session's own leaves
 /// (`against`, [`against_fresh`]; `AgainstFresh::Whole`: the session keeps the marks for every test), and in the session
 /// runner 130450 runs its codeunits in (`own_login`) one
-/// whose static reach reads the session's identity (written.rs `ReachFacts::reads_session`: that session's id is its own,
-/// al-vm held_login.rs `OwnLogin`). A test that sees none of it sees what main, with a login of its own per codeunit,
+/// that reads the session's identity while it runs ([`carried_marks`]: that session's id is its own, al-vm held_login.rs
+/// `OwnLogin`). A test that sees none of it sees what main, with a login of its own per codeunit,
 /// gave it: the rows an earlier Disabled codeunit committed, which a later codeunit sees whatever the login
 /// (QuCommitIsolation.al:711-760, corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees), and session state that lasts for
 /// the session (TestCuP7BReader.al:24-37). Not moved, the session keeps them: a login of which the runner noted nothing
@@ -342,7 +342,9 @@ pub(super) type SingleStates = std::collections::BTreeMap<usize, Result<Vec<Stri
 
 /// The marks a codeunit's session carries once it opened the company: of a Disabled codeunit that carries the run's one
 /// login (`carried`, [`carried_company_open`] `Ok(true)`), with the carry mark ([`carried_mark`]); then the held login's
-/// SingleInstance instances marked for their reads ([`mark_held_singles`]).
+/// SingleInstance instances marked for their reads ([`mark_held_singles`]), and in the session runner 130450 runs its
+/// codeunits in after the held login (`HeldMarks::session`) every read of the session's identity (al-vm
+/// `Session::mark_identity_reads`): that session's id is its own (al-vm held_login.rs `OwnLogin`).
 pub(super) fn carried_marks(
     session: &mut al_vm::Session,
     carried: bool,
@@ -355,28 +357,10 @@ pub(super) fn carried_marks(
         (wrote, hits)
     };
     let hits = mark_held_singles(session, &wrote, hits);
+    if let Some(m) = wrote.held_marks.as_ref().filter(|m| m.session) {
+        session.mark_identity_reads(m.marks);
+    }
     (wrote, hits)
-}
-
-/// The marks of a held login routine `r` of `object` (a test, or the OnRun for every test) carries before it starts
-/// (run.rs `start_marks`, with the company open's): in
-/// the session runner 130450 runs its codeunits in, when its reach can read the session's identity ([`held_marks`],
-/// install.rs `HeldMarks::at_start`).
-pub(super) fn marks_at_start(
-    wrote: &crate::install::CompanyOpenWrites,
-    engine: &Engine,
-    lowered: &Lowered,
-    object: usize,
-    r: usize,
-) -> al_builtins::assumptions::HitBits {
-    let Some(m) = &wrote.held_marks else {
-        return al_builtins::assumptions::HitBits::EMPTY;
-    };
-    let index = engine.derived(|| written::ReachIndex::new(&engine.events, lowered));
-    m.at_start(
-        &written::test_reach_facts(&engine.events, lowered, &index, object, r),
-        lowered,
-    )
 }
 
 /// The mark of a Disabled codeunit that carries the run's one login (`carried_company_open` `Ok(true)`): with the marks

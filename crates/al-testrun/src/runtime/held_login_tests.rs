@@ -12,6 +12,7 @@ use crate::install::CompanyOpenWrites;
 const SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     table 50101 Other { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     codeunit 50102 Memo { SingleInstance = true; var N: Integer; procedure Get(): Integer begin exit(N); end; }
+    codeunit 50104 Reader { trigger OnRun() var N: Integer; begin N := SessionId(); end; }
     codeunit 50103 T { Subtype = Test;
         [Test] procedure ReadsLoginRow() var R: Record \"Login Row\"; begin R.FindFirst(); end;
         [Test] procedure ReadsOther() var R: Record Other; begin R.FindFirst(); end;
@@ -297,6 +298,7 @@ fn only_the_runner_login_without_an_image_keeps_its_data() {
 const MARKS_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     table 50101 Other { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     codeunit 50102 Memo { SingleInstance = true; var N: Integer; procedure Get(): Integer begin exit(N); end; }
+    codeunit 50104 Reader { trigger OnRun() var N: Integer; begin N := SessionId(); end; }
     codeunit 50103 T { Subtype = Test;
         [Test] procedure ReadsNothing() var N: Integer; begin N := 1 + 2; end;
         [Test] procedure ReadsOther() var R: Record Other; begin R.FindFirst(); end;
@@ -304,11 +306,12 @@ const MARKS_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integ
         [Test] procedure ReadsMemo() var M: Codeunit Memo; begin M.Get(); end;
         [Test] procedure UsesRecordRef() var R: RecordRef; begin R.Open(50101); end;
         [Test] procedure RunsByRuntimeId() var Id: Integer; begin Id := 50102; Codeunit.Run(Id); end;
+        [Test] procedure RunsByRuntimeIdReadsSessionId() var Id: Integer; begin Id := 50104; Codeunit.Run(Id); end;
         [Test] procedure ReadsSessionId() var N: Integer; begin N := SessionId(); end;
         [Test] procedure AsksIsSessionActive() begin if Session.IsSessionActive(1) then; end; }";
 
-/// The marks `held_marks` moves into `HeldMarks`, and which tests of codeunit T carry them in a session that is (`own`)
-/// or is not the one runner 130450 runs its codeunits in.
+/// The marks `held_marks` moves into `HeldMarks`, and which tests of codeunit T carry them while they run, in a session
+/// that is (`own`) or is not the one runner 130450 runs its codeunits in, once `carried_marks` set the session up.
 fn marked_tests(own: bool) -> Vec<(String, bool)> {
     use al_builtins::assumptions::{Assumption, HitBits};
     let (l, engine) = super::tests::engine_for(MARKS_SRC);
@@ -322,25 +325,32 @@ fn marked_tests(own: bool) -> Vec<(String, bool)> {
     let left = super::held_login::held_marks(Some(&held), own, hits, &mut wrote, not);
     // The session keeps every other mark; the two of the held login move.
     assert_eq!(left, HitBits::EMPTY.with(Assumption::TestCodeunitOnRunRows));
-    let marks = wrote.held_marks.expect("held marks");
-    let index = written::ReachIndex::new(&engine.events, &l);
+    let mut session = Session::new(engine.clone());
+    let (wrote, left) = super::held_login::carried_marks(&mut session, false, wrote, left);
+    assert_eq!(left, HitBits::EMPTY.with(Assumption::TestCodeunitOnRunRows));
+    let marks = wrote.held_marks.expect("held marks").marks;
     let t = object(&l, "T");
     let o = &l.program.objects[t];
     (0..o.routines.len())
         .map(|r| {
-            let facts = written::test_reach_facts(&engine.events, &l, &index, t, r);
-            let got = marks.at_start(&facts, &l);
-            assert!(got == HitBits::EMPTY || got == hits.without(left), "{got:?}");
+            al_builtins::assumptions::clear_hits();
+            let inst = session.instance(t);
+            let ran = session.call(t, r, inst, Vec::new());
+            assert!(ran.is_ok(), "{}: {:?}", o.routines[r].name, ran.err());
+            let got = al_builtins::assumptions::take_hit_bits();
+            assert!(got == HitBits::EMPTY || got == marks, "{got:?}");
             (o.routines[r].name.clone(), got != HitBits::EMPTY)
         })
         .collect()
 }
 
-// Runner issue 10078: before a test starts, only the session runner 130450 runs its codeunits in marks it, for a reach that
-// can read the session's identity (its id is its own), uses a RecordRef or is not known. A read of the login's table or
-// SingleInstance state marks a test while it runs (`held_hit`, `mark_held_singles`), not from its static reach.
+// Runner issue 10078: only in the session runner 130450 runs its codeunits in does a test carry the held login's marks
+// for a read of the session's identity (its id is its own), and only when it reads it while it runs: a RecordRef of
+// another table or a run by an id known only at run time of code that reads none of it carries none. A read of the
+// login's table or SingleInstance state marks a test through the store watch and the single marks (`held_hit`,
+// `mark_held_singles`).
 #[test]
-fn before_it_starts_only_the_runner_session_marks_a_test_that_can_read_its_identity() {
+fn only_the_runner_session_marks_a_test_that_reads_its_identity_while_it_runs() {
     let marked = |own| {
         let mut out: Vec<String> = marked_tests(own)
             .into_iter()
@@ -353,12 +363,7 @@ fn before_it_starts_only_the_runner_session_marks_a_test_that_can_read_its_ident
     assert!(marked(false).is_empty());
     assert_eq!(
         marked(true),
-        [
-            "AsksIsSessionActive",
-            "ReadsSessionId",
-            "RunsByRuntimeId",
-            "UsesRecordRef"
-        ]
+        ["AsksIsSessionActive", "ReadsSessionId", "RunsByRuntimeIdReadsSessionId"]
     );
 }
 

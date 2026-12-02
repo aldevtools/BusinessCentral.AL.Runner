@@ -4,7 +4,8 @@
 //! 1657): the session image of that login, the SingleInstance codeunits it left an instance of, and what the runner noted
 //! of the opening. A later session of the same run starts from the carried data with that login's session state thawed
 //! in place of a second login ([`Session::thaw_held_login`]), or, where that is not possible, runs its login and has its
-//! writes undone ([`Session::undo_login_writes`]). Entry points: [`Session::hold_login`], [`Session::login_held`],
+//! writes undone ([`Session::undo_login_writes`]). In that runner session a read of the session's identity carries the
+//! held login's marks ([`Session::mark_identity_reads`]). Entry points: [`Session::hold_login`], [`Session::login_held`],
 //! [`Session::hold_runner_login`], [`Session::runner_login`].
 
 use crate::{Baseline, LoginImage, Session};
@@ -49,6 +50,20 @@ impl Session {
     /// The session runner 130450 runs its codeunits in after the held login ([`Session::set_own_login`]).
     pub fn own_login(&self) -> Option<OwnLogin> {
         self.events.event_stats.own_login.get()
+    }
+
+    /// Every later read of the session's identity in this session adds `marks` to the marks of the code that reads it
+    /// (al-testrun runtime/held_login.rs `held_marks`, for the session runner 130450 runs its codeunits in after the held
+    /// login, whose id is its own): `SessionId()`, `Session.IsSessionActive`, the id `Session.StartSession` hands out, and a
+    /// read of the Session or Active Session table, by Record or RecordRef (platform/mod.rs `session_table_read`). Each
+    /// session starts without.
+    pub fn mark_identity_reads(&self, marks: al_builtins::assumptions::HitBits) {
+        self.events.event_stats.identity_marks.set(marks);
+    }
+
+    /// A read of the session's identity ([`Session::mark_identity_reads`]).
+    pub(crate) fn identity_read(&self) {
+        self.events.event_stats.identity_read();
     }
 
     /// The SingleInstance codeunits (object index, ascending) the session holds an instance of.
@@ -205,6 +220,13 @@ impl OwnLogin {
     }
 }
 
+impl crate::platform::EventStats {
+    /// A read of the session's identity: adds the marks [`Session::mark_identity_reads`] set.
+    pub(crate) fn identity_read(&self) {
+        al_builtins::assumptions::add_hit_bits(self.identity_marks.get());
+    }
+}
+
 impl std::fmt::Debug for HeldLogin {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("HeldLogin")
@@ -236,6 +258,39 @@ codeunit 50100 Probe
     begin
         exit(Session.StopSession(Id));
     end;
+    procedure Sessions(): Boolean
+    var
+        S: Record Session;
+    begin
+        exit(S.IsEmpty());
+    end;
+    procedure ActiveByRef(): Integer
+    var
+        R: RecordRef;
+    begin
+        R.Open(Database::"Active Session");
+        exit(R.Count());
+    end;
+    procedure Nothing(): Integer
+    begin
+        exit(1 + 2);
+    end;
+}
+table 2000000009 Session
+{
+    fields { field(1; "Connection ID"; Integer) { } field(2; "User ID"; Text[132]) { } field(3; "My Session"; Boolean) { }
+        field(5; "Login Time"; Time) { } field(6; "Login Date"; Date) { } field(16; "Database Name"; Text[128]) { }
+        field(17; "Application Name"; Text[80]) { } field(18; "Login Type"; Option) { OptionMembers = ,,"Username and Password"; }
+        field(19; "Host Name"; Text[250]) { } }
+    keys { key(PK; "Connection ID") { } }
+}
+table 2000000110 "Active Session"
+{
+    fields { field(1; "User SID"; Guid) { } field(2; "Server Instance ID"; Integer) { } field(3; "Session ID"; Integer) { }
+        field(4; "Server Computer Name"; Text[250]) { } field(5; "Server Instance Name"; Text[250]) { }
+        field(6; "User ID"; Text[132]) { } field(7; "Client Type"; Option) { OptionMembers = "Windows Client",,,,,Background,,"Web Client"; }
+        field(9; "Login Datetime"; DateTime) { } field(10; "Database Name"; Text[250]) { } field(11; "Session Unique ID"; Guid) { } }
+    keys { key(PK; "Server Instance ID", "Session ID") { } }
 }
 "#;
 
@@ -292,6 +347,52 @@ codeunit 50100 Probe
             answer(in_own(false, "Stop", vec![Integer(99999)])),
             answer(Ok(Boolean(false)))
         );
+    }
+
+    // A session whose identity reads are marked (runner issue 10078): each reader of its id adds the marks, by Record and by
+    // RecordRef, and the id of a session it starts; a routine that reads none of it adds none, nor does StopSession of an id no session has, whose answer is
+    // false in any session. A session that was not told adds none.
+    #[test]
+    fn each_read_of_the_session_identity_adds_the_marks_set_for_it() {
+        use al_builtins::assumptions::{self as a, Assumption, HitBits};
+        let marks = HitBits::EMPTY.with(Assumption::HubLoginLaterRunners);
+        let l = al_testkit::compile(OWN_SRC);
+        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let run = |set: bool, routine: &str, args: Vec<Value>| {
+            let mut s = Session::new(engine.clone());
+            if set {
+                s.mark_identity_reads(marks);
+            }
+            let ri = (s.engine.program.objects[0].routines.iter())
+                .position(|r| r.name == routine)
+                .expect("routine");
+            a::clear_hits();
+            let inst = s.codeunit_instance(0);
+            let r = s.call(0, ri, inst, args);
+            assert!(r.is_ok(), "{routine}: {:?}", r.err());
+            a::take_hit_bits().has(Assumption::HubLoginLaterRunners)
+        };
+        for (routine, args) in [
+            ("Id", vec![]),
+            ("Active", vec![Integer(5)]),
+            ("Sessions", vec![]),
+            ("ActiveByRef", vec![]),
+        ] {
+            assert!(run(true, routine, args.clone()), "{routine} adds the marks");
+            assert!(!run(false, routine, args), "{routine} without the marks set");
+        }
+        assert!(!run(true, "Nothing", vec![]));
+        assert!(!run(true, "Stop", vec![Integer(99999)]));
+        // The id `StartSession` (and a page background task) hands out follows the session's own (bgsession.rs).
+        for set in [true, false] {
+            let mut s = Session::new(engine.clone());
+            if set {
+                s.mark_identity_reads(marks);
+            }
+            a::clear_hits();
+            s.next_background_session_id();
+            assert_eq!(a::take_hit_bits().has(Assumption::HubLoginLaterRunners), set);
+        }
     }
 
     // Two codeunits runner 130450 runs in its one session after the held login: each is a new `Session`, on the data the
