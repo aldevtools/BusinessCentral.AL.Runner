@@ -34,7 +34,7 @@
 //!   `field perturb`: gated (`NotTaken::Perturbed`). `field trace`, `field driver`: gated (they turn the impact trace
 //!   on, which `Session::notes_code_run` reads: `NotTaken::NotesCode`). `field capture`, `field order`,
 //!   `field messages`, `field captured`, `field traces`, `field stubbed`, `field ui_answered`, `field cells`,
-//!   `field slept`, `field skipped`, `field entered`, `field run_only`, `field hub_leg`, `field leak`,
+//!   `field slept`, `field skipped`, `field no_rows`, `field entered`, `field run_only`, `field hub_leg`, `field leak`,
 //!   `field leak_hits`, `field onrun_carry`, `field read_tables`, `field discovery`, `field on_run_rows`,
 //!   `field report_unpinned_errors`, `field skip_after_timeout`, `field stop`, `field stop_trigger`, `field runner`,
 //!   `field watch`, `field singles_past_stop`, `field singles_out`, `field unfinished_after_start`,

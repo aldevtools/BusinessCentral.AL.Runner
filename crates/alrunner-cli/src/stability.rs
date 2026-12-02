@@ -323,7 +323,9 @@ pub fn seen(results: &[&TestResult]) -> Vec<Seen> {
             kind: Kind::of(&r.outcome),
             message: match &r.outcome {
                 al_testrun::Outcome::Pass => String::new(),
-                al_testrun::Outcome::Fail(m) | al_testrun::Outcome::NotRun(m) => m.clone(),
+                al_testrun::Outcome::Fail(m) | al_testrun::Outcome::NotRun(m) | al_testrun::Outcome::Skipped(m) => {
+                    m.clone()
+                }
             },
             assumption: !r.assumptions.is_empty(),
         })
@@ -669,7 +671,12 @@ pub fn junit(plan: &Plan, results: &[Vec<&TestResult>], out: &Outcome) -> String
             .count();
         let skipped = rs
             .iter()
-            .filter(|r| matches!(r.outcome, al_testrun::Outcome::NotRun(_)))
+            .filter(|r| {
+                matches!(
+                    r.outcome,
+                    al_testrun::Outcome::NotRun(_) | al_testrun::Outcome::Skipped(_)
+                )
+            })
             .count();
         x.push_str(&format!(
             "  <testsuite name=\"{}\" tests=\"{}\" failures=\"{failures}\" skipped=\"{skipped}\">\n    <properties>\n",
@@ -735,7 +742,7 @@ pub fn junit(plan: &Plan, results: &[Vec<&TestResult>], out: &Outcome) -> String
                         xml(m)
                     ));
                 }
-                (al_testrun::Outcome::NotRun(m), None) => {
+                (al_testrun::Outcome::NotRun(m) | al_testrun::Outcome::Skipped(m), None) => {
                     x.push_str(&format!(
                         "{props}>\n      <skipped message=\"{}\"/>\n    </testcase>\n",
                         xml(m)
@@ -784,6 +791,28 @@ mod tests {
             message: if k == Kind::Fail { "boom".into() } else { String::new() },
             assumption: false,
         }
+    }
+
+    /// Review of PR 9933: a variant's `skipped` counts the `<skipped>` testcases it holds, the tests the runner skipped as
+    /// well as the ones not run.
+    #[test]
+    fn the_junit_suite_counts_a_runner_skipped_test_as_skipped() {
+        use crate::output::tests::r;
+        let plan = plan_of(r#"{"format":1,"dimensions":{"order.methods":["reverse"]}}"#);
+        let rs: Vec<_> = (0..2)
+            .map(|_| {
+                vec![
+                    r(1, "A", "T1", al_testrun::Outcome::Pass),
+                    r(1, "A", "T2", al_testrun::Outcome::Skipped("by the runner".into())),
+                    r(1, "A", "T3", al_testrun::Outcome::NotRun("refused".into())),
+                ]
+            })
+            .collect();
+        let refs: Vec<Vec<&TestResult>> = rs.iter().map(|v| v.iter().collect()).collect();
+        let runs: Vec<Vec<Seen>> = refs.iter().map(|v| super::seen(v)).collect();
+        let x = junit(&plan, &refs, &compare(&plan, &runs));
+        assert_eq!(x.matches("skipped=\"2\"").count(), 2, "{x}");
+        assert_eq!(x.matches("<skipped ").count(), 4, "{x}");
     }
 
     #[test]
