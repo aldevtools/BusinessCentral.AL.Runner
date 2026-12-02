@@ -715,7 +715,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
                     format!("{shown}: {}", key.join(","))
                 }
             }
-            // Served by `System.Format#1` only (`native::format_fns::format_record_id_no_table`).
+            // Served by `System.FormatRecordId#1` only (`native::format_fns::format_record_id_no_table`).
             crate::value::LibraryValue::RecordIdNoTable(_) => {
                 return Err(FormatFail::Unsupported(
                     "a RecordId of a table number no table has, formatted other than by Format with format 0 or 9 (not pinned)"

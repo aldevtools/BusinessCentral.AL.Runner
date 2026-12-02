@@ -62,11 +62,7 @@ impl Lowerer<'_> {
         // table number of a RecordId were measured on these targets only (corpus PR 1863, EvaluateGuidHexGroups.al:15-50,
         // EvaluateRecordIdTableNumber.al:65-90; al-builtins `evaluate/guid_hex_groups.rs`, al-vm `recordid_table_name.rs`).
         // A field, a global, a value parameter, a return value and an array element keep the plain id.
-        let guid_or_record_id = match self.ty_of(a) {
-            Ty::Guid => true,
-            Ty::Builtin(b) => b.eq_ignore_ascii_case("RecordId"),
-            _ => false,
-        };
+        let guid_or_record_id = matches!(self.ty_of(a), Ty::Guid) || self.is_record_id(a);
         if guid_or_record_id && (self.declared_local(a) || self.var_parameter(a)) {
             return "System.EvaluateLocalVariable#1";
         }
@@ -77,6 +73,11 @@ impl Lowerer<'_> {
     }
 
     /// `a` names a variable of the routine's `var` section: a slot past the parameters that is not the named return value.
+    /// Whether `a` is typed RecordId.
+    pub(super) fn is_record_id(&self, a: &SyntaxNode) -> bool {
+        matches!(self.ty_of(a), Ty::Builtin(b) if b.eq_ignore_ascii_case("RecordId"))
+    }
+
     fn declared_local(&self, a: &SyntaxNode) -> bool {
         let Some(Res::Local(n)) = (a.kind() == SyntaxKind::NameRef).then(|| self.res(a)).flatten() else {
             return false;

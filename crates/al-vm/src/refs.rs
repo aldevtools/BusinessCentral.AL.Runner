@@ -330,7 +330,9 @@ impl Session {
                 let (table, key) = match &*lib.borrow() {
                     LibraryValue::RecordId { table, key, .. } => (*table, key.clone()),
                     LibraryValue::RecordIdNoTable(_) => {
-                        return unsupported("RecordId.GetRecord of a RecordId of a table number no table has (not pinned)");
+                        return unsupported(
+                            "RecordId.GetRecord of a RecordId of a table number no table has (not pinned)",
+                        );
                     }
                     _ => return Err(record_not_open()),
                 };
@@ -347,7 +349,9 @@ impl Session {
                 (LibraryValue::RecordId { table_no, .. }, "TableNo") => Ok(Value::Integer(*table_no as i32)),
                 // EvaluateRecordIdTableNumber.al:139, :158 (corpus PR 1863, `record_id_of_no_table`).
                 (LibraryValue::RecordIdNoTable(table_no), "TableNo") => {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber);
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber,
+                    );
                     Ok(Value::Integer(*table_no as i32))
                 }
                 (LibraryValue::Empty, "TableNo") => Ok(Value::Integer(0)),

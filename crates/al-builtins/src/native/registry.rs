@@ -3,7 +3,8 @@ use super::*;
 pub type NativeFn = fn(&mut dyn Ctx, Option<&mut Value>, &mut [Value]) -> Result<Value, Signal>;
 
 pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
-    ("System.Format#1", format_written),
+    ("System.Format#1", format_1),
+    ("System.FormatRecordId#1", format_record_id),
     ("System.Format#2", format_2),
     ("System.FormatVariant#1", format_variant),
     ("TextBuilder.AppendVariant#1", crate::textfns::tb_append_variant),

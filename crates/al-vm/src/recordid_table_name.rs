@@ -66,8 +66,17 @@ impl Session {
             && digits.as_bytes().first().is_some_and(|b| (b'1'..=b'9').contains(b))
             && !key.is_empty()
             && key.bytes().all(|b| b.is_ascii_alphanumeric());
-        let id = digits.parse::<u32>().ok().filter(|id| measured && (50_000..=99_999).contains(id))?;
-        let has_table = self.engine.program.objects.heads().iter().any(|o| o.table.is_some() && o.id == Some(id));
+        let id = digits
+            .parse::<u32>()
+            .ok()
+            .filter(|id| measured && (50_000..=99_999).contains(id))?;
+        let has_table = self
+            .engine
+            .program
+            .objects
+            .heads()
+            .iter()
+            .any(|o| o.table.is_some() && o.id == Some(id));
         if has_table {
             return None;
         }

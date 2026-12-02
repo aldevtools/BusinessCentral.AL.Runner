@@ -261,9 +261,9 @@ pub(super) fn format_auto_format_field(
     format_decimal_field(ctx, r, &mut rest)
 }
 
-/// `System.Format#1`, `Format(V)` and `Format(V, Length, Number)` as written in the code: [`format_1`], after
-/// [`format_record_id_no_table`].
-pub(super) fn format_written(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+/// `System.FormatRecordId#1`, `Format(R)` and `Format(R, Length, Number)` of an argument typed RecordId (al-sema
+/// `lower/call.rs`; a Variant that holds one stays on `System.Format#1`): [`format_1`], after [`format_record_id_no_table`].
+pub(super) fn format_record_id(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     match format_record_id_no_table(args) {
         Some(text) => Ok(text),
         None => format_1(ctx, r, args),
