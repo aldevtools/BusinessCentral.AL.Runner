@@ -48,3 +48,22 @@ codeunit 130423 "NOTR Subscriber"
         Result := Format(V);
     end;
 }
+
+// A table whose field is modified by an extension that sets only Caption: not the measured shape, so main's text.
+table 130426 "NOTR Row Modified"
+{
+    fields
+    {
+        field(1; K; Integer) { }
+        field(2; Opt; Option) { OptionMembers = " ",Open,Closed; OptionCaption = ' ,Open Cap,Closed Cap'; }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+tableextension 130427 "NOTR Row Modified Ext" extends "NOTR Row Modified"
+{
+    fields
+    {
+        modify(Opt) { Caption = 'Opt X'; }
+    }
+}

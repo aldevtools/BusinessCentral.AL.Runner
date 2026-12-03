@@ -80,7 +80,7 @@ impl Lowerer<'_> {
         };
         let same_app = self.ws.objects[table].app == self.ws.objects[self.oi].app;
         let f = self.members[table].fields.iter().find(|f| f.id == field)?;
-        let own_field = f.declared_in == Some(table) && !f.option_caption_modified;
+        let own_field = f.declared_in == Some(table) && !f.modified;
         let fits = f
             .properties
             .iter()

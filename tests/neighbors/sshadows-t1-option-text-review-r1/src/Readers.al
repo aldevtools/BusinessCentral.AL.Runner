@@ -248,6 +248,17 @@ codeunit 130424 "NOTR Readers"
         Error('R=%1', Helper.FormatOf(Row.Opt));
     end;
 
+    [Test]
+    procedure Variant_FieldModifiedByExtension_KeepsMain()
+    var
+        Row: Record "NOTR Row Modified";
+        V: Variant;
+    begin
+        Row.Opt := Row.Opt::Closed;
+        V := Row.Opt;
+        Error('R=%1', Format(V));
+    end;
+
     local procedure PutInto(var V: Variant; Row: Record "NOTR Row")
     begin
         V := Row.Opt;
