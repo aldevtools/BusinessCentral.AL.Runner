@@ -61,8 +61,9 @@ Main folds `ArrayLen(M, 1)` to the declared length 3. That is a wrong result (ru
 ## Open Questions
 
 - Indexing a reshaped parameter (M[i, j] on a transposed or reshaped var and by-value parameter) still uses the
-  declared shape; corpus probe TODO-PROBE-PR measures it; if BC indexes by the caller's shape, the reader in
-  al-vm/src/interp.rs changes in a follow-up PR.
+  declared shape; corpus probe https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/1900 measures it;
+  if BC indexes by the caller's shape, the reader in al-vm/src/interp.rs changes in a follow-up PR. The probe's local
+  runs (BC 27, 28 and 29, not yet pinned) show BC indexes by the caller's shape and bounds (al-runner issue 10215).
 
 ## Conformance
 
