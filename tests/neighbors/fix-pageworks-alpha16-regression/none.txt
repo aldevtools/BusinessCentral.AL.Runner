@@ -1,0 +1,1 @@
+No AL-visible shape a neighbor app can set: the change depends on which BC builds are extracted in the host's artifact cache (a run build without its own service folder, another build's folder on another .NET major), and the install warning is a stderr line; Rust tests in al-testrun (dotnet_runtime, after_refused) and al-test-cli (suite dotnet_sidecar) cover it.

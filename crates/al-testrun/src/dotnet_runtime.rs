@@ -25,7 +25,8 @@
 //!
 //! Which `Microsoft.NETCore.App` the sidecar runs on: the major the runtime configuration of the
 //! run's service tier names (`ServiceRuntime`: a fetched tier or an extracted service folder; an
-//! unreadable one refuses every DotNet call), else the BC major's table (8 for BC 27-28, 10 for BC 29),
+//! unreadable one refuses every DotNet call; the folder of another build on another major: `of_extracted`),
+//! else the BC major's table (8 for BC 27-28, 10 for BC 29),
 //! and the newest installed patch of it, or a newer major with `--dotnet-allow-roll-forward`.
 //! Entry points: `ServiceRuntime`, `need`, `start_note` (asked once at the start of an offline run), `runtime_major_for_bc`,
 //! `pick_runtime`.
@@ -41,6 +42,17 @@ use std::sync::Arc;
 pub struct Need {
     pub major: u32,
     pub of: Option<String>,
+    /// The assemblies come from the extracted folder of another build of the major that runs on another .NET major
+    /// ([`of_extracted`]).
+    pub other_build: Option<OtherBuild>,
+}
+
+/// The extracted service folder of another build of the major, whose runtime configuration names another .NET major than
+/// the run build's own service tier: the folder, and the major it names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OtherBuild {
+    pub folder: String,
+    pub major: u32,
 }
 
 /// The function of a [`ServiceRuntime`]: the need, or why it cannot be known.
@@ -69,6 +81,7 @@ impl ServiceRuntime {
                 .map(|major| Need {
                     major,
                     of: Some(of.clone()),
+                    other_build: None,
                 })
                 .map_err(|e| format!("the .NET runtime of {of}'s service tier is not known: {e}"))
         }))
@@ -79,7 +92,11 @@ impl ServiceRuntime {
         ServiceRuntime(Arc::new(move || {
             let of = format!("the service folder {}", dir.display());
             match al_deps::service_runtime::major_in_dir(&dir) {
-                Some(Ok(major)) => Ok(Need { major, of: Some(of) }),
+                Some(Ok(major)) => Ok(Need {
+                    major,
+                    of: Some(of),
+                    other_build: None,
+                }),
                 Some(Err(e)) => Err(format!("the .NET runtime of {of} is not known: {e}")),
                 None => Err(format!(
                     "the .NET runtime of {of} is not known: it has no {}",
@@ -92,8 +109,12 @@ impl ServiceRuntime {
 
 /// The runtime when the sidecar loads the service-tier assemblies from the extracted folder `dir`. The folder answers when
 /// it is the run build's own folder (`own_dir`) or the run has no build (`run_tier` `None`). The folder of another build of
-/// the major (`crate::dotnet::default_probe_dir`'s fall back) answers only when its major equals the one the run build's
-/// own service tier names, and then as that tier; else every DotNet call is refused, naming both.
+/// the major (`crate::dotnet::default_probe_dir`'s fall back) answers as the run build's own service tier when both name
+/// the same major. When they name different majors (owner 2026-12-03: a build mismatch never refuses the whole run), the
+/// sidecar runs on the higher of the two, the run build's own one when it is that (a newer runtime loads the assemblies of
+/// an older one; an older one does not load those of a newer one, the module header), and [`Need::other_build`] names
+/// the folder: [`pick_runtime`] falls back to the folder's own major when the run build's is not installed, and every
+/// request of such a sidecar is a flagged pass (`crate::dotnet`, `version-inherits-nearest-measured`).
 pub fn of_extracted(dir: PathBuf, own_dir: Option<&Path>, run_tier: Option<ServiceRuntime>) -> ServiceRuntime {
     let is_own = own_dir == Some(dir.as_path());
     let folder = ServiceRuntime::of_dir(dir);
@@ -106,13 +127,12 @@ pub fn of_extracted(dir: PathBuf, own_dir: Option<&Path>, run_tier: Option<Servi
             if f.major == r.major {
                 return Ok(r);
             }
-            Err(format!(
-                "the assemblies come from {}, of another build of the major, which runs on .NET {}; {}'s service tier runs on .NET {}",
-                f.of.unwrap_or_default(),
-                f.major,
-                r.of.unwrap_or_default(),
-                r.major
-            ))
+            let other_build = Some(OtherBuild {
+                folder: f.of.clone().unwrap_or_default(),
+                major: f.major,
+            });
+            let higher = if r.major > f.major { r } else { f };
+            Ok(Need { other_build, ..higher })
         })),
         None => folder,
     }
@@ -137,6 +157,7 @@ pub fn need(service: Option<&ServiceRuntime>, bc_major: Option<u32>) -> Result<N
         None => Ok(Need {
             major: runtime_major_for_bc(bc_major),
             of: bc_major.map(|m| format!("BC {m}")),
+            other_build: None,
         }),
     }
 }
@@ -168,6 +189,8 @@ pub struct RuntimeChoice {
     pub needed: u32,
     /// Whether `version` is of a newer major than `needed` (`--dotnet-allow-roll-forward`).
     pub rolled_forward: bool,
+    /// The assemblies come from another build of the major on another .NET major ([`Need::other_build`]).
+    pub other_build: Option<OtherBuild>,
 }
 
 /// Picks the newest installed version of the needed major. When there is none and `allow_roll_forward` is set, the
@@ -181,21 +204,24 @@ pub fn pick_runtime(versions: &[String], need: &Need, allow_roll_forward: bool) 
             .max_by_key(|v| parts(v))
             .cloned()
     };
+    let choice = |version: String, rolled_forward: bool| RuntimeChoice {
+        version,
+        needed,
+        rolled_forward,
+        other_build: need.other_build.clone(),
+    };
     if let Some(version) = newest_of(needed) {
-        return Ok(RuntimeChoice {
-            version,
-            needed,
-            rolled_forward: false,
-        });
+        return Ok(choice(version, false));
+    }
+    // The other build's folder on a lower major than the run build's: its own major loads its assemblies.
+    let fallback = need.other_build.as_ref().map(|o| o.major).filter(|m| *m < needed);
+    if let Some(version) = fallback.and_then(newest_of) {
+        return Ok(choice(version, false));
     }
     let higher = versions.iter().filter_map(|v| major(v)).filter(|m| *m > needed).min();
     if allow_roll_forward {
         if let Some(version) = higher.and_then(newest_of) {
-            return Ok(RuntimeChoice {
-                version,
-                needed,
-                rolled_forward: true,
-            });
+            return Ok(choice(version, true));
         }
     }
     let found = if versions.is_empty() {
@@ -203,10 +229,13 @@ pub fn pick_runtime(versions: &[String], need: &Need, allow_roll_forward: bool) 
     } else {
         format!("found {}", versions.join(", "))
     };
-    let why = match &need.of {
+    let mut why = match &need.of {
         Some(of) => format!(" ({of}'s service tier runs on .NET {needed})"),
         None => String::new(),
     };
+    if let (Some(m), Some(o)) = (fallback, &need.other_build) {
+        why.push_str(&format!(" or the .NET {m} runtime ({} runs on .NET {m})", o.folder));
+    }
     let hint = if higher.is_some() {
         " (--dotnet-allow-roll-forward runs it on a newer major)"
     } else {
@@ -229,6 +258,7 @@ mod tests {
         Need {
             major,
             of: bc.map(|m| format!("BC {m}")),
+            other_build: None,
         }
     }
 
@@ -251,25 +281,67 @@ mod tests {
                 .map(|major| Need {
                     major,
                     of: Some(of.clone()),
+                    other_build: None,
                 })
                 .ok_or_else(|| format!("the .NET runtime of {of}'s service tier is not known: not cached"))
         }))
     }
 
+    /// Owner 2026-12-03 (a partner suite lost 539 passes in alpha.15): a run build on .NET 10 whose only extracted folder is of a
+    /// build on .NET 8 runs the sidecar on .NET 10, with the folder's assemblies; when .NET 10 is not installed, on the
+    /// folder's own .NET 8. Either way the runtime choice names the other build.
     #[test]
-    fn another_builds_folder_on_another_major_is_refused_naming_both_builds() {
+    fn another_builds_folder_on_a_lower_major_runs_on_the_run_builds_major_or_falls_back_to_the_folders() {
         let t = tempfile::tempdir().unwrap();
-        let dir = folder(t.path(), "27.5.54899.58349", "10.0.0");
-        let rt = of_extracted(dir, None, Some(run_tier("27.5.46862.58057", Some(8))));
-        let why = need(Some(&rt), Some(27)).unwrap_err();
+        let dir = folder(t.path(), "28.1.49838.50621", "8.0.0");
+        let rt = of_extracted(dir.clone(), None, Some(run_tier("28.4.54974.58353", Some(10))));
+        let n = need(Some(&rt), Some(28)).unwrap();
+        let other = OtherBuild {
+            folder: format!("the service folder {}", dir.display()),
+            major: 8,
+        };
+        assert_eq!(
+            n,
+            Need {
+                major: 10,
+                of: Some("BC build 28.4.54974.58353".into()),
+                other_build: Some(other.clone()),
+            }
+        );
+        let c = pick_runtime(&vs(&["8.0.32", "10.0.13"]), &n, false).unwrap();
+        assert_eq!((c.version.as_str(), c.other_build.as_ref()), ("10.0.13", Some(&other)));
+        let c = pick_runtime(&vs(&["8.0.32", "9.0.15"]), &n, false).unwrap();
+        assert_eq!((c.version.as_str(), c.other_build.as_ref()), ("8.0.32", Some(&other)));
+        let why = pick_runtime(&vs(&["9.0.15"]), &n, false).unwrap_err();
         assert!(
-            why.contains("27.5.54899.58349") && why.contains("BC build 27.5.46862.58057") && why.contains(".NET 10"),
+            why.contains("needs the .NET 10 runtime") && why.contains(".NET 8"),
             "{why}"
         );
-        // The mirror shape: the run build on .NET 10, the other build's folder on .NET 8.
-        let dir = folder(t.path(), "27.5.46862.56249", "8.0.0");
-        let rt = of_extracted(dir, None, Some(run_tier("27.5.54899.58349", Some(10))));
-        assert!(need(Some(&rt), Some(27)).is_err());
+    }
+
+    /// The mirror shape: the run build on .NET 8, the other build's folder on .NET 10. Its assemblies do not load on .NET 8
+    /// (the module header: a .NET 10 assembly's type load fails there), so the sidecar runs on the folder's .NET 10, and
+    /// there is no fall back.
+    #[test]
+    fn another_builds_folder_on_a_higher_major_runs_on_the_folders_major_only() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = folder(t.path(), "27.5.54899.58349", "10.0.0");
+        let rt = of_extracted(dir.clone(), None, Some(run_tier("27.5.46862.58057", Some(8))));
+        let n = need(Some(&rt), Some(27)).unwrap();
+        let of = format!("the service folder {}", dir.display());
+        assert_eq!(
+            n,
+            Need {
+                major: 10,
+                of: Some(of.clone()),
+                other_build: Some(OtherBuild { folder: of, major: 10 }),
+            }
+        );
+        assert_eq!(
+            pick_runtime(&vs(&["8.0.32", "10.0.13"]), &n, false).unwrap().version,
+            "10.0.13"
+        );
+        assert!(pick_runtime(&vs(&["8.0.32"]), &n, false).is_err());
     }
 
     #[test]
@@ -281,7 +353,8 @@ mod tests {
             need(Some(&rt), Some(27)),
             Ok(Need {
                 major: 8,
-                of: Some("BC build 27.5.46862.58057".into())
+                of: Some("BC build 27.5.46862.58057".into()),
+                other_build: None,
             })
         );
         // An unknown run build's tier refuses too: the other build's folder alone does not decide.

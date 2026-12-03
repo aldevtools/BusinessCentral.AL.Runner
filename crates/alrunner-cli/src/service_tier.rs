@@ -88,7 +88,7 @@ pub fn dotnet_dirs(a: &TestArgs, build: Option<&ArtifactUse>, major: u32) -> Sid
     let tier = run_tier.clone().filter(|_| extracted.is_none());
     let fetched = tier.as_ref().map(|t| t.dir());
     // The .NET major the sidecar runs on is the one the run build's service tier names (al_testrun::dotnet_runtime); an
-    // extracted folder of another build of the major must name the same one.
+    // extracted folder of another build of the major on another .NET major runs flagged (`of_extracted`).
     let own_dir = sandbox
         .as_deref()
         .zip(name.as_deref())

@@ -699,6 +699,12 @@ pub(crate) fn resolve(cfg: &SidecarConfig) -> Result<Resolved, String> {
             runtime.version
         );
     }
+    if let Some(o) = &runtime.other_build {
+        eprintln!(
+            "warning: the .NET sidecar runs on {} with the service-tier assemblies of {}, another build of the major whose runtime configuration names .NET {}; every test that reaches DotNet is a flagged pass (version-inherits-nearest-measured)",
+            runtime.version, o.folder, o.major
+        );
+    }
     let sidecar = find_sidecar(cfg, &dotnet)?;
     Ok(Resolved {
         dotnet,
@@ -1335,6 +1341,11 @@ impl SidecarSession {
     }
 
     fn request(&mut self, req: Value) -> Result<Value, DotNetFailure> {
+        // Owner 2026-12-03: the assemblies of another build of the major on another .NET major (`dotnet_runtime::of_extracted`)
+        // serve the call; what it returns is not measured for the run build.
+        if self.resolved.as_ref().is_ok_and(|r| r.runtime.other_build.is_some()) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::VersionInheritsNearestMeasured);
+        }
         if let Some(why) = &self.dead {
             return Err(DotNetFailure::Refused(why.clone()));
         }

@@ -818,6 +818,9 @@ fn refuse(
     // A routine the compile for a selection left out: the run is redone on the full run's compile, whatever the tests
     // touch (al-runner issue 6924).
     crate::runtime::narrowing::note_install(&engine, &why);
+    if let Some(line) = crate::runtime::after_refused::refused_install_warning(&why) {
+        eprintln!("{line}");
+    }
     if in_session_company(in_company, session_company) {
         skipped.push(skipped_at_home(&engine, lowered, (oi, ri), why));
     } else {

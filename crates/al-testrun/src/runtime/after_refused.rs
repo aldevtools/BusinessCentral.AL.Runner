@@ -58,6 +58,18 @@ pub(crate) fn with_line(outcome: Outcome, steps: &[Step]) -> Outcome {
     }
 }
 
+/// The run's warning for install code that could not run (`why`, which names the routine), the first time this process
+/// sees that reason; `None` after. The reporter line of each test cuts the reason at 120 characters ([`Step::new`]); this
+/// line keeps it whole, once (owner 2026-12-03: a partner suite showed only the cut reason on each failure).
+pub(crate) fn refused_install_warning(why: &str) -> Option<String> {
+    static SEEN: std::sync::Mutex<std::collections::BTreeSet<String>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    let new = SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(why.to_string());
+    new.then(|| {
+        format!("warning: {why}; tests that touch what it writes fail or pass flagged (ran after refused install code)")
+    })
+}
+
 /// Notes that test `name` ran after `steps` too: one entry per test, each step once, in the order they were found.
 pub(crate) fn note(ran: &mut Vec<(String, Vec<Step>)>, name: &str, steps: &[Step]) {
     match ran.iter_mut().find(|(n, _)| n == name) {
@@ -101,5 +113,19 @@ pub(super) fn mark_unit(r: &mut super::UnitResult, step: &Step) {
                 None => done.3.push((test.clone(), vec![Assumption::RanAfterRefusedStep])),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_refused_install_warning_keeps_the_whole_reason_once() {
+        let why = format!(
+            "install routine codeunit \"I\".OnInstallAppPerCompany could not run: {}",
+            "x".repeat(200)
+        );
+        let line = super::refused_install_warning(&why).expect("first time");
+        assert!(line.starts_with(&format!("warning: {why};")), "{line}");
+        assert_eq!(super::refused_install_warning(&why), None);
     }
 }
