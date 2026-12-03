@@ -5,5 +5,4 @@ N10221 Tests::Xml_NoLayout_Swap_TargetRuns	ASSUMED substitute-report-every-layou
 N10221 Tests::Xml_Variable_NoLayout_Ready	ASSUMED substitute-report-every-layout (corpus probe PR pending; issue 10221)
 N10221 Tests::Pdf_NoLayout_Swap_TargetLayoutError	ASSUMED substitute-report-every-layout (corpus probe PR pending; issue 10221)
 N10221 Tests::Print_ProcessingOnly_Swap_TargetRuns	ASSUMED substitute-report-every-layout (corpus probe PR pending; issue 10221)
-N10221 Tests::Execute_NoLayout_Swap_AsBefore	ASSUMED substitute-report-every-layout (corpus probe PR pending; issue 10221)
 N10221 Tests::Print_ProcessingOnly_SwapToRenderingReport_Refused	REFUSED SubstituteReport set report 50111 for a Report.Print
