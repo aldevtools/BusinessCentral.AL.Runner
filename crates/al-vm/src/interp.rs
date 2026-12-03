@@ -1217,8 +1217,17 @@ impl Session {
     /// whose state no pin covers (`single_unmeasured.rs`: refused or assumed), then the single-instance notes.
     #[inline]
     pub(crate) fn global_value(&mut self, i: usize, f: &Frame) -> Result<Value, Signal> {
+        self.global_value_as(i, f, true)
+    }
+
+    /// [`Self::global_value`]; `read` false for the receiver of a builtin that writes it and reads nothing it held
+    /// (`single_unmeasured::receiver_unread`): when the global holds what that builtin reads nothing of
+    /// (`single_unmeasured::unread_value`), the instance's mark is neither checked nor noted.
+    #[inline]
+    pub(crate) fn global_value_as(&mut self, i: usize, f: &Frame, read: bool) -> Result<Value, Signal> {
         self.alias_access(i, f)?;
-        if let Some(mark) = &f.instance.borrow().unmeasured {
+        let unread = !read && crate::single_unmeasured::unread_value(&f.instance.borrow().globals[i]);
+        if !unread && let Some(mark) = &f.instance.borrow().unmeasured {
             self.single_marked_read(mark)?;
             self.marked_read(f.object);
         }
