@@ -40,7 +40,15 @@ impl Session {
             (PageMethod::Next, Some(at)) if at + 2 == held.rows && !held.read_on && st.borrow().host.is_none() => {
                 self.next_onto_last_row_held(st, at + 1).map(Some)
             }
-            (PageMethod::Previous, Some(at)) if at > 0 && !held.read_on => Ok(None),
+            (PageMethod::Next, Some(at)) if at + 2 == held.rows => unsupported(if held.read_on {
+                "Next() onto the last row a list holds after Next read on below the rows its open read held (not pinned)"
+            } else {
+                "Next() onto the last row a part holds after its open read stepped back over the rows above it (the read-on of a part is not pinned)"
+            }),
+            (PageMethod::Previous, _) if held.read_on => {
+                unsupported("Previous() after Next read on below the rows a list's open read held (not pinned)")
+            }
+            (PageMethod::Previous, Some(at)) if at > 0 => Ok(None),
             (PageMethod::First, Some(at)) if held.stopped => {
                 self.first_over_rows_held_above(st, at, held.read_on).map(Some)
             }
