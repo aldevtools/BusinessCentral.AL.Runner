@@ -28,14 +28,14 @@
 //! RenameRest_TransferFieldsToOther :3112). Served ([`Session::rename_rest_xrec`]) when the `Rename` was a statement of a
 //! `[Test]` method on a table outside Microsoft's apps, and the call runs in the same call of that method on the same
 //! variable, with only those record methods on the variable between ([`rest_keeps`]), no record put into it
-//! (`Session::note_fields_from_other_record`) and no change of the served xRec by an earlier served call
-//! ([`Session::left_rename_rest_call`]). Every other call keeps main's blank xRec.
+//! (`Session::note_fields_from_other_record`, [`Session::end_rename_rest`]) and no change of the served xRec by an earlier
+//! served call ([`Session::left_rename_rest_call`]). Every other call keeps main's blank xRec.
 //!
 //! Entry points: `refs.rs` `variant_record_into_ref` ([`Session::gettable_xrec_copy`]), `records/by_value_view.rs`
 //! `by_value_ref_runs` ([`ref_method_measured`]), `insert_delete_xrec.rs` `run_insert_delete_ext_trigger`
 //! ([`XrecOperation::note_delete_all_row_xrec`]), the Rename arm of `op_inner.rs` ([`Session::renamed`]), `records.rs`
 //! `record_op` ([`Session::note_rename_rest_method`]), `nested_validate.rs` `table_proc_xrec` and
-//! `note_fields_from_other_record` ([`Session::rename_rest_xrec`], [`Session::note_rename_rest_fields`]), `interp.rs` after a
+//! `note_fields_from_other_record` ([`Session::rename_rest_xrec`], [`Session::end_rename_rest`]), `interp.rs` after a
 //! plain table procedure call ([`Session::left_rename_rest_call`]).
 
 use super::XrecView;
@@ -174,13 +174,10 @@ impl Session {
         }
     }
 
-    /// Another record's fields went into `rec` (`:=`, TransferFields, RecordRef.SetTable, Page.GetRecord;
-    /// `nested_validate.rs` `note_fields_from_other_record`): 1876 does not measure the xRec after it, main's blank xRec.
-    pub(crate) fn note_rename_rest_fields(&mut self, rec: &Rec) {
-        self.end_rename_rest(rec);
-    }
-
-    fn end_rename_rest(&mut self, rec: &Rec) {
+    /// Ends the Rename's xRec on `rec`: a record method outside [`rest_keeps`], or another record's fields put into `rec`
+    /// (`:=`, TransferFields, RecordRef.SetTable, Page.GetRecord; `nested_validate.rs` `note_fields_from_other_record`).
+    /// 1876 does not measure the xRec after it: main's blank xRec.
+    pub(crate) fn end_rename_rest(&mut self, rec: &Rec) {
         let rest = &mut self.xrec_operation.rename_rest;
         if rest.as_ref().is_some_and(|r| r.handle == Rc::as_ptr(rec) as usize) {
             *rest = None;
