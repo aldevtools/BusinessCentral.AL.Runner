@@ -809,6 +809,16 @@ impl Session {
             .map_err(Signal::unsupported)
     }
 
+    /// `Ctx::source_option_captions_in_force`: the language in force is 1033, the language corpus PR 1861 measured
+    /// (format-evaluate/OptionEnumTextConversion.al:147-205), and the app of table number `table` ships no translation file of
+    /// 1033 (`app_translates_into`).
+    pub(crate) fn source_option_captions_in_force(&self, table: i32) -> bool {
+        let Some(t) = u32::try_from(table).ok().and_then(|n| self.table_def(n)) else {
+            return false;
+        };
+        al_builtins::format::FormatCtx::language(self) == 1033 && !self.app_translates_into(t.object as usize, 1033)
+    }
+
     /// A Label of app `app` whose XLIFF unit is `xliff`, in the language in force (`System.TranslatedText#1` with an id).
     pub(crate) fn translated_app_text(&self, app: &str, what: &str, xliff: &str) -> Result<Option<String>, Signal> {
         Ok(self.translated_label_unit(app, what, xliff)?.map(|(text, _)| text))
