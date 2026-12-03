@@ -2155,7 +2155,7 @@ impl Session {
                         }
                         self.run_ext_trigger(&t, "OnAfterRename", rec, Some(&xrec))?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
-                        Ok(Value::Boolean(true))
+                        self.renamed(rec, &xrec, t.object as usize, from_al)
                     }
                     RenameOutcome::NotFound | RenameOutcome::AlreadyExists
                         if new_rounds

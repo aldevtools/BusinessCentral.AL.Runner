@@ -89,6 +89,8 @@ impl CallKind {
 /// One measured call: Rec at the call, and what may end the measured shape.
 pub(crate) struct LiveCall {
     kind: CallKind,
+    /// One `Insert` or `Delete` statement (no row of a `DeleteAll`): `xrec_operation.rs` reads it.
+    statement: bool,
     /// The record handle the call runs on.
     handle: usize,
     table: usize,
@@ -233,7 +235,7 @@ fn fields_identical(a: &[Value], b: &[Value]) -> bool {
 /// (XRecPartialDepTests.al `DepBI_DeleteAll_True`), `A|B` of two values (XRecPartialMsTests.al `Cust_DeleteAll_True`) and a
 /// wildcard `XRM*` or `B*` (XRecMsMultiAppsTests.al `StdText_DeleteAll_True_SetFilter`, XRecMsMultiThreeTests.al
 /// `DeleteAll_True_ThreeExt_SetFilter_Filters`).
-fn filters_as_measured(r: &RecordState, delete_all: bool) -> bool {
+pub(super) fn filters_as_measured(r: &RecordState, delete_all: bool) -> bool {
     let form = |e: &FilterExpr| match e {
         FilterExpr::Range(Some(_), Some(_)) => true,
         FilterExpr::Like(_, false) => delete_all,
@@ -324,6 +326,7 @@ impl Session {
         };
         let live = Rc::new(LiveCall {
             kind,
+            statement: delete_all.is_none(),
             handle,
             table,
             fields: rec.borrow().fields.to_vec(),
@@ -521,6 +524,9 @@ impl Session {
                 Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec())
             };
             x.borrow_mut().unpinned_buffer = Some(miss.map_or_else(ExtXrecMiss::mark, |()| XREC_OF_INSERT_DELETE_CALL));
+            if measured && !live.statement {
+                self.xrec_operation.note_delete_all_row_xrec();
+            }
             self.ext_xrec_triggers += 1;
             let ran = self.run_trigger(o, r, rec, Some(&x));
             self.ext_xrec_triggers -= 1;
