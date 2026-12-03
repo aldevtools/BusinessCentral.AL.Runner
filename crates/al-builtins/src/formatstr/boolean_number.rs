@@ -83,16 +83,7 @@ fn number_string(
     v: &Value,
     ctx: &dyn FormatCtx,
 ) -> Option<Result<String, String>> {
-    let mut pieces: Vec<(bool, &str)> = Vec::new();
-    let mut rest = template;
-    while let Some(open) = rest.find('<') {
-        pieces.push((false, &rest[..open]));
-        let after = &rest[open + 1..];
-        let close = after.find('>')?;
-        pieces.push((true, &after[..close]));
-        rest = &after[close + 1..];
-    }
-    pieces.push((false, rest));
+    let pieces = super::split_pieces(template)?;
     let codes: Vec<&str> = pieces.iter().filter(|(c, _)| *c).map(|(_, t)| *t).collect();
     let is_number = |c: &&str| c.eq_ignore_ascii_case("Number") || c.starts_with("Number,");
     // `<Text>` alone is measured with a length only (:320-362: 5, 2, -5); without one it keeps main's answer.
