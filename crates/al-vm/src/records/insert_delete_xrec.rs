@@ -296,9 +296,13 @@ impl Session {
     ) -> Result<CallXRec, ExtXrecMiss> {
         let table = t.object as usize;
         let caller = delete_all.unwrap_or(rec);
-        first_miss([(of_al, ExtXrecMiss::NotAlStatement)])?;
+        if !of_al {
+            return Err(ExtXrecMiss::NotAlStatement);
+        }
         self.placement_miss(t)?;
-        first_miss([(self.tx.try_depth == 0, ExtXrecMiss::InTryFunction)])?;
+        if self.tx.try_depth != 0 {
+            return Err(ExtXrecMiss::InTryFunction);
+        }
         self.call_site_miss(kind, table)?;
         record_miss(&caller.borrow(), delete_all.is_some())?;
         let xrec_named = self.table_code_names_xrec(table);
