@@ -68,15 +68,7 @@ pub(super) fn read_text_into(
         Err(f) if c.ret_used() => {
             // The text stays in GetLastErrorText (corpus:"LT XmT Doc ReadWrite"/ReadFrom_Invalid, ReadFrom_Invalid).
             if let Some(f) = f {
-                c.set_last_error(crate::native::AlError {
-                    message: format!(
-                        "The following exception was encountered when processing XML data: '{}' at line {} and position {}.",
-                        f.message, f.line, f.pos
-                    ),
-                    code: "Xml:Xml".into(),
-                    call_stack: String::new(),
-                    ..Default::default()
-                });
+                c.set_last_error(xml_data_failure(&f.message, f.line, f.pos));
             }
             Ok(Value::Boolean(false))
         }
@@ -94,12 +86,7 @@ pub(super) fn read_text_into(
                 // Measured for the statement form with options too (assumed `xml-stream-states`, corpus PR 1867).
                 crate::assumptions::assume(crate::assumptions::Assumption::XmlStreamStates);
             }
-            Err(error(
-                format!(
-                    "The following exception was encountered when processing XML data: '{message}' at line {line} and position {pos}."
-                ),
-                "Xml:Xml",
-            ))
+            Err(xml_data_error(&message, line, pos))
         }
         Err(_) if statement == Statement::InvalidCharOnly => unsupported(
             "XmlDocument.ReadFrom(InStream, XmlReadOptions) of a document that does not parse, statement form (not pinned)",
@@ -262,11 +249,10 @@ pub(super) fn utf16_declared_encoding(c: &mut dyn Ctx, text: &str, le_bom: bool)
     if le_bom && !c.ret_used() && text.starts_with(DECL8) && text[DECL8.len()..].starts_with('<') {
         // `<` is at position 39 of line 1, its zero byte at 40.
         let pos = DECL8.chars().count() + 2;
-        return Some(Err(error(
-            format!(
-                "The following exception was encountered when processing XML data: 'Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position {pos}.' at line 1 and position {pos}."
-            ),
-            "Xml:Xml",
+        return Some(Err(xml_data_error(
+            &format!("Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position {pos}."),
+            1,
+            pos,
         )));
     }
     Some(unsupported(format!(

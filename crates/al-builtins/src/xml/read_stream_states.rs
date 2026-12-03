@@ -69,13 +69,10 @@ pub(super) fn non_utf8(c: &mut dyn Ctx, bytes: &[u8]) -> Option<Result<String, N
     }
     assume(Assumption::XmlStreamStates);
     let pos = before.len() + 1;
-    c.set_last_error(crate::native::AlError {
-        message: format!(
-            "The following exception was encountered when processing XML data: 'Invalid character in the given encoding. Line 1, position {pos}.' at line 1 and position {pos}."
-        ),
-        code: "Xml:Xml".into(),
-        call_stack: String::new(),
-        ..Default::default()
-    });
+    c.set_last_error(xml_data_failure(
+        &format!("Invalid character in the given encoding. Line 1, position {pos}."),
+        1,
+        pos,
+    ));
     Some(Err(Ok(Value::Boolean(false))))
 }

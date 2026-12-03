@@ -414,11 +414,12 @@ impl Writer {
                     return unsupported("an xmlns attribute on an element with a prefix (not pinned)");
                 }
                 if av != ns {
-                    return Err(error(
-                        format!(
-                            "The following exception was encountered when processing XML data: 'The prefix '' cannot be redefined from '{ns}' to '{av}' within the same start element tag.' at line 0 and position 0."
+                    return Err(xml_data_error(
+                        &format!(
+                            "The prefix '' cannot be redefined from '{ns}' to '{av}' within the same start element tag."
                         ),
-                        "Xml:Xml",
+                        0,
+                        0,
                     ));
                 }
                 if ns.is_empty() {
