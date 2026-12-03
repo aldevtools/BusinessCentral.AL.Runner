@@ -94,7 +94,7 @@ impl Session {
         let test = log.end_test();
         let first_test = log.first_test();
         let position = log.position();
-        log.note_ended(None);
+        log.note_ended();
         let served: Vec<Key> = super::unkept(&cp.isolated, &self.isolated_storage)
             .into_iter()
             .filter(|slot| {

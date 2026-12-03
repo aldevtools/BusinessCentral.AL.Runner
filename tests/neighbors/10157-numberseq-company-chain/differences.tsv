@@ -1,0 +1,18 @@
+# key	entry
+# Served on BC 27, 28 and 29 (corpus PR 1884 measured 27.5, 28.5, 29.0): every row is the same on the three majors.
+# Not in this table, same on main and head (refused at the later test): NQ CN (Next then Commit, no cell), NQ CL, NQ NR, NQ FT, NQ OR, NQ OC, NQ OV, NQ SK.
+NQ CC Company Chain::B_ReadsNext	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ CC Company Chain::C_ReadsNext	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ CC Company Chain::D_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ EC Every Company Chain::B_ReadsNext	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ EC Every Company Chain::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ LF Later First Next::D_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ MN Many Nexts::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RB Read Between::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RB Read Between::C_Next	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RB Read Between::D_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RX Reader Exists::B_Next	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RX Reader Exists::C_ExistsNext	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RX Reader Exists::D_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ TC Try Chain::B_ReadsNext	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ TC Try Chain::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
