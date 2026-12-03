@@ -379,6 +379,14 @@ impl Session {
     }
 }
 
+impl LoginImage {
+    /// Whether the image holds a node of a JSON tree (`json.rs`).
+    pub(crate) fn holds_json(&self) -> bool {
+        use arena::Node;
+        (self.arena.nodes.iter()).any(|n| matches!(n, Node::Library(_, library::LibraryNode::Json(_))))
+    }
+}
+
 #[cfg(test)]
 impl LoginImage {
     /// Gives the second reference to the first instance that has two a node of its own. `false`: none has two.

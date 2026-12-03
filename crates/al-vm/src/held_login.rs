@@ -76,6 +76,7 @@ impl Session {
         if self.held_logins.hub.is_some() {
             return;
         }
+        let image = held_image(image);
         self.held_logins.hub = Some(self.held_now(image, opened, None));
     }
 
@@ -95,6 +96,7 @@ impl Session {
         if self.held_logins.runner.is_some() {
             return;
         }
+        let image = held_image(image);
         let ran_on = (base.data().filter(|_| image.is_err())).and_then(|b| b.freeze().ok());
         self.held_logins.runner = Some(self.held_now(image, opened, ran_on));
     }
@@ -149,6 +151,21 @@ impl Session {
         let marks = std::mem::take(&mut self.unmeasured);
         self.restore_baseline(before);
         self.unmeasured = marks;
+    }
+}
+
+/// The image a later codeunit of the session may thaw ([`Session::thaw_held_login`]): not one that holds a JSON tree.
+/// SingleInstance state lasts for the session, so a later codeunit sees what the codeunits before it left
+/// (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft), and the image holds the state right after the
+/// login: a JSON value is kept from the login (corpus PR 1869) only for the replay of a login
+/// (`login_start.rs`); a later codeunit keeps main's answer for it, its SingleInstance codeunits refused
+/// (al-testrun runtime/held_login.rs `held_reads`).
+fn held_image(image: Result<LoginImage, String>) -> Result<LoginImage, String> {
+    match image {
+        Ok(i) if i.holds_json() => Err(
+            "the login left a JSON value in a SingleInstance codeunit, which an earlier codeunit may have changed".into(),
+        ),
+        other => other,
     }
 }
 

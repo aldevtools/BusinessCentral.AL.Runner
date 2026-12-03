@@ -529,7 +529,8 @@ impl Session {
                 }
                 // The database event follows the table's triggers and precedes the write
                 // (record/TestTriggerDispatchOrder.al:TriggerOrder_Insert_RecordPipeline_IsStable).
-                self.global_trigger(&t, GlobalOp::Insert, rec, None)?;
+                let plain = of_al && !run && !keep_id && !self.through_recordref;
+                self.global_trigger_of(&t, GlobalOp::Insert, rec, None, plain)?;
                 // The platform's own User trigger runs below the events and triggers (usertable.rs).
                 let user_row = self.is_user_row(&t, rec.borrow().temporary);
                 if user_row {

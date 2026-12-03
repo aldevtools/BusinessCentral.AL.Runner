@@ -27,7 +27,7 @@ fn is_microsoft(lowered: &Lowered, app: u32) -> bool {
 /// [`is_microsoft`] on a manifest's publisher `publisher`, for the compile roots that come before the program
 /// (`runtime/corpus.rs`).
 pub(crate) fn is_microsoft_publisher(publisher: &str) -> bool {
-    al_vm::is_microsoft_publisher(publisher)
+    al_ir::is_microsoft_publisher(publisher)
 }
 
 /// Whether app `app` is a partner app: its manifest names a publisher, and it is not Microsoft ([`is_microsoft`]).

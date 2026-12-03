@@ -47,6 +47,7 @@ struct TxPart {
 struct EventsPart {
     caption_context_revision: u64,
     global_setups: HashMap<usize, crate::globaltriggers::GlobalSetup>,
+    failed_asks: HashMap<usize, crate::MarkedUses>,
     calls: HashMap<(usize, usize), i64>,
     active: HashMap<usize, i64>,
     language: i32,
@@ -161,6 +162,7 @@ impl EventsPart {
         EventsPart {
             caption_context_revision: e.caption_context_revision,
             global_setups: e.global_setups.clone(),
+            failed_asks: e.failed_asks.clone(),
             calls: e.event_stats.calls.borrow().clone(),
             active: e.event_stats.active.borrow().clone(),
             language: e.event_stats.language.get(),
@@ -172,6 +174,7 @@ impl EventsPart {
         let e = &mut s.events;
         e.caption_context_revision = self.caption_context_revision;
         e.global_setups.clone_from(&self.global_setups);
+        e.failed_asks.clone_from(&self.failed_asks);
         e.event_stats.calls.borrow_mut().clone_from(&self.calls);
         e.event_stats.active.borrow_mut().clone_from(&self.active);
         e.event_stats.language.set(self.language);

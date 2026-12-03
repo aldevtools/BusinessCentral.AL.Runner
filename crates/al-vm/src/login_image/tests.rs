@@ -52,7 +52,7 @@ codeunit 50100 Keeper
         Rec: Record Row; T1: Record TRow temporary; T2: Record TRow temporary;
         Items: List of [Integer]; Dict: Dictionary of [Integer, Text]; Refs: array[3] of RecordRef;
         V1: Variant; V2: Variant; J: JsonObject; Strm: InStream; TB: Record Row temporary; RR: RecordRef;
-        Builder: TextBuilder; Big: BigText;
+        Builder: TextBuilder; Big: BigText; X: XmlDocument;
 
     procedure FillTemps()
     begin
@@ -104,6 +104,7 @@ codeunit 50100 Keeper
     procedure MakeSequence() begin NumberSequence.Insert('S50', 5, 3); Commit(); end;
     procedure CommitAtSnapshot() begin CurrentTransactionType(TransactionType::Snapshot); Commit(); end;
     procedure Schedule() begin TaskScheduler.CreateTask(50101, 0, true); end;
+    procedure FillXml() begin XmlDocument.ReadFrom('<a/>', X); end;
     procedure InsertBlobTemp() begin TB.Id := 1; TB.Insert(); end;
     procedure WriteBlobTemp(): Text
     var O: OutStream; I: InStream; T: Text;
@@ -710,6 +711,16 @@ fn a_value_with_no_exact_form_refuses_with_its_path() {
             assert!(path.starts_with("codeunit 50100 global "), "{path}");
             assert!(!path.contains("zq9") && !what.contains("zq9"), "no value in the reason");
         }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_deferred_shape_refuses_with_its_own_reason() {
+    let mut f = fx();
+    f.run("FillXml");
+    match refused(&mut f) {
+        NotImaged::Value { what, .. } => assert!(what.contains("(deferred)"), "{what}"),
         other => panic!("{other:?}"),
     }
 }

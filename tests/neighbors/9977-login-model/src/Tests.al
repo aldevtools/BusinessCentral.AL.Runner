@@ -1,5 +1,6 @@
 // Setup-ask neighbors. The measured cells (corpus PR 1869): an Insert of a partner table inside another table's ask asks
-// nothing (InsertInsideAsk_PartnerTable); a failing ask of the first Insert leaves the table asked (FailingAsk_*).
+// nothing (InsertInsideAsk_PartnerTable); a failing ask of the first Insert leaves the table asked for a later plain
+// Insert (FailingAsk_ThenInsert, FailingAsk_Twice). The other tests are shapes that keep main's answer; each asserts it.
 codeunit 52740 "NM Ask Tests"
 {
     Subtype = Test;
@@ -19,7 +20,8 @@ codeunit 52740 "NM Ask Tests"
         Assert.Equal('0', Format(Asks.Count(Database::"NM Log")), 'log asks inside the ask');
         Log."No." := 2;
         Log.Insert();
-        Assert.Equal('1', Format(Asks.Count(Database::"NM Log")), 'log asks after a write outside the ask');
+        // Main: the table counts as asked once the ask ran, so a later write asks nothing.
+        Assert.Equal('0', Format(Asks.Count(Database::"NM Log")), 'log asks after a write outside the ask');
     end;
 
     [Test]
@@ -65,7 +67,7 @@ codeunit 52740 "NM Ask Tests"
         Target."No." := 1;
         Target.Insert();
         Assert.Equal('1', Format(Asks.Count(Database::"NM TempTarget")), 'target asks');
-        Assert.Equal('0', Format(Asks.Count(Database::"NM Log")), 'temporary log asks');
+        Assert.Equal('0', Format(Asks.Count(Database::"NM TmpLog")), 'temporary log asks');
     end;
 
     [Test]
@@ -109,8 +111,127 @@ codeunit 52740 "NM Ask Tests"
         asserterror Boom.Insert();
         Boom.Insert();
         Boom.Txt := 'changed';
-        Boom.Modify();
-        Assert.Equal('1', Format(Asks.Count(Database::"NM Boom2")), 'boom2 asks');
+        // Main: a Modify after the failed ask asks again, and the ask fails again.
+        asserterror Boom.Modify();
+        Assert.Equal(StrSubstNo('NM ask failed for %1', Database::"NM Boom2"), GetLastErrorText(), 'modify');
+        Assert.Equal('2', Format(Asks.Count(Database::"NM Boom2")), 'boom2 asks');
+    end;
+
+    [Test]
+    procedure FailingAsk_ThenDelete()
+    var
+        Boom: Record "NM BoomDel";
+        Asks: Codeunit "NM Asks";
+        Assert: Codeunit "NM Assert";
+    begin
+        Boom."No." := 1;
+        asserterror Boom.Insert();
+        Boom.Insert();
+        asserterror Boom.Delete();
+        Assert.Equal(StrSubstNo('NM ask failed for %1', Database::"NM BoomDel"), GetLastErrorText(), 'delete');
+        Assert.Equal('2', Format(Asks.Count(Database::"NM BoomDel")), 'boomdel asks');
+    end;
+
+    [Test]
+    procedure FailingAsk_RecordRef()
+    var
+        RR: RecordRef;
+        Asks: Codeunit "NM Asks";
+        Assert: Codeunit "NM Assert";
+    begin
+        RR.Open(Database::"NM BoomRR");
+        RR.Field(1).Value := 1;
+        asserterror RR.Insert();
+        RR.Field(1).Value := 2;
+        asserterror RR.Insert();
+        Assert.Equal('2', Format(Asks.Count(Database::"NM BoomRR")), 'boomrr asks');
+    end;
+
+    [Test]
+    procedure FailingAsk_RunTrigger()
+    var
+        Boom: Record "NM BoomRT";
+        Asks: Codeunit "NM Asks";
+        Assert: Codeunit "NM Assert";
+    begin
+        Boom."No." := 1;
+        asserterror Boom.Insert(true);
+        Boom."No." := 2;
+        asserterror Boom.Insert();
+        Assert.Equal('2', Format(Asks.Count(Database::"NM BoomRT")), 'boomrt asks');
+    end;
+
+    [Test]
+    procedure FailingAsk_TryFunction()
+    var
+        Boom: Record "NM BoomTry";
+        Asks: Codeunit "NM Asks";
+        Assert: Codeunit "NM Assert";
+    begin
+        Assert.Equal('false', Format(TryInsertBoom()), 'try');
+        Boom."No." := 2;
+        asserterror Boom.Insert();
+        Assert.Equal('2', Format(Asks.Count(Database::"NM BoomTry")), 'boomtry asks');
+    end;
+
+    [TryFunction]
+    local procedure TryInsertBoom()
+    var
+        Boom: Record "NM BoomTry";
+    begin
+        Boom."No." := 1;
+        Boom.Insert();
+    end;
+
+    [Test]
+    procedure FailingAsk_CodeunitRun()
+    var
+        Boom: Record "NM BoomRun";
+        Asks: Codeunit "NM Asks";
+        Assert: Codeunit "NM Assert";
+    begin
+        Assert.Equal('false', Format(Codeunit.Run(Codeunit::"NM Boom Runner")), 'run');
+        Boom."No." := 2;
+        asserterror Boom.Insert();
+        Assert.Equal('2', Format(Asks.Count(Database::"NM BoomRun")), 'boomrun asks');
+    end;
+
+    [Test]
+    procedure FailingAskRuntimeError_ThenInsert()
+    var
+        Boom: Record "NM BoomGet";
+        Asks: Codeunit "NM Asks";
+        Assert: Codeunit "NM Assert";
+    begin
+        Boom."No." := 1;
+        asserterror Boom.Insert();
+        Boom."No." := 2;
+        asserterror Boom.Insert();
+        Assert.Equal('2', Format(Asks.Count(Database::"NM BoomGet")), 'boomget asks');
+    end;
+
+    [Test]
+    procedure InsertInsideAsk_RecordRef()
+    var
+        Target: Record "NM RRTarget";
+        Asks: Codeunit "NM Asks";
+        Assert: Codeunit "NM Assert";
+    begin
+        Target."No." := 1;
+        Target.Insert();
+        Assert.Equal('1', Format(Asks.Count(Database::"NM RRLog")), 'rrlog asks inside the ask');
+    end;
+
+    [Test]
+    procedure InsertInsideAsk_RunTrigger()
+    var
+        Target: Record "NM RTTarget";
+        Asks: Codeunit "NM Asks";
+        Assert: Codeunit "NM Assert";
+    begin
+        Target."No." := 1;
+        Target.Insert();
+        Assert.Equal('1', Format(Asks.Count(Database::"NM RTLog")), 'rtlog asks inside the ask');
     end;
 
     [Test]
@@ -157,6 +278,8 @@ codeunit 52750 "NM L1 Disabled"
         V: Text;
     begin
         Assert.Equal('{"a":1,"arr":["x"]}', Holder.Text(), 'json at login');
+        Assert.Equal('1', Format(Holder.Int()), 'int at login');
+        Holder.SetInt(2);
         IsolatedStorage.Get('nmKey', DataScope::Module, V);
         Assert.Equal('v1', V, 'key the login set');
         Holder.AddThroughToken('y');
@@ -171,13 +294,24 @@ codeunit 52751 "NM L2 Disabled"
     TestPermissions = Disabled;
     RequiredTestIsolation = Disabled;
 
+    // SingleInstance state lasts for the session (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft):
+    // L2 sees what L1 left.
     [Test]
-    procedure L2_JsonIsTheLoginImage()
+    procedure L2_JsonKeptFromL1()
     var
         Holder: Codeunit "NM Login Holder";
         Assert: Codeunit "NM Assert";
     begin
-        Assert.Equal('{"a":1,"arr":["x"]}', Holder.Text(), 'json is the login image, not what L1 added');
+        Assert.Equal('{"a":1,"arr":["x","y"]}', Holder.Text(), 'json L1 left');
+    end;
+
+    [Test]
+    procedure L2_IntKeptFromL1()
+    var
+        Holder: Codeunit "NM Login Holder";
+        Assert: Codeunit "NM Assert";
+    begin
+        Assert.Equal('2', Format(Holder.Int()), 'int L1 left');
     end;
 }
 

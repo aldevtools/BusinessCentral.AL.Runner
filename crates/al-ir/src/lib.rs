@@ -382,6 +382,14 @@ pub struct AppInfo {
     pub web_services: WebServicesXml,
 }
 
+/// Whether a manifest's publisher `publisher` counts as Microsoft's: `Microsoft` (any case), or no publisher given (then an
+/// app keeps the rules that need no partner fact). The one copy of the rule (al-testrun `install_orders.rs`, al-vm
+/// `setup_ask_cells.rs`).
+pub fn is_microsoft_publisher(publisher: &str) -> bool {
+    let p = publisher.trim();
+    p.is_empty() || p.eq_ignore_ascii_case("Microsoft")
+}
+
 impl AppInfo {
     /// The app's translation files, without their units for a package (`translation_source`): name, target language, and why
     /// the file's header could not be read. The one place that says where an app's translation files come from.

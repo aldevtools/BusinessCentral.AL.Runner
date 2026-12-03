@@ -15,6 +15,17 @@ table 52710 "NM InstTarget" { DataClassification = SystemMetadata; fields { fiel
 table 52711 "NM InstLog" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 52712 "NM Result" { DataClassification = SystemMetadata; fields { field(1; Code; Code[20]) { } field(2; Val; Text[250]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 52713 "NM Login Row" { DataClassification = SystemMetadata; fields { field(1; "Entry No."; Integer) { AutoIncrement = true; } } keys { key(PK; "Entry No.") { Clustered = true; } } }
+table 52715 "NM TmpLog" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52716 "NM RRTarget" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52717 "NM RRLog" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52718 "NM RTTarget" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52719 "NM RTLog" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52720 "NM BoomRR" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52721 "NM BoomRT" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52722 "NM BoomTry" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52723 "NM BoomRun" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52724 "NM BoomDel" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52725 "NM BoomGet" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 52714 "NM Boom3" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
 
 // How often the setup of each table was asked in this session.
@@ -62,13 +73,20 @@ codeunit 52721 "NM Ask Subs"
         Log: Record "NM Log";
         ModLog: Record "NM ModLog";
         DelLog: Record "NM DelLog";
-        TmpLog: Record "NM Log" temporary;
+        TmpLog: Record "NM TmpLog" temporary;
+        RTLog: Record "NM RTLog";
+        RR: RecordRef;
+        Res: Record "NM Result";
         MsLog: Record "NM MS Log";
         InstLog: Record "NM InstLog";
     begin
         Asks.Note(TableId);
-        if TableId in [Database::"NM Boom", Database::"NM Boom2", Database::"NM Boom3"] then
+        if TableId in [Database::"NM Boom", Database::"NM Boom2", Database::"NM Boom3", Database::"NM BoomRR", Database::"NM BoomRT",
+                       Database::"NM BoomTry", Database::"NM BoomRun", Database::"NM BoomDel"] then
             Error('NM ask failed for %1', TableId);
+        // A runtime error in the ask (code DB:RecordNotFound), not an Error statement.
+        if TableId = Database::"NM BoomGet" then
+            Res.Get('NO SUCH ROW');
         if not Asks.Enter() then
             exit;
         case TableId of
@@ -89,6 +107,18 @@ codeunit 52721 "NM Ask Subs"
                 begin
                     TmpLog."No." := 1;
                     TmpLog.Insert();
+                end;
+            Database::"NM RRTarget":
+                begin
+                    RR.Open(Database::"NM RRLog");
+                    RR.Field(1).Value := 1;
+                    RR.Insert();
+                    RR.Close();
+                end;
+            Database::"NM RTTarget":
+                begin
+                    RTLog."No." := 1;
+                    RTLog.Insert(true);
                 end;
             Database::"NM MsTarget":
                 begin
@@ -157,6 +187,7 @@ codeunit 52725 "NM Login Holder"
 
     var
         Obj: JsonObject;
+        IntV: Integer;
 
     procedure Fill()
     var
@@ -165,6 +196,17 @@ codeunit 52725 "NM Login Holder"
         Obj.Add('a', 1);
         Arr.Add('x');
         Obj.Add('arr', Arr);
+        IntV := 1;
+    end;
+
+    procedure SetInt(V: Integer)
+    begin
+        IntV := V;
+    end;
+
+    procedure Int(): Integer
+    begin
+        exit(IntV);
     end;
 
     procedure AddThroughToken(V: Text)
@@ -178,5 +220,17 @@ codeunit 52725 "NM Login Holder"
     procedure Text() T: Text
     begin
         Obj.WriteTo(T);
+    end;
+}
+
+// Runs the first Insert of "NM BoomRun" for a test that traps its error with `if Codeunit.Run`.
+codeunit 52726 "NM Boom Runner"
+{
+    trigger OnRun()
+    var
+        Boom: Record "NM BoomRun";
+    begin
+        Boom."No." := 1;
+        Boom.Insert();
     end;
 }
