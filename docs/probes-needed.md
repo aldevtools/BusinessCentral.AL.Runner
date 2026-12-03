@@ -1746,6 +1746,20 @@ Worksheet outside the pinned modal open in another key.
 | Such a Worksheet with OnFindRecord, or in a key other than the primary key, whose `=>`/`=><` from Rec lands on the first row of the view | REFUSED | QT_TempWsFind with a key before the first row | pages/open.rs |
 | A temporary Worksheet or List without an OnOpenPage trigger whose row was set before the open | NOT REFUSED: opens on its first row, as before this bump (no corpus case pins it; the QT pages all declare OnOpenPage) | The QT pages without OnOpenPage | pages/open.rs `load_first_row` |
 
+## The row a page opens on when the corpus does not pin it (al-runner issue 10012, 2026-12-03)
+
+The opens above and in `rec_moved_by_onopenpage` that refuse because the row a page opens on is not pinned open the page
+on the first row of its view instead and refuse at the first call that can observe the row: page code, a row event
+subscriber, a procedure called on the Page variable, a TestPage, TestPart, TestField or Page variable call, and the close.
+First, Last, GoToKey and GoToRecord on a page without parts that find their row end the refusal (al-vm
+pages/opening_row.rs). A page whose row triggers or row event
+subscribers run at the open refuses at the open, as before. No row is served from a guess.
+
+| Behavior | Status | Probe wanted | Code |
+|---|---|---|---|
+| A temporary List run by a page variable with LookupMode(true) and RunModal whose OnOpenPage moved Rec with Get or FindLast | REFUSED at the first read of the opening row | (a) the List twin of QR_TempWs_LookupMode_Get: the open row, the open log, then Next, Previous and First from it | al-vm pages/open/page_open.rs `rec_moved_by_onopenpage`, pages/opening_row.rs |
+| The same List filled by a page procedure before the open, whose OnOpenPage marks rows in a FindSet/Mark/Next loop, clears the filter and turns MarkedOnly on (al-runner issue 10012) | REFUSED at the first read of the opening row. Nearest pin: pages/or-filter-groups-on-page-rec/Y50OrGroupPageRec.al:395 G521_OnOpenPage_OrMarks_Walk (a database List by OpenView opens on the last marked row) | (b) the same open: the open row, the open log, then Next, Previous and First from it | as above |
+
 ## The DemoTool company of the Legacy lane (lane-demotool, 2026-10-22)
 
 `--company-data demotool` runs the DemoTool's "Create Demo Data from Config" (codeunit 101899) after Company-Initialize,
