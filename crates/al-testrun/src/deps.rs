@@ -31,6 +31,8 @@ pub struct Dependencies {
     pub build: Option<ArtifactUse>,
     /// The ids the `Application` aggregate depends on (see [`Dependencies::add_implied_dependencies`]).
     pub application_aggregate: Vec<String>,
+    /// The version of the `Application` aggregate loaded; `None` when none was.
+    pub application_version: Option<al_deps::version::Version>,
     /// Per app of `apps`: set when the package was read lazily (`load_project_with`), in which case
     /// the app's files hold no text yet.
     pub lazy: Vec<Option<al_sema::LazySource>>,
@@ -107,11 +109,27 @@ impl Dependencies {
             let json = app_json(dir)?;
             let declared = app.dependencies.len();
             if implied_form_measured(&json, &corpus_ids) {
+                self.refuse_application_above_build(app, &json)?;
                 self.add_implied_dependencies(app, &json);
             }
             implied.push(app.dependencies[declared..].to_vec());
         }
         Ok(implied)
+    }
+
+    /// An app whose `application` floor is above the version of the run's `Application` aggregate: BC does not compile
+    /// it (AL1022, no Application package of a compatible version; corpus PR 1878, measured with the compiler on 27.5,
+    /// 28.5 and 29.0 for `application` 30.0.0.0, tests/al-language-implied-app/ImpliedAppTests.al:20-21). The corpus
+    /// holds no text of that error, so the run refuses before it compiles.
+    fn refuse_application_above_build(&self, app: &AppSource, json: &AppJson) -> Result<(), String> {
+        match (&json.application, &self.application_version) {
+            (Some(floor), Some(build)) if floor > build => Err(format!(
+                "corpus app `{}`: its `application` floor {floor} is above the Application {build} of this build; BC \
+                 does not compile it (AL1022), and the corpus has no text of that error, so the run is refused",
+                app.name
+            )),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -594,6 +612,9 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
     let mut lazy = Vec::new();
     let mut paths = Vec::new();
     let application_aggregate = loaded.application_aggregate.clone();
+    let application_version = (loaded.apps.iter())
+        .find(|d| d.app.id.eq_ignore_ascii_case(al_deps::select::APPLICATION_APP_ID))
+        .map(|d| d.version.clone());
     for mut d in loaded.apps {
         let files = d.app.files.len();
         log.push(format!(
@@ -645,6 +666,7 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
         log,
         build,
         application_aggregate,
+        application_version,
         lazy,
         paths,
         skipped,
@@ -884,6 +906,38 @@ mod tests {
         let mut runner = main[0].clone();
         deps.add_implied_dependencies(&mut runner, &app_json(&dirs[0]).unwrap());
         assert_eq!(runner.dependencies, apps[0].dependencies);
+    }
+
+    /// Corpus PR 1878 (tests/al-language-implied-app/ImpliedAppTests.al:20-21): an `application` floor above the build's
+    /// Application does not compile on BC (AL1022), so the corpus run refuses; 1.0.0.0, 24.0.0.0 and the build's own
+    /// version are served (ImpliedAppTests.al:150, :160).
+    #[test]
+    fn an_application_floor_above_the_build_refuses_the_run() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("app.json"), json("main", &[])).unwrap();
+        let mut deps = load_corpus(&project, &[], &[], None, &[]).unwrap();
+        deps.application_aggregate = vec!["base".into()];
+        deps.application_version = Some("29.0.54011.56262".parse().unwrap());
+        let form = |floor: &str| {
+            let text = format!(
+                r#"{{"id":"p","name":"P","publisher":"X","version":"1.0.0.0","platform":"27.0.0.0","application":"{floor}","dependencies":[]}}"#
+            );
+            let dir = app_folder(tmp.path(), &format!("p-{floor}"), &text, &[]);
+            let mut apps = vec![AppSource {
+                id: "p".into(),
+                name: "P".into(),
+                dependencies: Vec::new(),
+                files: Vec::new(),
+            }];
+            deps.add_implied_to_folders(&mut apps, &[dir])
+        };
+        for served in ["1.0.0.0", "24.0.0.0", "29.0.54011.56262"] {
+            assert!(form(served).is_ok_and(|implied| !implied[0].is_empty()), "{served}");
+        }
+        let refused = form("30.0.0.0").unwrap_err();
+        assert!(refused.contains("AL1022") && refused.contains("30.0.0.0"), "{refused}");
     }
 
     /// al-runner issue 10121, assumption `application-floor-implies-dependencies`: the second measured form, corpus PR

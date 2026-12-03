@@ -182,14 +182,24 @@ impl<'g> View<'g> {
         self.graph.ids.get(a).map_or(&[], Vec::as_slice)
     }
 
-    /// The dependency ids `ModuleInfo` lists for app `a`, sorted by id; the app under test also lists the
-    /// "Application" app, which its manifest states as `application`.
-    pub fn module_dependencies(&self, a: usize, under_test: bool) -> Vec<[u8; 16]> {
-        let mut deps: Vec<[u8; 16]> = self.ids(a).iter().filter_map(|d| crate::ops::parse_guid(d)).collect();
-        deps.sort();
-        if under_test {
-            // session-system/TestProbeSessionMiscContracts.al:ModuleInfo_CurrentModule: 6 dependencies, the Application one last.
-            if let Some(application) = crate::ops::parse_guid(al_builtins::moduleinfo::APPLICATION_APP_ID) {
+    /// The dependency ids `ModuleInfo` lists for app `a` (`app`), sorted by id. A dependency package lists the ids it names.
+    /// A workspace app lists the ids its app.json declares and, when its app.json sets `application`, the "Application"
+    /// app; never the other ids its floors imply (Base Application, Business Foundation, System Application, System).
+    /// session-system/TestProbeSessionMiscContracts.al:ModuleInfo_CurrentModule (the main app: declared, then
+    /// Application); corpus PR 1878 tests/al-language-implied-app/ImpliedAppTests.al:60-175 (Deps_*: an app with
+    /// `application` lists declared + Application, H and A without `application` list their declared ids only; the
+    /// list is in ascending id order).
+    pub fn module_dependencies(&self, a: usize, app: &al_ir::AppInfo) -> Vec<[u8; 16]> {
+        let application = al_builtins::moduleinfo::APPLICATION_APP_ID;
+        let implied_only = |d: &String| {
+            !d.eq_ignore_ascii_case(application) && app.implied_dependencies.iter().any(|i| i.eq_ignore_ascii_case(d))
+        };
+        let mut deps: Vec<[u8; 16]> = (self.ids(a).iter())
+            .filter(|d| app.dependency || !implied_only(d))
+            .filter_map(|d| crate::ops::parse_guid(d))
+            .collect();
+        if !app.dependency && app.application_floor {
+            if let Some(application) = crate::ops::parse_guid(application) {
                 if !deps.contains(&application) {
                     deps.push(application);
                 }
@@ -259,7 +269,7 @@ impl AppGraph {
         }
     }
 
-    /// Every edge: for an answer whose use comes later, with [`differs`](Self::differs) (`ModuleInfo.Dependencies`).
+    /// Every edge (`ModuleInfo.Dependencies`, whose list `View::module_dependencies` takes from the manifest).
     pub fn view_all(&self) -> View<'_> {
         View { graph: &self.all }
     }
@@ -269,13 +279,6 @@ impl AppGraph {
     pub fn both<T>(&self, ask: impl Fn(View<'_>) -> T) -> Option<(T, T)> {
         let declared = self.declared.as_ref()?;
         Some((ask(self.view_all()), ask(View { graph: declared })))
-    }
-
-    /// The assumption an answer of `ask` rests on: `Some` when the program has implied edges and the answer differs
-    /// without them. Marks nothing; the caller marks where the answer is used.
-    pub fn differs<T: PartialEq>(&self, ask: impl Fn(View<'_>) -> T) -> Option<Assumption> {
-        let (all, declared) = self.both(ask)?;
-        (all != declared).then_some(Assumption::ApplicationFloorImpliesDependencies)
     }
 
     /// `ask` with every edge. When the program has implied edges, `ask` runs again with the declared edges only, and
