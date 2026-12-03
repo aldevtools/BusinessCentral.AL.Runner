@@ -273,10 +273,6 @@ pub enum Gate {
     /// the field on every version; BC 28 and 29 also clear the last error, BC 27 keeps the InvalidGuidFormat error
     /// (recordref-fieldref/N582EvalFieldRefUnused.al:264,273,282, corpus PR 1120). Not consumed yet.
     GuidFieldRefEvaluateFalseClearsLastErrorFrom28,
-    /// `AL:MetadataNotFound` for an unknown report id names the calling test codeunit from BC 28, and `Test Runner - Mgt.` before (reports/layouts-saveas/TValidateLayout.al, corpus bump 26; the layout members and DefaultLayout in reports/request-page/P105LytInitSM.al). Consumed by `al-vm` refs.rs `rr_get_record_id_no_table`: the `GetLastErrorObject` of
-    /// `RecordRef.Get` of a RecordId of no table as a statement is served from BC 28 only, where its Message names the test codeunit
-    /// (corpus PR 1877, RecordRefGetNoTableErrorObject.al:127-133).
-    MetadataNotFoundNamesTheCallerFrom28,
     /// The fully qualified name overloads of Report.Run, Page.Run and RecordRef.Open exist from BC 28 (runtime 17.0); the test file is compiled from BC 28 on (reports/runtime/LtTFqnRun.al, corpus bump 26). Not consumed yet.
     FullyQualifiedNameRunAndOpenFrom28,
     /// Setting a field whose control add-in was not created raises `NSValidationFailed:DotNetControlAddInNotCreated` from BC 28 (testpage/ACControlAddIn.al, corpus bump 26). Consumed by al-vm `control_add_in.rs`: every call of a control add-in procedure raises the not-instantiated error from BC 28 and refuses before.
@@ -591,7 +587,6 @@ impl Gate {
         Gate::EnumFieldRefValidateCaptionEvaluateErrorFrom28,
         Gate::FieldRefTextNumberEvaluateErrorFrom28,
         Gate::GuidFieldRefEvaluateFalseClearsLastErrorFrom28,
-        Gate::MetadataNotFoundNamesTheCallerFrom28,
         Gate::FullyQualifiedNameRunAndOpenFrom28,
         Gate::ControlAddInNotInstantiatedErrorFrom28,
         Gate::JsonSelectTokensListFrom28,
@@ -702,7 +697,6 @@ impl Gate {
             | Gate::EnumFieldRefValidateCaptionEvaluateErrorFrom28
             | Gate::FieldRefTextNumberEvaluateErrorFrom28
             | Gate::GuidFieldRefEvaluateFalseClearsLastErrorFrom28
-            | Gate::MetadataNotFoundNamesTheCallerFrom28
             | Gate::FullyQualifiedNameRunAndOpenFrom28
             | Gate::ControlAddInNotInstantiatedErrorFrom28
             | Gate::JsonSelectTokensListFrom28
@@ -908,17 +902,6 @@ impl Gate {
                 file: "testpage/ABTests.al",
                 lines: "1236",
             }],
-            Gate::MetadataNotFoundNamesTheCallerFrom28 => &[
-                Evidence {
-                    file: "reports/layouts-saveas/TValidateLayout.al",
-                    lines: "144,150",
-                },
-                // The layout members and DefaultLayout for a missing report id, called from the test method.
-                Evidence {
-                    file: "reports/request-page/P105LytInitSM.al",
-                    lines: "170,187,204,221",
-                },
-            ],
             Gate::FullyQualifiedNameRunAndOpenFrom28 => FULLY_QUALIFIED_NAME_RUN_EVIDENCE,
             Gate::ControlAddInNotInstantiatedErrorFrom28 => &[Evidence {
                 file: "testpage/ACControlAddIn.al",

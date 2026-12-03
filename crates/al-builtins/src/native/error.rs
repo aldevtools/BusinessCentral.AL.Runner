@@ -81,8 +81,9 @@ pub enum ExceptionKind {
     /// with a line break for each backslash (al-vm `refs.rs` `rr_get_record_id_no_table`; corpus PR 1877,
     /// RecordRefGetNoTableErrorObject.al:77, :102, :157, :182; assumption `recordref-get-record-id-no-table-error`).
     MetadataNotFound,
-    /// The same Get as a statement under asserterror, on the versions of `Gate::MetadataNotFoundNamesTheCallerFrom28`: a NavALException whose Message is the text (:128, :208);
-    /// only `Message` and `GetType` are measured.
+    /// The same Get as a statement, from a caller corpus PR 1906 measures (al-vm `missing_object.rs`
+    /// `missing_table_of_record_ref_get`): a NavALException whose Message is the text, on every version
+    /// (RecordRefGetCallerName.al:157, :161); only `Message` and `GetType` are served.
     MissingObject,
 }
 

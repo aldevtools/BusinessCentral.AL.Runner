@@ -151,6 +151,95 @@ impl Session {
             .unwrap_or_default())
     }
 
+    /// The missing-object error of `RecordRef.Get(R)` as a statement, where R is a RecordId of table `n` that no table has
+    /// (0: the blank RecordId). `open_no_table`: the ref is open and `n` is not 0, the form main refused. The caller the
+    /// text names, in the shapes corpus PR 1906 measures (al-language-onprem-dotnet/dotnet/dotnet-interop/
+    /// RecordRefGetCallerName.al, assumption `recordref-get-record-id-no-table-error`), from a test codeunit with
+    /// `TestPermissions = Disabled` and a test method without a `TestPermissions` attribute:
+    ///
+    /// - The statement in the test method itself: the test method's caller, which the test runner decides. Runner 130450,
+    ///   whose frames the call stack shows (`Session::runner_frames`, [`Session::under_runner_130450`]), names "Test Runner -
+    ///   Mgt" (:160-162 on BC 27 and :963-1115 on every version; the blank RecordId :282-284, :1065-1115); the
+    ///   TestRunnerHub, which adds no frame, names the test codeunit (:156-158, :278-280 from BC 28).
+    /// - The statement in a local procedure of the test codeunit (:321-467), a procedure of another codeunit (:468-614) or
+    ///   the OnRun of a codeunit the test runs (:615-791): the test codeunit, on every version and runner.
+    ///
+    /// Every other shape keeps main's answer: a refusal for `open_no_table`, else [`Session::missing_object`].
+    ///
+    /// The error has no call stack (`AlError::stackless`) and the same text for `GetLastErrorText(true)`
+    /// (format-evaluate/RecordRefGetNoTableForms.al:216-276, corpus PR 1877; RecordRefGetCallerName.al:156, :160). Its
+    /// `GetLastErrorObject` is a NavALException whose Message is the text (`ExceptionKind::MissingObject`; :157, :161, :283)
+    /// in the measured shapes, and keeps main's refusal in every other one. Main gave the same text: the readers of
+    /// `stackless` mark the assumption, so a read of the text alone stays as main's.
+    pub(crate) fn missing_table_of_record_ref_get(&self, n: i64, open_no_table: bool) -> Signal {
+        use al_builtins::native::ExceptionKind;
+        let (mut sig, exception) = match self.record_ref_get_caller() {
+            Some(caller) => {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::RecordRefGetRecordIdNoTableError,
+                );
+                (
+                    self.missing_object_from("Table", n, caller),
+                    ExceptionKind::MissingObject,
+                )
+            }
+            None if open_no_table => {
+                return Signal::unsupported(
+                    "RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref, from a caller corpus PR 1906 does not measure",
+                );
+            }
+            None => (self.missing_object("Table", n), ExceptionKind::Unknown),
+        };
+        if let Signal::Error(e) = &mut sig {
+            e.stackless = true;
+            e.origin = al_builtins::native::ErrorOrigin::SameText;
+            e.exception = exception;
+        }
+        sig
+    }
+
+    /// The caller of [`Session::missing_table_of_record_ref_get`] in a measured shape; `None`: every other shape.
+    fn record_ref_get_caller(&self) -> Option<&str> {
+        let base = self.test_frame_base();
+        let test = *self.frames.get(base)?;
+        let objects = &self.engine.program.objects;
+        let method = objects[test].routines.get(self.call_stack.get(base)?.routine)?;
+        let measured = self.is_test_method(test, self.call_stack[base].routine)
+            && self.test_permissions_disabled()
+            && !method
+                .attributes
+                .iter()
+                .any(|a| a.name.eq_ignore_ascii_case("TestPermissions"));
+        if !measured {
+            return None;
+        }
+        let test_codeunit = objects[test].name.as_str();
+        if self.frames.len() == base + 1 {
+            if self.tx.try_depth != 0 {
+                return None;
+            }
+            return match self.runner_frames.is_empty() {
+                true => (base == 0).then_some(test_codeunit),
+                false => self.under_runner_130450(base).then_some(TEST_RUNNER_MGT),
+            };
+        }
+        (base + 1..self.frames.len())
+            .all(|i| self.plain_codeunit_procedure(i) || self.codeunit_on_run(i))
+            .then_some(test_codeunit)
+    }
+
+    /// Whether frame `i` runs the OnRun trigger of a codeunit, which only a run of the codeunit enters.
+    fn codeunit_on_run(&self, i: usize) -> bool {
+        let object = &self.engine.program.objects[self.frames[i]];
+        let frame = &self.call_stack[i];
+        object.kind == ObjKind::Codeunit
+            && !frame.event
+            && object
+                .routines
+                .get(frame.routine)
+                .is_some_and(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"))
+    }
+
     /// The caller of a run by id in a layout measured for `run`, at no try depth above a `[Test]` method; `None`: every
     /// other call. "Plain" frames are procedures of codeunits other than the test codeunit that a procedure called by
     /// name ([`Session::plain_codeunit_procedure`]). The layouts, by the frames above the test method:

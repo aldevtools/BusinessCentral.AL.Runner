@@ -1425,6 +1425,8 @@ mod numbers_taken;
 mod order_hint;
 #[cfg(test)]
 mod partner_login_tests;
+#[cfg(test)]
+mod record_ref_get_caller_tests;
 mod refusal_sites;
 mod run;
 #[cfg(test)]

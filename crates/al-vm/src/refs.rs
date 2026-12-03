@@ -812,11 +812,10 @@ impl Session {
     /// (al-language-onprem-dotnet/dotnet/dotnet-interop/RecordRefGetNoTableErrorObject.al:77-78, :102-103 in a try function,
     /// :157-158, :182-183 from 2000000000). As a statement, under asserterror and in a codeunit `Codeunit.Run` runs alike: the
     /// missing-object error of table `n`, with no call stack and the same text for `GetLastErrorText(true)` (:216-276,
-    /// :401-461, :586-646, :771-831); on the versions of `Gate::MetadataNotFoundNamesTheCallerFrom28` its `GetLastErrorObject`
-    /// is a NavALException whose Message is the text (RecordRefGetNoTableErrorObject.al:128-129, :208-209, behind the
-    /// version guard). Before that gate the probe's Message names "Test Runner - Mgt" where the text names the test codeunit
-    /// (:131), so `GetLastErrorObject` keeps main's refusal there.
-    fn rr_get_record_id_no_table(&mut self, n: u32) -> Result<Option<Value>, Signal> {
+    /// :401-461, :586-646, :771-831), naming the caller [`Session::missing_table_of_record_ref_get`] names (corpus PR 1906,
+    /// al-language-onprem-dotnet/dotnet/dotnet-interop/RecordRefGetCallerName.al); its `GetLastErrorObject` is a NavALException
+    /// whose Message is the text, on every version (RecordRefGetCallerName.al:157, :161).
+    fn rr_get_record_id_no_table(&mut self, lib: &Lib, n: u32) -> Result<Option<Value>, Signal> {
         use al_builtins::assumptions::{Assumption, assume};
         use al_builtins::native::ExceptionKind;
         assume(Assumption::EvaluateRecordIdUnknownTableNumber);
@@ -834,11 +833,8 @@ impl Session {
             });
             return Ok(Some(Value::Boolean(false)));
         }
-        let exception = match self.has(al_version::Gate::MetadataNotFoundNamesTheCallerFrom28) {
-            true => ExceptionKind::MissingObject,
-            false => ExceptionKind::Unknown,
-        };
-        Err(no_table_error(self.missing_object("Table", i64::from(n)), exception))
+        let open = !not_open(&lib.borrow());
+        Err(self.missing_table_of_record_ref_get(i64::from(n), open))
     }
 
     /// `RecordRef.Get(RecordId)` where the RecordRef is not open or is open on another table than the RecordId's. Pinned:
@@ -853,7 +849,7 @@ impl Session {
             Some(Value::Library(_, l)) => match &*l.borrow() {
                 LibraryValue::RecordId { table, key, .. } => Some((*table, key.clone())),
                 LibraryValue::Empty => None,
-                LibraryValue::RecordIdNoTable(n) => return self.rr_get_record_id_no_table(*n),
+                LibraryValue::RecordIdNoTable(n) => return self.rr_get_record_id_no_table(lib, *n),
                 other => return unsupported(format!("RecordRef.Get of {}", other.describe())),
             },
             other => return unsupported(format!("RecordRef.Get of {}", other.describe())),
@@ -869,10 +865,7 @@ impl Session {
                 // call stack and the same text for GetLastErrorText(true), on a ref never opened and on one open on a table,
                 // under asserterror and in a codeunit Codeunit.Run runs (format-evaluate/RecordRefGetNoTableLastError.al:343;
                 // RecordRefGetNoTableForms.al:952-1010, corpus PR 1877).
-                return Err(no_table_error(
-                    self.missing_object("Table", 0),
-                    al_builtins::native::ExceptionKind::Unknown,
-                ));
+                return Err(self.missing_table_of_record_ref_get(0, false));
             }
             // With the result used it sets no last error (RecordRefGetNoTableForms.al:832-951).
             return Ok(Some(Value::Boolean(false)));
@@ -2458,17 +2451,4 @@ fn unopened_system_field_no(lib: &Lib, method: &str) -> Option<i32> {
         "SystemModifiedByNo" => Some(2_000_000_004),
         _ => None,
     }
-}
-
-/// The missing-object error `sig` of `RecordRef.Get` of a RecordId of no table or of a blank RecordId, as a statement: no
-/// call stack (`AlError::stackless`), the same text for `GetLastErrorText(true)` and the exception `exception` for
-/// `GetLastErrorObject` (`Unknown`: refused); any other signal as it is. Main gave the same text: the readers of
-/// `stackless` mark assumption `recordref-get-record-id-no-table-error`, so a read of the text alone stays as main's.
-fn no_table_error(mut sig: Signal, exception: al_builtins::native::ExceptionKind) -> Signal {
-    if let Signal::Error(e) = &mut sig {
-        e.stackless = true;
-        e.origin = al_builtins::native::ErrorOrigin::SameText;
-        e.exception = exception;
-    }
-    sig
 }

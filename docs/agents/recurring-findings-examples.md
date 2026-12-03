@@ -435,3 +435,11 @@ State the pin's lines (`pinned_body::page_lines`, `table_lines`) and require the
 - Round 3 H1: the callee gate accepted any `[TryFunction]` callee. The one cell (`field_trycallee_1e16`) calls it as a
   statement; the entry said so, the gate did not read it. `if TrySetTo(Row.Amount, 1e16) then` was served with no cell.
   Fix: `decimal_fields_of` requires `try_call` false for a TryFunction callee.
+
+## 45. A probe that scrubs a value does not pin that value (al-runner PR 10155 round 3)
+
+- The PR served "the statement names the test codeunit" on every version and cited `RecordRefGetNoTableForms.al`, whose
+  caller column goes through `ScrubCaller`, so the caller was never measured. The unscrubbed Message of
+  `RecordRefGetNoTableErrorObject.al:131-132` named "Test Runner - Mgt" on BC 27.
+- Corpus PR 1906 then measured the caller unscrubbed: the test runner decides it, not the BC version ("Test Runner -
+  Mgt" under runner 130450, the test codeunit on the TestRunnerHub).
