@@ -2405,11 +2405,14 @@ pub enum Expr {
     /// implements the interface for the value's ordinal. `by_ordinal` has every declared
     /// ordinal of the enum (extensions included), already resolved through the value's own
     /// `Implementation` and the enum's `DefaultImplementation`; `unknown` is the
-    /// `UnknownValueImplementation` for ordinals the enum does not declare.
+    /// `UnknownValueImplementation` for ordinals the enum does not declare. `cast_index`: an ordinal with no value and no
+    /// `unknown` raises "Unable to cast enum ... to interface at index I." with this position of the interface in the
+    /// enum's `implements` list, not "Enum does not contain value N." (al-sema `lower/enum_lists_both.rs`).
     EnumImpl {
         value: Box<Expr>,
         by_ordinal: Vec<(i32, usize)>,
         unknown: Option<usize>,
+        cast_index: Option<u32>,
     },
     /// A control of the test page `page` evaluates to (`TP.Ctl`), by index
     /// into the page's control list (ADR-012).

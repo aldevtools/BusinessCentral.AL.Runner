@@ -3,8 +3,9 @@
 
     corpus_bump_edit.py ROOT SHA RUN [MAJOR ORACLE_ID ONPREM_ID CASES ONPREM_CASES]...
 
-Writes the new pin, the run and the artifact ids of each leg (the version's own oracle and its onprem suite;
-other suites, such as the isolation probe from another run, are left alone), and the README's pin and leg rows.
+Writes the new pin, the run and the artifact ids of each leg (the version's own oracle, its onprem suite and the suites
+SUITE_IDS names; other suites, such as the isolation probe from another run, are left alone), and the README's pin and
+leg rows.
 PROVENANCE=FILE (written by tools/corpus_bump_provenance.py files) gives per major the fields of ADR-077 decision 7:
 they replace the version's own; a major the file does not name (a run without a results manifest) loses them.
 RELEASED_MINORS=FILE (written by tools/corpus_bump_symbols.py, a JSON list) gives the released minors of the results
@@ -12,40 +13,25 @@ manifest (ADR-078 point 3): they replace the top-level `released_minors`; withou
 """
 import json, os, re, sys
 root, sha, run, rest = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
-# DOTNET_IDS="27=ID 28=ID 29=ID": the artifact ids of the OnPrem DotNet files (suite onprem-dotnet).
-dotnet = {k: v for k, v in (x.split("=") for x in os.environ.get("DOTNET_IDS", "").split()) if v != "0"}
-# TESTLIB_IDS="27=ID 28=ID 29=ID": the artifact ids of the TestLibraries files (suite testlibraries).
-testlib = {k: v for k, v in (x.split("=") for x in os.environ.get("TESTLIB_IDS", "").split()) if v != "0"}
-# ISOL_IDS="27=ID 28=ID 29=ID": the artifact ids of the Isolation Disabled files (suite isolation-disabled). The suite
-# is added to a version that lacks it: it cannot be in oracle.toml before the pinned corpus holds its app.
-isol = {k: v for k, v in (x.split("=") for x in os.environ.get("ISOL_IDS", "").split()) if v != "0"}
-ISOL_SUITE = '''[[version.suite]]
-name = "isolation-disabled"
-app = "corpus/tests/al-language-isolation-disabled"
-workflow_run = {run}
-artifact_id = {artifact}
-oracle = "{major}/junit-isolation-disabled.xml"
-baseline = "metrics/{major}/not-passing-isolation-disabled.txt"
-runner = 130451
-'''
-# TRYW_IDS="27=ID 28=ID 29=ID": the artifact ids of the TryWrites files (suite trywrite-allowed, corpus job "BC TryWrites",
-# which runs BC with DisableWriteInsideTryFunctions=false). Added to a version that lacks it, like isolation-disabled.
-tryw = {k: v for k, v in (x.split("=") for x in os.environ.get("TRYW_IDS", "").split()) if v != "0"}
-TRYW_SUITE = '''[[version.suite]]
-name = "trywrite-allowed"
-app = "corpus/tests/al-language-trywrite-allowed"
-workflow_run = {run}
-artifact_id = {artifact}
-oracle = "{major}/junit-trywrite-allowed.xml"
-baseline = "metrics/{major}/not-passing-trywrite-allowed.txt"
-# The corpus job "BC TryWrites" (corpus .github/workflows/ci.yml, job test-trywrite-allowed, `server_settings`).
-server_settings = ["DisableWriteInsideTryFunctions=false"]
-'''
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops the script's directory
+from corpus_bump_suites import BY_SUITE, suite_table  # noqa: E402
+
+# SUITE_IDS="<suite>:<major>=<id> ...": the artifact ids of the suites' files (tools/corpus_bump_suites.py). A suite
+# moves to the run with its artifact; a version that lacks a suite whose row has a table gets it (the suite cannot be in
+# oracle.toml before the pinned corpus holds its app). The onprem suite's id is the leg's positional ONPREM_ID.
+suite_ids = {}
+for x in os.environ.get("SUITE_IDS", "").split():
+    name, _, value = x.partition(":")
+    major, _, artifact = value.partition("=")
+    if name not in BY_SUITE or not major or not artifact:
+        sys.exit("corpus_bump_edit.py: SUITE_IDS entry %r is not <suite>:<major>=<id> of a known suite" % x)
+    if artifact != "0":
+        suite_ids.setdefault(name, {})[major] = artifact
 # PROVENANCE: {major: {mode, fresh, reused, oldest_source_run, ci_bc_build}}; None when unset (the file is left alone).
 provenance = json.load(open(os.environ["PROVENANCE"])) if os.environ.get("PROVENANCE") else None
 PROVENANCE_FIELDS = ("mode", "fresh", "reused", "oldest_source_run", "ci_bc_build")
 legs = [rest[i:i + 5] for i in range(0, len(rest), 5)]
-# oracle.toml: the pin, then per [[version]] table its run and artifact, and its onprem suite's.
+# oracle.toml: the pin, then per [[version]] table its run and artifact, and those of its suites this run has.
 p = root + "/oracle/oracle.toml"
 t = open(p).read()
 blocks = re.split(r'(?m)^(?=\[\[version\]\])', t)
@@ -82,24 +68,24 @@ for b in blocks[1:]:
     leg = next((l for l in legs if l[0] == major), None)
     if leg:
         _, oracle, onprem, _, _ = leg
+        ids = {name: per.get(major) for name, per in suite_ids.items()}
+        ids["onprem"] = onprem
         parts = re.split(r'(?m)^(?=\[\[version\.suite\]\])', b)
-        # The version's own oracle, then its onprem suite; other suites come from other runs.
+        # The version's own oracle, then the suites this run has a file of; other suites come from other runs.
         head = leg_fields(parts[0], oracle)
-        parts = [provenance_fields(head, major) if provenance is not None else head] + [
-            leg_fields(s, onprem) if re.search(r'^name = "onprem"', s, re.M)
-            else leg_fields(s, dotnet[major]) if re.search(r'^name = "onprem-dotnet"', s, re.M) and major in dotnet
-            else leg_fields(s, testlib[major]) if re.search(r'^name = "testlibraries"', s, re.M) and major in testlib
-            else leg_fields(s, isol[major]) if re.search(r'^name = "isolation-disabled"', s, re.M) and major in isol
-            else leg_fields(s, tryw[major]) if re.search(r'^name = "trywrite-allowed"', s, re.M) and major in tryw
-            else s
-            for s in parts[1:]
-        ]
-        if major in isol and not any(re.search(r'^name = "isolation-disabled"', s, re.M) for s in parts[1:]):
-            parts[-1] = parts[-1].rstrip("\n") + "\n\n"
-            parts.append(ISOL_SUITE.format(run=run, artifact=isol[major], major=major) + "\n")
-        if major in tryw and not any(re.search(r'^name = "trywrite-allowed"', s, re.M) for s in parts[1:]):
-            parts[-1] = parts[-1].rstrip("\n") + "\n\n"
-            parts.append(TRYW_SUITE.format(run=run, artifact=tryw[major], major=major) + "\n")
+        parts[0] = provenance_fields(head, major) if provenance is not None else head
+        present = set()
+        for i, s in enumerate(parts[1:], 1):
+            name = re.search(r'^name = "([^"]+)"', s, re.M)
+            name = name and name.group(1)
+            present.add(name)
+            if ids.get(name):
+                parts[i] = leg_fields(s, ids[name])
+        for name, artifact in ids.items():
+            role = BY_SUITE[name]
+            if artifact and name not in present and role.add:
+                parts[-1] = parts[-1].rstrip("\n") + "\n\n"
+                parts.append(suite_table(role, major, run, artifact) + "\n")
         b = "".join(parts)
     out.append(b)
 open(p, "w").write("".join(out))

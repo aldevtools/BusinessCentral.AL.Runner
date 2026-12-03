@@ -5,13 +5,13 @@
 #      tools/corpus_bump_provenance.py), and its head commit on the corpus branch master (the default
 #      branch; it moves only through a pull request from al-runtime-rs-staging, merged with a merge commit);
 #      when a merge commit brought the commit into master, that merge must hold exactly the commit's files;
-#   2. find the artifacts, download them and check their provenance (ADR-077): per leg (27.5, 28.5, 29.0) two to six named junit-test-results-<leg>: the oracle
-#      (junit-al-language.xml), the OnPrem file, the OnPrem DotNet file, the TestLibraries file, the
-#      Isolation Disabled file and the TryWrites file;
+#   2. find the artifacts, download them and check their provenance (ADR-077): per leg (27.5, 28.5, 29.0) two or more
+#      named junit-test-results-<leg>, each holding one JUnit file of tools/corpus_bump_suites.py: the oracle
+#      (junit-al-language.xml), the OnPrem file and one per other corpus CI job (OnPrem DotNet, TestLibraries,
+#      Isolation Disabled, TryWrites, Install Session);
 #   3. move the corpus submodule to the run's commit;
-#   4. copy the XML of each artifact downloaded in step 2 unchanged to oracle/<major>/junit.xml,
-#      oracle/<major>/junit-onprem.xml, junit-dotnet.xml, junit-testlibraries.xml, junit-isolation-disabled.xml and
-#      junit-trywrite-allowed.xml;
+#   4. copy the XML of each artifact downloaded in step 2 unchanged to oracle/<major>/<oracle file of its row>
+#      (junit.xml, junit-onprem.xml, ...);
 #   5. write the new pin, run and artifact ids into oracle/oracle.toml and oracle/README.md;
 #   6. build release, rewrite the citations by name of crates/, docs/ and metrics/strict-order-codeunits.txt to the
 #      new pin (al-test-cli --rewrite-citations OLD), then update the not-passing lists (ADR-065): lines for the new
@@ -366,11 +366,13 @@ xml_of() {
   z="$(zip_of "$1")" || return 1
   unzip -Z1 "$z" | grep '\.xml$' | head -n 1
 }
-declare -A oracle_id onprem_id dotnet_id testlib_id isol_id tryw_id
+# The roles (tools/corpus_bump_suites.py, one row per JUnit file of a corpus CI job): "<JUnit file> <oracle file> <label>".
+mapfile -t roles < <(python3 -I "$here/corpus_bump_suites.py" roles)
+[ "${#roles[@]}" -gt 0 ] || die "tools/corpus_bump_suites.py roles printed no role (its error is above)"
+# "<leg>:<JUnit file>" -> the artifact id of that role in that leg.
+declare -A role_id oracle_id onprem_id
 for leg in $legs; do
   # Two artifacts: the oracle (larger) and the OnPrem file. Three (since the OnPrem DotNet app runs in CI): the DotNet file is the smallest.
-  # Four (since the TestLibraries job): the roles are read from the XML file names below.
-  tl=0 isol=0 tw=0
   read -r n big mid small < <(python3 -c '
 import json, sys
 a = [x for x in json.loads(sys.argv[1]).get("artifacts", []) if x.get("name") == "junit-test-results-" + sys.argv[2]]
@@ -382,49 +384,37 @@ elif n == 3:
     print(n, a[2]["id"], a[1]["id"], a[0]["id"])
 else:
     print(n, 0, 0, 0)' "$arts" "$leg")
+  role_id[$leg:junit-al-language.xml]=$big
+  role_id[$leg:junit-al-language-onprem.xml]=$mid
+  role_id[$leg:junit-al-language-onprem-dotnet.xml]=$small
   if [ "$n" -gt 3 ]; then
-    # A job rerun (corpus run 39303760055, attempt 2) keeps the first attempt's artifact under the same name.
-    # The role is the XML file each artifact holds; per role the newest artifact is the rerun's.
-    big=0 mid=0 small=0 tl=0 isol=0 tw=0
+    # More (since the TestLibraries job): the role is the XML file each artifact holds, a file no role names is refused.
+    # A job rerun (corpus run 39303760055, attempt 2) keeps the first attempt's artifact under the same name: per role
+    # the newest artifact is the rerun's.
+    for r in "${roles[@]}"; do role_id[$leg:${r%% *}]=0; done
     while read -r id; do
       # A command substitution cannot stop the script: a failed download is caught here (gh printed its error).
       xml="$(xml_of "$id")" || die "downloading artifact $id of junit-test-results-$leg failed (the gh error is above)"
-      case "$xml" in
-        junit-al-language.xml) [ "$big" != 0 ] || big=$id ;;
-        junit-al-language-onprem.xml) [ "$mid" != 0 ] || mid=$id ;;
-        junit-al-language-onprem-dotnet.xml) [ "$small" != 0 ] || small=$id ;;
-        # The TestLibraries job runs with Microsoft's Tests-TestLibraries and Data Archive installed: the oracle of the
-        # suite testlibraries, which runs in an environment of its own (oracle.toml `extra_apps`).
-        junit-al-language-testlibraries.xml) [ "$tl" != 0 ] || tl=$id ;;
-        # The Isolation Disabled job (corpus tests/al-language-isolation-disabled, test runner 130451): the oracle of the
-        # suite isolation-disabled. It runs in the main environment under its own runner, so it needs no pass of its own.
-        junit-al-language-isolation-disabled.xml) [ "$isol" != 0 ] || isol=$id ;;
-        # The TryWrites job (corpus tests/al-language-trywrite-allowed) runs BC with the server setting
-        # DisableWriteInsideTryFunctions=false: the oracle of the suite trywrite-allowed, which runs in a pass of its own
-        # with that setting (oracle.toml `server_settings`).
-        junit-al-language-trywrite-allowed.xml) [ "$tw" != 0 ] || tw=$id ;;
-        *) die "artifact $id of junit-test-results-$leg holds no known JUnit file" ;;
-      esac
+      [ -n "${role_id[$leg:$xml]+set}" ] || die "artifact $id of junit-test-results-$leg holds no known JUnit file"
+      [ "${role_id[$leg:$xml]}" != 0 ] || role_id[$leg:$xml]=$id
     done < <(python3 -c '
 import json, sys
 a = [x for x in json.loads(sys.argv[1]).get("artifacts", []) if x.get("name") == "junit-test-results-" + sys.argv[2]]
 a.sort(key=lambda x: x.get("created_at", ""), reverse=True)
 print("\n".join(str(x["id"]) for x in a))' "$arts" "$leg")
-    { [ "$big" != 0 ] && [ "$mid" != 0 ]; } || die "run $run: junit-test-results-$leg lacks the oracle or the OnPrem file"
+    { [ "${role_id[$leg:junit-al-language.xml]}" != 0 ] && [ "${role_id[$leg:junit-al-language-onprem.xml]}" != 0 ]; } \
+      || die "run $run: junit-test-results-$leg lacks the oracle or the OnPrem file"
   fi
-  { [ "$n" -ge 2 ]; } || die "run $run has $n artifact(s) named junit-test-results-$leg, expected 2 to 6 (the oracle, the OnPrem file, the OnPrem DotNet file, the TestLibraries file, the Isolation Disabled file and the TryWrites file)"
-  oracle_id[$leg]=$big
-  onprem_id[$leg]=$mid
-  dotnet_id[$leg]=$small
-  testlib_id[$leg]=$tl
-  isol_id[$leg]=$isol
-  tryw_id[$leg]=$tw
-  line="$leg: oracle artifact $big, onprem artifact $mid"
-  [ "$small" = 0 ] || line="$line, dotnet artifact $small"
-  [ "$tl" = 0 ] || line="$line, testlibraries artifact $tl"
-  [ "$isol" = 0 ] || line="$line, isolation-disabled artifact $isol"
-  [ "$tw" = 0 ] || line="$line, trywrite-allowed artifact $tw"
-  echo "$line"
+  { [ "$n" -ge 2 ]; } || die "run $run has $n artifact(s) named junit-test-results-$leg, expected 2 or more (the oracle, the OnPrem file and one per other JUnit file of tools/corpus_bump_suites.py)"
+  oracle_id[$leg]=${role_id[$leg:junit-al-language.xml]}
+  onprem_id[$leg]=${role_id[$leg:junit-al-language-onprem.xml]}
+  line=""
+  for r in "${roles[@]}"; do
+    read -r xml _ label <<< "$r"
+    id=${role_id[$leg:$xml]:-0}
+    [ "$id" = 0 ] || line="${line:+$line, }$label artifact $id"
+  done
+  echo "$leg: $line"
 done
 
 old="${CORPUS_BUMP_PIN:-$(git -C "$root" ls-tree HEAD corpus 2>/dev/null | awk '{print $3}')}"
@@ -444,17 +434,17 @@ fetch_xml() { # leg, artifact id, oracle file name
   printf '%s %s %s\n' "$leg" "$dest" "$(basename "$xml")" >> "$tmp/files.txt"
 }
 : > "$tmp/files.txt"
+# SUITE_IDS of corpus_bump_edit.py: the artifact of each suite's file per major (the onprem suite's goes in the positional
+# arguments). corpus_bump_edit.py adds a suite a version lacks.
+suite_ids=""
 for leg in $legs; do
-  fetch_xml "$leg" "${oracle_id[$leg]}" junit.xml
-  fetch_xml "$leg" "${onprem_id[$leg]}" junit-onprem.xml
-  # The DotNet file is the oracle of the onprem-dotnet suite of oracle.toml.
-  if [ "${dotnet_id[$leg]}" != 0 ]; then fetch_xml "$leg" "${dotnet_id[$leg]}" junit-dotnet.xml; fi
-  # The TestLibraries file is the oracle of the testlibraries suite.
-  if [ "${testlib_id[$leg]}" != 0 ]; then fetch_xml "$leg" "${testlib_id[$leg]}" junit-testlibraries.xml; fi
-  # The Isolation Disabled file is the oracle of the isolation-disabled suite (corpus_bump_edit.py adds the suite).
-  if [ "${isol_id[$leg]}" != 0 ]; then fetch_xml "$leg" "${isol_id[$leg]}" junit-isolation-disabled.xml; fi
-  # The TryWrites file is the oracle of the trywrite-allowed suite (corpus_bump_edit.py adds the suite).
-  if [ "${tryw_id[$leg]}" != 0 ]; then fetch_xml "$leg" "${tryw_id[$leg]}" junit-trywrite-allowed.xml; fi
+  for r in "${roles[@]}"; do
+    read -r xml file label <<< "$r"
+    id=${role_id[$leg:$xml]:-0}
+    [ "$id" != 0 ] || continue
+    fetch_xml "$leg" "$id" "$file"
+    case "$label" in oracle|onprem) ;; *) suite_ids="$suite_ids $label:${leg%%.*}=$id" ;; esac
+  done
 done
 # The checks of the files (ADR-077 decisions 4, 5 and 7): the oracle.toml fields go to provenance-summary.json.
 CORPUS_BUMP_GH="$gh" python3 -I "$here/corpus_bump_provenance.py" files --state "$tmp/provenance.json" \
@@ -476,6 +466,7 @@ echo "docs/probes-needed.md table rows before: $(probe_rows)"
 if [ "$dry" = 1 ]; then
   echo "would move corpus to $sha, copy the artifacts above into oracle/27, 28, 29,"
   echo "update oracle/oracle.toml and oracle/README.md, the not-passing lists and the harness counts"
+  echo "suite artifacts for oracle.toml:${suite_ids:- none}"
   echo "dry run: nothing changed"
   exit 0
 fi
@@ -522,10 +513,7 @@ for leg in $legs; do
 done
 released=""
 [ -f "$tmp/released-minors.json" ] && released="$tmp/released-minors.json"
-DOTNET_IDS="27=${dotnet_id[27.5]} 28=${dotnet_id[28.5]} 29=${dotnet_id[29.0]}" \
-  TESTLIB_IDS="27=${testlib_id[27.5]} 28=${testlib_id[28.5]} 29=${testlib_id[29.0]}" \
-  ISOL_IDS="27=${isol_id[27.5]} 28=${isol_id[28.5]} 29=${isol_id[29.0]}" \
-  TRYW_IDS="27=${tryw_id[27.5]} 28=${tryw_id[28.5]} 29=${tryw_id[29.0]}" \
+SUITE_IDS="$suite_ids" \
   PROVENANCE="$tmp/provenance-summary.json" RELEASED_MINORS="$released" python3 "$here/corpus_bump_edit.py" "$root" "$sha" "$run" "${args[@]}"
 
 finish "run $run"
