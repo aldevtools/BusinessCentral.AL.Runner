@@ -1,6 +1,6 @@
 # ADR-085: Array values keep their shape
 
-- Status: Proposed
+- Status: Accepted (accepted by the supervisor for Stefan, 2026-12-03)
 - Date: 2026-12-03
 
 ## Context
@@ -57,6 +57,12 @@ Main folds `ArrayLen(M, 1)` to the declared length 3. That is a wrong result (ru
   move from not run to pass).
 - Indexing a reshaped parameter is not changed. If a probe shows BC indexes by the caller's shape, the reader changes in
   one place (`row_range` / the flat index in `al-vm/src/interp.rs`), because the shape is already in the value.
+
+## Open Questions
+
+- Indexing a reshaped parameter (M[i, j] on a transposed or reshaped var and by-value parameter) still uses the
+  declared shape; corpus probe TODO-PROBE-PR measures it; if BC indexes by the caller's shape, the reader in
+  al-vm/src/interp.rs changes in a follow-up PR.
 
 ## Conformance
 

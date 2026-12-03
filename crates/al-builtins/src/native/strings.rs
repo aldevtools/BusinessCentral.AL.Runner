@@ -285,10 +285,9 @@ pub(super) fn lowercase(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Va
 /// (collections/Arrays.al:ArrayLen_Values `dim 3 of 2d`, `dim 0`; ArrayLenShapes.al ArrayLen_Result1D `rt d2`).
 pub(super) fn array_len(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let (dim, lengths) = match &*args {
-        [Value::Array(_)] => return array_len_of(args),
-        [dim, Value::Array(a), declared @ ..] => (dim, own_shape(&a.borrow(), declared)?),
-        [dim, declared @ ..] => (dim, declared.iter().map(declared_length).collect::<Result<_, _>>()?),
-        [] => return array_len_of(args),
+        [Value::Array(_)] | [] => return array_len_of(args),
+        [dim, Value::Array(a), declared @ ..] => (dim, own_shape(&a.borrow(), &declared_lengths(declared)?)?),
+        [dim, declared @ ..] => (dim, declared_lengths(declared)?),
     };
     let dim = dimension(dim)?;
     match dim
@@ -310,25 +309,28 @@ pub(super) fn array_len(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Valu
 /// The shape of the array a parameter holds. A shape other than the parameter's declared one answers through the
 /// assumption `arraylen-runtime-dimension`; an array of another number of dimensions does not compile in the measured
 /// shape (must-not-compile 3962 on corpus PR 1881) and is refused in every other.
-fn own_shape(cells: &crate::array_cells::ArrayCells, declared: &[Value]) -> Result<Vec<u32>, Signal> {
+fn own_shape(cells: &crate::array_cells::ArrayCells, declared: &[u32]) -> Result<Vec<u32>, Signal> {
     let Some(dims) = cells.dims() else {
         return unsupported("ArrayLen of an array whose elements no longer fill its shape");
     };
-    let declared: Vec<u32> = declared.iter().map(declared_length).collect::<Result<_, _>>()?;
     if dims.len() != declared.len() {
         return unsupported("ArrayLen of an array held by a parameter of another number of dimensions");
     }
-    if dims != declared.as_slice() {
+    if dims != declared {
         crate::assumptions::assume(crate::assumptions::Assumption::ArrayLenRuntimeDimension);
     }
     Ok(dims.to_vec())
 }
 
-fn declared_length(v: &Value) -> Result<u32, Signal> {
-    match v {
-        Value::Integer(n) => u32::try_from(*n).or_else(|_| unsupported("ArrayLen of a negative declared length")),
-        other => unsupported(format!("ArrayLen with a declared length of {}", other.describe())),
-    }
+/// The declared length of each dimension, as the lowering passes them.
+fn declared_lengths(declared: &[Value]) -> Result<Vec<u32>, Signal> {
+    declared
+        .iter()
+        .map(|v| match v {
+            Value::Integer(n) => u32::try_from(*n).or_else(|_| unsupported("ArrayLen of a negative declared length")),
+            other => unsupported(format!("ArrayLen with a declared length of {}", other.describe())),
+        })
+        .collect()
 }
 
 /// The dimension argument: an Integer, or a BigInteger, Char, Option, Enum or Decimal of a whole number in the Integer

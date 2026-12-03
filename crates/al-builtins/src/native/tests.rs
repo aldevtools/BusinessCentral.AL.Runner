@@ -600,13 +600,22 @@ fn array_len_takes_a_whole_decimal_dimension_and_raises_for_a_fraction_or_a_far_
         panic!("a whole Decimal 2 picks dimension 2")
     };
     for (d, shown) in [
-        (Value::Decimal(rust_decimal::Decimal::new(25, 1)), "Microsoft.Dynamics.Nav.Runtime.Decimal18 value 2.5"),
-        (Value::Decimal(rust_decimal::Decimal::new(-5, 1)), "Microsoft.Dynamics.Nav.Runtime.Decimal18 value -0.5"),
+        (
+            Value::Decimal(rust_decimal::Decimal::new(25, 1)),
+            "Microsoft.Dynamics.Nav.Runtime.Decimal18 value 2.5",
+        ),
+        (
+            Value::Decimal(rust_decimal::Decimal::new(-5, 1)),
+            "Microsoft.Dynamics.Nav.Runtime.Decimal18 value -0.5",
+        ),
         (Value::BigInteger(4_294_967_298), "System.Int64 value 4294967298"),
     ] {
         let r = call("System.ArrayLen#1", lens(d));
         let Err(Signal::Error(e)) = r else { panic!("{r:?}") };
-        assert_eq!(e.message, format!("Overflow under conversion of {shown} to System.Int32."));
+        assert_eq!(
+            e.message,
+            format!("Overflow under conversion of {shown} to System.Int32.")
+        );
     }
 }
 
@@ -623,5 +632,8 @@ fn array_len_of_a_parameter_answers_the_shape_of_the_array_it_holds() {
 }
 
 fn array_of_shape(dims: &[u32]) -> Value {
-    Value::default_for(&crate::value::RtType::Array(dims.to_vec(), Box::new(crate::value::RtType::Integer)))
+    Value::default_for(&crate::value::RtType::Array(
+        dims.to_vec(),
+        Box::new(crate::value::RtType::Integer),
+    ))
 }

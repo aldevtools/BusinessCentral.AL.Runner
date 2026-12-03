@@ -1,0 +1,15 @@
+# key	entry
+NAL Shapes::TwoDimVarParam_RuntimeDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_Param2D_Var_SameShape)
+NAL Shapes::BigIntegerDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_DimType_BigInteger)
+NAL Shapes::BigIntegerFarDim_ConversionCast	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_DimType_BigInteger far)
+NAL Shapes::CharOptionEnumDims	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_DimType_Char, _Option, _Enum)
+NAL Shapes::ConstDecimalDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_DimType_Decimal const 2.0)
+NAL Shapes::DecimalValueDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_DimType_Decimal whole value)
+NAL Shapes::DecimalFractionDim_ConversionCast	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_DimType_Decimal 2.5)
+NAL Shapes::ConstDim_TransposedVarParam	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_Param2D_Var_Transposed const d1; main folds the declared shape and answers 3)
+NAL Shapes::ConstDim_ReshapedValueParam	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_Param2D_Value_Reshaped; main answers 4)
+NAL Shapes::ConstDim_TransposedParam_OutOfRange	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_Param2D_Var_Transposed d3; flagged because the shapes differ)
+NAL Shapes::ConstDim_SameShapeParam	PINNED corpus:"LT SyT Arrays"/ArrayLen_Values the same shape answers the declared length, as main's fold; main flagged it only because refused tests ran earlier in the same codeunit
+NAL Shapes::ParamPassedOn_KeepsCallerShape	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_Param2D_Var_Transposed; a parameter passed on keeps the caller's array; main answers 3)
+NAL Shapes::ThreeDimParam_Reshaped_RuntimeDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_Param3D_Var_Reshaped)
+NAL Shapes::Result2D_RuntimeDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_Result2D)

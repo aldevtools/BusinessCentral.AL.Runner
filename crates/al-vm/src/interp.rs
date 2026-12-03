@@ -1662,7 +1662,10 @@ impl Session {
                         return match self.row_range(base, idx, f)? {
                             // The row keeps the shape of the dimensions it spans.
                             Some((arr, start, len, dims)) => Ok(Value::Array(Rc::new(RefCell::new(
-                                al_builtins::array_cells::ArrayCells::shaped(arr.borrow()[start..start + len].to_vec(), &dims),
+                                al_builtins::array_cells::ArrayCells::shaped(
+                                    arr.borrow()[start..start + len].to_vec(),
+                                    &dims,
+                                ),
                             )))),
                             None => Err(Signal::unsupported(m)),
                         };
@@ -2167,7 +2170,8 @@ impl Session {
                     Ok(e) => e,
                     // The row a callee wrote through a `var` array parameter goes back into the row.
                     Err(Signal::Unsupported(m)) if m.starts_with(ROW_REFUSAL) => {
-                        let (Some((arr, start, len, _)), Value::Array(row)) = (self.row_range(base, idx, f)?, &v) else {
+                        let (Some((arr, start, len, _)), Value::Array(row)) = (self.row_range(base, idx, f)?, &v)
+                        else {
                             return Err(Signal::unsupported(m));
                         };
                         if row.borrow().len() != len {
@@ -2371,8 +2375,8 @@ impl Session {
         }
     }
 
-    /// The cells of row `idx` of the two-dimensional array behind `base`, as (cells, first position, length): `None` for an
-    /// array of another number of dimensions or an index that is not one position. A row passed as an argument is a copy for a
+    /// The cells of row `idx` of the two-dimensional array behind `base`, as a [`RowRange`]: `None` for an array of another
+    /// number of dimensions or an index that is not one position. A row passed as an argument is a copy for a
     /// value parameter, and for a `var` parameter it is written back into the row when the call returns (corpus
     /// permissions/P128ArrayRow.al:P128_ArrayRow_ByValue, P128_ArrayRow_ByVar, P128_ArrayRow_TextRowByVar). What
     /// BC does with a row assigned or cleared is not pinned here.
@@ -2381,7 +2385,7 @@ impl Session {
         base: &ir::Place,
         idx: &[ir::Expr],
         f: &mut Frame,
-    ) -> Result<Option<(Cells, usize, usize, Vec<u32>)>, Signal> {
+    ) -> Result<Option<RowRange>, Signal> {
         let RtType::Array(dims, _) = self.place_type(base, f) else {
             return Ok(None);
         };

@@ -1831,7 +1831,9 @@ impl Session {
                         // record/temporary/RecordTempArrayElements.al:P174_NonTempArray_SharesDatabaseTable, P174_Array_ThirdElement_SharesToo.
                     }
                 }
-                Value::Array(Rc::new(RefCell::new(al_builtins::array_cells::ArrayCells::shaped(cells, dims))))
+                Value::Array(Rc::new(RefCell::new(al_builtins::array_cells::ArrayCells::shaped(
+                    cells, dims,
+                ))))
             }
             other => Value::default_for(other),
         }
@@ -2911,6 +2913,8 @@ pub(crate) type AdhocTables = std::collections::HashMap<(u32, Vec<usize>), Arc<a
 
 /// The shared storage of an array value.
 type Cells = Rc<RefCell<al_builtins::array_cells::ArrayCells>>;
+/// A row of an array (`Engine::row_range`): its cells, first position, length and the dimensions it spans.
+type RowRange = (Cells, usize, usize, Vec<u32>);
 
 /// The executable form a routine runs in (`Session::form`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
