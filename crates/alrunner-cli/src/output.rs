@@ -384,7 +384,7 @@ pub struct RowOf<'a> {
     pub ui_answered: &'a [String],
     pub slept_ms: u64,
     pub assumptions: &'a [al_builtins::assumptions::Assumption],
-    /// ADR-083 decision 5: the reporter line of a test after a refused step (written for a pass only).
+    /// ADR-083 decision 5: the reporter line of a test after a refused step (written for a pass or a failure).
     pub ran_after_refused: Option<&'a str>,
     pub refusal: Option<&'a al_testrun::explain::TestDetail>,
 }
@@ -439,8 +439,8 @@ pub fn test_row(r: RowOf) -> serde_json::Map<String, serde_json::Value> {
     if matches!(r.outcome, Outcome::Pass) && !r.assumptions.is_empty() {
         row.insert("flagged".into(), serde_json::json!(true));
     }
-    // ADR-083 decision 5: a pass after a refused step names it (a failure carries the line in its message).
-    if let (Outcome::Pass, Some(line)) = (r.outcome, r.ran_after_refused) {
+    // ADR-083 decision 5: a pass or a failure after a refused step names it (a failure also carries the line in its message).
+    if let (Outcome::Pass | Outcome::Fail(_), Some(line)) = (r.outcome, r.ran_after_refused) {
         row.insert("ranAfterRefused".into(), serde_json::json!(line));
     }
     if let (Outcome::NotRun(_), Some(site)) = (r.outcome, r.refusal) {
@@ -676,8 +676,8 @@ fn suites_of<'a>(
                                 p.push(("stubbed".into(), r.stubs.join(", ")));
                             }
                             p.extend(crate::dev_endpoint_ui::junit_property(r));
-                            // ADR-083 decision 5: the reporter line of a pass after a refused step.
-                            if let (Outcome::Pass, Some(line)) = (&r.outcome, &r.ran_after_refused) {
+                            // ADR-083 decision 5: the reporter line of a pass or failure after a refused step.
+                            if let (Outcome::Pass | Outcome::Fail(_), Some(line)) = (&r.outcome, &r.ran_after_refused) {
                                 p.push(("ran_after_refused".into(), line.clone()));
                             }
                             // ADR-070: why a failed test may pass in BC's order (decision 3), and the carried state a
@@ -755,6 +755,28 @@ pub fn junit_parts(parts: &[JunitPart], wall_s: f64) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    // al-runner issue 10150 / ADR-083 decision 5: a failure after a refused step carries `ranAfterRefused` like a pass.
+    #[test]
+    fn a_failure_after_a_refused_step_has_the_ran_after_refused_field_and_junit_property() {
+        let line = "ran after refused test X (no answer); the missing state may cause this";
+        for (outcome, has) in [
+            (Outcome::Pass, true),
+            (Outcome::Fail(format!("boom\n{line}")), true),
+            (Outcome::NotRun("r".into()), false),
+        ] {
+            let mut res = r(50100, "T", "A", outcome);
+            res.ran_after_refused = Some(line.into());
+            let row = test_row(RowOf::from(&res));
+            assert_eq!(
+                row.get("ranAfterRefused").and_then(|v| v.as_str()),
+                has.then_some(line),
+                "{row:?}"
+            );
+            let xml = junit(&[&res], None, 0.0, &|_, _| false, &[]);
+            assert_eq!(xml.contains("ran_after_refused"), has, "{xml}");
+        }
+    }
 
     #[test]
     fn the_time_line_has_the_total_first_then_compile_run_and_rate() {
