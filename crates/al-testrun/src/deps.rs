@@ -95,24 +95,43 @@ impl Dependencies {
         );
     }
 
-    /// The corpus apps (al-runner issue 10028): [`add_implied_dependencies`](Self::add_implied_dependencies) for each app
-    /// of `apps` built from the app folder of the same position in `dirs`, only in the form corpus PR 1843 measures (XApp
-    /// P, tests/al-language-xapp-p/app.json: `platform` and `application` set, `dependencies` empty). Every other corpus
-    /// app keeps its declared dependencies, as before. Returns, per app of `apps`, the ids it added (empty: none), for
-    /// `runtime::Manifest::implied_dependencies`: the run carries the assumption only when the compile used one of them
-    /// (al-sema `workspace/implied_use.rs`).
+    /// The corpus apps (al-runner issues 10028 and 10121): [`add_implied_dependencies`](Self::add_implied_dependencies)
+    /// for each app of `apps` built from the app folder of the same position in `dirs`, only in a measured form
+    /// ([`implied_form_measured`]). Every other corpus app keeps its declared dependencies, as before. Returns, per app
+    /// of `apps`, the ids it added (empty: none), for `runtime::Manifest::implied_dependencies`: the run carries the
+    /// assumption only when the compile used one of them (al-sema `workspace/implied_use.rs`).
     pub fn add_implied_to_folders(&self, apps: &mut [AppSource], dirs: &[PathBuf]) -> Result<Vec<Vec<String>>, String> {
+        let corpus_ids: Vec<String> = apps.iter().map(|a| a.id.clone()).collect();
         let mut implied = Vec::new();
         for (app, dir) in apps.iter_mut().zip(dirs) {
             let json = app_json(dir)?;
             let declared = app.dependencies.len();
-            if json.platform.is_some() && json.application.is_some() && json.dependencies.is_empty() {
+            if implied_form_measured(&json, &corpus_ids) {
                 self.add_implied_dependencies(app, &json);
             }
             implied.push(app.dependencies[declared..].to_vec());
         }
         Ok(implied)
     }
+}
+
+/// The corpus app forms whose implied `Application` dependency a probe measures (assumption
+/// `application-floor-implies-dependencies`). Both set `platform` and `application`, and then either:
+/// - declare no dependencies (corpus PR 1843, XApp P, tests/al-language-xapp-p/app.json), or
+/// - declare System Application and one or more apps of the run's corpus app folders (`corpus_ids`), and nothing else
+///   (corpus PR 1869, Login C with A and B and Login E with A, tests/al-language-login-c/app.json and
+///   tests/al-language-login-e/app.json; LoginC.al:330 and LoginE.al:350 name Base Application's
+///   `GlobalTriggerManagement`, and every BC version of the probe compiles them).
+fn implied_form_measured(json: &AppJson, corpus_ids: &[String]) -> bool {
+    let is = |id: &str, want: &str| id.eq_ignore_ascii_case(want);
+    let corpus_app = |id: &str| corpus_ids.iter().any(|c| is(id, c));
+    let system_application = |id: &str| is(id, al_ir::SYSTEM_APPLICATION_APP_ID);
+    let deps = &json.dependencies;
+    let floors = json.platform.is_some() && json.application.is_some();
+    let login_form = deps.iter().any(|d| system_application(&d.id))
+        && deps.iter().any(|d| corpus_app(&d.id))
+        && deps.iter().all(|d| system_application(&d.id) || corpus_app(&d.id));
+    floors && (deps.is_empty() || login_form)
 }
 
 /// How a run may use Microsoft's artifact feed (ADR-013 Layer A).
@@ -805,7 +824,7 @@ mod tests {
     }
 
     /// al-runner issue 10028, assumption `application-floor-implies-dependencies`: a corpus app folder sees what its floors
-    /// imply only in the form corpus PR 1843 measures (`platform` and `application` set, no dependencies), and the run
+    /// imply in the form corpus PR 1843 measures (`platform` and `application` set, no dependencies), and the run
     /// carries the id. Every other form keeps main's dependencies. An app the caller builds itself (al-runner) gets the
     /// implied dependencies in every form, as on main, and no id.
     #[test]
@@ -860,6 +879,80 @@ mod tests {
         let mut runner = main[0].clone();
         deps.add_implied_dependencies(&mut runner, &app_json(&dirs[0]).unwrap());
         assert_eq!(runner.dependencies, apps[0].dependencies);
+    }
+
+    /// al-runner issue 10121, assumption `application-floor-implies-dependencies`: the second measured form, corpus PR
+    /// 1869 fixtures C and E (tests/al-language-login-c/app.json, tests/al-language-login-e/app.json): `platform` and
+    /// `application` set, System Application declared, and every other declared dependency an app of the run's corpus
+    /// app folders. Each neighbor form keeps main's dependencies.
+    #[test]
+    fn a_corpus_app_with_system_application_and_corpus_apps_declared_sees_through_its_application_floor() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("app.json"), json("main", &[])).unwrap();
+        let mut deps = load_corpus(&project, &[], &[], None, &[]).unwrap();
+        let sa = al_ir::SYSTEM_APPLICATION_APP_ID;
+        deps.application_aggregate = vec![sa.into(), "base".into()];
+        let app = al_deps::select::APPLICATION_APP_ID;
+        let sys = al_deps::select::SYSTEM_APP_ID;
+        let floors = [
+            // Fixture A's form: a corpus app with a `platform` floor only.
+            ("a", r#""platform":"27.0.0.0""#, vec![sa]),
+            ("b", r#""platform":"27.0.0.0""#, vec![sa, "a"]),
+            // Fixture C (two corpus apps) and fixture E (one).
+            (
+                "c",
+                r#""platform":"27.0.0.0","application":"27.0.0.0""#,
+                vec![sa, "a", "b"],
+            ),
+            ("e", r#""platform":"27.0.0.0","application":"27.0.0.0""#, vec![sa, "a"]),
+            // Neighbors: no corpus app, no System Application, a declared Microsoft app, an app outside the run, no platform.
+            ("sa-only", r#""platform":"27.0.0.0","application":"27.0.0.0""#, vec![sa]),
+            ("no-sa", r#""platform":"27.0.0.0","application":"27.0.0.0""#, vec!["a"]),
+            (
+                "with-base",
+                r#""platform":"27.0.0.0","application":"27.0.0.0""#,
+                vec![sa, "a", "base"],
+            ),
+            (
+                "outside",
+                r#""platform":"27.0.0.0","application":"27.0.0.0""#,
+                vec![sa, "a", "pkg"],
+            ),
+            ("no-platform", r#""application":"27.0.0.0""#, vec![sa, "a"]),
+        ];
+        let mut dirs = Vec::new();
+        let mut apps = Vec::new();
+        for (name, floor, declared) in floors {
+            let list: Vec<String> = declared
+                .iter()
+                .map(|d| format!(r#"{{"id":"{d}","name":"{d}","publisher":"X","version":"1.0.0.0"}}"#))
+                .collect();
+            let text = format!(
+                r#"{{"id":"{name}","name":"{name}","publisher":"X","version":"1.0.0.0",{floor},"dependencies":[{}]}}"#,
+                list.join(",")
+            );
+            dirs.push(app_folder(tmp.path(), name, &text, &[]));
+            apps.push(AppSource {
+                id: name.into(),
+                name: name.into(),
+                dependencies: declared.iter().map(|d| d.to_string()).collect(),
+                files: Vec::new(),
+            });
+        }
+        let main = apps.clone();
+        let implied = deps.add_implied_to_folders(&mut apps, &dirs).unwrap();
+        let by_name = |n: &str| apps.iter().position(|a| a.id == n).unwrap();
+        for measured in ["c", "e"] {
+            assert_eq!(implied[by_name(measured)], [app, "base", sys], "{measured}");
+        }
+        for (i, head) in apps.iter().enumerate() {
+            if !["c", "e"].contains(&head.id.as_str()) {
+                assert!(implied[i].is_empty(), "{}: {:?}", head.id, implied[i]);
+                assert_eq!(head.dependencies, main[i].dependencies, "{}", head.id);
+            }
+        }
     }
 
     /// ADR-013 amendment of 2026-11-10: a corpus run does not search the `.alpackages` of the corpus app, and an

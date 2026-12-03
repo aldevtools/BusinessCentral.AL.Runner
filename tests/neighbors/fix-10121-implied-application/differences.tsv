@@ -1,0 +1,4 @@
+# key	entry
+# Floor and a declared app, run by al-runner: main and head agree, clean, no id. The corpus path (al-testrun
+# implied_form_measured) and its neighbor forms are covered by the al-testrun deps test
+# a_corpus_app_with_system_application_and_corpus_apps_declared_sees_through_its_application_floor.
