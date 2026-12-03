@@ -1,0 +1,2 @@
+# key	entry
+XRVG Tests::ModifyInsideValidate_ProcInOnModify	PINNED corpus:"XTC XRec Through Cu Tests"/OnModify_RecProc (Rec.Proc() from OnModify reads the Modify's xRec, T x=15;R x=15; here the Modify runs from a field OnValidate, records/xrec.rs; main: the blank xRec of a plain call)

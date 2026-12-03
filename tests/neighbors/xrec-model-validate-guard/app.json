@@ -1,0 +1,4 @@
+{ "id": "6924a000-0000-4000-8000-000000055990", "name": "Neighbor xrec-model validate guard", "publisher": "Neighbor xrec", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "16.0",
+  "idRanges": [ { "from": 55990, "to": 55999 } ],
+  "dependencies": [] }
