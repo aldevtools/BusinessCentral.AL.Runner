@@ -23,6 +23,8 @@ pub(super) struct Sequence {
     names: Vec<String>,
     /// The name as an error lists it, quoted: `'Name'`, or `'Name' in namespace 'uri'` for a prefixed element.
     shown: Vec<String>,
+    /// How a measured prefixed layout names the parent and an invalid child (`prefixed_import.rs`).
+    naming: super::prefixed_import::Naming,
 }
 
 impl Sequence {
@@ -43,13 +45,15 @@ impl Sequence {
             .clone()
             .filter(|_| !schema.xp().namespaces.is_empty());
         let qualify_for_shown = qualify.clone();
+        let naming = super::prefixed_import::Naming::of(schema, node);
         Sequence {
             lax: schema.xp().use_lax,
-            parent: match &qualify {
+            parent: match qualify.as_ref().or(naming.parent_ns.as_ref()) {
                 // read as `'{parent}'`: `'Item' in namespace 'uri'`
                 Some(ns) => format!("{}' in namespace '{ns}", schema.node(node).xml_name),
                 None => schema.node(node).xml_name.clone(),
             },
+            naming,
             qualify,
             pos: 0,
             seen: 0,
@@ -123,6 +127,20 @@ impl Sequence {
         match expected.len() {
             0 => Ok(head),
             1 => Ok(format!("{head} List of possible elements expected: {}.", expected[0])),
+            // All in the namespace of a `Prefixed` port: `'Name, Qty' in namespace 'urn:xp'` (XpPrefixedImportWhole.al:1022
+            // MinOccursZero_AllPrefixed `doc Name missing, plain Name present`).
+            _ if self.naming.parent_ns.is_some() && expected.iter().all(|e| e.ends_with(&self.naming.shown_ns())) => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportPrefixedImport);
+                let suffix = self.naming.shown_ns();
+                let names: Vec<&str> = expected
+                    .iter()
+                    .map(|e| e.trim_end_matches(&suffix).trim_matches('\''))
+                    .collect();
+                Ok(format!(
+                    "{head} List of possible elements expected: '{}'{suffix}.",
+                    names.join(", ")
+                ))
+            }
             _ if expected.iter().any(|e| e.contains(" in namespace ")) => unsupported(
                 "a schema error that lists several possible elements, one of them in a namespace (the list form is not pinned)",
             ),
@@ -163,7 +181,7 @@ impl Sequence {
         }
         let shown_name = match &self.qualify {
             Some(ns) => format!("{name}' in namespace '{ns}"),
-            None => name.to_string(),
+            None => self.naming.child(name),
         };
         Err(schema_error(self.list(format!(
             "The element '{}' has invalid child element '{shown_name}'.",
