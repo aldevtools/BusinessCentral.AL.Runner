@@ -89,30 +89,31 @@ pub(super) fn write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
 /// character `a`). Into a stream that holds bytes it writes as `write_to_position` says (assumed `xml-stream-states`).
 pub(super) fn attribute_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv(r)?;
-    let mut placed = Placed::Main;
+    let mut placed = None;
     let result = attribute_write(&h, &mut a[0], &mut placed);
     super::write_to_position::note_write_to(&a[0], placed);
     result
 }
 
-/// [`attribute_write_to_outstream`] of `h`; `placed`: where it wrote.
-fn attribute_write(h: &Handle, stream: &mut Value, placed: &mut Placed) -> NResult {
+/// [`attribute_write_to_outstream`] of `h`; `placed`: where it wrote, `None` for main's write.
+fn attribute_write(h: &Handle, stream: &mut Value, placed: &mut Option<Placed>) -> NResult {
     // A value XML allows writes where `write_to_position` says (corpus PR 1867); every other keeps main's write.
     match serialize_checked(h, false)? {
         Ok(text) => {
-            if super::write_to_position::write_at_position(Receiver::Own, h, stream, &text, false)? {
-                *placed = Placed::at_position(h);
+            if let Some(p) = super::write_to_position::write_at_position(Receiver::Own, h, stream, &text, false)? {
+                *placed = Some(p);
                 return Ok(Value::Boolean(true));
             }
         }
         // A value with U+0001 writes nothing into the stream 77583 measured and raises.
         Err(bad) => {
-            if super::write_to_position::kept_before_value(Receiver::Own, h, stream, &bad)?.is_some() {
-                *placed = Placed::stopped(h);
+            if let Some((_, p)) = super::write_to_position::kept_before_value(Receiver::Own, h, stream, &bad)? {
+                *placed = Some(p);
                 return Err(unwritable(h, &bad));
             }
         }
     }
+    super::write_to_position::before_main_write(stream)?;
     let text = serialize(h)?;
     crate::stream::write_raw_bytes_fresh(stream, text.as_bytes())?;
     Ok(Value::Boolean(true))
@@ -142,7 +143,7 @@ pub(super) fn node_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a:
 /// [`write_to_outstream`] called on the AL type `recv`; the stream records the call
 /// ([`super::write_to_position::note_write_to`]).
 fn write_to_outstream_as(recv: Receiver, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let mut placed = Placed::Main;
+    let mut placed = None;
     let result = write_node_to_outstream(recv, r, a, &mut placed);
     if let Some(stream) = a.last() {
         super::write_to_position::note_write_to(stream, placed);
@@ -150,7 +151,12 @@ fn write_to_outstream_as(recv: Receiver, r: Option<&mut Value>, a: &mut [Value])
     result
 }
 
-fn write_node_to_outstream(recv: Receiver, r: Option<&mut Value>, a: &mut [Value], placed: &mut Placed) -> NResult {
+fn write_node_to_outstream(
+    recv: Receiver,
+    r: Option<&mut Value>,
+    a: &mut [Value],
+    placed: &mut Option<Placed>,
+) -> NResult {
     let h = recv_write_to(r)?;
     let (options, stream) = match a.len() {
         1 => (None, 0),
@@ -177,7 +183,10 @@ fn write_node_to_outstream(recv: Receiver, r: Option<&mut Value>, a: &mut [Value
                 (text, None, Keep::Whole)
             }
             Err(bad) => match super::write_to_position::kept_before_value(recv, &h, &a[stream], &bad)? {
-                Some(kept) => (kept, Some(bad), Keep::BeforeValue),
+                Some((kept, p)) => {
+                    *placed = Some(p);
+                    (kept, Some(bad), Keep::BeforeValue)
+                }
                 None => kept_of_unwritable(&h, indent, measured_stream, bad)?,
             },
         },
@@ -213,8 +222,7 @@ fn write_node_to_outstream(recv: Receiver, r: Option<&mut Value>, a: &mut [Value
     };
     if let (Keep::BeforeValue, Some(bad)) = (keep, &bad) {
         // A document here has no declaration of its own: its declaration now says `utf-8` (77583 `document`).
-        super::write_to_position::write_kept(&mut a[stream], &text)?;
-        *placed = Placed::stopped(&h);
+        super::write_to_position::write_kept(&h, &mut a[stream], &text)?;
         return Err(unwritable(&h, bad));
     }
     if bad.is_some() && utf16 {
@@ -227,20 +235,17 @@ fn write_node_to_outstream(recv: Receiver, r: Option<&mut Value>, a: &mut [Value
     if appends || keep == Keep::Partial {
         crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToOutStreamState);
     }
-    if (clean, utf16) == (true, false)
-        && super::write_to_position::write_at_position(recv, &h, &mut a[stream], &text, latin1)?
-    {
-        *placed = Placed::at_position(&h);
-        return Ok(Value::Boolean(true));
+    if (clean, utf16) == (true, false) {
+        *placed = super::write_to_position::write_at_position(recv, &h, &mut a[stream], &text, latin1)?;
+        if placed.is_some() {
+            return Ok(Value::Boolean(true));
+        }
     }
-    if pi_first {
-        // Main refuses it; `write_to_position` serves the measured streams.
+    if pi_first || latin1 {
+        // Main refuses both, with this text; `write_to_position` serves the measured streams.
         return unsupported("WriteTo(OutStream) of a document that does not declare encoding utf-8 (not pinned)");
     }
-    if latin1 {
-        // Main refuses every iso-8859-1 document; `write_to_position` serves the measured ones.
-        return unsupported("WriteTo(OutStream) of an iso-8859-1 document other than the measured ones (not pinned)");
-    }
+    super::write_to_position::before_main_write(&a[stream])?;
     let bytes = if utf16 {
         let mut b = vec![0xFF, 0xFE];
         for u in text.encode_utf16() {

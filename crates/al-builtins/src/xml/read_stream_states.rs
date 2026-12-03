@@ -50,9 +50,9 @@ const LATIN1_DECLARATION: &[u8] = b"<?xml version=\"1.0\" encoding=\"iso-8859-1\
 ///   text `a` U+00E9);
 /// - `Err(answer)`: no declaration and a byte E9 after one start tag without attributes and text ([`measured_lead`]), the
 ///   value form: false, and 'Invalid character in the given encoding. Line 1, position N.' (Xml:Xml) in GetLastErrorText, N
-///   the byte's place on the line (`NoBom_NoDeclaration_Latin1Byte`, `<r>a` then E9: position 5); exactly `x` or `x<r>` before
-///   the E9: 'Data at the root level is invalid. Line 1, position 1.', the syntax error first (XmlReadFromStreamBeforeE9.al:125
-///   `text then tag`, :127 `text only`), value forms only;
+///   the byte's place on the line (`NoBom_NoDeclaration_Latin1Byte`, `<r>a` then E9: position 5); exactly the bytes `x` E9
+///   or `x<r>` E9 `</r>`: 'Data at the root level is invalid. Line 1, position 1.', the syntax error first
+///   (XmlReadFromStreamBeforeE9.al:125 `text then tag`, :127 `text only`), value forms only;
 /// - `Ok(text)` too: a root of [`measured_lead`] closed by its end tag, then the E9 as the last byte, which is not read
 ///   (XmlReadFromStreamBeforeE9.al:81 `after root`: root `r` with text `a`), value forms only.
 ///
@@ -74,7 +74,8 @@ pub(super) fn non_utf8(c: &mut dyn Ctx, bytes: &[u8]) -> Option<Result<String, N
         assume(Assumption::XmlStreamStates);
         return Some(Ok(String::from_utf8_lossy(before).into_owned()));
     }
-    if e9 && [&b"x"[..], b"x<r>"].contains(&before) {
+    // Exactly the measured bytes: `x` E9 with E9 last (:127), `x<r>` E9 `</r>` (:125).
+    if c.ret_used() && [&b"x\xE9"[..], b"x<r>\xE9</r>"].contains(&bytes) {
         assume(Assumption::XmlStreamStates);
         c.set_last_error(xml_data_failure(
             "Data at the root level is invalid. Line 1, position 1.",
