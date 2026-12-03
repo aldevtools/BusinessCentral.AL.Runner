@@ -130,6 +130,8 @@ pub struct LineBreakHistory {
     pub xml_write_tos: u32,
     /// One of them wrote at the stream's position (al-builtins `xml/write_to_position.rs`).
     pub xml_at_position: bool,
+    /// Those of them that wrote an XmlAttribute at the stream's position.
+    pub xml_attributes: u32,
     /// The edit count and `default_text_writes` right after the last of them, when it stopped at a character and kept the
     /// bytes up to the value (al-builtins `xml/write_to_position.rs` `stop_before_value`).
     pub xml_kept: Option<(u32, u32)>,
@@ -156,8 +158,10 @@ impl LineBreakHistory {
 
     /// One XML `WriteTo(OutStream)` into the buffer; `at_position`: it wrote at the stream's position; `kept_at`: the
     /// buffer's edit count after it, when it stopped at a character and kept the bytes up to the value.
-    pub(crate) fn note_xml_write_to(&mut self, at_position: bool, kept_at: Option<u32>) {
+    /// `attribute`: it wrote an XmlAttribute at the position.
+    pub(crate) fn note_xml_write_to(&mut self, at_position: bool, attribute: bool, kept_at: Option<u32>) {
         self.xml_write_tos += 1;
+        self.xml_attributes += u32::from(attribute);
         self.xml_at_position |= at_position;
         self.xml_kept = kept_at.map(|edits| (edits, self.default_text_writes));
     }
@@ -191,6 +195,7 @@ impl LineBreakHistory {
             empty_opens,
             xml_write_tos,
             xml_at_position,
+            xml_attributes,
             xml_kept,
         } = self;
         for n in [
@@ -202,6 +207,7 @@ impl LineBreakHistory {
             in_uses,
             empty_opens,
             xml_write_tos,
+            xml_attributes,
         ] {
             crate::value_codec::put_u32(out, *n);
         }
@@ -223,6 +229,7 @@ impl LineBreakHistory {
             in_uses: r.u32()?,
             empty_opens: r.u32()?,
             xml_write_tos: r.u32()?,
+            xml_attributes: r.u32()?,
             xml_at_position: r.u8()? == 1,
             xml_kept: {
                 let (on, edits, texts) = (r.u8()?, r.u32()?, r.u32()?);

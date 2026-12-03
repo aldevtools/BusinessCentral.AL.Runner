@@ -138,24 +138,25 @@ fn an_attribute_written_into_a_fresh_stream_is_its_markup() {
 }
 
 #[test]
-fn an_attribute_written_after_text_lands_at_the_position_and_moves_it() {
-    // Assumed `xml-stream-states` (corpus PR 1867, XmlWriteToStreamWriters.al:416 XmlAttribute_Prefixes 'prefix 1'): the
-    // attribute's bytes go to the stream's position without a byte order mark, after WriteText('x') (1 + 9).
-    let r = al_testkit::run_in(STREAM, "Z", "AttributeAfterText");
-    assert!(matches!(r, Ok(al_builtins::value::Value::Integer(10))), "{r:?}");
-}
-
-#[test]
-fn a_second_write_of_an_attribute_or_document_type_into_the_same_stream_is_refused() {
-    // Only a stream nothing was written to is pinned for these kinds (P97AttrWrite.al:150, P104WriteDocType.al:199):
-    // whether a second WriteTo writes over the first or appends is not (corpus PR 1867 measures no WriteTo after a WriteTo).
-    for routine in ["AttributeTwice", "DocTypeTwice"] {
+fn an_attribute_written_after_text_or_an_attribute_lands_at_the_position_and_moves_it() {
+    // Assumed `xml-stream-states`: the attribute's bytes go to the stream's position without a byte order mark and move it past
+    // them, after WriteText('x') (corpus PR 1867, XmlWriteToStreamWriters.al:416 'prefix 1': 1 + 9) and after one attribute
+    // (P97AttrWrite.al:236 WriteTo_OutStream_AppendsToStream: 9 + 9).
+    for (routine, length) in [("AttributeAfterText", 10), ("AttributeTwice", 18)] {
         let r = al_testkit::run_in(STREAM, "Z", routine);
         assert!(
-            matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))),
+            matches!(r, Ok(al_builtins::value::Value::Integer(n)) if n == length),
             "{routine}: {r:?}"
         );
     }
+}
+
+#[test]
+fn a_second_write_of_a_document_type_into_the_same_stream_is_refused() {
+    // Only a stream nothing was written to is pinned for this kind (P104WriteDocType.al:199): whether a second WriteTo
+    // writes over the first or appends is not.
+    let r = al_testkit::run_in(STREAM, "Z", "DocTypeTwice");
+    assert!(matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
 }
 
 #[test]

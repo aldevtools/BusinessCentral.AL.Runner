@@ -702,7 +702,8 @@ codeunit 50237 "NXS Second WriteTo"
         T.B.CreateOutStream(O);
         XmlAttribute.Create('x', 'ok').WriteTo(O);
         XmlAttribute.Create('x', 'ok').WriteTo(O);
-        U.Expect(U.Len(T), -1); // Not reached: main refuses the WriteTo above.
+        // P97AttrWrite.al:236 WriteTo_OutStream_AppendsToStream: the second follows the first.
+        U.Expect(U.Len(T), 12);
     end;
 
     [Test]

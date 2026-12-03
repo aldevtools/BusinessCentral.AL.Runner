@@ -68,13 +68,16 @@ fn measured_receiver(recv: Receiver, h: &Handle) -> Option<Option<bool>> {
 /// Whether the buffer behind the OutStream has a history 77583-77585 measured: one `CreateOutStream` on it, when it was empty
 /// (a new Temp Blob), then the stream's own writes, and no XML `WriteTo` into it before, or the one 77583 `Cell` made: a
 /// `WriteTo` that stopped at U+0001 ([`kept_before_value`], [`write_kept`]), then one `WriteText` of the default encoding
-/// (XmlWriteToStreamWriters.al:183), then this one (:185 ` valid=`).
-fn measured_history(b: &crate::stream::BlobBuf) -> bool {
+/// (XmlWriteToStreamWriters.al:183), then this one (:185 ` valid=`). For an XmlAttribute (`attribute`) also one XmlAttribute
+/// written at the position before (P97AttrWrite.al:236 WriteTo_OutStream_AppendsToStream: `a="1"b="2"`).
+fn measured_history(b: &crate::stream::BlobBuf, attribute: bool) -> bool {
     let h = &b.line_breaks;
     let after_stop = h.xml_kept.map(|(edits, texts)| (edits.wrapping_add(1), texts + 1));
     let earlier = match h.xml_write_tos {
         0 => true,
-        1 => after_stop == Some((b.content_edits, h.default_text_writes())),
+        1 => {
+            after_stop == Some((b.content_edits, h.default_text_writes())) || (attribute, h.xml_attributes) == (true, 1)
+        }
         _ => false,
     };
     (h.out_opens(), h.empty_opens, earlier) == (1, 1, true)
@@ -87,6 +90,8 @@ pub(super) enum Placed {
     Main,
     /// [`write_at_position`] wrote it.
     AtPosition,
+    /// [`write_at_position`] wrote an XmlAttribute.
+    AttributeAtPosition,
     /// It stopped at a character and [`write_kept`] kept the bytes up to the value.
     Stopped,
 }
@@ -97,7 +102,9 @@ pub(super) fn note_write_to(stream: &Value, placed: Placed) {
         let mut buf = b.borrow_mut();
         let edits = buf.content_edits;
         let kept_at = (placed == Placed::Stopped).then_some(edits);
-        buf.line_breaks.note_xml_write_to(placed != Placed::Main, kept_at);
+        let attribute = placed == Placed::AttributeAtPosition;
+        buf.line_breaks
+            .note_xml_write_to(placed != Placed::Main, attribute, kept_at);
     }
 }
 
@@ -129,7 +136,7 @@ pub(super) fn kept_before_value(
     let fresh = {
         let buf = b.borrow();
         let state = (enc, buf.bytes.len(), buf.write_pos, buf.line_breaks.xml_write_tos);
-        state == (crate::stream::Encoding::MsDos, 0, 0, 0) && measured_history(&buf)
+        state == (crate::stream::Encoding::MsDos, 0, 0, 0) && measured_history(&buf, false)
     };
     if !(fresh && bad.c == '\u{1}') {
         return Ok(None);
@@ -181,7 +188,7 @@ pub(super) fn write_at_position(
         return Ok(false);
     };
     let (b, _) = crate::stream::out_buf(Some(stream))?;
-    if !measured_history(&b.borrow()) {
+    if !measured_history(&b.borrow(), kind(h) == "XmlAttribute") {
         return Ok(false);
     }
     let mut bytes = Vec::new();

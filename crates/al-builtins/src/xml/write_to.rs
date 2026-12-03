@@ -101,7 +101,7 @@ fn attribute_write(h: &Handle, stream: &mut Value, placed: &mut Placed) -> NResu
     match serialize_checked(h, false)? {
         Ok(text) => {
             if super::write_to_position::write_at_position(Receiver::Own, h, stream, &text, false)? {
-                *placed = Placed::AtPosition;
+                *placed = Placed::AttributeAtPosition;
                 return Ok(Value::Boolean(true));
             }
         }

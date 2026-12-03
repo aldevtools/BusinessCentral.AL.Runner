@@ -16,4 +16,4 @@ NXS Places And Histories::StoppedAttributeThenStopped	ASSUMED xml-invalid-chars,
 NXS Second WriteTo::TwoElements_SameStream	REFUSED WriteTo(OutStream) of a document or element into a stream an earlier WriteTo wrote at its position
 NXS Second WriteTo::StoppedThenValid	REFUSED WriteTo(OutStream) of a document or element into a stream an earlier WriteTo wrote at its position
 NXS Read Neighbors::E9_Line1_Value	ASSUMED xml-stream-states (corpus PR 1867, XmlReadFromStreamEncodings.al:200 NoBom_NoDeclaration_Latin1Byte)
-NXS Second WriteTo::TwoAttributes_SameStream	REFUSED WriteTo(OutStream) of an attribute or document type into a stream that holds bytes
+NXS Second WriteTo::TwoAttributes_SameStream	ASSUMED xml-stream-states (P97AttrWrite.al:236 WriteTo_OutStream_AppendsToStream: the second attribute follows the first)
