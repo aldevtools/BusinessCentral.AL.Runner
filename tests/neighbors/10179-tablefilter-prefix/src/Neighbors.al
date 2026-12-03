@@ -189,9 +189,9 @@ codeunit 50310 "NTP Neighbors"
     end;
 
     [Test]
-    procedure Decimal_TwoDigits_KeepsMainRefusal()
+    procedure Decimal_TwoDigits_Kept()
     begin
-        Check(Ret('NTP Ord B: Amount=55'), 'refused on main and head');
+        Check(Ret('NTP Ord B: Amount=55'), 'Yes|[NTP Ord B: Amount=55]||');
     end;
 
     [Test]

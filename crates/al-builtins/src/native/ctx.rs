@@ -68,14 +68,55 @@ pub struct TableFilterTable {
     pub name: String,
     /// The caption the FieldNotFound error names the table by.
     pub caption: String,
+    /// `caption` is a CaptionML entry the runner serves under the assumption tablefilter-name-forms.
+    pub caption_assumed: bool,
     pub fields: Vec<TableFilterField>,
 }
 
-/// Whether `name` starts with `text` in any casing: how a TableFilter text names a table or field by a prefix (corpus PR 1890,
-/// format-evaluate/tablefilter-neutral/TableFilterNameResolve.al TableName_Quotes_Case_Spaces and FieldName_Caption_Forms).
-pub fn table_filter_prefix(name: &str, text: &str) -> bool {
-    name.get(..text.len())
-        .is_some_and(|head| head.eq_ignore_ascii_case(text))
+/// What the context finds for the table part of a TableFilter text (see [`Ctx::table_filter_table`]).
+pub enum TableFilterLookup {
+    Table(TableFilterTable),
+    /// No single table has that name or number.
+    NoTable,
+    /// The table found is one the run did not compile (a dependency table nothing reached): main's error text stays.
+    Uncompiled,
+}
+
+/// How a TableFilter text names a table or field name, compared with Unicode case rules (corpus PR 1890,
+/// format-evaluate/tablefilter-neutral/TableFilterNameResolveR1.al:465 Unicode_TableNames, :512 Unicode_FieldNames, :549
+/// Unicode_TableNames_Deu: `ärger` finds `Ärger A`, `ØRE B` finds `øre B`, `FAẞ`, `faß` and `FASS` find `Faß A`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameMatch {
+    Equal,
+    Prefix,
+}
+
+/// `text` against `name`: equal or a prefix after case folding (ASCII and the Latin-1 letters by their lowercase, `ß` and `ẞ`
+/// as `ss`), `None` for no match, an empty text, a character outside those the probe measured, or a prefix that ends inside
+/// the `ss` of a `ß` (not measured).
+pub fn table_filter_name_match(name: &str, text: &str) -> Option<NameMatch> {
+    let (name, text) = (folded(name)?, folded(text)?);
+    if text.is_empty() || text.len() > name.len() || name.iter().zip(&text).any(|(a, b)| a.0 != b.0) {
+        return None;
+    }
+    if text.len() == name.len() {
+        return Some(NameMatch::Equal);
+    }
+    name[text.len() - 1].1.then_some(NameMatch::Prefix)
+}
+
+/// The folded characters of `s`, each with whether it ends a character of `s`.
+fn folded(s: &str) -> Option<Vec<(char, bool)>> {
+    let mut out = Vec::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            'ß' | '\u{1E9E}' => out.extend([('s', false), ('s', true)]),
+            c if c.is_ascii() => out.push((c.to_ascii_lowercase(), true)),
+            '\u{C0}'..='\u{FF}' if ch != '×' && ch != '÷' => out.push((ch.to_lowercase().next()?, true)),
+            _ => return None,
+        }
+    }
+    Some(out)
 }
 
 /// A member of an Option or Enum field: (ordinal, name, caption).
@@ -92,6 +133,15 @@ pub struct TableFilterField {
     pub class_caption: Option<String>,
     /// The field declares a CaptionClass property (also one whose caption the runner reads, like `'3,<text>'`).
     pub declares_caption_class: bool,
+    /// The text a declared CaptionClass resolves to, when the runner reads it as a text (`'3,Cls Cap'` gives `Cls Cap`).
+    pub class_text: Option<String>,
+    /// `caption` is served under an assumption (tablefilter-name-forms, for a CaptionML entry and for
+    /// the declared caption of a CaptionClass field); marked when the field is the one found.
+    pub caption_assumed: Option<crate::assumptions::Assumption>,
+    /// Where a name or caption prefix puts the field: (field class, table extension, position). See `table_filter_names`.
+    pub order: (u8, u32, u32),
+    /// `Enabled = false`: found by its number only.
+    pub disabled: bool,
     pub ty: crate::value::RtType,
     /// An Option or Enum field's members as (ordinal, name, caption), or why reading them is refused; `Ok(None)` for other
     /// fields.
@@ -345,9 +395,9 @@ pub trait Ctx: FormatCtx {
     ) -> Option<Result<Option<crate::value::LibraryValue>, Signal>> {
         self.evaluate_record_id(text, number)
     }
-    /// `Evaluate` into a TableFilter: the table `table` names (its name in any casing, or its number), with its fields.
-    /// `Some(Ok(None))` where no single table has that name, `None` where the context has no program.
-    fn table_filter_table(&mut self, _table: &str) -> Option<Result<Option<TableFilterTable>, Signal>> {
+    /// `Evaluate` into a TableFilter: the table `table` names (its name in any casing, a prefix of it, or its number), with its fields.
+    /// `None` where the context has no program.
+    fn table_filter_table(&mut self, _table: &str) -> Option<Result<TableFilterLookup, Signal>> {
         None
     }
     /// The field a `FieldRef` stands on, for `Evaluate` into it: its record buffer, position, declared type and whether the field

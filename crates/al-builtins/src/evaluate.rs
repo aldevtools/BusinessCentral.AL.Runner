@@ -1820,25 +1820,19 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
         .and_then(|t| t.strip_suffix('"'))
         .unwrap_or(table);
     let def = match c.table_filter_table(table) {
-        Some(Ok(Some(def))) => def,
+        Some(Ok(crate::native::TableFilterLookup::Table(def))) => def,
         // A table part that names no table (table_filter_names::unknown_table).
-        Some(Ok(None)) => {
-            use table_filter_names::UnknownTable;
-            let unknown = match table.parse::<i64>() {
-                Err(_) => UnknownTable::Name,
-                Ok(_) => match table
-                    .bytes()
-                    .all(|b| b.is_ascii_digit())
-                    .then(|| table.parse::<u32>().ok())
-                    .flatten()
-                {
-                    Some(n) => UnknownTable::Number(n),
-                    None => UnknownTable::OtherNumber,
-                },
-            };
+        Some(Ok(crate::native::TableFilterLookup::NoTable)) => {
             return fail(
                 c,
-                table_filter_names::unknown_table(text, unknown, language),
+                table_filter_names::unknown_table(text, table_filter_names::UnknownTable::of(table), language),
+                "Evaluate:MetadataNotFound",
+            );
+        }
+        Some(Ok(crate::native::TableFilterLookup::Uncompiled)) => {
+            return fail(
+                c,
+                table_filter_names::uncompiled(text, table),
                 "Evaluate:MetadataNotFound",
             );
         }
@@ -1882,7 +1876,7 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
         let f = match table_filter_names::field(&def, field) {
             Ok(Some(f)) => f,
             Ok(None) => {
-                let message = table_filter_names::field_not_found(text, field, &def.caption, language);
+                let message = table_filter_names::field_not_found(text, field, &def, language);
                 return fail(c, message, "Evaluate:FieldNotFound");
             }
             Err(why) => return refuse(&why),
@@ -2080,12 +2074,12 @@ fn table_filter_value(f: &crate::native::TableFilterField, value: &str) -> Resul
             crate::assumptions::assume(crate::assumptions::Assumption::TablefilterDecimalAtLeastKept);
             Ok(Ok(v.to_string()))
         }
-        // Decimal `<one digit>`: kept as written (corpus PR 1890, format-evaluate/tablefilter-neutral/TableFilterNameResolve.al:348
-        // FieldName_Caption_Forms and :393 Format9_And_FieldRef: `Amount=5` gives `Amount=5` back), under the assumption
-        // tablefilter-name-prefix. Longer numbers are not measured (four digits and more may be grouped, as `>=` is).
-        RtType::Decimal if v.len() == 1 && v.bytes().all(|b| b.is_ascii_digit()) => {
-            crate::assumptions::assume(crate::assumptions::Assumption::TablefilterNamePrefix);
-            Ok(Ok(v.to_string()))
+        // Decimal values the probe measured (corpus PR 1890, format-evaluate/tablefilter-neutral/TableFilterNameResolveR1.al:864
+        // Decimal_Digits and :903 Decimal_Digits_Format9; TableFilterNameResolve.al:348 FieldName_Caption_Forms `Amount=5`), under
+        // the assumption tablefilter-name-forms ([`table_filter_decimal`]).
+        RtType::Decimal if table_filter_decimal(v).is_some() => {
+            crate::assumptions::assume(crate::assumptions::Assumption::TablefilterNameForms);
+            Ok(Ok(table_filter_decimal(v).unwrap_or_default()))
         }
         // Option and Enum members, one or in a list, `<>` or a range (crate::evaluate_table_filter_member).
         RtType::Option(_) | RtType::Enum(_) => {
@@ -2111,6 +2105,32 @@ fn table_filter_value(f: &crate::native::TableFilterField, value: &str) -> Resul
         }
         _ => refuse(),
     }
+}
+
+/// A Decimal TableFilter value as BC stores it: one number of at most two digits before and two after the point, with an
+/// optional minus, normalized (`00` gives `0`, `09` gives `9`, `9.90` gives `9.9`, `-9`, `0.5`, `10`); or one digit after `<>`
+/// or `>`, or two one-digit numbers around `..` or `|`, as written (`0..9`, `<>0`, `0|9`, `>9`). Longer numbers may be grouped
+/// and other forms are not measured: `None`.
+fn table_filter_decimal(v: &str) -> Option<String> {
+    let digit = |d: &str| d.len() == 1 && d.bytes().all(|b| b.is_ascii_digit());
+    let as_written = v.strip_prefix("<>").or_else(|| v.strip_prefix('>')).is_some_and(digit)
+        || v.split_once("..")
+            .or_else(|| v.split_once('|'))
+            .is_some_and(|(l, r)| digit(l) && digit(r));
+    if as_written {
+        return Some(v.to_string());
+    }
+    let unsigned = v.strip_prefix('-').unwrap_or(v);
+    let (int, frac) = unsigned.split_once('.').unwrap_or((unsigned, ""));
+    let digits = |d: &str, min: usize| (min..=2).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit());
+    if !digits(int, 1) || !(digits(frac, 1) || !unsigned.contains('.')) {
+        return None;
+    }
+    // `-0` is not measured.
+    v.parse::<Decimal>()
+        .ok()
+        .filter(|d| !(d.is_zero() && v.starts_with('-')))
+        .map(|d| d.normalize().to_string())
 }
 
 /// The TableFilter field `a[0]` holds `text`; Evaluate answers true.
