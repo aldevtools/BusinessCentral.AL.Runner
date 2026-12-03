@@ -1125,12 +1125,7 @@ fn run_unit(
         );
         (done, stacks, times, hits, crate::coverage::finish(), scratch)
     }))
-    .map_err(|p| {
-        p.downcast_ref::<String>()
-            .cloned()
-            .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
-            .unwrap_or_default()
-    });
+    .map_err(|p| panic_text(&*p));
     let result = result.map(|done| accounted::accounted(lowered, u, done));
     // Tests the loop did not report as they finished (a codeunit refused as a whole, a panic) are reported now.
     if crate::events::wants_events() {
@@ -1354,6 +1349,14 @@ impl<T: Send + 'static> Drop for Retiring<T> {
             retire(v);
         }
     }
+}
+
+/// The message of a caught panic's payload `p` (a `String` or `&str`); empty for any other payload.
+pub(crate) fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
+    p.downcast_ref::<String>()
+        .cloned()
+        .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

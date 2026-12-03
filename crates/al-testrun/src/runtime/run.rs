@@ -764,12 +764,12 @@ fn run_codeunit_inner(
             own_session,
         },
         baseline,
+        after_refusal: Default::default(),
     };
     let mut opened = start.open(&mut session, scratch, &perturb, false);
     // Microsoft's login code refused where only System Application's login memos made it decide (`login::decide`): the
     // codeunit starts again from a new session, with the apps under test's own login.
-    let retried = opened.as_ref().is_err_and(|not| not.retry_own_login);
-    if retried {
+    if opened.as_ref().is_err_and(|not| not.retry_own_login) {
         session = start.again(scratch, moved.as_ref());
         opened = start.open(&mut session, scratch, &perturb, true);
     }
@@ -1223,12 +1223,10 @@ fn run_codeunit_inner(
                             Ok(r) => r,
                             Err(p) => {
                                 panicked = true;
-                                let msg = p
-                                    .downcast_ref::<String>()
-                                    .cloned()
-                                    .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
-                                    .unwrap_or_default();
-                                Err(Signal::unsupported(format!("runtime panic (bug): {msg}")))
+                                Err(Signal::unsupported(format!(
+                                    "runtime panic (bug): {}",
+                                    super::panic_text(&*p)
+                                )))
                             }
                         };
                         let result = runner.rows_touched(session, result);
@@ -1589,16 +1587,7 @@ fn run_codeunit_inner(
         );
     }
     super::numbers_taken::carry_left(&session, obj, onrun_left, onrun_from, &skipped_installs);
-    let at_start = || start.scratch(scratch, &perturb, retried);
-    let link = (object, isolation != TestIsolation::Disabled);
-    super::not_run_link::note_stopped(
-        &mut session,
-        engine,
-        lowered,
-        link,
-        (changes_from, al_runner_object),
-        at_start,
-    );
+    start.note_stopped(&mut session, scratch, &perturb, (changes_from, al_runner_object));
     out
 }
 
@@ -1896,6 +1885,8 @@ struct Start<'a> {
     /// The install baseline the session starts from. Not shared between threads: the check's twin takes its data with
     /// the store the login started from ([`Steps::twin`]).
     baseline: Option<&'a al_vm::Baseline>,
+    /// The `after_refusal` of the last [`Start::open`]: [`Start::scratch`] opens the same way.
+    after_refusal: std::cell::Cell<bool>,
 }
 
 /// The steps that make a test codeunit's session and bring it to its login, besides the restore of the install
@@ -1933,6 +1924,7 @@ impl Start<'_> {
         perturb: &crate::stability::Perturb,
         after_refusal: bool,
     ) -> Result<Opened, crate::install::NotOpened> {
+        self.after_refusal.set(after_refusal);
         let skipped = self.steps.before_login(session, scratch);
         // Company Triggers when the test session opens the company, before the codeunit's OnRun and first test (ADR-046
         // amendment 1, A4 item 10). What the step relied on counts for every test of the session
@@ -1952,18 +1944,35 @@ impl Start<'_> {
     }
 
     /// A session at the codeunit's start state, made by the same steps as its session ([`Start::open`], `after_refusal`
-    /// as there), without its profile, coverage and trace: the code it runs reaches no test
+    /// as its last open), without its profile, coverage and trace: the code it runs reaches no test
     /// (`not_run_link.rs` `note_stopped`). `None` when single instances of an earlier codeunit moved into the codeunit's
     /// session, or the open did not end.
-    fn scratch(&self, scratch: &Scratch, perturb: &crate::stability::Perturb, after_refusal: bool) -> Option<Session> {
+    fn scratch(&self, scratch: &Scratch, perturb: &crate::stability::Perturb) -> Option<Session> {
         if self.steps.moved_in {
             return None;
         }
         let s = &self.steps;
         let mut session = session_on(s.engine, session_host(scratch), s.own_session, self.baseline, None);
         scratch.flags.apply(&mut session);
-        self.open(&mut session, scratch, perturb, after_refusal).ok()?;
+        self.open(&mut session, scratch, perturb, self.after_refusal.get())
+            .ok()?;
         Some(session)
+    }
+
+    /// At the end of the codeunit's run in `session`: what it left without its database events, for a chain walk that
+    /// asks (`not_run_link.rs` `note_stopped`; `changes_from` and the runner codeunit `runner` as there), asked in a
+    /// session from its start state ([`Start::scratch`]).
+    fn note_stopped(
+        &self,
+        session: &mut Session,
+        scratch: &Scratch,
+        perturb: &crate::stability::Perturb,
+        (changes_from, runner): (u64, Option<usize>),
+    ) {
+        let s = &self.steps;
+        let link = (s.object, s.isolation != TestIsolation::Disabled);
+        let at_start = || self.scratch(scratch, perturb);
+        super::not_run_link::note_stopped(session, s.engine, s.lowered, link, (changes_from, runner), at_start);
     }
 
     /// A new session in place of one whose open did not end, set up as the first ([`set_up_session`]).
