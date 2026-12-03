@@ -5,3 +5,8 @@ SO Tests::AttrInnerText_Property_NodeVariable	PINNED corpus:"LT AE XmlAttributeC
 SO Tests::AttrInnerXml_Property_NodeVariable	PINNED corpus:"LT AE XmlAttributeCollection"/Attributes_Count_ItemOfName same lookup: a property overridden with a setter only reads the getter it overrides
 SO Tests::DocumentInnerText_Property_NodeVariable	PINNED corpus:"LT AE XmlAttributeCollection"/Attributes_Count_ItemOfName same lookup: a property overridden with a setter only reads the getter it overrides
 SO Tests::DocumentInnerText_Call_DocumentVariable	PINNED corpus:"LT AE XmlAttributeCollection"/Attributes_Count_ItemOfName same lookup: a property overridden with a setter only reads the getter it overrides
+SO Tests::AttrInnerText_Assign_ThenRead	PINNED corpus:"LT R6897 DotNet Member Case"/PropertySet_WrittenInAnotherCase_BindsToTheDotNetProperty unchanged lookup; clean now because it no longer runs after a refused test
+SO Tests::AttrInnerText_AssignAsCall_ThenRead	PINNED corpus:"LT R6897 DotNet Member Case"/PropertySet_WrittenInAnotherCase_BindsToTheDotNetProperty unchanged lookup; clean now because it no longer runs after a refused test
+SO Tests::AttrValue_Property_Control	PINNED corpus:"LT AE XmlAttributeCollection"/Attributes_Count_ItemOfName unchanged lookup; clean now because it no longer runs after a refused test
+SO Tests::ElementInnerText_Property_Control	PINNED corpus:"LT R6897 DotNet Member Case"/PropertyGet_WrittenInAnotherCase_BindsToTheDotNetProperty unchanged lookup; clean now because it no longer runs after a refused test
+SO Tests::Indexer_ItemOf_Control	PINNED corpus:"LT AE XmlAttributeCollection"/Attributes_Count_ItemOfName unchanged lookup; clean now because it no longer runs after a refused test
