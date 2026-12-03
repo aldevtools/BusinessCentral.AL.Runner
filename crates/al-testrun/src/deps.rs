@@ -614,7 +614,7 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
     let application_aggregate = loaded.application_aggregate.clone();
     let application_version = (loaded.apps.iter())
         .find(|d| d.app.id.eq_ignore_ascii_case(al_deps::select::APPLICATION_APP_ID))
-        .map(|d| d.version.clone());
+        .map(|d| d.version);
     for mut d in loaded.apps {
         let files = d.app.files.len();
         log.push(format!(
