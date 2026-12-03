@@ -93,6 +93,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`. Entry: `evaluate`.
 - `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.
 - `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption: which member it names. Entry: `blank_text`.
+- `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid local or `var` parameter of the hex-group text .NET's `Guid.ToString("X")` writes… Entry: `read`, `NUMBERS`.
 - `evaluate/translated_caption.rs`: `Evaluate` into an Option field whose OptionCaption a translation file changes: the text read (`translated_member_text`) and the da-DK probe shapes read against the translated captions (`field`).
 - `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
@@ -230,6 +231,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `workspace/subscriber_publisher.rs`: The object an `[EventSubscriber]` names… Entry: `subscriber_publisher`.
 - `workspace/stored.rs`: A stored compile's workspace. Entry: `Workspace::stored`.
 - `workspace/dump.rs`: The workspace layer's equality dump. Entry: `canonical_dump`.
+- `workspace/implied_use.rs`: Which apps' compile used a dependency a corpus app's floors imply. Entry: `Workspace::apps_using_implied_dependencies`.
 - `xmlports.rs`: XmlPort objects (Format = Xml). Entry: `RawNode`.
 
 ### al-syntax
@@ -372,6 +374,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 ### al-vm
 
+- `app_graph.rs`: Which app of the program depends on which, with and without implied dependencies; the objects and routines an implied compile answer reaches. Entry: `AppGraph::answer`.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `stop_left.rs`: What a run of code left in the session (stopped partner Company Triggers, the runner's setup ask). Entry: `before_code`.
@@ -444,7 +447,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
 - `fieldref_option_text.rs`: A member text given to FieldRef.Validate of an Option or Enum field. Entry: `fieldref_option_text`.
-- `recordid_table_name.rs`: Table a RecordId text names beyond the exact name. Entry: `record_id_tables_bracketed`.
+- `recordid_table_name.rs`: Table a RecordId text names beyond the exact name, and the RecordId of a table number no table has. Entry: `record_id_tables_bracketed`, `record_id_of_no_table`.
 - `relations.rs`: TableRelation: lookups, Validate checks… Entry: `field_relation`.
 - `rename.rs`: Rename propagation to related tables. Entry: `rename_references`.
 - `rename_blank_key.rs`: A Rename of a database record in which a primary…

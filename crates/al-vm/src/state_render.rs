@@ -465,6 +465,7 @@ impl Render<'_> {
             | L::TextCap(..)
             | L::SystemTable(_)
             | L::RecordId { .. }
+            | L::RecordIdNoTable(_)
             | L::WebServiceAction(_)
             | L::SessionSettings(_)
             | L::Notification(_)

@@ -120,9 +120,14 @@ pub(crate) fn is_blank(v: &Value) -> Result<bool, Signal> {
         // A RecordId field is blank while nothing was assigned; the id of an initialized record that holds no key
         // is a value (recordref-fieldref/P135RecordIdTestField.al:P135_TestField_BlankRecordId,
         // P135_TestField_AssignedRecordId; record/testfield/P128TestFieldRecordId.al:P128_TestField_RecordIdField_Blank).
-        Value::Library(al_builtins::library_kind::LibraryKind::RecordId, cell) => {
-            matches!(*cell.borrow(), al_builtins::value::LibraryValue::Empty)
-        }
+        Value::Library(al_builtins::library_kind::LibraryKind::RecordId, cell) => match *cell.borrow() {
+            al_builtins::value::LibraryValue::RecordIdNoTable(_) => {
+                return Err(Signal::unsupported(
+                    "TestField of a RecordId of a table number no table has (not pinned)",
+                ));
+            }
+            ref l => matches!(l, al_builtins::value::LibraryValue::Empty),
+        },
         Value::Integer(_) | Value::BigInteger(_) | Value::Byte(_) | Value::Char(_) => false,
         // A Blob with no content is blank, after CalcFields or not; one with content is a value, written through a stream and not
         // saved, fetched by CalcFields, or read by Get or Find without CalcFields (recordref-fieldref/PnE08RecordMisc.al:
@@ -2476,11 +2481,15 @@ impl Session {
     /// type; a value that is none raises that type's error (`badInteger`, `badEnum`, `badDate`, `codeTooLong`). A Code, Integer, Enum
     /// and Date key field is pinned (RoundTrip_CodeCode, _EnumCode, _IntCodeCode, _DateCode); another type of a composite key is
     /// refused, a one-field key of another type reads as Evaluate reads it (format-evaluate/P128EvalRecordId.al).
+    ///
+    /// `into_variable`: Evaluate into a RecordId variable, by table name or number: the empty values of
+    /// `recordid_table_name::measured_empty_values` read as it says; every other text takes the path of any other place.
     pub(crate) fn evaluate_record_key(
         &mut self,
         t: &TableDef,
         k: &str,
         number: i64,
+        into_variable: bool,
     ) -> Result<Option<Vec<Value>>, Signal> {
         let fields = &t.keys[0];
         // Each value with whether it was quoted.
@@ -2538,12 +2547,36 @@ impl Session {
         if let Some(key) = crate::recordid_code_text::code_text_key(t, &parts) {
             return Ok(key);
         }
+        if into_variable && crate::recordid_table_name::measured_empty_values(t, &parts) {
+            // Only a key made is the assumption's; a value that fails after an empty one takes every other place's path.
+            if let Ok(Some(key)) = self.evaluate_key_values(t, &parts, number, true) {
+                assume(Assumption::EvaluateRecordIdVariableKeyShapes);
+                return Ok(Some(key));
+            }
+        }
+        self.evaluate_key_values(t, &parts, number, false)
+    }
+
+    /// The key values of `parts` for `evaluate_record_key`. `empty_values`: the text is a shape of
+    /// `recordid_table_name::measured_empty_values`, whose empty values read as it says.
+    fn evaluate_key_values(
+        &mut self,
+        t: &TableDef,
+        parts: &[(String, bool)],
+        number: i64,
+        empty_values: bool,
+    ) -> Result<Option<Vec<Value>>, Signal> {
+        let fields = &t.keys[0];
         let mut key = Vec::new();
-        for ((v, quoted), &p) in parts.iter().zip(fields) {
+        for (i, ((v, quoted), &p)) in parts.iter().zip(fields).enumerate() {
             let ty = &t.fields[p].ty;
             // An Option key field of a composite key (errors/WcUnpinnedSingles.al:112-146, al-runner issue 6322).
             if let (RtType::Option(members), true) = (ty, fields.len() > 1) {
                 key.push(self.evaluate_option_key_part(t, p, members, v)?);
+                continue;
+            }
+            if empty_values && v.is_empty() {
+                key.extend(crate::recordid_table_name::measured_empty_value(i));
                 continue;
             }
             if v.is_empty() && !quoted {

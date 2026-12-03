@@ -305,7 +305,9 @@ fn mod_mode_form(program: &ir::Program, object: usize, r: usize) -> bool {
                 receiver: None,
                 args,
                 ..
-            } => *id == ids::SYSTEM_FORMAT_1 && matches!(args.as_slice(), [ir::Arg::Value(v)] if v == mode),
+            } => {
+                id.written_base() == ids::SYSTEM_FORMAT_1 && matches!(args.as_slice(), [ir::Arg::Value(v)] if v == mode)
+            }
             _ => false,
         }
     }

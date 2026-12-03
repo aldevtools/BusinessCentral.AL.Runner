@@ -92,13 +92,21 @@ impl Session {
         Ok(())
     }
 
+    /// The table of `rec`, after marking a record op on it for al-vm `AppGraph::mark_reached` (a table of an app whose
+    /// compile used an implied dependency, or one such an app extends; temporary records too).
+    fn table_reached(&self, rec: &Rec) -> Result<std::sync::Arc<TableDef>, Signal> {
+        let t = self.table(rec)?;
+        self.engine.events.apps.mark_reached(t.object as usize);
+        Ok(t)
+    }
+
     pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.connection_check(rec)?;
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
         }
         Self::view_and_source_marks(method, rec, args)?;
-        let t = self.table(rec)?;
+        let t = self.table_reached(rec)?;
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
         if !rec.borrow().temporary {
@@ -993,24 +1001,9 @@ impl Session {
                 r
             }
             RecordOp::Get => {
-                // `Get(RecordId)`: the row the RecordId names, as RecordRef.Get(RecordId) does (corpus
-                // recordref-fieldref/recordref/TestRecordRefKeys.al:48). The Record form is pinned for a row that exists
-                // (record/TestSetAutoCalcFieldsOnGet.Codeunit.al:68-79; Base Application's Item
-                // Category Management does `ItemCategory.Get(RecId)`).
-                let from_id: Option<Vec<Value>> = match args {
-                    [Value::Library(_, l)] => match &*l.borrow() {
-                        al_builtins::value::LibraryValue::RecordId { table, key, .. } if *table == t.object => {
-                            Some(key.clone())
-                        }
-                        al_builtins::value::LibraryValue::RecordId { table, .. } => {
-                            return self.get_other_tables_record_id(&t, *table as usize);
-                        }
-                        // An empty RecordId finds no row: false, no error (record/lt-record-conversion-assumptions/
-                        // GetRecordId.al: P98_Get_RecordId_Empty). With the result unused the outcome is not pinned.
-                        al_builtins::value::LibraryValue::Empty if self.ret_used => return Ok(Value::Boolean(false)),
-                        _ => None,
-                    },
-                    _ => None,
+                let from_id = match self.get_record_id_key(&t, args) {
+                    std::ops::ControlFlow::Break(answer) => return answer,
+                    std::ops::ControlFlow::Continue(key) => key,
                 };
                 let args = from_id.as_deref().unwrap_or(args);
                 // More values than the primary key has fields raise, with the result used and unused

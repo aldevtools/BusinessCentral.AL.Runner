@@ -34,6 +34,7 @@ use al_builtins::describe::Describe;
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 use al_sema::lower::Lowered;
+use al_vm::app_graph::{AppGraph, View};
 use al_vm::group1_sessions::Group1InstallShape;
 use al_vm::{Engine, InstallFacts, Session};
 use std::cell::RefCell;
@@ -519,6 +520,7 @@ pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered, order: Met
         let mut f = facts(lowered, &engine.events, order);
         assume_by_id_install_tables(engine, lowered, order, &mut f);
         assume_partner_dependency_company_triggers(lowered, &engine.events, order, &mut f);
+        assume_implied_install_order(engine, lowered, order, &mut f);
         if engine.test_data.is_none() {
             refuse_company_open_elsewhere(lowered, &engine.events, order, &mut f);
         }
@@ -862,6 +864,71 @@ fn with_subscribers(
     tables
 }
 
+/// Assumption `application-floor-implies-dependencies` for the install (al-runner issue 10087): the apps whose install
+/// answers differ without the implied dependencies ([`implied_install_apps`], worked out once per run and install order),
+/// and the apps whose compile used one (`Program::implied_compile_apps`: their install code is code of that compile).
+/// Every test of such an app carries the id, and so does every test that touches a table their install code or the
+/// subscribers it reaches change or load ([`with_subscribers`], `baseline::tables_changed_or_loaded`): those rows are
+/// what their install leaves to the tests of the other apps.
+fn assume_implied_install_order(engine: &Engine, lowered: &Lowered, order: MethodOrder, out: &mut InstallFacts) {
+    let mut apps = implied_install_apps(lowered, &engine.events.apps, order);
+    apps.extend(lowered.program.implied_compile_apps.iter().copied());
+    if apps.is_empty() {
+        return;
+    }
+    let id = al_builtins::assumptions::Assumption::ApplicationFloorImpliesDependencies;
+    let view = InstallView::new(lowered, order);
+    let plans = [false, true]
+        .into_iter()
+        .flat_map(|dependency| plan(lowered, &engine.events, dependency, &view));
+    for app in plans.filter(|p| apps.contains(&(p.app as u32))) {
+        for &(o, r) in app.company.iter().chain(&app.database) {
+            for t in with_subscribers(engine, lowered, (o, r), crate::baseline::tables_changed_or_loaded) {
+                out.assumed.entry(t as usize).or_default().insert(id);
+            }
+        }
+    }
+    for a in apps {
+        out.assumed_apps.entry(a).or_default().insert(id);
+    }
+}
+
+/// The apps whose install answers in the install order `order` differ without the implied dependencies of a corpus run
+/// (`AppInfo::implied_dependencies`, assumption `application-floor-implies-dependencies`): none when the program has none.
+/// `graph` is the program's (`events::Registry::apps`).
+pub(crate) fn implied_install_apps(lowered: &Lowered, graph: &AppGraph, order: MethodOrder) -> BTreeSet<u32> {
+    let partner: Vec<bool> = (0..lowered.program.apps.len() as u32)
+        .map(|a| crate::install_orders::is_partner(lowered, a))
+        .collect();
+    differing_apps(graph.both(|v| install_answers(&InstallView::of(lowered, v, order), &partner)))
+}
+
+/// Per app, what the install reads of the view: the apps before it in the install order (`rank_of`, `in_order`,
+/// `not_installed`), and the partner apps it depends on (`needs`). A dependency on one of Microsoft's apps is left out:
+/// Microsoft's apps install before the partner apps (ADR-046 amendment 7, `install_orders::split_microsoft`), and an
+/// implied dependency is one on Microsoft's apps; where it moves an app, the apps before it differ.
+fn install_answers(view: &InstallView, partner: &[bool]) -> Vec<(BTreeSet<u32>, BTreeSet<u32>)> {
+    let n = view.rank.len() as u32;
+    (0..n)
+        .map(|a| {
+            let before = (0..n).filter(|&b| view.rank_of(b) < view.rank_of(a)).collect();
+            let needs = (0..n).filter(|&b| partner[b as usize] && view.needs(a, b)).collect();
+            (before, needs)
+        })
+        .collect()
+}
+
+/// The apps whose answers differ in `both` (with every edge, with the declared ones only; `None`: no implied edges).
+fn differing_apps<T: PartialEq>(both: Option<(Vec<T>, Vec<T>)>) -> BTreeSet<u32> {
+    let Some((all, declared)) = both else {
+        return BTreeSet::new();
+    };
+    (0..all.len())
+        .filter(|&a| all[a] != declared[a])
+        .map(|a| a as u32)
+        .collect()
+}
+
 /// Assumption `subscriber-publisher-by-id` for install code: an Extension Triggers install subscriber of an app under test
 /// written with the bare id 2000000010 runs as the one that names the codeunit (corpus PR 1466, SbiSubscriberByIdTests.al:276;
 /// al-vm `Registry::is_by_id_install`; a dependency app's one is a refused step every test runs after, `Registry::dependency_platform_by_id`). Its
@@ -922,38 +989,11 @@ fn installed_now(lowered: &Lowered, session: &Session, o: usize) -> bool {
         || !(session.apps_not_installed()).is_some_and(|n| n.contains(&lowered.program.objects[o].app))
 }
 
-/// Each app's direct dependencies (indexes in `Program::apps`), in app.json order.
-fn direct_dependencies(lowered: &Lowered) -> Vec<Vec<u32>> {
-    let apps = &lowered.program.apps;
-    let norm = |s: &str| {
-        s.trim()
-            .trim_start_matches('{')
-            .trim_end_matches('}')
-            .to_ascii_lowercase()
-    };
-    apps.iter()
-        .map(|a| {
-            a.dependencies
-                .iter()
-                .filter_map(|d| apps.iter().position(|b| norm(&b.id) == norm(d)).map(|i| i as u32))
-                .collect()
-        })
-        .collect()
-}
-
-/// The apps each app depends on, directly or through other apps, from the direct dependencies `direct`.
-fn depends_on(direct: &[Vec<u32>]) -> Vec<BTreeSet<u32>> {
-    (0..direct.len())
-        .map(|i| {
-            let mut seen = BTreeSet::new();
-            let mut stack = direct[i].clone();
-            while let Some(d) = stack.pop() {
-                if seen.insert(d) {
-                    stack.extend(direct[d as usize].iter().copied());
-                }
-            }
-            seen
-        })
+/// Each app's direct dependencies (indexes in `Program::apps`), in app.json order, by the edges of `graph` (al-vm
+/// `app_graph.rs`, the one owner of the app dependencies).
+fn direct_dependencies(graph: View<'_>) -> Vec<Vec<u32>> {
+    (0..graph.apps())
+        .map(|a| graph.listed(a).iter().map(|&d| d as u32).collect())
         .collect()
 }
 
@@ -979,13 +1019,13 @@ impl InstallView {
     /// The view of the run's apps installed in the order of the sort of `Program::apps` ([`install_ranks`]), arranged by
     /// `order` (the stability dimension `order.installs`, [`arranged_ranks`]; `Declared` in a normal run).
     pub(crate) fn new(lowered: &Lowered, order: MethodOrder) -> Self {
-        let direct = direct_dependencies(lowered);
+        InstallView::of(lowered, AppGraph::new(&lowered.program.apps).view_all(), order)
+    }
+
+    /// [`InstallView::new`] by the edges of `graph`.
+    fn of(lowered: &Lowered, graph: View<'_>, order: MethodOrder) -> Self {
         let names: Vec<&str> = lowered.program.apps.iter().map(|a| a.name.as_str()).collect();
-        let listed: Vec<usize> = (0..names.len()).collect();
-        let mut view = InstallView {
-            deps: depends_on(&direct),
-            rank: install_ranks(&direct, &names, &listed),
-        };
+        let mut view = InstallView::declared(graph, &names);
         if order != MethodOrder::Declared {
             // Only the partner apps change places (ADR-082 decision 3): Microsoft's apps, the apps they depend on and the
             // test-toolkit apps keep the declared order.
@@ -995,9 +1035,21 @@ impl InstallView {
             let fixed: Vec<bool> = (0..names.len() as u32)
                 .map(|a| microsoft.contains(&a) || toolkit.contains(&a))
                 .collect();
-            view.rank = arranged_ranks(&direct, &view.rank, &fixed, order);
+            view.rank = arranged_ranks(&direct_dependencies(graph), &view.rank, &fixed, order);
         }
         view
+    }
+
+    /// The view in the order of the sort of the apps `names` by the listed edges of `graph` ([`install_ranks`]).
+    fn declared(graph: View<'_>, names: &[&str]) -> Self {
+        let listed: Vec<usize> = (0..names.len()).collect();
+        let deps = (0..graph.apps())
+            .map(|a| graph.depends_listed(a).into_iter().map(|d| d as u32).collect())
+            .collect();
+        InstallView {
+            deps,
+            rank: install_ranks(&direct_dependencies(graph), names, &listed),
+        }
     }
 
     /// Whether the install order `order` differs from the declared one in this program: some two partner apps change
@@ -1047,6 +1099,10 @@ impl InstallView {
         session.set_installing_app(Some(installing));
     }
 }
+
+#[cfg(test)]
+#[path = "install_implied_tests.rs"]
+mod implied_tests;
 
 /// The app ids of Microsoft's test-toolkit apps: what BcContainerHelper's `Import-TestToolkitToBcContainer` publishes and
 /// installs into a container whose application apps are installed already (BcContainerHelper 6.1.12 HelperFunctions.ps1:381-407,
