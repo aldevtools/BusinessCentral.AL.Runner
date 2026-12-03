@@ -163,10 +163,19 @@ impl Session {
         }
     }
 
-    /// An AL `Commit()` statement ran ([`Session::begin_runner_log`]).
-    pub(crate) fn runner_log_commit(&mut self) {
+    /// AL code committed, by any kind of commit (`Session::commit_as`; `statement`: an AL `Commit()` statement)
+    /// ([`Session::begin_runner_log`]).
+    pub(crate) fn runner_log_commit(&mut self, statement: bool) {
         if let Some(log) = &mut self.unmeasured.runner_log {
-            log.commit();
+            log.commit(statement);
+        }
+    }
+
+    /// An event subscriber begins (`begins`) or ends; `isolated`: it runs in its own transaction (an isolated event with
+    /// nothing pending) ([`Session::begin_runner_log`]).
+    pub(crate) fn runner_log_subscriber(&mut self, isolated: bool, begins: bool) {
+        if let (Some(log), true) = (&mut self.unmeasured.runner_log, isolated) {
+            log.isolated_subscriber(begins);
         }
     }
 

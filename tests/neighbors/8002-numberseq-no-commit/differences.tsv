@@ -17,3 +17,4 @@ NS8 XA Chain Third Changes::B_ChangesAgain	ASSUMED runner-function-next-kept (co
 NS8 XA Chain Third Changes::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
 NS8 XA Chain Third Changes::C_ChangesAgain	ASSUMED runner-function-next-kept (corpus PR 1884)
 NS8 XD Four Nexts::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NS8 X2 Nexts Then Commit::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)

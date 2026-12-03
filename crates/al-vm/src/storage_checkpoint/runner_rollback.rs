@@ -51,28 +51,38 @@ pub(crate) enum Kind {
     Storage,
 }
 
-/// One call on a key: the method, and how many AL `Commit()` statements the same stretch (OnRun, or the test) ran before it.
+/// One call on a key: the method, and how many AL `Commit()` statements (`commits_before`) and commits of any kind
+/// (`all_commits_before`, [`Stretch`]) the same stretch (OnRun, or the test) made before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Call {
     pub method: &'static str,
     pub commits_before: u32,
+    pub all_commits_before: u32,
 }
 
-/// The calls of OnRun or of one test, by kind and key (the name without trailing spaces, in lower case), and its AL
-/// Commit() statements (`commits`).
+/// The calls of OnRun or of one test, by kind and key (the name without trailing spaces, in lower case), its AL Commit()
+/// statements (`commits`, what the cells of corpus PRs 1624 and 1749 and of `hub_rollback.rs` count) and its commits of
+/// any kind (`all_commits`): every commit its AL code reached (`Session::commit_as`: an AL Commit(), the end of a guarded
+/// or unguarded Codeunit.Run, of an isolated event's subscriber, of a report run, an XMLport import or a TestPage
+/// operation that began a transaction world). `subscriber_commits`: the commits of any kind made while an isolated
+/// event's subscriber ran (its own Commit() or a run it made), before the commit of the subscriber's transaction.
 #[derive(Debug, Default)]
 pub(crate) struct Stretch {
     calls: HashMap<(Kind, Key), Vec<Call>>,
     pub(crate) commits: u32,
+    pub(crate) all_commits: u32,
+    pub(crate) subscriber_commits: u32,
 }
 
 impl Stretch {
-    /// A stretch whose only calls are `calls` on `key`, with `commits` AL Commit() statements in all.
+    /// A stretch whose only calls are `calls` on `key`, with `commits` AL Commit() statements in all and no other commit.
     #[cfg(test)]
     pub(crate) fn of(kind: Kind, key: Key, calls: Vec<Call>, commits: u32) -> Stretch {
         Stretch {
             calls: HashMap::from([((kind, key), calls)]),
             commits,
+            all_commits: commits,
+            subscriber_commits: 0,
         }
     }
 
@@ -112,6 +122,8 @@ pub(crate) struct Log {
     tests_ended: u32,
     /// The sequences an earlier test kept, by exact key: their state as kept and at the checkpoint.
     kept_values: HashMap<Key, (Sequence, Sequence)>,
+    /// The isolated event subscribers that run now, one inside the other ([`Log::isolated_subscriber`]).
+    isolated_subscribers: u32,
     /// Only IsolatedStorage calls are kept: the log of the hub's Function isolation (`hub_rollback.rs`), which keeps its own
     /// log of NumberSequence calls (`hub_sequences.rs`).
     storage_only: bool,
@@ -140,16 +152,29 @@ impl Log {
             return;
         }
         let stretch = self.running();
-        let commits_before = stretch.commits;
-        stretch
-            .calls
-            .entry((kind, key))
-            .or_default()
-            .push(Call { method, commits_before });
+        let (commits_before, all_commits_before) = (stretch.commits, stretch.all_commits);
+        stretch.calls.entry((kind, key)).or_default().push(Call {
+            method,
+            commits_before,
+            all_commits_before,
+        });
     }
 
-    pub(crate) fn commit(&mut self) {
-        self.running().commits += 1;
+    /// A commit of any kind; `statement`: by an AL Commit() statement.
+    pub(crate) fn commit(&mut self, statement: bool) {
+        let in_subscriber = self.isolated_subscribers > 0;
+        let stretch = self.running();
+        stretch.commits += u32::from(statement);
+        stretch.all_commits += 1;
+        stretch.subscriber_commits += u32::from(in_subscriber);
+    }
+
+    /// An isolated event's subscriber begins (`begins`) or ends.
+    pub(crate) fn isolated_subscriber(&mut self, begins: bool) {
+        match begins {
+            true => self.isolated_subscribers += 1,
+            false => self.isolated_subscribers = self.isolated_subscribers.saturating_sub(1),
+        }
     }
 
     /// The checkpoint after OnRun is taken: the tests begin.
@@ -311,9 +336,21 @@ fn cells(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 }
 
 /// A test that took only NumberSequence.Next calls on a sequence keeps them (assumption `runner-function-next-kept`): the
-/// sequence was there before the codeunit began, its OnRun did not write it and made no Commit() ('found'), the test ran no
-/// Commit() and passed, and the sequence is of every company (CompanySpecific false) or of the session's company. Any test of
-/// the codeunit, any number of Nexts. Corpus PR 1884 SeqCompanyChain.al, measured on BC 27.5, 28.5 and 29.0: tests a to d
+/// sequence was there before the codeunit began, its OnRun did not write it and ran no AL Commit() ('found'; a commit of another
+/// kind inside OnRun before the first Next is not measured yet and keeps main's count of Commit() statements, docs/probes-needed.md
+/// row "commit kinds inside OnRun before the first Next"), the test made
+/// no commit of any kind before a Next of it ([`Call::all_commits_before`]) and none inside an isolated event's subscriber,
+/// and passed, and the sequence is of every company (CompanySpecific false) or of the session's company. Any test of the
+/// codeunit, any number of Nexts, any commits after the last Next. A commit after the Nexts: corpus PR 1884
+/// SeqCompanyBoundaryFunction.al, measured on BC 27.5, 28.5 and 29.0 (Function isolation on 28.5 and 29.0, route F), seven
+/// kinds after the Next of test a (position A) or of test b (position B), company-specific (C) and CompanySpecific false (F):
+/// a row insert and Commit() (CM C A :1969, C B :2031, F A :2093, F B :2155), a guarded Codeunit.Run of a codeunit that writes
+/// nothing (GE :2217, :2275, :2333, :2391) or inserts a row (GW :2449, :2511, :2573, :2635), an Isolated = true event whose
+/// subscriber writes nothing (IE :2697, :2755, :2813, :2871) or inserts a row (IW :2929, :2991, :3053, :3115), an unguarded
+/// Codeunit.Run writing nothing (UE :3177, :3235, :3293, :3351) or a row (UW :3409, :3471, :3533, :3595); each later test
+/// reads Current = the last Next and Next continues from it. Under runner 61300: E3 of corpus PR 1624 (module header). The
+/// other commit kinds (a report run, an XMLport import or a TestPage operation that began a transaction world) end the run's
+/// own transaction as an unguarded Codeunit.Run does (the same `commit_as` site kind, `CommitBy::Other`). Corpus PR 1884 SeqCompanyChain.al, measured on BC 27.5, 28.5 and 29.0: tests a to d
 /// each take one Next (directly or through a TryFunction, with or without a row insert beside it), seed 0 or 100, increment 1
 /// or 10, company-specific (D cells) and CompanySpecific false (F cells), and each later test reads Current = the last
 /// number taken (D0i1N :250-330); readers RCUR, REX and RNX read Current, Exists and Next after two tests' Nexts (:1910-2094).
@@ -323,6 +360,7 @@ fn cells(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 fn next_kept(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretch) -> Option<Left> {
     let writes = test.writes(f.kind, f.key);
     let only_nexts = !writes.is_empty() && writes.iter().all(|c| c.method == "Next");
+    let nexts_before_commits = writes.iter().all(|c| c.all_commits_before == 0);
     let found = on_run_writes.is_empty() && on_run.commits == 0;
     let of_measured_company = f.key.0.is_empty() || f.key.0 == f.company;
     let measured = (
@@ -330,11 +368,12 @@ fn next_kept(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretch
         f.kind,
         found,
         f.end,
-        test.commits,
+        nexts_before_commits,
+        test.subscriber_commits,
         only_nexts,
         of_measured_company,
     );
-    (measured == (true, Kind::Sequence, true, TestEnd::Passed, 0, true, true))
+    (measured == (true, Kind::Sequence, true, TestEnd::Passed, true, 0, true, true))
         .then_some(Left::Kept(Assumption::RunnerFunctionNextKept))
 }
 
@@ -387,10 +426,15 @@ mod tests {
         let mut s = Stretch::default();
         let list = calls
             .iter()
-            .map(|&(method, commits_before)| Call { method, commits_before })
+            .map(|&(method, commits_before)| Call {
+                method,
+                commits_before,
+                all_commits_before: commits_before,
+            })
             .collect();
         s.calls.insert((kind, k.clone()), list);
         s.commits = commits;
+        s.all_commits = commits;
         s
     }
 
@@ -697,13 +741,37 @@ mod tests {
                 }
             }
         }
-        // Flipped, one fact each: another company; a Commit() before or after the Nexts; a Range, Restart, Delete or Insert
-        // beside them; no write; a failed test; a test refused; OnRun took a Next; OnRun committed; a major no probe ran on;
-        // the sequence gone after the test; not there at the checkpoint.
+        // Commits of any kind after the Nexts (corpus PR 1884 SeqCompanyBoundaryFunction.al: a Commit(), a guarded or
+        // unguarded run, an isolated event): kept, in any test.
+        let commits_after = |k: &Key, statements: u32, others: u32| {
+            let mut s = nexts(k, 2);
+            (s.commits, s.all_commits) = (statements, statements + others);
+            s
+        };
+        for (statements, others) in [(1, 0), (0, 1), (1, 1), (0, 2)] {
+            for first_test in [true, false] {
+                let test = commits_after(&own, statements, others);
+                assert_eq!(
+                    left(&at(&own, first_test), &found(&own), &test),
+                    KEPT_NK,
+                    "{statements} {others}"
+                );
+            }
+        }
+        // Flipped, one fact each: another company; a commit of any kind before a Next; a commit inside an isolated event's
+        // subscriber; a Range, Restart, Delete or Insert beside them; no write; a failed test; a test refused; OnRun took a
+        // Next; OnRun ran a Commit(); a major no probe ran on; the sequence gone after the test; not
+        // there at the checkpoint.
         let other = key("d");
         unmeasured(&at(&other, false), &found(&other), &nexts(&other, 1));
         unmeasured(&at(&own, false), &found(&own), &stretch(seq, &own, &[("Next", 1)], 1));
-        unmeasured(&at(&own, false), &found(&own), &stretch(seq, &own, &[("Next", 0)], 1));
+        let mut after_other_commit = stretch(seq, &own, &[("Next", 0)], 0);
+        after_other_commit.calls.get_mut(&(seq, own.clone())).unwrap()[0].all_commits_before = 1;
+        after_other_commit.all_commits = 1;
+        unmeasured(&at(&own, false), &found(&own), &after_other_commit);
+        let mut in_subscriber = commits_after(&own, 1, 1);
+        in_subscriber.subscriber_commits = 1;
+        unmeasured(&at(&own, false), &found(&own), &in_subscriber);
         for other_write in ["Range", "Restart", "Delete", "Insert"] {
             let calls = stretch(seq, &own, &[("Next", 0), (other_write, 0)], 0);
             unmeasured(&at(&own, false), &found(&own), &calls);
@@ -726,6 +794,11 @@ mod tests {
             &stretch(seq, &own, &[("Exists", 0)], 1),
             &nexts(&own, 1),
         );
+        // OnRun made a commit of another kind (a guarded or unguarded run, an isolated event): unmeasured, main's count of
+        // AL Commit() statements only is kept (docs/probes-needed.md row), so the Nexts stay kept.
+        let mut on_run_other_commit = found(&own);
+        on_run_other_commit.all_commits = 1;
+        assert_eq!(left(&at(&own, false), &on_run_other_commit, &nexts(&own, 1)), KEPT_NK);
         let unmeasured_major = Facts {
             e_cells: false,
             no_commit_cells: false,
@@ -739,6 +812,30 @@ mod tests {
             ..at(&own, false)
         };
         unmeasured(&absent, &found(&own), &nexts(&own, 1));
+    }
+
+    #[test]
+    fn the_log_counts_every_commit_kind_and_those_inside_an_isolated_subscriber() {
+        let mut log = Log::default();
+        log.begin_tests();
+        log.call(Kind::Sequence, "Next", key("c"));
+        // An AL Commit(), then a commit of another kind (a guarded run), then a Commit() inside an isolated subscriber and
+        // the commit of the subscriber's transaction after it.
+        log.commit(true);
+        log.commit(false);
+        log.isolated_subscriber(true);
+        log.commit(true);
+        log.isolated_subscriber(false);
+        log.commit(false);
+        log.call(Kind::Sequence, "Next", key("c"));
+        let test = log.end_test();
+        assert_eq!((test.commits, test.all_commits, test.subscriber_commits), (2, 4, 1));
+        let befores: Vec<(u32, u32)> = test
+            .writes(Kind::Sequence, &key("c"))
+            .iter()
+            .map(|c| (c.commits_before, c.all_commits_before))
+            .collect();
+        assert_eq!(befores, [(0, 0), (2, 4)]);
     }
 
     #[test]

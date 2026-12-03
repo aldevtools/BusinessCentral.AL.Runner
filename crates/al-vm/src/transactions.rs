@@ -863,7 +863,7 @@ impl Session {
             Ok(_) => {
                 if began_world {
                     self.refuse_inconsistent_end("Codeunit.Run")?;
-                    self.commit_transaction();
+                    self.commit_as(crate::CommitBy::Other);
                 }
                 Ok(Value::Null)
             }
@@ -937,7 +937,7 @@ impl Session {
         self.tx.tx_world -= 1;
         if began_world && r.is_ok() {
             self.refuse_inconsistent_end("A TestPage operation")?;
-            self.commit_transaction();
+            self.commit_as(crate::CommitBy::Other);
         }
         r
     }

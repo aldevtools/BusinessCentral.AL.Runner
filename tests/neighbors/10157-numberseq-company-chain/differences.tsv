@@ -1,6 +1,10 @@
 # key	entry
 # Served on BC 27, 28 and 29 (corpus PR 1884 measured 27.5, 28.5, 29.0): every row is the same on the three majors.
-# Not in this table, same on main and head (refused at the later test): NQ CN (Next then Commit, no cell), NQ CL, NQ NR, NQ FT, NQ OR, NQ OC, NQ OV, NQ SK.
+# Not in this table, same on main and head (refused at the later test): NQ CL, NQ NR, NQ FT, NQ OR, NQ OC, NQ OV, NQ SK; NQ IS (a Commit() inside an isolated
+# subscriber) and NQ GB (a guarded run before the Next) at test C.
+# Commits after the Next (NQ CN, CM, GR, IE, UR, RR, CF): corpus PR 1884 SeqCompanyBoundaryFunction.al route F. The B tests that main flagged
+# runner-function-no-commit carry the new id (rename map). NQ OG (a guarded run in OnRun): main's result kept, only the id moves
+# (docs/probes-needed.md row "Commit kinds inside OnRun before the first Next").
 NQ CC Company Chain::B_ReadsNext	ASSUMED runner-function-next-kept (corpus PR 1884)
 NQ CC Company Chain::C_ReadsNext	ASSUMED runner-function-next-kept (corpus PR 1884)
 NQ CC Company Chain::D_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
@@ -16,3 +20,18 @@ NQ RX Reader Exists::C_ExistsNext	ASSUMED runner-function-next-kept (corpus PR 1
 NQ RX Reader Exists::D_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
 NQ TC Try Chain::B_ReadsNext	ASSUMED runner-function-next-kept (corpus PR 1884)
 NQ TC Try Chain::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ CF Commits After First Next::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ CM Commit After Next::B_NextCommit	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ CM Commit After Next::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ CN Next Then Commit::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ GB Guarded Run Before Next::B_GuardedRunNext	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ GR Guarded Run After Next::B_NextGuardedRun	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ GR Guarded Run After Next::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ IE Isolated Event Then Read::B_NextIsolatedEvent	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ IE Isolated Event Then Read::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ IS Isolated Subscr Commit::B_NextSubscriberCommit	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ OG OnRun Guarded Run::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RR Report Run After Next::B_NextReportRun	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RR Report Run After Next::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ UR Unguarded Run After Next::B_NextUnguardedRun	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ UR Unguarded Run After Next::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)

@@ -513,11 +513,11 @@ impl Session {
     }
 
     /// Commits the open transaction as the commit of `by` (an AL `Commit()`, a guarded `Codeunit.Run`, an isolated
-    /// event's subscriber).
+    /// event's subscriber, or another commit AL code reaches: the end of a transaction world an unguarded run, a report
+    /// run, an XMLport import or a TestPage operation began). Every commit AL code reaches comes here: the runner log
+    /// counts each one (`Session::runner_log_commit`).
     pub(crate) fn commit_as(&mut self, by: CommitBy) {
-        if by == CommitBy::Statement {
-            self.runner_log_commit();
-        }
+        self.runner_log_commit(by == CommitBy::Statement);
         self.access_notes.commit_by = Some(by);
         self.commit_transaction();
     }

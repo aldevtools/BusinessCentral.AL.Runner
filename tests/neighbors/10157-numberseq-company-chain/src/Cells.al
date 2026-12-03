@@ -2,6 +2,7 @@
 // a test that takes only NumberSequence.Next calls on a sequence that was there before the codeunit, with no Commit(), keeps
 // them, in any test of the codeunit. Every sequence is made by the install codeunit; Base is Current before the first Next.
 // The repros of al-runner issue 8002 (2026-12-03): a Next followed by a Commit() (CN), the first Next in a later test (LF).
+// Commits.al: every commit kind after the Nexts of a test (corpus PR 1884 SeqCompanyBoundaryFunction.al, review round 1).
 codeunit 55200 "NQ Install"
 {
     Subtype = Install;
@@ -11,7 +12,7 @@ codeunit 55200 "NQ Install"
         Name: Text;
     begin
         // As No. Series' CreateNewSequence: the overload without CompanySpecific (company-specific).
-        foreach Name in 'NQCC|NQTC|NQRX|NQLF|NQCN|NQCL|NQNR|NQFT|NQOR|NQOC|NQMN|NQRB'.Split('|') do begin
+        foreach Name in 'NQCC|NQTC|NQRX|NQLF|NQCN|NQCL|NQNR|NQFT|NQOR|NQOC|NQMN|NQRB|NQKM|NQKG|NQKE|NQKU|NQKS|NQKR|NQKO|NQKB|NQKF'.Split('|') do begin
             NumberSequence.Insert(Name, 99, 1);
             if NumberSequence.Next(Name) = 0 then;
         end;

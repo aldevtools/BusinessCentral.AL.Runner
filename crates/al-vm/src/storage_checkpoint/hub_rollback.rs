@@ -171,7 +171,11 @@ mod tests {
     fn stretch(k: &Key, calls: &[(&'static str, u32)], commits: u32) -> Stretch {
         let list = calls
             .iter()
-            .map(|&(method, commits_before)| Call { method, commits_before })
+            .map(|&(method, commits_before)| Call {
+                method,
+                commits_before,
+                all_commits_before: commits_before,
+            })
             .collect();
         Stretch::of(Kind::Storage, k.clone(), list, commits)
     }
