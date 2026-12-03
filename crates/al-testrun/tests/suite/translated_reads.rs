@@ -356,6 +356,7 @@ fn dutch() -> al_ir::TranslationFile {
         units,
         error: None,
         states: Vec::new(),
+        max_widths: Vec::new(),
     }
 }
 
@@ -758,6 +759,7 @@ fn option_captions_run_only_in_the_pinned_shapes() {
         },
         error: None,
         states: Vec::new(),
+        max_widths: Vec::new(),
     }];
     let got = run_src(OPT_APP, OPT_TESTS, m);
     // corpus:"LT TA Xliff Tests"/TA_Captions_And_Options: a member name that is also its source caption evaluates.
@@ -897,6 +899,7 @@ fn run_extension_captions() -> Vec<(String, Outcome, Vec<al_testrun::assumptions
         )],
         error: None,
         states: Vec::new(),
+        max_widths: Vec::new(),
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -1022,6 +1025,7 @@ fn an_option_without_a_unit_of_an_extended_table_keeps_its_caption() {
         )],
         error: None,
         states: Vec::new(),
+        max_widths: Vec::new(),
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![

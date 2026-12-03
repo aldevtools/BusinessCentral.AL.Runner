@@ -442,18 +442,26 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
                 Value::Text(source),
                 Value::Boolean(true),
                 members @ ..,
-            ] if members.len() <= 1 => {
+            ] if members.len() <= 2 => {
+                let reads = matches!(members.get(1), Some(Value::Boolean(true)));
                 let members = match members.first() {
                     Some(Value::Text(m)) => Some(m.as_str()),
                     _ => None,
                 };
-                return translated_option(c, value, (what, *table, *field, source), members);
+                return translated_option(c, value, (what, *table, *field, source), members, reads);
             }
-            [value, Value::Text(app), Value::Text(what), Value::Text(xliff)] => {
-                return Ok(match c.translated_app_text(app, what, xliff)? {
-                    Some(text) => Value::Text(text.into()),
-                    None => value.clone(),
-                });
+            [value, Value::Text(app), Value::Text(what), Value::Text(xliff), max @ ..] if max.len() <= 1 => {
+                let max = match max.first() {
+                    Some(Value::Integer(m)) => usize::try_from(*m).ok(),
+                    _ => None,
+                };
+                let text = match max {
+                    Some(max) => c
+                        .translated_label_unit(app, what, xliff)?
+                        .map(|(text, width)| label_within_max_length(&*c, text, max, width)),
+                    None => c.translated_app_text(app, what, xliff)?,
+                };
+                return Ok(text.map_or_else(|| value.clone(), |text| Value::Text(text.into())));
             }
             _ => {}
         }
@@ -700,52 +708,56 @@ pub fn registered_ids() -> Vec<&'static str> {
         .collect()
 }
 
+/// The translated text of a Label with MaxLength `max` whose unit has `maxwidth` `width`: a longer text is cut to its first
+/// `max` characters (assumption `xliff-label-cut-to-maxlength`, corpus PR 1862 TranslatedCaptionsDa.al LabelsWithMaxLength:
+/// `Abcdef` with MaxLength 3 reads `Abc`, a 7-character text with MaxLength 6 its first 6) only in the shape every cell has:
+/// the session language is `TRANSLATED_CAPTIONS_PROBE_LANGUAGE`, the unit's `maxwidth` equals MaxLength (3, 6, 6, 10 in the
+/// cells), and every character of the text is in the BMP (the cells' targets are ASCII). The lowering passes `max` only for a
+/// global Label of a codeunit (`al_sema` `label_unit`). Every other shape keeps the whole text (main's answer).
+fn label_within_max_length(c: &dyn Ctx, text: String, max: usize, width: Option<u32>) -> String {
+    let shape = crate::format::under_probe_language(c.language())
+        && width.and_then(|w| usize::try_from(w).ok()) == Some(max)
+        && text.chars().all(|ch| ch.len_utf16() == 1);
+    match shape && text.chars().count() > max {
+        true => {
+            crate::assumptions::assume(crate::assumptions::Assumption::XliffLabelCutToMaxLength);
+            text.chars().take(max).collect()
+        }
+        false => text,
+    }
+}
+
 /// An OptionCaption read through `System.TranslatedText#1` with its field (ADR-053 step 2): the captions a translation file
 /// gives in the language in force come from `Ctx::translated_option_caption` (the one owner); with none, `value` stays. With
 /// one, an Option value takes the translated captions (corpus:"LT TA Xliff Tests"/TA_Captions_And_Options, Format `Tweede` and `Derde` under 1043); with the
 /// field's `members`, `value` is the text an Evaluate reads: a translated caption becomes its member's name, and a member
-/// name that is also its source caption stays (corpus:"LT TA Xliff Tests"/TA_Captions_And_Options: `Tweede` true|1, `Alpha` true|0). Refused: a caption
-/// list of another length than the members, and any other text (a member name that is not its source caption, the source
-/// caption, an ordinal: not pinned).
+/// name that is also its source caption stays (`evaluate::translated_member_text`). With `evaluate_reads_them` (the lowering
+/// marks an Evaluate that reads the translated captions itself) the text stays under the probe language.
 fn translated_option(
     c: &mut dyn Ctx,
     value: &Value,
     (what, table, field, source): (&str, i32, i32, &str),
     members: Option<&str>,
+    evaluate_reads_them: bool,
 ) -> Result<Value, Signal> {
     let Some(list) = c.translated_option_caption(table, field)? else {
         return Ok(value.clone());
     };
     let captions: Vec<String> = list.split(',').map(str::to_string).collect();
-    let length = || {
-        unsupported(format!(
-            "{what} translated with another number of entries than the members (not pinned)"
-        ))
-    };
     match (value, members) {
         (Value::Option(o, current), None) => {
             if captions.len() != current.len() {
-                return length();
+                return unsupported(format!(
+                    "{what} translated with another number of entries than the members (not pinned)"
+                ));
             }
             Ok(Value::Option(*o, captions.into()))
         }
-        (Value::Text(text), Some(members)) => {
-            let names: Vec<&str> = members.split(',').collect();
-            let source: Vec<&str> = source.split(',').collect();
-            if captions.len() != names.len() || source.len() != names.len() {
-                return length();
-            }
-            let t = text.trim();
-            let by_caption = captions.iter().position(|c| !t.is_empty() && c.eq_ignore_ascii_case(t));
-            let by_name = names.iter().position(|n| !t.is_empty() && n.eq_ignore_ascii_case(t));
-            match (by_caption, by_name) {
-                (Some(i), None) => Ok(Value::Text(names[i].to_string().into())),
-                (None, Some(j)) if names[j].eq_ignore_ascii_case(source[j]) => Ok(value.clone()),
-                _ => unsupported(format!(
-                    "Evaluate of `{t}` into an Option field whose OptionCaption a translation file changes (only a translated caption, or a member name that is its source caption, is pinned)"
-                )),
-            }
+        // The Evaluate reads the translated captions itself under the probe language (`evaluate::translated_caption`).
+        (Value::Text(_), Some(_)) if evaluate_reads_them && crate::format::under_probe_language(c.language()) => {
+            Ok(value.clone())
         }
+        (Value::Text(_), Some(members)) => crate::evaluate::translated_member_text(value, &captions, members, source),
         _ => unsupported(format!("{what} translated, read from this kind of value (not pinned)")),
     }
 }

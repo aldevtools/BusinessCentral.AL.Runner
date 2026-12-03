@@ -86,6 +86,9 @@ pub(crate) enum PageRunCall {
     /// the run of Microsoft's Navigate page from a posted document, evidence of the assumption
     /// `data-caption-two-microsoft-opens-skipped` (`data_caption_kept_open.rs`).
     VariableRunOnly,
+    /// `SetTableView(Row)`, `SetRecord(Row)`, then `Run()`, and no other call on the Page variable (the reporter's repro of
+    /// al-runner issue 10025, ReproPartNoRowLinkTest.Codeunit.al:57-60; `no_row_part_served.rs`).
+    VariableAfterSetTableViewAndSetRecord,
     /// Any other run.
     Other,
 }
@@ -105,6 +108,9 @@ impl PageRunCall {
         match st.borrow().code_calls.as_slice() {
             [PageMethod::SetRecord, PageMethod::Run] => Self::VariableAfterSetRecord,
             [PageMethod::Run] => Self::VariableRunOnly,
+            [PageMethod::SetTableView, PageMethod::SetRecord, PageMethod::Run] => {
+                Self::VariableAfterSetTableViewAndSetRecord
+            }
             _ => Self::Other,
         }
     }

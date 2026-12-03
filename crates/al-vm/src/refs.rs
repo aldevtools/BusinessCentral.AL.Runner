@@ -2202,7 +2202,18 @@ impl Session {
         // OptionCaption and OptionMembers of a field with OptionCaptionML are pinned (XTablePropsTests.al:192-196); the other methods
         // are not.
         let session_language = matches!(method, "OptionCaption" | "OptionMembers");
-        let Some((is_enum, members)) = self.members_of_field_in(t, pos, session_language)? else {
+        // The translated captions of an Enum field under a da-DK file (`enum_field_captions_translated`, its three readers).
+        let translated = matches!(
+            method,
+            "OptionCaption" | "GetEnumValueCaption" | "GetEnumValueCaptionFromOrdinalValue"
+        )
+        .then(|| self.enum_field_captions_translated(t, pos))
+        .flatten();
+        let found = match translated {
+            Some(members) => Some((true, members)),
+            None => self.members_of_field_in(t, pos, session_language)?,
+        };
+        let Some((is_enum, members)) = found else {
             return match method {
                 "IsEnum" => Ok(Value::Boolean(false)),
                 "EnumValueCount" => Ok(Value::Integer(0)),

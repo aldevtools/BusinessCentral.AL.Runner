@@ -108,4 +108,58 @@ impl Lowerer<'_> {
         };
         self.memberless_var_option_param(a).map(|_| id)
     }
+
+    /// The extra arguments of an `Evaluate` (`id`, lowered to `emit_id`) into an Option field, appended to `out`. The text goes
+    /// through `System.TranslatedText#1`, refused where a translation file could change the captions (ADR-053 step 1); the
+    /// OptionCaption goes along as a fourth argument and where it comes from as a fifth (al-builtins `evaluate::option_captions`;
+    /// none for a plain OptionCaption). A plain OptionCaption of a numbered table also takes the table and field numbers
+    /// (fifth argument `TRANSLATABLE`): under the probe language the Evaluate reads the translated captions itself, and the text
+    /// read gets a last `true` that leaves the text to it (al-builtins `evaluate::translated_caption`).
+    pub(super) fn evaluate_option_field_args(
+        &mut self,
+        id: &str,
+        emit_id: &str,
+        args: &[SyntaxNode],
+        option_captions: Option<(String, super::stmt::OptionCaptions)>,
+        out: &mut Vec<ir::Arg>,
+    ) -> L<()> {
+        let mut numbers = None;
+        if id == "System.Evaluate#1" && matches!(out.get(1), Some(ir::Arg::Value(_))) {
+            if let Some(owner) = args.first().and_then(|a| self.option_caption_owner(a)) {
+                let members = self.option_field_members(&args[0]).unwrap_or_default();
+                if emit_id == "System.EvaluateOptionField#1"
+                    && matches!(option_captions, Some((_, super::stmt::OptionCaptions::Caption)))
+                {
+                    numbers = owner.field.as_ref().map(|(t, f, _)| (*t, *f));
+                }
+                let placeholder = ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(0)));
+                if let ir::Arg::Value(v) = std::mem::replace(&mut out[1], placeholder) {
+                    let mut read = self.translated_option_text(v, owner, Some(&members))?;
+                    if let (Some(_), ir::Expr::Builtin { args, .. }) = (numbers, &mut read) {
+                        args.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(true))));
+                    }
+                    out[1] = ir::Arg::Value(read);
+                }
+            }
+        }
+        let (true, Some((captions, kind))) = (emit_id == "System.EvaluateOptionField#1", option_captions) else {
+            return Ok(());
+        };
+        while out.len() < 3 {
+            out.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(0))));
+        }
+        out.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Text(captions))));
+        let int = |n: i32| ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(n)));
+        use al_builtins::evaluate::option_captions as from;
+        match (kind, numbers) {
+            (super::stmt::OptionCaptions::Ml, _) => out.push(int(from::ML)),
+            (super::stmt::OptionCaptions::None, _) => out.push(int(from::NONE)),
+            (super::stmt::OptionCaptions::SameAsNames, _) => out.push(int(from::SAME_AS_NAMES)),
+            (super::stmt::OptionCaptions::Caption, Some((table, field))) => {
+                out.extend([int(from::TRANSLATABLE), int(table as i32), int(field as i32)]);
+            }
+            (super::stmt::OptionCaptions::Caption, None) => {}
+        }
+        Ok(())
+    }
 }
