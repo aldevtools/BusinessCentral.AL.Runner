@@ -1,0 +1,2 @@
+# key	entry
+NB R2 Tests::ProbeStoredMeasured_KeyValue	ASSUMED no-row-part-view-or-non-key-link (corpus PR 1850 NoRowPartListTable.al:2192 Rec_LR_L2_V1_A, the probe form on a stored part (LR) under L2 with V1 on a view host: main leaves Rec blank, BC holds the key value)

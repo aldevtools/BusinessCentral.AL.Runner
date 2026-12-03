@@ -10,10 +10,10 @@ use crate::version::Version;
 use std::collections::HashMap;
 use std::fmt;
 
-/// Id of the platform app `System` (declares the system tables).
-pub const SYSTEM_APP_ID: &str = "8874ed3a-0643-4247-9ced-7a7002f7135d";
+/// Id of the platform app `System` (declares the system tables); one id with al-sema's `PLATFORM_APP_ID` (ADR-084).
+pub const SYSTEM_APP_ID: &str = al_sema::workspace::PLATFORM_APP_ID;
 /// Id of the `Application` app (an aggregate of the Microsoft apps; no objects of its own).
-pub const APPLICATION_APP_ID: &str = "c1335042-3002-4257-bf8a-75c898ccb1b8";
+pub const APPLICATION_APP_ID: &str = al_sema::workspace::APPLICATION_AGGREGATE_APP_ID;
 /// The five Microsoft apps that ship one package per build: System, Application,
 /// System Application, Business Foundation and Base Application.
 pub const MICROSOFT_PLATFORM_APP_IDS: [&str; 5] = [
@@ -254,7 +254,8 @@ fn same(a: &str, b: &str) -> bool {
 impl Resolver<'_> {
     /// The platform floor and the application floor are implicit roots, resolved
     /// first so that the platform precedes everything that needs it. They are
-    /// optional: a missing one is a note, not an error.
+    /// optional here: a missing one is a note. A corpus run always has the platform
+    /// root and stops when `System` is missing (ADR-084, al-testrun `deps::require_platform`).
     fn visit_deps(
         &mut self,
         deps: &[DepDecl],

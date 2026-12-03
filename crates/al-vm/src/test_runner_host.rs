@@ -135,6 +135,7 @@ impl Session {
             let depth = std::mem::take(&mut self.depth);
             let world = std::mem::take(&mut self.tx.tx_world);
             let tries = std::mem::take(&mut self.tx.used_tries);
+            let set_aside = std::mem::take(&mut self.tx.set_aside_tries);
             let guarded_runs = std::mem::take(&mut self.tx.guarded_runs);
             let guarded_bodies = std::mem::take(&mut self.tx.guarded_bodies);
             let base = std::mem::replace(&mut self.runner_host.base, self.frames.len());
@@ -152,6 +153,7 @@ impl Session {
             self.depth = depth;
             self.tx.tx_world = world;
             self.tx.used_tries = tries;
+            self.tx.set_aside_tries = set_aside;
             self.tx.guarded_runs = guarded_runs;
             self.tx.guarded_bodies = guarded_bodies;
             self.runner_host.base = base;

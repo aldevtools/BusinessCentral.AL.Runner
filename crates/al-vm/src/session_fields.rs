@@ -79,6 +79,7 @@
 //!   `crates/al-builtins/src/text.rs` `static MARKER_SCANS`, `crates/al-vm/src/exec/mod.rs` `static ON`, `static STATS`:
 //!   run (stamps and diagnostic counters).
 //! - `crates/al-vm/src/lib.rs` `static NEXT_ENGINE_UID`, `crates/al-vm/src/baseline.rs` `static NEXT_ORIGIN`,
+//!   `crates/al-data/src/memory/row_writes.rs` `static NEXT_CLOCK`,
 //!   `crates/al-vm/src/dotnet/blob_stream.rs` `static NEXT_VIEW`: run (ids handed out once in the process).
 //! - `crates/al-vm/src/report_placeholder/files.rs` `static HEADERS`: run (the constant headers of the placeholder files,
 //!   built once).
@@ -191,7 +192,10 @@ macro_rules! session_fields {
                 calls_made,
                 // `pages.rs` (`write_mark`, compared before and after: `page_run_close.rs`, `pages/next_held_row_read.rs`,
                 // `pages/part_insert_swallowed.rs`, `pages/list_factbox_new_line.rs`, `pages/code_inserted_new_line.rs`).
-                deletes,
+                // The stores keep the marks it gave their rows (`row_writes.rs`), compared with a mark of the same clock
+                // only: a new session's clock has an id of its own, and the marks of another reach it as 0 (al-data
+                // `row_writes.rs`), so a session that takes over a store or a temporary table needs no value of it.
+                writes,
                 // `pages/empty_part_rec.rs` (`landing_store_state`).
                 rollbacks,
             }
@@ -217,6 +221,8 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
+                walk_test_locals,
                 ret_used,
                 exited_with_value,
                 constants,
@@ -237,6 +243,8 @@ macro_rules! session_fields {
                 isolated_set_in_test => |s: &Session| s.isolated_set_in_test.is_empty(),
                 // Nothing is noted before a test codeunit's first test (`begin_codeunit_row_locks`).
                 row_locks => |s: &Session| s.row_locks.as_new(),
+                // Nothing is noted before a test codeunit's transaction begins (`sequence_tx.rs`).
+                sequence_tx => |s: &Session| !s.sequence_tx_active(),
                 unmeasured => |s: &Session| s.unmeasured.as_new(),
                 // A task holds code to run.
                 tasks => |s: &Session| s.tasks.as_new();
@@ -341,6 +349,7 @@ macro_rules! session_fields {
                 ext_xrec_triggers => |s: &Session| s.ext_xrec_triggers == 0,
                 ext_before_watch => |s: &Session| s.ext_before_watch.borrow().is_empty(),
                 insert_delete_calls => |s: &Session| s.insert_delete_calls.borrow().is_empty(),
+                statement_table_triggers => |s: &Session| s.statement_table_triggers.is_empty(),
                 modify_all_pk_xrec => |s: &Session| !s.modify_all_pk_xrec,
                 // Pushed and popped around one row of a descending DeleteAll (`records/delete_all_order.rs`).
                 row_code_unmeasured => |s: &Session| s.row_code_unmeasured.borrow().is_empty(),
