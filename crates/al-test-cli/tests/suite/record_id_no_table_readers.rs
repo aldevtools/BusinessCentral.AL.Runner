@@ -1,6 +1,6 @@
 //! The RecordId `Evaluate` makes from `99999: E1` into a RecordId variable when no table has number 99999 (corpus PR 1863,
 //! assumption `evaluate-record-id-unknown-table-number`): the readers it serves are flagged passes, every other reader is
-//! refused, and a table number whose key the table rejects keeps main's clean false (assumption
+//! refused (still flagged: the `Evaluate` passed the assumption before the reader refuses), and a table number whose key the table rejects keeps main's clean false (assumption
 //! `evaluate-record-id-table-number` flags only a RecordId it made).
 
 use crate::record_copy_reports::{PASS, check, run};
@@ -154,32 +154,32 @@ fn record_id_of_no_table_readers() {
             (
                 "Refused_FormatLength",
                 "formatted other than by Format with format 0 or 9",
-                false,
+                true,
             ),
             (
                 "Refused_RecordGetStatement",
                 "Get of a RecordId of a table number no table has, with the result unused",
-                false,
+                true,
             ),
             (
                 "Refused_GetRecord",
                 "RecordId.GetRecord of a RecordId of a table number no table has",
-                false,
+                true,
             ),
             (
                 "Refused_OutStreamWrite",
                 "OutStream.Write of a RecordId of a table number no table has",
-                false,
+                true,
             ),
             (
                 "Refused_TestField",
                 "TestField of a RecordId of a table number no table has",
-                false,
+                true,
             ),
             (
                 "Refused_VariantIntoRecordRef",
                 "a Variant holding a RecordId of a table number no table has",
-                false,
+                true,
             ),
         ],
     );
