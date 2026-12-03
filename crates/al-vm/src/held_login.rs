@@ -163,7 +163,8 @@ impl Session {
 fn held_image(image: Result<LoginImage, String>) -> Result<LoginImage, String> {
     match image {
         Ok(i) if i.holds_json() => Err(
-            "the login left a JSON value in a SingleInstance codeunit, which an earlier codeunit may have changed".into(),
+            "the login left a JSON value in a SingleInstance codeunit, which an earlier codeunit may have changed"
+                .into(),
         ),
         other => other,
     }
