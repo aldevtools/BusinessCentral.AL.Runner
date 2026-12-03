@@ -225,7 +225,7 @@ enum 50014 "N10 Both Bare" implements "N10 Conn", "N10 Conn V2"
     Extensible = true;
 }
 
-codeunit 50056 "N10 Both Bare Tests"
+codeunit 50060 "N10 Both Bare Tests"
 {
     Subtype = Test;
 
@@ -253,7 +253,7 @@ enum 50015 "N10 Derived Bare" implements "N10 Conn V2"
     Extensible = true;
 }
 
-codeunit 50057 "N10 Derived Bare Tests"
+codeunit 50061 "N10 Derived Bare Tests"
 {
     Subtype = Test;
 
@@ -282,7 +282,7 @@ enum 50016 "N10 Both Unknown" implements "N10 Conn", "N10 Conn V2"
     UnknownValueImplementation = "N10 Conn V2" = "N10 Impl";
 }
 
-codeunit 50058 "N10 Both Unknown Tests"
+codeunit 50062 "N10 Both Unknown Tests"
 {
     Subtype = Test;
 
@@ -313,7 +313,7 @@ enum 50017 "N10 Both Plain Value" implements "N10 Conn", "N10 Conn V2"
     value(0; Plain) { }
 }
 
-codeunit 50059 "N10 Both Plain Value Tests"
+codeunit 50063 "N10 Both Plain Value Tests"
 {
     Subtype = Test;
 
