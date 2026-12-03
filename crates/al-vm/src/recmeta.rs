@@ -1722,7 +1722,7 @@ impl Session {
     /// RecordRef: corpus:"LT PnD Removed Field Ref"/Counts_AndExistence,
     /// Counts_AndExistence). For the cells `removed_pair_measured` names,
     /// source and target fields of one app, the field keeps its value on the assumption
-    /// transferfields-removed-field (corpus PR 1486) or transferfields-removed-source (corpus PR 1743). Any other shape with a removed field keeps main's answer where that
+    /// transferfields-removed-field (corpus PR 1486), -source (corpus PR 1743) or -code. Any other shape with a removed field keeps main's answer where that
     /// answer cannot depend on the removed field (a skip, or a copy into a removed target field, which no reader sees) and
     /// is refused where main would copy a removed source field or raise an error.
     fn transfer_field(
@@ -2886,9 +2886,18 @@ fn removed_pair_measured(
         Some(Assumption::TransferFieldsRemovedField)
     } else if removed == (true, false) && removed_source_pr1743(from, to, args, measured_enum) {
         Some(Assumption::TransferFieldsRemovedSource)
+    } else if removed == (true, false) && removed_code_source(from, to) {
+        Some(Assumption::TransferFieldsRemovedCode)
     } else {
         None
     }
+}
+
+/// The cells a local probe measured (transferfields-removed-code, no corpus probe yet), any arguments.
+fn removed_code_source(from: &RtType, to: &RtType) -> bool {
+    use RtType::{Code, Text};
+    let target = matches!(to, Code(Some(5 | 10 | 20)) | Text(Some(30)));
+    matches!(from, Code(Some(10))) && target
 }
 
 /// The cells corpus PR 1486 measured (record/TransferFieldsRemovedField.al on corpus master d66ff75b).

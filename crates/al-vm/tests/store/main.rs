@@ -183,6 +183,7 @@ mod time_key_rounding;
 mod transactions;
 mod transferfields_cross_app;
 mod transferfields_field_apps;
+mod transferfields_removed_code;
 mod transferfields_removed_field;
 mod transferfields_removed_field_neighbors;
 mod transferfields_removed_source;
