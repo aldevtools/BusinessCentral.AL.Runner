@@ -1171,11 +1171,11 @@ pub(crate) fn time_literal(text: &str) -> Option<i64> {
     Some(((h * 60 + m) * 60 + s) * 1000 + ms + 1)
 }
 
-/// The text of a `Label '...'` declaration, quotes undoubled; of a `TextConst ENU = '...', DEU = '...'` declaration, the
-/// text of the language `ENU` (types/variant/VaTTextConst.al:TextConst_To_Text_Basics: `multi` with DEU, ENU and FRA reads
-/// as the ENU text), else its first text.
+/// The text of a `Label '...'` declaration, read as the same literal in an expression ([`ast::string_lit_text`], so
+/// `Label @'...'` too); of a `TextConst ENU = '...', DEU = '...'` declaration, the text of the language `ENU`
+/// (types/variant/VaTTextConst.al:TextConst_To_Text_Basics: `multi` with DEU, ENU and FRA reads as the ENU text), else
+/// its first text.
 pub(crate) fn label_text(t: &ast::TypeRef) -> Option<String> {
-    let unquote = |text: &str| text[1..text.len() - 1].replace("''", "'");
     let kind = t.type_name();
     if kind.eq_ignore_ascii_case("label") {
         let tok = t
@@ -1183,7 +1183,7 @@ pub(crate) fn label_text(t: &ast::TypeRef) -> Option<String> {
             .descendants_with_tokens()
             .filter_map(|e| e.into_token())
             .find(|k| k.kind() == SyntaxKind::StringLit)?;
-        let text = unquote(tok.text());
+        let text = ast::string_lit_text(tok.text());
         // `MaxLength = n` cuts the text to n characters (text/textbuilder-bigtext/TxCLabel.al:Label_MaxLength).
         let toks: Vec<_> = t
             .syntax()
@@ -1213,7 +1213,6 @@ pub(crate) fn label_text(t: &ast::TypeRef) -> Option<String> {
 
 /// The language codes (uppercase) and texts of a `TextConst` declaration, in declaration order.
 fn textconst_entries(t: &ast::TypeRef) -> Vec<(String, String)> {
-    let unquote = |text: &str| text[1..text.len() - 1].replace("''", "'");
     let toks: Vec<_> = t
         .syntax()
         .descendants_with_tokens()
@@ -1224,7 +1223,7 @@ fn textconst_entries(t: &ast::TypeRef) -> Vec<(String, String)> {
         .filter(|w| {
             w[0].kind() == SyntaxKind::Ident && w[1].kind() == SyntaxKind::Eq && w[2].kind() == SyntaxKind::StringLit
         })
-        .map(|w| (w[0].text().to_ascii_uppercase(), unquote(w[2].text())))
+        .map(|w| (w[0].text().to_ascii_uppercase(), ast::string_lit_text(w[2].text())))
         .collect()
 }
 

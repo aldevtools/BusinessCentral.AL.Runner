@@ -100,6 +100,14 @@ pub fn unquote_ident(t: &str) -> String {
     }
 }
 
+/// The text of a `StringLit` token: the text between the quotes, a doubled quote read as one quote. A multiline text
+/// literal `@'...'` (one token, see the lexer) loses its `@` first and keeps the line ends of the source
+/// (PLiteralExpressions.al:152-173 LF, BuMultilineCrlf.al:23-38 CRLF).
+pub fn string_lit_text(token: &str) -> String {
+    let t = token.strip_prefix('@').unwrap_or(token);
+    t[1..t.len() - 1].replace("''", "'")
+}
+
 /// A token read from the green tree: its kind, its text and where it starts in the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GreenTok<'a> {

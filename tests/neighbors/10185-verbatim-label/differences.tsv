@@ -1,0 +1,14 @@
+# key	entry
+Verbatim Label Repro::VerbatimLabelText	PINNED corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText the declaration text reads as the same literal in an expression (issue 10185)
+Verbatim Label Repro::VerbatimLabelJsonReadFrom	PINNED corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText the declaration text reads as the same literal in an expression (issue 10185)
+Verbatim Label Neighbors::GlobalNoProperties	PINNED corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText the declaration text reads as the same literal in an expression (issue 10185)
+Verbatim Label Neighbors::GlobalComment	PINNED corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText the declaration text reads as the same literal in an expression (issue 10185)
+Verbatim Label Neighbors::LocalLocked	PINNED corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText the declaration text reads as the same literal in an expression (issue 10185)
+Verbatim Label Neighbors::Empty	PINNED corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText the declaration text reads as the same literal in an expression (issue 10185)
+Verbatim Label Neighbors::DoubledQuote	PINNED corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText the declaration text reads as the same literal in an expression (issue 10185)
+Verbatim Label Neighbors::LfLineEnd	PINNED corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText the declaration text reads as the same literal in an expression (issue 10185)
+Verbatim Label Neighbors::StrSubstNoOfVerbatimLabel	PINNED corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText the declaration text reads as the same literal in an expression (issue 10185)
+Verbatim Label Crlf::CrlfLineEnd	PINNED corpus:"LT BU Multiline CRLF"/LT_BU_Literal_MultilineTextCrlfSource the declaration text reads as the same literal in an expression (issue 10185)
+Verbatim Label Neighbors::MaxLengthCuts	PINNED corpus:"LT TxC Label Attributes"/Label_MaxLength with the verbatim literal text, corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText
+Verbatim Label Neighbors::AllProperties	PINNED corpus:"LT TxC Label Attributes"/Label_MaxLength with the verbatim literal text, corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText
+Verbatim Label Neighbors::VerbatimTextConst	PINNED corpus:"LT VaT TextConst"/TextConst_To_Text_Basics with the verbatim literal text, corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText
