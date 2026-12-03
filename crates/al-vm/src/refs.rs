@@ -1033,7 +1033,7 @@ impl Session {
                     // Through a Variant the record keeps its filters and loses its ChangeCompany
                     // (recordref-fieldref/CwVariantChangeCompany.al:CW_Variant_KeepsOrDropsChangeCompany `variant to recordref`,
                     // record/TestChangeCompanyFiltersCopyDeleteContracts.al:248 `variantGetTableCompany`).
-                    Some(Value::Record(src)) if from_variant => return variant_record_into_ref(lib, src),
+                    Some(Value::Record(src)) if from_variant => return variant_record_into_ref(self, lib, src),
                     Some(Value::Record(src)) => src.clone(),
                     // A RecordRef as the source (only through a Variant: B.GetTable(A) does not compile, must-not-compile
                     // case 1140): a copy of its table, buffer, filters and current row, not shared afterwards
@@ -2273,9 +2273,9 @@ fn record_method(method: &str) -> RecordOp {
 /// RunPageLink, handed to a Variant parameter: the RecordRef carries the link filter and answers as any RecordRef: GetFilters, Count,
 /// Get of the current row and of a row outside the link (testpage/R7138RunPageLinkCopyGet.al:117-134, :218 `rr[Project Code: P2]
 /// n=2;rr.get own O3;rr.get O1 O1`). A by-value copy of that Rec put into a Variant some other way is not pinned.
-fn variant_record_into_ref(lib: &Lib, src: &Rc<RefCell<RecordState>>) -> Result<Value, Signal> {
+fn variant_record_into_ref(s: &Session, lib: &Lib, src: &Rc<RefCell<RecordState>>) -> Result<Value, Signal> {
     // A served extension trigger's xRec that corpus PR 1864 reads this way (`records/xrec_operation.rs`).
-    if let Some(copy) = crate::records::xrec_operation::gettable_xrec_copy(src) {
+    if let Some(copy) = s.gettable_xrec_copy(src) {
         *lib.borrow_mut() = LibraryValue::RecordRef(Rc::new(RefCell::new(copy)));
         return Ok(Value::Null);
     }

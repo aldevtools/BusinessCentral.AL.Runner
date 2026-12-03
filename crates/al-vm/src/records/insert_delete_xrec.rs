@@ -89,6 +89,8 @@ impl CallKind {
 /// One measured call: Rec at the call, and what may end the measured shape.
 pub(crate) struct LiveCall {
     kind: CallKind,
+    /// One `Insert` or `Delete` statement (no row of a `DeleteAll`).
+    statement: bool,
     /// The record handle the call runs on.
     handle: usize,
     table: usize,
@@ -262,6 +264,13 @@ pub(super) fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
 }
 
 impl Session {
+    /// Whether a measured call runs now and every one that runs is a single `Insert` or `Delete` statement (no row of a
+    /// `DeleteAll`): `xrec_operation.rs` serves its RecordRef read only then.
+    pub(crate) fn only_statement_calls_run(&self) -> bool {
+        let calls = self.insert_delete_calls.borrow();
+        calls.last().is_some_and(|_| calls.iter().all(|c| c.statement))
+    }
+
     /// The measured call of statement `kind` on `rec` (table `t`), taken before the `OnBefore...Event` subscribers run, or `None`
     /// (main's xRec everywhere). `Insert(true)` and `Delete(true)` (:69, :513) as `Insert(false)` and `Delete(false)`, which run
     /// no trigger but the events, where a subscriber's `Rec.ReadXRec()` reads Rec at the call too (XRecInsDelTwoTests.al:179,
@@ -306,6 +315,7 @@ impl Session {
         };
         let live = Rc::new(LiveCall {
             kind,
+            statement: delete_all.is_none(),
             handle,
             table,
             fields: rec.borrow().fields.to_vec(),

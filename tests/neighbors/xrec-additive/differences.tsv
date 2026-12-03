@@ -1,0 +1,8 @@
+# key	entry
+NXA Tests::GetTable_InsertTrue	ASSUMED xrec-insert-delete-call,xrec-one-per-operation (corpus PR 1864, Row_Fresh_InsertTrue)
+NXA Tests::GetTable_DeleteTrue	ASSUMED xrec-insert-delete-call,xrec-one-per-operation (corpus PR 1864, Row_Fresh_DeleteTrue)
+NXA Tests::GetTable_InsertTrue_SetRange	ASSUMED xrec-insert-delete-call,xrec-one-per-operation (corpus PR 1864, Row_FindSet_InsertTrue)
+NXA Tests::GetTable_InsertTrue_GetFilters	REFUSED RecordRef.GetFilters() of a RecordRef that took the xRec
+NXA Tests::Rename_ThenProc	ASSUMED xrec-one-per-operation (corpus PR 1864, Row_Get_Rename)
+NXA Tests::Rename_TriggerProcMutates_ThenProc	ASSUMED xrec-one-per-operation (corpus PR 1864, Row_Mutate_TableProcInRename)
+NXA Tests::Rename_ThenProcTwice	ASSUMED xrec-one-per-operation (first call as Row_Get_Rename; the second keeps main's blank xRec)
