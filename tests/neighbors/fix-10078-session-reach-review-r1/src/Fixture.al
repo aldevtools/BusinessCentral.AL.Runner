@@ -1,8 +1,9 @@
 // Review of runner PR 10105, round 1, M1: session state the thaw of the held login writes besides the tables and the
-// SingleInstance globals. The login reads "SR1 Setup", which the hub Disabled codeunit A fills after the held login ran:
-// a login of a later codeunit's own would set GlobalLanguage and bind a subscriber the held login did not. The held
-// session holds the same SingleInstance state either way ("SR1 Binder" holds an unbound and a bound instance alike); only
-// the session language and the manual bindings differ. A test that reads either sees which login ran.
+// SingleInstance globals. The login reads "SR1 Setup", which the hub Disabled codeunits fill after the held login ran
+// (it ran on an empty "SR1 Setup"): a login of a later codeunit's own would set GlobalLanguage, bind a subscriber or set
+// WorkDate where the held login did not. The held session holds the same SingleInstance state either way ("SR1 Binder"
+// holds an instance of "SR1 Bound Sub" bound or not); only the session language, the manual bindings or the work date
+// differ. A test that reads one of them sees which login ran.
 table 52730 "SR1 Setup"
 {
     DataClassification = SystemMetadata;
@@ -53,6 +54,8 @@ codeunit 52730 "SR1 Login Subs"
             GlobalLanguage(1031);
         if Setup.Get('BIND') then
             Binder.Bind();
+        if Setup.Get('DATE') then
+            WorkDate(DMY2Date(1, 1, 2020));
     end;
 }
 
@@ -86,6 +89,7 @@ codeunit 52732 "SR1 Pub"
     end;
 }
 
+// Bound only by a login that found the 'BIND' row: then raising "SR1 Pub" fails.
 codeunit 52733 "SR1 Bound Sub"
 {
     EventSubscriberInstance = Manual;
@@ -93,5 +97,31 @@ codeunit 52733 "SR1 Bound Sub"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"SR1 Pub", 'OnPing', '', false, false)]
     local procedure Ping()
     begin
+        Error('bound by a later login');
+    end;
+}
+
+// The setup rows a hub Disabled codeunit leaves: only `Code`. A later Codeunit-isolation codeunit reads them, so it
+// starts from what the Disabled codeunits committed, in the hub session that holds the login.
+codeunit 52734 "SR1 Lib"
+{
+    procedure Leave(Code: Code[10])
+    var
+        Setup: Record "SR1 Setup";
+    begin
+        Setup.DeleteAll();
+        Setup.Code := Code;
+        Setup.Insert();
+        Commit();
+    end;
+
+    procedure Left(Code: Code[10])
+    var
+        Setup: Record "SR1 Setup";
+    begin
+        if not Setup.Get(Code) then
+            Error('setup row %1 missing', Code);
+        if Setup.Count() <> 1 then
+            Error('setup rows');
     end;
 }
