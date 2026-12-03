@@ -247,7 +247,7 @@ impl Session {
                         && props(&["applicationarea", "editable", "tablerelation"], Place::HostField)
                         && triggers("onvalidate")
                         // The literals only on a control bound to a field of Rec, with or without an OnValidate of its own
-                        // (ListNewLineExtraCodeCodedLiteralPropertiesValidate.al, corpus pull request 1754, merged at 00ce4f82; review of
+                        // (ListNewLineExtraCodeCodedLiteralPropertiesValidate.al:294, :871-:913, corpus pull request 1754, merged at 00ce4f82; review of
                         // al-runner PR 9666, 2026-11-30 09:17Z): a variable's control keeps main's way, and so does a control
                         // with a TableRelation, which no cell gives a literal (LiteralRelationNeighbors.al; review of al-runner
                         // PR 9666, 2026-12-01 04:39Z). Nor on a page with a sorted view: no cell gives a literal there (review
@@ -312,22 +312,35 @@ impl Session {
         // and 1852 :559-:615), or the two of ListNewLineExtraCodeCodedLiteralProperties.al :826 (Editable = true with Style =
         // None, and Visible = false with Editable = true; 1852 :629); beside a control with a TableRelation only Editable =
         // true with Style = None (ListNewLineExtraCodeCodedLiteralPropertiesBesideRelation.al, corpus pull request 1857,
-        // :577-:651 and :1176-:1253); and beside no array-element control and no cue-group part. Other compositions are the
+        // :577-:651 and :1176-:1253); and beside no array-element control and no cue-group part. Where they stand among the
+        // controls is free: ListNewLineExtraCodeCodedPagePropertiesLiteralKinds.al (corpus pull request 1871, open) measures
+        // them before the landing control (:6358, :7301), before the Value control (:6372, and on each page with one property
+        // kind :1089-:1453) and after the last control (:7315), with the reads of 1692. Other compositions are the
         // neighbors NewLine_TwoLiteralControlsInAnotherPairing, NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
         // NewLine_LiteralControlBesideAnArrayElementControl and NewLine_LiteralControlBesideACueGroupPart.
-        let literal_sets: Vec<(bool, bool, bool)> = page
-            .controls
-            .iter()
-            .filter(|c| c.kind == ir::ControlKind::Field && Self::carries_literal(c))
-            .map(Self::literal_set)
-            .collect();
-        let literal_alone = match literal_sets.as_slice() {
+        let literal_controls: Vec<&ir::Control> = Self::literal_controls(page).collect();
+        let literal_sets: Vec<Option<LiteralSet>> = literal_controls.iter().map(|c| Self::literal_set(c)).collect();
+        use LiteralSet::{Editable, EditableStyle, Hidden, HiddenEditable, Style};
+        let literal_composition_measured = match literal_sets.as_slice() {
             [] => true,
             sets => {
-                let measured = matches!(sets, [s] if *s != (true, true, false))
-                    || matches!(sets, [(true, false, true), (true, true, false)]);
+                let measured = matches!(
+                    sets,
+                    [Some(EditableStyle | Editable | Style | Hidden)] | [Some(EditableStyle), Some(HiddenEditable)]
+                );
+                // Beside a control with a TableRelation 1857 measures only the Remark pair without a trigger of its own, beside
+                // 1737's relations, whose landing field has no relation of its own (the neighbors
+                // NewLine_LiteralControlWithItsOwnOnValidateBesideALandingRelation,
+                // NewLine_LiteralControlBesideALandingFieldWithItsOwnRelation and
+                // NewLine_LiteralEditableTrueAloneBesideALandingRelation, which BC 29.1 shows and saves, 3 runs of 3).
+                let beside_relation = !related_page
+                    || (matches!(sets, [Some(EditableStyle)])
+                        && literal_controls.iter().all(|c| c.triggers.is_empty())
+                        && !page.controls.iter().any(|c| {
+                            c.prop("tablerelation").is_some() && Self::coded_field_has_relation(&engine, c, &table)
+                        }));
                 measured
-                    && (!related_page || sets.iter().all(|s| *s == (true, false, true)))
+                    && beside_relation
                     && !Self::coded_array_element_page(&engine, st)
                     && !Self::coded_cue_part(&engine, st)
             }
@@ -336,7 +349,7 @@ impl Session {
         Ok(split
             && pinned
             && sorted_wide_sets
-            && literal_alone
+            && literal_composition_measured
             && host_triggers
             && controls
             && array_whole
@@ -1350,7 +1363,7 @@ impl Session {
 // 9655: the repro :826 and one literal each :840, :854, :868); a page that does runs under
 // `list-new-line-extra-code-coded-literal-properties` from its open on (`coded_literal_control_props`). A control whose
 // Visible is the literal false is not on the test page: a read of it raises BC's error (`controls.rs`,
-// testpage/TestPageFieldVisibleGroup_Tests.al).
+// testpage/TestPageFieldVisibleGroup_Tests.al:171).
 /// Which properties `coded_extra_shape` takes: the cells' plain ones, or also those of ListNewLineExtraCodeCodedPageProperties.al.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PropertyKinds {
@@ -1404,6 +1417,16 @@ fn global_type<'a>(globals: &'a [ir::Slot], name: &str) -> Option<&'a RtType> {
         .map(|g| &g.ty)
 }
 
+/// A set of the literals of `literal_prop` that a control of the cells carries (`Session::literal_set`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LiteralSet {
+    EditableStyle,
+    HiddenEditable,
+    Editable,
+    Style,
+    Hidden,
+}
+
 /// Whether `value` is the literal `want`, in any case.
 fn lit(value: &ir::PropVal, want: &str) -> bool {
     matches!(value, ir::PropVal::Lit(v) if v.trim().trim_matches('\'').eq_ignore_ascii_case(want))
@@ -1447,9 +1470,27 @@ impl Session {
     /// Whether a field control of page `page` carries one of the literals of ListNewLineExtraCodeCodedLiteralProperties.al
     /// (issue 9655): Editable = true, Visible = false or Style = None (`literal_prop`).
     pub(super) fn coded_literal_control_props(page: &ir::Page) -> bool {
+        Self::literal_controls(page).next().is_some()
+    }
+
+    /// The field controls of page `page` that carry a literal of `literal_prop`.
+    fn literal_controls(page: &ir::Page) -> impl Iterator<Item = &ir::Control> {
         page.controls
             .iter()
-            .any(|c| c.kind == ir::ControlKind::Field && Self::carries_literal(c))
+            .filter(|c| c.kind == ir::ControlKind::Field && Self::carries_literal(c))
+    }
+
+    /// Whether control `c` is bound to a field of `table` that declares a TableRelation of its own (the landing shape of
+    /// ListNewLineExtraCodeCodedLandingFieldRelation.al, `coded_landing_field_relation`).
+    fn coded_field_has_relation(engine: &crate::Engine, c: &ir::Control, table: &al_data::TableDef) -> bool {
+        let ir::Binding::Field(f) = c.binding else {
+            return false;
+        };
+        engine.program.objects[table.object as usize]
+            .table
+            .as_ref()
+            .and_then(|t| t.fields.get(f))
+            .is_some_and(|d| d.relation)
     }
 
     /// Whether field control `c` carries one of the literals of `literal_prop`.
@@ -1457,10 +1498,19 @@ impl Session {
         c.props.iter().any(|(k, v)| literal_prop(k, v))
     }
 
-    /// The literals of `literal_prop` field control `c` carries: (Editable = true, Visible = false, Style = None).
-    fn literal_set(c: &ir::Control) -> (bool, bool, bool) {
+    /// The set of literals of `literal_prop` field control `c` carries, when it is a set the cells give one control:
+    /// ListNewLineExtraCodeCodedLiteralProperties.al :296 (Editable = true and Style = None), :297 (Visible = false and
+    /// Editable = true), :439, :581 and :723 (each alone). Visible = false with Style = None, and all three, are none.
+    fn literal_set(c: &ir::Control) -> Option<LiteralSet> {
         let has = |k: &str| c.prop(k).is_some_and(|v| literal_prop(k, v));
-        (has("editable"), has("visible"), has("style"))
+        match (has("editable"), has("visible"), has("style")) {
+            (true, false, true) => Some(LiteralSet::EditableStyle),
+            (true, true, false) => Some(LiteralSet::HiddenEditable),
+            (true, false, false) => Some(LiteralSet::Editable),
+            (false, false, true) => Some(LiteralSet::Style),
+            (false, true, false) => Some(LiteralSet::Hidden),
+            _ => None,
+        }
     }
 
     /// Whether field control `c`, which carries literals, carries them as a control of the cells does (review of al-runner PR
@@ -1471,11 +1521,10 @@ impl Session {
     /// Style = None, all three, and another property on the control (a StyleExpr beside Style = None) are the neighbors
     /// (LiteralSetNeighbors.al, which BC 29.1 shows and saves, 3 runs of 3).
     fn measured_literal_set(c: &ir::Control) -> bool {
-        let (_, visible, style) = Self::literal_set(c);
         c.props
             .iter()
             .all(|(k, v)| k == "applicationarea" || literal_prop(k, v))
-            && !(visible && style)
+            && Self::literal_set(c).is_some()
     }
 
     /// Whether the third part of host `st` is a cue-group part (`coded_cue_group_part`; the cells put it only there).
@@ -1895,7 +1944,9 @@ impl Session {
     /// Editable and Enabled expressions are true then (the header of ListNewLineExtraCodeCodedPageProperties.al; review of
     /// al-runner PR 9617, 11:37Z). A read of a control whose Visible expression is false, and a SetValue or an Invoke of one
     /// whose Editable or Enabled expression is false, are refused. A SetValue into a control that carries one of the literals of
-    /// `literal_prop` is refused too: no cell sets such a control (ListNewLineExtraCodeCodedLiteralProperties.al). Before it,
+    /// `literal_prop` is refused too: no cell sets such a control (ListNewLineExtraCodeCodedLiteralProperties.al:826-:868 set
+    /// only Name and Value; the neighbors NewLine_SetValueIntoTheLandingControlWithLiteralEditableTrue and
+    /// NewLine_SetValueIntoTheLaterControlWithLiteralStyleNone, which BC 29.1 takes, 3 runs of 3, reach it). Before it,
     /// right after the open, main's answer holds: a read there,
     /// and a first SetValue on another control, which ends the steps (review of 16:28Z; the neighbors
     /// NewLine_VisibleExpressionFalseReadRightAfterTheOpen and NewLine_EditableExpressionFalseFirstSetValueOnValue).
