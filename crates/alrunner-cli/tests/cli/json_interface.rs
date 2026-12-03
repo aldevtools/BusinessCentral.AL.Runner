@@ -442,3 +442,52 @@ fn output_json_names_the_routine_a_test_was_refused_in_before_the_run() {
     );
     assert!(refused.get("raisedIn").is_none(), "{v}");
 }
+
+/// Al-runner issue 10150 (ADR-083 decision 5): a test that ran after a refused test of its codeunit and failed carries
+/// the reporter line in `ranAfterRefused` and the JUnit property `ran_after_refused`, as a pass does, and keeps it as the
+/// last line of its message. Only the pass is `flagged`. The issue's invented repro: the first test is refused because
+/// nothing answers its HTTP request.
+#[test]
+fn a_failure_after_a_refused_test_names_the_step_in_json_and_junit_as_a_pass_does() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("refthenfails");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010150", "RefusedThenFails", &[]),
+    );
+    write(
+        &dir,
+        "src/t.al",
+        "codeunit 91570 \"PFR Refused Then Fails\"\n{\n    Subtype = Test;\n\n    [Test]\n    procedure HttpGetPublic()\n    var\n        Client: HttpClient;\n        Response: HttpResponseMessage;\n    begin\n        Client.Get('http://example.com/x', Response);\n    end;\n\n    [Test]\n    procedure LaterFails()\n    begin\n        Error('later');\n    end;\n\n    [Test]\n    procedure LaterPasses()\n    begin\n    end;\n}\n",
+    );
+    let junit = d.path().join("r.xml");
+    let o = alrunner(&[
+        "test",
+        dir.to_str().unwrap(),
+        "--no-download",
+        "--output-json",
+        "--junit",
+        junit.to_str().unwrap(),
+    ]);
+    let v = json_of(&o);
+    assert_eq!(row(&v, "Codeunit91570.HttpGetPublic")["notRun"], true, "{v}");
+    assert!(row(&v, "Codeunit91570.HttpGetPublic").get("ranAfterRefused").is_none(), "{v}");
+    let passes = row(&v, "Codeunit91570.LaterPasses");
+    let line = passes["ranAfterRefused"].as_str().unwrap_or_else(|| panic!("no line on the pass: {v}"));
+    assert!(line.starts_with("ran after refused test HttpGetPublic ("), "{v}");
+    assert_eq!(passes["flagged"], true, "{v}");
+    let fails = row(&v, "Codeunit91570.LaterFails");
+    assert_eq!(fails["status"], "fail", "{v}");
+    assert_eq!(fails["ranAfterRefused"], line, "{v}");
+    assert_eq!(fails["message"], format!("later\n{line}"), "{v}");
+    assert!(fails.get("flagged").is_none(), "only a pass is flagged: {v}");
+    let x = std::fs::read_to_string(&junit).unwrap();
+    let case = |name: &str| -> String {
+        let at = x.find(&format!("name=\"{name}\"")).unwrap_or_else(|| panic!("no case {name}: {x}"));
+        x[at..at + x[at..].find("</testcase>").unwrap_or(x.len() - at)].to_string()
+    };
+    assert!(case("LaterFails").contains("<property name=\"ran_after_refused\""), "{x}");
+    assert!(case("LaterPasses").contains("<property name=\"ran_after_refused\""), "{x}");
+    assert_eq!(x.matches("name=\"ran_after_refused\"").count(), 2, "{x}");
+}

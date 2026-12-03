@@ -1133,10 +1133,11 @@ pub(crate) mod tests {
     }
 
     /// ADR-083 decision 5: a pass after a refused step carries the reporter line in the JUnit property `ran_after_refused`
-    /// and the JSON field `ranAfterRefused` (the same row writer serves `al-runner serve`); a failure carries it in its
-    /// message, and on the console under its first line.
+    /// and the JSON field `ranAfterRefused` (the same row writer serves `al-runner serve`); a failure carries it there too
+    /// (al-runner issue 10150), as the last line of its message, and on the console under its first line. Only the pass is
+    /// `flagged`. A test the runner skipped or did not run names no step.
     #[test]
-    fn a_pass_after_a_refused_step_names_the_step_in_junit_and_json() {
+    fn a_pass_or_failure_after_a_refused_step_names_the_step_in_junit_and_json() {
         let line = "ran after refused test T1 (r); the missing state may cause this";
         let mut pass = r(1, "A", "T2", Outcome::Pass);
         pass.assumptions = vec![al_testrun::assumptions::Assumption::RanAfterRefusedStep];
@@ -1149,13 +1150,27 @@ pub(crate) mod tests {
             x.contains(&format!("name=\"T2\" time=\"0.000\"><properties><property name=\"assumptions\" value=\"ran-after-refused-step\" /><property name=\"ran_after_refused\" value=\"{line}\" /></properties></testcase>")),
             "{x}"
         );
-        assert_eq!(x.matches("name=\"ran_after_refused\"").count(), 1, "{x}");
+        assert!(
+            x.contains(&format!("<property name=\"ran_after_refused\" value=\"{line}\" /></properties><failure")),
+            "{x}"
+        );
+        let mut skipped = r(1, "A", "T4", Outcome::Skipped("s".into()));
+        skipped.ran_after_refused = pass.ran_after_refused.clone();
+        let mut not_run = r(1, "A", "T5", Outcome::NotRun("n".into()));
+        not_run.ran_after_refused = pass.ran_after_refused.clone();
+        let x = junit(&[&pass, &fail, &skipped, &not_run], None, 0.0, &|_, _| false, &[]);
+        assert_eq!(x.matches("name=\"ran_after_refused\"").count(), 2, "{x}");
         let row = test_row(RowOf::from(&pass));
         assert_eq!(row["ranAfterRefused"], serde_json::json!(line));
         assert_eq!(row["flagged"], serde_json::json!(true));
         let row = test_row(RowOf::from(&fail));
-        assert!(row.get("ranAfterRefused").is_none(), "{row:?}");
+        assert_eq!(row["ranAfterRefused"], serde_json::json!(line), "{row:?}");
+        assert!(row.get("flagged").is_none(), "{row:?}");
         assert!(row["message"].as_str().unwrap().ends_with(line), "{row:?}");
+        for other in [&skipped, &not_run] {
+            let row = test_row(RowOf::from(other));
+            assert!(row.get("ranAfterRefused").is_none(), "{row:?}");
+        }
         // The console shows a failure's first line; the reporter line goes under it.
         assert!(
             failure_tail(&fail).ends_with(&format!("\n          {line}")),

@@ -1411,6 +1411,20 @@ mod tests {
         );
     }
 
+    /// Al-runner issue 10150 (ADR-083 decision 5): a failure after a refused step names it on its `test` line in
+    /// `ranAfterRefused`, as a pass does; the line is the `--output-json` row.
+    #[test]
+    fn a_failure_after_a_refused_step_names_it_on_the_serve_line_as_in_output_json() {
+        let step = "ran after refused test T1 (r); the missing state may cause this";
+        let mut event = al_testrun::events::TestEvent::not_run(1, "A", "T2", "placeholder outcome, replaced");
+        event.outcome = al_testrun::Outcome::Fail(format!("x\n{step}"));
+        event.assumptions = vec![al_builtins::assumptions::Assumption::RanAfterRefusedStep];
+        event.ran_after_refused = Some(step.into());
+        let line = event_line(&event);
+        assert_eq!(line["ranAfterRefused"], step, "{line:?}");
+        assert_eq!(line.get("flagged"), None, "{line:?}");
+    }
+
     #[test]
     fn a_test_line_carries_the_stack_as_frames() {
         let row = crate::output::json_row(
