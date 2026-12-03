@@ -144,6 +144,9 @@ impl<'a> Walker<'a> {
         Ok(self)
     }
 
+    /// The tag of a library handle's key in `seen` (`handle`; `json.rs` looks JSON nodes up by it).
+    pub(crate) const LIBRARY_SEEN: u8 = 6;
+
     /// The node of a handle, numbered on first sight; `strong`: the strong references this sight is (0 for a `Weak`).
     pub(crate) fn handle(&mut self, h: Holder, strong: usize, path: String) -> NodeId {
         let key = match &h {
@@ -153,7 +156,7 @@ impl<'a> Walker<'a> {
             Holder::Dictionary(r) => (3, Rc::as_ptr(r) as usize),
             Holder::Record(r) => (4, Rc::as_ptr(r) as usize),
             Holder::Globals(g) => (5, g.set_address().map_or(0, |(a, _)| a)),
-            Holder::Library(_, r) => (6, Rc::as_ptr(r) as usize),
+            Holder::Library(_, r) => (Self::LIBRARY_SEEN, Rc::as_ptr(r) as usize),
             Holder::Blob(b) => (7, std::sync::Arc::as_ptr(b) as usize),
             Holder::TempTable(t) => (8, t.id() as usize),
             Holder::Row(r) => (9, Rc::as_ptr(r) as usize),

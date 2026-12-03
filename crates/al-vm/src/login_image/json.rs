@@ -109,7 +109,7 @@ impl Walker<'_> {
     /// may have been as a child or a parent.
     pub(crate) fn json_node_kinds(&mut self) {
         for (&addr, kind) in &self.json_kinds {
-            let (Some(kind), Some(&id)) = (kind, self.seen.get(&(6, addr))) else {
+            let (Some(kind), Some(&id)) = (kind, self.seen.get(&(Self::LIBRARY_SEEN, addr))) else {
                 continue;
             };
             if let Node::Library(k, _) = &mut self.arena.nodes[id.0 as usize] {

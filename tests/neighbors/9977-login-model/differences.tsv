@@ -1,0 +1,5 @@
+# key	entry
+NM Ask Tests::InsertInsideAsk_PartnerTable	ASSUMED setup-ask-insert-inside-ask (corpus PR 1869)
+NM Ask Tests::FailingAsk_ThenInsert	ASSUMED setup-ask-failed-stays-asked (corpus PR 1869)
+NM Ask Tests::FailingAsk_ThenModify	ASSUMED setup-ask-failed-stays-asked (corpus PR 1869)
+NM Ask Tests::FailingAsk_Twice	ASSUMED setup-ask-failed-stays-asked (corpus PR 1869)

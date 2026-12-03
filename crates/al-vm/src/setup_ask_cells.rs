@@ -42,14 +42,16 @@ impl Session {
     /// Every fact the cells share: the host's session (no install session id), a company open, a partner app's table,
     /// its setup not asked yet.
     fn measured_ask_shape(&self, table: usize) -> bool {
+        // The cheap facts first: most Inserts are of a table already asked.
         let program = &self.engine.program;
-        let app = program.objects.get(table).map(|o| o.app as usize);
-        let partner = app
-            .and_then(|a| program.apps.get(a))
-            .is_some_and(|a| !crate::is_microsoft_publisher(&a.publisher));
-        self.session_id_override.is_none()
+        let partner = || {
+            let app = program.objects.get(table).map(|o| o.app as usize);
+            app.and_then(|a| program.apps.get(a))
+                .is_some_and(|a| !crate::is_microsoft_publisher(&a.publisher))
+        };
+        !self.events.global_setups.contains_key(&table)
+            && self.session_id_override.is_none()
             && !self.cx.company.is_empty()
-            && partner
-            && !self.events.global_setups.contains_key(&table)
+            && partner()
     }
 }
