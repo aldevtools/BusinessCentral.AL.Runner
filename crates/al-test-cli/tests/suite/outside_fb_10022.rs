@@ -15,7 +15,7 @@ use al_test_cli::report::Outcome;
 /// The probe, whole, as the neighbor app holds it.
 const PROBE: &str = include_str!("../../../../tests/neighbors/10022-sorted-relation-six/src/ProbeSortedRelationSix.al");
 
-/// The neighbor with three field and one const conditions on that page, with BC's answer (BC 29.1).
+/// The neighbor with three field and one const conditions on that page, on the probe's objects, with BC's answer (BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10022-sorted-relation-six/src/Neighbors.al");
 
 /// The six value classes pass, flagged with the conditions entry: no choice row (the repro), the line's row,
@@ -40,7 +40,7 @@ fn issue_10022_sorted_relation_six_cells() {
 /// landing's refresh.
 #[test]
 fn issue_10022_sorted_relation_three_one_keeps_main() {
-    let o = super::outside_fb_8712::outcomes(NEIGHBORS, "LT NS9 Nb Tests");
+    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NS3 Nb Tests");
     assert_eq!(o.len(), 1);
     for (name, r, _) in &o {
         let Outcome::NotRun(why) = r else {
