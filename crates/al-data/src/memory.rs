@@ -1105,8 +1105,8 @@ impl MemStore {
             }
             w.hits = w.tables.clone();
             w.reads = w.tables.clone();
-            let all = w.tables.clone();
-            w.recordings.iter_mut().for_each(|r| r.extend(all.iter().copied()));
+            let w = &mut *w;
+            w.recordings.iter_mut().for_each(|r| r.extend(w.tables.iter().copied()));
             if let Some((tables, hit @ None)) = &mut w.window {
                 *hit = tables.iter().next().copied();
             }
