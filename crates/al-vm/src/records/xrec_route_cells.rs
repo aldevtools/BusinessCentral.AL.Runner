@@ -12,7 +12,7 @@
 //! (corpus PR 1885, assumption `xrec-sites-composed`): any number of completed Validates of other fields on the outer
 //! Validate's own level, whatever their triggers ran (`codeunit_validate_steps`, `ValidateRun::own_level`).
 
-use super::nested_validate::{Touch, ValidateRun, ValidateSite};
+use super::nested_validate::{Touch, ValidateRun, ValidateSite, WholeWriter};
 use crate::Session;
 use al_builtins::record_op::RecordOp;
 use al_ir::ObjKind;
@@ -169,7 +169,13 @@ impl Session {
     /// (`Codeunit_ValidatesOtherField_TableProc` :664). Composed by corpus PR 1885 over Microsoft's Purchase Line
     /// (`PL_ItemRef_C1`, `PL_ItemRef_C2`): Item Reference Management validates "No." with a value (`l2` shows the outer xRec),
     /// then UpdateDirectUnitCost, called by it, validates "Direct Unit Cost" with and another field without a value and assigns
-    /// the price calculation's line to Rec (`l3`, the outer xRec again).
+    /// the price calculation's line to Rec (`l3`, the outer xRec again). The writes a table procedure may run on that level, and
+    /// what the nested Validates' triggers may run, from corpus PR 1885's probe of review round 1 (assumption
+    /// `xrec-sites-composed`): an assignment of a record of the table with the same or another primary key,
+    /// `TransferFields` from the table (with and without the key) or from another table, `RecordRef.SetTable`; in the nested
+    /// trigger assignments, `Modify(true)`, `Get` of another row, `Rename` and `Delete(true)`, after each of which the outer
+    /// trigger's xRec held at the table procedure, its subscriber and the trigger's end. `Page.GetRecord` and
+    /// `Page.SetSelectionFilter` keep main's answer: no cell measures them.
     fn codeunit_validate_steps(&self, run: &ValidateRun, trigger: usize) -> bool {
         let Some(c) = self.frames.len().checked_sub(1) else {
             return false;
@@ -195,7 +201,10 @@ impl Session {
         let own = &run.own_level;
         !own.touches.is_empty()
             && own.touches.iter().all(validate_step)
-            && own.whole_writes.iter().all(by_table_procedure)
+            && own.whole_writes.iter().all(|(t, writer)| {
+                by_table_procedure(t)
+                    && matches!(writer, WholeWriter::Assignment | WholeWriter::TransferFields | WholeWriter::SetTable)
+            })
     }
 
     /// The Validate the codeunit procedure in the innermost frame ran on the record, when the touches of the outermost Validate

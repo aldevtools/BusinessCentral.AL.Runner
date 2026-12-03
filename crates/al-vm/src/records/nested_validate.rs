@@ -131,8 +131,21 @@ pub(crate) struct ValidateRun {
 pub(crate) struct OwnLevel {
     pub(crate) touches: Vec<Touch>,
     /// Where another record's fields replaced the record's own (`Session::note_fields_from_other_record`): each a `Touch`
-    /// without a record method.
-    pub(crate) whole_writes: Vec<Touch>,
+    /// without a record method, with its writer.
+    pub(crate) whole_writes: Vec<(Touch, WholeWriter)>,
+}
+
+/// The writer of a whole record into a record variable (`Session::note_fields_from_other_record`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum WholeWriter {
+    /// An assignment or a write-back (`interp.rs` `write_as_general`).
+    Assignment,
+    /// `Record.TransferFields` (`recmeta.rs`).
+    TransferFields,
+    /// `RecordRef.SetTable` (`refs.rs`).
+    SetTable,
+    /// `Page.GetRecord` (`page_get_record.rs`) and `Page.SetSelectionFilter` (`pageops.rs`).
+    Page,
 }
 
 /// How many touches a `ValidateRun` keeps: one more than the longest sequence a cell measured (`xrec_route_cells.rs`
@@ -447,8 +460,14 @@ impl Session {
     /// `Page.SetSelectionFilter` (`pageops.rs`). It also notes the write on a running `Insert(true)` or `Delete(true)` of `rec`
     /// (`Session::note_ext_before_touch`). An assignment then puts its source's version in place of the marked one. Returns
     /// the fields it replaced.
-    pub(crate) fn replace_record_fields(&mut self, rec: &Rec, d: &mut RecordState, fields: Fields) -> Fields {
-        self.note_fields_from_other_record(rec, d);
+    pub(crate) fn replace_record_fields(
+        &mut self,
+        rec: &Rec,
+        d: &mut RecordState,
+        fields: Fields,
+        writer: WholeWriter,
+    ) -> Fields {
+        self.note_fields_from_other_record(rec, d, writer);
         self.end_codeunit_read_in(None, d);
         self.note_record_touch(None, rec, &[]);
         std::mem::replace(&mut d.fields, fields)
@@ -458,12 +477,12 @@ impl Session {
     /// on every running Validate of `rec` (`ValidateRun::whole_write`), on the buffer's row version
     /// (`HeldVersion::fields_replaced`) and on the buffer (`RecordState::fields_from_other`, until a `Clear`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
     /// (`recmeta.rs`), which keeps the version unless it takes the key from a record of the same table.
-    pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState) {
+    pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState, writer: WholeWriter) {
         let write = self.touch_here(None, None);
         self.for_each_validate_of(rec, |v, innermost| {
             v.whole_write = true;
             if innermost {
-                v.own_level.whole_writes.push(write);
+                v.own_level.whole_writes.push((write, writer));
             }
         });
         if let Some(h) = d.version_entry.0.as_mut() {

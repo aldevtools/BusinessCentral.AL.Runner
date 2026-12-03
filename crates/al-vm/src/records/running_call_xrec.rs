@@ -663,20 +663,22 @@ impl Session {
             && matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc));
         let handle = Rc::as_ptr(rc) as usize;
         let trigger = self.validate_sites.iter().rev().find(|v| v.handle == handle)?.depth;
-        let raised = pub_o == table && pub_frame.event && Self::integration_event_measured(publisher);
+        let publisher_kind = pub_o == table || self.measured_codeunit(pub_o);
+        let raised = publisher_kind && pub_frame.event && Self::integration_event_measured(publisher);
         let bound_statically = !self.engine.object_facts[cu].manual_subscriber;
         if !(raised
             && bound_statically
             && declares_publisher
             && reads_first
             && trigger < n - 2
-            && self.field_on_validate_at(table, trigger))
+            && self.field_on_validate_at(table, trigger)
+            && self.measured_transfers_between(table, trigger, n - 2))
         {
             return None;
         }
         let two_subscribers = self.subscribers_measured(pub_o, publisher)?;
         // The pinned cells raise the event in the trigger itself, with `pinned_event_params`; anything else is composed.
-        let composed = n - 2 != trigger + 1 || !Self::pinned_event_params(publisher, table);
+        let composed = n - 2 != trigger + 1 || pub_o != table || !Self::pinned_event_params(publisher, table);
         let chain = CellChain::Subscriber(match two_subscribers {
             false => Subscribers::One,
             true if self.routes_subscriber_set(handle, (pub_o, pub_frame.routine), (cu, sub_frame.routine)) => {
@@ -705,6 +707,46 @@ impl Session {
             composed,
             ..Chain::pinned(table)
         })
+    }
+
+    /// Whether every frame between frame `trigger` and frame `publisher` is a transfer of the record that corpus PR 1885's probe
+    /// of review round 1 measured keeping the trigger's xRec (assumption `xrec-sites-composed`), each read at its own frame:
+    /// - a procedure of the table or of one of its extensions that is no trigger, called on the record (`plain_proc_xrec`
+    ///   notes a call on another record), or the frame of an `[IntegrationEvent(false, false)]` publisher of the table;
+    /// - in a codeunit that is no test codeunit, not reached through an interface: a procedure with the record by `var`, a
+    ///   TryFunction with it by `var` (its result used or not), the `OnRun` of `Codeunit.Run(Rec)`, a subscriber, not bound
+    ///   manually, of an event raised on the way, or the frame of an `[IntegrationEvent(false, false)]` publisher.
+    ///
+    /// A copy of the record by value has another handle, so the raise is no longer on the Validate's record (`validate_sites`):
+    /// BC gives that copy a blank xRec, and main's answer runs. Every other frame (a page, a report, an XmlPort, another
+    /// trigger, an interface call) keeps main's answer.
+    fn measured_transfers_between(&self, table: usize, trigger: usize, publisher: usize) -> bool {
+        ((trigger + 1)..publisher).all(|d| {
+            let (o, frame) = (self.frames[d], self.call_stack[d]);
+            let r = self.routine_at(d).1;
+            let event_frame = frame.event && Self::integration_event_measured(r);
+            if self.iface_frames.contains(&d) {
+                false
+            } else if self.table_or_its_extension(o, table) {
+                let on_the_record = !self.plain_proc_xrec.iter().any(|(_, depth, _)| *depth == d + 1);
+                event_frame || (!frame.event && !r.is_trigger && on_the_record)
+            } else if self.measured_codeunit(o) {
+                let static_subscriber =
+                    !self.call_stack[d - 1].event || !self.engine.object_facts[o].manual_subscriber;
+                event_frame
+                    || (!frame.event && static_subscriber && (!r.is_trigger || r.name.eq_ignore_ascii_case("OnRun")))
+            } else {
+                false
+            }
+        })
+    }
+
+    /// Whether object `o` is a codeunit that is no test codeunit: the codeunits of the transfers
+    /// `measured_transfers_between` reads (corpus PR 1885's probe ran its procedures, subscribers and publishers in a plain
+    /// codeunit).
+    fn measured_codeunit(&self, o: usize) -> bool {
+        let ob = &self.engine.program.objects[o];
+        ob.kind == ObjKind::Codeunit && !Self::is_test_codeunit(ob)
     }
 
     /// Whether the parameters of event `publisher` of table `table` are the ones the cells measured
