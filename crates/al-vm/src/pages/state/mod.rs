@@ -1184,6 +1184,13 @@ impl std::fmt::Debug for PageState {
 }
 
 impl PageState {
+    /// Forget what a measured open over an empty view left; every open starts from none.
+    pub fn reset_empty_open(&mut self) {
+        self.empty_open_fields = None;
+        self.empty_open_silent = false;
+        self.empty_open_line_lookup = false;
+    }
+
     /// Whether the page-with-code shape with other code is running its later SetValue's validation
     /// (`ListNewLineExtraCodeCodedSecondSetValue.al`).
     pub(crate) fn coded_typed_extra(&self) -> bool {

@@ -349,9 +349,7 @@ impl Session {
             s.errors = Vec::new();
             s.trigger_errors = Vec::new();
             s.blank_on_open = false;
-            s.empty_open_fields = None;
-            s.empty_open_silent = false;
-            s.empty_open_line_lookup = false;
+            s.reset_empty_open();
             s.refused = false;
             s.pending = None;
             s.result = None;
