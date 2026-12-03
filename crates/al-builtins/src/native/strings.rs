@@ -276,16 +276,25 @@ pub(super) fn lowercase(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Va
 /// `ArrayLen(Array)` of a one-dimensional array: the length of the array the variable holds. A `var` or value
 /// parameter takes the caller's array whatever size it was declared with (corpus:"W7 Var Array": a parameter declared
 /// `array[3]` called with `array[2]` and `array[5]` sees 2 and 5, BC 27.5 and 29.0).
+///
+/// With a dimension (al-sema `lower/array_len.rs`): the dimension, then the length of each dimension, or the array itself for
+/// an array of one dimension. A dimension from 1 to the number of dimensions answers its length; any other raises
+/// (collections/Arrays.al:ArrayLen_Values `dim 3 of 2d`, `dim 0`; a dimension that is not a constant: assumption
+/// `arraylen-runtime-dimension`).
 pub(super) fn array_len(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
-    match args {
-        // The lowering passes the dimension asked for and the number of dimensions when the dimension is outside the array.
-        [Value::Integer(dim), Value::Integer(n)] => raise(
+    let [Value::Integer(dim), lengths @ ..] = &*args else {
+        return array_len_of(args);
+    };
+    match usize::try_from(*dim - 1).ok().and_then(|k| lengths.get(k)) {
+        Some(Value::Integer(n)) => Ok(Value::Integer(*n)),
+        Some(array) => array_len_of(std::slice::from_ref(array)),
+        None => raise(
             format!(
-                "The value of ARRAYLEN parameter 2 is outside of the permitted range. The current value is: {dim}. The permitted range is: from 1 to {n}."
+                "The value of ARRAYLEN parameter 2 is outside of the permitted range. The current value is: {dim}. The permitted range is: from 1 to {}.",
+                lengths.len()
             ),
             "OutsidePermittedRange",
         ),
-        _ => array_len_of(args),
     }
 }
 
