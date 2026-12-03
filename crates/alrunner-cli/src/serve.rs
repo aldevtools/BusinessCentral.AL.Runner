@@ -830,41 +830,133 @@ fn is_object_declaration(code: &str) -> bool {
     OBJECT_KEYWORDS.iter().any(|k| word.eq_ignore_ascii_case(k)) && rest[word.len()..].starts_with(char::is_whitespace)
 }
 
-/// The folder of the inline app a request with `code` runs, written fresh: an `app.json` and one file. Without
-/// Microsoft's apps in sight the app has no dependencies (it runs at once); with `--bc-version`, `--dep`,
-/// `--package-cache` or `packagePaths` it is built for that BC version and sees the Base Application.
-fn inline_app(code: &str, with_microsoft: bool, bc_version: Option<&str>) -> Result<PathBuf, String> {
+/// The app id of the inline app a request with `code` runs.
+const INLINE_APP_ID: &str = "6f3f1a4e-3d52-4c1e-9d4b-0a1c2e3f4a5b";
+/// The id of the codeunit a statement list is wrapped in, unless another codeunit of the workspace has it
+/// ([`settle_wrapper`]).
+const WRAPPER_ID: u32 = 50100;
+
+/// What the inline app of a request with `code` and `sourcePaths` takes from the apps under `sourcePaths` (issue
+/// 9987): a dependency on each, so the inline object can name their objects, and their highest `platform` and
+/// `application`. Without `sourcePaths` it is empty.
+#[derive(Default)]
+struct SourceApps {
+    dependencies: Vec<Value>,
+    platform: Option<al_deps::version::Version>,
+    application: Option<al_deps::version::Version>,
+}
+
+impl SourceApps {
+    /// Reads the apps `paths` through the server's kept apps (`kept_apps.rs`), so the run that follows reads none of them
+    /// again.
+    fn read(a: &TestArgs, paths: &[PathBuf], ctx: &mut WarmCtx) -> Result<SourceApps, String> {
+        let mut s = SourceApps::default();
+        for input in crate::kept_apps::load(paths, a.bc_version.as_deref(), Some(&mut ctx.apps))? {
+            let j = &input.json;
+            s.dependencies.push(json!({
+                "id": j.id, "name": j.name, "publisher": j.publisher, "version": j.version.to_string(),
+            }));
+            s.platform = s.platform.max(j.platform);
+            s.application = s.application.max(j.application);
+        }
+        Ok(s)
+    }
+}
+
+/// The id of the codeunit a statement list is wrapped in when `taken` (the codeunits of the other apps of the
+/// workspace) has [`WRAPPER_ID`]: the lowest id of the inline app's range (50000-99999) that `taken` does not have.
+fn wrapper_id(taken: &std::collections::BTreeSet<u32>) -> Result<u32, String> {
+    (std::iter::once(WRAPPER_ID).chain(50000..=99999))
+        .find(|id| !taken.contains(id))
+        .ok_or_else(|| "the workspace takes every codeunit id of 50000-99999: send `code` as a whole object".into())
+}
+
+/// The text of the inline app's one file: `code` as it is when it declares an object, else wrapped in codeunit `id`.
+fn inline_source(code: &str, id: u32) -> String {
+    if is_object_declaration(code) {
+        code.to_string()
+    } else {
+        format!(
+            "codeunit {id} \"AL Runner Inline Execute\"\n{{\n    trigger OnRun()\n    begin\n{code}\n    end;\n}}\n"
+        )
+    }
+}
+
+/// The folder of the inline app a request with `code` runs, written fresh: an `app.json` and one file
+/// ([`inline_source`], a statement list in codeunit [`WRAPPER_ID`]). The app depends on the apps under `sourcePaths`
+/// and takes their `platform` and `application` ([`SourceApps`]). Without either, and without Microsoft's apps in
+/// sight, the app has no dependencies (it runs at once); with `--bc-version`, `--dep`, `--package-cache` or
+/// `packagePaths` it is built for that BC version and sees the Base Application.
+fn inline_app(
+    code: &str,
+    sources: &SourceApps,
+    with_microsoft: bool,
+    bc_version: Option<&str>,
+) -> Result<PathBuf, String> {
     let dir = std::env::temp_dir().join(format!("al-runner-execute-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut app = json!({
-        "id": "6f3f1a4e-3d52-4c1e-9d4b-0a1c2e3f4a5b",
+        "id": INLINE_APP_ID,
         "name": "AL Runner Inline Execute",
         "publisher": "AL Runner",
         "version": "1.0.0.0",
         "idRanges": [{ "from": 50000, "to": 99999 }],
     });
-    if with_microsoft {
+    let major = with_microsoft.then(|| {
         let major = bc_version
             .and_then(|v| v.split('.').next())
             .filter(|m| m.chars().all(|c| c.is_ascii_digit()) && !m.is_empty())
             .unwrap_or("27");
-        app["platform"] = json!(format!("{major}.0.0.0"));
-        app["application"] = json!(format!("{major}.0.0.0"));
+        format!("{major}.0.0.0")
+    });
+    for (key, of_sources) in [("platform", sources.platform), ("application", sources.application)] {
+        if let Some(v) = of_sources.map(|v| v.to_string()).or_else(|| major.clone()) {
+            app[key] = json!(v);
+        }
+    }
+    if !sources.dependencies.is_empty() {
+        app["dependencies"] = json!(sources.dependencies);
     }
     std::fs::write(dir.join("app.json"), app.to_string()).map_err(|e| e.to_string())?;
-    let source = if is_object_declaration(code) {
-        code.to_string()
-    } else {
-        format!(
-            "codeunit 50100 \"AL Runner Inline Execute\"\n{{\n    trigger OnRun()\n    begin\n{code}\n    end;\n}}\n"
-        )
-    };
-    std::fs::write(dir.join("Inline.al"), source).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("Inline.al"), inline_source(code, WRAPPER_ID)).map_err(|e| e.to_string())?;
     Ok(dir)
 }
 
+/// A statement list with apps under `sourcePaths` (issue 9987, review): the request is compiled once with no `OnRun`
+/// to run (`ScratchRuns::Nothing`), and when a codeunit of another app of that compile, a dependency package included,
+/// has [`WRAPPER_ID`], the wrapper is written again with the id [`wrapper_id`] gives. The run that follows reuses the
+/// compile when the id stays. A compile that fails or panics here is left to that run to report.
+fn settle_wrapper(a: &TestArgs, dir: &std::path::Path, code: &str, ctx: &mut WarmCtx) -> Result<(), String> {
+    let mut compile = a.clone();
+    compile.scratch_runs = crate::args::ScratchRuns::Nothing;
+    let compiled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run::test_with(&compile, Some(ctx))));
+    (ctx.report, ctx.used) = (None, None);
+    if compiled.is_err() {
+        ctx.runtime.clear();
+        return Ok(());
+    }
+    let Some(c) = ctx.runtime.compiled() else {
+        return Ok(());
+    };
+    let program = &c.lowered().program;
+    let inline = program
+        .apps
+        .iter()
+        .position(|app| app.id.eq_ignore_ascii_case(INLINE_APP_ID));
+    let taken: std::collections::BTreeSet<u32> = (program.objects.heads().iter())
+        .filter(|h| h.kind == al_ir::ObjKind::Codeunit && Some(h.app as usize) != inline)
+        .filter_map(|h| h.id)
+        .collect();
+    if taken.contains(&WRAPPER_ID) {
+        let source = inline_source(code, wrapper_id(&taken)?);
+        std::fs::write(dir.join("Inline.al"), source).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// `execute`: the `OnRun` trigger of one codeunit per app (the lowest object id, one that declares no test first), or of
-/// the inline `code`, run in the warm process. One answer line without a `type`, like v2's.
+/// the inline `code` only, compiled with the apps under `sourcePaths` as its dependencies when it has them, run in the
+/// warm process. One answer line without a `type`, like v2's.
 fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flags: &Flags) {
     let mut warnings = Vec::new();
     for key in fields.keys() {
@@ -885,9 +977,6 @@ fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flag
         Ok(s) => s,
         Err(e) => return error(e),
     };
-    if code.is_some() && !sources.is_empty() {
-        return error("`code` and `sourcePaths` are mutually exclusive");
-    }
     if code.is_none() && sources.is_empty() {
         return error("`execute` needs `sourcePaths` or `code`");
     }
@@ -897,15 +986,28 @@ fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flag
         Err(e) => return error(e),
     }
     let inline = code.is_some();
+    let mut wrapped: Option<PathBuf> = None;
+    let sources: Vec<PathBuf> = sources.into_iter().map(PathBuf::from).collect();
     a.apps = match &code {
+        // Inline code: the apps under `sourcePaths`, then the inline app, whose `OnRun` alone runs (issue 9987).
         Some(code) => {
             let with_microsoft = a.bc_version.is_some() || !a.deps.is_empty() || !a.package_caches.is_empty();
-            match inline_app(code, with_microsoft, a.bc_version.as_deref()) {
-                Ok(dir) => vec![dir],
+            let read = (!sources.is_empty())
+                .then(|| SourceApps::read(&a, &sources, ctx))
+                .transpose();
+            let dir =
+                read.and_then(|s| inline_app(code, &s.unwrap_or_default(), with_microsoft, a.bc_version.as_deref()));
+            match dir {
+                Ok(dir) => {
+                    // A statement list over apps: its wrapper's id is settled on their compile below.
+                    wrapped = (!sources.is_empty() && !is_object_declaration(code)).then(|| dir.clone());
+                    a.scratch_runs = crate::args::ScratchRuns::Only(dir.clone());
+                    sources.into_iter().chain([dir]).collect()
+                }
                 Err(e) => return error(e),
             }
         }
-        None => sources.into_iter().map(PathBuf::from).collect(),
+        None => sources,
     };
     if let Some(i) = fields.get("testIsolation").and_then(Value::as_str) {
         if !["codeunit", "test", "disabled", "required"].contains(&i.to_ascii_lowercase().as_str()) {
@@ -937,6 +1039,13 @@ fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flag
     ctx.used = None;
     // The answer is one line: no `test` line is streamed.
     let streaming = ctx.on_test.take();
+    if let (Some(dir), Some(code)) = (&wrapped, &code) {
+        if let Err(e) = settle_wrapper(&a, dir, code, ctx) {
+            ctx.on_test = streaming;
+            flags.running.store(false, Ordering::SeqCst);
+            return error(e);
+        }
+    }
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run::test_with(&a, Some(ctx))));
     ctx.on_test = streaming;
     flags.running.store(false, Ordering::SeqCst);
@@ -1048,6 +1157,17 @@ mod tests {
 
     fn base() -> TestArgs {
         daemon_args(&["--define".into(), "S".into()]).unwrap()
+    }
+
+    /// Issue 9987: a statement list is wrapped in codeunit 50100 unless another codeunit of the workspace has it, then in
+    /// the lowest free id of 50000-99999; with none free the request is an error.
+    #[test]
+    fn the_wrapper_codeunit_takes_50100_or_the_lowest_free_id() {
+        let taken = |ids: std::ops::RangeInclusive<u32>| wrapper_id(&ids.collect());
+        assert_eq!(wrapper_id(&Default::default()), Ok(50100));
+        assert_eq!(taken(50100..=50100), Ok(50000));
+        assert_eq!(taken(50000..=50100), Ok(50101));
+        assert!(taken(50000..=99999).unwrap_err().contains("whole object"));
     }
 
     #[test]
