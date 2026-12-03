@@ -518,12 +518,13 @@ impl Session {
         }
     }
 
-    /// `land_on_new_line`; `blank_xrec`: a top-level page validates its stamped key values with a blank xRec (only the cells of
-    /// `empty_view_open.rs` ask it). An error of that validation comes back as `Some`, before OnNewRecord runs.
+    /// `land_on_new_line`; `empty_view_cell`: a top-level page validates its stamped key values with a blank xRec, in primary
+    /// key order (only the cells of `empty_view_open.rs` ask it). An error of that validation comes back as `Some`, before
+    /// OnNewRecord runs.
     pub(super) fn land_on_new_line_as(
         &mut self,
         st: &St,
-        blank_xrec: bool,
+        empty_view_cell: bool,
     ) -> Result<Option<Box<al_builtins::native::AlError>>, Signal> {
         // A repeater whose Editable is false or true by its value is pinned (`repeater_line`; New() on a repeater that says
         // false lands on a blank row and raises nothing, pages/readonly-repeater/Y65ReadOnlyRepeater.al:255 `new=ok:`).
@@ -564,11 +565,11 @@ impl Session {
         // 258-273 TopLevelList_BlankLine_RunsOnNewRecord, Part_BlankLine_RunsOnNewRecord).
         // A part whose host record is not saved yet links to a blank value, which is validated like any other
         // (pages/parts/PartLineBeforeHostKey.al:398, :400; see `sync_part`).
-        let blank_held = match blank_held {
-            None if blank_xrec => Some(self.initial_fields(table).into_vec()),
-            other => other,
-        };
         let stamped = match blank_held {
+            None if empty_view_cell => {
+                let blank = self.initial_fields(table).into_vec();
+                self.stamp_from_filters_seen_as_in(st, blank, super::part_links::StampOrder::PrimaryKey)
+            }
             Some(before) => self.stamp_from_filters_seen_as(st, before),
             None => self.stamp_from_filters(st, true),
         };

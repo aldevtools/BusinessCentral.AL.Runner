@@ -2524,6 +2524,8 @@ impl Session {
         let closed_on_row = matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK" || a == "LookupCancel"
             || (statement && (a == "OK" || a == "Cancel"))));
         let picked = st.borrow_mut().selection.take();
+        // The test's Cancel of `Page.RunModal(0, Rec)` over a served empty view hands back the page's Rec (`empty_view_open.rs`).
+        let picked = picked.or_else(|| self.empty_open_hand_back(st));
         // LookupOK from a page that shows no row (an empty view of a list without a new-row line,
         // ui-handlers/TestPageModalNewRowLine_Tests.al:164 NotEditable_RunModalById_HasNoNewRowLine): what Rec holds then is not
         // pinned (only GetRecord of a page variable after OK on an empty table is, testpage/P129PageMisc.al:633
