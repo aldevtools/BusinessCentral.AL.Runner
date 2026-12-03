@@ -1,0 +1,7 @@
+# key	entry
+SO Tests::AttrInnerText_Call_AttributeVariable	PINNED corpus:"LT AE XmlAttributeCollection"/Attributes_Count_ItemOfName the pinned shape (a call of InnerText on an XmlAttribute)
+SO Tests::AttrInnerText_Property_AttributeVariable	PINNED corpus:"LT AE XmlAttributeCollection"/Attributes_Count_ItemOfName same lookup: a property overridden with a setter only reads the getter it overrides
+SO Tests::AttrInnerText_Property_NodeVariable	PINNED corpus:"LT AE XmlAttributeCollection"/Attributes_Count_ItemOfName same lookup: a property overridden with a setter only reads the getter it overrides
+SO Tests::AttrInnerXml_Property_NodeVariable	PINNED corpus:"LT AE XmlAttributeCollection"/Attributes_Count_ItemOfName same lookup: a property overridden with a setter only reads the getter it overrides
+SO Tests::DocumentInnerText_Property_NodeVariable	PINNED corpus:"LT AE XmlAttributeCollection"/Attributes_Count_ItemOfName same lookup: a property overridden with a setter only reads the getter it overrides
+SO Tests::DocumentInnerText_Call_DocumentVariable	PINNED corpus:"LT AE XmlAttributeCollection"/Attributes_Count_ItemOfName same lookup: a property overridden with a setter only reads the getter it overrides

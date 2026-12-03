@@ -171,8 +171,8 @@ public sealed class Server
                 {
                     // AL lets a property be written as a call: `Encoding.UTF8()`.
                     var p = type.GetProperty(name, flags, null, null, Type.EmptyTypes, null);
-                    if (p != null && p.GetMethod != null)
-                        return Done(p.GetValue(p.GetMethod.IsStatic ? null : target), null, null, null, p.PropertyType);
+                    if (p != null && Getter(p) is { } pg)
+                        return Done(pg.Invoke(pg.IsStatic ? null : target, null), null, null, null, p.PropertyType);
                     var fld = type.GetField(name, flags);
                     if (fld != null)
                         return Done(fld.GetValue(fld.IsStatic ? null : target), null, null, null, fld.FieldType);
@@ -182,10 +182,10 @@ public sealed class Server
                     // AL lets a property be assigned as a call with the value as the one argument:
                     // `XmlNode.InnerText(Text)` (System Application, XML DOM Management.XMLEscape).
                     var sp = type.GetProperty(name, flags, null, null, Type.EmptyTypes, null);
-                    if (sp != null && sp.SetMethod != null && sp.SetMethod.IsPublic)
+                    if (sp != null && Setter(sp) is { IsPublic: true } ss)
                     {
                         var cv = Coerce(args[0], sp.PropertyType) ?? throw new Refusal($"cannot assign {Describe(args[0])} to {type.FullName}.{name} ({sp.PropertyType.FullName})");
-                        sp.SetValue(sp.SetMethod.IsStatic ? null : target, cv.Value);
+                        ss.Invoke(ss.IsStatic ? null : target, new[] { cv.Value });
                         return Done(null, null, null, null);
                     }
                 }
@@ -195,8 +195,8 @@ public sealed class Server
                     // `XmlAttributeCollection.ItemOf('name')`. The getter takes the index arguments.
                     var indexers = type.GetProperties(flags).Where(p => p.Name == name).ToArray();
                     var getters = indexers
-                        .Where(p => p.GetIndexParameters().Length == args.Length && p.GetMethod != null && p.GetMethod.IsPublic)
-                        .Select(p => (MethodBase)p.GetMethod!).ToArray();
+                        .Where(p => p.GetIndexParameters().Length == args.Length)
+                        .Select(Getter).OfType<MethodInfo>().Where(g => g.IsPublic).ToArray<MethodBase>();
                     // With one argument more than the index, the last one is the value assigned through the indexer:
                     // `DataRow.Item(ColumnName, Value)` (System Application "Business Chart Impl."; corpus
                     // tests/al-language/streams/AuEdgeTests.al:608, real BC reads the value back).
@@ -204,9 +204,8 @@ public sealed class Server
                     // writes): the closer fit wins and a tie reads. An Integer value is written, as on real BC (the
                     // corpus test above sets 7 with SetValueByIndex and reads it back).
                     var setters = indexers
-                        .Where(p => p.GetIndexParameters().Length == args.Length - 1 && p.GetIndexParameters().Length > 0
-                            && p.SetMethod != null && p.SetMethod.IsPublic)
-                        .Select(p => (MethodBase)p.SetMethod!).ToArray();
+                        .Where(p => p.GetIndexParameters().Length == args.Length - 1 && p.GetIndexParameters().Length > 0)
+                        .Select(Setter).OfType<MethodInfo>().Where(s => s.IsPublic).ToArray<MethodBase>();
                     (MethodBase Best, object?[] Coerced, int Score)? read = null, write = null;
                     Refusal? noFit = null;
                     if (getters.Length > 0)
@@ -251,10 +250,10 @@ public sealed class Server
                 var flags = BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy | (target != null ? BindingFlags.Instance : 0);
                 string name = BindName(type, flags, req["member"]!.GetValue<string>());
                 var prop = type.GetProperty(name, flags, null, null, Type.EmptyTypes, null);
-                if (prop != null && prop.GetMethod != null)
+                if (prop != null && Getter(prop) is { } getter)
                 {
                     bound = "property";
-                    return Done(prop.GetValue(prop.GetMethod.IsStatic ? null : target), null, null, null, prop.PropertyType);
+                    return Done(getter.Invoke(getter.IsStatic ? null : target, null), null, null, null, prop.PropertyType);
                 }
                 var field = type.GetField(name, flags);
                 if (field != null)
@@ -275,10 +274,10 @@ public sealed class Server
                 var flags = BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy | (target != null ? BindingFlags.Instance : 0);
                 string name = BindName(type, flags, req["member"]!.GetValue<string>());
                 var prop = type.GetProperty(name, flags, null, null, Type.EmptyTypes, null);
-                if (prop != null && prop.SetMethod != null)
+                if (prop != null && Setter(prop) is { } setter)
                 {
                     var v = Coerce(value, prop.PropertyType) ?? throw new Refusal($"cannot assign {Describe(value)} to {type.FullName}.{name} ({prop.PropertyType.FullName})");
-                    prop.SetValue(prop.SetMethod.IsStatic ? null : target, v.Value);
+                    setter.Invoke(setter.IsStatic ? null : target, new[] { v.Value });
                     // After the setter, which clears it ([Bridge.AlPositionZero]).
                     if (target is Bridge b && name == "Position" && v.Value is 0L) b.AlPositionZero = true;
                     return Done(null, null, null, null);
@@ -453,6 +452,27 @@ public sealed class Server
     }
 
     // ---- targets, arguments, overloads ----
+
+    // The accessors of a property, as a call through the instance reaches them. A property that a subclass overrides with
+    // one accessor only keeps the other from the declaration it overrides: System.Xml.XmlAttribute overrides InnerText
+    // with a setter only, and a read of an attribute's InnerText gives its value (corpus
+    // tests/al-language-onprem-dotnet/dotnet/dotnet/AeXmlAttributeCollection.al:50; al-runner issue 10182). Reflection
+    // on the derived type returns the derived declaration, whose missing accessor is null. So the missing accessor is the
+    // public one of the declaration the present accessor overrides (its base definition); invoking it on the instance is
+    // a virtual call. A property that hides another (`new`) overrides nothing: its base definition is itself, and the
+    // missing accessor stays null.
+    static MethodInfo? Getter(PropertyInfo p) => p.GetMethod ?? PublicOnly(Overridden(p.SetMethod)?.GetMethod);
+    static MethodInfo? Setter(PropertyInfo p) => p.SetMethod ?? PublicOnly(Overridden(p.GetMethod)?.SetMethod);
+    static MethodInfo? PublicOnly(MethodInfo? m) => m is { IsPublic: true } ? m : null;
+
+    // The property that declares the base definition of this accessor (the first declaration of its virtual slot).
+    static PropertyInfo? Overridden(MethodInfo? accessor)
+    {
+        var root = accessor?.GetBaseDefinition();
+        return root?.DeclaringType?
+            .GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .FirstOrDefault(q => q.GetMethod?.HasSameMetadataDefinitionAs(root) == true || q.SetMethod?.HasSameMetadataDefinitionAs(root) == true);
+    }
 
     Type DeclaredType(JsonNode t)
     {
