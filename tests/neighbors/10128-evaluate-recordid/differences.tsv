@@ -1,7 +1,6 @@
 # key	entry
 NB10128 Tests::Var_CodeInteger_TrailingEmptyDropped	ASSUMED evaluate-record-id-key-values (corpus PR 1877; was evaluate-record-id-variable-key-shapes, merged into it)
 NB10128 Tests::Number_OneInteger_RejectedValue_LastError	ASSUMED evaluate-record-id-table-number (the rejected value's error is the last error, corpus PR 1877 EvaluateRecordIdKeyErrors.al:71-535)
-NB10128 Tests::Number_OneInteger_QuotedEmpty_Used	ASSUMED evaluate-record-id-table-number (main's Integer error is now the last error by number too)
 NB10128 Tests::Number_IntegerCode_UnquotedEmptyInteger_Used	ASSUMED evaluate-record-id-key-values (false as main; the empty Integer value's last error is not measured, corpus PR 1877)
 NB10128 Tests::RecRefGet_NoTable_Used_LastErrorText	ASSUMED recordref-get-record-id-no-table-error (corpus PR 1877 RecordRefGetNoTableLastError.al)
 NB10128 Tests::RecRefGet_NoTable_Used_CallStack	ASSUMED recordref-get-record-id-no-table-error (corpus PR 1877)

@@ -2,6 +2,7 @@ use super::*;
 
 pub(super) fn get_last_error_text(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let e = ctx.last_error();
+    e.mark_read();
     refuse_unpinned_text(&e, "GetLastErrorText")?;
     Ok(Value::Text(e.message.into()))
 }
@@ -18,6 +19,7 @@ pub(super) fn get_last_error_text_without_customer_content(
         return get_last_error_text(ctx, r, &mut []);
     }
     let e = ctx.last_error();
+    e.mark_read();
     refuse_unpinned_text(&e, "GetLastErrorText(true)")?;
     if e.message.is_empty() {
         return Ok(Value::Text(String::new().into()));
@@ -34,6 +36,7 @@ pub(super) fn get_last_error_text_without_customer_content(
 
 pub(super) fn get_last_error_code(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let e = ctx.last_error();
+    e.mark_read();
     refuse_unpinned(&e, "GetLastErrorCode")?;
     Ok(Value::Text(e.code.into()))
 }
@@ -60,6 +63,7 @@ pub(super) fn get_last_error_object(
         RECORD_NOT_FOUND_EXCEPTION, TEST_FIELD_EXCEPTION,
     };
     let e = ctx.last_error();
+    e.mark_read();
     refuse_unpinned(&e, "GetLastErrorObject")?;
     if e.message.is_empty() && e.code.is_empty() {
         if e.exception != ExceptionKind::Cleared && !ctx.session_without_error() {
@@ -120,6 +124,7 @@ pub(super) fn get_last_error_call_stack(
     _: &mut [Value],
 ) -> Result<Value, Signal> {
     let e = ctx.last_error();
+    e.mark_read();
     if e.stackless {
         crate::assumptions::assume(crate::assumptions::Assumption::RecordRefGetRecordIdNoTableError);
         return Ok(Value::Text(String::new().into()));

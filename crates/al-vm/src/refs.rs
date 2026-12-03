@@ -474,15 +474,19 @@ impl Session {
         // EvaluateRecordIdTableNumberReaders.al:422-476) and a `Signal::Unsupported` (a quote not closed, :489, :518; a key
         // shape `evaluate_record_key` refuses; a table of an app not compiled). Every other signal is raised.
         // A key text `recordid_key_values` measures keeps the error of a value it rejects (format-evaluate/
-        // EvaluateRecordIdKeyErrors.al:71-535, corpus PR 1877); an error whose text is not measured is main's false.
+        // EvaluateRecordIdKeyErrors.al:71-535, corpus PR 1877); an error whose text is not measured is main's false. Main
+        // rejected it too (false, or raised as a statement), so only a reader of the error sees the new answer: the error
+        // carries the mark for its readers (`AlError::read_hits`).
         let measured = self.measured_key_text_of(object, key_text);
         match self.record_id_of_table(object, key_text, number, true) {
             Ok(Some(id)) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
                 Ok(Some(id))
             }
-            Err(Signal::Error(e)) if measured && !al_builtins::native::text_unpinned(&e) => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
+            Err(Signal::Error(mut e)) if measured && !al_builtins::native::text_unpinned(&e) => {
+                e.read_hits = e
+                    .read_hits
+                    .with(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
                 Err(Signal::Error(e))
             }
             Ok(None) | Err(Signal::Error(_) | Signal::Unsupported(..)) => Ok(None),
@@ -2149,6 +2153,12 @@ impl Session {
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case(name))
             .map(|(_, v)| v.clone())
+    }
+
+    /// Whether the field at `pos` declares neither OptionCaption nor OptionCaptionML, so an Option field shows its member names.
+    pub(crate) fn option_without_captions(&self, t: &TableDef, pos: usize) -> bool {
+        self.field_property(t, pos, "OptionCaption").is_none()
+            && self.field_property(t, pos, "OptionCaptionML").is_none()
     }
 
     /// The members of an Option or Enum field as (ordinal, name, caption), in declared order.

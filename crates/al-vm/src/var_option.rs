@@ -501,9 +501,7 @@ impl crate::Session {
         let Some(Some(t)) = self.engine.tables.get(id as usize) else {
             return false;
         };
-        matches!(t.fields.get(pos).map(|d| &d.ty), Some(RtType::Option(_)))
-            && self.field_property(t, pos, "OptionCaption").is_none()
-            && self.field_property(t, pos, "OptionCaptionML").is_none()
+        matches!(t.fields.get(pos).map(|d| &d.ty), Some(RtType::Option(_))) && self.option_without_captions(t, pos)
     }
 
     /// Whether place `p`, holding `value` and handed directly to `var` parameter `param` of event publisher `object` with

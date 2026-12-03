@@ -33,11 +33,4 @@ impl Session {
             && st.borrow().test_open_view()
             && matches!(page_type, Some(al_ir::PageType::List | al_ir::PageType::Worksheet))
     }
-
-    /// Whether the Option field at `pos` shows its member names: it declares neither OptionCaption nor OptionCaptionML (the
-    /// Option of WorksheetEnumEqFilter.al:45 and TempListOffPageBooleanFilter.al:35).
-    pub(super) fn option_without_captions(&self, table: &TableDef, pos: usize) -> bool {
-        self.field_property(table, pos, "OptionCaption").is_none()
-            && self.field_property(table, pos, "OptionCaptionML").is_none()
-    }
 }

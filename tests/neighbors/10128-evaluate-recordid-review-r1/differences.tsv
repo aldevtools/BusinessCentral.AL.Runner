@@ -1,0 +1,5 @@
+# key	entry
+NB10128R Tests::Number_OneInteger_RejectedValue_LastErrorText	ASSUMED evaluate-record-id-table-number (a read of the rejected value's error, corpus PR 1877 EvaluateRecordIdKeyErrors.al:71-535)
+NB10128R Tests::Number_OneInteger_RejectedValue_Stmt_LastErrorText	ASSUMED evaluate-record-id-table-number (a read of the rejected value's error, corpus PR 1877 EvaluateRecordIdKeyErrors.al:71-535)
+NB10128R Tests::Number_OneInteger_RejectedValue_LastErrorCode	ASSUMED evaluate-record-id-table-number (a read of the rejected value's error, corpus PR 1877)
+NB10128R Tests::Number_OneInteger_RejectedValue_LastErrorCallStack	ASSUMED evaluate-record-id-table-number (a read of the rejected value's error, corpus PR 1877)

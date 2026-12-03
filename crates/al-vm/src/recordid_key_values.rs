@@ -127,14 +127,15 @@ fn measured_layout(kinds: &[Kind]) -> bool {
 }
 
 impl Session {
-    /// The kinds of `t`'s primary key fields when the layout is measured and each Option field is one the probe's (no blank
-    /// member, no OptionCaption that differs from the members); `None` otherwise.
+    /// The kinds of `t`'s primary key fields when the layout is measured and each Option field is as the probe's: no blank
+    /// member, and neither OptionCaption nor OptionCaptionML (EvaluateRecordIdEmptyKeyValues.al:74, :188, :310, :460:
+    /// `OptionMembers = Alpha,Beta` only); `None` otherwise.
     fn measured_kinds(&self, t: &TableDef) -> Option<Vec<Kind>> {
         let mut kinds = Vec::new();
         for &p in &t.keys[0] {
             let ty = &t.fields[p].ty;
             if let RtType::Option(members) = ty {
-                if members.iter().any(|m| m.trim().is_empty()) || self.option_key_captions(t, p).is_some() {
+                if members.iter().any(|m| m.trim().is_empty()) || !self.option_without_captions(t, p) {
                     return None;
                 }
             }
@@ -167,7 +168,8 @@ impl Session {
     ///   used (EvaluateRecordIdKeyErrors.al:71-535): an Option field reads a member name in any case and an ordinal
     ///   (`evaluate_option_key_part`, :215-263), a Boolean field reads `1` and `true` as Yes (:343, :359).
     ///
-    /// The assumption flags only an answer that differs from `place_key_values` (`same_answer`): main gave every other one.
+    /// The assumption flags only an answer that differs from `place_key_values` (`same_answer`): main gave every other one. An
+    /// error where main also rejected the text flags its readers only (`AlError::read_hits`).
     pub(crate) fn measured_key_values(
         &mut self,
         t: &TableDef,
@@ -191,16 +193,28 @@ impl Session {
         }
         let place = self.place_key_values(t, k, number);
         let Some(r) = self.measured_parts(t, &kinds, &parts, number) else {
-            if let Err(Signal::Error(_)) = place {
-                return place;
+            match place {
+                Err(Signal::Error(_)) => return place,
+                // Main's false (or main's raise) too; every reader of the last error this gives refuses.
+                Ok(None) => {}
+                _ => assume(Assumption::EvaluateRecordIdKeyValues),
             }
-            assume(Assumption::EvaluateRecordIdKeyValues);
             return self.unmeasured_empty_value();
         };
-        if !same_answer(&r, &place) {
-            assume(Assumption::EvaluateRecordIdKeyValues);
+        if same_answer(&r, &place) {
+            return r;
         }
-        r
+        match (r, place) {
+            // Main rejected the text too (false, or raised as a statement): only a reader of the error sees the new answer.
+            (Err(Signal::Error(mut e)), Ok(None) | Err(Signal::Error(_))) => {
+                e.read_hits = e.read_hits.with(Assumption::EvaluateRecordIdKeyValues);
+                Err(Signal::Error(e))
+            }
+            (r, _) => {
+                assume(Assumption::EvaluateRecordIdKeyValues);
+                r
+            }
+        }
     }
 
     /// The failure of an empty value of a number, Option, Enum, Boolean or Guid field where main's reader does not fail: with

@@ -2592,7 +2592,7 @@ impl Session {
     /// The OptionCaption of the Option field at `p` when it differs from the members, as the member list a RecordId key value
     /// carries so that its text shows the captions. None for a field without one, and for one whose captions are not known here
     /// (OptionCaptionML).
-    pub(crate) fn option_key_captions(&self, t: &TableDef, p: usize) -> Option<std::sync::Arc<[String]>> {
+    fn option_key_captions(&self, t: &TableDef, p: usize) -> Option<std::sync::Arc<[String]>> {
         let (_, list) = self.members_of_field(t, p).ok()??;
         list.iter()
             .any(|(_, name, caption)| name != caption)

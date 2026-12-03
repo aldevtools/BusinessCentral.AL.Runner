@@ -23,9 +23,20 @@ pub struct AlError {
     /// reader keeps the frames the VM adds). Set only at measured raise sites: `RecordRef.Get` of a RecordId of no table
     /// (format-evaluate/RecordRefGetNoTableLastError.al:119-355, corpus PR 1877).
     pub stackless: bool,
+    /// The assumptions whose answer is the text, code or frames of this error where the rest of the call kept main's answer:
+    /// each reader of the last error marks them (`AlError::mark_read`), so a test that reads only the call's result stays
+    /// clean. Set only for a key value Evaluate into a RecordId rejects where main rejected the text too (al-vm
+    /// `recordid_key_values.rs` `measured_key_values`, `refs.rs` `evaluate_record_id_text` on the number path).
+    pub read_hits: crate::assumptions::HitBits,
 }
 
 impl AlError {
+    /// Marks the assumptions of `read_hits`: every reader of the last error (`GetLastErrorText`, `GetLastErrorCode`,
+    /// `GetLastErrorCallStack`, `GetLastErrorObject`) calls it.
+    pub fn mark_read(&self) {
+        crate::assumptions::add_hit_bits(self.read_hits);
+    }
+
     /// The last error a TestRunner's OnAfterTestRun reads for a test method that failed with this error
     /// (corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun P2): the error itself, with main's text and origin where `main_text`
     /// and `main_origin` hold them (the uncaught failure text of an Internal ErrorInfo was not measured, corpus PR 1674).
