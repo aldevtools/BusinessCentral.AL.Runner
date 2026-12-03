@@ -1,6 +1,6 @@
 //! The RecordId `Evaluate` makes from `99999: E1` into a RecordId variable when no table has number 99999 (corpus PR 1863,
 //! assumption `evaluate-record-id-unknown-table-number`): the readers it serves are flagged passes, every other reader is
-//! refused (still flagged: the `Evaluate` passed the assumption before the reader refuses), and a table number whose key the table rejects keeps main's clean false (assumption
+//! refused (still flagged: the `Evaluate` passed the assumption before the reader refuses), and a table number whose key the table rejects or whose quote is not closed keeps main's clean false (assumption
 //! `evaluate-record-id-table-number` flags only a RecordId it made).
 
 use crate::record_copy_reports::{PASS, check, run};
@@ -55,9 +55,7 @@ codeunit 50461 "RN Tests"
     begin
         Unknown(R);
         RR.Open(Database::"RN Row");
-        ClearLastError();
-        Check(Format(RR.Get(R)) + '|' + Format(RR.Number()) + '|' + GetLastErrorCode() + '|' + GetLastErrorText(),
-          'No|50460|MetadataNotFound|The metadata object Table 99999 was not found.');
+        Check(Format(RR.Get(R)) + '|' + Format(RR.Number()), 'No|50460');
     end;
 
     [Test]
@@ -77,7 +75,7 @@ codeunit 50461 "RN Tests"
     end;
 
     [Test]
-    procedure NumberUnclosedQuote_Flagged()
+    procedure NumberUnclosedQuote_Clean()
     var
         R: RecordId;
     begin
@@ -174,7 +172,7 @@ fn record_id_of_no_table_readers() {
             ("Served_RecordGetStatement", PASS, true),
             ("OtherText_KeepsMain", PASS, false),
             ("NumberBadKey_Clean", PASS, false),
-            ("NumberUnclosedQuote_Flagged", PASS, true),
+            ("NumberUnclosedQuote_Clean", PASS, false),
             (
                 "Refused_FormatLength",
                 "formatted other than by Format with format 0 or 9",

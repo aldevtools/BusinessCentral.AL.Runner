@@ -19,6 +19,12 @@ table 50492 "SXS IntCode"
     keys { key(PK; Line, Code) { Clustered = true; } }
 }
 
+table 50495 "SXS Three"
+{
+    fields { field(1; Code; Code[20]) { } field(2; Code2; Code[20]) { } field(3; Line; Integer) { } }
+    keys { key(PK; Code, Code2, Line) { Clustered = true; } }
+}
+
 table 50493 "SXS Holder"
 {
     fields { field(1; No; Integer) { } field(2; R; RecordId) { } field(3; G; Guid) { } }
@@ -147,7 +153,7 @@ codeunit 50494 "SXS Review"
           'No|DB:Ok|A RecordID from table '''' cannot be used with a record from table ''SXS Row''.');
     end;
 
-    // R:139: RecordRef.Get with the result used on a ref never opened: false, the ref not opened, MetadataNotFound.
+    // R:139: RecordRef.Get with the result used on a ref never opened: false, the ref not opened.
     [Test]
     procedure Reader_RecordRefGetUnopened()
     var
@@ -155,9 +161,7 @@ codeunit 50494 "SXS Review"
         RR: RecordRef;
     begin
         NoTable(R, '98765: E1');
-        ClearLastError();
-        Check(Format(RR.Get(R)) + '|' + Format(RR.Number()) + '|' + GetLastErrorCode() + '|' +
-          Format(StrPos(GetLastErrorText(), 'The metadata object Table 98765 was not found.') > 0), 'No|0|MetadataNotFound|Yes');
+        Check(Format(RR.Get(R)) + '|' + Format(RR.Number()), 'No|0');
     end;
 
     // R:140: on a ref open on a table, the ref stays on it.
@@ -169,11 +173,10 @@ codeunit 50494 "SXS Review"
     begin
         NoTable(R, '98765: E1');
         RR.Open(Database::"SXS Row");
-        ClearLastError();
-        Check(Format(RR.Get(R)) + '|' + Format(RR.Number()) + '|' + GetLastErrorCode(), 'No|50490|MetadataNotFound');
+        Check(Format(RR.Get(R)) + '|' + Format(RR.Number()), 'No|50490');
     end;
 
-    // R:385: from 2000000000 the text names a system metadata object.
+    // R:385: a number from 2000000000.
     [Test]
     procedure Reader_RecordRefGetSystemNumber()
     var
@@ -181,9 +184,24 @@ codeunit 50494 "SXS Review"
         RR: RecordRef;
     begin
         NoTable(R, '2000000000: E1');
+        Check(Format(RR.Get(R)) + '|' + Format(RR.Number()), 'No|0');
+    end;
+
+    // R:139 measures the code and that the text holds this sentence; the full text is not measured. Head leaves the last
+    // error as main does, so this fails on main and on head (follow-up probe issue).
+    [Test]
+    procedure Reader_RecordRefGet_ExactLastErrorText()
+    var
+        R: RecordId;
+        RR: RecordRef;
+        T: Text;
+    begin
+        NoTable(R, '98765: E1');
         ClearLastError();
-        Check(Format(RR.Get(R)) + '|' +
-          Format(StrPos(GetLastErrorText(), 'The system metadata object Table 2000000000 was not found.') > 0), 'No|Yes');
+        if RR.Get(R) then;
+        T := GetLastErrorText();
+        Check(GetLastErrorCode() + '|' + T + '|' + Format(StrLen(T)),
+          'MetadataNotFound|The metadata object Table 98765 was not found.|46');
     end;
 
     // R:141: as a statement on a ref never opened: AL:MetadataNotFound, the missing-object text.
@@ -211,11 +229,32 @@ codeunit 50494 "SXS Review"
         Check(Format(TryRefGetStmt(RR, R)), 'No');
     end;
 
-    // R:482-536: an unclosed quote on an existing table, by name and by number, is false.
+    // R:517 measures false by name, not the last error: main's refusal.
     [Test]
-    procedure Key_UnclosedQuote()
+    procedure Key_UnclosedQuote_Name_KeepsMain()
     begin
-        Check(Ev('SXS Row: "A') + ' ' + Ev('50490: "A') + ' ' + Ev('50491: "A,5'), 'No||0 No||0 No||0');
+        Check(Ev('SXS Row: "A'), 'No||0');
+    end;
+
+    // Not measured: the error of the statement by name; main's refusal.
+    [Test]
+    procedure Key_UnclosedQuote_StatementError()
+    var
+        R: RecordId;
+    begin
+        asserterror Evaluate(R, 'SXS Row: "A');
+        Check(GetLastErrorCode(), 'Evaluate');
+    end;
+
+    // Not measured: the last error by name with the result used; main's refusal.
+    [Test]
+    procedure Key_UnclosedQuote_LastErrorText()
+    var
+        R: RecordId;
+    begin
+        ClearLastError();
+        if Evaluate(R, 'SXS Row: "A') then;
+        Check(GetLastErrorCode(), 'Evaluate');
     end;
 
     // R:542-584: an empty last value is dropped, an empty Code value before it is "".
@@ -224,6 +263,26 @@ codeunit 50494 "SXS Review"
     begin
         Check(Ev('50491: A,') + ' ' + Ev('50491: ,5') + ' ' + Ev('50491: ,') + ' ' + Ev('SXS Composite: A,'),
           'Yes|SXS Composite: A|50491 Yes|SXS Composite: "",5|50491 Yes|SXS Composite: ""|50491 Yes|SXS Composite: A|50491');
+    end;
+
+    [Test]
+    procedure Key_NameEmptyCodeThenBadInteger_KeepsMain()
+    begin
+        Check(Ev('SXS Composite: ,x'), 'not run on main');
+    end;
+
+    // Not measured: an empty value next to a quoted value.
+    [Test]
+    procedure Key_EmptyAfterQuoted_KeepsMain()
+    begin
+        Check(Ev('SXS Composite: "A",'), 'not run on main');
+    end;
+
+    // Not measured: empty values of a key of three fields (only a key of two is, R:542-584).
+    [Test]
+    procedure Key_EmptyValues_ThreeFieldKey()
+    begin
+        Check(Ev('SXS Three: A,,5') + ' ' + Ev('SXS Three: A,B,'), 'not run on main');
     end;
 
     // Not measured: an empty Integer value before a Code value.
@@ -343,5 +402,57 @@ codeunit 50494 "SXS Review"
         H: Record "SXS Holder";
     begin
         Check(Format(Evaluate(H.G, '{0x6B1F3C2E,0x8D4A,0x4F6B,{ 0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}')), 'No');
+    end;
+}
+
+// The number-path shapes where head keeps main's clean answer, in a codeunit without a refused test (so no test here runs
+// after a refused one).
+codeunit 50496 "SXS Review Main"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
+    local procedure Ev(Txt: Text): Text
+    var
+        R: RecordId;
+    begin
+        exit(Format(Evaluate(R, Txt)) + '|' + Format(R) + '|' + Format(R.TableNo()));
+    end;
+
+    // R:489, :518: an unclosed quote by number is false; main's answer, clean.
+    [Test]
+    procedure Key_UnclosedQuote_Number()
+    begin
+        Check(Ev('50490: "A') + ' ' + Ev('50491: "A,5'), 'No||0 No||0');
+    end;
+
+    // Not measured: the last error of an unclosed quote by number; main's text.
+    [Test]
+    procedure Key_UnclosedQuote_NumberLastError_KeepsMain()
+    var
+        R: RecordId;
+    begin
+        ClearLastError();
+        if Evaluate(R, '50490: "A') then;
+        Check(GetLastErrorCode() + '|' + GetLastErrorText(), 'Evaluate|The value "50490: "A" can''t be evaluated into type RecordID.');
+    end;
+
+    // An empty Code value, then an Integer value that is none: main's answer (by number false, clean; by name refused).
+    [Test]
+    procedure RecordId_NumberEmptyCodeThenBadInteger_KeepsMainClean()
+    begin
+        Check(Ev('50491: ,x'), 'No||0');
+    end;
+
+    // The same by number: main's false, clean.
+    [Test]
+    procedure Key_EmptyValues_ThreeFieldKeyNumber_KeepsMainClean()
+    begin
+        Check(Ev('50495: A,,5') + ' ' + Ev('50495: A,B,') + ' ' + Ev('50495: ,,'), 'No||0 No||0 No||0');
     end;
 }

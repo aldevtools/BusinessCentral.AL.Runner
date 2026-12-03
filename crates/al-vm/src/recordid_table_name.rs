@@ -244,22 +244,20 @@ fn unsupported_bracketed_filter(q: &str) -> Result<Vec<usize>, Signal> {
     )))
 }
 
-/// An empty value that is not quoted at `index` of `count` values of a key text, Evaluated into a RecordId variable
-/// (assumption `evaluate-record-id-variable-key-shapes`, corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumberReaders.al):
-/// the last of two or more on an Integer field is dropped, `Some(None)` (:547, :549, :577); one before the last on a Code
-/// field is the empty Code (:548-549). `None` for every other shape: the caller keeps its refusal.
-pub(crate) fn variable_empty_key_part(
-    ty: &al_builtins::value::RtType,
-    index: usize,
-    count: usize,
-) -> Option<Option<al_builtins::value::Value>> {
-    use al_builtins::assumptions::{Assumption, assume};
-    let last = index + 1 == count;
-    let part = match ty {
-        al_builtins::value::RtType::Integer if last && count > 1 => None,
-        al_builtins::value::RtType::Code(_) if !last => Some(al_builtins::value::Value::Code("".into())),
-        _ => return None,
-    };
-    assume(Assumption::EvaluateRecordIdVariableKeyShapes);
-    Some(part)
+/// Whether `parts`, the values of a key text Evaluated into a RecordId variable, are a shape assumption
+/// `evaluate-record-id-variable-key-shapes` serves (corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumberReaders.al,
+/// table 97412 of EvaluateRecordIdTableNumber.al:18, a key of a Code[20] and an Integer field): the key is a Code field and
+/// an Integer field, the text has two values, neither is quoted and one or both are empty (`A,` :547, `,5` :548, `,` :549,
+/// by name :577). Every other text takes the path of any other place.
+pub(crate) fn measured_empty_values(t: &al_data::TableDef, parts: &[(String, bool)]) -> bool {
+    use al_builtins::value::RtType;
+    let key: Vec<&RtType> = t.keys[0].iter().map(|&p| &t.fields[p].ty).collect();
+    matches!(key.as_slice(), [RtType::Code(_), RtType::Integer])
+        && matches!(parts, [(a, false), (b, false)] if a.is_empty() || b.is_empty())
+}
+
+/// The key value of the empty value at `index` of a shape of `measured_empty_values`: the empty Code first (:556, :562),
+/// none for the Integer, which is dropped (:550, :562, :580).
+pub(crate) fn measured_empty_value(index: usize) -> Option<al_builtins::value::Value> {
+    (index == 0).then(|| al_builtins::value::Value::Code("".into()))
 }

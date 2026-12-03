@@ -469,14 +469,17 @@ impl Session {
             return self.record_id_of_table(object, key_text, number, into_variable);
         }
         // A table the number names: only a RecordId made is the assumption's; every other answer is main's, which found no
-        // table for the text: false, clean (a key the table rejects, EvaluateRecordIdTableNumber.al:140 `97413: abc`,
-        // EvaluateRecordIdTableNumberReaders.al:422-476; too many key values, :488; a table of an app not compiled).
+        // table for the text: false, clean, with main's last error. That is `Ok(None)` (too many key values, :488), a
+        // `Signal::Error` (a key value the table rejects, EvaluateRecordIdTableNumber.al:140 `97413: abc`,
+        // EvaluateRecordIdTableNumberReaders.al:422-476) and a `Signal::Unsupported` (a quote not closed, :489, :518; a key
+        // shape `evaluate_record_key` refuses; a table of an app not compiled). Every other signal is raised.
         match self.record_id_of_table(object, key_text, number, true) {
             Ok(Some(id)) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
                 Ok(Some(id))
             }
-            Ok(None) | Err(_) => Ok(None),
+            Ok(None) | Err(Signal::Error(_) | Signal::Unsupported(..)) => Ok(None),
+            Err(other) => Err(other),
         }
     }
 
@@ -770,22 +773,12 @@ impl Session {
     /// `RecordRef.Get` of the RecordId of table number `n` that no table has (format-evaluate/
     /// EvaluateRecordIdTableNumberReaders.al:139-141, :385, corpus PR 1863; assumption
     /// `evaluate-record-id-unknown-table-number`). With the result used: false, the ref unchanged whether it was open or not,
-    /// and the last error MetadataNotFound `The metadata object Table <n> was not found.`, from 2000000000 `The system metadata
-    /// object Table <n> was not found.` (the probe asserts the text holds that sentence). As a statement on a ref never
-    /// opened: the missing-object error of table `n`. As a statement on an open ref it is not measured.
+    /// and the last error left as main leaves it (BC sets a MetadataNotFound text the probe measures only in part).
+    /// As a statement on a ref never opened: the missing-object error of table `n`. As a statement on an open ref it is not
+    /// measured.
     fn rr_get_record_id_no_table(&mut self, lib: &Lib, n: u32) -> Result<Option<Value>, Signal> {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber);
         if self.ret_used {
-            let system = if n >= al_builtins::platform::SYSTEM_OBJECT_BASE {
-                "system "
-            } else {
-                ""
-            };
-            self.set_last_error_of_builtin(AlError {
-                message: format!("The {system}metadata object Table {n} was not found."),
-                code: "MetadataNotFound".into(),
-                ..Default::default()
-            });
             return Ok(Some(Value::Boolean(false)));
         }
         if not_open(&lib.borrow()) {

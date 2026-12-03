@@ -2482,8 +2482,8 @@ impl Session {
     /// and Date key field is pinned (RoundTrip_CodeCode, _EnumCode, _IntCodeCode, _DateCode); another type of a composite key is
     /// refused, a one-field key of another type reads as Evaluate reads it (format-evaluate/P128EvalRecordId.al).
     ///
-    /// `into_variable`: Evaluate into a RecordId variable, by table name or number: a quote not closed is rejected
-    /// (EvaluateRecordIdTableNumberReaders.al:489, :517-518), an empty value reads as `variable_empty_key_part` says.
+    /// `into_variable`: Evaluate into a RecordId variable, by table name or number: the empty values of
+    /// `recordid_table_name::measured_empty_values` read as it says; every other text takes the path of any other place.
     pub(crate) fn evaluate_record_key(
         &mut self,
         t: &TableDef,
@@ -2510,10 +2510,6 @@ impl Session {
                             None => break "",
                         },
                         Some((_, c)) => value.push(c),
-                        None if into_variable => {
-                            assume(Assumption::EvaluateRecordIdVariableKeyShapes);
-                            return Ok(None);
-                        }
                         None => {
                             return unsupported(
                                 "Evaluate into a RecordId of a key text with a quote that is not closed (not pinned)",
@@ -2551,6 +2547,26 @@ impl Session {
         if let Some(key) = crate::recordid_code_text::code_text_key(t, &parts) {
             return Ok(key);
         }
+        if into_variable && crate::recordid_table_name::measured_empty_values(t, &parts) {
+            // Only a key made is the assumption's; a value that fails after an empty one takes every other place's path.
+            if let Ok(Some(key)) = self.evaluate_key_values(t, &parts, number, true) {
+                assume(Assumption::EvaluateRecordIdVariableKeyShapes);
+                return Ok(Some(key));
+            }
+        }
+        self.evaluate_key_values(t, &parts, number, false)
+    }
+
+    /// The key values of `parts` for `evaluate_record_key`. `empty_values`: the text is a shape of
+    /// `recordid_table_name::measured_empty_values`, whose empty values read as it says.
+    fn evaluate_key_values(
+        &mut self,
+        t: &TableDef,
+        parts: &[(String, bool)],
+        number: i64,
+        empty_values: bool,
+    ) -> Result<Option<Vec<Value>>, Signal> {
+        let fields = &t.keys[0];
         let mut key = Vec::new();
         for (i, ((v, quoted), &p)) in parts.iter().zip(fields).enumerate() {
             let ty = &t.fields[p].ty;
@@ -2559,15 +2575,8 @@ impl Session {
                 key.push(self.evaluate_option_key_part(t, p, members, v)?);
                 continue;
             }
-            if v.is_empty()
-                && !quoted
-                && into_variable
-                && let Some(part) = crate::recordid_table_name::variable_empty_key_part(ty, i, parts.len())
-            {
-                match part {
-                    Some(value) => key.push(value),
-                    None => break,
-                }
+            if empty_values && v.is_empty() {
+                key.extend(crate::recordid_table_name::measured_empty_value(i));
                 continue;
             }
             if v.is_empty() && !quoted {
