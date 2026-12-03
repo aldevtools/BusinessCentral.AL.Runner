@@ -18,13 +18,15 @@ pub struct Counts {
     pub flagged: usize,
     pub fail: usize,
     pub not_run: usize,
+    /// Tests the test runner skipped as BC does (`Outcome::Skipped`): in `total`, neither passed, failed nor not run.
+    pub skipped: usize,
     /// Of the not run: the tests a missing or unusable .NET helper stopped (the reason starts with `dotnet-unavailable`).
     pub dotnet_unavailable: usize,
     /// `--tdd` (ADR-051): of the passes, failures and tests not run, those that ran a stub.
     pub stubbed_pass: usize,
     pub stubbed_fail: usize,
     pub stubbed_not_run: usize,
-    /// `--affected` (ADR-050 decision 11): the skipped tests whose stored outcome is not a pass. They are not counted
+    /// `--affected` (ADR-050 decision 11): the skipped tests whose stored outcome is a failure or a refusal (`Outcome::is_failing`). They are not counted
     /// in `fail`; the failed count says them apart.
     pub still_failing: usize,
     /// The time the tests that ended not run took (al-runner issue 7517): a test the time limit stopped counts its full
@@ -48,6 +50,7 @@ impl Counts {
                     c.fail += 1;
                     c.stubbed_fail += stubbed;
                 }
+                Outcome::Skipped(_) => c.skipped += 1,
                 Outcome::NotRun(ref why) => {
                     c.not_run += 1;
                     c.not_run_time += r.time;
@@ -59,6 +62,16 @@ impl Counts {
             }
         }
         c
+    }
+}
+
+/// The label of a test that did not pass or fail in the `--verbose` lines: a refusal is `NOT RUN`, a method the test runner
+/// skipped is `SKIPPED`.
+pub fn not_run_label(o: &Outcome) -> &'static str {
+    if matches!(o, Outcome::Skipped(_)) {
+        "SKIPPED"
+    } else {
+        "NOT RUN"
     }
 }
 
@@ -192,14 +205,21 @@ pub fn summary_line(c: &Counts, no_data_note: bool) -> String {
     } else {
         String::new()
     };
+    // One line: the builds that ran on the values of another measured version (owner decision 2026-12-01).
+    let inherited = al_builtins::assumptions::inherited_summary().map_or_else(String::new, |l| format!("\n{l}"));
     format!(
-        "Tests: {} total, {} passed{flagged}, {} failed{}{still}, {} not run{}{}",
+        "Tests: {} total, {} passed{flagged}, {} failed{}{still}, {} not run{}{}{}{inherited}",
         c.total,
         c.pass,
         c.fail,
         stubbed(c.stubbed_fail),
         c.not_run,
         stubbed(c.stubbed_not_run),
+        if c.skipped > 0 {
+            format!(", {} skipped", c.skipped)
+        } else {
+            String::new()
+        },
         if no_data_note {
             " (no test data: failures are mostly missing setup data and are not trusted; the not-run counts and reasons are)"
         } else {
@@ -254,6 +274,9 @@ pub fn summary_table(c: &Counts) -> Vec<String> {
         row("failed", c.fail, String::new()),
         row("not run", c.not_run, String::new()),
     ];
+    if c.skipped > 0 {
+        rows.push(row("skipped", c.skipped, String::new()));
+    }
     // Time that went to tests which ended not run (a test the time limit stopped): shown from one second on, so that a
     // run can see what `--skip-after-timeout` would save.
     if c.not_run_time >= std::time::Duration::from_secs(1) {
@@ -297,7 +320,9 @@ pub fn stack_lines(stack: &str) -> Vec<String> {
 ///   draw: every failing test is `fail`.
 /// - A test that did not run is `error` with the message `NotRun: out-of-scope: <reason>`, and `notRun: true`; one that
 ///   the time limit stopped is `error` with `Test exceeded <N>s timeout.` (the sentence v2 used). So `errors` counts the
-///   tests not run, and `skipped` is 0.
+///   tests not run.
+/// - A test the test runner skipped (its OnBeforeTestRun answered false, `Outcome::Skipped`) has `status` `skipped`, `skipped: true` and
+///   the reason as `message`; the document's `skipped` counts them. They are not in `errors` or `notRun`.
 /// - `codeunit`, `codeunitName` and `method` are v3's additions, and so is `clock` on the row of a test the time limit
 ///   stopped: `virtual` when its `Sleep` time stopped it, `cpu` when its CPU time did (issue 5793).
 pub fn json(results: &[&TestResult], exit_code: u8, wall_s: f64) -> String {
@@ -306,7 +331,7 @@ pub fn json(results: &[&TestResult], exit_code: u8, wall_s: f64) -> String {
 
 /// The counts of a part of a run (an entry of a `serve` request), named as in the summary.
 pub fn json_counts(c: &Counts) -> serde_json::Value {
-    serde_json::json!({"passed": c.pass, "flagged": c.flagged, "failed": c.fail, "errors": c.not_run, "notRun": c.not_run, "total": c.total, "notRunSeconds": not_run_seconds(c)})
+    serde_json::json!({"passed": c.pass, "flagged": c.flagged, "failed": c.fail, "errors": c.not_run, "skipped": c.skipped, "notRun": c.not_run, "total": c.total, "notRunSeconds": not_run_seconds(c)})
 }
 
 /// [`json`] of a run with `--tdd` (ADR-051 decision 8) when `tdd_stubs` (every stub of the program) is given: the
@@ -332,7 +357,7 @@ pub fn json_tdd(results: &[&TestResult], exit_code: u8, wall_s: f64, tdd_stubs: 
         "flagged": c.flagged,
         "failed": c.fail,
         "errors": c.not_run,
-        "skipped": 0,
+        "skipped": c.skipped,
         "notRun": c.not_run,
         "total": c.total,
         "exitCode": exit_code,
@@ -359,6 +384,9 @@ pub struct RowOf<'a> {
     pub ui_answered: &'a [String],
     pub slept_ms: u64,
     pub assumptions: &'a [al_builtins::assumptions::Assumption],
+    /// ADR-083 decision 5: the reporter line of a test after a refused step (written for a pass or a failure).
+    pub ran_after_refused: Option<&'a str>,
+    pub refusal: Option<&'a al_testrun::explain::TestDetail>,
 }
 
 impl<'a> From<&'a TestResult> for RowOf<'a> {
@@ -374,6 +402,8 @@ impl<'a> From<&'a TestResult> for RowOf<'a> {
             ui_answered: &r.ui_answered,
             slept_ms: r.slept_ms,
             assumptions: &r.assumptions,
+            ran_after_refused: r.ran_after_refused.as_deref(),
+            refusal: r.refusal.as_deref(),
         }
     }
 }
@@ -391,12 +421,14 @@ impl<'a> From<&'a al_testrun::events::TestEvent> for RowOf<'a> {
             ui_answered: &e.ui_answered,
             slept_ms: e.slept_ms,
             assumptions: &e.assumptions,
+            ran_after_refused: e.ran_after_refused.as_deref(),
+            refusal: e.refusal.as_deref(),
         }
     }
 }
 
 /// The row of a test in `tests[]` of the `--output-json` document and the body of a `test` line of `al-runner serve`:
-/// [`json_row`], the stubs, the answered UI calls, the slept time and `flagged`.
+/// [`json_row`], the stubs, the answered UI calls, the slept time, `flagged` and `ranAfterRefused` (ADR-083).
 pub fn test_row(r: RowOf) -> serde_json::Map<String, serde_json::Value> {
     let mut row = json_row(r.codeunit, r.codeunit_name, r.test, r.outcome, r.call_stack, r.time);
     add_stubs(&mut row, r.stubs);
@@ -407,7 +439,27 @@ pub fn test_row(r: RowOf) -> serde_json::Map<String, serde_json::Value> {
     if matches!(r.outcome, Outcome::Pass) && !r.assumptions.is_empty() {
         row.insert("flagged".into(), serde_json::json!(true));
     }
+    // ADR-083 decision 5: a pass or a failure after a refused step names it (a failure also carries the line in its message).
+    if let (Outcome::Pass | Outcome::Fail(_), Some(line)) = (r.outcome, r.ran_after_refused) {
+        row.insert("ranAfterRefused".into(), serde_json::json!(line));
+    }
+    if let (Outcome::NotRun(_), Some(site)) = (r.outcome, r.refusal) {
+        add_refusal_site(&mut row, site);
+    }
     row
+}
+
+/// `raisedIn` (the routines a refusal left from, innermost first) or `refusedIn` (the routine a refusal decided before the
+/// run belongs to) on the JSON row of a not-run test, the stack `--explain` prints (al-runner issue 9971). Each entry is
+/// `{"who": "codeunit 50100 \"Name\".Routine", "at": "app: path:line:col"}`. Nothing when no place was recorded.
+fn add_refusal_site(row: &mut serde_json::Map<String, serde_json::Value>, site: &al_testrun::explain::TestDetail) {
+    let line = |l: &al_testrun::explain::StackLine| serde_json::json!({"who": l.who, "at": l.at});
+    if !site.raised_in.is_empty() {
+        row.insert("raisedIn".into(), site.raised_in.iter().map(line).collect());
+    }
+    if let Some(l) = &site.refused_in {
+        row.insert("refusedIn".into(), line(l));
+    }
 }
 
 /// `sleptMs` on the JSON row of a test whose `Sleep` calls asked for time: their sum in milliseconds (`Sleep` returns at
@@ -444,6 +496,7 @@ pub fn tdd_block(results: &[&TestResult], all: &[String]) -> Vec<String> {
             Outcome::Pass => "pass",
             Outcome::Fail(_) => "fail",
             Outcome::NotRun(_) => "not run",
+            Outcome::Skipped(_) => "skipped",
         };
         out.push(format!(
             "  {}.{} ({outcome}): {}",
@@ -473,6 +526,10 @@ pub fn json_row(
     let (status, message) = match outcome {
         Outcome::Pass => ("pass", None),
         Outcome::Fail(m) => ("fail", Some(m.clone())),
+        Outcome::Skipped(why) => {
+            t.insert("skipped".into(), json!(true));
+            ("skipped", Some(why.lines().next().unwrap_or("").to_string()))
+        }
         Outcome::NotRun(why) => {
             t.insert("notRun".into(), json!(true));
             if let Some(clock) = stopped_by_clock(why) {
@@ -542,7 +599,7 @@ pub fn junit(
 }
 
 /// The lines under a failed test's line in the run output: its call stack, then the order hint (ADR-066 amendment 12,
-/// decision 2: why the test may pass in BC's order).
+/// decision 2: why the test may pass in BC's order), then the refused step it ran after (ADR-083 decision 5).
 pub fn failure_tail(r: &TestResult) -> String {
     let mut tail: String = stack_lines(&r.call_stack)
         .iter()
@@ -550,6 +607,10 @@ pub fn failure_tail(r: &TestResult) -> String {
         .collect();
     if let Some(h) = &r.order_hint {
         tail.push_str(&format!("\n          order hint: {}", h.text()));
+    }
+    // ADR-083 decision 5: the failure line shows only the message's first line; the reporter line is its last.
+    if let Some(line) = &r.ran_after_refused {
+        tail.push_str(&format!("\n          {line}"));
     }
     tail
 }
@@ -615,6 +676,10 @@ fn suites_of<'a>(
                                 p.push(("stubbed".into(), r.stubs.join(", ")));
                             }
                             p.extend(crate::dev_endpoint_ui::junit_property(r));
+                            // ADR-083 decision 5: the reporter line of a pass or failure after a refused step.
+                            if let (Outcome::Pass | Outcome::Fail(_), Some(line)) = (&r.outcome, &r.ran_after_refused) {
+                                p.push(("ran_after_refused".into(), line.clone()));
+                            }
                             // ADR-070: why a failed test may pass in BC's order (decision 3), and the carried state a
                             // passing test read (decision 4).
                             match (&r.order_hint, &r.outcome) {
@@ -690,6 +755,28 @@ pub fn junit_parts(parts: &[JunitPart], wall_s: f64) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    // al-runner issue 10150 / ADR-083 decision 5: a failure after a refused step carries `ranAfterRefused` like a pass.
+    #[test]
+    fn a_failure_after_a_refused_step_has_the_ran_after_refused_field_and_junit_property() {
+        let line = "ran after refused test X (no answer); the missing state may cause this";
+        for (outcome, has) in [
+            (Outcome::Pass, true),
+            (Outcome::Fail(format!("boom\n{line}")), true),
+            (Outcome::NotRun("r".into()), false),
+        ] {
+            let mut res = r(50100, "T", "A", outcome);
+            res.ran_after_refused = Some(line.into());
+            let row = test_row(RowOf::from(&res));
+            assert_eq!(
+                row.get("ranAfterRefused").and_then(|v| v.as_str()),
+                has.then_some(line),
+                "{row:?}"
+            );
+            let xml = junit(&[&res], None, 0.0, &|_, _| false, &[]);
+            assert_eq!(xml.contains("ran_after_refused"), has, "{xml}");
+        }
+    }
 
     #[test]
     fn the_time_line_has_the_total_first_then_compile_run_and_rate() {
@@ -786,6 +873,8 @@ pub(crate) mod tests {
             order_hint: None,
             cells: None,
             skipped_by_option: false,
+            ran_after_refused: None,
+            refusal: None,
         }
     }
 
@@ -1023,6 +1112,80 @@ pub(crate) mod tests {
         assert!(!summary_line(&c, false).contains("no test data"));
     }
 
+    /// Al-runner issue 9971: a not-run row names where the refusal was raised, the routines innermost first
+    /// (`raisedIn`) or the routine a refusal decided before the run belongs to (`refusedIn`); other outcomes and a
+    /// refusal with no place recorded get neither key.
+    #[test]
+    fn a_not_run_row_carries_where_it_was_refused() {
+        use al_testrun::explain::{StackLine, TestDetail};
+        let line = |who: &str, at: &str| StackLine {
+            who: who.into(),
+            at: at.into(),
+        };
+        let mut run = r(1, "A", "T1", Outcome::NotRun("refused".into()));
+        run.refusal = Some(std::sync::Arc::new(TestDetail {
+            raised_in: vec![
+                line("codeunit 2 \"B\".Inner", "a: src/b.al:9:5"),
+                line("codeunit 1 \"A\".T1", "a: src/a.al:4:9"),
+            ],
+            ..Default::default()
+        }));
+        let row = test_row(RowOf::from(&run));
+        assert_eq!(
+            row["raisedIn"],
+            serde_json::json!([
+                {"who": "codeunit 2 \"B\".Inner", "at": "a: src/b.al:9:5"},
+                {"who": "codeunit 1 \"A\".T1", "at": "a: src/a.al:4:9"}
+            ])
+        );
+        assert!(!row.contains_key("refusedIn"));
+        run.refusal = Some(std::sync::Arc::new(TestDetail {
+            refused_in: Some(line("codeunit 1 \"A\".T1", "a: src/a.al:3:5")),
+            ..Default::default()
+        }));
+        let row = test_row(RowOf::from(&run));
+        assert_eq!(row["refusedIn"]["at"], "a: src/a.al:3:5");
+        assert!(!row.contains_key("raisedIn"));
+        run.refusal = None;
+        let row = test_row(RowOf::from(&run));
+        assert!(!row.contains_key("raisedIn") && !row.contains_key("refusedIn"));
+        let mut pass = r(1, "A", "T2", Outcome::Pass);
+        pass.refusal = Some(Default::default());
+        assert!(!test_row(RowOf::from(&pass)).contains_key("raisedIn"));
+    }
+
+    /// ADR-083 decision 5: a pass after a refused step carries the reporter line in the JUnit property `ran_after_refused`
+    /// and the JSON field `ranAfterRefused` (the same row writer serves `al-runner serve`); a failure carries it in its
+    /// message, and on the console under its first line.
+    #[test]
+    fn a_pass_after_a_refused_step_names_the_step_in_junit_and_json() {
+        let line = "ran after refused test T1 (r); the missing state may cause this";
+        let mut pass = r(1, "A", "T2", Outcome::Pass);
+        pass.assumptions = vec![al_testrun::assumptions::Assumption::RanAfterRefusedStep];
+        pass.ran_after_refused = Some(line.into());
+        let mut fail = r(1, "A", "T3", Outcome::Fail(format!("x\n{line}")));
+        fail.assumptions = pass.assumptions.clone();
+        fail.ran_after_refused = pass.ran_after_refused.clone();
+        let x = junit(&[&pass, &fail], None, 0.0, &|_, _| false, &[]);
+        assert!(
+            x.contains(&format!("name=\"T2\" time=\"0.000\"><properties><property name=\"assumptions\" value=\"ran-after-refused-step\" /><property name=\"ran_after_refused\" value=\"{line}\" /></properties></testcase>")),
+            "{x}"
+        );
+        assert_eq!(x.matches("name=\"ran_after_refused\"").count(), 2, "{x}");
+        let row = test_row(RowOf::from(&pass));
+        assert_eq!(row["ranAfterRefused"], serde_json::json!(line));
+        assert_eq!(row["flagged"], serde_json::json!(true));
+        let row = test_row(RowOf::from(&fail));
+        assert_eq!(row["ranAfterRefused"], serde_json::json!(line));
+        assert!(row["message"].as_str().unwrap().ends_with(line), "{row:?}");
+        // The console shows a failure's first line; the reporter line goes under it.
+        assert!(
+            failure_tail(&fail).ends_with(&format!("\n          {line}")),
+            "{}",
+            failure_tail(&fail)
+        );
+    }
+
     #[test]
     fn a_pass_that_ran_through_an_assumption_is_flagged_in_the_summary_and_junit_and_still_a_pass() {
         let mut flagged = r(1, "A", "T1", Outcome::Pass);
@@ -1056,6 +1219,36 @@ pub(crate) mod tests {
         assert!(x.contains("failures=\"1\""), "{x}");
         assert!(
             !x.contains("name=\"T1\"><skipped") && !x.contains("name=\"T1\"><failure"),
+            "{x}"
+        );
+    }
+
+    /// A test the test runner skipped (`Outcome::Skipped`, al-runner issue 6924) is in the total and its own count, in the
+    /// JSON as `status: skipped`, in JUnit as `<skipped>`; it is no pass, failure or refusal and does not change the exit code.
+    #[test]
+    fn a_test_the_runner_skipped_is_counted_apart_and_does_not_fail_the_run() {
+        let rs = [
+            r(1, "A", "T1", Outcome::Pass),
+            r(1, "A", "T2", Outcome::Skipped("by the runner".into())),
+        ];
+        let refs: Vec<&TestResult> = rs.iter().collect();
+        let c = Counts::of(rs.iter());
+        assert_eq!((c.total, c.pass, c.fail, c.not_run, c.skipped), (2, 1, 0, 0, 1));
+        assert_eq!(
+            summary_line(&c, false),
+            "Tests: 2 total, 1 passed, 0 failed, 0 not run, 1 skipped"
+        );
+        assert_eq!(exit_code(&c, false), 0);
+        let v: serde_json::Value = serde_json::from_str(&json(&refs, 0, 0.0)).unwrap();
+        assert_eq!(
+            (v["skipped"].as_u64(), v["notRun"].as_u64(), v["errors"].as_u64()),
+            (Some(1), Some(0), Some(0))
+        );
+        assert_eq!(v["tests"][1]["status"], "skipped");
+        assert_eq!(v["tests"][1]["message"], "by the runner");
+        let x = junit(&refs, None, 0.0, &|_, _| false, &[]);
+        assert!(
+            x.contains("<skipped message=\"by the runner\" />") && x.contains("skipped=\"1\""),
             "{x}"
         );
     }

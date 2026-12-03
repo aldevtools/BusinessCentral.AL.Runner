@@ -546,12 +546,12 @@ impl Session {
     /// Whether Rec is the row the table field's OnValidate inserted from the line before the control's OnValidate began (:30-37):
     /// the primary key is a Code field, then an AutoIncrement Integer field (:23-27, :44); the AutoIncrement field was blank when
     /// the line started and the Code field holds the line's value; the row is stored and was written after the line started and
-    /// before the control's own OnValidate began (its SystemRowVersion above the store's mark when the line started,
+    /// before the control's own OnValidate began (its write mark above the write clock's mark when the line started,
     /// `new_line_writes`, and not above the mark when the control's OnValidate began, `control_onvalidate`). The table has
     /// no table extension and no event subscriber; with `manual_unbound` (the page with code), manual subscribers nobody binds
     /// are allowed (ListNewLineFactboxesCode.al:255-275). `Inserted::Rewritten` for that row when the control's OnValidate then
     /// wrote it exactly once, with no delete and either no other-table write or one Insert of another table, before or after
-    /// it, the store's row versions moved by those writes only (`code_inserted_extra.rs`, ListNewLineExtraCode.al:443;
+    /// it, the write clock moved by those writes only (`code_inserted_extra.rs`, ListNewLineExtraCode.al:443;
     /// ListNewLineWritesOtherTable.al:630, :654). After a Commit or rollback since `New()` the write log no longer holds the
     /// writes before it: then only the row written once and nothing else written is `Inserted::Rewritten` (:443).
     fn inserted_by_table_field(&mut self, st: &St, manual_unbound: bool) -> Result<Option<Inserted>, Signal> {
@@ -595,7 +595,7 @@ impl Session {
             return Ok(None);
         };
         let by_table_field = |v: i64| (line_mark + 1..=control_mark).contains(&v);
-        let Some(version) = crate::stale_rename::row_version(&table, &stored) else {
+        let Some(version) = self.row_written_at(&rec, &table, &stored)? else {
             return Ok(None);
         };
         if by_table_field(version) {
@@ -625,8 +625,8 @@ impl Session {
                 _ => false,
             }
         };
-        // Each write the cells measure gives one row version (:463, :630, :654), so the store's mark moved by exactly the control's
-        // noted writes: a row version no noted write accounts for (a temporary record's Insert) is not measured.
+        // Each write the cells measure gives one row version (:463, :630, :654), so the write clock moved by exactly the control's
+        // noted writes: a clock step no noted write accounts for (a temporary record's Insert) is not measured.
         let next_version = self.write_mark().0;
         let measured_control_writes = self.tx.writes_since(control.record_writes).is_some_and(|writes| {
             let mut page_writes = writes.iter().filter(|w| w.table == page_table);
@@ -654,14 +654,32 @@ impl Session {
             && self.writes_all_noted()
             && measured_control_writes
             && measured_line_writes
-            && self.coded_rows(st)?.is_some_and(|rows| {
-                let line = table.primary_key(&stored);
-                rows.iter().all(|row| {
-                    Self::same_key(&table.primary_key(row), &line)
-                        || crate::stale_rename::row_version(&table, row).is_some_and(|v| v <= control_mark)
-                })
-            });
+            && self.rows_kept_but_line(st, &rec, &table, &stored, control_mark)?;
         Ok(rewritten.then_some(Inserted::Rewritten))
+    }
+
+    /// Whether every stored row of the page's table but the line's own (`stored`) was last written at or before the write mark
+    /// `mark` (`row_writes.rs`); past 1000 rows not measured (`coded_rows`).
+    fn rows_kept_but_line(
+        &mut self,
+        st: &St,
+        rec: &Rec,
+        table: &al_data::TableDef,
+        stored: &[Value],
+        mark: i64,
+    ) -> Result<bool, Signal> {
+        let Some(rows) = self.coded_rows(st)? else {
+            return Ok(false);
+        };
+        let line = table.primary_key(stored);
+        for row in &rows {
+            if !Self::same_key(&table.primary_key(row), &line)
+                && !self.row_written_at(rec, table, row)?.is_some_and(|v| v <= mark)
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Which measured view holds the inserted row last: alone, or after one row with the same value in the key's first field
@@ -987,9 +1005,12 @@ impl Session {
         // The later SetValue's cells keep Rec as the save left it up to the Update (another table written, :746, or the row
         // modified through another record, :782), or change it only by writing or reading Rec itself again after the save, at
         // Update(false) (ListNewLineExtraCodeCodedRecModify.al :594-:651: Rec's SystemRowVersion moves); Update(true) follows
-        // the save with nothing written (:804). Rows of other tables written there are rows inserted (:746). A field of Rec
-        // set without that, a row of another table modified or deleted, or a write before Update(true), is not measured
-        // (reviews of al-runner PR 8847, 01:00Z and 02:55Z).
+        // the save with nothing written (:804). Rows of other tables written there are rows inserted (:746), or rows stored
+        // before the open that a measured Modify wrote (ListNewLineExtraCodeCodedLaterOtherWrites.al:1267, `typed_other_rows_modified`).
+        // A field of Rec set without that, another modify or a delete of a row of another table, or a write before
+        // Update(true), is not measured (reviews of al-runner PR 8847, 01:00Z and 02:55Z). `rec_written` reads Rec's buffer,
+        // not the stored row's write mark (`row_writes.rs`): whether Rec itself was written or read again since the save is a
+        // fact of the record variable, which a stored row's mark does not give (al-runner issue 10043).
         let mut rec_written = false;
         if typed_extra {
             let rec = self.page_rec(st);

@@ -86,6 +86,9 @@ pub(crate) enum PageRunCall {
     /// the run of Microsoft's Navigate page from a posted document, evidence of the assumption
     /// `data-caption-two-microsoft-opens-skipped` (`data_caption_kept_open.rs`).
     VariableRunOnly,
+    /// `SetTableView(Row)`, `SetRecord(Row)`, then `Run()`, and no other call on the Page variable (the reporter's repro of
+    /// al-runner issue 10025, ReproPartNoRowLinkTest.Codeunit.al:57-60; `no_row_part_served.rs`).
+    VariableAfterSetTableViewAndSetRecord,
     /// Any other run.
     Other,
 }
@@ -105,12 +108,20 @@ impl PageRunCall {
         match st.borrow().code_calls.as_slice() {
             [PageMethod::SetRecord, PageMethod::Run] => Self::VariableAfterSetRecord,
             [PageMethod::Run] => Self::VariableRunOnly,
+            [PageMethod::SetTableView, PageMethod::SetRecord, PageMethod::Run] => {
+                Self::VariableAfterSetTableViewAndSetRecord
+            }
             _ => Self::Other,
         }
     }
 }
 
 impl PageRun {
+    /// The run is AL code's static `Page.Run(Id, Rec)` ([`PageRunCall::StaticWithRecord`]).
+    pub(crate) fn is_static_with_record(&self) -> bool {
+        self.call == PageRunCall::StaticWithRecord
+    }
+
     /// `TestPage.Trap()` variable `trap` takes the page AL code runs on `from` (`run_page_ui_with`): it is caught by the trap,
     /// and `trapped_run` keeps how AL code ran it.
     pub(crate) fn catch_by_trap(trap: &St, from: &St) {

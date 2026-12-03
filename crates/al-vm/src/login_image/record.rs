@@ -45,6 +45,7 @@ pub(crate) struct RecordNode {
     assigned: bool,
     inserted: bool,
     fields_from_other: bool,
+    copied_in: bool,
     dirty_base: Option<Vec<Frozen>>,
     is_dirty_base: DirtyNode,
     last_modify: Option<Vec<Frozen>>,
@@ -208,6 +209,7 @@ impl Walker<'_> {
             assigned,
             inserted,
             fields_from_other,
+            copied_in,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -224,6 +226,8 @@ impl Walker<'_> {
             rolled_read,
             auto_calc_dropped,
             methods,
+            // The image thaws it unset: the group A hand-on then keeps main's refusal.
+            codeunit_read: _,
         } = r;
         let refuse = |what: &str| NotImaged::Value {
             path: path.to_string(),
@@ -315,6 +319,7 @@ impl Walker<'_> {
             assigned: *assigned,
             inserted: *inserted,
             fields_from_other: *fields_from_other,
+            copied_in: *copied_in,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -492,6 +497,7 @@ impl Maker<'_> {
             assigned,
             inserted,
             fields_from_other,
+            copied_in,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -538,6 +544,7 @@ impl Maker<'_> {
             assigned: *assigned,
             inserted: *inserted,
             fields_from_other: *fields_from_other,
+            copied_in: *copied_in,
             dirty_base: rows(dirty_base),
             is_dirty_base: match is_dirty_base {
                 DirtyNode::Unknown(why) => DirtyBase::Unknown(why),
@@ -566,6 +573,7 @@ impl Maker<'_> {
             view_assumption: *view_assumption,
             run_page_link: None,
             page_view: Default::default(),
+            codeunit_read: Default::default(),
             rolled_read: Default::default(),
             auto_calc_dropped: *auto_calc_dropped,
             methods: *methods,

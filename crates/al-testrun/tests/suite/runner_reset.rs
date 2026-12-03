@@ -17,8 +17,11 @@ use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun};
 
+// "Reset Row" has TableType = CRM and 130301 uses a temporary record of it, so that `LockTable(true, true)` is a mid-run
+// refusal (`lock_table_wait.rs`: corpus PR 1858 measures CRM tables only through their connection). A probe of that shape
+// turns this test red.
 const BASE: &str = r#"
-table 50900 "Reset Row" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+table 50900 "Reset Row" { TableType = CRM; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
 
 codeunit 50900 "Reset Log"
 {
@@ -52,7 +55,7 @@ codeunit 130301 "Reset State Before Test Run"
     trigger OnRun()
     var
         L: Codeunit "Reset Log";
-        R: Record "Reset Row";
+        R: Record "Reset Row" temporary;
     begin
         Randomize(1);
         L.Add('130301');
@@ -211,6 +214,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn run() -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -223,6 +227,7 @@ fn run() -> CorpusRuntime {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,
@@ -286,10 +291,18 @@ fn a_reset_that_is_refused_refuses_the_test_and_names_the_codeunit() {
 }
 
 /// 130301 reseeds the `Random` sequence before every test method (`LibraryRandom.SetSeed(1)`), so what a test draws
-/// does not depend on what the tests before it drew: a failure after a failed test that drew is trusted.
+/// does not depend on what the tests before it drew: a failure after a failed test that drew names no failed test
+/// (ADR-083 decision 1). The strict session runs these codeunits after one whose runner step was refused, so each
+/// failure names that codeunit (decision 1, `--strict-order`).
 #[test]
 fn after_the_runners_reseed_a_failure_that_draws_does_not_depend_on_earlier_draws() {
     let rt = run();
-    assert_eq!(outcome(&rt, "A_FailsAfterDrawing"), Outcome::Fail("first".into()));
-    assert_eq!(outcome(&rt, "B_FailsAfterDrawing"), Outcome::Fail("second".into()));
+    for (test, first) in [("A_FailsAfterDrawing", "first\n"), ("B_FailsAfterDrawing", "second\n")] {
+        let o = outcome(&rt, test);
+        assert!(
+            matches!(&o, Outcome::Fail(m) if m.starts_with(first) && m.contains("ran after refused codeunit Reset Refused")
+                && !m.contains("ran after failed test")),
+            "{test}: {o:?}"
+        );
+    }
 }

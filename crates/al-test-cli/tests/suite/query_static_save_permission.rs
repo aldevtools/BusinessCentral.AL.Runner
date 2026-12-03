@@ -3,7 +3,7 @@
 //! `Query.Open` takes (Y24PermExecute.al:62-63, Query Execute denied). A granted query saves; what a denied one raises in
 //! SaveAs is not pinned, so that is refused.
 
-use super::y48_platform_probes::{outcomes, outcomes_edited};
+use super::y48_platform_probes::{outcomes_alone, outcomes_edited};
 use al_test_cli::report::Outcome;
 
 const SRC: &str = r#"
@@ -33,7 +33,7 @@ codeunit 50000 T { Subtype = Test; TestPermissions = Disabled;
 
 #[test]
 fn static_save_as_checks_the_query_of_its_number() {
-    let o = outcomes(SRC);
+    let o = outcomes_alone(SRC);
     let get = |name: &str| {
         &o.iter()
             .find(|(n, _)| n == name)

@@ -73,6 +73,7 @@ fn run_full(
     dotnet: al_vm::dotnet::DotNetConfig,
 ) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -85,6 +86,7 @@ fn run_full(
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,
@@ -385,6 +387,7 @@ codeunit 60103 ResourceTests
 "#
         .to_string();
         let manifest = |p: &str, resources: Vec<(String, Vec<u8>)>| Manifest {
+            implied_dependencies: Vec::new(),
             publisher: p.into(),
             version: "1.0.0.0".into(),
             resources,
@@ -397,6 +400,7 @@ codeunit 60103 ResourceTests
             translations: false,
             package_data: false,
             package_data_files: Vec::new(),
+            web_services: Default::default(),
             translation_files: Vec::new(),
             translation_source: None,
             runtime: None,
@@ -471,6 +475,7 @@ codeunit 60111 LoginTests
 
 fn login_run(cache: &Path) -> Outcome {
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -483,6 +488,7 @@ fn login_run(cache: &Path) -> Outcome {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,
@@ -572,6 +578,7 @@ fn run_apps(
     opts: RunOptions,
 ) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -584,6 +591,7 @@ fn run_apps(
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,
@@ -826,12 +834,20 @@ fn a_run_with_tdd_gets_a_baseline_of_its_own() {
     // With `--tdd` the missing procedure is a stub and the install code runs to its end; without, it does not run.
     let with = go(true);
     assert_eq!(outcome_of(&with, "SeesTheInstallRow"), Outcome::Pass);
-    // Without, the install routine does not compile, and a test of the table it writes is held back. A run that took
-    // the baseline of the run with `--tdd` would find the row.
+    // Without, the install routine does not compile; a test of the table it writes runs after it, flagged (ADR-083
+    // decision 2), and finds no row. A run that took the baseline of the run with `--tdd` would find the row.
     let without = go(false);
-    let held = outcome_of(&without, "SeesNoInstallRow");
+    let held = without
+        .results()
+        .iter()
+        .find(|r| r.test == "SeesNoInstallRow")
+        .expect("ran")
+        .clone();
     assert!(
-        matches!(&held, Outcome::NotRun(why) if why.contains("could not run")),
+        held.outcome == Outcome::Pass
+            && held
+                .assumptions
+                .contains(&al_builtins::assumptions::Assumption::RanAfterRefusedStep),
         "the baseline of the run with --tdd is not taken: {held:?}"
     );
     assert_eq!(files(dir.path()).len(), 2, "--tdd is part of the key");
@@ -949,6 +965,7 @@ codeunit 60101 DataTests { Subtype = Test;
     end; }
 "#;
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -961,6 +978,7 @@ codeunit 60101 DataTests { Subtype = Test;
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,

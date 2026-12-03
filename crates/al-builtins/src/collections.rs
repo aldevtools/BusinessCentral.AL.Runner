@@ -3,7 +3,7 @@
 //! existing key raise Unsupported.
 //!
 //! A search (`Contains`, `IndexOf`, `Remove`, a Dictionary key) refuses when `ops::compare` refuses
-//! (`eq`).
+//! (`eq`). A List of a JSON type compares by content where corpus PR 1742 (merged, not yet pinned) measures it (`search_eq`).
 
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal};
@@ -38,7 +38,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("List.Contains#1", |_, r, a| {
         read_list(r, |l| {
             refuse_unmeasured_search(l, &a[0], "Contains")?;
-            Ok(Value::Boolean(position_checked(l, &a[0])?.is_some()))
+            Ok(Value::Boolean(position_checked(l, &a[0], "Contains")?.is_some()))
         })
     }),
     ("List.Count#1", |_, r, _| {
@@ -84,7 +84,9 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("List.IndexOf#1", |_, r, a| {
         read_list(r, |l| {
             refuse_unmeasured_search(l, &a[0], "IndexOf")?;
-            Ok(Value::Integer(position_checked(l, &a[0])?.map_or(0, |p| p as i32 + 1)))
+            Ok(Value::Integer(
+                position_checked(l, &a[0], "IndexOf")?.map_or(0, |p| p as i32 + 1),
+            ))
         })
     }),
     ("List.LastIndexOf#1", |_, r, a| {
@@ -97,7 +99,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             refuse_unmeasured_search(l, &a[0], "LastIndexOf")?;
             let mut at = 0;
             for (i, x) in l.iter().enumerate().rev() {
-                if eq(x, &a[0])? {
+                if search_eq(x, &a[0], "LastIndexOf")? {
                     at = i as i32 + 1;
                     break;
                 }
@@ -121,9 +123,9 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             refuse_unmeasured_search(l, &a[0], "Remove")?;
             // A Dictionary is found by identity, any other one cannot be compared (corpus:"LT CS Collections"/DictionaryList_ContainsAndIndexOf).
             let at = if dictionary {
-                position_checked(l, &a[0])?
+                position_checked(l, &a[0], "Remove")?
             } else {
-                position(l, &a[0])?
+                position(l, &a[0], "Remove")?
             };
             Ok(Value::Boolean(match at {
                 Some(p) => {
@@ -393,24 +395,60 @@ fn dict_insert(d: &mut Vec<(Value, Value)>, k: Value, v: Value) {
 }
 
 /// `Contains`, `IndexOf`, `LastIndexOf` and `Remove` refuse when the searched value or an element of the list is of a type
-/// whose comparison no corpus case measures ([`unmeasured_compare`]). For a JSON type that is only when the list has an
-/// element (an empty list compares nothing and answers as before); an XML search refuses on an empty list too, until corpus
-/// PR 1422 is pinned (al-runner issue 8165).
+/// whose comparison no corpus case measures ([`unmeasured_compare`]). A JSON type is not refused here: `search_eq` compares
+/// each element and refuses a pair in no cell (an empty list compares nothing and answers as before); an XML search refuses
+/// on an empty list too, until corpus PR 1422 is pinned (al-runner issue 8165).
 /// This includes the XmlNode that AsXmlNode of an unassigned XmlElement returned (al-builtins `xml/unassigned_element.rs`).
 /// A list holds values of one AL type (a list of Variant does not compile: must-not-compile/cases/2770-list-of-variant.al:1,
 /// 1747-collection-of-variant.al:1), so the searched value and the first element decide.
 fn refuse_unmeasured_search(l: &[Value], v: &Value, member: &str) -> Result<(), Signal> {
+    // A JSON search compares element by element (`search_eq`).
+    if is_json(v) {
+        return Ok(());
+    }
     let kind = match l.first() {
         None if is_xml_handle(v) => unmeasured_compare(v),
         None => None,
         Some(e) => unmeasured_compare(v).or_else(|| unmeasured_compare(e)),
     };
-    if let Some(kind) = kind {
-        return Err(Signal::unsupported(format!(
-            "List.{member} on a list of {kind}: how BC compares them is not measured"
-        )));
+    match kind {
+        Some(kind) => Err(unmeasured_search(kind, member)),
+        None => Ok(()),
     }
-    Ok(())
+}
+
+fn unmeasured_search(kind: &str, member: &str) -> Signal {
+    Signal::unsupported(format!(
+        "List.{member} on a list of {kind}: how BC compares them is not measured"
+    ))
+}
+
+/// A value of one of the four JSON types.
+fn is_json(v: &Value) -> bool {
+    use crate::library_kind::LibraryKind as K;
+    matches!(
+        v,
+        Value::Library(K::JsonObject | K::JsonArray | K::JsonValue | K::JsonToken, _)
+    )
+}
+
+/// Whether the element `x` equals the searched `v` for `List.{member}`. Two JSON values compare by content in the cells of
+/// corpus PR 1742 (`json::list_search_equal`, assumption `list-search-json`); a pair in no cell refuses, as every JSON search
+/// did before. Any other value: `eq`.
+fn search_eq(x: &Value, v: &Value, member: &str) -> Result<bool, Signal> {
+    if !is_json(v) {
+        return eq(x, v);
+    }
+    match crate::json::list_search_equal(x, v)? {
+        Some(equal) => {
+            crate::assumptions::assume(crate::assumptions::Assumption::ListSearchJson);
+            Ok(equal)
+        }
+        None => Err(unmeasured_search(
+            unmeasured_compare(v).unwrap_or("JSON values"),
+            member,
+        )),
+    }
 }
 
 /// The kinds of value whose comparison no corpus case measures, named for the refusal, where `eq` would answer "not equal":
@@ -470,7 +508,7 @@ fn eq(a: &Value, b: &Value) -> Result<bool, Signal> {
 
 /// `Contains` and `IndexOf`: a list of interfaces does not support them, and two lists are the same list or cannot be compared
 /// (corpus:"LT ClT List Complex"/Interface_List `af33`, `af35`, Nested_ListOfList, Nested_ListOfListEquality).
-fn position_checked(l: &[Value], v: &Value) -> Result<Option<usize>, Signal> {
+fn position_checked(l: &[Value], v: &Value, member: &str) -> Result<Option<usize>, Signal> {
     if matches!(v, Value::Codeunit(_)) {
         return error_code(
             "The function is not supported on lists of type 'Microsoft.Dynamics.Nav.Runtime.NavInterfaceHandle'.",
@@ -509,12 +547,12 @@ fn position_checked(l: &[Value], v: &Value) -> Result<Option<usize>, Signal> {
         }
         return Ok(None);
     }
-    position(l, v)
+    position(l, v, member)
 }
 
-fn position(l: &[Value], v: &Value) -> Result<Option<usize>, Signal> {
+fn position(l: &[Value], v: &Value, member: &str) -> Result<Option<usize>, Signal> {
     for (i, x) in l.iter().enumerate() {
-        if eq(x, v)? {
+        if search_eq(x, v, member)? {
             return Ok(Some(i));
         }
     }

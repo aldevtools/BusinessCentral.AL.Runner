@@ -315,7 +315,6 @@ fn sleep_time_past_the_test_timeout_is_reported_as_a_timeout() {
             [Test] procedure UnderTheLimit() begin Sleep(2000); Sleep(999); end; }",
     );
     let a = app.to_str().unwrap();
-    let started = std::time::Instant::now();
     let o = alrunner(&[
         "test",
         a,
@@ -325,7 +324,6 @@ fn sleep_time_past_the_test_timeout_is_reported_as_a_timeout() {
         "3",
         "--output-json",
     ]);
-    assert!(started.elapsed() < std::time::Duration::from_secs(3), "Sleep waited");
     assert_eq!(code(&o), 7, "{}", text(&o));
     let j = json_of(&o);
     for t in ["PollsForEver", "LongSleep"] {
@@ -340,6 +338,9 @@ fn sleep_time_past_the_test_timeout_is_reported_as_a_timeout() {
     let under = row(&j, "Codeunit50410.UnderTheLimit");
     assert_eq!(under["status"], "pass");
     assert!(under.get("clock").is_none(), "only a stopped test has `clock`: {under}");
+    // Sleep does not wait: the real time of the test stays below the 2999 ms its Sleeps ask for. The runner's own time
+    // of the test, not the time of the whole process (its compile slows down on a busy machine; issue 9761).
+    assert!(under["durationMs"].as_u64().unwrap() < 2999, "Sleep waited: {under}");
 }
 
 /// LethAL asked for the summed `Sleep` time of a test as its own field: `sleptMs` on the row of `--output-json` is the
@@ -378,4 +379,66 @@ fn output_json_has_the_slept_time_of_each_test() {
     assert!(row(&j, "Codeunit50411.NoSleep").get("sleptMs").is_none(), "{j}");
     assert_eq!(row(&j, "Codeunit50411.SleepsThenFails")["sleptMs"], 40, "{j}");
     assert_eq!(row(&j, "Codeunit50411.PastTheLimit")["sleptMs"], 5000, "{j}");
+}
+
+/// Al-runner issue 9971: a test refused while it ran has `raisedIn` on its `--output-json` row, the stack `--explain`
+/// prints (the refusal of `Date2DMY` of an undefined date is pinned in `al-test-cli` `explain_site.rs`); a passing row has none.
+#[test]
+fn output_json_names_where_a_refused_test_was_refused() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("refsite");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000009971", "RefSite", &[]),
+    );
+    write(
+        &dir,
+        "src/t.al",
+        "codeunit 63100 T\n{\n    Subtype = Test;\n\n    [Test]\n    procedure Passes()\n    begin\n    end;\n\n    [Test]\n    procedure ReadsTheUndefinedDate()\n    var\n        a: Integer; d: Date;\n    begin\n        a := Date2DMY(d, 6);\n    end;\n}\n",
+    );
+    let o = alrunner(&["test", dir.to_str().unwrap(), "--no-download", "--output-json"]);
+    let v = json_of(&o);
+    let refused = row(&v, "Codeunit63100.ReadsTheUndefinedDate");
+    assert_eq!(refused["notRun"], true, "{v}");
+    let raised = refused["raisedIn"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no raisedIn: {v}"));
+    assert_eq!(raised.len(), 1, "{v}");
+    assert_eq!(raised[0]["who"], "codeunit 63100 \"T\".ReadsTheUndefinedDate");
+    // App name and a path relative to the app: no host path.
+    assert_eq!(raised[0]["at"], "RefSite: src/t.al:15:9", "{v}");
+    assert!(refused.get("refusedIn").is_none(), "{v}");
+    assert!(row(&v, "Codeunit63100.Passes").get("raisedIn").is_none());
+}
+
+/// Al-runner issue 9971: a test refused before the run (a lowering reason) has `refusedIn`, the statement the reason came
+/// from, and no `raisedIn` (pinned for `--explain` in `al-test-cli` `explain_site.rs`).
+#[test]
+fn output_json_names_the_routine_a_test_was_refused_in_before_the_run() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("refsite2");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000009972", "RefSite", &[]),
+    );
+    write(
+        &dir,
+        "src/t.al",
+        "codeunit 63101 T\n{\n    Subtype = Test;\n\n    [Test]\n    procedure NeedsAnUnimplementedBuiltin()\n    var\n        v: Text;\n    begin\n        v := Debugger.GetLastErrorText();\n    end;\n}\n",
+    );
+    let o = alrunner(&["test", dir.to_str().unwrap(), "--no-download", "--output-json"]);
+    let v = json_of(&o);
+    let refused = row(&v, "Codeunit63101.NeedsAnUnimplementedBuiltin");
+    assert_eq!(refused["notRun"], true, "{v}");
+    assert_eq!(
+        refused["refusedIn"]["who"], "codeunit 63101 \"T\".NeedsAnUnimplementedBuiltin",
+        "{v}"
+    );
+    assert_eq!(
+        refused["refusedIn"]["at"], "RefSite: src/t.al:10:9 (the statement the refusal came from)",
+        "{v}"
+    );
+    assert!(refused.get("raisedIn").is_none(), "{v}");
 }

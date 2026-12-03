@@ -121,6 +121,23 @@ pub enum TextConstFrom {
     TextConst,
 }
 
+/// What `Value::CaptionedOption` holds: the ordinal, the field's member names, its source captions and the number of the
+/// field's table (whose app decides whether a translation file gives other captions).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaptionedOption {
+    pub ordinal: i32,
+    pub members: std::sync::Arc<[String]>,
+    pub captions: std::sync::Arc<[String]>,
+    pub table: i32,
+}
+
+impl CaptionedOption {
+    /// The Option with the member names: the value a Variant held before the captions (main's value).
+    pub fn members_value(&self) -> Value {
+        Value::Option(self.ordinal, self.members.clone())
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Value {
     /// An unassigned Variant.
@@ -149,6 +166,9 @@ pub enum Value {
     DateFormula(String),
     /// Ordinal and the option's member names (needed by Format).
     Option(i32, std::sync::Arc<[String]>),
+    /// An Option field with an OptionCaption put into a Variant: only a Variant ever holds it; what every reader gets is
+    /// `conv::option_field_variant`.
+    CaptionedOption(Box<CaptionedOption>),
     Enum(u32, i32),
     List(Rc<RefCell<ListVec>>),
     Dictionary(Rc<RefCell<Vec<(Value, Value)>>>),
@@ -691,6 +711,9 @@ pub struct RecordState {
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
     pub fields_from_other: bool,
+    /// A `Record.Copy` or `RecordRef.Copy` put another record's buffer and view into this one since the last `Clear` (al-vm
+    /// `recmeta.rs` `record_copy`). Read only by the measured call of al-vm `records/insert_delete_xrec.rs`.
+    pub copied_in: bool,
     /// What a RecordRef last read or wrote into the buffer: `RecordRef.IsDirty` compares with it, not with the stored row
     /// (corpus:"LT RecRef IsDirty Edges"/IsDirty_TwoRefs_OtherModifies). `None` when the
     /// buffer came from elsewhere (GetTable, Init).
@@ -736,6 +759,24 @@ pub struct RecordState {
     pub page_view: PageViewMark,
     /// The record methods the variable ran (see [`crate::record_op::MethodTrail`]).
     pub methods: crate::record_op::MethodTrail,
+    /// The buffer holds the row a Get or FindFirst of codeunit code read (see [`CodeunitRead`]).
+    pub codeunit_read: CodeunitRead,
+}
+
+/// The buffer holds the row a `Get` or `FindFirst` statement of codeunit code (no event subscriber) read into this variable,
+/// and since then no record method ran on it but Validate and the Insert and Modify of AL code, and no whole record was
+/// written into it: the record of the group A cells of assumption `by-value-hand-on-view` (al-vm
+/// `records/codeunit_read.rs`, which sets and ends it).
+///
+/// `Clone` gives `false`: a copy of a record state (`:=`, Record.Copy, a record passed by value, xRec, a RecordRef's
+/// record) is not the variable that read the row, and no cell measures one.
+#[derive(Debug, Default)]
+pub struct CodeunitRead(pub bool);
+
+impl Clone for CodeunitRead {
+    fn clone(&self) -> Self {
+        CodeunitRead(false)
+    }
 }
 
 /// The group-2 filters a List or Document page's SourceTableView put on its Rec, as the page applied them, with the page
@@ -1882,6 +1923,9 @@ pub struct ModuleInfoState {
     /// The module BC makes up for the null app id: only its data version is pinned
     /// (corpus:"Probe Environment Contracts"/EnvironmentInformation_Name_AndApplicationFamily, corpus:"Probe Environment Contracts"/EnvironmentInformation_CanStartSession_AndPowerPlatformEnvironment); the other properties are refused.
     pub synthesized: bool,
+    /// The assumption a read of `dependencies` rests on: the list differs without the dependencies a corpus run added
+    /// for the app's floors (al-vm `app_graph.rs`, `application-floor-implies-dependencies`). `None` for every other list.
+    pub dependencies_assume: Option<crate::assumptions::Assumption>,
 }
 
 /// The global variables of one codeunit instance.
@@ -1929,6 +1973,9 @@ pub enum SingleMark {
     /// Like `Assumed`, for a read from a test method, the code it reaches but handler functions, and session-open code;
     /// a read in a handler function or one of the test runner's steps around a test is refused.
     AssumedInTest(crate::assumptions::Assumption),
+    /// What the run's held login left in it (al-testrun runtime/held_login.rs `mark_held_singles`): every read of one of
+    /// its globals marks these entries.
+    Held(crate::assumptions::HitBits),
 }
 
 thread_local! {
@@ -2043,6 +2090,10 @@ pub enum LibraryValue {
         name: String,
         key: Vec<Value>,
     },
+    /// A `RecordId` of a table number that no table has: `Evaluate` into a RecordId variable makes it from `<number>: <key>` (al-vm
+    /// `recordid_table_name::record_id_of_no_table`). Only `Format`, `TableNo`, `Record.Get` and `RecordRef.Get` read it; every
+    /// other reader refuses.
+    RecordIdNoTable(u32),
     /// A `WebServiceActionContext` that has been written to (an untouched one is `Empty`).
     WebServiceAction(WebServiceActionState),
     /// A `SessionSettings` that has been written to (an untouched one is `Empty`).
@@ -2081,8 +2132,8 @@ pub enum LibraryValue {
     Json(crate::json::JsonCell),
     /// A node behind an Xml* handle.
     Xml(crate::xml::XmlCell),
-    /// An XmlNodeList: a snapshot of nodes.
-    XmlList(Vec<crate::json::Handle>),
+    /// An XmlNodeList: a snapshot of nodes and the call that made it (`ListOrigin`).
+    XmlList(Vec<crate::json::Handle>, crate::xml::ListOrigin),
     /// An XmlAttributeCollection: a view of one element's attributes.
     XmlAttrs(crate::json::Handle),
     /// An XmlNameTable (opaque).
@@ -2113,6 +2164,17 @@ pub enum LibraryValue {
         Option<Rc<crate::stream::OutOpen>>,
         Option<u32>,
     ),
+}
+
+/// The table number of the `LibraryValue::RecordIdNoTable` that `v` holds.
+pub fn record_id_no_table(v: &Value) -> Option<u32> {
+    let Value::Library(_, h) = v else {
+        return None;
+    };
+    match &*h.borrow() {
+        LibraryValue::RecordIdNoTable(n) => Some(*n),
+        _ => None,
+    }
 }
 
 impl LibraryValue {
@@ -2310,6 +2372,7 @@ impl Value {
                 None => k == "option",
             },
             Value::Enum(..) => k == "option",
+            Value::CaptionedOption(c) => c.members_value().is(kind),
             Value::List(_) => k == "list",
             Value::Dictionary(_) => k == "dictionary",
             Value::Array(_) => false,

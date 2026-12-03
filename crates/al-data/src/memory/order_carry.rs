@@ -187,9 +187,9 @@ fn place(
     let at = order.partition_point(|k| {
         let k: &Key = k;
         let r = if k == key {
-            stale.or_else(|| table.get(k))
+            stale.or_else(|| table.row(k))
         } else {
-            table.get(k)
+            table.row(k)
         };
         match r {
             Some(r) => KeyOrder::sorting(t, j).cmp_rows(r, row).then_with(|| k.cmp(key)) == Ordering::Less,

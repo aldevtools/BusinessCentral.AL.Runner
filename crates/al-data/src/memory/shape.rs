@@ -24,7 +24,6 @@ pub struct CommittedMarks {
 impl MemStore {
     /// The committed marks the rows leave out ([`CommittedMarks`]).
     pub fn committed_marks(&self) -> CommittedMarks {
-        self.footprint_everything("an export of the store");
         let emptied = self.committed_emptied();
         let mut copies: Vec<(String, String)> = (self.committed_copies.iter())
             .map(|(k, v)| (k.to_string(), v.to_string()))
@@ -93,6 +92,6 @@ impl<'a> CommittedRows<'a> {
 
     /// The rows in key order, by reference.
     pub fn rows(&self) -> impl Iterator<Item = &'a crate::Row> + 'a {
-        self.table.iter().map(|(_, row)| row)
+        self.table.rows()
     }
 }

@@ -60,13 +60,53 @@ impl Session {
             && !self.install_scope
     }
 
+    /// The read-side checks of a record operation before it runs: the unseeded-read, coverage and company-table refusals.
+    fn read_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
+        if matches!(
+            method,
+            RecordOp::Find
+                | RecordOp::FindFirst
+                | RecordOp::FindLast
+                | RecordOp::FindSet
+                | RecordOp::Next
+                | RecordOp::Count
+                | RecordOp::IsEmpty
+                | RecordOp::CalcSums
+        ) {
+            let temporary = rec.borrow().temporary;
+            self.unseeded_read(t, temporary, method.name())?;
+            self.coverage_read(t, temporary)?;
+            // `Count` stays answered (it counts only the companies the runtime knows): refusing it loses the baseline case
+            // session-system/TestProbeSessionMiscContracts.al:Company_Names (69815, `Count() >= 1`). Kept, not pinned.
+            if !temporary && self.is_company_table(t) && method != RecordOp::Count {
+                self.company_table_read(rec, method.name())?;
+            }
+        }
+        if matches!(
+            method,
+            RecordOp::Get | RecordOp::GetBySystemId | RecordOp::CalcFields | RecordOp::LoadFields
+        ) {
+            let temporary = rec.borrow().temporary;
+            self.coverage_read(t, temporary)?;
+        }
+        Ok(())
+    }
+
+    /// The table of `rec`, after marking a record op on it for al-vm `AppGraph::mark_reached` (a table of an app whose
+    /// compile used an implied dependency, or one such an app extends; temporary records too).
+    fn table_reached(&self, rec: &Rec) -> Result<std::sync::Arc<TableDef>, Signal> {
+        let t = self.table(rec)?;
+        self.engine.events.apps.mark_reached(t.object as usize);
+        Ok(t)
+    }
+
     pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.connection_check(rec)?;
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
         }
         Self::view_and_source_marks(method, rec, args)?;
-        let t = self.table(rec)?;
+        let t = self.table_reached(rec)?;
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
         if !rec.borrow().temporary {
@@ -82,40 +122,12 @@ impl Session {
             ));
         }
         self.table_op_checks(&t, rec, method, args)?;
-        // The impact trace, and a subscriber whose install order is not known run once under watch (order_trial.rs).
-        self.note_table_op(t.object, method.writes(), rec.borrow().temporary)?;
+        self.note_table(t.object, method.writes());
         if !rec.borrow().temporary {
-            self.note_footprint_table(t.object);
             self.note_watch_site(t.object);
         }
         self.note_row_code_record_op(method, rec);
-        if matches!(
-            method,
-            RecordOp::Find
-                | RecordOp::FindFirst
-                | RecordOp::FindLast
-                | RecordOp::FindSet
-                | RecordOp::Next
-                | RecordOp::Count
-                | RecordOp::IsEmpty
-                | RecordOp::CalcSums
-        ) {
-            let temporary = rec.borrow().temporary;
-            self.unseeded_read(&t, temporary, method.name())?;
-            self.coverage_read(&t, temporary)?;
-            // `Count` stays answered (it counts only the companies the runtime knows): refusing it loses the baseline case
-            // session-system/TestProbeSessionMiscContracts.al:Company_Names (69815, `Count() >= 1`). Kept, not pinned.
-            if !temporary && self.is_company_table(&t) && method != RecordOp::Count {
-                self.company_table_read(rec, method.name())?;
-            }
-        }
-        if matches!(
-            method,
-            RecordOp::Get | RecordOp::GetBySystemId | RecordOp::CalcFields | RecordOp::LoadFields
-        ) {
-            let temporary = rec.borrow().temporary;
-            self.coverage_read(&t, temporary)?;
-        }
+        self.read_checks(method, rec, &t)?;
         let cx = self.cx_for(rec, &t)?;
         // A Count or IsEmpty of a table whose demo rows the corpus database holds, before the session's own code wrote to it:
         // BC counts 1 Company Information row and 36 Accounting Period rows (session-system/company/
@@ -449,7 +461,7 @@ impl Session {
             }
             RecordOp::Clear => self.clear_record(&t, rec),
             RecordOp::Insert => {
-                let of_al = self.take_write_of_al(WriteOfAl::Insert);
+                let (of_al, statement) = (self.take_write_of_al(WriteOfAl::Insert), !self.ret_used);
                 if !rec.borrow().temporary {
                     self.page_metadata_before_insert(&t, &rec.borrow().fields)?;
                 }
@@ -478,6 +490,7 @@ impl Session {
                     .position(|f| f.id == 2_000_000_000)
                     .map(|i| rec.borrow().fields[i].clone());
                 let at_call = self.rec_at_ext_before_call(&t, run, "OnBeforeInsert", "OnInsert", false, rec);
+                let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec, None);
                 self.assign_system_id(&t, rec, keep_id);
                 let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
                 // The id the platform gave the row, before any event or trigger could change it.
@@ -493,13 +506,11 @@ impl Session {
                 if run {
                     // The extension's triggers bracket the base table's own (tableextensiontrigger/
                     // TestTableExtensionTableTriggers_Tests.al); Insert(false) runs none of them.
-                    self.run_ext_trigger_unmeasured_xrec(&t, "OnBeforeInsert", rec)?;
-                    let insert_xrec = at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(insert_xrec);
-                    if let Some(tr) = self.table_trigger(&t, "OnInsert") {
-                        self.run_trigger(t.object as usize, tr, rec, insert_xrec.as_ref())?;
-                    }
+                    self.run_insert_delete_ext_trigger(&t, "OnBeforeInsert", rec, call.as_ref())?;
+                    let by = ByStatement::of(call.as_ref(), of_al);
+                    self.run_insert_delete_table_trigger(&t, "OnInsert", rec, by, at_call, insert_xrec)?;
                     self.document_service_insert(&t, rec)?;
-                    self.run_ext_trigger_unmeasured_xrec(&t, "OnInsert", rec)?;
+                    self.run_insert_delete_ext_trigger(&t, "OnInsert", rec, call.as_ref())?;
                 }
                 // The SystemId the OnBeforeInsertEvent subscribers and the insert triggers left in the buffer.
                 let mut set_by_code = id_slot.map(|i| rec.borrow().fields[i].clone());
@@ -526,7 +537,7 @@ impl Session {
                 }
                 // The database event follows the table's triggers and precedes the write
                 // (record/TestTriggerDispatchOrder.al:TriggerOrder_Insert_RecordPipeline_IsStable).
-                self.global_trigger(&t, GlobalOp::Insert, rec, None)?;
+                self.global_trigger_of(&t, GlobalOp::Insert, rec, None, of_al && statement && !run && !keep_id)?;
                 // The platform's own User trigger runs below the events and triggers (usertable.rs).
                 let user_row = self.is_user_row(&t, rec.borrow().temporary);
                 if user_row {
@@ -570,7 +581,7 @@ impl Session {
                 }
                 self.check_code_storage(&t, rec, false)?;
                 self.sql_timestamp_before(&t, rec, None)?;
-                let old_version = self.bump_row_version(&t, rec);
+                let (old_version, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 self.sql_timestamp_after(&t, rec);
                 let stamped = self.stamp_insert(&t, rec);
                 // The key is chosen below the trigger: OnInsert starts with it still 0 and a
@@ -629,17 +640,16 @@ impl Session {
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
-                match self
-                    .store_for(rec)?
-                    .insert(&cx, &t, stored)
+                let store = self.store_for(rec)?;
+                store.mark_next_write(mark);
+                // A whole key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
+                match store
+                    .insert_appending(&cx, &t, stored, appended_key::counter_gave_the_key(&t, auto, taken))
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
-                    InsertOutcome::Inserted => {
-                        if let Some(ops) = pre_ops {
-                            let plain = !run && auto.is_none() && rec.borrow().company.is_none();
-                            self.sql.pre_insert(t.object, plain, ops);
-                            self.sql.pre_inserted(al_data::memory::store_ops());
-                        }
+                    (InsertOutcome::Inserted, appended) => {
+                        let plain = !run && auto.is_none() && rec.borrow().company.is_none();
+                        self.sql.pre_insert(t.object, plain, pre_ops);
                         self.note_insert(rec, &t, before, run);
                         self.queue_stored_row(rec, &t);
                         Self::blobs_after_insert(rec, &t, empty_blob, &never_loaded);
@@ -648,16 +658,17 @@ impl Session {
                         if let (Some(a), false) = (auto, taken) {
                             self.note_explicit_key(&t, a, &row, &cx.company);
                         }
+                        self.mark_appended_key(rec, auto, appended);
                         if user_row {
                             self.user_after_insert(&t, rec)?;
                         }
                         if run {
-                            self.run_ext_trigger_unmeasured_xrec(&t, "OnAfterInsert", rec)?;
+                            self.run_insert_delete_ext_trigger(&t, "OnAfterInsert", rec, call.as_ref())?;
                         }
                         self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                         Ok(Value::Boolean(true))
                     }
-                    InsertOutcome::AlreadyExists => {
+                    (InsertOutcome::AlreadyExists, _) => {
                         // A duplicate key in Active Session: Insert with a return value answers false and leaves an error whose
                         // text is not pinned (metadata/platform-tables/RvActiveSessionWrites.al:136-171, "Error code:
                         // 85132273" on Linux, a suspect). Its statement form is not pinned.
@@ -717,7 +728,7 @@ impl Session {
                             // DK_AfterEvent_InsertFalse, DK_ExtAfterTrigger_Statement, DK_AfterEvent_ReadInsideSubscriber;
                             // events/binding-senders/DbtEvents.al:347 Insert_DuplicateKey).
                             if run {
-                                self.run_ext_trigger_unmeasured_xrec(&t, "OnAfterInsert", rec)?;
+                                self.run_insert_delete_ext_trigger(&t, "OnAfterInsert", rec, call.as_ref())?;
                             }
                             self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                             return Ok(Value::Boolean(true));
@@ -841,6 +852,7 @@ impl Session {
                     .take()
                     .unwrap_or_else(|| rec.borrow().fields.to_vec());
                 let xrec = Some(Self::xrec_handle(rec, before_image));
+                self.serve_modify_all_pk_xrec(caller, xrec.as_ref());
                 self.table_event(&t, "onbeforemodifyevent", rec, xrec.as_ref(), run, None)?;
                 if run {
                     self.run_ext_trigger(&t, "OnBeforeModify", rec, xrec.as_ref())?;
@@ -856,7 +868,7 @@ impl Session {
                 self.check_code_storage(&t, rec, true)?;
                 self.check_failed_insert_stale(&t, rec, stored_row.as_deref())?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
-                let old_version = self.modify_row_version(&t, rec, stored_row.as_deref());
+                let (old_version, mark) = self.marked(|s| s.modify_row_version(&t, rec, stored_row.as_deref()));
                 self.sql_timestamp_after(&t, rec);
                 let keeps_assigned = stored_row.as_deref().is_some_and(|s| {
                     crate::assigned_audit::modify_keeps_assigned_modified(&t, s, &rec.borrow().fields, &audit)
@@ -906,8 +918,9 @@ impl Session {
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 let before = self.store.change_counter();
-                match self
-                    .store_for(rec)?
+                let store = self.store_for(rec)?;
+                store.mark_next_write(mark);
+                match store
                     .modify(&cx, &t, stored)
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
@@ -988,24 +1001,9 @@ impl Session {
                 r
             }
             RecordOp::Get => {
-                // `Get(RecordId)`: the row the RecordId names, as RecordRef.Get(RecordId) does (corpus
-                // recordref-fieldref/recordref/TestRecordRefKeys.al:48). The Record form is pinned for a row that exists
-                // (record/TestSetAutoCalcFieldsOnGet.Codeunit.al:68-79; Base Application's Item
-                // Category Management does `ItemCategory.Get(RecId)`).
-                let from_id: Option<Vec<Value>> = match args {
-                    [Value::Library(_, l)] => match &*l.borrow() {
-                        al_builtins::value::LibraryValue::RecordId { table, key, .. } if *table == t.object => {
-                            Some(key.clone())
-                        }
-                        al_builtins::value::LibraryValue::RecordId { table, .. } => {
-                            return self.get_other_tables_record_id(&t, *table as usize);
-                        }
-                        // An empty RecordId finds no row: false, no error (record/lt-record-conversion-assumptions/
-                        // GetRecordId.al: P98_Get_RecordId_Empty). With the result unused the outcome is not pinned.
-                        al_builtins::value::LibraryValue::Empty if self.ret_used => return Ok(Value::Boolean(false)),
-                        _ => None,
-                    },
-                    _ => None,
+                let from_id = match self.get_record_id_key(&t, args) {
+                    std::ops::ControlFlow::Break(answer) => return answer,
+                    std::ops::ControlFlow::Continue(key) => key,
                 };
                 let args = from_id.as_deref().unwrap_or(args);
                 // More values than the primary key has fields raise, with the result used and unused
@@ -1412,7 +1410,7 @@ impl Session {
                 Ok(Value::Null)
             }
             RecordOp::SetFilter => {
-                let from_al = std::mem::take(&mut self.setfilter_from_al);
+                let (from_al, fieldref) = self.take_setfilter_callers(args.len());
                 let pos = arg_pos(args, 0)?;
                 rec.borrow_mut().position = None;
                 let ty = t.fields[pos].ty.clone();
@@ -1454,7 +1452,7 @@ impl Session {
                     Some(p) => p,
                     None => match self.measured_language_filter(shape.as_ref(), &t, pos)? {
                         Some(expr) => Ok(expr),
-                        None => parse(&text),
+                        None => self.option_caption_parse(shape.as_ref(), fieldref, &t, pos, &text, &parse),
                     },
                 };
                 // A Date text with a piece no filter reads asks `MakeDateFilter` subscribers first.
@@ -1579,7 +1577,7 @@ impl Session {
                         return Err(self.option_negative_error(shape.as_ref(), &t, pos, &e));
                     }
                     Err(e) if e.starts_with(al_builtins::filter::OPTION_NOT_MEMBER) => {
-                        return Err(self.option_non_member_error(shape.as_ref(), &t, pos, &e));
+                        return Err(self.option_non_member_error(shape.as_ref(), fieldref, &text, &t, pos, &e));
                     }
                     Err(e) => return Err(Signal::unsupported(format!("SetFilter: {e}"))),
                 };
@@ -2011,7 +2009,7 @@ impl Session {
                 self.run_ext_trigger(&t, "OnRename", rec, Some(&xrec))?;
                 self.raise_deferred_auto_increment(&cx, &t, rec, &xrec, (&old_pk, &old), auto_increment_refusal)?;
                 self.blank_key_rename_raise(&t, rec, blank_key, &old)?;
-                let _ = self.bump_row_version(&t, rec);
+                let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
                 if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
@@ -2047,6 +2045,7 @@ impl Session {
                 // stamps it (record/TestRecordSystemId.al:752-775).
                 let same_key = ops::compare_keys(&old_pk, &Self::sql_key(rec, &t, &row))?;
                 let before_store = self.store.change_counter();
+                self.store_for(rec)?.mark_next_write(mark);
                 let outcome = if same_key {
                     match self
                         .store_for(rec)?
@@ -2156,7 +2155,7 @@ impl Session {
                         }
                         self.run_ext_trigger(&t, "OnAfterRename", rec, Some(&xrec))?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
-                        Ok(Value::Boolean(true))
+                        self.renamed(rec, &xrec, t.object as usize, from_al)
                     }
                     RenameOutcome::NotFound | RenameOutcome::AlreadyExists
                         if new_rounds
@@ -2222,6 +2221,7 @@ impl Session {
         r.fields = fresh;
         r.assigned = false;
         r.fields_from_other = false;
+        r.copied_in = false;
         r.inserted = false;
         r.filters.clear();
         r.filter_group = 0;

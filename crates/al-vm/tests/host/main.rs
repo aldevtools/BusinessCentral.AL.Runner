@@ -2,6 +2,7 @@
 
 mod bitmap;
 mod business_chart_data;
+mod company_list_follows_session;
 mod engine_sibling;
 mod files;
 mod generic_dictionary;

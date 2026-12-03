@@ -12,7 +12,8 @@ use al_testrun::isolation::TestIsolation;
 /// The assumption the tests' own `Error(Log.Get())` goes through; not one of the runtime paths under test.
 const HARNESS: Assumption = Assumption::ErrorTextProcedureResult;
 
-/// Each test's outcome and whether it went through an assumption other than `HARNESS`.
+/// Each test's outcome, each test run alone (`run_codeunit_each_test_alone`), and whether it went through an assumption
+/// other than `HARNESS`.
 fn run(src: &str) -> Vec<(String, Outcome, bool)> {
     let l = compile(src);
     let engine = al_vm::Engine::new(l.program.clone(), blocked(&l));
@@ -26,18 +27,12 @@ fn run(src: &str) -> Vec<(String, Outcome, bool)> {
         .enumerate()
         .filter(|(_, o)| o.name.starts_with("PG EPL Tests"))
     {
-        o.extend(al_testrun::runtime::run_codeunit_full(
+        o.extend(al_testrun::runtime::run_codeunit_each_test_alone(
             &engine,
             &l,
             oi,
-            None,
             TestIsolation::Codeunit,
-            None,
-            &mut Vec::new(),
-            &mut Vec::new(),
             &mut hits,
-            None,
-            al_testrun::host::RunClock::begin(),
         ));
     }
     o.into_iter()
@@ -2425,7 +2420,7 @@ fn raised(outcome: &Outcome, want: &str) -> bool {
     match outcome {
         Outcome::Fail(m) => m == want,
         Outcome::NotRun(m) => m.ends_with(&format!("this failure is not trusted: {want}")),
-        Outcome::Pass => false,
+        Outcome::Pass | Outcome::Skipped(_) => false,
     }
 }
 

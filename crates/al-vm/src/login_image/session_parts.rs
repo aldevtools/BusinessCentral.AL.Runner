@@ -172,6 +172,8 @@ impl EventsPart {
         let e = &mut s.events;
         e.caption_context_revision = self.caption_context_revision;
         e.global_setups.clone_from(&self.global_setups);
+        // A failed ask is read only in the call it ran in, which ended with the login.
+        e.failed_asks.clear();
         e.event_stats.calls.borrow_mut().clone_from(&self.calls);
         e.event_stats.active.borrow_mut().clone_from(&self.active);
         e.event_stats.language.set(self.language);

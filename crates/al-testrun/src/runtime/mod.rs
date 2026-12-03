@@ -92,6 +92,11 @@ pub struct Manifest {
     /// For the platform package, the modules its manifest's `InternalsVisibleTo` names
     /// (`al_deps::load::DependencyApp::platform_internals_visible_to`); empty for every other app.
     pub platform_internals_visible_to: Vec<al_deps::package::InternalsGrant>,
+    /// The app's `WebServices.xml` (`al_deps::load::web_services_xml`).
+    pub web_services: al_ir::WebServicesXml,
+    /// The dependency ids the caller added to the app's `dependencies` for its floors (al-testrun
+    /// `Dependencies::add_implied_to_folders`, al-runner issue 10028); empty for every other app.
+    pub implied_dependencies: Vec<String>,
 }
 
 /// The components of `path` made absolute, with `.` and `..` resolved without touching the file system.
@@ -166,6 +171,14 @@ fn layout_file_at(dir: &std::path::Path, rest: &str) -> Option<(String, Vec<u8>)
 }
 
 impl Manifest {
+    /// Sets each manifest's `implied_dependencies` from `implied`, the ids `Dependencies::add_implied_to_folders` added
+    /// per app (in the order of `manifests`).
+    pub fn set_implied_dependencies(manifests: &mut [Manifest], implied: Vec<Vec<String>>) {
+        for (m, ids) in manifests.iter_mut().zip(implied) {
+            m.implied_dependencies = ids;
+        }
+    }
+
     /// Whether the app ships translations and package data, and the package data files.
     pub(crate) fn shipped_files(&self) -> (bool, bool, Vec<(String, Vec<u8>)>) {
         (self.translations, self.package_data, self.package_data_files.clone())
@@ -226,6 +239,9 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         translations: al_deps::load::ships_translations(dir),
         package_data: al_deps::load::ships_package_data(dir),
         package_data_files: al_deps::load::package_data_files(dir)?,
+        web_services: al_deps::load::web_services_xml(dir),
+        // Set by the corpus run (`Manifest::set_implied_dependencies`, al-test-cli `run_version_inner`).
+        implied_dependencies: Vec::new(),
         translation_files: translation_files(dir),
         translation_source: None,
         id_ranges: manifest["idRanges"]
@@ -258,6 +274,7 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
 }
 
 /// Every corpus test's outcome on this runtime, keyed by (codeunit id, procedure).
+#[derive(Clone)]
 pub struct CorpusRuntime {
     /// Keyed by (suite, test codeunit id, lower-cased procedure). A suite is one test runner run
     /// over some of the apps; the same codeunit can be in two (the isolation probe).
@@ -409,6 +426,14 @@ pub struct TestResult {
     /// The test was not run because a stop (`stop.rs`) or `RunOptions::skip_after_timeout` left it
     /// out after an earlier test (al-runner issue 8492): a choice of the run, not a refusal.
     pub skipped_by_option: bool,
+    /// ADR-083 decision 5: for a pass or failure after a refused step whose state it shares, the reporter line
+    /// (`ran after refused <what> (<reason>); the missing state may cause this`). A failure also carries it as the last
+    /// line of its message; the JSON and JUnit writers name it for a pass only.
+    pub ran_after_refused: Option<String>,
+    /// For a not-run test: where the refusal was raised, the routines innermost first, or the routine a refusal decided
+    /// before the run belongs to (al-runner issue 9971; the `raisedIn` and `refusedIn` of the JSON row). Tests refused at
+    /// the same place share it.
+    pub refusal: Option<std::sync::Arc<TestDetail>>,
 }
 
 impl TestResult {
@@ -443,6 +468,8 @@ impl TestResult {
             order_hint: None,
             cells: None,
             skipped_by_option: false,
+            ran_after_refused: None,
+            refusal: None,
         }
     }
 
@@ -482,11 +509,6 @@ pub struct Phases {
     pub memory: memory::MemoryReport,
     /// The ids of the assumptions the install baseline relied on (a JUnit suite-level property).
     pub baseline_assumptions: Vec<String>,
-    /// The partner apps the install baseline or the install code of the apps under test installed in several orders,
-    /// one line each (ADR-046 amendment 7, `--timings`).
-    pub baseline_install_orders: Vec<String>,
-    /// Every difference those orders left, one note each (al-runner issue 9058; `--verbose` prints them).
-    pub install_order_differences: Vec<String>,
     /// Install roots that ran to their end, and how many there were; `None` when no baseline ran.
     pub baseline_roots: Option<(usize, usize)>,
     pub compile: std::time::Duration,
@@ -622,15 +644,9 @@ impl Phases {
     /// One line for `--timings`: whether the install baseline ran, and if the rule that skips it
     /// was tried and said no, the first construct a selected test reaches that could observe it.
     /// `None` when there was nothing to say (no dependency app).
-    /// With partner apps installed in several orders (ADR-046 amendment 7; by the baseline or by the install code of the
-    /// apps under test, both labeled `install baseline:`), one more line per group of them.
     /// When the install code of the apps under test ran more than once, one more line: how many times it ran and the
     /// first reason noted that its run cannot be shared (`install_rerun`).
     pub fn baseline_line(&self) -> Option<String> {
-        let orders = self
-            .baseline_install_orders
-            .iter()
-            .map(|l| format!("install baseline: {l}"));
         let rerun = (self.install_rerun.as_ref())
             .filter(|_| self.install_runs > 1)
             .map(|why| {
@@ -640,7 +656,6 @@ impl Phases {
                 )
             });
         let lines: Vec<String> = (self.baseline_rule_line().into_iter())
-            .chain(orders)
             .chain(self.install_snapshot_line())
             .chain(rerun)
             .collect();
@@ -785,8 +800,10 @@ pub(crate) struct Scratch {
     /// The time each test that slept asked `Sleep` for (`TestResult::slept_ms`).
     slept: Vec<(String, u64)>,
     /// The tests `skip_after_timeout` or a stop (`stop.rs`) left out, with the reason they were given
-    /// (`TestResult::skipped_by_option`).
+    /// (`TestResult::skipped_by_option`), and the tests the test runner skipped (`accounted::BY_RUNNER`).
     skipped: Vec<(String, String)>,
+    /// The codeunit has no rows by design: its OnRun raised, as in Microsoft's Test Runner app (`accounted.rs` adds none).
+    no_rows: bool,
     /// With `trace`: the workspace objects each test entered and whether it ran DotNet (`TestResult::entered`).
     entered: Vec<(String, Vec<String>, bool)>,
     /// The test methods that run (`compiled::RunOnly`).
@@ -872,6 +889,11 @@ pub(crate) struct Scratch {
     /// Each test that began, with the number `Session::single_test_begins` gave it (watched codeunits only; ADR-070
     /// decision 4: which SingleInstance reads count for a passing test).
     pub(crate) test_numbers: Vec<(u32, String)>,
+    /// ADR-083: each test that passed or failed after a refused step, with the steps it ran after (`after_refused.rs`),
+    /// moved onto `TestResult::ran_after_refused` as its reporter line.
+    pub(crate) after_refused: Vec<(String, Vec<after_refused::Step>)>,
+    /// Where each refused test was refused (`refusal_sites.rs`), moved onto `TestResult::refusal`.
+    pub(crate) refusal_sites: refusal_sites::RefusalSites,
 }
 
 /// How the tests of a codeunit ended (`Scratch::note_ended`).
@@ -899,6 +921,7 @@ impl Scratch {
             cells: Default::default(),
             slept: Default::default(),
             skipped: Default::default(),
+            no_rows: false,
             entered: Default::default(),
             run_only: Default::default(),
             hub: Default::default(),
@@ -932,6 +955,8 @@ impl Scratch {
             carry_from: None,
             carry_at: None,
             test_numbers: Default::default(),
+            after_refused: Default::default(),
+            refusal_sites: Default::default(),
         }
     }
 
@@ -980,22 +1005,6 @@ pub(crate) struct UnitResult {
     sidecar_start: std::time::Duration,
 }
 
-/// ADR-066 amendment 10, decision 6: once the run stopped at its hard memory limit, the tests of `u` that have no
-/// outcome are not run, with the limit as the reason (the tests already done keep theirs).
-fn not_reached(lowered: &Lowered, u: &Unit, mut done: UnitOutcomes) -> UnitOutcomes {
-    let Some(why) = crate::events::halted() else {
-        return done;
-    };
-    let o = &lowered.program.objects[u.oi];
-    for r in test_routines(o) {
-        if u.run_only.keeps(o.id.unwrap_or(0), &r.name) && !done.0.iter().any(|(t, _)| t.eq_ignore_ascii_case(&r.name))
-        {
-            done.0.push((r.name.clone(), Outcome::NotRun(why.clone())));
-        }
-    }
-    done
-}
-
 /// The `[Test]` routines of a codeunit.
 fn test_routines(o: &al_ir::Object) -> impl Iterator<Item = &al_ir::Routine> {
     o.routines
@@ -1031,7 +1040,7 @@ fn run_unit(
             Vec::new(),
             Scratch::new(clock),
         );
-        let result = Ok(not_reached(lowered, u, empty));
+        let result = Ok(accounted::accounted(lowered, u, empty));
         crate::events::uninstall();
         return UnitResult {
             si: u.si,
@@ -1098,7 +1107,7 @@ fn run_unit(
             .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
             .unwrap_or_default()
     });
-    let result = result.map(|done| not_reached(lowered, u, done));
+    let result = result.map(|done| accounted::accounted(lowered, u, done));
     // Tests the loop did not report as they finished (a codeunit refused as a whole, a panic) are reported now.
     if crate::events::wants_events() {
         let have = crate::events::reported();
@@ -1118,6 +1127,8 @@ fn run_unit(
                 entry: None,
                 slept_ms: 0,
                 assumptions,
+                ran_after_refused: None,
+                refusal: None,
             };
         match &result {
             Ok((done, stacks, times, hits, covs, _)) => {
@@ -1323,6 +1334,8 @@ impl<T: Send + 'static> Drop for Retiring<T> {
 
 #[cfg(test)]
 mod absent_publisher_tests;
+mod accounted;
+mod after_refused;
 mod al_runner;
 #[cfg(test)]
 mod al_runner_tests;
@@ -1336,6 +1349,8 @@ mod carry_after;
 mod case_lookup;
 mod chain;
 mod chain_walk;
+#[cfg(test)]
+mod company_data_tests;
 mod compile_halt;
 mod compiled;
 mod corpus;
@@ -1390,6 +1405,7 @@ mod numbers_taken;
 mod order_hint;
 #[cfg(test)]
 mod partner_login_tests;
+mod refusal_sites;
 mod run;
 #[cfg(test)]
 mod run_clock_tests;
@@ -1402,7 +1418,6 @@ pub(crate) mod session_flags;
 mod single_fresh;
 mod single_lane;
 mod stop;
-mod strict_taint;
 mod strict_walk;
 mod suite_rows;
 #[cfg(test)]

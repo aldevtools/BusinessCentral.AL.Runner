@@ -20,8 +20,8 @@
 //! tables al-testrun `install::assume_by_id_install_tables` lists from `is_by_id_install`); every
 //! other bare-id shape refuses its event (`MissingWhy::PublisherByIdNotMeasured`), except a
 //! dependency app's bare-id subscriber to Global Triggers, Caption Class, Company Triggers or
-//! Extension Triggers: registered nowhere, every test refuses (`dependency_platform_by_id`, read by
-//! al-testrun `runtime/run.rs`). `subscribers_at` and `is_subscribed` mark the twin assumption.
+//! Extension Triggers: registered nowhere, a refused step every test of the run runs after, flagged
+//! `ran-after-refused-step` (ADR-083; `dependency_platform_by_id`, read by al-testrun `runtime/run.rs`). `subscribers_at` and `is_subscribed` mark the twin assumption.
 //! `dispatch.rs` `Session::receiving_dependency_subscriber` finds a dependency-app subscriber a
 //! runtime-raised platform event would reach, other than the System Application codeunit the runtime
 //! stands in for (`filterevents.rs`, `pages/ui_caption_translate.rs` and `pages/caption_class.rs`
@@ -117,9 +117,9 @@ pub struct Registry {
     /// object, built at the first [`Registry::subscribers_of`]. The registry does not change once the engine holds it
     /// (ADR-001).
     by_publisher: std::sync::OnceLock<HashMap<usize, Vec<(usize, usize)>>>,
-    /// `depends[i][j]`: app `i` of the program depends on app `j`, directly or through other apps (by app id). The
-    /// subscriber order across apps reads it (`dispatch.rs`).
-    pub depends: Vec<Vec<bool>>,
+    /// Which app of the program depends on which (`app_graph.rs`). The subscriber order across apps reads it
+    /// (`dispatch.rs`).
+    pub apps: crate::app_graph::AppGraph,
 }
 
 /// A subscriber of a platform event the runtime does not raise.
@@ -262,7 +262,7 @@ impl Default for Registry {
             absent: Vec::new(),
             install_subscribers: Vec::new(),
             by_publisher: Default::default(),
-            depends: Vec::new(),
+            apps: Default::default(),
         }
     }
 }
@@ -512,33 +512,6 @@ pub const COMPANY_TRIGGERS: usize = usize::MAX - 4;
 /// registered: the `CaptionClassTranslate` statement raises it (events/platform-triggers/P114GlobalTriggerEvents.al:309-330,
 /// `pages/ui_caption_translate.rs`). The other events of that codeunit stay in `Registry::unraised`.
 pub const UI_HELPER_TRIGGERS: usize = usize::MAX - 5;
-
-/// `out[i][j]`: app `i` depends on app `j`, directly or through other apps of `apps` (dependencies named by app id).
-fn app_dependencies(apps: &[ir::AppInfo]) -> Vec<Vec<bool>> {
-    let n = apps.len();
-    let mut out = vec![vec![false; n]; n];
-    for (i, a) in apps.iter().enumerate() {
-        for d in &a.dependencies {
-            for (j, b) in apps.iter().enumerate() {
-                if j != i && b.id.eq_ignore_ascii_case(d) {
-                    out[i][j] = true;
-                }
-            }
-        }
-    }
-    // Transitive closure (Floyd-Warshall); a program holds tens of apps.
-    for k in 0..n {
-        let via = out[k].clone();
-        for row in out.iter_mut() {
-            if row[k] {
-                for (cell, &v) in row.iter_mut().zip(&via) {
-                    *cell |= v;
-                }
-            }
-        }
-    }
-    out
-}
 
 /// The publisher argument `written` of a subscriber when it is a bare object id (`50100`). `Codeunit::50100` does not compile
 /// (AL0104, corpus PR 1466 must-not-compile 3216-3218).
@@ -863,7 +836,9 @@ impl Registry {
         // by codeunit; within a codeunit by the name of the procedure, not by where it is declared
         // (corpus events/ProbeEventSubscriberOrder.al:StaticSubscribers_OneCodeunit_OrderAndSharedInstance,
         // Zeta, Alpha and Mid run as Alpha, Mid, Zeta; ManualSubscribers_BoundHighThenLow_OrderOfCalls,
-        // the manual codeunits run in the order of their ids whatever the order of the binds).
+        // the manual codeunits run in the order of their ids whatever the order of the binds). Across apps the codeunit
+        // object index puts a dependency's subscribers first (corpus PR 1812 XRecSameDepSubTests.al header: "Subscribers
+        // run in the order XApp A, XApp B, the main app"; open, not yet pinned).
         for list in reg.subscribers.values_mut() {
             list.sort_by_cached_key(|s| {
                 (
@@ -900,7 +875,7 @@ impl Registry {
                 why: MissingWhy::NotCompiled,
             });
         }
-        reg.depends = app_dependencies(&program.apps);
+        reg.apps = crate::app_graph::AppGraph::of_program(program);
         reg
     }
 
@@ -1077,7 +1052,7 @@ impl Registry {
 
     /// Lists subscriber routine `name` of object `o` when it is a dependency app's subscriber to an event of
     /// [`platform_by_id_events`] written with the bare id `by_id` (kind `kind`): not measured, so it is registered nowhere
-    /// and every test refuses ([`Registry::dependency_platform_by_id`]). Whether it listed it.
+    /// and every test runs after it as a refused step, flagged (ADR-083, [`Registry::dependency_platform_by_id`]). Whether it listed it.
     fn list_dependency_platform_by_id(
         &mut self,
         apps: &[ir::AppInfo],
@@ -1095,10 +1070,10 @@ impl Registry {
         true
     }
 
-    /// Why every test of the run is not run: a dependency app subscribes to a platform codeunit event by its bare id, which corpus
-    /// PR 1466 measured for a subscriber of the app under test only (SbiSubscriberByIdTests.al). Such a subscriber is
-    /// registered nowhere: it would act before or outside any one test (an install or company-open subscriber, Global Triggers,
-    /// Caption Class).
+    /// The refused step every test of the run runs after (ADR-083, flagged): a dependency app subscribes to a platform
+    /// codeunit event by its bare id, which corpus PR 1466 measured for a subscriber of the app under test only
+    /// (SbiSubscriberByIdTests.al). Such a subscriber is registered nowhere: it would act before or outside any one test
+    /// (an install or company-open subscriber, Global Triggers, Caption Class).
     pub fn dependency_platform_by_id(&self) -> Option<String> {
         let (subscriber, id) = self.dependency_platform_by_id.first()?;
         Some(format!(

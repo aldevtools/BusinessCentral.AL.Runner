@@ -158,6 +158,7 @@ impl Session {
             assigned: false,
             inserted: false,
             fields_from_other: false,
+            copied_in: false,
             dirty_base: None,
             is_dirty_base: al_builtins::value::DirtyBase::Fresh,
             last_modify: None,
@@ -173,6 +174,7 @@ impl Session {
             auto_calc_dropped: false,
             run_page_link: None,
             page_view: Default::default(),
+            codeunit_read: Default::default(),
             methods: Default::default(),
         }
     }

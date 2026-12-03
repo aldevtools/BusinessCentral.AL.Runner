@@ -38,6 +38,17 @@ impl Session {
         self.autoinc = c.0;
     }
 
+    /// The tables (object index) whose AutoIncrement counter differs between this session and `other`, in any company: the
+    /// next value an insert there takes differs. al-testrun runtime/held_login.rs `against_fresh` counts them with the
+    /// tables whose rows differ (runner issue 10078).
+    pub fn auto_increment_tables_differing(&self, other: &Session) -> std::collections::BTreeSet<u32> {
+        let (mine, theirs) = (&self.autoinc, &other.autoinc);
+        (mine.iter().filter(|(k, v)| theirs.get(*k) != Some(*v)))
+            .chain(theirs.iter().filter(|(k, _)| !mine.contains_key(*k)))
+            .map(|((_, t), _)| *t)
+            .collect()
+    }
+
     /// The AutoIncrement field of the table, if it has one this runtime can drive.
     pub(crate) fn auto_increment_field(&self, t: &TableDef) -> Result<Option<usize>, Signal> {
         let schema = self.engine.program.objects[t.object as usize]
@@ -91,7 +102,6 @@ impl Session {
             return Ok(false);
         }
         let slot = Self::counter_slot(t, company);
-        self.note_footprint_autoinc(&slot);
         let next = self.counter(t, &slot) + 1;
         // An Integer key past Int32 does not wrap: on BC the Insert ends the transaction and the test fails, which no
         // AL code can catch and no passing test can pin (record/TestAutoIncrementEdges.al:21-22). An AL error here
@@ -112,7 +122,6 @@ impl Session {
     pub(crate) fn note_explicit_key(&mut self, t: &TableDef, field: usize, row: &[Value], company: &str) {
         let Some(k) = number(&row[field]) else { return };
         let slot = Self::counter_slot(t, company);
-        self.note_footprint_autoinc(&slot);
         let cur = self.counter(t, &slot);
         if k > cur {
             self.autoinc.insert(slot, k);
@@ -225,13 +234,12 @@ impl Session {
         // A filter on a normal field limits what Truncate deletes (corpus
         // record/TestCalcFieldsTruncateUniqueContracts.al:Truncate_WithFilterOnANormalField_RemovesOnlyTheFilteredRows).
         let slot = Self::counter_slot(t, &cx.company);
-        self.note_footprint_autoinc(&slot);
         let counter = self.counter(t, &slot);
         self.truncate_undo.entry(slot.clone()).or_insert(counter);
         if reset {
             self.autoinc.insert(slot, 0);
         }
-        self.deletes += 1;
+        self.writes.delete();
         al_data::Store::delete_all(&mut self.store, &cx, t, &filters).map_err(store_err)?;
         // A temporary record was refused above; an install Truncate leaves an unseeded table unseeded, as DeleteAll does.
         self.forget_install_emptied(&cx, t, false);
