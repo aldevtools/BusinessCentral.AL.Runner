@@ -37,7 +37,8 @@ codeunit 59902 "DS Reader After Quiet"
 
 codeunit 59903 "DS Rows Writer"
 {
-    // Its own OnRun writes the runner's "Test Method Line" rows too: that write is in its own reach.
+    // Its own OnRun writes the runner's "Test Method Line" rows: refused as on main (al_runner.rs Steps::rows_touched,
+    // ADR-066 decision 4), so R2 and R3 after it stay not run.
     Subtype = Test;
 
     trigger OnRun()

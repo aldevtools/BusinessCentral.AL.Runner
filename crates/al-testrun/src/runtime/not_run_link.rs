@@ -85,8 +85,9 @@ fn link_roots(lowered: &Lowered, oi: usize, onrun_only: bool) -> Vec<(usize, usi
     }
 }
 
-/// The session state other than the database that an own reach may change and still be measured by the scratch ask:
-/// what the ask reads of it is seen by its storage calls ([`asks_all_off`]).
+/// Isolated storage and number sequences: what a codeunit leaves there counts as `Carried::everything`, and they are the
+/// session state other than the database that an own reach may change and still be measured by the scratch ask (what
+/// the ask reads of them is seen by its storage calls, [`asks_all_off`]).
 const STORAGE: u16 = state::ISOLATED_STORAGE | state::NUMBER_SEQUENCE;
 
 /// Whether an own reach (without the database events) is known: no unknown part, every write on a table known
@@ -117,17 +118,17 @@ fn asks_all_off(s: &mut al_vm::Session, tables: &BTreeSet<u32>) -> bool {
 
 /// At the end of the run of chain codeunit `oi` that left nothing known (no [`Carried`]), while a chain walk asks
 /// ([`STOPPED`]): notes the writes of its own reach ([`link_roots`] of `onrun_only`) when that reach is known, the run
-/// changed no other table since `changes_from` than `runner_rows`, and a session from `scratch` (the codeunit's start
-/// state) answers that none of them raises a `Global Triggers` event ([`asks_all_off`]). Else notes nothing: the full
-/// reach counts. `runner_rows`: the Test Runner's tables al-runner writes for the codeunit's runner
-/// (`suite_rows::tables_of_runner`); the codeunit's own code, OnRun included, may not touch them (`al_runner.rs`
-/// `Steps::rows_touched`), and every codeunit gets its own rows.
+/// changed no other table since `changes_from` than the Test Runner's tables al-runner writes for its runner codeunit
+/// `runner` (`suite_rows::tables_of_runner`), and a session from `scratch` (the codeunit's start state) answers that none
+/// of them raises a `Global Triggers` event ([`asks_all_off`]). Else notes nothing: the full reach counts. The codeunit's
+/// own code, OnRun included, may not touch the runner's tables (`al_runner.rs` `Steps::rows_touched`), and every
+/// codeunit gets its own rows.
 pub(crate) fn note_stopped(
     session: &mut al_vm::Session,
     engine: &Arc<al_vm::Engine>,
     lowered: &Lowered,
     (oi, onrun_only): (usize, bool),
-    (changes_from, runner_rows): (u64, &BTreeSet<u32>),
+    (changes_from, runner): (u64, Option<usize>),
     scratch: impl FnOnce() -> Option<al_vm::Session>,
 ) {
     let asked = STOPPED.with(|s| matches!(*s.borrow(), Some(None)));
@@ -138,7 +139,8 @@ pub(crate) fn note_stopped(
     let roots = link_roots(lowered, oi, onrun_only);
     let own = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
     let changed = session.store_mut().tables_changed_since(changes_from);
-    let other_changed = changed.difference(runner_rows).any(|t| !own.writes.contains(t));
+    let runner_rows = super::suite_rows::tables_of_runner(&engine.program, runner);
+    let other_changed = changed.difference(&runner_rows).any(|t| !own.writes.contains(t));
     if !own_reach_known(&own, lowered) || other_changed {
         return;
     }
@@ -147,15 +149,12 @@ pub(crate) fn note_stopped(
     take_hit_bits();
     add_hit_bits(kept);
     if quiet {
-        let storage = own.state_writes & STORAGE != 0;
-        let writes = own.writes;
-        STOPPED.with(|s| {
-            *s.borrow_mut() = Some(Some(StoppedSession {
-                onrun_only,
-                writes,
-                storage,
-            }))
-        });
+        let stopped = StoppedSession {
+            onrun_only,
+            storage: own.state_writes & STORAGE != 0,
+            writes: own.writes,
+        };
+        STOPPED.with(|s| *s.borrow_mut() = Some(Some(stopped)));
     }
 }
 
@@ -183,7 +182,7 @@ pub(super) fn not_run_link(
             if f.unknown.is_some() || f.writes_any {
                 tables.extend(tables_touched(lowered, oi, r));
             }
-            storage |= f.state_writes & (state::ISOLATED_STORAGE | state::NUMBER_SEQUENCE) != 0;
+            storage |= f.state_writes & STORAGE != 0;
         }
         (tables, storage)
     });

@@ -1591,13 +1591,12 @@ fn run_codeunit_inner(
     super::numbers_taken::carry_left(&session, obj, onrun_left, onrun_from, &skipped_installs);
     let at_start = || start.scratch(scratch, &perturb, retried);
     let link = (object, isolation != TestIsolation::Disabled);
-    let runner_rows = super::suite_rows::tables_of_runner(&engine.program, al_runner_object);
     super::not_run_link::note_stopped(
         &mut session,
         engine,
         lowered,
         link,
-        (changes_from, &runner_rows),
+        (changes_from, al_runner_object),
         at_start,
     );
     out

@@ -1,2 +1,5 @@
 # key	entry
 DS Reader After Quiet::R1_ReadsTheLogAfterAQuietWriterUnderTheRowRunner	PINNED corpus:"Test Trigger Dispatch Order"/TriggerOrder_GlobalTriggerDispatch_MatchesObservedRuntime the setup answers off; the runner's own Test Method Line and AL Test Suite rows changed in the run do not count as the writer's writes
+# DS Rows Writer, R2 and R3 keep main's result on head (no row): the writer's own OnRun writes "Test Method Line", which
+# Steps::rows_touched refuses (al_runner.rs, ADR-066 decision 4: on BC that table holds the other codeunits' lines, which
+# al-runner does not write), so the writer is not run as a whole and the readers after it stay not run. Intended.
