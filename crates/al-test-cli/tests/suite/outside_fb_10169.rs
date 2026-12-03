@@ -62,3 +62,26 @@ fn issue_10169_joined_visible_beside_shapes() {
         }
     }
 }
+
+/// One step beyond the follow-up's shapes, not run on BC yet (pending the maintainer's run): the task-error FactBox and the
+/// arrays of Text with no length on the Array Or page, ClearNote's Visible() read on the Cue And page, and the captioned
+/// ClearNote on the relation Or page. Each keeps main's refusal until BC measures it.
+#[test]
+fn issue_10169_joined_visible_beside_beyond_refused() {
+    const BEYOND: &str =
+        include_str!("../../../../tests/neighbors/10169-joined-beside/src/NeighborsJoinedBesideBeyond.al");
+    let src = format!("{PROBE}\n{SHAPES}\n{BEYOND}");
+    let mut o = super::outside_fb_8712::outcomes(&src, "LT NW9 Beyond Tests");
+    o.extend(super::outside_fb_8712::outcomes(&src, "LT NW9 Beyond Relation Tests"));
+    assert_eq!(o.len(), 4);
+    for (name, r, _) in &o {
+        if name.ends_with("ReadingOtherActionVisible") {
+            assert!(
+                matches!(r, Outcome::NotRun(why) if why.starts_with("a call on a List page with a CardPart FactBox")),
+                "{name}: {r:?}"
+            );
+        } else {
+            super::outside_fb_8712::assert_main_refusal(name, r);
+        }
+    }
+}
