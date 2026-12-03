@@ -1400,11 +1400,11 @@ impl Session {
     }
 }
 
-/// The (`field`, `const`) condition counts of the later control's relation that the cells measure: 2/1 of corpus pull request
-/// 1681 (:430-:507), and 3/3 :1428-:1475, 3/1 :1491, 2/3 :1507, none :1523, 1/1 :1539, 2/0 :1555, 2/2 :1571 and 4/3 :1587
-/// of ListNewLineExtraCodeCodedLaterRelationSixConditions.al (corpus pull request 1722, `later_relation_counts`).
-const MEASURED_RELATION_COUNTS: [(usize, usize); 9] =
-    [(2, 1), (3, 3), (3, 1), (2, 3), (0, 0), (1, 1), (2, 0), (2, 2), (4, 3)];
+/// The (`field`, `const`) condition counts of the later control's relation that the cells of
+/// ListNewLineExtraCodeCodedLaterRelationSixConditions.al measure besides main's 2/1 of corpus pull request 1681 (which
+/// `later_relation_counts` takes first): 3/3 :1428-:1475, 3/1 :1491, 2/3 :1507, none :1523, 1/1 :1539, 2/0 :1555, 2/2 :1571
+/// and 4/3 :1587 (corpus pull request 1722).
+const MEASURED_RELATION_COUNTS: [(usize, usize); 8] = [(3, 3), (3, 1), (2, 3), (0, 0), (1, 1), (2, 0), (2, 2), (4, 3)];
 
 /// The counts of the relation of corpus pull request 1681, the one measured with the page properties and with the sorted view.
 const KEY_LINK_RELATION: (usize, usize) = (2, 1);
