@@ -255,7 +255,7 @@ fn write_node_to_outstream(
     } else if appends {
         text.as_bytes().to_vec()
     } else {
-        let mut b = vec![0xEF, 0xBB, 0xBF];
+        let mut b = super::write_to_position::UTF8_MARK.to_vec();
         b.extend_from_slice(text.as_bytes());
         b
     };

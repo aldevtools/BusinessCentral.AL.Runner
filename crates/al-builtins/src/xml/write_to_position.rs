@@ -13,6 +13,9 @@
 use super::*;
 use crate::assumptions::{Assumption, assume};
 
+/// The UTF-8 byte order mark `WriteTo(OutStream)` writes first at position 0.
+pub(super) const UTF8_MARK: &[u8] = &[0xEF, 0xBB, 0xBF];
+
 /// The documents 77583-77586 measured, as the [`Written`] form they write: one root element, without a declaration (form 2),
 /// with `XmlDeclaration.Create('1.0', 'utf-8', '')` (`DeclarationUtf8_*`) or `XmlDeclaration.Create('1.0', 'iso-8859-1', '')`
 /// (`DeclarationLatin1_*`); or without a declaration, a processing instruction and then the root element (77586 form 31,
@@ -257,7 +260,7 @@ fn main_after_stop(h: &Handle, w: Written, fresh: bool) -> Result<Option<Vec<u8>
     if !(fresh && matches!(w, Text | Comment | CData | Pi)) {
         return Ok(None);
     }
-    let mut bytes = vec![0xEF, 0xBB, 0xBF];
+    let mut bytes = UTF8_MARK.to_vec();
     bytes.extend_from_slice(serialize_with(h, true)?.as_bytes());
     Ok(Some(bytes))
 }
@@ -361,7 +364,7 @@ pub(super) fn write_kept(h: &Handle, stream: &mut Value, kept: &str) -> Result<(
     }
     let (b, _) = crate::stream::out_buf(Some(stream))?;
     let pos = b.borrow().write_pos;
-    let mut bytes = if pos == 0 { vec![0xEF, 0xBB, 0xBF] } else { Vec::new() };
+    let mut bytes = if pos == 0 { UTF8_MARK.to_vec() } else { Vec::new() };
     bytes.extend_from_slice(kept.as_bytes());
     crate::stream::write_bytes(&b, &bytes);
     b.borrow_mut().write_pos = pos;
@@ -403,7 +406,7 @@ pub(super) fn write_at_position(
     };
     let attribute = w == Written::Attribute;
     let mark: &[u8] = if pos == 0 && !attribute && !latin1 {
-        &[0xEF, 0xBB, 0xBF]
+        UTF8_MARK
     } else {
         &[]
     };
