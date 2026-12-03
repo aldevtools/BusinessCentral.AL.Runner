@@ -1234,6 +1234,9 @@ pub(crate) struct CompanyOpenWrites {
     /// What a test may not read in a session that starts from the run's one login a Disabled codeunit on the hub held
     /// (al-testrun runtime/held_login.rs `held_reads`).
     pub held: Option<HeldReads>,
+    /// The marks of that login, and of the login of the session runner 130450 runs its codeunits in after it, that a
+    /// test carries only when it can see what the login did (al-testrun runtime/held_login.rs `held_marks`).
+    pub held_marks: Option<HeldMarks>,
     /// The apps under test's own login subscribers ran where what BC's login does is not known (`login::Login::Own`):
     /// the tables they wrote, and why.
     pub watched_login: Option<(BTreeSet<u32>, &'static str)>,
@@ -1287,22 +1290,31 @@ impl CompanyOpenWrites {
         out.extend(self.held.iter().flat_map(|held| held.tables.iter().copied()));
         out.extend(self.watched_login.iter().flat_map(|(t, _)| t.iter().copied()));
         out.extend(self.own_login.iter().copied());
+        out.extend(self.held_marks.iter().flat_map(|m| m.tables.iter().copied()));
         out.extend(self.partner_login.watched());
         out
     }
 
     /// After a test that `began`, of the watched tables it touched (`hits`; `read`: those of them it touched other than by
-    /// an append, al-data `append_watch.rs`): the one that decides its outcome ([`CompanyOpenWrites::touched`]), if any. A
+    /// an append, al-data `append_watch.rs`; `again`: those an answer it took again was made from, read for the held
+    /// login's marks only, [`Self::held_hit`]): the one that decides its outcome ([`CompanyOpenWrites::touched`]), if any. A
     /// test that touched a table of `own_login` marks `login-own-registration-reads-alone`. The other watched tables (an
     /// earlier Disabled codeunit's, `run.rs`) are the caller's to judge on the whole of `hits`: the first table touched can
     /// be one of `own_login`.
-    pub fn watch_hit(&self, hits: &BTreeSet<u32>, read: &BTreeSet<u32>, began: bool) -> Option<u32> {
+    pub fn watch_hit(
+        &self,
+        hits: &BTreeSet<u32>,
+        read: &BTreeSet<u32>,
+        again: &BTreeSet<u32>,
+        began: bool,
+    ) -> Option<u32> {
         if !began {
             return None;
         }
         if !self.own_login.is_disjoint(hits) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LoginOwnRegistrationReadsAlone);
         }
+        self.held_hit(hits, again);
         let partner = self.partner_login.test_hit(read);
         (hits.iter())
             .find(|t| {
@@ -1312,6 +1324,34 @@ impl CompanyOpenWrites {
             })
             .copied()
             .or(partner)
+    }
+
+    /// Puts the OnRun's watch on `store`: the tables `also`, what the partner dependency apps' login subscribers left
+    /// (`partner_login.rs`; their appends watched as such) and what the held login marks ([`HeldMarks::tables`]).
+    pub fn watch_on_run(&self, store: &mut al_data::memory::MemStore, mut also: BTreeSet<u32>) {
+        also.extend(self.partner_login.watched());
+        also.extend(self.held_marks.iter().flat_map(|m| m.tables.iter()));
+        store.watch(also);
+        store.watch_appends(self.partner_login.tables.clone());
+    }
+
+    /// After the OnRun touched the watched tables `hits`: refused where it touched what the partner dependency apps' login
+    /// subscribers left (`PartnerLogin::after_on_run`), else marked where it touched what the held login wrote, or took
+    /// again an answer made from it (`again`, [`Self::held_hit`]).
+    pub fn after_on_run(&self, hits: &BTreeSet<u32>, again: &BTreeSet<u32>, lowered: &Lowered) -> Result<(), String> {
+        self.partner_login.after_on_run(hits, lowered)?;
+        self.held_hit(hits, again);
+        Ok(())
+    }
+
+    /// Code that touched the watched tables `hits` (a test, or OnRun for every test), or took again an answer code made
+    /// from the watched tables `again` (al-data `MemStore::watch_again`: a cached Global Triggers setup), carries the marks
+    /// of the held login ([`HeldMarks`]) when one of them is a table that login wrote.
+    pub fn held_hit(&self, hits: &BTreeSet<u32>, again: &BTreeSet<u32>) {
+        let read = |m: &&HeldMarks| !m.tables.is_disjoint(hits) || !m.tables.is_disjoint(again);
+        if let Some(m) = self.held_marks.as_ref().filter(read) {
+            al_builtins::assumptions::add_hit_bits(m.marks);
+        }
     }
 
     /// Why a test that read or wrote table `t` while it ran is not run: `None` when `t` is not watched.
@@ -1376,6 +1416,25 @@ impl HeldReads {
             CompanyOpenWrites::table_name(lowered, *t)
         ))
     }
+}
+
+/// The marks of a held login a test carries only when it sees what that login did while it runs (al-testrun
+/// runtime/held_login.rs `held_marks`): it touched one of `tables` ([`CompanyOpenWrites::held_hit`]) or read a global of a
+/// SingleInstance codeunit of `singles` the session held after it opened the company (al-vm `SingleMark::Held`,
+/// runtime/held_login.rs `mark_held_singles`), took a Global Triggers setup of `setups`, or, in the session runner 130450 runs its codeunits in (`session`), read
+/// the session's identity (al-vm `Session::mark_identity_reads`, runtime/held_login.rs `mark_held_singles`).
+#[derive(Debug, Clone)]
+pub(crate) struct HeldMarks {
+    /// The tables the logins wrote.
+    pub tables: BTreeSet<u32>,
+    /// The session is the one runner 130450 runs its codeunits in after the held login: its id is its own.
+    pub session: bool,
+    /// The SingleInstance codeunits (object index) whose globals mark a read; `None`: every one the session holds.
+    pub singles: Option<BTreeSet<usize>>,
+    /// The tables (object index) whose Global Triggers setup the session took from the held login's image and a login
+    /// of its own answers otherwise (runtime/held_login.rs `AgainstFresh::Differs`): a take of one marks.
+    pub setups: BTreeSet<usize>,
+    pub marks: al_builtins::assumptions::HitBits,
 }
 
 /// The test session raises Company Triggers OnCompanyOpen, then OnCompanyOpenCompleted, once, before the first test of a
