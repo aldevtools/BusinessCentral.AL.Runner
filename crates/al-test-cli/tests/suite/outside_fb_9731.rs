@@ -45,7 +45,7 @@ const COMPOSITION_NEIGHBORS: &str =
 const TRUE_NEIGHBORS: &str =
     include_str!("../../../../tests/neighbors/9731-action-visible-joined/src/TrueNeighbors.al");
 
-/// The refusal of a joined Visible true at a call off 1720's page (`coded_expressions_true`).
+/// The refusal of a joined Visible true at a call off 1720's page (`refuse_joined_visible_true`).
 const JOINED_TRUE: &str = "an action Visible that joins two comparisons true at a call";
 
 /// Main's refusal of a call after the landing other than a control read or the later SetValue (`refuse_off_factbox_row`).
@@ -176,13 +176,18 @@ fn issue_9735_joined_visible_composition_neighbors() {
 }
 
 /// The joined Visible true on the new line on the page with every property kind and on that page with the sorted view, and
-/// turning true at the landing there, are refused although BC shows and saves the row (review of al-runner PR 9735,
+/// turning true at the landing or at the later SetValue there, are refused although BC shows and saves the row (review of al-runner PR 9735,
 /// 2026-12-03, b1: no cell measures them). A read of the joined action true after the landing on 1720's page, which BC reads
 /// as Yes, keeps main's refusal (b2: no cell touches the action).
 #[test]
 fn issue_9735_joined_visible_true_neighbors() {
     let src = format!("{PROBE}\n{EVERY_KIND}\n{TRUE_NEIGHBORS}");
-    for codeunit in ["LT NJ4 Nb Tests", "LT NJ5 Nb Tests", "LT NJ6 Nb Tests"] {
+    for codeunit in [
+        "LT NJ4 Nb Tests",
+        "LT NJ5 Nb Tests",
+        "LT NJ6 Nb Tests",
+        "LT NJ8 Nb Tests",
+    ] {
         refused(&src, codeunit, 1, JOINED_TRUE);
     }
     refused(&src, "LT NJ7 Nb Tests", 1, OFF_STEPS);

@@ -290,7 +290,7 @@ impl Session {
         };
         let pinned = properties.iter().all(|p| {
             super::code_inserted_new_line::pinned_property(p)
-                || (!wide && Self::coded_sorting_view(p, base))
+                || (kinds == PropertyKinds::Plain && Self::coded_sorting_view(p, base))
                 || (wide && (Self::coded_wide_page_property(p) || wide_sorting(p)))
         });
         let sorted_wide_sets = !sorted_wide || {
@@ -1325,9 +1325,9 @@ impl Session {
 pub(super) enum PropertyKinds {
     Plain,
     Wide,
-    /// The plain ones and an action Visible that joins two comparisons (`joined_visible`): the page of
+    /// The plain ones and an action Visible that joins two comparisons (`joined_visible`), without a view: the page of
     /// ListNewLineExtraCodeCodedActionVisibleJoined.al, the one page whose cells measure that Visible true and changing
-    /// (`coded_joined_visible_false`). `coded_extra_shape` does not take it: the page runs under `Wide`.
+    /// (`refuse_joined_visible_true`). `coded_extra_shape` does not take it: the page runs under `Wide`.
     PlainJoined,
 }
 
@@ -1814,7 +1814,7 @@ impl Session {
     /// ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al (corpus pull request 1853, open), :570, :584, :1721,
     /// :1735 and :2864-:2906; beside an array-element control, a cue-group part, a FactBox enqueuing its task through a procedure
     /// or a control with a TableRelation it keeps main's way (`coded_extra_shape_as`). Off 1720's page without a view it runs
-    /// only false at every call (`coded_joined_visible_false`). Three comparisons, an `or` of an enum and an Integer comparison,
+    /// only false at every call (`refuse_joined_visible_true`). Three comparisons, an `or` of an enum and an Integer comparison,
     /// an `and` of two enum comparisons, an Integer field compared with an enum value and a variable operand keep main's way
     /// (the neighbors, reviews of al-runner PR 9735, 2026-11-30 and 2026-12-01 16:28Z). A page with such an action runs under
     /// `list-new-line-extra-code-coded-joined-visible` from its open on.
@@ -1942,24 +1942,14 @@ impl Session {
         control: Option<usize>,
         call: Option<TestCall>,
     ) -> Result<(), Signal> {
-        let (root, _) = Self::tree_root(st);
-        let (steps, active) = {
-            let r = root.borrow();
-            let extra = r.coded_objects == super::state::CodedObjects::Extra;
-            (
-                extra
-                    && matches!(
-                        r.coded_line,
-                        CodedLine::EmptyOpen | CodedLine::LineRead | CodedLine::Landed
-                    ),
-                extra && matches!(r.coded_line, CodedLine::LineRead | CodedLine::Landed),
-            )
-        };
-        if steps {
-            self.coded_joined_visible_false(&root)?;
-        }
         let Some(idx) = control else {
             return Ok(());
+        };
+        let active = {
+            let (root, _) = Self::tree_root(st);
+            let r = root.borrow();
+            r.coded_objects == super::state::CodedObjects::Extra
+                && matches!(r.coded_line, CodedLine::LineRead | CodedLine::Landed)
         };
         if !active {
             return Ok(());
@@ -1986,29 +1976,41 @@ impl Session {
         Ok(())
     }
 
-    /// At a TestPage call on host `root`, or on a part of it, while its page-with-code steps run (`CodedLine::EmptyOpen`,
-    /// `LineRead` or `Landed`): the cells measure an action Visible that joins two comparisons (`joined_visible`) true on the
-    /// new line (ListNewLineExtraCodeCodedActionVisibleJoined.al:581, :595) and changing while the page is open
-    /// (ListNewLineExtraCodeCodedActionVisibleJoinedChanged.al:564-800) only on 1720's page (`PropertyKinds::PlainJoined`,
-    /// without a view). On any other page it runs only false at every call (review of al-runner PR 9735, 2026-12-03, b1): true
-    /// there is refused, even on 1720's page with the sorted view, whose cells
-    /// ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al:2892 and :2906 measure it true on the new line but none
-    /// changing (the neighbors NewLine_EveryPropertyKindActionVisibleAndTrueOnTheNewLine,
-    /// NewLine_SortedEveryPropertyKindActionVisibleOrTrueOnTheNewLine and NewLine_EveryPropertyKindActionVisibleAndTurnsTrueAtTheLanding,
-    /// which BC shows and saves, 3 runs of 3). No cell calls the action; a call on it ends the steps before the landing and is
-    /// refused after it (`refuse_off_factbox_row`; the neighbor NewLine_ActionVisibleJoinedTrueReadAfterTheLanding, which BC
-    /// reads as Yes, 3 runs of 3).
-    fn coded_joined_visible_false(&mut self, root: &St) -> Result<(), Signal> {
-        let joined = Self::coded_joined_actions(&self.engine(), root);
-        if joined.is_empty() {
+    /// At a TestPage call `call` of the test on page `st` or on a part of it, while the page-with-code steps of its host run
+    /// (`CodedLine::EmptyOpen`, `LineRead` or `Landed`): the cells measure an action Visible that joins two comparisons
+    /// (`joined_visible`) true on the new line (ListNewLineExtraCodeCodedActionVisibleJoined.al:581, :595) and changing while the
+    /// page is open (ListNewLineExtraCodeCodedActionVisibleJoinedChanged.al:564-800) only on 1720's page
+    /// (`PropertyKinds::PlainJoined`). On any other page it runs only false at every call of the test, a page call (`New`, `OK`)
+    /// or a field or action call (review of al-runner PR 9735, 2026-12-03 00:2x): true there is refused, even on 1720's page with
+    /// the sorted view, whose cells ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al:2892 and :2906 measure it true
+    /// on the new line but none changing (the neighbors NewLine_EveryPropertyKindActionVisibleAndTrueOnTheNewLine,
+    /// NewLine_SortedEveryPropertyKindActionVisibleOrTrueOnTheNewLine, NewLine_EveryPropertyKindActionVisibleAndTurnsTrueAtTheLanding
+    /// and NewLine_EveryPropertyKindActionVisibleAndTurnsTrueAtTheLaterSetValue, which BC shows and saves, 3 runs of 3). No cell
+    /// calls the action; a call on it ends the steps before the landing and is refused after it (`refuse_off_factbox_row`; the
+    /// neighbor NewLine_ActionVisibleJoinedTrueReadAfterTheLanding, which BC reads as Yes, 3 runs of 3). Page code's own calls
+    /// (`call` None) are no step of the test.
+    pub(super) fn refuse_joined_visible_true(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
+        if call.is_none() {
             return Ok(());
         }
-        let has_view = self.engine().object_facts[root.borrow().object as usize].has_source_table_view;
-        if !has_view && self.coded_extra_shape_as(root, PropertyKinds::PlainJoined)? {
+        let (root, _) = Self::tree_root(st);
+        let steps = {
+            let r = root.borrow();
+            r.coded_objects == super::state::CodedObjects::Extra
+                && matches!(
+                    r.coded_line,
+                    CodedLine::EmptyOpen | CodedLine::LineRead | CodedLine::Landed
+                )
+        };
+        if !steps {
+            return Ok(());
+        }
+        let joined = Self::coded_joined_actions(&self.engine(), &root);
+        if joined.is_empty() || self.coded_extra_shape_as(&root, PropertyKinds::PlainJoined)? {
             return Ok(());
         }
         for idx in joined {
-            if self.prop_bool_now(root, idx, "visible", true)? {
+            if self.prop_bool_now(&root, idx, "visible", true)? {
                 return unsupported(
                     "an action Visible that joins two comparisons true at a call on a List page of the shape of the page with \
                      code other than the page of ListNewLineExtraCodeCodedActionVisibleJoined.al without a view (not measured)",

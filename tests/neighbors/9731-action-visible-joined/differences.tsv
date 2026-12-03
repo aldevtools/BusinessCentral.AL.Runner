@@ -25,7 +25,7 @@ LT NS2 Tests::NewLine_ActionVisibleAndTurnsFalseThroughAnotherRecordAtTheLaterSe
 LT NS2 Tests::NewLine_ActionVisibleOrTurnsFalseThroughAnotherRecordAtTheLaterSetValue_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-joined-visible,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1809, open: ListNewLineExtraCodeCodedActionVisibleJoinedChanged.al:789)
 # The joined Visible on the page with every property kind, on that page with the sorted view, and on 1720's page with the
 # sorted view (corpus pull request 1853): main refuses the joined Visible; the head runs the page-with-code steps. The two
-# cells of 1720's page with the sorted view whose joined Visible is true on the new line (:2892, :2906) keep main's refusal.
+# cells of 1720's page with the sorted view whose joined Visible is true on the new line (:2892, :2906) are refused, below.
 LT NQ3 Tests::NewLine_PageWithEveryPropertyKindAndActionVisibleJoinedWithAnd_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-joined-visible,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1853, open: ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al:570)
 LT NQ3 Tests::NewLine_PageWithEveryPropertyKindAndActionVisibleJoinedWithOr_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-joined-visible,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1853, open: ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al:584)
 LT NQ4 Tests::NewLine_PageWithEveryPropertyKindAndActionVisibleJoinedWithAnd_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-joined-visible,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded-sorted-view-page-properties,list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1853, open: ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al:1721)
@@ -39,6 +39,7 @@ LT NQ5 Tests::NewLine_ActionVisibleOrTrueOnTheNewLine_ShowsAndSavesTheRow	REFUSE
 LT NJ4 Nb Tests::NewLine_EveryPropertyKindActionVisibleAndTrueOnTheNewLine	REFUSED an action Visible that joins two comparisons true at a call
 LT NJ5 Nb Tests::NewLine_SortedEveryPropertyKindActionVisibleOrTrueOnTheNewLine	REFUSED an action Visible that joins two comparisons true at a call
 LT NJ6 Nb Tests::NewLine_EveryPropertyKindActionVisibleAndTurnsTrueAtTheLanding	REFUSED an action Visible that joins two comparisons true at a call
+LT NJ8 Nb Tests::NewLine_EveryPropertyKindActionVisibleAndTurnsTrueAtTheLaterSetValue	REFUSED an action Visible that joins two comparisons true at a call
 # A read of the joined action after the landing (b2): the head runs to the read and refuses it as main refuses any call
 # there off the steps.
 LT NJ7 Nb Tests::NewLine_ActionVisibleJoinedTrueReadAfterTheLanding	REFUSED a call on a List page with a CardPart FactBox, on the row its new line became
