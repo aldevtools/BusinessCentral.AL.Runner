@@ -1346,7 +1346,9 @@ pub(crate) fn test_session_company_open(
     after_refusal: bool,
 ) -> Result<CompanyOpenWrites, NotOpened> {
     match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Marked, |s| {
+        s.opening_company = true;
         let opened = open_test_session_company(lowered, s, disabled, after_refusal);
+        s.opening_company = false;
         // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
         // closes on every exit.
         let end = s.store_mut().watch_window_end();

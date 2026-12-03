@@ -230,6 +230,78 @@ codeunit 52740 "NM Ask Tests"
     end;
 
     [Test]
+    procedure FailingAsk_ReturnValue()
+    var
+        Boom: Record "NM BoomRV";
+        Asks: Codeunit "NM Asks";
+        Assert: Codeunit "NM Assert";
+    begin
+        Boom."No." := 1;
+        asserterror if Boom.Insert() then;
+        Boom."No." := 2;
+        // Main: the Insert after a failed ask of the return-value form asks again, and the ask fails again.
+        asserterror Boom.Insert();
+        Assert.Equal(StrSubstNo('NM ask failed for %1', Database::"NM BoomRV"), GetLastErrorText(), 'second insert');
+        Assert.Equal('2', Format(Asks.Count(Database::"NM BoomRV")), 'boomrv asks');
+    end;
+
+    [Test]
+    procedure InsertInsideAsk_ReturnValue()
+    var
+        Target: Record "NM RVTarget";
+        Asks: Codeunit "NM Asks";
+        Assert: Codeunit "NM Assert";
+    begin
+        Target."No." := 1;
+        Target.Insert();
+        Assert.Equal('1', Format(Asks.Count(Database::"NM RVLog")), 'rvlog asks inside the ask');
+    end;
+
+    [Test]
+    procedure FailingAsk_BeforeNextTest()
+    var
+        Boom: Record "NM BoomNext";
+    begin
+        Boom."No." := 1;
+        asserterror Boom.Insert();
+    end;
+
+    [Test]
+    procedure FailingAsk_ThenInsertNextTest()
+    var
+        Boom: Record "NM BoomNext";
+        Asks: Codeunit "NM Asks";
+        Assert: Codeunit "NM Assert";
+    begin
+        Boom."No." := 2;
+        // Main: an Insert in the next test method asks again, and the ask fails again.
+        asserterror Boom.Insert();
+        Assert.Equal(StrSubstNo('NM ask failed for %1', Database::"NM BoomNext"), GetLastErrorText(), 'next test insert');
+        Assert.Equal('2', Format(Asks.Count(Database::"NM BoomNext")), 'boomnext asks');
+    end;
+
+    [Test]
+    procedure FailingAsk_ThenInsertInHelper()
+    var
+        Boom: Record "NM BoomHelp";
+        Asks: Codeunit "NM Asks";
+        Assert: Codeunit "NM Assert";
+    begin
+        Boom."No." := 1;
+        asserterror Boom.Insert();
+        // Main: an Insert in a called procedure asks again, and the ask fails again.
+        asserterror InsertBoom(Boom, 2);
+        Assert.Equal(StrSubstNo('NM ask failed for %1', Database::"NM BoomHelp"), GetLastErrorText(), 'helper insert');
+        Assert.Equal('2', Format(Asks.Count(Database::"NM BoomHelp")), 'boomhelp asks');
+    end;
+
+    local procedure InsertBoom(var Boom: Record "NM BoomHelp"; No: Integer)
+    begin
+        Boom."No." := No;
+        Boom.Insert();
+    end;
+
+    [Test]
     procedure InstallSession_InsertInsideAsk()
     var
         Res: Record "NM Result";

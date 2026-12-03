@@ -453,7 +453,7 @@ impl Session {
             }
             RecordOp::Clear => self.clear_record(&t, rec),
             RecordOp::Insert => {
-                let of_al = self.take_write_of_al(WriteOfAl::Insert);
+                let (of_al, statement) = (self.take_write_of_al(WriteOfAl::Insert), !self.ret_used);
                 if !rec.borrow().temporary {
                     self.page_metadata_before_insert(&t, &rec.borrow().fields)?;
                 }
@@ -529,7 +529,7 @@ impl Session {
                 }
                 // The database event follows the table's triggers and precedes the write
                 // (record/TestTriggerDispatchOrder.al:TriggerOrder_Insert_RecordPipeline_IsStable).
-                self.global_trigger_of(&t, GlobalOp::Insert, rec, None, of_al && !run && !keep_id)?;
+                self.global_trigger_of(&t, GlobalOp::Insert, rec, None, of_al && statement && !run && !keep_id)?;
                 // The platform's own User trigger runs below the events and triggers (usertable.rs).
                 let user_row = self.is_user_row(&t, rec.borrow().temporary);
                 if user_row {

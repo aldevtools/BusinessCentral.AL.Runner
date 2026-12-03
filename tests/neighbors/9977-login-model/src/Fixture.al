@@ -25,6 +25,11 @@ table 52721 "NM BoomRT" { DataClassification = SystemMetadata; fields { field(1;
 table 52723 "NM BoomRun" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 52724 "NM BoomDel" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 52725 "NM BoomGet" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52726 "NM BoomRV" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52727 "NM RVTarget" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52728 "NM RVLog" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52729 "NM BoomNext" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 52730 "NM BoomHelp" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 52714 "NM Boom3" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
 
 // How often the setup of each table was asked in this session.
@@ -78,10 +83,12 @@ codeunit 52721 "NM Ask Subs"
         Res: Record "NM Result";
         MsLog: Record "NM MS Log";
         InstLog: Record "NM InstLog";
+        RVLog: Record "NM RVLog";
     begin
         Asks.Note(TableId);
         if TableId in [Database::"NM Boom", Database::"NM Boom2", Database::"NM Boom3", Database::"NM BoomRR", Database::"NM BoomRT",
-                       Database::"NM BoomRun", Database::"NM BoomDel"] then
+                       Database::"NM BoomRun", Database::"NM BoomDel", Database::"NM BoomRV", Database::"NM BoomNext",
+                       Database::"NM BoomHelp"] then
             Error('NM ask failed for %1', TableId);
         // A runtime error in the ask (code DB:RecordNotFound), not an Error statement.
         if TableId = Database::"NM BoomGet" then
@@ -123,6 +130,11 @@ codeunit 52721 "NM Ask Subs"
                 begin
                     MsLog."No." := 1;
                     MsLog.Insert();
+                end;
+            Database::"NM RVTarget":
+                begin
+                    RVLog."No." := 1;
+                    if RVLog.Insert() then;
                 end;
             Database::"NM InstTarget":
                 begin

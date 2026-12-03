@@ -340,6 +340,8 @@ macro_rules! session_fields {
                 fault_site_lost => |s: &Session| !s.fault_site_lost,
                 install_scope => |s: &Session| !s.install_scope,
                 company_build => |s: &Session| !s.company_build,
+                // Set around the test session's company open (al-testrun `install::test_session_company_open`).
+                opening_company => |s: &Session| !s.opening_company,
                 background_session => |s: &Session| !s.background_session,
                 install_without_client => |s: &Session| !s.install_without_client,
                 dirty_ops_open => |s: &Session| s.dirty_ops_open == 0,
