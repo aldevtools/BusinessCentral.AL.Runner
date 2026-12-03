@@ -1,0 +1,10 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-101530000001",
+  "name": "Neighbors 10153 XPath from an attribute",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [ { "from": 50230, "to": 50239 } ]
+}

@@ -150,6 +150,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `version.rs`: The Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
 - `xml/mod.rs`: XmlDocument, XmlElement, XmlAttribute, XmlText. Entry: `native_for`.
+- `xml/attr_context.rs`: SelectNodes and SelectSingleNode with an attribute as the context node. Entry: `select_from_attribute`.
 - `xmlport.rs`: The document side of XmlPort import and export. Entry: `Elem`.
 
 ### al-data
