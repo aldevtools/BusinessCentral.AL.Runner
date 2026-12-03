@@ -74,7 +74,7 @@ struct Chain {
     assumed: bool,
     routes: bool,
     /// The record reached the event through more transfers than the pinned cell's single raise from the trigger: only measured
-    /// by the open probe of assumption `xrec-sites-1885`.
+    /// by the open probe of assumption `xrec-sites-composed`.
     composed: bool,
 }
 
@@ -217,7 +217,7 @@ impl Session {
             && chain.nested.as_ref().is_none_or(|inner| Rc::ptr_eq(inner, x))
             && (!chain.assumed || assumptions::hit(Assumption::XrecTableProcCallersSubscribers))
             && (!chain.routes || assumptions::hit(Assumption::XrecTableProcRoutes))
-            && (!chain.composed || assumptions::hit(Assumption::XrecSites1885))
+            && (!chain.composed || assumptions::hit(Assumption::XrecSitesComposed))
         {
             return match (chain.copy, chain.read_only) {
                 (true, _) => ProcXrec::PlainWith(x.borrow().fields.clone()),
@@ -619,7 +619,7 @@ impl Session {
     ///   XRecSitesVendorTests.al (var Rec, var IsHandled, CurrFieldNo by value), the event raised in procedure
     ///   VATRegistrationValidation, which the OnValidate calls). The subscriber runs on the raise of an
     ///   `[IntegrationEvent(false, false)]` (a platform event, such as a table event of a Modify, is a source of its own), and
-    ///   `rc` is one of its `var` parameters. A raise not straight from the trigger is composed: assumption `xrec-sites-1885`;
+    ///   `rc` is one of its `var` parameters. A raise not straight from the trigger is composed: assumption `xrec-sites-composed`;
     /// - the Validate is the newest on the record's handle (`validate_sites`), its trigger the table's field OnValidate; either
     ///   the one `Record.Validate` AL code called on the record, or one `nested_by_own_code` nested
     ///   (record/validate/XRecTableProcThroughSubscriber.al:590-618, :663-718, :750, :813, :832, :1084, :1098, :1112, :1126) with
@@ -652,7 +652,7 @@ impl Session {
         }
         let two_subscribers = self.subscribers_measured(pub_o, publisher)?;
         let handle = Rc::as_ptr(rc) as usize;
-        // The pinned cells raise the event in the trigger itself; any transfer between them is composed (`xrec-sites-1885`).
+        // The pinned cells raise the event in the trigger itself; any transfer between them is composed (`xrec-sites-composed`).
         let composed = n - 2 != trigger + 1;
         let chain = CellChain::Subscriber(match two_subscribers {
             false => Subscribers::One,
