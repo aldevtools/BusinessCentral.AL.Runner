@@ -54,13 +54,7 @@ fn issue_9606_filter_keeps_main_and_no_conditions_runs() {
             );
             continue;
         }
-        match r {
-            Outcome::NotRun(why) => assert!(
-                why.starts_with("CurrPage.Update on a page that shows no row"),
-                "{name}: {why}"
-            ),
-            _ => panic!("{name}: {r:?}"),
-        }
+        super::outside_fb_8712::assert_main_refusal(name, r);
     }
 }
 
@@ -73,13 +67,7 @@ fn issue_9612_review_neighbors() {
     assert_eq!(o.len(), 3);
     for (name, r, marks) in &o {
         if name.contains("FieldIsCode") {
-            match r {
-                Outcome::NotRun(why) => assert!(
-                    why.starts_with("CurrPage.Update on a page that shows no row"),
-                    "{name}: {why}"
-                ),
-                _ => panic!("{name}: {r:?}"),
-            }
+            super::outside_fb_8712::assert_main_refusal(name, r);
         } else {
             assert_eq!(*r, Outcome::Pass, "{name}");
             assert!(

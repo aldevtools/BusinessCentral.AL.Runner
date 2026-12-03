@@ -98,6 +98,8 @@ pub(crate) struct EventStats {
     pub no_client_test_session: std::cell::Cell<bool>,
     /// The session runner 130450 runs its codeunits in after the held login (`Session::set_own_login`, its one writer).
     pub own_login: std::cell::Cell<Option<crate::OwnLogin>>,
+    /// The marks a read of the session's identity adds (`Session::mark_identity_reads`, its one writer; held_login.rs).
+    pub identity_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
@@ -585,7 +587,7 @@ impl Providers {
     /// The session's own Active Session row and the rows an Insert added: a Get, Count and Count with a filter find them
     /// (RvActiveSessionWrites.al:42-70, :90-130, :173-204).
     fn active_session_listing(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Result<Listed, StoreError> {
-        self.no_client_session_read(Virtual::ActiveSession)?;
+        self.session_table_read(Virtual::ActiveSession)?;
         let stored = store.stored_rows(cx, t);
         if stored.is_empty() {
             return self.listed(t, Virtual::ActiveSession);
@@ -659,6 +661,15 @@ impl Providers {
         Ok(Listed::Own(Rc::new(mat::Mat::new(t, entries))))
     }
 
+    /// A read of a table of `kind` (every read of the Session and Active Session tables comes here): of those two, a read
+    /// of the session's identity (`EventStats::identity_read`), refused under `--no-client` ([`Self::no_client_session_read`]).
+    fn session_table_read(&self, kind: Virtual) -> Result<(), StoreError> {
+        if matches!(kind, Virtual::Session | Virtual::ActiveSession) {
+            self.events.identity_read();
+        }
+        self.no_client_session_read(kind)
+    }
+
     /// A read of the Session or Active Session table in the test session under `--no-client` (`EventStats::no_client_test_session`).
     /// BC fails every read of the Session table in a web-service session, with a text the corpus does not measure (al-runner
     /// issue 8158, the reporter's measurement on BC 28.4: IsEmpty and FindFirst, with and without the Read grant). What a read
@@ -689,7 +700,7 @@ impl Providers {
 
     /// The rows of a table that is listed in full, as the test session sees them.
     fn listed_all(&self, t: &TableDef, kind: Virtual) -> Result<Listed, StoreError> {
-        self.no_client_session_read(kind)?;
+        self.session_table_read(kind)?;
         // In another language than 1033 the layouts' descriptions are that language's: listed per read, not kept.
         if kind == Virtual::ReportLayoutList && self.language() != 1033 {
             return Ok(Listed::Own(Rc::new(mat::Mat::new(

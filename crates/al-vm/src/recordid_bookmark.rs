@@ -16,10 +16,7 @@ impl Session {
             Read::Refused(why) => return Err(Signal::unsupported(why)),
             Read::Bookmark { table_id, rest } => (table_id, rest),
         };
-        let objects: Vec<usize> = (self.engine.program.objects.heads().iter().enumerate())
-            .filter(|(_, o)| o.table.is_some() && o.id == Some(table_id))
-            .map(|(i, _)| i)
-            .collect();
+        let objects = self.tables_numbered(table_id);
         let [object] = objects.as_slice() else {
             return Err(Signal::unsupported(format!(
                 "Evaluate of a bookmark of table number {table_id}, which no single table has (not pinned)"

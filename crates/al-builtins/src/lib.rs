@@ -59,6 +59,7 @@ mod filter_at_sign;
 pub mod filter_blob;
 pub mod filter_boolean_words;
 mod filter_collation;
+pub mod filter_option_caption;
 pub mod format;
 mod format_json;
 mod format_textbuilder;

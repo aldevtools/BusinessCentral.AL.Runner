@@ -4,9 +4,16 @@ use super::Manifest;
 use std::sync::Arc;
 
 /// Sets the manifest facts (publisher, version, resources, layout files, ...) on `program`'s apps, `manifests[i]` on app `i`,
-/// the reader of the layout files of each app in `opts.layout_sources` (by app id), and `opts.assumes`, the assumptions
-/// the caller's assembly of the apps rests on, on the program (al-runner issue 10028).
-pub(super) fn apply(program: &mut Arc<al_ir::Program>, manifests: &[Manifest], opts: &super::RunOptions) {
+/// the reader of the layout files of each app in `opts.layout_sources` (by app id), and the apps of `ws` whose
+/// compile used a dependency only a floor implies (al-sema `Workspace::apps_using_implied_dependencies`, al-runner issue
+/// 10087), into `Program::implied_compile_apps`: a test that reaches their objects carries
+/// `application-floor-implies-dependencies` (al-vm `app_graph.rs`). The apps a stored compile carries stay.
+pub(super) fn apply(
+    program: &mut Arc<al_ir::Program>,
+    manifests: &[Manifest],
+    opts: &super::RunOptions,
+    ws: &al_sema::Workspace,
+) {
     let program = Arc::make_mut(program);
     for (app, m) in program.apps.iter_mut().zip(manifests) {
         app.publisher = m.publisher.clone();
@@ -21,15 +28,16 @@ pub(super) fn apply(program: &mut Arc<al_ir::Program>, manifests: &[Manifest], o
         app.translation_files = m.translation_files.clone();
         app.translation_source = m.translation_source.clone();
         app.web_services = m.web_services.clone();
+        app.implied_dependencies = m.implied_dependencies.clone();
     }
     for (id, source) in &opts.layout_sources {
         if let Some(app) = program.apps.iter_mut().find(|a| a.id.eq_ignore_ascii_case(id)) {
             app.layout_source = Some(source.clone());
         }
     }
-    for &a in &opts.assumes {
-        if !program.assumes.contains(&a) {
-            program.assumes.push(a);
-        }
-    }
+    program
+        .implied_compile_apps
+        .extend(ws.apps_using_implied_dependencies());
+    program.implied_compile_apps.sort_unstable();
+    program.implied_compile_apps.dedup();
 }

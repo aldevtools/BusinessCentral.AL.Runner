@@ -42,6 +42,16 @@ pub(crate) struct GlobalSetup {
     /// The codeunits whose marked single instance (`single_unmeasured.rs`) had a global read or written while the
     /// subscribers were asked, in either raise or in code they ran (`Session::marked_uses_in`).
     pub uses: crate::MarkedUses,
+    /// What else of the held login the ask read: a code that takes the answer again reads it again
+    /// ([`Session::reads_again`]).
+    pub held: crate::held_login::AskReads,
+}
+
+impl GlobalSetup {
+    /// What the subscribers answered: the trigger bits, without what the ask read (`uses`, `held`).
+    pub(crate) fn answer(&self) -> [bool; 5] {
+        [self.global_rename, self.insert, self.modify, self.delete, self.rename]
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,21 +88,23 @@ impl Session {
     /// table in the test session for a table the install code wrote).
     pub fn end_install_session_setups(&mut self) {
         self.events.global_setups.clear();
+        self.events.failed_asks.clear();
     }
 
     /// The setup of table `t`, asking the subscribers the first time (BC caches it per session), with the codeunits whose
     /// marked state the ask read or wrote.
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
         let table = t.object as usize;
-        if let Some(s) = self.events.global_setups.get(&table) {
-            return Ok(s.clone());
+        if let Some(s) = self.events.global_setups.get(&table).cloned() {
+            self.reads_again(&s.uses, &s.held);
+            return Ok(s);
         }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
-        let (asked, uses) = self.marked_uses_in(|s| s.ask_global_setup(t));
+        let ((asked, uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
         match asked {
             Ok(setup) => {
-                let setup = GlobalSetup { uses, ..setup };
+                let setup = GlobalSetup { uses, held, ..setup };
                 self.events.global_setups.insert(table, setup.clone());
                 Ok(setup)
             }
@@ -225,6 +237,19 @@ impl Session {
         rec: &Rec,
         xrec: Option<&Rec>,
     ) -> Result<(), Signal> {
+        self.global_trigger_of(t, op, rec, xrec, false)
+    }
+
+    /// [`Session::global_trigger`]; `plain_insert`: the write is a Record statement `Insert()` of AL code with RunTrigger
+    /// false (the form setup_ask_cells.rs measured, which also reads that it does not run through a RecordRef).
+    pub(crate) fn global_trigger_of(
+        &mut self,
+        t: &TableDef,
+        op: GlobalOp,
+        rec: &Rec,
+        xrec: Option<&Rec>,
+        plain_insert: bool,
+    ) -> Result<(), Signal> {
         if !self.engine.events.has_global_triggers {
             return Ok(());
         }
@@ -233,7 +258,11 @@ impl Session {
         if rec.borrow().temporary {
             return Ok(());
         }
-        let setup = self.global_setup(t)?;
+        // The Insert's ask has two measured cells of its own (setup_ask_cells.rs).
+        let setup = match op {
+            GlobalOp::Insert => self.insert_setup(t, plain_insert)?,
+            _ => self.global_setup(t)?,
+        };
         let any = match op {
             GlobalOp::Insert => setup.insert,
             GlobalOp::Modify => setup.modify,
