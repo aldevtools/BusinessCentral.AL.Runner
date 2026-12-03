@@ -31,6 +31,10 @@ pub struct AlError {
 /// whether a later last-error read is flagged, `pages/background.rs`), and their `Debug` shows how many there are, not
 /// the numbers: those are indexes of one compile, and an error prints the same from two compiles of the same code.
 #[derive(Clone, Default)]
+#[allow(
+    clippy::box_collection,
+    reason = "the box keeps the field one pointer wide on every AlError; a Vec alone is three"
+)]
 pub struct ErrorFrames(Option<Box<Vec<ErrorFrame>>>);
 
 impl PartialEq for ErrorFrames {
