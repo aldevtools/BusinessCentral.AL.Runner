@@ -214,12 +214,28 @@ impl Session {
         if code.len() <= 1 {
             return true;
         }
-        let objects = &self.engine.program.objects;
-        if code.windows(2).all(|w| objects[w[0].0].app == objects[w[1].0].app) {
-            let exts: Vec<usize> = code.iter().map(|&(e, _)| e).collect();
-            return same_app_order(objects, &exts) != SameAppOrder::Unknown;
+        if let Some((_, order)) = self.same_app_code_order(&triggers) {
+            return order != SameAppOrder::Unknown;
         }
         self.cross_app_order(t, name, &triggers).is_some()
+    }
+
+    /// The extensions among `triggers` whose trigger holds a statement ([`Self::order_of_code`]), when there are two or
+    /// more and all are of one app, with what [`same_app_order`] knows of their order: the set the gate
+    /// ([`Self::ext_trigger_order_measured`]) reads and the flag ([`Self::note_same_app_ext_order`]) always flags
+    /// (review of PR 10203 r2, H1).
+    fn same_app_code_order(&self, triggers: &[(usize, usize)]) -> Option<(Vec<usize>, SameAppOrder)> {
+        self.one_app_order(self.order_of_code(triggers).iter().map(|&(e, _)| e).collect())
+    }
+
+    /// `exts` with what [`same_app_order`] knows of their order, when there are two or more and all are of one app.
+    fn one_app_order(&self, exts: Vec<usize>) -> Option<(Vec<usize>, SameAppOrder)> {
+        let objects = &self.engine.program.objects;
+        if exts.len() < 2 || !exts.windows(2).all(|w| objects[w[0]].app == objects[w[1]].app) {
+            return None;
+        }
+        let order = same_app_order(objects, &exts);
+        Some((exts, order))
     }
 
     /// Whether every one of the `extensions` extensions of `t` declares trigger `name` (`declaring` of them do) as in the
@@ -253,23 +269,20 @@ impl Session {
     }
 
     /// Notes the assumption when `triggers` (table-level trigger `name` of the table extensions of table `t`, in id order:
-    /// `ext_triggers`) run the triggers of two or three extensions of one app. Clean only for the pinned shape
-    /// ([`pinned_table_level_pair`]). Main's id order stays for every other shape, unflagged.
+    /// `ext_triggers`) run in the id order of two or three extensions of one app: those whose trigger holds code
+    /// ([`Self::same_app_code_order`], the set the gate reads), or every declaring extension (main's set, kept: no cell
+    /// measures that an empty body shows no order). Clean only for the pinned shape ([`pinned_table_level_pair`]).
+    /// Main's id order stays for every other shape, unflagged.
     fn note_same_app_ext_order(&self, t: &TableDef, name: &str, triggers: &[(usize, usize)]) {
-        if triggers.len() < 2 {
-            return;
-        }
         let objects = &self.engine.program.objects;
-        let exts: Vec<usize> = triggers.iter().map(|&(e, _)| e).collect();
-        let one_app = exts.windows(2).all(|w| objects[w[0]].app == objects[w[1]].app);
-        let mut distinct = exts.clone();
-        distinct.sort_unstable();
-        distinct.dedup();
-        let table_in_ext_app = objects[t.object as usize].app == objects[exts[0]].app;
-        match (one_app && distinct.len() == exts.len(), same_app_order(objects, &exts)) {
-            (true, SameAppOrder::Pinned) if pinned_table_level_pair(name, table_in_ext_app) => {}
-            (true, SameAppOrder::Pinned | SameAppOrder::Assumed) => assume(Assumption::SameAppTableExtOrderById),
-            _ => {}
+        let declaring = self.one_app_order(triggers.iter().map(|&(e, _)| e).collect());
+        for (exts, order) in [self.same_app_code_order(triggers), declaring].into_iter().flatten() {
+            let table_in_ext_app = objects[t.object as usize].app == objects[exts[0]].app;
+            match order {
+                SameAppOrder::Pinned if pinned_table_level_pair(name, table_in_ext_app) => {}
+                SameAppOrder::Pinned | SameAppOrder::Assumed => return assume(Assumption::SameAppTableExtOrderById),
+                SameAppOrder::Unknown => {}
+            }
         }
     }
 }

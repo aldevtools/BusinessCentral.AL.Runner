@@ -38,3 +38,10 @@ tableextension 51759 "NXS B Own" extends "NXS A Own"
     end;
 }
 
+
+tableextension 51791 "NXS B Mixed Empty" extends "NXS A Mixed"
+{
+    trigger OnInsert()
+    begin
+    end;
+}
