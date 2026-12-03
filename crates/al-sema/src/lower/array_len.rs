@@ -30,7 +30,11 @@ impl<'a> Lowerer<'a> {
                 return Ok(ir::Expr::Const(ir::Const::Integer(total as i32)));
             }
         };
-        match usize::try_from(dim - 1).ok().and_then(|k| dims.get(k)) {
+        match dim
+            .checked_sub(1)
+            .and_then(|k| usize::try_from(k).ok())
+            .and_then(|k| dims.get(k))
+        {
             Some(n) => Ok(ir::Expr::Const(ir::Const::Integer(*n as i32))),
             // A dimension outside the array raises when the call runs (collections/Arrays.al:ArrayLen_Values
             // `dim 3 of 2d`, `dim 0`).

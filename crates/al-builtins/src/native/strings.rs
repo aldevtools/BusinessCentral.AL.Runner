@@ -285,7 +285,11 @@ pub(super) fn array_len(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Valu
     let [Value::Integer(dim), lengths @ ..] = &*args else {
         return array_len_of(args);
     };
-    match usize::try_from(*dim - 1).ok().and_then(|k| lengths.get(k)) {
+    match dim
+        .checked_sub(1)
+        .and_then(|k| usize::try_from(k).ok())
+        .and_then(|k| lengths.get(k))
+    {
         Some(Value::Integer(n)) => Ok(Value::Integer(*n)),
         Some(array) => array_len_of(std::slice::from_ref(array)),
         None => raise(

@@ -572,3 +572,20 @@ fn clear_of_a_with_events_timer_unassigns_only_a_timer() {
         other => panic!("{other:?}"),
     }
 }
+
+/// The lowest Integer as the dimension raises the out-of-range error like any other dimension outside the array; it does
+/// not overflow when the native subtracts 1 (debug builds panicked).
+#[test]
+fn array_len_with_the_lowest_integer_dimension_raises_out_of_range() {
+    let r = call(
+        "System.ArrayLen#1",
+        vec![Value::Integer(i32::MIN), Value::Integer(3), Value::Integer(4)],
+    );
+    let Err(Signal::Error(e)) = r else { panic!("{r:?}") };
+    assert!(
+        e.message
+            .contains("The current value is: -2147483648. The permitted range is: from 1 to 2."),
+        "{}",
+        e.message
+    );
+}
