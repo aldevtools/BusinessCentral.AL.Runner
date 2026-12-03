@@ -223,8 +223,9 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
-                // Read only by the statement after a Rename of the same frame (`records/xrec_operation.rs`).
-                rename_rest,
+                // Read only by a table procedure call of the frame that ran the Rename, and by RecordRef.GetTable of a served
+                // xRec (`records/xrec_operation.rs`).
+                xrec_operation,
                 // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
                 walk_test_locals,
                 ret_used,

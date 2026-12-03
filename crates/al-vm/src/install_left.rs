@@ -77,7 +77,7 @@ impl Session {
             depth: _,
             // Spare allocations, no AL value.
             spare_vecs: _,
-            rename_rest: _,
+            xrec_operation: _,
             xp_pass_views: _,
             frames: _,
             runner_steps: _,

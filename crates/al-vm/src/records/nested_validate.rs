@@ -437,6 +437,7 @@ impl Session {
             h.fields_replaced = true;
         }
         d.fields_from_other = true;
+        self.note_rename_rest_fields(rec);
     }
 
     /// The depth of the call stack the trigger of the one Validate of the record at `handle` runs at, when that Validate is a
@@ -485,7 +486,7 @@ impl Session {
             return ProcXrec::Shared(x);
         }
         match self.running_call_xrec(object, rc, f) {
-            // The table procedure of the statement after a Rename (`xrec_operation.rs`, clause (2)).
+            // A table procedure called on a record variable after its Rename (`xrec_operation.rs`, clause (2)).
             ProcXrec::Plain => self
                 .rename_rest_xrec(object, rc)
                 .map_or(ProcXrec::Plain, ProcXrec::PlainWith),

@@ -14,6 +14,8 @@ table 51900 "NXA Row"
     begin
         if Log.GetMode() = 'mutate' then
             MutX();
+        if Log.GetMode() = 'direct' then
+            xRec.Name := 'TD';
     end;
 
     procedure ReadX()
@@ -121,4 +123,26 @@ codeunit 51902 "NXA Log"
             Result += L;
         end;
     end;
+}
+
+// No OnRename trigger, no table extension, no rename event subscriber (corpus PR 1876 RenameLayout_Row_TrigNo_ExtNo_SubsNo).
+table 51904 "NXA Plain"
+{
+    fields
+    {
+        field(1; Code; Code[10]) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; Code) { Clustered = true; }
+    }
+
+    procedure ReadX()
+    begin
+        Log.AddText('P.X x=' + xRec.Code + '/' + xRec.Name);
+    end;
+
+    var
+        Log: Codeunit "NXA Log";
 }

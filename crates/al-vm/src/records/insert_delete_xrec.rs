@@ -89,7 +89,7 @@ impl CallKind {
 /// One measured call: Rec at the call, and what may end the measured shape.
 pub(crate) struct LiveCall {
     kind: CallKind,
-    /// One `Insert` or `Delete` statement (no row of a `DeleteAll`).
+    /// One `Insert` or `Delete` statement (no row of a `DeleteAll`): `xrec_operation.rs` reads it.
     statement: bool,
     /// The record handle the call runs on.
     handle: usize,
@@ -221,7 +221,7 @@ fn own_xrec_uses(program: &al_ir::Program, table: usize) -> OwnXrecUses {
 }
 
 /// Whether record `x` holds exactly `fields` (`Value::identical`, so a Blob compares too) and `view`.
-fn holds(x: &RecordState, fields: &[Value], view: &XrecView) -> bool {
+pub(super) fn holds(x: &RecordState, fields: &[Value], view: &XrecView) -> bool {
     fields_identical(&x.fields, fields) && XrecView::of(x).same(view)
 }
 
@@ -264,13 +264,6 @@ pub(super) fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
 }
 
 impl Session {
-    /// Whether a measured call runs now and every one that runs is a single `Insert` or `Delete` statement (no row of a
-    /// `DeleteAll`): `xrec_operation.rs` serves its RecordRef read only then.
-    pub(crate) fn only_statement_calls_run(&self) -> bool {
-        let calls = self.insert_delete_calls.borrow();
-        calls.last().is_some_and(|_| calls.iter().all(|c| c.statement))
-    }
-
     /// The measured call of statement `kind` on `rec` (table `t`), taken before the `OnBefore...Event` subscribers run, or `None`
     /// (main's xRec everywhere). `Insert(true)` and `Delete(true)` (:69, :513) as `Insert(false)` and `Delete(false)`, which run
     /// no trigger but the events, where a subscriber's `Rec.ReadXRec()` reads Rec at the call too (XRecInsDelTwoTests.al:179,
@@ -483,6 +476,9 @@ impl Session {
             } else {
                 XREC_OF_EXT_INSERT_DELETE_TRIGGER
             });
+            if measured && !live.statement {
+                self.xrec_operation.note_delete_all_row_xrec();
+            }
             self.ext_xrec_triggers += 1;
             let ran = self.run_trigger(o, r, rec, Some(&x));
             self.ext_xrec_triggers -= 1;
