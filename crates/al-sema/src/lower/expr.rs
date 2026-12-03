@@ -700,6 +700,20 @@ impl Lowerer<'_> {
         })
     }
 
+    /// The read of the Label (or TextConst with one text) variable `name` of this object (a global with `global`): its text,
+    /// translatable unless it is a TextConst or Locked.
+    fn label_var_read(&self, name: &str, global: bool) -> L<ir::Expr> {
+        self.note_verbatim_read(name, global);
+        let (labels, textconsts, locked) = if global {
+            (&self.global_labels, &self.global_textconsts, &self.global_locked_labels)
+        } else {
+            (&self.local_labels, &self.local_textconsts, &self.local_locked_labels)
+        };
+        let plain = textconsts.contains(name) || locked.contains(name);
+        let (xliff, max) = self.label_unit(name, global);
+        self.label_read_xliff(labels[name].clone(), !plain, self.oi, xliff, max)
+    }
+
     /// Marks assumption `verbatim-literal-positions` when the Label or TextConst `name` (a global with `global`) was declared
     /// with a multiline text literal.
     fn note_verbatim_read(&self, name: &str, global: bool) {
@@ -1246,20 +1260,8 @@ impl Lowerer<'_> {
                     self.note_verbatim_read(&name, true);
                     textconst_read(&self.global_textconst_languages[&name])
                 }
-                Some(Res::Local(name)) if self.local_labels.contains_key(&name) => {
-                    self.note_verbatim_read(&name, false);
-                    let text = self.local_labels[&name].clone();
-                    let plain = self.local_textconsts.contains(&name) || self.local_locked_labels.contains(&name);
-                    let (xliff, max) = self.label_unit(&name, false);
-                    self.label_read_xliff(text, !plain, self.oi, xliff, max)
-                }
-                Some(Res::Global(name)) if self.global_labels.contains_key(&name) => {
-                    self.note_verbatim_read(&name, true);
-                    let text = self.global_labels[&name].clone();
-                    let plain = self.global_textconsts.contains(&name) || self.global_locked_labels.contains(&name);
-                    let (xliff, max) = self.label_unit(&name, true);
-                    self.label_read_xliff(text, !plain, self.oi, xliff, max)
-                }
+                Some(Res::Local(name)) if self.local_labels.contains_key(&name) => self.label_var_read(&name, false),
+                Some(Res::Global(name)) if self.global_labels.contains_key(&name) => self.label_var_read(&name, true),
                 // A Label of the base object is its text. Whether it is Locked is not looked up: it is read as translatable.
                 Some(Res::BaseGlobal(name)) if self.base_var(&name)?.2.is_some() => {
                     let text = self.base_var(&name)?.2.unwrap_or_default();

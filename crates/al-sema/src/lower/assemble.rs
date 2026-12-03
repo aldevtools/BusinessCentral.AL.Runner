@@ -901,6 +901,22 @@ fn export_lazy_facts(program: &ir::Program, out: &mut Lowered, prov: &dyn Fn(usi
     }
 }
 
+/// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
+/// (`alcodes::duplicate_ids`, al-runner issue 7914); a property value or attribute argument written `@'...'`
+/// (`workspace/verbatim.rs`).
+fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
+    use al_builtins::assumptions::Assumption;
+    [
+        ws.has_moved_table_stub()
+            .then_some(Assumption::MovedTableStubOfDependency),
+        ws.has_verbatim_literal_in_metadata()
+            .then_some(Assumption::VerbatimLiteralPositions),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
 pub(crate) fn lower_core(
     ws: &Workspace,
     members: &MemberTable<'_>,
@@ -975,17 +991,7 @@ pub(crate) fn lower_core(
             .collect(),
         uncompiled_subscribers,
         tdd_stubs: tdd_stub_list(checked, &tdd_sites),
-        // `alcodes::duplicate_ids` lets a moved table stub of a dependency's table compile (al-runner issue 7914).
-        assumes: [
-            ws.has_moved_table_stub()
-                .then_some(al_builtins::assumptions::Assumption::MovedTableStubOfDependency),
-            // A property value or attribute argument written `@'...'` (`workspace/verbatim.rs`).
-            ws.has_verbatim_literal_in_metadata()
-                .then_some(al_builtins::assumptions::Assumption::VerbatimLiteralPositions),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
+        assumes: program_assumes(ws),
         ..Default::default()
     };
     let mut out = Lowered {
