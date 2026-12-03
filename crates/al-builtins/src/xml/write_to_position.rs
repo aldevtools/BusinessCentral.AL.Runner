@@ -67,7 +67,7 @@ pub(super) fn kept_before_value(h: &Handle, stream: &Value, bad: &Unwritable) ->
         h,
         |d| matches!(d, XData::Attribute { prefix, ns, .. } if (prefix.as_str(), ns.as_str()) == ("", "")),
     );
-    Ok(match measured_receiver(h) {
+    let kept = match measured_receiver(h) {
         Some(None) if plain_attribute => Some(String::new()),
         // A document without a declaration of its own (77583 `document`, `document attr`, `document comment`, `document cdata`).
         Some(None) | Some(Some(false))
@@ -79,7 +79,12 @@ pub(super) fn kept_before_value(h: &Handle, stream: &Value, bad: &Unwritable) ->
             bad.value_start.clone()
         }
         _ => None,
-    })
+    };
+    // Each caller raises for a shape answered here (77583), also for the XmlAttribute that writes nothing.
+    if kept.is_some() {
+        assume(Assumption::XmlStreamStates);
+    }
+    Ok(kept)
 }
 
 /// Writes `text`, the serialised receiver `h`, as the module header says, and answers true; false (nothing written) for a
