@@ -1019,6 +1019,7 @@ fn run_two_apps(dep_src: &str, main_src: &str, routine: &str) -> Result<Value, S
     l.program_mut().apps[0].version = "2.3.4.5".into();
     l.program_mut().apps[1].publisher = "Main Publisher".into();
     l.program_mut().apps[1].version = "1.0.0.0".into();
+    l.program_mut().apps[1].application_floor = true;
     l.program_mut().apps[1].resources = vec![
         ("greeting.txt".into(), b"Hello from packaged resource".to_vec()),
         ("sub/nested.txt".into(), b"nested-resource-content".to_vec()),
