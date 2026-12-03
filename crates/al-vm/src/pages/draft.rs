@@ -1196,6 +1196,17 @@ impl Session {
             }
             r?;
         }
+        // The trapped Card opened blank-linked parts on its draft. Once the insert and relink
+        // succeed under an assigned key, later edits are on the saved host and its new links.
+        if st.borrow().new_host_part_rows && self.trapped_card_with_linked_parts(st) {
+            self.trapped_card_blank_part_saved(st)?;
+            let table = self.table(&rec)?;
+            let blank = table.primary_key(&self.initial_fields(table.object as usize));
+            let saved = table.primary_key(&rec.borrow().fields);
+            if !Self::same_key(&blank, &saved) {
+                st.borrow_mut().new_host_part_rows = false;
+            }
+        }
         Ok(())
     }
 

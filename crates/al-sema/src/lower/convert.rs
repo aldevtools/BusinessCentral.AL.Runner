@@ -733,34 +733,22 @@ impl<'a> Lowerer<'a> {
         self.embeds.borrow_mut().insert(e);
         self.embeds.borrow_mut().insert(iface);
         let iname = &self.ws.objects[iface].name;
-        // An enum that implements a derived interface (and not `iface` itself), assigned to a base interface: the app
+        // An enum that implements an interface that extends `iface` and not `iface` itself, assigned to `iface`: the app
         // compiles but BC cannot publish it, with one or many bases ("Failure while emitting method ... This program
-        // location is thought to be unreachable" on every major; header of IxMultiExtends.al, assumption `interface-multi-extends`).
-        let implements = |target: usize| {
-            self.members[e].enum_impls.iter().any(|im| {
-                let file = self.ws.objects[im.declared_in].file;
-                matches!(self.ws.resolve_ref(file, ObjKind::Interface, &im.interface), Resolution::Found(i) if i == target)
-            })
-        };
-        if !implements(iface)
-            && self
-                .ws
-                .interface_family(iface)
-                .into_iter()
-                .filter(|&d| d != iface)
-                .any(implements)
-        {
+        // location is thought to be unreachable" on every major; header of IxMultiExtends.al, assumption
+        // `interface-multi-extends`). An enum whose list also names `iface` follows the rule of `lower/enum_lists_both.rs`.
+        let rule = self.enum_family_cast(e, iface)?;
+        if matches!(rule, super::enum_lists_both::FamilyCast::Main) && self.enum_implements_derived_only(e, iface) {
             return Err(format!(
                 "enum \"{enum_name}\" implements an interface that extends \"{iname}\": BC cannot publish an app that assigns it to \"{iname}\" (\"This program location is thought to be unreachable\", header of IxMultiExtends.al, assumption interface-multi-extends)"
             ));
         }
         let find = |slot: &ImplSlot| -> L<Option<usize>> {
             for im in self.members[e].enum_impls.iter().filter(|i| i.slot == *slot) {
-                let file = self.ws.objects[im.declared_in].file;
-                if !matches!(self.ws.resolve_ref(file, ObjKind::Interface, &im.interface), Resolution::Found(i) if i == iface)
-                {
+                if !self.entry_names(im, iface) {
                     continue;
                 }
+                let file = self.ws.objects[im.declared_in].file;
                 return match self.ws.resolve_ref(file, ObjKind::Codeunit, &im.codeunit) {
                     Resolution::Found(c) => Ok(Some(c)),
                     _ => Err(format!("codeunit `{}` is outside the workspace", im.codeunit.join("."))),
@@ -781,6 +769,10 @@ impl<'a> Lowerer<'a> {
                 }
             }
         }
+        let cast_index = match rule {
+            super::enum_lists_both::FamilyCast::Served { cast_index } => cast_index,
+            super::enum_lists_both::FamilyCast::Main => None,
+        };
         let at = self.expansion(super::localize::Expanded::EnumImpl {
             enum_: e,
             interface: iface,
@@ -791,6 +783,7 @@ impl<'a> Lowerer<'a> {
             value: Box::new(value),
             by_ordinal: vec![(ir::walk::EXPAND_ORDINAL, at)],
             unknown: None,
+            cast_index,
         })
     }
 

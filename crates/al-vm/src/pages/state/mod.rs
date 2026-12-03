@@ -973,8 +973,9 @@ pub struct PageState {
     /// and a read of a host field are pinned for it, and a part field read or First that inserts it (pages/
     /// lt-part-line-before-host-key/PartLineBeforeHostKey.al QH_BlankRows_*).
     pub new_host_part_rows: bool,
-    /// The measured SetValue of `trapped_card_blank_part.rs` ran on this host: only a read of a host field and Close may
-    /// follow, and the row Close stores must have a key that is not blank.
+    /// The measured New() skipped a linked ListPart's current-record callback. A second New() on that draft is unpinned.
+    pub trapped_empty_part_skipped: bool,
+    /// The measured SetValue of `trapped_card_blank_part.rs` ran on this host. The next save must assign a nonblank key.
     pub trapped_blank_part_edit: bool,
     /// New() on the request page of a report landed on a blank row that nothing stores (Y80_RX_New_*).
     pub request_new_blank: bool,
@@ -1216,12 +1217,30 @@ impl PageState {
         let run = !self.caught_by_trap && self.page_run.as_ref().is_some_and(|r| r.is_static_with_record());
         let modal =
             self.modal && !self.caught_by_trap && self.static_run_record_only && self.modal_run == ModalRun::Static;
+        self.still_as_opened() && (test_open || trapped || run || modal)
+    }
+
+    /// The page is open as it opened: no Edit or View action switched its mode since the open, and it is not, and never was,
+    /// in lookup mode. The condition every route of the probes' cells shares (`opened_by_a_cell_route`,
+    /// `opened_by_a_validate_cell_route`, and the OpenEdit arm of `Session::ext_validate_on_variable_assumed`).
+    pub(crate) fn still_as_opened(&self) -> bool {
         self.open
             && !self.mode_switched_since_open
             && !self.lookup
             && self.lookup_kind == LookupKind::None
             && !self.lookup_page_from_table
-            && (test_open || trapped || run || modal)
+    }
+
+    /// Whether this page was opened on one of the routes the probe of a variable control's modify() validate triggers measures on
+    /// a ListPlus page (corpus PR 1822, pages/extensions/ModifyVariableControlPageTypes.al:647-:867): the routes of
+    /// `opened_by_a_cell_route`, the test's own OpenNew (:717), and the static `Page.RunModal(Id)` without a record, called as a
+    /// statement, answered by a ModalPageHandler (:821). Every route is still as it opened: no Edit or View action since, and the
+    /// page is not, and never was, in lookup mode.
+    pub(crate) fn opened_by_a_validate_cell_route(&self) -> bool {
+        let test_new = self.opened_by_test && self.mode == PageMode::New;
+        let modal_without_record =
+            self.modal && !self.caught_by_trap && !self.static_run_record && self.modal_run == ModalRun::Static;
+        self.opened_by_a_cell_route() || (self.still_as_opened() && (test_new || modal_without_record))
     }
 
     /// Whether this page's rows were read only the way the probes' cells read them since it opened: the test client's
