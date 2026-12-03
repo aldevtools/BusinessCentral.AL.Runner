@@ -1,0 +1,4 @@
+# key	entry
+XRNC Tests::Cust_DeleteTrue_ExtTriggerReadsCallerRecord	ASSUMED xrec-one-per-operation corpus PR 1864 (open); main served the same value under xrec-insert-delete-call (deleted)
+XRNC Tests::Cust_InsertTrue_ExtTriggersReadCallerRecord	ASSUMED xrec-one-per-operation corpus PR 1864 (open); main served the same value under xrec-insert-delete-call (deleted)
+XRNC Tests::Vend_InsertTrue_ExtTriggersReadCallerRecord	ASSUMED xrec-one-per-operation corpus PR 1864 (open), BaseApp_VendInsertTrue; main refused table 23 outside Base Application

@@ -1,0 +1,4 @@
+{ "id": "6924a000-0000-4000-8000-000000055950", "name": "Neighbor xrec-model customer", "publisher": "Neighbor xrec", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "16.0",
+  "idRanges": [ { "from": 55950, "to": 55969 } ],
+  "dependencies": [ { "id": "6924a000-0000-4000-8000-000000055970", "name": "XRNC Stand-ins", "publisher": "Microsoft", "version": "1.0.0.0" } ] }

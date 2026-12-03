@@ -1161,7 +1161,7 @@ impl Session {
         }
         // The one xRec of the operation, every trigger gets it (XRecWholeTests.al Row_Fresh_DeleteTrue:284).
         let xrec = self.delete_xrec(rec);
-        let ext_xrec = self.ext_insert_delete_xrec(t, &xrec, false);
+        let ext_xrec = self.ext_insert_delete_xrec(&xrec, false);
         self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
         if run {
             self.run_ext_insert_delete_trigger(t, "OnBeforeDelete", rec, ext_xrec.as_ref())?;

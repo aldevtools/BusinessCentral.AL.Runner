@@ -200,10 +200,8 @@ impl Session {
 
     /// The xRec the table extension insert or delete triggers of an operation get: the operation's `xrec`, or `None` (main's
     /// refusing xRec, `run_ext_trigger_unmeasured_xrec`) for the shapes [`keeps_main_ext_xrec`] names.
-    pub(crate) fn ext_insert_delete_xrec(&self, t: &TableDef, xrec: &Rec, insert: bool) -> Option<Rec> {
-        let o = &self.engine.program.objects[t.object as usize];
-        let contact_update = o.id.is_some_and(|id| CONTACT_UPDATE_TABLES.contains(&id)) && self.of_microsoft_app(o.app);
-        (!keeps_main_ext_xrec(insert, contact_update, xrec.borrow().load.partial)).then(|| xrec.clone())
+    pub(crate) fn ext_insert_delete_xrec(&self, xrec: &Rec, insert: bool) -> Option<Rec> {
+        (!keeps_main_ext_xrec(insert, xrec.borrow().load.partial)).then(|| xrec.clone())
     }
 
     /// Runs the table extension triggers `name` (an insert or delete trigger) with the operation's `xrec`, marked
@@ -230,20 +228,13 @@ impl Session {
 }
 
 /// The shapes whose table extension insert or delete triggers keep main's refusing xRec, though corpus PR 1864 measures them,
-/// because the runner does not reproduce another part of the cell:
-/// - an Insert of Base Application's Customer or Vendor ([`CONTACT_UPDATE_TABLES`]): its OnInsert runs the contact update,
-///   which inserts a Contact in BC's company and none in the runner's (XRecWholeTests.al Cust_Fresh_InsertTrue:7201,
-///   BaseApp_CustInsertTrue:10335, Cust_LoadFields_InsertTrue:9048; runner issue 10097);
-/// - a Delete of a partially loaded buffer: BC's read of an unloaded field of a copy of the xRec loads it from the row, and
-///   raises the JIT error once the row is gone; the runner's RecordRef read loads nothing (Row_LoadFields_DeleteTrue:4962,
-///   Cust_LoadFields_DeleteTrue:9145; runner issue 10098).
-pub(crate) const fn keeps_main_ext_xrec(insert: bool, contact_update: bool, partial: bool) -> bool {
-    if insert { contact_update } else { partial }
+/// because the runner does not reproduce another part of the cell: a Delete of a partially loaded buffer. BC's read of an
+/// unloaded field of a copy of the xRec loads it from the row, and raises the JIT error once the row is gone; the runner's
+/// RecordRef read loads nothing (XRecWholeTests.al Row_LoadFields_DeleteTrue:4962, Cust_LoadFields_DeleteTrue:9145; runner
+/// issue 10098). Main refused this shape too (its measured call required a fully loaded record).
+pub(crate) const fn keeps_main_ext_xrec(insert: bool, partial: bool) -> bool {
+    !insert && partial
 }
-
-/// The Base Application tables whose OnInsert inserts a Contact through the contact update: Customer (18) and Vendor (23)
-/// (XRecWholeTests.al BaseApp_CustInsertTrue:10335, BaseApp_VendInsertTrue:10407).
-const CONTACT_UPDATE_TABLES: [u32; 2] = [18, 23];
 
 /// A read of an xRec marked [`XREC_OF_OPERATION`]: it runs and flags the test.
 pub(crate) fn served_operation_xrec_read() {

@@ -497,7 +497,7 @@ impl Session {
                     passed[i] = before_id.clone().unwrap_or(Value::Guid([0; 16]));
                 }
                 let xrec = self.xrec_op_begin(rec, passed);
-                let ext_xrec = self.ext_insert_delete_xrec(&t, &xrec, true);
+                let ext_xrec = self.ext_insert_delete_xrec(&xrec, true);
                 self.assign_system_id(&t, rec, keep_id);
                 let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
                 // The id the platform gave the row, before any event or trigger could change it.

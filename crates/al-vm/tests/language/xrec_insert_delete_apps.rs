@@ -448,13 +448,16 @@ fn a_table_of_a_measured_id_in_another_microsoft_app_runs_on_the_operations_xrec
     assert_eq!(log, "B=CALLER;D=CALLER;C=CALLER;M1=CALLER;");
 }
 
-/// One OnAfterInsert extension on Customer (table 18) of a Microsoft app: the Insert keeps main's refusing xRec in the
-/// extension triggers (al-vm `records/xrec.rs` `keeps_main_ext_xrec`: BC's Customer OnInsert inserts a Contact, the runner's
-/// company none, XRecWholeTests.al Cust_Fresh_InsertTrue:7201; runner issue 10097).
+/// One OnAfterInsert extension on Customer (18) or Vendor (23) of a Microsoft app: the extension trigger reads the operation's
+/// one xRec, the record at the call, as main gave it (al-vm `records/xrec.rs`; XRecWholeTests.al Cust_Fresh_InsertTrue:7201
+/// `E.BI`, `E.I`, `E.AI` read `x=XRM2/FA//NC/L0/`).
 #[test]
-fn customer_of_a_microsoft_app_refuses_the_ext_trigger_xrec() {
-    for ms in [al_ir::BASE_APPLICATION_APP_ID, "e0000000-0000-0000-0000-000000000005"] {
-        let (got, log) = stand_in_table(18, ms, false, 1);
-        assert!(matches!(got, Err(Signal::Unsupported(_))), "{ms}: {got:?} {log}");
+fn customer_and_vendor_of_a_microsoft_app_keep_mains_answer() {
+    for table in [18, 23] {
+        for ms in [al_ir::BASE_APPLICATION_APP_ID, "e0000000-0000-0000-0000-000000000005"] {
+            let (got, log) = stand_in_table(table, ms, false, 1);
+            assert!(got.is_ok(), "{table} {ms}: {got:?} {log}");
+            assert_eq!(log, "M1=CALLER;", "{table} {ms}");
+        }
     }
 }
