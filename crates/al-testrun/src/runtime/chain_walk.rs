@@ -293,21 +293,7 @@ impl ChainWalk<'_> {
                 left.baseline = self.baseline.cloned();
             }
             if let Some((_, _, _, b)) = before {
-                // What a link changed after one whose rows are not known is not known either, unless it ran and read
-                // none of them (`known_run`); what the links before that one left stays known (`Carried::unknown`).
-                if b.unfinished.is_some() && !known_run {
-                    left.unknown.extend(left.tables.iter().copied());
-                }
-                left.unknown.extend(b.unknown.iter().copied());
-                left.tables.extend(b.tables.iter().copied());
-                left.unfinished = left.unfinished.or_else(|| b.unfinished.clone());
-                left.after_refused = left.after_refused.or_else(|| b.after_refused.clone());
-                left.storage_why = left.storage_why.or_else(|| b.storage_why.clone());
-                left.everything |= b.everything;
-                left.storage_by_reach |= b.storage_by_reach;
-                if left.baseline.is_none() {
-                    left.baseline = b.baseline.clone();
-                }
+                super::carry_after::follow(&mut left, b, known_run);
             }
             carried.push((si, id, leg, left));
             // The sequential walk needs only the last: each carries the tables and flags of the ones before it.

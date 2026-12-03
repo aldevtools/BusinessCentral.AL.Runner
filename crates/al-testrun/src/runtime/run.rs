@@ -783,7 +783,7 @@ fn run_codeunit_inner(
     if scratch.discovery.is_some() {
         return discover(
             &mut session,
-            lowered,
+            (engine, lowered),
             object,
             &company_open,
             &skipped_installs,
@@ -1578,7 +1578,7 @@ fn run_codeunit_inner(
             start,
             runner_disabled,
             &out,
-            lowered,
+            (engine, lowered),
             object,
             tests.iter().chain(&data_driven).copied(),
             changes_from,
@@ -1615,7 +1615,7 @@ fn transaction_models<'a>(
 /// `discovery::run_pass`); the single instances it leaves go on as a codeunit's do.
 fn discover(
     session: &mut Session,
-    lowered: &Lowered,
+    (engine, lowered): (&Arc<Engine>, &Lowered),
     object: usize,
     company_open: &crate::install::CompanyOpenWrites,
     skipped_installs: &[al_vm::SkippedInstall],
@@ -1624,7 +1624,7 @@ fn discover(
 ) -> Vec<(String, Outcome)> {
     let objects = scratch.discovery.clone().unwrap_or_default();
     let wrote = company_open.who.is_some() || company_open.login.is_some();
-    super::discovery::run_pass(session, lowered, &objects, skipped_installs, wrote, limit);
+    super::discovery::run_pass(session, (engine, lowered), &objects, skipped_installs, wrote, limit);
     scratch.singles_out = ended(session, lowered, object, &[], false, scratch);
     Vec::new()
 }
@@ -1679,7 +1679,7 @@ fn carry_disabled(
     start: al_vm::Baseline,
     runner_disabled: bool,
     out: &[(String, Outcome)],
-    lowered: &Lowered,
+    (engine, lowered): (&Arc<Engine>, &Lowered),
     object: usize,
     routines: impl Iterator<Item = usize> + Clone,
     changes_from: u64,
@@ -1716,9 +1716,11 @@ fn carry_disabled(
     // A test that did not run to its end may have left out writes it would have made, and one that ran after a refused
     // step may have made other writes than BC's (it copied what the refused install code did not leave): the tables it
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`).
+    let mut unbounded = false;
     if unfinished.is_some() || after_refused.is_some() {
         for r in routines.clone() {
             tables.extend(tables_touched(lowered, object, r));
+            unbounded |= unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }
     // Isolated storage and number sequences carry over as well, but who reads them later is not followed.
@@ -1741,6 +1743,7 @@ fn carry_disabled(
             BTreeSet::new()
         },
         tables,
+        unbounded,
         unfinished,
         storage_why,
         everything,
@@ -1945,18 +1948,20 @@ impl Start<'_> {
 
     /// A session at the codeunit's start state, made by the same steps as its session ([`Start::open`], `after_refusal`
     /// as its last open), without its profile, coverage and trace: the code it runs reaches no test
-    /// (`not_run_link.rs` `note_stopped`). `None` when single instances of an earlier codeunit moved into the codeunit's
-    /// session, or the open did not end.
-    fn scratch(&self, scratch: &Scratch, perturb: &crate::stability::Perturb) -> Option<Session> {
+    /// (`not_run_link.rs` `note_stopped`). With it the tables a test of that session is watched for when it begins
+    /// (`run_codeunit_inner`: those the login and the Company Triggers subscribers wrote, and those of install code that
+    /// could not run). `None` when single instances of an earlier codeunit moved into the codeunit's session, or the open
+    /// did not end. What the open relied on marks every later codeunit's tests through its own open.
+    fn scratch(&self, scratch: &Scratch, perturb: &crate::stability::Perturb) -> Option<(Session, BTreeSet<u32>)> {
         if self.steps.moved_in {
             return None;
         }
         let s = &self.steps;
         let mut session = session_on(s.engine, session_host(scratch), s.own_session, self.baseline, None);
         scratch.flags.apply(&mut session);
-        self.open(&mut session, scratch, perturb, self.after_refusal.get())
-            .ok()?;
-        Some(session)
+        let (skipped, (company_open, _)) = (self.open(&mut session, scratch, perturb, self.after_refusal.get())).ok()?;
+        let watched = with_skipped(company_open.watched().iter(), &skipped);
+        Some((session, watched))
     }
 
     /// At the end of the codeunit's run in `session`: what it left without its database events, for a chain walk that
@@ -2102,6 +2107,11 @@ pub(crate) struct Carried {
     /// (`chain_walk.rs` `known_run`). The tables earlier links left stay known: a later link writes only its own
     /// `tables`.
     pub unknown: BTreeSet<u32>,
+    /// `tables` do not bound what a link that did not run to its end left (`not_run_link::writes_unbounded`: a part of
+    /// its reach is not known or writes a table not known statically, such as through a RecordRef), or a discovery pass
+    /// that did not run to its end left it. Every table of `tables` counts as not known (`carry_after.rs` `After::new`),
+    /// those later links add included (`carry_after.rs` `follow`): main's answer.
+    pub unbounded: bool,
     /// It changed isolated storage or a number sequence: a later codeunit whose run makes a NumberSequence or
     /// IsolatedStorage call counts as reading what it left (`carry_after.rs` `After::read_storage`).
     pub everything: bool,
@@ -2128,6 +2138,7 @@ impl Carried {
             tables: BTreeSet::new(),
             unfinished: None,
             unknown: BTreeSet::new(),
+            unbounded: false,
             everything: false,
             storage_by_reach: false,
             storage_why: None,

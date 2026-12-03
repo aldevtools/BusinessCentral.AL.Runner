@@ -419,6 +419,7 @@ pub(super) fn run_onrun_left(mut left: Carried, start: &al_vm::Baseline, name: &
     left.baseline = Some(b);
     left.tables.clear();
     left.unknown.clear();
+    left.unbounded = false;
     left.as_started = false;
     if left.everything {
         left.storage_why = Some(format!(
@@ -435,7 +436,7 @@ pub(super) fn run_onrun_left(mut left: Carried, start: &al_vm::Baseline, name: &
 /// what the pass left is not pinned.
 pub(super) fn run_pass(
     session: &mut Session,
-    lowered: &Lowered,
+    (engine, lowered): (&Arc<al_vm::Engine>, &Lowered),
     objects: &[usize],
     skipped_installs: &[al_vm::SkippedInstall],
     company_open_wrote: bool,
@@ -451,6 +452,9 @@ pub(super) fn run_pass(
         "a Company Triggers subscriber writes when the test session opens the company: how its writes meet what BcContainerHelper's discovery pass left is not pinned".to_string()
     });
     let mut touched = BTreeSet::new();
+    // The Company Triggers subscribers' writes are not in `tables`, and neither are those of a refused OnRun whose reach
+    // may write a table it does not name (`Carried::unbounded`).
+    let mut unbounded = company_open_wrote;
     for &oi in objects {
         let obj = &lowered.program.objects[oi];
         let Some(r) = on_run_of(obj) else { continue };
@@ -505,6 +509,7 @@ pub(super) fn run_pass(
             Some(why) => {
                 session.rollback_transaction();
                 touched.extend(tables_touched(lowered, oi, r));
+                unbounded |= super::not_run_link::writes_unbounded(engine, lowered, oi, r);
                 unfinished.get_or_insert_with(|| {
                     format!(
                         "BcContainerHelper's discovery pass runs the OnRun trigger of {name}, and {why}: what the pass left for the tests is not known"
@@ -527,6 +532,7 @@ pub(super) fn run_pass(
             BTreeSet::new()
         },
         tables,
+        unbounded,
         storage_why: unfinished.clone().filter(|_| everything),
         unfinished,
         everything,
@@ -571,6 +577,7 @@ pub(super) fn not_known(why: &str) -> Carried {
     );
     Carried {
         unfinished: Some(why.clone()),
+        unbounded: true,
         everything: true,
         storage_by_reach: true,
         storage_why: Some(why),

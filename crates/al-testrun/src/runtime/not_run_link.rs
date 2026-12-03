@@ -26,17 +26,23 @@
 //! is known to change, as for the chain's members (`chain.rs` `onrun_writes`). A codeunit that can leave nothing of
 //! these leaves the state it was given.
 //!
-//! The static reach of a write includes the subscribers of the `Global Triggers` database events. BC raises them only
-//! when `GetDatabaseTableTriggerSetup` enabled them for the table (record/TestTriggerDispatchOrder.al:125-165, al-vm
-//! `globaltriggers.rs`). So for a codeunit that ran ([`note_stopped`]), the writes are those of its own reach without
-//! those subscribers when a scratch session, started from the codeunit's start state, answers for each of them that the
-//! write raises no `Global Triggers` event, and that answer is the one BC's write would get: the ask changed no row, hit
-//! no assumption, read none of these tables, read or wrote no marked SingleInstance state (al-vm
+//! The static reach of a write includes the subscribers of the `Global Triggers` database events. BC raises them when
+//! `GetDatabaseTableTriggerSetup` enabled them for the table (record/TestTriggerDispatchOrder.al:125-165), and not
+//! when it did not (events/W4GlobalTriggers.al:322-349; al-vm `globaltriggers.rs`). So for a codeunit that ran
+//! ([`note_stopped`]), the writes are those of its own reach without those subscribers when a scratch session, started
+//! from the codeunit's start state as its session was, answers for each of them that the write raises no `Global
+//! Triggers` event, and that answer is the one BC's write would get: the ask changed no row, hit no assumption, read or
+//! wrote none of these tables and none a test of the run session is watched for (the login's and the Company Triggers
+//! subscribers' tables, those of install code that could not run), took no answer again made from one of them, read or
+//! wrote no marked SingleInstance state, wrote no global of an object that is not SingleInstance (al-vm
 //! `write_raises_no_global_event`, which accepts the SingleInstance caches the ask fills in the dropped session) and
-//! made no NumberSequence or IsolatedStorage call; the own reach is known, writes no table not known statically, no
-//! SingleInstance global and no session state other than number sequences and isolated storage; the run changed no
-//! table outside it but the Test Runner's rows al-runner writes for its runner. Any other shape, and a codeunit refused
-//! before it started (no session), keeps the full reach.
+//! made no NumberSequence or IsolatedStorage call; the own reach is known ([`own_reach_known`]: it writes no table not
+//! known statically, no global the ask can read and no session state other than number sequences and isolated
+//! storage); the run changed no table outside it but the Test Runner's rows al-runner writes for its runner. Any other
+//! shape, and a codeunit refused before it started (no session), keeps the full reach.
+//!
+//! A link whose reach may write a table it does not name leaves a carry those tables do not bound
+//! ([`writes_unbounded`], `Carried::unbounded`).
 //!
 //! What a chain codeunit that was not run as a whole leaves for the later codeunits (`not_run_link`):
 //! its OnRun's writes, under Disabled its tests' writes, under runner 130450 the numbers its tests
@@ -90,22 +96,42 @@ fn link_roots(lowered: &Lowered, oi: usize, onrun_only: bool) -> Vec<(usize, usi
 /// the ask reads of them is seen by its storage calls, [`asks_all_off`]).
 const STORAGE: u16 = state::ISOLATED_STORAGE | state::NUMBER_SEQUENCE;
 
+/// Whether reach `f` writes only tables known statically: no part of it is unknown, and it writes through no RecordRef,
+/// xmlport import or media (`ReachFacts::writes_any`).
+fn writes_bounded(f: &ReachFacts) -> bool {
+    f.unknown.is_none() && !f.writes_any
+}
+
+/// Whether routine `r` of object `oi` may write a table that neither its reach nor its record slots name
+/// ([`writes_bounded`]): the tables a carry names for it when it did not run to its end (`blocked::tables_touched`) do
+/// not bound what it left (`Carried::unbounded`).
+pub(super) fn writes_unbounded(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize, r: usize) -> bool {
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    !writes_bounded(&reach_facts(&engine.events, lowered, &index, oi, r))
+}
+
 /// Whether an own reach (without the database events) is known: no unknown part, every write on a table known
-/// statically, every global it writes one of a codeunit with `SingleInstance = false`, its session state changes
-/// number sequences and isolated storage only.
+/// statically ([`writes_bounded`]), its session state changes number sequences and isolated storage only, and no
+/// global it writes can be one the setup ask reads. A setup subscriber reads a global of another instance than its own
+/// fresh one only through a SingleInstance codeunit or a bound manual subscriber: so every global it writes is one of a
+/// codeunit that is neither SingleInstance nor `EventSubscriberInstance = Manual`, and when it writes one it reads no
+/// global of a SingleInstance codeunit (which could hand it an instance that codeunit holds).
 fn own_reach_known(own: &ReachFacts, lowered: &Lowered) -> bool {
-    let single = |o: usize| al_ir::ObjectFacts::of_properties(&lowered.program.objects[o].properties).single_instance;
-    own.unknown.is_none()
-        && !own.writes_any
-        && own.globals_written.iter().all(|&(o, _)| !single(o))
+    let facts = |o: usize| al_ir::ObjectFacts::of_properties(&lowered.program.objects[o].properties);
+    let held = |o: usize| facts(o).single_instance || facts(o).manual_subscriber;
+    let reads_single = own.globals_read.iter().any(|&(o, _)| facts(o).single_instance);
+    writes_bounded(own)
+        && own.globals_written.iter().all(|&(o, _)| !held(o))
+        && (own.globals_written.is_empty() || !reads_single)
         && own.state_writes & !STORAGE == 0
 }
 
 /// Asks scratch session `s` the `Global Triggers` setup of each of `tables`: `true` when every write of them raises no
-/// event (`write_raises_no_global_event`) and the asks changed no row, hit no assumption, read or wrote none of `tables`
-/// and made no NumberSequence or IsolatedStorage call.
-fn asks_all_off(s: &mut al_vm::Session, tables: &BTreeSet<u32>) -> bool {
-    s.store_mut().watch(tables.clone());
+/// event (`write_raises_no_global_event`) and the asks changed no row, hit no assumption, made no NumberSequence or
+/// IsolatedStorage call, read or wrote none of `tables` and none of `watched` (the tables a test of the run session is
+/// watched for, `run.rs` `Start::scratch`), and took no answer again that was made from one of them.
+fn asks_all_off(s: &mut al_vm::Session, tables: &BTreeSet<u32>, watched: BTreeSet<u32>) -> bool {
+    s.store_mut().watch(tables.union(&watched).copied().collect());
     s.start_counting_storage_calls();
     let from = s.store_mut().change_counter();
     take_hit_bits();
@@ -113,6 +139,7 @@ fn asks_all_off(s: &mut al_vm::Session, tables: &BTreeSet<u32>) -> bool {
     off && s.store_mut().change_counter() == from
         && s.storage_calls() == 0
         && s.store_mut().watch_hits().is_empty()
+        && s.store_mut().watch_again().is_empty()
         && take_hit_bits() == HitBits::EMPTY
 }
 
@@ -129,7 +156,7 @@ pub(crate) fn note_stopped(
     lowered: &Lowered,
     (oi, onrun_only): (usize, bool),
     (changes_from, runner): (u64, Option<usize>),
-    scratch: impl FnOnce() -> Option<al_vm::Session>,
+    scratch: impl FnOnce() -> Option<(al_vm::Session, BTreeSet<u32>)>,
 ) {
     let asked = STOPPED.with(|s| matches!(*s.borrow(), Some(None)));
     if !asked || super::run::CARRIED.with(|c| c.borrow().is_some()) {
@@ -145,7 +172,7 @@ pub(crate) fn note_stopped(
         return;
     }
     let kept = take_hit_bits();
-    let quiet = scratch().is_some_and(|mut s| asks_all_off(&mut s, &own.writes));
+    let quiet = scratch().is_some_and(|(mut s, watched)| asks_all_off(&mut s, &own.writes, watched));
     take_hit_bits();
     add_hit_bits(kept);
     if quiet {
@@ -172,19 +199,22 @@ pub(super) fn not_run_link(
     let o = &lowered.program.objects[oi];
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     let roots = link_roots(lowered, oi, onrun_only);
-    let own = (stopped.filter(|s| s.onrun_only == onrun_only)).map(|s| (s.writes.clone(), s.storage));
-    let (tables, mut storage) = own.unwrap_or_else(|| {
+    let own = (stopped.filter(|s| s.onrun_only == onrun_only)).map(|s| (s.writes.clone(), s.storage, false));
+    // What its run measured is bounded ([`own_reach_known`]); the reach of a routine that may write a table it does not
+    // name is not (`Carried::unbounded`).
+    let (tables, mut storage, unbounded) = own.unwrap_or_else(|| {
         let mut tables = BTreeSet::new();
-        let mut storage = false;
+        let (mut storage, mut unbounded) = (false, false);
         for &(_, r) in &roots {
             let f = reach_facts(&engine.events, lowered, &index, oi, r);
             tables.extend(f.writes.iter().copied());
-            if f.unknown.is_some() || f.writes_any {
+            if !writes_bounded(&f) {
+                unbounded = true;
                 tables.extend(tables_touched(lowered, oi, r));
             }
             storage |= f.state_writes & STORAGE != 0;
         }
-        (tables, storage)
+        (tables, storage, unbounded)
     });
     // The numbers its tests and the handler functions they name took: through their own calls ([`call_reach_facts`]). The event fan-out of a walk
     // reaches a number sequence from almost any record of Microsoft's apps, and so does the run of many later codeunits
@@ -217,6 +247,7 @@ pub(super) fn not_run_link(
         baseline: None,
         unknown: tables.clone(),
         tables,
+        unbounded,
         unfinished: Some(reason.clone()),
         everything: storage,
         storage_by_reach: false,

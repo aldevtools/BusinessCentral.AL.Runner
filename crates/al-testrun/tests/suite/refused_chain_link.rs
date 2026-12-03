@@ -485,7 +485,7 @@ fn a_codeunit_run_after_a_refused_one_leaves_known_rows_unless_it_read_what_the_
 }
 
 // A Global Triggers OnDatabaseInsert subscriber writes "Event Log" on every insert it is raised for; BC raises it only
-// for a table GetDatabaseTableTriggerSetup enabled (record/TestTriggerDispatchOrder.al:125-165).
+// for a table GetDatabaseTableTriggerSetup enabled (record/TestTriggerDispatchOrder.al:125-165, events/W4GlobalTriggers.al:322-349).
 const DATABASE_EVENTS: &str = r#"
 table 51140 "Quiet Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
 table 51141 "Enabled Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
@@ -797,4 +797,184 @@ fn a_setup_that_fills_a_single_instance_cache_while_asked_still_answers_for_a_st
         matches!(outcome(&o, "LogAfterEnabledCache"), Outcome::NotRun(m) if m.contains("Enabled Writer")),
         "{o:?}"
     );
+}
+
+/// A codeunit is refused in its OnRun trigger, which inserts a row through a RecordRef: the tables it names do not bound
+/// what it left (`Carried::unbounded`, review of al-runner PR 10241, finding H1). A link after it that read nothing of
+/// those tables still wrote from a state that is not known, so a reader of what that link wrote keeps main's answer:
+/// held back. A reader of a table no link wrote runs, as on main.
+const UNBOUNDED_REFUSED: &str = r#"
+table 51170 "Named Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51171 "Ref Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51172 "Reader Out" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51173 "Blind Out" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51174 "Nobody Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 51170 "RecRef Writer"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var R: Record "Named Row"; Ref: RecordRef; F: FieldRef;
+    begin
+        R.K := 'NAMED'; R.Insert();
+        Ref.Open(Database::"Ref Row");
+        F := Ref.Field(1); F.Value := 'REF'; Ref.Insert();
+        Commit();
+        if Confirm('go on?') then;
+    end;
+    [Test] procedure RecRefRunsAfterItsOnRun() begin end;
+}
+codeunit 51171 "Reads Ref Writes Out"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var Ref: Record "Ref Row"; R: Record "Reader Out";
+    begin
+        if Ref.FindFirst() then R.K := Ref.K else R.K := 'NONE';
+        R.Insert();
+    end;
+    [Test] procedure ReaderWritesOut() begin end;
+}
+codeunit 51172 "Blind Writer"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var R: Record "Blind Out";
+    begin
+        R.K := 'BLIND'; R.Insert();
+    end;
+    [Test] procedure BlindWritesOut() begin end;
+}
+codeunit 51173 "Reads Reader Out"
+{
+    Subtype = Test;
+    [Test]
+    procedure ReadsWhatTheRefReaderWrote()
+    var R: Record "Reader Out";
+    begin
+        if R.FindFirst() then;
+    end;
+}
+codeunit 51174 "Reads Blind Out"
+{
+    Subtype = Test;
+    [Test]
+    procedure ReadsWhatTheBlindWriterWrote()
+    var R: Record "Blind Out";
+    begin
+        if R.FindFirst() then;
+    end;
+}
+codeunit 51175 "Reads Nobody"
+{
+    Subtype = Test;
+    [Test]
+    procedure ReadsATableNoLinkWrote()
+    var R: Record "Nobody Row";
+    begin
+        if R.IsEmpty() then;
+    end;
+}
+"#;
+
+#[test]
+fn after_a_refused_codeunit_that_writes_through_a_record_ref_what_later_links_wrote_is_not_known() {
+    let o = outcomes_over(UNBOUNDED_REFUSED, NO_DEP);
+    for test in ["ReadsWhatTheRefReaderWrote", "ReadsWhatTheBlindWriterWrote"] {
+        assert!(
+            matches!(outcome(&o, test), Outcome::NotRun(m) if m.contains("RecRef Writer")),
+            "{test}: {o:?}"
+        );
+    }
+    assert_eq!(outcome(&o, "ReadsATableNoLinkWrote"), &Outcome::Pass, "{o:?}");
+}
+
+/// One codeunit stopped in its OnRun trigger before it inserts into "Asked Row" (`writer`: the trigger's statements
+/// before the insert), a `GetDatabaseTableTriggerSetup` subscriber that answers for "Asked Row" (`setup`: its body), and
+/// a reader of the log the database event subscriber writes. A Company Triggers subscriber writes "Login Row" and binds
+/// the manual subscriber that "Holder" keeps.
+fn setup_ask_cell(setup: &str, writer: &str) -> String {
+    format!(
+        r#"
+table 51180 "Asked Row" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ Clustered = true; }} }} }}
+table 51181 "Login Row" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ Clustered = true; }} }} }}
+table 51182 "Event Log" {{ fields {{ field(1; K; Integer) {{ }} }} keys {{ key(PK; K) {{ Clustered = true; }} }} }}
+codeunit 51180 "Ask Subscribers"
+{{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    var Login: Record "Login Row"; Plain: Codeunit "Plain Holder";
+    begin
+        if TableId = Database::"Asked Row" then begin {setup} end;
+    end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+    local procedure LogInsert(RecRef: RecordRef)
+    var L: Record "Event Log";
+    begin
+        if RecRef.Number = Database::"Event Log" then exit;
+        L.K := RecRef.Number; L.Insert();
+    end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure AtLogin()
+    var Login: Record "Login Row"; H: Codeunit "Holder";
+    begin
+        if Login.IsEmpty() then begin Login.K := 'LOGIN'; Login.Insert(); end;
+        H.BindIt();
+    end;
+}}
+codeunit 51181 "Plain Holder" {{ var N: Integer; procedure Bump() begin N += 1; end; }}
+codeunit 51182 "Bound Setup"
+{{
+    EventSubscriberInstance = Manual;
+    var Enabled: Boolean;
+    procedure Enable() begin Enabled := true; end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        if (TableId = Database::"Asked Row") and Enabled then OnDatabaseInsert := true;
+    end;
+}}
+codeunit 51183 "Holder"
+{{
+    SingleInstance = true;
+    var B: Codeunit "Bound Setup"; Bound: Boolean;
+    procedure BindIt() begin if not Bound then Bound := BindSubscription(B); end;
+    procedure GetBound(var X: Codeunit "Bound Setup") begin X := B; end;
+}}
+codeunit 51184 "Asked Writer"
+{{
+    Subtype = Test;
+    trigger OnRun()
+    var R: Record "Asked Row"; H: Codeunit "Holder"; X: Codeunit "Bound Setup";
+    begin
+        {writer}
+        if Confirm('go on?') then;
+        R.K := 'ONRUN'; R.Insert();
+    end;
+    [Test] procedure AskedTest() begin end;
+}}
+codeunit 51185 "Reads Log"
+{{
+    Subtype = Test;
+    [Test] procedure LogAfterTheAskedWriter() var L: Record "Event Log"; begin if L.IsEmpty() then; end;
+}}
+"#
+    )
+}
+
+/// The scratch ask stands in for the run session's setup ask, so it is watched as a test of the run session is (review
+/// of al-runner PR 10241, finding H2): a setup answer made from a row a Company Triggers subscriber wrote is not taken
+/// as the writer's. A setup that writes a global of an instance that is not SingleInstance is not taken either (finding
+/// L2), nor is the ask when the writer's own reach writes a global of a manual subscriber a SingleInstance codeunit keeps
+/// bound (finding H2: BC asks the bound instance, whose global the writer changed). A setup that reads nothing of these
+/// is taken: the reader of the log runs.
+#[test]
+fn the_setup_asked_for_a_codeunit_stopped_in_its_on_run_is_watched_as_its_run_session_is() {
+    let not_run = |setup: &str, writer: &str| {
+        let o = outcomes_over(&setup_ask_cell(setup, writer), NO_DEP);
+        matches!(outcome(&o, "LogAfterTheAskedWriter"), Outcome::NotRun(m) if m.contains("Asked Writer"))
+    };
+    assert!(!not_run("", ""), "control: the setup reads nothing");
+    assert!(not_run("OnDatabaseInsert := Login.IsEmpty();", ""), "reads the login's row");
+    assert!(not_run("Plain.Bump();", ""), "writes a global that is not SingleInstance");
+    assert!(not_run("", "H.GetBound(X); X.Enable();"), "enables the bound subscriber");
 }

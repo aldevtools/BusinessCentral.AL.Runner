@@ -34,7 +34,8 @@ pub(super) struct After<'c> {
     /// A discovery pass that did not run to its end left the carry, and the codeunit's static reach can touch number
     /// sequences or isolated storage (`Carried::storage_by_reach`): it counts as reading them whatever its run called.
     storage_by_reach: bool,
-    /// The tables of the carry whose rows are not known (`Carried::unknown`).
+    /// The tables of the carry whose rows are not known (`Carried::unknown`; all of them when it is unbounded,
+    /// `Carried::unbounded`).
     unknown: &'c BTreeSet<u32>,
     storage_why: Option<String>,
     unfinished: Option<String>,
@@ -49,7 +50,7 @@ impl<'c> After<'c> {
         After {
             storage: carry.everything,
             storage_by_reach: carry.storage_by_reach && super::discovery::reach_reads_storage(engine, lowered, oi),
-            unknown: &carry.unknown,
+            unknown: if carry.unbounded { &carry.tables } else { &carry.unknown },
             storage_why: carry.storage_why.clone(),
             unfinished: carry.unfinished.clone(),
             after_refused: carry.after_refused.clone(),
@@ -106,6 +107,28 @@ impl<'c> After<'c> {
     }
 }
 
+/// What a link that left `left` carries on to the later links after `before`, what the links before it in its suite
+/// left. `known_run`: it ran to a result and read nothing `before` left unknown ([`After::refusal`]). What it changed
+/// after links whose rows are not known (`Carried::unfinished`) is not known either, unless it is a known run; what the
+/// links before them left stays known (`Carried::unknown`). An unbounded carry stays unbounded (`Carried::unbounded`):
+/// every table it names counts as not known ([`After::new`]).
+pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
+    if before.unfinished.is_some() && !known_run {
+        left.unknown.extend(left.tables.iter().copied());
+    }
+    left.unknown.extend(before.unknown.iter().copied());
+    left.tables.extend(before.tables.iter().copied());
+    left.unbounded |= before.unbounded;
+    left.unfinished = left.unfinished.take().or_else(|| before.unfinished.clone());
+    left.after_refused = left.after_refused.take().or_else(|| before.after_refused.clone());
+    left.storage_why = left.storage_why.take().or_else(|| before.storage_why.clone());
+    left.everything |= before.everything;
+    left.storage_by_reach |= before.storage_by_reach;
+    if left.baseline.is_none() {
+        left.baseline = before.baseline.clone();
+    }
+}
+
 /// The tables `carry` left rows in, for `Unit::leak`: a run notes in `leak_hits` the ones it reads.
 pub(super) fn leak(carry: Option<&Carried>) -> Leak {
     carry.map(|c| Arc::new(c.tables.clone()))
@@ -153,49 +176,58 @@ pub(super) fn place_unpinned(lowered: &Lowered, oi: usize, writer: usize) -> Str
 mod tests {
     use super::*;
 
-    /// A discovery pass that did not run to its end (`discovery::not_known`) keeps main's answer: a later codeunit is
-    /// refused exactly when its static reach can touch number sequences or isolated storage, whatever its run called or
-    /// read (main: `corpus.rs` `reaches_session_storage`, deleted by al-runner issue 9980 for every other carry).
-    #[test]
-    fn after_a_discovery_pass_that_did_not_end_the_refusal_is_mains_static_reach() {
-        let src = r#"
-            table 50100 T { fields { field(1; K; Integer) { } } keys { key(PK; K) { } } }
-            codeunit 50101 NamesASequence { Subtype = Test; [Test] procedure A() var Calls: Boolean; begin if Calls then if NumberSequence.Exists('S') then; end; }
-            codeunit 50102 ReadsATable { Subtype = Test; [Test] procedure B() var R: Record T; begin if R.Get(1) then; end; }
-            codeunit 50103 Nothing { Subtype = Test; [Test] procedure C() begin end; }"#;
+    const SRC: &str = r#"
+        table 50100 T { fields { field(1; K; Integer) { } } keys { key(PK; K) { } } }
+        codeunit 50101 NamesASequence { Subtype = Test; [Test] procedure A() var Calls: Boolean; begin if Calls then if NumberSequence.Exists('S') then; end; }
+        codeunit 50102 ReadsATable { Subtype = Test; [Test] procedure B() var R: Record T; begin if R.Get(1) then; end; }
+        codeunit 50103 Nothing { Subtype = Test; [Test] procedure C() begin end; }"#;
+
+    fn compiled() -> (Arc<al_vm::Engine>, Lowered) {
         let l = al_sema::lower::compile(
             vec![al_sema::workspace::AppSource {
                 id: "a".into(),
                 name: "a".into(),
                 dependencies: vec![],
-                files: vec![("f.al".into(), src.into())],
+                files: vec![("f.al".into(), SRC.into())],
             }],
             &Default::default(),
         )
         .1;
-        let engine = Arc::new(al_vm::Engine::new(l.program.clone(), Vec::new()));
+        (al_vm::Engine::new(l.program.clone(), Vec::new()), l)
+    }
+
+    fn oi(l: &Lowered, name: &str) -> usize {
+        l.program.objects.heads().iter().position(|o| o.name == name).unwrap()
+    }
+
+    /// A finished run of codeunit `oi` that made a storage call when `storage_calls` and read `read` among the tables
+    /// a carry left.
+    fn run(oi: usize, storage_calls: bool, read: Option<u32>) -> UnitResult {
+        let mut s = Scratch::new(crate::host::RunClock::At(0));
+        s.storage_calls = storage_calls;
+        s.leak_hits.extend(read);
+        UnitResult {
+            si: 0,
+            oi,
+            id: 0,
+            result: Ok((Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), s)),
+            took: Default::default(),
+            sidecar_start: Default::default(),
+        }
+    }
+
+    /// A discovery pass that did not run to its end (`discovery::not_known`) keeps main's answer: a later codeunit is
+    /// refused exactly when its static reach can touch number sequences or isolated storage, whatever its run called or
+    /// read (main: `corpus.rs` `reaches_session_storage`, deleted by al-runner issue 9980 for every other carry).
+    #[test]
+    fn after_a_discovery_pass_that_did_not_end_the_refusal_is_mains_static_reach() {
+        let (engine, l) = compiled();
         let carry = super::super::discovery::not_known("a panic");
-        let oi = |name: &str| l.program.objects.heads().iter().position(|o| o.name == name).unwrap();
-        let table = oi("T") as u32;
-        let run = |oi: usize, storage_calls: bool, read: bool| {
-            let mut s = Scratch::new(crate::host::RunClock::At(0));
-            s.storage_calls = storage_calls;
-            if read {
-                s.leak_hits.insert(table);
-            }
-            UnitResult {
-                si: 0,
-                oi,
-                id: 0,
-                result: Ok((Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), s)),
-                took: Default::default(),
-                sidecar_start: Default::default(),
-            }
-        };
+        let table = oi(&l, "T") as u32;
         let refused = |name: &str, storage_calls: bool, read: bool| {
-            let o = oi(name);
+            let o = oi(&l, name);
             After::new(&engine, &l, &carry, o, 1)
-                .refusal(&run(o, storage_calls, read))
+                .refusal(&run(o, storage_calls, read.then_some(table)))
                 .is_some()
         };
         // Main refused it (its reach names a sequence): refused also when its run made no call.
@@ -203,5 +235,22 @@ mod tests {
         // Main ran these (no storage in their reach): they run, also when they read a table.
         assert!(!refused("ReadsATable", false, true));
         assert!(!refused("Nothing", false, false));
+    }
+
+    /// After a discovery pass that did not run to its end, what it left is not bounded by any table (`not_known`,
+    /// `Carried::unbounded`): a link that ran after it and read nothing of it still wrote from a state that is not
+    /// known, so a later codeunit that reads what that link wrote is refused, as on main (review of al-runner PR 10241,
+    /// finding H1). One that reads a table no link wrote runs.
+    #[test]
+    fn after_a_discovery_pass_that_did_not_end_what_a_known_run_wrote_is_not_known() {
+        let (engine, l) = compiled();
+        let table = oi(&l, "T") as u32;
+        let mut left = Carried::nothing();
+        left.tables.insert(table);
+        follow(&mut left, &super::super::discovery::not_known("a panic"), true);
+        let reader = oi(&l, "ReadsATable");
+        let after = After::new(&engine, &l, &left, reader, 1);
+        assert!(after.refusal(&run(reader, false, Some(table))).is_some());
+        assert!(after.refusal(&run(reader, false, None)).is_none());
     }
 }

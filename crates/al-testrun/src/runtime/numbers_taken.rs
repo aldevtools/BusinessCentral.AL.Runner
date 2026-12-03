@@ -29,6 +29,7 @@ pub(super) fn onrun_left(
         tables: session.store_mut().tables_changed_since(changes_from),
         unfinished: None,
         unknown: Default::default(),
+        unbounded: false,
         storage_by_reach: false,
         // Isolated storage and number sequences carry as the rows do, committed and open
         // (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage,
@@ -80,6 +81,7 @@ fn left_after_tests(
                 tables: Default::default(),
                 unfinished: None,
                 unknown: Default::default(),
+                unbounded: false,
                 storage_why: None,
                 everything: false,
                 storage_by_reach: false,
