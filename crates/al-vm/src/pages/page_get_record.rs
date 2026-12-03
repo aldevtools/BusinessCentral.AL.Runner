@@ -54,7 +54,7 @@ impl Session {
                 self.replace_record_fields(dst, &mut dst.borrow_mut(), fields);
                 return Ok(Value::Null);
             }
-            if let Some(fields) = self.empty_open_get_record(st) {
+            if let Some(fields) = self.empty_open_get_record(st, &src)? {
                 self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into());
                 return Ok(Value::Null);
             }
@@ -80,13 +80,21 @@ impl Session {
     /// Page.RunModal) of a list page that opened, closed with LookupCancel, whose Rec is blank and whose filters are all
     /// single values on primary key fields.
     pub(super) fn cancelled_lookup_key_fields(&mut self, st: &St, src: &Rec) -> Result<Option<Vec<Value>>, Signal> {
+        if !self.is_blank_row(src) {
+            return Ok(None);
+        }
+        self.cancelled_lookup_filter_keys(st, src)
+    }
+
+    /// `cancelled_lookup_key_fields` whatever the Rec holds: the blank record with the single key values of `src`'s filters.
+    pub(super) fn cancelled_lookup_filter_keys(&mut self, st: &St, src: &Rec) -> Result<Option<Vec<Value>>, Signal> {
         {
             let s = st.borrow();
             if !s.ran || s.lookup_kind == LookupKind::StaticRunModal || s.result.as_deref() != Some("LookupCancel") {
                 return Ok(None);
             }
         }
-        if !self.is_list_page(st) || !self.is_blank_row(src) {
+        if !self.is_list_page(st) {
             return Ok(None);
         }
         let table = src.borrow().table as usize;

@@ -35,8 +35,21 @@ impl Session {
         let kept = rec.borrow().filters.len();
         rec.borrow_mut().filters.extend(handed);
         let stamps = self.filter_stamps(st);
+        // A field whose one filter is a SetFilter text range with two equal ends is not stamped (corpus PR 1873
+        // EmptyLookupValidate.al:1789 RunModal0_Empty_PkSetFilterEqualRange `L.New(Quote//,below=Yes)`); next to another filter
+        // of the field it keeps main's stamp (not measured).
+        let typed_alone: Vec<usize> = {
+            let r = rec.borrow();
+            r.filters
+                .iter()
+                .filter(|f| f.typed_equal_ends && r.filters.iter().filter(|g| g.field == f.field).count() == 1)
+                .map(|f| f.field)
+                .collect()
+        };
         rec.borrow_mut().filters.truncate(kept);
-        stamps
+        let (populate_all, mut stamped) = stamps?;
+        stamped.retain(|(pos, _)| !typed_alone.contains(pos));
+        Ok((populate_all, stamped))
     }
 
     /// A list handed a record on a stored row whose FilterGroup(-1) filters were dropped (`drop_handed_or_group`) opens on that

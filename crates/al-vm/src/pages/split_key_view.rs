@@ -281,6 +281,7 @@ impl Session {
             p.filters.clear();
             let mut range = |field: usize, expr| {
                 p.filters.push(al_builtins::filter::FieldFilter {
+                    typed_equal_ends: false,
                     lang: al_builtins::filter::filter_language(),
                     field,
                     expr,

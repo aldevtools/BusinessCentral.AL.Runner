@@ -468,6 +468,7 @@ impl Session {
                     r.filters.retain(|f| !(f.group == RUN_LINK_GROUP && f.field == *pf));
                     if let Some(expr) = expr {
                         r.filters.push(FieldFilter {
+                            typed_equal_ends: false,
                             lang: al_builtins::filter::filter_language(),
                             field: *pf,
                             expr,
@@ -518,6 +519,7 @@ impl Session {
                 let mut r = rec.borrow_mut();
                 r.filters.retain(|f| !(f.group == RUN_LINK_GROUP && f.field == field));
                 r.filters.push(FieldFilter {
+                    typed_equal_ends: false,
                     lang: al_builtins::filter::filter_language(),
                     field,
                     expr,

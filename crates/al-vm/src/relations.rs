@@ -256,6 +256,7 @@ impl Session {
         let rel_pos = arm.field.unwrap_or(related.keys[0][0]);
         let mut flow_field_filters: Vec<FieldFilter> = Vec::new();
         let mut filters = vec![FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: rel_pos,
             expr: FilterExpr::Eq(ops::convert(value.clone(), &related.fields[rel_pos].ty)?),
@@ -289,6 +290,7 @@ impl Session {
                 used_source_flowfilter = true;
                 if let Some(value) = exact {
                     target.push(FieldFilter {
+                        typed_equal_ends: false,
                         lang: al_builtins::filter::filter_language(),
                         field: related_pos,
                         expr: FilterExpr::Eq(ops::convert(value, &related.fields[related_pos].ty)?),
@@ -299,6 +301,7 @@ impl Session {
             }
             target.push(match w {
                 ir::RelationWhere::Value { related: p, text, .. } => FieldFilter {
+                    typed_equal_ends: false,
                     lang: al_builtins::filter::filter_language(),
                     field: *p,
                     expr: self
@@ -307,6 +310,7 @@ impl Session {
                     group: 0,
                 },
                 ir::RelationWhere::Field { related: p, own } => FieldFilter {
+                    typed_equal_ends: false,
                     lang: al_builtins::filter::filter_language(),
                     field: *p,
                     expr: FilterExpr::Eq({
