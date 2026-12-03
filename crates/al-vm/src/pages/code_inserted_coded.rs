@@ -193,6 +193,26 @@ impl Session {
         // keeps main's way (NewLine_SortedViewOnTwoFieldsWithEveryPropertyKind).
         let wide_sorting = |p: &(String, String)| Self::coded_sorting_view_fields(p, base) == Some(1);
         let sorted_wide = wide && properties.iter().any(&wide_sorting);
+        let page_set: Vec<String> = {
+            let mut set: Vec<String> = properties
+                .iter()
+                .filter(|p| Self::coded_wide_page_property(p))
+                .map(|(n, _)| n.to_ascii_lowercase())
+                .collect();
+            set.sort_unstable();
+            set
+        };
+        let related_page = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
+        // The sorted page without the page properties, with a control with a TableRelation and the literal pair beside it:
+        // ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, open, LT NT8 and LT NT9) measures
+        // 1679's landing and later relation pages so, every other property plain and the parts the cells' (review of al-runner
+        // PR 10040, 2026-12-03 12:36Z), and its landing page with one fact more each (`sorted_bare_extras_measured`). Any
+        // other wide property there keeps main's way.
+        let sorted_bare_literal = sorted_wide
+            && page_set.is_empty()
+            && related_page
+            && page.controls.iter().any(Self::carries_literal)
+            && self.sorted_bare_extras_measured(st, &engine, page, &table)?;
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
                 wide && Self::coded_wide_control_prop(&engine, object, place, k, v)
@@ -218,7 +238,9 @@ impl Session {
                 !wide
                     || (c.props.iter().all(|(k, _)| {
                         matches!(k.as_str(), "applicationarea" | "tablerelation") || measured.contains(&k.as_str())
-                    }) && (!sorted_wide || measured.iter().all(|m| c.prop(m).is_some())))
+                    }) && (!sorted_wide
+                        || measured.iter().all(|m| c.prop(m).is_some())
+                        || sorted_bare_literal))
             };
             own && match c.kind {
                 ir::ControlKind::Repeater => props(&[], Place::HostRepeater) && c.triggers.is_empty(),
@@ -251,9 +273,10 @@ impl Session {
                         // al-runner PR 9666, 2026-11-30 09:17Z): a variable's control keeps main's way, and so does a control
                         // with a TableRelation, which no cell gives a literal (LiteralRelationNeighbors.al; review of al-runner
                         // PR 9666, 2026-12-01 04:39Z). On a page with a sorted view too:
-                        // ListNewLineExtraCodeCodedSortedViewLiteralProperties.al (corpus pull request 1847, open, al-runner issue
-                        // 10024) measures each literal shape of the two files with the view (:855-:897, :1891-:1933) and on the
-                        // view's page with the page properties (:2591-:2647); a related control with a literal there is the
+                        // ListNewLineExtraCodeCodedSortedViewLiteralProperties.al (corpus pull request 1847, merged at 53be43f8,
+                        // not pinned yet, al-runner issue 10024) measures each literal shape of the two files with the view
+                        // (:855-:897, :1891-:1933) and on the view's page with the page properties (:2591-:2647); a related
+                        // control with a literal there is the
                         // neighbor NewLine_SortedViewPagePropertiesLaterRelationWithLiteralEditableTrueNotWritten. Each control
                         // only in a set the cells give one control (`measured_literal_set`).
                         && (!Self::carries_literal(c)
@@ -296,16 +319,9 @@ impl Session {
                 || (!wide && Self::coded_sorting_view(p, base))
                 || (wide && (Self::coded_wide_page_property(p) || wide_sorting(p)))
         });
-        let related_page = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
-        let sorted_wide_sets = !sorted_wide || {
-            let mut page_set: Vec<String> = properties
-                .iter()
-                .filter(|p| Self::coded_wide_page_property(p))
-                .map(|(n, _)| n.to_ascii_lowercase())
-                .collect();
-            page_set.sort_unstable();
-            page_set == SORTED_WIDE_PAGE || (page_set.is_empty() && !related_page)
-        };
+        let sorted_wide_sets = !sorted_wide
+            || page_set == SORTED_WIDE_PAGE
+            || (page_set.is_empty() && (!related_page || sorted_bare_literal));
         // The literal controls (`carries_literal`) only in the compositions their cells measure (review of al-runner PR 9666,
         // 2026-12-02): one such control with Editable = true, Style = None, both, or Visible = false alone (:840, :854, :868,
         // and 1852 :559-:615), or the two of ListNewLineExtraCodeCodedLiteralProperties.al :826 (Editable = true with Style =
@@ -318,7 +334,8 @@ impl Session {
         // them before the landing control (:6374, :7659), right after the Value control (:6388, :7687), before it (:6416, and on
         // each page with one property kind :1105-:1469), after the last control (:7673), split between the first and the last
         // slot (:6402, :7701), and the Remark pair beside a TableRelation in those slots (:9213-:9243, :10253-:10281), with the
-        // reads of 1692; ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al (corpus pull request 1872, open)
+        // reads of 1692; ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al (corpus pull request 1872, merged at
+        // cb79aaaf, not pinned yet)
         // measures the same slots on the sorted pages (:6423-:6465, :7742-:7784, and on each sorted page with one property kind
         // :1115-:1479). Other compositions are the
         // neighbors NewLine_TwoLiteralControlsInAnotherPairing, NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
@@ -339,12 +356,12 @@ impl Session {
                 // (:293), whose table field has no relation of its own (:32) (the neighbors
                 // NewLine_LiteralControlWithItsOwnOnValidateBesideALandingRelation,
                 // NewLine_LiteralControlBesideALandingFieldWithItsOwnRelation and
-                // NewLine_LiteralEditableTrueAloneBesideALandingRelation, which BC 29.1 shows and saves, 3 runs of 3). Not on a
-                // sorted page: 1857's relation cells have no view (review of al-runner PR 10040, 2026-12-03; the neighbor
-                // NewLine_SortedViewLiteralControlBesideALandingRelation, which BC 29.1 shows and saves, 3 runs of 3).
+                // NewLine_LiteralEditableTrueAloneBesideALandingRelation, which BC 29.1 shows and saves, 3 runs of 3). On the
+                // sorted page, with the page properties or without, ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus
+                // pull request 1901, open) measures the same pair beside 1761's and 1679's landing and later relations (review of
+                // al-runner PR 10040, 2026-12-03 12:36Z).
                 let relation_composition_measured = !related_page
-                    || (!sorted_wide
-                        && matches!(sets, [Some(EditableStyle)])
+                    || (matches!(sets, [Some(EditableStyle)])
                         && literal_controls.iter().all(|c| c.triggers.is_empty())
                         && !page.controls.iter().any(|c| {
                             c.prop("tablerelation").is_some() && Self::coded_field_has_relation(&engine, c, &table)
@@ -365,7 +382,7 @@ impl Session {
             && host_triggers
             && controls
             && array_whole
-            && self.coded_extra_parts(st, kinds)?)
+            && self.coded_extra_parts(st, kinds, false)?)
     }
 
     /// Whether page property `(name, value)` of a host of the page-with-code shape is a SourceTableView that only sorts, as
@@ -443,7 +460,8 @@ impl Session {
     /// actions with no property but ApplicationArea and no trigger but OnAction; the first part's only trigger
     /// OnAfterGetRecord, the second none, the third OnAfterGetCurrRecord, which enqueues a page background task, and
     /// OnPageBackgroundTaskCompleted, and OnPageBackgroundTaskError as well (ListNewLineExtraCodeCodedTaskError.al:135-192).
-    fn coded_extra_parts(&self, st: &St, kinds: PropertyKinds) -> Result<bool, Signal> {
+    /// With `info_caption` the first part's page may declare a Caption too (`sorted_bare_literal` in `coded_extra_shape_as`).
+    fn coded_extra_parts(&self, st: &St, kinds: PropertyKinds, info_caption: bool) -> Result<bool, Signal> {
         let wide = kinds == PropertyKinds::Wide;
         let host_object = st.borrow().object as usize;
         let key = self.table(&self.page_rec(st))?.keys[0].clone();
@@ -509,6 +527,7 @@ impl Session {
             let properties = engine.program.objects[part_object].properties.iter().all(|p| {
                 matches!(p.0.to_ascii_lowercase().as_str(), "pagetype" | "sourcetable")
                     || (wide && Self::coded_wide_part_page_property(p))
+                    || (info_caption && want == wanted[0] && p.0.eq_ignore_ascii_case("caption"))
             });
             let enqueues = !want.contains(&"onaftergetcurrrecord")
                 || part_page
@@ -538,6 +557,70 @@ impl Session {
             }
         }
         Ok(true)
+    }
+
+    /// Whether the controls and parts of host `st`, a sorted page without the page properties with a control with a
+    /// TableRelation and the literal pair beside it (`sorted_bare_literal` in `coded_extra_shape_as`), carry beyond the plain
+    /// properties and the literals at most one of the facts ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus
+    /// pull request 1901, open) adds to its LT NT8 section (review of al-runner PR 10040, 2026-12-03): a Caption on one
+    /// plain control, a field control of Rec with no trigger, TableRelation or literal (LT NM9, LT NP9, LT NQ9 and LT NR9 on
+    /// each of the four, Note, Mark, Shown and Status), or on every plain control (LT NE9); a Caption on the first part's
+    /// page (LT NF9); or a ToolTip on the landing control with the TableRelation (LT NG9). Two of them together are the
+    /// neighbor NewLine_SortedViewLiteralBesideARelationWithACaptionAndAToolTip, and a Caption on two of the four plain
+    /// controls the neighbor NewLine_SortedViewLiteralBesideTwoCaptionedControls (BC 29.1, 3 runs of 3); both keep main's way.
+    fn sorted_bare_extras_measured(
+        &self,
+        st: &St,
+        engine: &crate::Engine,
+        page: &ir::Page,
+        table: &al_data::TableDef,
+    ) -> Result<bool, Signal> {
+        let plain_control = |c: &ir::Control| {
+            c.kind == ir::ControlKind::Field
+                && matches!(c.binding, ir::Binding::Field(_))
+                && c.triggers.is_empty()
+                && c.prop("tablerelation").is_none()
+                && !Self::carries_literal(c)
+        };
+        let measured_extra = |c: &ir::Control, k: &str, v: &ir::PropVal| {
+            matches!(v, ir::PropVal::Lit(_))
+                && match k {
+                    "caption" => plain_control(c),
+                    "tooltip" => {
+                        c.prop("tablerelation").is_some() && Self::coded_landing_related_field(engine, c, table)
+                    }
+                    _ => false,
+                }
+        };
+        let (mut captions, mut tooltips) = (0, false);
+        for c in &page.controls {
+            for (k, v) in &c.props {
+                let plain = matches!(
+                    k.as_str(),
+                    "applicationarea" | "editable" | "tablerelation" | "subpagelink"
+                ) && Self::plain_prop(k, v);
+                if plain || literal_prop(k, v) {
+                    continue;
+                }
+                if !measured_extra(c, k, v) {
+                    return Ok(false);
+                }
+                captions += usize::from(k == "caption");
+                tooltips |= k == "tooltip";
+            }
+        }
+        let plain_controls = page.controls.iter().filter(|c| plain_control(c)).count();
+        if captions > 1 && captions < plain_controls {
+            return Ok(false);
+        }
+        let mut extras = usize::from(captions > 0) + usize::from(tooltips);
+        if !self.coded_extra_parts(st, PropertyKinds::Plain, false)? {
+            if !self.coded_extra_parts(st, PropertyKinds::Plain, true)? {
+                return Ok(false);
+            }
+            extras += 1;
+        }
+        Ok(extras <= 1)
     }
 
     /// Whether part `part` of host `st` shows its rows as the probe's parts do: over the host's table, stored, not marked,

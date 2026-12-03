@@ -1,13 +1,16 @@
 //! The corpus probes of al-runner issue 10024 and of the review of al-runner PR 10040, run here until a bump pins them: on a
 //! page of the page-with-code shape with a sorted view (`al-vm` pages/code_inserted_coded.rs `coded_extra_shape_as`), field
 //! controls that carry Editable = true, Visible = false or Style = None as literals.
-//! - corpus pull request 1847, open: tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewLiteralProperties.al,
-//!   13 of 13 green on BC 29.1 in 3 runs;
-//! - corpus pull request 1872, open: ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al, the sorted pages with one
-//!   property kind and every slot, 39 of 39 green on BC 29.1 in 3 runs.
+//! - corpus pull request 1847, merged at 53be43f8, not pinned yet:
+//!   tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewLiteralProperties.al, 13 of 13 green on BC 29.1 in 3 runs;
+//! - corpus pull request 1872, merged at cb79aaaf, not pinned yet: ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al,
+//!   the sorted pages with one property kind and every slot, 39 of 39 green on BC 29.1 in 3 runs;
+//! - corpus pull request 1901, open: ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, the literal pair beside a landing or a
+//!   later control with a TableRelation on the sorted page with and without the page properties, and the landing page without
+//!   them with a Caption, a captioned part page or a ToolTip on the relation, 66 of 66 green on BC 29.1 in 3 runs.
 //!
-//! The probes and the two neighbor files (Neighbors.al, SortedRelationNeighbors.al) are read from the neighbor app. Delete this
-//! file when the pins are in the corpus.
+//! The probes and the neighbor files (Neighbors.al, BareRelationNeighbors.al) are read from the neighbor app. Delete this file
+//! when the pins are in the corpus.
 
 use super::outside_fb_9655_literal::{keeps_main_refusal, passes_flagged};
 use al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLiteralProperties;
@@ -19,13 +22,14 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/10024-sorted-liter
 /// The neighbor with a literal on a related control of a sorted page, with BC's answer (BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/Neighbors.al");
 
-/// The probe of corpus pull request 1872 (open), whole: the literal shapes on the sorted pages with one property kind, and the
+/// The probe of corpus pull request 1872 (merged at cb79aaaf, not pinned yet), whole: the literal shapes on the sorted pages with one property kind, and the
 /// literal controls in other slots and two of them on the sorted page with every property kind.
 const KINDS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralKinds.al");
 
-/// The literal pair beside a landing control with a TableRelation on a sorted page (review of PR 10040, 2026-12-03), with
-/// BC's answer (BC 29.1).
-const RELATION: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/SortedRelationNeighbors.al");
+/// The probe of corpus pull request 1901 (open), whole: the literal pair beside a control with a TableRelation on the sorted
+/// pages.
+const RELATION: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelation.al");
 
 /// Every cell passes, flagged with the literal entry: the cells of corpus pull requests 1692 and 1754 with the sorted view,
 /// and each literal shape on the sorted page with the page properties (the repro of 10024 among them).
@@ -70,9 +74,27 @@ const NA2_BASE_CELLS: [&str; 4] = [
     "NewLine_PageWithPartProperties_ShowsAndSavesTheRow",
 ];
 
-/// The literal pair beside a landing control with a TableRelation on the sorted page with the page properties keeps main's
-/// refusal: 1857's relation cells have no view.
+/// The cells of corpus pull request 1901 pass, flagged with the literal entry: the Remark pair beside 1761's landing and later
+/// relations with the page properties (LT NH7, LT NH8) and beside 1679's without them (LT NT8, LT NT9), on the sorted page;
+/// and LT NT8 with one fact more: Captions on its four plain controls (LT NE9), a captioned Info part page (LT NF9), a ToolTip
+/// on the landing relation (LT NG9), and a Caption on one plain control alone (LT NM9, LT NP9, LT NQ9, LT NR9), six cells each.
 #[test]
-fn issue_10040_literal_beside_a_relation_on_a_sorted_page_keeps_main() {
-    keeps_main_refusal(RELATION, "LT NI1 Nb Tests");
+fn issue_10040_literal_beside_a_relation_on_a_sorted_page_cells() {
+    for prefix in [
+        "NH7", "NH8", "NT8", "NT9", "NE9", "NF9", "NG9", "NM9", "NP9", "NQ9", "NR9",
+    ] {
+        passes_flagged(RELATION, &format!("LT {prefix} Tests"), 6);
+    }
+}
+
+/// The neighbors of 1901's one-fact sections, with BC's answers (BC 29.1, 3 runs of 3).
+const BARE_RELATION_NEIGHBORS: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/BareRelationNeighbors.al");
+
+/// Two of 1901's one-fact sections' facts together keep main's refusal: a Caption and a ToolTip on the relation (LT NK9), and
+/// Captions on two of the four plain controls (LT NL9).
+#[test]
+fn issue_10040_two_facts_beside_a_relation_on_a_sorted_page_keep_main() {
+    keeps_main_refusal(BARE_RELATION_NEIGHBORS, "LT NK9 Nb Tests");
+    keeps_main_refusal(BARE_RELATION_NEIGHBORS, "LT NL9 Nb Tests");
 }
