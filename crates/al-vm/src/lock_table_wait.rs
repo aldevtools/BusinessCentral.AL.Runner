@@ -98,7 +98,7 @@ impl Session {
     /// (`used_try_write_applies`) was called from the test codeunit with no `Codeunit.Run`, TestPage operation, report or
     /// XmlPort around it, in the default mode of a BC container (writes in a TryFunction denied), outside install code,
     /// under the default TransactionModel, with no XmlPort export started in a try, in the test session (no background
-    /// worker) and with no write transaction open (every `try` row of RcLockTableWaitShapes.al:418-456 runs with
+    /// worker) and with no write, lock or locking read since the last Commit (every `try` row of RcLockTableWaitShapes.al:418-456 runs with
     /// Inside = false).
     fn lock_place(&self) -> LockPlace {
         if self.tx.used_tries.is_empty() {
@@ -111,6 +111,7 @@ impl Session {
             && self.tx_model == TxModel::AutoCommit
             && self.tx.xp_export_try_world.is_none()
             && self.pages.bg_worker.is_none()
+            && self.tx.open.locks.lock_unpinned.is_none()
             && matches!(self.in_write_transaction(), Ok(false));
         if measured_used_try {
             LockPlace::UsedTry

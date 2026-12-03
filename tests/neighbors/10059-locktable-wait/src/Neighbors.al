@@ -386,6 +386,36 @@ codeunit 50604 "NLW Kept"
             Error('try false: %1', GetLastErrorCode());
     end;
 
+    // A locking read (UpdLock set, Commit, then Get) before the used TryFunction: PR 1858 runs every `try` row with no
+    // read under a locking ReadIsolation first.
+    [Test]
+    procedure NoArgument_InUsedTry_AfterLockingReadGet_KeepsMain()
+    var
+        Row: Record "NLW Row";
+    begin
+        Row.K := 104;
+        Row.ReadIsolation := IsolationLevel::UpdLock;
+        Row.Insert();
+        Commit();
+        Row.Get(104);
+        if not T.TryLock(1) then
+            Error('try false: %1', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure RecordRef_NoArgument_InUsedTry_AfterLockingReadGet_KeepsMain()
+    var
+        Row: Record "NLW Row";
+    begin
+        Row.K := 105;
+        Row.ReadIsolation := IsolationLevel::UpdLock;
+        Row.Insert();
+        Commit();
+        Row.Get(105);
+        if not T.TryLockRef(1) then
+            Error('try false: %1', GetLastErrorCode());
+    end;
+
     // A RecordRef with a ReadIsolation set: PR 1858 locks a fresh RecordRef in its `ref try` rows.
     [Test]
     procedure RecordRef_NoArgument_InUsedTry_ReadIsolationSet_KeepsMain()
