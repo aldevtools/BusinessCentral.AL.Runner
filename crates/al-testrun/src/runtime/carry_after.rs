@@ -76,7 +76,10 @@ impl<'c> After<'c> {
         if self.read_storage(r) {
             return self.storage_why.as_ref().or(self.unfinished.as_ref());
         }
-        let read_unknown = r.result.as_ref().is_ok_and(|done| done.5.leak_hits.iter().any(|t| self.unknown.contains(t)));
+        let read_unknown = r
+            .result
+            .as_ref()
+            .is_ok_and(|done| done.5.leak_hits.iter().any(|t| self.unknown.contains(t)));
         if read_unknown { self.unfinished.as_ref() } else { None }
     }
 
@@ -191,7 +194,9 @@ mod tests {
         };
         let refused = |name: &str, storage_calls: bool, read: bool| {
             let o = oi(name);
-            After::new(&engine, &l, &carry, o, 1).refusal(&run(o, storage_calls, read)).is_some()
+            After::new(&engine, &l, &carry, o, 1)
+                .refusal(&run(o, storage_calls, read))
+                .is_some()
         };
         // Main refused it (its reach names a sequence): refused also when its run made no call.
         assert!(refused("NamesASequence", false, false));

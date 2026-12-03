@@ -521,7 +521,11 @@ pub(super) fn run_pass(
     baseline.workspace_installs = Some(skipped_installs.to_vec());
     let carried = Carried {
         baseline: Some(baseline),
-        unknown: if unfinished.is_some() { tables.clone() } else { BTreeSet::new() },
+        unknown: if unfinished.is_some() {
+            tables.clone()
+        } else {
+            BTreeSet::new()
+        },
         tables,
         storage_why: unfinished.clone().filter(|_| everything),
         unfinished,
