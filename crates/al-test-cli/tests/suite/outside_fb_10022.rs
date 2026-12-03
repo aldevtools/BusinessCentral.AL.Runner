@@ -44,12 +44,12 @@ fn issue_10022_sorted_relation_six_cells() {
 /// ApplicationArea, an action without code, its third part with another field, a task error trigger or the task enqueued
 /// through a procedure, an expression for the variable's Editable, a part field on a variable, without ApplicationArea or of
 /// Integer, a part over another table, a part action without code, a part without ApplicationArea, a part's Code variable, a
-/// part with UpdatePropagation, a part field with a ToolTip), in another slot, or with its Editable a comparison, keep main's
+/// part with UpdatePropagation, a part field with a ToolTip, a bounded Text variable on the page or a part), in another slot, or with its Editable a comparison, keep main's
 /// refusal at the landing's refresh.
 #[test]
 fn issue_10022_sorted_relation_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NS3 Nb Tests");
-    assert_eq!(o.len(), 35);
+    assert_eq!(o.len(), 37);
     for (name, r, _) in &o {
         let Outcome::NotRun(why) = r else {
             panic!("{name}: {r:?}");

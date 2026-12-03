@@ -411,7 +411,8 @@ impl Session {
     /// NewLine_SortedViewPagePropertiesLaterRelationSixConditions...:
     /// - the controls' slots and their order: ...BesideAPartWithAnotherField, ...BesideAPartFieldOnAVariable;
     /// - ApplicationArea on each: ...BesideAPartFieldWithoutApplicationArea;
-    /// - a Text field: ...BesideAnIntegerPartField; an unbounded Text variable: ...BesideAPartCodeVariable;
+    /// - a Text field: ...BesideAnIntegerPartField; an unbounded Text variable: ...BesideAPartCodeVariable,
+    ///   ...BesideAPartBoundedTextVariable;
     /// - an OnAction on an action: ...BesideAPartActionWithoutCode;
     /// - no OnPageBackgroundTaskError: ...BesideAPartWithATaskErrorTrigger;
     /// - the task enqueued in the trigger itself: ...BesideAPartEnqueuingThroughAProcedure;
@@ -1526,7 +1527,8 @@ const CODED_PART_TRIGGERS: [&[&str]; 3] = [
     &["onaftergetcurrrecord", "onpagebackgroundtaskcompleted"],
 ];
 
-/// A control of a FactBox of that page (`PartsFit::RelationSix`), each with ApplicationArea.
+/// A control of a FactBox of the page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (`PartsFit::RelationSix`),
+/// each with ApplicationArea.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RelationSixPartSlot {
     /// A field bound to a Text field of Rec.
@@ -1537,7 +1539,7 @@ enum RelationSixPartSlot {
     Action,
 }
 
-/// The controls of the three FactBoxes of that page (:178-:274): on page Info the fields Note and Mark and the variable Info;
+/// The controls of the three FactBoxes of the page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (:178-:274): on page Info the fields Note and Mark and the variable Info;
 /// on page Picture the field Value and an action; on page Usage the variable Usage.
 const SORTED_RELATION_SIX_PARTS: [&[RelationSixPartSlot]; 3] = {
     use RelationSixPartSlot::*;
@@ -1674,7 +1676,7 @@ impl Session {
     /// - a Text field of Rec: ...BesideAnIntegerField; without an OnValidate of its own but in the landing's slot:
     ///   ...BesideAFieldWithCodeInAPlainSlot;
     /// - the variable's slot bound to a variable: ...WithTheVariableSlotOnARecField, an unbounded Text one:
-    ///   ...WithACodeVariableInTheVariableSlot, and with no trigger: ...WithACodedVariableField; an array element, bound by
+    ///   ...WithACodeVariableInTheVariableSlot, ...WithABoundedTextVariableInTheVariableSlot, and with no trigger: ...WithACodedVariableField; an array element, bound by
     ///   an expression with its setter, fails both binding and trigger (...BesideAnArrayElementControl);
     /// - no property but ApplicationArea and Editable = false on the variable's field: ...BesideAToolTipOnTheVariableField,
     ///   ...WithAnEditableExpressionOnTheVariableField; Editable present: ...BesideAnEditableVariableField;
