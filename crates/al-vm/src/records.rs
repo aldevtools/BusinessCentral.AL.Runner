@@ -50,6 +50,7 @@ mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
 mod validate_event_xrec;
+pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
@@ -2485,10 +2486,14 @@ impl Session {
     /// (isdirty.rs).
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.appended_key_record_op(method, rec)?;
+        if !self.write_calls.borrow().is_empty() {
+            self.follow_rec_filters(rec);
+        }
         if !self.validate_sites.is_empty() {
             self.note_record_op_under_validate(method, rec, args);
         }
         self.note_record_touch(Some(method), rec, args);
+        self.note_write_call_touch(Some(method), rec);
         self.probed_source_before(method, rec, args);
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);

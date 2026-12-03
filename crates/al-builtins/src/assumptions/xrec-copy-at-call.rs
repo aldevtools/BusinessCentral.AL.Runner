@@ -1,0 +1,19 @@
+XrecCopyAtCall => {
+    id: "xrec-copy-at-call",
+    assumed: "xRec of an Insert(true), Delete(true), Modify(true) or Rename statement of AL code on a Record variable, outside a TryFunction, standing in a [Test] method or procedures without attributes it called, on a record with the facts of al-vm `records/insert_delete_xrec.rs` `record_miss` (al-vm `records/write_call_xrec.rs`, `Session::write_call_miss`), on any table with its table extensions in any apps: (1) a table procedure called on Rec while the call runs, from the table's or an extension's trigger directly or through an extension procedure and a codeunit, gets a copy of Rec at the call; (2) the OnValidate of a Validate on Rec in a trigger of the call gets that copy, not Rec before the Validate; (3) xRec's filters follow Rec's (after Rec.SetRange, xRec.GetFilters shows the filter, in the same trigger and in later ones); (4) a Modify(true) in a trigger opens its own call with its own copy. Only while no record method but Validate, Get, Find, SetRange, Modify, CalcFields, TestField, Init, TransferFields, GetFilters, GetFilter, MarkedOnly, CurrentKey, Count, IsTemporary and RecordId, and no write of a whole record, ran on Rec since the call; after any other the call keeps main's answer.",
+    tests: "No Microsoft test. Outside report: al-runner issue 6924 (a partner suite whose table extension triggers read xRec after acts on Rec).",
+    probe: "Corpus PR 1912 (open), table-objects/extensions/xrec-rec-methods/ with the xapp-a..d folders: 1,984 cells (one act at one trigger position of the four operations, sets S, M, N, O1-O3), identical on a local BC 27.5, 28.5 and 29.0; corpus PR 1910 (open) for where the call may stand.",
+    awaiting: Awaiting {
+        issues: &[6924],
+        cases: &[
+            r#"corpus-pr1912:"XRT S Tests""#,
+            r#"corpus-pr1912:"XRT M Tests""#,
+            r#"corpus-pr1912:"XRT N Tests""#,
+            r#"corpus-pr1912:"XRT O1 Tests""#,
+            r#"corpus-pr1912:"XRT O2 Tests""#,
+            r#"corpus-pr1912:"XRT O3 Ins Tests""#,
+            r#"corpus-pr1912:"XRT O3 Del Tests""#,
+        ],
+        since: "2026-12-03",
+    },
+}

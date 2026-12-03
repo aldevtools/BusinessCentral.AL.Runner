@@ -852,6 +852,7 @@ impl Session {
                         _ => None,
                     };
                     let handle = Rc::as_ptr(&rc) as usize;
+                    let filled_from = matches!(proc_xrec, crate::records::ProcXrec::OfWriteCall(_)).then(|| rc.clone());
                     let (inst, saved) = self.enter_record(object, rc, caller_xrec.as_ref())?;
                     // A plain call: the procedure's xRec is the blank record `enter_record` made (`plain_proc_xrec`).
                     let plain = caller_xrec.is_none().then(|| {
@@ -867,6 +868,11 @@ impl Session {
                         }
                         (crate::records::ProcXrec::PlainWith(fields), Some(Some(x))) => {
                             x.borrow_mut().fields.clone_from(fields);
+                        }
+                        (crate::records::ProcXrec::OfWriteCall(call), Some(Some(x))) => {
+                            if let Some(rc) = &filled_from {
+                                call.fill(x, rc);
+                            }
                         }
                         _ => {}
                     }

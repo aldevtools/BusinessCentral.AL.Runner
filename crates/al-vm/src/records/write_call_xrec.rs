@@ -1,0 +1,290 @@
+//! xRec of an `Insert(true)`, `Delete(true)`, `Modify(true)` or `Rename` call: a copy of Rec taken at the call, for the
+//! triggers of the table and of every table extension, for a procedure of the table called on Rec while they run, and for
+//! the OnValidate of a Validate on Rec in them (assumption `xrec-copy-at-call`, corpus PR 1912
+//! table-objects/extensions/xrec-rec-methods/, not yet pinned; facts: XRecRecMethodsSTests.al header, :1-30).
+//!
+//! What the probe measures, in the call shape [`Session::write_call_miss`] admits:
+//! - No act on Rec changes xRec's fields: field assignment, `Validate`, `Get`, `Find`, `SetRange`, `Modify`, `Modify(true)`,
+//!   `CalcFields`, `TestField`, `Init`, `TransferFields(Src, false)`, a procedure of the table, a codeunit taking Rec by var
+//!   or by value, an event and a manually bound subscriber ([`MEASURED_ACTS`]). Any other record method on Rec ends the
+//!   measured shape: from then on the call answers as main does ([`WriteCall::touched`]).
+//! - A procedure of the table called on Rec while the call runs gets a copy of the call's xRec
+//!   ([`Session::write_call_proc_xrec`]; acts `Proc`, `TableProc`, `ProcCuNoSub`, `ProcCuSub`).
+//! - The OnValidate of a Validate on Rec while the call runs gets a copy of the call's xRec, not Rec before the Validate
+//!   ([`Session::write_call_validate_xrec`]; acts `ValW`, `AssignValW`).
+//! - xRec's filters follow Rec: after `Rec.SetRange`, `xRec.GetFilters` shows the filter, in the same trigger and in later
+//!   ones ([`Session::follow_rec_filters`], run at every record method on a registered xRec; act `SetRange`).
+//! - A `Modify(true)` in a trigger opens a call of its own, with its own copy; the outer call keeps its xRec (act
+//!   `ModifyTrue`, the newest call of a record handle answers).
+//!
+//! Entry points: `Session::open_write_call`, `Session::write_call_miss`, `Session::write_call_proc_xrec`,
+//! `Session::write_call_validate_xrec`, `Session::follow_rec_filters`, `Session::note_write_call_touch`.
+
+use super::ext_trigger_xrec::ExtXrecMiss;
+use super::insert_delete_xrec::{CallKind, record_miss};
+use crate::Session;
+use crate::records::{Rec, same_filters};
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::FieldFilter;
+use al_builtins::native::{AlError, Signal};
+use al_builtins::record_op::RecordOp;
+use al_builtins::value::{RecordState, Value};
+use al_data::TableDef;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+
+/// The record methods on Rec that corpus PR 1912 runs in the triggers and after which xRec still holds the copy of the call
+/// (XRecRecMethodsSObjects.al:42-70 `case Act`), with the reads its log runs on Rec (`GetFilters`, :41) and the reads the
+/// earlier probes of the insert and delete triggers ran (`MarkedOnly`, `CurrentKey`, `Count`, XRecInsDelObjects.al:112-137;
+/// `IsTemporary`, `RecordId`, XRecMsTablesTests.al:109).
+const MEASURED_ACTS: [RecordOp; 16] = [
+    RecordOp::Validate,
+    RecordOp::Get,
+    RecordOp::Find,
+    RecordOp::SetRange,
+    RecordOp::Modify,
+    RecordOp::CalcFields,
+    RecordOp::TestField,
+    RecordOp::Init,
+    RecordOp::TransferFields,
+    RecordOp::GetFilters,
+    RecordOp::GetFilter,
+    RecordOp::MarkedOnly,
+    RecordOp::CurrentKey,
+    RecordOp::Count,
+    RecordOp::IsTemporary,
+    RecordOp::RecordId,
+];
+
+/// Whether record method `method` on Rec is one of [`MEASURED_ACTS`] (`None`: a whole record or another record's filters
+/// written into it, which none is).
+pub(crate) fn measured_act(method: Option<RecordOp>) -> bool {
+    method.is_some_and(|m| MEASURED_ACTS.contains(&m))
+}
+
+/// The calls of [`WriteCall`] still running (`Session::write_calls`), newest last. A [`WriteCallGuard`] removes its own entry
+/// when it is dropped.
+pub(crate) type WriteCalls = Rc<RefCell<Vec<Rc<WriteCall>>>>;
+
+/// One running call of the measured shape.
+pub(crate) struct WriteCall {
+    /// The record handle the call runs on.
+    handle: usize,
+    kind: CallKind,
+    /// The call's row went to the store: for an `Insert`, set before the write, after the triggers that run before it.
+    written: Cell<bool>,
+    /// Rec, for the filters an xRec of the call follows.
+    rec: Weak<RefCell<RecordState>>,
+    /// `Session::call_stack` length at the call.
+    depth: usize,
+    /// Rec's fields at the call: the copy every xRec of the call holds.
+    fields: Vec<Value>,
+    /// The xRecs handed out in the call, with the filters last copied into each from Rec: an xRec whose own code set its
+    /// filters (they differ from the last copy) keeps them, as on main.
+    xrecs: RefCell<Vec<(Weak<RefCell<RecordState>>, Vec<FieldFilter>)>>,
+    /// A record method outside [`MEASURED_ACTS`], or a write of a whole record, ran on Rec since the call
+    /// ([`Session::note_write_call_touch`]): the call answers as main does from then on.
+    touched: Cell<bool>,
+}
+
+impl WriteCall {
+    /// Notes that the call writes its row now (`written`).
+    pub(crate) fn writes(&self) {
+        self.written.set(true);
+    }
+
+    /// Registers `x` as an xRec of the call: it follows Rec's filters from now on.
+    pub(crate) fn hand_out(&self, x: &Rec) {
+        let filters = x.borrow().filters.clone();
+        self.xrecs.borrow_mut().push((Rc::downgrade(x), filters));
+    }
+
+    /// Fills the blank xRec `x` of a procedure called on `rec` with the copy of the call and Rec's filters; registered.
+    pub(crate) fn fill(&self, x: &Rec, rec: &Rec) {
+        {
+            let mut xs = x.borrow_mut();
+            xs.fields = self.fields.clone().into();
+            xs.filters = rec.borrow().filters.clone();
+        }
+        self.hand_out(x);
+    }
+
+    /// A new xRec of the call for `rec`: the copy of the call, Rec's filters and its other state; registered.
+    pub(crate) fn xrec(&self, rec: &Rec) -> Rec {
+        let x = Session::xrec_handle(rec, self.fields.clone());
+        self.hand_out(&x);
+        x
+    }
+}
+
+/// A call while it runs; its [`WriteCall`] leaves `Session::write_calls` when this is dropped.
+pub(crate) struct WriteCallGuard {
+    call: Rc<WriteCall>,
+    calls: WriteCalls,
+}
+
+impl WriteCallGuard {
+    pub(crate) fn call(&self) -> &WriteCall {
+        &self.call
+    }
+}
+
+impl Drop for WriteCallGuard {
+    fn drop(&mut self) {
+        self.calls.borrow_mut().retain(|c| !Rc::ptr_eq(c, &self.call));
+    }
+}
+
+impl Session {
+    /// The call shape corpus PR 1912 measures, or the first fact of it that does not hold: a statement of AL code on a Record
+    /// variable (`of_al`), outside a TryFunction, standing where `insert_delete_cells.rs` `Session::call_site_miss` admits, on a
+    /// record (`caller`: for a row of a `DeleteAll`, the caller's) with the facts of `insert_delete_xrec.rs` `record_miss`.
+    /// Which table, which apps and how many extensions are no fact of the xRec (XRecRecMethodsSTests.al header: "This holds
+    /// in every app layout, for a temporary record and in the nested call").
+    pub(crate) fn write_call_miss(
+        &self,
+        kind: CallKind,
+        of_al: bool,
+        table: usize,
+        caller: &Rec,
+        delete_all: bool,
+    ) -> Result<(), ExtXrecMiss> {
+        if !of_al {
+            return Err(ExtXrecMiss::NotAlStatement);
+        }
+        if self.tx.try_depth != 0 {
+            return Err(ExtXrecMiss::InTryFunction);
+        }
+        self.call_site_miss(kind, table)?;
+        record_miss(&caller.borrow(), delete_all)
+    }
+
+    /// Opens the call of `kind` on `rec`, whose xRec is a copy of `fields`, when [`Self::write_call_miss`] admits it; `None`
+    /// keeps main's xRec everywhere in the call.
+    pub(crate) fn open_write_call(
+        &mut self,
+        kind: CallKind,
+        of_al: bool,
+        rec: &Rec,
+        fields: Vec<Value>,
+    ) -> Option<WriteCallGuard> {
+        let table = rec.borrow().table as usize;
+        self.write_call_miss(kind, of_al, table, rec, false).ok()?;
+        Some(self.push_write_call(kind, rec, fields))
+    }
+
+    /// Pushes a call on `rec` with xRec `fields` whose shape the caller checked.
+    pub(crate) fn push_write_call(&mut self, kind: CallKind, rec: &Rec, fields: Vec<Value>) -> WriteCallGuard {
+        let call = Rc::new(WriteCall {
+            handle: Rc::as_ptr(rec) as usize,
+            kind,
+            written: Cell::new(false),
+            rec: Rc::downgrade(rec),
+            depth: self.call_stack.len(),
+            fields,
+            xrecs: RefCell::new(Vec::new()),
+            touched: Cell::new(false),
+        });
+        self.write_calls.borrow_mut().push(call.clone());
+        WriteCallGuard {
+            call,
+            calls: self.write_calls.clone(),
+        }
+    }
+
+    /// The newest call running on `rc` while it is still in its measured shape.
+    fn live_write_call(&self, rc: &Rec) -> Option<Rc<WriteCall>> {
+        let handle = Rc::as_ptr(rc) as usize;
+        let calls = self.write_calls.borrow();
+        let call = calls.iter().rev().find(|c| c.handle == handle)?;
+        (!call.touched.get()).then(|| call.clone())
+    }
+
+    /// The xRec of a procedure of the table called on `rc` while a call runs on it: a copy of the call's xRec (acts `Proc`,
+    /// `TableProc`, `ProcCuNoSub`, `ProcCuSub`, XRecRecMethodsSTests.al header "No act on Rec changes the fields of xRec, in
+    /// the same trigger, in later triggers or in procedures called on Rec").
+    pub(super) fn write_call_proc_xrec(&self, rc: &Rec) -> Option<Rc<WriteCall>> {
+        let call = self.live_write_call(rc)?;
+        assume(Assumption::XrecCopyAtCall);
+        Some(call)
+    }
+
+    /// The xRec of the OnValidate of a Validate on `rec` while a call runs on it, newer than every Validate running on it
+    /// (`validate_since`: the `call_stack` depth of the innermost one, if any): a copy of the call's xRec
+    /// (XRecRecMethodsSTests.al header "The OnValidate of a Validate inside these triggers sees the same outer xRec").
+    pub(crate) fn write_call_validate_xrec(&self, rec: &Rec, validate_since: Option<usize>) -> Option<Rec> {
+        let call = self.live_write_call(rec)?;
+        if validate_since.is_some_and(|d| d >= call.depth) {
+            return None;
+        }
+        assume(Assumption::XrecCopyAtCall);
+        Some(call.xrec(rec))
+    }
+
+    /// Before a record method on `x`: when `x` is an xRec of a running call, its filters become Rec's (XRecRecMethodsSTests.al
+    /// header "Only the filters follow Rec"), unless code set its own since the last copy.
+    pub(crate) fn follow_rec_filters(&self, x: &Rec) {
+        let calls = self.write_calls.borrow();
+        for call in calls.iter().rev() {
+            let mut xrecs = call.xrecs.borrow_mut();
+            let Some((_, synced)) = xrecs.iter_mut().find(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(x))) else {
+                continue;
+            };
+            let Some(rec) = call.rec.upgrade() else {
+                return;
+            };
+            if call.touched.get() || !same_filters(&x.borrow().filters, synced) {
+                return;
+            }
+            let filters = rec.borrow().filters.clone();
+            if !same_filters(&filters, synced) {
+                assume(Assumption::XrecCopyAtCall);
+            }
+            x.borrow_mut().filters.clone_from(&filters);
+            *synced = filters;
+            return;
+        }
+    }
+
+    /// Notes record method `method` on `rec` (`None`: a whole record or another record's filters written into it) to the calls
+    /// running on it: one outside [`MEASURED_ACTS`] ends their measured shape.
+    pub(crate) fn note_write_call_touch(&self, method: Option<RecordOp>, rec: &Rec) {
+        if self.write_calls.borrow().is_empty() || measured_act(method) {
+            return;
+        }
+        let handle = Rc::as_ptr(rec) as usize;
+        for call in self.write_calls.borrow().iter().filter(|c| c.handle == handle) {
+            call.touched.set(true);
+        }
+    }
+
+    /// A `Modify` of `rec` (table `t`) in a trigger of a running `Insert` of it that runs before the insert's write, on a
+    /// normal table: "You cannot change the value of the SystemId field." with code `19@1438`, also under `if ... then`
+    /// (XRecRecMethodsSTests.al:768-793 `S_Ins_E1I_Modify`, `S_Ins_E1I_ModifyTrue`; the header: OnBeforeInsert, OnInsert and the
+    /// table's OnInsert; `Modify(true)` raises it after its OnBeforeModify, the table's OnModify and the extension's
+    /// OnModify). On a temporary table it raises nothing (the header).
+    pub(crate) fn modify_before_insert_write(&self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+        let handle = Rc::as_ptr(rec) as usize;
+        let unwritten = self
+            .write_calls
+            .borrow()
+            .iter()
+            .any(|c| c.handle == handle && c.kind == CallKind::Insert && !c.written.get() && !c.touched.get());
+        if !unwritten || rec.borrow().temporary {
+            return Ok(());
+        }
+        assume(Assumption::XrecCopyAtCall);
+        let br = crate::records::BR;
+        let fields = rec.borrow().fields.clone();
+        Err(Signal::Error(Box::new(AlError {
+            message: format!(
+                "You cannot change the value of the SystemId field.{br}{br}Table: {}{br}{br}Identification fields and values:{br}{}",
+                self.caption(t),
+                self.identification(t, &fields)?
+            ),
+            code: "19@1438".into(),
+            call_stack: String::new(),
+            ..Default::default()
+        })))
+    }
+}

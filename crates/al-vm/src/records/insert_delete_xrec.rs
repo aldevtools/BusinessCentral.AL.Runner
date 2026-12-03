@@ -41,11 +41,10 @@
 //! `Session::run_insert_delete_table_trigger`, `Session::insert_delete_proc_xrec`.
 
 use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
-use super::insert_delete_cells::{CellReads, ExtLayout, layout_measured};
-use super::nested_validate::ProcXrec;
-use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
+use super::insert_delete_cells::CellReads;
+use super::write_call_xrec::WriteCallGuard;
+use crate::Session;
 use crate::records::{Rec, XrecView};
-use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::Signal;
@@ -58,15 +57,6 @@ use std::rc::Rc;
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger of a measured call.
 pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's insert or delete trigger: only its fields, Format, GetFilters, MarkedOnly, CurrentKey, Count, Get and an assignment of Rec into it are measured";
 
-/// The Microsoft tables whose extensions' insert and delete triggers the probes measure, by id and publisher "Microsoft" (main's
-/// match; that a table of these ids in another Microsoft-published app also matches is runner issue 10027): Customer
-/// (18), Payment Terms (3) and Payment Method (289) (corpus PR 1812, XRecPartialMsTests.al), Standard Text (7), Warehouse
-/// Class (7304) and Special Equipment (7305) (corpus PR 1802, XRecMsMultiCustTests.al and XRecMsMultiAppsTests.al). The
-/// list names the measured tables only: every table gave the caller's record, whatever its own `OnInsert` and `OnDelete`
-/// do to Rec, but no cell measures another table's body. The tables of corpus PR 1829 are in `insert_delete_cells.rs`
-/// (`MEASURED_1829_TABLES`), matched by Base Application's app id.
-const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
-
 /// The measured calls still running (`Session::insert_delete_calls`), newest last. A [`CallXRec`] removes its own entry when
 /// it is dropped.
 pub(crate) type InsertDeleteCalls = Rc<RefCell<Vec<Rc<LiveCall>>>>;
@@ -76,25 +66,15 @@ pub(crate) type InsertDeleteCalls = Rc<RefCell<Vec<Rc<LiveCall>>>>;
 pub(crate) enum CallKind {
     Insert,
     Delete,
-}
-
-impl CallKind {
-    /// The table events the call raises (lower case), whose subscribers XRecInsDelObjects.al:504-526 measures.
-    fn events(self) -> [&'static str; 2] {
-        match self {
-            CallKind::Insert => ["onbeforeinsertevent", "onafterinsertevent"],
-            CallKind::Delete => ["onbeforedeleteevent", "onafterdeleteevent"],
-        }
-    }
+    /// `Modify(true)` and `Rename` (`write_call_xrec.rs`): only the copy at the call, none of this module's trigger arms.
+    Modify,
+    Rename,
 }
 
 /// One measured call: Rec at the call, and what may end the measured shape.
 pub(crate) struct LiveCall {
-    kind: CallKind,
     /// One `Insert` or `Delete` statement (no row of a `DeleteAll`): `xrec_operation.rs` reads it.
     statement: bool,
-    /// The record handle the call runs on.
-    handle: usize,
     table: usize,
     /// Rec's fields at the call (for an insert, with the SystemId `insert_xrec` gives xRec).
     fields: Vec<Value>,
@@ -107,17 +87,12 @@ pub(crate) struct LiveCall {
     /// The table is not Microsoft's: its own `OnInsert`/`OnDelete` and its procedures are measured (Microsoft's are not,
     /// XRecPartialMsTests.al header "Not measured").
     own_table: bool,
-    /// `Session::call_stack` length at the call: the frames of the subscribers and triggers the call runs start there.
-    depth: usize,
     /// A record method other than the measured ones ran on Rec since the call (`ext_trigger_xrec.rs` `note_ext_before_touch`).
     touched: Rc<Cell<bool>>,
     /// A trigger changed the xRec it got (fields or view): which xRec a later trigger sees is not measured.
     changed: Cell<bool>,
     /// Some code of the table or of its extensions names xRec (`table_code_names_xrec`): only then can a served xRec be read.
     xrec_named: bool,
-    /// Main's placement refused the call and the measured order of the extensions' triggers serves it
-    /// (`Session::ext_order_miss`): each extension trigger run of it notes the order of the extensions with code.
-    beyond_placement: bool,
 }
 
 impl LiveCall {
@@ -153,6 +128,8 @@ impl<'a> ByStatement<'a> {
 
 /// A measured call while it runs; its [`LiveCall`] leaves the session's lists when this is dropped.
 pub(crate) struct CallXRec {
+    /// The call of `write_call_xrec.rs` the insert or delete runs as.
+    write: WriteCallGuard,
     live: Rc<LiveCall>,
     calls: InsertDeleteCalls,
     watch: ExtBeforeWatch,
@@ -169,6 +146,23 @@ impl CallXRec {
                 cell.own_trigger = on;
             }
         }
+    }
+}
+
+impl CallXRec {
+    /// Notes that the insert or delete writes its row now (`write_call_xrec.rs` `WriteCall::writes`).
+    pub(crate) fn writes(&self) {
+        self.write.call().writes();
+    }
+
+    /// A new xRec of the call for `rec` ([`LiveCall::xrec`]); for a single statement it follows Rec's filters
+    /// (`write_call_xrec.rs`), for a row of a `DeleteAll` it keeps the caller's.
+    fn xrec(&self, rec: &Rec) -> Rec {
+        let x = self.live.xrec(rec);
+        if self.live.statement {
+            self.write.call().hand_out(&x);
+        }
+        x
     }
 }
 
@@ -230,6 +224,16 @@ fn holds(x: &RecordState, fields: &[Value], view: &XrecView) -> bool {
     fields_identical(&x.fields, fields) && XrecView::of(x).same(view)
 }
 
+/// [`holds`] for an xRec of `live`: for a single statement its filters follow Rec's (`write_call_xrec.rs`), so they are no
+/// change of the xRec.
+fn holds_of(live: &LiveCall, x: &RecordState, fields: &[Value], view: &XrecView) -> bool {
+    if live.statement {
+        fields_identical(&x.fields, fields) && XrecView::of(x).same_beside_filters(view)
+    } else {
+        holds(x, fields, view)
+    }
+}
+
 /// Whether `a` and `b` hold the same values (`Value::identical`, so a Blob compares too).
 fn fields_identical(a: &[Value], b: &[Value]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.identical(b))
@@ -259,7 +263,7 @@ pub(super) fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
 }
 
 /// [`record_as_measured`], with the first fact that does not hold.
-fn record_miss(r: &RecordState, delete_all: bool) -> Result<(), ExtXrecMiss> {
+pub(super) fn record_miss(r: &RecordState, delete_all: bool) -> Result<(), ExtXrecMiss> {
     let facts = [
         (r.unpinned_buffer.is_none(), ExtXrecMiss::RecordMarked),
         (!r.fields_from_other, ExtXrecMiss::FieldsFromOther),
@@ -303,15 +307,7 @@ impl Session {
     ) -> Result<CallXRec, ExtXrecMiss> {
         let table = t.object as usize;
         let caller = delete_all.unwrap_or(rec);
-        if !of_al {
-            return Err(ExtXrecMiss::NotAlStatement);
-        }
-        let beyond_placement = self.ext_order_miss(t)?;
-        if self.tx.try_depth != 0 {
-            return Err(ExtXrecMiss::InTryFunction);
-        }
-        self.call_site_miss(kind, table)?;
-        record_miss(&caller.borrow(), delete_all.is_some())?;
+        self.write_call_miss(kind, of_al, table, caller, delete_all.is_some())?;
         let xrec_named = self.table_code_names_xrec(table);
         let touched = Rc::new(Cell::new(false));
         let handle = Rc::as_ptr(rec) as usize;
@@ -329,124 +325,25 @@ impl Session {
             XrecView::of(&x)
         };
         let live = Rc::new(LiveCall {
-            kind,
             statement: delete_all.is_none(),
-            handle,
             table,
             fields: rec.borrow().fields.to_vec(),
             view: XrecView::of(&rec.borrow()),
             xview,
             xfilters,
             own_table: !self.of_microsoft_app(self.engine.program.objects[table].app),
-            depth: self.call_stack.len(),
             touched,
             changed: Cell::new(false),
             xrec_named,
-            beyond_placement,
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
+        let write = self.push_write_call(kind, rec, live.fields.clone());
         Ok(CallXRec {
+            write,
             live,
             calls: self.insert_delete_calls.clone(),
             watch: self.ext_before_watch.clone(),
         })
-    }
-
-    /// The table's extensions run their insert and delete triggers in an order `ext_validate_order.rs` measures
-    /// (`Session::ext_trigger_order_measured`, the one owner of that question); which table, which apps and how many
-    /// extensions are no fact of the xRec: every table and placement the probes ran gave the record at the call (corpus PRs
-    /// 1794, 1802, 1812, 1829, and 1885 XRecSitesPurchLineTests.al:94, :434, :764 on Purchase Line). Where the order is not
-    /// measured, and where no extension declares one of the six triggers (no extension trigger gets the served xRec; a
-    /// table without extensions, corpus PR 1891 XRecManualBindInsTests.al `Ins_*`, is main's clean answer), main's placement
-    /// answer ([`Self::placement_miss`]). `Ok(true)`: main's placement refused the call and the order serves it; the
-    /// extension triggers that run in it then note the same-app order of those whose trigger holds code
-    /// ([`Self::run_insert_delete_ext_trigger`], `Session::note_same_app_code_order`), not every trigger run.
-    fn ext_order_miss(&self, t: &TableDef) -> Result<bool, ExtXrecMiss> {
-        let declared = || {
-            MEASURED_CROSS_APP_TRIGGERS
-                .iter()
-                .any(|name| !self.ext_triggers(t, name).is_empty())
-        };
-        let ordered = || {
-            MEASURED_CROSS_APP_TRIGGERS
-                .iter()
-                .all(|name| self.ext_trigger_order_measured(t, name))
-        };
-        match self.placement_miss(t) {
-            Err(_) if declared() && ordered() => Ok(true),
-            main => main.map(|()| false),
-        }
-    }
-
-    /// The table and its extensions are placed as in a measured cell: the table in a known app, outside Microsoft's apps
-    /// (XApp A or the app under test: XRecInsDelObjects.al, XRecPartialObjects.al, XrwXaObjects.al) or one of
-    /// [`MEASURED_MICROSOFT_TABLES`] and `insert_delete_cells.rs` `MEASURED_1829_TABLES`; its extensions (on the latter tables
-    /// apart from the ones the table's own app ships) in a layout of `insert_delete_cells.rs` `layout_measured`, each in the app
-    /// under test (XRecInsDelObjects.al 76381 and 76384, `LT XRW M *`, `LT XRM Three`) or in a known dependency app outside
-    /// Microsoft's that is not the table's app (XApp B, C and D, XRecPartialDepTests.al; XApp A, which holds the tables,
-    /// declares no extension), or the placement of a table and an extension in one dependency app (`Session::same_dep_cell`,
-    /// XRecSameDepTests.al). Each extension may declare any of the six insert and delete triggers or none
-    /// (XRecPartialDepTests.al header: one, none, some or all six give the same xRec). Else the first of the table, the
-    /// extensions' apps and the layout that is not measured.
-    fn placement_miss(&self, t: &TableDef) -> Result<(), ExtXrecMiss> {
-        let table = t.object as usize;
-        let objects = &self.engine.program.objects;
-        let app_info = |app: u32| self.engine.program.apps.get(app as usize);
-        let under_test = |app: u32| app_info(app).is_some_and(|a| !a.dependency);
-        let o = &objects[table];
-        let microsoft = self.of_microsoft_app(o.app);
-        let of_1829 = self.of_1829(table);
-        let table_measured = (app_info(o.app).is_some() && !microsoft)
-            || of_1829
-            || (microsoft && o.id.is_some_and(|id| MEASURED_MICROSOFT_TABLES.contains(&id)));
-        let ext_measured = |e: usize| {
-            let app = objects[e].app;
-            let other_dependency =
-                app_info(app).is_some_and(|a| a.dependency) && !self.of_microsoft_app(app) && app != o.app;
-            under_test(app) || other_dependency
-        };
-        let exts = o.table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
-        let mut layout = ExtLayout::default();
-        let mut placed = true;
-        for &e in exts {
-            let app = objects[e].app;
-            if of_1829 && app == o.app {
-                // The table's own app's extensions (Base Application's "Mfg. Location", "Asm. Item", ...): every 1829 cell
-                // on that table ran with them.
-                continue;
-            }
-            placed &= ext_measured(e);
-            layout.add(app);
-        }
-        if of_1829 {
-            for name in MEASURED_CROSS_APP_TRIGGERS {
-                for (e, _) in self.ext_triggers(t, name) {
-                    let app = objects[e].app;
-                    if app != o.app {
-                        layout.declares(app, name);
-                    }
-                }
-            }
-        }
-        // Whether the layout is measured rests on an implied dependency where it differs without them (`app_graph.rs`).
-        let layout_measured = || {
-            (self.engine.events.apps).answer(|graph| {
-                layout_measured(&layout, of_1829, |a, b| graph.depends_directly(a as usize, b as usize))
-            })
-        };
-        let miss = if !table_measured {
-            Some(ExtXrecMiss::TableNotMeasured)
-        } else if !placed {
-            Some(ExtXrecMiss::ExtensionApp)
-        } else if !layout_measured() {
-            Some(ExtXrecMiss::ExtensionLayout)
-        } else {
-            None
-        };
-        match miss {
-            Some(miss) if !self.same_dep_cell(table) => Err(miss),
-            _ => Ok(()),
-        }
     }
 
     /// The call runs in a `[Test]` method or in procedures it called: from the newest `[Test]` method frame up, every frame runs a
@@ -499,7 +396,10 @@ impl Session {
         first_miss([
             (!live.touched.get(), ExtXrecMiss::RecTouched),
             (!live.changed.get(), ExtXrecMiss::XrecChanged),
-            (XrecView::of(&rec.borrow()).same(&live.view), ExtXrecMiss::ViewChanged),
+            (
+                XrecView::of(&rec.borrow()).same_beside_filters(&live.view),
+                ExtXrecMiss::ViewChanged,
+            ),
         ])
     }
 
@@ -526,7 +426,7 @@ impl Session {
             if at_call.is_some() || !as_main {
                 live.serve();
             }
-            return Some(live.xrec(rec));
+            return Some(call.map_or_else(|| live.xrec(rec), |c| c.xrec(rec)));
         }
         at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(main)
     }
@@ -546,14 +446,11 @@ impl Session {
             Err(miss) => return self.run_ext_trigger_unmeasured_xrec(t, name, rec, *miss),
         };
         let live = &call.live;
-        if live.beyond_placement {
-            self.note_same_app_code_order(t, name);
-        }
         for (o, r) in self.ext_triggers_in_order(t, name) {
             let miss = Self::call_miss_now(live, rec);
             let measured = miss.is_ok();
             let x = if measured {
-                live.xrec(rec)
+                call.xrec(rec)
             } else {
                 Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec())
             };
@@ -608,22 +505,6 @@ impl Session {
         self.record_op_unflagged(method, rec, args)
     }
 
-    /// Whether `rc`'s fields below the system fields (ids from 2,000,000,000: SystemId and the audit fields, which the insert
-    /// sets) hold the values at the call.
-    fn user_fields_as_at_call(&self, live: &LiveCall, rc: &Rec) -> bool {
-        let Some(def) = self.engine.program.objects[live.table]
-            .id
-            .and_then(|id| self.table_def(id))
-        else {
-            return false;
-        };
-        let r = rc.borrow();
-        def.fields.iter().enumerate().all(|(i, f)| {
-            f.id >= 2_000_000_000
-                || matches!((r.fields.get(i), live.fields.get(i)), (Some(a), Some(b)) if a.identical(b))
-        })
-    }
-
     /// [`own_xrec_uses`] of table object `table`, worked out once per table.
     fn own_xrec_uses(&self, table: usize) -> OwnXrecUses {
         let program = &self.engine.program;
@@ -634,7 +515,7 @@ impl Session {
 
     /// Whether xRec `x` holds exactly the fields and xRec's view of the call.
     fn xrec_as_given(live: &LiveCall, x: &Rec) -> bool {
-        holds(&x.borrow(), &live.fields, &live.xview)
+        holds_of(live, &x.borrow(), &live.fields, &live.xview)
     }
 
     /// Runs the table's own trigger `name` (`OnInsert`, `OnDelete`), if the table declares it, with the xRec of
@@ -682,72 +563,10 @@ impl Session {
         }
         ran?;
         if let (Some(c), Some(x), Some((fields, view))) = (call, x, before)
-            && !holds(&x.borrow(), &fields, &view)
+            && !holds_of(&c.live, &x.borrow(), &fields, &view)
         {
             c.live.changed.set(true);
         }
         Ok(())
-    }
-
-    /// The xRec of a procedure of table `object` called on `rc` from frame `f` in a measured call, in the two chains the probe
-    /// measures; `None` for every other call (main's rule, `running_call_xrec`):
-    /// - `f` is a procedure of a table extension, no trigger, on the instance whose trigger runs right below it, directly under
-    ///   the call, with the measured xRec it got unchanged: that xRec, shared (XRecInsDelObjects.al:103-110, 312-319, 371-378).
-    /// - `f` is a procedure of the codeunit of a subscriber of the call's table events, called by that subscriber, which runs
-    ///   right under the call, with `rc` as a `var` parameter, on a table outside Microsoft's apps: the fields at the call
-    ///   (XRecInsDelObjects.al:504-562). The same where `f` is that subscriber itself, calling the procedure on its `var Rec`
-    ///   (corpus PR 1802, XRecMsMultiAppsObjects.al `S4BI` .. `S4AD` `Rec.ReadXRec()`, cells `Multi4_*_Subscribers`;
-    ///   XRecMsMultiThreeObjects.al:419-446, cells `*_ThreeExt_Subscribers`), while Rec's fields but the system fields are
-    ///   those at the call (the cells read before any write); else main's rule.
-    pub(super) fn insert_delete_proc_xrec(&self, object: usize, rc: &Rec, f: &Frame) -> Option<ProcXrec> {
-        let handle = Rc::as_ptr(rc) as usize;
-        let live = self
-            .insert_delete_calls
-            .borrow()
-            .iter()
-            .rev()
-            .find(|c| c.handle == handle)
-            .cloned()?;
-        let n = self.call_stack.len();
-        // The subscriber calls the procedure itself (`direct`), or a procedure of its codeunit does.
-        let direct = n == live.depth + 1;
-        if object != live.table || !(direct || n == live.depth + 2) || !Self::call_measured_now(&live, rc) {
-            return None;
-        }
-        let objects = &self.engine.program.objects;
-        let (below, here) = (self.call_stack[live.depth], self.call_stack[n - 1]);
-        let (below_o, here_o) = (self.frames[live.depth], self.frames[n - 1]);
-        let same_instance = below.instance == here.instance && below_o == here_o && f.object == here_o;
-        if !same_instance || below.event || here.event || objects[here_o].routines[here.routine].is_trigger {
-            return None;
-        }
-        let ext_of_table = objects[live.table]
-            .table
-            .as_ref()
-            .is_some_and(|s| s.extensions.contains(&here_o));
-        if ext_of_table && objects[below_o].routines[below.routine].is_trigger {
-            let (_, r, x) = self.instance_rec_xrec(f)?;
-            let served = x.borrow().unpinned_buffer == Some(XREC_OF_INSERT_DELETE_CALL);
-            let shared = Rc::ptr_eq(&r, rc) && served && Self::xrec_as_given(&live, &x);
-            return shared.then_some(ProcXrec::Shared(x));
-        }
-        let events = live.kind.events();
-        let subscribed = self.engine.events.subscriptions_of(below_o, below.routine);
-        let subscriber = matches!(subscribed.as_slice(), [(p, e)] if *p == live.table && events.contains(e));
-        let routine = &objects[here_o].routines[here.routine];
-        let rec_by_var = (0..routine.params).any(|i| {
-            routine.by_var.get(i) == Some(&true)
-                && matches!(f.locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
-        });
-        let caller_subscribes = !self.engine.events.subscriptions_of(here_o, here.routine).is_empty();
-        // The direct cells read before any write to Rec: its fields other than the system fields are those at the call.
-        let as_measured = !direct || self.user_fields_as_at_call(&live, rc);
-        let plain = live.own_table && subscriber && rec_by_var && direct == caller_subscribes && as_measured;
-        plain.then(|| {
-            if self.own_xrec_uses(live.table).procedures {
-                live.serve();
-            }
-            ProcXrec::PlainWith(live.fields.clone().into())
-        })
     }
 }
