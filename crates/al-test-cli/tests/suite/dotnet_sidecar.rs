@@ -1396,45 +1396,6 @@ fn a_fetched_tier_without_its_runtime_config_refuses_every_dotnet_call() {
     );
 }
 
-/// Owner 2026-12-03 (a partner suite lost 539 passes): a run build on .NET 10 whose only extracted service folder is of
-/// another build on .NET 8 starts the sidecar on .NET 10, and every request marks `version-inherits-nearest-measured`;
-/// the same major marks nothing.
-#[cfg(unix)]
-#[test]
-fn another_builds_folder_on_another_major_starts_on_the_run_builds_major_and_flags_the_call() {
-    use al_builtins::assumptions::{Assumption, take_hits};
-    use al_testrun::dotnet_runtime::{Need, of_extracted};
-    let run_tier = |major: u32| {
-        ServiceRuntime(Arc::new(move || {
-            Ok(Need {
-                major,
-                of: Some("BC build 28.4.54974.58353".into()),
-                other_build: None,
-            })
-        }))
-    };
-    for (run_major, fx, flagged) in [(10, "10.0.13", true), (8, "8.0.33", false)] {
-        let svc = tempfile::tempdir().unwrap();
-        std::fs::write(
-            svc.path().join("Microsoft.Dynamics.Nav.Server.runtimeconfig.json"),
-            r#"{"runtimeOptions":{"frameworks":[{"name":"Microsoft.NETCore.App","version":"8.0.0"}]}}"#,
-        )
-        .unwrap();
-        take_hits();
-        let (got, dll) = started_with(|cfg| SidecarConfig {
-            bc_major: Some(28),
-            service_runtime: Some(of_extracted(svc.path().to_path_buf(), None, Some(run_tier(run_major)))),
-            ..cfg
-        });
-        assert_eq!(got, format!("exec --fx-version {fx} {}", dll.display()));
-        assert_eq!(
-            take_hits().contains(&Assumption::VersionInheritsNearestMeasured),
-            flagged,
-            "run build on .NET {run_major}"
-        );
-    }
-}
-
 /// The arguments a fake `dotnet` with .NET 8.0.33, 10.0.8 and 10.0.13 installed is started with under the configuration
 /// `configure` makes, and the sidecar path.
 #[cfg(unix)]

@@ -1,14 +1,10 @@
 //! Where the .NET sidecar of a run finds BC's service-tier assemblies (ADR-014 section 3, step 2; al-runner issue
 //! 6924): the user's `--dotnet-assembly-dir` folders, then an extracted artifact in BcContainerHelper's cache
-//! (`al_deps::cache::bcartifacts_sandbox`: `~/.bcartifacts.cache/sandbox`, then on Windows `C:\bcartifacts.cache\sandbox`), then
+//! (`al_deps::cache::bcartifacts_sandbox`: `~/.bcartifacts.cache/sandbox`, then on Windows `C:\bcartifacts.cache\sandbox`): the
+//! build in use, never another build (any build of the major when the run names none), then
 //! the folder al-runner fetches the assemblies a DotNet declaration names into, by range from the platform artifact
-//! of the build in use (`al_deps::service_tier`). The fetch runs only when no extracted artifact serves the major,
-//! and only for an assembly the user's folders do not hold.
-//!
-//! The .NET sidecar's probe folders and fetch of a run (ADR-014 section 3, issue 6924): `--dotnet-
-//! assembly-dir`, an extracted BcContainerHelper artifact, then `al_deps::service_tier`'s cache
-//! folder, filled on first use of a type when no extracted artifact serves the major. Entry points:
-//! `dotnet_dirs`.
+//! of the build in use (`al_deps::service_tier`). The fetch runs only when that build is not extracted,
+//! and only for an assembly the user's folders do not hold. Entry points: `dotnet_dirs`, `sidecar_and_renderer`.
 use crate::args::TestArgs;
 use al_deps::artifact::{ArtifactUse, HttpCdn};
 use al_deps::service_tier::ServiceTier;
@@ -85,20 +81,12 @@ pub fn dotnet_dirs(a: &TestArgs, build: Option<&ArtifactUse>, major: u32) -> Sid
             !a.no_download,
         ))
     });
-    let tier = run_tier.clone().filter(|_| extracted.is_none());
+    let tier = run_tier.filter(|_| extracted.is_none());
     let fetched = tier.as_ref().map(|t| t.dir());
-    // The .NET major the sidecar runs on is the one the run build's service tier names (al_testrun::dotnet_runtime); an
-    // extracted folder of another build of the major on another .NET major runs flagged (`of_extracted`).
-    let own_dir = sandbox
-        .as_deref()
-        .zip(name.as_deref())
-        .and_then(|(s, b)| al_testrun::dotnet::own_build_probe_dir(s, b));
+    // The .NET major the sidecar runs on is the one the service tier it loads from names (al_testrun::dotnet_runtime):
+    // the run build's own extracted folder or fetched tier, never another build's (`default_probe_dir`).
     let service_runtime = match (&extracted, &tier) {
-        (Some(dir), _) => Some(al_testrun::dotnet_runtime::of_extracted(
-            dir.clone(),
-            own_dir.as_deref(),
-            run_tier.map(ServiceRuntime::of_tier),
-        )),
+        (Some(dir), _) => Some(ServiceRuntime::of_dir(dir.clone())),
         (None, Some(t)) => Some(ServiceRuntime::of_tier(t.clone())),
         (None, None) => None,
     };

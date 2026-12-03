@@ -817,8 +817,8 @@ fn refuse(
     let engine = session.engine.clone();
     // A routine the compile for a selection left out: the run is redone on the full run's compile, whatever the tests
     // touch (al-runner issue 6924).
-    crate::runtime::narrowing::note_install(&engine, &why);
-    if let Some(line) = crate::runtime::after_refused::refused_install_warning(&why) {
+    let redone = crate::runtime::narrowing::note_install(&engine, &why);
+    if let Some(line) = crate::runtime::after_refused::refused_install_warning(&why, redone, skipped) {
         eprintln!("{line}");
     }
     if in_session_company(in_company, session_company) {

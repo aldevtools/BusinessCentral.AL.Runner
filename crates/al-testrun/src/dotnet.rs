@@ -269,13 +269,17 @@ impl Shared {
 
 /// The default probe folder (ADR-014 section 3, step 2): the service-tier folder of the platform
 /// artifact in `sandbox` (`~/.bcartifacts.cache/sandbox`) for the BC `major` in use.
-/// `build` (the chosen build, when known) is tried first; else the newest build of that major.
+/// A named `build` (the chosen build) takes only its own folder: when it is not extracted, `None`, and the run fetches
+/// that build's own assemblies (alrunner-cli `service_tier`), whose runtime configuration names the .NET major the sidecar
+/// runs on. Builds of one BC major can name different .NET majors (`al_version::MEASURED_SERVICE_RUNTIMES`), so another
+/// build's folder never serves a named build; the report renderer follows the same rule ([`renderer_probe_dirs`]). Without a build, the newest
+/// build of that major.
 /// The folder is `<build>/platform/ServiceTier/PFiles64/Microsoft Dynamics NAV/<NNN>/Service`,
 /// where `<NNN>` is derived from what is on disk (270, 280, 290), never fixed. `None` when the
 /// artifact is not extracted locally. Only the top level is searched, as BC does.
 pub fn default_probe_dir(sandbox: &Path, build: Option<&str>, major: u32) -> Option<PathBuf> {
-    if let Some(dir) = build.and_then(|b| own_build_probe_dir(sandbox, b)) {
-        return Some(dir);
+    if let Some(b) = build {
+        return own_build_probe_dir(sandbox, b);
     }
     let mut builds: Vec<(Vec<u64>, PathBuf)> = std::fs::read_dir(sandbox)
         .ok()?
@@ -290,8 +294,8 @@ pub fn default_probe_dir(sandbox: &Path, build: Option<&str>, major: u32) -> Opt
     builds.iter().rev().find_map(|(_, p)| service_folder(p))
 }
 
-/// The service-tier folder of build `build` itself in `sandbox`, when that build is extracted there (the first step of
-/// [`default_probe_dir`], without its fall back to another build of the major).
+/// The service-tier folder of build `build` itself in `sandbox`, when that build is extracted there ([`default_probe_dir`]
+/// for a named build).
 pub fn own_build_probe_dir(sandbox: &Path, build: &str) -> Option<PathBuf> {
     if build.contains(['/', '\\']) {
         return None;
@@ -316,7 +320,8 @@ fn service_folder(build_dir: &Path) -> Option<PathBuf> {
 }
 
 /// The folders the report renderer loads BC's merger and converter from (ADR-040 amendment 2026-11-15): the user's
-/// folders, then the extracted folder of the chosen `build` itself, never another build of the major. The flag says whether
+/// folders, then the extracted folder of the chosen `build` itself, never another build of the major (the rule of
+/// [`default_probe_dir`] for a named build). The flag says whether
 /// the renderer must fetch the sets of `build` (no extracted folder of it).
 pub fn renderer_probe_dirs(user: &[PathBuf], sandbox: Option<&Path>, build: Option<&str>) -> (Vec<PathBuf>, bool) {
     let own = sandbox.zip(build).and_then(|(s, b)| own_build_probe_dir(s, b));
@@ -697,12 +702,6 @@ pub(crate) fn resolve(cfg: &SidecarConfig) -> Result<Resolved, String> {
         eprintln!(
             "warning: running the .NET sidecar on {} instead of {needed}.x (--dotnet-allow-roll-forward); BCL behaviour can differ",
             runtime.version
-        );
-    }
-    if let Some(o) = &runtime.other_build {
-        eprintln!(
-            "warning: the .NET sidecar runs on {} with the service-tier assemblies of {}, another build of the major whose runtime configuration names .NET {}; every test that reaches DotNet is a flagged pass (version-inherits-nearest-measured)",
-            runtime.version, o.folder, o.major
         );
     }
     let sidecar = find_sidecar(cfg, &dotnet)?;
@@ -1341,11 +1340,6 @@ impl SidecarSession {
     }
 
     fn request(&mut self, req: Value) -> Result<Value, DotNetFailure> {
-        // Owner 2026-12-03: the assemblies of another build of the major on another .NET major (`dotnet_runtime::of_extracted`)
-        // serve the call; what it returns is not measured for the run build.
-        if self.resolved.as_ref().is_ok_and(|r| r.runtime.other_build.is_some()) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::VersionInheritsNearestMeasured);
-        }
         if let Some(why) = &self.dead {
             return Err(DotNetFailure::Refused(why.clone()));
         }
@@ -1770,14 +1764,15 @@ mod tests {
         );
     }
 
-    /// M5 of the review of draft PR 8140: the renderer never loads the merger and converter of another build of the major,
-    /// while the .NET sidecar's default folder falls back to the newest extracted build of that major.
+    /// M5 of the review of draft PR 8140: the renderer never loads the merger and converter of another build of the major.
     #[test]
     fn the_renderer_takes_only_the_chosen_builds_own_extracted_folder() {
         let t = tempfile::tempdir().unwrap();
         let other = fake_artifact(t.path(), "27.5.1.1", "270");
         let mine = PathBuf::from("/my/dlls");
-        assert_eq!(default_probe_dir(t.path(), Some("27.5.2.2"), 27), Some(other.clone()));
+        // The sidecar's folder follows the same rule (review round 1 of PR 10195).
+        assert_eq!(default_probe_dir(t.path(), Some("27.5.2.2"), 27), None);
+        assert_eq!(default_probe_dir(t.path(), None, 27), Some(other));
         assert_eq!(
             renderer_probe_dirs(std::slice::from_ref(&mine), Some(t.path()), Some("27.5.2.2")),
             (vec![mine.clone()], true)
@@ -1806,7 +1801,10 @@ mod tests {
         assert_eq!(default_probe_dir(t.path(), Some("28.0.1.1"), 28), Some(old));
         assert_eq!(default_probe_dir(t.path(), None, 29), None);
         assert_eq!(default_probe_dir(&t.path().join("none"), None, 27), None);
-        assert_eq!(default_probe_dir(t.path(), Some("../x"), 27), Some(s27));
+        // A named build that is not extracted takes no other build's folder: the run fetches its own assemblies, which
+        // name its own .NET major (a partner suite's run of 28.4, on .NET 10, with only 28.1, on .NET 8, extracted).
+        assert_eq!(default_probe_dir(t.path(), Some("28.4.54974.58353"), 28), None);
+        assert_eq!(default_probe_dir(t.path(), Some("../x"), 27), None);
     }
 
     fn sidecar_dir() -> PathBuf {

@@ -58,14 +58,12 @@ pub(crate) fn with_line(outcome: Outcome, steps: &[Step]) -> Outcome {
     }
 }
 
-/// The run's warning for install code that could not run (`why`, which names the routine), the first time this process
-/// sees that reason; `None` after. The reporter line of each test cuts the reason at 120 characters ([`Step::new`]); this
-/// line keeps it whole, once (owner 2026-12-03: a partner suite showed only the cut reason on each failure).
-pub(crate) fn refused_install_warning(why: &str) -> Option<String> {
-    static SEEN: std::sync::Mutex<std::collections::BTreeSet<String>> =
-        std::sync::Mutex::new(std::collections::BTreeSet::new());
-    let new = SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(why.to_string());
-    new.then(|| {
+/// The run's warning for install code that could not run (`why`, which names the routine): `None` when this run's
+/// install already recorded that reason (`skipped`), or when the run is redone on the full compile (`redone`,
+/// `narrowing::note_install`). The reporter line of each test cuts the reason at 120 characters ([`Step::new`]); this
+/// line keeps it whole, once per run (owner 2026-12-03: a partner suite showed only the cut reason on each failure).
+pub(crate) fn refused_install_warning(why: &str, redone: bool, skipped: &[al_vm::SkippedInstall]) -> Option<String> {
+    (!redone && !skipped.iter().any(|s| s.why == why)).then(|| {
         format!("warning: {why}; tests that touch what it writes fail or pass flagged (ran after refused install code)")
     })
 }
@@ -118,14 +116,20 @@ pub(super) fn mark_unit(r: &mut super::UnitResult, step: &Step) {
 
 #[cfg(test)]
 mod tests {
+    /// Review round 1 of PR 10195: the line is once per reason of a run, not of the process (a warm `serve` process runs
+    /// again), and never for install code a narrowed compile left out, whose run is redone on the full compile.
     #[test]
-    fn the_refused_install_warning_keeps_the_whole_reason_once() {
+    fn the_refused_install_warning_keeps_the_whole_reason_once_per_run() {
         let why = format!(
             "install routine codeunit \"I\".OnInstallAppPerCompany could not run: {}",
             "x".repeat(200)
         );
-        let line = super::refused_install_warning(&why).expect("first time");
+        let line = super::refused_install_warning(&why, false, &[]).expect("first time");
         assert!(line.starts_with(&format!("warning: {why};")), "{line}");
-        assert_eq!(super::refused_install_warning(&why), None);
+        // A second run of the process says it again.
+        assert!(super::refused_install_warning(&why, false, &[]).is_some());
+        let seen = al_vm::SkippedInstall::new(std::collections::BTreeSet::new(), why.clone());
+        assert_eq!(super::refused_install_warning(&why, false, &[seen]), None);
+        assert_eq!(super::refused_install_warning(&why, true, &[]), None);
     }
 }
