@@ -15,7 +15,11 @@ use al_syntax::{SyntaxKind, SyntaxNode, ast};
 fn literal(n: &SyntaxNode) -> String {
     let t = n.text_string();
     let t = t.trim();
-    if t.starts_with('\'') || ast::is_verbatim_lit(t) { ast::string_lit_text(t) } else { String::new() }
+    if t.starts_with('\'') || ast::is_verbatim_lit(t) {
+        ast::string_lit_text(t)
+    } else {
+        String::new()
+    }
 }
 
 /// The first four arguments of an `[EventSubscriber]` written `ObjectType::K, K::Name, 'Event', 'Element'`, the publisher a

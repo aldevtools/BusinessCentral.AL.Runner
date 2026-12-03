@@ -977,9 +977,11 @@ pub(crate) fn lower_core(
         tdd_stubs: tdd_stub_list(checked, &tdd_sites),
         // `alcodes::duplicate_ids` lets a moved table stub of a dependency's table compile (al-runner issue 7914).
         assumes: [
-            ws.has_moved_table_stub().then_some(al_builtins::assumptions::Assumption::MovedTableStubOfDependency),
+            ws.has_moved_table_stub()
+                .then_some(al_builtins::assumptions::Assumption::MovedTableStubOfDependency),
             // A property value or attribute argument written `@'...'` (`workspace/verbatim.rs`).
-            ws.has_verbatim_literal_in_metadata().then_some(al_builtins::assumptions::Assumption::VerbatimLiteralPositions),
+            ws.has_verbatim_literal_in_metadata()
+                .then_some(al_builtins::assumptions::Assumption::VerbatimLiteralPositions),
         ]
         .into_iter()
         .flatten()

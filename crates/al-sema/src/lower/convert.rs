@@ -270,6 +270,9 @@ impl<'a> Lowerer<'a> {
     ///   attribute, called bare (VaTTextConst.al:124, :282, :288).
     ///
     /// Each pinned site is in a `[Test]` procedure of a codeunit with `Subtype = Test` (`in_text_constant_routine`).
+    /// Assumed (`verbatim-literal-positions`, corpus PR 1892): a global empty Label or TextConst of the forms
+    /// `shared::empty_text_constant` names, assigned to a local Variant.
+    ///
     /// Any other TextConst into a Variant is refused. Any other Label keeps the runtime's earlier answer, a Text.
     /// `Some(true)` for a TextConst, `Some(false)` for a Label that goes in as a TextConstant.
     pub(crate) fn text_constant_into_variant(
@@ -283,16 +286,18 @@ impl<'a> Lowerer<'a> {
         }
         // Every site that puts a value into a Variant comes here: an interface of a list family refuses.
         self.multi_extends_into_variant(target, node)?;
-        let (global, textconst, plain) = match self.res(node) {
+        let (global, textconst, plain, empty) = match self.res(node) {
             Some(Res::Local(n)) => (
                 false,
                 self.local_textconsts.contains(n),
                 self.local_plain_text_constants.contains(n),
+                false,
             ),
             Some(Res::Global(n)) => (
                 true,
                 self.global_textconsts.contains(n),
                 self.global_plain_text_constants.contains(n),
+                self.global_empty_text_constants.contains(n),
             ),
             _ => return Ok(None),
         };
@@ -303,6 +308,12 @@ impl<'a> Lowerer<'a> {
                 TextConstantSite::Other => false,
             };
         if pinned {
+            return Ok(Some(textconst));
+        }
+        // An empty Label or TextConst: measured only by corpus PR 1892 (`shared::empty_text_constant`), a global assigned to a
+        // local Variant in a test routine (VerbatimLiteralDeclarations.al:109, :144).
+        if empty && site == TextConstantSite::AssignToLocalVariant && self.in_text_constant_routine() {
+            self.assume(al_builtins::assumptions::Assumption::VerbatimLiteralPositions);
             return Ok(Some(textconst));
         }
         if textconst {

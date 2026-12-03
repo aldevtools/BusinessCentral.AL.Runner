@@ -703,7 +703,11 @@ impl Lowerer<'_> {
     /// Marks assumption `verbatim-literal-positions` when the Label or TextConst `name` (a global with `global`) was declared
     /// with a multiline text literal.
     fn note_verbatim_read(&self, name: &str, global: bool) {
-        let set = if global { &self.global_verbatim_texts } else { &self.local_verbatim_texts };
+        let set = if global {
+            &self.global_verbatim_texts
+        } else {
+            &self.local_verbatim_texts
+        };
         if set.contains(name) {
             self.assume(al_builtins::assumptions::Assumption::VerbatimLiteralPositions);
         }

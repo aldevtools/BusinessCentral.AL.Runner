@@ -15,7 +15,10 @@ fn al0112(arg: &str) -> Vec<String> {
 
 #[test]
 fn scope_cloud_written_verbatim_is_al0112() {
-    assert_eq!(al0112("@'Cloud'"), vec!["'@''Cloud''' is not a valid attribute".to_string()]);
+    assert_eq!(
+        al0112("@'Cloud'"),
+        vec!["'@''Cloud''' is not a valid attribute".to_string()]
+    );
 }
 
 #[test]

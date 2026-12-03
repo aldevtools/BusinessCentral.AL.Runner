@@ -20,9 +20,9 @@ use std::sync::OnceLock;
 mod dump;
 mod implied_use;
 mod moved_tables;
-mod verbatim;
 pub(crate) mod stored;
 mod subscriber_publisher;
+mod verbatim;
 
 use stored::GivenFile;
 pub use stored::{StoredFile, StoredWorkspace};

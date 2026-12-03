@@ -19,9 +19,8 @@ impl Workspace {
                     t.kind() == SyntaxKind::StringLit
                         && ast::is_verbatim_lit(t.text())
                         && t.parent_ancestors()
-                            .map(|a| a.kind())
-                            .find(|k| matches!(k, SyntaxKind::Property | SyntaxKind::Attribute | SyntaxKind::TypeRef))
-                            .is_some_and(|k| k != SyntaxKind::TypeRef)
+                            .any(|a| matches!(a.kind(), SyntaxKind::Property | SyntaxKind::Attribute))
+                        && !t.parent_ancestors().any(|a| a.kind() == SyntaxKind::TypeRef)
                 })
             }
         })

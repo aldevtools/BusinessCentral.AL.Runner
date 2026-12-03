@@ -17,7 +17,14 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
             let arg = args.text_string();
             let arg = arg.trim().trim_start_matches('(').trim_end_matches(')').trim();
             if arg == "@'Cloud'" {
-                push(out, ws, file, offset_of(&args), "AL0112", "'@''Cloud''' is not a valid attribute".to_string());
+                push(
+                    out,
+                    ws,
+                    file,
+                    offset_of(&args),
+                    "AL0112",
+                    "'@''Cloud''' is not a valid attribute".to_string(),
+                );
             }
         }
     }
