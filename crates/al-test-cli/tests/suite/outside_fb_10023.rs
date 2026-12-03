@@ -1,4 +1,4 @@
-//! The corpus probe of al-runner issue 10023 (corpus pull request 1846, open:
+//! The corpus probe of al-runner issue 10023 (corpus pull request 1846, merged at b622b2ca, not pinned yet:
 //! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationEditable.al, measured
 //! on BC 29.1, 12 of 12 green in 3 runs), run here until a bump pins it: on the sorted page of the page-with-code
 //! shape with the page properties (`al-vm` pages/code_inserted_coded.rs `later_editable_variable_alone`), a later

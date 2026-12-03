@@ -228,7 +228,7 @@ impl Session {
             };
             // On the sorted page with the page properties the later control may instead carry `Editable = <a variable of
             // the page>` alone of `RELATED_WIDE.1`: ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationEditable.al
-            // (corpus pull request 1846, open, al-runner issue 10023) measures it with the 2/1 relation of corpus pull request
+            // (corpus pull request 1846, merged at b622b2ca, not pinned yet, al-runner issue 10023) measures it with the 2/1 relation of corpus pull request
             // 1761 (:451-:528) and with three field and three const conditions (:1076-:1153). Lookup and the ToolTip, the
             // Editable expression with Lookup or with the ToolTip, none of the set, and an Editable comparison alone are the
             // neighbors (tests/neighbors/10023-sorted-relation-editable).
