@@ -726,8 +726,8 @@ const LABEL_CUT_LANGUAGES: [i32; 2] = [1030, 1031];
 /// The translated `text` of a Label with MaxLength `max`: a text of more than `max` UTF-16 units reads its first `max` units,
 /// a split surrogate pair keeping its high half (ADR-068). Measured under 1030 for every declaration, maxwidth and target the
 /// probes read (assumption `xliff-label-cut-to-maxlength`: corpus PR 1862 TranslatedCaptionsDa.al LabelsWithMaxLength; corpus
-/// PR 1880 LabelMaxLengthShapesDa.al:149-307; corpus PR 1896 LabelMaxLengthGeneralDa.al:472-778), and under 1031 by corpus PR
-/// 1896's observe reading of LabelGen_SecondTranslationFile. In another language the whole text stays (main's answer).
+/// PR 1880 LabelMaxLengthShapesDa.al:149-307; corpus PR 1896 LabelMaxLengthGeneralDa.al:472-778), and under 1031 with a de-DE
+/// unit (corpus PR 1896 LabelMaxLengthGeneralDa.al:780-791). In another language the whole text stays (main's answer).
 pub(super) fn label_within_max_length(c: &dyn Ctx, text: String, max: usize) -> Txt {
     let units: Vec<u16> = text.encode_utf16().collect();
     match LABEL_CUT_LANGUAGES.contains(&c.language()) && units.len() > max {
