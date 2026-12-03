@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 fn manifest(target: &str) -> Manifest {
     Manifest {
+        implied_dependencies: Vec::new(),
         publisher: "Me".into(),
         version: "1.0.0.0".into(),
         resources: vec![],

@@ -650,76 +650,28 @@ impl Session {
             }
         }
         lowest.sort_by_key(|&(_, id)| id);
-        let depends = |a: usize, b: usize| {
-            engine
-                .events
-                .depends
-                .get(a)
-                .and_then(|r| r.get(b))
-                .copied()
-                .unwrap_or(false)
-        };
-        // Dependency order; apps that do not depend on each other keep the order of their lowest subscriber id.
-        let mut order: Vec<usize> = Vec::with_capacity(lowest.len());
-        let mut left: Vec<usize> = lowest.iter().map(|&(a, _)| a).collect();
-        while !left.is_empty() {
-            let at = left
-                .iter()
-                .position(|&a| !left.iter().any(|&b| b != a && depends(a, b)))
-                .unwrap_or(0);
-            order.push(left.remove(at));
-        }
+        let apps: Vec<usize> = lowest.iter().map(|&(a, _)| a).collect();
+        // The order of the apps' blocks; it rests on an implied dependency only where it differs without them
+        // (`app_graph.rs`), worked out once per event and set of apps.
+        let order = engine.events.apps.answer_once(
+            || {
+                format!(
+                    "{object} {event} {}",
+                    apps.iter().map(usize::to_string).collect::<Vec<_>>().join(" ")
+                )
+            },
+            |graph| app_order(program, object, event, &apps, graph),
+        );
         // One block per app in `order`, subscribers of one app in ascending subscriber codeunit id.
-        let sorted = |order: &[usize], mut targets: Vec<(crate::events::Subscriber, Inst)>| {
-            let blocks: Vec<(usize, usize)> = order.iter().copied().enumerate().map(|(i, app)| (app, i)).collect();
-            let rank = |s: &crate::events::Subscriber| {
-                blocks
-                    .iter()
-                    .find(|&&(a, _)| a == app_of(s))
-                    .map_or(usize::MAX, |&(_, b)| b)
-            };
-            targets.sort_by_key(|(s, _)| (rank(s), id_of(s)));
-            targets
+        let blocks: Vec<(usize, usize)> = order.iter().copied().enumerate().map(|(i, app)| (app, i)).collect();
+        let rank = |s: &crate::events::Subscriber| {
+            blocks
+                .iter()
+                .find(|&&(a, _)| a == app_of(s))
+                .map_or(usize::MAX, |&(_, b)| b)
         };
-        let mut unrelated = false;
-        for (i, &first) in order.iter().enumerate() {
-            for &later in &order[i + 1..] {
-                if !depends(later, first) {
-                    unrelated = true;
-                }
-            }
-        }
-        if !unrelated {
-            return Ok(sorted(&order, targets));
-        }
-        // Apps under test that do not depend on each other. BC visits the apps in ascending app id and places each
-        // app's dependencies before it (depth first, post-order), the dependencies themselves in ascending app id:
-        // - corpus branch al-runtime-rs-staging-ua (bump PR 794), events/subscriber-order/BwSubscriberOrderTests.al
-        //   SubscriberOrder_PlatformTableEvent_AppsThatDoNotDependOnEachOther_SixApps and
-        //   SubscriberOrder_PlatformTableEvent_DuringInstallOfTheTestApp: A runs before F (lower app id; F has the
-        //   earlier name, the lower subscriber ids and was published first);
-        // - corpus branch al-runtime-rs-staging-ui (bump PR 801), the same file,
-        //   SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder and
-        //   SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrder_DuringInstall,
-        //   `A1;A2;F1;F2;B1;B2;D1;D2;C1;C2;M1;M2;`: B declares F before A and A still runs first (declared order has no
-        //   effect); B (Zulu) runs before D (Mike) by app id (the publisher does not order dependencies).
-        // Still not pinned, so still refused where it changes the order (`visit_orders`): whether BC walks from every
-        // app or only from the apps no other app depends on, and whether it sorts those apps by publisher first. Both
-        // probes give the same order under each of these readings.
-        // Measured pairs of apps that do not depend on each other, for one event (`MEASURED_PAIRS`): when they and the
-        // dependencies order every pair of apps here, that order is served; anything else falls through to the readings.
-        if let Some(measured) = measured_order(program, object, event, &order, &depends) {
-            return Ok(sorted(&measured, targets));
-        }
-        // Every app in ascending app id, each app's dependencies before it (depth first, post-order). Pinned for apps that do
-        // not depend on each other by events/subscriber-order/TtSubscriberOrderTests.al:37-44 (`N;A;M;T;` on every major:
-        // BC walks from every app, not only from the apps no other app depends on, and does not sort by publisher; al-runner
-        // issue 6924).
-        let models = visit_orders(&program.apps);
-        let reading: Vec<usize> = models[0].1.iter().copied().filter(|a| order.contains(a)).collect();
-        let pinned = sorted(&reading, targets);
-        // Pinned by events/subscriber-order/BwSubscriberOrderTests.al SubscriberOrder_PlatformTableEvent_AppsThatDoNotDependOnEachOther_SixApps, SubscriberOrder_PlatformTableEvent_DuringInstallOfTheTestApp, SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder, SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrder_DuringInstall (was assumption `cross-app-subscriber-order-by-app-id`).
-        Ok(pinned)
+        targets.sort_by_key(|(s, _)| (rank(s), id_of(s)));
+        Ok(targets)
     }
 
     /// Whether raising `event` of `object` now would reach any subscriber.
@@ -973,6 +925,61 @@ const MEASURED_PAIRS: &[MeasuredPair] = &[
     },
 ];
 
+/// The order of the blocks of `apps` (indexes into `program.apps`, in the order of their lowest subscriber codeunit id)
+/// for `event` of `object`, with the dependencies of `graph`.
+fn app_order(
+    program: &al_ir::Program,
+    object: usize,
+    event: &str,
+    apps: &[usize],
+    graph: crate::app_graph::View<'_>,
+) -> Vec<usize> {
+    let depends = |a: usize, b: usize| graph.depends(a, b);
+    // Dependency order; apps that do not depend on each other keep the order of their lowest subscriber id.
+    let mut order: Vec<usize> = Vec::with_capacity(apps.len());
+    let mut left: Vec<usize> = apps.to_vec();
+    while !left.is_empty() {
+        let at = left
+            .iter()
+            .position(|&a| !left.iter().any(|&b| b != a && depends(a, b)))
+            .unwrap_or(0);
+        order.push(left.remove(at));
+    }
+    let unrelated = order
+        .iter()
+        .enumerate()
+        .any(|(i, &first)| order[i + 1..].iter().any(|&later| !depends(later, first)));
+    if !unrelated {
+        return order;
+    }
+    // Apps under test that do not depend on each other. BC visits the apps in ascending app id and places each
+    // app's dependencies before it (depth first, post-order), the dependencies themselves in ascending app id:
+    // - corpus branch al-runtime-rs-staging-ua (bump PR 794), events/subscriber-order/BwSubscriberOrderTests.al
+    //   SubscriberOrder_PlatformTableEvent_AppsThatDoNotDependOnEachOther_SixApps and
+    //   SubscriberOrder_PlatformTableEvent_DuringInstallOfTheTestApp: A runs before F (lower app id; F has the
+    //   earlier name, the lower subscriber ids and was published first);
+    // - corpus branch al-runtime-rs-staging-ui (bump PR 801), the same file,
+    //   SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder and
+    //   SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrder_DuringInstall,
+    //   `A1;A2;F1;F2;B1;B2;D1;D2;C1;C2;M1;M2;`: B declares F before A and A still runs first (declared order has no
+    //   effect); B (Zulu) runs before D (Mike) by app id (the publisher does not order dependencies).
+    // Still not pinned, so still refused where it changes the order (`visit_orders`): whether BC walks from every
+    // app or only from the apps no other app depends on, and whether it sorts those apps by publisher first. Both
+    // probes give the same order under each of these readings.
+    // Measured pairs of apps that do not depend on each other, for one event (`MEASURED_PAIRS`): when they and the
+    // dependencies order every pair of apps here, that order is served; anything else falls through to the readings.
+    if let Some(measured) = measured_order(program, object, event, &order, &depends) {
+        return measured;
+    }
+    // Every app in ascending app id, each app's dependencies before it (depth first, post-order). Pinned for apps that do
+    // not depend on each other by events/subscriber-order/TtSubscriberOrderTests.al:37-44 (`N;A;M;T;` on every major:
+    // BC walks from every app, not only from the apps no other app depends on, and does not sort by publisher; al-runner
+    // issue 6924).
+    // Pinned by events/subscriber-order/BwSubscriberOrderTests.al SubscriberOrder_PlatformTableEvent_AppsThatDoNotDependOnEachOther_SixApps, SubscriberOrder_PlatformTableEvent_DuringInstallOfTheTestApp, SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder, SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrder_DuringInstall (was assumption `cross-app-subscriber-order-by-app-id`).
+    let models = visit_orders(&program.apps, graph);
+    models[0].1.iter().copied().filter(|a| order.contains(a)).collect()
+}
+
 /// The order of the apps in `apps` (indexes into `program.apps`) when the dependencies (`depends(a, b)`: a depends on b)
 /// and the measured pairs of this event order every pair of them, else `None`.
 fn measured_order(
@@ -1035,25 +1042,15 @@ fn reaches(a: usize, b: usize, apps: &[usize], before: &dyn Fn(usize, usize) -> 
     false
 }
 
-pub(crate) fn visit_orders(apps: &[al_ir::AppInfo]) -> Vec<(&'static str, Vec<usize>)> {
-    // Worked out once: the lower-case id of each app, and its dependencies that are apps here, in ascending app id.
+pub(crate) fn visit_orders(
+    apps: &[al_ir::AppInfo],
+    graph: crate::app_graph::View<'_>,
+) -> Vec<(&'static str, Vec<usize>)> {
+    // Each app's dependencies that are apps here, in ascending app id (`app_graph.rs`).
     let keys: Vec<String> = apps.iter().map(|a| a.id.to_ascii_lowercase()).collect();
     let key = |a: usize| keys[a].as_str();
-    let deps: Vec<Vec<usize>> = (0..apps.len())
-        .map(|a| {
-            let mut out: Vec<usize> = Vec::new();
-            for d in &apps[a].dependencies {
-                if let Some(j) = apps.iter().position(|b| b.id.eq_ignore_ascii_case(d)) {
-                    if j != a && !out.contains(&j) {
-                        out.push(j);
-                    }
-                }
-            }
-            out.sort_by_key(|&x| key(x));
-            out
-        })
-        .collect();
-    let deps_of = |a: usize| -> Vec<usize> { deps[a].clone() };
+    let deps: Vec<&[usize]> = (0..apps.len()).map(|a| graph.direct(a)).collect();
+    let deps_of = |a: usize| -> Vec<usize> { deps[a].to_vec() };
     let depended_on: Vec<bool> = (0..apps.len())
         .map(|a| (0..apps.len()).any(|o| o != a && deps[o].contains(&a)))
         .collect();

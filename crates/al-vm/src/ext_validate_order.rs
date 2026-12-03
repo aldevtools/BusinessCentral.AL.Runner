@@ -115,7 +115,7 @@ impl Session {
         }
         // Across apps: the visit order, the same under every reading.
         if apps.len() > 1 {
-            let Some(order) = agreed_visit_order(&program.apps, &apps) else {
+            let Some(order) = agreed_visit_order(&program.apps, &self.engine.events.apps, &apps) else {
                 return refuse();
             };
             apps = order;
@@ -189,7 +189,7 @@ impl Session {
             } else {
                 return None;
             };
-        let order = agreed_visit_order(&program.apps, &apps)?;
+        let order = agreed_visit_order(&program.apps, &self.engine.events.apps, &apps)?;
         let mut sorted = triggers.to_vec();
         sorted.sort_by_key(|t| order.iter().position(|&a| a == app(t)));
         Some((sorted, assumption))
@@ -292,10 +292,17 @@ const MOST_CROSS_APPS: usize = 4;
 
 /// `apps` (indexes into `apps_of_program`) in the order BC visits them (`dispatch::visit_orders`), when every reading of that
 /// order no probe tells apart gives the same order for them; else `None`.
-fn agreed_visit_order(apps_of_program: &[al_ir::AppInfo], apps: &[usize]) -> Option<Vec<usize>> {
-    let mut orders = visit_orders(apps_of_program)
-        .into_iter()
-        .map(|(_, full)| full.into_iter().filter(|a| apps.contains(a)).collect::<Vec<usize>>());
-    let first = orders.next()?;
-    (first.len() == apps.len() && orders.all(|o| o == first)).then_some(first)
+/// The dependencies are `graph`'s (`app_graph.rs`): the answer rests on an implied dependency where it differs without them.
+fn agreed_visit_order(
+    apps_of_program: &[al_ir::AppInfo],
+    graph: &crate::app_graph::AppGraph,
+    apps: &[usize],
+) -> Option<Vec<usize>> {
+    graph.answer(|graph| {
+        let mut orders = visit_orders(apps_of_program, graph)
+            .into_iter()
+            .map(|(_, full)| full.into_iter().filter(|a| apps.contains(a)).collect::<Vec<usize>>());
+        let first = orders.next()?;
+        (first.len() == apps.len() && orders.all(|o| o == first)).then_some(first)
+    })
 }

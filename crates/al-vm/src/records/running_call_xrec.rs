@@ -183,8 +183,8 @@ impl Session {
             return x;
         }
         // A table extension's insert or delete trigger runs on the record: its xRec is not measured, nor is the procedure's.
-        if self.ext_trigger_xrec_running(table, rc) {
-            return ProcXrec::PlainUnpinned(super::XREC_OF_EXT_INSERT_DELETE_TRIGGER);
+        if let Some(mark) = self.ext_trigger_xrec_running(table, rc) {
+            return ProcXrec::PlainUnpinned(mark);
         }
         if self.table_or_its_extension(f.object, table) {
             if let Some(x) = self.write_trigger_own_call_xrec(object, table, rc, f) {
@@ -364,7 +364,8 @@ impl Session {
             Some(ValidateSite::TestPageControl {
                 new_line_of_trapped_static_card: false,
                 after_go_to_key_on_card: true,
-                ..
+                trapped_multi_part_card_new_edit: false,
+                trapped_static_list_line: false,
             }) => from_test() && self.buffer_of_test_page(&r),
             _ => false,
         }
@@ -734,7 +735,7 @@ impl Session {
     }
 
     /// Whether frame `i` (from the outside in) runs the field OnValidate trigger of table `table`, not as an event.
-    pub(super) fn field_on_validate_at(&self, table: usize, i: usize) -> bool {
+    pub(crate) fn field_on_validate_at(&self, table: usize, i: usize) -> bool {
         self.on_validate_at(i, |o| o == table)
     }
 

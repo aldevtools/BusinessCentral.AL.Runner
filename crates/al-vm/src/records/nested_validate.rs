@@ -56,7 +56,7 @@ pub(crate) enum ProcXrec {
     /// stays in the procedure, as on a plain call.
     PlainWith(Fields),
     /// The blank xRec of a plain call, marked with this `RecordState::unpinned_buffer` reason ([`XREC_OF_RUNNING_CALL`], or
-    /// `ext_trigger_xrec.rs` `XREC_OF_EXT_INSERT_DELETE_TRIGGER`).
+    /// an `ext_trigger_xrec.rs` `ExtXrecMiss` mark).
     PlainUnpinned(&'static str),
 }
 
@@ -77,6 +77,8 @@ pub(crate) enum ValidateSite {
     /// `GoToKey`, the test's only call since the open (`Session::write_after_go_to_key_on_card`).
     TestPageControl {
         new_line_of_trapped_static_card: bool,
+        /// Control edit on the saved row created by New on a trapped Card with two linked parts.
+        trapped_multi_part_card_new_edit: bool,
         after_go_to_key_on_card: bool,
         /// The control is on the line of a List page that a static `Page.Run(Id, Rec)` opened and `TestPage.Trap()` caught:
         /// `New()` or `First()` and then this write (`Session::trapped_static_list_line`, assumption `by-value-hand-on-view`).
@@ -263,6 +265,7 @@ impl Session {
                 site: Some(ValidateSite::TestPageControl {
                     new_line_of_trapped_static_card: false,
                     after_go_to_key_on_card: false,
+                    trapped_multi_part_card_new_edit: false,
                     trapped_static_list_line: true,
                 }),
                 depth: d,
@@ -484,7 +487,13 @@ impl Session {
         if let Some(x) = self.validate_event_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
         }
-        self.running_call_xrec(object, rc, f)
+        match self.running_call_xrec(object, rc, f) {
+            // A table procedure called on a record variable after its Rename (`xrec_operation.rs`, clause (2)).
+            ProcXrec::Plain => self
+                .rename_rest_xrec(object, rc)
+                .map_or(ProcXrec::Plain, ProcXrec::PlainWith),
+            other => other,
+        }
     }
 
     /// The caller's xRec of [`Session::table_proc_xrec`] that the code running in frame `f` holds (the cases listed there).

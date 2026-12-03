@@ -121,6 +121,23 @@ pub enum TextConstFrom {
     TextConst,
 }
 
+/// What `Value::CaptionedOption` holds: the ordinal, the field's member names, its source captions and the number of the
+/// field's table (whose app decides whether a translation file gives other captions).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaptionedOption {
+    pub ordinal: i32,
+    pub members: std::sync::Arc<[String]>,
+    pub captions: std::sync::Arc<[String]>,
+    pub table: i32,
+}
+
+impl CaptionedOption {
+    /// The Option with the member names: the value a Variant held before the captions (main's value).
+    pub fn members_value(&self) -> Value {
+        Value::Option(self.ordinal, self.members.clone())
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Value {
     /// An unassigned Variant.
@@ -149,6 +166,9 @@ pub enum Value {
     DateFormula(String),
     /// Ordinal and the option's member names (needed by Format).
     Option(i32, std::sync::Arc<[String]>),
+    /// An Option field with an OptionCaption put into a Variant: only a Variant ever holds it; what every reader gets is
+    /// `conv::option_field_variant`.
+    CaptionedOption(Box<CaptionedOption>),
     Enum(u32, i32),
     List(Rc<RefCell<ListVec>>),
     Dictionary(Rc<RefCell<Vec<(Value, Value)>>>),
@@ -1903,6 +1923,9 @@ pub struct ModuleInfoState {
     /// The module BC makes up for the null app id: only its data version is pinned
     /// (corpus:"Probe Environment Contracts"/EnvironmentInformation_Name_AndApplicationFamily, corpus:"Probe Environment Contracts"/EnvironmentInformation_CanStartSession_AndPowerPlatformEnvironment); the other properties are refused.
     pub synthesized: bool,
+    /// The assumption a read of `dependencies` rests on: the list differs without the dependencies a corpus run added
+    /// for the app's floors (al-vm `app_graph.rs`, `application-floor-implies-dependencies`). `None` for every other list.
+    pub dependencies_assume: Option<crate::assumptions::Assumption>,
 }
 
 /// The global variables of one codeunit instance.
@@ -1950,6 +1973,9 @@ pub enum SingleMark {
     /// Like `Assumed`, for a read from a test method, the code it reaches but handler functions, and session-open code;
     /// a read in a handler function or one of the test runner's steps around a test is refused.
     AssumedInTest(crate::assumptions::Assumption),
+    /// What the run's held login left in it (al-testrun runtime/held_login.rs `mark_held_singles`): every read of one of
+    /// its globals marks these entries.
+    Held(crate::assumptions::HitBits),
 }
 
 thread_local! {
@@ -2064,6 +2090,10 @@ pub enum LibraryValue {
         name: String,
         key: Vec<Value>,
     },
+    /// A `RecordId` of a table number that no table has: `Evaluate` into a RecordId variable makes it from `<number>: <key>` (al-vm
+    /// `recordid_table_name::record_id_of_no_table`). Only `Format`, `TableNo`, `Record.Get` and `RecordRef.Get` read it; every
+    /// other reader refuses.
+    RecordIdNoTable(u32),
     /// A `WebServiceActionContext` that has been written to (an untouched one is `Empty`).
     WebServiceAction(WebServiceActionState),
     /// A `SessionSettings` that has been written to (an untouched one is `Empty`).
@@ -2134,6 +2164,17 @@ pub enum LibraryValue {
         Option<Rc<crate::stream::OutOpen>>,
         Option<u32>,
     ),
+}
+
+/// The table number of the `LibraryValue::RecordIdNoTable` that `v` holds.
+pub fn record_id_no_table(v: &Value) -> Option<u32> {
+    let Value::Library(_, h) = v else {
+        return None;
+    };
+    match &*h.borrow() {
+        LibraryValue::RecordIdNoTable(n) => Some(*n),
+        _ => None,
+    }
 }
 
 impl LibraryValue {
@@ -2331,6 +2372,7 @@ impl Value {
                 None => k == "option",
             },
             Value::Enum(..) => k == "option",
+            Value::CaptionedOption(c) => c.members_value().is(kind),
             Value::List(_) => k == "list",
             Value::Dictionary(_) => k == "dictionary",
             Value::Array(_) => false,

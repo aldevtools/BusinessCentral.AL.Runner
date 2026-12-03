@@ -52,11 +52,10 @@ impl Workspace {
         }
         let moved_to = self.object_property(i, "MovedTo")?;
         let moved_to = moved_to.trim_matches('\'');
-        let target = self.apps[o.app]
-            .dependencies
-            .iter()
-            .find(|d| d.eq_ignore_ascii_case(moved_to))?;
-        let app = self.apps.iter().position(|a| a.id.eq_ignore_ascii_case(target))?;
+        let app = self.apps.iter().position(|a| a.id.eq_ignore_ascii_case(moved_to))?;
+        if !self.declares_dependency(o.app, moved_to) {
+            return None;
+        }
         if self.kinds[app] != AppKind::Dependency {
             return None;
         }

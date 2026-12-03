@@ -63,6 +63,7 @@ impl Describe for Value {
                 Some(name) => format!("Option member {}", quoted(name)),
                 None => format!("Option member {ord}"),
             },
+            Value::CaptionedOption(c) => c.members_value().describe(),
             Value::Enum(_, ord) => format!("Enum value {ord}"),
             Value::List(l) => match l.try_borrow() {
                 Ok(l) => format!("List of {} elements", l.len()),
@@ -171,7 +172,7 @@ impl Describe for LibraryValue {
             }
             LibraryValue::KeyRef(..) => "KeyRef".into(),
             LibraryValue::SystemTable(n) => format!("RecordRef on system table {n}"),
-            LibraryValue::RecordId { .. } => "RecordId".into(),
+            LibraryValue::RecordId { .. } | LibraryValue::RecordIdNoTable(_) => "RecordId".into(),
             LibraryValue::WebServiceAction(_) => "WebServiceActionContext".into(),
             LibraryValue::SessionSettings(_) => "SessionSettings".into(),
             LibraryValue::FilterPageBuilder(_) => "FilterPageBuilder".into(),
