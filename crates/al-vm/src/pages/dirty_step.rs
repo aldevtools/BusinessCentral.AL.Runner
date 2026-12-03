@@ -298,6 +298,7 @@ impl Session {
         self.validate_view_call(st, call, None, args)?;
         self.refuse_off_factbox_row(st, call)?;
         self.coded_line_before_set_value(st, call)?;
+        self.refuse_joined_visible_true(st, call)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
         if call.is_none() {
             // Page code calls a method of the page (`CurrPage.Update`): no List-host cell does (`empty_part_rec`).
@@ -398,6 +399,7 @@ impl Session {
             _ => None,
         };
         self.coded_expressions_true(st, control, call)?;
+        self.refuse_joined_visible_true(st, call)?;
         self.refuse_rec_control_after_open(st, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
