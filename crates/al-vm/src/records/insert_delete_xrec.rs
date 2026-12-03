@@ -524,20 +524,19 @@ impl Session {
             let miss = Self::call_miss_now(live, rec);
             let measured = miss.is_ok();
             let written = (!measured).then(|| Self::own_write_now(live, rec)).flatten();
-            let x = match (measured, &written) {
-                (true, _) => live.xrec(rec),
-                (false, Some(fields)) => {
+            let (x, mark) = match (miss, &written) {
+                (Ok(()), _) => (live.xrec(rec), XREC_OF_INSERT_DELETE_CALL),
+                (Err(_), Some(fields)) => {
                     let x = Self::xrec_handle(rec, fields.clone());
                     x.borrow_mut().filters = live.xfilters.clone();
-                    x
+                    (x, XREC_AFTER_OWN_TRIGGER_WRITE)
                 }
-                (false, None) => Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec()),
+                (Err(m), None) => (
+                    Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec()),
+                    m.mark(),
+                ),
             };
-            x.borrow_mut().unpinned_buffer = Some(match (miss, &written) {
-                (Ok(()), _) => XREC_OF_INSERT_DELETE_CALL,
-                (Err(_), Some(_)) => XREC_AFTER_OWN_TRIGGER_WRITE,
-                (Err(m), None) => m.mark(),
-            });
+            x.borrow_mut().unpinned_buffer = Some(mark);
             if measured && !live.statement {
                 self.xrec_operation.note_delete_all_row_xrec();
             }
