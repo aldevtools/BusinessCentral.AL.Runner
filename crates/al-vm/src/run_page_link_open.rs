@@ -98,7 +98,7 @@ impl Session {
         // RSV_LinkToWhereList_EmptyView_Groups `groups after=2:...`).
         if method == RecordOp::SetView && rec.borrow().filter_group == 0 {
             let flag = rec.borrow_mut().unpinned_buffer.take();
-            let r = self.record_op_inner(method, rec, args);
+            let r = self.record_op_with_xrec(method, rec, args);
             if r.is_err() {
                 rec.borrow_mut().unpinned_buffer = flag;
             }
@@ -109,7 +109,7 @@ impl Session {
             return unsupported(format!("Rec.{}() {why}", method.name()));
         }
         let flag = rec.borrow_mut().unpinned_buffer.take();
-        let r = self.record_op_inner(method, rec, args);
+        let r = self.record_op_with_xrec(method, rec, args);
         let refilled = matches!(
             method,
             RecordOp::Get | RecordOp::Find | RecordOp::FindFirst | RecordOp::FindLast

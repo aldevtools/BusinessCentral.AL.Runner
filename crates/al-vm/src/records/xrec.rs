@@ -14,7 +14,7 @@
 //! - After a Rename, a table procedure reads the Rename's xRec (the old key) until the next record method on the variable
 //!   (XRecWholeTests.al Row_Get_Rename, Tmp_Get_Rename); a read after that method refuses ([`XREC_AFTER_RENAME_TOUCHED`]).
 //!
-//! State: `Session::xrec_ops` (the operations running now, innermost last; `record_op_inner` truncates it at its one exit) and
+//! State: `Session::xrec_ops` (the operations running now, innermost last; `record_op_with_xrec` truncates it at its one exit) and
 //! `Session::xrec_rest` (the xRec a Rename left on a variable). Each entry holds the record `Rc`, so a copy of the record (another
 //! `Rc`) never matches: it keeps the blank xRec of a plain call.
 //!
@@ -58,7 +58,7 @@ pub(crate) struct XrecRest {
 
 impl Session {
     /// Begins an operation on `rec` whose xRec holds `fields` and otherwise `rec`'s state; returns that xRec, which every site
-    /// of the operation gets. It ends at `record_op_inner`'s exit ([`Session::xrec_ops_end`]).
+    /// of the operation gets. It ends at `record_op_with_xrec`'s exit ([`Session::xrec_ops_end`]).
     pub(crate) fn xrec_op_begin(&mut self, rec: &Rec, fields: Vec<Value>) -> Rec {
         let xrec = Self::xrec_handle(rec, fields);
         self.xrec_op_share(rec, xrec.clone());
@@ -143,7 +143,7 @@ impl Session {
             .map(|o| o.xrec.clone())
     }
 
-    /// Ends the operations begun since `mark` (the length of `xrec_ops` at the start of `record_op_inner`), on Ok and on Err.
+    /// Ends the operations begun since `mark` (the length of `xrec_ops` at the start of `record_op_with_xrec`), on Ok and on Err.
     pub(crate) fn xrec_ops_end(&mut self, mark: usize) {
         self.xrec_ops.truncate(mark);
     }

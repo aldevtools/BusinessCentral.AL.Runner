@@ -191,9 +191,9 @@ impl Session {
     ) -> Result<Value, Signal> {
         let effect = effect(method);
         match effect {
-            Effect::Keep => return self.record_op_inner(method, rec, args),
+            Effect::Keep => return self.record_op_with_xrec(method, rec, args),
             Effect::KeepStore => {
-                let r = self.record_op_inner(method, rec, args);
+                let r = self.record_op_with_xrec(method, rec, args);
                 let mut s = rec.borrow_mut();
                 let RecordState {
                     is_dirty_base, fields, ..
@@ -205,12 +205,12 @@ impl Session {
                 return r;
             }
             Effect::Lose => {
-                let r = self.record_op_inner(method, rec, args);
+                let r = self.record_op_with_xrec(method, rec, args);
                 rec.borrow_mut().is_dirty_base = DirtyBase::Unknown(lose_reason(method));
                 return r;
             }
             Effect::Copy => {
-                let r = self.record_op_inner(method, rec, args);
+                let r = self.record_op_with_xrec(method, rec, args);
                 let base = match (&r, args.first()) {
                     (Ok(_), Some(Value::Record(src))) if !Rc::ptr_eq(src, rec) => src.borrow().is_dirty_base.copy(),
                     _ => DirtyBase::Unknown("after a Copy that failed or copied from itself (not pinned)"),
@@ -219,7 +219,7 @@ impl Session {
                 return r;
             }
             Effect::Clear => {
-                let r = self.record_op_inner(method, rec, args);
+                let r = self.record_op_with_xrec(method, rec, args);
                 rec.borrow_mut().is_dirty_base = match r {
                     Ok(_) => DirtyBase::Fresh,
                     Err(_) => DirtyBase::Unknown("after a Clear that failed (not pinned)"),
@@ -228,7 +228,7 @@ impl Session {
             }
             Effect::CalcFields => {
                 let synced = matches!(rec.borrow().is_dirty_base, DirtyBase::Synced);
-                let r = self.record_op_inner(method, rec, args);
+                let r = self.record_op_with_xrec(method, rec, args);
                 // Pinned right after a read only; CalcFields of a changed or fresh record is not.
                 rec.borrow_mut().is_dirty_base = match (&r, synced) {
                     (Ok(_), true) => DirtyBase::Synced,
@@ -265,7 +265,7 @@ impl Session {
         // the first is answered only inside the write's own trigger (`DirtyFrame`), the second makes `ran_code` true.
         let calls = self.calls_made;
         self.dirty_ops_open += 1;
-        let r = self.record_op_inner(method, rec, args);
+        let r = self.record_op_with_xrec(method, rec, args);
         self.dirty_ops_open -= 1;
         if triggers {
             self.dirty_frames.pop();

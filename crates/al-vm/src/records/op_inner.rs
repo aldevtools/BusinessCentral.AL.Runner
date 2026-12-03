@@ -1,7 +1,7 @@
 //! `record_op_inner`: the dispatch of every Record method (moved out of `records.rs`).
 //!
-//! `record_op_inner`, the dispatch of every Record method (moved out of `records.rs`), and
-//! `clear_record` (`Clear` of a record).
+//! `record_op_with_xrec` (the entry: `record_op_inner` between the begin and end of its xRec operations),
+//! `record_op_inner`, the dispatch of every Record method, and `clear_record` (`Clear` of a record).
 
 use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
@@ -92,16 +92,22 @@ impl Session {
         Ok(())
     }
 
-    pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+    /// A record method: [`Self::record_op_inner`] between the start and the one exit of the xRec operations it begins.
+    pub(crate) fn record_op_with_xrec(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         // The one exit of every operation that begins an xRec (`records/xrec.rs`), on Ok and on Err.
         self.xrec_note_record_method(rec);
         let mark = self.xrec_ops.len();
-        let r = self.record_op_dispatch(method, rec, args);
+        let r = self.record_op_inner(method, rec, args);
         self.xrec_ops_end(mark);
         r
     }
 
-    fn record_op_dispatch(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+    fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.connection_check(rec)?;
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
