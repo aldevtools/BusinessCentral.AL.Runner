@@ -183,8 +183,9 @@ impl Session {
         //   its own relation.
         // A host page there carries `SORTED_WIDE_PAGE` whole (:1318, :1332 and every relation page) or none of it (:1346,
         // :1360, :1374), and each related control carries its whole `RELATED_WIDE` set on a page with the whole
-        // `SORTED_WIDE_PAGE`, or the later control its Editable variable alone (`later_editable_variable_alone`); any other part of the set keeps main's
-        // way (the neighbors NewLine_SortedViewPagePropertiesLandingRelationWithOnlyAToolTip,
+        // `SORTED_WIDE_PAGE`, or the later control its Editable variable alone (`later_editable_variable_alone`); any
+        // other part of the set keeps main's way (the neighbors
+        // NewLine_SortedViewPagePropertiesLandingRelationWithOnlyAToolTip,
         // NewLine_SortedViewLandingRelationPageWithOnlyACaption and the five of
         // tests/neighbors/10023-sorted-relation-editable). The control, action and part
         // properties of a control without a TableRelation are taken one by one under the view as `coded_wide_control_prop`
@@ -228,10 +229,10 @@ impl Session {
             };
             // On the sorted page with the page properties the later control may instead carry `Editable = <a variable of
             // the page>` alone of `RELATED_WIDE.1`: ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationEditable.al
-            // (corpus pull request 1846, merged at b622b2ca, not pinned yet, al-runner issue 10023) measures it with the 2/1 relation of corpus pull request
-            // 1761 (:451-:528) and with three field and three const conditions (:1076-:1153). Lookup and the ToolTip, the
-            // Editable expression with Lookup or with the ToolTip, none of the set, and an Editable comparison alone are the
-            // neighbors (tests/neighbors/10023-sorted-relation-editable).
+            // (corpus pull request 1846, merged at b622b2ca, not pinned yet, al-runner issue 10023) measures it with the
+            // 2/1 relation of corpus pull request 1761 (:451-:528) and with three field and three const conditions
+            // (:1076-:1153). Lookup and the ToolTip, the Editable expression with Lookup or with the ToolTip, none of the
+            // set, and an Editable comparison alone are the neighbors (tests/neighbors/10023-sorted-relation-editable).
             let later_editable_variable_alone = sorted_wide
                 && c.props
                     .iter()
@@ -1226,7 +1227,7 @@ impl Session {
     /// each `field` condition between fields of the same type in the roles below; the value typed is never looked up
     /// (:1459 a row an extra `field` condition filters out, :1475 one an extra `const` condition filters out; and on each
     /// page the classes of 1681 that 1722 does not measure there, ListNewLineExtraCodeCodedLaterRelationSixConditionsValues.al :1603-:2204,
-    /// corpus pull request 1854, open). A `filter` condition is the neighbor, and a `field` condition between fields of
+    /// corpus pull request 1854, merged at 424541c8, not pinned yet). A `filter` condition is the neighbor, and a `field` condition between fields of
     /// different types is no cell's. `None` for another shape.
     fn later_relation_counts(
         engine: &crate::Engine,
@@ -2084,22 +2085,16 @@ impl Session {
         }
     }
 
-    /// The expression routine `routine` of object `object` exits with, when its body is that one `exit`.
-    fn exit_expression(engine: &crate::Engine, object: usize, routine: usize) -> Option<&ir::Expr> {
-        let r = engine.program.objects.get(object)?.routines.get(routine)?;
-        match r.body.stmts().as_slice() {
-            [ir::Stmt::Exit(Some(e))] => Some(e),
-            _ => None,
-        }
-    }
-
     /// Whether routine `routine` of object `object` (a property expression or a read-only binding) is one of the forms the
     /// cells use (:1304-:1360; review of al-runner PR 9617, 11:37Z): `exit` of a variable of the page, an element of an array
     /// variable at a constant index, a field of Rec or of a record variable (a temporary record), or one `=` or `<>`
     /// comparison of such a value with a constant. Arithmetic, which BC may fail on when it evaluates the expression, and any
     /// call are other forms.
     pub(super) fn measured_expression(engine: &crate::Engine, object: usize, routine: usize) -> bool {
-        let Some(e) = Self::exit_expression(engine, object, routine) else {
+        let Some(r) = engine.program.objects.get(object).and_then(|o| o.routines.get(routine)) else {
+            return false;
+        };
+        let [ir::Stmt::Exit(Some(e))] = r.body.stmts().as_slice() else {
             return false;
         };
         fn global(p: &ir::Place) -> bool {
