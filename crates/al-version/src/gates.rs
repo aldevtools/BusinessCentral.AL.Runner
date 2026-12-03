@@ -548,12 +548,6 @@ pub enum Gate {
     /// 333, 339, 349, 364, 370, the `#if BC29PLUS` guards of PC_B_ExtensionCode for b13, b14, b17, b18, b23, b24, b27 and b28). Consumed by `al-vm`
     /// permissions/permission_probed/extension_code.rs.
     ExtensionCodeWithoutBaseTableGrantFrom29,
-    /// From BC 29 a TestPage's OpenEdit of a ReportPreview page opens it; on BC 27 and 28 the open raises "The identifier
-    /// 'ReportLayoutFormat' could not be found." (assumption report-preview-openedit-layout-format-error: corpus PR 1538, merged,
-    /// not yet pinned, testpage/GetFieldByControlId.al:2648-2652 ReportPreview_GetFieldMissingId, guarded
-    /// `#if BC27PLUS and not BC29PLUS`). No evidence at the pinned corpus yet: the bump that pins PR 1538 adds it.
-    /// Consumed by `al-vm` pages/open/report_preview.rs.
-    ReportPreviewTestPageOpensFrom29,
 }
 
 impl Gate {
@@ -637,7 +631,6 @@ impl Gate {
         Gate::LegacyStatisticsActionGoneFrom29,
         Gate::NoCodeunitAfterTestRunAfterFailedOnRunFrom29,
         Gate::ExtensionCodeWithoutBaseTableGrantFrom29,
-        Gate::ReportPreviewTestPageOpensFrom29,
     ];
 
     /// The first BC major with the new behaviour.
@@ -680,8 +673,7 @@ impl Gate {
             | Gate::DotNetRuntime10From29
             | Gate::LegacyStatisticsActionGoneFrom29
             | Gate::NoCodeunitAfterTestRunAfterFailedOnRunFrom29
-            | Gate::ExtensionCodeWithoutBaseTableGrantFrom29
-            | Gate::ReportPreviewTestPageOpensFrom29 => 29,
+            | Gate::ExtensionCodeWithoutBaseTableGrantFrom29 => 29,
             Gate::ReportSaveAsDataItemIdentity
             | Gate::FeatureKeyListChangedFrom28
             | Gate::FromBase64InvalidTextRaises
@@ -948,8 +940,6 @@ impl Gate {
             Gate::LegacyStatisticsActionGoneFrom29 => LEGACY_STATISTICS_EVIDENCE,
             Gate::NoCodeunitAfterTestRunAfterFailedOnRunFrom29 => NO_CODEUNIT_AFTER_TEST_RUN_EVIDENCE,
             Gate::ExtensionCodeWithoutBaseTableGrantFrom29 => EXTENSION_CODE_WITHOUT_BASE_TABLE_GRANT_EVIDENCE,
-            // Assumption report-preview-openedit-layout-format-error (corpus PR 1538, not yet pinned).
-            Gate::ReportPreviewTestPageOpensFrom29 => &[],
             Gate::ObsoleteRequiredPendingAttributeFrom29 => &[Evidence {
                 file: "reports/runtime/ACAttributes.al",
                 lines: "146",

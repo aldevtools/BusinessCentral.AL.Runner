@@ -1,5 +1,5 @@
-//! The open of a ReportPreview page on BC 27 and 28 (al-vm pages/open/report_preview.rs, gate
-//! `ReportPreviewTestPageOpensFrom29`; assumption report-preview-openedit-layout-format-error, corpus PR 1538,
+//! The open of a ReportPreview page on BC 27 and 28 (al-vm pages/open/report_preview.rs, version fact
+//! `al_version::report_preview_open_edit_raises`; assumption report-preview-openedit-layout-format-error, corpus PR 1538,
 //! testpage/GetFieldByControlId.al:2648-2652): the measured OpenEdit raises the measured text with an unpinned code, through
 //! the assumption; every other open of such a page opens as on main, and BC 29 opens every one as main. The AL is the
 //! neighbor app's (tests/neighbors/fix-pin-contradictions), one copy.
