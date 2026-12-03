@@ -458,17 +458,15 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
                 };
                 return translated_option(c, value, (what, *table, *field, source), members, reads);
             }
-            [value, Value::Text(app), Value::Text(what), Value::Text(xliff), cut @ ..] if cut.len() <= 2 => {
-                let cut = match cut {
-                    [Value::Integer(m), Value::Integer(d)] => usize::try_from(*m).ok().zip(LabelDecl::from_code(*d)),
+            [value, Value::Text(app), Value::Text(what), Value::Text(xliff), max @ ..] if max.len() <= 1 => {
+                let max = match max.first() {
+                    Some(Value::Integer(m)) => usize::try_from(*m).ok(),
                     _ => None,
                 };
-                let text = match cut {
-                    Some((max, decl)) => c
-                        .translated_label_unit(app, what, xliff)?
-                        .map(|(text, width)| label_within_max_length(&*c, text, (max, width), decl)),
-                    None => c.translated_app_text(app, what, xliff)?.map(Txt::new),
-                };
+                let text = c.translated_app_text(app, what, xliff)?.map(|text| match max {
+                    Some(max) => label_within_max_length(&*c, text, max),
+                    None => Txt::new(text),
+                });
                 return Ok(text.map_or_else(|| value.clone(), Value::Text));
             }
             _ => {}
@@ -721,86 +719,23 @@ pub fn registered_ids() -> Vec<&'static str> {
         .collect()
 }
 
-/// The declaration of a Label with MaxLength whose translated text [`label_within_max_length`] may cut: the lowering
-/// (`al_sema` `label_unit`) passes one only for these, by equality on the declaration facts each one names, as
-/// [`LabelDecl::code`] after the MaxLength. Every other declaration passes none and keeps the whole text.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(i32)]
-pub enum LabelDecl {
-    /// A global Label of a codeunit of another subtype than Normal (corpus PR 1862 TranslatedCaptionsDa.al measures a
-    /// Normal codeunit; main serves its shape on any subtype).
-    CodeunitGlobal,
-    /// A global Label of a codeunit of subtype Normal (corpus PR 1862 TranslatedCaptionsDa.al codeunit 82862; corpus PR 1880
-    /// LabelMaxLengthShapesDa.al:67-73, codeunit 75832 with no Subtype).
-    NormalCodeunitGlobal,
-    /// A local Label of a procedure with no access modifier and no attributes, declared in the body of a codeunit of subtype
-    /// Normal (corpus PR 1880 LabelMaxLengthShapesDa.al:90-95).
-    NormalCodeunitProcedureLocal,
-    /// A global Label of a table with no TableType (corpus PR 1880 LabelMaxLengthShapesDa.al:28-43).
-    NormalTableGlobal,
-    /// A global Label of a page of PageType Card with no SourceTable (corpus PR 1880 LabelMaxLengthShapesDa.al:52-58).
-    CardPageGlobal,
-}
+/// The languages with a translation unit the cut of [`label_within_max_length`] is measured in: Danish (a da-DK file) and German
+/// (a de-DE file).
+const LABEL_CUT_LANGUAGES: [i32; 2] = [1030, 1031];
 
-impl LabelDecl {
-    const ALL: [LabelDecl; 5] = [
-        LabelDecl::CodeunitGlobal,
-        LabelDecl::NormalCodeunitGlobal,
-        LabelDecl::NormalCodeunitProcedureLocal,
-        LabelDecl::NormalTableGlobal,
-        LabelDecl::CardPageGlobal,
-    ];
-
-    /// The Integer the IR carries for this declaration.
-    pub fn code(self) -> i32 {
-        self as i32
-    }
-
-    fn from_code(code: i32) -> Option<LabelDecl> {
-        Self::ALL.into_iter().find(|d| d.code() == code)
-    }
-}
-
-/// The translated `text` of a Label declared as `decl` with MaxLength `max` whose unit has `maxwidth` `width`. Under
-/// `TRANSLATED_CAPTIONS_PROBE_LANGUAGE`, a text of more than `max` characters is cut to its first `max` UTF-16 units in the
-/// measured shapes; every other shape keeps the whole text (main's answer).
-/// - A global Label of a codeunit whose unit's maxwidth equals MaxLength, all of the text in the BMP (assumption
-///   `xliff-label-cut-to-maxlength`, corpus PR 1862 TranslatedCaptionsDa.al LabelsWithMaxLength: `Abcdef` with MaxLength 3
-///   reads `Abc`, a 7-character text with MaxLength 6 its first 6).
-/// - Assumption `xliff-label-cut-shapes`, corpus PR 1880 LabelMaxLengthShapesDa.al, all with targets longer than MaxLength:
-///   a global Label of a Normal codeunit whatever its unit's maxwidth says (none, smaller, larger: lines 149-213; equal is
-///   PR 1862's cell); the same Label with maxwidth equal to MaxLength and a character outside the BMP, cut at UTF-16 units,
-///   which keeps half of a surrogate pair (lines 281-307); a local, a table and a page Label with maxwidth equal to
-///   MaxLength and an ASCII target (lines 215-279).
-pub(super) fn label_within_max_length(
-    c: &dyn Ctx,
-    text: String,
-    (max, width): (usize, Option<u32>),
-    decl: LabelDecl,
-) -> Txt {
-    use crate::assumptions::{Assumption, assume};
-    let measured = crate::format::under_probe_language(c.language()) && text.chars().count() > max;
-    let bmp = text.chars().all(|ch| ch.len_utf16() == 1);
-    let width_is_max = width.and_then(|w| usize::try_from(w).ok()) == Some(max);
-    let assumption = match decl {
-        LabelDecl::CodeunitGlobal | LabelDecl::NormalCodeunitGlobal if bmp && width_is_max => {
-            Some(Assumption::XliffLabelCutToMaxLength)
+/// The translated `text` of a Label with MaxLength `max`: a text of more than `max` UTF-16 units reads its first `max` units,
+/// a split surrogate pair keeping its high half (ADR-068). Measured under 1030 for every declaration, maxwidth and target the
+/// probes read (assumption `xliff-label-cut-to-maxlength`: corpus PR 1862 TranslatedCaptionsDa.al LabelsWithMaxLength; corpus
+/// PR 1880 LabelMaxLengthShapesDa.al:149-307; corpus PR 1896 LabelMaxLengthGeneralDa.al:472-778), and under 1031 by corpus PR
+/// 1896's observe reading of LabelGen_SecondTranslationFile. In another language the whole text stays (main's answer).
+pub(super) fn label_within_max_length(c: &dyn Ctx, text: String, max: usize) -> Txt {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    match LABEL_CUT_LANGUAGES.contains(&c.language()) && units.len() > max {
+        true => {
+            crate::assumptions::assume(crate::assumptions::Assumption::XliffLabelCutToMaxLength);
+            Txt::from_units(&units[..max])
         }
-        LabelDecl::NormalCodeunitGlobal if bmp || width_is_max => Some(Assumption::XliffLabelCutShapes),
-        LabelDecl::NormalCodeunitProcedureLocal | LabelDecl::NormalTableGlobal | LabelDecl::CardPageGlobal
-            if bmp && width_is_max =>
-        {
-            Some(Assumption::XliffLabelCutShapes)
-        }
-        _ => None,
-    };
-    match assumption.filter(|_| measured) {
-        Some(a) => {
-            assume(a);
-            let units: Vec<u16> = text.encode_utf16().take(max).collect();
-            Txt::from_units(&units)
-        }
-        None => Txt::new(text),
+        false => Txt::new(text),
     }
 }
 

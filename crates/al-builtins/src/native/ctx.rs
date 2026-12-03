@@ -123,17 +123,6 @@ pub trait Ctx: FormatCtx {
         Ok(None)
     }
 
-    /// [`Self::translated_app_text`] with the `maxwidth` of the unit, when the file of the language's own culture gives the
-    /// text and the unit has one. A context without a program has none.
-    fn translated_label_unit(
-        &self,
-        app: &str,
-        what: &str,
-        xliff: &str,
-    ) -> Result<Option<(String, Option<u32>)>, Signal> {
-        Ok(self.translated_app_text(app, what, xliff)?.map(|text| (text, None)))
-    }
-
     /// The OptionCaption list of field `field` of table `table` in the language in force, when a translation file gives one
     /// (ADR-053 step 2); `None` keeps the source captions. A context without a program has none.
     fn translated_option_caption(&self, table: i32, field: i32) -> Result<Option<String>, Signal> {

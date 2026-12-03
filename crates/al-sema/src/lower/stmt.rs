@@ -46,7 +46,7 @@ impl Lowerer<'_> {
             self.local_variant_vars.insert(key.clone());
         }
         if let Some(max) = t.as_ref().and_then(label_maxlength) {
-            self.local_maxlength_labels.insert(key, (max, self.label_decl(Some(r))));
+            self.local_maxlength_labels.insert(key, max);
         }
     }
 

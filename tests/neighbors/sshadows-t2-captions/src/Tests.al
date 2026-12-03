@@ -1,6 +1,7 @@
 // Each test reads its cell under one GlobalLanguage and restores 1033. Da_ and En_: the cells of corpus PR 1862
-// (TranslatedCaptionsDa.al) and, Da_Label_ with a corpus PR 1880 note, of corpus PR 1880 (LabelMaxLengthShapesDa.al), each
-// measured on every supported major. Nb_: a neighbor shape neither PR measures; it keeps main's answer.
+// (TranslatedCaptionsDa.al) and, Da_Label_ with a corpus PR note, of corpus PRs 1880 (LabelMaxLengthShapesDa.al) and 1896
+// (LabelMaxLengthGeneralDa.al), each measured on every supported major. Nb_: a neighbor shape no PR measures; it keeps
+// main's answer.
 codeunit 50505 "NB TC Tests"
 {
     Subtype = Test;
@@ -315,13 +316,13 @@ codeunit 50505 "NB TC Tests"
     end;
 
     [Test]
-    procedure Nb_Da_Label_PageLabelLongerByThree()
+    procedure Da_Label_PageWithSourceTableLongerByThree()
     var
         P: Page "NB TC Page";
     begin
-        // A Card page with a SourceTable: PR 1880 measures one without.
+        // corpus PR 1896 LabelMaxLengthGeneralDa.al LabelGen_CardPageWithSourceTable
         GlobalLanguage(1030);
-        Check(P.PageCut(), 'Abcdef');
+        Check(P.PageCut(), 'Abc');
         GlobalLanguage(1033);
     end;
 
@@ -348,80 +349,88 @@ codeunit 50505 "NB TC Tests"
     end;
 
     [Test]
-    procedure Nb_Da_Label_NonBmpMaxWidthMissing()
+    procedure Da_Label_NonBmpMaxWidthMissing()
     var
         L: Codeunit "NB TC Labels";
     begin
+        // corpus PR 1896 LabelMaxLengthGeneralDa.al LabelGen_TableLabelNonBmpTarget, LabelGen_TableLabelWithoutMaxWidth
         GlobalLanguage(1030);
-        Check(L.NonBmpNoWidth(), 'Ab😀cd');
+        Check(Units(L.NonBmpNoWidth()), '65,98,55357,|3');
         GlobalLanguage(1033);
     end;
 
     [Test]
-    procedure Nb_Da_Label_NonBmpCharsEqualMaxLength()
+    procedure Da_Label_NonBmpCharsEqualMaxLength()
     var
         L: Codeunit "NB TC Labels";
     begin
+        // corpus PR 1896 LabelMaxLengthGeneralDa.al LabelGen_CountThreeCharsFourUnits
         GlobalLanguage(1030);
-        Check(L.NonBmpShort(), 'Ab😀');
+        Check(Units(L.NonBmpShort()), '65,98,55357,|3');
         GlobalLanguage(1033);
     end;
 
     [Test]
-    procedure Nb_Da_Label_LocalMaxWidthMissing()
+    procedure Da_Label_LocalMaxWidthMissing()
     var
         L: Codeunit "NB TC Labels";
     begin
+        // corpus PR 1896 LabelMaxLengthGeneralDa.al LabelGen_LocalLabelWithoutMaxWidth
         GlobalLanguage(1030);
-        Check(L.LocalNoWidth(), 'Abcdef');
+        Check(L.LocalNoWidth(), 'Abc');
         GlobalLanguage(1033);
     end;
 
     [Test]
-    procedure Nb_Da_Label_LocalOfLocalProcedure()
+    procedure Da_Label_LocalOfLocalProcedure()
     var
         L: Codeunit "NB TC Labels";
     begin
+        // corpus PR 1896 LabelMaxLengthGeneralDa.al LabelGen_LocalOfLocalProcedure
         GlobalLanguage(1030);
-        Check(L.LocalProcCutText(), 'Abcdef');
+        Check(L.LocalProcCutText(), 'Abc');
         GlobalLanguage(1033);
     end;
 
     [Test]
-    procedure Nb_Da_Label_TableMaxWidthMissing()
+    procedure Da_Label_TableMaxWidthMissing()
     var
         Row: Record "NB TC Row";
     begin
+        // corpus PR 1896 LabelMaxLengthGeneralDa.al LabelGen_TableLabelWithoutMaxWidth
         GlobalLanguage(1030);
-        Check(Row.TableNoWidth(), 'Abcdef');
+        Check(Row.TableNoWidth(), 'Abc');
         GlobalLanguage(1033);
     end;
 
     [Test]
-    procedure Nb_Da_Label_TemporaryTableLabel()
+    procedure Da_Label_TemporaryTableLabel()
     var
         Row: Record "NB TC Temp Row";
     begin
+        // corpus PR 1896 LabelMaxLengthGeneralDa.al LabelGen_TemporaryTableGlobal
         GlobalLanguage(1030);
-        Check(Row.TempCut(), 'Abcdef');
+        Check(Row.TempCut(), 'Abc');
         GlobalLanguage(1033);
     end;
 
     [Test]
-    procedure Nb_Da_Label_CardPartPageLabel()
+    procedure Da_Label_CardPartPageLabel()
     var
         P: Page "NB TC Part Page";
     begin
+        // corpus PR 1896 LabelMaxLengthGeneralDa.al LabelGen_CardPartPage
         GlobalLanguage(1030);
-        Check(P.PartPageCut(), 'Abcdef');
+        Check(P.PartPageCut(), 'Abc');
         GlobalLanguage(1033);
     end;
 
     [Test]
-    procedure Nb_Da_Label_TestCodeunitMaxWidthMissing()
+    procedure Da_Label_TestCodeunitMaxWidthMissing()
     begin
+        // corpus PR 1896 LabelMaxLengthGeneralDa.al LabelGen_TestCodeunitGlobal
         GlobalLanguage(1030);
-        Check(TestNoWidthLbl, 'Abcdefgh');
+        Check(TestNoWidthLbl, 'Abcdef');
         GlobalLanguage(1033);
     end;
 

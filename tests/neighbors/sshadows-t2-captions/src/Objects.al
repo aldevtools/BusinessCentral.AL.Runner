@@ -1,10 +1,9 @@
 // The objects of corpus PR 1862 (localization/app-xliff/TranslatedCaptionsDa.al) under other names, with the da-DK file in
 // Translations/, plus the neighbor shapes: a field without a Caption and without a unit, a CaptionML field with a unit, a field a
-// table extension declares, a Label without MaxLength. The Label shapes of corpus PR 1880 (LabelMaxLengthShapesDa.al): a unit
-// with no maxwidth, a smaller and a larger one, a local Label, a table Label, a Card page Label without SourceTable, a target
-// outside the BMP; and their neighbors the PR does not measure: a Card page with a SourceTable, a CardPart page, a Temporary
-// table, a Test codeunit, a local procedure, a local or table Label without maxwidth, a target outside the BMP without
-// maxwidth or of no more characters than MaxLength.
+// table extension declares, a Label without MaxLength. Translated Labels with MaxLength in the declarations, maxwidths and
+// targets of corpus PRs 1880 (LabelMaxLengthShapesDa.al) and 1896 (LabelMaxLengthGeneralDa.al): a unit with no maxwidth, a
+// smaller and a larger one; a local Label, also of a local procedure; a table, a Temporary table, a Card page with and without
+// SourceTable and a CardPart page Label; a Test codeunit Label; targets outside the BMP.
 enum 50501 "NB TC Kind"
 {
     Extensible = true;
