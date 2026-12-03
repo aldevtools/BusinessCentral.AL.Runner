@@ -172,12 +172,12 @@ codeunit 52751 "NM L2 Disabled"
     RequiredTestIsolation = Disabled;
 
     [Test]
-    procedure L2_JsonKeptFromL1()
+    procedure L2_JsonIsTheLoginImage()
     var
         Holder: Codeunit "NM Login Holder";
         Assert: Codeunit "NM Assert";
     begin
-        Assert.Equal('{"a":1,"arr":["x","y"]}', Holder.Text(), 'json L1 left');
+        Assert.Equal('{"a":1,"arr":["x"]}', Holder.Text(), 'json is the login image, not what L1 added');
     end;
 }
 
