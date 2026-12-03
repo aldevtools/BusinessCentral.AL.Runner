@@ -44,7 +44,10 @@ impl Session {
                 return Ok(Value::Null);
             }
             let initial = self.initial_fields(dst.borrow().table as usize);
-            let src_blank = self.is_blank_row(&src);
+            // What a served open over an empty view left counts as the blank Rec main read there, when no measured rule
+            // (`empty_open_get_record`) answers: so after OK on no row raised in the handler GetRecord hands back the blank
+            // record (corpus PR 1882 at db4db9015, GetRecordPageVarCloseKinds.al PageVar_Empty_KeyFg0_Val_TpOK `Quote////`).
+            let src_blank = self.reads_as_blank(st, &src);
             // After a Page-typed handler called SetRecord, GetRecord hands back that record, for LookupOK and Cancel
             // (pages/run-modal/PageTypedHandlerRec.al:214-266 PageVariable_LookupMode_HandlerSetRecord_*;
             // a SetTableView view does not bound the page's Rec, :116 SettableView_ThenAssignRecOutsideView).
@@ -80,10 +83,16 @@ impl Session {
     /// Page.RunModal) of a list page that opened, closed with LookupCancel, whose Rec is blank and whose filters are all
     /// single values on primary key fields.
     pub(super) fn cancelled_lookup_key_fields(&mut self, st: &St, src: &Rec) -> Result<Option<Vec<Value>>, Signal> {
-        if !self.is_blank_row(src) {
+        if !self.reads_as_blank(st, src) {
             return Ok(None);
         }
         self.cancelled_lookup_filter_keys(st, src)
+    }
+
+    /// Whether GetRecord reads the page's Rec `src` as the blank record: it is blank, or it still holds what a served open
+    /// over an empty view left (`empty_open_left_in`).
+    fn reads_as_blank(&mut self, st: &St, src: &Rec) -> bool {
+        self.is_blank_row(src) || Self::empty_open_left_in(st, src)
     }
 
     /// `cancelled_lookup_key_fields` whatever the Rec holds: the blank record with the single key values of `src`'s filters.

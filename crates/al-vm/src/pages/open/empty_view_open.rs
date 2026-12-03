@@ -1,7 +1,8 @@
 //! The open of a top-level page over an empty view in the cells corpus PR 1873 measured (al-runner issue 10118; assumption
 //! `empty-view-open-stamps-key` until the probe is pinned), and what `Page.GetRecord` and the record of `Page.RunModal(0, Rec)`
 //! hold after it (corpus PR 1882, al-runner issue 10142, the same assumption). Files: pages/run-modal/empty-lookup-validate/
-//! EmptyLookupValidate.al (1873 at 917c1753b, the `:` lines below) and pages/run-modal/empty-lookup-getrecord/ (1882 at 5b618a795).
+//! EmptyLookupValidate.al (1873 at 917c1753b, the `:` lines below) and pages/run-modal/empty-lookup-getrecord/ (1882 at db4db9015;
+//! the other closes of the lookup: `empty_open_left_on_cancel`, `empty_open_left_in`, `empty_open_test_close_measured`).
 //!
 //! After OnOpenPage the client copies each primary-key field whose filter is one value (filter groups -1 to 7) onto a blank
 //! record and validates it with a blank xRec, in primary key order (OnBeforeValidateEvent, the field's OnValidate with
@@ -11,7 +12,8 @@
 //! rows keeps main's landing. Every other shape keeps the landing of `page_first_row_from`, among them a SourceTableTemporary page
 //! handed a record of a table with rows (:851 shows the stored row, which the runner's view does not hold; al-runner issue
 //! 10166).
-//! Entry: `empty_view_open_cell` (the allowlist), `open_empty_view_cell`, `empty_open_get_record`, `empty_open_hand_back`.
+//! Entry: `empty_view_open_cell` (the allowlist), `open_empty_view_cell`, `empty_open_get_record`, `empty_open_hand_back`,
+//! `empty_open_test_close_measured`.
 use super::*;
 use crate::pages::page_run_close::PageRunCall;
 
@@ -118,8 +120,10 @@ impl Session {
             ) {
                 // :88 and the other RunModal0_ cells, :870 RunModal0_TempRec_Empty_PkFg0; :354 and :912 over a table with rows.
                 (StaticZeroLookup, Some(List), true, false, false, _, _) => Some(EmptyOpen::LookupList),
-                // :459 RunModalId_Empty_PkFg0, :1052 RunModalPlain_Empty_PkFg0.
-                (StaticIdLookup, Some(List), true, false, false, false, false) => Some(EmptyOpen::LookupList),
+                // :459 RunModalId_Empty_PkFg0, :1052 RunModalPlain_Empty_PkFg0; over a table whose row the filters hide,
+                // corpus PR 1882 at db4db9015 (GetRecordRunModalIdCloseKinds.al RunModalId_Hidden_*: the caller's record as
+                // over an empty table).
+                (StaticIdLookup, Some(List), true, false, false, false, _) => Some(EmptyOpen::LookupList),
                 // :814 RunModalTemp_RecNormal_PkFg0, :833 _NoFilter, :1251 _Fails, :957 RunModalTemp_TempRec_Empty_PkFg0.
                 (StaticIdLookup, Some(List), true, false, true, false, false) => Some(EmptyOpen::LookupList),
                 // :1210 RunModalWs_Empty_PkFg0, :1317 _Fails, :1339 _Cancel.
@@ -359,15 +363,18 @@ impl Session {
         self.populate_expressions(st)
     }
 
-    /// The Rec a served open left, while the page's Rec still holds it, after the test's Cancel closed the page (TestPage
-    /// `Cancel().Invoke()`: `LookupCancel` by an action). A Page-typed handler runs no trigger and hands back a blank record
-    /// (1882 GetRecordPageVarEmpty.al:40-:231), main's answer.
+    /// The Rec a served open left, while the page's Rec still holds it, after the page closed with `LookupCancel` by the
+    /// test's Cancel (`Cancel().Invoke()`, a close by an action) or by the platform after the handler returned without an
+    /// action, also after it caught the error of OK on no row (1882 at db4db9015, GetRecordPageVarCloseKinds.al
+    /// PageVar_Empty_KeyFg0_New_TpNoAction, _TpOKCaught: the values of the test's Cancel). A Page-typed handler runs no
+    /// trigger and hands back a blank record (1882 GetRecordPageVarEmpty.al:40-:231), main's answer.
     /// After a silent open (`silent_lookup_page`) the read marks the assumption, unless `pinned` answers it with the same values.
     fn empty_open_left_on_cancel(&self, st: &St, pinned: Option<&[Value]>) -> Option<Vec<Value>> {
         let s = st.borrow();
         let left = s.empty_open_fields.as_ref()?;
-        let cancelled = s.result.as_deref() == Some("LookupCancel") && s.closed_by == Some(ClosedBy::Action);
-        let kept = Self::same_values(&self.page_rec(st).borrow().fields, left);
+        let by_test_or_platform = matches!(s.closed_by, Some(ClosedBy::Action | ClosedBy::Platform));
+        let cancelled = s.result.as_deref() == Some("LookupCancel") && by_test_or_platform;
+        let kept = Self::empty_open_left_in(st, &self.page_rec(st));
         if !(s.ran && cancelled && kept) {
             return None;
         }
@@ -398,14 +405,62 @@ impl Session {
         Ok(self.empty_open_left_on_cancel(st, pinned.as_deref()))
     }
 
-    /// The record `Page.RunModal(0, Rec)` hands back after the test's Cancel closed it over a served open: the page's Rec as the
-    /// open left it; the caller's record keeps its filters (1882 GetRecordRunModal0Empty.al, every `TpCancel` cell: `caller`
-    /// `Quote/ORD-X///N-ORD-X` with `caller view` `WHERE(Field3=1(ORD-X))`; GetRecordHiddenRows.al the same over a hidden row).
+    /// Whether the page's Rec still holds what a served open left: main read a blank Rec there, so a reader no measured rule
+    /// answers reads it as blank (`page_get_record.rs`).
+    pub(in crate::pages) fn empty_open_left_in(st: &St, src: &Rec) -> bool {
+        let s = st.borrow();
+        s.empty_open_fields
+            .as_ref()
+            .is_some_and(|left| Self::same_values(&src.borrow().fields, left))
+    }
+
+    /// The record `Page.RunModal(0, Rec)` hands back after a `LookupCancel` close (`empty_open_left_on_cancel`) over a served
+    /// open: the page's Rec as the open left it; the caller's record keeps its filters (1882 GetRecordRunModal0Empty.al, every
+    /// `TpCancel` cell: `caller` `Quote/ORD-X///N-ORD-X` with `caller view` `WHERE(Field3=1(ORD-X))`; GetRecordHiddenRows.al
+    /// the same over a hidden row; GetRecordRunModal0CloseKinds.al the `TpNoAction` and `TpOKCaught` cells). So does
+    /// `Page.RunModal(Id, Rec)` with its return value used of the probe's List: `Editable = false`, no
+    /// SourceTableTemporary, a database record (1882 at db4db9015, GetRecordRunModalIdCloseKinds.al RunModalId_Empty_KeyFg0_*
+    /// and RunModalId_Hidden_* `TpCancel`, `TpNoAction`, `TpOKCaught`). Every other page keeps main's answer: Rec unchanged.
     pub(in crate::pages) fn empty_open_hand_back(&self, st: &St) -> Option<Vec<Value>> {
-        let static_zero = {
+        let (static_lookup, zero) = {
             let s = st.borrow();
-            s.lookup && s.lookup_kind == LookupKind::StaticRunModal && s.lookup_page_from_table && !s.statement_run
+            let static_lookup = s.lookup && s.lookup_kind == LookupKind::StaticRunModal && !s.statement_run;
+            (static_lookup, s.lookup_page_from_table)
         };
-        static_zero.then(|| self.empty_open_left_on_cancel(st, None)).flatten()
+        let measured = static_lookup && (zero || self.empty_open_probe_list(st));
+        measured.then(|| self.empty_open_left_on_cancel(st, None)).flatten()
+    }
+
+    /// Whether a `TestPage.Close()` in the ModalPageHandler of `st` is one 1882 measured on its List over a view with no rows:
+    /// a Page variable in lookup mode after a served open (GetRecordPageVarCloseKinds.al PageVar_Hidden_KeyFg0_New_TpClose,
+    /// `getrecord` `Quote////`), and `Page.RunModal(0, Rec)` and `Page.RunModal(Id, Rec)` called as a statement
+    /// (GetRecordRunModal0CloseKinds.al, GetRecordRunModalIdCloseKinds.al, the `TpClose` cells: the caller's record keeps its
+    /// values and filters). RunModal raises the text of the pinned close and the page's Rec is blank without filters (1882
+    /// at db4db9015, every `TpClose` cell: `runmodal|code` `TestCodeUnit`).
+    pub(in crate::pages) fn empty_open_test_close_measured(&mut self, st: &St) -> bool {
+        let (variable_served, statement) = {
+            let s = st.borrow();
+            let variable_served = s.lookup && s.lookup_kind == LookupKind::Variable && s.empty_open_fields.is_some();
+            (variable_served, s.statement_run && s.modal_run == ModalRun::Static)
+        };
+        let measured = self.empty_open_probe_list(st) && (variable_served || statement && !self.page_view_has_rows(st));
+        if measured {
+            Self::assume_empty_view_open();
+        }
+        measured
+    }
+
+    /// The List of 1882 (GetRecordAfterEmptyLookupObjects.al pages 76590-76592): `Editable = false`, no
+    /// SourceTableTemporary, a database record handed.
+    fn empty_open_probe_list(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        let is = |name: &str, value: &str| {
+            self.object_property(object, name)
+                .is_some_and(|v| v.eq_ignore_ascii_case(value))
+        };
+        let list = self.engine.object_facts[object].page_type == Some(al_ir::PageType::List);
+        list && is("Editable", "false")
+            && self.object_property(object, "SourceTableTemporary").is_none()
+            && !self.page_rec(st).borrow().temporary
     }
 }

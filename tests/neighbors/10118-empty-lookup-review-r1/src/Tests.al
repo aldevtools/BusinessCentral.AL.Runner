@@ -556,12 +556,14 @@ codeunit 79604 "NR ELK OK Tests"
         exit(StrSubstNo('%1/%2/%3/%4/%5', R."Doc Type", R."No.", R."Group Code", R.Descr, R.Note));
     end;
 
-    // Review H2 row 3: OK on no row raises TestActionNotFound (Y68LookupGetRecord.al:383); keeps main.
+    // Review H2 row 3: OK on no row raises TestActionNotFound (Y68LookupGetRecord.al:383); GetRecord then hands back the blank
+    // record (corpus PR 1882 GetRecordPageVarCloseKinds.al PageVar_Empty_KeyFg0_New_TpOK).
     [Test]
     [HandlerFunctions('ListOK')]
     procedure PageVar_TpOK_NoRow()
     var
         Hdr: Record "NR ELK Hdr";
+        Cur: Record "NR ELK Hdr";
         P: Page "NR ELK List";
     begin
         Start(false);
@@ -570,6 +572,9 @@ codeunit 79604 "NR ELK OK Tests"
         P.LookupMode(true);
         asserterror P.RunModal();
         Log.Add(GetLastErrorCode());
+        P.GetRecord(Cur);
+        Log.Add(Show(Cur));
+        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);TestActionNotFound;Quote////');
     end;
 
     [ModalPageHandler]

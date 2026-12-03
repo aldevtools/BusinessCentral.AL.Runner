@@ -529,7 +529,7 @@ codeunit 79561 "NB ELK Tests"
         Check('Open;V(ORD-X);New(ORD-X);AGCR(ORD-X);H(,first=No)');
     end;
 
-    // Page.RunModal(Id, Rec) over a table that has rows, filtered to none.
+    // Page.RunModal(Id, Rec) over a table that has rows, filtered to none: served (corpus PR 1882 RunModalId_Hidden_*).
     [Test]
     [HandlerFunctions('ListCancel')]
     procedure RunModalId_TableWithRows()

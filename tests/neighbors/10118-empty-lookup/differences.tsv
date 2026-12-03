@@ -7,3 +7,4 @@ NB ELK Tests::StatementCard_ValidateError	ASSUMED empty-view-open-stamps-key (co
 NB ELK GetRecord Tests::Served_VariableLookup_EmptyTable_GetRecord	ASSUMED empty-view-open-stamps-key (corpus PR 1873)
 NB ELK Tests::FilterGroup3_RunModal0	ASSUMED empty-view-open-stamps-key (corpus PR 1873)
 NB ELK Tests::VariableLookup_TableWithRows_GetRecord	ASSUMED empty-view-open-stamps-key (corpus PR 1882, hidden rows)
+NB ELK Tests::RunModalId_TableWithRows	ASSUMED empty-view-open-stamps-key (corpus PR 1882 at db4db9015, GetRecordRunModalIdCloseKinds.al RunModalId_Hidden_*: served as over an empty table)

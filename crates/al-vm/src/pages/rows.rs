@@ -2869,7 +2869,8 @@ impl Session {
         // A plain `TestPage.Close()` in the handler of a modal page: RunModal raises; the static RunModal of a Dialog page, with
         // and without a record (ui-handlers/CbHandlerTests.al:181 ModalHandler_CallsClose_RunModalOutcome), and a Page
         // variable's RunModal of a Card given SetRecord, whose Rec is the blank record without filters afterwards
-        // (pages/currpage/UnopenedCurrPage.al:273 Update_Then_RunModal_Card_HandlerCloses `rec-after-close`).
+        // (pages/currpage/UnopenedCurrPage.al:273 Update_Then_RunModal_Card_HandlerCloses `rec-after-close`), and a lookup List
+        // after an open over an empty view (`empty_open_test_close_measured`).
         let closed_in_handler = st.borrow_mut().close.take_test_closed_in_handler();
         if modal && closed_in_handler && !self.relation_closed_in_handler(&st) {
             let page_type = self.engine.object_facts[st.borrow().object as usize]
@@ -2878,7 +2879,7 @@ impl Session {
             let pinned = matches!(
                 (page_type.as_str(), st.borrow().modal_run),
                 ("standarddialog", ModalRun::Static) | ("card", ModalRun::Variable)
-            );
+            ) || self.empty_open_test_close_measured(&st);
             if !pinned {
                 return unsupported(
                     "a TestPage.Close() in a ModalPageHandler of a page type or run other than a static RunModal of a StandardDialog or a Page variable's RunModal of a Card (not pinned)",

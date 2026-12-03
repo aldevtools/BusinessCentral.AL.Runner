@@ -7,7 +7,7 @@ NR ELK GetRecord Tests::PageVar_KeyFg2_TpCancel	ASSUMED empty-view-open-stamps-k
 NR ELK GetRecord Tests::PageVar_NoFilter_TpCancel	ASSUMED empty-view-open-stamps-key (corpus PR 1882)
 NR ELK GetRecord Tests::RunModal0_TpCancel_Caller	ASSUMED empty-view-open-stamps-key (corpus PR 1882)
 NR ELK Group1 Tests::FilterGroup1_RunModal0	ASSUMED empty-view-open-stamps-key (corpus PR 1873)
-NR ELK OK Tests::PageVar_TpOK_NoRow	ASSUMED empty-view-open-stamps-key (corpus PR 1873; the open runs the page's OnNewRecord, so it is served and marks; OK keeps main's TestActionNotFound)
+NR ELK OK Tests::PageVar_TpOK_NoRow	ASSUMED empty-view-open-stamps-key (corpus PR 1873 open; OK keeps main's TestActionNotFound; GetRecord then the blank record, corpus PR 1882 at db4db9015 PageVar_Empty_KeyFg0_New_TpOK)
 NR ELK Open Tests::FilterGroup7_RunModal0	ASSUMED empty-view-open-stamps-key (corpus PR 1873)
 NR ELK Open Tests::FilterGroupMinus1_RunModal0	ASSUMED empty-view-open-stamps-key (corpus PR 1873)
 NR ELK Open Tests::KeyOrder_Rev_NoFails	ASSUMED empty-view-open-stamps-key,new-line-stamps-all-before-validating (corpus PR 1873)
