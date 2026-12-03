@@ -1680,7 +1680,11 @@ impl Session {
     /// caller's row and its fields: record/filters/ByValueRecordView.al:30 (the copy has the primary key and all fields loaded,
     /// also after a SetLoadFields in the caller) and the field reads of a copy (`records.rs` `buffer_read_refused`).
     pub(crate) fn by_value_ref_runs(kind: &str, method: &str, rec: &Rec) -> Result<(), Signal> {
-        let Some(why) = rec.borrow().unpinned_buffer.filter(|w| by_value_mark(w)) else {
+        let mark = rec.borrow().unpinned_buffer;
+        if mark == Some(super::xrec_operation::XREC_OPERATION_REF) {
+            return super::xrec_operation::ref_method_measured(kind, method);
+        }
+        let Some(why) = mark.filter(|w| by_value_mark(w)) else {
             return Ok(());
         };
         let runs = match kind {

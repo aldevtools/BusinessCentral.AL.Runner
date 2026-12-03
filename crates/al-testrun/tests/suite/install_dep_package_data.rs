@@ -210,6 +210,7 @@ fn package_data_of_a_dependency_package_stays_refused() {
     let dep = Manifest {
         package_data: true,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         ..Default::default()
     };
     match run(dep, "BothParts") {

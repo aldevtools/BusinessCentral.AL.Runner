@@ -133,7 +133,7 @@ fn expr_tag(vm: &crate::Session, object: usize, e: &al_ir::Expr) -> Option<&'sta
         Expr::Load(place) => expression(&place_type(vm, object, place)?),
         Expr::Const(Const::Text(_)) => Some("xs:string"),
         Expr::Const(Const::Integer(_)) => Some("xs:int"),
-        Expr::Builtin { id, .. } => match *id {
+        Expr::Builtin { id, .. } => match id.written_base() {
             ids::SYSTEM_TRANSLATEDTEXT_1
             | ids::SYSTEM_FORMAT_1
             | ids::SYSTEM_FORMAT_2

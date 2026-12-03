@@ -545,7 +545,8 @@ impl Session {
 
     /// A TestPage operation inside a TryFunction whose result is used is a call of the page client, not of the try:
     /// the writes its triggers make are allowed (pages/extensions/ZPageExtProps.al:663-690
-    /// ZDeleteAllowed_1, testpage/CfPageLeads.al:373-390 FlowFieldRelation_OpenNew, baseline cases).
+    /// ZDeleteAllowed_1, testpage/CfPageLeads.al:373-390 FlowFieldRelation_OpenNew, baseline cases). So are the writes
+    /// of a report merger's subscribers (`reports.rs`, the custom layout SaveAs).
     pub(crate) fn outside_used_tries<T>(
         &mut self,
         body: impl FnOnce(&mut Session) -> Result<T, Signal>,
@@ -554,9 +555,17 @@ impl Session {
             return body(self);
         }
         let saved = std::mem::take(&mut self.tx.used_tries);
+        self.tx.set_aside_tries += saved.len();
         let r = body(self);
+        self.tx.set_aside_tries -= saved.len();
         self.tx.used_tries = saved;
         r
+    }
+
+    /// Whether a TryFunction whose result is used is running, also one `outside_used_tries` set aside: it still traps
+    /// an error raised inside (a TestPage action or a report merger subscriber called from it).
+    pub(crate) fn used_try_running(&self) -> bool {
+        !self.tx.used_tries.is_empty() || self.tx.set_aside_tries > 0
     }
 
     /// `Codeunit.Run(id)` in its statement form, as the test runner's own AL code calls it (an error is not trapped).
@@ -753,6 +762,7 @@ impl Session {
         // A codeunit without an OnRun runs as a no-op and succeeds
         // (types/TestLanguageEdgeCases.al:CodeunitRun_Success_ReturnsTrue,
         // codeunits/TestCodeunitRunContracts.al:Codeunit_Run_SetsErrorTextOnFailure).
+        self.note_sequence_tx_run(true, on_run.is_none());
         let Some(on_run) = on_run else {
             return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
         };
@@ -784,6 +794,7 @@ impl Session {
         }
         let caller_frame = self.frames.len();
         let result = self.call(object, on_run, inst, Vec::new());
+        self.note_sequence_tx_run(false, true);
         if runner {
             self.leave_test_runner();
         }
@@ -941,6 +952,7 @@ impl Session {
         al_data::Store::commit(&mut self.store);
         self.crm_committed();
         self.commits += 1;
+        self.sequence_tx_commit();
         self.note_tx_end(true);
         self.sql.committed();
         self.truncate_undo.clear();

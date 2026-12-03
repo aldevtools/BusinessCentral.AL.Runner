@@ -261,6 +261,28 @@ pub(super) fn format_auto_format_field(
     format_decimal_field(ctx, r, &mut rest)
 }
 
+/// `System.FormatRecordId#1`, `Format(R)` and `Format(R, Length, Number)` of an argument typed RecordId (al-sema
+/// `lower/call.rs`; a Variant that holds one stays on `System.Format#1`): [`format_1`], after [`format_record_id_no_table`].
+pub(super) fn format_record_id(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+    match format_record_id_no_table(args) {
+        Some(text) => Ok(text),
+        None => format_1(ctx, r, args),
+    }
+}
+
+/// `Format(R)` and `Format(R, 0, 9)` of the RecordId `Evaluate` made from a table number no table has: `Table <number>`, the
+/// key gone (corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumber.al:139, :158, :259; assumption
+/// `evaluate-record-id-unknown-table-number`). `None` for every other value and other arguments: `format_value` refuses
+/// such a RecordId.
+fn format_record_id_no_table(args: &[Value]) -> Option<Value> {
+    let table_no = crate::value::record_id_no_table(args.first()?)?;
+    if !matches!(args, [_] | [_, Value::Integer(0), Value::Integer(9)]) {
+        return None;
+    }
+    crate::assumptions::assume(crate::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber);
+    Some(Value::Text(format!("Table {table_no}").into()))
+}
+
 pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let len = int_arg(args, 1).unwrap_or(0) as i32;
     let std = int_arg(args, 2).unwrap_or(0) as i32;

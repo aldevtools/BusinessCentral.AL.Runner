@@ -24,6 +24,7 @@ mod clientless;
 mod consistent_marks;
 mod decimal_column;
 mod get_key_value;
+mod lock_table_wait;
 mod package_data;
 mod partial_gone;
 mod placeholder_files;
@@ -35,12 +36,13 @@ mod state;
 pub(crate) use state::*;
 mod baseline;
 mod held_login;
-pub use held_login::{HeldLogin, HeldLogins, OwnLogin};
+pub use held_login::{HELD_LOGIN_MARKS, HeldLogin, HeldLogins, OwnLogin, ThreadFollows};
 mod hub_sequences;
 mod sequence_start;
+mod sequence_tx;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
-pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart, TxPoint, TxPointKind};
+pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
 pub use single_unmeasured::MarkedUses;
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
@@ -68,6 +70,7 @@ pub use profile::{
 pub use state_stamp::{LeftChange, LeftStamp, NotComparable, StateLines, StateStamp};
 pub use tasks::SCHEDULED_TASK;
 pub use test_runner_host::TestCodeunitHost;
+pub mod app_graph;
 mod assigned_audit;
 mod auto_format_writer;
 mod caller_writes;
@@ -95,6 +98,7 @@ mod ext_validate_order;
 mod faultsite;
 mod fieldref_length;
 mod fieldref_media_filter;
+mod fieldref_option_text;
 mod fieldref_validate;
 mod fieldref_value_into;
 mod filter_text_arg;
@@ -162,11 +166,13 @@ mod report_layout_streams;
 mod report_no_layout_file;
 pub mod report_placeholder;
 mod report_render;
+mod setup_ask_cells;
 pub use report_render::WORD_HTML_NEEDS;
 pub(crate) mod missing_object;
 mod report_save;
 mod reports;
 mod resource_reads;
+mod row_writes;
 mod run_page_link_open;
 mod session_fields;
 mod sessionops;
@@ -204,6 +210,7 @@ mod var_option;
 mod variant_copy;
 mod version_entry;
 mod view_empty;
+mod view_malformed;
 mod view_unknown;
 mod views;
 mod views_cross_enum;
@@ -357,6 +364,9 @@ pub struct InstallFacts {
     /// Tables of the apps under test refused in a declared company other than the session company (decision 5): see
     /// al-testrun `install::refuse_company_open_elsewhere`.
     pub company_open_elsewhere: std::collections::HashSet<usize>,
+    /// App (index in `Program::apps`) -> the assumptions every test of its test codeunits carries: the apps whose
+    /// install rests on an assumption (al-testrun `install::assume_implied_install_order`).
+    pub assumed_apps: std::collections::HashMap<u32, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
 }
 
 /// The codeunit objects with one id, first in program order.
@@ -877,6 +887,9 @@ pub struct Session {
     pub(crate) frames: Vec<usize>,
     /// How many of the test runner's steps around a test run now (`single_unmeasured.rs` `in_runner_step`).
     pub(crate) runner_steps: u32,
+    /// The state of `records/xrec_operation.rs`: the xRec each `Rename` left on its record variable, and whether a
+    /// `DeleteAll(true)` row's xRec was served.
+    pub(crate) xrec_operation: records::xrec_operation::XrecOperation,
     /// Set by `exec/run.rs` `run_iface` around an interface call, taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_interface_call: bool,
     /// Per argument of the next call, set by `exec/run.rs` `run_call`: where it comes from (`Session::by_value_arg_origins`);
@@ -954,6 +967,8 @@ pub struct Session {
     pub(crate) sequences_changed: std::collections::HashMap<(String, String), sessionops::SequenceChange>,
     /// What AL code reached of the table data and when each sequence was inserted (`sequence_start.rs`).
     access_notes: sequence_start::Notes,
+    /// The number sequences of the running test codeunit as transactional state (`sequence_tx.rs`).
+    sequence_tx: sequence_tx::SequenceTx,
     /// Why no NumberSequence call of this session can have BC's answer (`storage_checkpoint.rs`); `None`: every call runs.
     numbers_unmeasured: Option<Rc<str>>,
     /// The one instance of each `SingleInstance = true` codeunit in this session.
@@ -1006,9 +1021,9 @@ pub struct Session {
     /// How many `Randomize()` calls without a seed the session has seen.
     pub(crate) unseeded_randomizes: i32,
     pub(crate) next_row_version: i64,
-    /// How many Delete calls and DeleteAll calls that found a row have reached the store, and every Truncate call (on an empty
-    /// table too): with `next_row_version`, it tells whether code wrote.
-    pub(crate) deletes: u64,
+    /// The write clock (al-data `row_writes.rs`): every write that stamps a row, every Delete and DeleteAll call that found a
+    /// row and every Truncate call (on an empty table too) moves it; page code reads it to tell whether code wrote.
+    pub(crate) writes: al_data::memory::WriteClock,
     /// How many times the store rolled back (`rollback_transaction`): a rollback takes rows back and moves neither count above.
     pub(crate) rollbacks: u64,
     /// The highest SystemRowVersion install code gave a row (`Session::mark_install_end`): a row at or below it was
@@ -1049,6 +1064,9 @@ pub struct Session {
     /// The measured `Insert(true)` and `Delete(true)` calls still running, newest last (`records/insert_delete_xrec.rs`
     /// `CallXRec`, which drops its entry when the call ends).
     pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
+    /// The `call_stack` lengths at which a table's own `OnInsert` or `OnDelete` of a single statement runs, innermost last
+    /// (`records/insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`).
+    pub(crate) statement_table_triggers: Vec<usize>,
     /// A row of a `ModifyAll(.., true)` whose xRec gets the primary key runs now (`records/same_dep_cell.rs`
     /// `Session::same_dep_bulk_row`, `BulkServe::XRecKey`); set and restored around the row's Modify (`recmeta.rs`
     /// `modify_all_rows`).
@@ -1064,6 +1082,8 @@ pub struct Session {
     /// Each `Codeunit.Run` of a codeunit variable that runs, innermost last
     /// (`clear_shared_codeunit/uncalled_tree.rs` reads who ran the owner of a `ClearAll`).
     pub(crate) run_callers: Vec<clear_shared_codeunit::RunCaller>,
+    /// The Codeunit locals of the test codeunit's frame at the call it runs now (`clear_shared_codeunit/walk.rs`).
+    pub(crate) walk_test_locals: clear_shared_codeunit::TestLocals,
     pub(crate) cx: al_data::AccessContext,
     /// The tables that held a row when the install baseline was captured (none without one).
     pub(crate) baseline_rows: std::collections::BTreeSet<u32>,
@@ -1093,6 +1113,9 @@ pub struct Session {
     pub tx_model: TxModel,
     /// Whether a test codeunit is executing (a test codeunit cannot be run from one).
     pub in_test_codeunit: bool,
+    /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
+    /// (set by al-testrun `install::test_session_company_open`, cleared on every exit). Read by `setup_ask_cells.rs`.
+    pub opening_company: bool,
     /// The test codeunit runs under its RequiredTestIsolation = Function or Disabled, as BC's TestRunnerHub runs it
     /// (al-testrun `RunOptions::required_isolation`), not under a test runner codeunit's TestIsolation.
     pub isolation_from_hub: bool,
@@ -1137,6 +1160,9 @@ pub struct Session {
     pub(crate) record_calls: Vec<crate::permission_bulk_no_match::RecordCall>,
     /// Set by AL code's `Record.SetFilter` right before `record_op_from_al`, taken by the SetFilter of `record_op_inner`.
     pub(crate) setfilter_from_al: bool,
+    /// Set by `FieldRef.SetFilter` right before `record_op_from_al`, taken by the SetFilter of `record_op_inner`
+    /// (`records/option_caption_filter.rs`).
+    pub(crate) setfilter_from_fieldref: bool,
     /// True while the fields of `SetAutoCalcFields` are calculated after a read: that read is allowed (Y24PermReads.al
     /// Y24_P15_FlowFieldsNothingOnSource, `autocalc_findfirst`).
     pub(crate) permission_autocalc: bool,
@@ -1428,16 +1454,7 @@ impl Session {
         let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
-        let mut store = al_data::memory::MemStore::with_virtual_tables(Rc::new(platform::Providers::new(
-            &engine,
-            ident.clone(),
-            event_stats.clone(),
-            media.clone(),
-        )))
-        .as_database();
-        if let Some(td) = &engine.test_data {
-            store = store.with_backing(Rc::new(testdata::TestBacking::new(&engine, td.clone())));
-        }
+        let store = testdata::session_store(&engine, &ident, &event_stats, &media);
         let sequences = restored_sequences(&engine, &company);
         // A restored database hands out row versions after its own: every row a session writes sorts after the restored
         // rows, as on BC, where the counter is database wide (`TableProvider::last_row_version`).
@@ -1512,7 +1529,7 @@ impl Session {
             carried_draws: 0,
             unseeded_randomizes: 0,
             next_row_version: restored_row_version,
-            deletes: 0,
+            writes: al_data::memory::WriteClock::default(),
             rollbacks: 0,
             install_row_version: restored_row_version,
             restored_row_version,
@@ -1529,11 +1546,13 @@ impl Session {
             ext_xrec_triggers: 0,
             ext_before_watch: Default::default(),
             insert_delete_calls: Default::default(),
+            statement_table_triggers: Vec::new(),
             modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
             shared_proc_xrec: Vec::new(),
             iface_frames: Vec::new(),
             run_callers: Vec::new(),
+            walk_test_locals: Default::default(),
             cx: al_data::AccessContext {
                 company: company.into(),
                 user: user.into(),
@@ -1548,6 +1567,7 @@ impl Session {
             var_alias_watch: Vec::new(),
             frames: Vec::new(),
             runner_steps: 0,
+            xrec_operation: Default::default(),
             next_interface_call: false,
             next_arg_origins: Vec::new(),
             call_stack: Vec::new(),
@@ -1578,11 +1598,13 @@ impl Session {
             sequences,
             sequences_changed: Default::default(),
             access_notes: Default::default(),
+            sequence_tx: Default::default(),
             table_connections: Default::default(),
             default_table_connection: Default::default(),
             crm_stores: Default::default(),
             tx_model: TxModel::default(),
             in_test_codeunit: false,
+            opening_company: false,
             isolation_from_hub: false,
             iso_min: Default::default(),
             hub_disabled: false,
@@ -1600,6 +1622,7 @@ impl Session {
             permission_from_recordref: false,
             record_calls: Vec::new(),
             setfilter_from_al: false,
+            setfilter_from_fieldref: false,
             permission_autocalc: false,
             permission_page_calc: false,
             find_first_read: false,
@@ -1735,6 +1758,7 @@ impl Session {
         self.note_rollback_for_stale_rule();
         al_data::Store::rollback(&mut self.store);
         self.rollbacks += 1;
+        self.sequence_tx_rollback();
         self.note_tx_end(false);
         self.crm_rolled_back();
         self.sql.rolled_back();
@@ -1813,7 +1837,6 @@ impl Session {
         }
     }
 
-    /// A fresh instance of codeunit `object` with default globals.
     /// What `ModuleInfo` reports for app `index` of the program, from its manifest.
     fn module_of_app(&self, index: usize) -> Option<al_builtins::value::ModuleInfoState> {
         let app = self.engine.program.apps.get(index)?;
@@ -1824,28 +1847,18 @@ impl Session {
                 _ => None,
             }
         };
+        // The dependencies BC lists for the app; a read of them rests on an implied dependency where the list differs
+        // without them (`app_graph.rs`).
+        let list = |graph: crate::app_graph::View<'_>| graph.module_dependencies(index, !app.dependency);
+        let dependencies_assume = self.engine.events.apps.differs(list);
         Some(al_builtins::value::ModuleInfoState {
             id: ops::parse_guid(&app.id)?,
             name: app.name.clone(),
             publisher: app.publisher.clone(),
             version,
-            dependencies: {
-                let mut deps: Vec<[u8; 16]> = app.dependencies.iter().filter_map(|d| ops::parse_guid(d)).collect();
-                // The app under test also depends on the "Application" app, which its manifest states as `application`
-                // (session-system/TestProbeSessionMiscContracts.al:ModuleInfo_CurrentModule: 6 dependencies, the Application one last).
-                deps.sort();
-                if !app.dependency {
-                    if let Some(application) = ops::parse_guid(al_builtins::moduleinfo::APPLICATION_APP_ID) {
-                        if !deps.contains(&application) {
-                            deps.push(application);
-                        }
-                    }
-                }
-                // BC lists them by id.
-                deps.sort();
-                deps
-            },
+            dependencies: list(self.engine.events.apps.view_all()),
             synthesized: false,
+            dependencies_assume,
         })
     }
 
@@ -2704,6 +2717,7 @@ impl Session {
             None
         };
         self.frames.push(object);
+        engine.events.apps.mark_called(object, routine, r);
         self.call_stack.push(CallFrame {
             event: false,
             routine,

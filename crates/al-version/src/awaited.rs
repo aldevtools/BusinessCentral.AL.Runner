@@ -29,6 +29,19 @@ pub fn journal_temp_part_reads_after_refresh(target: Option<&Target>) -> Resolve
     resolve_for(TABLE, target, 0)
 }
 
+/// Whether a text that names a member, into an Option or Enum field through `FieldRef.Validate` (and `FieldRef.Value :=` of an
+/// Enum field), raises the Evaluate error `The value "<text>" can't be evaluated into type Option.` (code Evaluate:Format):
+/// `true` on 28 and 29; on 27 it raises `The type NavOption is unknown.` (code NotSupportedType). Open corpus PR 1861,
+/// format-evaluate/OptionEnumTextConversion.al:563-860, the `#if BC28PLUS` guards (al-vm `fieldref_option_text`).
+pub fn member_text_into_option_evaluate_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether the test session under `al-runner test --no-client` (a web-service session: Microsoft's test runner called over
 /// OData) is measured on the target's major: the reporter's cells of al-runner issues 8154, 8158 and 8028 ran on BC 28.4, and
 /// the probe that measures them on each major (open corpus PR 1420, tests/al-language-webservice-probe/src/WsSessionDialogs.al)
@@ -47,6 +60,16 @@ pub fn web_service_session_measured(target: Option<&Target>) -> Option<Resolved<
 /// al-vm `storage_checkpoint/runner_rollback.rs`).
 pub fn runner_function_no_commit_measured(target: Option<&Target>) -> Option<Resolved<()>> {
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
+}
+
+/// The measured versions of the client type of the test session under `al-runner test --no-client`: the probe of al-runner issue
+/// 9707 (corpus PR 1718, tests/al-language-webservice-geturl/src/WsGetUrlCurrentTests.al) read CurrentClientType and
+/// GetUrl(ClientType::Current, ...) in a web-service action on local 27.5, 28.5 and 29.0, the same cells on each. Measured on 27,
+/// 28 and 29; a newer major inherits (the caller marks it, `al_builtins::assumptions::inherited_in`); no target is the newest measured
+/// major. The probe cannot run in corpus CI (assumption `no-client-current-is-odata`, al-vm `clientless.rs`).
+pub fn web_service_client_type_measured(target: Option<&Target>) -> Resolved<()> {
+    const TABLE: &[(Span, ())] = &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())];
+    resolve_for(TABLE, target, 0)
 }
 
 /// Whether `Base64Convert.ToBase64(InStream, true)` of a temporary table's own Blob field is measured on the target's major:
@@ -168,6 +191,15 @@ mod tests {
     }
 
     #[test]
+    fn the_member_text_into_option_error_splits_at_28() {
+        let at = |v: &str| member_text_into_option_evaluate_error(Some(&target(v)));
+        assert_eq!((at("27.5").value, at("27.5").source), (false, Source::Measured));
+        assert_eq!((at("28.5").value, at("29.0").value), (true, true));
+        let r = at("30.0");
+        assert_eq!((r.value, r.source.is_inherited()), (true, true));
+    }
+
+    #[test]
     fn the_visible_row_field_read_inherits_the_nearest_major() {
         let r = visible_names_row_field_reads_yes(Some(&target("30.0")));
         assert_eq!((r.value, r.source.is_inherited()), (true, true));
@@ -279,5 +311,21 @@ mod tests {
         assert_eq!(at("30.0"), (true, true));
         let none = control_expr_arithmetic_visible_reads(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
+    }
+
+    #[test]
+    fn the_web_service_client_type_is_measured_on_three_majors_and_inherited_above() {
+        for v in ["27.0", "27.5", "28.4", "28.5", "29.0", "29.1"] {
+            assert_eq!(
+                web_service_client_type_measured(Some(&target(v))).source,
+                Source::Measured,
+                "{v}"
+            );
+        }
+        assert!(matches!(
+            web_service_client_type_measured(Some(&target("30.0"))).source,
+            Source::Inherited { .. }
+        ));
+        assert_eq!(web_service_client_type_measured(None).source, Source::Measured);
     }
 }

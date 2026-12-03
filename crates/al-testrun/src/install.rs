@@ -34,6 +34,7 @@ use al_builtins::describe::Describe;
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 use al_sema::lower::Lowered;
+use al_vm::app_graph::{AppGraph, View};
 use al_vm::group1_sessions::Group1InstallShape;
 use al_vm::{Engine, InstallFacts, Session};
 use std::cell::RefCell;
@@ -519,6 +520,7 @@ pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered, order: Met
         let mut f = facts(lowered, &engine.events, order);
         assume_by_id_install_tables(engine, lowered, order, &mut f);
         assume_partner_dependency_company_triggers(lowered, &engine.events, order, &mut f);
+        assume_implied_install_order(engine, lowered, order, &mut f);
         if engine.test_data.is_none() {
             refuse_company_open_elsewhere(lowered, &engine.events, order, &mut f);
         }
@@ -862,6 +864,71 @@ fn with_subscribers(
     tables
 }
 
+/// Assumption `application-floor-implies-dependencies` for the install (al-runner issue 10087): the apps whose install
+/// answers differ without the implied dependencies ([`implied_install_apps`], worked out once per run and install order),
+/// and the apps whose compile used one (`Program::implied_compile_apps`: their install code is code of that compile).
+/// Every test of such an app carries the id, and so does every test that touches a table their install code or the
+/// subscribers it reaches change or load ([`with_subscribers`], `baseline::tables_changed_or_loaded`): those rows are
+/// what their install leaves to the tests of the other apps.
+fn assume_implied_install_order(engine: &Engine, lowered: &Lowered, order: MethodOrder, out: &mut InstallFacts) {
+    let mut apps = implied_install_apps(lowered, &engine.events.apps, order);
+    apps.extend(lowered.program.implied_compile_apps.iter().copied());
+    if apps.is_empty() {
+        return;
+    }
+    let id = al_builtins::assumptions::Assumption::ApplicationFloorImpliesDependencies;
+    let view = InstallView::new(lowered, order);
+    let plans = [false, true]
+        .into_iter()
+        .flat_map(|dependency| plan(lowered, &engine.events, dependency, &view));
+    for app in plans.filter(|p| apps.contains(&(p.app as u32))) {
+        for &(o, r) in app.company.iter().chain(&app.database) {
+            for t in with_subscribers(engine, lowered, (o, r), crate::baseline::tables_changed_or_loaded) {
+                out.assumed.entry(t as usize).or_default().insert(id);
+            }
+        }
+    }
+    for a in apps {
+        out.assumed_apps.entry(a).or_default().insert(id);
+    }
+}
+
+/// The apps whose install answers in the install order `order` differ without the implied dependencies of a corpus run
+/// (`AppInfo::implied_dependencies`, assumption `application-floor-implies-dependencies`): none when the program has none.
+/// `graph` is the program's (`events::Registry::apps`).
+pub(crate) fn implied_install_apps(lowered: &Lowered, graph: &AppGraph, order: MethodOrder) -> BTreeSet<u32> {
+    let partner: Vec<bool> = (0..lowered.program.apps.len() as u32)
+        .map(|a| crate::install_orders::is_partner(lowered, a))
+        .collect();
+    differing_apps(graph.both(|v| install_answers(&InstallView::of(lowered, v, order), &partner)))
+}
+
+/// Per app, what the install reads of the view: the apps before it in the install order (`rank_of`, `in_order`,
+/// `not_installed`), and the partner apps it depends on (`needs`). A dependency on one of Microsoft's apps is left out:
+/// Microsoft's apps install before the partner apps (ADR-046 amendment 7, `install_orders::split_microsoft`), and an
+/// implied dependency is one on Microsoft's apps; where it moves an app, the apps before it differ.
+fn install_answers(view: &InstallView, partner: &[bool]) -> Vec<(BTreeSet<u32>, BTreeSet<u32>)> {
+    let n = view.rank.len() as u32;
+    (0..n)
+        .map(|a| {
+            let before = (0..n).filter(|&b| view.rank_of(b) < view.rank_of(a)).collect();
+            let needs = (0..n).filter(|&b| partner[b as usize] && view.needs(a, b)).collect();
+            (before, needs)
+        })
+        .collect()
+}
+
+/// The apps whose answers differ in `both` (with every edge, with the declared ones only; `None`: no implied edges).
+fn differing_apps<T: PartialEq>(both: Option<(Vec<T>, Vec<T>)>) -> BTreeSet<u32> {
+    let Some((all, declared)) = both else {
+        return BTreeSet::new();
+    };
+    (0..all.len())
+        .filter(|&a| all[a] != declared[a])
+        .map(|a| a as u32)
+        .collect()
+}
+
 /// Assumption `subscriber-publisher-by-id` for install code: an Extension Triggers install subscriber of an app under test
 /// written with the bare id 2000000010 runs as the one that names the codeunit (corpus PR 1466, SbiSubscriberByIdTests.al:276;
 /// al-vm `Registry::is_by_id_install`; a dependency app's one is a refused step every test runs after, `Registry::dependency_platform_by_id`). Its
@@ -922,38 +989,11 @@ fn installed_now(lowered: &Lowered, session: &Session, o: usize) -> bool {
         || !(session.apps_not_installed()).is_some_and(|n| n.contains(&lowered.program.objects[o].app))
 }
 
-/// Each app's direct dependencies (indexes in `Program::apps`), in app.json order.
-fn direct_dependencies(lowered: &Lowered) -> Vec<Vec<u32>> {
-    let apps = &lowered.program.apps;
-    let norm = |s: &str| {
-        s.trim()
-            .trim_start_matches('{')
-            .trim_end_matches('}')
-            .to_ascii_lowercase()
-    };
-    apps.iter()
-        .map(|a| {
-            a.dependencies
-                .iter()
-                .filter_map(|d| apps.iter().position(|b| norm(&b.id) == norm(d)).map(|i| i as u32))
-                .collect()
-        })
-        .collect()
-}
-
-/// The apps each app depends on, directly or through other apps, from the direct dependencies `direct`.
-fn depends_on(direct: &[Vec<u32>]) -> Vec<BTreeSet<u32>> {
-    (0..direct.len())
-        .map(|i| {
-            let mut seen = BTreeSet::new();
-            let mut stack = direct[i].clone();
-            while let Some(d) = stack.pop() {
-                if seen.insert(d) {
-                    stack.extend(direct[d as usize].iter().copied());
-                }
-            }
-            seen
-        })
+/// Each app's direct dependencies (indexes in `Program::apps`), in app.json order, by the edges of `graph` (al-vm
+/// `app_graph.rs`, the one owner of the app dependencies).
+fn direct_dependencies(graph: View<'_>) -> Vec<Vec<u32>> {
+    (0..graph.apps())
+        .map(|a| graph.listed(a).iter().map(|&d| d as u32).collect())
         .collect()
 }
 
@@ -979,13 +1019,13 @@ impl InstallView {
     /// The view of the run's apps installed in the order of the sort of `Program::apps` ([`install_ranks`]), arranged by
     /// `order` (the stability dimension `order.installs`, [`arranged_ranks`]; `Declared` in a normal run).
     pub(crate) fn new(lowered: &Lowered, order: MethodOrder) -> Self {
-        let direct = direct_dependencies(lowered);
+        InstallView::of(lowered, AppGraph::new(&lowered.program.apps).view_all(), order)
+    }
+
+    /// [`InstallView::new`] by the edges of `graph`.
+    fn of(lowered: &Lowered, graph: View<'_>, order: MethodOrder) -> Self {
         let names: Vec<&str> = lowered.program.apps.iter().map(|a| a.name.as_str()).collect();
-        let listed: Vec<usize> = (0..names.len()).collect();
-        let mut view = InstallView {
-            deps: depends_on(&direct),
-            rank: install_ranks(&direct, &names, &listed),
-        };
+        let mut view = InstallView::declared(graph, &names);
         if order != MethodOrder::Declared {
             // Only the partner apps change places (ADR-082 decision 3): Microsoft's apps, the apps they depend on and the
             // test-toolkit apps keep the declared order.
@@ -995,9 +1035,21 @@ impl InstallView {
             let fixed: Vec<bool> = (0..names.len() as u32)
                 .map(|a| microsoft.contains(&a) || toolkit.contains(&a))
                 .collect();
-            view.rank = arranged_ranks(&direct, &view.rank, &fixed, order);
+            view.rank = arranged_ranks(&direct_dependencies(graph), &view.rank, &fixed, order);
         }
         view
+    }
+
+    /// The view in the order of the sort of the apps `names` by the listed edges of `graph` ([`install_ranks`]).
+    fn declared(graph: View<'_>, names: &[&str]) -> Self {
+        let listed: Vec<usize> = (0..names.len()).collect();
+        let deps = (0..graph.apps())
+            .map(|a| graph.depends_listed(a).into_iter().map(|d| d as u32).collect())
+            .collect();
+        InstallView {
+            deps,
+            rank: install_ranks(&direct_dependencies(graph), names, &listed),
+        }
     }
 
     /// Whether the install order `order` differs from the declared one in this program: some two partner apps change
@@ -1047,6 +1099,10 @@ impl InstallView {
         session.set_installing_app(Some(installing));
     }
 }
+
+#[cfg(test)]
+#[path = "install_implied_tests.rs"]
+mod implied_tests;
 
 /// The app ids of Microsoft's test-toolkit apps: what BcContainerHelper's `Import-TestToolkitToBcContainer` publishes and
 /// installs into a container whose application apps are installed already (BcContainerHelper 6.1.12 HelperFunctions.ps1:381-407,
@@ -1178,6 +1234,9 @@ pub(crate) struct CompanyOpenWrites {
     /// What a test may not read in a session that starts from the run's one login a Disabled codeunit on the hub held
     /// (al-testrun runtime/held_login.rs `held_reads`).
     pub held: Option<HeldReads>,
+    /// The marks of that login, and of the login of the session runner 130450 runs its codeunits in after it, that a
+    /// test carries only when it can see what the login did (al-testrun runtime/held_login.rs `held_marks`).
+    pub held_marks: Option<HeldMarks>,
     /// The apps under test's own login subscribers ran where what BC's login does is not known (`login::Login::Own`):
     /// the tables they wrote, and why.
     pub watched_login: Option<(BTreeSet<u32>, &'static str)>,
@@ -1231,22 +1290,31 @@ impl CompanyOpenWrites {
         out.extend(self.held.iter().flat_map(|held| held.tables.iter().copied()));
         out.extend(self.watched_login.iter().flat_map(|(t, _)| t.iter().copied()));
         out.extend(self.own_login.iter().copied());
+        out.extend(self.held_marks.iter().flat_map(|m| m.tables.iter().copied()));
         out.extend(self.partner_login.watched());
         out
     }
 
     /// After a test that `began`, of the watched tables it touched (`hits`; `read`: those of them it touched other than by
-    /// an append, al-data `append_watch.rs`): the one that decides its outcome ([`CompanyOpenWrites::touched`]), if any. A
+    /// an append, al-data `append_watch.rs`; `again`: those an answer it took again was made from, read for the held
+    /// login's marks only, [`Self::held_hit`]): the one that decides its outcome ([`CompanyOpenWrites::touched`]), if any. A
     /// test that touched a table of `own_login` marks `login-own-registration-reads-alone`. The other watched tables (an
     /// earlier Disabled codeunit's, `run.rs`) are the caller's to judge on the whole of `hits`: the first table touched can
     /// be one of `own_login`.
-    pub fn watch_hit(&self, hits: &BTreeSet<u32>, read: &BTreeSet<u32>, began: bool) -> Option<u32> {
+    pub fn watch_hit(
+        &self,
+        hits: &BTreeSet<u32>,
+        read: &BTreeSet<u32>,
+        again: &BTreeSet<u32>,
+        began: bool,
+    ) -> Option<u32> {
         if !began {
             return None;
         }
         if !self.own_login.is_disjoint(hits) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LoginOwnRegistrationReadsAlone);
         }
+        self.held_hit(hits, again);
         let partner = self.partner_login.test_hit(read);
         (hits.iter())
             .find(|t| {
@@ -1256,6 +1324,34 @@ impl CompanyOpenWrites {
             })
             .copied()
             .or(partner)
+    }
+
+    /// Puts the OnRun's watch on `store`: the tables `also`, what the partner dependency apps' login subscribers left
+    /// (`partner_login.rs`; their appends watched as such) and what the held login marks ([`HeldMarks::tables`]).
+    pub fn watch_on_run(&self, store: &mut al_data::memory::MemStore, mut also: BTreeSet<u32>) {
+        also.extend(self.partner_login.watched());
+        also.extend(self.held_marks.iter().flat_map(|m| m.tables.iter()));
+        store.watch(also);
+        store.watch_appends(self.partner_login.tables.clone());
+    }
+
+    /// After the OnRun touched the watched tables `hits`: refused where it touched what the partner dependency apps' login
+    /// subscribers left (`PartnerLogin::after_on_run`), else marked where it touched what the held login wrote, or took
+    /// again an answer made from it (`again`, [`Self::held_hit`]).
+    pub fn after_on_run(&self, hits: &BTreeSet<u32>, again: &BTreeSet<u32>, lowered: &Lowered) -> Result<(), String> {
+        self.partner_login.after_on_run(hits, lowered)?;
+        self.held_hit(hits, again);
+        Ok(())
+    }
+
+    /// Code that touched the watched tables `hits` (a test, or OnRun for every test), or took again an answer code made
+    /// from the watched tables `again` (al-data `MemStore::watch_again`: a cached Global Triggers setup), carries the marks
+    /// of the held login ([`HeldMarks`]) when one of them is a table that login wrote.
+    pub fn held_hit(&self, hits: &BTreeSet<u32>, again: &BTreeSet<u32>) {
+        let read = |m: &&HeldMarks| !m.tables.is_disjoint(hits) || !m.tables.is_disjoint(again);
+        if let Some(m) = self.held_marks.as_ref().filter(read) {
+            al_builtins::assumptions::add_hit_bits(m.marks);
+        }
     }
 
     /// Why a test that read or wrote table `t` while it ran is not run: `None` when `t` is not watched.
@@ -1322,6 +1418,25 @@ impl HeldReads {
     }
 }
 
+/// The marks of a held login a test carries only when it sees what that login did while it runs (al-testrun
+/// runtime/held_login.rs `held_marks`): it touched one of `tables` ([`CompanyOpenWrites::held_hit`]) or read a global of a
+/// SingleInstance codeunit of `singles` the session held after it opened the company (al-vm `SingleMark::Held`,
+/// runtime/held_login.rs `mark_held_singles`), took a Global Triggers setup of `setups`, or, in the session runner 130450 runs its codeunits in (`session`), read
+/// the session's identity (al-vm `Session::mark_identity_reads`, runtime/held_login.rs `mark_held_singles`).
+#[derive(Debug, Clone)]
+pub(crate) struct HeldMarks {
+    /// The tables the logins wrote.
+    pub tables: BTreeSet<u32>,
+    /// The session is the one runner 130450 runs its codeunits in after the held login: its id is its own.
+    pub session: bool,
+    /// The SingleInstance codeunits (object index) whose globals mark a read; `None`: every one the session holds.
+    pub singles: Option<BTreeSet<usize>>,
+    /// The tables (object index) whose Global Triggers setup the session took from the held login's image and a login
+    /// of its own answers otherwise (runtime/held_login.rs `AgainstFresh::Differs`): a take of one marks.
+    pub setups: BTreeSet<usize>,
+    pub marks: al_builtins::assumptions::HitBits,
+}
+
 /// The test session raises Company Triggers OnCompanyOpen, then OnCompanyOpenCompleted, once, before the first test of a
 /// codeunit, and not again for later tests (ADR-046 amendment 1, A4 item 10; corpus:"LT BF Company Open Tests"/CompanyOpen_FirstTest_WhatTheSubscribersSaw,
 /// corpus:"LT BF Company Open Tests"/CompanyOpen_SecondTest_NotRaisedAgain; corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted). Here the subscribers of the apps under test run. What the runner
@@ -1346,7 +1461,9 @@ pub(crate) fn test_session_company_open(
     after_refusal: bool,
 ) -> Result<CompanyOpenWrites, NotOpened> {
     match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Marked, |s| {
+        s.opening_company = true;
         let opened = open_test_session_company(lowered, s, disabled, after_refusal);
+        s.opening_company = false;
         // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
         // closes on every exit.
         let end = s.store_mut().watch_window_end();

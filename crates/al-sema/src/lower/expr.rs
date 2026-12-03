@@ -545,17 +545,34 @@ impl Lowerer<'_> {
     /// object's app could change it (`translatable`: not a `TextConst` and not `Locked = true`), which refuses the read in a
     /// language other than 1033 when the app ships one (ADR-053 step 1, al-runner issue 5772).
     pub(crate) fn label_read(&self, text: String, translatable: bool, object: usize) -> L<ir::Expr> {
-        self.label_read_xliff(text, translatable, object, None)
+        self.label_read_xliff(text, translatable, object, None, None)
+    }
+
+    /// The XLIFF unit id of the local (or `global`) Label `name`, where it is known, and its `MaxLength` for a global Label of
+    /// a codeunit: the one shape corpus PR 1862 LabelsWithMaxLength measures (assumption `xliff-label-cut-to-maxlength`). A
+    /// local Label and a Label of another object kind pass no MaxLength and keep the whole text.
+    fn label_unit(&self, name: &str, global: bool) -> (Option<String>, Option<u32>) {
+        match global {
+            true => (
+                self.global_label_xliff.get(name).cloned(),
+                (self.ws.objects[self.oi].kind == ObjKind::Codeunit)
+                    .then(|| self.global_maxlength_labels.get(name).copied())
+                    .flatten(),
+            ),
+            false => (self.local_label_xliff.get(name).cloned(), None),
+        }
     }
 
     /// [`Self::label_read`] of a Label whose XLIFF unit id is `xliff` when it is known: the read takes the text a translation
-    /// file of the app gives in the language in force (ADR-053 step 2).
+    /// file of the app gives in the language in force (ADR-053 step 2). The Label's `MaxLength`, when it declares one, goes
+    /// along after the id (al-builtins `System.TranslatedText#1` cuts a longer translation to it).
     pub(crate) fn label_read_xliff(
         &self,
         text: String,
         translatable: bool,
         object: usize,
         xliff: Option<String>,
+        max_length: Option<u32>,
     ) -> L<ir::Expr> {
         let value = ir::Expr::Const(ir::Const::Text(text.clone()));
         if !translatable {
@@ -564,6 +581,9 @@ impl Lowerer<'_> {
         let mut read = self.translated_text(value, object, format!("the Label '{text}'"))?;
         if let (Some(id), ir::Expr::Builtin { args, .. }) = (xliff, &mut read) {
             args.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Text(id))));
+            if let Some(max) = max_length.and_then(|m| i32::try_from(m).ok()) {
+                args.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(max))));
+            }
         }
         Ok(read)
     }
@@ -1211,14 +1231,14 @@ impl Lowerer<'_> {
                 Some(Res::Local(name)) if self.local_labels.contains_key(&name) => {
                     let text = self.local_labels[&name].clone();
                     let plain = self.local_textconsts.contains(&name) || self.local_locked_labels.contains(&name);
-                    let xliff = self.local_label_xliff.get(&name).cloned();
-                    self.label_read_xliff(text, !plain, self.oi, xliff)
+                    let (xliff, max) = self.label_unit(&name, false);
+                    self.label_read_xliff(text, !plain, self.oi, xliff, max)
                 }
                 Some(Res::Global(name)) if self.global_labels.contains_key(&name) => {
                     let text = self.global_labels[&name].clone();
                     let plain = self.global_textconsts.contains(&name) || self.global_locked_labels.contains(&name);
-                    let xliff = self.global_label_xliff.get(&name).cloned();
-                    self.label_read_xliff(text, !plain, self.oi, xliff)
+                    let (xliff, max) = self.label_unit(&name, true);
+                    self.label_read_xliff(text, !plain, self.oi, xliff, max)
                 }
                 // A Label of the base object is its text. Whether it is Locked is not looked up: it is read as translatable.
                 Some(Res::BaseGlobal(name)) if self.base_var(&name)?.2.is_some() => {

@@ -99,6 +99,8 @@ pub(crate) struct TxState {
     /// The TryFunction calls on the call stack whose result is used, innermost last: a write inside one fails with
     /// TryFunctionWrite (`transactions::try_write_error`).
     pub(crate) used_tries: Vec<transactions::UsedTry>,
+    /// How many of them `Session::outside_used_tries` set aside for the call running (`Session::used_try_running`).
+    pub(crate) set_aside_tries: usize,
     /// For each guarded `Codeunit.Run` running: the call stack depth of its OnRun frame.
     pub(crate) guarded_runs: Vec<usize>,
     /// For each guarded `Codeunit.Run` running: how far its body got along the pinned steps (`records/guarded_run_body.rs`).
@@ -527,6 +529,7 @@ impl TxState {
             try_depth: 0,
             assert_frames: Vec::new(),
             used_tries: Vec::new(),
+            set_aside_tries: 0,
             guarded_runs: Vec::new(),
             guarded_bodies: Vec::new(),
             xp_export_try_world: None,
@@ -753,6 +756,10 @@ pub(crate) struct EventState {
     pub(crate) raise_watch: Option<Box<crate::raise_watch::RaiseWatch>>,
     /// What the subscribers of `Global Triggers` answered, per table object (globaltriggers.rs).
     pub(crate) global_setups: std::collections::HashMap<usize, globaltriggers::GlobalSetup>,
+    /// The tables whose first plain Insert's setup ask failed in the measured shape (setup_ask_cells.rs), with the marks
+    /// that ask collected and the call it ran in. Only a later plain Insert in that call reads it; every other reader
+    /// sees the table as not asked (main).
+    pub(crate) failed_asks: std::collections::HashMap<usize, (crate::MarkedUses, crate::setup_ask_cells::AskFrame)>,
 }
 
 /// A filter of a SetTableView as (field, filter group, filter text).

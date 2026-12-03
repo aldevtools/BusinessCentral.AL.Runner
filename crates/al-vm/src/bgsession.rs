@@ -199,6 +199,7 @@ impl Session {
             }
             _ => self.sessions_started,
         };
+        self.identity_read();
         self.session_id().saturating_add(count)
     }
 

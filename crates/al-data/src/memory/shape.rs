@@ -92,6 +92,6 @@ impl<'a> CommittedRows<'a> {
 
     /// The rows in key order, by reference.
     pub fn rows(&self) -> impl Iterator<Item = &'a crate::Row> + 'a {
-        self.table.iter().map(|(_, row)| row)
+        self.table.rows()
     }
 }

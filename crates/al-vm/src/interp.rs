@@ -117,7 +117,7 @@ impl Session {
         // A background task this call enqueued runs once the call wrote its arguments back; one that a call further out
         // enqueued waits for that call.
         let drain_pending = self.pages.bg_drain_after_call.is_some();
-        let ret = native(self, recv.as_mut(), &mut values);
+        let ret = al_builtins::conv::option_field_variant::call_on_receiver(native, self, recv.as_mut(), &mut values);
         if query_call {
             self.query_receiver = None;
         }
@@ -635,8 +635,8 @@ impl Session {
     #[inline(always)]
     pub(crate) fn binary_op(op: ir::BinOp, l: &Value, r: &Value) -> Result<Value, Signal> {
         use ir::BinOp as B;
-        if matches!(l, Value::SqlCount(_) | Value::TextConst(..))
-            || matches!(r, Value::SqlCount(_) | Value::TextConst(..))
+        if matches!(l, Value::SqlCount(_) | Value::TextConst(..) | Value::CaptionedOption(_))
+            || matches!(r, Value::SqlCount(_) | Value::TextConst(..) | Value::CaptionedOption(_))
         {
             return Self::special_operand_op(op, l, r);
         }
@@ -665,13 +665,15 @@ impl Session {
         })
     }
 
-    /// An operator with a SQL counter value or a TextConstant a Variant held on either side. A TextConstant operand is read
-    /// first (`al_builtins::conv::text_constant`: a Label is its Text, a TextConst is refused).
+    /// An operator with a SQL counter value, a TextConstant or a captioned Option field a Variant held on either side. Such an
+    /// operand is read first (`al_builtins::conv::text_constant`: a Label is its Text, a TextConst is refused, a captioned
+    /// Option field is the Option with its member names).
     #[cold]
     #[inline(never)]
     fn special_operand_op(op: ir::BinOp, l: &Value, r: &Value) -> Result<Value, Signal> {
         use al_builtins::conv::text_constant::{Reader, read};
-        if matches!(l, Value::TextConst(..)) || matches!(r, Value::TextConst(..)) {
+        let held = |v: &Value| matches!(v, Value::TextConst(..) | Value::CaptionedOption(_));
+        if held(l) || held(r) {
             let l = read(l.clone(), Reader::Operator)?;
             let r = read(r.clone(), Reader::Operator)?;
             return Self::binary_op(op, &l, &r);
@@ -879,7 +881,8 @@ impl Session {
                     }
                     let r = self.finish_call(object, routine, inst.clone(), args, values, try_call, f);
                     if pushed {
-                        self.plain_proc_xrec.pop();
+                        let left = self.plain_proc_xrec.pop();
+                        self.left_rename_rest_call(left);
                     }
                     if caller_xrec.is_some() {
                         self.shared_proc_xrec.pop();
@@ -1034,6 +1037,9 @@ impl Session {
         // The take below writes back only what this call's routine left as it failed (errors/TestTryFunctionContracts.al:85-95,
         // codeunits/TestScopeIsolationContracts.al:63-77): what an earlier error left, wherever it ended, is not this call's.
         self.error_finals = None;
+        if self.call_stack.len() == self.test_frame_base() + 1 {
+            self.note_test_locals(f);
+        }
         let result = self.call_with_facts(object, routine, inst, values, facts);
         if try_call {
             self.leave_used_try();
@@ -1211,8 +1217,17 @@ impl Session {
     /// whose state no pin covers (`single_unmeasured.rs`: refused or assumed), then the single-instance notes.
     #[inline]
     pub(crate) fn global_value(&mut self, i: usize, f: &Frame) -> Result<Value, Signal> {
+        self.global_value_as(i, f, true)
+    }
+
+    /// [`Self::global_value`]; `read` false for the receiver of a builtin that writes it and reads nothing it held
+    /// (`single_unmeasured::receiver_unread`): when the global holds what that builtin reads nothing of
+    /// (`single_unmeasured::unread_value`), the instance's mark is neither checked nor noted.
+    #[inline]
+    pub(crate) fn global_value_as(&mut self, i: usize, f: &Frame, read: bool) -> Result<Value, Signal> {
         self.alias_access(i, f)?;
-        if let Some(mark) = &f.instance.borrow().unmeasured {
+        let unread = !read && crate::single_unmeasured::unread_value(&f.instance.borrow().globals[i]);
+        if !unread && let Some(mark) = &f.instance.borrow().unmeasured {
             self.single_marked_read(mark)?;
             self.marked_read(f.object);
         }
