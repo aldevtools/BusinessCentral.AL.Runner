@@ -52,6 +52,29 @@ fn measured_receiver(h: &Handle) -> Option<Option<bool>> {
     }
 }
 
+/// What `WriteTo(OutStream)` without XmlWriteOptions keeps of `h` when the check stopped at `bad`, for the shapes 77583
+/// "XML WriteTo Error Stream" measured (XmlWriteToStreamWriters.al:155-:290, the payload U+0001, a `CreateOutStream` without an
+/// encoding on an empty Temp Blob): what was written up to the start of the value ([`Unwritable::value_start`]), none of it
+/// for an XmlAttribute without a namespace or prefix. [`write_at_position`] writes it (the byte order mark first, none for the
+/// attribute; the position does not move), then the error is raised. `None` for every other shape: the caller's result.
+pub(super) fn kept_before_value(h: &Handle, stream: &Value, bad: &Unwritable) -> Result<Option<String>, Signal> {
+    let (b, enc) = crate::stream::out_buf(Some(&mut stream.clone()))?;
+    let fresh = (enc, b.borrow().bytes.len(), b.borrow().write_pos) == (crate::stream::Encoding::MsDos, 0, 0);
+    if !(fresh && bad.c == '\u{1}') {
+        return Ok(None);
+    }
+    let plain_attribute = with(
+        h,
+        |d| matches!(d, XData::Attribute { prefix, ns, .. } if (prefix.as_str(), ns.as_str()) == ("", "")),
+    );
+    Ok(match measured_receiver(h) {
+        Some(None) if plain_attribute => Some(String::new()),
+        // A document without a declaration of its own (77583 `document`, `document attr`, `document comment`, `document cdata`).
+        Some(None) | Some(Some(false)) if kind(h) != "XmlAttribute" => bad.value_start.clone(),
+        _ => None,
+    })
+}
+
 /// Writes `text`, the serialised receiver `h`, as the module header says, and answers true; false (nothing written) for a
 /// receiver it does not cover, which keeps main's write. `latin1`: the document declares ISO-8859-1.
 pub(super) fn write_at_position(h: &Handle, stream: &mut Value, text: &str, latin1: bool) -> Result<bool, Signal> {

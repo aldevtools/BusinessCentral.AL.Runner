@@ -89,9 +89,17 @@ pub(super) fn write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
 pub(super) fn attribute_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv(r)?;
     // A value XML allows writes where `write_to_position` says (corpus PR 1867); every other keeps main's write.
-    if let Ok(text) = serialize_checked(&h, false)? {
-        if super::write_to_position::write_at_position(&h, &mut a[0], &text, false)? {
-            return Ok(Value::Boolean(true));
+    match serialize_checked(&h, false)? {
+        Ok(text) => {
+            if super::write_to_position::write_at_position(&h, &mut a[0], &text, false)? {
+                return Ok(Value::Boolean(true));
+            }
+        }
+        // A value with U+0001 writes nothing into the stream 77583 measured and raises (`kept_before_value`).
+        Err(bad) => {
+            if super::write_to_position::kept_before_value(&h, &a[0], &bad)?.is_some() {
+                return Err(unwritable(&h, &bad));
+            }
         }
     }
     let text = serialize(&h)?;
@@ -126,20 +134,13 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         },
         Some(_) => return unsupported("WriteTo with something that is not an XmlWriteOptions"),
     };
-    // `measured_stream`: a receiver and a stream corpus PR 1856 measured after other bytes. `partial`: the stream is left as it
-    // measured after the error; otherwise the text is written whole, as on main.
+    // `measured_stream`: a receiver and a stream corpus PR 1856 measured after other bytes.
     let measured_stream = options.is_none() && state_measured_kind(&h) && measured_written_stream(&a[stream])?;
-    let (mut text, mut bad, mut partial) = match options {
-        Some(_) => (serialize_with(&h, indent)?, None, false),
+    let (mut text, mut bad, mut keep) = match options {
+        Some(_) => (serialize_with(&h, indent)?, None, Keep::Whole),
         None => match serialize_checked(&h, indent)? {
-            Ok(text) => (text, None, false),
-            Err(bad) => match stream_unwritable(&h, &bad) {
-                // The error is not measured: written whole, as on main.
-                None => (serialize_with(&h, indent)?, None, false),
-                Some(kept) if measured_stream => (kept, Some(bad), true),
-                // The error is measured, the stream after it is not: main's bytes, then the error.
-                Some(_) => (serialize_with(&h, indent)?, Some(bad), false),
-            },
+            Ok(text) => (text, None, Keep::Whole),
+            Err(bad) => kept_of_unwritable(&h, indent, &a[stream], measured_stream, bad)?,
         },
     };
     let is_doc = with(&h, |d| matches!(d, XData::Document { .. }));
@@ -171,18 +172,26 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     };
     if bad.is_some() && utf16 {
         // Not measured for a UTF-16 document: written whole, as on main.
-        (text, bad, partial) = (serialize_with(&h, indent)?, None, false);
+        (text, bad, keep) = (serialize_with(&h, indent)?, None, Keep::Whole);
     }
     // A document or element writes after the bytes of the measured stream without a byte order mark (assumed
     // `xml-write-to-outstream-state`, XmlWriteToErrors.al:690 `valid`, 40 and 80 bytes). Every other stream keeps main's mark.
     let appends = !utf16 && measured_stream && matches!(kind(&h), "XmlDocument" | "XmlElement");
-    if appends || partial {
+    if appends || keep == Keep::Partial {
         crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToOutStreamState);
     }
-    if options.is_none() && !utf16 && bad.is_none() {
+    if options.is_none() && !utf16 && (bad.is_none() || keep == Keep::AtPosition) {
         if super::write_to_position::write_at_position(&h, &mut a[stream], &text, latin1)? {
-            return Ok(Value::Boolean(true));
+            return match bad {
+                Some(bad) => Err(unwritable(&h, &bad)),
+                None => Ok(Value::Boolean(true)),
+            };
         }
+    }
+    if keep == Keep::AtPosition {
+        return unsupported(
+            "WriteTo(OutStream) stopped at a character of a receiver it writes at the position of (not pinned)",
+        );
     }
     if latin1 {
         return unsupported(
@@ -202,7 +211,7 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         b.extend_from_slice(text.as_bytes());
         b
     };
-    if let (Some(bad), true) = (&bad, partial) {
+    if let (Some(bad), Keep::Partial) = (&bad, keep) {
         // What was written before the text that holds the character stays in the stream, and the stream's position stays
         // where it was (assumed `xml-write-to-outstream-state`, corpus PR 1856, XmlWriteToErrors.al:690 State_OutStream_Length).
         // An XmlText writes nothing (`stream_unwritable`).
@@ -230,6 +239,38 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         Some(bad) => Err(unwritable(&h, &bad)),
         None => Ok(Value::Boolean(true)),
     }
+}
+
+/// How much of the text `WriteTo(OutStream)` writes before it raises.
+#[derive(Clone, Copy, PartialEq)]
+enum Keep {
+    /// All of it (no error, or one raised after main's bytes).
+    Whole,
+    /// What [`stream_unwritable`] keeps, the position left where it was (corpus PR 1856).
+    Partial,
+    /// What [`super::write_to_position::kept_before_value`] keeps, written by `write_at_position` (corpus PR 1867).
+    AtPosition,
+}
+
+/// The text `WriteTo(OutStream)` without options writes when [`serialize_checked`] stopped at `bad`, the error it raises after
+/// it and how it writes it. `measured_stream`: the stream corpus PR 1856 measured after other bytes.
+fn kept_of_unwritable(
+    h: &Handle,
+    indent: bool,
+    stream: &Value,
+    measured_stream: bool,
+    bad: Unwritable,
+) -> Result<(String, Option<Unwritable>, Keep), Signal> {
+    if let Some(kept) = super::write_to_position::kept_before_value(h, stream, &bad)? {
+        return Ok((kept, Some(bad), Keep::AtPosition));
+    }
+    Ok(match stream_unwritable(h, &bad) {
+        // The error is not measured: written whole, as on main.
+        None => (serialize_with(h, indent)?, None, Keep::Whole),
+        Some(kept) if measured_stream => (kept, Some(bad), Keep::Partial),
+        // The error is measured, the stream after it is not: main's bytes, then the error.
+        Some(_) => (serialize_with(h, indent)?, Some(bad), Keep::Whole),
+    })
 }
 
 /// What `WriteTo(OutStream)` without options keeps of the text when [`serialize_checked`] stopped at `bad`: `Some` when it raises

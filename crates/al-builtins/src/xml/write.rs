@@ -83,6 +83,18 @@ pub(super) struct Unwritable {
     pub(super) in_text: bool,
     /// What was written before the node that holds it.
     pub(super) written: String,
+    /// What was written up to the start of the value that holds it, markup before the value included: for the value of a
+    /// text, CDATA, comment or processing instruction, or of the first attribute of an element without a namespace or
+    /// prefix that has neither, written inside an element or as the node `WriteTo` was called on (corpus PR 1867,
+    /// XmlWriteToStreamWriters.al:155 77583). `None` in every other place.
+    pub(super) value_start: Option<String>,
+}
+
+/// The markup between what is written and the start of a checked value: written inline (text, CDATA, an attribute in its
+/// start tag) or as a markup node on a line of its own (a comment, a processing instruction).
+enum Lead {
+    Inline(String),
+    Markup(String),
 }
 
 /// The characters a public identifier of a document type cannot hold beyond those XML 1.0 does not allow, as measured: tab and
@@ -91,16 +103,18 @@ const PUBLIC_ID_MEASURED: &[char] = &['\t', '\u{7F}'];
 
 /// The values of `d` that `WriteTo` checks: whether each is a text node's value, and the characters it refuses beyond those XML
 /// 1.0 does not allow. An element's names, namespaces and attributes are checked in `Writer::element`.
-fn checked_values(d: &XData) -> Vec<(String, bool, &'static [char])> {
+/// The markup before a value, when [`Unwritable::value_start`] names it.
+fn checked_values(d: &XData) -> Vec<(String, bool, &'static [char], Option<Lead>)> {
     match d {
-        XData::Text(t) => vec![(t.clone(), true, &[])],
-        XData::CData(t) | XData::Comment(t) => vec![(t.clone(), false, &[])],
-        XData::Pi { data, .. } => vec![(data.clone(), false, &[])],
-        XData::Attribute { value, .. } => vec![(value.clone(), false, &[])],
+        XData::Text(t) => vec![(t.clone(), true, &[], Some(Lead::Inline(String::new())))],
+        XData::CData(t) => vec![(t.clone(), false, &[], Some(Lead::Inline("<![CDATA[".into())))],
+        XData::Comment(t) => vec![(t.clone(), false, &[], Some(Lead::Markup("<!--".into())))],
+        XData::Pi { target, data } => vec![(data.clone(), false, &[], Some(Lead::Markup(format!("<?{target} "))))],
+        XData::Attribute { value, .. } => vec![(value.clone(), false, &[], None)],
         XData::DocType { public, subset, .. } => {
             vec![
-                (public.clone(), false, PUBLIC_ID_MEASURED),
-                (subset.clone(), false, &[]),
+                (public.clone(), false, PUBLIC_ID_MEASURED, None),
+                (subset.clone(), false, &[], None),
             ]
         }
         _ => Vec::new(),
@@ -124,8 +138,8 @@ impl Writer {
     }
 
     /// With the check on, stops at the first character of `value` XML 1.0 does not allow, or one of `also`, with the error
-    /// `WriteTo` raises.
-    fn guard(&mut self, value: &str, in_text: bool, also: &[char]) -> Result<(), Signal> {
+    /// `WriteTo` raises. `lead`: the markup written before the value ([`Unwritable::value_start`]).
+    fn guard(&mut self, value: &str, in_text: bool, also: &[char], lead: Option<Lead>) -> Result<(), Signal> {
         if !self.check {
             return Ok(());
         }
@@ -133,10 +147,17 @@ impl Writer {
             .chars()
             .find(|c| parse::is_invalid_xml_char(*c) || also.contains(c))
         {
+            // Inside an element, or the receiver itself (nothing written yet): not a node beside a document's root.
+            let measured_place = self.level > 0 || self.out.is_empty();
+            let value_start = lead.filter(|_| measured_place).map(|lead| match lead {
+                Lead::Inline(m) => format!("{}{m}", self.out),
+                Lead::Markup(m) => format!("{}{}{m}", self.out, self.pending_break()),
+            });
             self.bad = Some(Unwritable {
                 c,
                 in_text,
                 written: self.out.clone(),
+                value_start,
             });
             return Err(nav_argument());
         }
@@ -146,20 +167,25 @@ impl Writer {
     /// [`Self::guard`] on each value of the node `h` that [`checked_values`] names.
     fn guard_node(&mut self, h: &Handle) -> Result<(), Signal> {
         if self.check {
-            for (value, in_text, also) in with(h, |d| checked_values(d)) {
-                self.guard(&value, in_text, also)?;
+            for (value, in_text, also, lead) in with(h, |d| checked_values(d)) {
+                self.guard(&value, in_text, also, lead)?;
             }
         }
         Ok(())
     }
 
-    fn break_line(&mut self) {
+    /// The line end and indentation a markup node starts with here.
+    fn pending_break(&self) -> String {
         if self.indent && !self.mixed && self.out.len() != self.text_end {
-            self.out.push_str("\r\n");
-            for _ in 0..self.level {
-                self.out.push_str("  ");
-            }
+            format!("\r\n{}", "  ".repeat(self.level))
+        } else {
+            String::new()
         }
+    }
+
+    fn break_line(&mut self) {
+        let b = self.pending_break();
+        self.out.push_str(&b);
     }
 
     /// Every line end the writer is given is written as CR LF, as .NET's writer replaces them (corpus
@@ -323,10 +349,14 @@ impl Writer {
                 })
             })
             .collect();
-        self.guard(ns, false, &[])?;
-        for (_, _, ans, av) in &items {
-            self.guard(ans, false, &[])?;
-            self.guard(av, false, &[])?;
+        self.guard(ns, false, &[], None)?;
+        for (i, (ap, al, ans, av)) in items.iter().enumerate() {
+            self.guard(ans, false, &[], None)?;
+            // The start tag up to the value, for the first attribute of an element without a namespace or prefix, when neither
+            // has one (77583 `element attr`: `<c x="`).
+            let plain = (i, prefix, ns, ap.as_str(), ans.as_str()) == (0, "", "", "", "") && al != "xmlns";
+            let lead = plain.then(|| Lead::Markup(format!("<{local} {al}=\"")));
+            self.guard(av, false, &[], lead)?;
         }
         // Every declaration of the element is known before the first name is written, whatever the order they were added in
         // (Decl7208_AttributeInNamespace `attrbefore`).
