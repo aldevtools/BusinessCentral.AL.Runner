@@ -1735,7 +1735,11 @@ fn carry_disabled(
     baseline.workspace_installs = Some(skipped_installs.to_vec());
     let carried = Carried {
         baseline: Some(baseline),
-        unknown: if unfinished.is_some() { tables.clone() } else { BTreeSet::new() },
+        unknown: if unfinished.is_some() {
+            tables.clone()
+        } else {
+            BTreeSet::new()
+        },
         tables,
         unfinished,
         storage_why,
@@ -2059,8 +2063,9 @@ pub(crate) struct Carried {
     /// not run.
     pub unfinished: Option<String>,
     /// The tables of `tables` whose rows are not known (`unfinished`): those of a link that did not run to its end, and
-    /// those every link after it changed (`chain_walk.rs`). The tables earlier links left stay known: a later link
-    /// writes only its own `tables`.
+    /// those a link after it changed unless that link ran to a result without reading or writing one of them
+    /// (`chain_walk.rs` `known_run`). The tables earlier links left stay known: a later link writes only its own
+    /// `tables`.
     pub unknown: BTreeSet<u32>,
     /// It changed isolated storage or a number sequence: a later codeunit whose run makes a NumberSequence or
     /// IsolatedStorage call counts as reading what it left (`carry_after.rs` `After::read_storage`).

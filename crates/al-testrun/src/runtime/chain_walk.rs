@@ -167,6 +167,9 @@ impl ChainWalk<'_> {
                 Link::Refused(oi, _) => Some(*oi),
                 _ => None,
             };
+            // A run link that ran to a result and read nothing a link before it left unknown (`After::refusal`): what it
+            // wrote is known (`Carried::unknown`).
+            let mut known_run = false;
             let mut left = match link {
                 Link::Run(k) => {
                     let start = match before {
@@ -236,7 +239,9 @@ impl ChainWalk<'_> {
                         // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
                         let unpinned = (self.unpinned.and_then(|u| u.get(&id)))
                             .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, &r));
-                        match after.refusal(&r).cloned().or(unpinned) {
+                        let why = after.refusal(&r).cloned().or(unpinned);
+                        known_run = r.result.is_ok() && why.is_none();
+                        match why {
                             Some(why) => {
                                 if let Ok(done) = &mut r.result {
                                     refuse_all(&mut done.0, &why);
@@ -285,9 +290,9 @@ impl ChainWalk<'_> {
                 left.baseline = self.baseline.cloned();
             }
             if let Some((_, _, _, b)) = before {
-                // What a link changed after one whose rows are not known is not known either; what the links before
-                // that one left stays known (`Carried::unknown`).
-                if b.unfinished.is_some() {
+                // What a link changed after one whose rows are not known is not known either, unless it ran and read
+                // none of them (`known_run`); what the links before that one left stays known (`Carried::unknown`).
+                if b.unfinished.is_some() && !known_run {
                     left.unknown.extend(left.tables.iter().copied());
                 }
                 left.unknown.extend(b.unknown.iter().copied());

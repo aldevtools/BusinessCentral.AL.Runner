@@ -406,3 +406,79 @@ fn a_refused_codeunit_holds_back_readers_of_its_own_tables_only_not_of_rows_know
         "{o:?}"
     );
 }
+
+/// A codeunit is refused in its OnRun trigger; the codeunits after it run. One of them writes a table without reading
+/// what the refused codeunit left: its rows are known, and a reader of them runs (al-runner issue 9980: on the BC 27
+/// corpus run of corpus PR 1783 every codeunit after "LT DO Confirm" wrote Test Method Line, which held back every
+/// later reader of it). One reads the refused codeunit's table before it writes: its tests are refused, and what it
+/// wrote is not known either, so a reader of that is held back.
+const RAN_AFTER_REFUSED: &str = r#"
+table 51130 "Refused Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51131 "Clean Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51132 "Tainted Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 51130 "Refused Writer"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var R: Record "Refused Row";
+    begin
+        R.K := 'REFUSED'; R.Insert();
+        Commit();
+        if Confirm('go on?') then;
+    end;
+    [Test] procedure RunsAfterItsOnRun() begin end;
+}
+codeunit 51131 "Clean Writer"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var R: Record "Clean Row";
+    begin
+        R.K := 'CLEAN'; R.Insert();
+    end;
+    [Test] procedure WritesTheCleanRow() begin end;
+}
+codeunit 51132 "Tainted Writer"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var Refused: Record "Refused Row"; R: Record "Tainted Row";
+    begin
+        if Refused.FindFirst() then R.K := Refused.K else R.K := 'NONE';
+        R.Insert();
+    end;
+    [Test] procedure WritesTheTaintedRow() begin end;
+}
+codeunit 51133 "Reads Clean"
+{
+    Subtype = Test;
+    [Test]
+    procedure SeesTheCleanRow()
+    var R: Record "Clean Row";
+    begin
+        R.Get('CLEAN');
+    end;
+}
+codeunit 51134 "Reads Tainted"
+{
+    Subtype = Test;
+    [Test]
+    procedure ReadsTheTaintedTable()
+    var R: Record "Tainted Row";
+    begin
+        if R.FindFirst() then;
+    end;
+}
+"#;
+
+#[test]
+fn a_codeunit_run_after_a_refused_one_leaves_known_rows_unless_it_read_what_the_refused_one_left() {
+    let o = outcomes_over(RAN_AFTER_REFUSED, NO_DEP);
+    assert_eq!(outcome(&o, "SeesTheCleanRow"), &Outcome::Pass, "{o:?}");
+    for test in ["WritesTheTaintedRow", "ReadsTheTaintedTable"] {
+        assert!(
+            matches!(outcome(&o, test), Outcome::NotRun(m) if m.contains("Refused Writer")),
+            "{test}: {o:?}"
+        );
+    }
+}
