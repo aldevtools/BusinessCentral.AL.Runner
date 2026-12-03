@@ -1,11 +1,9 @@
-//! xRec in a table extension's insert and delete triggers (al-runner issue 8986). Outside the call shapes
-//! `al-vm` `records/insert_delete_xrec.rs` serves (assumption `xrec-insert-delete-call`, corpus PR 1794), every read of it refuses
-//! (`records/ext_trigger_xrec.rs`); main once gave `OnAfterInsert` the blank xRec of a plain call, a wrong value. The unmeasured
-//! shape here is an `Insert(true)` on a record with a key that is not declared (`SetCurrentKey(Serial)`; the probe sets only declared
-//! keys, XRecInsDelTests.al:881). Each test reaches one reader of the mark (`Get` and `Count` too); the triggers that do not read
-//! xRec, and the pinned `OnAfterModify` (table-objects/extensions/TestTableExtensionTableTriggers_Tests.al:183), still run, and so do
-//! the methods that read neither its buffer nor its view (`TableCaption`, `FieldNo`, `FieldCaption`). In the measured call the
-//! reads the probe runs (a field, `Get`, `Count`) run and the rest refuse.
+//! xRec in a table extension's insert and delete triggers (al-runner issue 8986): the operation's one xRec (al-vm
+//! `records/xrec.rs`, assumption `xrec-one-per-operation`, corpus PR 1864). Each test reaches one reader of it (a field read,
+//! a copy, a write, `Delete`, `Get`, `Count`); each runs and flags the test, also for an `Insert(true)` on a key that is not
+//! declared. A table procedure called on Rec straight from the trigger (not the chain of corpus PR 1794 through a local
+//! procedure of the extension) keeps main's refusing xRec, as does a Validate in it. The triggers that do not read xRec, and the pinned `OnAfterModify`
+//! (table-objects/extensions/TestTableExtensionTableTriggers_Tests.al:183), run unflagged.
 use al_testrun::Outcome;
 
 const SRC: &str = r#"
@@ -86,49 +84,44 @@ fn run(codeunit: &str) -> Vec<(String, Outcome)> {
     al_testkit::outcomes_in(SRC, codeunit)
 }
 
-/// `SRC` with the insert made on a key that is not declared: no measured call, main's refusing xRec.
-fn run_unmeasured(codeunit: &str) -> Vec<(String, Outcome)> {
-    al_testkit::outcomes_in(
-        &SRC.replace("Row.Insert(true);", "Row.SetCurrentKey(Serial); Row.Insert(true);"),
-        codeunit,
-    )
+/// The readers of the extension trigger's xRec (al-vm `records/xrec.rs`, assumption `xrec-one-per-operation`): in the call
+/// corpus PR 1864 measures (XRecWholeTests.al Row_Fresh_InsertTrue:177, Row_Fresh_DeleteTrue:284) and with the insert on a key
+/// that is not declared, each runs and is flagged.
+#[test]
+fn every_reader_of_the_ext_trigger_xrec_runs_flagged() {
+    use al_builtins::assumptions::Assumption::XrecOnePerOperation as A;
+    let mut wrong = Vec::new();
+    for codeunit in ["Z Read", "Z Copy", "Z Write", "Z Delete", "Z Get", "Z Count"] {
+        for src in [
+            SRC.to_string(),
+            SRC.replace("Row.Insert(true);", "Row.SetCurrentKey(Serial); Row.Insert(true);"),
+        ] {
+            let o = al_testkit::outcomes_and_marks_in(&src, codeunit);
+            if !matches!(o.as_slice(), [(_, Outcome::Pass, m)] if m.as_slice() == [A]) {
+                wrong.push(format!("{codeunit}: {o:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-const MARK: &str = "xRec in a table extension's insert or delete trigger";
-
+/// A table procedure called on Rec straight from the extension trigger (`Rec.BaseX()`), and a Validate in one whose trigger
+/// reads xRec (`Rec.SetMirror`): main's refusing xRec (`running_call_xrec.rs`); corpus PR 1794 measures only the call through
+/// a local procedure of the extension (al-vm `records/nested_validate.rs` `ext_trigger_local_call`).
 #[test]
-fn every_reader_of_the_ext_trigger_xrec_refuses() {
-    for codeunit in [
-        "Z Read",
-        "Z Proc",
-        "Z Copy",
-        "Z Write",
-        "Z Delete",
-        "Z Get",
-        "Z Count",
-        "Z Validate",
-    ] {
-        let o = run_unmeasured(codeunit);
+fn a_procedure_or_validate_the_ext_trigger_calls_keeps_mains_refusal() {
+    for (codeunit, src) in ["Z Proc", "Z Validate"].into_iter().flat_map(|c| {
+        [
+            (c, SRC.to_string()),
+            (
+                c,
+                SRC.replace("Row.Insert(true);", "Row.SetCurrentKey(Serial); Row.Insert(true);"),
+            ),
+        ]
+    }) {
+        let o = al_testkit::outcomes_in(&src, codeunit);
         assert!(
-            matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
-            "{codeunit}: {o:?}"
-        );
-    }
-}
-
-/// The measured call (corpus PR 1794): a field read (:595), `Delete(true)` (:513), `Get` (:284) and `Count` (:262) of the extension
-/// trigger's xRec run; a copy, a field write, a table procedure called straight from the trigger and a Validate that reads xRec
-/// refuse.
-#[test]
-fn in_the_measured_call_the_probed_reads_run_and_the_rest_refuse() {
-    for codeunit in ["Z Read", "Z Delete", "Z Get", "Z Count"] {
-        let o = run(codeunit);
-        assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{codeunit}: {o:?}");
-    }
-    for codeunit in ["Z Proc", "Z Copy", "Z Write", "Z Validate"] {
-        let o = run(codeunit);
-        assert!(
-            matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
+            matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains("xRec in a table extension's insert or delete trigger")),
             "{codeunit}: {o:?}"
         );
     }

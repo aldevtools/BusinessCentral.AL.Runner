@@ -1,9 +1,7 @@
 //! The placement of corpus PR 1812 XRecSameDepTests.al (assumption `table-ext-same-dependency-app`, not yet pinned): a table
 //! of a dependency app with one table extension in that same app, alone or with one more in another dependency app and one in
 //! the app under test (tables "XA XSD SameA", "SameAM", "SameAB", "SameABM" of XApp A; their extensions in XApp A, XApp B and
-//! the test app, XRecSameDepObjects.al). [`Session::same_dep_cell`] is the one predicate; three rules read it:
-//! - the xRec of an `Insert(true)`, `Delete(true)` or `DeleteAll(true)` (`insert_delete_xrec.rs` `placement_measured`): as
-//!   in the other placements of that file (cells `Same*_Insert_True`, `Same*_Delete_True`, `Same*_DeleteAll_True`);
+//! the test app, XRecSameDepObjects.al). [`Session::same_dep_cell`] is the one predicate; two rules read it:
 //! - the order of the extensions' insert, modify, delete and rename triggers (`ext_validate_order.rs` `cross_app_order`):
 //!   XApp A (the table's app), then XApp B, then the test app, although the extensions of B and the test app have lower
 //!   object ids (header "Order", cells `SameAB*` and `SameABM*`; the rename triggers only where every extension declares
@@ -17,10 +15,10 @@
 //! Entry points: `Session::same_dep_cell`, `Session::same_dep_bulk_row`, `Session::serve_modify_all_pk_xrec`.
 
 use super::Rec;
-use super::insert_delete_xrec::record_as_measured;
 use super::sql_range::ModifyCaller;
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::FilterExpr;
 use al_builtins::native::Signal;
 use al_builtins::value::RecordState;
 use al_data::TableDef;
@@ -248,6 +246,70 @@ fn validate_field_as_measured(program: &al_ir::Program, table: usize, element: &
             && objects_of(&f.ext_before_validate) == exts
             && objects_of(&f.ext_after_validate) == exts
     })
+}
+
+/// The filters the probe sets before the call, in filter group 0: `SetRange` with both ends (XRecInsDelTests.al:240, :788,
+/// :810, :1012); before a `DeleteAll` (`delete_all`) also the `SetFilter` forms of its cells: a range `1..2`
+/// (XRecPartialDepTests.al `DepBI_DeleteAll_True`), `A|B` of two values (XRecPartialMsTests.al `Cust_DeleteAll_True`) and a
+/// wildcard `XRM*` or `B*` (XRecMsMultiAppsTests.al `StdText_DeleteAll_True_SetFilter`, XRecMsMultiThreeTests.al
+/// `DeleteAll_True_ThreeExt_SetFilter_Filters`).
+fn filters_as_measured(r: &RecordState, delete_all: bool) -> bool {
+    let form = |e: &FilterExpr| match e {
+        FilterExpr::Range(Some(_), Some(_)) => true,
+        FilterExpr::Like(_, false) => delete_all,
+        FilterExpr::Or(v) => delete_all && v.len() == 2 && v.iter().all(|e| matches!(e, FilterExpr::Eq(_))),
+        _ => false,
+    };
+    r.filter_group == 0 && r.filters.iter().all(|f| f.group == 0 && form(&f.expr))
+}
+
+/// The record facts of the measured calls: no mark, fields of its own (no `:=`, `TransferFields`, `RecordRef.SetTable`,
+/// `Page.GetRecord`, `Page.SetSelectionFilter` and no `Copy` into it since the last `Clear`), no
+/// `SetLoadFields`, the session company (also after `ChangeCompany(CompanyName())`, :765, :1079), normal or temporary (:329,
+/// :740, :1100), marks only with `MarkedOnly` (:856, :1055), a declared key (:881) in ascending order.
+fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
+    r.unpinned_buffer.is_none()
+        && !r.fields_from_other
+        && !r.copied_in
+        && r.load.request.is_none()
+        && !r.load.partial
+        && r.company.is_none()
+        && r.marks.is_empty() == !r.marked_only
+        && r.adhoc.is_none()
+        && r.ascending
+        && r.field_descending == 0
+        && filters_as_measured(r, delete_all)
+}
+
+impl Session {
+    /// The call runs in a `[Test]` method or in procedures it called: from the newest `[Test]` method frame up, every frame runs a
+    /// procedure that is neither a trigger nor an event subscriber and declares no attribute (no handler the platform calls),
+    /// and none is an event publisher's frame (the probe's statements stand in test methods and their callees, which declare
+    /// none; the test runner's frames below the test method are not the call's). A bulk statement started from a trigger,
+    /// a subscriber or a handler is not measured.
+    fn no_trigger_frame(&self) -> bool {
+        self.plain_frames_below(self.frames.len())
+    }
+
+    /// [`Self::no_trigger_frame`] for the frames below `end`: the call stands in the routine of frame `end`, which a `[Test]`
+    /// method or a procedure it called called.
+    fn plain_frames_below(&self, end: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let Some(test) = (0..end)
+            .rev()
+            .find(|&i| !self.call_stack[i].event && self.is_test_method(self.frames[i], self.call_stack[i].routine))
+        else {
+            return false;
+        };
+        (test..end).all(|i| {
+            let (o, f) = (self.frames[i], &self.call_stack[i]);
+            let routine = &objects[o].routines[f.routine];
+            !f.event
+                && !routine.is_trigger
+                && (i == test || routine.attributes.is_empty())
+                && self.engine.events.subscriptions_of(o, f.routine).is_empty()
+        })
+    }
 }
 
 #[cfg(test)]

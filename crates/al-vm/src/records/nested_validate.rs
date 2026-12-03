@@ -429,6 +429,7 @@ impl Session {
     /// (`HeldVersion::fields_replaced`) and on the buffer (`RecordState::fields_from_other`, until a `Clear`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
     /// (`recmeta.rs`), which keeps the version unless it takes the key from a record of the same table.
     pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState) {
+        self.xrec_note_record_method(rec);
         let handle = Rc::as_ptr(rec) as usize;
         for v in self.validate_sites.iter_mut().filter(|v| v.handle == handle) {
             v.whole_write = true;
@@ -476,7 +477,9 @@ impl Session {
     /// own code keeps the blank xRec of a plain call, unprobed (those triggers on other buffers or through other procedures,
     /// OnRename, OnBeforeValidate, another record variable, a table extension's own procedure, a table extension's trigger at a
     /// call site that is not measured). A subscriber of a validate event calling it on Rec: [`Session::validate_event_xrec`].
-    /// A call from other code: [`Session::running_call_xrec`].
+    /// A table extension's insert or delete trigger running on `rc` with no Validate of `rc` started inside it, called from a
+    /// local procedure of that extension (`ext_trigger_local_call`), or the xRec a Rename left: `records/xrec.rs`
+    /// `xrec_for_table_call`. A call from other code: [`Session::running_call_xrec`].
     pub(crate) fn table_proc_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         if let Some(x) = self.frame_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
@@ -484,7 +487,37 @@ impl Session {
         if let Some(x) = self.validate_event_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
         }
+        let ext_local = self.ext_trigger_local_call(object, rc, f);
+        if let Some(x) = self.xrec_for_table_call(rc, ext_local) {
+            return x;
+        }
         self.running_call_xrec(object, rc, f)
+    }
+
+    /// Whether the code running in frame `f` is the chain corpus PR 1794 (merged, not yet pinned) measures under a table
+    /// extension's insert or delete trigger: a procedure of a table extension of table `object`, no trigger and not an event,
+    /// called by that extension's trigger on the same instance, whose Rec is `rc` (`LogTrigger` -> `ReadXRec()`,
+    /// table-objects/extensions/xrec-insert-delete/XRecInsDelObjects.al:115).
+    fn ext_trigger_local_call(&self, object: usize, rc: &Rec, f: &Frame) -> bool {
+        let n = self.call_stack.len();
+        if n < 2 || self.frames.len() < 2 {
+            return false;
+        }
+        let (below, here) = (&self.call_stack[n - 2], &self.call_stack[n - 1]);
+        let (below_o, here_o) = (self.frames[n - 2], self.frames[n - 1]);
+        let routines = &self.engine.program.objects[here_o].routines;
+        let chain = here_o == f.object
+            && below_o == here_o
+            && below.instance == here.instance
+            && !below.event
+            && !here.event
+            && routines.get(below.routine).is_some_and(|r| r.is_trigger)
+            && routines.get(here.routine).is_some_and(|r| !r.is_trigger)
+            && self.objects_extension_of(here_o, object);
+        chain
+            && self
+                .instance_rec_xrec(f)
+                .is_some_and(|(o, r, _)| o == here_o && Rc::ptr_eq(&r, rc))
     }
 
     /// The caller's xRec of [`Session::table_proc_xrec`] that the code running in frame `f` holds (the cases listed there).
@@ -694,7 +727,7 @@ impl Session {
     /// the mark, so the triggers' and validate events' read of xRec refuses, and a Validate nested in them by the table's code
     /// gets it again (`outer`).
     pub(crate) fn validate_before_image(
-        &self,
+        &mut self,
         handle: usize,
         outer: Option<BeforeImage>,
         rec: &Rec,
@@ -712,6 +745,9 @@ impl Session {
             let x = x.2.borrow();
             let mark = x.unpinned_buffer.filter(|m| super::unmeasured_xrec_mark(m));
             return Ok((x.fields.to_vec(), mark));
+        }
+        if let Some(image) = self.model_proc_validate_image(rec) {
+            return Ok(image);
         }
         let before = rec.borrow().fields.clone();
         let image = self

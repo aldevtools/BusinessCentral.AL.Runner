@@ -122,9 +122,9 @@ impl Session {
     }
 
     /// Notes that record method `method` ran on `rec` (`Session::record_op`), or a whole record or another record's filter was
-    /// written into it (`None`: `Session::replace_record_fields`, `CopyFilter` in `recmeta.rs`), to the two watches of a running
-    /// trigger: `Session::note_ext_before_touch` (ext_trigger_xrec.rs) and `Session::note_write_trigger_touch`; and to the
-    /// record's `codeunit_read` mark (`Session::end_codeunit_read`, codeunit_read.rs).
+    /// written into it (`None`: `Session::replace_record_fields`, `CopyFilter` in `recmeta.rs`), to the watch of a running write
+    /// trigger (`Session::note_write_trigger_touch`) and to the record's `codeunit_read` mark (`Session::end_codeunit_read`,
+    /// codeunit_read.rs).
     #[inline]
     pub(crate) fn note_record_touch(
         &mut self,
@@ -133,9 +133,6 @@ impl Session {
         args: &[Value],
     ) {
         self.end_codeunit_read(method, rec, args);
-        if !self.ext_before_watch.borrow().is_empty() {
-            self.note_ext_before_touch(method, rec);
-        }
         if !self.write_trigger_runs.is_empty() {
             self.note_write_trigger_touch(rec);
         }
@@ -178,10 +175,6 @@ impl Session {
     /// - Else, and when no call on the record runs: a plain call (record/PWTableGlobals.al:196-260 XRecPlainProc_*).
     pub(super) fn running_call_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         let table = rc.borrow().table as usize;
-        // The chains of a measured Insert(true) or Delete(true) (`insert_delete_xrec.rs`).
-        if let Some(x) = self.insert_delete_proc_xrec(object, rc, f) {
-            return x;
-        }
         // A table extension's insert or delete trigger runs on the record: its xRec is not measured, nor is the procedure's.
         if self.ext_trigger_xrec_running(table, rc) {
             return ProcXrec::PlainUnpinned(super::XREC_OF_EXT_INSERT_DELETE_TRIGGER);

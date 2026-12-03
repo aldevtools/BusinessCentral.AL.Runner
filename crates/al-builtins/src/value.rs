@@ -688,11 +688,11 @@ pub struct RecordState {
     /// (rolled back) empties the Blob (corpus:"LT PnE Record Misc"/TestField_Blob).
     pub inserted: bool,
     /// Another record's fields went into the buffer since the last `Clear` (al-vm `Session::note_fields_from_other_record`:
-    /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
-    /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
+    /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read by the row of a `Consistent` call (al-vm
+    /// `consistent_marks/set_site.rs` `site_row`).
     pub fields_from_other: bool,
     /// A `Record.Copy` or `RecordRef.Copy` put another record's buffer and view into this one since the last `Clear` (al-vm
-    /// `recmeta.rs` `record_copy`). Read only by the measured call of al-vm `records/insert_delete_xrec.rs`.
+    /// `recmeta.rs` `record_copy`). Read only by the bulk-row placement of al-vm `records/same_dep_cell.rs`.
     pub copied_in: bool,
     /// What a RecordRef last read or wrote into the buffer: `RecordRef.IsDirty` compares with it, not with the stored row
     /// (corpus:"LT RecRef IsDirty Edges"/IsDirty_TwoRefs_OtherModifies). `None` when the

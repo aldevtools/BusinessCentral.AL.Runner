@@ -80,7 +80,7 @@ impl Session {
         let mut st = state_with_fields(rec, row.into());
         st.filters.clear();
         st.globals = shared.share();
-        self.delete_row(t, &Rc::new(RefCell::new(st)), run, None)?;
+        self.delete_row(t, &Rc::new(RefCell::new(st)), run, false)?;
         Ok(())
     }
 }

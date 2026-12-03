@@ -1,0 +1,4 @@
+# key	entry
+XROC Tests::ExtOnBeforeInsert_LocalProc_RecProc	ASSUMED xrec-one-per-operation corpus PR 1794 (merged, not pinned) XRecInsDelObjects.al:115 and PR 1864 (open); main served the same value under xrec-insert-delete-call (deleted)
+XROC Tests::OnInsert_LocalProc_RecProc_KeepsMain	ASSUMED xrec-one-per-operation corpus PR 1611 (merged, not pinned) XebXRecAfterExtBeforeTrigger.al:22-103 and PR 1864 (open) Row_Fresh_InsertTrue; same value, main flagged it under xrec-insert-delete-call (deleted)
+XROC Tests::OnInsert_RecProcStraight_KeepsMain	ASSUMED xrec-one-per-operation corpus PR 1611 (merged, not pinned) XebXRecAfterExtBeforeTrigger.al:22-103 and PR 1864 (open) Row_Fresh_InsertTrue; same value, main flagged it under xrec-insert-delete-call (deleted)

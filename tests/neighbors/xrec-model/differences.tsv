@@ -1,0 +1,6 @@
+# key	entry
+XRN Tests::AfterRename_ProcReadsOldRecord	ASSUMED xrec-one-per-operation corpus PR 1864 (open) Row_Get_Rename; main read the blank xRec of a plain call after a refused test
+XRN Tests::AfterRename_ThenFind_ProcReadsXRec	REFUSED xRec in a table procedure after a Rename and another method on the record variable
+XRN Tests::ExtBeforeDelete_ReadsXRec	ASSUMED xrec-one-per-operation corpus PR 1864 (open) Row_Fresh_DeleteTrue; main served the same value under xrec-insert-delete-call (deleted)
+XRN Tests::ExtBeforeInsert_ReadsXRec	ASSUMED xrec-one-per-operation corpus PR 1864 (open) Row_Fresh_InsertTrue; main served the same value under xrec-insert-delete-call (deleted)
+XRN Tests::Hook_ProcAssignsXRec_UnderOnInsert	ASSUMED xrec-one-per-operation corpus PR 1611 (merged, not pinned) XebXRecAfterExtBeforeTrigger.al:22-103 and PR 1864 (open) Row_Fresh_InsertTrue; same value, main flagged it under xrec-insert-delete-call (deleted)

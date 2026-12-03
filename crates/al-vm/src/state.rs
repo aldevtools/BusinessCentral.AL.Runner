@@ -217,10 +217,9 @@ pub(crate) enum WriteOfAl {
     Insert,
     Modify,
     ModifyAll,
-    /// Taken by `Session::delete_row` (records.rs) for `records/insert_delete_xrec.rs`.
+    /// Taken by `Session::delete_row` (records.rs), so the note does not outlive the statement.
     Delete,
-    /// Taken by `Session::delete_all` (records/delete_all.rs), which hands each row's `delete_row` the caller's record
-    /// (`insert_delete_xrec.rs`).
+    /// Taken by `Session::delete_all` (records/delete_all.rs): its rows keep the caller's filters (`same_dep_cell.rs`).
     DeleteAll,
     /// The Modify of one row by ModifyAll(.., true) of such a statement.
     ModifyAllRow,

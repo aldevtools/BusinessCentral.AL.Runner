@@ -43,8 +43,6 @@ pub(crate) use insert_buffer::{DeferredInsert, InsertKind, InsertQueue};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
-pub(crate) mod insert_delete_cells;
-pub(crate) mod insert_delete_xrec;
 mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
@@ -52,7 +50,6 @@ mod validate_event_xrec;
 mod xrec_route_cells;
 pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
-use insert_delete_xrec::{ByStatement, CallKind, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 pub(crate) use validate_event_xrec::ValidateEvent;
@@ -77,6 +74,7 @@ pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
 mod write_notes;
+pub(crate) mod xrec;
 mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
@@ -110,7 +108,7 @@ pub(crate) const HELD_PART_XREC: &str = "xRec of a part of a page the test clien
 /// and every record method on it refuse: xRec of a held part, and the xRec of `ext_trigger_xrec.rs` (the methods that read
 /// neither, in [`Session::unpinned_buffer_op`]).
 fn every_method_refuses(why: &str) -> bool {
-    why == HELD_PART_XREC || unmeasured_trigger_xrec(why)
+    why == HELD_PART_XREC || why == xrec::XREC_AFTER_RENAME_TOUCHED || unmeasured_trigger_xrec(why)
 }
 
 /// Whether `method` reads only the table's metadata: neither the buffer nor the view of the record.
@@ -129,13 +127,15 @@ pub(crate) fn unmeasured_xrec_mark(why: &str) -> bool {
 }
 
 /// A field write on a record whose buffer is `why`: on Rec of a held part it runs and marks the assumption (not measured); on
-/// a mark of [`every_method_refuses`] and on [`XREC_OF_INSERT_DELETE_CALL`] (no cell writes a field of that xRec) it refuses.
+/// a mark of [`every_method_refuses`] it refuses; on an operation's xRec ([`xrec::XREC_OF_OPERATION`]) it runs and flags the test.
 /// Every other buffer writes as before.
 pub(crate) fn held_part_field_write(why: &str) -> Result<(), Signal> {
     if why == HELD_PART_REC {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HeldPagePartAfterTestPageClose);
-    } else if every_method_refuses(why) || why == XREC_OF_INSERT_DELETE_CALL {
+    } else if every_method_refuses(why) {
         return Err(Signal::unsupported(why));
+    } else if why == xrec::XREC_OF_OPERATION {
+        xrec::served_operation_xrec_read();
     }
     Ok(())
 }
@@ -168,14 +168,18 @@ pub(crate) const XP_NESTED_ROW_AFTER_ONCE: &str =
 /// Whether `rec` carries a mark whose unpinned view or buffer a copy from it (an assignment, Copy, TransferFields,
 /// `RecordRef.GetTable` in `refs.rs` `gettable_record_copy`) would carry over: one of the marks of a table element record after
 /// an export under `SourceTableView`, or the record of a media import from an InStream never created
-/// (`al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER`).
+/// (`al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER`). A copy from an operation's xRec ([`xrec::XREC_OF_OPERATION`])
+/// reads its buffer: it runs and flags the test.
 pub(crate) fn copy_refused_mark(rec: &Rec) -> Option<&'static str> {
+    if rec.borrow().unpinned_buffer == Some(xrec::XREC_OF_OPERATION) {
+        xrec::served_operation_xrec_read();
+        return None;
+    }
     rec.borrow().unpinned_buffer.filter(|w| {
         *w == XP_VIEW_AFTER_EXPORT
             || *w == XP_BUFFER_AFTER_EXPORT
             || *w == al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER
             || unmeasured_xrec_mark(w)
-            || *w == XREC_OF_INSERT_DELETE_CALL
     })
 }
 
@@ -220,11 +224,11 @@ pub(crate) fn media_key_marked(rec: &Rec) -> bool {
 
 /// The mark of `rec` that refuses a read of its buffer: a field read (`interp.rs` `read_record_field`) and `Format(Rec)`
 /// (`recmeta.rs` `format_composite_value`), which reads every field. A read of an xRec marked
-/// [`XREC_OF_INSERT_DELETE_CALL`] runs and flags the test (`insert_delete_xrec::served_xrec_read`).
+/// [`xrec::XREC_OF_OPERATION`] runs and flags the test (`xrec::served_operation_xrec_read`).
 pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
     let why = rec.borrow().unpinned_buffer;
-    if why == Some(XREC_OF_INSERT_DELETE_CALL) {
-        insert_delete_xrec::served_xrec_read();
+    if why == Some(xrec::XREC_OF_OPERATION) {
+        xrec::served_operation_xrec_read();
         return None;
     }
     why.filter(|w| !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w))
@@ -1086,9 +1090,9 @@ impl Session {
     }
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
-    /// `delete_all`: the caller's record when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`).
-    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<&Rec>) -> Result<Value, Signal> {
-        let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
+    /// `rows_of_al`: `rec` is a row of a `DeleteAll` statement of AL code on a Record variable (`delete_all.rs`).
+    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, rows_of_al: bool) -> Result<Value, Signal> {
+        let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || rows_of_al;
         let cx = self.cx_for(rec, t)?;
         // A Delete through a stale buffer follows the rule of a Modify (record/TestRecordStaleBufferWrite.al:662, :676); with
         // triggers or events, where the check falls among them is pinned for the shapes below only.
@@ -1140,7 +1144,7 @@ impl Session {
                     if y32 && verdict == StaleVerdict::Refused && untouched_tx {
                         self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
                         if run && let Some(tr) = self.table_trigger(t, "OnDelete") {
-                            let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
+                            let x = self.delete_xrec(rec);
                             self.run_trigger(t.object as usize, tr, rec, Some(&x))?;
                         }
                         return Err(self.record_changed(t, rec)?);
@@ -1160,16 +1164,15 @@ impl Session {
                 }
             }
         }
-        let at_call = self.rec_at_ext_before_call(t, run, "OnBeforeDelete", "OnDelete", true, rec);
-        let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all);
+        // The one xRec of the operation, every trigger gets it (XRecWholeTests.al Row_Fresh_DeleteTrue:284).
+        let xrec = self.delete_xrec(rec);
+        let ext_xrec = self.ext_insert_delete_xrec(t, &xrec, false, of_al);
+        let own_flagged = self.own_insert_delete_flagged(t, rec, false, run);
         self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
         if run {
-            // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
-            let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
-            self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.as_ref())?;
-            let by = ByStatement::of(call.as_ref(), of_al && delete_all.is_none());
-            self.run_insert_delete_table_trigger(t, "OnDelete", rec, by, at_call, Some(x))?;
-            self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.as_ref())?;
+            self.run_ext_insert_delete_trigger(t, "OnBeforeDelete", rec, ext_xrec.as_ref())?;
+            self.run_own_insert_delete_trigger(t, "OnDelete", rec, &xrec, own_flagged)?;
+            self.run_ext_insert_delete_trigger(t, "OnDelete", rec, ext_xrec.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
         let user_row = self.is_user_row(t, rec.borrow().temporary);
@@ -1264,7 +1267,7 @@ impl Session {
                     self.user_after_delete(t, rec)?;
                 }
                 if run {
-                    self.run_insert_delete_ext_trigger(t, "OnAfterDelete", rec, call.as_ref())?;
+                    self.run_ext_insert_delete_trigger(t, "OnAfterDelete", rec, ext_xrec.as_ref())?;
                 }
                 self.table_event(t, "onafterdeleteevent", rec, None, run, None)?;
                 Ok(Value::Boolean(true))
@@ -2240,7 +2243,7 @@ impl Session {
     /// `method` on `rec` with its `RecordState::unpinned_buffer` mark lifted for the call.
     fn record_op_unflagged(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         let flag = rec.borrow_mut().unpinned_buffer.take();
-        let r = self.record_op_inner(method, rec, args);
+        let r = self.record_op_with_xrec(method, rec, args);
         rec.borrow_mut().unpinned_buffer = flag;
         r
     }
@@ -2267,8 +2270,9 @@ impl Session {
         if unmeasured_trigger_xrec(why) && reads_table_metadata(method) {
             return self.record_op_unflagged(method, rec, args);
         }
-        if why == XREC_OF_INSERT_DELETE_CALL {
-            return self.insert_delete_xrec_op(method, rec, args, reads_table_metadata(method));
+        if why == xrec::XREC_OF_OPERATION {
+            xrec::served_operation_xrec_read();
+            return self.record_op_unflagged(method, rec, args);
         }
         if every_method_refuses(why) {
             return unsupported(format!("Record.{}(): {why}", method.name()));
@@ -2332,7 +2336,7 @@ impl Session {
             return unsupported(why);
         }
         let flag = rec.borrow_mut().unpinned_buffer.take();
-        let r = self.record_op_inner(method, rec, args);
+        let r = self.record_op_with_xrec(method, rec, args);
         let refilled = refill && matches!(r, Ok(Value::Boolean(true)));
         if !refilled {
             rec.borrow_mut().unpinned_buffer = flag;
@@ -2387,7 +2391,7 @@ impl Session {
         }
         // Pinned by xmlports/shapes-properties/QrXpContainerOccurs.al TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
         let flag = rec.borrow_mut().unpinned_buffer.take();
-        let r = self.record_op_inner(method, rec, args);
+        let r = self.record_op_with_xrec(method, rec, args);
         rec.borrow_mut().unpinned_buffer = match method {
             RecordOp::Reset if r.is_ok() => None,
             RecordOp::SetView if r.is_ok() => Some(XP_BUFFER_AFTER_EXPORT),
@@ -2426,7 +2430,7 @@ impl Session {
             return unsupported(format!("Rec.{}() on {why}", method.name()));
         }
         let flag = rec.borrow_mut().unpinned_buffer.take();
-        let r = self.record_op_inner(method, rec, args);
+        let r = self.record_op_with_xrec(method, rec, args);
         rec.borrow_mut().unpinned_buffer = flag;
         r
     }
@@ -2441,7 +2445,7 @@ impl Session {
             return unsupported(format!("Record.{}(): {why}", method.name()));
         }
         let flag = rec.borrow_mut().unpinned_buffer.take();
-        let r = self.record_op_inner(method, rec, args);
+        let r = self.record_op_with_xrec(method, rec, args);
         // SetCurrentKey sets the mark again itself when the new key is on Media fields too.
         if !(rekeys && r.is_ok()) {
             rec.borrow_mut().unpinned_buffer = flag;
@@ -2449,7 +2453,7 @@ impl Session {
         r
     }
 
-    /// A record method: [`Session::record_op_inner`], with what it does to the snapshot `Record.IsDirty` compares with
+    /// A record method: [`Session::record_op_with_xrec`], with what it does to the snapshot `Record.IsDirty` compares with
     /// (isdirty.rs).
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.appended_key_record_op(method, rec)?;

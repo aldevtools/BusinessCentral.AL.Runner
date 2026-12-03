@@ -1,7 +1,7 @@
 //! `record_op_inner`: the dispatch of every Record method (moved out of `records.rs`).
 //!
-//! `record_op_inner`, the dispatch of every Record method (moved out of `records.rs`), and
-//! `clear_record` (`Clear` of a record).
+//! `record_op_with_xrec` (the entry: `record_op_inner` between the begin and end of its xRec operations),
+//! `record_op_inner`, the dispatch of every Record method, and `clear_record` (`Clear` of a record).
 
 use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
@@ -92,7 +92,22 @@ impl Session {
         Ok(())
     }
 
-    pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+    /// A record method: [`Self::record_op_inner`] between the start and the one exit of the xRec operations it begins.
+    pub(crate) fn record_op_with_xrec(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
+        // The one exit of every operation that begins an xRec (`records/xrec.rs`), on Ok and on Err.
+        self.xrec_note_record_method(rec);
+        let mark = self.xrec_ops.len();
+        let r = self.record_op_inner(method, rec, args);
+        self.xrec_ops_end(mark);
+        r
+    }
+
+    fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.connection_check(rec)?;
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
@@ -474,35 +489,24 @@ impl Session {
                 // events/TestProbeEventContracts.al:SystemId_BeforeOnInsert_AndPresetBuffer, `sysid_null=No` in the Before event);
                 // the stamps and the key come below it.
                 let keep_id = args.get(1).map(ops::truthy).transpose()?.unwrap_or(false);
-                // xRec in the insert triggers is the buffer as it was before the SystemId is given: the SystemId an
-                // earlier insert left in the variable, else the null Guid (Insert_Events_TriggerFalseAndTrue).
-                let before_id = t
-                    .fields
-                    .iter()
-                    .position(|f| f.id == 2_000_000_000)
-                    .map(|i| rec.borrow().fields[i].clone());
-                let at_call = self.rec_at_ext_before_call(&t, run, "OnBeforeInsert", "OnInsert", false, rec);
-                let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec, None);
+                // The one xRec of the operation: the buffer as passed, taken before the SystemId is given, so it holds the
+                // SystemId an earlier insert left in the variable, else the null Guid (record/TestXRecStampFields.al:38-52,
+                // Insert_Events_TriggerFalseAndTrue; XRecWholeTests.al Row_Fresh_InsertTrue:177).
+                let xrec = self.xrec_op_begin(rec, rec.borrow().fields.to_vec());
+                let ext_xrec = self.ext_insert_delete_xrec(&t, &xrec, true, of_al);
+                let own_flagged = self.own_insert_delete_flagged(&t, rec, true, run);
                 self.assign_system_id(&t, rec, keep_id);
                 let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
                 // The id the platform gave the row, before any event or trigger could change it.
                 let assigned = id_slot.map(|i| rec.borrow().fields[i].clone());
                 self.table_event(&t, "onbeforeinsertevent", rec, None, run, None)?;
-                // xRec in the insert triggers is the buffer without the SystemId it was just given
-                // (record/TestXRecStampFields.al:38-52).
-                let insert_xrec = id_slot.map(|i| {
-                    let mut copy = rec.borrow().clone();
-                    copy.fields[i] = before_id.clone().unwrap_or(Value::Guid([0; 16]));
-                    Rc::new(RefCell::new(copy))
-                });
                 if run {
                     // The extension's triggers bracket the base table's own (tableextensiontrigger/
                     // TestTableExtensionTableTriggers_Tests.al); Insert(false) runs none of them.
-                    self.run_insert_delete_ext_trigger(&t, "OnBeforeInsert", rec, call.as_ref())?;
-                    let by = ByStatement::of(call.as_ref(), of_al);
-                    self.run_insert_delete_table_trigger(&t, "OnInsert", rec, by, at_call, insert_xrec)?;
+                    self.run_ext_insert_delete_trigger(&t, "OnBeforeInsert", rec, ext_xrec.as_ref())?;
+                    self.run_own_insert_delete_trigger(&t, "OnInsert", rec, &xrec, own_flagged)?;
                     self.document_service_insert(&t, rec)?;
-                    self.run_insert_delete_ext_trigger(&t, "OnInsert", rec, call.as_ref())?;
+                    self.run_ext_insert_delete_trigger(&t, "OnInsert", rec, ext_xrec.as_ref())?;
                 }
                 // The SystemId the OnBeforeInsertEvent subscribers and the insert triggers left in the buffer.
                 let mut set_by_code = id_slot.map(|i| rec.borrow().fields[i].clone());
@@ -655,7 +659,7 @@ impl Session {
                             self.user_after_insert(&t, rec)?;
                         }
                         if run {
-                            self.run_insert_delete_ext_trigger(&t, "OnAfterInsert", rec, call.as_ref())?;
+                            self.run_ext_insert_delete_trigger(&t, "OnAfterInsert", rec, ext_xrec.as_ref())?;
                         }
                         self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                         Ok(Value::Boolean(true))
@@ -720,7 +724,7 @@ impl Session {
                             // DK_AfterEvent_InsertFalse, DK_ExtAfterTrigger_Statement, DK_AfterEvent_ReadInsideSubscriber;
                             // events/binding-senders/DbtEvents.al:347 Insert_DuplicateKey).
                             if run {
-                                self.run_insert_delete_ext_trigger(&t, "OnAfterInsert", rec, call.as_ref())?;
+                                self.run_ext_insert_delete_trigger(&t, "OnAfterInsert", rec, ext_xrec.as_ref())?;
                             }
                             self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                             return Ok(Value::Boolean(true));
@@ -843,7 +847,7 @@ impl Session {
                     .page_xrec
                     .take()
                     .unwrap_or_else(|| rec.borrow().fields.to_vec());
-                let xrec = Some(Self::xrec_handle(rec, before_image));
+                let xrec = Some(self.xrec_op_begin(rec, before_image));
                 self.serve_modify_all_pk_xrec(caller, xrec.as_ref());
                 self.table_event(&t, "onbeforemodifyevent", rec, xrec.as_ref(), run, None)?;
                 if run {
@@ -980,6 +984,9 @@ impl Session {
                 if self.is_tenant_media(&t) && !rec.borrow().temporary && !self.tenant_media_stored_key(&t, rec)? {
                     return self.delete_tenant_media(&t, rec, run);
                 }
+                // The Delete's xRec is the buffer as passed, taken before the missing fields are read
+                // (XRecWholeTests.al Row_LoadFields_DeleteTrue, Cust_LoadFields_DeleteTrue).
+                self.xrec_op_begin(rec, rec.borrow().fields.to_vec());
                 if !rec.borrow().temporary {
                     self.load_missing_fields(rec, None)?;
                 }
@@ -2006,7 +2013,7 @@ impl Session {
                 // (record/TestTableEventDispatch.al:TableEvent_OnAfterRename_Subscriber_FiresWithOldAndNewKeys).
                 let old_fields = old.clone();
                 rec.borrow_mut().fields = new.clone().into();
-                let xrec = Self::xrec_handle(rec, old.clone());
+                let xrec = self.xrec_op_begin(rec, old.clone());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
                 self.run_ext_trigger(&t, "OnBeforeRename", rec, Some(&xrec))?;
@@ -2162,6 +2169,8 @@ impl Session {
                         }
                         self.run_ext_trigger(&t, "OnAfterRename", rec, Some(&xrec))?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
+                        // A table procedure reads the Rename's xRec afterwards (XRecWholeTests.al Row_Get_Rename `P.X`).
+                        self.xrec_after_rename(rec, xrec);
                         Ok(Value::Boolean(true))
                     }
                     RenameOutcome::NotFound | RenameOutcome::AlreadyExists
@@ -2175,6 +2184,9 @@ impl Session {
                     }
                     RenameOutcome::NotFound => {
                         rec.borrow_mut().fields = old.clone().into();
+                        // The row is gone after the triggers ran: a table procedure still reads the Rename's xRec
+                        // (XRecWholeTests.al Row_DeleteAllGet_Rename `P.X ... x=K1/OA/1/NC/OE`).
+                        self.xrec_after_rename(rec, xrec);
                         self.fail(&t, &old, false)
                     }
                     // A rename that cannot be done raises whether or not the Boolean is used (RfTWrite.al:Rename_Variants
