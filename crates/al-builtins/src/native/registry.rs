@@ -7,6 +7,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.Format#1", |c, r, a| {
         crate::conv::option_field_variant::format(c, r, a, format_1, false)
     }),
+    ("System.FormatRecordId#1", format_record_id),
     ("System.Format#2", |c, r, a| {
         crate::conv::option_field_variant::format(c, r, a, format_2, true)
     }),
@@ -78,6 +79,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.EvaluateDateVariable#1", crate::evaluate::evaluate_variable),
     ("System.EvaluateEnumField#1", crate::evaluate::evaluate_enum_field),
     ("System.EvaluateEnumVariable#1", crate::evaluate::evaluate_variable),
+    ("System.EvaluateLocalVariable#1", crate::evaluate::evaluate_variable),
     ("System.EvaluateOptionField#1", crate::evaluate::evaluate_option_field),
     (
         "System.EvaluateIsolationLevelVariable#1",

@@ -1923,6 +1923,9 @@ pub struct ModuleInfoState {
     /// The module BC makes up for the null app id: only its data version is pinned
     /// (corpus:"Probe Environment Contracts"/EnvironmentInformation_Name_AndApplicationFamily, corpus:"Probe Environment Contracts"/EnvironmentInformation_CanStartSession_AndPowerPlatformEnvironment); the other properties are refused.
     pub synthesized: bool,
+    /// The assumption a read of `dependencies` rests on: the list differs without the dependencies a corpus run added
+    /// for the app's floors (al-vm `app_graph.rs`, `application-floor-implies-dependencies`). `None` for every other list.
+    pub dependencies_assume: Option<crate::assumptions::Assumption>,
 }
 
 /// The global variables of one codeunit instance.
@@ -2084,6 +2087,10 @@ pub enum LibraryValue {
         name: String,
         key: Vec<Value>,
     },
+    /// A `RecordId` of a table number that no table has: `Evaluate` into a RecordId variable makes it from `<number>: <key>` (al-vm
+    /// `recordid_table_name::record_id_of_no_table`). Only `Format`, `TableNo`, `Record.Get` and `RecordRef.Get` read it; every
+    /// other reader refuses.
+    RecordIdNoTable(u32),
     /// A `WebServiceActionContext` that has been written to (an untouched one is `Empty`).
     WebServiceAction(WebServiceActionState),
     /// A `SessionSettings` that has been written to (an untouched one is `Empty`).
@@ -2154,6 +2161,17 @@ pub enum LibraryValue {
         Option<Rc<crate::stream::OutOpen>>,
         Option<u32>,
     ),
+}
+
+/// The table number of the `LibraryValue::RecordIdNoTable` that `v` holds.
+pub fn record_id_no_table(v: &Value) -> Option<u32> {
+    let Value::Library(_, h) = v else {
+        return None;
+    };
+    match &*h.borrow() {
+        LibraryValue::RecordIdNoTable(n) => Some(*n),
+        _ => None,
+    }
 }
 
 impl LibraryValue {

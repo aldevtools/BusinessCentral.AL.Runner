@@ -70,6 +70,7 @@ pub use profile::{
 pub use state_stamp::{LeftChange, LeftStamp, NotComparable, StateLines, StateStamp};
 pub use tasks::SCHEDULED_TASK;
 pub use test_runner_host::TestCodeunitHost;
+pub mod app_graph;
 mod assigned_audit;
 mod auto_format_writer;
 mod caller_writes;
@@ -362,6 +363,9 @@ pub struct InstallFacts {
     /// Tables of the apps under test refused in a declared company other than the session company (decision 5): see
     /// al-testrun `install::refuse_company_open_elsewhere`.
     pub company_open_elsewhere: std::collections::HashSet<usize>,
+    /// App (index in `Program::apps`) -> the assumptions every test of its test codeunits carries: the apps whose
+    /// install rests on an assumption (al-testrun `install::assume_implied_install_order`).
+    pub assumed_apps: std::collections::HashMap<u32, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
 }
 
 /// The codeunit objects with one id, first in program order.
@@ -1828,7 +1832,6 @@ impl Session {
         }
     }
 
-    /// A fresh instance of codeunit `object` with default globals.
     /// What `ModuleInfo` reports for app `index` of the program, from its manifest.
     fn module_of_app(&self, index: usize) -> Option<al_builtins::value::ModuleInfoState> {
         let app = self.engine.program.apps.get(index)?;
@@ -1839,28 +1842,18 @@ impl Session {
                 _ => None,
             }
         };
+        // The dependencies BC lists for the app; a read of them rests on an implied dependency where the list differs
+        // without them (`app_graph.rs`).
+        let list = |graph: crate::app_graph::View<'_>| graph.module_dependencies(index, !app.dependency);
+        let dependencies_assume = self.engine.events.apps.differs(list);
         Some(al_builtins::value::ModuleInfoState {
             id: ops::parse_guid(&app.id)?,
             name: app.name.clone(),
             publisher: app.publisher.clone(),
             version,
-            dependencies: {
-                let mut deps: Vec<[u8; 16]> = app.dependencies.iter().filter_map(|d| ops::parse_guid(d)).collect();
-                // The app under test also depends on the "Application" app, which its manifest states as `application`
-                // (session-system/TestProbeSessionMiscContracts.al:ModuleInfo_CurrentModule: 6 dependencies, the Application one last).
-                deps.sort();
-                if !app.dependency {
-                    if let Some(application) = ops::parse_guid(al_builtins::moduleinfo::APPLICATION_APP_ID) {
-                        if !deps.contains(&application) {
-                            deps.push(application);
-                        }
-                    }
-                }
-                // BC lists them by id.
-                deps.sort();
-                deps
-            },
+            dependencies: list(self.engine.events.apps.view_all()),
             synthesized: false,
+            dependencies_assume,
         })
     }
 
@@ -2719,6 +2712,7 @@ impl Session {
             None
         };
         self.frames.push(object);
+        engine.events.apps.mark_called(object, routine, r);
         self.call_stack.push(CallFrame {
             event: false,
             routine,

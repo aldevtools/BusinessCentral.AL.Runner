@@ -331,6 +331,11 @@ impl Session {
             "RecordId" if sig.name == "GetRecord" => {
                 let (table, key) = match &*lib.borrow() {
                     LibraryValue::RecordId { table, key, .. } => (*table, key.clone()),
+                    LibraryValue::RecordIdNoTable(_) => {
+                        return unsupported(
+                            "RecordId.GetRecord of a RecordId of a table number no table has (not pinned)",
+                        );
+                    }
                     _ => return Err(record_not_open()),
                 };
                 let Value::Record(rec) = self.default_value(&RtType::Record(table, false)) else {
@@ -344,6 +349,13 @@ impl Session {
             }
             "RecordId" => match (&*lib.borrow(), sig.name.as_str()) {
                 (LibraryValue::RecordId { table_no, .. }, "TableNo") => Ok(Value::Integer(*table_no as i32)),
+                // EvaluateRecordIdTableNumber.al:139, :158 (corpus PR 1863, `record_id_of_no_table`).
+                (LibraryValue::RecordIdNoTable(table_no), "TableNo") => {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber,
+                    );
+                    Ok(Value::Integer(*table_no as i32))
+                }
                 (LibraryValue::Empty, "TableNo") => Ok(Value::Integer(0)),
                 (_, other) => unsupported(format!("RecordId.{other}")),
             },
@@ -368,7 +380,7 @@ impl Session {
         {
             return Ok(None);
         }
-        match self.evaluate_record_id_text(body, 0, false) {
+        match self.evaluate_record_id_text(body, 0, false, false) {
             Ok(Some(id)) => {
                 let v = handle("RecordId", id);
                 Ok(Some(Ok(if ne { FilterExpr::Ne(v) } else { FilterExpr::Eq(v) })))
@@ -390,12 +402,15 @@ impl Session {
 
     /// `Evaluate(RecordId, text)`: see `al_builtins::evaluate`. A one-field key is pinned; a composite key is an assumption.
     /// `prefix`: a prefix of a table name and the name in quotes name the table (`recordid_table_name`; Evaluate only, a filter
-    /// text is not pinned).
+    /// text is not pinned). `into_variable`: Evaluate into a RecordId variable (`Place::Variable`), where a table number names
+    /// the table when nothing else does (`table_by_number`) and the key reader takes the shapes measured there
+    /// (`evaluate_record_key`).
     pub(crate) fn evaluate_record_id_text(
         &mut self,
         text: &str,
         number: i64,
         prefix: bool,
+        into_variable: bool,
     ) -> Result<Option<LibraryValue>, Signal> {
         let (name, key_text) = match text.split_once(':') {
             Some((n, k)) => (n.trim(), Some(k)),
@@ -430,16 +445,7 @@ impl Session {
             qualified,
             name.strip_prefix("Table ").map(str::parse::<u32>),
         ) {
-            (true, None, Some(Ok(id))) => self
-                .engine
-                .program
-                .objects
-                .heads()
-                .iter()
-                .enumerate()
-                .filter(|(_, o)| o.table.is_some() && o.id == Some(id))
-                .map(|(i, _)| i)
-                .collect(),
+            (true, None, Some(Ok(id))) => self.tables_numbered(id),
             _ => tables,
         };
         let tables = if prefix && tables.is_empty() && qualified.is_none() {
@@ -447,11 +453,45 @@ impl Session {
         } else {
             tables
         };
+        let from_number = into_variable && tables.is_empty() && qualified.is_none();
+        let tables = if from_number {
+            self.table_by_number(name)
+        } else {
+            tables
+        };
         let object = match tables.as_slice() {
+            [] if from_number => return Ok(self.record_id_of_no_table(text, number)),
             [] => return Ok(None),
             [one] => *one,
             _ => return unsupported("Evaluate into a RecordId of a table name that two tables share (not pinned)"),
         };
+        if !from_number {
+            return self.record_id_of_table(object, key_text, number, into_variable);
+        }
+        // A table the number names: only a RecordId made is the assumption's; every other answer is main's, which found no
+        // table for the text: false, clean, with main's last error. That is `Ok(None)` (too many key values, :488), a
+        // `Signal::Error` (a key value the table rejects, EvaluateRecordIdTableNumber.al:140 `97413: abc`,
+        // EvaluateRecordIdTableNumberReaders.al:422-476) and a `Signal::Unsupported` (a quote not closed, :489, :518; a key
+        // shape `evaluate_record_key` refuses; a table of an app not compiled). Every other signal is raised.
+        match self.record_id_of_table(object, key_text, number, true) {
+            Ok(Some(id)) => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
+                Ok(Some(id))
+            }
+            Ok(None) | Err(Signal::Error(_) | Signal::Unsupported(..)) => Ok(None),
+            Err(other) => Err(other),
+        }
+    }
+
+    /// The RecordId of the table with object index `object` and the key `key_text` reads, for `evaluate_record_id_text`;
+    /// `None` when the key is rejected. `into_variable`: see `evaluate_record_key`.
+    fn record_id_of_table(
+        &mut self,
+        object: usize,
+        key_text: Option<&str>,
+        number: i64,
+        into_variable: bool,
+    ) -> Result<Option<LibraryValue>, Signal> {
         let o = &self.engine.program.objects[object];
         if o.uncompiled {
             return unsupported("Evaluate into a RecordId of a table of an app that is not compiled");
@@ -471,7 +511,7 @@ impl Session {
                 if k.is_empty() {
                     Vec::new()
                 } else {
-                    match self.evaluate_record_key(&t, k, number)? {
+                    match self.evaluate_record_key(&t, k, number, into_variable)? {
                         Some(v) => v,
                         None => return Ok(None),
                     }
@@ -730,6 +770,25 @@ impl Session {
         Ok(Value::Null)
     }
 
+    /// `RecordRef.Get` of the RecordId of table number `n` that no table has (format-evaluate/
+    /// EvaluateRecordIdTableNumberReaders.al:139-141, :385, corpus PR 1863; assumption
+    /// `evaluate-record-id-unknown-table-number`). With the result used: false, the ref unchanged whether it was open or not,
+    /// and the last error left as main leaves it (BC sets a MetadataNotFound text the probe measures only in part).
+    /// As a statement on a ref never opened: the missing-object error of table `n`. As a statement on an open ref it is not
+    /// measured.
+    fn rr_get_record_id_no_table(&mut self, lib: &Lib, n: u32) -> Result<Option<Value>, Signal> {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber);
+        if self.ret_used {
+            return Ok(Some(Value::Boolean(false)));
+        }
+        if not_open(&lib.borrow()) {
+            return Err(self.missing_object("Table", i64::from(n)));
+        }
+        unsupported(
+            "RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref (not pinned)",
+        )
+    }
+
     /// `RecordRef.Get(RecordId)` where the RecordRef is not open or is open on another table than the RecordId's. Pinned:
     /// a found row opens the RecordRef on the RecordId's table, from a never opened or closed ref and from one open on another table
     /// (recordref-fieldref/P131RecordRefGet.al:P131_Get_Unopened_ExistingRow, P131_Get_Closed_RecordRef, P131_Get_OpenOnAnotherTable
@@ -742,6 +801,7 @@ impl Session {
             Some(Value::Library(_, l)) => match &*l.borrow() {
                 LibraryValue::RecordId { table, key, .. } => Some((*table, key.clone())),
                 LibraryValue::Empty => None,
+                LibraryValue::RecordIdNoTable(n) => return self.rr_get_record_id_no_table(lib, *n),
                 other => return unsupported(format!("RecordRef.Get of {}", other.describe())),
             },
             other => return unsupported(format!("RecordRef.Get of {}", other.describe())),

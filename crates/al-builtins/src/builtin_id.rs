@@ -102,8 +102,9 @@ impl BuiltinId {
     }
 
     /// The overload AL code called, for an id lowering picks by how the values of `FieldRef.SetRange`, `FieldRef.SetFilter`,
-    /// `Record.SetRange` and `Record.SetFilter` are written (al-sema `setrange_written`); every other id is itself. A reader
-    /// that matches a call by its id or name matches this one.
+    /// `Record.SetRange` and `Record.SetFilter` are written (al-sema `setrange_written`), and `System.Format#1` for
+    /// `System.FormatRecordId#1`, the id lowering picks for an argument typed RecordId (al-sema `lower/call.rs`); every other
+    /// id is itself. A reader that matches a call by its id or name matches this one.
     pub fn written_base(self) -> BuiltinId {
         match self {
             ids::FIELDREF_SETRANGETYPED_1
@@ -115,6 +116,7 @@ impl BuiltinId {
             | ids::RECORD_SETRANGEFIELDREFVALUE_1
             | ids::RECORD_SETRANGEVARIANTFIELDREFVALUE_1 => ids::RECORD_SETRANGE_1,
             ids::RECORD_SETFILTERVARIANT_1 => ids::RECORD_SETFILTER_1,
+            ids::SYSTEM_FORMATRECORDID_1 => ids::SYSTEM_FORMAT_1,
             other => other,
         }
     }

@@ -765,6 +765,7 @@ pub(super) fn run_main_on_target(
     target: Option<&al_version::Target>,
 ) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],

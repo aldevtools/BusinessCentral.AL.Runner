@@ -95,6 +95,7 @@ fn fixed_length(ty: &RtType) -> bool {
 
 /// The class and method of builtin `id` (`Text.StrSubstNo#1` gives `("Text", "StrSubstNo")`).
 fn class_method(id: BuiltinId) -> (&'static str, &'static str) {
+    let id = id.written_base();
     let name = id.name().split('#').next().unwrap_or(id.name());
     name.split_once('.').unwrap_or(("", name))
 }

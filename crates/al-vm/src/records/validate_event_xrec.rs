@@ -210,7 +210,13 @@ impl Session {
     fn through_helper(&self, sub_o: usize, rc: &Rec, xrec: &Rec, table: usize, f: &Frame) -> bool {
         let n = self.frames.len();
         let cf = self.call_stack[n - 1];
-        let r = &self.engine.program.objects[sub_o].routines[cf.routine];
+        // A frame of another codeunit is no helper of the subscriber's; its routine index is not one of `sub_o`'s routines
+        // (al-runner issue 9609: indexing first panicked).
+        let of_subscriber_codeunit = self.frames[n - 1] == sub_o && f.object == sub_o;
+        if !of_subscriber_codeunit {
+            return false;
+        }
+        let (_, r) = self.routine_at(n - 1);
         let is_rec = |i: usize, of: &Rec| matches!(f.locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, of));
         let xrec_param = || {
             r.by_var.get(1) == Some(&true)
@@ -227,9 +233,7 @@ impl Session {
             }
             _ => false,
         };
-        self.frames[n - 1] == sub_o
-            && f.object == sub_o
-            && cf.routine == f.routine
+        cf.routine == f.routine
             && !cf.event
             && !self.iface_frames.contains(&(n - 1))
             && !r.is_trigger
