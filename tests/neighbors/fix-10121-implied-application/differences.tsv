@@ -1,4 +1,6 @@
 # key	entry
-# Floor and a declared app, run by al-runner: main and head agree, clean, no id. The corpus path (al-testrun
-# implied_form_measured) and its neighbor forms are covered by the al-testrun deps test
-# a_corpus_app_with_system_application_and_corpus_apps_declared_sees_through_its_application_floor.
+# Guard only: al-runner builds this app (floors + a declared app) through add_implied_dependencies in every form, and
+# never reaches the corpus path this PR changes (al-testrun implied_form_measured). It checks that al-runner keeps the
+# implied dependencies. The corpus path is covered by corpus PR 1878 (tests/al-language-implied-app, run from a scratch
+# root) and the al-testrun deps tests a_corpus_app_with_system_application_and_corpus_apps_declared_sees_through_its_application_floor
+# and an_application_floor_above_the_build_refuses_the_run.
