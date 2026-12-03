@@ -250,4 +250,22 @@ mod tests {
         assert_eq!(std::mem::size_of::<Signal>(), 40);
         assert!(AlError::default().frames.is_none());
     }
+
+    /// Issue 9985, review: two errors that differ only in their frames are equal. AL code cannot read the frames, and
+    /// the background-task code compares two errors to decide whether a later last-error read is flagged.
+    #[test]
+    fn errors_that_differ_only_in_their_frames_are_equal() {
+        let frame = |pos| ErrorFrame {
+            object: 1,
+            routine: 0,
+            pos,
+        };
+        let (mut a, mut b) = (AlError::default(), AlError::default());
+        a.push_frame(frame(3));
+        b.push_frame(frame(7));
+        assert_eq!(a, b);
+        assert_eq!(a, AlError::default());
+        b.message = "boom".into();
+        assert_ne!(a, b);
+    }
 }
