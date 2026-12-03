@@ -71,6 +71,7 @@ fn run(check_baseline_rule: bool, required_isolation: bool) -> CorpusRuntime {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,

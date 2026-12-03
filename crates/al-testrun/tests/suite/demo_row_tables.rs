@@ -70,6 +70,7 @@ fn a_count_of_an_empty_corpus_demo_table_is_refused() {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,

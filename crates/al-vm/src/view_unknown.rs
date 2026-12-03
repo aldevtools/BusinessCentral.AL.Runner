@@ -12,7 +12,7 @@ use al_builtins::native::Signal;
 use al_data::TableDef;
 
 /// The number of a `Field<n>` name (any case).
-fn field_number(name: &str) -> Option<u32> {
+pub(crate) fn field_number(name: &str) -> Option<u32> {
     name.get(..5)
         .filter(|p| p.eq_ignore_ascii_case("field"))
         .and_then(|_| name[5..].parse().ok())
@@ -46,6 +46,12 @@ fn plain_condition(name: &str, cond: &str) -> bool {
     }
 }
 
+/// A WHERE condition `name=cond` on a name of no field that BC drops when it is the only condition (see the module comment):
+/// a plain name or a `Field<n>`, not a user-name system FlowField, with a plain condition.
+pub(crate) fn droppable_unknown(name: &str, cond: &str) -> bool {
+    !user_name_field(name) && !unpinned_unknown(name) && plain_condition(name, cond)
+}
+
 impl Session {
     /// The field a WHERE condition `name=cond` names, or `None` when the condition is dropped (see the module comment). `alone`: the
     /// condition is the only one of the WHERE.
@@ -66,7 +72,7 @@ impl Session {
             Err(_) if user_name_field(name) => Err(Signal::unsupported(format!(
                 "a view condition on the user-name system FlowField `{name}` (filters on it are not supported yet)"
             ))),
-            Err(_) if runtime && alone && !unpinned_unknown(name) && plain_condition(name, cond) => Ok(None),
+            Err(_) if runtime && alone && droppable_unknown(name, cond) => Ok(None),
             Err(e) => Err(e),
         }
     }

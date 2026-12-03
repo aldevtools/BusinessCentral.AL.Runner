@@ -13,12 +13,14 @@ mod option_blank;
 mod option_text;
 mod platform_options;
 mod short_us_date;
+mod translated_caption;
 use crate::describe::Describe;
 use crate::format::day_from_civil;
 use crate::native::{Ctx, Signal, unsupported};
 use crate::value::Value;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
+pub use translated_caption::translated_member_text;
 
 /// Whether `t` is a short list of numbers: two or three pieces of digits (one may hold a point) or nothing, with blanks around them,
 /// joined by one of `;`, `|`, `:`, `/` or `&` used throughout. Format number 0 rejects such a text for Decimal, Integer and BigInteger
@@ -1525,6 +1527,9 @@ pub mod option_captions {
     pub const NONE: i32 = 2;
     /// The OptionCaption repeats the member names entry by entry.
     pub const SAME_AS_NAMES: i32 = 3;
+    /// A plain OptionCaption (the fourth argument), followed by the table and field numbers: the Evaluate reads the captions
+    /// a translation file gives under the probe language itself (`translated_caption::field`).
+    pub const TRANSLATABLE: i32 = 4;
 }
 
 /// `Evaluate` into an Enum record field named directly: `enum_text` reads the shapes measured on such a field.
@@ -1598,6 +1603,9 @@ pub fn evaluate_option_field(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
 
 /// [`evaluate_option_field`] of a field named directly (`direct`) or through a FieldRef.
 fn option_field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Value, Signal> {
+    if matches!(a.get(4), Some(Value::Integer(option_captions::TRANSLATABLE))) {
+        return translated_caption::field(c, a, direct);
+    }
     // An OptionCaption that repeats the member names (fifth argument 3): the measured shapes read as captions do, every other
     // shape as a field without these captions (`option_text::same_as_names_measured`).
     if matches!(a.get(4), Some(Value::Integer(option_captions::SAME_AS_NAMES)))
