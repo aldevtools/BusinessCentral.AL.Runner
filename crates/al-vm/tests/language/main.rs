@@ -261,6 +261,7 @@ mod text_scans;
 mod textbuilder_call_stack;
 mod textbuilder_guid;
 mod textconst_languages;
+mod through_helper_other_codeunit;
 mod tree_free;
 mod typed_ops;
 mod ui_caption_translate;
