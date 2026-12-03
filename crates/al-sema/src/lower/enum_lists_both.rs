@@ -1,6 +1,7 @@
 //! The gates of assumption `enum-lists-base-and-derived-interface` (al-runner issues 10156, 10162): an enum whose `implements`
-//! list names an interface and also an interface that extends it, with no implementation of the first on the enum, cast to
-//! the first. System Application's `Email Connector` in `Email Account Impl.`.GetAllAccounts is this shape.
+//! list names an interface and also an interface that extends it, with no value and only `DefaultImplementation`s of
+//! interfaces that extend the first, cast to the first. System Application's `Email Connector` in `Email Account
+//! Impl.`.GetAllAccounts is this shape. Every other enum keeps main's gate (`enum_implements_derived_only`).
 //!
 //! Corpus pull request 1886 (tests/al-language/codeunits/interfaces/IxEnumBaseAndDerived.al) measures it in one app, on an
 //! enum with no values (`LT IXB Empty`, :172): the cast raises "Enum does not contain value N." (ArgumentOutOfRange) for an
@@ -8,12 +9,12 @@
 //! then runs as for an enum with one interface (al-vm `enum_implementation`), marked with the assumption until a bump pins
 //! the pull request. Not measured, so refused: the enum, an interface of the family or the casting object in another app, a
 //! family with default members, and the enum going into a List or Dictionary of an interface. Entry points:
-//! `enum_lists`, `enum_lists_both`, `enum_lists_both_gate`, `enum_lists_both_builtin`.
+//! `enum_implements_derived_only`, `enum_lists_both`, `enum_lists_both_gate`, `enum_lists_both_builtin`.
 use super::*;
 
 impl<'a> Lowerer<'a> {
     /// Whether the `implements` list of enum `e` names interface `target` (resolved in the enum's own file).
-    pub(crate) fn enum_lists(&self, e: usize, target: usize) -> bool {
+    fn enum_lists(&self, e: usize, target: usize) -> bool {
         let file = self.ws.objects[e].file;
         self.ws.objects[e]
             .implements
@@ -22,7 +23,7 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Whether the `implements` list of enum `e` names an interface that extends `iface`, directly or through others.
-    pub(crate) fn enum_lists_derived(&self, e: usize, iface: usize) -> bool {
+    fn enum_lists_derived(&self, e: usize, iface: usize) -> bool {
         self.ws
             .interface_family(iface)
             .into_iter()
@@ -30,15 +31,42 @@ impl<'a> Lowerer<'a> {
             .any(|d| self.enum_lists(e, d))
     }
 
-    /// The shape of the assumption: the list of enum `e` names `iface` and an interface that extends it, and no
-    /// `Implementation`, `DefaultImplementation` or `UnknownValueImplementation` of the enum or an enumextension of it
-    /// names `iface`.
+    /// Whether implementation entry `im` (`Implementation`, `DefaultImplementation` or `UnknownValueImplementation`) names
+    /// interface `target` (resolved in the file of the enum or enumextension that declares it).
+    pub(crate) fn entry_names(&self, im: &crate::members::EnumImpl, target: usize) -> bool {
+        let file = self.ws.objects[im.declared_in].file;
+        matches!(self.ws.resolve_ref(file, ObjKind::Interface, &im.interface), Resolution::Found(i) if i == target)
+    }
+
+    /// Whether entry `im` names an interface that extends `iface`, directly or through others.
+    fn entry_names_derived(&self, im: &crate::members::EnumImpl, iface: usize) -> bool {
+        self.ws
+            .interface_family(iface)
+            .into_iter()
+            .filter(|&d| d != iface)
+            .any(|d| self.entry_names(im, d))
+    }
+
+    /// Main's gate (header of IxMultiExtends.al, assumption `interface-multi-extends`): an implementation entry of enum `e`
+    /// names an interface that extends `iface`, and no entry names `iface`.
+    pub(crate) fn enum_implements_derived_only(&self, e: usize, iface: usize) -> bool {
+        let impls = &self.members[e].enum_impls;
+        impls.iter().any(|im| self.entry_names_derived(im, iface))
+            && impls.iter().all(|im| !self.entry_names(im, iface))
+    }
+
+    /// The shape corpus pull request 1886 measures (enum `LT IXB Empty`, IxEnumBaseAndDerived.al:172): the list of enum
+    /// `e` names `iface` and an interface that extends it, the enum has no value, and its implementation entries are one or
+    /// more `DefaultImplementation`s, each of an interface that extends `iface`.
     pub(crate) fn enum_lists_both(&self, e: usize, iface: usize) -> bool {
-        let names_iface = self.members[e].enum_impls.iter().filter(|im| {
-            let file = self.ws.objects[im.declared_in].file;
-            matches!(self.ws.resolve_ref(file, ObjKind::Interface, &im.interface), Resolution::Found(i) if i == iface)
-        });
-        self.enum_lists(e, iface) && self.enum_lists_derived(e, iface) && names_iface.count() == 0
+        let impls = &self.members[e].enum_impls;
+        self.enum_lists(e, iface)
+            && self.enum_lists_derived(e, iface)
+            && self.members[e].enum_values.is_empty()
+            && !impls.is_empty()
+            && impls
+                .iter()
+                .all(|im| im.slot == crate::members::ImplSlot::Default && self.entry_names_derived(im, iface))
     }
 
     /// The cast of enum `e` to `iface` in the shape of the assumption: served (marked on the outermost statement of the

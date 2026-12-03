@@ -1,5 +1,6 @@
-// al-runner issue 10156: the enum-to-base-interface gate of assumption interface-multi-extends reads the enum's
-// `implements` list. One test per shape next to the pinned one (enum `LT IX Kind` implements only the derived interface).
+// al-runner issue 10156: an enum that lists the base and the derived interface, with no value and a DefaultImplementation
+// of the derived interface only (corpus pull request 1886, `LT IXB Empty`), assigned to the base. One test per shape next
+// to it; every other shape keeps main's gate (header of IxMultiExtends.al).
 interface "N10 Conn"
 {
     procedure First(): Text;
@@ -210,6 +211,122 @@ codeunit 50055 "N10 Default Base Tests"
     begin
         foreach O in Enum::"N10 Lists Both Default Base".Ordinals() do begin
             K := Enum::"N10 Lists Both Default Base".FromInteger(O);
+            F := K;
+            N += 1;
+        end;
+        if N <> 0 then
+            Error('ordinals %1', N);
+    end;
+}
+
+// Lists both, no implementation entry, no value: main's conversion, clean.
+enum 50014 "N10 Both Bare" implements "N10 Conn", "N10 Conn V2"
+{
+    Extensible = true;
+}
+
+codeunit 50056 "N10 Both Bare Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ListsBoth_NoEntry_AssignedToBaseInEmptyLoop()
+    var
+        K: Enum "N10 Both Bare";
+        F: Interface "N10 Conn";
+        O: Integer;
+        N: Integer;
+    begin
+        foreach O in Enum::"N10 Both Bare".Ordinals() do begin
+            K := Enum::"N10 Both Bare".FromInteger(O);
+            F := K;
+            N += 1;
+        end;
+        if N <> 0 then
+            Error('ordinals %1', N);
+    end;
+}
+
+// Lists only the derived interface, no implementation entry, no value: main's conversion, clean.
+enum 50015 "N10 Derived Bare" implements "N10 Conn V2"
+{
+    Extensible = true;
+}
+
+codeunit 50057 "N10 Derived Bare Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ListsDerived_NoEntry_AssignedToBaseInEmptyLoop()
+    var
+        K: Enum "N10 Derived Bare";
+        F: Interface "N10 Conn";
+        O: Integer;
+        N: Integer;
+    begin
+        foreach O in Enum::"N10 Derived Bare".Ordinals() do begin
+            K := Enum::"N10 Derived Bare".FromInteger(O);
+            F := K;
+            N += 1;
+        end;
+        if N <> 0 then
+            Error('ordinals %1', N);
+    end;
+}
+
+// Lists both, an UnknownValueImplementation of the derived interface only: main's refusal.
+enum 50016 "N10 Both Unknown" implements "N10 Conn", "N10 Conn V2"
+{
+    Extensible = true;
+    UnknownValueImplementation = "N10 Conn V2" = "N10 Impl";
+}
+
+codeunit 50058 "N10 Both Unknown Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ListsBoth_UnknownDerived_AssignedToBaseInEmptyLoop()
+    var
+        K: Enum "N10 Both Unknown";
+        F: Interface "N10 Conn";
+        O: Integer;
+        N: Integer;
+    begin
+        foreach O in Enum::"N10 Both Unknown".Ordinals() do begin
+            K := Enum::"N10 Both Unknown".FromInteger(O);
+            F := K;
+            N += 1;
+        end;
+        if N <> 0 then
+            Error('ordinals %1', N);
+    end;
+}
+
+// Lists both, a DefaultImplementation of the derived interface and a value without Implementation: main's refusal.
+enum 50017 "N10 Both Plain Value" implements "N10 Conn", "N10 Conn V2"
+{
+    Extensible = true;
+    DefaultImplementation = "N10 Conn V2" = "N10 Impl";
+
+    value(0; Plain) { }
+}
+
+codeunit 50059 "N10 Both Plain Value Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ListsBoth_DefaultDerivedPlainValue_AssignedToBase()
+    var
+        K: Enum "N10 Both Plain Value";
+        F: Interface "N10 Conn";
+        O: Integer;
+        N: Integer;
+    begin
+        foreach O in Enum::"N10 Both Plain Value".Ordinals() do begin
+            K := Enum::"N10 Both Plain Value".FromInteger(O);
             F := K;
             N += 1;
         end;

@@ -733,22 +733,21 @@ impl<'a> Lowerer<'a> {
         self.embeds.borrow_mut().insert(e);
         self.embeds.borrow_mut().insert(iface);
         let iname = &self.ws.objects[iface].name;
-        // An enum whose `implements` list names an interface that extends `iface` and not `iface` itself, assigned to
-        // `iface`: the app compiles but BC cannot publish it, with one or many bases ("Failure while emitting method ...
-        // This program location is thought to be unreachable" on every major; header of IxMultiExtends.al, enum
-        // `LT IX Kind` implements `LT IX IBoth` only, assumption `interface-multi-extends`).
-        if self.enum_lists_derived(e, iface) && !self.enum_lists(e, iface) {
+        // An enum that implements an interface that extends `iface` and not `iface` itself, assigned to `iface`: the app
+        // compiles but BC cannot publish it, with one or many bases ("Failure while emitting method ... This program
+        // location is thought to be unreachable" on every major; header of IxMultiExtends.al, assumption
+        // `interface-multi-extends`). The shape of corpus pull request 1886 is served below instead.
+        if self.enum_implements_derived_only(e, iface) && !self.enum_lists_both(e, iface) {
             return Err(format!(
                 "enum \"{enum_name}\" implements an interface that extends \"{iname}\": BC cannot publish an app that assigns it to \"{iname}\" (\"This program location is thought to be unreachable\", header of IxMultiExtends.al, assumption interface-multi-extends)"
             ));
         }
         let find = |slot: &ImplSlot| -> L<Option<usize>> {
             for im in self.members[e].enum_impls.iter().filter(|i| i.slot == *slot) {
-                let file = self.ws.objects[im.declared_in].file;
-                if !matches!(self.ws.resolve_ref(file, ObjKind::Interface, &im.interface), Resolution::Found(i) if i == iface)
-                {
+                if !self.entry_names(im, iface) {
                     continue;
                 }
+                let file = self.ws.objects[im.declared_in].file;
                 return match self.ws.resolve_ref(file, ObjKind::Codeunit, &im.codeunit) {
                     Resolution::Found(c) => Ok(Some(c)),
                     _ => Err(format!("codeunit `{}` is outside the workspace", im.codeunit.join("."))),
@@ -770,8 +769,8 @@ impl<'a> Lowerer<'a> {
             }
         }
         // Assumption `enum-lists-base-and-derived-interface` (al-runner issues 10156, 10162; System Application's
-        // `Email Connector`): a value would have refused above, so no ordinal has a codeunit and the cast raises "Enum
-        // does not contain value N." when it runs (corpus pull request 1886, IxEnumBaseAndDerived.al:682, :719, :829,
+        // `Email Connector`): the enum has no value, so no ordinal has a codeunit and the cast raises "Enum does not
+        // contain value N." when it runs (corpus pull request 1886, IxEnumBaseAndDerived.al:682, :719, :829,
         // :875; `lower/enum_lists_both.rs`).
         if self.enum_lists_both(e, iface) {
             self.enum_lists_both_gate(e, iface)?;

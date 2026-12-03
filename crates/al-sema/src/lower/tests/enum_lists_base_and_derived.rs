@@ -147,16 +147,49 @@ fn lists_both_with_a_default_of_the_base_is_not_flagged() {
     assert!(!format!("{:?}", l.program.objects).contains("EnumListsBaseAndDerivedInterface"));
 }
 
-/// A value without an implementation of the base: main's static refusal stays, and nothing is marked.
+/// A value with an implementation of the derived interface only: main's static refusal (header of IxMultiExtends.al) stays.
 #[test]
 fn lists_both_with_a_value_of_the_derived_interface_only_keeps_mains_refusal() {
     let valued = "enum 50100 Kind implements Conn, ConnV2 { Extensible = true; \
         value(0; A) { Implementation = ConnV2 = Both; } }";
     let l = lowered(valued, "F := K;");
     assert!(
+        reasons(&l).iter().any(|r| r.contains("BC cannot publish")),
+        "{:?}",
         reasons(&l)
-            .iter()
-            .any(|r| r.contains("has no implementation of interface")),
+    );
+}
+
+/// Lists both, no implementation entry at all and no value: main ran the conversion clean (its gate read the entries,
+/// and none names an interface that extends the base). Corpus pull request 1886 measures only a DefaultImplementation of
+/// the derived interface (`LT IXB Empty`, IxEnumBaseAndDerived.al:172), so main's result stays.
+#[test]
+fn lists_both_with_no_entry_keeps_mains_clean_conversion() {
+    let bare = "enum 50100 Kind implements Conn, ConnV2 { Extensible = true; }";
+    let l = lowered(bare, LOOP);
+    let all = format!("{:?}", l.program.objects);
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    assert!(!all.contains("EnumListsBaseAndDerivedInterface"), "{all}");
+}
+
+/// Lists only the derived interface, no implementation entry: main ran the conversion clean; the pinned refusal (header
+/// of IxMultiExtends.al) has an implementation of the derived interface, so main's result stays.
+#[test]
+fn lists_derived_only_with_no_entry_keeps_mains_clean_conversion() {
+    let bare = "enum 50100 Kind implements ConnV2 { Extensible = true; }";
+    let l = lowered(bare, LOOP);
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+}
+
+/// Lists both, an UnknownValueImplementation of the derived interface only: not the shape of corpus pull request 1886
+/// (a DefaultImplementation), so main's static refusal stays.
+#[test]
+fn lists_both_with_an_unknown_value_implementation_of_the_derived_interface_keeps_mains_refusal() {
+    let unknown = "enum 50100 Kind implements Conn, ConnV2 { Extensible = true; \
+        UnknownValueImplementation = ConnV2 = Both; }";
+    let l = lowered(unknown, LOOP);
+    assert!(
+        reasons(&l).iter().any(|r| r.contains("BC cannot publish")),
         "{:?}",
         reasons(&l)
     );
