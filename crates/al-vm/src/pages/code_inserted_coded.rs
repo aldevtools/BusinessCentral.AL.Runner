@@ -194,9 +194,10 @@ impl Session {
         let wide_sorting = |p: &(String, String)| Self::coded_sorting_view_fields(p, base) == Some(1);
         let sorted_wide = wide && properties.iter().any(&wide_sorting);
         // The parts of the page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request 1845,
-        // :178-:274) are plain, as `sorted_relation_six_page` requires of the rest of the page (the neighbor
-        // NewLine_SortedViewPagePropertiesLaterRelationSixConditionsBesideACaptionedPart).
-        let sorted_parts_plain = sorted_wide && self.coded_extra_parts(st, PropertyKinds::Plain)?;
+        // merged at 1361918c, not pinned yet, :178-:274) are plain and its FactBoxes (`PartsFit::RelationSix`), as
+        // `sorted_relation_six_page` requires of the rest of the page.
+        let sorted_parts_six =
+            sorted_wide && self.coded_extra_parts(st, PropertyKinds::Plain, PartsFit::RelationSix)?;
         let has_view = engine.object_facts[object].has_source_table_view;
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
@@ -263,13 +264,12 @@ impl Session {
                             // 2026-12-01 19:22Z; the neighbor NewLine_LaterSetValueRelationThreeFieldThreeConstWithSortedView).
                             // On the sorted page with the page properties also `SORTED_WIDE_RELATION` (al-runner issue 10022),
                             // on the page of its cells only: the page properties, the later control's set, the page's
-                            // controls slot by slot (`sorted_relation_six_page`) and its parts plain (`sorted_parts_plain`).
+                            // controls slot by slot (`sorted_relation_six_page`) and its parts the probe's (`sorted_parts_six`).
                             || (Self::later_relation_counts(&engine, c, &table).is_some_and(|counts| {
                                 counts == KEY_LINK_RELATION
                                     || !(wide || has_view)
-                                    || (sorted_parts_plain
+                                    || (sorted_parts_six
                                         && Self::sorted_relation_six_page(&engine, object, page, &table, c)
-                                        && Self::sorted_relation_six_parts(&engine, page, &table)
                                         && counts == SORTED_WIDE_RELATION)
                             }) && related_wide(RELATED_WIDE.1)))
                 }
@@ -322,7 +322,7 @@ impl Session {
             && host_triggers
             && controls
             && array_whole
-            && self.coded_extra_parts(st, kinds)?)
+            && self.coded_extra_parts(st, kinds, PartsFit::Cells)?)
     }
 
     /// Whether page property `(name, value)` of a host of the page-with-code shape is a SourceTableView that only sorts, as
@@ -400,22 +400,38 @@ impl Session {
     /// actions with no property but ApplicationArea and no trigger but OnAction; the first part's only trigger
     /// OnAfterGetRecord, the second none, the third OnAfterGetCurrRecord, which enqueues a page background task, and
     /// OnPageBackgroundTaskCompleted, and OnPageBackgroundTaskError as well (ListNewLineExtraCodeCodedTaskError.al:135-192).
-    fn coded_extra_parts(&self, st: &St, kinds: PropertyKinds) -> Result<bool, Signal> {
+    ///
+    /// Under `PartsFit::RelationSix` the parts are the FactBoxes of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al
+    /// (corpus pull request 1845, merged at 1361918c, not pinned yet, :178-:274) slot by slot (`SORTED_RELATION_SIX_PARTS`): each
+    /// control with ApplicationArea, a field bound to a Text field of Rec or to an unbounded Text variable of the part, an
+    /// action with an OnAction; the triggers exactly `CODED_PART_TRIGGERS`, the third enqueuing its task in its
+    /// OnAfterGetCurrRecord itself (:256). Each clause keeps main's refusal with its neighbors, shapes this function takes on
+    /// the plain page (review of al-runner PR 10037, 2026-12-03; BC 29.1 shows and saves, 3 runs of 3, but for the part field
+    /// without ApplicationArea, which BC leaves off the page, so the read of it fails), all named
+    /// NewLine_SortedViewPagePropertiesLaterRelationSixConditions...:
+    /// - the controls' slots and their order: ...BesideAPartWithAnotherField, ...BesideAPartFieldOnAVariable;
+    /// - ApplicationArea on each: ...BesideAPartFieldWithoutApplicationArea;
+    /// - a Text field: ...BesideAnIntegerPartField; an unbounded Text variable: ...BesideAPartCodeVariable;
+    /// - an OnAction on an action: ...BesideAPartActionWithoutCode;
+    /// - no OnPageBackgroundTaskError: ...BesideAPartWithATaskErrorTrigger;
+    /// - the task enqueued in the trigger itself: ...BesideAPartEnqueuingThroughAProcedure;
+    /// - the plain properties (`PropertyKinds::Plain`): ...BesideACaptionedPart, ...BesideAPartWithUpdatePropagation and
+    ///   ...BesideAPartFieldWithAToolTip.
+    ///
+    /// A part over another table is `coded_part`'s (...BesideAPartOverAnotherTable).
+    fn coded_extra_parts(&self, st: &St, kinds: PropertyKinds, fit: PartsFit) -> Result<bool, Signal> {
         let wide = kinds == PropertyKinds::Wide;
+        let six = fit == PartsFit::RelationSix;
         let host_object = st.borrow().object as usize;
-        let key = self.table(&self.page_rec(st))?.keys[0].clone();
+        let table = self.table(&self.page_rec(st))?;
+        let key = table.keys[0].clone();
         let parts = st.borrow().parts.clone();
         let engine = self.engine();
         let page = page_of(&engine, st);
-        let wanted: [&[&str]; 3] = [
-            &["onaftergetrecord"],
-            &[],
-            &["onaftergetcurrrecord", "onpagebackgroundtaskcompleted"],
-        ];
-        if parts.len() != wanted.len() {
+        if parts.len() != CODED_PART_TRIGGERS.len() {
             return Ok(false);
         }
-        for ((idx, part), want) in parts.iter().zip(wanted) {
+        for (((idx, part), want), six_slots) in parts.iter().zip(CODED_PART_TRIGGERS).zip(SORTED_RELATION_SIX_PARTS) {
             let control = &page.controls[*idx];
             let control_ok = Self::part_linked_on_key(control, &key)
                 && control.props.iter().all(|(k, v)| {
@@ -463,6 +479,24 @@ impl Session {
                         _ => false,
                     }
             });
+            let six_slot = |c: &ir::Control| {
+                use RelationSixPartSlot::*;
+                c.prop("applicationarea")?;
+                match (&c.kind, &c.binding) {
+                    (ir::ControlKind::Field, ir::Binding::Field(f)) if text_field(&table, *f) => Some(Field),
+                    (ir::ControlKind::Field, ir::Binding::Var(g)) if text_global(&engine.program, part_object, *g) => {
+                        Some(Variable)
+                    }
+                    (ir::ControlKind::Action, _) if c.trigger("onaction").is_some() => Some(Action),
+                    _ => None,
+                }
+            };
+            let six_controls = !six
+                || part_page
+                    .controls
+                    .iter()
+                    .map(six_slot)
+                    .eq(six_slots.iter().copied().map(Some));
             let properties = engine.program.objects[part_object].properties.iter().all(|p| {
                 matches!(p.0.to_ascii_lowercase().as_str(), "pagetype" | "sourcetable")
                     || (wide && Self::coded_wide_part_page_property(p))
@@ -474,7 +508,7 @@ impl Session {
                     .find(|(n, _)| n == "onaftergetcurrrecord")
                     .is_some_and(|&(_, r)| {
                         Self::routine_calls(&engine, part_object, r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
-                            || Self::coded_enqueue_through_procedure(&engine, part_object, r)
+                            || (!six && Self::coded_enqueue_through_procedure(&engine, part_object, r))
                     });
             // The cue marks of `coded_cue_group_part` only in the third part, the one the cells change, over no FlowField
             // (review of al-runner PR 9708, 2026-11-30 09:17Z; ReviewNeighbors.al).
@@ -487,8 +521,10 @@ impl Session {
                 && Self::is_card_part(&engine, part_object)
                 && properties
                 && part_controls
+                && six_controls
                 && cue_ok
-                && (names == want || (want.len() == 2 && names == [want[0], want[1], "onpagebackgroundtaskerror"]))
+                && (names == want
+                    || (!six && want.len() == 2 && names == [want[0], want[1], "onpagebackgroundtaskerror"]))
                 && enqueues)
             {
                 return Ok(false);
@@ -1427,7 +1463,7 @@ const MEASURED_RELATION_COUNTS: [RelationCounts; 8] = [
 const KEY_LINK_RELATION: RelationCounts = RelationCounts::new(2, 1);
 
 /// The count measured beyond `KEY_LINK_RELATION` on the sorted page with the page properties: 3/3 of
-/// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request 1845, open, al-runner issue 10022), the
+/// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request 1845, merged at 1361918c, not pinned yet, al-runner issue 10022), the
 /// later-relation page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al with the relation of
 /// ListNewLineExtraCodeCodedLaterRelationSixConditions.al :313, eight value classes :458-:567 (a row in another slot :551 and a
 /// blocked row :567 among them). 3/1 there is the neighbor
@@ -1474,27 +1510,38 @@ const SORTED_RELATION_SIX_PAGE: [RelationSixSlot; 14] = {
     ]
 };
 
-/// A control of a FactBox of that page (`sorted_relation_six_parts`), each with ApplicationArea.
+/// Whether `coded_extra_parts` takes the parts of the cells' pages (`Cells`) or only the FactBoxes of
+/// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (`RelationSix`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PartsFit {
+    Cells,
+    RelationSix,
+}
+
+/// The triggers of the cells' three FactBoxes, sorted (ListNewLineExtraCodeCodedPage.al :207-298): OnAfterGetRecord; none;
+/// OnAfterGetCurrRecord and OnPageBackgroundTaskCompleted.
+const CODED_PART_TRIGGERS: [&[&str]; 3] = [
+    &["onaftergetrecord"],
+    &[],
+    &["onaftergetcurrrecord", "onpagebackgroundtaskcompleted"],
+];
+
+/// A control of a FactBox of that page (`PartsFit::RelationSix`), each with ApplicationArea.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RelationSixPartSlot {
-    /// A field bound to a Text field of Rec, with no trigger.
+    /// A field bound to a Text field of Rec.
     Field,
-    /// A field bound to a Text variable of the part, with no trigger.
+    /// A field bound to an unbounded Text variable of the part.
     Variable,
     /// An action with an OnAction.
     Action,
 }
 
-/// The controls of the three FactBoxes of that page and their triggers, sorted (:178-:274): Info, Note, Mark, the variable
-/// Info and OnAfterGetRecord; Picture, Value and an action; Usage, the variable Usage, OnAfterGetCurrRecord and
-/// OnPageBackgroundTaskCompleted.
-const SORTED_RELATION_SIX_PARTS: [(&[RelationSixPartSlot], &[&str]); 3] = {
+/// The controls of the three FactBoxes of that page (:178-:274): on page Info the fields Note and Mark and the variable Info;
+/// on page Picture the field Value and an action; on page Usage the variable Usage.
+const SORTED_RELATION_SIX_PARTS: [&[RelationSixPartSlot]; 3] = {
     use RelationSixPartSlot::*;
-    [
-        (&[Field, Field, Variable], &["onaftergetrecord"]),
-        (&[Field, Action], &[]),
-        (&[Variable], &["onaftergetcurrrecord", "onpagebackgroundtaskcompleted"]),
-    ]
+    [&[Field, Field, Variable], &[Field, Action], &[Variable]]
 };
 
 /// Whether field `f` of table `table` is a Text field.
@@ -1502,13 +1549,14 @@ fn text_field(table: &al_data::TableDef, f: usize) -> bool {
     matches!(table.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_)))
 }
 
-/// Whether global `g` of object `object` is a Text variable.
+/// Whether global `g` of object `object` is an unbounded Text variable, as Kind (:433) and the parts' Info (:199) and Usage
+/// (:273) of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al are.
 fn text_global(program: &ir::Program, object: usize, g: usize) -> bool {
     program
         .objects
         .get(object)
         .and_then(|o| o.globals.get(g))
-        .is_some_and(|s| matches!(s.ty, RtType::Text(_)))
+        .is_some_and(|s| matches!(s.ty, RtType::Text(None)))
 }
 
 /// The numbers of `field` and `const` conditions of the TableRelation of a later control (`Session::later_relation_counts`).
@@ -1625,7 +1673,7 @@ impl Session {
     /// - no property but ApplicationArea on a field of Rec: ...BesideAStrongStyle, ...BesideAReadOnlyRecField;
     /// - a Text field of Rec: ...BesideAnIntegerField; without an OnValidate of its own but in the landing's slot:
     ///   ...BesideAFieldWithCodeInAPlainSlot;
-    /// - the variable's slot bound to a variable: ...WithTheVariableSlotOnARecField, a Text one:
+    /// - the variable's slot bound to a variable: ...WithTheVariableSlotOnARecField, an unbounded Text one:
     ///   ...WithACodeVariableInTheVariableSlot, and with no trigger: ...WithACodedVariableField; an array element, bound by
     ///   an expression with its setter, fails both binding and trigger (...BesideAnArrayElementControl);
     /// - no property but ApplicationArea and Editable = false on the variable's field: ...BesideAToolTipOnTheVariableField,
@@ -1633,7 +1681,7 @@ impl Session {
     /// - an OnAction on an action: ...BesideAnActionWithoutCode; no property but ApplicationArea: ...BesideACaptionedAction;
     /// - the later control's Editable a Boolean variable: ...WithAComparedEditable.
     ///
-    /// The part pages are `sorted_relation_six_parts`'s, and the parts' properties `coded_extra_parts`'s (`sorted_parts_plain`).
+    /// The parts are `coded_extra_parts`'s under `PartsFit::RelationSix` (`sorted_parts_six`).
     fn sorted_relation_six_page(
         engine: &crate::Engine,
         object: usize,
@@ -1685,61 +1733,6 @@ impl Session {
             .iter()
             .map(slot)
             .eq(SORTED_RELATION_SIX_PAGE.iter().copied().map(Some))
-    }
-
-    /// Whether the parts of page `page`, over table `table`, are the three FactBoxes of
-    /// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (:178-:274) control by control
-    /// (`RelationSixPartSlot`) and trigger by trigger (`SORTED_RELATION_SIX_PARTS`), the third enqueuing its task in its
-    /// OnAfterGetCurrRecord itself (:256). Each clause keeps main's refusal with its neighbors, shapes `coded_extra_parts` takes on
-    /// the plain page (review of al-runner PR 10037, 2026-12-03; BC 29.1 shows and saves, 3 runs of 3, but where said), all
-    /// named NewLine_SortedViewPagePropertiesLaterRelationSixConditions...:
-    /// - the controls' slots and their order: ...BesideAPartWithAnotherField, ...BesideAPartFieldOnAVariable;
-    /// - ApplicationArea on each: ...BesideAPartFieldWithoutApplicationArea (BC leaves that field off the page, and the read of
-    ///   it fails);
-    /// - a Text field: ...BesideAnIntegerPartField;
-    /// - an OnAction on an action: ...BesideAPartActionWithoutCode;
-    /// - the triggers: ...BesideAPartWithATaskErrorTrigger;
-    /// - the task enqueued in the trigger itself: ...BesideAPartEnqueuingThroughAProcedure.
-    ///
-    /// A part over another table is main's `coded_part`'s (...BesideAPartOverAnotherTable).
-    fn sorted_relation_six_parts(engine: &crate::Engine, page: &ir::Page, table: &al_data::TableDef) -> bool {
-        use RelationSixPartSlot::*;
-        let program = &engine.program;
-        let parts: Vec<usize> = page
-            .controls
-            .iter()
-            .filter(|c| c.kind == ir::ControlKind::Part)
-            .filter_map(|c| c.part_page)
-            .collect();
-        parts.len() == SORTED_RELATION_SIX_PARTS.len()
-            && parts.iter().zip(SORTED_RELATION_SIX_PARTS).all(|(&o, (slots, triggers))| {
-                let Some(part) = program.objects.get(o).and_then(|x| x.page.as_ref()) else {
-                    return false;
-                };
-                let slot = |c: &ir::Control| {
-                    let names: Vec<&str> = c.triggers.iter().map(|(n, _)| n.as_str()).collect();
-                    c.prop("applicationarea")?;
-                    match (&c.kind, names.as_slice()) {
-                        (ir::ControlKind::Field, []) if matches!(c.binding, ir::Binding::Field(f) if text_field(table, f)) => {
-                            Some(Field)
-                        }
-                        (ir::ControlKind::Field, []) if matches!(c.binding, ir::Binding::Var(g) if text_global(program, o, g)) => {
-                            Some(Variable)
-                        }
-                        (ir::ControlKind::Action, ["onaction"]) => Some(Action),
-                        _ => None,
-                    }
-                };
-                let mut names: Vec<&str> = part.triggers.iter().map(|(n, _)| n.as_str()).collect();
-                names.sort_unstable();
-                part.controls.iter().map(slot).eq(slots.iter().copied().map(Some))
-                    && names == triggers
-                    && part
-                        .triggers
-                        .iter()
-                        .filter(|(n, _)| n == "onaftergetcurrrecord")
-                        .all(|&(_, r)| Self::routine_calls(engine, o, r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1]))
-            })
     }
 
     /// Whether part page property `(name, value)` is one the parts of the repro of 9602 declare (:1360): PageType and

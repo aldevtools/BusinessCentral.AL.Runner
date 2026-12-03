@@ -8,7 +8,7 @@
 //! codeunit variables (`log_call`), its actions codeunit variables, and the one procedure that sets
 //! the Visible variable from the part page's procedure (`host_bodies_are`), the part page's one
 //! procedure holds only the measured kinds of code (`part_procedure_is`), the Visible expression is
-//! one Boolean variable (`visible_variable`).
+//! one Boolean variable (`pinned_shape::boolean_variable_prop`).
 
 use super::pinned_shape::{boolean_variable_prop, code_stmts, codeunit_var_call, text_log_routine};
 use super::*;

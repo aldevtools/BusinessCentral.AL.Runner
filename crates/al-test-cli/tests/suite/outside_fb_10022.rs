@@ -1,4 +1,4 @@
-//! The corpus probe of al-runner issue 10022 (corpus pull request 1845, open:
+//! The corpus probe of al-runner issue 10022 (corpus pull request 1845, merged at 1361918c, not pinned yet:
 //! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al:458-567,
 //! measured on BC 29.1, 8 of 8 green in 3 runs), run here until a bump pins it: on the sorted page of the
 //! page-with-code shape with the page properties (`al-vm` pages/code_inserted_coded.rs
@@ -43,12 +43,13 @@ fn issue_10022_sorted_relation_six_cells() {
 /// array element, a field of Rec or a Code variable, an Integer field or one with code of its own, a field without
 /// ApplicationArea, an action without code, its third part with another field, a task error trigger or the task enqueued
 /// through a procedure, an expression for the variable's Editable, a part field on a variable, without ApplicationArea or of
-/// Integer, a part over another table, a part action without code, a part without ApplicationArea), in another slot, or with
-/// its Editable a comparison, keep main's refusal at the landing's refresh.
+/// Integer, a part over another table, a part action without code, a part without ApplicationArea, a part's Code variable, a
+/// part with UpdatePropagation, a part field with a ToolTip), in another slot, or with its Editable a comparison, keep main's
+/// refusal at the landing's refresh.
 #[test]
 fn issue_10022_sorted_relation_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NS3 Nb Tests");
-    assert_eq!(o.len(), 32);
+    assert_eq!(o.len(), 35);
     for (name, r, _) in &o {
         let Outcome::NotRun(why) = r else {
             panic!("{name}: {r:?}");
