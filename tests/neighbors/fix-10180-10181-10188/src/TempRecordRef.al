@@ -51,38 +51,6 @@ codeunit 71885 "NSR Temp RecordRef"
     end;
 
     [Test]
-    procedure TempVar_Assign_SharesTable()
-    var
-        Rec: Record "NSR Row" temporary;
-        RR: RecordRef;
-    begin
-        Rec.Id := 1;
-        Rec.Insert();
-        RR := Rec;
-        InsertThrough(RR, 2);
-        Check(Format(RR.IsTemporary()) + Format(Rec.Count()), 'Yes2');
-    end;
-
-    [Test]
-    procedure TempTable_Param_Count()
-    var
-        Rec: Record "NSR Buffer";
-    begin
-        Rec.Id := 1;
-        Rec.Insert();
-        Check(Format(CountOf(Rec)), '1');
-    end;
-
-    [Test]
-    procedure TempVar_Param_InsertSeenByRecord()
-    var
-        Rec: Record "NSR Row" temporary;
-    begin
-        InsertThrough(Rec, 5);
-        Check(Format(Rec.Count()), '1');
-    end;
-
-    [Test]
     procedure Normal_Assign_Unchanged()
     var
         Rec: Record "NSR Row";
@@ -118,6 +86,38 @@ codeunit 71885 "NSR Temp RecordRef"
         RR.GetTable(Rec);
         Check(Format(RR.Count()), '1');
     end;
+    [Test]
+    procedure TempVar_Assign_SharesTable()
+    var
+        Rec: Record "NSR Row" temporary;
+        RR: RecordRef;
+    begin
+        Rec.Id := 1;
+        Rec.Insert();
+        RR := Rec;
+        InsertThrough(RR, 2);
+        Check(Format(RR.IsTemporary()) + Format(Rec.Count()), 'Yes2');
+    end;
+
+    [Test]
+    procedure TempTable_Param_Count()
+    var
+        Rec: Record "NSR Buffer";
+    begin
+        Rec.Id := 1;
+        Rec.Insert();
+        Check(Format(CountOf(Rec)), '1');
+    end;
+
+    [Test]
+    procedure TempVar_Param_InsertSeenByRecord()
+    var
+        Rec: Record "NSR Row" temporary;
+    begin
+        InsertThrough(Rec, 5);
+        Check(Format(Rec.Count()), '1');
+    end;
+
 }
 
 codeunit 71886 "NSR Rollback"

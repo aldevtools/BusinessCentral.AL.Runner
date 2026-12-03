@@ -11,6 +11,15 @@ codeunit 71880 "NSR Collections"
     end;
 
     [Test]
+    procedure ListSet_TwoArgs_IntegerItems()
+    var
+        L: List of [Integer];
+    begin
+        L.Add(1);
+        Check(Format(L.Set(3, 2)), 'No');
+    end;
+
+    [Test]
     procedure ListSetOld_TextInRange_Served()
     var
         L: List of [Text];
@@ -32,6 +41,15 @@ codeunit 71880 "NSR Collections"
     end;
 
     [Test]
+    procedure DictionarySetOld_TextKey_Served()
+    var
+        D: Dictionary of [Text, Integer];
+        Old: Integer;
+    begin
+        Check(Format(D.Set('a', 1, Old)) + Format(D.Set('a', 2, Old)) + Format(Old), 'NoYes1');
+    end;
+
+    [Test]
     procedure ListSetOld_TextFarPastEnd_LastErrorText()
     var
         L: List of [Text];
@@ -49,15 +67,6 @@ codeunit 71880 "NSR Collections"
     begin
         L.Add(1);
         Check(Format(L.Set(3, 2, Old)), 'No');
-    end;
-
-    [Test]
-    procedure ListSet_TwoArgs_IntegerItems()
-    var
-        L: List of [Integer];
-    begin
-        L.Add(1);
-        Check(Format(L.Set(3, 2)), 'No');
     end;
 
     [Test]
@@ -128,15 +137,6 @@ codeunit 71880 "NSR Collections"
         L.Add(1);
         L.GetRange(2, 0, R);
         Check(Format(R.Count()), '0');
-    end;
-
-    [Test]
-    procedure DictionarySetOld_TextKey_Served()
-    var
-        D: Dictionary of [Text, Integer];
-        Old: Integer;
-    begin
-        Check(Format(D.Set('a', 1, Old)) + Format(D.Set('a', 2, Old)) + Format(Old), 'NoYes1');
     end;
 
     [Test]

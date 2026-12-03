@@ -40,12 +40,10 @@ const OTHER_CODES: [&str; 16] = [
 
 /// The answer of `Format(v, length, template)` for a measured cell, `None` for any other.
 pub(super) fn serve(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -> Option<Result<String, String>> {
-    let Value::Boolean(b) = v else {
+    // The cells ran in a test codeunit: GlobalLanguage 1033 or 1031, the session's own region, outside a report.
+    let (Value::Boolean(b), 1033 | 1031, None, None) = (v, ctx.language(), ctx.region(), ctx.region_unpinned()) else {
         return None;
     };
-    if !matches!(ctx.language(), 1033 | 1031) || ctx.region().is_some() {
-        return None;
-    }
     let out = match lone(template) {
         Some(r) if length == 0 => r,
         Some(_) => return None,

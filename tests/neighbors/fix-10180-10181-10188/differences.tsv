@@ -8,3 +8,7 @@ NSR Boolean Format::StandardFormat10_String_Served	ASSUMED format-boolean-number
 NSR Temp RecordRef::TempVar_Assign_SharesTable	ASSUMED temporary-record-into-recordref (corpus PR 1889, RecordToRecordRefTemp.al:258)
 NSR Temp RecordRef::TempTable_Param_Count	ASSUMED temporary-record-into-recordref (corpus PR 1889, RecordToRecordRefTemp.al:258)
 NSR Temp RecordRef::TempVar_Param_InsertSeenByRecord	ASSUMED temporary-record-into-recordref (corpus PR 1889, RecordToRecordRefTemp.al:614)
+NSR Boolean Format::Length_Format2_NegativeLonger_1033_Served	ASSUMED format-boolean-number-codes (corpus PR 1889, FMBooleanNumber.al:340)
+NSR Collections::GetRange_IndexZeroCountTwo_LastErrorCode	REFUSED GetLastErrorCode of an error whose text is not pinned
+NSR Collections::GetRange_IntegerPastEnd_LastErrorCode	REFUSED GetLastErrorCode of an error whose text is not pinned
+NSR Collections::ListSetOld_TextFarPastEnd_LastErrorText	REFUSED GetLastErrorText of an error whose text is not pinned

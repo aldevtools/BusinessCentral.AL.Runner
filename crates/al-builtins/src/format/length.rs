@@ -12,13 +12,19 @@ use std::cmp::Ordering;
 
 /// The text of `v` (`s`) in standard format `standard` with a length no type rule of `format_value` took. A length of 0
 /// keeps the text.
-pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32) -> Result<String, FormatFail> {
+pub(super) fn rest(
+    v: &Value,
+    standard: i32,
+    s: String,
+    length: i32,
+    ctx: &dyn FormatCtx,
+) -> Result<String, FormatFail> {
     let chars = s.chars().count();
     let fit = fit(chars, length);
     if length == 0 {
         return Ok(s);
     }
-    if let Some(out) = boolean_cell(v, standard, &s, length) {
+    if let Some(out) = boolean_cell(v, standard, &s, length, ctx) {
         return Ok(out);
     }
     if measured(v, standard, fit, length > 0) || measured_length(v, standard, chars, length) {
@@ -31,23 +37,23 @@ pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32) -> Result<S
     )))
 }
 
-/// `Format(v, length, standard)` of a Boolean in the cells open corpus PR 1889 measured (format-evaluate/format-matrix/
-/// FMBooleanNumber.al:320-362, `len5 n0` .. `len2 n9`; BC 27.5, 28.5, 29.0), flagged `format-boolean-number-codes`: in formats
-/// 0, 2 and 9 a positive length pads the text on the right with blanks or cuts it (`Yes  `, `Ye`, `1    `, `true `, `tr`); in
-/// format 2 a negative length longer than the text keeps it. `None` for every other value, format, sign and fit.
-fn boolean_cell(v: &Value, standard: i32, s: &str, length: i32) -> Option<String> {
-    let Value::Boolean(_) = v else {
+/// `Format(v, length, 2)` of a Boolean with a negative length longer than its text keeps the text (`1`, `0`): open corpus PR
+/// 1889, format-evaluate/format-matrix/FMBooleanNumber.al:340 and :384 (`len-5 n2`; BC 27.5, 28.5, 29.0), measured under
+/// GlobalLanguage 1033 and the session's own region, flagged `format-boolean-number-codes`. (A positive length on a Boolean
+/// is `format_value`'s, before this.) `None` for every other value, format, fit, language and region.
+fn boolean_cell(v: &Value, standard: i32, s: &str, length: i32, ctx: &dyn FormatCtx) -> Option<String> {
+    let (Value::Boolean(_), 2, true, Ordering::Less, 1033, None) = (
+        v,
+        standard,
+        length < 0,
+        fit(s.chars().count(), length),
+        ctx.language(),
+        ctx.region(),
+    ) else {
         return None;
     };
-    let chars = s.chars().count();
-    let out = match (standard, usize::try_from(length)) {
-        (0 | 2 | 9, Ok(l)) if l >= chars => format!("{s:<l$}"),
-        (0 | 2 | 9, Ok(l)) => s.chars().take(l).collect(),
-        (2, Err(_)) if fit(chars, length) == Ordering::Less => s.to_string(),
-        _ => return None,
-    };
     crate::assumptions::assume(crate::assumptions::Assumption::FormatBooleanNumberCodes);
-    Some(out)
+    Some(s.to_string())
 }
 
 /// How a text of `chars` characters compares with the length.
@@ -663,7 +669,7 @@ mod tests {
             (Value::Date(day, false), 30, 4),
             (stamp.clone(), 30, 0),
             (dec.clone(), -10, 9),
-            (Value::Boolean(true), -10, 2),
+            (Value::Boolean(true), -10, 9),
             // A text exactly as long as the length, where no case measures that cell.
             (Value::Integer(123), 3, 0),
             (dec, 3, 0),
@@ -685,6 +691,8 @@ mod tests {
         let stamp = Value::DateTime((i64::from(day_from_civil(2024, 3, 5)) - 1) * 86_400_000 + 49_506_000 + 1);
         let ok = |v: &Value, length: i32, standard: i32| fmt(v, length, standard).unwrap();
         assert_eq!(ok(&Value::Integer(42), 5, 0), "   42");
+        // A Boolean in format 2 with a negative length longer than its text (`boolean_cell`, corpus PR 1889).
+        assert_eq!(ok(&Value::Boolean(true), -10, 2), "1");
         assert_eq!(ok(&Value::Integer(42), -10, 0), "42");
         assert_eq!(ok(&Value::Decimal(Decimal::new(15, 1)), 5, 0), "  1.5");
         assert_eq!(ok(&Value::Decimal(Decimal::new(15, 1)), -10, 0), "1.5");

@@ -18,6 +18,22 @@ codeunit 71882 "NSR Boolean Format"
     end;
 
     [Test]
+    procedure StandardFormat10_String_Served()
+    var
+        R: Text;
+    begin
+        asserterror R := Format(false, 0, '<Standard Format,10>');
+        Check(GetLastErrorText(), 'Standard format number 10 does not exist for the type ''Char''.');
+    end;
+
+    [Test]
+    procedure Length_Format2_NegativeLonger_1033_Served()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(true, -5, 2), '1');
+    end;
+
+    [Test]
     procedure Number_French()
     var
         Saved: Integer;
@@ -58,15 +74,6 @@ codeunit 71882 "NSR Boolean Format"
     end;
 
     [Test]
-    procedure StandardFormat10_String_Served()
-    var
-        R: Text;
-    begin
-        asserterror R := Format(false, 0, '<Standard Format,10>');
-        Check(GetLastErrorText(), 'Standard format number 10 does not exist for the type ''Char''.');
-    end;
-
-    [Test]
     procedure MonthWidth_Alone()
     var
         R: Text;
@@ -98,4 +105,34 @@ codeunit 71882 "NSR Boolean Format"
     begin
         Check(Format(true, 0, '<Text>'), 'Yes');
     end;
+    [Test]
+    procedure Length_Format2_NegativeLonger_German()
+    var
+        Saved: Integer;
+        R: Text;
+    begin
+        Saved := GlobalLanguage();
+        GlobalLanguage(1031);
+        R := Format(false, -5, 2);
+        GlobalLanguage(Saved);
+        Check(R, '0');
+    end;
+
+    [Test]
+    procedure Length_Format9_NegativeLonger()
+    begin
+        Check(Format(true, -5, 9), 'true');
+    end;
+
+    [Test]
+    procedure Length_Format2_NegativeShorter()
+    begin
+        Check(Format(true, -1, 2), '1');
+    end;
+    [Test]
+    procedure Length_Format0_NegativeLonger_MainRule()
+    begin
+        Check(Format(false, -5, 0), 'No');
+    end;
+
 }
