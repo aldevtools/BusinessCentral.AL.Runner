@@ -161,7 +161,8 @@ impl Session {
     /// - an empty value (not quoted, `""`, or `" "` but for a Text field) of a Code, Text, Date, Time or DateTime field is the
     ///   empty value of its type (`""` for a Text field, `" "` keeps its blank: :536); of an Integer, BigInteger, Decimal,
     ///   Option, Enum, Boolean or Guid field Evaluate fails (:564-860, :896, :1349 `A,""`), its last error and its statement
-    ///   form not measured: with the result used false with a last error no reader may read, as a statement refused;
+    ///   form not measured: main's error where main's reader fails too, else with the result used false with a last error no
+    ///   reader may read, as a statement refused;
     /// - another value raises the error of its field's type, which the caller turns into the last error when the result is
     ///   used (EvaluateRecordIdKeyErrors.al:71-535): an Option field reads a member name in any case and an ordinal
     ///   (`evaluate_option_key_part`, :215-263), a Boolean field reads `1` and `true` as Yes (:343, :359).
@@ -188,28 +189,48 @@ impl Session {
         if parts.len() > 1 && parts.last().is_some_and(|(v, quoted)| !quoted && v.is_empty()) {
             parts.pop();
         }
-        let r = self.measured_parts(t, &kinds, &parts, number);
         let place = self.place_key_values(t, k, number);
+        let Some(r) = self.measured_parts(t, &kinds, &parts, number) else {
+            if let Err(Signal::Error(_)) = place {
+                return place;
+            }
+            assume(Assumption::EvaluateRecordIdKeyValues);
+            return self.unmeasured_empty_value();
+        };
         if !same_answer(&r, &place) {
             assume(Assumption::EvaluateRecordIdKeyValues);
         }
         r
     }
 
-    /// The key values of `parts` (the trailing empty value dropped) for `measured_key_values`.
+    /// The failure of an empty value of a number, Option, Enum, Boolean or Guid field where main's reader does not fail: with
+    /// the result used false with a last error no reader may read, as a statement refused (neither measured).
+    fn unmeasured_empty_value(&self) -> Result<Option<Vec<Value>>, Signal> {
+        if self.ret_used {
+            return Err(Signal::Error(Box::new(al_builtins::native::unpinned_error_for(
+                "evaluate-record-id-key-values: the last error of an empty key value",
+            ))));
+        }
+        Err(Signal::unsupported(
+            "Evaluate into a RecordId of an empty key value of a number, Option, Enum, Boolean or Guid field as a statement (not measured)",
+        ))
+    }
+
+    /// The key values of `parts` (the trailing empty value dropped) for `measured_key_values`; `None` for an empty value of a
+    /// number, Option, Enum, Boolean or Guid field (Evaluate fails, how it fails is not measured).
     fn measured_parts(
         &mut self,
         t: &TableDef,
         kinds: &[Kind],
         parts: &[(String, bool)],
         number: i64,
-    ) -> Result<Option<Vec<Value>>, Signal> {
+    ) -> Option<Result<Option<Vec<Value>>, Signal>> {
         if parts.len() > kinds.len() {
-            return Ok(None);
+            return Some(Ok(None));
         }
         // A Code and a Text field: the pinned reader of that key (errors/Y68Small.al:65-180).
         if let Some(key) = crate::recordid_code_text::code_text_key(t, parts) {
-            return Ok(key);
+            return Some(Ok(key));
         }
         let mut key = Vec::new();
         for ((v, _), (&p, &kind)) in parts.iter().zip(t.keys[0].iter().zip(kinds)) {
@@ -224,28 +245,25 @@ impl Session {
                         key.push(Value::default_for(ty));
                         continue;
                     }
-                    _ if self.ret_used => {
-                        return Err(Signal::Error(Box::new(al_builtins::native::unpinned_error_for(
-                            "evaluate-record-id-key-values: the last error of an empty key value",
-                        ))));
-                    }
-                    _ => {
-                        return Err(Signal::unsupported(
-                            "Evaluate into a RecordId of an empty key value of a number, Option, Enum, Boolean or Guid field as a statement (not measured)",
-                        ));
-                    }
+                    _ => return None,
                 }
             }
             if let RtType::Option(members) = ty {
-                key.push(self.evaluate_option_key_part(t, p, members, v)?);
+                match self.evaluate_option_key_part(t, p, members, v) {
+                    Ok(x) => key.push(x),
+                    Err(e) => return Some(Err(e)),
+                }
                 continue;
             }
             let used = std::mem::replace(&mut self.ret_used, false);
             let r = al_builtins::evaluate::evaluate_key_part(self, ty, v, number);
             self.ret_used = used;
-            key.push(r?);
+            match r {
+                Ok(x) => key.push(x),
+                Err(e) => return Some(Err(e)),
+            }
         }
-        Ok(Some(key))
+        Some(Ok(Some(key)))
     }
 }
 

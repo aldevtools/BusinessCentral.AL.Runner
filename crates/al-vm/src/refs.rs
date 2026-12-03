@@ -473,17 +473,17 @@ impl Session {
         // `Signal::Error` (a key value the table rejects, EvaluateRecordIdTableNumber.al:140 `97413: abc`,
         // EvaluateRecordIdTableNumberReaders.al:422-476) and a `Signal::Unsupported` (a quote not closed, :489, :518; a key
         // shape `evaluate_record_key` refuses; a table of an app not compiled). Every other signal is raised.
-        // A key text `recordid_key_values` measures keeps its own answer, also when it rejects the key
-        // (format-evaluate/EvaluateRecordIdKeyErrors.al:71-535, corpus PR 1877).
+        // A key text `recordid_key_values` measures keeps the error of a value it rejects (format-evaluate/
+        // EvaluateRecordIdKeyErrors.al:71-535, corpus PR 1877); an error whose text is not measured is main's false.
         let measured = self.measured_key_text_of(object, key_text);
         match self.record_id_of_table(object, key_text, number, true) {
             Ok(Some(id)) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
                 Ok(Some(id))
             }
-            r if measured => {
+            Err(Signal::Error(e)) if measured && !al_builtins::native::text_unpinned(&e) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
-                r
+                Err(Signal::Error(e))
             }
             Ok(None) | Err(Signal::Error(_) | Signal::Unsupported(..)) => Ok(None),
             Err(other) => Err(other),
