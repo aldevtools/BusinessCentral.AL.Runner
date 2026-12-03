@@ -193,6 +193,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         marked_uses,
         raise_watch,
         global_setups: _,
+        failed_asks,
     } = e;
     let crate::platform::EventStats {
         calls: _,
@@ -204,6 +205,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         no_client_test_session: _,
         // `Session::set_own_login`: set by al-testrun on a test codeunit's session after it is made, never on install code's.
         own_login: _,
+        // `Session::mark_identity_reads`: set by al-testrun on a test codeunit's session, never on install code's.
+        identity_marks: _,
     } = &**event_stats;
     vec![
         reads::live_as_new(
@@ -249,6 +252,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         reads::as_new(next_carried_kept.is_empty(), "events.next_carried_kept"),
         reads::as_new(publisher_var_lens.is_empty(), "events.publisher_var_lens"),
         reads::as_new(*unpinned_event_depth == 0, "events.unpinned_event_depth"),
+        // Noted only in the host's session (setup_ask_cells.rs), never in an install session.
+        reads::as_new(failed_asks.is_empty(), "events.failed_asks"),
         reads::elsewhere(
             !skip_dependency_subscribers,
             "events.skip_dependency_subscribers",

@@ -149,6 +149,7 @@ fn a_blob_row_read_back_from_the_bytes_keeps_every_buffer_field() {
         buf.line_breaks = al_builtins::stream_line_breaks::LineBreakHistory::cleared(5);
         buf.line_breaks.in_creates = 2;
         buf.line_breaks.in_uses = 4;
+        buf.line_breaks.xml_main_after_stop = Some(vec![0xEF, b'a']);
     }
     let ours = format!("{:?}", *row_blob(&b).borrow());
     assert!(

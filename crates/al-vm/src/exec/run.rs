@@ -243,8 +243,8 @@ impl Session {
                 }
                 Op::Const { d, k } => set(&mut f.locals[d as usize], self.constant_once(&chunk.consts[k as usize])),
                 Op::ConstBesideLiteral { d, k } => set(&mut f.locals[d as usize], beside(&chunk.consts[k as usize])),
-                Op::LoadGlobal { d, i } => {
-                    let v = self.global_value(i as usize, f)?;
+                Op::LoadGlobal { d, i } | Op::LoadGlobalUnread { d, i } => {
+                    let v = self.global_value_as(i as usize, f, matches!(op, Op::LoadGlobal { .. }))?;
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::SingleWrite { i, kind } => self.single_write_op(i as usize, kind, f),
@@ -618,6 +618,7 @@ impl Session {
     #[inline(never)]
     fn run_special(&mut self, site: &SpecialSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         use al_builtins::builtin_id::ids;
+        self.runner_log_op(Some(site.id));
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
                 let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
@@ -789,6 +790,7 @@ impl Session {
 
     #[inline(never)]
     fn op_dotnet(&mut self, site: &DotNetSite, f: &mut Frame, d: u16, nl: u16) -> Result<(), Signal> {
+        self.runner_log_op(None);
         let v = self.run_dotnet(site, f, nl)?;
         set(&mut f.locals[d as usize], v);
         Ok(())
@@ -1118,7 +1120,8 @@ impl Session {
             return Ok(answer);
         }
         self.ret_used = site.ret_used;
-        let result = native(self, recv.as_mut(), &mut values);
+        let result =
+            al_builtins::conv::option_field_variant::call_on_receiver(native, self, recv.as_mut(), &mut values);
         // In the order `run_native` lets go of them: the receiver, then the operands.
         drop(recv);
         self.return_vec(values);
@@ -1393,6 +1396,7 @@ impl Session {
     /// `Op::Builtin`: runs the builtin on its short or full path, then lets the profiler book a pending tick to it.
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
+        self.runner_log_op(Some(site.id));
         let v = match (site.plain, site.native, site.stream_local) {
             (true, Some(native), _) => self.run_plain_builtin(site, native, f, nl),
             (_, Some(native), Some(i)) if holds_stream(&f.locals[i as usize]) => {
@@ -1631,10 +1635,14 @@ fn holds_stream(v: &Value) -> bool {
     )
 }
 
-/// The arguments of a builtin as it gets them when one is a TextConstant a Variant held (`al_builtins::conv::text_constant`).
+/// The arguments of a builtin as it gets them when one is a TextConstant or a captioned Option field a Variant held
+/// (`al_builtins::conv::text_constant`).
 #[inline]
 fn text_constant_arguments(site: &BuiltinSite, values: &mut [Value]) -> Result<(), Signal> {
-    if !values.iter().any(|v| matches!(v, Value::TextConst(..))) {
+    if !values
+        .iter()
+        .any(|v| matches!(v, Value::TextConst(..) | Value::CaptionedOption(_)))
+    {
         return Ok(());
     }
     al_builtins::conv::text_constant::read_arguments(site.id.name(), values, |i| {

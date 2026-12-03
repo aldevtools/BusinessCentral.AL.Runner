@@ -814,11 +814,11 @@ impl CorpusRuntime {
                         // ADR-063: the kept compile grown by this run's other apps, which follow its apps. The kept
                         // apps' sources are not read again: the kept compile has them.
                         Grow::From(kept, keep) => {
-                            let apps = std::mem::take(&mut apps);
                             let (ws, lowered, kept) = grow_from_kept(
                                 *kept,
                                 keep,
-                                apps,
+                                manifests,
+                                std::mem::take(&mut apps),
                                 &kinds,
                                 &dep_symbols,
                                 symbols,
@@ -921,7 +921,7 @@ impl CorpusRuntime {
             .then(|| (lowered.program.apps.clone(), lowered.program.sources.clone()));
         // Nothing else holds the program yet (a kept compile leaves it to the run, `al_sema::lower::Growable`), so this
         // does not copy it.
-        super::apply_manifests::apply(&mut lowered.program, manifests, &opts.layout_sources);
+        super::apply_manifests::apply(&mut lowered.program, manifests, opts, &ws);
         // The source lines of an app that includes its source in the symbols (the Code Coverage `Line`).
         {
             let program = std::sync::Arc::make_mut(&mut lowered.program);
@@ -1407,8 +1407,9 @@ impl CorpusRuntime {
             let reset_ns = std::sync::atomic::AtomicU64::new(0);
             // Writing the snapshot the test threads read (the first pass on several threads does it).
             let mut encode_time = std::time::Duration::ZERO;
-            super::install_once::begin_pass(&engine, &pass.resources);
             let (refused, skip) = pass_refused(install_read_resources, pass, &passes, &triggers);
+            // The texts the entry's tests run with; a pass that runs none (`refused`) ran with none.
+            let installed = super::install_once::begin_pass(&engine, &pass.resources).filter(|_| refused.is_none());
             let mut triggered: Option<String> = None;
             let (opts_only, limit) = (&pass.only, pass.limit);
             // The test codeunits to run, in the order the report lists them.
@@ -1722,6 +1723,7 @@ impl CorpusRuntime {
                         cells: None,
                         skipped_by_option: false,
                         ran_after_refused: None,
+                        refusal: None,
                     })
                 };
                 match r.result {
@@ -1823,11 +1825,7 @@ impl CorpusRuntime {
                 entry_ranges.push(start..list.len());
             }
             triggers.push(triggered);
-            pass_times.push(PassTime {
-                reset: encode_time
-                    + std::time::Duration::from_nanos(reset_ns.load(std::sync::atomic::Ordering::Relaxed)),
-                wall: pass_started.elapsed(),
-            });
+            pass_times.push(PassTime::ended(pass_started, encode_time, &reset_ns, installed));
         }
         let installs_end = super::install_once::end_run(&engine, &installs);
         let login_replay = crate::login_start::phases(&engine);
@@ -2576,8 +2574,9 @@ pub(super) fn observed_detail(lowered: &Lowered, seen: &Observed) -> explain::Te
 /// for it: the next pass has the kept compile's apps, not this pass's own.
 #[allow(clippy::too_many_arguments)]
 fn grow_from_kept(
-    kept: KeptCompile,
+    mut kept: KeptCompile,
     keep: bool,
+    manifests: &[Manifest],
     mut apps: Vec<al_sema::workspace::AppSource>,
     kinds: &[al_sema::AppKind],
     dep_symbols: &[Option<BTreeSet<String>>],
@@ -2586,6 +2585,9 @@ fn grow_from_kept(
     roots: al_sema::check::Roots,
 ) -> Result<(al_sema::Workspace, al_sema::lower::Lowered, Option<GrowKept>), String> {
     let n_kept = kept.ws.apps.len();
+    // The grown compile's implied dependencies are this pass's (al-sema `workspace/implied_use.rs`).
+    kept.ws
+        .set_implied_dependencies(internals_grant::implied_dependencies(&apps, manifests));
     let more = apps.split_off(n_kept);
     retire(apps);
     let grow = if keep { al_sema::lower::grow_growable } else { grow_only };

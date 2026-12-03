@@ -87,6 +87,13 @@ impl Maker<'_> {
         }
     }
 
+    pub(crate) fn library_handle(&self, id: NodeId) -> Rc<RefCell<LibraryValue>> {
+        match self.made(id) {
+            Made::Library(_, r) => r.clone(),
+            _ => unreachable!("a library node"),
+        }
+    }
+
     pub(crate) fn globals(&self, id: NodeId) -> &TableGlobals {
         match self.made(id) {
             Made::Globals(g) => g,

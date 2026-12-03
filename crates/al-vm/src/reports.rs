@@ -894,6 +894,7 @@ impl Session {
                     for a in &r.assumes {
                         al_builtins::assumptions::assume(*a);
                     }
+                    schema.engine.events.apps.mark_reached(object);
                     Ok(schema)
                 }
                 Some(why) => unsupported(format!("Report \"{}\": {why}", schema.name())),
@@ -3160,10 +3161,7 @@ impl Session {
         // static subscriber of streams/TestReportLayoutByNameMergerCapture.al:47-75 inserts a row on every render, and the
         // SaveAs of reports/layouts-saveas/ReportMergerLabelsSM.al:54-75 and :76-95 runs inside the used TrySaveAs,
         // ReportMergerFixtures.al:367-380, and passes on BC).
-        let used_tries = std::mem::take(&mut self.tx.used_tries);
-        let raised = self.raise(&call, &mut args);
-        self.tx.used_tries = used_tries;
-        raised?;
+        self.outside_used_tries(|s| s.raise(&call, &mut args))?;
         if matches!(args[6], Value::Boolean(true)) {
             Ok(Value::Boolean(true))
         } else {

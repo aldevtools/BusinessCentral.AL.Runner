@@ -141,3 +141,36 @@ fn a_trigger_that_does_not_read_xrec_and_the_pinned_after_modify_run() {
         assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{codeunit}: {o:?}");
     }
 }
+
+/// The refusal names the first fact of the measured call shape that does not hold (diagnostics, ADR-009; al-runner issue
+/// 6924): the same refusal, one text per fact (`records/ext_trigger_xrec.rs` `ExtXrecMiss`).
+#[test]
+fn the_refusal_names_the_fact_that_failed() {
+    let not_run = |o: &[(String, Outcome)], fact: &str| {
+        assert!(
+            matches!(o, [(_, Outcome::NotRun(why))] if why.contains(MARK) && why.contains(fact)),
+            "{fact}: {o:?}"
+        );
+    };
+    not_run(
+        &run_unmeasured("Z Read"),
+        "(an adhoc key or descending order on the record)",
+    );
+    let attribute = SRC.replace("    procedure Run(How", "    [NonDebuggable] procedure Run(How");
+    not_run(
+        &al_testkit::outcomes_in(&attribute, "Z Read"),
+        "(a procedure that declares an attribute runs between the [Test] method and the call)",
+    );
+    let touched = SRC.replace(
+        "trigger OnInsert() begin end;",
+        "trigger OnInsert() begin if Rec.IsEmpty() then; end;",
+    );
+    not_run(
+        &al_testkit::outcomes_in(&touched, "Z Read"),
+        "(a record method ran on Rec since the call)",
+    );
+    not_run(
+        &run("Z Proc"),
+        "(a procedure called on Rec while the trigger runs, in a chain the corpus does not measure)",
+    );
+}

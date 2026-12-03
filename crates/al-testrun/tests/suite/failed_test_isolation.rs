@@ -244,7 +244,9 @@ fn shapes_the_probe_does_not_measure_keep_mains_result() {
     let plain: Vec<_> = o.iter().map(|r| (r.0, r.1.clone(), r.2.clone())).collect();
     let of = |t: &str| super::runner_isolation::outcome(&plain, t).clone();
     assert!(not_run(&of("C_RecordRefReads"), "'P4RR'"), "{o:?}");
-    assert!(not_run(&of("B_FirstReads"), "'P4S1'"), "{o:?}");
+    // The first sequence was inserted before a Record write and a Commit(): kept whatever the failed test does after (C1
+    // SqCommitFail.al:31, SqReader.al:54); the second insert after the Commit() does not change it (al-vm `sequence_tx.rs`).
+    flagged(&o, "B_FirstReads", "OBS cur=1 next=1", SEQ);
     clean(&o, "C_AutoRollbackReads", "OBS missing");
     // IsolatedStorage is not measured in the failed test (only in an earlier one, D4 SqCommitFail.al:878).
     assert!(not_run(&of("B_IsolatedStorageReads"), "'P4IS'"), "{o:?}");
@@ -505,6 +507,7 @@ codeunit 50783 "P4 Own Trigger"
 #[test]
 fn session_builtins_of_microsofts_subscribers_count_with_the_record_call() {
     let manifest = |p: &str| al_testrun::runtime::Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -517,6 +520,7 @@ fn session_builtins_of_microsofts_subscribers_count_with_the_record_call() {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,
@@ -1231,13 +1235,15 @@ fn on_bc_27_and_28_the_arms_only_pr_1572_measured_are_refused() {
         for (test, key) in [
             ("C_HelperExactReads", "'P4HX'"),
             ("C_WriteThenWriteReads", "'P4WW'"),
-            // S2E of PR 1572: an insert in the failed test's own body, then a Record write.
-            ("C_InsertInFailedWriteReads", "'P4IW'"),
             // S2G of PR 1572: the insert, then a Commit() of the failed test's body, then nothing (C3 of PR 1465 commits
             // before the insert, and keeps).
             ("C_InsertCommitReads", "'P4IC'"),
         ] {
             assert!(not_run(&row(&o, test).2, key), "BC {major} {test}: {o:?}");
         }
+        // S2E of PR 1572 (an insert in the failed test's own body, then a Record write) is PC13 of corpus PR 1713 on every
+        // version (tests/al-language-isolation-probe/src/SqPlainRow.al:2556, header :24): gone.
+        let r = row(&o, "C_InsertInFailedWriteReads");
+        assert_eq!(r.2, Outcome::Fail("OBS missing".into()), "BC {major}: {o:?}");
     }
 }

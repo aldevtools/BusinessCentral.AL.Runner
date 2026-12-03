@@ -168,11 +168,11 @@ pub(super) fn get_child_elements(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     unassigned_element::check(&r, unassigned_element::Member::GetChildElements, a, c.ret_used())?;
     let h = recv(r)?;
     Ok(match a.len() {
-        0 => list_of(child_elements(&h, None)),
+        0 => list_from(child_elements(&h, None), ListCall::ChildElements, &h),
         1 => {
             let n = arg_text(a, 0)?;
             check_name(&n)?;
-            list_of(child_elements(&h, Some((&n, None))))
+            list_from(child_elements(&h, Some((&n, None))), ListCall::ChildElementsNamed, &h)
         }
         _ => {
             let (n, u) = (arg_text(a, 0)?, arg_text(a, 1)?);
@@ -184,7 +184,8 @@ pub(super) fn get_child_elements(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
 
 pub(super) fn get_child_nodes(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     unassigned_element::check(&r, unassigned_element::Member::GetChildNodes, a, c.ret_used())?;
-    Ok(list_of(children_of(&recv(r)?)))
+    let h = recv(r)?;
+    Ok(list_from(children_of(&h), ListCall::ChildNodes, &h))
 }
 
 pub(super) fn all_descendants(h: &Handle, out: &mut Vec<Handle>) {
@@ -224,7 +225,10 @@ pub(super) fn get_descendant_elements(_: &mut dyn Ctx, r: Option<&mut Value>, a:
             _ => false,
         })
     });
-    Ok(list_of(v))
+    Ok(match want {
+        None => list_from(v, ListCall::DescendantElements, &h),
+        Some(_) => list_of(v),
+    })
 }
 
 /// Whether a Variant that holds an XmlNode holds an element (see `native::variant_is`).

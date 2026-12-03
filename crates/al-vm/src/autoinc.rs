@@ -38,6 +38,17 @@ impl Session {
         self.autoinc = c.0;
     }
 
+    /// The tables (object index) whose AutoIncrement counter differs between this session and `other`, in any company: the
+    /// next value an insert there takes differs. al-testrun runtime/held_login.rs `against_fresh` counts them with the
+    /// tables whose rows differ (runner issue 10078).
+    pub fn auto_increment_tables_differing(&self, other: &Session) -> std::collections::BTreeSet<u32> {
+        let (mine, theirs) = (&self.autoinc, &other.autoinc);
+        (mine.iter().filter(|(k, v)| theirs.get(*k) != Some(*v)))
+            .chain(theirs.iter().filter(|(k, _)| !mine.contains_key(*k)))
+            .map(|((_, t), _)| *t)
+            .collect()
+    }
+
     /// The AutoIncrement field of the table, if it has one this runtime can drive.
     pub(crate) fn auto_increment_field(&self, t: &TableDef) -> Result<Option<usize>, Signal> {
         let schema = self.engine.program.objects[t.object as usize]
@@ -228,7 +239,7 @@ impl Session {
         if reset {
             self.autoinc.insert(slot, 0);
         }
-        self.deletes += 1;
+        self.writes.delete();
         al_data::Store::delete_all(&mut self.store, &cx, t, &filters).map_err(store_err)?;
         // A temporary record was refused above; an install Truncate leaves an unseeded table unseeded, as DeleteAll does.
         self.forget_install_emptied(&cx, t, false);

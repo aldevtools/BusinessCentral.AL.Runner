@@ -33,6 +33,7 @@ mod filter_error;
 mod flowfield_key;
 mod insert_buffer;
 mod measured_setfilter;
+mod option_caption_filter;
 mod option_filter_error;
 mod placeholder_wildcard_edge;
 mod setfilter_empty_or_side;
@@ -43,15 +44,16 @@ pub(crate) use insert_buffer::{DeferredInsert, InsertKind, InsertQueue};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
+pub(crate) mod insert_delete_cells;
 pub(crate) mod insert_delete_xrec;
 mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
 mod validate_event_xrec;
+pub(crate) mod xrec_operation;
 mod xrec_route_cells;
-pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
-use insert_delete_xrec::{CallKind, XREC_OF_INSERT_DELETE_CALL};
+use insert_delete_xrec::{ByStatement, CallKind, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 pub(crate) use validate_event_xrec::ValidateEvent;
@@ -521,7 +523,47 @@ impl Session {
         }
     }
 
-    /// Why the caption of the table with object index `object` is not pinned, if it is not.
+    /// The key values of `Get(RecordId)` on table `t` (`args`), or the answer of `Get` when the RecordId names no row of `t`;
+    /// `Continue(None)` when `args` is no RecordId. `Get(RecordId)`: the row the RecordId names, as RecordRef.Get(RecordId)
+    /// does (corpus recordref-fieldref/recordref/TestRecordRefKeys.al:48). The Record form is pinned for a row that exists
+    /// (record/TestSetAutoCalcFieldsOnGet.Codeunit.al:68-79; Base Application's Item Category Management does
+    /// `ItemCategory.Get(RecId)`).
+    pub(crate) fn get_record_id_key(
+        &mut self,
+        t: &TableDef,
+        args: &[Value],
+    ) -> std::ops::ControlFlow<Result<Value, Signal>, Option<Vec<Value>>> {
+        use al_builtins::value::LibraryValue as L;
+        use std::ops::ControlFlow::{Break, Continue};
+        let [Value::Library(_, l)] = args else {
+            return Continue(None);
+        };
+        match &*l.borrow() {
+            L::RecordId { table, key, .. } if *table == t.object => Continue(Some(key.clone())),
+            L::RecordId { table, .. } => Break(self.get_other_tables_record_id(t, *table as usize)),
+            // A RecordId of a table number no table has names no row of `t`: with the result used false with no last error, as
+            // a statement the error of a RecordId of another table with the empty name for the missing table
+            // (format-evaluate/EvaluateRecordIdTableNumberReaders.al:137-138, corpus PR 1863; assumption
+            // `evaluate-record-id-unknown-table-number`).
+            L::RecordIdNoTable(_) => {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber,
+                );
+                if self.ret_used {
+                    return Break(Ok(Value::Boolean(false)));
+                }
+                Break(Err(match self.caption_checked(t) {
+                    Ok(own) => record_id_of_other_table("", &own),
+                    Err(e) => e,
+                }))
+            }
+            // An empty RecordId finds no row: false, no error (record/lt-record-conversion-assumptions/
+            // GetRecordId.al: P98_Get_RecordId_Empty). With the result unused the outcome is not pinned.
+            L::Empty if self.ret_used => Break(Ok(Value::Boolean(false))),
+            _ => Continue(None),
+        }
+    }
+
     /// `Get` with the RecordId of table `other` (record/crud/GetRecordId.al:123-164, al-runner
     /// issue 5795): with the result used it answers false and raises nothing (P98_Get_RecordId_OtherTable_ResultUsed) and
     /// sets no last error: after ClearLastError both texts stay empty, an earlier error stays the last one
@@ -534,18 +576,8 @@ impl Session {
         let Some(o) = self.engine.tables.get(other).cloned().flatten() else {
             return unsupported("Get of a RecordId of a table that was not compiled");
         };
-        let mut names = Vec::new();
-        for d in [&*o, t] {
-            names.push(self.caption_checked(d)?);
-        }
-        Err(Signal::Error(Box::new(AlError {
-            message: format!(
-                "A RecordID from table '{}' cannot be used with a record from table '{}'.",
-                names[0], names[1]
-            ),
-            code: "DB:Ok".into(),
-            ..Default::default()
-        })))
+        let other = self.caption_checked(&o)?;
+        Err(record_id_of_other_table(&other, &self.caption_checked(t)?))
     }
 
     pub(crate) fn caption_refused(&self, object: usize) -> Option<String> {
@@ -707,6 +739,7 @@ impl Session {
             // Every read of a table's rows passes here, the indirect ones too (FlowField, TableRelation, list caption).
             self.note_indirect_read(t.object);
             self.install_assumed(t.object);
+            self.engine.events.apps.mark_reached(t.object as usize);
             if let Some(why) = self.install_unknown(t.object) {
                 return unsupported(format!("{what} on {}: {why}", t.name));
             }
@@ -1166,7 +1199,8 @@ impl Session {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
             self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.as_ref())?;
-            self.run_insert_delete_table_trigger(t, "OnDelete", rec, call.as_ref(), at_call, Some(x))?;
+            let by = ByStatement::of(call.as_ref().ok(), of_al && delete_all.is_none());
+            self.run_insert_delete_table_trigger(t, "OnDelete", rec, by, at_call, Some(x))?;
             self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
@@ -1237,7 +1271,7 @@ impl Session {
             .map_err(|e| Signal::unsupported(format!("{e}")))?
         {
             WriteOutcome::Done => {
-                self.deletes += 1;
+                self.writes.delete();
                 self.note_write(
                     rec,
                     t,
@@ -2923,4 +2957,14 @@ fn redact_error(s: Signal, redacted: String) -> Signal {
         }
         other => other,
     }
+}
+
+/// The error of `Get` with the RecordId of the table captioned `other` on a record of the table captioned `own`
+/// (record/crud/GetRecordId.al:123-164, Y8GetRecordIdCaption.al:48-63).
+fn record_id_of_other_table(other: &str, own: &str) -> Signal {
+    Signal::Error(Box::new(AlError {
+        message: format!("A RecordID from table '{other}' cannot be used with a record from table '{own}'."),
+        code: "DB:Ok".into(),
+        ..Default::default()
+    }))
 }

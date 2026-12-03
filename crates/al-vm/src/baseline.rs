@@ -463,10 +463,11 @@ impl Session {
     /// be accessed.
     pub fn set_company(&mut self, company: &str) -> String {
         let old = std::mem::replace(&mut self.cx.company, company.into()).to_string();
-        if old != company && !self.events.global_setups.is_empty() {
+        if old != company {
             // The per-company part of an install asks for the setup again in each company
             // (install-upgrade/install-triggers/UgInstallTests.al:59 "asked once for each company").
             self.events.global_setups.clear();
+            self.events.failed_asks.clear();
         }
         old
     }

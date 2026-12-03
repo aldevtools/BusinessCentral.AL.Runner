@@ -384,8 +384,9 @@ pub struct RowOf<'a> {
     pub ui_answered: &'a [String],
     pub slept_ms: u64,
     pub assumptions: &'a [al_builtins::assumptions::Assumption],
-    /// ADR-083 decision 5: the reporter line of a test after a refused step (written for a pass only).
+    /// ADR-083 decision 5: the reporter line of a test after a refused step (written for a pass or a failure).
     pub ran_after_refused: Option<&'a str>,
+    pub refusal: Option<&'a al_testrun::explain::TestDetail>,
 }
 
 impl<'a> From<&'a TestResult> for RowOf<'a> {
@@ -402,6 +403,7 @@ impl<'a> From<&'a TestResult> for RowOf<'a> {
             slept_ms: r.slept_ms,
             assumptions: &r.assumptions,
             ran_after_refused: r.ran_after_refused.as_deref(),
+            refusal: r.refusal.as_deref(),
         }
     }
 }
@@ -420,6 +422,7 @@ impl<'a> From<&'a al_testrun::events::TestEvent> for RowOf<'a> {
             slept_ms: e.slept_ms,
             assumptions: &e.assumptions,
             ran_after_refused: e.ran_after_refused.as_deref(),
+            refusal: e.refusal.as_deref(),
         }
     }
 }
@@ -436,11 +439,27 @@ pub fn test_row(r: RowOf) -> serde_json::Map<String, serde_json::Value> {
     if matches!(r.outcome, Outcome::Pass) && !r.assumptions.is_empty() {
         row.insert("flagged".into(), serde_json::json!(true));
     }
-    // ADR-083 decision 5: a pass after a refused step names it (a failure carries the line in its message).
-    if let (Outcome::Pass, Some(line)) = (r.outcome, r.ran_after_refused) {
+    // ADR-083 decision 5: a pass or a failure after a refused step names it (a failure also carries the line in its message).
+    if let (Outcome::Pass | Outcome::Fail(_), Some(line)) = (r.outcome, r.ran_after_refused) {
         row.insert("ranAfterRefused".into(), serde_json::json!(line));
     }
+    if let (Outcome::NotRun(_), Some(site)) = (r.outcome, r.refusal) {
+        add_refusal_site(&mut row, site);
+    }
     row
+}
+
+/// `raisedIn` (the routines a refusal left from, innermost first) or `refusedIn` (the routine a refusal decided before the
+/// run belongs to) on the JSON row of a not-run test, the stack `--explain` prints (al-runner issue 9971). Each entry is
+/// `{"who": "codeunit 50100 \"Name\".Routine", "at": "app: path:line:col"}`. Nothing when no place was recorded.
+fn add_refusal_site(row: &mut serde_json::Map<String, serde_json::Value>, site: &al_testrun::explain::TestDetail) {
+    let line = |l: &al_testrun::explain::StackLine| serde_json::json!({"who": l.who, "at": l.at});
+    if !site.raised_in.is_empty() {
+        row.insert("raisedIn".into(), site.raised_in.iter().map(line).collect());
+    }
+    if let Some(l) = &site.refused_in {
+        row.insert("refusedIn".into(), line(l));
+    }
 }
 
 /// `sleptMs` on the JSON row of a test whose `Sleep` calls asked for time: their sum in milliseconds (`Sleep` returns at
@@ -657,8 +676,8 @@ fn suites_of<'a>(
                                 p.push(("stubbed".into(), r.stubs.join(", ")));
                             }
                             p.extend(crate::dev_endpoint_ui::junit_property(r));
-                            // ADR-083 decision 5: the reporter line of a pass after a refused step.
-                            if let (Outcome::Pass, Some(line)) = (&r.outcome, &r.ran_after_refused) {
+                            // ADR-083 decision 5: the reporter line of a pass or failure after a refused step.
+                            if let (Outcome::Pass | Outcome::Fail(_), Some(line)) = (&r.outcome, &r.ran_after_refused) {
                                 p.push(("ran_after_refused".into(), line.clone()));
                             }
                             // ADR-070: why a failed test may pass in BC's order (decision 3), and the carried state a
@@ -736,6 +755,28 @@ pub fn junit_parts(parts: &[JunitPart], wall_s: f64) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    // al-runner issue 10150 / ADR-083 decision 5: a failure after a refused step carries `ranAfterRefused` like a pass.
+    #[test]
+    fn a_failure_after_a_refused_step_has_the_ran_after_refused_field_and_junit_property() {
+        let line = "ran after refused test X (no answer); the missing state may cause this";
+        for (outcome, has) in [
+            (Outcome::Pass, true),
+            (Outcome::Fail(format!("boom\n{line}")), true),
+            (Outcome::NotRun("r".into()), false),
+        ] {
+            let mut res = r(50100, "T", "A", outcome);
+            res.ran_after_refused = Some(line.into());
+            let row = test_row(RowOf::from(&res));
+            assert_eq!(
+                row.get("ranAfterRefused").and_then(|v| v.as_str()),
+                has.then_some(line),
+                "{row:?}"
+            );
+            let xml = junit(&[&res], None, 0.0, &|_, _| false, &[]);
+            assert_eq!(xml.contains("ran_after_refused"), has, "{xml}");
+        }
+    }
 
     #[test]
     fn the_time_line_has_the_total_first_then_compile_run_and_rate() {
@@ -833,6 +874,7 @@ pub(crate) mod tests {
             cells: None,
             skipped_by_option: false,
             ran_after_refused: None,
+            refusal: None,
         }
     }
 
@@ -1070,6 +1112,48 @@ pub(crate) mod tests {
         assert!(!summary_line(&c, false).contains("no test data"));
     }
 
+    /// Al-runner issue 9971: a not-run row names where the refusal was raised, the routines innermost first
+    /// (`raisedIn`) or the routine a refusal decided before the run belongs to (`refusedIn`); other outcomes and a
+    /// refusal with no place recorded get neither key.
+    #[test]
+    fn a_not_run_row_carries_where_it_was_refused() {
+        use al_testrun::explain::{StackLine, TestDetail};
+        let line = |who: &str, at: &str| StackLine {
+            who: who.into(),
+            at: at.into(),
+        };
+        let mut run = r(1, "A", "T1", Outcome::NotRun("refused".into()));
+        run.refusal = Some(std::sync::Arc::new(TestDetail {
+            raised_in: vec![
+                line("codeunit 2 \"B\".Inner", "a: src/b.al:9:5"),
+                line("codeunit 1 \"A\".T1", "a: src/a.al:4:9"),
+            ],
+            ..Default::default()
+        }));
+        let row = test_row(RowOf::from(&run));
+        assert_eq!(
+            row["raisedIn"],
+            serde_json::json!([
+                {"who": "codeunit 2 \"B\".Inner", "at": "a: src/b.al:9:5"},
+                {"who": "codeunit 1 \"A\".T1", "at": "a: src/a.al:4:9"}
+            ])
+        );
+        assert!(!row.contains_key("refusedIn"));
+        run.refusal = Some(std::sync::Arc::new(TestDetail {
+            refused_in: Some(line("codeunit 1 \"A\".T1", "a: src/a.al:3:5")),
+            ..Default::default()
+        }));
+        let row = test_row(RowOf::from(&run));
+        assert_eq!(row["refusedIn"]["at"], "a: src/a.al:3:5");
+        assert!(!row.contains_key("raisedIn"));
+        run.refusal = None;
+        let row = test_row(RowOf::from(&run));
+        assert!(!row.contains_key("raisedIn") && !row.contains_key("refusedIn"));
+        let mut pass = r(1, "A", "T2", Outcome::Pass);
+        pass.refusal = Some(Default::default());
+        assert!(!test_row(RowOf::from(&pass)).contains_key("raisedIn"));
+    }
+
     /// ADR-083 decision 5: a pass after a refused step carries the reporter line in the JUnit property `ran_after_refused`
     /// and the JSON field `ranAfterRefused` (the same row writer serves `al-runner serve`); a failure carries it in its
     /// message, and on the console under its first line.
@@ -1087,12 +1171,12 @@ pub(crate) mod tests {
             x.contains(&format!("name=\"T2\" time=\"0.000\"><properties><property name=\"assumptions\" value=\"ran-after-refused-step\" /><property name=\"ran_after_refused\" value=\"{line}\" /></properties></testcase>")),
             "{x}"
         );
-        assert_eq!(x.matches("name=\"ran_after_refused\"").count(), 1, "{x}");
+        assert_eq!(x.matches("name=\"ran_after_refused\"").count(), 2, "{x}");
         let row = test_row(RowOf::from(&pass));
         assert_eq!(row["ranAfterRefused"], serde_json::json!(line));
         assert_eq!(row["flagged"], serde_json::json!(true));
         let row = test_row(RowOf::from(&fail));
-        assert!(row.get("ranAfterRefused").is_none(), "{row:?}");
+        assert_eq!(row["ranAfterRefused"], serde_json::json!(line));
         assert!(row["message"].as_str().unwrap().ends_with(line), "{row:?}");
         // The console shows a failure's first line; the reporter line goes under it.
         assert!(
