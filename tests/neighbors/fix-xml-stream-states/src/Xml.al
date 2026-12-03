@@ -167,7 +167,8 @@ codeunit 50232 "NXS Error Neighbors"
         E := XmlElement.Create('r');
         E.SetAttribute('x', U.Ch(1));
         T.B.CreateOutStream(O);
-        U.ExpectText(U.Outcome(U.TryNode(U.DocOf(E).AsXmlNode(), O), T), 'Yes 54');
+        // XmlWriteToStreamReceivers.al:338 `document own attr` (as XmlNode, :286).
+        U.ExpectText(U.Outcome(U.TryNode(U.DocOf(E).AsXmlNode(), O), T), 'No 49');
     end;
 
     [Test]
@@ -455,7 +456,8 @@ codeunit 50234 "NXS Read Neighbors"
     [Test]
     procedure E9_AfterRootLevelText_Value()
     begin
-        U.ExpectText(E9Value('x<r>'), '');
+        // XmlReadFromStreamBeforeE9.al:125 (corpus PR 1867): the syntax error first.
+        U.ExpectText(E9Value('x<r>'), 'The following exception was encountered when processing XML data: ''Data at the root level is invalid. Line 1, position 1.'' at line 1 and position 1.');
     end;
 
     [Test]
@@ -478,8 +480,8 @@ codeunit 50234 "NXS Read Neighbors"
     end;
 }
 
-// WriteTo(OutStream) through an XmlNode of the kinds 1867 did not measure that way (only an element and a text): each with a fresh
-// stream and after WriteText('ab'), valid and with U+0001. 1 attribute, 2 comment, 3 CDATA, 4 processing instruction, 5 document.
+// WriteTo(OutStream) through an XmlNode of each kind: the bytes and error of the node's own type (XmlWriteToStreamReceivers.al:243-:292),
+// each with a fresh stream and after WriteText('ab'), valid and with U+0001. 1 attribute, 2 comment, 3 CDATA, 4 processing instruction, 5 document.
 codeunit 50235 "NXS Node Carriers"
 {
     Subtype = Test;
@@ -519,43 +521,43 @@ codeunit 50235 "NXS Node Carriers"
     end;
 
     [Test]
-    procedure Attribute_Fresh_Valid() begin U.ExpectText(Run(1, false, false), 'Yes 9'); end;
+    procedure Attribute_Fresh_Valid() begin U.ExpectText(Run(1, false, false), 'Yes 6'); end;
     [Test]
-    procedure Attribute_Fresh_Bad() begin U.ExpectText(Run(1, true, false), 'Yes 8'); end;
+    procedure Attribute_Fresh_Bad() begin U.ExpectText(Run(1, true, false), 'No 0'); end;
     [Test]
-    procedure Attribute_Prefix_Valid() begin U.ExpectText(Run(1, false, true), 'refused: main writes no XmlNode after bytes'); end;
+    procedure Attribute_Prefix_Valid() begin U.ExpectText(Run(1, false, true), 'Yes 8'); end;
     [Test]
     procedure Attribute_Prefix_Bad() begin U.ExpectText(Run(1, true, true), 'refused: main writes no XmlNode after bytes'); end;
     [Test]
     procedure Comment_Fresh_Valid() begin U.ExpectText(Run(2, false, false), 'Yes 12'); end;
     [Test]
-    procedure Comment_Fresh_Bad() begin U.ExpectText(Run(2, true, false), 'No 11'); end;
+    procedure Comment_Fresh_Bad() begin U.ExpectText(Run(2, true, false), 'No 7'); end;
     [Test]
-    procedure Comment_Prefix_Valid() begin U.ExpectText(Run(2, false, true), 'refused: main writes no XmlNode after bytes'); end;
+    procedure Comment_Prefix_Valid() begin U.ExpectText(Run(2, false, true), 'Yes 11'); end;
     [Test]
     procedure Comment_Prefix_Bad() begin U.ExpectText(Run(2, true, true), 'refused: main writes no XmlNode after bytes'); end;
     [Test]
     procedure CData_Fresh_Valid() begin U.ExpectText(Run(3, false, false), 'Yes 17'); end;
     [Test]
-    procedure CData_Fresh_Bad() begin U.ExpectText(Run(3, true, false), 'Yes 16'); end;
+    procedure CData_Fresh_Bad() begin U.ExpectText(Run(3, true, false), 'No 12'); end;
     [Test]
-    procedure CData_Prefix_Valid() begin U.ExpectText(Run(3, false, true), 'refused: main writes no XmlNode after bytes'); end;
+    procedure CData_Prefix_Valid() begin U.ExpectText(Run(3, false, true), 'Yes 16'); end;
     [Test]
     procedure CData_Prefix_Bad() begin U.ExpectText(Run(3, true, true), 'refused: main writes no XmlNode after bytes'); end;
     [Test]
     procedure Pi_Fresh_Valid() begin U.ExpectText(Run(4, false, false), 'Yes 12'); end;
     [Test]
-    procedure Pi_Fresh_Bad() begin U.ExpectText(Run(4, true, false), 'Yes 11'); end;
+    procedure Pi_Fresh_Bad() begin U.ExpectText(Run(4, true, false), 'No 8'); end;
     [Test]
-    procedure Pi_Prefix_Valid() begin U.ExpectText(Run(4, false, true), 'refused: main writes no XmlNode after bytes'); end;
+    procedure Pi_Prefix_Valid() begin U.ExpectText(Run(4, false, true), 'Yes 11'); end;
     [Test]
     procedure Pi_Prefix_Bad() begin U.ExpectText(Run(4, true, true), 'refused: main writes no XmlNode after bytes'); end;
     [Test]
     procedure Document_Fresh_Valid() begin U.ExpectText(Run(5, false, false), 'Yes 78'); end;
     [Test]
-    procedure Document_Fresh_Bad() begin U.ExpectText(Run(5, true, false), 'No 77'); end;
+    procedure Document_Fresh_Bad() begin U.ExpectText(Run(5, true, false), 'No 66'); end;
     [Test]
-    procedure Document_Prefix_Valid() begin U.ExpectText(Run(5, false, true), 'Yes 80'); end;
+    procedure Document_Prefix_Valid() begin U.ExpectText(Run(5, false, true), 'Yes 77'); end;
     [Test]
     procedure Document_Prefix_Bad() begin U.ExpectText(Run(5, true, true), 'No 79'); end;
     // The measured pairs, for the table: an element and a text through an XmlNode (forms 3 and 13).
@@ -590,7 +592,8 @@ codeunit 50236 "NXS Places And Histories"
         E := XmlElement.Create('r');
         E.SetAttribute('x', U.Ch(1));
         T.B.CreateOutStream(O);
-        U.ExpectText(U.Outcome(U.TryElement(E, O), T), 'Yes 14');
+        // XmlWriteToStreamReceivers.al:302 `own attr`: BOM + `<r x="`.
+        U.ExpectText(U.Outcome(U.TryElement(E, O), T), 'No 9');
     end;
 
     [Test]
@@ -603,7 +606,8 @@ codeunit 50236 "NXS Places And Histories"
         E := XmlElement.Create('r');
         E.Add(XmlProcessingInstruction.Create('pi', U.Ch(1)));
         T.B.CreateOutStream(O);
-        U.ExpectText(U.Outcome(U.TryElement(E, O), T), 'Yes 24');
+        // XmlWriteToStreamReceivers.al:403 `element pi first`: BOM + `<r>` CR LF `  <?pi `.
+        U.ExpectText(U.Outcome(U.TryElement(E, O), T), 'No 15');
     end;
 
     [Test]
@@ -677,7 +681,8 @@ codeunit 50237 "NXS Second WriteTo"
         T.B.CreateOutStream(O);
         U.DocOf(U.Tree('ok')).WriteTo(O);
         U.DocOf(U.Tree('ok')).WriteTo(O);
-        U.Expect(U.Len(T), 156);
+        // XmlWriteToStreamReceivers.al:474 `document document`: the second overwrites from byte 0.
+        U.Expect(U.Len(T), 78);
     end;
 
     [Test]
@@ -690,7 +695,8 @@ codeunit 50237 "NXS Second WriteTo"
         U.Tree('ok').WriteTo(O);
         U.Tree('ok').WriteTo(O);
         O.WriteText('z');
-        U.Expect(U.Len(T), 77);
+        // XmlWriteToStreamReceivers.al:495 `element element`.
+        U.Expect(U.Len(T), 38);
     end;
 
     [Test]
@@ -715,7 +721,8 @@ codeunit 50237 "NXS Second WriteTo"
         T.B.CreateOutStream(O);
         asserterror U.Tree(U.Ch(1)).WriteTo(O);
         U.Tree('xoky').WriteTo(O);
-        U.Expect(U.Len(T), 77);
+        // The position stays at 0 after the stop (XmlWriteToStreamWriters.al:155 `element`), the valid one writes there with the BOM.
+        U.Expect(U.Len(T), 40);
     end;
 
     [Test]
@@ -730,5 +737,378 @@ codeunit 50237 "NXS Second WriteTo"
         U.Tree('ok').WriteTo(W, O);
         XmlText.Create('ok').WriteTo(O);
         U.Expect(U.Len(T), -1); // Not reached: main refuses the WriteTo above.
+    end;
+}
+
+// Round 2: the cells corpus PR 1867 measured in XmlWriteToStreamReceivers.al (77586, 77587) and XmlReadFromStreamBeforeE9.al
+// (77591), and their neighbors that keep main's path.
+codeunit 50238 "NXS Receivers R2"
+{
+    Subtype = Test;
+
+    var
+        U: Codeunit "NXS Util";
+
+    local procedure Abc(var T: Record "NXS Blob"; var O: OutStream)
+    begin
+        T.B.CreateOutStream(O);
+        O.WriteText('abc');
+    end;
+
+    local procedure OwnAttr(First: Text; Second: Text) E: XmlElement
+    begin
+        E := XmlElement.Create('a');
+        E.SetAttribute('x', First);
+        if Second <> '' then
+            E.SetAttribute('y', Second);
+    end;
+
+    // :331 `own attr second`.
+    [Test]
+    procedure OwnSecondAttribute_Fresh()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        U.ExpectText(U.Outcome(U.TryElement(OwnAttr('1', U.Ch(1)), O), T), 'No 15');
+    end;
+
+    // :305 `own attr prefix bad`.
+    [Test]
+    procedure OwnAttribute_Prefix_Bad()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        Abc(T, O);
+        U.ExpectText(U.Outcome(U.TryElement(OwnAttr(U.Ch(1), ''), O), T), 'No 9');
+    end;
+
+    // :309 `own attr node`.
+    [Test]
+    procedure OwnAttribute_Node_Fresh()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        U.ExpectText(U.Outcome(U.TryNode(OwnAttr(U.Ch(1), '').AsXmlNode(), O), T), 'No 9');
+    end;
+
+    // :338 `document own attr`.
+    [Test]
+    procedure DocumentOwnAttribute_Fresh()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        U.ExpectText(U.Outcome(U.TryNode(U.DocOf(OwnAttr(U.Ch(1), '')).AsXmlNode(), O), T), 'No 49');
+    end;
+
+    // :352 `element pi`: the PI after a child.
+    [Test]
+    procedure PiAfterChild_Fresh()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        E.Add(XmlElement.Create('b', '', 'ok'));
+        E.Add(XmlProcessingInstruction.Create('pi', U.Ch(1)));
+        T.B.CreateOutStream(O);
+        U.ExpectText(U.Outcome(U.TryElement(E, O), T), 'No 28');
+    end;
+
+    // :380 `document pi`: a PI before the root.
+    [Test]
+    procedure DocumentLevelPi_Fresh()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+        D: XmlDocument;
+    begin
+        D := XmlDocument.Create();
+        D.Add(XmlProcessingInstruction.Create('pi', U.Ch(1)));
+        D.Add(XmlElement.Create('a'));
+        T.B.CreateOutStream(O);
+        U.ExpectText(U.Outcome(U.TryNode(D.AsXmlNode(), O), T), 'No 48');
+    end;
+
+    // :246 `attribute node prefix bad`: nothing written.
+    [Test]
+    procedure AttributeNode_Prefix_Bad()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        Abc(T, O);
+        U.ExpectText(U.Outcome(U.TryNode(XmlAttribute.Create('x', U.Ch(1)).AsXmlNode(), O), T), 'No 3');
+    end;
+
+    // :253 `comment node prefix bad`.
+    [Test]
+    procedure CommentNode_Prefix_Bad()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        Abc(T, O);
+        U.ExpectText(U.Outcome(U.TryNode(XmlComment.Create(U.Ch(1)).AsXmlNode(), O), T), 'No 7');
+    end;
+
+    // :250 `comment node`: fresh.
+    [Test]
+    procedure CommentNode_Fresh_Bad()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        U.ExpectText(U.Outcome(U.TryNode(XmlComment.Create(U.Ch(1)).AsXmlNode(), O), T), 'No 7');
+    end;
+
+    // :478 `document element`: the element over the document, its tail stays.
+    [Test]
+    procedure DocumentThenElement()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        U.DocOf(U.Tree('one')).WriteTo(O);
+        U.Tree('two').WriteTo(O);
+        U.Expect(U.Len(T), 79);
+    end;
+
+    // :525 `attribute element`: the element after the attribute, without BOM.
+    [Test]
+    procedure AttributeThenElement()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        XmlAttribute.Create('x', 'one').WriteTo(O);
+        U.Tree('two').WriteTo(O);
+        O.WriteText('z');
+        U.Expect(U.Len(T), 43);
+    end;
+
+    // :529 `element attribute`: the attribute at byte 0, then z after it.
+    [Test]
+    procedure ElementThenAttribute()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+        I: InStream;
+        S: Text;
+    begin
+        T.B.CreateOutStream(O);
+        U.Tree('one').WriteTo(O);
+        XmlAttribute.Create('x', 'two').WriteTo(O);
+        O.WriteText('z');
+        U.Expect(U.Len(T), 39);
+        T.B.CreateInStream(I);
+        I.ReadText(S, 8);
+        U.ExpectText(S, 'x="two"z');
+    end;
+
+    // :543 `comment comment`.
+    [Test]
+    procedure CommentTwice()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        XmlComment.Create('one').WriteTo(O);
+        XmlComment.Create('two').WriteTo(O);
+        O.WriteText('z');
+        U.Expect(U.Len(T), 13);
+    end;
+
+    // :573 `text document`.
+    [Test]
+    procedure TextThenDocument()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        XmlText.Create('one').WriteTo(O);
+        U.DocOf(U.Tree('two')).WriteTo(O);
+        U.Expect(U.Len(T), 79);
+    end;
+
+    // :480 `document element bad second`: the kept bytes over the document.
+    [Test]
+    procedure DocumentThenBadElement()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        U.DocOf(U.Tree('one')).WriteTo(O);
+        U.ExpectText(U.Outcome(U.TryElement(U.Tree(U.Ch(1)), O), T), 'No 79');
+    end;
+
+    // :527 `attribute element bad second`: the kept bytes after the attribute.
+    [Test]
+    procedure AttributeThenBadElement()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        XmlAttribute.Create('x', 'one').WriteTo(O);
+        U.ExpectText(U.Outcome(U.TryElement(U.Tree(U.Ch(1)), O), T), 'No 30');
+    end;
+
+    // XmlReadFromStreamBeforeE9.al:81 `after root`: the E9 after the root is not read.
+    [Test]
+    procedure E9_AfterRoot_Value()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+        I: InStream;
+        D: XmlDocument;
+        R: XmlElement;
+        B: Byte;
+    begin
+        T.B.CreateOutStream(O);
+        O.WriteText('<r>a</r>');
+        B := 233;
+        O.Write(B);
+        T.B.CreateInStream(I);
+        if not XmlDocument.ReadFrom(I, D) then
+            Error('not read: %1', GetLastErrorText());
+        D.GetRoot(R);
+        U.ExpectText(R.InnerText(), 'a');
+    end;
+
+    // XmlReadFromStreamBeforeE9.al:127 `text only`.
+    [Test]
+    procedure E9_TextOnly_Value()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+        I: InStream;
+        D: XmlDocument;
+        B: Byte;
+    begin
+        T.B.CreateOutStream(O);
+        O.WriteText('x');
+        B := 233;
+        O.Write(B);
+        T.B.CreateInStream(I);
+        ClearLastError();
+        if XmlDocument.ReadFrom(I, D) then
+            Error('read');
+        U.ExpectText(GetLastErrorText(), 'The following exception was encountered when processing XML data: ''Data at the root level is invalid. Line 1, position 1.'' at line 1 and position 1.');
+    end;
+}
+
+// Round 2 neighbors that no cell measured: they keep main's path.
+codeunit 50239 "NXS Unmeasured R2"
+{
+    Subtype = Test;
+
+    var
+        U: Codeunit "NXS Util";
+
+    // A third WriteTo: no cell.
+    [Test]
+    procedure ThreeElements()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        U.Tree('ok').WriteTo(O);
+        U.Tree('ok').WriteTo(O);
+        U.Tree('ok').WriteTo(O);
+        U.Expect(U.Len(T), 38);
+    end;
+
+    // A comment then a text: the pair is not measured.
+    [Test]
+    procedure CommentThenText()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        XmlComment.Create('one').WriteTo(O);
+        XmlText.Create('two').WriteTo(O);
+        U.Expect(U.Len(T), 13);
+    end;
+
+    // The second attribute of an element inside another: not measured.
+    [Test]
+    procedure NestedSecondAttribute_Fresh()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+        E: XmlElement;
+        C: XmlElement;
+    begin
+        C := XmlElement.Create('c');
+        C.SetAttribute('x', '1');
+        C.SetAttribute('y', U.Ch(1));
+        E := XmlElement.Create('a');
+        E.Add(C);
+        T.B.CreateOutStream(O);
+        U.ExpectText(U.Outcome(U.TryElement(E, O), T), 'Yes 33'); // main's write
+    end;
+
+    // A comment inside an element after WriteText('abc'): not measured with a prefix.
+    [Test]
+    procedure CommentInElement_Prefix_Bad()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        E.Add(XmlComment.Create(U.Ch(1)));
+        T.B.CreateOutStream(O);
+        O.WriteText('abc');
+        U.ExpectText(U.Outcome(U.TryElement(E, O), T), 'Yes 24'); // main's write
+    end;
+
+    // A stopped WriteTo, then a stopped one: not measured.
+    [Test]
+    procedure StoppedThenStopped()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        asserterror U.Tree(U.Ch(1)).WriteTo(O);
+        U.ExpectText(U.Outcome(U.TryElement(U.Tree(U.Ch(1)), O), T), 'No 26');
+    end;
+
+    // E9 after two letters before the root: only `x` and `x<r>` measured.
+    [Test]
+    procedure E9_TwoLetters_Value()
+    var
+        T: Record "NXS Blob";
+        O: OutStream;
+        I: InStream;
+        D: XmlDocument;
+        B: Byte;
+    begin
+        T.B.CreateOutStream(O);
+        O.WriteText('xy');
+        B := 233;
+        O.Write(B);
+        T.B.CreateInStream(I);
+        ClearLastError();
+        if XmlDocument.ReadFrom(I, D) then
+            Error('read');
+        U.ExpectText(GetLastErrorText(), '');
     end;
 }

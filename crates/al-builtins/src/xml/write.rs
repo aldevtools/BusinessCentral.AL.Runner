@@ -83,11 +83,29 @@ pub(super) struct Unwritable {
     pub(super) in_text: bool,
     /// What was written before the node that holds it.
     pub(super) written: String,
-    /// What was written up to the start of the value that holds it, markup before the value included, in the places 77583
-    /// measured (corpus PR 1867, XmlWriteToStreamWriters.al:155): the value of a text, CDATA or comment inside an element or
-    /// written on its own, of a processing instruction written on its own, or of the first attribute of an element inside
-    /// another, where neither has a namespace or prefix ([`Lead`]). `None` in every other place.
-    pub(super) value_start: Option<String>,
+    /// What was written up to the start of the value that holds it, markup before the value included, in the places 77583 and
+    /// 77586 measured (corpus PR 1867, XmlWriteToStreamWriters.al:155, XmlWriteToStreamReceivers.al:296-:418), with that place:
+    /// the value of a text, CDATA or comment inside an element or written on its own, of a processing instruction anywhere, of
+    /// the first attribute of an element, or of the second attribute of the element written on its own, where the element and
+    /// the attributes have no namespace or prefix ([`Lead`]). `None` in every other place.
+    pub(super) value_start: Option<(String, Place)>,
+}
+
+/// Where the value [`Unwritable::value_start`] names sits.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Place {
+    /// A text, CDATA, comment or processing instruction written on its own.
+    Alone,
+    /// A text inside an element.
+    TextInElement,
+    /// A CDATA or comment inside an element.
+    MarkupInElement,
+    /// A processing instruction inside an element or beside the root of a document.
+    PiInTree,
+    /// The first or second attribute of the element written, or the first of the root of the document written.
+    OwnAttribute,
+    /// The first attribute of an element inside another.
+    NestedAttribute,
 }
 
 /// What stands between what is written and the start of a checked value ([`Unwritable::value_start`]). The markup is built
@@ -96,8 +114,13 @@ pub(super) struct Unwritable {
 enum Lead<'a> {
     /// The text, CDATA, comment or processing instruction node `h` holds the value.
     Node(&'a Handle),
-    /// The value of the attribute `name`, the first of the element `local`.
-    Attribute { local: &'a str, name: &'a str },
+    /// The value of the attribute `name` of the element `local`, after the attribute `earlier` (name, value) when it is the
+    /// second.
+    Attribute {
+        local: &'a str,
+        name: &'a str,
+        earlier: Option<(&'a str, &'a str)>,
+    },
 }
 
 /// The characters a public identifier of a document type cannot hold beyond those XML 1.0 does not allow, as measured: tab and
@@ -163,19 +186,48 @@ impl Writer {
 
     /// [`Unwritable::value_start`] of a value at `lead`, in the places 77583 measured (XmlWriteToStreamWriters.al:155): a
     /// text, CDATA or comment inside an element (forms 1, 2, 9-12, 14) or written on its own (forms 4-6, 13), a processing
-    /// instruction written on its own (form 7), the first attribute of an element inside another (forms 9 and 10).
-    fn value_start(&self, lead: Lead) -> Option<String> {
+    /// instruction written on its own (form 7), the first attribute of an element inside another (forms 9 and 10); and those
+    /// 77586 measured (XmlWriteToStreamReceivers.al:296-:418): the first attribute of the element written (`own attr`, :302)
+    /// or of the root of the document written (`document own attr`, :338), the second attribute of the element written
+    /// (`own attr second`, :331), a processing instruction inside an element (`element pi`, :352, :403) or beside the root
+    /// (`document pi`, :380).
+    fn value_start(&self, lead: Lead) -> Option<(String, Place)> {
         let (inside, receiver) = (self.level > 0, (self.level, self.out.is_empty()) == (0, true));
+        let place = |p: Place| if receiver { Place::Alone } else { p };
         match lead {
-            Lead::Attribute { local, name } if inside => {
-                Some(format!("{}{}<{local} {name}=\"", self.out, self.pending_break()))
+            Lead::Attribute { local, name, earlier } => {
+                let before = match earlier {
+                    None => String::new(),
+                    Some((n, v)) => {
+                        let mut s = format!(" {n}=\"");
+                        escape_attr(v, &mut s);
+                        s.push('"');
+                        s
+                    }
+                };
+                let at = format!("{}{}<{local}{before} {name}=\"", self.out, self.pending_break());
+                Some((
+                    at,
+                    if inside {
+                        Place::NestedAttribute
+                    } else {
+                        Place::OwnAttribute
+                    },
+                ))
             }
-            Lead::Attribute { .. } => None,
             Lead::Node(h) => with(h, |d| match d {
-                XData::Text(_) if inside || receiver => Some(self.out.clone()),
-                XData::CData(_) if inside || receiver => Some(format!("{}<![CDATA[", self.out)),
-                XData::Comment(_) if inside || receiver => Some(format!("{}{}<!--", self.out, self.pending_break())),
-                XData::Pi { target, .. } if receiver => Some(format!("<?{target} ")),
+                XData::Text(_) if inside || receiver => Some((self.out.clone(), place(Place::TextInElement))),
+                XData::CData(_) if inside || receiver => {
+                    Some((format!("{}<![CDATA[", self.out), place(Place::MarkupInElement)))
+                }
+                XData::Comment(_) if inside || receiver => Some((
+                    format!("{}{}<!--", self.out, self.pending_break()),
+                    place(Place::MarkupInElement),
+                )),
+                XData::Pi { target, .. } => Some((
+                    format!("{}{}<?{target} ", self.out, self.pending_break()),
+                    place(Place::PiInTree),
+                )),
                 _ => None,
             }),
         }
@@ -367,12 +419,29 @@ impl Writer {
             })
             .collect();
         self.guard(ns, false, &[], None)?;
-        for (i, (ap, al, ans, av)) in items.iter().enumerate() {
+        for (i, (_, al, ans, av)) in items.iter().enumerate() {
             self.guard(ans, false, &[], None)?;
             // The start tag up to the value, for the first attribute of an element without a namespace or prefix, when neither
-            // has one (77583 `element attr`: `<c x="`).
-            let plain = (i, prefix, ns, ap.as_str(), ans.as_str()) == (0, "", "", "", "") && al != "xmlns";
-            let lead = plain.then_some(Lead::Attribute { local, name: al });
+            // has one (77583 `element attr`: `<c x="`), and for the second of the element written on its own when both are
+            // plain (77586 `own attr second`: `<a x="1" y="`).
+            let plain = |j: usize| {
+                let (p, l, n, _) = &items[j];
+                (prefix, ns, p.as_str(), n.as_str()) == ("", "", "", "") && l != "xmlns"
+            };
+            let alone = (self.level, self.out.is_empty()) == (0, true);
+            let lead = match i {
+                0 if plain(0) => Some(Lead::Attribute {
+                    local,
+                    name: al,
+                    earlier: None,
+                }),
+                1 if plain(0) && plain(1) && alone => Some(Lead::Attribute {
+                    local,
+                    name: al,
+                    earlier: Some((items[0].1.as_str(), items[0].3.as_str())),
+                }),
+                _ => None,
+            };
             self.guard(av, false, &[], lead)?;
         }
         // Every declaration of the element is known before the first name is written, whatever the order they were added in

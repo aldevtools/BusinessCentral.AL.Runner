@@ -13,33 +13,33 @@
 use super::*;
 use crate::assumptions::{Assumption, assume};
 
-/// The document declarations 77585 measured: `XmlDeclaration.Create('1.0', 'utf-8', '')` (`DeclarationUtf8_*`) and
-/// `XmlDeclaration.Create('1.0', 'iso-8859-1', '')` (`DeclarationLatin1_*`), each over one root element.
+/// The documents 77583-77586 measured: one root element, without a declaration (form 2), with `XmlDeclaration.Create('1.0',
+/// 'utf-8', '')` (`DeclarationUtf8_*`) or `XmlDeclaration.Create('1.0', 'iso-8859-1', '')` (`DeclarationLatin1_*`); or without
+/// a declaration, a processing instruction and then the root element (77586 form 31, XmlWriteToStreamReceivers.al:380).
+/// `Some(own declaration)`.
 fn measured_declaration(h: &Handle) -> Option<bool> {
     let (decl, kids) = with(h, |d| match d {
         XData::Document { decl, children } => Some((decl.clone(), children.clone())),
         _ => None,
     })?;
-    let [root] = kids.as_slice() else { return None };
-    if !with(root, |d| matches!(d, XData::Element { .. })) {
-        return None;
-    }
-    let Some(decl) = decl else {
-        return Some(false);
-    };
-    with(&decl, |d| match d {
-        XData::Declaration {
-            version,
-            encoding,
-            standalone,
-            explicit: true,
-        } if (version.as_str(), standalone.as_str()) == ("1.0", "")
-            && ["utf-8", "iso-8859-1"].contains(&encoding.as_str()) =>
-        {
-            Some(true)
-        }
+    let shape: Vec<&str> = kids.iter().map(kind).collect();
+    match (shape.as_slice(), decl) {
+        (["XmlElement"], None) | (["XmlProcessingInstruction", "XmlElement"], None) => Some(false),
+        (["XmlElement"], Some(decl)) => with(&decl, |d| match d {
+            XData::Declaration {
+                version,
+                encoding,
+                standalone,
+                explicit: true,
+            } if (version.as_str(), standalone.as_str()) == ("1.0", "")
+                && ["utf-8", "iso-8859-1"].contains(&encoding.as_str()) =>
+            {
+                Some(true)
+            }
+            _ => None,
+        }),
         _ => None,
-    })
+    }
 }
 
 /// The AL type `WriteTo(OutStream)` is called on: the node's own type, or XmlNode holding it.
@@ -49,38 +49,104 @@ pub(super) enum Receiver {
     Node,
 }
 
-/// Whether the pair of the AL type `recv` and the node `h` is a receiver 77583-77585 measured: an XmlElement, XmlText,
-/// XmlComment, XmlCData, XmlProcessingInstruction and XmlAttribute through its own type, an element and a text through an
-/// XmlNode (forms 3 and 13), or a document of [`measured_declaration`] through its own type. `Some(own_declaration)` for a
-/// document.
+/// Whether the node `h` is a receiver 77583-77586 measured, through its own type or an XmlNode (77586 forms 21-25, 32, 33:
+/// an XmlNode gives the bytes and error of the node's own type, XmlWriteToStreamReceivers.al:243-:292): an XmlElement,
+/// XmlText, XmlComment, XmlCData, XmlProcessingInstruction or XmlAttribute, or a document of [`measured_declaration`].
+/// `Some(own_declaration)` for a document.
 fn measured_receiver(recv: Receiver, h: &Handle) -> Option<Option<bool>> {
     match (recv, kind(h)) {
         (
-            Receiver::Own,
+            Receiver::Own | Receiver::Node,
             "XmlElement" | "XmlText" | "XmlComment" | "XmlCData" | "XmlProcessingInstruction" | "XmlAttribute",
-        )
-        | (Receiver::Node, "XmlElement" | "XmlText") => Some(None),
-        (Receiver::Own, "XmlDocument") => measured_declaration(h).map(Some),
+        ) => Some(None),
+        (Receiver::Own | Receiver::Node, "XmlDocument") => measured_declaration(h).map(Some),
         _ => None,
     }
 }
 
-/// Whether the buffer behind the OutStream has a history 77583-77585 measured: one `CreateOutStream` on it, when it was empty
-/// (a new Temp Blob), then the stream's own writes, and no XML `WriteTo` into it before, or the one 77583 `Cell` made: a
-/// `WriteTo` that stopped at U+0001 ([`kept_before_value`], [`write_kept`]), then one `WriteText` of the default encoding
-/// (XmlWriteToStreamWriters.al:183), then this one (:185 ` valid=`). For an XmlAttribute (`attribute`) also one XmlAttribute
-/// written at the position before (P97AttrWrite.al:236 WriteTo_OutStream_AppendsToStream: `a="1"b="2"`).
-fn measured_history(b: &crate::stream::BlobBuf, attribute: bool) -> bool {
+/// What one `WriteTo(OutStream)` wrote at the stream's position, for the pairs 77587 measured ([`MEASURED_PAIRS`]). A document
+/// is [`Written::Document`] only without a declaration and with one root element (form 2).
+#[derive(Clone, Copy, PartialEq)]
+#[repr(u8)]
+pub(super) enum Written {
+    Element = 1,
+    Document,
+    OtherDocument,
+    Text,
+    Comment,
+    CData,
+    Pi,
+    Attribute,
+}
+
+fn written(h: &Handle) -> Written {
+    match kind(h) {
+        "XmlElement" => Written::Element,
+        "XmlDocument" if measured_declaration(h) == Some(false) && children_of(h).len() == 1 => Written::Document,
+        "XmlText" => Written::Text,
+        "XmlComment" => Written::Comment,
+        "XmlCData" => Written::CData,
+        "XmlProcessingInstruction" => Written::Pi,
+        "XmlAttribute" => Written::Attribute,
+        _ => Written::OtherDocument,
+    }
+}
+
+/// The (first, second) pairs of two `WriteTo` calls into one stream that 77587 "XML WriteTo Twice" measured, each valid then
+/// valid and valid then with U+0001 (XmlWriteToStreamReceivers.al:468-:586; an XmlNode counts as its node's type).
+const MEASURED_PAIRS: &[(Written, Written)] = {
+    use Written::*;
+    &[
+        (Document, Document),
+        (Document, Element),
+        (Element, Document),
+        (Element, Element),
+        (Attribute, Attribute),
+        (Attribute, Element),
+        (Element, Attribute),
+        (Comment, Comment),
+        (CData, CData),
+        (Pi, Pi),
+        (Text, Text),
+        (Text, Document),
+        (Document, Text),
+        (Pi, Element),
+    ]
+};
+
+/// Whether the buffer behind the OutStream has a history 77583-77587 measured for a `WriteTo` of `now` (`stops`: it stops at
+/// U+0001): one `CreateOutStream` on it, when it was empty (a new Temp Blob), then the stream's own writes, and
+/// - no XML `WriteTo` into it before; or
+/// - one `WriteTo` at the position ([`write_at_position`], [`write_kept`]) and nothing written since, of a pair of
+///   [`MEASURED_PAIRS`] (77587), the first valid; the first stopped and this one valid (77583 `Cell` without its WriteText,
+///   the position measured by it: the stop leaves it where it was); or
+/// - one `WriteTo` of the same kind that stopped, then one `WriteText` of the default encoding (XmlWriteToStreamWriters.al:183,
+///   XmlWriteToStreamReceivers.al:194), then this one valid (:185, :196 ` valid=`).
+fn measured_history(b: &crate::stream::BlobBuf, now: Written, stops: bool) -> bool {
     let h = &b.line_breaks;
-    let after_stop = h.xml_kept.map(|(edits, texts)| (edits.wrapping_add(1), texts + 1));
-    let earlier = match h.xml_write_tos {
-        0 => true,
-        1 => {
-            after_stop == Some((b.content_edits, h.default_text_writes())) || (attribute, h.xml_attributes) == (true, 1)
+    let since = (b.content_edits, h.default_text_writes());
+    let earlier = match (h.xml_write_tos, h.xml_last) {
+        (0, _) => true,
+        (1, Some(l)) => {
+            let nothing_since = since == (l.edits, l.texts)
+                && MEASURED_PAIRS.contains(&(written_from(l.kind), now))
+                && [(false, false), (false, true), (true, false)].contains(&(l.stopped, stops));
+            let text_since = since == (l.edits.wrapping_add(1), l.texts + 1)
+                && (l.stopped, stops, l.kind) == (true, false, now as u8);
+            nothing_since || text_since
         }
         _ => false,
     };
     (h.out_opens(), h.empty_opens, earlier) == (1, 1, true)
+}
+
+/// The [`Written`] a history records as `kind`.
+fn written_from(kind: u8) -> Written {
+    use Written::*;
+    [Element, Document, OtherDocument, Text, Comment, CData, Pi, Attribute]
+        .into_iter()
+        .find(|w| *w as u8 == kind)
+        .unwrap_or(OtherDocument)
 }
 
 /// Where one `WriteTo(OutStream)` of an XML node wrote ([`note_write_to`]).
@@ -89,11 +155,19 @@ pub(super) enum Placed {
     /// Main's write, or it raised before writing.
     Main,
     /// [`write_at_position`] wrote it.
-    AtPosition,
-    /// [`write_at_position`] wrote an XmlAttribute.
-    AttributeAtPosition,
+    AtPosition(Written),
     /// It stopped at a character and [`write_kept`] kept the bytes up to the value.
-    Stopped,
+    Stopped(Written),
+}
+
+impl Placed {
+    pub(super) fn at_position(h: &Handle) -> Placed {
+        Placed::AtPosition(written(h))
+    }
+
+    pub(super) fn stopped(h: &Handle) -> Placed {
+        Placed::Stopped(written(h))
+    }
 }
 
 /// Records one `WriteTo(OutStream)` of an XML node into `stream`, whatever it wrote or raised (every caller, after it ran).
@@ -101,16 +175,18 @@ pub(super) fn note_write_to(stream: &Value, placed: Placed) {
     if let Ok((b, _)) = crate::stream::out_buf(Some(&mut stream.clone())) {
         let mut buf = b.borrow_mut();
         let edits = buf.content_edits;
-        let kept_at = (placed == Placed::Stopped).then_some(edits);
-        let attribute = placed == Placed::AttributeAtPosition;
-        buf.line_breaks
-            .note_xml_write_to(placed != Placed::Main, attribute, kept_at);
+        let last = match placed {
+            Placed::Main => None,
+            Placed::AtPosition(w) => Some((w as u8, false)),
+            Placed::Stopped(w) => Some((w as u8, true)),
+        };
+        buf.line_breaks.note_xml_write_to(last, edits);
     }
 }
 
 /// Main appends a document or an element at the stream's position. After a `WriteTo` that wrote at the position
 /// ([`Placed::AtPosition`], [`Placed::Stopped`]) that position is the one corpus PR 1867 measured, not main's, and what a
-/// later `WriteTo` does there is not measured: refused.
+/// later `WriteTo` outside [`measured_history`] does there is not measured: refused.
 pub(super) fn refuse_append_after_position_write(stream: &Value) -> Result<(), Signal> {
     let (b, _) = crate::stream::out_buf(Some(&mut stream.clone()))?;
     if b.borrow().line_breaks.xml_at_position {
@@ -121,56 +197,80 @@ pub(super) fn refuse_append_after_position_write(stream: &Value) -> Result<(), S
     Ok(())
 }
 
-/// What `WriteTo(OutStream)` without XmlWriteOptions keeps of `h` when the check stopped at `bad`, for the shapes 77583
-/// "XML WriteTo Error Stream" measured (XmlWriteToStreamWriters.al:155-:290, the payload U+0001, a `CreateOutStream` without an
-/// encoding on an empty Temp Blob, nothing written yet): what was written up to the start of the value
-/// ([`Unwritable::value_start`]), none of it for an XmlAttribute without a namespace or prefix. The caller writes it with
-/// [`write_kept`], then raises the error. `None` for every other shape: the caller's result.
+/// The places of the value with U+0001 77586 measured after `WriteText('abc')` (`prefix bad`, XmlWriteToStreamReceivers.al:211):
+/// a comment, CDATA or processing instruction written on its own (through an XmlNode, :246-:276), a processing instruction in
+/// a tree (:355, :369, :383, :399, :406), an attribute of the element written or of the root (:305-:341). The text inside an
+/// element (:413) keeps the 1856 path of `write_to.rs` (`Keep::Partial`), which keeps the same bytes.
+fn measured_after_text(h: &Handle, place: Place) -> bool {
+    match place {
+        Place::Alone => matches!(kind(h), "XmlComment" | "XmlCData" | "XmlProcessingInstruction"),
+        Place::PiInTree | Place::OwnAttribute => true,
+        Place::TextInElement | Place::MarkupInElement | Place::NestedAttribute => false,
+    }
+}
+
+/// What `WriteTo(OutStream)` without XmlWriteOptions keeps of `h` when the check stopped at `bad`, for the shapes corpus PR 1867
+/// measured, the payload U+0001, into an OutStream made without an encoding on an empty Temp Blob: what was written up to the
+/// start of the value ([`Unwritable::value_start`]), none of it for an XmlAttribute without a namespace or prefix. The streams:
+/// - nothing written (77583, XmlWriteToStreamWriters.al:155-:290; 77586 `Cell` (1), XmlWriteToStreamReceivers.al:186);
+/// - one `WriteText('abc')` and nothing else, for the places of [`measured_after_text`] (77586 `prefix bad`);
+/// - one valid `WriteTo` of a pair of [`MEASURED_PAIRS`] and nothing since, the value a text inside an element or a node
+///   written on its own (77587 `bad second`, XmlWriteToStreamReceivers.al:454).
+///
+/// The caller writes it with [`write_kept`], then raises the error. `None` for every other shape: the caller's result.
 pub(super) fn kept_before_value(
     recv: Receiver,
     h: &Handle,
     stream: &Value,
     bad: &Unwritable,
 ) -> Result<Option<String>, Signal> {
-    let (b, enc) = crate::stream::out_buf(Some(&mut stream.clone()))?;
-    let fresh = {
-        let buf = b.borrow();
-        let state = (enc, buf.bytes.len(), buf.write_pos, buf.line_breaks.xml_write_tos);
-        state == (crate::stream::Encoding::MsDos, 0, 0, 0) && measured_history(&buf, false)
-    };
-    if !(fresh && bad.c == '\u{1}') {
-        return Ok(None);
-    }
     let plain_attribute = with(
         h,
         |d| matches!(d, XData::Attribute { prefix, ns, .. } if (prefix.as_str(), ns.as_str()) == ("", "")),
     );
-    let kept = match (measured_receiver(recv, h), kind(h)) {
-        (Some(None), "XmlAttribute") if plain_attribute => Some(String::new()),
-        // A document without a declaration of its own (77583 `document`, `document attr`, `document comment`, `document cdata`).
+    let (value, place) = match (measured_receiver(recv, h), kind(h), &bad.value_start) {
+        (Some(None), "XmlAttribute", _) if plain_attribute => (String::new(), Place::Alone),
+        // A document without a declaration of its own (77583 `document`, 77586 `document own attr`, `document pi`).
         (
             Some(None) | Some(Some(false)),
             "XmlElement" | "XmlText" | "XmlComment" | "XmlCData" | "XmlProcessingInstruction" | "XmlDocument",
-        ) => bad.value_start.clone(),
-        _ => None,
+            Some((value, place)),
+        ) => (value.clone(), *place),
+        _ => return Ok(None),
     };
-    if kept.is_some() {
-        assume(Assumption::XmlStreamStates);
+    let (b, enc) = crate::stream::out_buf(Some(&mut stream.clone()))?;
+    let measured = {
+        let buf = b.borrow();
+        let tos = buf.line_breaks.xml_write_tos;
+        let fresh = (buf.bytes.len(), buf.write_pos, tos) == (0, 0, 0);
+        let after_text = tos == 0
+            && buf.line_breaks.one_text_write(buf.content_edits)
+            && (buf.bytes.len(), buf.write_pos) == (3, 3)
+            && measured_after_text(h, place);
+        let second = tos == 1 && matches!(place, Place::Alone | Place::TextInElement);
+        let history = (fresh || after_text || second) && measured_history(&buf, written(h), true);
+        (enc, bad.c, history) == (crate::stream::Encoding::MsDos, '\u{1}', true)
+    };
+    if !measured {
+        return Ok(None);
     }
-    Ok(kept)
+    assume(Assumption::XmlStreamStates);
+    Ok(Some(value))
 }
 
-/// Writes `kept`, what [`kept_before_value`] kept (a document's declaration made to say `utf-8` by the caller), into the
-/// fresh stream: the byte order mark first, the position stays at 0. Nothing for an empty `kept` (the XmlAttribute).
+/// Writes `kept`, what [`kept_before_value`] kept (a document's declaration made to say `utf-8` by the caller), at the stream's
+/// position: the byte order mark first at position 0; the position stays (XmlWriteToStreamReceivers.al:17-:20). Nothing for
+/// an empty `kept` (the XmlAttribute).
 pub(super) fn write_kept(stream: &mut Value, kept: &str) -> Result<(), Signal> {
     if kept.is_empty() {
         return Ok(());
     }
     let (b, _) = crate::stream::out_buf(Some(stream))?;
-    let mut bytes = vec![0xEF, 0xBB, 0xBF];
+    let pos = b.borrow().write_pos;
+    let mut bytes = if pos == 0 { vec![0xEF, 0xBB, 0xBF] } else { Vec::new() };
     bytes.extend_from_slice(kept.as_bytes());
     crate::stream::write_bytes(&b, &bytes);
-    b.borrow_mut().write_pos = 0;
+    b.borrow_mut().write_pos = pos;
     Ok(())
 }
 
@@ -188,7 +288,7 @@ pub(super) fn write_at_position(
         return Ok(false);
     };
     let (b, _) = crate::stream::out_buf(Some(stream))?;
-    if !measured_history(&b.borrow(), kind(h) == "XmlAttribute") {
+    if !measured_history(&b.borrow(), written(h), false) {
         return Ok(false);
     }
     let mut bytes = Vec::new();

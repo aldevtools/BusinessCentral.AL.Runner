@@ -130,11 +130,21 @@ pub struct LineBreakHistory {
     pub xml_write_tos: u32,
     /// One of them wrote at the stream's position (al-builtins `xml/write_to_position.rs`).
     pub xml_at_position: bool,
-    /// Those of them that wrote an XmlAttribute at the stream's position.
-    pub xml_attributes: u32,
-    /// The edit count and `default_text_writes` right after the last of them, when it stopped at a character and kept the
-    /// bytes up to the value (al-builtins `xml/write_to_position.rs` `stop_before_value`).
-    pub xml_kept: Option<(u32, u32)>,
+    /// The last of them, when it wrote at the stream's position or stopped at a character and kept the bytes up to the value.
+    pub xml_last: Option<XmlLastWrite>,
+}
+
+/// One XML `WriteTo(OutStream)` that wrote at the stream's position or stopped (al-builtins `xml/write_to_position.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct XmlLastWrite {
+    /// What it wrote, as `write_to_position::Written` numbers it.
+    pub kind: u8,
+    /// It stopped at a character.
+    pub stopped: bool,
+    /// [`BlobBuf::content_edits`] right after it.
+    pub edits: u32,
+    /// `default_text_writes` right after it.
+    pub texts: u32,
 }
 
 impl LineBreakHistory {
@@ -156,14 +166,17 @@ impl LineBreakHistory {
         }
     }
 
-    /// One XML `WriteTo(OutStream)` into the buffer; `at_position`: it wrote at the stream's position; `kept_at`: the
-    /// buffer's edit count after it, when it stopped at a character and kept the bytes up to the value.
-    /// `attribute`: it wrote an XmlAttribute at the position.
-    pub(crate) fn note_xml_write_to(&mut self, at_position: bool, attribute: bool, kept_at: Option<u32>) {
+    /// One XML `WriteTo(OutStream)` into the buffer; `last`: what it wrote at the stream's position and whether it stopped
+    /// at a character, `None` for main's write; `edits`: the buffer's edit count after it.
+    pub(crate) fn note_xml_write_to(&mut self, last: Option<(u8, bool)>, edits: u32) {
         self.xml_write_tos += 1;
-        self.xml_attributes += u32::from(attribute);
-        self.xml_at_position |= at_position;
-        self.xml_kept = kept_at.map(|edits| (edits, self.default_text_writes));
+        self.xml_at_position |= last.is_some();
+        self.xml_last = last.map(|(kind, stopped)| XmlLastWrite {
+            kind,
+            stopped,
+            edits,
+            texts: self.default_text_writes,
+        });
     }
 
     /// `CreateOutStream` calls on the buffer.
@@ -195,8 +208,7 @@ impl LineBreakHistory {
             empty_opens,
             xml_write_tos,
             xml_at_position,
-            xml_attributes,
-            xml_kept,
+            xml_last,
         } = self;
         for n in [
             base_edits,
@@ -207,15 +219,21 @@ impl LineBreakHistory {
             in_uses,
             empty_opens,
             xml_write_tos,
-            xml_attributes,
         ] {
             crate::value_codec::put_u32(out, *n);
         }
         crate::value_codec::put_u8(out, u8::from(*xml_at_position));
-        let (on, edits, texts) = xml_kept.map_or((0, 0, 0), |(e, t)| (1, e, t));
-        crate::value_codec::put_u8(out, on);
-        crate::value_codec::put_u32(out, edits);
-        crate::value_codec::put_u32(out, texts);
+        let l = xml_last.unwrap_or(XmlLastWrite {
+            kind: 0,
+            stopped: false,
+            edits: 0,
+            texts: 0,
+        });
+        crate::value_codec::put_u8(out, u8::from(xml_last.is_some()));
+        crate::value_codec::put_u8(out, l.kind);
+        crate::value_codec::put_u8(out, u8::from(l.stopped));
+        crate::value_codec::put_u32(out, l.edits);
+        crate::value_codec::put_u32(out, l.texts);
     }
 
     /// The history [`LineBreakHistory::put`] wrote; `None` for bytes it did not write.
@@ -229,11 +247,15 @@ impl LineBreakHistory {
             in_uses: r.u32()?,
             empty_opens: r.u32()?,
             xml_write_tos: r.u32()?,
-            xml_attributes: r.u32()?,
             xml_at_position: r.u8()? == 1,
-            xml_kept: {
-                let (on, edits, texts) = (r.u8()?, r.u32()?, r.u32()?);
-                (on == 1).then_some((edits, texts))
+            xml_last: {
+                let (on, kind, stopped, edits, texts) = (r.u8()?, r.u8()?, r.u8()?, r.u32()?, r.u32()?);
+                (on == 1).then_some(XmlLastWrite {
+                    kind,
+                    stopped: stopped == 1,
+                    edits,
+                    texts,
+                })
             },
         })
     }

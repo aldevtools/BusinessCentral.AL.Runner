@@ -50,8 +50,13 @@ const LATIN1_DECLARATION: &[u8] = b"<?xml version=\"1.0\" encoding=\"iso-8859-1\
 ///   text `a` U+00E9);
 /// - `Err(answer)`: no declaration and a byte E9 after one start tag without attributes and text ([`measured_lead`]), the
 ///   value form: false, and 'Invalid character in the given encoding. Line 1, position N.' (Xml:Xml) in GetLastErrorText, N
-///   the byte's place on the line (`NoBom_NoDeclaration_Latin1Byte`, `<r>a` then E9: position 5). The statement form is not
-///   measured.
+///   the byte's place on the line (`NoBom_NoDeclaration_Latin1Byte`, `<r>a` then E9: position 5); exactly `x` or `x<r>` before
+///   the E9: 'Data at the root level is invalid. Line 1, position 1.', the syntax error first (XmlReadFromStreamBeforeE9.al:125
+///   `text then tag`, :127 `text only`), value forms only;
+/// - `Ok(text)` too: a root of [`measured_lead`] closed by its end tag, then the E9 as the last byte, which is not read
+///   (XmlReadFromStreamBeforeE9.al:81 `after root`: root `r` with text `a`), value forms only.
+///
+/// The statement forms are not measured.
 pub(super) fn non_utf8(c: &mut dyn Ctx, bytes: &[u8]) -> Option<Result<String, NResult>> {
     let bad = std::str::from_utf8(bytes).err()?;
     if bytes.starts_with(LATIN1_DECLARATION) {
@@ -59,6 +64,25 @@ pub(super) fn non_utf8(c: &mut dyn Ctx, bytes: &[u8]) -> Option<Result<String, N
         return Some(Ok(bytes.iter().map(|&b| char::from(b)).collect()));
     }
     let before = &bytes[..bad.valid_up_to()];
+    // E9 then ASCII is one bad byte; E9 as the last byte is an unfinished sequence.
+    let one_byte = matches!(
+        (bad.error_len(), bytes.len() - bad.valid_up_to()),
+        (Some(1), _) | (None, 1)
+    );
+    let e9 = (bytes[bad.valid_up_to()], one_byte, c.ret_used()) == (0xE9, true, true);
+    if (e9, bad.valid_up_to() + 1, closed_root(before)) == (true, bytes.len(), true) {
+        assume(Assumption::XmlStreamStates);
+        return Some(Ok(String::from_utf8_lossy(before).into_owned()));
+    }
+    if e9 && [&b"x"[..], b"x<r>"].contains(&before) {
+        assume(Assumption::XmlStreamStates);
+        c.set_last_error(xml_data_failure(
+            "Data at the root level is invalid. Line 1, position 1.",
+            1,
+            1,
+        ));
+        return Some(Err(Ok(Value::Boolean(false))));
+    }
     let measured = (
         measured_lead(before),
         bytes[bad.valid_up_to()],
@@ -81,6 +105,15 @@ pub(super) fn non_utf8(c: &mut dyn Ctx, bytes: &[u8]) -> Option<Result<String, N
 /// Whether the bytes before the E9 byte have the shape of `<r>a` in `NoBom_NoDeclaration_Latin1Byte`: one start tag of an
 /// ASCII name without attributes, then ASCII letters and digits. .NET parses those bytes before it meets the byte, so a
 /// prefix that does not parse fails with its own error first: not measured.
+/// Whether `before` is a root of [`measured_lead`] closed by the end tag of its name (`<r>a</r>`).
+fn closed_root(before: &[u8]) -> bool {
+    let Some(name) = before.strip_prefix(b"<").and_then(|r| r.split(|&b| b == b'>').next()) else {
+        return false;
+    };
+    let end_tag = [b"</", name, b">"].concat();
+    before.strip_suffix(end_tag.as_slice()).is_some_and(measured_lead)
+}
+
 fn measured_lead(before: &[u8]) -> bool {
     let Some(rest) = before.strip_prefix(b"<") else {
         return false;

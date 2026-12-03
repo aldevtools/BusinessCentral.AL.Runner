@@ -101,14 +101,14 @@ fn attribute_write(h: &Handle, stream: &mut Value, placed: &mut Placed) -> NResu
     match serialize_checked(h, false)? {
         Ok(text) => {
             if super::write_to_position::write_at_position(Receiver::Own, h, stream, &text, false)? {
-                *placed = Placed::AttributeAtPosition;
+                *placed = Placed::at_position(h);
                 return Ok(Value::Boolean(true));
             }
         }
         // A value with U+0001 writes nothing into the stream 77583 measured and raises.
         Err(bad) => {
             if super::write_to_position::kept_before_value(Receiver::Own, h, stream, &bad)?.is_some() {
-                *placed = Placed::Stopped;
+                *placed = Placed::stopped(h);
                 return Err(unwritable(h, &bad));
             }
         }
@@ -183,10 +183,12 @@ fn write_node_to_outstream(recv: Receiver, r: Option<&mut Value>, a: &mut [Value
         },
     };
     let is_doc = with(&h, |d| matches!(d, XData::Document { .. }));
-    let (mut utf16, mut latin1) = (false, false);
+    let (mut utf16, mut latin1, mut pi_first) = (false, false, false);
     text = if is_doc && !text.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"") {
-        match outstream_declaration(&h, options) {
-            Some(OutDecl::AddUtf8) => text.replacen(
+        let decl = outstream_declaration(&h, options);
+        pi_first = matches!(decl, Some(OutDecl::PiFirst));
+        match decl {
+            Some(OutDecl::AddUtf8 | OutDecl::PiFirst) => text.replacen(
                 "<?xml version=\"1.0\" encoding=\"utf-16\"?>",
                 "<?xml version=\"1.0\" encoding=\"utf-8\"?>",
                 1,
@@ -212,7 +214,7 @@ fn write_node_to_outstream(recv: Receiver, r: Option<&mut Value>, a: &mut [Value
     if let (Keep::BeforeValue, Some(bad)) = (keep, &bad) {
         // A document here has no declaration of its own: its declaration now says `utf-8` (77583 `document`).
         super::write_to_position::write_kept(&mut a[stream], &text)?;
-        *placed = Placed::Stopped;
+        *placed = Placed::stopped(&h);
         return Err(unwritable(&h, bad));
     }
     if bad.is_some() && utf16 {
@@ -228,8 +230,12 @@ fn write_node_to_outstream(recv: Receiver, r: Option<&mut Value>, a: &mut [Value
     if (clean, utf16) == (true, false)
         && super::write_to_position::write_at_position(recv, &h, &mut a[stream], &text, latin1)?
     {
-        *placed = Placed::AtPosition;
+        *placed = Placed::at_position(&h);
         return Ok(Value::Boolean(true));
+    }
+    if pi_first {
+        // Main refuses it; `write_to_position` serves the measured streams.
+        return unsupported("WriteTo(OutStream) of a document that does not declare encoding utf-8 (not pinned)");
     }
     if latin1 {
         // Main refuses every iso-8859-1 document; `write_to_position` serves the measured ones.
@@ -348,6 +354,10 @@ fn measured_written_stream(stream: &Value) -> Result<bool, Signal> {
 pub(super) enum OutDecl {
     /// No declaration, or one without an encoding: the declaration says `utf-8`.
     AddUtf8,
+    /// No declaration, a processing instruction and then the root, no options: the declaration says `utf-8`, written only where
+    /// `write_to_position` serves it (assumed `xml-stream-states`, corpus PR 1867 XmlWriteToStreamReceivers.al:380 `document
+    /// pi`); every other stream keeps main's refusal.
+    PiFirst,
     /// `encoding="UTF-8"`: kept as written.
     Keep,
     /// `encoding="utf-16"`: UTF-16 LE with its byte order mark.
@@ -371,9 +381,14 @@ pub(super) enum OutDecl {
 /// Anything else is not pinned.
 pub(super) fn outstream_declaration(h: &Handle, options: Option<&Value>) -> Option<OutDecl> {
     let kids = children_of(h);
-    if kids.len() != 1 || !with(&kids[0], |d| matches!(d, XData::Element { .. })) {
-        return None;
+    let shape: Vec<&str> = kids.iter().map(kind).collect();
+    let no_decl = with(h, |d| matches!(d, XData::Document { decl: None, .. }));
+    if (shape.as_slice(), no_decl, options.is_none()) == (&["XmlProcessingInstruction", "XmlElement"][..], true, true) {
+        return Some(OutDecl::PiFirst);
     }
+    let ["XmlElement"] = shape.as_slice() else {
+        return None;
+    };
     // Options: none, or a value that `PreserveWhitespace(true)` set (it writes unindented).
     let preserve = match options {
         None => false,
