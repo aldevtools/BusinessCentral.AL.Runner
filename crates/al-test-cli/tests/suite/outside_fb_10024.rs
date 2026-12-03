@@ -13,10 +13,10 @@
 //! - corpus pull request 1915, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al, the same page with the other 52
 //!   sets of the six facts, 312 of 312 green on BC 29.1 in 3 runs.
 //!
-//! The probes and the neighbor file (Neighbors.al) are read from the neighbor app. Delete this file
+//! The probes and the neighbor files (Neighbors.al, FactNeighbors.al) are read from the neighbor app. Delete this file
 //! when the pins are in the corpus.
 
-use super::outside_fb_9655_literal::{keeps_main_refusal, passes_flagged};
+use super::outside_fb_9655_literal::{MAIN_REFUSAL, keeps_main_refusal, passes_flagged, refused};
 use al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLiteralProperties;
 use al_test_cli::report::Outcome;
 
@@ -118,3 +118,18 @@ fn issue_10040_facts_in_any_set_beside_a_relation_on_a_sorted_page_cells() {
         passes_flagged(SETS, &format!("LT {prefix} Tests"), 6 * sets);
     }
 }
+
+/// The shapes beside the six facts no cell measures (FactNeighbors.al), each the first cell of LT NT8, on which BC 29.1 shows
+/// and saves the row (3 runs of 3) and the head keeps main's refusal at the landing's refresh: on the landing page a fifth
+/// plain control with a Caption, an action group, a promoted actionref, a ToolTip on a plain control, a Caption on the landing
+/// control and a Caption on the second FactBox's page (LT QF0); a Caption on a plain control of the later-relation page
+/// (LT QG0).
+#[test]
+fn issue_10040_facts_off_the_measured_landing_page_keep_main() {
+    let source = format!("{SETS}\n{RELATION}\n{FACTS}");
+    refused(&source, "LT QF0 Nb Tests", 6, MAIN_REFUSAL);
+    refused(&source, "LT QG0 Nb Tests", 1, MAIN_REFUSAL);
+}
+
+/// The neighbors of the six facts, with BC's answer (BC 29.1); they use the fixtures of 1915 (LT QA0) and of 1901 (LT NT9).
+const FACTS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/FactNeighbors.al");

@@ -107,7 +107,7 @@ fn issue_9666_literal_on_a_related_control_keeps_main() {
 }
 
 /// Main's refusal at the landing's refresh.
-const MAIN_REFUSAL: &str = "CurrPage.Update on a page that shows no row";
+pub(super) const MAIN_REFUSAL: &str = "CurrPage.Update on a page that shows no row";
 
 /// The one test of codeunit `codeunit` in `source` keeps main's refusal at the landing's refresh.
 pub(super) fn keeps_main_refusal(source: &str, codeunit: &str) {
@@ -115,7 +115,7 @@ pub(super) fn keeps_main_refusal(source: &str, codeunit: &str) {
 }
 
 /// Each of the `n` tests of codeunit `codeunit` in `source` is refused with a reason that starts with `why`.
-fn refused(source: &str, codeunit: &str, n: usize, why: &str) {
+pub(super) fn refused(source: &str, codeunit: &str, n: usize, why: &str) {
     let o = super::outside_fb_8712::outcomes(source, codeunit);
     assert_eq!(o.len(), n, "{codeunit}");
     for (name, r, _) in &o {

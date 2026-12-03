@@ -661,15 +661,17 @@ impl Session {
     /// Whether the controls and parts of host `st`, a sorted page without the page properties with a control with a
     /// TableRelation and the literal pair beside it (`sorted_bare_literal` in `coded_extra_shape_as`), carry beyond the plain
     /// properties and the literals only the six facts the cells measure, in any set (review of al-runner PR 10040,
-    /// 2026-12-03): a Caption on a plain control, a field control of Rec with no trigger, TableRelation or literal (Note,
-    /// Mark, Shown and Status); a Caption on the first part's page; and a ToolTip on the landing control with the
-    /// TableRelation. On the LT NT8 pages of ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request
-    /// 1901, open) every one of the 64 sets shows and saves the row with LT NT8's readings: 1901 measures none of them, each
-    /// one alone (LT NM9, LT NP9, LT NQ9, LT NR9, LT NF9, LT NG9) and every Caption (LT NE9);
+    /// 2026-12-03), and only on the page the cells measure them on: the LT NT8 landing page of
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, open), its field controls slot by slot
+    /// (`LANDING_LITERAL_SLOTS`). The facts are a Caption on a plain control (Note, Mark, Shown and Status); a Caption on the
+    /// first part's page; and a ToolTip on the landing control with the TableRelation. On that page every one of the 64 sets
+    /// shows and saves the row with LT NT8's readings: 1901 measures none of them, each one alone (LT NM9, LT NP9, LT NQ9,
+    /// LT NR9, LT NF9, LT NG9) and every Caption (LT NE9);
     /// ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) four sets (LT NK9
     /// :288, LT NL9 :1031, LT NN9 :1773, LT NO9 :2517); ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus
-    /// pull request 1915, open) the other 52 (LT QB0 :2655, LT QC0 :7810, LT QD0 :13933, LT QE0 :20203). Any other property
-    /// keeps main's way.
+    /// pull request 1915, open) the other 52 (LT QB0 :2655, LT QC0 :7810, LT QD0 :13933, LT QE0 :20203). Any other
+    /// property, a fact on another page (the later-relation page LT NT9, a fifth plain control), and an action group or a
+    /// promoted actionref, which no cell has, keep main's way (tests/neighbors/10024-sorted-literal/src/FactNeighbors.al).
     fn sorted_bare_extras_measured(
         &self,
         st: &St,
@@ -694,19 +696,54 @@ impl Session {
                     _ => false,
                 }
         };
+        let slot = |c: &ir::Control| match (&c.kind, &c.binding) {
+            (ir::ControlKind::Field, ir::Binding::Var(_)) => Some(LandingSlot::Variable),
+            (ir::ControlKind::Field, ir::Binding::Field(_)) => Some(if c.prop("tablerelation").is_some() {
+                if Self::coded_landing_related_field(engine, c, table) {
+                    LandingSlot::Relation
+                } else {
+                    LandingSlot::Other
+                }
+            } else if Self::carries_literal(c) {
+                LandingSlot::Literal
+            } else if c.triggers.is_empty() {
+                LandingSlot::Plain
+            } else {
+                LandingSlot::Coded
+            }),
+            (ir::ControlKind::Field, _) => Some(LandingSlot::Other),
+            _ => None,
+        };
+        let landing_page = page.controls.iter().filter_map(slot).eq(LANDING_LITERAL_SLOTS);
+        let mut facts = false;
         for c in &page.controls {
+            // No cell has an action group or a promoted actionref.
+            if c.kind == ir::ControlKind::ActionGroup || c.action_ref.is_some() {
+                return Ok(false);
+            }
             for (k, v) in &c.props {
                 let plain = matches!(
                     k.as_str(),
                     "applicationarea" | "editable" | "tablerelation" | "subpagelink"
                 ) && Self::plain_prop(k, v);
-                if !(plain || literal_prop(k, v) || measured_extra(c, k, v)) {
-                    return Ok(false);
+                if !(plain || literal_prop(k, v)) {
+                    facts = true;
+                    if !measured_extra(c, k, v) {
+                        return Ok(false);
+                    }
                 }
             }
         }
-        // The Info part with or without the Caption on its page; the others as the cells have them.
-        self.coded_extra_parts(st, PropertyKinds::Plain, PartsFit::InfoCaption)
+        if facts && !landing_page {
+            return Ok(false);
+        }
+        // On the landing page the Info part with or without the Caption on its page; the others as the cells have them.
+        let fit = if landing_page {
+            PartsFit::InfoCaption
+        } else {
+            PartsFit::Cells
+        };
+        self.coded_extra_parts(st, PropertyKinds::Plain, fit)
     }
 
     /// Whether part `part` of host `st` shows its rows as the probe's parts do: over the host's table, stored, not marked,
@@ -1679,6 +1716,33 @@ enum PartsFit {
     InfoCaption,
     RelationSix,
 }
+
+/// What a field control of a sorted bare literal page is to `sorted_bare_extras_measured`: the landing control with the
+/// TableRelation, a plain control of Rec, the literal control, a control of Rec with a trigger, a variable's control, or any
+/// other (a later control with a TableRelation among them).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LandingSlot {
+    Relation,
+    Plain,
+    Literal,
+    Coded,
+    Variable,
+    Other,
+}
+
+/// The field controls of the LT NT8 landing page of ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request
+/// 1901, open, :1676), slot by slot: Name, Note, Mark, Remark, Value, Shown, Status and Kind. Every page of 1909 and 1915
+/// lays them out so; the six facts are measured on it only.
+const LANDING_LITERAL_SLOTS: [LandingSlot; 8] = [
+    LandingSlot::Relation,
+    LandingSlot::Plain,
+    LandingSlot::Plain,
+    LandingSlot::Literal,
+    LandingSlot::Coded,
+    LandingSlot::Plain,
+    LandingSlot::Plain,
+    LandingSlot::Variable,
+];
 
 /// The triggers of the cells' three FactBoxes, sorted (ListNewLineExtraCodeCodedPage.al :207-298): OnAfterGetRecord; none;
 /// OnAfterGetCurrRecord and OnPageBackgroundTaskCompleted.
