@@ -1,0 +1,22 @@
+# key	entry
+# The cells corpus PR 1822 measures (pages/extensions/ModifyVariableControlPageTypes.al): refused on main, served on the head
+# through the new assumption. The pinned cells (N9956 Pinned Tests) and the unmeasured shapes (N9956 R ...) do not differ.
+N9956 Served Tests::ListPlus_OpenEdit	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:647)
+N9956 Served Tests::ListPlus_OpenEdit_WithoutOwnTrigger	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:674)
+N9956 Served Tests::ListPlus_OpenView	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:695)
+N9956 Served Tests::ListPlus_OpenNew	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:717)
+N9956 Served Tests::ListPlus_OpenEditNoRow	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:742)
+N9956 Served Tests::ListPlus_TrapRunWithRecord	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:762)
+N9956 Served Tests::ListPlus_PageHandlerRunWithRecord	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:786)
+N9956 Served Tests::ListPlus_ModalHandlerRunModalWithRecord	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:804)
+N9956 Served Tests::ListPlus_ModalHandlerRunModalWithoutRecord	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:821)
+N9956 Served Tests::XAppListPlus_ModalHandlerRunModalWithRecord	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:867)
+N9956 Served Tests::XAppListPlus_OpenEdit	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:839)
+N9956 Served Tests::List_OpenEdit	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:885)
+N9956 Served Tests::Document_OpenEdit	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:907)
+N9956 Served Tests::Worksheet_OpenEdit	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:929)
+N9956 Served Tests::Navigate_OpenEdit	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:951)
+N9956 Served Tests::Confirm_OpenEdit	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:973)
+N9956 Served Tests::Dialog_OpenEdit	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:995)
+N9956 Served Tests::Card_ModalHandlerRunModalWithRecord	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:1037)
+N9956 Served Tests::ListPlusTypes_OpenEdit_BooleanAndDate	ASSUMED ext-validate-variable-control-page-types (corpus PR 1822, merged, not pinned: ModifyVariableControlPageTypes.al:1100)
