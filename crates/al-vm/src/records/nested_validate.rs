@@ -484,7 +484,13 @@ impl Session {
         if let Some(x) = self.validate_event_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
         }
-        self.running_call_xrec(object, rc, f)
+        match self.running_call_xrec(object, rc, f) {
+            // A table procedure called on a record variable after its Rename (`xrec_operation.rs`, clause (2)).
+            ProcXrec::Plain => self
+                .rename_rest_xrec(object, rc)
+                .map_or(ProcXrec::Plain, ProcXrec::PlainWith),
+            other => other,
+        }
     }
 
     /// The caller's xRec of [`Session::table_proc_xrec`] that the code running in frame `f` holds (the cases listed there).
