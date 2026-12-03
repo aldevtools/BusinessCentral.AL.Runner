@@ -385,6 +385,45 @@ codeunit 97980 "NB9957 Tests"
             PartWalk(60, 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'), 'walk');
     end;
 
+    // A read-on of exactly 20 rows up to the last day does not ask again, so the Next onto that day reads on once more and reads no
+    // row; Next on it then answers No (corpus PR 1911 WD_DayList_OfSixtyNine_ReadOnOfExactlyTwentyRowsToTheLastDay,
+    // WD_DayList_OfFortyNine_NextOntoTheLastDayHeld, and the part's cells). Close then reads the cursor row, not modeled.
+    [Test]
+    procedure List_FortyOneNextOfSixtyNine_ReadOnOfExactlyTwentyRows()
+    var
+        List: TestPage "NB9957 Day List";
+    begin
+        OpenList(List, 69, 30);
+        Assert.AreEqual(Walks.Steps('NYes', 31, 48) + 'NYes:49[' + Walks.ReadOnLog(49, 69) + '],' + Walks.Steps('NYes', 50, 68) +
+            'NYes:69[' + Walks.ReadOnLog(69, 69) + '],NNo:69[],NNo:69[],', Walk(List, 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'), 'walk');
+        List.Close();
+    end;
+
+    [Test]
+    procedure List_TwentyNextOfFortyNine_FirstWindowEndsOnTheLastDay()
+    var
+        List: TestPage "NB9957 Day List";
+    begin
+        OpenList(List, 49, 30);
+        Assert.AreEqual(Walks.Steps('NYes', 31, 48) + 'NYes:49[' + Walks.ReadOnLog(49, 49) + '],NNo:49[],',
+            Walk(List, 'NNNNNNNNNNNNNNNNNNNN'), 'walk');
+        List.Close();
+    end;
+
+    [Test]
+    procedure Part_Trap_FortyOneNextOfSixtyNine_ReadOnOfExactlyTwentyRows()
+    begin
+        Assert.AreEqual(Walks.Steps('NYes', 31, 48) + 'NYes:49[' + Walks.ReadOnLog(49, 69) + '],' + Walks.Steps('NYes', 50, 68) +
+            'NYes:69[' + Walks.ReadOnLog(69, 69) + '],NNo:69[],NNo:69[],', PartWalk(69, 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'), 'walk');
+    end;
+
+    [Test]
+    procedure Part_Trap_TwentyNextOfFortyNine_FirstWindowEndsOnTheLastDay()
+    begin
+        Assert.AreEqual(Walks.Steps('NYes', 31, 48) + 'NYes:49[' + Walks.ReadOnLog(49, 49) + '],NNo:49[],',
+            PartWalk(49, 'NNNNNNNNNNNNNNNNNNNN'), 'walk');
+    end;
+
     // The table list on R1030 of 60 behind Trap: the Next onto R1049, the last row held, reads on to R1060.
     [Test]
     procedure Table_PageVarTrap_TwentyOneNext()
@@ -717,7 +756,8 @@ codeunit 97985 "NB9957 Walks"
     end;
 
     // The read-on of the Next onto day LastHeld, the last row held over days 1 to LastDayNo: the row above it and that row again,
-    // then OnNextRecord(1) and the read of each row for 20 rows, or up to the last day and the OnNextRecord(1) that answers 0.
+    // then OnNextRecord(1) and the read of each row for 20 rows, or up to the last day and the OnNextRecord(1) that answers 0 when
+    // fewer than 20 rows are left.
     procedure ReadOnLog(LastHeld: Integer; LastDayNo: Integer): Text
     var
         Day: Integer;
@@ -730,7 +770,7 @@ codeunit 97985 "NB9957 Walks"
             LastRead := LastDayNo;
         for Day := LastHeld + 1 to LastRead do
             Result += 'N(1)=1:' + Format(Day) + ';R' + Format(Day) + ';';
-        if LastRead = LastDayNo then
+        if LastDayNo < LastHeld + 20 then
             Result += 'N(1)=0:' + Format(LastDayNo) + ';';
         exit(Result);
     end;

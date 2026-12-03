@@ -541,6 +541,26 @@ codeunit 50120 T
         exit(Observed + ' close=' + Log.Take());
     end;
 
+    procedure ListFortyOneNextOfSixtyNine(): Text
+    begin
+        exit(Moves(69, 30, 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'));
+    end;
+
+    procedure ListTwentyNextOfFortyNine(): Text
+    begin
+        exit(Moves(49, 30, 'NNNNNNNNNNNNNNNNNNNN'));
+    end;
+
+    procedure PartFortyOneNextOfSixtyNine(): Text
+    begin
+        exit(PartMoves(69, 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'));
+    end;
+
+    procedure PartTwentyNextOfFortyNine(): Text
+    begin
+        exit(PartMoves(49, 'NNNNNNNNNNNNNNNNNNNN'));
+    end;
+
     procedure ListNineteenNextThenThreePrevious(): Text
     begin
         exit(Moves(60, 30, 'NNNNNNNNNNNNNNNNNNNPPP'));
@@ -724,14 +744,14 @@ fn a_part_of_a_list_plus_host_steps_up_the_same_way() {
 
 // The read-on of Next onto the last row held: the row above it and that row again, then OnNextRecord(1) and the read of each row
 // until it answers 0 or a window of 20 new rows is read (`read_on(49, 60)` over 60 days ends `N(1)=0:60;`, over 100 days it stops
-// after R69).
+// after R69, over 69 days too: OnNextRecord(1) is asked no more after the 20th row, so `read_on(69, 69)` is `R68;R69;N(1)=0:69;`).
 fn read_on(last_held: u32, last_day: u32) -> String {
     let mut log = format!("R{};R{last_held};", last_held - 1);
     let end = last_day.min(last_held + 20);
     for day in last_held + 1..=end {
         log += &format!("N(1)=1:{day};R{day};");
     }
-    if end == last_day {
+    if last_day < last_held + 20 {
         log += &format!("N(1)=0:{last_day};");
     }
     log
@@ -827,6 +847,32 @@ fn next_reads_on_again_and_previous_after_the_read_on_reads_nothing_on_a_list_an
         read_on(49, 60)
     );
     assert_eq!(walk(text(b.run_in("T", "ListOpenEditTwentyOneNext"))), want);
+}
+
+// A read-on of exactly 20 rows up to the last day (days 1 to 69) does not ask OnNextRecord(1) again, so the Next onto day 69, again
+// the last row held, reads on once more and reads no row; Next on day 69 then answers false and reads nothing. The same after an
+// open whose first window ends on the last day (days 1 to 49). The list and the part behind Trap read the same (corpus PR 1911
+// WD_DayList_OfSixtyNine_ReadOnOfExactlyTwentyRowsToTheLastDay, WD_DayHost_Trap_PartOfSixtyNine_ReadOnOfExactlyTwentyRowsToTheLastDay,
+// WD_DayList_OfFortyNine_NextOntoTheLastDayHeld, WD_DayHost_Trap_PartOfFortyNine_NextOntoTheLastDayHeld).
+#[test]
+fn a_read_on_that_ends_on_the_last_day_without_answering_0_reads_on_once_more() {
+    let mut b = Built::from_source(SRC);
+    let sixty_nine = format!(
+        "{}N=Yes|49|{} {}N=Yes|69|{} N=No|69| N=No|69| ",
+        quiet('N', 31, 48),
+        read_on(49, 69),
+        quiet('N', 50, 68),
+        read_on(69, 69)
+    );
+    let forty_nine = format!("{}N=Yes|49|{} N=No|49| ", quiet('N', 31, 48), read_on(49, 49));
+    for (routine, want) in [
+        ("ListFortyOneNextOfSixtyNine", &sixty_nine),
+        ("PartFortyOneNextOfSixtyNine", &sixty_nine),
+        ("ListTwentyNextOfFortyNine", &forty_nine),
+        ("PartTwentyNextOfFortyNine", &forty_nine),
+    ] {
+        assert_eq!(walk(text(b.run_in("T", routine))), *want, "{routine}");
+    }
 }
 
 // First from a row the read-on read reads that row and the top row held and steps up, as from day 30; Close then reads nothing

@@ -120,7 +120,10 @@ impl Session {
     /// N(1)=0:60;]`, WD_DayList_OpensOnDayThirtyOfHundred_NextStepByStep `49[R48;R49;N(1)=1:50;...;R69;]`; First from there,
     /// WD_DayList_NineteenNextThenFirst_FromTheLastRowHeld; assumption list-next-onto-last-held-row-reads-on). After a full window
     /// the Next onto the new last row held reads on again (corpus PR 1911
-    /// WD_DayList_OfHundred_NineteenNext_ThenNextOntoTheLastRowHeldAgain_ReadsOnAgain `NYes:69[R68;R69;N(1)=1:70;...;R89;]`). The
+    /// WD_DayList_OfHundred_NineteenNext_ThenNextOntoTheLastRowHeldAgain_ReadsOnAgain `NYes:69[R68;R69;N(1)=1:70;...;R89;]`), also
+    /// when that window ended on the last row of the view: OnNextRecord(1) did not answer 0, so `at_end` stays false and the read-on
+    /// reads no row (WD_DayList_OfSixtyNine_ReadOnOfExactlyTwentyRowsToTheLastDay `NYes:69[R68;R69;N(1)=0:69;],NNo:69[],`;
+    /// after an open whose first window ends there, WD_DayList_OfFortyNine_NextOntoTheLastDayHeld; the part reads the same). The
     /// same on the list opened by OpenEdit, on a descending view whose triggers serve the rows, on the part of a ListPlus host (by
     /// Page.Run behind TestPage.Trap and by Page.RunModal) and on a list of a table's rows (pages/list-order/AiListOrderTests.al
     /// PageRun_ and PageVarTrap_RecordOnThirtiethOfSixty_NextStepByStep): WD_DayList_OpenEdit_NextStepByStep,

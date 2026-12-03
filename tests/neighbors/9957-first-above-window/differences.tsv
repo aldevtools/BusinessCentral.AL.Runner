@@ -44,6 +44,12 @@ NB9957 Tests::List_OpenEdit_TwentyOneNext	ASSUMED list-next-onto-last-held-row-r
 NB9957 Tests::Table_PageVarTrap_TwentyOneNext	ASSUMED list-next-onto-last-held-row-reads-on (corpus PR 1911 PageVarTrap_RecordOnThirtiethOfSixty_NextStepByStep)
 NB9957 Handler Tests::Part_RunModal_TwentyOneNext	ASSUMED list-next-onto-last-held-row-reads-on,list-open-full-window-rows-before (corpus PR 1911 WD_DayHost_RunModal_PartNextStepByStep)
 NB9957 Handler Tests::Table_PageRun_TwentyOneNext	ASSUMED list-next-onto-last-held-row-reads-on (corpus PR 1911 PageRun_RecordOnThirtiethOfSixty_NextStepByStep)
+# A read-on of exactly 20 rows up to the last day, and an open whose first window ends there: the next Next onto that day reads on
+# once more and reads no row, then Next answers No (corpus PR 1911). Main refused the Next past the window.
+NB9957 Tests::List_FortyOneNextOfSixtyNine_ReadOnOfExactlyTwentyRows	ASSUMED list-next-onto-last-held-row-reads-on (corpus PR 1911 WD_DayList_OfSixtyNine_ReadOnOfExactlyTwentyRowsToTheLastDay)
+NB9957 Tests::List_TwentyNextOfFortyNine_FirstWindowEndsOnTheLastDay	ASSUMED list-next-onto-last-held-row-reads-on (corpus PR 1911 WD_DayList_OfFortyNine_NextOntoTheLastDayHeld)
+NB9957 Tests::Part_Trap_FortyOneNextOfSixtyNine_ReadOnOfExactlyTwentyRows	ASSUMED list-next-onto-last-held-row-reads-on,list-open-full-window-rows-before (corpus PR 1911 WD_DayHost_Trap_PartOfSixtyNine_ReadOnOfExactlyTwentyRowsToTheLastDay)
+NB9957 Tests::Part_Trap_TwentyNextOfFortyNine_FirstWindowEndsOnTheLastDay	ASSUMED list-next-onto-last-held-row-reads-on,list-open-full-window-rows-before (corpus PR 1911 WD_DayHost_Trap_PartOfFortyNine_NextOntoTheLastDayHeld)
 # First from a row the read-on read (corpus PR 1911): main refused it.
 NB9957 Tests::List_TwentyNextThenFirst	ASSUMED list-first-above-held-rows,list-next-onto-last-held-row-reads-on (corpus PR 1911 WD_DayList_TwentyNextThenFirst_FromARowTheReadOnRead)
 NB9957 Tests::List_TwentyFiveNextThenFirst	ASSUMED list-first-above-held-rows,list-next-onto-last-held-row-reads-on (corpus PR 1911 WD_DayList_TwentyFiveNextThenFirst_FromARowTheReadOnRead)
