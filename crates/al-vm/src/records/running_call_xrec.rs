@@ -29,7 +29,7 @@
 //! procedure the shared one calls on Rec: `shared_xrec_of_own_procedure`.
 
 use super::nested_validate::{ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
-use super::xrec_route_cells::{CellChain, Subscribers, measured_cell};
+use super::xrec_route_cells::{CellChain, CodeunitValidate, RecordSince, Subscribers, measured_cell};
 use crate::records::Rec;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{self, Assumption};
@@ -320,10 +320,11 @@ impl Session {
                 ..Chain::pinned(trigger_object)
             });
         }
-        let (trigger_object, assumed, routes) = self.straight_from_trigger(object, table, rc)?;
+        let (trigger_object, assumed, routes, composed) = self.straight_from_trigger(object, table, rc)?;
         Some(Chain {
             assumed,
             routes,
+            composed,
             ..Chain::pinned(trigger_object)
         })
     }
@@ -383,8 +384,8 @@ impl Session {
     /// :764, :780). Which facts are
     /// only assumed (`cell_facts`). Or the OnValidate of a field of a table extension calls the codeunit, which calls a
     /// procedure of the table, the facts all pinned (`ExtField_Codeunit_BaseProc` :669, `ValidateExtAndObserve` :657): the
-    /// extension's xRec. The object whose trigger runs, and which facts are only assumed.
-    fn straight_from_trigger(&self, object: usize, table: usize, rc: &Rec) -> Option<(usize, bool, bool)> {
+    /// extension's xRec. The object whose trigger runs, which facts are only assumed, and whether composed (`cell_facts`).
+    fn straight_from_trigger(&self, object: usize, table: usize, rc: &Rec) -> Option<(usize, bool, bool, bool)> {
         let n = self.frames.len();
         let trigger_object = self.frames[n - 2];
         let ext_field = object == table && self.ext_field_on_validate_at(table, n - 2);
@@ -396,11 +397,11 @@ impl Session {
         if !shape {
             return None;
         }
-        let (assumed, routes) = self.cell_facts(rc, self.frames[n - 1], n - 2, n - 2, CellChain::Straight)?;
-        if ext_field && (assumed || routes) {
+        let (assumed, routes, composed) = self.cell_facts(rc, self.frames[n - 1], n - 2, n - 2, CellChain::Straight)?;
+        if ext_field && (assumed || routes || composed) {
             return None;
         }
-        Some((trigger_object, assumed, routes))
+        Some((trigger_object, assumed, routes, composed))
     }
 
     /// Whether frame `i` runs the OnValidate trigger of a field of a table extension of table `table`, not as an event.
@@ -497,8 +498,16 @@ impl Session {
     ///   other combinations through assumption `xrec-table-proc-routes` (record/validate/XRecTableProcRoutes.al, corpus PR
     ///   1583).
     ///
-    /// Whether a fact is only assumed by `xrec-table-proc-callers-subscribers`, and whether by `xrec-table-proc-routes`.
-    fn cell_facts(&self, rc: &Rec, cu: usize, trigger: usize, caller: usize, chain: CellChain) -> Option<(bool, bool)> {
+    /// Whether a fact is only assumed by `xrec-table-proc-callers-subscribers`, whether by `xrec-table-proc-routes`, and whether
+    /// the record went through composed steps (`CodeunitValidate::Steps`, `xrec-sites-composed`).
+    fn cell_facts(
+        &self,
+        rc: &Rec,
+        cu: usize,
+        trigger: usize,
+        caller: usize,
+        chain: CellChain,
+    ) -> Option<(bool, bool, bool)> {
         let handle = Rc::as_ptr(rc) as usize;
         let run = self
             .validate_sites
@@ -510,7 +519,12 @@ impl Session {
         let since = self.record_since(run, rc, trigger, caller, chain)?;
         let table = rc.borrow().table as usize;
         let callers = self.validate_callers(caller, matches!(chain, CellChain::Subscriber(_)), table)?;
-        measured_cell(chain, since, callers, self.outer_nest(run, caller))
+        let (assumed, routes) = measured_cell(chain, since, callers, self.outer_nest(run, caller))?;
+        Some((
+            assumed,
+            routes,
+            since == RecordSince::ValidatedByCodeunit(CodeunitValidate::Steps),
+        ))
     }
 
     /// Whether the frames below frame `caller` (the outermost Validate's trigger) are the callers record/validate/
@@ -642,7 +656,8 @@ impl Session {
         let subscriber = &objects[cu].routines[sub_frame.routine];
         let publisher = &objects[pub_o].routines[pub_frame.routine];
         let by_var = (0..subscriber.params).any(|i| {
-            subscriber.by_var.get(i) == Some(&true) && matches!(f.locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
+            subscriber.by_var.get(i) == Some(&true)
+                && matches!(f.locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
         });
         let handle = Rc::as_ptr(rc) as usize;
         let trigger = self.validate_sites.iter().rev().find(|v| v.handle == handle)?.depth;
@@ -662,7 +677,7 @@ impl Session {
             true => Subscribers::Two,
         });
         if self.sole_validate_from_al_at(handle, trigger) {
-            let (assumed, routes) = self.cell_facts(rc, cu, trigger, trigger, chain)?;
+            let (assumed, routes, _) = self.cell_facts(rc, cu, trigger, trigger, chain)?;
             return Some(Chain {
                 assumed: assumed || two_subscribers,
                 routes,
@@ -671,7 +686,7 @@ impl Session {
             });
         }
         let (outer, inner) = self.nested_by_own_code(table, handle, trigger)?;
-        let (assumed, routes) = self.cell_facts(rc, cu, trigger, outer.depth, chain)?;
+        let (assumed, routes, _) = self.cell_facts(rc, cu, trigger, outer.depth, chain)?;
         // One xRec for both Validates (`nested_validate_xrec`): shared as a non-nested one is.
         let one_xrec = Rc::ptr_eq(&outer.xrec, &inner.xrec);
         (one_xrec || self.nested_xrecs_untouched(handle, &outer.xrec, &inner.xrec)).then(|| Chain {

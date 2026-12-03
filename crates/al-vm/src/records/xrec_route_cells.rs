@@ -8,7 +8,9 @@
 //! after it returns the table procedure reads the outer trigger's xRec again; a Validate the table's own code nests shares
 //! the outer one, also after an `Init` in the outer trigger. The runner keeps the outer trigger's xRec in its instance's
 //! slot while the inner Validate runs (`enter_record`, `leave_record`), so the procedure reads it; each sequence of record
-//! methods is still served only as measured, every fact by equality (`ValidateRun::touches`).
+//! methods is still served only as measured, every fact by equality (`ValidateRun::touches`). Composed over those steps
+//! (corpus PR 1885, assumption `xrec-sites-composed`): any number of completed Validates of other fields on the outer
+//! Validate's own level, whatever their triggers ran (`codeunit_validate_steps`, `ValidateRun::own_level`).
 
 use super::nested_validate::{Touch, ValidateRun, ValidateSite};
 use crate::Session;
@@ -62,6 +64,11 @@ pub(super) enum CodeunitValidate {
     /// One Validate of another field whose trigger runs `Init`, then a Validate of a third field, on its Rec
     /// (`Codeunit_TriggerAssigns_ValidatesHeavyField_ThroughOwnProc` :839, `..._FromCodeunit` :855; the field Heavy :134-150).
     InitThenNested,
+    /// One or more Validates of other fields, whatever their triggers ran on their Rec, and nothing else on the outer Validate's
+    /// own level (`codeunit_validate_steps`): each a step of the measured kind, composed (assumption `xrec-sites-composed`;
+    /// corpus PR 1885 `PL_ItemRef_C1` and `PL_ItemRef_C2`, Microsoft's Item Reference Management validating the Purchase
+    /// Line's "No." before it calls UpdateDirectUnitCost).
+    Steps,
 }
 
 /// What happened to the record since the Validate whose trigger runs at the chain's trigger frame started.
@@ -113,6 +120,9 @@ pub(super) fn measured_cell(
         (Straight | Subscriber(One | TwoMeasured), Changed, Test, Nest::None) => Some((false, true)),
         (Straight, ValidatedByCodeunit(Plain), Test, Nest::None) => Some((false, true)),
         (Straight, ValidatedByCodeunit(InitThenNested), Test | CodeunitProcedure, Nest::None) => Some((false, true)),
+        // The composed steps (corpus PR 1885 XRecSitesAssignTests.al `PL_ItemRef_C1` :113-156, `PL_ItemRef_C2` :203-246; `cell_facts` adds
+        // `xrec-sites-composed`), from the callers of `InitThenNested`.
+        (Straight, ValidatedByCodeunit(Steps), Test | CodeunitProcedure, Nest::None) => Some((false, true)),
         // `Nested_InitThenTriggerAssigns_TwoSubscribers` :779, `..._FromCodeunit` :798, `..._FromReport` :817.
         (Subscriber(TwoMeasured), Changed, Test | CodeunitProcedure | ReportProcedure, Nest::AfterInit) => {
             Some((false, true))
@@ -146,7 +156,46 @@ impl Session {
                 .validated_by_codeunit(run, trigger)
                 .map(RecordSince::ValidatedByCodeunit);
         }
-        None
+        let steps = trigger == caller && chain == CellChain::Straight && self.codeunit_validate_steps(run, trigger);
+        (steps && self.fields_changed_by_assignment(run, rc))
+            .then_some(RecordSince::ValidatedByCodeunit(CodeunitValidate::Steps))
+    }
+
+    /// Whether the outermost Validate `run` (its trigger in frame `trigger`, a field OnValidate of the table) did on its own
+    /// level (`ValidateRun::own_level`) only `Record.Validate`s of other fields, each called by the codeunit procedure in the
+    /// innermost frame or, below it, by a procedure of the table that is no trigger, and, by such a procedure, writes of another
+    /// record's fields into the record; what the Validates' triggers ran is their own step. The step: a Validate a codeunit
+    /// runs gets its own xRec, and after it returns the table procedure reads the outer trigger's xRec again
+    /// (`Codeunit_ValidatesOtherField_TableProc` :664). Composed by corpus PR 1885 over Microsoft's Purchase Line
+    /// (`PL_ItemRef_C1`, `PL_ItemRef_C2`): Item Reference Management validates "No." with a value (`l2` shows the outer xRec),
+    /// then UpdateDirectUnitCost, called by it, validates "Direct Unit Cost" with and another field without a value and assigns
+    /// the price calculation's line to Rec (`l3`, the outer xRec again).
+    fn codeunit_validate_steps(&self, run: &ValidateRun, trigger: usize) -> bool {
+        let Some(c) = self.frames.len().checked_sub(1) else {
+            return false;
+        };
+        let Some(outer_field) = self.routine_at(trigger).1.field else {
+            return false;
+        };
+        let table = self.frames[trigger];
+        let codeunit = (self.frames[c], self.call_stack[c].routine, false);
+        let objects = &self.engine.program.objects;
+        let by_table_procedure = |t: &Touch| {
+            t.depth > c + 1
+                && t.caller
+                    .is_some_and(|(o, r, event)| (o, event) == (table, false) && !objects[o].routines[r].is_trigger)
+        };
+        let by_codeunit = |t: &Touch| (t.depth, t.caller) == (c + 1, Some(codeunit));
+        let validate_step = |t: &Touch| match t.validate {
+            Some((field, Some(ValidateSite::AlRecordValidate), _)) => {
+                t.op == Some(RecordOp::Validate) && field != outer_field && (by_codeunit(t) || by_table_procedure(t))
+            }
+            _ => false,
+        };
+        let own = &run.own_level;
+        !own.touches.is_empty()
+            && own.touches.iter().all(validate_step)
+            && own.whole_writes.iter().all(by_table_procedure)
     }
 
     /// The Validate the codeunit procedure in the innermost frame ran on the record, when the touches of the outermost Validate
@@ -499,6 +548,25 @@ mod tests {
         }
         for callers in [ReportProcedure, EventSubscriber] {
             assert_eq!(measured_cell(Subscriber(One), Untouched, callers, Nest::Bare), routes);
+        }
+    }
+
+    /// The composed Validate steps of corpus PR 1885 run on the codeunit chain from the callers of `InitThenNested`, through the
+    /// routes entry (its caller sets the composed flag); every other chain, caller and nest keeps main's refusal.
+    #[test]
+    fn composed_validate_steps_only_on_the_codeunit_chain() {
+        let steps = ValidatedByCodeunit(Steps);
+        for callers in [Test, CodeunitProcedure] {
+            assert_eq!(measured_cell(Straight, steps, callers, Nest::None), Some((false, true)));
+        }
+        for callers in [Assumed, ReportProcedure, EventSubscriber] {
+            assert_eq!(measured_cell(Straight, steps, callers, Nest::None), None);
+        }
+        for nest in [Nest::Bare, Nest::AfterInit, Nest::Other] {
+            assert_eq!(measured_cell(Straight, steps, Test, nest), None);
+        }
+        for chain in [Subscriber(One), Subscriber(Two), Subscriber(TwoMeasured)] {
+            assert_eq!(measured_cell(chain, steps, Test, Nest::None), None);
         }
     }
 

@@ -105,8 +105,8 @@ impl Session {
         let subscribed = self.engine.events.subscriptions_of(o, f.routine);
         let integration_subscriber = !routine.is_trigger
             && top >= 1
-            && matches!(subscribed.as_slice(), [(p, _)] if objects[*p].kind == ObjKind::Codeunit
-                && self.frames[top - 1] == *p
+            && matches!(subscribed.as_slice(), [(p, _)] if self.frames[top - 1] == *p
+                && objects[*p].kind == ObjKind::Codeunit
                 && self.call_stack[top - 1].event
                 && Self::has_attribute(&objects[*p].routines[self.call_stack[top - 1].routine], "IntegrationEvent"));
         integration_subscriber && self.plain_frames_below(top - 1)
