@@ -820,7 +820,6 @@
 73404 Y29_NameTable_AssignForm_SharesTheTable
 73405 Format_Of_Uninitialized
 73405 Format_Of_XmlTypes
-73405 ReadFrom_InStream_Latin1_Bytes
 73454 P164_FindFirstField_BareNameWithLocalOfTheSameName
 73457 P164_FindFirstField_BareNameWithLocalOfTheSameName
 73460 P164_FindFirstField_BareNameWithLocalOfTheSameName
@@ -1009,7 +1008,6 @@
 74804 Select_Uninitialised
 74804 Select_WithNamespaceManager
 74805 WriteTo_OutStreamOptions
-74805 WriteTo_OutStream_AppendsToStream
 74805 WriteTo_TextOptions
 74806 Remove_Twice
 74806 Remove_Variants
@@ -1770,12 +1768,6 @@
 80500 ReadFrom_bad_cont
 80500 ReadFrom_bad_decl8
 80500 ReadFrom_bad_ff
-80500 ReadFrom_latin1_decl
-80502 NodeWriteTo_AfterWriteText_Utf16_1
-80502 NodeWriteTo_AfterWriteText_Utf16_2
-80502 NodeWriteTo_AfterWriteText_Utf8_1
-80502 NodeWriteTo_AfterWriteText_Utf8_2
-80502 NodeWriteTo_AfterWriteText_Utf8_3
 80503 PYD_FollowingPreceding_FromAttribute
 80503 PYD_NamespaceAxis_ByNameAndPredicate
 80503 PYD_NamespaceAxis_Members
