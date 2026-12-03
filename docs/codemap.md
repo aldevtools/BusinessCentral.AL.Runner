@@ -93,6 +93,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`. Entry: `evaluate`.
 - `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.
 - `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption: which member it names. Entry: `blank_text`.
+- `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid local or `var` parameter of the hex-group text .NET's `Guid.ToString("X")` writes… Entry: `read`, `NUMBERS`.
 - `evaluate/translated_caption.rs`: `Evaluate` into an Option field whose OptionCaption a translation file changes: the text read (`translated_member_text`) and the da-DK probe shapes read against the translated captions (`field`).
 - `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
@@ -197,7 +198,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 - `body.rs`: `Body`, the statements of a routine. Entry: `Body`.
 - `head.rs`: `ObjectHead`, what a pass over all objects reads… Entry: `ObjectHead::of`.
-- `lib.rs`: The typed IR: Program, Object, Routine, Stmt, Expr. Entry: `Program`.
+- `lib.rs`: The typed IR: Program, Object, Routine, Stmt, Expr; app facts (`AppInfo`, `is_microsoft_publisher`). Entry: `Program`.
 - `sym.rs`: The symbolic form of an object: the keys. Entry: `ObjKey`.
 - `walk.rs`: Every reference to another object, routine. Entry: `walk_object`.
 
@@ -403,6 +404,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
 - `geturl.rs`: `GetUrl` for `ClientType::Web`, Default, Windows. Entry: `Session::get_url`.
 - `globaltriggers.rs`: Events of the platform codeunit `Global Triggers`. Entry: `global_setup`.
+- `setup_ask_cells.rs`: The two measured setup-ask cells of a partner table's first Insert. Entry: `Session::insert_setup`.
 - `hostvalues.rs`: Builtins that answer from the host. Entry: `datetime_of_unix_millis`.
 - `assigned_audit.rs`: Assigned audit fields. Entry: `Session::audit_write`.
 - `impact.rs`: Per-test record for the impact index.
@@ -446,7 +448,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
 - `fieldref_option_text.rs`: A member text given to FieldRef.Validate of an Option or Enum field. Entry: `fieldref_option_text`.
-- `recordid_table_name.rs`: Table a RecordId text names beyond the exact name. Entry: `record_id_tables_bracketed`.
+- `recordid_table_name.rs`: Table a RecordId text names beyond the exact name, and the RecordId of a table number no table has. Entry: `record_id_tables_bracketed`, `record_id_of_no_table`.
 - `relations.rs`: TableRelation: lookups, Validate checks… Entry: `field_relation`.
 - `rename.rs`: Rename propagation to related tables. Entry: `rename_references`.
 - `rename_blank_key.rs`: A Rename of a database record in which a primary…
@@ -474,6 +476,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
 - `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
 - `login_image.rs`: Session image after the raised login; a session holding it. Entry: `Session::login_image`.
+- `login_image/json.rs`: A JSON tree in the login image, node by node. Entry: `Walker::json`, `Maker::json`.
 - `resource_reads.rs`: Resource files a session read; changed texts. Entry: `Session::resource_reads`, `TextsRead`.
 - `sqlcount.rs`: The model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `Session::task_scheduler_op`.

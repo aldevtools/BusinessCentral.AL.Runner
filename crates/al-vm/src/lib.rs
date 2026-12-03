@@ -166,6 +166,7 @@ mod report_layout_streams;
 mod report_no_layout_file;
 pub mod report_placeholder;
 mod report_render;
+mod setup_ask_cells;
 pub use report_render::WORD_HTML_NEEDS;
 pub(crate) mod missing_object;
 mod report_save;
@@ -1109,6 +1110,9 @@ pub struct Session {
     pub tx_model: TxModel,
     /// Whether a test codeunit is executing (a test codeunit cannot be run from one).
     pub in_test_codeunit: bool,
+    /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
+    /// (set by al-testrun `install::test_session_company_open`, cleared on every exit). Read by `setup_ask_cells.rs`.
+    pub opening_company: bool,
     /// The test codeunit runs under its RequiredTestIsolation = Function or Disabled, as BC's TestRunnerHub runs it
     /// (al-testrun `RunOptions::required_isolation`), not under a test runner codeunit's TestIsolation.
     pub isolation_from_hub: bool,
@@ -1596,6 +1600,7 @@ impl Session {
             crm_stores: Default::default(),
             tx_model: TxModel::default(),
             in_test_codeunit: false,
+            opening_company: false,
             isolation_from_hub: false,
             iso_min: Default::default(),
             hub_disabled: false,

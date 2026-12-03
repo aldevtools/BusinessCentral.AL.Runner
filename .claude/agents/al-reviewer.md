@@ -57,17 +57,20 @@ state in the hand-back (`gh pr checks`: `test` and the "neighbor check"). If a c
 - **LOW**: stale text, a missing test for a refusal, a duplicate owner, small cleanups.
 
 From round 2 on (owner, 2026-11-13), only these block: HIGH, and code that contradicts its own assumption text
-(the entry states a fact the gate does not check). An unmeasured shape is never a follow-up: it is HIGH ("probably the same" is not evidence). The fix narrows the gate or measures it. A review after round 1 checks only the listed
-findings and the gates; it does not hunt for new neighbors.
+(the entry states a fact the gate does not check). An unmeasured shape is never a follow-up: it is HIGH ("probably the same" is not evidence). The fix measures it: a probe writer measures those shapes in the context of the PR and the
+implementer serves what BC shows (owner, 2026-11-30 and 2026-12-03). Never ask to reduce the PR to the measured
+set. Narrow only when BC gives unstable results or a probe cannot reach the shape, and the PR body says so.
+A round-2 review starts only after every round-1 finding is covered (measured and served, or fixed). It checks
+that coverage first, then only the listed findings and the gates; it does not hunt for new neighbors.
 
 ## Hand-back
 
 Write the hand-back as the next round's task part for `al-implementer`:
 
 - Line 1: the verdict (READY, FIX FIRST, or NOT READY) and the counts per severity.
-- Each finding: severity, `file:line`, the scenario that shows it (branch result, main result), and the fix in
-  allowlist form (which exact fact to require). Name the shape and the probe app the fix round must add under
-  `tests/neighbors/<topic>/`.
+- Each finding: severity, `file:line`, the scenario that shows it (branch result, main result), and the fix. For an
+  unmeasured shape the fix is the shapes to probe, as a matrix. Name the shape and the probe app the fix round must
+  add under `tests/neighbors/<topic>/`.
 - Name the recurring-findings item a finding belongs to. A new kind of finding that you saw in an earlier pull
   request too: propose an item for `docs/agents/recurring-findings.md` and its examples file.
 - No host names, user names, home paths or URLs in anything that goes into the repository or a pull request.

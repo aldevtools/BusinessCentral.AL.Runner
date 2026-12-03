@@ -696,7 +696,18 @@ impl al_builtins::native::Ctx for Session {
         Some(if number == 10 {
             self.evaluate_record_id_bookmark(text)
         } else {
-            self.evaluate_record_id_text(text, number, true)
+            self.evaluate_record_id_text(text, number, true, false)
+        })
+    }
+    fn evaluate_record_id_variable(
+        &mut self,
+        text: &str,
+        number: i64,
+    ) -> Option<Result<Option<al_builtins::value::LibraryValue>, Signal>> {
+        Some(if number == 10 {
+            self.evaluate_record_id_bookmark(text)
+        } else {
+            self.evaluate_record_id_text(text, number, true, true)
         })
     }
     fn table_filter_table(
