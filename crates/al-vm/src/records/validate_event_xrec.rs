@@ -212,10 +212,11 @@ impl Session {
         let cf = self.call_stack[n - 1];
         // A frame of another codeunit is no helper of the subscriber's; its routine index is not one of `sub_o`'s routines
         // (al-runner issue 9609: indexing first panicked).
-        if self.frames[n - 1] != sub_o || f.object != sub_o {
+        let of_subscriber_codeunit = self.frames[n - 1] == sub_o && f.object == sub_o;
+        if !of_subscriber_codeunit {
             return false;
         }
-        let r = &self.engine.program.objects[sub_o].routines[cf.routine];
+        let (_, r) = self.routine_at(n - 1);
         let is_rec = |i: usize, of: &Rec| matches!(f.locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, of));
         let xrec_param = || {
             r.by_var.get(1) == Some(&true)
