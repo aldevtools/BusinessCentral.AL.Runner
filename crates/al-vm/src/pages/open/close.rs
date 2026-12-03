@@ -582,19 +582,20 @@ impl Session {
         };
         // The view (the filters of SetTableView) shows no row; a typed handler's page whose view has rows is another case
         // (pages/run-modal/PageTypedHandlerRec.al:214-270, not pinned here).
-        if declares_editable || self.page_view_has_rows(st) {
-            return false;
-        }
+        !declares_editable && !self.page_view_has_rows(st) && self.page_table_has_rows(st) == Some(true)
+    }
+
+    /// Whether the table (or the temporary store) of the page's Rec holds a row, whatever its filters; `None` when the
+    /// read raised.
+    pub(in crate::pages) fn page_table_has_rows(&mut self, st: &St) -> Option<bool> {
         let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
         self.ret_used = true;
-        if self.record_op(RecordOp::Reset, &probe, &mut []).is_err() {
-            return false;
-        }
+        self.record_op(RecordOp::Reset, &probe, &mut []).ok()?;
         self.ret_used = true;
-        matches!(
-            self.record_op(RecordOp::FindFirst, &probe, &mut []),
-            Ok(Value::Boolean(true))
-        )
+        match self.record_op(RecordOp::FindFirst, &probe, &mut []) {
+            Ok(Value::Boolean(found)) => Some(found),
+            _ => None,
+        }
     }
 
     pub(in crate::pages) fn builtin_offered(&self, st: &St, which: &str) -> bool {

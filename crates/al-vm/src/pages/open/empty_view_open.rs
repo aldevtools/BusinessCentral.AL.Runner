@@ -4,7 +4,9 @@
 //! After OnOpenPage the client copies each primary-key field whose filter is one value (filter group 0 or 2) onto a blank
 //! record and validates it with a blank xRec (OnBeforeValidateEvent, the field's OnValidate with CurrFieldNo 0,
 //! OnAfterValidateEvent), then runs OnNewRecord and OnAfterGetCurrRecord. How often, and what an error of the validation does,
-//! depends on how the page was run and on its type (`EmptyOpen`). Every other shape keeps the landing of `page_first_row_from`,
+//! depends on how the page was run and on its type (`EmptyOpen`). Only `Page.RunModal(0, Rec)` ran over a table whose rows the
+//! filters hide; every other cell ran over an empty table, and over a table with rows keeps main's landing (and main's
+//! `Page.GetRecord`, pages/run-modal/Y68LookupGetRecord.al:446). Every other shape keeps the landing of `page_first_row_from`,
 //! among them three measured cells this file does not serve yet: a SourceTableTemporary page (:795, :832 shows the handed
 //! record's stored rows, which the runner's view does not hold), a Worksheet in lookup mode (:1191, its OK is refused at the
 //! close) and `Page.Run` of an editable List (:607).
@@ -63,40 +65,52 @@ impl Session {
         }
         let object = st.borrow().object as usize;
         let page_type = self.engine.object_facts[object].page_type.clone();
-        let props = self.engine().program.objects[object].properties.clone();
-        let says = |name: &str, value: &str| {
-            props
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case(name) && v.trim().eq_ignore_ascii_case(value))
+        // Each property is absent (false) or holds the one value the probe gave it (true); another value: `None`.
+        let measured = |name: &str, value: &str| match self.object_property(object, name) {
+            None => Some(false),
+            Some(v) if v.eq_ignore_ascii_case(value) => Some(true),
+            Some(_) => None,
         };
-        let has = |name: &str| props.iter().any(|(k, _)| k.eq_ignore_ascii_case(name));
-        // Each property is absent or holds the one value the probe gave it.
-        if (has("Editable") && !says("Editable", "false"))
-            || (has("InsertAllowed") && !says("InsertAllowed", "false"))
-            || (has("SourceTableTemporary") && !says("SourceTableTemporary", "true"))
-        {
+        let (Some(read_only), Some(no_insert), Some(temp_source)) = (
+            measured("Editable", "false"),
+            measured("InsertAllowed", "false"),
+            measured("SourceTableTemporary", "true"),
+        ) else {
             return Ok(None);
-        }
-        let read_only = says("Editable", "false");
-        let no_insert = says("InsertAllowed", "false");
-        let temp_source = says("SourceTableTemporary", "true");
+        };
         let temp_rec = self.page_rec(st).borrow().temporary && !temp_source;
+        // Whether the table (or the handed temporary record) holds a row outside the view. Only `Page.RunModal(0, Rec)` was
+        // run over such a table (:335 RunModal0_FilteredEmpty_PkFg0, :893 RunModal0_TempRec_WithRow_FilteredEmpty); every
+        // other cell ran over an empty table (`Start(false)`).
+        let Some(table_rows) = self.page_table_has_rows(st) else {
+            return Ok(None);
+        };
         use Opener::*;
         use al_ir::PageType::{Card, List};
-        Ok(match (opener, page_type, read_only, no_insert, temp_source, temp_rec) {
-            // :69 and the other RunModal0_ cells, :851 RunModal0_TempRec_Empty_PkFg0.
-            (StaticZeroLookup, Some(List), true, false, false, _) => Some(EmptyOpen::LookupList),
-            // :440 RunModalId_Empty_PkFg0, :1033 RunModalPlain_Empty_PkFg0.
-            (StaticIdLookup, Some(List), true, false, false, false) => Some(EmptyOpen::LookupList),
-            // :459 Instance_LookupMode_Empty_PkFg0.
-            (VariableLookup, Some(List), true, false, false, false) => Some(EmptyOpen::LookupList),
-            // :717 RunModalEd_Empty_PkFg0, :776 RunModalNoIns_Empty_PkFg0.
-            (StaticIdLookup, Some(List), false, _, false, false) => Some(EmptyOpen::LookupList),
-            (StaticIdLookup, Some(Card), false, false, false, false) => Some(EmptyOpen::LookupCard),
-            (StaticIdStatement, Some(List), false, false, false, false) => Some(EmptyOpen::StatementList),
-            (StaticIdStatement, Some(Card), false, false, false, false) => Some(EmptyOpen::StatementCard),
-            _ => None,
-        })
+        Ok(
+            match (
+                opener,
+                page_type,
+                read_only,
+                no_insert,
+                temp_source,
+                temp_rec,
+                table_rows,
+            ) {
+                // :69 and the other RunModal0_ cells, :851 RunModal0_TempRec_Empty_PkFg0; :335 and :893 over a table with rows.
+                (StaticZeroLookup, Some(List), true, false, false, _, _) => Some(EmptyOpen::LookupList),
+                // :440 RunModalId_Empty_PkFg0, :1033 RunModalPlain_Empty_PkFg0.
+                (StaticIdLookup, Some(List), true, false, false, false, false) => Some(EmptyOpen::LookupList),
+                // :459 Instance_LookupMode_Empty_PkFg0.
+                (VariableLookup, Some(List), true, false, false, false, false) => Some(EmptyOpen::LookupList),
+                // :717 RunModalEd_Empty_PkFg0, :776 RunModalNoIns_Empty_PkFg0.
+                (StaticIdLookup, Some(List), false, _, false, false, false) => Some(EmptyOpen::LookupList),
+                (StaticIdLookup, Some(Card), false, false, false, false, false) => Some(EmptyOpen::LookupCard),
+                (StaticIdStatement, Some(List), false, false, false, false, false) => Some(EmptyOpen::StatementList),
+                (StaticIdStatement, Some(Card), false, false, false, false, false) => Some(EmptyOpen::StatementCard),
+                _ => None,
+            },
+        )
     }
 
     /// The opener of `st`, when it is one the probe ran: a top-level page, a record handed, no field number.
@@ -169,15 +183,14 @@ impl Session {
         let twice = cell != EmptyOpen::LookupList;
         let shows_line = cell == EmptyOpen::StatementList;
         let table = self.page_rec(st).borrow().table as usize;
+        let blank = self.initial_fields(table);
         for _ in 0..if twice { 2 } else { 1 } {
-            let blank = self.initial_fields(table);
             self.set_xrec_fields(st, blank.to_vec());
             if let Some(e) = self.land_on_new_line_as(st, true)? {
                 return self.empty_view_validate_failed(st, cell, e);
             }
         }
         if shows_line {
-            let blank = self.initial_fields(table);
             let stamped = !Self::same_values(&self.page_rec(st).borrow().fields, &blank);
             st.borrow_mut().split_starts_low = stamped;
         } else {

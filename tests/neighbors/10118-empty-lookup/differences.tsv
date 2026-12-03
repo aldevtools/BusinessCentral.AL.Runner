@@ -1,0 +1,6 @@
+# key	entry
+# Every other test changes one fact of the served cells and keeps main's landing (no stamp): it fails on main and head alike.
+NB ELK Tests::Served_RunModal0_EmptyTable	ASSUMED empty-view-open-stamps-key (corpus PR 1873)
+NB ELK Tests::Served_RunModalId_EmptyTable	ASSUMED empty-view-open-stamps-key (corpus PR 1873)
+NB ELK Tests::Served_VariableLookup_EmptyTable	ASSUMED empty-view-open-stamps-key (corpus PR 1873)
+NB ELK Tests::StatementCard_ValidateError	REFUSED an error raised by OnNewRecord or OnAfterGetCurrRecord at the open of a page over an empty view
