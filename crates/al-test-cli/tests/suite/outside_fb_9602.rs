@@ -20,7 +20,7 @@ const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9602-page-prop
 /// The neighbors the review of PR 9617 asks for, each with BC's answer (BC 29.1).
 const REVIEW: &str = include_str!("../../../../tests/neighbors/9602-page-properties/src/ReviewNeighbors.al");
 
-/// The probe of the properties on pages with a related landing or later control (corpus pull request 1737, open, 24 of 24
+/// The probe of the properties on pages with a related landing or later control (corpus pull request 1737, merged at 8b14db4a, not pinned yet, 24 of 24
 /// green on BC 29.1 in 3 runs), whole, as the neighbor app holds it.
 const RELATION: &str =
     include_str!("../../../../tests/neighbors/9602-page-properties/src/ProbePagePropertiesRelation.al");

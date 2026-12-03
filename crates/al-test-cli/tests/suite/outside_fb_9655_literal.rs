@@ -123,11 +123,11 @@ fn refused(source: &str, codeunit: &str, n: usize, why: &str) {
     }
 }
 
-/// The probe of corpus pull request 1852 (open), whole: 1692's literal controls on the page with every property kind.
+/// The probe of corpus pull request 1852 (merged at 7d1cc8e3, not pinned yet), whole: 1692's literal controls on the page with every property kind.
 const EVERY_KIND: &str =
     include_str!("../../../../tests/neighbors/9655-literal-properties/src/ProbeLiteralEveryKind.al");
 
-/// The probe of corpus pull request 1857 (open), whole: a literal control beside a control with a TableRelation.
+/// The probe of corpus pull request 1857 (merged at 124f9d16, not pinned yet), whole: a literal control beside a control with a TableRelation.
 const BESIDE_RELATION: &str =
     include_str!("../../../../tests/neighbors/9655-literal-properties/src/ProbeLiteralBesideRelation.al");
 
@@ -190,7 +190,7 @@ fn issue_9666_literal_set_neighbors_keep_main() {
     }
 }
 
-/// The probe of corpus pull request 1871 (open), whole: the literal shapes on the pages with one property kind, and the
+/// The probe of corpus pull request 1871 (merged at 38dee04e, not pinned yet), whole: the literal shapes on the pages with one property kind, and the
 /// literal controls before the landing control and before the Value control.
 const KINDS: &str = include_str!("../../../../tests/neighbors/9655-literal-properties/src/ProbeLiteralKinds.al");
 
@@ -249,5 +249,19 @@ fn issue_9666_literal_write_neighbors_refused() {
 fn issue_9666_literal_beside_unmeasured_relations_keep_main() {
     for codeunit in ["LT NH3 Nb Tests", "LT NH4 Nb Tests", "LT NH5 Nb Tests"] {
         keeps_main_refusal(&format!("{BESIDE_RELATION}\n{RELATION_SHAPES}"), codeunit);
+    }
+}
+
+/// A literal control beside a FactBox the part gate takes on the plain page (review of PR 9666, 2026-12-03 12:36Z), with BC's
+/// answer (BC 29.1): beside the FactBox that enqueues its task through a procedure (corpus pull request 1695) and beside the
+/// FactBox with an OnPageBackgroundTaskError, which no literal cell measures.
+const PART_NEIGHBORS: &str =
+    include_str!("../../../../tests/neighbors/9655-literal-properties/src/LiteralPartNeighbors.al");
+
+/// Those literal pages keep main's refusal at the landing's refresh.
+#[test]
+fn issue_9666_literal_beside_unmeasured_factboxes_keep_main() {
+    for codeunit in ["LT NK5 Nb Tests", "LT NK6 Nb Tests"] {
+        refused(PART_NEIGHBORS, codeunit, 1, MAIN_REFUSAL);
     }
 }
