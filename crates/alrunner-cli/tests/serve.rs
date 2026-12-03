@@ -5,6 +5,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+mod support;
+
 struct Server {
     child: Child,
     stdin: Option<ChildStdin>,
@@ -854,7 +856,6 @@ fn execute_runs_inline_code_a_statement_list_or_a_whole_object() {
 #[test]
 fn execute_checks_its_request_and_says_what_it_does_not_do_yet() {
     let d = tempfile::tempdir().unwrap();
-    let a = app(d.path(), "scratch", SCRATCH);
     let none = app(d.path(), "none", "codeunit 50100 NoRun { procedure P() begin end; }");
     let mut s = started();
     let mut ask = |v: Value| {
@@ -866,12 +867,6 @@ fn execute_checks_its_request_and_says_what_it_does_not_do_yet() {
             .as_str()
             .unwrap()
             .contains("sourcePaths")
-    );
-    assert!(
-        ask(json!({"command": "execute", "code": "x", "sourcePaths": [a]}))["error"]
-            .as_str()
-            .unwrap()
-            .contains("mutually exclusive")
     );
     assert!(
         ask(json!({"command": "execute", "code": "x", "bogus": 1}))["error"]
@@ -897,6 +892,130 @@ fn execute_checks_its_request_and_says_what_it_does_not_do_yet() {
     assert_eq!(r["tests"], json!([]), "{r}");
     assert_eq!(r["exitCode"], 6, "{r}");
     assert!(r["warnings"][0].as_str().unwrap().contains("OnRun"), "{r}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+const PARITY_LIB: &str = r#"
+codeunit 50100 "Parity Lib"
+{
+    trigger OnRun()
+    begin
+        Message('lib ran');
+    end;
+
+    procedure Answer(): Integer
+    begin
+        exit(42);
+    end;
+}
+"#;
+
+/// Issue 9987: inline `code` with `sourcePaths` is compiled as an app of its own that depends on each app under
+/// `sourcePaths`, and only the inline object's `OnRun` runs.
+#[test]
+fn execute_runs_inline_code_against_the_apps_under_source_paths() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = app(d.path(), "lib", PARITY_LIB);
+    let second = app(
+        d.path(),
+        "lib2",
+        "codeunit 50000 \"Second Lib\" { procedure Name(): Text begin exit('second'); end; }",
+    );
+    // An app beside them that no request names.
+    app(d.path(), "other", "codeunit 50500 \"Other Lib\" { }");
+    let mut s = started();
+    // An object: it calls into the app, and its values and coverage come back as for inline code alone.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib], "captureValues": true, "coverage": true,
+        "code": "codeunit 50101 Scratch { trigger OnRun() var L: Codeunit \"Parity Lib\"; X: Integer; begin X := L.Answer(); Message(Format(X)); end; }"
+    }));
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    let tests = r["tests"].as_array().unwrap();
+    // Only the inline object's OnRun ran: not the one of the app under `sourcePaths`.
+    assert_eq!(tests.len(), 1, "{r}");
+    assert_eq!(
+        (tests[0]["name"].as_str(), tests[0]["status"].as_str()),
+        (Some("Scratch.OnRun"), Some("pass")),
+        "{r}"
+    );
+    assert_eq!(tests[0]["messages"], json!(["42"]), "{r}");
+    let x = tests[0]["capturedValues"].as_array().unwrap();
+    assert!(x.iter().any(|v| v["variableName"] == "X" && v["value"] == 42), "{r}");
+    let files: Vec<&str> = (r["coverage"].as_array().unwrap().iter())
+        .filter_map(|c| c["file"].as_str())
+        .collect();
+    assert!(files.iter().any(|f| f.ends_with("/Inline.al")), "{files:?}");
+    // A statement list over two apps: the codeunit it is wrapped in takes an id neither app declares (50100 and 50000
+    // are theirs), and it sees the objects of both.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib, second],
+        "code": "Message('%1 %2 %3', Codeunit::\"Parity Lib\", Codeunit::\"Second Lib\", Codeunit::\"AL Runner Inline Execute\");"
+    }));
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    assert_eq!(r["tests"].as_array().unwrap().len(), 1, "{r}");
+    assert_eq!(r["tests"][0]["name"], "AL Runner Inline Execute.OnRun", "{r}");
+    assert_eq!(r["tests"][0]["messages"], json!(["50100 50000 50001"]), "{r}");
+    // The app no request names is not in the workspace: code that names its object does not pass.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "codeunit 50101 Outside { trigger OnRun() var O: Codeunit \"Other Lib\"; begin Message('ran'); end; }"
+    }));
+    let r = s.line();
+    assert_eq!(r["exitCode"], 7, "{r}");
+    assert_eq!(
+        r["tests"][0]["message"],
+        "NotRun: out-of-scope: Outside.OnRun: `O`: codeunit `Other Lib` is outside the workspace",
+        "{r}"
+    );
+    // A whole object keeps its id: one an app under `sourcePaths` has is a compile error (AL0264), exit code 3.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "codeunit 50100 Clash { trigger OnRun() begin Message('x'); end; }"
+    }));
+    let r = s.line();
+    assert_eq!(
+        (r["exitCode"].as_i64(), r["tests"].clone()),
+        (Some(3), json!([])),
+        "{r}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// Issue 9987, review: the codeunit a statement list is wrapped in takes an id no codeunit of the compiled workspace
+/// has, those of a dependency package of an app under `sourcePaths` included (here one in the app's `.alpackages`).
+#[test]
+fn the_wrapper_codeunit_avoids_the_ids_of_a_dependency_package() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = d.path().join("lib");
+    write(
+        &lib,
+        "app.json",
+        r#"{"id":"33333333-0000-0000-0000-000000000002","name":"Lib","publisher":"Test","version":"1.0.0.0","dependencies":[{"id":"33333333-0000-0000-0000-000000000001","name":"Dep","publisher":"Fixture","version":"1.0.0.0"}]}"#,
+    );
+    write(&lib, "src/L.al", "codeunit 50200 \"Lib Cu\" { }");
+    let dep = support::app(
+        "33333333-0000-0000-0000-000000000001",
+        "Dep",
+        "codeunit 50100 \"Dep Cu\" { }",
+    );
+    std::fs::create_dir_all(lib.join(".alpackages")).unwrap();
+    std::fs::write(lib.join(".alpackages/Fixture_Dep_1.0.0.0.Source.zip"), dep).unwrap();
+    let mut s = started();
+    let ask = json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "Message(Format(Codeunit::\"AL Runner Inline Execute\"));"
+    });
+    s.send(ask.clone());
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    assert_eq!(r["tests"][0]["messages"], json!(["50000"]), "{r}");
+    // The same request on the kept compile gives the same id.
+    s.send(ask);
+    assert_eq!(s.line()["tests"][0]["messages"], json!(["50000"]));
     s.send(json!({"command": "shutdown"}));
     s.line();
 }
