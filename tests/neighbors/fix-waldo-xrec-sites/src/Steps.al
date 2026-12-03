@@ -91,14 +91,12 @@ codeunit 51742 "NWX Steps Mgt"
     end;
 }
 
-codeunit 51743 "NWX Steps Tests"
+codeunit 51743 "NWX Steps Help"
 {
-    Subtype = Test;
-
     var
         Log: Codeunit "NWX Log";
 
-    local procedure Row(var R: Record "NWX Steps"; Mode: Integer)
+    procedure Row(var R: Record "NWX Steps"; Mode: Integer)
     begin
         Log.Reset();
         R.DeleteAll();
@@ -110,11 +108,132 @@ codeunit 51743 "NWX Steps Tests"
         R.Insert();
     end;
 
-    local procedure Expect(Want: Text)
+    procedure ResetLog()
+    begin
+        Log.Reset();
+    end;
+
+    procedure Expect(Want: Text)
     begin
         if Log.Value() <> Want then
             Error('xRec read %1, expected %2', Log.Value(), Want);
     end;
+}
+
+codeunit 51739 "NWX Steps Inner Nests"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Steps Help";
+
+    [Test]
+    procedure CodeunitValidate_InnerTriggerAssignsRecAndNests()
+    var
+        R: Record "NWX Steps";
+    begin
+        H.Row(R, 1);
+        R.Validate(Ref, 'r1');
+        H.Expect('r0/i0');
+    end;
+}
+
+codeunit 51744 "NWX Steps Table Proc"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Steps Help";
+
+    [Test]
+    procedure CodeunitValidate_ThenTableProcValidatesAndAssigns()
+    var
+        R: Record "NWX Steps";
+    begin
+        H.Row(R, 2);
+        R.Validate(Ref, 'r1');
+        H.Expect('r0/i0');
+    end;
+}
+
+codeunit 51745 "NWX Steps Assigns"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Steps Help";
+
+    [Test]
+    procedure CodeunitAssignsRec()
+    var
+        R: Record "NWX Steps";
+    begin
+        H.Row(R, 3);
+        R.Validate(Ref, 'r1');
+        H.Expect('r0/i0');
+    end;
+}
+
+codeunit 51746 "NWX Steps Modify"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Steps Help";
+
+    [Test]
+    procedure CodeunitValidate_ThenModify()
+    var
+        R: Record "NWX Steps";
+    begin
+        H.Row(R, 4);
+        R.Validate(Ref, 'r1');
+        H.Expect('r0/i0');
+    end;
+}
+
+codeunit 51747 "NWX Steps Ext Proc"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Steps Help";
+
+    [Test]
+    procedure CodeunitValidate_ThenExtProcValidates()
+    var
+        R: Record "NWX Steps";
+    begin
+        H.Row(R, 5);
+        R.Validate(Ref, 'r1');
+        H.Expect('r0/i0');
+    end;
+}
+
+codeunit 51748 "NWX Steps No Value"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Steps Help";
+
+    [Test]
+    procedure CodeunitValidateWithoutValue()
+    var
+        R: Record "NWX Steps";
+    begin
+        H.Row(R, 6);
+        R.Validate(Ref, 'r1');
+        H.Expect('r0/i0');
+    end;
+}
+
+codeunit 51749 "NWX Steps Try"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Steps Help";
 
     [TryFunction]
     local procedure TryValidate(var R: Record "NWX Steps")
@@ -123,73 +242,13 @@ codeunit 51743 "NWX Steps Tests"
     end;
 
     [Test]
-    procedure CodeunitValidate_InnerTriggerAssignsRecAndNests()
-    var
-        R: Record "NWX Steps";
-    begin
-        Row(R, 1);
-        R.Validate(Ref, 'r1');
-        Expect('r0/i0');
-    end;
-
-    [Test]
-    procedure CodeunitValidate_ThenTableProcValidatesAndAssigns()
-    var
-        R: Record "NWX Steps";
-    begin
-        Row(R, 2);
-        R.Validate(Ref, 'r1');
-        Expect('r0/i0');
-    end;
-
-    [Test]
-    procedure CodeunitAssignsRec()
-    var
-        R: Record "NWX Steps";
-    begin
-        Row(R, 3);
-        R.Validate(Ref, 'r1');
-        Expect('r0/i0');
-    end;
-
-    [Test]
-    procedure CodeunitValidate_ThenModify()
-    var
-        R: Record "NWX Steps";
-    begin
-        Row(R, 4);
-        R.Validate(Ref, 'r1');
-        Expect('r0/i0');
-    end;
-
-    [Test]
-    procedure CodeunitValidate_ThenExtProcValidates()
-    var
-        R: Record "NWX Steps";
-    begin
-        Row(R, 5);
-        R.Validate(Ref, 'r1');
-        Expect('r0/i0');
-    end;
-
-    [Test]
-    procedure CodeunitValidateWithoutValue()
-    var
-        R: Record "NWX Steps";
-    begin
-        Row(R, 6);
-        R.Validate(Ref, 'r1');
-        Expect('r0/i0');
-    end;
-
-    [Test]
     procedure CodeunitValidate_FromTryFunction()
     var
         R: Record "NWX Steps";
     begin
-        Row(R, 1);
+        H.Row(R, 1);
         if not TryValidate(R) then
             Error(GetLastErrorText());
-        Expect('r0/i0');
+        H.Expect('r0/i0');
     end;
 }

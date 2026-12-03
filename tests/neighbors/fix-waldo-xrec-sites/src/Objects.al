@@ -1,5 +1,5 @@
 // Neighbors of the composed xRec of records/running_call_xrec.rs `through_subscriber` and of the insert and delete gate of
-// records/insert_delete_xrec.rs `ext_order_measured`: the event that hands the record to the subscriber raised from the
+// records/insert_delete_xrec.rs `ext_order_miss`: the event that hands the record to the subscriber raised from the
 // field trigger directly, from a procedure of the table, from a codeunit; other event parameters; platform events; a
 // by-value record; an Insert(true) with many extensions in one app.
 table 51700 "NWX Row"

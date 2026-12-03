@@ -1,11 +1,9 @@
-codeunit 51730 "NWX Tests"
+codeunit 51730 "NWX Help"
 {
-    Subtype = Test;
-
     var
         Log: Codeunit "NWX Log";
 
-    local procedure Row(var R: Record "NWX Row")
+    procedure Row(var R: Record "NWX Row")
     begin
         Log.Reset();
         R.DeleteAll();
@@ -20,97 +18,166 @@ codeunit 51730 "NWX Tests"
         R.Insert();
     end;
 
-    local procedure Expect(Want: Text)
+    procedure ResetLog()
+    begin
+        Log.Reset();
+    end;
+
+    procedure Expect(Want: Text)
     begin
         if Log.Value() <> Want then
             Error('xRec read %1, expected %2', Log.Value(), Want);
     end;
+}
+
+codeunit 51731 "NWX Trigger Boolean"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Help";
 
     [Test]
     procedure EventFromTrigger_BooleanParam()
     var
         R: Record "NWX Row";
     begin
-        Row(R);
+        H.Row(R);
         R.Validate(Name, 'n1');
-        Expect('n0/v0/c0/y0/s0/p0');
+        H.Expect('n0/v0/c0/y0/s0/p0');
     end;
+}
+
+codeunit 51732 "NWX Trigger ByValue"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Help";
 
     [Test]
     procedure EventFromTrigger_ByValueIntegerParam()
     var
         R: Record "NWX Row";
     begin
-        Row(R);
+        H.Row(R);
         R.Validate(City, 'y1');
-        Expect('n0/v0/c0/y0/s0/p0');
+        H.Expect('n0/v0/c0/y0/s0/p0');
     end;
+}
+
+codeunit 51733 "NWX Own Procedure"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Help";
 
     [Test]
     procedure EventFromOwnProcedure()
     var
         R: Record "NWX Row";
     begin
-        Row(R);
+        H.Row(R);
         R.Validate(Vat, 'v1');
-        Expect('n0/v0/c0/y0/s0/p0');
+        H.Expect('n0/v0/c0/y0/s0/p0');
     end;
+}
+
+codeunit 51734 "NWX Codeunit ByVar"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Help";
 
     [Test]
     procedure EventFromCodeunitByVar()
     var
         R: Record "NWX Row";
     begin
-        Row(R);
+        H.Row(R);
         R.Validate(Code2, 'c1');
-        Expect('n0/v0/c0/y0/s0/p0');
+        H.Expect('n0/v0/c0/y0/s0/p0');
     end;
+}
+
+codeunit 51735 "NWX Record ByValue"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Help";
 
     [Test]
     procedure EventWithRecordByValue()
     var
         R: Record "NWX Row";
     begin
-        Row(R);
+        H.Row(R);
         R.Validate(Street, 's1');
-        Expect('n0/v0/c0/y0/s0/p0');
+        H.Expect('n0/v0/c0/y0/s0/p0');
     end;
+}
+
+codeunit 51736 "NWX Platform Modify"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Help";
 
     [Test]
     procedure PlatformModifyEventUnderValidate()
     var
         R: Record "NWX Row";
     begin
-        Row(R);
+        H.Row(R);
         R.Validate(Phone, 'p1');
-        Expect('n0/v0/c0/y0/s0/p0');
+        H.Expect('n0/v0/c0/y0/s0/p0');
     end;
+}
+
+codeunit 51737 "NWX Insert Five"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Help";
 
     [Test]
     procedure InsertFiveExtensionsOneDeclaring()
     var
         F: Record "NWX Five";
     begin
-        Log.Reset();
+        H.ResetLog();
         F.DeleteAll();
         F.Init();
         F."No." := 'A';
         F.Name := 'm';
         F.Insert(true);
-        Expect('m');
+        H.Expect('m');
     end;
+}
+
+codeunit 51738 "NWX Insert Two"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWX Help";
 
     [Test]
     procedure InsertTwoDeclaringInOneApp()
     var
         T: Record "NWX Two";
     begin
-        Log.Reset();
+        H.ResetLog();
         T.DeleteAll();
         T.Init();
         T."No." := 'A';
         T.Name := 'm';
         T.Insert(true);
-        Expect('m+m');
+        H.Expect('m+m');
     end;
 }
