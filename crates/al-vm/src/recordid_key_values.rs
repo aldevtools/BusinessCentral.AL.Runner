@@ -165,6 +165,8 @@ impl Session {
     /// - another value raises the error of its field's type, which the caller turns into the last error when the result is
     ///   used (EvaluateRecordIdKeyErrors.al:71-535): an Option field reads a member name in any case and an ordinal
     ///   (`evaluate_option_key_part`, :215-263), a Boolean field reads `1` and `true` as Yes (:343, :359).
+    ///
+    /// The assumption flags only an answer that differs from `place_key_values` (`same_answer`): main gave every other one.
     pub(crate) fn measured_key_values(
         &mut self,
         t: &TableDef,
@@ -183,12 +185,12 @@ impl Session {
                 return Ok(None);
             }
         };
-        let dropped = parts.len() > 1 && parts.last().is_some_and(|(v, quoted)| !quoted && v.is_empty());
-        if dropped {
+        if parts.len() > 1 && parts.last().is_some_and(|(v, quoted)| !quoted && v.is_empty()) {
             parts.pop();
         }
         let r = self.measured_parts(t, &kinds, &parts, number);
-        if dropped || new_answer(&kinds, &parts, &r) {
+        let place = self.place_key_values(t, k, number);
+        if !same_answer(&r, &place) {
             assume(Assumption::EvaluateRecordIdKeyValues);
         }
         r
@@ -247,19 +249,14 @@ impl Session {
     }
 }
 
-/// Whether the answer `r` of `parts` for a key of `kinds` is one main did not give, so the assumption flags it: an empty
-/// value (main refused one that is not quoted, and read an empty Option of a composite key as ordinal 0), a field of a
-/// composite key main refused (a kind other than Code, Integer, Enum, Date and Option, but the Code and Text key of
-/// `recordid_code_text`), a one-field Option or Boolean key (main read it as a variable), and a one-field key Evaluate rejects
-/// (main answered the RecordID error). Every other answer is main's, pinned (format-evaluate/EvaluateRecordIdComposite.al,
-/// P128EvalRecordId.al) and not flagged.
-fn new_answer(kinds: &[Kind], parts: &[(String, bool)], r: &Result<Option<Vec<Value>>, Signal>) -> bool {
-    let main_composite = |k: &Kind| matches!(k, Kind::Code | Kind::Integer | Kind::Enum | Kind::Date | Kind::Option);
-    parts.iter().any(|(v, _)| v.trim().is_empty())
-        || match kinds {
-            [Kind::Option | Kind::Boolean] => true,
-            [_] => !matches!(r, Ok(Some(_))),
-            [Kind::Code, Kind::Text] => false,
-            _ => !kinds.iter().all(main_composite),
-        }
+/// Whether the answer `r` of a measured key text is the one every other place gives for it (`Session::place_key_values`,
+/// pinned by the citations of `evaluate_record_key`): the same key values, both no key, or the same error. Only another
+/// answer (a refusal of that path included) is the assumption's and flagged.
+fn same_answer(r: &Result<Option<Vec<Value>>, Signal>, place: &Result<Option<Vec<Value>>, Signal>) -> bool {
+    match (r, place) {
+        (Ok(Some(a)), Ok(Some(b))) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y)),
+        (Ok(None), Ok(None)) => true,
+        (Err(Signal::Error(a)), Err(Signal::Error(b))) => a == b,
+        _ => false,
+    }
 }

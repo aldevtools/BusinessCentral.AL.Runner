@@ -2494,6 +2494,17 @@ impl Session {
         if into_variable && self.measured_key_text(t, k) {
             return self.measured_key_values(t, k, number);
         }
+        self.place_key_values(t, k, number)
+    }
+
+    /// The key values of the key text `k` as every place but a measured text of `evaluate_record_key`'s `into_variable` reads
+    /// them (the rules of `evaluate_record_key`); `measured_key_values` compares its answer with this one.
+    pub(crate) fn place_key_values(
+        &mut self,
+        t: &TableDef,
+        k: &str,
+        number: i64,
+    ) -> Result<Option<Vec<Value>>, Signal> {
         let fields = &t.keys[0];
         let parts = match crate::recordid_key_values::split_key_text(k) {
             crate::recordid_key_values::KeyText::Parts(parts) => parts,
