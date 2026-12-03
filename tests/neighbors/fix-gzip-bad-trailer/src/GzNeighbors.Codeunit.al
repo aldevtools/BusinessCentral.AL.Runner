@@ -183,4 +183,28 @@ codeunit 50160 "GZ Neighbor Helper"
         if Actual <> Expected then
             Error('expected %1, got %2', Expected, Actual);
     end;
+
+    procedure Member(N: Integer; Bad: Boolean; var Packed: Codeunit "Temp Blob")
+    var
+        Plain: Codeunit "Temp Blob";
+        Good: Codeunit "Temp Blob";
+    begin
+        Pattern(N, Plain);
+        if not Bad then begin
+            Compress(Plain, Packed);
+            exit;
+        end;
+        Compress(Plain, Good);
+        Crc0(Good, Packed);
+    end;
+
+    procedure LeadByte(Packed: Codeunit "Temp Blob"; var Target: Codeunit "Temp Blob")
+    var
+        Lead: Codeunit "Temp Blob";
+        Values: List of [Integer];
+    begin
+        Values.Add(0);
+        Bytes(Values, Lead);
+        Join(Lead, Packed, Target);
+    end;
 }

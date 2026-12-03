@@ -18,6 +18,7 @@
 //! whose error is not raised by the first call over a one-chunk stream (GZipTrailerMismatch.al:440-446 measures an 83-byte
 //! member); an error in a third or later member, in a second member that does not start `1F 8B 08 00` with its whole header,
 //! or anywhere but the first call after the second member starts, or in a stream longer than one input chunk.
+//! Fewer than 10 bytes after a member that zlib rejects are ignored: no probe measured them (al-runner issue 10202).
 //!
 //! What a decompressing `GZipStream` decodes and raises, by .NET 8's `DeflateStream` call pattern over zlib's gzip
 //! inflate. Entry point: `copy_to`.
@@ -27,6 +28,8 @@ use flate2::{Decompress, FlushDecompress, Status};
 
 /// zlib's window bits for a gzip-only stream are 16 + 15 (.NET's `GZip_DefaultWindowBits`, 31).
 const WINDOW_BITS: u8 = 15;
+/// The gzip header without its optional fields.
+const HEADER_LEN: usize = 10;
 /// What a `GZipStream` decoded before it ended or raised.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Decoded {
@@ -58,6 +61,10 @@ struct Inflater<'a> {
     /// The member being decoded started with `1F 8B 08 00` and its whole 10-byte header in the input it was reset over.
     plain_header: bool,
     calls_in_member: usize,
+    /// Stream bytes zlib used so far, over every member.
+    used: usize,
+    /// Where the member being decoded starts in the stream.
+    member_start: usize,
 }
 
 impl<'a> Inflater<'a> {
@@ -69,6 +76,8 @@ impl<'a> Inflater<'a> {
             member: 1,
             plain_header: plain_header(stream),
             calls_in_member: 0,
+            used: 0,
+            member_start: 0,
         }
     }
 
@@ -93,7 +102,9 @@ impl<'a> Inflater<'a> {
         let (in_before, out_before) = (self.z.total_in(), self.z.total_out());
         self.calls_in_member += 1;
         let status = self.z.decompress(self.input, &mut out, FlushDecompress::None);
-        self.input = &self.input[(self.z.total_in() - in_before) as usize..];
+        let used = (self.z.total_in() - in_before) as usize;
+        self.input = &self.input[used..];
+        self.used += used;
         out.truncate((self.z.total_out() - out_before) as usize);
         if status.map_err(|_| DataError)? == Status::StreamEnd {
             self.finished = self.needs_input() || !self.starts_member();
@@ -102,6 +113,7 @@ impl<'a> Inflater<'a> {
                 self.member += 1;
                 self.plain_header = plain_header(self.input);
                 self.calls_in_member = 0;
+                self.member_start = self.used;
             }
         }
         Ok(out)
@@ -113,7 +125,7 @@ impl<'a> Inflater<'a> {
 }
 
 fn plain_header(bytes: &[u8]) -> bool {
-    bytes.len() >= 10 && bytes[..4] == [0x1f, 0x8b, 8, 0]
+    bytes.len() >= HEADER_LEN && bytes[..4] == [0x1f, 0x8b, 8, 0]
 }
 
 /// `GZipStream.CopyTo` with a buffer of `buffer` bytes (what `ArrayPool<byte>.Shared.Rent` gave for the size asked):
@@ -127,7 +139,7 @@ pub(super) fn copy_to(stream: &[u8], buffer: usize) -> Result<Decoded, Signal> {
         while !inf.finished {
             let out = match inf.inflate(buffer) {
                 Ok(out) => out,
-                Err(DataError) => return measured_raise(&inf, stream.len() <= buffer, bytes),
+                Err(DataError) => return measured_raise(&inf, stream.len(), buffer, bytes),
             };
             if !out.is_empty() {
                 bytes.extend(out);
@@ -139,9 +151,16 @@ pub(super) fn copy_to(stream: &[u8], buffer: usize) -> Result<Decoded, Signal> {
     Ok(Decoded { bytes, raised: false })
 }
 
-/// The raise of the call `inf` just made, with the `bytes` before it kept, when its shape is measured. `one_chunk`: the
-/// whole stream was one input chunk.
-fn measured_raise(inf: &Inflater, one_chunk: bool, bytes: Vec<u8>) -> Result<Decoded, Signal> {
+/// The raise of the call `inf` just made over a stream of `len` bytes read `buffer` at a time, with the `bytes` before it
+/// kept, when its shape is measured.
+fn measured_raise(inf: &Inflater, len: usize, buffer: usize, bytes: Vec<u8>) -> Result<Decoded, Signal> {
+    if inf.member >= 2 && len - inf.member_start < HEADER_LEN {
+        // 4 to 9 bytes after a member that start `1F 8B` and that zlib rejects: no probe measured them (al-runner issue 10202,
+        // "bytes after a valid member"), so they stay ignored, as GZipShortAndJoined.al:312-343 ignores bytes after a
+        // member that do not start another one: the members before them, no error.
+        return Ok(Decoded { bytes, raised: false });
+    }
+    let one_chunk = len <= buffer;
     let first_call = inf.member == 1 && inf.calls_in_member == 1;
     let measured = match inf.member {
         // GZipTrailerMismatch.al:440-446: header fields (and their errors) only on a member whose error the first call

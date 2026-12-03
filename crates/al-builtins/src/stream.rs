@@ -2320,12 +2320,6 @@ pub fn write_raw_bytes_fresh(stream: &mut Value, bytes: &[u8]) -> Result<(), Sig
     write_raw_bytes_rewinding(stream, bytes)
 }
 
-/// Whether an `OutStream` argument's Blob holds no bytes yet.
-pub fn out_stream_is_empty(stream: &Value) -> Result<bool, Signal> {
-    let (b, _) = out_buf(Some(&mut stream.clone()))?;
-    Ok(b.borrow().bytes.is_empty())
-}
-
 /// Writes bytes to an `OutStream` argument whatever its encoding (the caller pins the bytes).
 pub fn write_raw_bytes(stream: &mut Value, bytes: &[u8]) -> Result<(), Signal> {
     let (b, _) = out_buf(Some(stream))?;
@@ -2362,7 +2356,7 @@ pub(crate) fn in_stream_rest(stream: &mut Value) -> Result<Vec<u8>, Signal> {
 }
 
 /// The read position of an `InStream` argument, 0 at its start.
-pub fn in_stream_pos(stream: &mut Value) -> Result<usize, Signal> {
+pub(crate) fn in_stream_pos(stream: &mut Value) -> Result<usize, Signal> {
     with_in(Some(stream), |st| Ok(st.pos))
 }
 
