@@ -91,14 +91,14 @@ fn only_runner_130450_codeunits_after_the_held_login_run_their_own_login() {
 fn a_disabled_codeunit_whose_login_wrote_carries_only_from_a_held_login() {
     let (l, _) = super::tests::engine_for(SRC);
     let wrote = login_wrote(&l);
-    let not_held = carried_company_open(false, true, TestIsolation::Disabled, false, true, &wrote);
+    let not_held = carried_company_open(false, true, TestIsolation::Disabled, false, &wrote);
     assert!(not_held.is_err_and(|why| why.starts_with("Disabled test isolation with a Company Triggers subscriber")));
     assert_eq!(
-        carried_company_open(true, true, TestIsolation::Disabled, false, true, &wrote),
+        carried_company_open(true, true, TestIsolation::Disabled, false, &wrote),
         Ok(true)
     );
     // Not on the hub: main's refusal, held or not.
-    assert!(carried_company_open(true, false, TestIsolation::Disabled, false, true, &wrote).is_err());
+    assert!(carried_company_open(true, false, TestIsolation::Disabled, false, &wrote).is_err());
 }
 
 #[test]

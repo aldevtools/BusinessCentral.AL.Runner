@@ -430,12 +430,12 @@ pub(super) fn carried_company_open(
     hub: bool,
     isolation: TestIsolation,
     execute: bool,
-    carries: bool,
     company_open: &crate::install::CompanyOpenWrites,
 ) -> Result<bool, &'static str> {
     if held && login_once_on_hub(hub, isolation, execute, company_open) {
         return Ok(true);
     }
+    let carries = isolation == TestIsolation::Disabled && !execute;
     match carries && (company_open.who.is_some() || company_open.login.is_some()) {
         true => Err(
             "Disabled test isolation with a Company Triggers subscriber that writes when the test session opens \

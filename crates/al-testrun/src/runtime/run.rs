@@ -795,14 +795,11 @@ fn run_codeunit_inner(
     // meet the ones carried over is not pinned, except for the run's one login on the hub (`login_once_on_hub`).
     let carries = isolation == TestIsolation::Disabled && !execute;
     let held = session.login_held().is_some();
-    // Every test of the codeunit also starts with the marks of the install of its app (`app_install_marks`).
-    let (company_open, company_open_marks) =
-        match carried_company_open(held, scratch.hub, isolation, execute, carries, &company_open) {
-            Ok(carried) => held_login::carried_marks(&mut session, carried, company_open, company_open_marks),
-            Err(why) => return all(Outcome::NotRun(why.into())),
-        };
-    let company_open_marks =
-        company_open_marks | app_install_marks(engine, lowered, object, scratch.perturb.install_order);
+    let (company_open, marks) = match carried_company_open(held, scratch.hub, isolation, execute, &company_open) {
+        Ok(carried) => held_login::carried_marks(&mut session, carried, company_open, company_open_marks),
+        Err(why) => return all(Outcome::NotRun(why.into())),
+    };
+    let company_open_marks = marks | app_install_marks(engine, lowered, object, scratch.perturb.install_order);
     let changes_from = session.store_mut().change_counter();
     let row_versions_from = session.row_versions_handed_out();
     let carried_from = carries.then(|| session.capture_baseline());
