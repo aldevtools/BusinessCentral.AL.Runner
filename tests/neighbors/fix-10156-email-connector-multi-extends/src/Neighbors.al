@@ -141,3 +141,67 @@ codeunit 50051 "N10 Pinned Tests"
             Error('first');
     end;
 }
+
+// Review round 1 (H1): the cast of a lists-both enum with no implementation of the base runs. Not measured: refused when
+// it runs (assumption enum-lists-base-and-derived-interface, probe of al-runner issue 10162). One codeunit each.
+codeunit 50053 "N10 Cast Runs Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ListsBoth_NoValues_AssignedToBaseRuns()
+    var
+        K: Enum "N10 Lists Both";
+        F: Interface "N10 Conn";
+    begin
+        F := K;
+        if F.First() <> 'first' then
+            Error('first');
+    end;
+}
+
+codeunit 50054 "N10 FromInteger Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ListsBoth_NoValues_FromIntegerToBase()
+    var
+        K: Enum "N10 Lists Both";
+        F: Interface "N10 Conn";
+    begin
+        K := Enum::"N10 Lists Both".FromInteger(5);
+        F := K;
+        if F.First() <> 'first' then
+            Error('first');
+    end;
+}
+
+// Lists both, a DefaultImplementation of the base too: main's conversion, clean.
+enum 50013 "N10 Lists Both Default Base" implements "N10 Conn", "N10 Conn V2"
+{
+    Extensible = true;
+    DefaultImplementation = "N10 Conn" = "N10 Impl", "N10 Conn V2" = "N10 Impl";
+}
+
+codeunit 50055 "N10 Default Base Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ListsBothDefaultBase_NoValues_AssignedToBaseInEmptyLoop()
+    var
+        K: Enum "N10 Lists Both Default Base";
+        F: Interface "N10 Conn";
+        O: Integer;
+        N: Integer;
+    begin
+        foreach O in Enum::"N10 Lists Both Default Base".Ordinals() do begin
+            K := Enum::"N10 Lists Both Default Base".FromInteger(O);
+            F := K;
+            N += 1;
+        end;
+        if N <> 0 then
+            Error('ordinals %1', N);
+    end;
+}

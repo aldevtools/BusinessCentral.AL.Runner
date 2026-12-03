@@ -1,4 +1,6 @@
 # key	entry
-# Main refuses the procedure for the gate of al-runner issue 10156 (the enum lists "N10 Conn" itself); head runs it as
-# before the gate. Ordinals() of an enum without values is empty, so no assignment runs (the count pinned below).
-N10 Tests::ListsBoth_NoValues_AssignedToBaseInEmptyLoop	PINNED corpus:"EEM Tests"/SimpleExtension_OrdinalsCountIsMerged
+# Main refuses the procedure for the gate of al-runner issue 10156 (the enum lists "N10 Conn" itself); head lowers it under
+# assumption enum-lists-base-and-derived-interface (probe of al-runner issue 10162, not open yet). Ordinals() of an enum
+# without values is empty, so no assignment runs (codeunits/WdInterfaceNoImplementer.al:62-72 pins the empty loop for an
+# enum that lists one interface).
+N10 Tests::ListsBoth_NoValues_AssignedToBaseInEmptyLoop	ASSUMED enum-lists-base-and-derived-interface (probe of al-runner issue 10162)

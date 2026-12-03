@@ -736,39 +736,44 @@ impl<'a> Lowerer<'a> {
         // An enum whose `implements` list names an interface that extends `iface` and not `iface` itself, assigned to
         // `iface`: the app compiles but BC cannot publish it, with one or many bases ("Failure while emitting method ...
         // This program location is thought to be unreachable" on every major; header of IxMultiExtends.al, enum
-        // `LT IX Kind` implements `LT IX IBoth` only, assumption `interface-multi-extends`). An enum that also lists
-        // `iface` (System Application's `Email Connector`, al-runner issue 10156) is not that shape.
+        // `LT IX Kind` implements `LT IX IBoth` only, assumption `interface-multi-extends`).
         let file = self.ws.objects[e].file;
-        let implements = |target: usize| {
+        let lists = |target: usize| {
             self.ws.objects[e].implements.iter().any(
                 |p| matches!(self.ws.resolve_ref(file, ObjKind::Interface, p), Resolution::Found(i) if i == target),
             )
         };
-        if !implements(iface)
-            && self
-                .ws
-                .interface_family(iface)
-                .into_iter()
-                .filter(|&d| d != iface)
-                .any(implements)
-        {
+        let lists_derived = self
+            .ws
+            .interface_family(iface)
+            .into_iter()
+            .filter(|&d| d != iface)
+            .any(lists);
+        if lists_derived && !lists(iface) {
             return Err(format!(
                 "enum \"{enum_name}\" implements an interface that extends \"{iname}\": BC cannot publish an app that assigns it to \"{iname}\" (\"This program location is thought to be unreachable\", header of IxMultiExtends.al, assumption interface-multi-extends)"
             ));
         }
+        let names_iface = |im: &&crate::members::EnumImpl| {
+            let file = self.ws.objects[im.declared_in].file;
+            matches!(self.ws.resolve_ref(file, ObjKind::Interface, &im.interface), Resolution::Found(i) if i == iface)
+        };
         let find = |slot: &ImplSlot| -> L<Option<usize>> {
-            for im in self.members[e].enum_impls.iter().filter(|i| i.slot == *slot) {
-                let file = self.ws.objects[im.declared_in].file;
-                if !matches!(self.ws.resolve_ref(file, ObjKind::Interface, &im.interface), Resolution::Found(i) if i == iface)
-                {
-                    continue;
-                }
-                return match self.ws.resolve_ref(file, ObjKind::Codeunit, &im.codeunit) {
-                    Resolution::Found(c) => Ok(Some(c)),
-                    _ => Err(format!("codeunit `{}` is outside the workspace", im.codeunit.join("."))),
-                };
+            let Some(im) = self.members[e]
+                .enum_impls
+                .iter()
+                .filter(|i| i.slot == *slot)
+                .find(names_iface)
+            else {
+                return Ok(None);
+            };
+            match self
+                .ws
+                .resolve_ref(self.ws.objects[im.declared_in].file, ObjKind::Codeunit, &im.codeunit)
+            {
+                Resolution::Found(c) => Ok(Some(c)),
+                _ => Err(format!("codeunit `{}` is outside the workspace", im.codeunit.join("."))),
             }
-            Ok(None)
         };
         let default = find(&ImplSlot::Default)?;
         let unknown = find(&ImplSlot::Unknown)?;
@@ -782,6 +787,18 @@ impl<'a> Lowerer<'a> {
                     ));
                 }
             }
+        }
+        // Assumption `enum-lists-base-and-derived-interface` (al-runner issues 10156, 10162; System Application's
+        // `Email Connector` in GetAllAccounts): the list names `iface` and an interface that extends it, and nothing on
+        // the enum implements `iface`. A value would have refused above, so no ordinal has a codeunit: the routine
+        // compiles (assumed until the probe of issue 10162 pins it), and the cast refuses when it runs. Its empty foreach
+        // over Ordinals() runs no cast (codeunits/WdInterfaceNoImplementer.al:62-72, one interface).
+        if lists_derived && lists(iface) && self.members[e].enum_impls.iter().filter(names_iface).count() == 0 {
+            debug_assert!(by_ordinal.is_empty() && unknown.is_none());
+            self.assume_outermost(al_builtins::assumptions::Assumption::EnumListsBaseAndDerivedInterface);
+            return Ok(ir::Expr::Refused(format!(
+                "enum \"{enum_name}\" lists interface \"{iname}\" and an interface that extends it, with no implementation of \"{iname}\": what a cast of it to \"{iname}\" does is not measured (assumption enum-lists-base-and-derived-interface)"
+            )));
         }
         let at = self.expansion(super::localize::Expanded::EnumImpl {
             enum_: e,

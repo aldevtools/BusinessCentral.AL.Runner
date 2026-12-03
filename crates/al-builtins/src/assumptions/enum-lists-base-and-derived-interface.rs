@@ -1,0 +1,11 @@
+EnumListsBaseAndDerivedInterface => {
+    id: "enum-lists-base-and-derived-interface",
+    assumed: "An enum whose `implements` list names an interface I and also an interface that extends I (directly or through other interfaces), with no `Implementation`, `DefaultImplementation` or `UnknownValueImplementation` of I on the enum or on an enumextension of it, and no value in the workspace, assigned to a variable of I: BC compiles and publishes the app (System Application's enum `Email Connector`, assigned to interface `Email Connector` in `Email Account Impl.`.GetAllAccounts; al-runner issue 10156). The runner lowers the routine that holds the assignment, and the outermost statement of that routine that holds it marks this entry when it runs (al-sema `lower/convert.rs` `enum_impl`). A foreach over `Ordinals()` of such an enum runs no assignment (codeunits/WdInterfaceNoImplementer.al:62-72 pins the empty loop for an enum that lists one interface). When the assignment itself runs, the runner refuses it: what BC raises for it is not measured. The same enum with a value keeps main's refusal (a value without an implementation of I), and an enum that lists only the interface that extends I keeps the refusal of `interface-multi-extends`.",
+    tests: "No Microsoft test runs this shape with no value: Microsoft's System Application, which holds the assignment and declares no value of the enum, publishes on every real BC; Microsoft's `Email Accounts Test` (System Application Test codeunit 134686, IsAnyAccountRegisteredTest) runs GetAllAccounts with the test library's enumextension value, which implements I (main's conversion, not this entry).",
+    probe: "Corpus probe of al-runner issue 10162 (TODO(probe-10162): replace with the corpus pull request number once it is open): an enum that lists a base and an interface that extends it, no value, assigned to the base (a) in an empty foreach over Ordinals(), (b) with the enum at its default ordinal 0, (c) with FromInteger(5); a value with an Implementation of the derived interface only, assigned to the base; a DefaultImplementation of the derived interface only, one value without its own Implementation, assigned to the base.",
+    awaiting: Awaiting {
+        issues: &[10156, 10162],
+        cases: &["no-open-probe:EnumListsBaseAndDerivedInterface"],
+        since: "2026-12-03",
+    },
+}
