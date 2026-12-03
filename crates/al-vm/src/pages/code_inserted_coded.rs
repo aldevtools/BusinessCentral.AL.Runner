@@ -183,7 +183,7 @@ impl Session {
         //   its own relation.
         // A host page there carries `SORTED_WIDE_PAGE` whole (:1318, :1332 and every relation page) or none of it (:1346,
         // :1360, :1374), and each related control carries its whole `RELATED_WIDE` set on a page with the whole
-        // `SORTED_WIDE_PAGE`, or the later control `SORTED_WIDE_LATER_ALONE` alone; any other part of the set keeps main's
+        // `SORTED_WIDE_PAGE`, or the later control its Editable variable alone (`later_editable_variable_alone`); any other part of the set keeps main's
         // way (the neighbors NewLine_SortedViewPagePropertiesLandingRelationWithOnlyAToolTip,
         // NewLine_SortedViewLandingRelationPageWithOnlyACaption and the five of
         // tests/neighbors/10023-sorted-relation-editable). The control, action and part
@@ -215,18 +215,24 @@ impl Session {
             // properties its cells set on it (`RELATED_WIDE`); the :859 shape there is its neighbor and keeps main's way
             // (review of al-runner PR 9617, 2026-11-30 09:18Z).
             let related = c.prop("tablerelation").is_some();
-            let related_wide = |measured: &[&str], sorted_alone: Option<&str>| {
-                let carries = |m: &&str| c.prop(m).is_some();
+            let related_wide = |measured: &[&str]| {
                 !wide
                     || (c.props.iter().all(|(k, _)| {
                         matches!(k.as_str(), "applicationarea" | "tablerelation") || measured.contains(&k.as_str())
-                    }) && (!sorted_wide
-                        || measured.iter().all(carries)
-                        || sorted_alone.is_some_and(|a| {
-                            measured.iter().all(|m| carries(m) == (*m == a))
-                                && c.prop(a).is_some_and(|v| Self::page_variable_expression(&engine, object, v))
-                        })))
+                    }) && (!sorted_wide || measured.iter().all(|m| c.prop(m).is_some())))
             };
+            // On the sorted page with the page properties the later control may instead carry `Editable = <a variable of
+            // the page>` alone of `RELATED_WIDE.1`: ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationEditable.al
+            // (corpus pull request 1846, open, al-runner issue 10023) measures it with the 2/1 relation of corpus pull request
+            // 1761 (:451-:528) and with three field and three const conditions (:1076-:1153). Lookup and the ToolTip, the
+            // Editable expression with Lookup or with the ToolTip, none of the set, and an Editable comparison alone are the
+            // neighbors (tests/neighbors/10023-sorted-relation-editable).
+            let later_editable_variable_alone = sorted_wide
+                && c.props
+                    .iter()
+                    .all(|(k, _)| matches!(k.as_str(), "applicationarea" | "tablerelation" | "editable"))
+                && c.prop("editable")
+                    .is_some_and(|v| Self::page_variable_expression(&engine, object, v));
             own && match c.kind {
                 ir::ControlKind::Repeater => props(&[], Place::HostRepeater) && c.triggers.is_empty(),
                 // A read-only control bound to an element of an array of the page has only its setter (issue 9655), and
@@ -255,7 +261,7 @@ impl Session {
                         && triggers("onvalidate")
                         && (!related
                             || (!wide && Self::coded_related_value_field(&engine, c, &table))
-                            || (Self::coded_landing_related_field(&engine, c, &table) && related_wide(RELATED_WIDE.0, None))
+                            || (Self::coded_landing_related_field(&engine, c, &table) && related_wide(RELATED_WIDE.0))
                             // Under the page properties only the relation of
                             // ListNewLineExtraCodeCodedPagePropertiesRelation.al:1164-:1241, 2/1 by key links; the other
                             // counts are measured on the plain page only (review of al-runner PR 9739, 2026-12-01 04:45Z;
@@ -269,7 +275,7 @@ impl Session {
                                 counts == KEY_LINK_RELATION
                                     || !(wide || has_view)
                                     || (sorted_wide && SORTED_WIDE_RELATION_COUNTS.contains(&counts))
-                            }) && related_wide(RELATED_WIDE.1, Some(SORTED_WIDE_LATER_ALONE))))
+                            }) && (related_wide(RELATED_WIDE.1) || later_editable_variable_alone)))
                 }
                 ir::ControlKind::Action => props(&["applicationarea"], Place::HostAction) && triggers("onaction"),
                 ir::ControlKind::ActionGroup => wide && props(&[], Place::HostActionGroup) && c.triggers.is_empty(),
@@ -1453,15 +1459,6 @@ pub(super) enum PropertyKinds {
 /// an Editable expression false at the SetValue is refused there as on any control (`coded_expressions_true`).
 const RELATED_WIDE: (&[&str], &[&str]) = (&["styleexpr", "tooltip"], &["editable", "lookup", "tooltip"]);
 
-/// The one property of `RELATED_WIDE.1` the later control may carry alone instead of the whole set on the sorted page with the
-/// page properties, as a variable of the page (`Session::page_variable_expression`):
-/// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationEditable.al (corpus pull request 1846, open, al-runner issue
-/// 10023) measures `Editable = ValueEditable` alone with the 2/1 relation of corpus pull request 1761 (cells :451-:528 of
-/// 1846) and with three field and three const conditions (:1076-:1153). Lookup and the ToolTip, the Editable expression
-/// with Lookup or with the ToolTip, none of the set, and an Editable comparison alone are the neighbors
-/// (tests/neighbors/10023-sorted-relation-editable).
-const SORTED_WIDE_LATER_ALONE: &str = "editable";
-
 /// An element of an array of the page that a field control shows (`Session::coded_array_element`): the array's global slot,
 /// the index and the array's size.
 #[derive(Clone, Copy)]
@@ -1855,7 +1852,7 @@ impl Session {
     }
 
     /// Whether property value `value` of object `object` is `exit` of a variable of the page, the form of
-    /// `Editable = ValueEditable` in corpus pull request 1846 (`SORTED_WIDE_LATER_ALONE`).
+    /// `Editable = ValueEditable` in corpus pull request 1846 (`later_editable_variable_alone`).
     fn page_variable_expression(engine: &crate::Engine, object: usize, value: &ir::PropVal) -> bool {
         matches!(value, ir::PropVal::Routine(r)
             if matches!(Self::exit_expression(engine, object, *r), Some(ir::Expr::Load(ir::Place::Global(_)))))

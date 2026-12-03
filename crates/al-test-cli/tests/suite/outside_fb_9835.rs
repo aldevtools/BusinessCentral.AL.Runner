@@ -85,26 +85,29 @@ fn issue_9835_relation_cells() {
 }
 
 /// The landing control without a TableRelation with only a ToolTip under the sorted view and the control properties passes,
-/// flagged: the properties of a control without a TableRelation are taken one by one, as on the page without the view.
+/// flagged: the properties of a control without a TableRelation are taken one by one, as on the page without the view. The
+/// related later control with only an Editable expression (LT NT2) passes, flagged, since corpus pull request 1846 measures
+/// that set (ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationEditable.al:451; al-runner issue 10023).
 #[test]
 fn issue_9835_unrelated_subset_runs() {
-    let o = super::outside_fb_8712::outcomes(NEIGHBORS, "LT NT4 Nb Tests");
-    assert_eq!(o.len(), 1);
-    for (name, r, marks) in &o {
-        assert_eq!(*r, Outcome::Pass, "{name}");
-        for id in [
-            ListNewLineExtraCodeCodedSortedViewPageProperties,
-            ListNewLineExtraCodeCodedPageProperties,
-        ] {
-            assert!(marks.contains(&id), "{name}: {marks:?}");
+    for codeunit in ["LT NT4 Nb Tests", "LT NT2 Nb Tests"] {
+        let o = super::outside_fb_8712::outcomes(NEIGHBORS, codeunit);
+        assert_eq!(o.len(), 1, "{codeunit}");
+        for (name, r, marks) in &o {
+            assert_eq!(*r, Outcome::Pass, "{name}");
+            for id in [
+                ListNewLineExtraCodeCodedSortedViewPageProperties,
+                ListNewLineExtraCodeCodedPageProperties,
+            ] {
+                assert!(marks.contains(&id), "{name}: {marks:?}");
+            }
         }
     }
 }
 
 /// Each neighbor keeps main's refusal at the landing's refresh: a view on two fields with the page properties, and the
 /// sorted view with a subset of the properties the cells set together (review of al-runner PR 9836, 2026-12-01 09:42Z): the
-/// related landing control with only a ToolTip, the page with only a Caption. The related later control with only an
-/// Editable expression (LT NT2) runs since corpus pull request 1846 measures it (outside_fb_10023.rs).
+/// related landing control with only a ToolTip, the page with only a Caption.
 #[test]
 fn issue_9835_neighbors_keep_main() {
     for codeunit in ["LT NY4 Nb Tests", "LT NY9 Nb Tests", "LT NT1 Nb Tests"] {

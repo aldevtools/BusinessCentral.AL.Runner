@@ -1,7 +1,7 @@
 //! The corpus probe of al-runner issue 10023 (corpus pull request 1846, open:
 //! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationEditable.al, measured
 //! on BC 29.1, 12 of 12 green in 3 runs), run here until a bump pins it: on the sorted page of the page-with-code
-//! shape with the page properties (`al-vm` pages/code_inserted_coded.rs `SORTED_WIDE_LATER_ALONE`), a later
+//! shape with the page properties (`al-vm` pages/code_inserted_coded.rs `later_editable_variable_alone`), a later
 //! control with a TableRelation that carries only an Editable variable. The probe and the neighbors are read from
 //! the neighbor app. Delete this file when the pin is in the corpus.
 
