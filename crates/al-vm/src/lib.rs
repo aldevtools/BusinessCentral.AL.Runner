@@ -24,6 +24,7 @@ mod clientless;
 mod consistent_marks;
 mod decimal_column;
 mod get_key_value;
+mod lock_table_wait;
 mod package_data;
 mod partial_gone;
 mod placeholder_files;

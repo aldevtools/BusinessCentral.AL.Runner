@@ -162,10 +162,7 @@ impl Session {
         // XpUseDefaultNsWithDefault.al XDN_TextLeaf_Import, XDN_Item_Import, XDN_TableRoot_Import, XDN_AttrDefault_Import,
         // XDN_AttrNoDefault_Import; BC 27.5, 28.5 and 29.0 alike).
         if xp.udn_root_prefix {
-            return Err(xerr(
-                "The prefix  is not defined in the Namespaces property of the XMLPort.",
-                "XmlPortNodeProcess",
-            ));
+            return Err(prefixed_import::empty_prefix_error());
         }
         if xp.text_encoding.as_deref() == Some("msdos") {
             return unsupported("XmlPort import into a VariableText port with TextEncoding = MSDOS (not pinned)");
@@ -225,6 +222,11 @@ impl Session {
             return self.xp_import_text(inst, schema, top, &text);
         }
 
+        if let Some(layout) = prefixed_import::layout(xp) {
+            if let Some(result) = self.xp_import_prefixed(inst, schema, top, &text, layout) {
+                return result;
+            }
+        }
         // PreserveWhiteSpace with a default namespace imports as without one (corpus PR 896, streams/Np4XmlPort.al
         // Y9_XmlPort_Import_PreserveWhiteSpace_WithNamespace).
         let parsed = match &xp.default_ns {
@@ -233,41 +235,32 @@ impl Session {
         };
         let root = match parsed {
             Ok(r) => r,
-            Err(ReadFailure::Malformed(Some(message))) => return Err(xerr(message, "XmlPortImport:Xml")),
-            Err(ReadFailure::Malformed(None)) => {
-                return unsupported("XmlPort import of a malformed document whose error text is not pinned");
-            }
             // A port without namespaces does not find a root element that is in one, by a default namespace or a prefix
             // (xmlports/import/XpTNamespaces.al:Import_NoNamespaceXmlportWithNamespacedInput and, for a
             // port whose DefaultNamespace is not used, Import_DefaultNsMatching, _DefaultNsWrong, _DefaultNsViaPrefixDeclaration;
             // xmlports/shapes-properties/BdXmlPort.al:315 BdDefaultNamespace_OnRoot, strict and lax; pages/properties/
             // 06-xmlport-dnsfalse.al:45). Pinned for a text element root of the document's local name.
-            Err(ReadFailure::Unsupported(why)) => {
-                if let Some(local) = why.strip_prefix(al_builtins::xmlport::ROOT_IN_NAMESPACE) {
-                    if prefixed_root_and_table(xp, top) {
-                        return Err(prefixed_import_error());
-                    }
-                    // Named prefixes on field elements do not change it (xmlports/shapes-properties/Y83XpNsTests.al:Ns_DnNsprefix,
-                    // Ns_PwsPrefix `import dn`, needs the corpus bump).
-                    if xp.namespaces.iter().all(|(p, _)| !p.is_empty())
-                        && xp.nodes.iter().all(|n| {
-                            n.ns_prefix.is_none()
-                                || matches!(n.kind, ir::XmlNodeKind::Field | ir::XmlNodeKind::FieldAttr)
-                        })
-                        && xp.nodes[top].kind == ir::XmlNodeKind::Text
-                        && local == xp.nodes[top].xml_name
-                    {
-                        return Err(xerr(
-                            format!("The element <{local}> cannot be found in the object description."),
-                            "XmlPortElementNotFound",
-                        ));
-                    }
-                    return unsupported(
-                        "XmlPort import of a document whose root element is in a namespace (not pinned)",
-                    );
+            Err(ReadFailure::RootInNamespace { prefix, local, ns }) => {
+                if prefixed_import::empty_prefix_port(xp, top) {
+                    return Err(prefixed_import::empty_prefix_error());
                 }
-                return unsupported(format!("XmlPort import of {why}"));
+                if let Some(e) = prefixed_import::fields_only_root(xp, top, &local, &ns) {
+                    return Err(e);
+                }
+                // Named prefixes on field elements do not change it (xmlports/shapes-properties/Y83XpNsTests.al:Ns_DnNsprefix,
+                // Ns_PwsPrefix `import dn`, needs the corpus bump).
+                if xp.namespaces.iter().all(|(p, _)| !p.is_empty())
+                    && xp.nodes.iter().all(|n| {
+                        n.ns_prefix.is_none() || matches!(n.kind, ir::XmlNodeKind::Field | ir::XmlNodeKind::FieldAttr)
+                    })
+                    && xp.nodes[top].kind == ir::XmlNodeKind::Text
+                    && local == xp.nodes[top].xml_name
+                {
+                    return Err(element_not_found(&local));
+                }
+                return Err(read_failure(ReadFailure::RootInNamespace { prefix, local, ns }));
             }
+            Err(failure) => return Err(read_failure(failure)),
         };
         // InlineSchema changes nothing for an import of a document without a schema element (Y83XpNsTests.al:Ns_DnInline,
         // Ns_UdnInline `import plain`, `import own ns`, needs the corpus bump). A document that carries a schema element is not
@@ -283,17 +276,6 @@ impl Session {
         // XmlVersionNo = V11 imports as V10 does: a `1.1` declaration is refused by the reader, a control character reference
         // under `1.0` is imported (Y83XpMiscTests.al:Xml_ControlChar_Declarations, Ns_DnV11, Ns_UdnV11, needs the corpus bump;
         // YXmlPortProps.al:621).
-        // Only the prefixes the port declares are pinned (YXmlPortProps.al:NodeProperties_Import_NamesPrefixes).
-        fn foreign_prefix(e: &Elem, declared: &[(String, String)]) -> bool {
-            e.name
-                .split_once(':')
-                .is_some_and(|(p, _)| !declared.iter().any(|(q, _)| q == p))
-                || e.attrs.iter().any(|(n, _)| {
-                    n.strip_prefix("xmlns:")
-                        .is_some_and(|p| !declared.iter().any(|(q, _)| q == p))
-                })
-                || e.elements().any(|c| foreign_prefix(c, declared))
-        }
         // With PreserveWhiteSpace, white space between elements is passed over (corpus PR 896, streams/Np4XmlPort.al
         // Y9_XmlPort_Import_PreserveWhiteSpace_NoNamespace: indented rows import as `rows=3`); other text between them is not
         // pinned.
@@ -322,8 +304,8 @@ impl Session {
         // A prefix on both the root text element and a table element fails every import with an empty prefix in the text
         // (XpTNamespaces.al:44-97 Import_Prefixed*, :231 Import_PrefixedAsExported); other layouts are pinned for the export only
         // (Y17XmlPortNamespacesTests.al:60).
-        if prefixed_root_and_table(xp, top) {
-            return Err(prefixed_import_error());
+        if prefixed_import::empty_prefix_port(xp, top) {
+            return Err(prefixed_import::empty_prefix_error());
         }
         if xp
             .nodes
@@ -334,7 +316,7 @@ impl Session {
         }
         // A port without namespaces ignores a prefix that the root declares and no element uses
         // (XpTNamespaces.al:Import_NoNamespaceXmlportWithUnusedPrefixDecl, `xmlns:z` on the root: imported).
-        let mut root = root;
+        let mut root = prefixed_import::fields_only_rows(xp, root);
         if xp.namespaces.is_empty() {
             fn uses_prefix(e: &Elem, p: &str) -> bool {
                 e.name.split_once(':').is_some_and(|(q, _)| q == p) || e.elements().any(|c| uses_prefix(c, p))
@@ -421,10 +403,7 @@ impl Session {
         let root_decls: &[(String, String)] = if unused_prefix_port(xp) { &xp.namespaces } else { &[] };
         match al_builtins::xmlport::parse_in_namespace(text, ns, root_decls) {
             Ok(InNamespace::Tree(e)) => Ok(Ok(e)),
-            Ok(InNamespace::RootElsewhere(local)) if local == root_node.xml_name => Err(xerr(
-                format!("The element <{local}> cannot be found in the object description."),
-                "XmlPortElementNotFound",
-            )),
+            Ok(InNamespace::RootElsewhere(local)) if local == root_node.xml_name => Err(element_not_found(&local)),
             Ok(InNamespace::FirstChildInNone { root, child })
                 if root == root_node.xml_name
                     && matches!(schema.children(top)[..], [only] if xp.nodes[only].xml_name == child) =>
@@ -448,7 +427,7 @@ impl Session {
                         .iter()
                         .any(|&c| xp.nodes[c].kind == ir::XmlNodeKind::TextAttr && xp.nodes[c].xml_name == attr) =>
             {
-                Err(schema_error(format!("The '{ns}:{attr}' attribute is not declared.")))
+                Err(attribute_not_declared(&format!("{ns}:{attr}")))
             }
             Ok(_) => {
                 unsupported("XmlPort import with UseDefaultNamespace of a document of a shape the corpus does not pin")
@@ -851,6 +830,9 @@ impl Session {
             !declares_ns(name, value) && Self::xp_child_named(schema, node, name, true).is_none()
         });
         if let Some((name, _)) = unknown {
+            if let Some(e) = prefixed_import::undeclared_attribute(schema, node, name) {
+                return Err(e);
+            }
             // An attribute written with the prefix of the port's namespace is not the port's attribute, which is in no namespace,
             // when a field attribute of that prefix and name is declared (xmlports/shapes-properties/Y83XpNsTests.al:
             // Ns_PrefixAttrOnly `import prefixed`, needs the corpus bump; it wins over the missing required attribute); the declaration on the
@@ -869,7 +851,7 @@ impl Session {
                         && n.ns_prefix.as_deref() == Some(prefix)
                 });
                 if let (Some(uri), true) = (uri, declared) {
-                    return Err(schema_error(format!("The '{uri}:{local}' attribute is not declared.")));
+                    return Err(attribute_not_declared(&format!("{uri}:{local}")));
                 }
             }
             let pinned = !name.contains(':')
@@ -881,7 +863,7 @@ impl Session {
                     "XmlPort import of an attribute {name} the schema does not have (error not pinned)"
                 ));
             }
-            return Err(schema_error(format!("The '{name}' attribute is not declared.")));
+            return Err(attribute_not_declared(name));
         }
         if let Some(a) = missing {
             return Err(schema_error(format!(
@@ -1197,7 +1179,12 @@ impl Session {
                     None => None,
                 }
             };
-            self.xp_value_xml(text, &ty, members.map(|(_, m)| m))?
+            match self.xp_value_xml(text, &ty, members.map(|(_, m)| m)) {
+                Err(Signal::Error(_)) if ty == RtType::Date && prefixed_import::long_date_error(schema.xp()) => {
+                    return Err(self.xp_date_format_error(text));
+                }
+                other => other?,
+            }
         } else if !schema.xp().format_evaluate_declared && ty == RtType::Guid {
             self.xp_legacy_guid(inst, schema, n.kind, written, raw)?
         } else if !schema.xp().format_evaluate_declared {
@@ -1220,25 +1207,7 @@ impl Session {
                     }
                     // A Date that neither reads gives the long text with the code Evaluate (XpTImportBasic.al: Import_BadDate,
                     // Import_DateWrongFormat).
-                    Err(Signal::Error(_)) if matches!(ty, RtType::Date) => {
-                        // In German the same text in German (xmlports/shapes-properties/Y83XpMiscTests.al:DateDecimal_XML_German,
-                        // needs the corpus bump; the text as Evaluate gives it, format-evaluate/EvalLastError.al:463-481).
-                        let message = if self.global_language() == 1031 {
-                            format!(
-                                "Das Format Date \u{201e}{text}\u{201c} stimmt nicht mit den Datumseinstellungen Ihres Ger\u{e4}ts \u{fc}berein.\\\\Stellen Sie sicher, dass Tag, Monat und Jahr die richtige Reihenfolge aufweisen und das richtige Trennzeichen verwendet wird (z. b. - oder /). Alternativ k\u{f6}nnen Sie das Format \u{201e}jjjj-mm-tt\u{201c} verwenden."
-                            )
-                        } else {
-                            format!(
-                                "The format of the Date '{text}' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'."
-                            )
-                        };
-                        return Err(Signal::Error(Box::new(al_builtins::native::AlError {
-                            message,
-                            code: "Evaluate".into(),
-                            call_stack: String::new(),
-                            ..Default::default()
-                        })));
-                    }
+                    Err(Signal::Error(_)) if matches!(ty, RtType::Date) => return Err(self.xp_date_format_error(text)),
                     Err(Signal::Error(_)) => return Err(Signal::Error(first)),
                     Err(other) => return Err(other),
                 },
@@ -1450,24 +1419,65 @@ pub(super) fn utf16_declared_utf8(text: String) -> Result<String, Signal> {
     ))
 }
 
-/// Whether the root text element and a table element below it both carry a NamespacePrefix that the port declares.
-fn prefixed_root_and_table(xp: &ir::XmlPort, top: usize) -> bool {
-    let declared = |n: &ir::XmlNode| {
-        n.ns_prefix
-            .as_ref()
-            .is_some_and(|p| xp.namespaces.iter().any(|(q, _)| q == p))
-    };
-    xp.nodes[top].kind == ir::XmlNodeKind::Text
-        && declared(&xp.nodes[top])
-        && xp.nodes.iter().any(|n| n.kind == ir::XmlNodeKind::Table && declared(n))
+/// Only the prefixes the port declares are pinned (YXmlPortProps.al:NodeProperties_Import_NamesPrefixes): whether an
+/// element or a declaration of the tree uses another.
+fn foreign_prefix(e: &Elem, declared: &[(String, String)]) -> bool {
+    e.name
+        .split_once(':')
+        .is_some_and(|(p, _)| !declared.iter().any(|(q, _)| q == p))
+        || e.attrs.iter().any(|(n, _)| {
+            n.strip_prefix("xmlns:")
+                .is_some_and(|p| !declared.iter().any(|(q, _)| q == p))
+        })
+        || e.elements().any(|c| foreign_prefix(c, declared))
 }
 
-/// XpTNamespaces.al:52: the prefix in the text is empty whatever the document holds.
-fn prefixed_import_error() -> Signal {
+/// The error of a document whose root element the port does not find (XpTNamespaces.al:Import_NoNamespaceXmlportWithNamespacedInput).
+pub(super) fn element_not_found(name: &str) -> Signal {
     xerr(
-        "The prefix  is not defined in the Namespaces property of the XMLPort.".to_string(),
-        "XmlPortNodeProcess",
+        format!("The element <{name}> cannot be found in the object description."),
+        "XmlPortElementNotFound",
     )
+}
+
+/// The signal of a document the import cannot read: the .NET message of a malformed one
+/// (xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_MalformedXml_Throws), else a refusal.
+pub(super) fn read_failure(failure: ReadFailure) -> Signal {
+    match failure {
+        ReadFailure::Malformed(Some(message)) => xerr(message, "XmlPortImport:Xml"),
+        ReadFailure::Malformed(None) => {
+            Signal::unsupported("XmlPort import of a malformed document whose error text is not pinned")
+        }
+        ReadFailure::Unsupported(why) => Signal::unsupported(format!("XmlPort import of {why}")),
+        ReadFailure::RootInNamespace { .. } => {
+            Signal::unsupported("XmlPort import of a document whose root element is in a namespace (not pinned)")
+        }
+    }
+}
+
+impl Session {
+    /// The error of a Date text that the import does not read: the long text with the code Evaluate (XpTImportBasic.al:
+    /// Import_BadDate, Import_DateWrongFormat, without FormatEvaluate; with FormatEvaluate = Xml in a `Prefixed` port,
+    /// `prefixed_import::long_date_error`). In German the same text
+    /// in German (xmlports/shapes-properties/Y83XpMiscTests.al:DateDecimal_XML_German, needs the corpus bump; the text as
+    /// Evaluate gives it, format-evaluate/EvalLastError.al:463-481).
+    pub(super) fn xp_date_format_error(&self, text: &str) -> Signal {
+        let message = if self.global_language() == 1031 {
+            format!(
+                "Das Format Date \u{201e}{text}\u{201c} stimmt nicht mit den Datumseinstellungen Ihres Ger\u{e4}ts \u{fc}berein.\\\\Stellen Sie sicher, dass Tag, Monat und Jahr die richtige Reihenfolge aufweisen und das richtige Trennzeichen verwendet wird (z. b. - oder /). Alternativ k\u{f6}nnen Sie das Format \u{201e}jjjj-mm-tt\u{201c} verwenden."
+            )
+        } else {
+            format!(
+                "The format of the Date '{text}' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'."
+            )
+        };
+        Signal::Error(Box::new(al_builtins::native::AlError {
+            message,
+            code: "Evaluate".into(),
+            call_stack: String::new(),
+            ..Default::default()
+        }))
+    }
 }
 
 pub(super) fn root_type_error() -> Signal {

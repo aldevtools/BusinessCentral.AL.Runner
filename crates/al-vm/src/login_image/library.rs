@@ -164,7 +164,7 @@ impl Walker<'_> {
                 preserve_whitespace: *preserve_whitespace,
                 unindented: *unindented,
             }),
-            L::Json(_) | L::Xml(_) | L::XmlList(_) | L::XmlAttrs(_) | L::XmlNamespaces(_) => {
+            L::Json(_) | L::Xml(_) | L::XmlList(..) | L::XmlAttrs(_) | L::XmlNamespaces(_) => {
                 return Err(deferred(path, &kind.to_string()));
             }
             L::HttpRequest(_)
