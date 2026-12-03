@@ -74,12 +74,12 @@ fn issue_9739_exact_neighbors_keep_main() {
 /// BC's answer (RoleNeighbors.al, BC 29.1, 3 runs of 3): two `field` conditions between fields outside the keys, the second key
 /// link first, one `field` condition outside the keys, a `field` condition on the target, a `const` on the second key field,
 /// a third link between fields of other names, the same `const` twice, a 2/2 relation with a `const` on an Integer field,
-/// and the 3/3 relation with a `const` before a key link. A `const` before a key link and a `const` on an
-/// Integer field are main's 2/1 relation of #9612 and run as on main, flagged with its entry only.
+/// the 3/3 relation with a `const` before a key link, and the 2/0 relation with its key links swapped. A `const` before a
+/// key link and a `const` on an Integer field are main's 2/1 relation of #9612 and run as on main, flagged with its entry only.
 #[test]
 fn issue_9739_role_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{ROLES}"), "LT NX5 Role Nb Tests");
-    assert_eq!(o.len(), 11);
+    assert_eq!(o.len(), 12);
     for (name, r, marks) in &o {
         if matches!(
             name.as_str(),
