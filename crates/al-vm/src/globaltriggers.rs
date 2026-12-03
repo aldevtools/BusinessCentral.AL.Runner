@@ -233,7 +233,11 @@ impl Session {
         if rec.borrow().temporary {
             return Ok(());
         }
-        let setup = self.global_setup(t)?;
+        // The Insert's ask has two measured cells of its own (setup_ask_cells.rs).
+        let setup = match op {
+            GlobalOp::Insert => self.insert_setup(t)?,
+            _ => self.global_setup(t)?,
+        };
         let any = match op {
             GlobalOp::Insert => setup.insert,
             GlobalOp::Modify => setup.modify,

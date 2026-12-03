@@ -53,6 +53,14 @@ static EVENTS: std::sync::LazyLock<[((String, String), &str); 3]> = std::sync::L
     ]
 });
 
+/// Whether a manifest's publisher `publisher` counts as Microsoft's: `Microsoft` (any case), or no publisher given (then an
+/// app keeps the rules that need no partner fact). The one copy of the rule: al-testrun `install_orders::is_partner` and
+/// `setup_ask_cells.rs` call it.
+pub fn is_microsoft_publisher(publisher: &str) -> bool {
+    let p = publisher.trim();
+    p.is_empty() || p.eq_ignore_ascii_case("Microsoft")
+}
+
 impl Session {
     /// Why a format of AutoFormatType `kind` is refused for a subscriber that can write its result, or `None` (see the module).
     /// `measured`: the caller proved one of the two measured cells of tier 2.
