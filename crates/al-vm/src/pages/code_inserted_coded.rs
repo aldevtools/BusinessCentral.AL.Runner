@@ -210,7 +210,7 @@ impl Session {
             // A TableRelation only on a control the later SetValue may write (ListNewLineExtraCodeCodedSecondSetValue.al:859,
             // the Rel page; review of al-runner PR 8847, 01:00Z): a control without code keeps main's way, and so does a table
             // field with an OnValidate of its own (the #8847 final clause). Under `PropertyKinds::Wide` only the relations
-            // ListNewLineExtraCodeCodedPagePropertiesRelation.al (corpus pull request 1737, open) measures, each with only the
+            // ListNewLineExtraCodeCodedPagePropertiesRelation.al (corpus pull request 1737, merged at 8b14db4a, not pinned yet) measures, each with only the
             // properties its cells set on it (`RELATED_WIDE`); the :859 shape there is its neighbor and keeps main's way
             // (review of al-runner PR 9617, 2026-11-30 09:18Z).
             let related = c.prop("tablerelation").is_some();
@@ -312,14 +312,17 @@ impl Session {
         // and 1852 :559-:615), or the two of ListNewLineExtraCodeCodedLiteralProperties.al :826 (Editable = true with Style =
         // None, and Visible = false with Editable = true; 1852 :629); beside a control with a TableRelation only Editable =
         // true with Style = None (ListNewLineExtraCodeCodedLiteralPropertiesBesideRelation.al, corpus pull request 1857,
-        // :577-:651 and :1176-:1253); and beside no array-element control and no cue-group part. Where they stand among the
-        // controls is free: ListNewLineExtraCodeCodedPagePropertiesLiteralKinds.al (corpus pull request 1871, open) measures
+        // :577-:651 and :1176-:1253); and beside no array-element control, no cue-group part, no FactBox that enqueues its task
+        // through a procedure (corpus pull request 1695) and no FactBox with an OnPageBackgroundTaskError, which the part gate
+        // takes too but no literal cell measures (review of al-runner PR 9666, 2026-12-03 12:36Z). Where they stand among the
+        // controls is free: ListNewLineExtraCodeCodedPagePropertiesLiteralKinds.al (corpus pull request 1871, merged at 38dee04e, not pinned yet) measures
         // them before the landing control (:6374, :7659), right after the Value control (:6388, :7687), before it (:6416, and on
         // each page with one property kind :1105-:1469), after the last control (:7673), split between the first and the last
         // slot (:6402, :7701), and the Remark pair beside a TableRelation in those slots (:9213-:9243, :10253-:10281), with the
         // reads of 1692. Other compositions are the
         // neighbors NewLine_TwoLiteralControlsInAnotherPairing, NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
-        // NewLine_LiteralControlBesideAnArrayElementControl and NewLine_LiteralControlBesideACueGroupPart.
+        // NewLine_LiteralControlBesideAnArrayElementControl, NewLine_LiteralControlBesideACueGroupPart,
+        // NewLine_LiteralControlBesideAFactBoxEnqueuingThroughAProcedure and NewLine_LiteralControlBesideAFactBoxWithATaskErrorTrigger.
         let literal_controls: Vec<&ir::Control> = Self::literal_controls(page).collect();
         let literal_sets: Vec<Option<LiteralSet>> = literal_controls.iter().map(|c| Self::literal_set(c)).collect();
         use LiteralSet::{Editable, EditableStyle, Hidden, HiddenEditable, Style};
@@ -346,6 +349,8 @@ impl Session {
                     && relation_composition_measured
                     && !Self::coded_array_element_page(&engine, st)
                     && !Self::coded_cue_part(&engine, st)
+                    && !Self::coded_indirect_enqueue_part(&engine, st)
+                    && !Self::coded_task_error_part(&engine, st)
             }
         };
         drop(engine);
@@ -631,18 +636,7 @@ impl Session {
         if extra && array_element {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedArrayElementControl);
         }
-        let indirect_enqueue = {
-            let engine = self.engine();
-            st.borrow().parts.iter().any(|(_, part)| {
-                let object = part.borrow().object as usize;
-                page_of(&engine, part).triggers.iter().any(|(n, r)| {
-                    n == "onaftergetcurrrecord"
-                        && !Self::routine_calls(&engine, object, *r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
-                        && Self::coded_enqueue_through_procedure(&engine, object, *r)
-                })
-            })
-        };
-        if extra && indirect_enqueue {
+        if extra && Self::coded_indirect_enqueue_part(&self.engine(), st) {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedIndirectEnqueue);
         }
         let landing_related = if extra {
@@ -1371,7 +1365,7 @@ pub(super) enum PropertyKinds {
 }
 
 /// The properties beyond ApplicationArea and TableRelation that a related control carries under `PropertyKinds::Wide` in the
-/// cells of ListNewLineExtraCodeCodedPagePropertiesRelation.al (corpus pull request 1737, open): StyleExpr and ToolTip on the
+/// cells of ListNewLineExtraCodeCodedPagePropertiesRelation.al (corpus pull request 1737, merged at 8b14db4a, not pinned yet): StyleExpr and ToolTip on the
 /// landing control (`coded_landing_related_field`, :568-642), Editable, Lookup and ToolTip on the later control over a table
 /// field with code (`coded_later_related_with_code`, :1164-1241). A Caption there is the neighbor (RelationNeighbors.al), and
 /// an Editable expression false at the SetValue is refused there as on any control (`coded_expressions_true`).
@@ -1537,6 +1531,29 @@ impl Session {
             .parts
             .last()
             .is_some_and(|(_, part)| Self::coded_cue_group_part(page_of(engine, part)))
+    }
+
+    /// Whether a part of host `st` enqueues its task through a procedure, not in its OnAfterGetCurrRecord itself
+    /// (`coded_enqueue_through_procedure`, corpus pull request 1695).
+    fn coded_indirect_enqueue_part(engine: &crate::Engine, st: &St) -> bool {
+        st.borrow().parts.iter().any(|(_, part)| {
+            let object = part.borrow().object as usize;
+            page_of(engine, part).triggers.iter().any(|(n, r)| {
+                n == "onaftergetcurrrecord"
+                    && !Self::routine_calls(engine, object, *r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
+                    && Self::coded_enqueue_through_procedure(engine, object, *r)
+            })
+        })
+    }
+
+    /// Whether a part of host `st` has an OnPageBackgroundTaskError trigger (ListNewLineExtraCodeCodedTaskError.al:135-192).
+    fn coded_task_error_part(engine: &crate::Engine, st: &St) -> bool {
+        st.borrow().parts.iter().any(|(_, part)| {
+            page_of(engine, part)
+                .triggers
+                .iter()
+                .any(|(n, _)| n == "onpagebackgroundtaskerror")
+        })
     }
 
     /// Whether host `st` has a control bound to an element of an array of the page (`coded_array_element_binding`).
