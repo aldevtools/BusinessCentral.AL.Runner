@@ -73,6 +73,7 @@ fn run_full(
     dotnet: al_vm::dotnet::DotNetConfig,
 ) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -386,6 +387,7 @@ codeunit 60103 ResourceTests
 "#
         .to_string();
         let manifest = |p: &str, resources: Vec<(String, Vec<u8>)>| Manifest {
+            implied_dependencies: Vec::new(),
             publisher: p.into(),
             version: "1.0.0.0".into(),
             resources,
@@ -473,6 +475,7 @@ codeunit 60111 LoginTests
 
 fn login_run(cache: &Path) -> Outcome {
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -575,6 +578,7 @@ fn run_apps(
     opts: RunOptions,
 ) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -961,6 +965,7 @@ codeunit 60101 DataTests { Subtype = Test;
     end; }
 "#;
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],

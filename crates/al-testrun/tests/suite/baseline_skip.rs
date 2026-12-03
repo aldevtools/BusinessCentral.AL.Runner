@@ -53,6 +53,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn run(only: &[u32], cache: Option<&std::path::Path>) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -211,6 +212,7 @@ impl al_sema::SourceLoader for TextLoader {
 /// A run where the dependency app comes with no text and a loader.
 fn run_lazy(only: &[u32], cache: &std::path::Path, base: &str) -> (CorpusRuntime, std::sync::Arc<TextLoader>) {
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],

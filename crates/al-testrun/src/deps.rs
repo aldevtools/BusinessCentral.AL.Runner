@@ -98,21 +98,20 @@ impl Dependencies {
     /// The corpus apps (al-runner issue 10028): [`add_implied_dependencies`](Self::add_implied_dependencies) for each app
     /// of `apps` built from the app folder of the same position in `dirs`, only in the form corpus PR 1843 measures (XApp
     /// P, tests/al-language-xapp-p/app.json: `platform` and `application` set, `dependencies` empty). Every other corpus
-    /// app keeps its declared dependencies, as before. Returns the assumptions every test of the run then rests on.
-    pub fn add_implied_to_folders(
-        &self,
-        apps: &mut [AppSource],
-        dirs: &[PathBuf],
-    ) -> Result<Vec<al_builtins::assumptions::Assumption>, String> {
-        let mut assumes = Vec::new();
+    /// app keeps its declared dependencies, as before. Returns, per app of `apps`, the ids it added (empty: none), for
+    /// `runtime::Manifest::implied_dependencies`: the run carries the assumption only when the compile used one of them
+    /// (al-sema `workspace/implied_use.rs`).
+    pub fn add_implied_to_folders(&self, apps: &mut [AppSource], dirs: &[PathBuf]) -> Result<Vec<Vec<String>>, String> {
+        let mut implied = Vec::new();
         for (app, dir) in apps.iter_mut().zip(dirs) {
             let json = app_json(dir)?;
+            let declared = app.dependencies.len();
             if json.platform.is_some() && json.application.is_some() && json.dependencies.is_empty() {
                 self.add_implied_dependencies(app, &json);
-                assumes = vec![al_builtins::assumptions::Assumption::ApplicationFloorImpliesDependencies];
             }
+            implied.push(app.dependencies[declared..].to_vec());
         }
-        Ok(assumes)
+        Ok(implied)
     }
 }
 
@@ -602,6 +601,8 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
             package_data: d.package_data,
             package_data_files: std::mem::take(&mut d.package_data_files),
             web_services: al_deps::load::web_services_xml(&d.path),
+            // A dependency package gets its implied dependencies from al-deps; only a corpus app folder names them.
+            implied_dependencies: Vec::new(),
             translation_files: Vec::new(),
             // Read on demand: Base Application's translation files are tens of MB each (ADR-053 step 2).
             translation_source: d.translations.then(|| {
@@ -848,19 +849,14 @@ mod tests {
             });
         }
         let main = apps.clone();
-        let assumes = deps.add_implied_to_folders(&mut apps, &dirs).unwrap();
-        assert_eq!(
-            assumes,
-            [al_builtins::assumptions::Assumption::ApplicationFloorImpliesDependencies]
-        );
+        let implied = deps.add_implied_to_folders(&mut apps, &dirs).unwrap();
+        assert_eq!(implied[0], [app, "sysapp", "base", sys]);
+        assert!(implied[1..].iter().all(Vec::is_empty), "{implied:?}");
         assert_eq!(apps[0].dependencies, [app, "sysapp", "base", sys]);
         for (head, main) in apps.iter().zip(&main).skip(1) {
             assert_eq!(head.dependencies, main.dependencies, "{}", head.id);
         }
-        // Without the measured form the run carries no id.
-        let mut rest = main[1..].to_vec();
-        assert!(deps.add_implied_to_folders(&mut rest, &dirs[1..]).unwrap().is_empty());
-        // al-runner's own apps: every form, as on main (no id: the function returns none).
+        // al-runner's own apps: every form, as on main (no id: only the corpus run names the implied ids).
         let mut runner = main[0].clone();
         deps.add_implied_dependencies(&mut runner, &app_json(&dirs[0]).unwrap());
         assert_eq!(runner.dependencies, apps[0].dependencies);
