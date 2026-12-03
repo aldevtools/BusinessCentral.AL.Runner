@@ -662,16 +662,18 @@ impl Session {
     /// TableRelation and the literal pair beside it (`sorted_bare_literal` in `coded_extra_shape_as`), carry beyond the plain
     /// properties and the literals only the six facts the cells measure, in any set (review of al-runner PR 10040,
     /// 2026-12-03), and only on the page the cells measure them on: the LT NT8 landing page of
-    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, open), its controls slot by slot
-    /// (`LANDING_LITERAL_SLOTS`). The facts are a Caption on a plain control (Note, Mark, Shown and Status); a Caption on the
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, open), its controls slot by slot,
+    /// each with the plain properties and the triggers of its control there (`LANDING_LITERAL_SLOTS`,
+    /// `LandingSlot::measured_shape`). The facts are a Caption on a plain control (Note, Mark, Shown and Status); a Caption on the
     /// first part's page; and a ToolTip on the landing control with the TableRelation. On that page every one of the 64 sets
     /// shows and saves the row with LT NT8's readings: 1901 measures none of them, each one alone (LT NM9, LT NP9, LT NQ9,
     /// LT NR9, LT NF9, LT NG9) and every Caption (LT NE9);
     /// ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) four sets (LT NK9
     /// :288, LT NL9 :1031, LT NN9 :1773, LT NO9 :2517); ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus
     /// pull request 1915, open) the other 52 (LT QB0 :2655, LT QC0 :7810, LT QD0 :13933, LT QE0 :20203). Any other
-    /// property, a fact on another page (the later-relation page LT NT9, a fifth plain control, a third action), and an action
-    /// group or a promoted actionref, which no cell has, keep main's way (tests/neighbors/10024-sorted-literal/src/FactNeighbors.al).
+    /// property, a fact on another page (the later-relation page LT NT9, a fifth plain control, a third action, an action
+    /// without its OnAction, a plain control with Editable = false), and an action group or a promoted actionref, which no cell
+    /// has, keep main's way (tests/neighbors/10024-sorted-literal/src/FactNeighbors.al).
     fn sorted_bare_extras_measured(
         &self,
         st: &St,
@@ -679,7 +681,10 @@ impl Session {
         page: &ir::Page,
         table: &al_data::TableDef,
     ) -> Result<bool, Signal> {
-        let slot = |c: &ir::Control| match (&c.kind, &c.binding) {
+        let plain = |k: &str, v: &ir::PropVal| {
+            matches!(k, "applicationarea" | "editable" | "tablerelation" | "subpagelink") && Self::plain_prop(k, v)
+        };
+        let kind = |c: &ir::Control| match (&c.kind, &c.binding) {
             (ir::ControlKind::Repeater, _) => LandingSlot::Repeater,
             (ir::ControlKind::Part, _) => LandingSlot::Part,
             (ir::ControlKind::Action, _) if c.action_ref.is_none() => LandingSlot::Action,
@@ -695,6 +700,23 @@ impl Session {
             (ir::ControlKind::Field, ir::Binding::Field(_)) if c.triggers.is_empty() => LandingSlot::Plain,
             (ir::ControlKind::Field, ir::Binding::Field(_)) => LandingSlot::Coded,
             _ => LandingSlot::Other,
+        };
+        // A control fills its slot only with the plain properties and the triggers of its control on LT NT8.
+        let slot = |c: &ir::Control| {
+            let slot = kind(c);
+            let (props, triggers) = slot.measured_shape();
+            let mut own: Vec<&str> = c
+                .props
+                .iter()
+                .filter(|(k, v)| plain(k, v))
+                .map(|(k, _)| k.as_str())
+                .collect();
+            own.sort_unstable();
+            if own == props && c.triggers.iter().map(|(n, _)| n.as_str()).eq(triggers.iter().copied()) {
+                slot
+            } else {
+                LandingSlot::Other
+            }
         };
         let measured_extra = |c: &ir::Control, k: &str, v: &ir::PropVal| {
             matches!(v, ir::PropVal::Lit(_))
@@ -713,11 +735,7 @@ impl Session {
                 return Ok(false);
             }
             for (k, v) in &c.props {
-                let plain = matches!(
-                    k.as_str(),
-                    "applicationarea" | "editable" | "tablerelation" | "subpagelink"
-                ) && Self::plain_prop(k, v);
-                if !(plain || literal_prop(k, v)) {
+                if !(plain(k, v) || literal_prop(k, v)) {
                     facts = true;
                     if !measured_extra(c, k, v) {
                         return Ok(false);
@@ -1722,6 +1740,25 @@ enum LandingSlot {
     Part,
     Action,
     Other,
+}
+
+impl LandingSlot {
+    /// The plain properties, sorted, and the triggers of the control in this slot on LT NT8 (1901 :1689-1771): the repeater
+    /// none; the landing control ApplicationArea and the TableRelation and its OnValidate (:1691-1703); the plain controls
+    /// and the literal control ApplicationArea (:1704-1706, :1725-1726); the Value control ApplicationArea and its OnValidate
+    /// (:1707-1724); the variable's control ApplicationArea and Editable = false (:1727); each FactBox ApplicationArea and its
+    /// SubPageLink (:1732-1746); each action ApplicationArea and its OnAction (:1754-1771).
+    fn measured_shape(self) -> (&'static [&'static str], &'static [&'static str]) {
+        match self {
+            LandingSlot::Repeater | LandingSlot::Other => (&[], &[]),
+            LandingSlot::Relation => (&["applicationarea", "tablerelation"], &["onvalidate"]),
+            LandingSlot::Plain | LandingSlot::Literal => (&["applicationarea"], &[]),
+            LandingSlot::Coded => (&["applicationarea"], &["onvalidate"]),
+            LandingSlot::Variable => (&["applicationarea", "editable"], &[]),
+            LandingSlot::Part => (&["applicationarea", "subpagelink"], &[]),
+            LandingSlot::Action => (&["applicationarea"], &["onaction"]),
+        }
+    }
 }
 
 /// The controls of the LT NT8 landing page of ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request
