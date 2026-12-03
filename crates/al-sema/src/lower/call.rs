@@ -1,4 +1,5 @@
 //! Lowering of calls.
+use super::option_field_variant::VariantPlace;
 use super::*;
 use al_syntax::ast::NodeText;
 
@@ -354,6 +355,21 @@ impl Lowerer<'_> {
         }
     }
 
+    /// `System.FormatRecordId#1` for `Format` of an argument typed RecordId: a RecordId that `Evaluate` made from a table number
+    /// no table has formats as `Table <number>` there (corpus PR 1863, EvaluateRecordIdTableNumber.al:139, :158, :259); through
+    /// a Variant it is not measured and refuses (al-builtins `format_value`). Readers of `System.Format#1` match it through
+    /// `BuiltinId::written_base`.
+    fn record_id_argument_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
+        (id == "System.Format#1" && args.first().is_some_and(|a| self.is_record_id(a)))
+            .then_some("System.FormatRecordId#1")
+    }
+
+    /// The id of the implementation for a call whose argument type BC treats apart: a RecordId, then a Variant.
+    fn typed_argument_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
+        self.record_id_argument_id(id, args)
+            .or_else(|| self.variant_argument_id(id, args))
+    }
+
     /// The id of the implementation for a call whose argument is written as a Variant, where BC treats it apart.
     fn variant_argument_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
         let variant = |i: usize| args.get(i).is_some_and(|a| matches!(self.ty_of(a), Ty::Variant));
@@ -524,11 +540,7 @@ impl Lowerer<'_> {
                             out.push(ir::Arg::Value(value));
                             continue;
                         }
-                        let (callee_local, callee_has_attributes) = self
-                            .routine_nodes
-                            .get(object)
-                            .get(routine)
-                            .map_or((false, true), |r| (r.is_local(), r.attributes().next().is_some()));
+                        let (callee_local, callee_has_attributes) = self.callee_shape(object, routine);
                         let site = if receiver_node.is_none()
                             && ir::is_same_object_procedure_argument(
                                 object == self.oi,
@@ -560,7 +572,8 @@ impl Lowerer<'_> {
                             out.push(ir::Arg::Value(value));
                             continue;
                         }
-                        out.push(ir::Arg::Value(self.convert_arg(&p.ty, self.ty_ref(a), value)?));
+                        let place = VariantPlace::of_argument(receiver_kind, object == self.oi, callee_has_attributes);
+                        out.push(ir::Arg::Value(self.converted_arg(place, &p.ty, a, value)?));
                     }
                 }
                 self.calls.push((object, routine));
@@ -738,8 +751,8 @@ impl Lowerer<'_> {
                     "ErrorInfo.CreateLiteral#1".to_string()
                 } else if matches!(id.as_str(), "Record.FieldError#1" | "Record.FieldError#2") && args.len() == 2 {
                     self.field_error_variant_id(&id, args)
-                } else if let Some(variant_id) = self.variant_argument_id(&id, args) {
-                    variant_id.to_string()
+                } else if let Some(typed_id) = self.typed_argument_id(&id, args) {
+                    typed_id.to_string()
                 } else if let Some(field_value_id) = self.field_value_argument_id(&id, args) {
                     field_value_id.to_string()
                 } else if id == "TextBuilder.Append#1"
@@ -1136,6 +1149,15 @@ impl Lowerer<'_> {
             object as u32,
             0,
         )))))
+    }
+
+    /// Whether routine `routine` of object `object` is local and whether it declares attributes; `(false, true)` for a
+    /// routine without a node.
+    fn callee_shape(&self, object: usize, routine: usize) -> (bool, bool) {
+        self.routine_nodes
+            .get(object)
+            .get(routine)
+            .map_or((false, true), |r| (r.is_local(), r.attributes().next().is_some()))
     }
 
     fn char_into_number_of_other_object(&self, receiver: ObjKind, param: &Ty, arg: &SyntaxNode) -> L<Option<ir::Expr>> {

@@ -94,6 +94,9 @@ pub struct Manifest {
     pub platform_internals_visible_to: Vec<al_deps::package::InternalsGrant>,
     /// The app's `WebServices.xml` (`al_deps::load::web_services_xml`).
     pub web_services: al_ir::WebServicesXml,
+    /// The dependency ids the caller added to the app's `dependencies` for its floors (al-testrun
+    /// `Dependencies::add_implied_to_folders`, al-runner issue 10028); empty for every other app.
+    pub implied_dependencies: Vec<String>,
 }
 
 /// The components of `path` made absolute, with `.` and `..` resolved without touching the file system.
@@ -168,6 +171,14 @@ fn layout_file_at(dir: &std::path::Path, rest: &str) -> Option<(String, Vec<u8>)
 }
 
 impl Manifest {
+    /// Sets each manifest's `implied_dependencies` from `implied`, the ids `Dependencies::add_implied_to_folders` added
+    /// per app (in the order of `manifests`).
+    pub fn set_implied_dependencies(manifests: &mut [Manifest], implied: Vec<Vec<String>>) {
+        for (m, ids) in manifests.iter_mut().zip(implied) {
+            m.implied_dependencies = ids;
+        }
+    }
+
     /// Whether the app ships translations and package data, and the package data files.
     pub(crate) fn shipped_files(&self) -> (bool, bool, Vec<(String, Vec<u8>)>) {
         (self.translations, self.package_data, self.package_data_files.clone())
@@ -229,6 +240,8 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         package_data: al_deps::load::ships_package_data(dir),
         package_data_files: al_deps::load::package_data_files(dir)?,
         web_services: al_deps::load::web_services_xml(dir),
+        // Set by the corpus run (`Manifest::set_implied_dependencies`, al-test-cli `run_version_inner`).
+        implied_dependencies: Vec::new(),
         translation_files: translation_files(dir),
         translation_source: None,
         id_ranges: manifest["idRanges"]
@@ -600,6 +613,26 @@ pub struct PassTime {
     pub reset: std::time::Duration,
     /// The wall time of the pass, its reset included.
     pub wall: std::time::Duration,
+    /// The digest of the resource texts the pass's tests ran with (`install_once::resources_digest`); `None` when the
+    /// pass ran no test for a reason of the whole pass (`pass_refused`: al-runner issue 8206, or the stop of a group).
+    pub resources_hash: Option<[u8; 32]>,
+}
+
+impl PassTime {
+    /// The time of a pass that started at `started`: `encode`, writing the snapshot, and `reset_ns`, the longest time a
+    /// test thread took to copy the baseline; `resources_hash`, the digest of the texts its tests ran with.
+    fn ended(
+        started: std::time::Instant,
+        encode: std::time::Duration,
+        reset_ns: &std::sync::atomic::AtomicU64,
+        resources_hash: Option<[u8; 32]>,
+    ) -> PassTime {
+        PassTime {
+            reset: encode + std::time::Duration::from_nanos(reset_ns.load(std::sync::atomic::Ordering::Relaxed)),
+            wall: started.elapsed(),
+            resources_hash,
+        }
+    }
 }
 
 impl Phases {

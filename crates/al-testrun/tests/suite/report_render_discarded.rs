@@ -87,6 +87,7 @@ fn run() -> CorpusRuntime {
         files: vec![(format!("{name}.al"), src.into())],
     };
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],

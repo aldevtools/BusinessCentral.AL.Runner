@@ -120,9 +120,14 @@ pub(crate) fn is_blank(v: &Value) -> Result<bool, Signal> {
         // A RecordId field is blank while nothing was assigned; the id of an initialized record that holds no key
         // is a value (recordref-fieldref/P135RecordIdTestField.al:P135_TestField_BlankRecordId,
         // P135_TestField_AssignedRecordId; record/testfield/P128TestFieldRecordId.al:P128_TestField_RecordIdField_Blank).
-        Value::Library(al_builtins::library_kind::LibraryKind::RecordId, cell) => {
-            matches!(*cell.borrow(), al_builtins::value::LibraryValue::Empty)
-        }
+        Value::Library(al_builtins::library_kind::LibraryKind::RecordId, cell) => match *cell.borrow() {
+            al_builtins::value::LibraryValue::RecordIdNoTable(_) => {
+                return Err(Signal::unsupported(
+                    "TestField of a RecordId of a table number no table has (not pinned)",
+                ));
+            }
+            ref l => matches!(l, al_builtins::value::LibraryValue::Empty),
+        },
         Value::Integer(_) | Value::BigInteger(_) | Value::Byte(_) | Value::Char(_) => false,
         // A Blob with no content is blank, after CalcFields or not; one with content is a value, written through a stream and not
         // saved, fetched by CalcFields, or read by Get or Find without CalcFields (recordref-fieldref/PnE08RecordMisc.al:
@@ -787,16 +792,8 @@ impl Session {
             }
             // Locking and permissions are not observable in one session: only the answers the corpus pins.
             RecordOp::LockTable => {
-                // Wait = false fails, with or without VersionCheck (record/crud/RcBMeta.al:415-419,
-                // record/TestRecordLock.al:38, session-system/TestBCLockingContracts.al:124; the RecordRef forms in
-                // recordref-fieldref/recordref/RfTViews.al:332-360). The text names the table by its name (RcBMeta.al:418).
-                if matches!(args.first(), Some(Value::Boolean(false))) {
-                    return Err(lock_table_bad_parm(t));
-                }
-                // Record.LockTable(true, true): only the RecordRef form is pinned (RfTViews.al:314-315, handled in refs.rs).
-                if matches!(args.get(1), Some(Value::Boolean(true))) {
-                    return unsupported("Record.LockTable(true, true) (only the RecordRef form is pinned)");
-                }
+                let temporary = rec.borrow().temporary;
+                self.lock_table_wait_check(t, temporary, args, crate::lock_table_wait::LockVia::Record)?;
                 // LockTable sets ReadIsolation back to Default (record/CvReadIsolationState.al:47-48, :59).
                 rec.borrow_mut().read_isolation = 0;
                 // On a database table it starts the write transaction, on a temporary one not
@@ -2484,11 +2481,15 @@ impl Session {
     /// type; a value that is none raises that type's error (`badInteger`, `badEnum`, `badDate`, `codeTooLong`). A Code, Integer, Enum
     /// and Date key field is pinned (RoundTrip_CodeCode, _EnumCode, _IntCodeCode, _DateCode); another type of a composite key is
     /// refused, a one-field key of another type reads as Evaluate reads it (format-evaluate/P128EvalRecordId.al).
+    ///
+    /// `into_variable`: Evaluate into a RecordId variable, by table name or number: the empty values of
+    /// `recordid_table_name::measured_empty_values` read as it says; every other text takes the path of any other place.
     pub(crate) fn evaluate_record_key(
         &mut self,
         t: &TableDef,
         k: &str,
         number: i64,
+        into_variable: bool,
     ) -> Result<Option<Vec<Value>>, Signal> {
         let fields = &t.keys[0];
         // Each value with whether it was quoted.
@@ -2546,12 +2547,36 @@ impl Session {
         if let Some(key) = crate::recordid_code_text::code_text_key(t, &parts) {
             return Ok(key);
         }
+        if into_variable && crate::recordid_table_name::measured_empty_values(t, &parts) {
+            // Only a key made is the assumption's; a value that fails after an empty one takes every other place's path.
+            if let Ok(Some(key)) = self.evaluate_key_values(t, &parts, number, true) {
+                assume(Assumption::EvaluateRecordIdVariableKeyShapes);
+                return Ok(Some(key));
+            }
+        }
+        self.evaluate_key_values(t, &parts, number, false)
+    }
+
+    /// The key values of `parts` for `evaluate_record_key`. `empty_values`: the text is a shape of
+    /// `recordid_table_name::measured_empty_values`, whose empty values read as it says.
+    fn evaluate_key_values(
+        &mut self,
+        t: &TableDef,
+        parts: &[(String, bool)],
+        number: i64,
+        empty_values: bool,
+    ) -> Result<Option<Vec<Value>>, Signal> {
+        let fields = &t.keys[0];
         let mut key = Vec::new();
-        for ((v, quoted), &p) in parts.iter().zip(fields) {
+        for (i, ((v, quoted), &p)) in parts.iter().zip(fields).enumerate() {
             let ty = &t.fields[p].ty;
             // An Option key field of a composite key (errors/WcUnpinnedSingles.al:112-146, al-runner issue 6322).
             if let (RtType::Option(members), true) = (ty, fields.len() > 1) {
                 key.push(self.evaluate_option_key_part(t, p, members, v)?);
+                continue;
+            }
+            if empty_values && v.is_empty() {
+                key.extend(crate::recordid_table_name::measured_empty_value(i));
                 continue;
             }
             if v.is_empty() && !quoted {
@@ -2787,17 +2812,6 @@ impl Session {
 pub(crate) const ISOLATION_READ_UNCOMMITTED: i32 = 1;
 pub(crate) const ISOLATION_REPEATABLE_READ: i32 = 3;
 pub(crate) const ISOLATION_UPDLOCK: i32 = 4;
-
-/// The error of `LockTable` with Wait = false (record/crud/RcBMeta.al:418-419).
-pub(crate) fn lock_table_bad_parm(t: &TableDef) -> Signal {
-    error(
-        format!(
-            "The request to lock the {} table with a Wait parameter of FALSE is not supported.",
-            t.name
-        ),
-        "AL:LockTableBadParm",
-    )
-}
 
 /// What a table field's caption read gives for field `pos` (see `Session::field_caption_written`).
 pub(crate) enum WrittenCaption {

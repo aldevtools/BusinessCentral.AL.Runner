@@ -46,6 +46,7 @@ impl Workspace {
             loaded_files: _,
             user_name_fields,
             internals_granted,
+            implied,
         } = self;
         let mut out = String::new();
         for (i, a) in apps.iter().enumerate() {
@@ -113,7 +114,8 @@ impl Workspace {
         let _ = writeln!(out, "unreached {unreached:?}");
         let _ = writeln!(
             out,
-            "user_name_fields {user_name_fields} internals_granted {internals_granted:?}"
+            "user_name_fields {user_name_fields} internals_granted {internals_granted:?} implied {:?}",
+            implied.dependencies()
         );
         out
     }

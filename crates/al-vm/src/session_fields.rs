@@ -67,6 +67,8 @@
 //!   `static UNANSWERED`, `crates/al-builtins/src/stream.rs` `static OBSERVED`, `static OBSERVED_ANY`,
 //!   `crates/al-builtins/src/text.rs` `static UNAUDITED`: transient (scoped by `with_date_context`; taken by the builtin
 //!   call, the statement or the procedure end that set it).
+//! - `crates/al-builtins/src/filter_option_caption.rs` `static CAPTIONS`, `static MATCHES`: transient (scoped by
+//!   `with_captions` to the parse of one filter text, and put back after it).
 //! - `crates/al-builtins/src/rendered_text.rs` `static RENDERS`, `static ACTIVE`, `static ALLOWED`,
 //!   `static DOTNET_ALLOWED`: run (a marked text keeps its number in the process; a text value keeps its mark).
 //! - `crates/al-builtins/src/placeholder_output.rs` `static SIZE_MADE`, `crates/al-vm/src/temp_blob_share.rs`
@@ -221,6 +223,9 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // Read only by table procedure calls on a record variable a Rename left its xRec on (kept by a weak handle),
+                // and by RecordRef.GetTable of a served xRec (`records/xrec_operation.rs`).
+                xrec_operation,
                 // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
                 walk_test_locals,
                 ret_used,
@@ -240,7 +245,13 @@ macro_rules! session_fields {
                 // `--explain`: the fault sites of the login code are that session's. Set from the caller before install
                 // code runs.
                 fault_trace [image_only] => |s: &Session| !s.fault_trace,
-                isolated_set_in_test => |s: &Session| s.isolated_set_in_test.is_empty(),
+                // The keys the login set stay noted in `isolated_written_in_codeunit` (plain), and the first test method
+                // empties this set (`start_test_method`): the image takes a login that set keys (corpus PR 1869,
+                // LoginA.al:396, read by LoginSession.al:1542 "pre istore" in "ML T WS Disabled"). Before that first test only a page
+                // background task reads it (`worker_sees`), which, without the set, refuses where the login's own
+                // session answers. Install code is held to an empty set besides.
+                isolated_set_in_test [install => |s: &Session| s.isolated_set_in_test.is_empty()]
+                    => |s: &Session| s.isolated_set_in_test.is_subset(&s.isolated_written_in_codeunit),
                 // Nothing is noted before a test codeunit's first test (`begin_codeunit_row_locks`).
                 row_locks => |s: &Session| s.row_locks.as_new(),
                 // Nothing is noted before a test codeunit's transaction begins (`sequence_tx.rs`).
@@ -332,6 +343,8 @@ macro_rules! session_fields {
                 fault_site_lost => |s: &Session| !s.fault_site_lost,
                 install_scope => |s: &Session| !s.install_scope,
                 company_build => |s: &Session| !s.company_build,
+                // Set around the test session's company open (al-testrun `install::test_session_company_open`).
+                opening_company => |s: &Session| !s.opening_company,
                 background_session => |s: &Session| !s.background_session,
                 install_without_client => |s: &Session| !s.install_without_client,
                 dirty_ops_open => |s: &Session| s.dirty_ops_open == 0,
@@ -363,6 +376,7 @@ macro_rules! session_fields {
                 permission_from_recordref => |s: &Session| !s.permission_from_recordref,
                 record_calls => |s: &Session| s.record_calls.is_empty(),
                 setfilter_from_al => |s: &Session| !s.setfilter_from_al,
+                setfilter_from_fieldref => |s: &Session| !s.setfilter_from_fieldref,
                 permission_autocalc => |s: &Session| !s.permission_autocalc,
                 permission_page_calc => |s: &Session| !s.permission_page_calc,
                 find_first_read => |s: &Session| !s.find_first_read,

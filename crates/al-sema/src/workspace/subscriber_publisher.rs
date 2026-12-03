@@ -57,7 +57,7 @@ impl Workspace {
             .into_iter()
             .flatten()
             .copied()
-            .filter(|&i| self.visible[app].contains(&self.objects[i].app))
+            .filter(|&i| self.sees(app, self.objects[i].app))
             .collect();
         self.without_moved_stubs(visible)
     }
