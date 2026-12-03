@@ -11,7 +11,9 @@
 //!   that started inside the operation, stay on main's path (`nested_validate.rs`, `running_call_xrec.rs`).
 //! - Insert and Delete: the same one xRec in the table's trigger, every table extension trigger and the table procedures they
 //!   call (XRecWholeTests.al Row_Fresh_InsertTrue:177, Row_Fresh_DeleteTrue:284); the extension triggers' reads run through
-//!   the assumption ([`XREC_OF_OPERATION`]).
+//!   the assumption ([`XREC_OF_OPERATION`]), and so do the table's own trigger's reads in the shape main flagged
+//!   ([`Session::own_insert_delete_flagged`]). A RecordRef.Insert, RecordRef.Delete and the rows of a RecordRef.DeleteAll keep
+//!   main's refusing xRec in the extension triggers.
 //! - After a Rename, a table procedure reads the Rename's xRec (the old key) until the next record method on the variable
 //!   (XRecWholeTests.al Row_Get_Rename, Tmp_Get_Rename); a read after that method refuses ([`XREC_AFTER_RENAME_TOUCHED`]).
 //!
@@ -23,7 +25,8 @@
 //! reproduce for another reason.
 //!
 //! Entry points: `Session::xrec_op_begin`, `Session::xrec_ops_end`, `Session::xrec_for_table_call` (by `table_proc_xrec`),
-//! `Session::xrec_note_record_method`, `Session::xrec_after_rename`, `Session::run_ext_insert_delete_trigger`.
+//! `Session::xrec_note_record_method`, `Session::xrec_after_rename`, `Session::run_ext_insert_delete_trigger`,
+//! `Session::run_own_insert_delete_trigger`.
 
 use crate::Session;
 use crate::records::{BeforeImage, ProcXrec, Rec};
@@ -48,6 +51,8 @@ pub(crate) struct XrecOpRun {
     xrec: Rec,
     /// The length of `call_stack` when the operation began: a Validate of the record whose trigger runs deeper started inside it.
     depth: usize,
+    /// A table extension's insert or delete trigger of the operation runs now ([`Session::run_ext_insert_delete_trigger`]).
+    ext_running: bool,
 }
 
 /// The xRec a Rename left on a record variable (`Session::xrec_rest`).
@@ -67,6 +72,7 @@ impl Session {
             rec: rec.clone(),
             xrec: xrec.clone(),
             depth: self.call_stack.len(),
+            ext_running: false,
         });
         xrec
     }
@@ -145,7 +151,7 @@ impl Session {
             // While a table extension's insert or delete trigger of the operation runs: the chain corpus PR 1794 measures
             // (XRecInsDelObjects.al:115) shares the operation's xRec under `xrec-one-per-operation` (1), the mark flags each
             // read; every other call gets main's refusing xRec (`ext_trigger_xrec.rs`).
-            if o.xrec.borrow().unpinned_buffer != Some(XREC_OF_OPERATION) {
+            if !o.ext_running {
                 return None;
             }
             return Some(if ext_local {
@@ -204,9 +210,10 @@ impl Session {
 
     /// The xRec the table extension insert or delete triggers of an operation on `rec` get: the operation's `xrec`, or `None`
     /// (main's refusing xRec, `run_ext_trigger_unmeasured_xrec`) for the shapes [`keeps_main_ext_xrec`] names and for an
-    /// insert that is no `Record.Insert` of AL code (a RecordRef.Insert: corpus PR 1864 has no such cell).
-    pub(crate) fn ext_insert_delete_xrec(&self, t: &TableDef, rec: &Rec, xrec: &Rec, insert: bool) -> Option<Rec> {
-        if insert && !self.is_al_record_call(al_builtins::record_op::RecordOp::Insert, rec) {
+    /// operation that is no `Insert`, `Delete` or row of a `DeleteAll` of AL code on a Record variable (`of_al` false: a
+    /// RecordRef.Insert, RecordRef.Delete or a row of RecordRef.DeleteAll; corpus PR 1864 has no such cell).
+    pub(crate) fn ext_insert_delete_xrec(&self, t: &TableDef, xrec: &Rec, insert: bool, of_al: bool) -> Option<Rec> {
+        if !of_al {
             return None;
         }
         let o = &self.engine.program.objects[t.object as usize];
@@ -230,12 +237,80 @@ impl Session {
             return self.run_ext_trigger_unmeasured_xrec(t, name, rec);
         };
         for (o, r) in self.ext_triggers_in_order(t, name) {
-            let before = xrec.borrow_mut().unpinned_buffer.replace(XREC_OF_OPERATION);
-            let ran = self.run_trigger(o, r, rec, Some(xrec));
-            xrec.borrow_mut().unpinned_buffer = before;
+            self.set_ext_running(xrec, true);
+            let ran = self.run_marked_trigger(o, r, rec, xrec);
+            self.set_ext_running(xrec, false);
             ran?;
         }
         Ok(())
+    }
+
+    /// Marks the operation whose xRec is `xrec` as running a table extension's insert or delete trigger, or no longer.
+    fn set_ext_running(&mut self, xrec: &Rec, on: bool) {
+        if let Some(o) = self.xrec_ops.iter_mut().rev().find(|o| Rc::ptr_eq(&o.xrec, xrec)) {
+            o.ext_running = on;
+        }
+    }
+
+    /// Runs trigger `r` of object `o` on `rec` with `xrec` marked [`XREC_OF_OPERATION`] while it runs.
+    fn run_marked_trigger(&mut self, o: usize, r: usize, rec: &Rec, xrec: &Rec) -> Result<(), Signal> {
+        let before = xrec.borrow_mut().unpinned_buffer.replace(XREC_OF_OPERATION);
+        let ran = self.run_trigger(o, r, rec, Some(xrec));
+        xrec.borrow_mut().unpinned_buffer = before;
+        ran
+    }
+
+    /// Whether the table's own `OnInsert` (`insert`) or `OnDelete` of an `Insert(true)` or `Delete(true)` of `rec`, as `rec`
+    /// stands at the call, reads the operation's xRec through `xrec-one-per-operation` (flagged on each read): the shape of
+    /// XebXRecAfterExtBeforeTrigger.al:22-103, :229-290 (corpus PR 1611, merged, not yet pinned), which main flagged under
+    /// `xrec-insert-delete-call`: exactly one table extension, which declares `OnBeforeInsert` or `OnBeforeDelete`, a normal
+    /// record of the session company with no filters, no marks, not MarkedOnly, the primary key in ascending order, filter
+    /// group 0 and, for a delete, on a row. Every other call keeps main's unflagged xRec of the table's own trigger.
+    pub(crate) fn own_insert_delete_flagged(&self, t: &TableDef, rec: &Rec, insert: bool, run: bool) -> bool {
+        let (before, own) = if insert {
+            ("OnBeforeInsert", "OnInsert")
+        } else {
+            ("OnBeforeDelete", "OnDelete")
+        };
+        let extensions = self.engine.program.objects[t.object as usize]
+            .table
+            .as_ref()
+            .map_or(0, |s| s.extensions.len());
+        if !run || extensions != 1 || self.ext_triggers(t, before).len() != 1 || self.table_trigger(t, own).is_none() {
+            return false;
+        }
+        let r = rec.borrow();
+        !r.temporary
+            && r.company.is_none()
+            && r.marks.is_empty()
+            && !r.marked_only
+            && r.adhoc.is_none()
+            && r.ascending
+            && r.field_descending == 0
+            && r.filters.is_empty()
+            && r.key == 0
+            && r.filter_group == 0
+            && (insert || r.position.is_some())
+    }
+
+    /// Runs the table's own `OnInsert` or `OnDelete` (`name`) of an operation on `rec` with its `xrec`, marked
+    /// [`XREC_OF_OPERATION`] while it runs when `flagged` ([`Session::own_insert_delete_flagged`]).
+    pub(crate) fn run_own_insert_delete_trigger(
+        &mut self,
+        t: &TableDef,
+        name: &str,
+        rec: &Rec,
+        xrec: &Rec,
+        flagged: bool,
+    ) -> Result<(), Signal> {
+        let Some(tr) = self.table_trigger(t, name) else {
+            return Ok(());
+        };
+        if flagged {
+            self.run_marked_trigger(t.object as usize, tr, rec, xrec)
+        } else {
+            self.run_trigger(t.object as usize, tr, rec, Some(xrec))
+        }
     }
 }
 

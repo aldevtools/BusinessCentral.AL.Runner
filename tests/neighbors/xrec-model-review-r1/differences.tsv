@@ -1,0 +1,5 @@
+# key	entry
+XRR Tests::OneExt_OwnOnInsert_ReadsXRec	ASSUMED xrec-one-per-operation corpus PR 1611 (merged, not pinned) XebXRecAfterExtBeforeTrigger.al:22-103 and PR 1864 (open) Row_Fresh_InsertTrue; same value, main flagged it under xrec-insert-delete-call (deleted)
+XRR Tests::OneExt_OwnOnDelete_ReadsXRec	ASSUMED xrec-one-per-operation corpus PR 1611 (merged, not pinned) XebXRecAfterExtBeforeTrigger.al:22-103 and PR 1864 (open) Row_Fresh_DeleteTrue; same value, main flagged it under xrec-insert-delete-call (deleted)
+XRR Tests::RecordDelete_ExtBeforeDelete_ReadsXRec	ASSUMED xrec-one-per-operation corpus PR 1864 (open) Row_Fresh_DeleteTrue; same value, main served it under xrec-insert-delete-call (deleted)
+XRR Tests::RecordDeleteAll_ExtBeforeDelete_ReadsXRec	ASSUMED xrec-one-per-operation corpus PR 1864 (open) Row_Fresh_DeleteTrue, each row of a DeleteAll of AL code is a Delete; same value, main served it under xrec-insert-delete-call (deleted)

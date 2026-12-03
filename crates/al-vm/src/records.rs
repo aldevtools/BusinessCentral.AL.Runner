@@ -1090,9 +1090,9 @@ impl Session {
     }
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
-    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool) -> Result<Value, Signal> {
-        // The write note of the statement is consumed here (the insert and delete gates that read it are gone).
-        self.take_write_of_al(crate::state::WriteOfAl::Delete);
+    /// `rows_of_al`: `rec` is a row of a `DeleteAll` statement of AL code on a Record variable (`delete_all.rs`).
+    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, rows_of_al: bool) -> Result<Value, Signal> {
+        let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || rows_of_al;
         let cx = self.cx_for(rec, t)?;
         // A Delete through a stale buffer follows the rule of a Modify (record/TestRecordStaleBufferWrite.al:662, :676); with
         // triggers or events, where the check falls among them is pinned for the shapes below only.
@@ -1166,13 +1166,12 @@ impl Session {
         }
         // The one xRec of the operation, every trigger gets it (XRecWholeTests.al Row_Fresh_DeleteTrue:284).
         let xrec = self.delete_xrec(rec);
-        let ext_xrec = self.ext_insert_delete_xrec(t, rec, &xrec, false);
+        let ext_xrec = self.ext_insert_delete_xrec(t, &xrec, false, of_al);
+        let own_flagged = self.own_insert_delete_flagged(t, rec, false, run);
         self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
         if run {
             self.run_ext_insert_delete_trigger(t, "OnBeforeDelete", rec, ext_xrec.as_ref())?;
-            if let Some(tr) = self.table_trigger(t, "OnDelete") {
-                self.run_trigger(t.object as usize, tr, rec, Some(&xrec))?;
-            }
+            self.run_own_insert_delete_trigger(t, "OnDelete", rec, &xrec, own_flagged)?;
             self.run_ext_insert_delete_trigger(t, "OnDelete", rec, ext_xrec.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;

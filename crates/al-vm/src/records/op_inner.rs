@@ -493,7 +493,8 @@ impl Session {
                 // SystemId an earlier insert left in the variable, else the null Guid (record/TestXRecStampFields.al:38-52,
                 // Insert_Events_TriggerFalseAndTrue; XRecWholeTests.al Row_Fresh_InsertTrue:177).
                 let xrec = self.xrec_op_begin(rec, rec.borrow().fields.to_vec());
-                let ext_xrec = self.ext_insert_delete_xrec(&t, rec, &xrec, true);
+                let ext_xrec = self.ext_insert_delete_xrec(&t, &xrec, true, of_al);
+                let own_flagged = self.own_insert_delete_flagged(&t, rec, true, run);
                 self.assign_system_id(&t, rec, keep_id);
                 let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
                 // The id the platform gave the row, before any event or trigger could change it.
@@ -503,9 +504,7 @@ impl Session {
                     // The extension's triggers bracket the base table's own (tableextensiontrigger/
                     // TestTableExtensionTableTriggers_Tests.al); Insert(false) runs none of them.
                     self.run_ext_insert_delete_trigger(&t, "OnBeforeInsert", rec, ext_xrec.as_ref())?;
-                    if let Some(tr) = self.table_trigger(&t, "OnInsert") {
-                        self.run_trigger(t.object as usize, tr, rec, Some(&xrec))?;
-                    }
+                    self.run_own_insert_delete_trigger(&t, "OnInsert", rec, &xrec, own_flagged)?;
                     self.document_service_insert(&t, rec)?;
                     self.run_ext_insert_delete_trigger(&t, "OnInsert", rec, ext_xrec.as_ref())?;
                 }
