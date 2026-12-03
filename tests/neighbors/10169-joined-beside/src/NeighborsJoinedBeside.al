@@ -709,6 +709,863 @@ codeunit 50106 "LT NW9 Task Error Opener"
     end;
 }
 
+// The LT NW4 Cue Usage part with the layout of the repro of ListNewLineExtraCodeCodedCueGroupPart.al (:996).
+
+page 50107 "LT NW9 Repro Cue Usage"
+{
+    Caption = 'Line Usage';
+    Editable = false;
+    Extensible = false;
+    PageType = CardPart;
+    SourceTable = "LT NW4 Line";
+    UsageCategory = None;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Usage; Usage) { ApplicationArea = All; }
+            cuegroup(Counts)
+            {
+                field(Hits; Hits)
+                {
+                    ApplicationArea = All;
+                    DrillDown = true;
+                    Style = Unfavorable;
+
+                    trigger OnDrillDown()
+                    begin
+                        Hits := 0;
+                    end;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Parameters: Dictionary of [Text, Text];
+    begin
+        Usage := '';
+        if Rec."Entry No." = 0 then
+            exit;
+        Parameters.Add('Entry', Format(Rec."Entry No."));
+        CurrPage.EnqueueBackgroundTask(TaskId, Codeunit::"LT NW4 Usage Task", Parameters);
+    end;
+
+    trigger OnPageBackgroundTaskCompleted(CompletedTaskId: Integer; Results: Dictionary of [Text, Text])
+    begin
+        if CompletedTaskId = TaskId then
+            Usage := Results.Get('Count');
+    end;
+
+    // Clears the count, which the next refresh recomputes.
+    procedure ClearUsage()
+    begin
+        Usage := '';
+    end;
+
+    var
+        TaskId: Integer;
+        Usage: Text;
+        UsageStyle: Text;
+        TempTotal: Record "LT NW4 Detail" temporary;
+        Hits: Integer;
+}
+
+// The LT NW4 Cue And page whose third FactBox is the part above.
+
+page 50108 "LT NW9 Repro Cue Lines"
+{
+    AutoSplitKey = true;
+    Caption = 'Lines';
+    Editable = true;
+    PageType = List;
+    SourceTable = "LT NW4 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    UsageCategory = None;
+    ApplicationArea = All;
+    Extensible = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                IndentationColumn = 0;
+                Caption = 'Lines';
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+                    StyleExpr = Rec."Style Text";
+                    ToolTip = 'Specifies the name.';
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Note';
+                    ToolTip = 'Specifies the note.';
+                    Visible = NoteVisible;
+                }
+                field(Mark; Rec.Mark)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Mark';
+                    Visible = (Rec.Status <> 'Hidden');
+                }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+                    Editable = ValueEditable;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT NW4 Stamper";
+                        Applier: Codeunit "LT NW4 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Shown';
+                    Style = Strong;
+                    DrillDown = false;
+                    Lookup = false;
+                }
+                field(Status; Rec.Status)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Status';
+                    ObsoleteState = Pending;
+                    ObsoleteTag = '1.0';
+                    ObsoleteReason = 'Kept for older layouts.';
+                }
+                field(EntryNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                    Caption = 'Entry No.';
+                    BlankZero = true;
+                    Editable = false;
+                }
+                field(Kind; Kind)
+                {
+                    ApplicationArea = All;
+                    CaptionClass = KindHeader[1];
+                    Editable = false;
+                    ToolTip = 'Specifies the kind.';
+                }
+            }
+        }
+        area(FactBoxes)
+        {
+            systempart(Notes; Notes)
+            {
+                ApplicationArea = All;
+            }
+            part(Info; "LT NW4 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+                UpdatePropagation = SubPart;
+            }
+            part(Picture; "LT NW4 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT NW9 Repro Cue Usage")
+            {
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            group(Process)
+            {
+                Caption = 'Process';
+
+                action(MarkLine)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Mark Line';
+                    Image = Approve;
+                    ToolTip = 'Marks the line.';
+                    Visible = (Rec.Source = Rec.Source::Manual) and (Rec."Source No." <> 0);
+
+                    trigger OnAction()
+                    begin
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                action(ClearNote)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Clear Note';
+                    Enabled = NoteVisible;
+                    Image = Delete;
+                    ToolTip = 'Clears the note.';
+
+                    trigger OnAction()
+                    begin
+                        Rec.Note := '';
+                        CurrPage.Update(true);
+                    end;
+                }
+            }
+        }
+        area(Prompting)
+        {
+            action(Suggest)
+            {
+                ApplicationArea = All;
+                Caption = 'Suggest';
+                Image = Sparkle;
+                ToolTip = 'Suggests lines.';
+                Visible = SuggestVisible;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+        area(Promoted)
+        {
+            group(Category_Process)
+            {
+                Caption = 'Process';
+                actionref(MarkLine_Promoted; MarkLine) { }
+                actionref(ClearNote_Promoted; ClearNote) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+        NoteVisible := true;
+        SuggestVisible := false;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+        ValueEditable := true;
+        KindHeader[1] := 'Kind';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT NW4 Line")
+    var
+        Other: Record "LT NW4 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        NoteVisible: Boolean;
+        SuggestVisible: Boolean;
+        ValueEditable: Boolean;
+        Kind: Text;
+        KindHeader: array[2] of Text[30];
+}
+
+codeunit 50109 "LT NW9 Repro Cue Opener"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT NW4 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT NW9 Repro Cue Lines", Line);
+    end;
+}
+
+// The LT NW4 Array And page whose Kind and KindHeader are arrays of two Text elements with no length.
+
+page 50112 "LT NW9 Text Array Lines"
+{
+    AutoSplitKey = true;
+    Caption = 'Lines';
+    Editable = true;
+    PageType = List;
+    SourceTable = "LT NW4 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    UsageCategory = None;
+    ApplicationArea = All;
+    Extensible = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                IndentationColumn = 0;
+                Caption = 'Lines';
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+                    StyleExpr = Rec."Style Text";
+                    ToolTip = 'Specifies the name.';
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Note';
+                    ToolTip = 'Specifies the note.';
+                    Visible = NoteVisible;
+                }
+                field(Mark; Rec.Mark)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Mark';
+                    Visible = (Rec.Status <> 'Hidden');
+                }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+                    Editable = ValueEditable;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT NW4 Stamper";
+                        Applier: Codeunit "LT NW4 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Shown';
+                    Style = Strong;
+                    DrillDown = false;
+                    Lookup = false;
+                }
+                field(Status; Rec.Status)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Status';
+                    ObsoleteState = Pending;
+                    ObsoleteTag = '1.0';
+                    ObsoleteReason = 'Kept for older layouts.';
+                }
+                field(EntryNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                    Caption = 'Entry No.';
+                    BlankZero = true;
+                    Editable = false;
+                }
+                field(Kind; Kind[1])
+                {
+                    ApplicationArea = All;
+                    CaptionClass = KindHeader[1];
+                    Editable = false;
+                    ToolTip = 'Specifies the kind.';
+                }
+            }
+        }
+        area(FactBoxes)
+        {
+            systempart(Notes; Notes)
+            {
+                ApplicationArea = All;
+            }
+            part(Info; "LT NW4 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+                UpdatePropagation = SubPart;
+            }
+            part(Picture; "LT NW4 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT NW4 Usage")
+            {
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            group(Process)
+            {
+                Caption = 'Process';
+
+                action(MarkLine)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Mark Line';
+                    Image = Approve;
+                    ToolTip = 'Marks the line.';
+                    Visible = (Rec.Source = Rec.Source::Manual) and (Rec."Source No." <> 0);
+
+                    trigger OnAction()
+                    begin
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                action(ClearNote)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Clear Note';
+                    Enabled = NoteVisible;
+                    Image = Delete;
+                    ToolTip = 'Clears the note.';
+
+                    trigger OnAction()
+                    begin
+                        Rec.Note := '';
+                        CurrPage.Update(true);
+                    end;
+                }
+            }
+        }
+        area(Prompting)
+        {
+            action(Suggest)
+            {
+                ApplicationArea = All;
+                Caption = 'Suggest';
+                Image = Sparkle;
+                ToolTip = 'Suggests lines.';
+                Visible = SuggestVisible;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+        area(Promoted)
+        {
+            group(Category_Process)
+            {
+                Caption = 'Process';
+                actionref(MarkLine_Promoted; MarkLine) { }
+                actionref(ClearNote_Promoted; ClearNote) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+        NoteVisible := true;
+        SuggestVisible := false;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind[1] := '';
+        if Opened and (Rec.Note <> '') then
+            Kind[1] := 'Noted';
+        ValueEditable := true;
+        KindHeader[1] := 'Kind';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT NW4 Line")
+    var
+        Other: Record "LT NW4 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        NoteVisible: Boolean;
+        SuggestVisible: Boolean;
+        ValueEditable: Boolean;
+        Kind: array[2] of Text;
+        KindHeader: array[2] of Text;
+}
+
+codeunit 50113 "LT NW9 Text Array Opener"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT NW4 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT NW9 Text Array Lines", Line);
+    end;
+}
+
+// The LT NW4 Indirect Usage part whose StartCount is not local.
+
+page 50114 "LT NW9 Global Indirect Usage"
+{
+    Caption = 'Line Usage';
+    Editable = false;
+    Extensible = false;
+    PageType = CardPart;
+    SourceTable = "LT NW4 Line";
+    UsageCategory = None;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Counts)
+            {
+                Caption = 'Counts';
+                field(Usage; Usage)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Usage';
+                    ToolTip = 'Specifies how many detail rows the line has.';
+                    StyleExpr = UsageStyle;
+
+                    trigger OnDrillDown()
+                    begin
+                        Message(Usage);
+                    end;
+                }
+                field(Total; TempTotal."Entry No.")
+                {
+                    ApplicationArea = All;
+                    Caption = 'Total';
+                    ToolTip = 'Specifies a total.';
+                    StyleExpr = UsageStyle;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Usage := '';
+        if Rec."Entry No." = 0 then
+            exit;
+        StartCount();
+    end;
+
+    // Enqueues the count of the line's detail rows.
+    procedure StartCount()
+    var
+        Parameters: Dictionary of [Text, Text];
+    begin
+        Parameters.Add('Entry', Format(Rec."Entry No."));
+        CurrPage.EnqueueBackgroundTask(TaskId, Codeunit::"LT NW4 Usage Task", Parameters);
+    end;
+
+    trigger OnPageBackgroundTaskCompleted(CompletedTaskId: Integer; Results: Dictionary of [Text, Text])
+    begin
+        if CompletedTaskId = TaskId then
+            Usage := Results.Get('Count');
+    end;
+
+    // Clears the count, which the next refresh recomputes.
+    procedure ClearUsage()
+    begin
+        Usage := '';
+    end;
+
+    var
+        TaskId: Integer;
+        Usage: Text;
+        UsageStyle: Text;
+        TempTotal: Record "LT NW4 Detail" temporary;
+}
+
+// The LT NW4 Indirect And page whose third FactBox is the part above.
+
+page 50115 "LT NW9 Global Indirect Lines"
+{
+    AutoSplitKey = true;
+    Caption = 'Lines';
+    Editable = true;
+    PageType = List;
+    SourceTable = "LT NW4 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    UsageCategory = None;
+    ApplicationArea = All;
+    Extensible = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                IndentationColumn = 0;
+                Caption = 'Lines';
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+                    StyleExpr = Rec."Style Text";
+                    ToolTip = 'Specifies the name.';
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Note';
+                    ToolTip = 'Specifies the note.';
+                    Visible = NoteVisible;
+                }
+                field(Mark; Rec.Mark)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Mark';
+                    Visible = (Rec.Status <> 'Hidden');
+                }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+                    Editable = ValueEditable;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT NW4 Stamper";
+                        Applier: Codeunit "LT NW4 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Shown';
+                    Style = Strong;
+                    DrillDown = false;
+                    Lookup = false;
+                }
+                field(Status; Rec.Status)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Status';
+                    ObsoleteState = Pending;
+                    ObsoleteTag = '1.0';
+                    ObsoleteReason = 'Kept for older layouts.';
+                }
+                field(EntryNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                    Caption = 'Entry No.';
+                    BlankZero = true;
+                    Editable = false;
+                }
+                field(Kind; Kind)
+                {
+                    ApplicationArea = All;
+                    CaptionClass = KindHeader[1];
+                    Editable = false;
+                    ToolTip = 'Specifies the kind.';
+                }
+            }
+        }
+        area(FactBoxes)
+        {
+            systempart(Notes; Notes)
+            {
+                ApplicationArea = All;
+            }
+            part(Info; "LT NW4 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+                UpdatePropagation = SubPart;
+            }
+            part(Picture; "LT NW4 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT NW9 Global Indirect Usage")
+            {
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            group(Process)
+            {
+                Caption = 'Process';
+
+                action(MarkLine)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Mark Line';
+                    Image = Approve;
+                    ToolTip = 'Marks the line.';
+                    Visible = (Rec.Source = Rec.Source::Manual) and (Rec."Source No." <> 0);
+
+                    trigger OnAction()
+                    begin
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                action(ClearNote)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Clear Note';
+                    Enabled = NoteVisible;
+                    Image = Delete;
+                    ToolTip = 'Clears the note.';
+
+                    trigger OnAction()
+                    begin
+                        Rec.Note := '';
+                        CurrPage.Update(true);
+                    end;
+                }
+            }
+        }
+        area(Prompting)
+        {
+            action(Suggest)
+            {
+                ApplicationArea = All;
+                Caption = 'Suggest';
+                Image = Sparkle;
+                ToolTip = 'Suggests lines.';
+                Visible = SuggestVisible;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+        area(Promoted)
+        {
+            group(Category_Process)
+            {
+                Caption = 'Process';
+                actionref(MarkLine_Promoted; MarkLine) { }
+                actionref(ClearNote_Promoted; ClearNote) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+        NoteVisible := true;
+        SuggestVisible := false;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+        ValueEditable := true;
+        KindHeader[1] := 'Kind';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT NW4 Line")
+    var
+        Other: Record "LT NW4 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        NoteVisible: Boolean;
+        SuggestVisible: Boolean;
+        ValueEditable: Boolean;
+        Kind: Text;
+        KindHeader: array[2] of Text[30];
+}
+
+codeunit 50116 "LT NW9 Global Indirect Opener"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT NW4 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT NW9 Global Indirect Lines", Line);
+    end;
+}
+
 codeunit 50110 "LT NW9 Tests"
 {
     Subtype = Test;
@@ -790,6 +1647,93 @@ codeunit 50110 "LT NW9 Tests"
 
     [ModalPageHandler]
     procedure TaskErrorHandler(var Lines: TestPage "LT NW9 Task Error Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Shown += 'visible=' + Format(Lines.MarkLine.Visible()) + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'visible=' + Format(Lines.MarkLine.Visible()) + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('ReproCueHandler')]
+    procedure NewLine_JoinedBesideTheCuePartOfTheCueGroupRepro()
+    var
+        Opener: Codeunit "LT NW9 Repro Cue Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A visible=No value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 visible=No ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('TextArrayHandler')]
+    procedure NewLine_JoinedBesideAnElementOfAnArrayOfTextWithNoLength()
+    var
+        Opener: Codeunit "LT NW9 Text Array Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A visible=No value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 visible=No ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('GlobalIndirectHandler')]
+    procedure NewLine_JoinedBesideAFactBoxEnqueuingThroughAProcedureThatIsNotLocal()
+    var
+        Opener: Codeunit "LT NW9 Global Indirect Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A visible=No value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 visible=No ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [ModalPageHandler]
+    procedure ReproCueHandler(var Lines: TestPage "LT NW9 Repro Cue Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Shown += 'visible=' + Format(Lines.MarkLine.Visible()) + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'visible=' + Format(Lines.MarkLine.Visible()) + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure TextArrayHandler(var Lines: TestPage "LT NW9 Text Array Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Shown += 'visible=' + Format(Lines.MarkLine.Visible()) + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'visible=' + Format(Lines.MarkLine.Visible()) + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure GlobalIndirectHandler(var Lines: TestPage "LT NW9 Global Indirect Lines")
     begin
         Lines.New();
         Lines.Name.SetValue('A');

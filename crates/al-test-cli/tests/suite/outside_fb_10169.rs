@@ -1,8 +1,8 @@
 //! The corpus probe of al-runner issue 10169, run here until a bump pins it: an action's Visible that joins two comparisons
 //! beside a fact its first cells left out (`al-vm` pages/code_inserted_joined_beside.rs). Corpus pull request 1908, open:
 //! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al, LT NW4
-//! Tests :2511 (8 cells) and LT NW5 Tests :3397 (16 cells) green on BC 29.1 in 3 runs of 3; LT NW6 Tests :4921, every fact at
-//! once, stays refused.
+//! Tests :2511 (8 cells, :2522-:2620) and LT NW5 Tests :3397 (16 cells, :3408-:3642) green on BC 29.1 in 3 runs of 3; LT NW6
+//! Tests :4921, every fact at once, stays refused.
 //!
 //! The probe and the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
 
@@ -45,15 +45,17 @@ fn issue_10169_joined_visible_beside_cells() {
     }
 }
 
-/// The joined Visible beside a TableRelation off the six-condition page, the cue part of 1908 without the joined Visible and
-/// the joined Visible beside a FactBox with an OnPageBackgroundTaskError keep main's refusal at the landing's refresh; a
-/// Visible() read of an action that is not the joined one keeps main's refusal of other calls after the landing.
+/// The joined Visible beside a TableRelation off the six-condition page, the cue part of 1908 without the joined Visible,
+/// the joined Visible beside a FactBox with an OnPageBackgroundTaskError, and the joined Visible beside a shape of main's
+/// entries that 1908 does not measure (the cue part of the cue-group repro, an element of an array of Text with no length, a
+/// FactBox enqueuing through a procedure that is not local) keep main's refusal at the landing's refresh; a Visible() read
+/// of an action that is not the joined one keeps main's refusal of other calls after the landing.
 #[test]
 fn issue_10169_joined_visible_beside_neighbors() {
     let src = format!("{PROBE}\n{NEIGHBORS}");
     let mut o = super::outside_fb_8712::outcomes(&src, "LT NW9 Tests");
     o.extend(super::outside_fb_8712::outcomes(&src, "LT NW9 Relation Tests"));
-    assert_eq!(o.len(), 4);
+    assert_eq!(o.len(), 7);
     for (name, r, _) in &o {
         if name == "NewLine_JoinedBesideVisibleReadOfAnActionThatIsNotJoined" {
             assert!(
