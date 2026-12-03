@@ -67,6 +67,7 @@
 //! A page of that shape may also carry the properties a real page has (issue 9602, corpus pull request 1682,
 //! `PropertyKinds::Wide`, the section at the end of this file).
 
+use super::hidden_part_journal_code::boolean_variable_prop;
 use super::pinned_shape::TestCall;
 use super::state::{CodedLine, FactboxStep};
 use super::*;
@@ -268,7 +269,7 @@ impl Session {
                                 counts == KEY_LINK_RELATION
                                     || !(wide || has_view)
                                     || (sorted_parts_plain
-                                        && Self::sorted_relation_six_page(&engine, object, page, c)
+                                        && Self::sorted_relation_six_page(&engine, object, page, &table, c)
                                         && counts == SORTED_WIDE_RELATION)
                             }) && related_wide(RELATED_WIDE.1)))
                 }
@@ -1435,13 +1436,13 @@ const SORTED_WIDE_RELATION: RelationCounts = RelationCounts::new(3, 3);
 
 /// A control of the page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (`sorted_relation_six_page`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SixSlot {
+enum RelationSixSlot {
     Repeater,
-    /// A field of Rec with ApplicationArea only.
+    /// A Text field of Rec with ApplicationArea only.
     Field,
-    /// Such a field with an OnValidate (the landing control).
+    /// Such a field with an OnValidate, in the slot of the landing control (Name, :314).
     CodedField,
-    /// The later control, its Editable a variable of the page.
+    /// The later control, its Editable a Boolean variable of the page.
     Later,
     /// A field bound to a variable of the page, Editable = false.
     ReadOnlyVariable,
@@ -1450,10 +1451,10 @@ enum SixSlot {
     Action,
 }
 
-/// The controls of that page in their order (:312-:434): the repeater, Name (with code), Note, Mark, Value (the later
+/// The controls of that page in their order (:312-:399): the repeater, Name (with code), Note, Mark, Value (the later
 /// control), Shown, Status, Checked, Kind, the three FactBoxes and the two actions.
-const SORTED_RELATION_SIX_PAGE: [SixSlot; 14] = {
-    use SixSlot::*;
+const SORTED_RELATION_SIX_PAGE: [RelationSixSlot; 14] = {
+    use RelationSixSlot::*;
     [
         Repeater,
         CodedField,
@@ -1572,44 +1573,60 @@ impl Session {
         }
     }
 
-    /// Whether page `page` of object `object` has the controls of the page of
+    /// Whether page `page` of object `object`, over table `table`, has the controls of the page of
     /// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request 1845, :296-:434) slot by slot
-    /// (`SORTED_RELATION_SIX_PAGE`), with the later control `later` in the Value slot and its Editable a variable of the page
-    /// (:331). A field or action with another property, trigger or binding, a promoted actionref, an action group, another
-    /// slot and another count are the neighbors (review of al-runner PR 10037, 2026-12-03 and 2026-12-04;
-    /// NewLine_SortedViewPagePropertiesLaterRelationSixConditionsBesideAStrongStyle, ...BesideAnActionGroup,
-    /// ...BesideAPromotedAction, ...BesideAnArrayElementControl, ...BesideAReadOnlyRecField, ...BesideAThirdCodedControl,
-    /// ...InTheLastSlot, ...BesideANinthField and ...WithAComparedEditable, which BC 29.1 shows and saves, 3 runs of 3). The
-    /// parts' own properties and pages are `coded_extra_parts`'s (`sorted_parts_plain`).
-    fn sorted_relation_six_page(engine: &crate::Engine, object: usize, page: &ir::Page, later: &ir::Control) -> bool {
-        use SixSlot::*;
+    /// (`SORTED_RELATION_SIX_PAGE`), with the later control `later` in the Value slot and its Editable a Boolean variable of
+    /// the page (:331). Each clause keeps main's refusal with its neighbors, which BC 29.1 shows and saves (3 runs of 3;
+    /// review of al-runner PR 10037, 2026-12-03 and 2026-12-04), all named
+    /// NewLine_SortedViewPagePropertiesLaterRelationSixConditions...:
+    /// - the order and count of the slots: ...BesideAThirdCodedControl, ...InTheLastSlot, ...BesideANinthField;
+    /// - a control of a kind no slot has: ...BesideAnActionGroup, and ...BesideAPromotedAction, an actionref without an
+    ///   OnAction (both also add a control);
+    /// - no property on the repeater: ...WithACaptionedRepeater;
+    /// - ApplicationArea only on a field of Rec: ...BesideAStrongStyle, ...BesideAReadOnlyRecField;
+    /// - a Text field of Rec: ...BesideAnIntegerField;
+    /// - the variable's slot bound to a variable: ...WithTheVariableSlotOnARecField, and with no trigger:
+    ///   ...WithACodedVariableField; an array element, bound by an expression with its setter, fails both
+    ///   (...BesideAnArrayElementControl);
+    /// - ApplicationArea and Editable = false, both, on the variable's field: ...BesideAToolTipOnTheVariableField,
+    ///   ...BesideAnEditableVariableField;
+    /// - ApplicationArea only on an action: ...BesideACaptionedAction;
+    /// - the later control's Editable a variable: ...WithAComparedEditable.
+    ///
+    /// The parts' own properties and pages are `coded_extra_parts`'s (`sorted_parts_plain`).
+    fn sorted_relation_six_page(
+        engine: &crate::Engine,
+        object: usize,
+        page: &ir::Page,
+        table: &al_data::TableDef,
+        later: &ir::Control,
+    ) -> bool {
+        use RelationSixSlot::*;
         let slot = |c: &ir::Control| {
+            if std::ptr::eq(c, later) {
+                return boolean_variable_prop(&engine.program, object, c, "editable").map(|_| Later);
+            }
             let only = |names: &[&str]| {
                 c.props
                     .iter()
                     .all(|(k, v)| names.contains(&k.as_str()) && Self::plain_prop(k, v))
             };
             let triggers: Vec<&str> = c.triggers.iter().map(|(n, _)| n.as_str()).collect();
-            if std::ptr::eq(c, later) {
-                return Self::page_variable(engine, object, c.prop("editable")).then_some(Later);
-            }
-            let field = matches!(c.binding, ir::Binding::Field(_)) && only(&["applicationarea"]);
+            let text_field = |f: usize| matches!(table.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_)));
+            let field = matches!(c.binding, ir::Binding::Field(f) if text_field(f)) && only(&["applicationarea"]);
             match (&c.kind, triggers.as_slice()) {
                 (ir::ControlKind::Repeater, []) if c.props.is_empty() => Some(Repeater),
                 (ir::ControlKind::Field, []) if field => Some(Field),
                 (ir::ControlKind::Field, ["onvalidate"]) if field => Some(CodedField),
                 (ir::ControlKind::Field, [])
                     if matches!(c.binding, ir::Binding::Var(_))
-                        && !Self::coded_array_element_binding(engine, object, c)
                         && only(&["applicationarea", "editable"])
                         && c.prop("editable").is_some() =>
                 {
                     Some(ReadOnlyVariable)
                 }
                 (ir::ControlKind::Part, []) => Some(Part),
-                (ir::ControlKind::Action, ["onaction"]) if c.action_ref.is_none() && only(&["applicationarea"]) => {
-                    Some(Action)
-                }
+                (ir::ControlKind::Action, ["onaction"]) if only(&["applicationarea"]) => Some(Action),
                 _ => None,
             }
         };
@@ -1617,25 +1634,6 @@ impl Session {
             .iter()
             .map(slot)
             .eq(SORTED_RELATION_SIX_PAGE.iter().copied().map(Some))
-    }
-
-    /// Whether property value `value` of object `object` is a bare variable of the page, as `Editable = ValueEditable` on the
-    /// later control of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al :331.
-    fn page_variable(engine: &crate::Engine, object: usize, value: Option<&ir::PropVal>) -> bool {
-        let Some(ir::PropVal::Routine(r)) = value else {
-            return false;
-        };
-        engine
-            .program
-            .objects
-            .get(object)
-            .and_then(|o| o.routines.get(*r))
-            .is_some_and(|r| {
-                matches!(
-                    r.body.stmts().as_slice(),
-                    [ir::Stmt::Exit(Some(ir::Expr::Load(ir::Place::Global(_))))]
-                )
-            })
     }
 
     /// Whether part page property `(name, value)` is one the parts of the repro of 9602 declare (:1360): PageType and

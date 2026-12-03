@@ -27,10 +27,16 @@ const FILL_RECORD_METHODS: [al_builtins::builtin_id::BuiltinId; 8] = [
     ids::RECORD_ISEMPTY_1,
 ];
 
-/// The global of host page `host` that the Visible expression of its part `control` returns, when that expression is one
-/// Boolean variable of the page (`Visible = ShowStatus`, HiddenPartJournalShape.al:239).
-pub(super) fn visible_variable(program: &ir::Program, host: usize, control: &ir::Control) -> Option<usize> {
-    let (_, value) = control.props.iter().find(|(k, _)| k.eq_ignore_ascii_case("visible"))?;
+/// The global of host page `host` that property `name` of its control `control` returns, when that expression is one
+/// Boolean variable of the page (`Visible = ShowStatus` on a part, HiddenPartJournalShape.al:239; `Editable = ValueEditable`,
+/// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al:331).
+pub(super) fn boolean_variable_prop(
+    program: &ir::Program,
+    host: usize,
+    control: &ir::Control,
+    name: &str,
+) -> Option<usize> {
+    let (_, value) = control.props.iter().find(|(k, _)| k.eq_ignore_ascii_case(name))?;
     let ir::PropVal::Routine(r) = value else {
         return None;
     };
@@ -191,7 +197,7 @@ pub(super) fn host_bodies_are(program: &ir::Program, host: usize, page: &ir::Pag
         let rec = o.rec_slot?;
         let part_page = control.part_page?;
         let fill = part_procedure_is(program, part_page, program.objects[part_page].page.as_ref()?, calls)?;
-        let visible = visible_variable(program, host, control)?;
+        let visible = boolean_variable_prop(program, host, control, "visible")?;
         let &[refresh] = procedures(program, host, page).as_slice() else {
             return None;
         };
