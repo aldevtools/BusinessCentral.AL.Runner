@@ -281,7 +281,10 @@ impl Session {
             return Ok(());
         }
         let engine = self.engine();
-        let (populate_all, mut stamped) = self.filter_stamps(st)?;
+        let (populate_all, mut stamped) = match order {
+            StampOrder::PrimaryKey => self.filter_stamps_with_handed_or_group(st)?,
+            StampOrder::FieldNo => self.filter_stamps(st)?,
+        };
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         // One validated value is pinned: the link field's OnValidate and table relation see the rest of the line as it

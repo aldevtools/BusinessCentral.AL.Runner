@@ -11,18 +11,32 @@ impl Session {
     /// G521_PageRunRec_OrMarks `open g0=Marked: Yes gm1=Marked: Yes`, :521 G521_SetTableView_GroupMinus1Current_Lookup `open g0=
     /// gm1= n=5`: the page shows every row).
     pub(super) fn drop_handed_or_group(&mut self, st: &St, has_source: bool) {
-        st.borrow_mut().or_group_handed = false;
+        st.borrow_mut().or_group_handed.clear();
         if !has_source {
             return;
         }
         let rec = self.page_rec(st);
-        let before = rec.borrow().filters.len();
-        rec.borrow_mut()
-            .filters
-            .retain(|f| f.group != al_builtins::filter::OR_GROUP);
-        if rec.borrow().filters.len() != before {
-            st.borrow_mut().or_group_handed = true;
-        }
+        let (dropped, kept) = std::mem::take(&mut rec.borrow_mut().filters)
+            .into_iter()
+            .partition(|f| f.group == al_builtins::filter::OR_GROUP);
+        rec.borrow_mut().filters = kept;
+        st.borrow_mut().or_group_handed = dropped;
+    }
+
+    /// `filter_stamps` of a page over an empty view (`empty_view_open.rs`): the handed record's one FilterGroup(-1) filter on a
+    /// key field is copied too (corpus PR 1873 :1749 RunModal0_Empty_PkFgMinus1 `S.BVNo(ORD-X)`), although the page's Rec no
+    /// longer holds it.
+    pub(super) fn filter_stamps_with_handed_or_group(
+        &mut self,
+        st: &St,
+    ) -> Result<(bool, Vec<(usize, Value)>), Signal> {
+        let handed = st.borrow().or_group_handed.clone();
+        let rec = self.page_rec(st);
+        let kept = rec.borrow().filters.len();
+        rec.borrow_mut().filters.extend(handed);
+        let stamps = self.filter_stamps(st);
+        rec.borrow_mut().filters.truncate(kept);
+        stamps
     }
 
     /// A list handed a record on a stored row whose FilterGroup(-1) filters were dropped (`drop_handed_or_group`) opens on that
@@ -30,7 +44,7 @@ impl Session {
     /// the row again, the rows above it, the row twice more (Y50OrGroupPageRec.al:432 `R:4;R:2;R:1;R:4;R:4;C:4` on the marked
     /// rows 1, 2, 4; :521 run modally in lookup mode after SetRecord(2), `R:2;R:3;R:4;R:5;R:2;R:1;R:2;R:2;C:2`).
     pub(super) fn handed_or_group_list_on_row(&mut self, st: &St) -> Result<bool, Signal> {
-        if !(st.borrow().or_group_handed || st.borrow().lookup_held_row)
+        if !(!st.borrow().or_group_handed.is_empty() || st.borrow().lookup_held_row)
             || !self.is_list(st)
             || st.borrow().host.is_some()
         {

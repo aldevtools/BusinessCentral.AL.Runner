@@ -1020,8 +1020,8 @@ pub struct PageState {
     pub reread_at_close: bool,
     /// `OnOpenPage` left filters in `FilterGroup(-1)`: the page dropped them from the rows it shows.
     pub or_group_dropped: bool,
-    /// The record handed to the page carried filters in `FilterGroup(-1)`, dropped before OnOpenPage.
-    pub or_group_handed: bool,
+    /// The filters in `FilterGroup(-1)` the record handed to the page carried, dropped before OnOpenPage.
+    pub or_group_handed: Vec<al_builtins::filter::FieldFilter>,
     /// Fields whose page filter reads back as a text nothing pins (a SourceTableView `const(0D)`): a TestPage Filter read refuses.
     pub unpinned_filter_fields: Vec<usize>,
     /// Fields whose SourceTableView filter (one Enum member in `filter()`, an Option `const`) reads back as the member's number

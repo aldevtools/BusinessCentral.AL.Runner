@@ -140,7 +140,9 @@ impl Session {
             }
             (true, ModalRun::Variable, Some(LookupKind::Variable), false, false) => Some(Opener::VariableLookup),
             (true, ModalRun::Static, None, true, true) if !s.lookup_page_from_table => Some(Opener::StaticIdStatement),
-            (false, ModalRun::Other, None, false, false) if s.caught_by_trap && s.trapped_run == Some(PageRunCall::StaticWithRecord) => {
+            (false, ModalRun::Other, None, false, false)
+                if s.caught_by_trap && s.trapped_run == Some(PageRunCall::StaticWithRecord) =>
+            {
                 Some(Opener::StaticIdRun)
             }
             _ => None,
@@ -171,8 +173,9 @@ impl Session {
     }
 
     /// The record facts of the probe: a primary key of Option and Code fields without table extension validate triggers,
-    /// every filter in a group of -1 to 7 (:129 RunModal0_Empty_PkFg2; :1623-:1749 RunModal0_Empty_PkFg1, _PkFg3 to _PkFg7,
-    /// _PkFgMinus1), no marks. A filter in group 1 holds for every record of the table for the session (`group1_sessions.rs`).
+    /// every filter in a group of 0 to 7 (:129 RunModal0_Empty_PkFg2; :1623-:1728 RunModal0_Empty_PkFg1, _PkFg3 to _PkFg7),
+    /// no marks; a handed FilterGroup(-1) filter only alone and on a key field (:1749 _PkFgMinus1; `or_group.rs` dropped it
+    /// before OnOpenPage). A filter in group 1 holds for every record of the table for the session (`group1_sessions.rs`).
     fn empty_view_record_measured(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
@@ -187,8 +190,18 @@ impl Session {
                 && f.ext_before_validate.is_empty()
                 && f.ext_after_validate.is_empty()
         });
+        let handed_or_measured = match &st.borrow().or_group_handed[..] {
+            [] => true,
+            [f] => table.keys[0].contains(&f.field),
+            _ => false,
+        };
         let r = rec.borrow();
-        Ok(key_measured && !r.marked_only && r.filters.iter().all(|f| (-1..=7).contains(&f.group)))
+        Ok(
+            key_measured
+                && handed_or_measured
+                && !r.marked_only
+                && r.filters.iter().all(|f| (0..=7).contains(&f.group)),
+        )
     }
 
     /// Lands `st` as `cell` measured (see `EmptyOpen`).
@@ -240,7 +253,9 @@ impl Session {
                 Err(Signal::Error(e))
             }
             // The page opens showing no row and the handler runs; GetLastErrorText reads the error (:1176, :1393, :1410).
-            EmptyOpen::StatementList if e.code == "Dialog" && !second_pass => self.show_no_row_after_failed_validate(st, *e),
+            EmptyOpen::StatementList if e.code == "Dialog" && !second_pass => {
+                self.show_no_row_after_failed_validate(st, *e)
+            }
             // A Card validates again and fails again, then shows no row (:1358 `T.VNo(ORD-X..);T.VNo(ORD-X..);H(//,first=No)`).
             EmptyOpen::StatementCard if e.code == "Dialog" && !second_pass => {
                 self.hold_error(*e)?;
