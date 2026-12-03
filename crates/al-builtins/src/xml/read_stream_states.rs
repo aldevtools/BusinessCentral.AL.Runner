@@ -29,15 +29,16 @@ pub(super) fn never_opened(c: &mut dyn Ctx, stream: &Value) -> Option<NResult> {
 }
 
 /// The failures the statement form of `ReadFrom(InStream, XmlReadOptions, Doc)` was measured to raise, as the form without
-/// options does: an empty stream, a Blob with no value and a stream read to its end (XmlReadFromStreamStates.al
-/// `OpenedEmpty_Statements`, `BlobNoValue_Statements`, `ReadToEnd_Statements`), and a stream read one byte into `<r>a</r>`
-/// (`PartlyReadIntoXml_Statements`). Every other failure keeps main's refusal.
-pub(super) fn options_statement_raises(message: &str) -> bool {
-    const MEASURED: [&str; 2] = [
-        "Root element is missing.",
-        "Data at the root level is invalid. Line 1, position 1.",
+/// options does, each by the `rest` of the stream it read and the parser's `message`: nothing left, 'Root element is
+/// missing.' (XmlReadFromStreamStates.al:276 `OpenedEmpty_Statements`, :330 `BlobNoValue_Statements`, :368
+/// `ReadToEnd_Statements`), and `r>a</r>`, the stream read one byte into `<r>a</r>`, 'Data at the root level is invalid.
+/// Line 1, position 1.' (:428 `PartlyReadIntoXml_Statements`). Every other failure keeps main's refusal.
+pub(super) fn options_statement_raises(rest: &str, message: &str) -> bool {
+    const MEASURED: [(&str, &str); 2] = [
+        ("", "Root element is missing."),
+        ("r>a</r>", "Data at the root level is invalid. Line 1, position 1."),
     ];
-    MEASURED.contains(&message)
+    MEASURED.contains(&(rest, message))
 }
 
 /// The declaration XmlReadFromStreamEncodings.al `NoBom_Latin1Declaration` wrote before ISO-8859-1 bytes.
@@ -47,9 +48,10 @@ const LATIN1_DECLARATION: &[u8] = b"<?xml version=\"1.0\" encoding=\"iso-8859-1\
 /// every InStream encoding (XmlReadFromStreamEncodings.al), or `None` for main's answer:
 /// - `Ok(text)`: the bytes start with exactly [`LATIN1_DECLARATION`] and read as ISO-8859-1 (`NoBom_Latin1Declaration`, root
 ///   text `a` U+00E9);
-/// - `Err(answer)`: no declaration and a byte E9 after ASCII text on line 1, the value form: false, and 'Invalid character in
-///   the given encoding. Line 1, position N.' (Xml:Xml) in GetLastErrorText, N the byte's place on the line
-///   (`NoBom_NoDeclaration_Latin1Byte`, `<r>a` then E9: position 5). The statement form is not measured.
+/// - `Err(answer)`: no declaration and a byte E9 after one start tag without attributes and text ([`measured_lead`]), the
+///   value form: false, and 'Invalid character in the given encoding. Line 1, position N.' (Xml:Xml) in GetLastErrorText, N
+///   the byte's place on the line (`NoBom_NoDeclaration_Latin1Byte`, `<r>a` then E9: position 5). The statement form is not
+///   measured.
 pub(super) fn non_utf8(c: &mut dyn Ctx, bytes: &[u8]) -> Option<Result<String, NResult>> {
     let bad = std::str::from_utf8(bytes).err()?;
     if bytes.starts_with(LATIN1_DECLARATION) {
@@ -58,12 +60,11 @@ pub(super) fn non_utf8(c: &mut dyn Ctx, bytes: &[u8]) -> Option<Result<String, N
     }
     let before = &bytes[..bad.valid_up_to()];
     let measured = (
-        before.starts_with(b"<?xml"),
-        before.iter().all(|b| b.is_ascii() && *b != b'\n'),
+        measured_lead(before),
         bytes[bad.valid_up_to()],
         bad.error_len(),
         c.ret_used(),
-    ) == (false, true, 0xE9, Some(1), true);
+    ) == (true, 0xE9, Some(1), true);
     if !measured {
         return None;
     }
@@ -75,4 +76,20 @@ pub(super) fn non_utf8(c: &mut dyn Ctx, bytes: &[u8]) -> Option<Result<String, N
         pos,
     ));
     Some(Err(Ok(Value::Boolean(false))))
+}
+
+/// Whether the bytes before the E9 byte have the shape of `<r>a` in `NoBom_NoDeclaration_Latin1Byte`: one start tag of an
+/// ASCII name without attributes, then ASCII letters and digits. .NET parses those bytes before it meets the byte, so a
+/// prefix that does not parse fails with its own error first: not measured.
+fn measured_lead(before: &[u8]) -> bool {
+    let Some(rest) = before.strip_prefix(b"<") else {
+        return false;
+    };
+    let Some(close) = rest.iter().position(|&b| b == b'>') else {
+        return false;
+    };
+    let (name, text) = (&rest[..close], &rest[close + 1..]);
+    let name_ok = name.first().is_some_and(u8::is_ascii_alphabetic) && name.iter().all(u8::is_ascii_alphanumeric);
+    let text_ok = text.first().is_some() && text.iter().all(u8::is_ascii_alphanumeric);
+    name_ok && text_ok
 }

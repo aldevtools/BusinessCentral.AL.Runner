@@ -80,7 +80,7 @@ pub(super) fn read_text_into(
             invalid_char,
         })) if statement == Statement::Raises
             || invalid_char
-            || super::read_stream_states::options_statement_raises(&message) =>
+            || super::read_stream_states::options_statement_raises(&text, &message) =>
         {
             if statement == Statement::InvalidCharOnly && !invalid_char {
                 // Measured for the statement form with options too (assumed `xml-stream-states`, corpus PR 1867).

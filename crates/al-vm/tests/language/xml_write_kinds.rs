@@ -138,25 +138,24 @@ fn an_attribute_written_into_a_fresh_stream_is_its_markup() {
 }
 
 #[test]
-fn an_attribute_written_after_bytes_lands_at_the_position_and_moves_it() {
-    // Assumed `xml-stream-states` (corpus PR 1867, XmlWriteToStreamWriters.al:412 XmlAttribute_Prefixes): the attribute's
-    // bytes go to the stream's position without a byte order mark and move the position past them, so a second
-    // write follows the first (9 + 9) and a write after WriteText('x') follows the text (1 + 9).
-    for (routine, length) in [("AttributeTwice", 18), ("AttributeAfterText", 10)] {
-        let r = al_testkit::run_in(STREAM, "Z", routine);
-        assert!(
-            matches!(r, Ok(al_builtins::value::Value::Integer(n)) if n == length),
-            "{routine}: {r:?}"
-        );
-    }
+fn an_attribute_written_after_text_lands_at_the_position_and_moves_it() {
+    // Assumed `xml-stream-states` (corpus PR 1867, XmlWriteToStreamWriters.al:416 XmlAttribute_Prefixes 'prefix 1'): the
+    // attribute's bytes go to the stream's position without a byte order mark, after WriteText('x') (1 + 9).
+    let r = al_testkit::run_in(STREAM, "Z", "AttributeAfterText");
+    assert!(matches!(r, Ok(al_builtins::value::Value::Integer(10))), "{r:?}");
 }
 
 #[test]
-fn a_second_write_of_a_document_type_into_the_same_stream_is_refused() {
-    // Only a stream nothing was written to is pinned for this kind (P104WriteDocType.al:199): whether a second WriteTo
-    // writes over the first or appends is not.
-    let r = al_testkit::run_in(STREAM, "Z", "DocTypeTwice");
-    assert!(matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+fn a_second_write_of_an_attribute_or_document_type_into_the_same_stream_is_refused() {
+    // Only a stream nothing was written to is pinned for these kinds (P97AttrWrite.al:150, P104WriteDocType.al:199):
+    // whether a second WriteTo writes over the first or appends is not (corpus PR 1867 measures no WriteTo after a WriteTo).
+    for routine in ["AttributeTwice", "DocTypeTwice"] {
+        let r = al_testkit::run_in(STREAM, "Z", routine);
+        assert!(
+            matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))),
+            "{routine}: {r:?}"
+        );
+    }
 }
 
 #[test]

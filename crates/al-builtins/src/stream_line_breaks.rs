@@ -107,7 +107,8 @@ fn measured_line_break_stream(ctx: &dyn Ctx, s: &InState, out_form: bool) -> Opt
 
 /// What happened to a Blob buffer since it was made or cleared, as far as `ToBase64(InStream, true[, OutStream])` asks
 /// (corpus:"B64 LineBreaks InStream"/FillStream, corpus:"B64 LineBreaks InStream"/ObserveOutStream, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend) and the mark of an assigned copy asks
-/// ([`LineBreakHistory::one_text_write`]). A copy of the buffer starts again ([`LineBreakHistory::cleared`]),
+/// ([`LineBreakHistory::one_text_write`]), and as far as XML `WriteTo(OutStream)` asks (al-builtins
+/// `xml/write_to_position.rs` `measured_history`). A copy of the buffer starts again ([`LineBreakHistory::cleared`]),
 /// so it is not the measured buffer.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LineBreakHistory {
@@ -123,6 +124,15 @@ pub struct LineBreakHistory {
     pub in_creates: u32,
     /// Uses of an InStream that reads the buffer (`stream::with_in_core`).
     pub in_uses: u32,
+    /// `CreateOutStream` calls on the buffer when it was empty, whatever the encoding.
+    pub empty_opens: u32,
+    /// `WriteTo(OutStream)` calls of an XML node into the buffer ([`LineBreakHistory::note_xml_write_to`]).
+    pub xml_write_tos: u32,
+    /// One of them wrote at the stream's position (al-builtins `xml/write_to_position.rs`).
+    pub xml_at_position: bool,
+    /// The edit count and `default_text_writes` right after the last of them, when it stopped at a character and kept the
+    /// bytes up to the value (al-builtins `xml/write_to_position.rs` `stop_before_value`).
+    pub xml_kept: Option<(u32, u32)>,
 }
 
 impl LineBreakHistory {
@@ -139,6 +149,27 @@ impl LineBreakHistory {
         if (enc, empty) == (Encoding::MsDos, true) {
             self.empty_default_opens += 1;
         }
+        if empty {
+            self.empty_opens += 1;
+        }
+    }
+
+    /// One XML `WriteTo(OutStream)` into the buffer; `at_position`: it wrote at the stream's position; `kept_at`: the
+    /// buffer's edit count after it, when it stopped at a character and kept the bytes up to the value.
+    pub(crate) fn note_xml_write_to(&mut self, at_position: bool, kept_at: Option<u32>) {
+        self.xml_write_tos += 1;
+        self.xml_at_position |= at_position;
+        self.xml_kept = kept_at.map(|edits| (edits, self.default_text_writes));
+    }
+
+    /// `CreateOutStream` calls on the buffer.
+    pub fn out_opens(&self) -> u32 {
+        self.out_opens
+    }
+
+    /// `WriteText(Text)` calls through an OutStream of the default encoding on the buffer.
+    pub fn default_text_writes(&self) -> u32 {
+        self.default_text_writes
     }
 
     pub(crate) fn note_text_write(&mut self, enc: Encoding) {
@@ -157,6 +188,10 @@ impl LineBreakHistory {
             default_text_writes,
             in_creates,
             in_uses,
+            empty_opens,
+            xml_write_tos,
+            xml_at_position,
+            xml_kept,
         } = self;
         for n in [
             base_edits,
@@ -165,9 +200,16 @@ impl LineBreakHistory {
             default_text_writes,
             in_creates,
             in_uses,
+            empty_opens,
+            xml_write_tos,
         ] {
             crate::value_codec::put_u32(out, *n);
         }
+        crate::value_codec::put_u8(out, u8::from(*xml_at_position));
+        let (on, edits, texts) = xml_kept.map_or((0, 0, 0), |(e, t)| (1, e, t));
+        crate::value_codec::put_u8(out, on);
+        crate::value_codec::put_u32(out, edits);
+        crate::value_codec::put_u32(out, texts);
     }
 
     /// The history [`LineBreakHistory::put`] wrote; `None` for bytes it did not write.
@@ -179,6 +221,13 @@ impl LineBreakHistory {
             default_text_writes: r.u32()?,
             in_creates: r.u32()?,
             in_uses: r.u32()?,
+            empty_opens: r.u32()?,
+            xml_write_tos: r.u32()?,
+            xml_at_position: r.u8()? == 1,
+            xml_kept: {
+                let (on, edits, texts) = (r.u8()?, r.u32()?, r.u32()?);
+                (on == 1).then_some((edits, texts))
+            },
         })
     }
 

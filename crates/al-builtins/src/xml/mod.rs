@@ -272,10 +272,11 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         ("XmlDeclaration", "WriteTo", ["OutStream"] | ["XmlWriteOptions", "OutStream"]) => declaration_write_to_outstream,
         // The byte order mark and the markup, as for an element (corpus:"LT P90 CData Read":
         // WriteTo_OutStream_Attached_AndText, `Ù‹<![CDATA[x]]>`, 16 bytes; the Text, Comment and ProcessingInstruction files pin their own).
+        // The same write, through an XmlNode (`write_to_position::Receiver`).
+        ("XmlNode", "WriteTo", ["OutStream"] | ["XmlWriteOptions", "OutStream"]) => node_write_to_outstream,
         (
             "XmlDocument"
             | "XmlElement"
-            | "XmlNode"
             | "XmlText"
             | "XmlCData"
             | "XmlComment"
