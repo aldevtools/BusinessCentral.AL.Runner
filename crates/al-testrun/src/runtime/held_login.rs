@@ -239,20 +239,25 @@ pub(super) fn held_marks(
     let marks = (al_vm::HELD_LOGIN_MARKS.into_iter())
         .filter(|a| hits.has(*a))
         .fold(HitBits::EMPTY, HitBits::with);
-    let (tables, singles) = match against {
+    let (tables, singles, setups) = match against {
         _ if marks == HitBits::EMPTY => return hits,
         AgainstFresh::Whole => return hits,
-        AgainstFresh::Differs { tables, singles } => (tables, Some(singles)),
+        AgainstFresh::Differs {
+            tables,
+            singles,
+            setups,
+        } => (tables, Some(singles), setups),
         AgainstFresh::NotCompared => {
             let mut tables = written(&opened.wrote);
             tables.extend(written(wrote));
-            (tables, None)
+            (tables, None, Default::default())
         }
     };
     wrote.held_marks = Some(crate::install::HeldMarks {
         tables,
         session: own_login,
         singles,
+        setups,
         marks,
     });
     hits.without(marks)
@@ -264,11 +269,13 @@ pub(super) fn held_marks(
 pub(super) enum AgainstFresh {
     /// Not compared: the session did not take the held login's session state from its image.
     NotCompared,
-    /// The tables whose committed rows differ, and the SingleInstance codeunits (object index) whose instance differs or
-    /// has no comparable form.
+    /// The tables whose committed rows differ, the SingleInstance codeunits (object index) whose instance differs or
+    /// has no comparable form, and the tables (object index) whose Global Triggers setup the session took from the image
+    /// and the fresh login answers otherwise or did not ask (al-vm `Session::setups_differing_from`).
     Differs {
         tables: std::collections::BTreeSet<u32>,
         singles: std::collections::BTreeSet<usize>,
+        setups: std::collections::BTreeSet<usize>,
     },
     /// Not known where they differ: the fresh login did not end, a row has no byte form, the fresh login left an
     /// instance of a codeunit the session holds none of (a read there makes a new one, unmarked), or the session state a
@@ -310,11 +317,15 @@ pub(super) fn against_fresh(
     let Some(singles) = differing_singles(&kept, &left, |o| fresh.single_new_state(o)) else {
         return AgainstFresh::Whole;
     };
+    // A table whose rows differ, or whose AutoIncrement counter does (the next insert there takes another value).
+    let mut differ: std::collections::BTreeSet<u32> = (crate::login_replay::differing(&now, &again).into_iter())
+        .map(|(_, t)| *t)
+        .collect();
+    differ.extend(session.auto_increment_tables_differing(&fresh));
     AgainstFresh::Differs {
-        tables: (crate::login_replay::differing(&now, &again).into_iter())
-            .map(|(_, t)| *t)
-            .collect(),
+        tables: differ,
         singles,
+        setups: session.setups_differing_from(&fresh),
     }
 }
 
@@ -349,7 +360,9 @@ pub(super) type SingleStates = std::collections::BTreeMap<usize, Result<Vec<Stri
 
 /// The marks a codeunit's session carries once it opened the company: of a Disabled codeunit that carries the run's one
 /// login (`carried`, [`carried_company_open`] `Ok(true)`), with the carry mark ([`carried_mark`]); then the held login's
-/// SingleInstance instances marked for their reads ([`mark_held_singles`]), and in the session runner 130450 runs its
+/// SingleInstance instances marked for their reads ([`mark_held_singles`]), the Global Triggers setups the image carried
+/// that a login of the session's own answers otherwise marked for their takes (`HeldMarks::setups`, al-vm
+/// `Session::mark_setups_held`), and in the session runner 130450 runs its
 /// codeunits in after the held login (`HeldMarks::session`) every read of the session's identity (al-vm
 /// `Session::mark_identity_reads`): that session's id is its own (al-vm held_login.rs `OwnLogin`).
 pub(super) fn carried_marks(
@@ -364,8 +377,11 @@ pub(super) fn carried_marks(
         (wrote, hits)
     };
     let hits = mark_held_singles(session, &wrote, hits);
-    if let Some(m) = wrote.held_marks.as_ref().filter(|m| m.session) {
-        session.mark_identity_reads(m.marks);
+    if let Some(m) = &wrote.held_marks {
+        session.mark_setups_held(&m.setups, m.marks);
+        if m.session {
+            session.mark_identity_reads(m.marks);
+        }
     }
     (wrote, hits)
 }

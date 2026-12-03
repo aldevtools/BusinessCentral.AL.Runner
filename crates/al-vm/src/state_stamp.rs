@@ -658,13 +658,15 @@ impl Session {
     }
 
     /// What [`LeftStamp`] takes, without the SingleInstance codeunits' globals (al-testrun runtime/held_login.rs
-    /// `against_fresh` compares those apart, per codeunit, with `Session::single_states`), and the last error, as
-    /// [`Session::state_lines`] renders them: the session state a test reads (GlobalLanguage, WorkDate, number sequences,
-    /// isolated storage, the manual bindings, `Random`, the group 1 filters, GetLastErrorText). The manual bindings are
-    /// numbered on their own.
+    /// `against_fresh` compares those apart, per codeunit, with `Session::single_states`), the last error and the session
+    /// fields the login image writes that AL code reads (`login_image/fields.rs` `Session::read_field_lines`: the
+    /// application areas, the table connections, the encryption state, ...), as [`Session::state_lines`] renders them: the
+    /// session state a test reads (GlobalLanguage, WorkDate, number sequences, isolated storage, the manual bindings,
+    /// `Random`, the group 1 filters, GetLastErrorText, ApplicationArea()). The manual bindings are numbered on their own.
     pub fn left_lines_but_singles(&mut self) -> StateLines {
         let mut out = self.left_lines(false);
         out.lines.push(format!("last error {}", content(&self.last_error)));
+        out.lines.extend(self.read_field_lines());
         out
     }
 

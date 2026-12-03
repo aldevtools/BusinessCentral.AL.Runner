@@ -1365,7 +1365,7 @@ impl HeldReads {
 /// The marks of a held login a test carries only when it sees what that login did while it runs (al-testrun
 /// runtime/held_login.rs `held_marks`): it touched one of `tables` ([`CompanyOpenWrites::held_hit`]) or read a global of a
 /// SingleInstance codeunit of `singles` the session held after it opened the company (al-vm `SingleMark::Held`,
-/// runtime/held_login.rs `mark_held_singles`), or, in the session runner 130450 runs its codeunits in (`session`), read
+/// runtime/held_login.rs `mark_held_singles`), took a Global Triggers setup of `setups`, or, in the session runner 130450 runs its codeunits in (`session`), read
 /// the session's identity (al-vm `Session::mark_identity_reads`, runtime/held_login.rs `mark_held_singles`).
 #[derive(Debug, Clone)]
 pub(crate) struct HeldMarks {
@@ -1375,6 +1375,9 @@ pub(crate) struct HeldMarks {
     pub session: bool,
     /// The SingleInstance codeunits (object index) whose globals mark a read; `None`: every one the session holds.
     pub singles: Option<BTreeSet<usize>>,
+    /// The tables (object index) whose Global Triggers setup the session took from the held login's image and a login
+    /// of its own answers otherwise (runtime/held_login.rs `AgainstFresh::Differs`): a take of one marks.
+    pub setups: BTreeSet<usize>,
     pub marks: al_builtins::assumptions::HitBits,
 }
 

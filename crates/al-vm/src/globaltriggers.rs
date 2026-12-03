@@ -47,6 +47,13 @@ pub(crate) struct GlobalSetup {
     pub held: crate::held_login::AskReads,
 }
 
+impl GlobalSetup {
+    /// What the subscribers answered: the trigger bits, without what the ask read (`uses`, `held`).
+    pub(crate) fn answer(&self) -> [bool; 5] {
+        [self.global_rename, self.insert, self.modify, self.delete, self.rename]
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum GlobalOp {
     Insert,

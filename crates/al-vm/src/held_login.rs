@@ -101,6 +101,32 @@ impl Session {
         self.single_state(inst)
     }
 
+    /// The tables (object index) whose Global Triggers setup this session holds and `other` answers otherwise or holds
+    /// none of (the trigger bits only, `GlobalSetup::answer`). al-testrun runtime/held_login.rs `against_fresh` compares a
+    /// session that thawed the held login, whose setups the login image carries (login_image/session_parts.rs
+    /// `EventsPart`), with a fresh login's: there a take of the held answer reads the held login (runner issue 10078).
+    pub fn setups_differing_from(&self, other: &Session) -> std::collections::BTreeSet<usize> {
+        let theirs = &other.events.global_setups;
+        (self.events.global_setups.iter())
+            .filter(|(t, s)| theirs.get(t).is_none_or(|o| o.answer() != s.answer()))
+            .map(|(&t, _)| t)
+            .collect()
+    }
+
+    /// Adds `marks` to what each held setup of `tables` read ([`setups_differing_from`](Session::setups_differing_from)):
+    /// a take of it then carries them ([`Session::reads_again`]).
+    pub fn mark_setups_held(
+        &mut self,
+        tables: &std::collections::BTreeSet<usize>,
+        marks: al_builtins::assumptions::HitBits,
+    ) {
+        for t in tables {
+            if let Some(s) = self.events.global_setups.get_mut(t) {
+                s.held.marks = s.held.marks | marks;
+            }
+        }
+    }
+
     /// `Session.StopSession(n)` in the session runner 130450 runs its codeunits in after the held login: refused when `n`
     /// is the hub session's id, whose stop from there is not measured (assumption `hub-login-later-runners`; the probe
     /// measures only that the hub session is not active there, corpus PR 1657, LgnRunnerSessions.al:439).
@@ -543,5 +569,42 @@ table 2000000110 "Active Session"
         assert_ne!(one, set(&mut b, 2));
         a.mark_single_unmeasured(0, "probe".into());
         assert!(a.single_states()[&0].is_err());
+    }
+    // The Global Triggers setups a session took from the held login's image against a fresh login's (runner issue 10078,
+    // review of PR 10105 round 2): a table whose answer differs, or that only the held side asked, takes the marks, so a
+    // take of it carries them; an equal answer stays unmarked, whatever else its ask read.
+    #[test]
+    fn a_held_setup_another_login_answers_otherwise_takes_the_marks() {
+        use crate::globaltriggers::GlobalSetup;
+        use al_builtins::assumptions::{self as a, Assumption, HitBits};
+        let l = al_testkit::compile("codeunit 50100 C { }");
+        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let (mut held, mut fresh) = (Session::new(engine.clone()), Session::new(engine));
+        let on = GlobalSetup {
+            insert: true,
+            ..GlobalSetup::default()
+        };
+        held.events.global_setups.insert(0, GlobalSetup::default());
+        held.events.global_setups.insert(1, on.clone());
+        held.events.global_setups.insert(2, GlobalSetup::default());
+        fresh.events.global_setups.insert(0, on.clone());
+        fresh
+            .events
+            .global_setups
+            .insert(1, GlobalSetup { delete: false, ..on });
+        fresh.events.global_setups.insert(3, GlobalSetup::default());
+        let differ = held.setups_differing_from(&fresh);
+        assert_eq!(differ, [0, 2].into_iter().collect());
+        let marks = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+        held.mark_setups_held(&differ, marks);
+        for (t, marked) in [(0, true), (1, false), (2, true)] {
+            a::clear_hits();
+            held.events.global_setups[&t].held.clone().again(&mut held.store);
+            assert_eq!(
+                a::take_hit_bits().has(Assumption::HubDisabledLoginOnce),
+                marked,
+                "table {t}"
+            );
+        }
     }
 }
