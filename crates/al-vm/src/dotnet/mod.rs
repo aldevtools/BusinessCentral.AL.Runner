@@ -21,6 +21,7 @@ mod invoke_exception;
 mod last_error;
 mod not_created;
 mod null_value_type;
+mod one_accessor;
 mod pinned_exceptions;
 pub mod policy;
 mod pure;
@@ -744,8 +745,10 @@ impl Session {
         if !member_kept_at_stop(&clr_type, stop_member, values.len()) {
             self.dotnet.host_calls += 1;
         }
+        let walk = one_accessor::permitted(&clr_type, decl.as_ref().map(|d| d.name.as_str()), &member);
         let dn = &mut self.dotnet;
         let session = dn.session.as_mut().expect("opened by dotnet_ready");
+        session.permit_walk(walk);
         let reply = match (kind, &target) {
             (MemberKind::Construct, Target::Static(d)) => session.construct(d, wire),
             (MemberKind::Set, _) => {
@@ -772,6 +775,7 @@ impl Session {
         };
         match reply {
             Ok(r) => {
+                one_accessor::gate(r.streams.walked, walk, &shown)?;
                 let v = self.apply_reply(r, &book, &places, &shown, f)?;
                 let v = self.datetime_reply_text(&target, kind, &member, &values, v);
                 if let Err(why) = self.workbook_effects(&target, &member, open_workbook, &v) {
@@ -796,6 +800,7 @@ impl Session {
             }
             Err(DotNetFailure::Refused(why)) => unsupported(format!("DotNet {shown}: {why}")),
             Err(DotNetFailure::Exception(e)) => {
+                one_accessor::gate(e.walked, walk, &shown)?;
                 pinned_exceptions::signal(
                     kind,
                     matches!(target, Target::Static(_)),

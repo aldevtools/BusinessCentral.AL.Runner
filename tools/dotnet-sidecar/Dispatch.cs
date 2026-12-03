@@ -22,6 +22,8 @@ public sealed class Server
         marshal.BeginRequest();
         foldedCase = false;
         textAsGuid = false;
+        walked = null;
+        walk = req["walk"]?.GetValue<string>();
         bound = null;
         switch (req["op"]!.GetValue<string>())
         {
@@ -195,8 +197,8 @@ public sealed class Server
                     // `XmlAttributeCollection.ItemOf('name')`. The getter takes the index arguments.
                     var indexers = type.GetProperties(flags).Where(p => p.Name == name).ToArray();
                     var getters = indexers
-                        .Where(p => p.GetIndexParameters().Length == args.Length)
-                        .Select(Getter).OfType<MethodInfo>().Where(g => g.IsPublic).ToArray<MethodBase>();
+                        .Where(p => p.GetIndexParameters().Length == args.Length && p.GetMethod != null && p.GetMethod.IsPublic)
+                        .Select(p => (MethodBase)p.GetMethod!).ToArray();
                     // With one argument more than the index, the last one is the value assigned through the indexer:
                     // `DataRow.Item(ColumnName, Value)` (System Application "Business Chart Impl."; corpus
                     // tests/al-language/streams/AuEdgeTests.al:608, real BC reads the value back).
@@ -204,8 +206,9 @@ public sealed class Server
                     // writes): the closer fit wins and a tie reads. An Integer value is written, as on real BC (the
                     // corpus test above sets 7 with SetValueByIndex and reads it back).
                     var setters = indexers
-                        .Where(p => p.GetIndexParameters().Length == args.Length - 1 && p.GetIndexParameters().Length > 0)
-                        .Select(Setter).OfType<MethodInfo>().Where(s => s.IsPublic).ToArray<MethodBase>();
+                        .Where(p => p.GetIndexParameters().Length == args.Length - 1 && p.GetIndexParameters().Length > 0
+                            && p.SetMethod != null && p.SetMethod.IsPublic)
+                        .Select(p => (MethodBase)p.SetMethod!).ToArray();
                     (MethodBase Best, object?[] Coerced, int Score)? read = null, write = null;
                     Refusal? noFit = null;
                     if (getters.Length > 0)
@@ -252,7 +255,8 @@ public sealed class Server
                 var prop = type.GetProperty(name, flags, null, null, Type.EmptyTypes, null);
                 if (prop != null && Getter(prop) is { } getter)
                 {
-                    bound = "property";
+                    // A walked getter throws unbound: no pin covers its exception, the host keeps it refused.
+                    if (walked == null) bound = "property";
                     return Done(getter.Invoke(getter.IsStatic ? null : target, null), null, null, null, prop.PropertyType);
                 }
                 var field = type.GetField(name, flags);
@@ -306,6 +310,11 @@ public sealed class Server
     bool foldedCase;
     // The call bound an AL Text argument to a System.Guid parameter (see PickTextAsGuid); the host marks its assumption.
     bool textAsGuid;
+    // The accessor of a base declaration the request may use ("get" or "set", see [Getter]): the host permits only measured
+    // cells, before the call, so an unmeasured accessor never runs.
+    string? walk;
+    // The request used it; the host marks it.
+    string? walked;
     // What the request called when the called code threw (the "bound" of an exception reply): "constructor", "method" (a
     // method called as a method), "property" (a property get of the get op), each only with [PlainParameters]. Null for every
     // other binding (an indexer, a setter, a property or field reached through another op): the host keeps those refused.
@@ -368,6 +377,7 @@ public sealed class Server
         {
             if (bound != null && marshal.BridgesUnwritten()) reply["bound"] = bound;
             if (foldedCase) reply["folded"] = true;
+            if (walked != null) reply["walked"] = walked;
         }
         return reply;
     }
@@ -402,6 +412,7 @@ public sealed class Server
         var reply = Ok(result == null && declared == typeof(string) ? new JsonObject { ["t"] = "ns" } : marshal.Encode(result));
         if (foldedCase) reply["folded"] = true;
         if (textAsGuid) reply["textAsGuid"] = true;
+        if (walked != null) reply["walked"] = walked;
         // New values of by-reference parameters, by argument position.
         if (method != null && coerced != null)
         {
@@ -453,16 +464,22 @@ public sealed class Server
 
     // ---- targets, arguments, overloads ----
 
-    // The accessors of a property, as a call through the instance reaches them. A property that a subclass overrides with
-    // one accessor only keeps the other from the declaration it overrides: System.Xml.XmlAttribute overrides InnerText
-    // with a setter only, and a read of an attribute's InnerText gives its value (corpus
-    // tests/al-language-onprem-dotnet/dotnet/dotnet/AeXmlAttributeCollection.al:50; al-runner issue 10182). Reflection
-    // on the derived type returns the derived declaration, whose missing accessor is null. So the missing accessor is the
-    // public one of the declaration the present accessor overrides (its base definition); invoking it on the instance is
-    // a virtual call. A property that hides another (`new`) overrides nothing: its base definition is itself, and the
-    // missing accessor stays null.
-    static MethodInfo? Getter(PropertyInfo p) => p.GetMethod ?? PublicOnly(Overridden(p.SetMethod)?.GetMethod);
-    static MethodInfo? Setter(PropertyInfo p) => p.SetMethod ?? PublicOnly(Overridden(p.GetMethod)?.SetMethod);
+    // The accessors of a property. A property that a subclass overrides with one accessor only has no other accessor on
+    // the derived declaration, which is what reflection returns; main refused it as not found. The runner then takes the
+    // public accessor of the declaration the present one overrides (its base definition) and invokes it on the instance, a
+    // virtual call, and says so in the reply ("walked"), only when the request permits that accessor ("walk"): the host
+    // permits only the cells corpus PR 1893 measured (al-vm dotnet/one_accessor.rs, assumption dotnet-one-accessor-override);
+    // every other cell stays not found, as on main. A property that hides
+    // another (`new`) overrides nothing: its base definition is itself, and the missing accessor stays null. Indexers keep
+    // their own accessors only: no indexer with one overridden accessor is reachable from AL (the probe's scan).
+    MethodInfo? Getter(PropertyInfo p) => p.GetMethod ?? Walked("get", PublicOnly(Overridden(p.SetMethod)?.GetMethod));
+    MethodInfo? Setter(PropertyInfo p) => p.SetMethod ?? Walked("set", PublicOnly(Overridden(p.GetMethod)?.SetMethod));
+    MethodInfo? Walked(string accessor, MethodInfo? m)
+    {
+        if (m == null || walk != accessor) return null;
+        walked = accessor;
+        return m;
+    }
     static MethodInfo? PublicOnly(MethodInfo? m) => m is { IsPublic: true } ? m : null;
 
     // The property that declares the base definition of this accessor (the first declaration of its virtual slot).
