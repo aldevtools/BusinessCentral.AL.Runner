@@ -496,26 +496,6 @@ codeunit 79561 "NB ELK Tests"
         Check('Open;V(ORD-X);New(ORD-X);AGCR(ORD-X);H(,first=No)');
     end;
 
-    // GetRecord after the served cell over an empty table: not measured (corpus PR 1873 reads no GetRecord; main's blank
-    // answer is pinned only without a key filter, testpage/P129PageMisc.al:611).
-    [Test]
-    [HandlerFunctions('ListCancel')]
-    procedure Served_VariableLookup_EmptyTable_GetRecord()
-    var
-        Hdr: Record "NB ELK Hdr";
-        Cur: Record "NB ELK Hdr";
-        P: Page "NB ELK List";
-    begin
-        Start(false);
-        Hdr.SetRange("No.", 'ORD-X');
-        P.SetTableView(Hdr);
-        P.LookupMode(true);
-        P.RunModal();
-        P.GetRecord(Cur);
-        Log.Add('cur=' + Cur."No.");
-        Check('Open;V(ORD-X);New(ORD-X);AGCR(ORD-X);H(,first=No);cur=ORD-X');
-    end;
-
     // The regression shape (pages/run-modal/Y68LookupGetRecord.al:446): a Page variable's LookupMode over a table that has
     // rows, filtered to none, then GetRecord. Only Page.RunModal(0, Rec) was measured over such a table.
     [Test]
@@ -750,5 +730,51 @@ codeunit 79561 "NB ELK Tests"
     begin
         Log.Add('H(' + P."No.".Value() + ')');
         P.OK().Invoke();
+    end;
+}
+
+// Its own codeunit: the head refuses this test, and a refusal flags the tests that run after it in the same codeunit.
+codeunit 79562 "NB ELK GetRecord Tests"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB ELK Log";
+
+    // GetRecord after the served cell over an empty table: not measured (corpus PR 1873 reads no GetRecord). Main hands back
+    // the key filter values, the rule pinned over a table with rows (pages/run-modal/Y68LookupGetRecord.al:446).
+    [Test]
+    [HandlerFunctions('ListCancel')]
+    procedure Served_VariableLookup_EmptyTable_GetRecord()
+    var
+        Hdr: Record "NB ELK Hdr";
+        Cur: Record "NB ELK Hdr";
+        P: Page "NB ELK List";
+    begin
+        Hdr.DeleteAll();
+        Log.Reset();
+        Hdr.SetRange("No.", 'ORD-X');
+        P.SetTableView(Hdr);
+        P.LookupMode(true);
+        P.RunModal();
+        P.GetRecord(Cur);
+        Log.Add('cur=' + Cur."No.");
+        Check('Open;V(ORD-X);New(ORD-X);AGCR(ORD-X);H(,first=No);cur=ORD-X');
+    end;
+
+    local procedure Check(Expected: Text)
+    var
+        Actual: Text;
+    begin
+        Actual := Log.Take();
+        if Actual <> Expected then
+            Error('Expected <%1>, got <%2>', Expected, Actual);
+    end;
+
+    [ModalPageHandler]
+    procedure ListCancel(var P: TestPage "NB ELK List")
+    begin
+        Log.Add('H(' + P."No.".Value() + ',first=' + Format(P.First()) + ')');
+        P.Cancel().Invoke();
     end;
 }
