@@ -207,7 +207,10 @@ impl Session {
         // The sorted page without the page properties, with a control with a TableRelation and the literal pair beside it:
         // ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, open, LT NT8 and LT NT9) measures
         // 1679's landing and later relation pages so, every other property plain and the parts the cells' (review of al-runner
-        // PR 10040, 2026-12-03 12:36Z), and its landing page with one fact more each (`sorted_bare_extras_measured`). Any
+        // PR 10040, 2026-12-03 12:36Z), and its landing page with its six facts in any set, as its other sections,
+        // ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) and
+        // ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, open) measure them
+        // (`sorted_bare_extras_measured`). Any
         // other wide property there keeps main's way.
         let sorted_bare_literal = sorted_wide
             && page_set.is_empty()
@@ -356,7 +359,7 @@ impl Session {
         // slot (:6402, :7701), and the Remark pair beside a TableRelation in those slots (:9213-:9243, :10253-:10281), with the
         // reads of 1692; ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al (corpus pull request 1872, merged at
         // cb79aaaf, not pinned yet)
-        // measures the same slots on the sorted pages (:6423-:6465, :7742-:7784, and on each sorted page with one property kind
+        // measures the same slots on the sorted pages (:6423-:6465, :7728-:7784, and on each sorted page with one property kind
         // :1115-:1479). Other compositions are the
         // neighbors NewLine_TwoLiteralControlsInAnotherPairing, NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
         // NewLine_LiteralControlBesideAnArrayElementControl, NewLine_LiteralControlBesideACueGroupPart,
@@ -592,13 +595,16 @@ impl Session {
 
     /// Whether the controls and parts of host `st`, a sorted page without the page properties with a control with a
     /// TableRelation and the literal pair beside it (`sorted_bare_literal` in `coded_extra_shape_as`), carry beyond the plain
-    /// properties and the literals at most one of the facts ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus
-    /// pull request 1901, open) adds to its LT NT8 section (review of al-runner PR 10040, 2026-12-03): a Caption on one
-    /// plain control, a field control of Rec with no trigger, TableRelation or literal (LT NM9, LT NP9, LT NQ9 and LT NR9 on
-    /// each of the four, Note, Mark, Shown and Status), or on every plain control (LT NE9); a Caption on the first part's
-    /// page (LT NF9); or a ToolTip on the landing control with the TableRelation (LT NG9). Two of them together are the
-    /// neighbor NewLine_SortedViewLiteralBesideARelationWithACaptionAndAToolTip, and a Caption on two of the four plain
-    /// controls the neighbor NewLine_SortedViewLiteralBesideTwoCaptionedControls (BC 29.1, 3 runs of 3); both keep main's way.
+    /// properties and the literals only the six facts the cells measure, in any set (review of al-runner PR 10040,
+    /// 2026-12-03): a Caption on a plain control, a field control of Rec with no trigger, TableRelation or literal (Note,
+    /// Mark, Shown and Status); a Caption on the first part's page; and a ToolTip on the landing control with the
+    /// TableRelation. On the LT NT8 pages of ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request
+    /// 1901, open) every one of the 64 sets shows and saves the row with LT NT8's readings: 1901 measures none of them, each
+    /// one alone (LT NM9, LT NP9, LT NQ9, LT NR9, LT NF9, LT NG9) and every Caption (LT NE9);
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) four sets (LT NK9
+    /// :288, LT NL9 :1031, LT NN9 :1773, LT NO9 :2517); ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus
+    /// pull request 1915, open) the other 52 (LT QB0 :2655, LT QC0 :7810, LT QD0 :13933, LT QE0 :20203). Any other property
+    /// keeps main's way.
     fn sorted_bare_extras_measured(
         &self,
         st: &St,
@@ -623,35 +629,19 @@ impl Session {
                     _ => false,
                 }
         };
-        let (mut captions, mut tooltips) = (0, false);
         for c in &page.controls {
             for (k, v) in &c.props {
                 let plain = matches!(
                     k.as_str(),
                     "applicationarea" | "editable" | "tablerelation" | "subpagelink"
                 ) && Self::plain_prop(k, v);
-                if plain || literal_prop(k, v) {
-                    continue;
-                }
-                if !measured_extra(c, k, v) {
+                if !(plain || literal_prop(k, v) || measured_extra(c, k, v)) {
                     return Ok(false);
                 }
-                captions += usize::from(k == "caption");
-                tooltips |= k == "tooltip";
             }
         }
-        let plain_controls = page.controls.iter().filter(|c| plain_control(c)).count();
-        if captions > 1 && captions < plain_controls {
-            return Ok(false);
-        }
-        let mut extras = usize::from(captions > 0) + usize::from(tooltips);
-        if !self.coded_extra_parts(st, PropertyKinds::Plain, false)? {
-            if !self.coded_extra_parts(st, PropertyKinds::Plain, true)? {
-                return Ok(false);
-            }
-            extras += 1;
-        }
-        Ok(extras <= 1)
+        // The Info part with or without the Caption on its page; the others as the cells have them.
+        self.coded_extra_parts(st, PropertyKinds::Plain, true)
     }
 
     /// Whether part `part` of host `st` shows its rows as the probe's parts do: over the host's table, stored, not marked,

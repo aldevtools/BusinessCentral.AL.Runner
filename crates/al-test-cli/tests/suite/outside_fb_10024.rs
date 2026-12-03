@@ -7,9 +7,13 @@
 //!   the sorted pages with one property kind and every slot, 39 of 39 green on BC 29.1 in 3 runs;
 //! - corpus pull request 1901, open: ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, the literal pair beside a landing or a
 //!   later control with a TableRelation on the sorted page with and without the page properties, and the landing page without
-//!   them with a Caption, a captioned part page or a ToolTip on the relation, 66 of 66 green on BC 29.1 in 3 runs.
+//!   them with a Caption, a captioned part page or a ToolTip on the relation, 66 of 66 green on BC 29.1 in 3 runs;
+//! - corpus pull request 1909, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al, 1901's landing page without
+//!   the page properties with those facts together, 24 of 24 green on BC 29.1 in 3 runs;
+//! - corpus pull request 1915, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al, the same page with the other 52
+//!   sets of the six facts, 312 of 312 green on BC 29.1 in 3 runs.
 //!
-//! The probes and the neighbor files (Neighbors.al, BareRelationNeighbors.al) are read from the neighbor app. Delete this file
+//! The probes and the neighbor file (Neighbors.al) are read from the neighbor app. Delete this file
 //! when the pins are in the corpus.
 
 use super::outside_fb_9655_literal::{keeps_main_refusal, passes_flagged};
@@ -87,14 +91,30 @@ fn issue_10040_literal_beside_a_relation_on_a_sorted_page_cells() {
     }
 }
 
-/// The neighbors of 1901's one-fact sections, with BC's answers (BC 29.1, 3 runs of 3).
-const BARE_RELATION_NEIGHBORS: &str =
-    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/BareRelationNeighbors.al");
+/// The probe of corpus pull request 1909 (open), whole: 1901's LT NT8 section with its one-fact sections' facts together.
+const COMBINED: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationCombined.al");
 
-/// Two of 1901's one-fact sections' facts together keep main's refusal: a Caption and a ToolTip on the relation (LT NK9), and
-/// Captions on two of the four plain controls (LT NL9).
+/// The cells of corpus pull request 1909 pass, flagged with the literal entry: 1901's LT NT8 section with a Caption on the
+/// first plain control and a ToolTip on the landing relation (LT NK9), Captions on the first two plain controls (LT NL9) and
+/// on the first three (LT NN9), and every Caption, the captioned Info part page and the ToolTip at once (LT NO9).
 #[test]
-fn issue_10040_two_facts_beside_a_relation_on_a_sorted_page_keep_main() {
-    keeps_main_refusal(BARE_RELATION_NEIGHBORS, "LT NK9 Nb Tests");
-    keeps_main_refusal(BARE_RELATION_NEIGHBORS, "LT NL9 Nb Tests");
+fn issue_10040_facts_together_beside_a_relation_on_a_sorted_page_cells() {
+    for prefix in ["NK9", "NL9", "NN9", "NO9"] {
+        passes_flagged(COMBINED, &format!("LT {prefix} Tests"), 6);
+    }
+}
+
+/// The probe of corpus pull request 1915 (open), whole: 1901's LT NT8 section with the other 52 sets of the six facts.
+const SETS: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationSets.al");
+
+/// The cells of corpus pull request 1915 pass, flagged with the literal entry: every set of the six facts that neither 1901
+/// nor 1909 measures, without the captioned Info part page and the ToolTip (LT QB0, 8 sets), with the ToolTip alone (LT QC0,
+/// 14 sets), with the captioned part page alone (LT QD0, 15 sets) and with both (LT QE0, 15 sets), 6 cells per set.
+#[test]
+fn issue_10040_facts_in_any_set_beside_a_relation_on_a_sorted_page_cells() {
+    for (prefix, sets) in [("QB0", 8), ("QC0", 14), ("QD0", 15), ("QE0", 15)] {
+        passes_flagged(SETS, &format!("LT {prefix} Tests"), 6 * sets);
+    }
 }
