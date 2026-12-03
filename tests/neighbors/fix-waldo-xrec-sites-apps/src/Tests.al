@@ -141,6 +141,13 @@ table 51774 "NXS T Same"
 
 tableextension 51775 "NXS TS B" extends "NXS T Same"
 {
+    trigger OnModify()
+    var
+        Log: Codeunit "NXS Log";
+    begin
+        Log.Add('B' + Rec.Name);
+    end;
+
     trigger OnInsert()
     var
         Log: Codeunit "NXS Log";
@@ -151,6 +158,13 @@ tableextension 51775 "NXS TS B" extends "NXS T Same"
 
 tableextension 51776 "NXS TS A" extends "NXS T Same"
 {
+    trigger OnModify()
+    var
+        Log: Codeunit "NXS Log";
+    begin
+        Log.Add('A' + Rec.Name);
+    end;
+
     trigger OnInsert()
     var
         Log: Codeunit "NXS Log";
@@ -161,6 +175,10 @@ tableextension 51776 "NXS TS A" extends "NXS T Same"
 
 tableextension 51777 "NXS TS Empty 1" extends "NXS T Same"
 {
+    trigger OnModify()
+    begin
+    end;
+
     trigger OnInsert()
     begin
     end;
@@ -168,6 +186,10 @@ tableextension 51777 "NXS TS Empty 1" extends "NXS T Same"
 
 tableextension 51778 "NXS TS Empty 2" extends "NXS T Same"
 {
+    trigger OnModify()
+    begin
+    end;
+
     trigger OnInsert()
     begin
     end;
@@ -207,6 +229,13 @@ codeunit 51784 "NXS Same Tests"
 
 tableextension 51785 "NXS TM B" extends "NXS A Mixed"
 {
+    trigger OnModify()
+    var
+        Log: Codeunit "NXS Log";
+    begin
+        Log.Add('B' + Rec.Name);
+    end;
+
     trigger OnInsert()
     var
         Log: Codeunit "NXS Log";
@@ -217,6 +246,13 @@ tableextension 51785 "NXS TM B" extends "NXS A Mixed"
 
 tableextension 51786 "NXS TM A" extends "NXS A Mixed"
 {
+    trigger OnModify()
+    var
+        Log: Codeunit "NXS Log";
+    begin
+        Log.Add('A' + Rec.Name);
+    end;
+
     trigger OnInsert()
     var
         Log: Codeunit "NXS Log";
@@ -312,5 +348,124 @@ codeunit 51795 "NXS One Code Tests"
         R.Modify(true);
         if Log.Get() <> 'Bm' then
             Error('log %1, want Bm', Log.Get());
+    end;
+}
+
+// Review round 3 of runner PR 10203 (H1): a table of the test app with exactly four extensions, all declaring OnInsert;
+// 51871 "NXS TF B" and 51872 "NXS TF A" (names reversed to ids) hold code that reads no xRec, 51873 and 51874 are empty.
+
+table 51870 "NXS T Four"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+tableextension 51871 "NXS TF B" extends "NXS T Four"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NXS Log";
+    begin
+        Log.Add('B' + Rec.Name);
+    end;
+}
+
+tableextension 51872 "NXS TF A" extends "NXS T Four"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NXS Log";
+    begin
+        Log.Add('A' + Rec.Name);
+    end;
+}
+
+tableextension 51873 "NXS TF Empty 1" extends "NXS T Four"
+{
+    trigger OnInsert()
+    begin
+    end;
+}
+
+tableextension 51874 "NXS TF Empty 2" extends "NXS T Four"
+{
+    trigger OnInsert()
+    begin
+    end;
+}
+
+codeunit 51875 "NXS Same Modify Tests"
+{
+    Subtype = Test;
+
+    // Review round 3 of runner PR 10203 (H1): four extensions of the test app declare OnModify, two hold code. Main runs
+    // id order unflagged (the declaring set is four); head keeps that clean pass.
+    [Test]
+    procedure FourExtsDeclareOnModifyTwoWithCode()
+    var
+        R: Record "NXS T Same";
+        Log: Codeunit "NXS Log";
+    begin
+        R.DeleteAll();
+        R.Init();
+        R."No." := 'A';
+        R.Insert();
+        Log.Reset();
+        R.Name := 'm';
+        R.Modify(true);
+        if Log.Get() <> 'Bm+Am' then
+            Error('log %1, want Bm+Am', Log.Get());
+    end;
+}
+
+codeunit 51876 "NXS Four Tests"
+{
+    Subtype = Test;
+
+    // Review round 3 of runner PR 10203 (H1): Insert(true) on a table of the test app with four extensions, two with
+    // OnInsert code (names reversed to ids), two empty; no xRec read. Main's placement serves it clean; head too.
+    [Test]
+    procedure FourExtsOnInsertTwoWithCodeNoXrec()
+    var
+        R: Record "NXS T Four";
+        Log: Codeunit "NXS Log";
+    begin
+        Log.Reset();
+        R.DeleteAll();
+        R.Init();
+        R."No." := 'A';
+        R.Name := 'm';
+        R.Insert(true);
+        if Log.Get() <> 'Bm+Am' then
+            Error('log %1, want Bm+Am', Log.Get());
+    end;
+}
+
+codeunit 51877 "NXS Mixed Modify Tests"
+{
+    Subtype = Test;
+
+    // Review round 3 of runner PR 10203 (H1): OnModify of the two code extensions next to the empty OnModify of app B
+    // (51791). The declaring set spans two apps: main runs id order unflagged; head keeps that clean pass.
+    [Test]
+    procedure TwoCodeExtsOnModifyAndEmptyExtInOtherApp()
+    var
+        R: Record "NXS A Mixed";
+        Log: Codeunit "NXS Log";
+    begin
+        R.DeleteAll();
+        R.Init();
+        R."No." := 'A';
+        R.Insert();
+        Log.Reset();
+        R.Name := 'm';
+        R.Modify(true);
+        if Log.Get() <> 'Bm+Am' then
+            Error('log %1, want Bm+Am', Log.Get());
     end;
 }

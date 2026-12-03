@@ -389,16 +389,7 @@ impl Session {
                 "TestPage.{name} on a new, unsaved host whose part shows rows of the blank key (not pinned)"
             ));
         }
-        // A card whose OnNewRecord inserted its new row: only Close of the unchanged row is pinned (corpus
-        // testpage/CfPageLeads.al:241-289 Card_OnNewRecordInserts_OpenNewSetClose).
-        if st.borrow().new_row_inserted_by_trigger
-            && st.borrow().open
-            && (name != PageMethod::Close || st.borrow().dirty)
-        {
-            return unsupported(format!(
-                "TestPage.{name} on a card whose OnNewRecord inserted the new row itself (not pinned)"
-            ));
-        }
+        unpinned_after_new_row(st, name)?;
         // The row the host stands on before a First, Last, GoToKey or GoToRecord, to tell a move from a stay (see below).
         let new_from_row = name == PageMethod::New && st.borrow().cursor == Cursor::Row;
         let before = if matches!(
@@ -1468,4 +1459,28 @@ impl Session {
                 Ok(Value::Boolean(true))
             )
     }
+}
+
+/// Refuses a step after a new row that no cell measures.
+/// - A card whose OnNewRecord inserted its new row: only Close of the unchanged row is pinned (corpus
+///   testpage/CfPageLeads.al:241-289 Card_OnNewRecordInserts_OpenNewSetClose).
+/// - New on the untouched draft may keep its parts, bypassing the landing guard that checks the stored source row.
+///   Corpus PR 1797 measures the first New from that row; a second New after the skipped part callback is not pinned.
+fn unpinned_after_new_row(st: &St, name: PageMethod) -> Result<(), Signal> {
+    if st.borrow().new_row_inserted_by_trigger && st.borrow().open && (name != PageMethod::Close || st.borrow().dirty) {
+        return unsupported(format!(
+            "TestPage.{name} on a card whose OnNewRecord inserted the new row itself (not pinned)"
+        ));
+    }
+    if name != PageMethod::New {
+        return Ok(());
+    }
+    let mut page = st.borrow_mut();
+    if page.draft && page.trapped_empty_part_skipped {
+        return unsupported(
+            "TestPage.New() on an existing trapped Card draft after skipping an empty part's callback (not pinned)",
+        );
+    }
+    page.trapped_empty_part_skipped = false;
+    Ok(())
 }

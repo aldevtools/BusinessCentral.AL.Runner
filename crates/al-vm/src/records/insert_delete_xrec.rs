@@ -115,6 +115,9 @@ pub(crate) struct LiveCall {
     changed: Cell<bool>,
     /// Some code of the table or of its extensions names xRec (`table_code_names_xrec`): only then can a served xRec be read.
     xrec_named: bool,
+    /// Main's placement refused the call and the measured order of the extensions' triggers serves it
+    /// (`Session::ext_order_miss`): each extension trigger run of it notes the order of the extensions with code.
+    beyond_placement: bool,
 }
 
 impl LiveCall {
@@ -303,7 +306,7 @@ impl Session {
         if !of_al {
             return Err(ExtXrecMiss::NotAlStatement);
         }
-        self.ext_order_miss(t)?;
+        let beyond_placement = self.ext_order_miss(t)?;
         if self.tx.try_depth != 0 {
             return Err(ExtXrecMiss::InTryFunction);
         }
@@ -339,6 +342,7 @@ impl Session {
             touched,
             changed: Cell::new(false),
             xrec_named,
+            beyond_placement,
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
         Ok(CallXRec {
@@ -354,8 +358,10 @@ impl Session {
     /// 1794, 1802, 1812, 1829, and 1885 XRecSitesPurchLineTests.al:94, :434, :764 on Purchase Line). Where the order is not
     /// measured, and where no extension declares one of the six triggers (no extension trigger gets the served xRec; a
     /// table without extensions, corpus PR 1891 XRecManualBindInsTests.al `Ins_*`, is main's clean answer), main's placement
-    /// answer ([`Self::placement_miss`]).
-    fn ext_order_miss(&self, t: &TableDef) -> Result<(), ExtXrecMiss> {
+    /// answer ([`Self::placement_miss`]). `Ok(true)`: main's placement refused the call and the order serves it; the
+    /// extension triggers that run in it then note the same-app order of those whose trigger holds code
+    /// ([`Self::run_insert_delete_ext_trigger`], `Session::note_same_app_code_order`), not every trigger run.
+    fn ext_order_miss(&self, t: &TableDef) -> Result<bool, ExtXrecMiss> {
         let declared = || {
             MEASURED_CROSS_APP_TRIGGERS
                 .iter()
@@ -367,8 +373,8 @@ impl Session {
                 .all(|name| self.ext_trigger_order_measured(t, name))
         };
         match self.placement_miss(t) {
-            Err(_) if declared() && ordered() => Ok(()),
-            main => main,
+            Err(_) if declared() && ordered() => Ok(true),
+            main => main.map(|()| false),
         }
     }
 
@@ -540,6 +546,9 @@ impl Session {
             Err(miss) => return self.run_ext_trigger_unmeasured_xrec(t, name, rec, *miss),
         };
         let live = &call.live;
+        if live.beyond_placement {
+            self.note_same_app_code_order(t, name);
+        }
         for (o, r) in self.ext_triggers_in_order(t, name) {
             let miss = Self::call_miss_now(live, rec);
             let measured = miss.is_ok();
