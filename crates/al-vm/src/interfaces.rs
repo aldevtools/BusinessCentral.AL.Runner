@@ -8,6 +8,7 @@
 //! Interface variables: dispatch through the implementing codeunit. Entry points: `interface_test`,
 //! `interface_target`, `enum_implementation`.
 
+use crate::transactions::al_error_code;
 use crate::{Session, Signal};
 use al_builtins::describe::Describe;
 use al_builtins::native::AlError;
@@ -37,14 +38,7 @@ impl Session {
     /// (codeunits/TestInterfaceIsAsContracts.al:61-102; the implemented case:
     /// codeunits/TestInterfaceRuntimeContracts.al:Interface_ExtendedInterface_IsAndAs).
     pub(crate) fn interface_test(&mut self, value: Value, objects: &[u32], cast: bool) -> Result<Value, Signal> {
-        let unable = || {
-            Signal::Error(Box::new(AlError {
-                message: "The expression cannot be the target interface.".into(),
-                code: "UnableToCast".into(),
-                call_stack: String::new(),
-                ..Default::default()
-            }))
-        };
+        let unable = || al_error_code("The expression cannot be the target interface.", "UnableToCast");
         match value {
             Value::Codeunit(i) => {
                 let implements = objects.contains(&i.borrow().object);
@@ -101,30 +95,43 @@ impl Session {
 
     /// An enum value cast to an interface: a fresh, lazily initialised instance of the
     /// implementing codeunit (corpus types/TestInterfaceCodeunitStateField.al: the
-    /// implementation's own state must be alive after the cast).
+    /// implementation's own state must be alive after the cast). An ordinal with no value takes `unknown`; without it, a
+    /// cast that lowering gave a `cast_index` raises "Unable to cast enum ..." (al-sema `lower/enum_lists_both.rs`), any
+    /// other "Enum does not contain value N.".
     pub(crate) fn enum_implementation(
         &mut self,
         value: Value,
         by_ordinal: &[(i32, usize)],
         unknown: Option<usize>,
+        cast_index: Option<u32>,
     ) -> Result<Value, Signal> {
         let Value::Enum(id, ordinal) = value else {
             return Err(Signal::unsupported(format!("enum cast of {}", value.describe())));
         };
         self.note_enum(id);
-        let object = match by_ordinal.iter().find(|(o, _)| *o == ordinal) {
-            Some((_, c)) => *c,
+        let object = match (by_ordinal.iter().find(|(o, _)| *o == ordinal), unknown, cast_index) {
+            (Some((_, c)), _, _) => *c,
+            (None, Some(c), _) => c,
+            // Assumption `enum-lists-base-and-derived-interface`: another interface of the enum has an
+            // UnknownValueImplementation (corpus pull request 1886, IxEnumOtherInterface.al:388, IxEnumCrossApp.al:374).
+            (None, None, Some(index)) => {
+                let name = &self.engine.program.objects[id as usize].name;
+                return Err(al_error_code(
+                    &format!(
+                        "Unable to cast enum '{name}' with value '{ordinal}' to interface at index {index}. Try to recompile dependent extensions."
+                    ),
+                    "Argument",
+                ));
+            }
             // An ordinal the enum does not declare and no UnknownValueImplementation to answer for
             // it: codeunits/TestInterfaceRuntimeContracts.al:90
             // (Interface_CastUndeclaredEnumOrdinalWithoutUnknownImplementation_Throws).
-            None => unknown.ok_or_else(|| {
-                Signal::Error(Box::new(AlError {
-                    message: format!("Enum does not contain value {ordinal}."),
-                    code: "ArgumentOutOfRange".into(),
-                    call_stack: String::new(),
-                    ..Default::default()
-                }))
-            })?,
+            (None, None, None) => {
+                return Err(al_error_code(
+                    &format!("Enum does not contain value {ordinal}."),
+                    "ArgumentOutOfRange",
+                ));
+            }
         };
         Ok(Value::Codeunit(self.instance(object)))
     }

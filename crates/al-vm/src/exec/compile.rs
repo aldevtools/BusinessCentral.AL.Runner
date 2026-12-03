@@ -784,12 +784,14 @@ impl<'a> Compiler<'a> {
                 value,
                 by_ordinal,
                 unknown,
+                cast_index,
             } => {
                 let a = self.expr_any(value)?;
                 self.aux(
                     AuxSite::EnumImpl {
                         by_ordinal: by_ordinal.clone(),
                         unknown: *unknown,
+                        cast_index: *cast_index,
                     },
                     d,
                     a,

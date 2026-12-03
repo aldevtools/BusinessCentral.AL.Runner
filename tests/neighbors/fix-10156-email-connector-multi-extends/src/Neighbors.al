@@ -1,6 +1,6 @@
 // al-runner issue 10156: an enum that lists the base and the derived interface, with no value and a DefaultImplementation
 // of the derived interface only (corpus pull request 1886, `LT IXB Empty`), assigned to the base. One test per shape next
-// to it; every other shape keeps main's gate (header of IxMultiExtends.al).
+// to it. Enums that do not list the base keep main's gate (header of IxMultiExtends.al).
 interface "N10 Conn"
 {
     procedure First(): Text;
@@ -175,7 +175,8 @@ codeunit 50053 "N10 Cast Runs Tests"
     end;
 }
 
-// Not measured by corpus pull request 1886, so refused: the enum into a List of the base. One codeunit of its own.
+// Not measured by corpus pull request 1886, so refused as on main: the enum whose cast main refused, into a List of the
+// base. One codeunit of its own.
 codeunit 50056 "N10 List Tests"
 {
     Subtype = Test;
@@ -275,7 +276,8 @@ codeunit 50061 "N10 Derived Bare Tests"
     end;
 }
 
-// Lists both, an UnknownValueImplementation of the derived interface only: main's refusal.
+// Lists both, an UnknownValueImplementation of the derived interface only: main refused it; served by the rule of
+// corpus pull request 1886 (no ordinal, so no assignment runs).
 enum 50016 "N10 Both Unknown" implements "N10 Conn", "N10 Conn V2"
 {
     Extensible = true;
@@ -304,7 +306,8 @@ codeunit 50062 "N10 Both Unknown Tests"
     end;
 }
 
-// Lists both, a DefaultImplementation of the derived interface and a value without Implementation: main's refusal.
+// Lists both, a DefaultImplementation of the derived interface and a value without Implementation: refused on main and
+// head (the value has no implementation of the base).
 enum 50017 "N10 Both Plain Value" implements "N10 Conn", "N10 Conn V2"
 {
     Extensible = true;

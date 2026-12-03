@@ -736,8 +736,9 @@ impl<'a> Lowerer<'a> {
         // An enum that implements an interface that extends `iface` and not `iface` itself, assigned to `iface`: the app
         // compiles but BC cannot publish it, with one or many bases ("Failure while emitting method ... This program
         // location is thought to be unreachable" on every major; header of IxMultiExtends.al, assumption
-        // `interface-multi-extends`). The shape of corpus pull request 1886 is served below instead.
-        if self.enum_implements_derived_only(e, iface) && !self.enum_lists_both(e, iface) {
+        // `interface-multi-extends`). An enum whose list also names `iface` follows the rule of `lower/enum_lists_both.rs`.
+        let rule = self.enum_family_cast(e, iface)?;
+        if matches!(rule, super::enum_lists_both::FamilyCast::Main) && self.enum_implements_derived_only(e, iface) {
             return Err(format!(
                 "enum \"{enum_name}\" implements an interface that extends \"{iname}\": BC cannot publish an app that assigns it to \"{iname}\" (\"This program location is thought to be unreachable\", header of IxMultiExtends.al, assumption interface-multi-extends)"
             ));
@@ -768,13 +769,10 @@ impl<'a> Lowerer<'a> {
                 }
             }
         }
-        // Assumption `enum-lists-base-and-derived-interface` (al-runner issues 10156, 10162; System Application's
-        // `Email Connector`): the enum has no value, so no ordinal has a codeunit and the cast raises "Enum does not
-        // contain value N." when it runs (corpus pull request 1886, IxEnumBaseAndDerived.al:682, :719, :829,
-        // :875; `lower/enum_lists_both.rs`).
-        if self.enum_lists_both(e, iface) {
-            self.enum_lists_both_gate(e, iface)?;
-        }
+        let cast_index = match rule {
+            super::enum_lists_both::FamilyCast::Served { cast_index } => cast_index,
+            super::enum_lists_both::FamilyCast::Main => None,
+        };
         let at = self.expansion(super::localize::Expanded::EnumImpl {
             enum_: e,
             interface: iface,
@@ -785,6 +783,7 @@ impl<'a> Lowerer<'a> {
             value: Box::new(value),
             by_ordinal: vec![(ir::walk::EXPAND_ORDINAL, at)],
             unknown: None,
+            cast_index,
         })
     }
 

@@ -1,5 +1,6 @@
-//! The mark and the run-time refusal of assumption `enum-lists-base-and-derived-interface` (al-runner issues 10156, 10162):
-//! an enum whose `implements` list names a base interface and an interface that extends it, assigned to the base.
+//! The mark, the cast index and the refusals of assumption `enum-lists-base-and-derived-interface` (al-runner issues 10156,
+//! 10162): an enum whose `implements` list names a base interface and an interface that extends it, cast to an interface of
+//! that list (`lower/enum_lists_both.rs`).
 use super::*;
 
 const IFACES: &str = "interface Conn { procedure First(); } interface ConnV2 extends Conn { procedure Second(); } \
@@ -109,21 +110,60 @@ fn lists_both_no_values_in_a_family_with_default_members_is_refused() {
     );
 }
 
-/// Not measured: the enum and its interfaces in another app than the cast (System Application's own cast is in its app).
+/// The enum and its interfaces in another app than the cast (System Application's layout): served and marked as in one
+/// app (IxEnumCrossApp.al:80, the enum in app A, the cast in the test app).
 #[test]
-fn lists_both_no_values_cast_in_another_app_is_refused() {
+fn lists_both_no_values_cast_in_another_app_is_served() {
     use super::interface_multi_extends::{OTHER_APP_KINDS, lower_apps};
     use crate::workspace::AppKind;
     let user = "codeunit 50102 User { procedure Run() var K: Enum Kind; F: Interface Conn; begin F := K; end; }";
     let dep = format!("{IFACES} {NO_VALUES}");
     for kind in OTHER_APP_KINDS {
         let l = lower_apps(&[("main", &["dep"], user, AppKind::Workspace), ("dep", &[], &dep, kind)]);
+        let all = format!("{:?}", l.program.objects);
+        let refused: Vec<String> = reasons(&l)
+            .into_iter()
+            .filter(|r| !r.contains("no code reached it"))
+            .collect();
+        assert!(refused.is_empty(), "{kind:?}: {refused:?}");
         assert!(
-            reasons(&l).iter().any(|r| r.contains("across apps")),
-            "{kind:?}: {:?}",
-            reasons(&l)
+            all.contains("Assume(EnumListsBaseAndDerivedInterface)"),
+            "{kind:?}: {all}"
         );
     }
+}
+
+/// Enumextensions of the enum in three apps: not measured (IxEnumCrossApp.al has two), so main's refusal stays.
+#[test]
+fn lists_both_with_enumextensions_in_three_apps_keeps_mains_refusal() {
+    use super::interface_multi_extends::lower_apps;
+    use crate::workspace::AppKind::{Dependency, Workspace};
+    let dep = format!("{IFACES} {NO_VALUES}");
+    let ext = |n: u32| {
+        format!("enumextension {n} Ext{n} extends Kind {{ value({n}; V{n}) {{ Implementation = ConnV2 = Both; }} }}")
+    };
+    let (x1, x2, x3) = (ext(50201), ext(50202), ext(50203));
+    let user = "codeunit 50102 User { procedure Run() var K: Enum Kind; F: Interface Conn; begin F := K; end; }";
+    let l = lower_apps(&[
+        ("main", &["dep", "x1", "x2", "x3"], user, Workspace),
+        ("dep", &[], &dep, Dependency),
+        ("x1", &["dep"], &x1, Dependency),
+        ("x2", &["dep"], &x2, Dependency),
+        ("x3", &["dep"], &x3, Dependency),
+    ]);
+    assert!(
+        reasons(&l).iter().any(|r| r.contains("three or more apps")),
+        "{:?}",
+        reasons(&l)
+    );
+}
+
+/// The cast index of a served cast, as debug text of the `EnumImpl` expression.
+fn cast_index(l: &Lowered) -> Vec<String> {
+    let all = format!("{:?}", l.program.objects);
+    all.match_indices("cast_index: ")
+        .map(|(i, _)| all[i + 12..].split([' ', '}', ',']).next().unwrap_or("").to_string())
+        .collect()
 }
 
 /// A value that implements the base: main's conversion, clean (a flag there is a lost pass).
@@ -147,22 +187,23 @@ fn lists_both_with_a_default_of_the_base_is_not_flagged() {
     assert!(!format!("{:?}", l.program.objects).contains("EnumListsBaseAndDerivedInterface"));
 }
 
-/// A value with an implementation of the derived interface only: main's static refusal (header of IxMultiExtends.al) stays.
+/// A value with an implementation of the derived interface only (AL0596 in BC, must-not-compile 3926): refused.
 #[test]
-fn lists_both_with_a_value_of_the_derived_interface_only_keeps_mains_refusal() {
+fn lists_both_with_a_value_of_the_derived_interface_only_is_refused() {
     let valued = "enum 50100 Kind implements Conn, ConnV2 { Extensible = true; \
         value(0; A) { Implementation = ConnV2 = Both; } }";
     let l = lowered(valued, "F := K;");
     assert!(
-        reasons(&l).iter().any(|r| r.contains("BC cannot publish")),
+        reasons(&l)
+            .iter()
+            .any(|r| r.contains("has no implementation of interface")),
         "{:?}",
         reasons(&l)
     );
 }
 
-/// Lists both, no implementation entry at all and no value: main ran the conversion clean (its gate read the entries,
-/// and none names an interface that extends the base). Corpus pull request 1886 measures only a DefaultImplementation of
-/// the derived interface (`LT IXB Empty`, IxEnumBaseAndDerived.al:172), so main's result stays.
+/// Lists both, no implementation entry at all and no value (C5 `LT IXB NoImpl`, IxEnumOtherInterface.al:620): main's
+/// conversion gives the rule's "Enum does not contain value N.", clean.
 #[test]
 fn lists_both_with_no_entry_keeps_mains_clean_conversion() {
     let bare = "enum 50100 Kind implements Conn, ConnV2 { Extensible = true; }";
@@ -170,6 +211,7 @@ fn lists_both_with_no_entry_keeps_mains_clean_conversion() {
     let all = format!("{:?}", l.program.objects);
     assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
     assert!(!all.contains("EnumListsBaseAndDerivedInterface"), "{all}");
+    assert_eq!(cast_index(&l), ["None"]);
 }
 
 /// Lists only the derived interface, no implementation entry: main ran the conversion clean; the pinned refusal (header
@@ -181,16 +223,96 @@ fn lists_derived_only_with_no_entry_keeps_mains_clean_conversion() {
     assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
 }
 
-/// Lists both, an UnknownValueImplementation of the derived interface only: not the shape of corpus pull request 1886
-/// (a DefaultImplementation), so main's static refusal stays.
+/// Lists both, an UnknownValueImplementation of the derived interface only (C4 `LT IXB UnknownDer`,
+/// IxEnumOtherInterface.al:388): main refused; served, marked on the outermost statement, "Unable to cast" at index 0, and
+/// at index 1 with the derived interface listed first (:443).
 #[test]
-fn lists_both_with_an_unknown_value_implementation_of_the_derived_interface_keeps_mains_refusal() {
-    let unknown = "enum 50100 Kind implements Conn, ConnV2 { Extensible = true; \
+fn lists_both_with_an_unknown_value_implementation_of_the_derived_interface_casts_at_its_list_position() {
+    for (list, index) in [("Conn, ConnV2", "Some(0)"), ("ConnV2, Conn", "Some(1)")] {
+        let unknown = format!(
+            "enum 50100 Kind implements {list} {{ Extensible = true; UnknownValueImplementation = ConnV2 = Both; }}"
+        );
+        let l = lowered(&unknown, LOOP);
+        assert!(reasons(&l).is_empty(), "{list}: {:?}", reasons(&l));
+        assert!(
+            top_level(&l)
+                .iter()
+                .any(|s| s == "Assume(EnumListsBaseAndDerivedInterface)"),
+            "{list}"
+        );
+        assert_eq!(cast_index(&l), [index], "{list}");
+    }
+}
+
+/// A DefaultImplementation of the base and an UnknownValueImplementation of the derived interface (C4d
+/// `LT IXB DefBaseUnknownDer`, IxEnumOtherInterface.al:565): main ran it and raised "Enum does not contain value N."; the
+/// rule raises "Unable to cast" at index 0, marked on the statement of the cast only.
+#[test]
+fn a_default_of_the_base_with_an_unknown_value_implementation_of_the_derived_casts_at_index_0() {
+    let e = "enum 50100 Kind implements Conn, ConnV2 { Extensible = true; DefaultImplementation = Conn = Both; \
         UnknownValueImplementation = ConnV2 = Both; }";
-    let l = lowered(unknown, LOOP);
+    let l = lowered(e, "O := 1; F := K;");
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    assert_eq!(cast_index(&l), ["Some(0)"]);
+    let top = top_level(&l);
+    let assume = top.iter().position(|s| s == "Assume(EnumListsBaseAndDerivedInterface)");
+    assert_eq!(assume, Some(1), "{top:?}");
+}
+
+/// An UnknownValueImplementation of the base itself (UnkBase, IxEnumCrossApp.al:522): the base gets it, main's clean
+/// conversion; the derived interface casts at index 1.
+#[test]
+fn an_unknown_value_implementation_of_the_base_serves_the_base_and_casts_the_derived() {
+    let e = "enum 50100 Kind implements Conn, ConnV2 { Extensible = true; UnknownValueImplementation = Conn = Both; }";
+    let l = lowered(e, "F := K;");
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    assert_eq!(cast_index(&l), ["None"]);
+    assert!(!format!("{:?}", l.program.objects).contains("EnumListsBaseAndDerivedInterface"));
+    let src = format!(
+        "{IFACES} {e} codeunit 50102 User {{ procedure Run() var K: Enum Kind; G: Interface ConnV2; begin G := K; end; }}"
+    );
+    let (_, l) = lower_files(&[("i.al", &src)], false);
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    assert_eq!(cast_index(&l), ["Some(1)"]);
+}
+
+/// "Unable to cast" at a list position past 2: not measured (IxEnumOtherInterface.al:498 measures 2). Main refused the
+/// first enum (refusal kept); main ran the second (main's conversion kept, clean, no cast index).
+#[test]
+fn a_cast_at_list_position_3_keeps_mains_result() {
+    let more = "interface X1 { procedure P1(); } interface X2 { procedure P2(); } interface X3 { procedure P3(); } \
+        codeunit 50103 Xs implements X1, X2, X3 { procedure P1() begin end; procedure P2() begin end; procedure P3() begin end; }";
+    let refused = format!(
+        "{more} enum 50100 Kind implements X1, X2, X3, Conn, ConnV2 {{ Extensible = true; UnknownValueImplementation = ConnV2 = Both; }}"
+    );
+    let l = lowered(&refused, "F := K;");
     assert!(
-        reasons(&l).iter().any(|r| r.contains("BC cannot publish")),
+        reasons(&l).iter().any(|r| r.contains("at list position 3")),
         "{:?}",
         reasons(&l)
     );
+    let kept = format!(
+        "{more} enum 50100 Kind implements X1, X2, X3, Conn, ConnV2 {{ Extensible = true; DefaultImplementation = Conn = Both; \
+         UnknownValueImplementation = ConnV2 = Both; }}"
+    );
+    let l = lowered(&kept, "F := K;");
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    assert_eq!(cast_index(&l), ["None"]);
+    assert!(!format!("{:?}", l.program.objects).contains("EnumListsBaseAndDerivedInterface"));
+}
+
+/// System Application's `Email Connector` shape: an unrelated interface in the list with its own DefaultImplementation
+/// (C1 `LT IXB EmptyOther`, IxEnumOtherInterface.al:126): main refused; served, "Enum does not contain value N.".
+#[test]
+fn lists_both_and_an_unrelated_interface_with_its_default_is_served() {
+    let other = "interface Rate { procedure Limit(); } codeunit 50104 R implements Rate { procedure Limit() begin end; } \
+        enum 50100 Kind implements Conn, ConnV2, Rate { Extensible = true; DefaultImplementation = Rate = R, ConnV2 = Both; }";
+    let l = lowered(other, LOOP);
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    assert!(
+        top_level(&l)
+            .iter()
+            .any(|s| s == "Assume(EnumListsBaseAndDerivedInterface)")
+    );
+    assert_eq!(cast_index(&l), ["None"]);
 }
