@@ -1,0 +1,10 @@
+# key	entry
+NRC Tests::Code20_Default	ASSUMED transferfields-removed-text-code (corpus probe record/TransferFieldsRemovedText.al)
+NRC Tests::Code10_InitPkFalse	ASSUMED transferfields-removed-text-code (corpus probe record/TransferFieldsRemovedText.al)
+NRC Tests::Code5_SkipTrue	ASSUMED transferfields-removed-text-code (corpus probe record/TransferFieldsRemovedText.al)
+NRC Tests::Text30_InitPkFalseSkipTrue	ASSUMED transferfields-removed-text-code (corpus probe record/TransferFieldsRemovedText.al)
+NRC Tests::ExtensionFields_OtherAppTables	ASSUMED transferfields-removed-text-code (corpus probe record/TransferFieldsRemovedText.al)
+NRC Tests::RemovedCode20Source	ASSUMED transferfields-removed-text-code (corpus probe record/TransferFieldsRemovedText.al)
+NRC Tests::Text50Target	ASSUMED transferfields-removed-text-code (corpus probe record/TransferFieldsRemovedText.al)
+NRC Tests::Text140_PendingTarget	ASSUMED transferfields-removed-text-code (corpus probe record/TransferFieldsRemovedText.al)
+NRC Tests::Text140_TemporarySource	ASSUMED transferfields-removed-text-code (corpus probe record/TransferFieldsRemovedText.al)

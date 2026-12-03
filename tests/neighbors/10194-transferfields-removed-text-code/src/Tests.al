@@ -1,6 +1,6 @@
-// Each test copies with TransferFields from a source whose Code field is declared ObsoleteState = Removed and checks that
-// the live target field of that number kept its seeded value. One fact differs per test from the measured shape
-// (Code[10] into Code[20], default arguments, one app).
+// Each test copies with TransferFields from a source whose Code or Text field is declared ObsoleteState = Removed and
+// checks that the live target field of that number kept its seeded value. One fact differs per test from the shape
+// Code[10] into Code[20], default arguments, one app.
 codeunit 50480 "NRC Tests"
 {
     Subtype = Test;
@@ -61,8 +61,6 @@ codeunit 50480 "NRC Tests"
         Check(Cont."No." + Cont.Name + Cont."Prior No.", 'C1ProbeKEEP');
     end;
 
-    // Not measured: a removed Code[20] source (field 6), a Text[50] and an Integer target, a removed field of another app.
-
     [Test]
     procedure RemovedCode20Source()
     var Src: Record "NRC Src"; Tgt: Record "NRC Tgt Long";
@@ -79,6 +77,37 @@ codeunit 50480 "NRC Tests"
         Tgt.F := 'Keep';
         Tgt.TransferFields(Src);
         Check(Tgt.F, 'Keep');
+    end;
+
+    [Test]
+    procedure Text140_PendingTarget()
+    var Src: Record "NRC Src"; Tgt: Record "NRC Tgt P140";
+    begin
+        Tgt.F := 'Keep';
+        Tgt.TransferFields(Src);
+        Check(Tgt.F, 'Keep');
+    end;
+
+    [Test]
+    procedure Text140_TemporarySource()
+    var Src: Record "NRC Src" temporary; Tgt: Record "NRC Tgt P140";
+    begin
+        Src."No." := 'A';
+        Src.Insert();
+        Tgt.F := 'Keep';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Tgt.F, 'AKeep');
+    end;
+
+    // Not measured: an Integer or Date target, a removed field of another app.
+
+    [Test]
+    procedure DateTarget()
+    var Src: Record "NRC Src"; Tgt: Record "NRC Tgt Date";
+    begin
+        Tgt.F := 20260101D;
+        Tgt.TransferFields(Src);
+        Check(Format(Tgt.F, 0, 9), '2026-01-01');
     end;
 
     [Test]

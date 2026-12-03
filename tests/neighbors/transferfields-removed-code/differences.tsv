@@ -1,6 +1,0 @@
-# key	entry
-NRC Tests::Code20_Default	ASSUMED transferfields-removed-code (local probe)
-NRC Tests::Code10_InitPkFalse	ASSUMED transferfields-removed-code (local probe)
-NRC Tests::Code5_SkipTrue	ASSUMED transferfields-removed-code (local probe)
-NRC Tests::Text30_InitPkFalseSkipTrue	ASSUMED transferfields-removed-code (local probe)
-NRC Tests::ExtensionFields_OtherAppTables	ASSUMED transferfields-removed-code (local probe)
