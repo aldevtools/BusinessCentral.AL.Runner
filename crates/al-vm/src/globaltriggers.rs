@@ -20,7 +20,8 @@
 //! and session (AL Runner reads that in BC's `GetTriggersOnTable`); that `Insert(false)` and the
 //! other `RunTrigger = false` writes raise the database events too.
 //!
-//! Entry points: `global_setup`, `global_enabled`, `global_trigger`, `end_install_session_setups`.
+//! Entry points: `global_setup`, `global_enabled`, `global_trigger`, `end_install_session_setups`,
+//! `write_raises_no_global_event`.
 
 use crate::Session;
 use crate::dispatch::EventCall;
@@ -226,6 +227,20 @@ impl Session {
             GlobalOp::Delete => s.delete,
             GlobalOp::Rename => s.rename || s.global_rename,
         })
+    }
+
+    /// Whether a write of table object `object` raises no `Global Triggers` event in this session: no app subscribes, or
+    /// the setup ([`Session::global_setup`], asked the first time) is the default one, every database event and the
+    /// Rename bit off, with no marked state read. `false` for an object without a schema and for a failed ask. For the
+    /// runner's count of what a codeunit that was not run as a whole can leave (al-testrun `not_run_link.rs`).
+    pub fn write_raises_no_global_event(&mut self, object: u32) -> bool {
+        if !self.engine.events.has_global_triggers {
+            return true;
+        }
+        let Some(t) = self.engine.tables.get(object as usize).and_then(Option::clone) else {
+            return false;
+        };
+        self.global_setup(&t).is_ok_and(|s| s == GlobalSetup::default())
     }
 
     /// Raises the `Global Triggers` events of `op` on the record `rec` (`xrec`: the old row of a

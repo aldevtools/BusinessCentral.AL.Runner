@@ -482,3 +482,78 @@ fn a_codeunit_run_after_a_refused_one_leaves_known_rows_unless_it_read_what_the_
         );
     }
 }
+
+// A Global Triggers OnDatabaseInsert subscriber writes "Event Log" on every insert it is raised for; BC raises it only
+// for a table GetDatabaseTableTriggerSetup enabled (record/TestTriggerDispatchOrder.al:125-165).
+const DATABASE_EVENTS: &str = r#"
+table 51140 "Quiet Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51141 "Enabled Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51142 "Event Log" { fields { field(1; K; Integer) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 51140 "Event Subscribers"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        if TableId = Database::"Enabled Row" then OnDatabaseInsert := true;
+    end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+    local procedure LogInsert(RecRef: RecordRef)
+    var L: Record "Event Log";
+    begin
+        if RecRef.Number = Database::"Event Log" then exit;
+        L.K := RecRef.Number; L.Insert();
+    end;
+}
+codeunit 51141 "Quiet Writer"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var R: Record "Quiet Row";
+    begin
+        if Confirm('go on?') then;
+        R.K := 'ONRUN'; R.Insert();
+    end;
+    [Test] procedure QuietRunsAfterItsOnRun() begin end;
+}
+codeunit 51142 "Reads Log After Quiet"
+{
+    Subtype = Test;
+    [Test]
+    procedure ReadsTheLogAfterAQuietWriter()
+    var L: Record "Event Log";
+    begin
+        if L.IsEmpty() then;
+    end;
+}
+codeunit 51143 "Enabled Writer"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var R: Record "Enabled Row";
+    begin
+        if Confirm('go on?') then;
+        R.K := 'ONRUN'; R.Insert();
+    end;
+    [Test] procedure EnabledRunsAfterItsOnRun() begin end;
+}
+codeunit 51144 "Reads Log After Enabled"
+{
+    Subtype = Test;
+    [Test]
+    procedure ReadsTheLogAfterAnEnabledWriter()
+    var L: Record "Event Log";
+    begin
+        if L.IsEmpty() then;
+    end;
+}
+"#;
+
+#[test]
+fn a_codeunit_stopped_in_its_on_run_leaves_the_database_event_writes_only_of_tables_whose_setup_enables_them() {
+    let o = outcomes_over(DATABASE_EVENTS, NO_DEP);
+    assert_eq!(outcome(&o, "ReadsTheLogAfterAQuietWriter"), &Outcome::Pass, "{o:?}");
+    assert!(
+        matches!(outcome(&o, "ReadsTheLogAfterAnEnabledWriter"), Outcome::NotRun(m) if m.contains("Enabled Writer")),
+        "{o:?}"
+    );
+}

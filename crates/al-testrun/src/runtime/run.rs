@@ -1588,6 +1588,7 @@ fn run_codeunit_inner(
         );
     }
     super::numbers_taken::carry_left(&session, obj, onrun_left, onrun_from, &skipped_installs);
+    super::not_run_link::note_stopped(&mut session, engine, lowered, object, changes_from);
     out
 }
 
