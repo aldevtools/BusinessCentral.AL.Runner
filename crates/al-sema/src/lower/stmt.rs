@@ -897,11 +897,14 @@ impl Lowerer<'_> {
     /// Notes that the lowering of the statement being lowered rests on assumption `a`: the statement is
     /// preceded by `Stmt::Assume(a)`, so a test that runs it is reported as flagged.
     pub(crate) fn assume(&self, a: al_builtins::assumptions::Assumption) {
-        if let Some(frame) = self.assumed.borrow_mut().last_mut() {
-            if !frame.contains(&a) {
-                frame.push(a);
-            }
-        }
+        mark_once(self.assumed.borrow_mut().last_mut(), a);
+    }
+
+    /// Notes assumption `a` on the outermost statement of the routine that holds the statement being lowered: a test
+    /// that runs that statement is flagged even when the inner statement never runs (a foreach of no element). For a
+    /// fact the routine's compile rests on rather than the run of the inner statement.
+    pub(crate) fn assume_outermost(&self, a: al_builtins::assumptions::Assumption) {
+        mark_once(self.assumed.borrow_mut().first_mut(), a);
     }
 
     /// `--tdd` (ADR-051 decision 10): a value written to a stub Text or Code field is refused when it is longer than the
@@ -2547,5 +2550,12 @@ fn refuse_assert_error_leaves(body: &mut [ir::Stmt], in_loop: bool) {
             | Stmt::Assume(_)
             | Stmt::TddMark(_) => {}
         }
+    }
+}
+
+/// Adds assumption `a` to the marks of a statement frame, once.
+fn mark_once(frame: Option<&mut Vec<al_builtins::assumptions::Assumption>>, a: al_builtins::assumptions::Assumption) {
+    if let Some(frame) = frame.filter(|f| !f.contains(&a)) {
+        frame.push(a);
     }
 }
