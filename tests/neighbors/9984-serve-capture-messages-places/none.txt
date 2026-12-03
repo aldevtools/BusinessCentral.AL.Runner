@@ -1,0 +1,1 @@
+A tooling change no AL code sees: serve's execute takes coverage "hit", runTests test lines carry the captured messages, and captured values and messages carry their file, line and column; the VM's only change records a test method's Message calls in the capture, which AL cannot read (baseline-diff 0 regressions on BC 27, 28 and 29)
