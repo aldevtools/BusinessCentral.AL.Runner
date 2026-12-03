@@ -150,6 +150,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `version.rs`: The Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
 - `xml/mod.rs`: XmlDocument, XmlElement, XmlAttribute, XmlText. Entry: `native_for`.
+- `xml/read_stream_states.rs`: ReadFrom of streams corpus PR 1867 measured. Entry: `never_opened`.
+- `xml/write_to_position.rs`: Where WriteTo(OutStream) writes and leaves the stream. Entry: `write_at_position`.
 - `xmlport.rs`: The document side of XmlPort import and export. Entry: `Elem`.
 
 ### al-data
@@ -198,7 +200,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 - `body.rs`: `Body`, the statements of a routine. Entry: `Body`.
 - `head.rs`: `ObjectHead`, what a pass over all objects reads… Entry: `ObjectHead::of`.
-- `lib.rs`: The typed IR: Program, Object, Routine, Stmt, Expr. Entry: `Program`.
+- `lib.rs`: The typed IR: Program, Object, Routine, Stmt, Expr; app facts (`AppInfo`, `is_microsoft_publisher`). Entry: `Program`.
 - `sym.rs`: The symbolic form of an object: the keys. Entry: `ObjKey`.
 - `walk.rs`: Every reference to another object, routine. Entry: `walk_object`.
 
@@ -404,6 +406,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
 - `geturl.rs`: `GetUrl` for `ClientType::Web`, Default, Windows. Entry: `Session::get_url`.
 - `globaltriggers.rs`: Events of the platform codeunit `Global Triggers`. Entry: `global_setup`.
+- `setup_ask_cells.rs`: The two measured setup-ask cells of a partner table's first Insert. Entry: `Session::insert_setup`.
 - `hostvalues.rs`: Builtins that answer from the host. Entry: `datetime_of_unix_millis`.
 - `assigned_audit.rs`: Assigned audit fields. Entry: `Session::audit_write`.
 - `impact.rs`: Per-test record for the impact index.
@@ -475,6 +478,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
 - `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
 - `login_image.rs`: Session image after the raised login; a session holding it. Entry: `Session::login_image`.
+- `login_image/json.rs`: A JSON tree in the login image, node by node. Entry: `Walker::json`, `Maker::json`.
 - `resource_reads.rs`: Resource files a session read; changed texts. Entry: `Session::resource_reads`, `TextsRead`.
 - `sqlcount.rs`: The model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `Session::task_scheduler_op`.
