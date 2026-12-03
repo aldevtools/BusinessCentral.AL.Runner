@@ -103,7 +103,19 @@ codeunit 50461 "RN Tests"
     end;
 
     [Test]
-    procedure Refused_RecordRefGetStatementOpen()
+    procedure Served_RecordRefGetStatementOpen()
+    var
+        R: RecordId;
+        RR: RecordRef;
+    begin
+        Unknown(R);
+        RR.Open(Database::"RN Row");
+        asserterror RR.Get(R);
+        Check(GetLastErrorCode() + '|' + Format(RR.Number()), 'AL:MetadataNotFound|50460');
+    end;
+
+    [Test]
+    procedure Refused_RecordRefGetStatementOpenUncaught()
     var
         R: RecordId;
         RR: RecordRef;
@@ -178,9 +190,14 @@ fn record_id_of_no_table_readers() {
                 "formatted other than by Format with format 0 or 9",
                 true,
             ),
+            // As a statement on an open ref: the missing-object error, the ref unchanged (corpus PR 1877,
+            // format-evaluate/RecordRefGetNoTableForms.al:257-263 `open`, code AL:MetadataNotFound).
+            ("Served_RecordRefGetStatementOpen", PASS, true),
+            // The same statement with no asserterror ends the test with that error (RecordRefGetNoTableForms.al:17), whose
+            // text ends with the emit version of the BC build: the run has no build to read it from.
             (
-                "Refused_RecordRefGetStatementOpen",
-                "RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref",
+                "Refused_RecordRefGetStatementOpenUncaught",
+                "an error whose text is not pinned",
                 true,
             ),
             (
