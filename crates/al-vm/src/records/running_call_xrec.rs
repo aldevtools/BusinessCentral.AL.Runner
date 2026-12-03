@@ -73,6 +73,9 @@ struct Chain {
     copy: bool,
     assumed: bool,
     routes: bool,
+    /// The record reached the event through more transfers than the pinned cell's single raise from the trigger: only measured
+    /// by the open probe of assumption `xrec-sites-1885`.
+    composed: bool,
 }
 
 impl Chain {
@@ -85,6 +88,7 @@ impl Chain {
             copy: false,
             assumed: false,
             routes: false,
+            composed: false,
         }
     }
 }
@@ -213,6 +217,7 @@ impl Session {
             && chain.nested.as_ref().is_none_or(|inner| Rc::ptr_eq(inner, x))
             && (!chain.assumed || assumptions::hit(Assumption::XrecTableProcCallersSubscribers))
             && (!chain.routes || assumptions::hit(Assumption::XrecTableProcRoutes))
+            && (!chain.composed || assumptions::hit(Assumption::XrecSites1885))
         {
             return match (chain.copy, chain.read_only) {
                 (true, _) => ProcXrec::PlainWith(x.borrow().fields.clone()),
@@ -604,16 +609,21 @@ impl Session {
                 .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("Test"))
     }
 
-    /// The subscriber of an integration event of the table, raised by the table's field OnValidate, calls a procedure of the
-    /// table or of one of its table extensions on the record the event hands it by `var`: the trigger's xRec
-    /// (record/validate/XRecTableProcThroughSubscriber.al:528-576, :722, :796, :886-922). Every fact by equality:
-    /// - frame `f` runs a subscriber of a codeunit that is not bound manually; below it the publisher's event frame, a procedure
-    ///   of the table marked `[IntegrationEvent(false, false)]`, whose one or two parameters are all `var`, the first being `rc`
-    ///   and the second a record of another table; below that the table's field OnValidate;
-    /// - the subscriber declares the publisher's parameters, all `var`;
-    /// - either the Validate is the one `Record.Validate` AL code called on the record, whose trigger is that frame; or
-    ///   `nested_by_own_code` nested it (record/validate/XRecTableProcThroughSubscriber.al:590-618, :663-718, :750, :813, :832,
-    ///   :1084, :1098, :1112, :1126) and `nested_xrecs_untouched` holds.
+    /// The subscriber of an event calls a procedure of the table or of one of its table extensions on a record the event hands it
+    /// by `var` while a Validate runs on that record: the Validate's xRec. Composed of measured steps, the call stack not read:
+    /// - the source, a call into a table procedure from other code on a record whose field OnValidate runs, shares that
+    ///   trigger's xRec (record/validate/XRecTableProcThroughSubscriber.al:528-576, :722, :796, :886-922);
+    /// - the transfers that bring the record to the subscriber keep its handle: the trigger's call into a procedure of its own
+    ///   table, which shares the trigger's Rec and xRec, and an event publisher call by `var`, with any other parameters
+    ///   (corpus PR 1885 at 7983054f1, XRecSitesCustomerTests.al:123-377 (var Rec, var IsHandled) and
+    ///   XRecSitesVendorTests.al (var Rec, var IsHandled, CurrFieldNo by value), the event raised in procedure
+    ///   VATRegistrationValidation, which the OnValidate calls). The subscriber runs on the raise of an
+    ///   `[IntegrationEvent(false, false)]` (a platform event, such as a table event of a Modify, is a source of its own), and
+    ///   `rc` is one of its `var` parameters. A raise not straight from the trigger is composed: assumption `xrec-sites-1885`;
+    /// - the Validate is the newest on the record's handle (`validate_sites`), its trigger the table's field OnValidate; either
+    ///   the one `Record.Validate` AL code called on the record, or one `nested_by_own_code` nested
+    ///   (record/validate/XRecTableProcThroughSubscriber.al:590-618, :663-718, :750, :813, :832, :1084, :1098, :1112, :1126) with
+    ///   `nested_xrecs_untouched`.
     ///
     /// Whatever the buffer: the xRec is the record before the Validate, not the stored row, on every buffer the probes tried
     /// (here: after Insert, Get, FindFirst, FindLast, FindSet, Find('='), Next, FindLast then Init with a new key, on a fresh and
@@ -623,7 +633,7 @@ impl Session {
     /// The chain, with the nested Validate's xRec in the second case.
     fn through_subscriber(&self, object: usize, table: usize, rc: &Rec, f: &Frame) -> Option<Chain> {
         let n = self.frames.len();
-        if n < 3 || !self.table_or_its_extension(object, table) {
+        if n < 2 || !self.table_or_its_extension(object, table) {
             return None;
         }
         let objects = &self.engine.program.objects;
@@ -631,25 +641,19 @@ impl Session {
         let (pub_o, pub_frame) = (self.frames[n - 2], self.call_stack[n - 2]);
         let subscriber = &objects[cu].routines[sub_frame.routine];
         let publisher = &objects[pub_o].routines[pub_frame.routine];
-        let all_var = |r: &Routine| (0..r.params).all(|i| r.by_var.get(i) == Some(&true));
-        let second_is_other_table = publisher.params < 2
-            || matches!(publisher.locals.get(1).map(|s| &s.ty), Some(RtType::Record(t, _)) if *t as usize != table);
-        let shape = pub_o == table
-            && pub_frame.event
-            && Self::integration_event_measured(publisher)
-            && (1..=2).contains(&publisher.params)
-            && all_var(publisher)
-            && second_is_other_table
-            && !self.engine.object_facts[cu].manual_subscriber
-            && subscriber.params == publisher.params
-            && all_var(subscriber)
-            && matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
-            && self.field_on_validate_at(table, n - 3);
-        if !shape {
+        let by_var = (0..subscriber.params).any(|i| {
+            subscriber.by_var.get(i) == Some(&true) && matches!(f.locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
+        });
+        let handle = Rc::as_ptr(rc) as usize;
+        let trigger = self.validate_sites.iter().rev().find(|v| v.handle == handle)?.depth;
+        let raised = pub_frame.event && Self::integration_event_measured(publisher);
+        if !(raised && by_var && trigger < n - 2 && self.field_on_validate_at(table, trigger)) {
             return None;
         }
         let two_subscribers = self.subscribers_measured(pub_o, publisher)?;
         let handle = Rc::as_ptr(rc) as usize;
+        // The pinned cells raise the event in the trigger itself; any transfer between them is composed (`xrec-sites-1885`).
+        let composed = n - 2 != trigger + 1;
         let chain = CellChain::Subscriber(match two_subscribers {
             false => Subscribers::One,
             true if self.routes_subscriber_set(handle, (pub_o, pub_frame.routine), (cu, sub_frame.routine)) => {
@@ -657,16 +661,17 @@ impl Session {
             }
             true => Subscribers::Two,
         });
-        if self.sole_validate_from_al_at(handle, n - 3) {
-            let (assumed, routes) = self.cell_facts(rc, cu, n - 3, n - 3, chain)?;
+        if self.sole_validate_from_al_at(handle, trigger) {
+            let (assumed, routes) = self.cell_facts(rc, cu, trigger, trigger, chain)?;
             return Some(Chain {
                 assumed: assumed || two_subscribers,
                 routes,
+                composed,
                 ..Chain::pinned(table)
             });
         }
-        let (outer, inner) = self.nested_by_own_code(table, handle, n - 3)?;
-        let (assumed, routes) = self.cell_facts(rc, cu, n - 3, outer.depth, chain)?;
+        let (outer, inner) = self.nested_by_own_code(table, handle, trigger)?;
+        let (assumed, routes) = self.cell_facts(rc, cu, trigger, outer.depth, chain)?;
         // One xRec for both Validates (`nested_validate_xrec`): shared as a non-nested one is.
         let one_xrec = Rc::ptr_eq(&outer.xrec, &inner.xrec);
         (one_xrec || self.nested_xrecs_untouched(handle, &outer.xrec, &inner.xrec)).then(|| Chain {
@@ -674,6 +679,7 @@ impl Session {
             read_only: !one_xrec,
             assumed: assumed || two_subscribers,
             routes,
+            composed,
             ..Chain::pinned(table)
         })
     }
