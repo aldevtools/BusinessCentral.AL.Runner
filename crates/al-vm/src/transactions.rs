@@ -937,7 +937,7 @@ impl Session {
         self.tx.tx_world -= 1;
         if began_world && r.is_ok() {
             self.refuse_inconsistent_end("A TestPage operation")?;
-            self.commit_as(crate::CommitBy::Other);
+            self.commit_world();
         }
         r
     }

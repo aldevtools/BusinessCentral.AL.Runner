@@ -94,7 +94,7 @@ impl Session {
         let test = log.end_test();
         let first_test = log.first_test();
         let position = log.position();
-        log.note_ended();
+        log.note_ended(None);
         let served: Vec<Key> = super::unkept(&cp.isolated, &self.isolated_storage)
             .into_iter()
             .filter(|slot| {
@@ -175,6 +175,7 @@ mod tests {
                 method,
                 commits_before,
                 all_commits_before: commits_before,
+                world_commits_before: 0,
             })
             .collect();
         Stretch::of(Kind::Storage, k.clone(), list, commits)

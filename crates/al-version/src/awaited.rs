@@ -64,7 +64,10 @@ pub fn runner_function_no_commit_measured(target: Option<&Target>) -> Option<Res
 
 /// Whether the NumberSequence.Next chains of open corpus PR 1884 (tests/al-language/codeunits/run-onrun/SeqCompanyChain.al,
 /// al-runner issue 10157) are measured on the target's major: a Next on a sequence there before the codeunit is never undone
-/// by the end of a test, the same on BC 27.5, 28.5 and 29.0 (the probe's file header). Measured on 27, 28 and 29; another
+/// by the end of a test, the same on BC 27.5, 28.5 and 29.0 (the probe's file header). With a commit in the test, under a
+/// copy of runner 61300 (TestIsolation = Function): tests/al-language-isolation-probe/src/SqCommitKindFunction.al, seven
+/// commit kinds after the Next (positions A, B) and before the first Next (P), identical on 27.5, 28.5 and 29.0 (cells
+/// "LT SQK <kind> <C|F> <A|B|P>" :202-2116, file header). Measured on 27, 28 and 29; another
 /// major inherits the nearest one ([`measured_on`]); no target is `None` (assumption `runner-function-next-kept`, al-vm
 /// `storage_checkpoint/runner_rollback.rs`).
 pub fn runner_function_next_kept_measured(target: Option<&Target>) -> Option<Resolved<()>> {

@@ -3,6 +3,7 @@
 // them, in any test of the codeunit. Every sequence is made by the install codeunit; Base is Current before the first Next.
 // The repros of al-runner issue 8002 (2026-12-03): a Next followed by a Commit() (CN), the first Next in a later test (LF).
 // Commits.al: every commit kind after the Nexts of a test (corpus PR 1884 SeqCompanyBoundaryFunction.al, review round 1).
+// FirstTest.al: commit kinds before the Nexts (position P of corpus PR 1884, and main's count; review round 2).
 codeunit 55200 "NQ Install"
 {
     Subtype = Install;
@@ -12,12 +13,14 @@ codeunit 55200 "NQ Install"
         Name: Text;
     begin
         // As No. Series' CreateNewSequence: the overload without CompanySpecific (company-specific).
-        foreach Name in 'NQCC|NQTC|NQRX|NQLF|NQCN|NQCL|NQNR|NQFT|NQOR|NQOC|NQMN|NQRB|NQKM|NQKG|NQKE|NQKU|NQKS|NQKR|NQKO|NQKB|NQKF'.Split('|') do begin
+        foreach Name in 'NQCC|NQTC|NQRX|NQLF|NQCN|NQCL|NQNR|NQFT|NQOR|NQOC|NQMN|NQRB|NQKM|NQKG|NQKE|NQKU|NQKS|NQKR|NQKO|NQKB|NQKF|NQPG|NQPI|NQPU|NQPR|NQPL|NQPS|NQPA'.Split('|') do begin
             NumberSequence.Insert(Name, 99, 1);
             if NumberSequence.Next(Name) = 0 then;
         end;
         NumberSequence.Insert('NQEC', 100, 1, false);
         if NumberSequence.Next('NQEC', false) = 0 then;
+        NumberSequence.Insert('NQPE', 100, 1, false);
+        if NumberSequence.Next('NQPE', false) = 0 then;
         // At the top of the BigInteger range: the next Next overflows and removes the sequence.
         NumberSequence.Insert('NQOV', 9223372036854775807L, 1);
         if NumberSequence.Next('NQOV') = 0 then;

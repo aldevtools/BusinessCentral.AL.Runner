@@ -92,13 +92,13 @@ impl Session {
                 // blocked by the first one's rows
                 // (xmlports/TestXmlPortImportWriteTx.al:GuardedImport_LeavingImportedRows_DoesNotBlockTheNextGuardedImport).
                 if self.tx_model != TxModel::AutoRollback {
-                    self.commit_as(crate::CommitBy::Other);
+                    self.commit_world();
                 }
                 Ok(Value::Boolean(true))
             }
             Ok(()) => {
                 if began_world {
-                    self.commit_as(crate::CommitBy::Other);
+                    self.commit_world();
                 }
                 Ok(Value::Null)
             }

@@ -35,6 +35,11 @@ codeunit 55222 "NQ Events"
     procedure OnCommit()
     begin
     end;
+
+    [IntegrationEvent(false, false, true)]
+    procedure OnGuardedRun()
+    begin
+    end;
 }
 
 codeunit 55223 "NQ Subscribers"
@@ -60,11 +65,21 @@ codeunit 55223 "NQ Subscribers"
         Row.Insert();
         Commit();
     end;
+
+    // A guarded run inside the subscriber (a commit the subscriber makes itself, of another kind than Commit()).
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NQ Events", 'OnGuardedRun', '', false, false)]
+    local procedure GuardedRun()
+    begin
+        if not Codeunit.Run(Codeunit::"NQ Writer") then Error('run failed');
+    end;
 }
 
-report 55224 "NQ Empty Report"
+// TransactionType = Update: the run enters its own transaction world and commits its row when it returns
+// (record/TestTxModelReportRun.al:177-196, Test07), the runner log's World commit.
+report 55224 "NQ Update Report"
 {
     ProcessingOnly = true;
+    TransactionType = Update;
     UseRequestPage = false;
 
     trigger OnPreReport()
@@ -232,7 +247,8 @@ codeunit 55229 "NQ IS Isolated Subscr Commit"
     end;
 }
 
-// B: a processing-only report run that inserts a row, after its Next (the report's own transaction, as an unguarded run).
+// B: a report run in its own transaction world (TransactionType = Update) that inserts a row and commits it, after its
+// Next (served after the last Next).
 codeunit 55230 "NQ RR Report Run After Next"
 {
     Subtype = Test;
@@ -252,7 +268,7 @@ codeunit 55230 "NQ RR Report Run After Next"
     procedure B_NextReportRun()
     begin
         if NumberSequence.Next('NQKR') = 0 then;
-        Report.Run(Report::"NQ Empty Report", false);
+        Report.Run(Report::"NQ Update Report", false);
     end;
 
     [Test]

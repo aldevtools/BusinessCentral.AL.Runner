@@ -35,3 +35,16 @@ NQ RR Report Run After Next::B_NextReportRun	ASSUMED runner-function-next-kept (
 NQ RR Report Run After Next::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
 NQ UR Unguarded Run After Next::B_NextUnguardedRun	ASSUMED runner-function-next-kept (corpus PR 1884)
 NQ UR Unguarded Run After Next::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+# Position P (kind, then the first Next of the first test): NQ GP, IP, UP measured by corpus PR 1884 SeqCompanyBoundaryFunction.al
+# route F and SqCommitKindFunction.al on 27.5, 28.5, 29.0. NQ GA (kinds around the Nexts, Commit() after): newly served, same cells.
+# NQ RP (report world commit before the Next), NQ SP (an isolated subscriber's own guarded run), NQ GL (a guarded run before the
+# Next of the second test, C1c): main's count of AL Commit() kept (docs/probes-needed.md row "Commit kinds before a Next that no
+# cell measures"); only the id moves. NQ RL (report world commit before the Next, Commit() after): refused on both.
+NQ GP Guarded Run Then Next::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ IP Isolated Event Then Next::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ UP Unguarded Run Then Next::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ GA Kinds Around First Nexts::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RP Report Run Then Next::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ SP Subscriber Run Then Next::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ GL Guarded Run Second Test::B_GuardedRunNext	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ GL Guarded Run Second Test::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)

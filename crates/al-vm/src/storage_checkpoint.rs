@@ -163,11 +163,11 @@ impl Session {
         }
     }
 
-    /// AL code committed, by any kind of commit (`Session::commit_as`; `statement`: an AL `Commit()` statement)
+    /// AL code committed, by any kind of commit (`Session::commit_as`, `Session::commit_world`)
     /// ([`Session::begin_runner_log`]).
-    pub(crate) fn runner_log_commit(&mut self, statement: bool) {
+    pub(crate) fn runner_log_commit(&mut self, committed: runner_rollback::Committed) {
         if let Some(log) = &mut self.unmeasured.runner_log {
-            log.commit(statement);
+            log.commit(committed);
         }
     }
 
@@ -211,7 +211,7 @@ impl Session {
         served_again.extend(changes.served_sequences.iter().cloned());
         self.end_next_test_marks(ending, &served_again);
         if let Some(log) = &mut self.unmeasured.runner_log {
-            log.note_ended();
+            log.note_ended(test);
         }
         self.isolated_storage = cp.isolated.clone();
         self.isolated_committed = cp.isolated.clone();
@@ -260,6 +260,8 @@ impl Session {
                 scope,
                 plain,
                 first_test: log.first_test(),
+                first: log.first_when_second(),
+                kept_before: log.kept(key),
                 end,
                 e_cells,
                 no_commit_cells,
