@@ -62,11 +62,12 @@ that just ran, next to the code that was just typed.
 
 ## Amendment 2026-12-02: places, messages of tests, `"hit"` on `execute`
 
-Additive, tooling only (ADR-009). A value record and a tagged message also carry the `file`, `line` and `column` of their
-statement, as a loop does (al-runner issue 9986), so a client places them without `coverage`; `statementId` stays. A
-`runTests` `test` line also carries the tagged `messages` of its test (issue 9984): the capture records each `Message` call
-of a test method, the ones a handler takes and the ones that fail as Unhandled UI alike. `execute` takes `"coverage": "hit"`
-as `runTests` does (issue 9983).
+Additive, tooling only (ADR-009). A value record and a tagged message also carry the `file`, `line` and `column` of
+their statement, as a loop does (al-runner issue 9986), so a client places them without `coverage`; `statementId` stays.
+A `runTests` `test` line also carries the tagged `messages` of its test (issue 9984): the capture records each `Message`
+call of a test method, the ones a handler takes and the ones that fail as Unhandled UI alike, and keeps messages with
+`iterationTracking` only (without it nothing shows them, and they would count toward the bound of decision 8). `execute`
+takes `"coverage": "hit"` as `runTests` does (issue 9983).
 
 ## Conformance
 

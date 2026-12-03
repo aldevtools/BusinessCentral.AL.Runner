@@ -523,9 +523,14 @@ impl Session {
         });
     }
 
-    /// A `Message` of a scratch run or of a test method (`Session::ui_message`).
+    /// A `Message` of a scratch run or of a test method (`Session::ui_message`). Kept with `CaptureConfig::loops` only:
+    /// the tagged messages are output of `iterationTracking`, and kept without it they would fill `MAX_RECORDS` and mark
+    /// a capture truncated with no value dropped.
     pub(crate) fn cap_message(&mut self, text: &str) {
         let Some(c) = self.capture.as_mut() else { return };
+        if !c.cfg.loops {
+            return;
+        }
         let (loop_id, iteration) = c.innermost();
         let scope = c.frames.last().map(|f| f.scope.clone()).unwrap_or_default();
         let statement = c.stmt.last().copied();

@@ -1165,6 +1165,22 @@ fn captured_values_and_messages_carry_the_place_of_their_statement() {
         (Some(line), Some(column)),
         "{r}"
     );
+    // A statement list is placed in the server's generated file, inside the wrapper codeunit: its first line is line 5.
+    s.send(json!({"command": "execute", "code": "Message('a');\nMessage('b');", "iterationTracking": true}));
+    let r = s.line();
+    let placed: Vec<(bool, Option<u64>, Option<u64>)> = r["messages"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no messages: {r}"))
+        .iter()
+        .map(|m| {
+            (
+                m["file"].as_str().is_some_and(|f| f.ends_with("/Inline.al")),
+                m["line"].as_u64(),
+                m["column"].as_u64(),
+            )
+        })
+        .collect();
+    assert_eq!(placed, vec![(true, Some(5), Some(1)), (true, Some(6), Some(1))], "{r}");
     s.send(json!({"command": "shutdown"}));
     s.line();
 }
