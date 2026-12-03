@@ -22,7 +22,7 @@ Do not copy these rules into your code comments or PR body. Follow them.
 ## While you design
 
 - Each new path's entry condition is one allowlist predicate next to its owner, every pinned fact by equality with
-  its citation. Everything else keeps main's result or refuses. Unpinned: `CLAUDE.md` rule 3, `docs/agents/assumptions.md`.
+  its citation. Everything else keeps main's result until a probe measures it (no lost pass). Unpinned: `CLAUDE.md` rule 3, `docs/agents/assumptions.md`.
 - Write the fact table (self-check 1) and the neighbor app (self-check 2) before the code. Each neighbor goes into the
   area table: PINNED, ASSUMED (id and open probe PR), REFUSED, or main's behavior.
 - Put each rule at the one site its pin covers. Never in a shared helper whose other callers no one measured.
@@ -79,6 +79,10 @@ A fix round has the same self-check, and these rules:
 - Write the probe apps the reviewer asked for into `tests/neighbors/<topic>-review-rN/` and run
   `tools/neighbor-diff.sh --changed` on the fix head. Every shape the reviewer named now has a row and an entry.
 - Every gate, mark or refusal the fix adds gets its own neighbor tests (items 1, 2 and 7). A fix is a new change.
-- Per fixed rule, grep every other site (item 3). Fix all of them or refuse them; never one site only.
+- Per fixed rule, grep every other site (item 3). Fix all of them; never one site only.
+- A finding about an unmeasured shape is not a reason to narrow the PR or to refuse the shape. A probe writer
+  measures it for this PR; serve what BC shows, under the assumption id that cites that probe PR. Main keeps its
+  result for the shape until then. Narrow only when BC is unstable or a probe cannot reach the shape; say so in the
+  PR body.
 - When a finding of the same pattern comes back after one fix (the same rule leaks one more reader, site or shape),
   stop. Report REDESIGN with the pattern and the design you propose. Do not patch it a second time.
