@@ -172,7 +172,7 @@ impl Describe for LibraryValue {
             }
             LibraryValue::KeyRef(..) => "KeyRef".into(),
             LibraryValue::SystemTable(n) => format!("RecordRef on system table {n}"),
-            LibraryValue::RecordId { .. } => "RecordId".into(),
+            LibraryValue::RecordId { .. } | LibraryValue::RecordIdNoTable(_) => "RecordId".into(),
             LibraryValue::WebServiceAction(_) => "WebServiceActionContext".into(),
             LibraryValue::SessionSettings(_) => "SessionSettings".into(),
             LibraryValue::FilterPageBuilder(_) => "FilterPageBuilder".into(),

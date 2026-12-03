@@ -1001,24 +1001,9 @@ impl Session {
                 r
             }
             RecordOp::Get => {
-                // `Get(RecordId)`: the row the RecordId names, as RecordRef.Get(RecordId) does (corpus
-                // recordref-fieldref/recordref/TestRecordRefKeys.al:48). The Record form is pinned for a row that exists
-                // (record/TestSetAutoCalcFieldsOnGet.Codeunit.al:68-79; Base Application's Item
-                // Category Management does `ItemCategory.Get(RecId)`).
-                let from_id: Option<Vec<Value>> = match args {
-                    [Value::Library(_, l)] => match &*l.borrow() {
-                        al_builtins::value::LibraryValue::RecordId { table, key, .. } if *table == t.object => {
-                            Some(key.clone())
-                        }
-                        al_builtins::value::LibraryValue::RecordId { table, .. } => {
-                            return self.get_other_tables_record_id(&t, *table as usize);
-                        }
-                        // An empty RecordId finds no row: false, no error (record/lt-record-conversion-assumptions/
-                        // GetRecordId.al: P98_Get_RecordId_Empty). With the result unused the outcome is not pinned.
-                        al_builtins::value::LibraryValue::Empty if self.ret_used => return Ok(Value::Boolean(false)),
-                        _ => None,
-                    },
-                    _ => None,
+                let from_id = match self.get_record_id_key(&t, args) {
+                    std::ops::ControlFlow::Break(answer) => return answer,
+                    std::ops::ControlFlow::Continue(key) => key,
                 };
                 let args = from_id.as_deref().unwrap_or(args);
                 // More values than the primary key has fields raise, with the result used and unused
