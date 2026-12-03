@@ -1,7 +1,8 @@
 //! SingleInstance codeunits whose state the run found somewhere no pin covers (al-runner issue 8239). The caller that
 //! found it marks the instance (`Instance::unmeasured`): [`Session::mark_single_unmeasured`] when what it holds is not
 //! BC's value, then every read of one of its globals by name is refused, from any code (a test, session-open code, the
-//! runner's steps around a test, a handler, a subscriber a RecordRef write reaches), and a write reads nothing and runs;
+//! runner's steps around a test, a handler, a subscriber a RecordRef write reaches), and a write reads nothing and runs
+//! (`List.Add` on such a global is a write: [`receiver_unread`]);
 //! [`Session::mark_single_assumed`] when an assumption entry gives BC's value, then every such read marks the entry;
 //! [`Session::mark_single_assumed_in_test`] when the entry's probe measured reads from test code and session-open code
 //! only, then a read in a handler function or in one of the runner's steps around a test ([`Session::in_runner_step`])
@@ -223,6 +224,13 @@ impl Session {
     }
 }
 
+/// Whether builtin `id` writes its receiver and reads nothing it held, so a global as its receiver is written, not read
+/// (`Op::LoadGlobalUnread`): `List.Add`, which raises on no list and adds an entry whatever the list holds. A later read of
+/// the list checks the mark. `Dictionary.Add` raises on a key the dictionary holds: a read.
+pub(crate) fn receiver_unread(id: al_builtins::builtin_id::BuiltinId) -> bool {
+    id == al_builtins::builtin_id::ids::LIST_ADD_1
+}
+
 /// A read of a global of a marked single instance: refused, or the assumption entry marked.
 pub(crate) fn read(mark: &SingleMark) -> Result<(), Signal> {
     match mark {
@@ -235,5 +243,64 @@ pub(crate) fn read(mark: &SingleMark) -> Result<(), Signal> {
             al_builtins::assumptions::add_hit_bits(*marks);
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Engine, Session};
+    use al_builtins::assumptions::{self as a, Assumption, HitBits};
+    use al_builtins::native::Signal;
+    use al_builtins::value::Value::Integer;
+
+    const SRC: &str = r#"
+codeunit 50101 Memo
+{
+    SingleInstance = true;
+    var
+        Entries: List of [Integer];
+        Keyed: Dictionary of [Integer, Integer];
+    procedure Add(V: Integer)
+    begin
+        Entries.Add(V);
+    end;
+    procedure Count(): Integer
+    begin
+        exit(Entries.Count());
+    end;
+    procedure AddKey(V: Integer)
+    begin
+        Keyed.Add(V, V);
+    end;
+}
+"#;
+
+    // `List.Add` on a global of a marked single instance writes it and reads nothing it held: no mark, no refusal. A later
+    // read of the list marks or refuses as before. `Dictionary.Add` reads the keys (it raises on one it holds): a read.
+    #[test]
+    fn list_add_on_a_marked_global_reads_nothing() {
+        let l = al_testkit::compile(SRC);
+        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let marks = HitBits::EMPTY.with(Assumption::HubLoginLaterRunners);
+        let mut s = Session::new(engine.clone());
+        let inst = s.codeunit_instance(0);
+        let call = |s: &mut Session, routine: &str, args| {
+            let ri = (s.engine.program.objects[0].routines.iter())
+                .position(|r| r.name == routine)
+                .expect("routine");
+            a::clear_hits();
+            let r = s.call(0, ri, inst.clone(), args);
+            (r, a::take_hit_bits().has(Assumption::HubLoginLaterRunners))
+        };
+        assert!(s.mark_singles_held(marks, |_| true));
+        let (r, hit) = call(&mut s, "Add", vec![Integer(1)]);
+        assert!(r.is_ok() && !hit, "List.Add marks: {r:?}");
+        let (r, hit) = call(&mut s, "Count", vec![]);
+        assert!(matches!(r, Ok((Integer(1), _))) && hit, "Count after Add: {r:?} {hit}");
+        let (r, hit) = call(&mut s, "AddKey", vec![Integer(1)]);
+        assert!(r.is_ok() && hit, "Dictionary.Add stays a read: {r:?}");
+        s.mark_single_unmeasured(0, "probe".into());
+        assert!(call(&mut s, "Add", vec![Integer(2)]).0.is_ok());
+        assert!(matches!(call(&mut s, "Count", vec![]).0, Err(Signal::Unsupported(_))));
     }
 }

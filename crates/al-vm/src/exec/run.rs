@@ -243,8 +243,8 @@ impl Session {
                 }
                 Op::Const { d, k } => set(&mut f.locals[d as usize], self.constant_once(&chunk.consts[k as usize])),
                 Op::ConstBesideLiteral { d, k } => set(&mut f.locals[d as usize], beside(&chunk.consts[k as usize])),
-                Op::LoadGlobal { d, i } => {
-                    let v = self.global_value(i as usize, f)?;
+                Op::LoadGlobal { d, i } | Op::LoadGlobalUnread { d, i } => {
+                    let v = self.global_value_as(i as usize, f, matches!(op, Op::LoadGlobal { .. }))?;
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::SingleWrite { i, kind } => self.single_write_op(i as usize, kind, f),

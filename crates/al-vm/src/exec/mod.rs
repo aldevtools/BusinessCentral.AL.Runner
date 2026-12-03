@@ -46,6 +46,12 @@ pub(crate) enum Op {
         d: u16,
         i: u32,
     },
+    /// `d := Global i`, the receiver of a builtin that writes it and reads nothing it held
+    /// (`single_unmeasured::receiver_unread`): a write, so the mark of a single instance is not checked.
+    LoadGlobalUnread {
+        d: u16,
+        i: u32,
+    },
     /// Global `i` is about to be written in place by the next builtin or call (`Clear`, `Get`, a `Find`, `List.Add`, a
     /// `var` argument): the SingleInstance notes count it as a write, not as a read of what it held (ADR-066 amendment 3,
     /// R1). See [`SingleWriteKind`].

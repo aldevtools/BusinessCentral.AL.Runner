@@ -153,6 +153,41 @@ codeunit 52711 "SR H Codeunit"
         if Lib.Seen() = 0 then
             Error('no login rows seen');
     end;
+
+    [Test]
+    procedure H_AddsToList()
+    var
+        Listed: Codeunit "SR Login List";
+    begin
+        Listed.Note(9);
+    end;
+
+    [Test]
+    procedure H_AddsThenCounts()
+    var
+        Listed: Codeunit "SR Login List";
+    begin
+        Listed.Note(9);
+        if Listed.Count() = 0 then
+            Error('no entries');
+    end;
+
+    [Test]
+    procedure H_AddsKey()
+    var
+        Listed: Codeunit "SR Login List";
+    begin
+        Listed.Key(1000);
+    end;
+
+    [Test]
+    procedure H_WritesListed()
+    var
+        Listed: Record "SR Listed";
+    begin
+        Listed.No := 1;
+        Listed.Insert();
+    end;
 }
 
 // Hub, Function isolation: takes the held login (`hub-login-later-runners`).
@@ -351,6 +386,41 @@ codeunit 52720 "SR R Runner"
     begin
         if Lib.Seen() = 0 then
             Error('no login rows seen');
+    end;
+
+    [Test]
+    procedure R_AddsToList()
+    var
+        Listed: Codeunit "SR Login List";
+    begin
+        Listed.Note(9);
+    end;
+
+    [Test]
+    procedure R_AddsThenCounts()
+    var
+        Listed: Codeunit "SR Login List";
+    begin
+        Listed.Note(9);
+        if Listed.Count() = 0 then
+            Error('no entries');
+    end;
+
+    [Test]
+    procedure R_AddsKey()
+    var
+        Listed: Codeunit "SR Login List";
+    begin
+        Listed.Key(2000);
+    end;
+
+    [Test]
+    procedure R_WritesListed()
+    var
+        Listed: Record "SR Listed";
+    begin
+        Listed.No := 1;
+        Listed.Insert();
     end;
 }
 

@@ -58,6 +58,8 @@ codeunit 52700 "SR Login Subs"
         Row.Insert();
         Memo.Add();
         Seen.Set(Row.Count());
+        Listed.Note(Row.Count());
+        Listed.Key(Row.Count());
         if Row.Count() = 1 then begin
             if Plain.Value() = 0 then;
             Kept.Set(5);
@@ -69,6 +71,8 @@ codeunit 52700 "SR Login Subs"
     begin
         if TableId = Database::"SR Asked" then
             if Memo.Logins() > 0 then;
+        if TableId = Database::"SR Listed" then
+            Listed.Note(TableId);
     end;
 
     var
@@ -76,6 +80,50 @@ codeunit 52700 "SR Login Subs"
         Seen: Codeunit "SR Login Seen";
         Plain: Codeunit "SR Plain Memo";
         Kept: Codeunit "SR Kept Memo";
+        Listed: Codeunit "SR Login List";
+}
+
+// What the login saw of "SR Login Row", as a List entry and a Dictionary key: they differ from a fresh login's as "SR
+// Login Seen" does (runner issue 10078). List.Add writes the list and reads nothing it held; Dictionary.Add reads the
+// keys (it raises on one the dictionary holds); Count reads the list.
+codeunit 52708 "SR Login List"
+{
+    SingleInstance = true;
+
+    var
+        Entries: List of [Integer];
+        Keys: Dictionary of [Integer, Integer];
+
+    procedure Note(N: Integer)
+    begin
+        Entries.Add(N);
+    end;
+
+    procedure Key(N: Integer)
+    begin
+        Keys.Add(N, N);
+    end;
+
+    procedure Count(): Integer
+    begin
+        exit(Entries.Count());
+    end;
+}
+
+// A table whose Global Triggers setup ask only adds to "SR Login List".
+table 52703 "SR Listed"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; No; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; No) { Clustered = true; }
+    }
 }
 
 // What the login saw of "SR Login Row": a login of its own on the rows the held login left would see one more row, so
