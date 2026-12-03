@@ -103,7 +103,11 @@ impl Session {
             (false, true) => Fact::Assumed,
             (false, false) => Fact::No,
         };
-        Shape { source, raise, measured }
+        Shape {
+            source,
+            raise,
+            measured,
+        }
     }
 
     /// The start of a static `Report.SaveAs(Number, ...)`: the report that runs, its schema, and whether OnDocumentReady
@@ -222,11 +226,18 @@ impl Session {
 
     /// Raises SubstituteReport for a static call on the report id `number` when something subscribes to it, and answers the
     /// report id a subscriber set in its place, if it set another one (Run, RunModal and Execute: their shapes are pinned).
-    pub(super) fn substitute_static(&mut self, number: Option<&Value>, run_mode: i32, xml: &str) -> Result<Option<Value>, Signal> {
+    pub(super) fn substitute_static(
+        &mut self,
+        number: Option<&Value>,
+        run_mode: i32,
+        xml: &str,
+    ) -> Result<Option<Value>, Signal> {
         let Some(Value::Integer(n)) = number else {
             return Ok(None);
         };
-        Ok(self.raise_static_substitute(*n, run_mode, xml, false)?.map(Value::Integer))
+        Ok(self
+            .raise_static_substitute(*n, run_mode, xml, false)?
+            .map(Value::Integer))
     }
 
     /// Raises SubstituteReport for `report_id` when something subscribes to it, the parameters as RequestPageXml
@@ -254,7 +265,12 @@ impl Session {
 
     /// Raises `SubstituteReport(ReportId, RunMode, RequestPageXml, RecordRef, var NewReportId)` with an unopened RecordRef and
     /// NewReportId -1 on entry, and answers NewReportId as the subscribers left it.
-    pub(super) fn raise_substitute(&mut self, report_id: i32, run_mode: i32, request_page_xml: Value) -> Result<i32, Signal> {
+    pub(super) fn raise_substitute(
+        &mut self,
+        report_id: i32,
+        run_mode: i32,
+        request_page_xml: Value,
+    ) -> Result<i32, Signal> {
         let members: std::sync::Arc<[String]> = ["Normal", "ParametersOnly", "Execute", "Print", "SaveAs", "RunModal"]
             .iter()
             .map(|m| m.to_string())
@@ -377,7 +393,11 @@ mod tests {
     use super::*;
 
     fn shape(source: Source, raise: Fact, measured: bool) -> Shape {
-        Shape { source, raise, measured }
+        Shape {
+            source,
+            raise,
+            measured,
+        }
     }
 
     #[test]
