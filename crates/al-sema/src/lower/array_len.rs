@@ -46,7 +46,8 @@ impl<'a> Lowerer<'a> {
     }
 
     /// `ArrayLen(Array, Dimension)` with a dimension that is not a constant (assumption `arraylen-runtime-dimension`, al-runner
-    /// issue 10152 and its repro; corpus PR 1881, collections/ArrayLenRuntimeDim.al): an Integer dimension, of an array
+    /// issue 10152 and its repro; corpus PR 1881, collections/ArrayLenRuntimeDim.al): an Integer dimension, or a Decimal one
+    /// (`Abs(-3)`; the native refuses one that is not a whole number inside the array), of an array
     /// variable that is a local, a global, or a parameter of one dimension. A parameter of one dimension answers the length
     /// of the caller's array, as `ArrayLen(A)` does (types/W7VarArray.al); a parameter of more dimensions is refused, as
     /// the shape of the caller's array is not measured.
@@ -59,7 +60,7 @@ impl<'a> Lowerer<'a> {
         dim: ir::Expr,
     ) -> L<ir::Expr> {
         let dim_ty = self.ty_of(d);
-        if dim_ty != Ty::Integer {
+        if !matches!(dim_ty, Ty::Integer | Ty::Decimal) {
             return Err(format!(
                 "ArrayLen with a dimension of type {dim_ty} that is not a constant"
             ));

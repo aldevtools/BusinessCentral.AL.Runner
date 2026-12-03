@@ -282,8 +282,15 @@ pub(super) fn lowercase(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Va
 /// (collections/Arrays.al:ArrayLen_Values `dim 3 of 2d`, `dim 0`; a dimension that is not a constant: assumption
 /// `arraylen-runtime-dimension`).
 pub(super) fn array_len(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
-    let [Value::Integer(dim), lengths @ ..] = &*args else {
-        return array_len_of(args);
+    let (dim, lengths) = match &*args {
+        [Value::Integer(dim), lengths @ ..] => (*dim, lengths),
+        // A Decimal dimension (`ArrayLen(A3, Abs(-3))`: collections/ArrayLenRuntimeDim.al ArrayLen_DimForms `expr abs`,
+        // assumption `arraylen-runtime-dimension`) is measured only as a whole number inside the array.
+        [Value::Decimal(d), lengths @ ..] => match i32::try_from(d.trunc()) {
+            Ok(dim) if d.fract().is_zero() && (1..=lengths.len() as i32).contains(&dim) => (dim, lengths),
+            _ => return unsupported("ArrayLen with a Decimal dimension that is not a whole number inside the array"),
+        },
+        _ => return array_len_of(args),
     };
     match dim
         .checked_sub(1)

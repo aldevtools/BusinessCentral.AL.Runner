@@ -10,3 +10,5 @@ NAL Neighbors::Record_DimAsParameter	ASSUMED arraylen-runtime-dimension (corpus 
 NAL Neighbors::Code_DimAsExpression	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_DimForms expr)
 NAL Neighbors::Global_RuntimeDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_GlobalDim)
 NAL Neighbors::OneDimVarParam_SmallerArgument_RuntimeDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_OneDimParam_SmallerArgument)
+NAL Neighbors::DecimalDim_AbsWhole	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_DimForms expr abs)
+NAL Neighbors::DecimalDim_Outside_Refused	REFUSED a Decimal dimension outside the array is not measured (main refused it at lowering)

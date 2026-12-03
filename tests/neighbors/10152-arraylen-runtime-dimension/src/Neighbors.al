@@ -103,6 +103,25 @@ codeunit 68154 "NAL Neighbors"
     end;
 
     [Test]
+    procedure DecimalDim_AbsWhole()
+    var
+        A3: array[2, 3, 4] of Text;
+    begin
+        // collections/ArrayLenRuntimeDim.al ArrayLen_DimForms `expr abs`: 4 on BC
+        if ArrayLen(A3, Abs(-3)) <> 4 then
+            Error('got %1', ArrayLen(A3, Abs(-3)));
+    end;
+
+    [Test]
+    procedure DecimalDim_Outside_Refused()
+    var
+        A2: array[3, 4] of Integer;
+    begin
+        // a Decimal dimension outside the array is not measured: the runner refuses it when the call runs
+        asserterror if ArrayLen(A2, Abs(-3)) = 0 then;
+    end;
+
+    [Test]
     procedure ConstDim_OutOfRange_Unchanged()
     var
         A2: array[3, 4] of Integer;
