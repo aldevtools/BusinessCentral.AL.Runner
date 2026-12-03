@@ -2,6 +2,29 @@ use super::*;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
+    /// The part facts shared by the OpenEdit pin and the trapped Card probe.
+    pub(in crate::pages) fn measured_new_empty_part_shape(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        self.engine.object_facts[object].page_type_lower() == "listpart"
+            && self.unextended_unsubscribed(st)
+            && self.declares(st, "onaftergetcurrrecord")
+            && !self.declares(st, "onnewrecord")
+            && self.page_editable(st)
+            && ["AutoSplitKey", "DelayedInsert"].iter().all(|name| {
+                effective_prop(&self.engine(), object, name)
+                    .is_ok_and(|v| v.is_none_or(|v| v.trim().eq_ignore_ascii_case("false")))
+            })
+    }
+
+    pub(in crate::pages) fn measured_new_part_link(&self, host: &St, control: usize) -> bool {
+        page_of(&self.engine, host).controls[control]
+            .part_link
+            .as_ref()
+            .is_some_and(|link| {
+                link.provider.is_none() && matches!(link.entries.as_slice(), [ir::LinkEntry::Field(_, _)])
+            })
+    }
+
     /// The blank line of a part that shows no row of an editable host, as the host opens or the part is linked afresh: the
     /// client runs the part's OnNewRecord three times, the link field validated before the first and the third
     /// (pages/parts/PartLineBeforeHostKey.al:672 PYB_OpenNew_Document_LogOnly `L.OnValidate(Document No.): |
@@ -54,30 +77,24 @@ impl Session {
                     .host
                     .clone()
                     .and_then(|(host, control)| host.upgrade().map(|host| (host, control)));
-                let measured = from_row
-                    && self.engine.object_facts[object].page_type_lower() == "listpart"
-                    && self.unextended_unsubscribed(st)
-                    && self.declares(st, "onaftergetcurrrecord")
-                    && !self.declares(st, "onnewrecord")
-                    && self.page_editable(st)
-                    && ["AutoSplitKey", "DelayedInsert"].iter().all(|name| {
-                        effective_prop(&self.engine(), object, name)
-                            .is_ok_and(|v| v.is_none_or(|v| v.trim().eq_ignore_ascii_case("false")))
-                    })
-                    && host.is_some_and(|(host, control)| {
+                let measured_part = from_row
+                    && self.measured_new_empty_part_shape(st)
+                    && host.as_ref().is_some_and(|(host, control)| {
+                        self.page_editable(host)
+                            && self.unextended_unsubscribed(host)
+                            && self.measured_new_part_link(host, *control)
+                    });
+                let measured = measured_part
+                    && host.as_ref().is_some_and(|(host, _)| {
                         self.engine.object_facts[host.borrow().object as usize].page_type_lower() == "card"
                             && host.borrow().test_open_edit()
-                            && self.page_editable(&host)
-                            && self.unextended_unsubscribed(&host)
-                            && page_of(&self.engine, &host).controls[control]
-                                .part_link
-                                .as_ref()
-                                .is_some_and(|link| {
-                                    link.provider.is_none()
-                                        && matches!(link.entries.as_slice(), [ir::LinkEntry::Field(_, _)])
-                                })
                     });
-                if !measured {
+                let local_trapped =
+                    host.filter(|(host, _)| measured_part && !measured && self.trapped_card_with_linked_parts(host));
+                if let Some((host, _)) = local_trapped {
+                    host.borrow_mut().trapped_empty_part_skipped = true;
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LocalTrappedCardEmptyPart);
+                } else if !measured {
                     return unsupported(
                         "OnAfterGetCurrRecord of an empty part while its host runs New() (whether and how often BC runs it is not pinned)",
                     );
