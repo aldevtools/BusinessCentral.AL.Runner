@@ -15,9 +15,9 @@ use al_test_cli::report::Outcome;
 const PROBE: &str = include_str!("../../../../tests/neighbors/10169-joined-beside/src/ProbeJoinedBeside.al");
 
 /// The corpus follow-up of pull request 1908 (not yet opened), whole, as the neighbor app holds it:
-/// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al, one fact changed from a page of 1908
-/// each, LT NW9 Tests :1599 (6 cells, :1610-:1680) and LT NW9 Relation Tests :1832 (1 cell, :1843) green on BC 29.1 OnPrem in
-/// 3 runs of 3.
+/// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al, one fact changed from an And page
+/// and from an Or page of 1908 each, LT NW9 Tests :2712 (12 cells, :2721-:2875) and LT NW9 Relation Tests :3119 (2 cells,
+/// :3128 and :3142) green on BC 29.1 OnPrem in 3 runs of 3.
 const SHAPES: &str = include_str!("../../../../tests/neighbors/10169-joined-beside/src/ProbeJoinedBesideShapes.al");
 
 /// The cells of LT NW4 (beside an array element, a cue-group FactBox, a FactBox enqueuing through a procedure, the three at
@@ -45,16 +45,17 @@ fn issue_10169_joined_visible_beside_cells() {
     }
 }
 
-/// The seven shapes of the follow-up pass, flagged with the entry: the cue part of 1908 without the joined Visible, a
-/// Visible() read of the action with no Visible property, a FactBox with an OnPageBackgroundTaskError, the cue part in the
-/// cuegroup part's layout, an array of Text with no length, a FactBox enqueuing through a procedure that is not local, and a
-/// Caption on the other action of the relation page.
+/// The fourteen cells of the follow-up pass, flagged with the entry, each fact alone beside either joined form: the cue part
+/// of 1908 without the joined Visible, a Visible() read of the action with no Visible property (on the Array And, Array Or
+/// and Cue And pages), a FactBox with an OnPageBackgroundTaskError, the cue part in the cuegroup part's layout, an array of
+/// Text with no length, a FactBox enqueuing through a procedure that is not local, and a Caption on the other action of the
+/// relation page.
 #[test]
 fn issue_10169_joined_visible_beside_shapes() {
     let src = format!("{PROBE}\n{SHAPES}");
     let mut o = super::outside_fb_8712::outcomes(&src, "LT NW9 Tests");
     o.extend(super::outside_fb_8712::outcomes(&src, "LT NW9 Relation Tests"));
-    assert_eq!(o.len(), 7);
+    assert_eq!(o.len(), 14);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
         for id in [ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedJoinedVisibleBeside] {
@@ -63,25 +64,16 @@ fn issue_10169_joined_visible_beside_shapes() {
     }
 }
 
-/// One step beyond the follow-up's shapes, not run on BC yet (pending the maintainer's run): the task-error FactBox and the
-/// arrays of Text with no length on the Array Or page, ClearNote's Visible() read on the Cue And page, and the captioned
-/// ClearNote on the relation Or page. Each keeps main's refusal until BC measures it.
+/// Beyond the follow-up, run on BC 29.1 (3 runs of 3, each shows and saves the row) but not measured in the corpus this
+/// round: two facts at once, a background task that fails, and an array of three elements. Each keeps its refusal.
 #[test]
-fn issue_10169_joined_visible_beside_beyond_refused() {
-    const BEYOND: &str =
-        include_str!("../../../../tests/neighbors/10169-joined-beside/src/NeighborsJoinedBesideBeyond.al");
-    let src = format!("{PROBE}\n{SHAPES}\n{BEYOND}");
-    let mut o = super::outside_fb_8712::outcomes(&src, "LT NW9 Beyond Tests");
-    o.extend(super::outside_fb_8712::outcomes(&src, "LT NW9 Beyond Relation Tests"));
-    assert_eq!(o.len(), 4);
+fn issue_10169_joined_visible_beside_unmeasured_refused() {
+    const REFUSED: &str =
+        include_str!("../../../../tests/neighbors/10169-joined-beside/src/NeighborsJoinedBesideRefused.al");
+    let src = format!("{PROBE}\n{SHAPES}\n{REFUSED}");
+    let o = super::outside_fb_8712::outcomes(&src, "LT NW9 Refusal Neighbor Tests");
+    assert_eq!(o.len(), 3);
     for (name, r, _) in &o {
-        if name.ends_with("ReadingOtherActionVisible") {
-            assert!(
-                matches!(r, Outcome::NotRun(why) if why.starts_with("a call on a List page with a CardPart FactBox")),
-                "{name}: {r:?}"
-            );
-        } else {
-            super::outside_fb_8712::assert_main_refusal(name, r);
-        }
+        super::outside_fb_8712::assert_main_refusal(name, r);
     }
 }
