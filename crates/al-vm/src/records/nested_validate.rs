@@ -56,7 +56,7 @@ pub(crate) enum ProcXrec {
     /// stays in the procedure, as on a plain call.
     PlainWith(Fields),
     /// The blank xRec of a plain call, marked with this `RecordState::unpinned_buffer` reason ([`XREC_OF_RUNNING_CALL`], or
-    /// `ext_trigger_xrec.rs` `XREC_OF_EXT_INSERT_DELETE_TRIGGER`).
+    /// an `ext_trigger_xrec.rs` `ExtXrecMiss` mark).
     PlainUnpinned(&'static str),
 }
 

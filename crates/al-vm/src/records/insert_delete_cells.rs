@@ -4,12 +4,13 @@
 //! - [`CellReads::measured`]: the record methods on Rec that leave the call measured, by where they run: the reads of Rec's
 //!   identity that Base Application's own subscribers run, and the methods the table's own
 //!   `OnInsert` or `OnDelete` may run for a single `Insert(true)` or `Delete(true)`;
-//! - `Session::call_site_measured`: the routines a measured call may stand in.
+//! - `Session::call_site_miss`: the routines a measured call may stand in.
 //!
 //! Every other shape keeps main's answer (the gate returns no call).
 //!
-//! Entry points: [`CellReads::measured`], `Session::call_site_measured`.
+//! Entry points: [`CellReads::measured`], `Session::call_site_miss`.
 
+use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::CallKind;
 use crate::Session;
 use al_builtins::record_op::RecordOp;
@@ -76,18 +77,22 @@ impl Session {
     /// Not measured, so main's answer: a codeunit's `OnRun` (the cells start it by `Codeunit.Run(Codeunit::X)`; the runner does
     /// not tell that from `Cu.Run()`), a procedure that such a trigger or subscriber called, another trigger, a table event
     /// subscriber.
-    pub(super) fn call_site_measured(&self, kind: CallKind, table: usize) -> bool {
-        if self.no_trigger_frame() {
-            return true;
+    ///
+    /// Not measured: the first fact that does not hold, of the alternative whose frame stands right above the call (the test
+    /// method's frames when it is neither).
+    pub(super) fn call_site_miss(&self, kind: CallKind, table: usize) -> Result<(), ExtXrecMiss> {
+        let direct = self.plain_frames_miss(self.frames.len());
+        if direct.is_ok() {
+            return direct;
         }
         let Some(top) = self.frames.len().checked_sub(1) else {
-            return false;
+            return direct;
         };
         let objects = &self.engine.program.objects;
         let (o, f) = (self.frames[top], &self.call_stack[top]);
         let routine = &objects[o].routines[f.routine];
         if f.event {
-            return false;
+            return direct;
         }
         let trigger = match kind {
             CallKind::Insert => "OnInsert",
@@ -100,7 +105,7 @@ impl Session {
             && routine.name.eq_ignore_ascii_case(trigger)
             && self.statement_table_triggers.contains(&top);
         if other_table_trigger {
-            return self.plain_frames_below(top);
+            return self.plain_frames_miss(top);
         }
         let subscribed = self.engine.events.subscriptions_of(o, f.routine);
         let integration_subscriber = !routine.is_trigger
@@ -109,6 +114,9 @@ impl Session {
                 && objects[*p].kind == ObjKind::Codeunit
                 && self.call_stack[top - 1].event
                 && Self::has_attribute(&objects[*p].routines[self.call_stack[top - 1].routine], "IntegrationEvent"));
-        integration_subscriber && self.plain_frames_below(top - 1)
+        if integration_subscriber {
+            return self.plain_frames_miss(top - 1);
+        }
+        direct
     }
 }

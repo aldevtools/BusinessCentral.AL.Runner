@@ -8,13 +8,13 @@
 //! does not reach it (XRecInsDelTests.al:694, :1217; XRecInsDelTwoTests.al:199; XRecPartialDepTests.al `*_SubscriberWrites`).
 //!
 //! The call shape is one allowlist predicate (`Session::insert_delete_call`), every fact by equality: among them, the
-//! extensions run their triggers in a measured order (`Session::ext_order_measured`: at most one extension of each app
+//! extensions run their triggers in a measured order (`Session::ext_order_miss`: at most one extension of each app
 //! declares each insert and delete trigger; the table, the apps and the count of extensions are no fact of the xRec),
 //! the record had no `Record.Copy` into it, and the call stands in a test method or procedures without attributes it called
 //! (no handler), or in another table's insert or delete trigger or an integration event subscriber called from there
-//! (`Session::call_site_measured`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
-//! the extension's
-//! triggers, and the table's own xRec of the insert or delete arm (with the rule of corpus PR 1611 there,
+//! (`Session::call_site_miss`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
+//! the extension's triggers (its mark names the first fact that does not hold, `ExtXrecMiss`), and the table's own xRec of
+//! the insert or delete arm (with the rule of corpus PR 1611 there,
 //! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it.
 //!
 //! In an extension's trigger the xRec carries [`XREC_OF_INSERT_DELETE_CALL`]: its fields and `Format` read, and only the record
@@ -37,7 +37,7 @@
 //! Entry points: `Session::insert_delete_call`, `Session::run_insert_delete_ext_trigger`,
 //! `Session::run_insert_delete_table_trigger`, `Session::insert_delete_proc_xrec`.
 
-use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, WatchedBy, XREC_OF_EXT_INSERT_DELETE_TRIGGER};
+use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
 use super::insert_delete_cells::CellReads;
 use super::nested_validate::ProcXrec;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
@@ -240,22 +240,39 @@ pub(super) fn filters_as_measured(r: &RecordState, delete_all: bool) -> bool {
 /// `SetLoadFields`, the session company (also after `ChangeCompany(CompanyName())`, :765, :1079), normal or temporary (:329,
 /// :740, :1100), marks only with `MarkedOnly` (:856, :1055), a declared key (:881) in ascending order.
 pub(super) fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
-    r.unpinned_buffer.is_none()
-        && !r.fields_from_other
-        && !r.copied_in
-        && r.load.request.is_none()
-        && !r.load.partial
-        && r.company.is_none()
-        && r.marks.is_empty() == !r.marked_only
-        && r.adhoc.is_none()
-        && r.ascending
-        && r.field_descending == 0
-        && filters_as_measured(r, delete_all)
+    record_miss(r, delete_all).is_ok()
+}
+
+/// [`record_as_measured`], with the first fact that does not hold.
+fn record_miss(r: &RecordState, delete_all: bool) -> Result<(), ExtXrecMiss> {
+    let facts = [
+        (r.unpinned_buffer.is_none(), ExtXrecMiss::RecordMarked),
+        (!r.fields_from_other, ExtXrecMiss::FieldsFromOther),
+        (!r.copied_in, ExtXrecMiss::CopiedIn),
+        (r.load.request.is_none() && !r.load.partial, ExtXrecMiss::LoadFields),
+        (r.company.is_none(), ExtXrecMiss::OtherCompany),
+        (r.marks.is_empty() == !r.marked_only, ExtXrecMiss::Marks),
+        (
+            r.adhoc.is_none() && r.ascending && r.field_descending == 0,
+            ExtXrecMiss::KeyOrder,
+        ),
+        (filters_as_measured(r, delete_all), ExtXrecMiss::Filters),
+    ];
+    first_miss(facts)
+}
+
+/// The miss of the first fact of `facts` that does not hold.
+fn first_miss<const N: usize>(facts: [(bool, ExtXrecMiss); N]) -> Result<(), ExtXrecMiss> {
+    facts
+        .into_iter()
+        .find(|(holds, _)| !holds)
+        .map_or(Ok(()), |(_, miss)| Err(miss))
 }
 
 impl Session {
-    /// The measured call of statement `kind` on `rec` (table `t`), taken before the `OnBefore...Event` subscribers run, or `None`
-    /// (main's xRec everywhere). `Insert(true)` and `Delete(true)` (:69, :513) as `Insert(false)` and `Delete(false)`, which run
+    /// The measured call of statement `kind` on `rec` (table `t`), taken before the `OnBefore...Event` subscribers run, or the
+    /// first fact of its shape that does not hold (main's xRec everywhere; the extensions' triggers get it as their mark).
+    /// `Insert(true)` and `Delete(true)` (:69, :513) as `Insert(false)` and `Delete(false)`, which run
     /// no trigger but the events, where a subscriber's `Rec.ReadXRec()` reads Rec at the call too (XRecInsDelTwoTests.al:179,
     /// :482). `of_al`: the statement of AL code on a Record variable (not RecordRef, a page, a report or an XmlPort);
     /// `delete_all`: the record of such a `DeleteAll` whose row `rec` is (per row xRec is the row as read with the caller's
@@ -268,17 +285,18 @@ impl Session {
         of_al: bool,
         rec: &Rec,
         delete_all: Option<&Rec>,
-    ) -> Option<CallXRec> {
+    ) -> Result<CallXRec, ExtXrecMiss> {
         let table = t.object as usize;
         let caller = delete_all.unwrap_or(rec);
-        let measured = of_al
-            && self.ext_order_measured(t)
-            && self.tx.try_depth == 0
-            && self.call_site_measured(kind, table)
-            && record_as_measured(&caller.borrow(), delete_all.is_some());
-        if !measured {
-            return None;
+        if !of_al {
+            return Err(ExtXrecMiss::NotAlStatement);
         }
+        self.ext_order_miss(t)?;
+        if self.tx.try_depth != 0 {
+            return Err(ExtXrecMiss::InTryFunction);
+        }
+        self.call_site_miss(kind, table)?;
+        record_miss(&caller.borrow(), delete_all.is_some())?;
         let xrec_named = self.table_code_names_xrec(table);
         let touched = Rc::new(Cell::new(false));
         let handle = Rc::as_ptr(rec) as usize;
@@ -311,7 +329,7 @@ impl Session {
             xrec_named,
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
-        Some(CallXRec {
+        Ok(CallXRec {
             live,
             calls: self.insert_delete_calls.clone(),
             watch: self.ext_before_watch.clone(),
@@ -322,13 +340,14 @@ impl Session {
     /// each app declares each of the six triggers, leaving out the extensions the table's own app ships (corpus PR 1829
     /// XRecMsTablesTests.al:109-612 ran Base Application's tables with them). `ext_validate_order.rs` `cross_app_order` gives the
     /// measured app order only for one extension per app; with two, main's id order runs, where the cells "XA XSM Many8" and
-    /// "XA XSM Many10" (:637-738) expect the app order (review of PR 9995 r1, H1). Which table, which apps and how many
-    /// extensions are no fact of the xRec: every table and placement the probes ran gave the record at the call (corpus PRs
-    /// 1794, 1802, 1812, 1829, and 1885 XRecSitesPurchLineTests.al:94, :434, :764 on Purchase Line).
-    fn ext_order_measured(&self, t: &TableDef) -> bool {
+    /// "XA XSM Many10" (:637-738) expect the app order (review of PR 9995 r1, H1); else [`ExtXrecMiss::ExtensionOrder`]. Which
+    /// table, which apps and how many extensions are no fact of the xRec: every table and placement the probes ran gave the
+    /// record at the call (corpus PRs 1794, 1802, 1812, 1829, and 1885 XRecSitesPurchLineTests.al:94, :434, :764 on Purchase
+    /// Line).
+    fn ext_order_miss(&self, t: &TableDef) -> Result<(), ExtXrecMiss> {
         let objects = &self.engine.program.objects;
         let table_app = objects[t.object as usize].app;
-        MEASURED_CROSS_APP_TRIGGERS.iter().all(|name| {
+        let measured = MEASURED_CROSS_APP_TRIGGERS.iter().all(|name| {
             let mut apps: Vec<u32> = self
                 .ext_triggers(t, name)
                 .iter()
@@ -339,7 +358,8 @@ impl Session {
             apps.sort_unstable();
             apps.dedup();
             apps.len() == declaring
-        })
+        });
+        if measured { Ok(()) } else { Err(ExtXrecMiss::ExtensionOrder) }
     }
 
     /// The call runs in a `[Test]` method or in procedures it called: from the newest `[Test]` method frame up, every frame runs a
@@ -354,27 +374,46 @@ impl Session {
     /// [`Self::no_trigger_frame`] for the frames below `end`: the call stands in the routine of frame `end`, which a `[Test]`
     /// method or a procedure it called called.
     pub(super) fn plain_frames_below(&self, end: usize) -> bool {
+        self.plain_frames_miss(end).is_ok()
+    }
+
+    /// [`Self::plain_frames_below`], with the first fact that does not hold: of the first frame from the test method up.
+    pub(super) fn plain_frames_miss(&self, end: usize) -> Result<(), ExtXrecMiss> {
         let objects = &self.engine.program.objects;
         let Some(test) = (0..end)
             .rev()
             .find(|&i| !self.call_stack[i].event && self.is_test_method(self.frames[i], self.call_stack[i].routine))
         else {
-            return false;
+            return Err(ExtXrecMiss::NoTestMethod);
         };
-        (test..end).all(|i| {
+        (test..end).try_for_each(|i| {
             let (o, f) = (self.frames[i], &self.call_stack[i]);
             let routine = &objects[o].routines[f.routine];
-            !f.event
-                && !routine.is_trigger
-                && (i == test || routine.attributes.is_empty())
-                && self.engine.events.subscriptions_of(o, f.routine).is_empty()
+            first_miss([
+                (!f.event, ExtXrecMiss::EventFrame),
+                (!routine.is_trigger, ExtXrecMiss::TriggerFrame),
+                (i == test || routine.attributes.is_empty(), ExtXrecMiss::AttributeFrame),
+                (
+                    self.engine.events.subscriptions_of(o, f.routine).is_empty(),
+                    ExtXrecMiss::EventFrame,
+                ),
+            ])
         })
     }
 
     /// Whether the call is still in its measured shape: no unmeasured method ran on Rec, its view is the view at the call, and no
     /// trigger changed its xRec.
     fn call_measured_now(live: &LiveCall, rec: &Rec) -> bool {
-        !live.touched.get() && !live.changed.get() && XrecView::of(&rec.borrow()).same(&live.view)
+        Self::call_miss_now(live, rec).is_ok()
+    }
+
+    /// [`Self::call_measured_now`], with the first fact that does not hold.
+    fn call_miss_now(live: &LiveCall, rec: &Rec) -> Result<(), ExtXrecMiss> {
+        first_miss([
+            (!live.touched.get(), ExtXrecMiss::RecTouched),
+            (!live.changed.get(), ExtXrecMiss::XrecChanged),
+            (XrecView::of(&rec.borrow()).same(&live.view), ExtXrecMiss::ViewChanged),
+        ])
     }
 
     /// The xRec of the table's own `OnInsert` or `OnDelete`. In a measured call on a table outside Microsoft's apps: the fields
@@ -413,24 +452,22 @@ impl Session {
         t: &TableDef,
         name: &str,
         rec: &Rec,
-        call: Option<&CallXRec>,
+        call: Result<&CallXRec, &ExtXrecMiss>,
     ) -> Result<(), Signal> {
-        let Some(call) = call else {
-            return self.run_ext_trigger_unmeasured_xrec(t, name, rec);
+        let call = match call {
+            Ok(call) => call,
+            Err(miss) => return self.run_ext_trigger_unmeasured_xrec(t, name, rec, *miss),
         };
         let live = &call.live;
         for (o, r) in self.ext_triggers_in_order(t, name) {
-            let measured = Self::call_measured_now(live, rec);
+            let miss = Self::call_miss_now(live, rec);
+            let measured = miss.is_ok();
             let x = if measured {
                 live.xrec(rec)
             } else {
                 Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec())
             };
-            x.borrow_mut().unpinned_buffer = Some(if measured {
-                XREC_OF_INSERT_DELETE_CALL
-            } else {
-                XREC_OF_EXT_INSERT_DELETE_TRIGGER
-            });
+            x.borrow_mut().unpinned_buffer = Some(miss.map_or_else(ExtXrecMiss::mark, |()| XREC_OF_INSERT_DELETE_CALL));
             if measured && !live.statement {
                 self.xrec_operation.note_delete_all_row_xrec();
             }

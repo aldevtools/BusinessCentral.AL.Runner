@@ -1,8 +1,7 @@
 //! The one owner of "app a depends on app b" at run time: built once per program from `Program::apps` (each app's
 //! `dependencies` by app id), read by the subscriber order across apps (`dispatch.rs`), the visit order of BC
 //! (`dispatch::visit_orders`, `ext_validate_order.rs`), `ModuleInfo.Dependencies` (`lib.rs`), name lookup from an app
-//! (`platform/objects.rs`), the module lookup (`ctx.rs`), the xRec placement cells (`records/insert_delete_xrec.rs`) and
-//! the partner login replay and the install order (`al-testrun`).
+//! (`platform/objects.rs`), the module lookup (`ctx.rs`) and the partner login replay and the install order (`al-testrun`).
 //!
 //! An app's `dependencies` may hold ids a corpus run added for the app's floors (`AppInfo::implied_dependencies`,
 //! assumption `application-floor-implies-dependencies`, al-runner issue 10087). Every question goes through
@@ -147,11 +146,6 @@ impl<'g> View<'g> {
             .and_then(|r| r.get(b))
             .copied()
             .unwrap_or(false)
-    }
-
-    /// Whether app `a` names app `b` as a dependency of its own.
-    pub fn depends_directly(&self, a: usize, b: usize) -> bool {
-        self.graph.direct.get(a).is_some_and(|d| d.contains(&b))
     }
 
     /// The apps app `a` names as dependencies, in ascending lower-case app id.
