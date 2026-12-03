@@ -160,13 +160,12 @@ pub fn serve(daemon: &[String]) -> Result<(), String> {
                     let id = ids.entry_ids.lock().ok().and_then(|v| v.get(k).cloned());
                     line.insert("entry".into(), id.unwrap_or(json!(k)));
                 }
-                // What the test's code did (`captureValues`, `iterationTracking`): the values and loops are part of the
-                // line, and so are the frames of a failure (`run::line_extras`).
+                // What the test's code did (`captureValues`, `iterationTracking`): the values, loops and tagged messages
+                // are part of the line (al-runner issue 9984), and so are the frames of a failure (`run::line_extras`).
                 if let Some(Value::Object(c)) = captured {
-                    for key in ["capturedValues", "loops", "capturedValuesTruncated", "frames"] {
-                        if let Some(v) = c.get(key) {
-                            line.insert(key.into(), v.clone());
-                        }
+                    copy_capture(&mut line, &c);
+                    if let Some(m) = c.get("messages") {
+                        line.insert("messages".into(), m.clone());
                     }
                 }
                 out(&Value::Object(line));
@@ -295,14 +294,28 @@ fn flag(fields: &Map<String, Value>, name: &str) -> Result<bool, String> {
     }
 }
 
-/// `runTests`'s `coverage`: whether statements are counted, and whether the `coverage` list holds only those that ran
-/// (`"hit"`, issue 8244) rather than every statement with its runs.
+/// The `coverage` field of `runTests` and `execute`: whether statements are counted, and whether the `coverage` list
+/// holds only those that ran (`"hit"`, issues 8244 and 9983) rather than every statement with its runs.
 fn coverage_field(fields: &Map<String, Value>) -> Result<(bool, bool), String> {
     match fields.get("coverage") {
         None | Some(Value::Null) => Ok((false, false)),
         Some(Value::Bool(b)) => Ok((*b, false)),
         Some(Value::String(s)) if s == "hit" => Ok((true, true)),
         Some(_) => Err("`coverage` is true, false or \"hit\"".into()),
+    }
+}
+
+/// The fields the run adds to a test line (`capture::json`, and the frames of a failure, `run::with_frames`), on
+/// `runTests` and `execute` alike. The tagged `messages` are not among them: a `runTests` test line carries its own,
+/// `execute` puts them on its response.
+const LINE_CAPTURE: [&str; 4] = ["capturedValues", "loops", "capturedValuesTruncated", "frames"];
+
+/// Copies the `LINE_CAPTURE` fields of a test's capture onto its line.
+fn copy_capture(line: &mut Map<String, Value>, capture: &Map<String, Value>) {
+    for key in LINE_CAPTURE {
+        if let Some(v) = capture.get(key) {
+            line.insert(key.into(), v.clone());
+        }
     }
 }
 
@@ -1014,11 +1027,14 @@ fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flag
         }
         warnings.push("`testIsolation` has no effect on `execute`: one OnRun trigger runs".into());
     }
-    let (want_coverage, want_per_test) = match (flag(fields, "coverage"), flag(fields, "perTestCoverage")) {
-        (Ok(c), Ok(p)) => (c || p, p),
+    // One parser of `coverage` for `runTests` and `execute` (al-runner issue 9983).
+    let ((covered, hit_only), want_per_test) = match (coverage_field(fields), flag(fields, "perTestCoverage")) {
+        (Ok(c), Ok(p)) => (c, p),
         (Err(e), _) | (_, Err(e)) => return error(e),
     };
+    let want_coverage = covered || want_per_test;
     a.coverage = want_coverage;
+    a.coverage_hit_only = hit_only;
     a.capture = al_vm::CaptureConfig {
         values: flag(fields, "captureValues").unwrap_or(false),
         loops: flag(fields, "iterationTracking").unwrap_or(false),
@@ -1078,11 +1094,7 @@ fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flag
                 }
                 // What the code did. The tagged messages are the response's, not the test's.
                 if let Some(Some(Value::Object(c))) = report.captured.get(i) {
-                    for key in ["capturedValues", "loops", "capturedValuesTruncated", "frames"] {
-                        if let Some(v) = c.get(key) {
-                            line.insert(key.into(), v.clone());
-                        }
-                    }
+                    copy_capture(&mut line, c);
                     if let Some(Value::Array(m)) = c.get("messages") {
                         tagged_messages.extend(m.iter().cloned());
                     }
