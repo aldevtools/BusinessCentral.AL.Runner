@@ -109,6 +109,7 @@ codeunit 50110 "N10221 Log"
         Entries: Text;
         FromId: Integer;
         ToId: Integer;
+        ReplaceDocument: Boolean;
 
     procedure Add(Entry: Text)
     begin
@@ -128,6 +129,17 @@ codeunit 50110 "N10221 Log"
     begin
         FromId := NewFrom;
         ToId := NewTo;
+        ReplaceDocument := false;
+    end;
+
+    procedure SetReplace(NewReplace: Boolean)
+    begin
+        ReplaceDocument := NewReplace;
+    end;
+
+    procedure Replace(): Boolean
+    begin
+        exit(ReplaceDocument);
     end;
 
     procedure SwapTo(ReportId: Integer): Integer
@@ -160,6 +172,10 @@ codeunit 50111 "N10221 Subs"
     local procedure OnReady(ObjectId: Integer; ObjectPayload: JsonObject; DocumentStream: InStream; var TargetStream: OutStream; var Success: Boolean)
     begin
         N10221Log.Add(StrSubstNo('Ready(%1)', ObjectId));
+        if N10221Log.Replace() then begin
+            TargetStream.WriteText('replaced');
+            Success := true;
+        end;
     end;
 }
 
@@ -319,6 +335,42 @@ codeunit 50112 "N10221 Tests"
         Start(Subs, Report::"N10221 Print PA", Report::"N10221 Print PB");
         Report.Execute(Report::"N10221 Print PA", '');
         CheckLog('Sub(50112,Execute);PB-pre;');
+    end;
+
+    [Test]
+    procedure Xml_NoLayout_ReadyReplaces()
+    var
+        Subs: Codeunit "N10221 Subs";
+        Xml: Text;
+    begin
+        // A subscriber that sets Success saves its TargetStream instead of the dataset (PeVTests.al:513 for RDLC).
+        Start(Subs, 0, 0);
+        N10221Log.SetReplace(true);
+        Xml := SaveXml(Report::"N10221 NoLayout A", '');
+        if Xml <> 'replaced' then
+            Error('saved: %1', CopyStr(Xml, 1, 300));
+        CheckLog('Sub(50110,SaveAs);A-init;Ready(50110);');
+    end;
+
+    [Test]
+    procedure Xml_Variable_NoLayout_ReadyReplaces()
+    var
+        Subs: Codeunit "N10221 Subs";
+        Rep: Report "N10221 NoLayout A";
+        TempBlob: Codeunit "Temp Blob";
+        OutStr: OutStream;
+        InStr: InStream;
+        Xml: Text;
+    begin
+        Start(Subs, 0, 0);
+        N10221Log.SetReplace(true);
+        TempBlob.CreateOutStream(OutStr);
+        Rep.SaveAs('', ReportFormat::Xml, OutStr);
+        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
+        InStr.Read(Xml);
+        if Xml <> 'replaced' then
+            Error('saved: %1', CopyStr(Xml, 1, 300));
+        CheckLog('A-init;Ready(50110);');
     end;
 
     [Test]

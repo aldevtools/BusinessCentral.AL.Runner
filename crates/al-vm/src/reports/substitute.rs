@@ -1,12 +1,11 @@
 //! `SubstituteReport` of a static report call and the `OnDocumentReady` of an Xml `SaveAs`: which call shapes raise them
 //! (`static_save_shape`, one row per pinned or measured shape), which report runs after a subscriber set another one
 //! (`static_save_start`, `Report.Print` through `print_substitute`), and when such a run rests on the assumption
-//! `substitute-report-every-layout` (`mark_if_seen`).
+//! `substitute-report-every-layout`.
 //!
-//! Base Application's ReportManagement subscribes to SubstituteReport and OnDocumentReady in every run with Base
-//! Application and only raises its own events from there. A shape that only the probe measures marks the assumption when
-//! the run can differ from what the runtime answered before: a subscriber set another report, or a subscriber other than
-//! ReportManagement's (or one to ReportManagement's OnAfter event) listens.
+//! A shape that only the probe measures marks the assumption only when a subscriber changes the result: it sets
+//! NewReportId to another report (`raise_static_substitute`), or sets Success in OnDocumentReady (`raise_document_ready`).
+//! A subscriber that only listens marks nothing.
 
 use super::{Inst, SaveTarget, Schema, dependency_items};
 use crate::{Session, Signal};
@@ -23,7 +22,7 @@ const PRINT: i32 = 3;
 
 /// What decides a fact of one call shape: a corpus pin, the probe of the assumption, or nothing (the event is not raised).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Fact {
+pub(super) enum Fact {
     Pinned,
     Assumed,
     No,
@@ -110,8 +109,8 @@ impl Session {
         }
     }
 
-    /// The start of a static `Report.SaveAs(Number, ...)`: the report that runs, its schema, and whether OnDocumentReady
-    /// follows the Xml dataset.
+    /// The start of a static `Report.SaveAs(Number, ...)`: the report that runs, its schema, and what decides that
+    /// OnDocumentReady follows the Xml dataset (`Fact::No`: it does not).
     ///
     /// A report a subscriber sets runs instead. Pinned: an RDLC layout for an RDLC layout in Xml (PeVTests.al:484, with
     /// parameters or a record :688), and any report for a processing-only one in Xml (Y14ReportSubstitute.al:389 `B-init;`,
@@ -130,7 +129,7 @@ impl Session {
         parameters: &str,
         record_ref: Option<&Value>,
         target: &SaveTarget,
-    ) -> Result<(Inst, Schema, bool), Signal> {
+    ) -> Result<(Inst, Schema, Fact), Signal> {
         let (inst, schema) = self.report_by_number(id, args.first())?;
         let pinned = dependency_items::check_static_save(&schema, format, parameters, record_ref, target)?;
         let call = Call {
@@ -165,17 +164,13 @@ impl Session {
         let (inst, schema, ran) = run;
         let document_ready = call.format == "Xml"
             && call.stream
-            && ran.raise != Fact::No
             && ran.source != Source::ProcessingOnly
             && self.reporting_subscribed("ondocumentready");
-        if document_ready && ran.raise == Fact::Assumed {
-            self.mark_if_seen("ondocumentready", "onafterdocumentready");
-        }
-        Ok((inst, schema, document_ready))
+        Ok((inst, schema, if document_ready { ran.raise } else { Fact::No }))
     }
 
-    /// Whether an Xml `SaveAs` to a stream on a report variable raises OnDocumentReady after the dataset (it raises no
-    /// SubstituteReport). Pinned for a report with an RDLC layout without a record, with or without parameters
+    /// What decides that an Xml `SaveAs` to a stream on a report variable raises OnDocumentReady after the dataset (it
+    /// raises no SubstituteReport; `Fact::No`: it does not). Pinned for a report with an RDLC layout without a record, with or without parameters
     /// (events/platform-triggers/PeVTests.al:688 `saveas var xml` `OnDocumentReady(69860,in=No);`;
     /// ReportEventsMoreCallForms.al:112-113 `saveas var params xml`). Measured by the probe of
     /// `substitute-report-every-layout`: a report with no layout, without parameters and record. Not for any other.
@@ -186,20 +181,17 @@ impl Session {
         parameters: &str,
         record_ref: Option<&Value>,
         target: &SaveTarget,
-    ) -> bool {
+    ) -> Fact {
         if format != "Xml" || !matches!(target, SaveTarget::Stream(_)) || record_ref.is_some() {
-            return false;
+            return Fact::No;
         }
         if !self.reporting_subscribed("ondocumentready") {
-            return false;
+            return Fact::No;
         }
         match source_of(schema.report()) {
-            Source::Rdlc => true,
-            Source::NoLayout if parameters.is_empty() => {
-                self.mark_if_seen("ondocumentready", "onafterdocumentready");
-                true
-            }
-            _ => false,
+            Source::Rdlc => Fact::Pinned,
+            Source::NoLayout if parameters.is_empty() => Fact::Assumed,
+            _ => Fact::No,
         }
     }
 
@@ -242,7 +234,7 @@ impl Session {
 
     /// Raises SubstituteReport for `report_id` when something subscribes to it, the parameters as RequestPageXml
     /// (Y14ReportSubstitute.al:389 `xmlLen=155`), and answers the report id a subscriber set, if another one. `assumed`: the
-    /// shape rests on the probe; the run marks the assumption when it can differ (`mark_if_seen`).
+    /// shape rests on the probe; the run marks the assumption only when a subscriber set another report.
     fn raise_static_substitute(
         &mut self,
         report_id: i32,
@@ -257,8 +249,6 @@ impl Session {
         let swapped = (new != -1 && new != report_id).then_some(new);
         if assumed && swapped.is_some() {
             assume(Assumption::SubstituteReportEveryLayout);
-        } else if assumed {
-            self.mark_if_seen("substitutereport", "onaftersubstitutereport");
         }
         Ok(swapped)
     }
@@ -308,8 +298,9 @@ impl Session {
     /// dataset is made, and answers what a subscriber that set Success wrote to TargetStream: SaveAs saves that instead of
     /// the dataset (PeVTests.al:513). ObjectId is the report that ran (PeVTests.al:483) and Success is false on entry
     /// (:432). Not pinned, and refused: a use of ObjectPayload, a read of DocumentStream, and a TargetStream written
-    /// without Success.
-    pub(super) fn raise_document_ready(&mut self, schema: &Schema) -> Result<Option<Vec<u8>>, Signal> {
+    /// without Success. `fact`: what decides that the call raises the event; a subscriber that sets Success on a shape the
+    /// probe measures marks `substitute-report-every-layout`.
+    pub(super) fn raise_document_ready(&mut self, schema: &Schema, fact: Fact) -> Result<Option<Vec<u8>>, Signal> {
         use al_builtins::stream::{Encoding, InState};
         use al_builtins::value::LibraryValue;
         let stream = |name: &str, v: LibraryValue| Value::Library(name.into(), Rc::new(RefCell::new(v)));
@@ -340,7 +331,12 @@ impl Session {
         self.raise(&call, &mut args)?;
         let written = output.borrow().written;
         match args[4] {
-            Value::Boolean(true) => Ok(Some(output.borrow().bytes.clone())),
+            Value::Boolean(true) => {
+                if fact == Fact::Assumed {
+                    assume(Assumption::SubstituteReportEveryLayout);
+                }
+                Ok(Some(output.borrow().bytes.clone()))
+            }
             Value::Boolean(false) if !written => Ok(None),
             _ => unsupported(format!(
                 "OnDocumentReady of report \"{}\": a subscriber wrote TargetStream without setting Success (not pinned)",
@@ -353,22 +349,6 @@ impl Session {
         self.engine
             .events
             .is_subscribed(crate::events::REPORTING_TRIGGERS, event)
-    }
-
-    /// Marks `substitute-report-every-layout` when `event` of Reporting Triggers has a subscriber other than Base
-    /// Application's ReportManagement, or ReportManagement's `after` event has one: only then can a run of a shape the probe
-    /// measures differ from one that does not raise the event.
-    fn mark_if_seen(&self, event: &str, after: &str) {
-        let events = &self.engine.events;
-        let report_management = self.report_management_object();
-        let key = (crate::events::REPORTING_TRIGGERS, event.to_string());
-        let other = events
-            .subscribers_at(key.0, event)
-            .is_some_and(|list| list.iter().any(|s| Some(s.object) != report_management));
-        let after = report_management.is_some_and(|o| events.is_subscribed(o, after));
-        if other || after || events.missing.contains_key(&key) {
-            assume(Assumption::SubstituteReportEveryLayout);
-        }
     }
 }
 

@@ -2567,11 +2567,11 @@ impl Session {
                     };
                     return self.render_custom_layout(&schema, &format, layout, bytes, &blob, filter_views);
                 }
-                if document_ready {
+                if matches!(document_ready, substitute::Fact::Pinned | substitute::Fact::Assumed) {
                     let SaveTarget::Stream(blob) = &target else {
                         unreachable!("only a stream target raises the events")
                     };
-                    if let Some(document) = self.raise_document_ready(&schema)? {
+                    if let Some(document) = self.raise_document_ready(&schema, document_ready)? {
                         al_builtins::stream::write_bytes(blob, &document);
                         return Ok(Value::Boolean(true));
                     }
