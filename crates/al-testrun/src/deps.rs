@@ -666,14 +666,19 @@ mod tests {
         dir
     }
 
-    fn json(id: &str, deps: &[&str]) -> String {
+    /// The `dependencies` array entries of an `app.json` naming `deps` (publisher `X`), comma separated.
+    fn dependency_list(deps: &[&str]) -> String {
         let deps: Vec<String> = deps
             .iter()
             .map(|d| format!(r#"{{"id":"{d}","name":"{d}","publisher":"X","version":"1.0.0.0"}}"#))
             .collect();
+        deps.join(",")
+    }
+
+    fn json(id: &str, deps: &[&str]) -> String {
         format!(
             r#"{{"id":"{id}","name":"{id}","publisher":"X","version":"1.0.0.0","dependencies":[{}]}}"#,
-            deps.join(",")
+            dependency_list(deps)
         )
     }
 
@@ -925,13 +930,9 @@ mod tests {
         let mut dirs = Vec::new();
         let mut apps = Vec::new();
         for (name, floor, declared) in floors {
-            let list: Vec<String> = declared
-                .iter()
-                .map(|d| format!(r#"{{"id":"{d}","name":"{d}","publisher":"X","version":"1.0.0.0"}}"#))
-                .collect();
             let text = format!(
                 r#"{{"id":"{name}","name":"{name}","publisher":"X","version":"1.0.0.0",{floor},"dependencies":[{}]}}"#,
-                list.join(",")
+                dependency_list(&declared)
             );
             dirs.push(app_folder(tmp.path(), name, &text, &[]));
             apps.push(AppSource {
