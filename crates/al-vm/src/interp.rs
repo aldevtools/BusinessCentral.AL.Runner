@@ -7,6 +7,9 @@ use crate::blob_transfer::{BlobMove, FieldKind, Holder};
 use crate::var_option::Store;
 use al_builtins::builtin_id::BuiltinId;
 
+/// A row of an array (`Engine::row_range`): its cells, first position, length and the dimensions it spans.
+type RowRange = (Cells, usize, usize, Vec<u32>);
+
 /// The start of the refusal of an index with fewer positions than the array has dimensions.
 const ROW_REFUSAL: &str = "a row of a ";
 
