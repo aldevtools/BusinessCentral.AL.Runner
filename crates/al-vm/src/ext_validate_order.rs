@@ -22,6 +22,8 @@
 //!   modify, delete and rename triggers of a table placed as in `records/same_dep_cell.rs` (its own app first; assumption
 //!   `table-ext-same-dependency-app`); where its readings differ, where the order moves only extensions whose trigger body
 //!   is empty, and for every other table-level shape across apps, main's id order runs, unflagged.
+//!   `Session::ext_trigger_order_measured` is the one answer to "is this order measured" for the readers whose result
+//!   depends on it (`records/insert_delete_xrec.rs` `ext_order_miss`).
 
 use crate::Session;
 use crate::dispatch::visit_orders;
@@ -194,6 +196,44 @@ impl Session {
         let mut sorted = triggers.to_vec();
         sorted.sort_by_key(|t| order.iter().position(|&a| a == app(t)));
         Some((sorted, assumption))
+    }
+
+    /// Whether the order in which the table extensions of `t` run table-level trigger `name` is measured:
+    /// - at most one of them holds a statement in it ([`Self::order_of_code`]): no order to see;
+    /// - those with a statement are of one app, as [`same_app_order`] knows them (pinned, or assumed: the reader that
+    ///   serves a run on this answer notes it with [`Self::note_same_app_code_order`]);
+    /// - they are of several apps and [`Self::cross_app_order`] gives their order.
+    ///
+    /// Every other shape runs main's id order ([`Self::ext_triggers_in_order`]), which no cell measures: four or more
+    /// extensions of one app, two or more of one app next to another app (corpus PR 1829 "XA XSM Many8" and "Many10" expect
+    /// the app order there), an extension in a Microsoft app or in the table's own app outside `records/same_dep_cell.rs`,
+    /// and apps whose visit order the readings do not agree on.
+    pub(crate) fn ext_trigger_order_measured(&self, t: &TableDef, name: &str) -> bool {
+        let triggers = self.ext_triggers(t, name);
+        let code = self.order_of_code(&triggers);
+        if code.len() <= 1 {
+            return true;
+        }
+        if let Some((_, order)) = self.same_app_code_order(&triggers) {
+            return order != SameAppOrder::Unknown;
+        }
+        self.cross_app_order(t, name, &triggers).is_some()
+    }
+
+    /// The extensions among `triggers` whose trigger holds a statement ([`Self::order_of_code`]), when there are two or
+    /// more and all are of one app, with what [`same_app_order`] knows of their order: the set the gate
+    /// ([`Self::ext_trigger_order_measured`]) reads and [`Self::note_same_app_code_order`] flags.
+    fn same_app_code_order(&self, triggers: &[(usize, usize)]) -> Option<(Vec<usize>, SameAppOrder)> {
+        self.one_app_order(self.order_of_code(triggers).iter().map(|&(e, _)| e).collect())
+    }
+
+    /// Notes the assumption where trigger `name` of the table extensions of `t` runs in the id order of two or three
+    /// extensions of one app whose trigger holds code ([`Self::same_app_code_order`]), outside the pinned pair. Called
+    /// only where that order is what lets a run go beyond main's answer: the extension triggers of an insert or delete
+    /// call main's placement refused (`records/insert_delete_xrec.rs` `ext_order_miss`, `run_insert_delete_ext_trigger`;
+    /// review of PR 10203 r3, H1). Every other run is flagged from main's declaring set ([`Self::note_same_app_ext_order`]).
+    pub(crate) fn note_same_app_code_order(&self, t: &TableDef, name: &str) {
+        self.note_one_app_order(t, name, self.same_app_code_order(&self.ext_triggers(t, name)));
     }
 
     /// `exts` with what [`same_app_order`] knows of their order, when there are two or more and all are of one app.

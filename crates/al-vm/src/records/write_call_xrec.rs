@@ -12,8 +12,9 @@
 //!   ([`Session::write_call_proc_xrec`]; acts `Proc`, `TableProc`, `ProcCuNoSub`, `ProcCuSub`).
 //! - The OnValidate of a Validate on Rec while the call runs gets a copy of the call's xRec, not Rec before the Validate
 //!   ([`Session::write_call_validate_xrec`]; acts `ValW`, `AssignValW`).
-//! - xRec's filters follow Rec: after `Rec.SetRange`, `xRec.GetFilters` shows the filter, in the same trigger and in later
-//!   ones ([`Session::follow_rec_filters`], run at every record method on a registered xRec; act `SetRange`).
+//! - On a normal record xRec's filters follow Rec: after `Rec.SetRange`, `xRec.GetFilters` shows the filter, in the same
+//!   trigger and in later ones ([`Session::follow_rec_filters`], run at every record method on a registered xRec; act
+//!   `SetRange`). On a temporary record xRec keeps its own filters (set M).
 //! - A `Modify(true)` in a trigger opens a call of its own, with its own copy; the outer call keeps its xRec (act
 //!   `ModifyTrue`, the newest call of a record handle answers).
 //!
@@ -62,6 +63,13 @@ pub(crate) fn measured_act(method: Option<RecordOp>) -> bool {
     method.is_some_and(|m| MEASURED_ACTS.contains(&m))
 }
 
+/// Whether an xRec of a call on `rec` takes Rec's filters: on a normal record (sets S, N, O1-O3,
+/// XRecRecMethodsSTests.al:2543 `S_Mod_TM_SetRange` `T.M! x=OLD,buf,sto,No,{V: flt}`); on a temporary record xRec keeps its
+/// own (set M, XRecRecMethodsMTests.al:162 `M_Ins_TI_SetRange` `T.I! x=NEW,buf,buf,No r=NEW,buf,buf,No,{V: flt}`).
+fn follows_filters(rec: &Rec) -> bool {
+    !rec.borrow().temporary
+}
+
 /// The calls of [`WriteCall`] still running (`Session::write_calls`), newest last. A [`WriteCallGuard`] removes its own entry
 /// when it is dropped.
 pub(crate) type WriteCalls = Rc<RefCell<Vec<Rc<WriteCall>>>>;
@@ -104,7 +112,9 @@ impl WriteCall {
         {
             let mut xs = x.borrow_mut();
             xs.fields = self.fields.clone().into();
-            xs.filters = rec.borrow().filters.clone();
+            if follows_filters(rec) {
+                xs.filters = rec.borrow().filters.clone();
+            }
         }
         self.hand_out(x);
     }
@@ -233,7 +243,7 @@ impl Session {
             let Some(rec) = call.rec.upgrade() else {
                 return;
             };
-            if call.touched.get() || !same_filters(&x.borrow().filters, synced) {
+            if call.touched.get() || !follows_filters(&rec) || !same_filters(&x.borrow().filters, synced) {
                 return;
             }
             let filters = rec.borrow().filters.clone();
@@ -262,15 +272,18 @@ impl Session {
     /// normal table: "You cannot change the value of the SystemId field." with code `19@1438`, also under `if ... then`
     /// (XRecRecMethodsSTests.al:768-793 `S_Ins_E1I_Modify`, `S_Ins_E1I_ModifyTrue`; the header: OnBeforeInsert, OnInsert and the
     /// table's OnInsert; `Modify(true)` raises it after its OnBeforeModify, the table's OnModify and the extension's
-    /// OnModify). On a temporary table it raises nothing (the header).
-    pub(crate) fn modify_before_insert_write(&self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+    /// OnModify). On a temporary table it raises nothing (the header). Only where Rec holds the SystemId of a stored row
+    /// (the cells insert from the variable that inserted row 'OLD', so it carries that row's SystemId through `Init`,
+    /// XRecRecMethodsSTests.al:43-66); with the null SystemId of a fresh record main's answer runs (corpus PR 1829
+    /// XRecMsTablesTests.al:1239-1262 `Own_Modify_Insert`: `DB:RecordNotFound`).
+    pub(crate) fn modify_before_insert_write(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         let handle = Rc::as_ptr(rec) as usize;
         let unwritten = self
             .write_calls
             .borrow()
             .iter()
             .any(|c| c.handle == handle && c.kind == CallKind::Insert && !c.written.get() && !c.touched.get());
-        if !unwritten || rec.borrow().temporary {
+        if !unwritten || rec.borrow().temporary || !self.system_id_taken(rec, t)? {
             return Ok(());
         }
         assume(Assumption::XrecCopyAtCall);
