@@ -1,5 +1,5 @@
 //! The open of a ReportPreview page on BC 27 and 28 (al-vm pages/open/report_preview.rs, gate
-//! `ReportPreviewTestPageOpensFrom29`; assumption report-preview-openedit-raises-before-29, corpus PR 1538,
+//! `ReportPreviewTestPageOpensFrom29`; assumption report-preview-openedit-layout-format-error, corpus PR 1538,
 //! testpage/GetFieldByControlId.al:2648-2652): the measured OpenEdit raises the measured text with an unpinned code, through
 //! the assumption; every other open of such a page opens as on main, and BC 29 opens every one as main. The AL is the
 //! neighbor app's (tests/neighbors/fix-pin-contradictions), one copy.
@@ -42,7 +42,7 @@ fn bc27_and_28_raise_the_measured_open_and_keep_mains_result_for_the_others() {
         assert_eq!(pinned.1, Outcome::Pass, "{bc}: {o:#?}");
         assert_eq!(
             pinned.2,
-            [Assumption::ReportPreviewOpenEditRaisesBefore29],
+            [Assumption::ReportPreviewOpenEditLayoutFormatError],
             "{bc}: {o:#?}"
         );
         // The open raised: the code reader refuses, since the code is not measured.

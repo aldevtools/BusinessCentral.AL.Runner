@@ -1,6 +1,6 @@
 //! The open of a ReportPreview page on BC 27 and 28 (`al_version::Gate::ReportPreviewTestPageOpensFrom29`): there a
 //! TestPage's OpenEdit raises "The identifier 'ReportLayoutFormat' could not be found." before the page shows
-//! (assumption report-preview-openedit-raises-before-29: corpus PR 1538, merged, not yet pinned,
+//! (assumption report-preview-openedit-layout-format-error: corpus PR 1538, merged, not yet pinned,
 //! testpage/GetFieldByControlId.al:2648-2652 ReportPreview_GetFieldMissingId, page 97741 "LT GFI Report Preview" at :2338:
 //! a source table, one group with one field, no trigger, no extension, no subscriber). From BC 29 the page opens as main
 //! opens it (:2654). Every other open keeps main's result. Entry point: `Session::report_preview_open`.
@@ -38,7 +38,7 @@ impl Session {
         if !measured {
             return Ok(());
         }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportPreviewOpenEditRaisesBefore29);
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportPreviewOpenEditLayoutFormatError);
         Err(Signal::Error(Box::new(al_builtins::native::AlError {
             message: NOT_FOUND.into(),
             code: al_builtins::native::UNPINNED_ERROR.into(),

@@ -1,5 +1,5 @@
 # key	entry	version
-NB RP Tests::Pinned_OpenEdit	ASSUMED report-preview-openedit-raises-before-29 corpus PR 1538 (merged, not yet pinned)	27
+NB RP Tests::Pinned_OpenEdit	ASSUMED report-preview-openedit-layout-format-error corpus PR 1538 (merged, not yet pinned)	27
 NB RP Tests::Pinned_OpenEdit_ErrorCode	REFUSED GetLastErrorCode of an error whose text is not pinned	27
-NB RP Tests::Pinned_OpenEdit	ASSUMED report-preview-openedit-raises-before-29 corpus PR 1538 (merged, not yet pinned)	28
+NB RP Tests::Pinned_OpenEdit	ASSUMED report-preview-openedit-layout-format-error corpus PR 1538 (merged, not yet pinned)	28
 NB RP Tests::Pinned_OpenEdit_ErrorCode	REFUSED GetLastErrorCode of an error whose text is not pinned	28

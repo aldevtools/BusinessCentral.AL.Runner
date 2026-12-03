@@ -549,7 +549,7 @@ pub enum Gate {
     /// permissions/permission_probed/extension_code.rs.
     ExtensionCodeWithoutBaseTableGrantFrom29,
     /// From BC 29 a TestPage's OpenEdit of a ReportPreview page opens it; on BC 27 and 28 the open raises "The identifier
-    /// 'ReportLayoutFormat' could not be found." (assumption report-preview-openedit-raises-before-29: corpus PR 1538, merged,
+    /// 'ReportLayoutFormat' could not be found." (assumption report-preview-openedit-layout-format-error: corpus PR 1538, merged,
     /// not yet pinned, testpage/GetFieldByControlId.al:2648-2652 ReportPreview_GetFieldMissingId, guarded
     /// `#if BC27PLUS and not BC29PLUS`). No evidence at the pinned corpus yet: the bump that pins PR 1538 adds it.
     /// Consumed by `al-vm` pages/open/report_preview.rs.
@@ -948,7 +948,7 @@ impl Gate {
             Gate::LegacyStatisticsActionGoneFrom29 => LEGACY_STATISTICS_EVIDENCE,
             Gate::NoCodeunitAfterTestRunAfterFailedOnRunFrom29 => NO_CODEUNIT_AFTER_TEST_RUN_EVIDENCE,
             Gate::ExtensionCodeWithoutBaseTableGrantFrom29 => EXTENSION_CODE_WITHOUT_BASE_TABLE_GRANT_EVIDENCE,
-            // Assumption report-preview-openedit-raises-before-29 (corpus PR 1538, not yet pinned).
+            // Assumption report-preview-openedit-layout-format-error (corpus PR 1538, not yet pinned).
             Gate::ReportPreviewTestPageOpensFrom29 => &[],
             Gate::ObsoleteRequiredPendingAttributeFrom29 => &[Evidence {
                 file: "reports/runtime/ACAttributes.al",
