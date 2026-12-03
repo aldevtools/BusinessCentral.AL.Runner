@@ -1565,7 +1565,8 @@ impl Session {
     /// trigger writes (Y19_P3_*);
     /// `Indirect<Op>` when the code's object grants the access (Y19_P4_IndirectDeleteAndModify, TestIndirect.al:80-103);
     /// `<app>` the app of the code (Y19PermCrossApp.al). DeleteAll and ModifyAll without triggers on an empty table raise
-    /// nothing (TestMockBasics.al:47-50).
+    /// nothing (TestMockBasics.al:47-50). A read of a system table: `permission_system_table_reads.rs` in its measured
+    /// shape, else the refusal.
     #[allow(clippy::too_many_arguments)]
     fn write_denied(
         &mut self,
@@ -1593,12 +1594,22 @@ impl Session {
         if access.op == Op::Read && self.trigger_setup_read_unchecked(method, rec, access)? {
             return Ok(());
         }
+        if let Some(answer) = self.system_table_read_answer(method, rec, access, indirect, by, caller) {
+            return answer;
+        }
         if access.id >= 2_000_000_000 && access.id != TENANT_MEDIA {
-            return refuse("on a system table; probe P13 pins Tenant Media only");
+            return refuse(
+                "on a system table; probe P13 pins Tenant Media, and corpus PR 1762 the measured IsEmpty and FindFirst of the 20 \
+                 tables that deny them, with a row in the store; this access is neither",
+            );
         }
         if access.op == Op::Read {
             if access.id >= 2_000_000_000 {
-                return refuse("on a system table; probe P13 pins Tenant Media writes only");
+                return refuse(
+                    "on a system table; probe P13 pins Tenant Media writes and an IsEmpty on a database whose rows the store does not hold, \
+                     and corpus PR 1762 the measured IsEmpty and FindFirst of the 20 tables that deny them, with a row in the store; \
+                     this read is neither",
+                );
             }
             return self.read_denied(method, rec, args, access, indirect, by, caller);
         }
