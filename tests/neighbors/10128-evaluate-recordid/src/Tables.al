@@ -51,3 +51,9 @@ table 51288 "NB10128 IC"
     fields { field(1; I; Integer) { } field(2; C; Code[20]) { } }
     keys { key(PK; I, C) { Clustered = true; } }
 }
+
+table 51289 "NB10128 CO"
+{
+    fields { field(1; C; Code[20]) { } field(2; O; Option) { OptionMembers = A,B; } }
+    keys { key(PK; C, O) { Clustered = true; } }
+}

@@ -337,3 +337,31 @@ codeunit 51296 "NB10128 Refused 5"
         Expect(Format(GetLastErrorText(true) <> ''), 'Yes');
     end;
 }
+
+// One shape per codeunit: main read the empty Option value of a composite key as ordinal 0; BC fails Evaluate.
+codeunit 51297 "NB10128 Refused 6"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Var_CodeOption_QuotedEmptyOption_Stmt()
+    var
+        Rid: RecordId;
+    begin
+        asserterror Evaluate(Rid, 'NB10128 CO: X,""');
+    end;
+}
+
+codeunit 51298 "NB10128 Refused 7"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Var_CodeOption_QuotedEmptyOption_Used()
+    var
+        Rid: RecordId;
+    begin
+        if Evaluate(Rid, 'NB10128 CO: X,""') then
+            Error('Evaluate answered true');
+    end;
+}
