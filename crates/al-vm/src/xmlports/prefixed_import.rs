@@ -513,7 +513,7 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
             out.attrs.push(("xmlns".into(), ns));
         }
         out.self_closed = e.self_closed;
-        out.text_source = e.text_source.clone();
+        out.text_source = e.text_source;
         for c in &e.children {
             out.children.push(match c {
                 Node::Elem(c) => Node::Elem(resolve(xp, c, &scope, depth + 1)?),
