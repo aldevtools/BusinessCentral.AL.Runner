@@ -1018,11 +1018,16 @@ impl LoginReplay {
     }
 }
 
-/// The runs of a scratch run (`TestArgs::execute`): one for every app, each running the `OnRun` of one codeunit of it;
-/// with `TestArgs::execute_app` (serve's `execute` with inline `code`, issue 9987) the one of that app only.
+/// The runs of a scratch run (`TestArgs::execute`), each running the `OnRun` of one codeunit of its app: one for every
+/// app, for the inline app only, or none (`TestArgs::scratch_runs`).
 fn scratch_suites(a: &TestArgs, inputs: &[AppInput]) -> Vec<SuiteRun> {
+    use crate::args::ScratchRuns;
     (inputs.iter().enumerate())
-        .filter(|(_, input)| a.execute_app.as_ref().is_none_or(|only| *only == input.path))
+        .filter(|(_, input)| match &a.scratch_runs {
+            ScratchRuns::EveryApp => true,
+            ScratchRuns::Only(app) => *app == input.path,
+            ScratchRuns::Nothing => false,
+        })
         .map(|(i, input)| SuiteRun {
             name: input.source.name.clone(),
             app: Some(i),
