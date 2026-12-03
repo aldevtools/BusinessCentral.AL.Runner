@@ -89,3 +89,92 @@ fn field_no_on_a_table_with_an_integer_global_filter_runs_and_marks_only_the_exc
         assert_eq!(*marks, want_marks, "{name}: {o:?}");
     }
 }
+
+const OTHER_SETTERS: &str = r#"
+table 70980 "FS Row A" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 70981 "FS Row B" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 70982 "FS Row C" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 70983 "FS Row D" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 70984 "FS Row E" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+page 70985 "FS Rows" { PageType = List; SourceTable = "FS Row E"; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(No; Rec.No) { } field(Qty; Rec.Qty) { } } } }
+    trigger OnOpenPage() begin Rec.FilterGroup(1); Rec.SetRange(Qty, 3, 5); Rec.FilterGroup(0); end; }
+codeunit 70986 S
+{
+    Subtype = Test;
+
+    [Test]
+    procedure FieldRefSetRange()
+    var RecRef: RecordRef; FRef: FieldRef; Fresh: Record "FS Row A";
+    begin
+        RecRef.Open(Database::"FS Row A");
+        RecRef.FilterGroup(1);
+        FRef := RecRef.Field(2);
+        FRef.SetRange(3, 5);
+        RecRef.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure RecordRefSetView()
+    var RecRef: RecordRef; Fresh: Record "FS Row B";
+    begin
+        RecRef.Open(Database::"FS Row B");
+        RecRef.FilterGroup(1);
+        RecRef.SetView('WHERE(Qty=FILTER(>=3))');
+        RecRef.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure TemporaryRangeOfThree()
+    var Temp: Record "FS Row C" temporary; Fresh: Record "FS Row C";
+    begin
+        Temp.FilterGroup(1);
+        Temp.SetRange(Qty, 3, 5);
+        Temp.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure TemporaryOneValue()
+    var Temp: Record "FS Row D" temporary; Fresh: Record "FS Row D";
+    begin
+        Temp.FilterGroup(1);
+        Temp.SetRange(Qty, 3);
+        Temp.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure PageRecOnOpenPage()
+    var Rows: TestPage "FS Rows"; Fresh: Record "FS Row E";
+    begin
+        Rows.OpenView();
+        Rows.Close();
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+}
+"#;
+
+#[test]
+fn the_other_group_1_setters_run_when_a_cell_measured_them_and_the_rest_refuse() {
+    let o = al_testkit::outcomes_and_marks_in(OTHER_SETTERS, "S");
+    assert_eq!(o.len(), 5, "{o:?}");
+    for (name, outcome, marks) in &o {
+        let (want_pass, want_marks) = match name.as_str() {
+            "RecordRefSetView" => (true, vec![]),
+            "TemporaryRangeOfThree" => (false, vec![]),
+            "FieldRefSetRange" => (true, vec![Assumption::FieldNoIgnoresGlobalFilterGroupOne]),
+            _ => (
+                true,
+                vec![
+                    Assumption::FieldNoIgnoresGlobalFilterGroupOne,
+                    Assumption::RanAfterRefusedStep,
+                ],
+            ),
+        };
+        assert_eq!(*outcome == Outcome::Pass, want_pass, "{name}: {o:?}");
+        assert_eq!(*marks, want_marks, "{name}: {o:?}");
+    }
+}

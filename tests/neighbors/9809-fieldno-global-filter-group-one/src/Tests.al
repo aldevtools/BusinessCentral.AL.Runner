@@ -7,6 +7,13 @@ table 97926 "FNN Row Six" { fields { field(1; No; Integer) { } field(2; Qty; Int
 table 97927 "FNN Row Seven" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 97928 "FNN Row Eight" { fields { field(1; No; Integer) { } field(2; Name; Text[20]) { } } keys { key(PK; No) { } } }
 
+table 97929 "FNN Row Nine" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 97930 "FNN Row Ten" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 97931 "FNN Row Eleven" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 97932 "FNN Row Twelve" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+page 97933 "FNN Rows" { PageType = List; SourceTable = "FNN Row Twelve"; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(No; Rec.No) { } field(Qty; Rec.Qty) { } } } }
+    trigger OnOpenPage() begin Rec.FilterGroup(1); Rec.SetRange(Qty, 3, 5); Rec.FilterGroup(0); end; }
 codeunit 97924 "FNN Tests"
 {
     Subtype = Test;
@@ -90,5 +97,46 @@ codeunit 97924 "FNN Tests"
         R.SetFilter(Qty, '>=3');
         R.FilterGroup(0);
         if Other.Count() <> 0 then Error('Count');
+    end;
+    [Test]
+    procedure FieldNo_FreshVariable_FieldRefSetRangeInGroup1()
+    var RecRef: RecordRef; FRef: FieldRef; Fresh: Record "FNN Row Nine";
+    begin
+        RecRef.Open(Database::"FNN Row Nine");
+        RecRef.FilterGroup(1);
+        FRef := RecRef.Field(2);
+        FRef.SetRange(3, 5);
+        RecRef.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_RecordRefSetViewInGroup1()
+    var RecRef: RecordRef; Fresh: Record "FNN Row Ten";
+    begin
+        RecRef.Open(Database::"FNN Row Ten");
+        RecRef.FilterGroup(1);
+        RecRef.SetView('WHERE(Qty=FILTER(>=3))');
+        RecRef.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_TemporaryRangeInGroup1()
+    var Temp: Record "FNN Row Eleven" temporary; Fresh: Record "FNN Row Eleven";
+    begin
+        Temp.FilterGroup(1);
+        Temp.SetRange(Qty, 3, 5);
+        Temp.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_PageRecOnOpenPageInGroup1()
+    var Rows: TestPage "FNN Rows"; Fresh: Record "FNN Row Twelve";
+    begin
+        Rows.OpenView();
+        Rows.Close();
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
     end;
 }
