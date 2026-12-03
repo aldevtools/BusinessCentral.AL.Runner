@@ -477,7 +477,7 @@ impl Session {
         // EvaluateRecordIdKeyErrors.al:71-535, corpus PR 1877); an error whose text is not measured is main's false. Main
         // rejected it too (false, or raised as a statement), so only a reader of the error sees the new answer: the error
         // carries the mark for its readers (`AlError::read_hits`).
-        let measured = self.measured_key_text_of(object, key_text);
+        let measured = self.measured_key_text_of(object, key_text, number);
         match self.record_id_of_table(object, key_text, number, true) {
             Ok(Some(id)) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
@@ -494,9 +494,9 @@ impl Session {
         }
     }
 
-    /// Whether `measured_key_values` reads the key text `key_text` of the table with object index `object` (the text after
-    /// the colon, one blank after it dropped, as `record_id_of_table` reads it).
-    fn measured_key_text_of(&self, object: usize, key_text: Option<&str>) -> bool {
+    /// Whether `measured_key_values` reads the key text `key_text` of the table with object index `object` with format number
+    /// `number` (the text after the colon, one blank after it dropped, as `record_id_of_table` reads it).
+    fn measured_key_text_of(&self, object: usize, key_text: Option<&str>, number: i64) -> bool {
         let Some(k) = key_text
             .map(|k| k.strip_prefix(' ').unwrap_or(k))
             .filter(|k| !k.is_empty())
@@ -506,7 +506,7 @@ impl Session {
         let compiled = !self.engine.program.objects[object].uncompiled;
         compiled
             && (self.engine.tables.get(object))
-                .is_some_and(|t| t.as_ref().is_some_and(|t| self.measured_key_text(t, k)))
+                .is_some_and(|t| t.as_ref().is_some_and(|t| self.measured_key_text(t, k, number)))
     }
 
     /// The RecordId of the table with object index `object` and the key `key_text` reads, for `evaluate_record_id_text`;
@@ -800,8 +800,11 @@ impl Session {
     /// EvaluateRecordIdTableNumberReaders.al:139-141, :385, corpus PR 1863; assumption
     /// `evaluate-record-id-unknown-table-number`), on a ref never opened or open on a table (format-evaluate/
     /// RecordRefGetNoTableLastError.al:119-301, corpus PR 1877; assumption `recordref-get-record-id-no-table-error`). The ref
-    /// is unchanged. With the result used: false, and the last error is BC's MetadataNotFound text of `n` with code
-    /// `MetadataNotFound` and no call stack. As a statement: the missing-object error of table `n`, with no call stack.
+    /// is unchanged. With the result used, in the test, in a procedure and in a try function alike: false, and the last
+    /// error is BC's MetadataNotFound text of `n` with code `MetadataNotFound`, no call stack, and the same text for
+    /// `GetLastErrorText(true)` (format-evaluate/RecordRefGetNoTableForms.al:92-215, :277-400, :462-585, :647-770). As a
+    /// statement, under asserterror and in a codeunit `Codeunit.Run` runs alike: the missing-object error of table `n`, with
+    /// no call stack and the same text for `GetLastErrorText(true)` (:216-276, :401-461, :586-646, :771-831).
     fn rr_get_record_id_no_table(&mut self, n: u32) -> Result<Option<Value>, Signal> {
         use al_builtins::assumptions::{Assumption, assume};
         assume(Assumption::EvaluateRecordIdUnknownTableNumber);
@@ -811,11 +814,12 @@ impl Session {
                 message: al_builtins::metadata_not_found::metadata_not_found_text(i64::from(n)),
                 code: "MetadataNotFound".into(),
                 stackless: true,
+                origin: al_builtins::native::ErrorOrigin::SameText,
                 ..Default::default()
             });
             return Ok(Some(Value::Boolean(false)));
         }
-        Err(stackless(self.missing_object("Table", i64::from(n))))
+        Err(no_table_error(self.missing_object("Table", i64::from(n))))
     }
 
     /// `RecordRef.Get(RecordId)` where the RecordRef is not open or is open on another table than the RecordId's. Pinned:
@@ -843,10 +847,12 @@ impl Session {
         let Some((table, key)) = id else {
             if !self.ret_used {
                 // RecordRefGetRecordId.al:Get_BlankRecordId_AsStatement: the table with the ID 0 does not exist; it has no
-                // call stack, on a ref never opened and on one open on a table (format-evaluate/
-                // RecordRefGetNoTableLastError.al:343, corpus PR 1877).
-                return Err(stackless(self.missing_object("Table", 0)));
+                // call stack and the same text for GetLastErrorText(true), on a ref never opened and on one open on a table,
+                // under asserterror and in a codeunit Codeunit.Run runs (format-evaluate/RecordRefGetNoTableLastError.al:343;
+                // RecordRefGetNoTableForms.al:952-1010, corpus PR 1877).
+                return Err(no_table_error(self.missing_object("Table", 0)));
             }
+            // With the result used it sets no last error (RecordRefGetNoTableForms.al:832-951).
             return Ok(Some(Value::Boolean(false)));
         };
         if let Some(cur) = &current {
@@ -2427,10 +2433,12 @@ fn unopened_system_field_no(lib: &Lib, method: &str) -> Option<i32> {
     }
 }
 
-/// The error of `sig` with no call stack (`AlError::stackless`); any other signal as it is.
-fn stackless(mut sig: Signal) -> Signal {
+/// The missing-object error `sig` of `RecordRef.Get` of a RecordId of no table, as a statement: no call stack
+/// (`AlError::stackless`) and the same text for `GetLastErrorText(true)`; any other signal as it is.
+fn no_table_error(mut sig: Signal) -> Signal {
     if let Signal::Error(e) = &mut sig {
         e.stackless = true;
+        e.origin = al_builtins::native::ErrorOrigin::SameText;
     }
     sig
 }

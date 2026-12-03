@@ -102,8 +102,9 @@ fn kind(ty: &RtType) -> Option<Kind> {
 }
 
 /// The primary keys of three and four fields corpus PR 1877 measures (EvaluateRecordIdEmptyKeyValues.al:1761 CCI, :1817
-/// ICC, :1873 CIC, :1929 CICI, :2029 ICIC, :2129 DOGC: a Date, an Option, a Guid and a Code field).
-const MEASURED_LONG_KEYS: [&[Kind]; 6] = {
+/// ICC, :1873 CIC, :1929 CICI, :2029 ICIC, :2129 DOGC: a Date, an Option, a Guid and a Code field; EvaluateRecordIdValueForms.al:
+/// 1891 Integer-Integer-Code).
+const MEASURED_LONG_KEYS: [&[Kind]; 7] = {
     use Kind::*;
     [
         &[Code, Code, Integer],
@@ -112,31 +113,64 @@ const MEASURED_LONG_KEYS: [&[Kind]; 6] = {
         &[Code, Integer, Code, Integer],
         &[Integer, Code, Integer, Code],
         &[Date, Option, Guid, Code],
+        &[Integer, Integer, Code],
     ]
 };
 
 /// Whether `kinds` is a primary key corpus PR 1877 measures: one field of any of the twelve kinds (EvaluateRecordIdEmptyKeyValues.al:
 /// 508-860), two fields of which one is a Code field and the other of any kind, before or after it (:860-1272, :1313-1761),
-/// or one of [`MEASURED_LONG_KEYS`].
+/// two Integer fields (EvaluateRecordIdValueForms.al:1850), or one of [`MEASURED_LONG_KEYS`].
 fn measured_layout(kinds: &[Kind]) -> bool {
     match kinds {
         [_] => true,
-        [Kind::Code, _] | [_, Kind::Code] => true,
+        [Kind::Code, _] | [_, Kind::Code] | [Kind::Integer, Kind::Integer] => true,
         _ => MEASURED_LONG_KEYS.contains(&kinds),
     }
 }
 
+/// How an Option key field is declared, among the declarations corpus PR 1877 measures.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OptionShape {
+    /// No blank member, no OptionCaption, no OptionCaptionML (EvaluateRecordIdEmptyKeyValues.al:74, :188, :310, :460:
+    /// `OptionMembers = Alpha,Beta` only).
+    Plain,
+    /// An OptionCaption or an OptionCaptionML, not both, and no blank member (EvaluateRecordIdValueForms.al:15 table 92056,
+    /// :25 table 92057).
+    Captions,
+    /// The first member blank and no other, no OptionCaption, no OptionCaptionML (EvaluateRecordIdValueForms.al:35 table
+    /// 92058: `OptionMembers = " ",Alpha,Beta`).
+    BlankFirst,
+}
+
 impl Session {
-    /// The kinds of `t`'s primary key fields when the layout is measured and each Option field is as the probe's: no blank
-    /// member, and neither OptionCaption nor OptionCaptionML (EvaluateRecordIdEmptyKeyValues.al:74, :188, :310, :460:
-    /// `OptionMembers = Alpha,Beta` only); `None` otherwise.
+    /// The shape of the Option field at `p` with `members`; `None` for a declaration no probe measures.
+    fn option_shape(&self, t: &TableDef, p: usize, members: &[String]) -> Option<OptionShape> {
+        let caption = self.field_property(t, p, "OptionCaption").is_some();
+        let caption_ml = self.field_property(t, p, "OptionCaptionML").is_some();
+        let blanks: Vec<usize> = (members.iter().enumerate())
+            .filter(|(_, m)| m.trim().is_empty())
+            .map(|(i, _)| i)
+            .collect();
+        match (blanks.as_slice(), caption, caption_ml) {
+            ([], false, false) => Some(OptionShape::Plain),
+            ([], true, false) | ([], false, true) => Some(OptionShape::Captions),
+            ([0], false, false) => Some(OptionShape::BlankFirst),
+            _ => None,
+        }
+    }
+
+    /// The kinds of `t`'s primary key fields when the layout is measured and each Option field is declared as the probe's:
+    /// [`OptionShape::Plain`] in any measured layout, the other shapes as the only key field (EvaluateRecordIdValueForms.al:
+    /// 1717-1849 measures them in one-field keys only); `None` otherwise.
     fn measured_kinds(&self, t: &TableDef) -> Option<Vec<Kind>> {
         let mut kinds = Vec::new();
         for &p in &t.keys[0] {
             let ty = &t.fields[p].ty;
             if let RtType::Option(members) = ty {
-                if members.iter().any(|m| m.trim().is_empty()) || !self.option_without_captions(t, p) {
-                    return None;
+                match self.option_shape(t, p, members)? {
+                    OptionShape::Plain => {}
+                    OptionShape::Captions | OptionShape::BlankFirst if t.keys[0].len() == 1 => {}
+                    OptionShape::Captions | OptionShape::BlankFirst => return None,
                 }
             }
             kinds.push(kind(ty)?);
@@ -144,12 +178,27 @@ impl Session {
         measured_layout(&kinds).then_some(kinds)
     }
 
-    /// Whether `measured_key_values` reads the key text `k` of table `t`: a measured layout, and no value that is not quoted
-    /// has blanks around it (no probe measures one).
-    pub(crate) fn measured_key_text(&self, t: &TableDef, k: &str) -> bool {
-        self.measured_kinds(t).is_some()
+    /// Whether the one key field of `t` is an Option field whose first member is blank ([`OptionShape::BlankFirst`]).
+    fn blank_first_option_key(&self, t: &TableDef) -> bool {
+        match t.keys[0].as_slice() {
+            [p] => matches!(&t.fields[*p].ty, RtType::Option(members)
+                if self.option_shape(t, *p, members) == Some(OptionShape::BlankFirst)),
+            _ => false,
+        }
+    }
+
+    /// Whether `measured_key_values` reads the key text `k` of table `t` with format number `number`: number 0 or 9
+    /// (EvaluateRecordIdFormat9.al measures 9 on every key text of the probe; no other number is measured), a measured
+    /// layout, and no value that is not quoted has blanks around it (no probe measures one), but for a key text of blanks
+    /// only of a one-field Option key whose first member is blank (EvaluateRecordIdValueForms.al:1809 `num  `, `name  `).
+    pub(crate) fn measured_key_text(&self, t: &TableDef, k: &str, number: i64) -> bool {
+        (number == 0 || number == 9)
+            && self.measured_kinds(t).is_some()
             && match split_key_text(k) {
-                KeyText::Parts(parts) => parts.iter().all(|(v, quoted)| *quoted || v.trim() == v.as_str()),
+                KeyText::Parts(parts) => {
+                    parts.iter().all(|(v, quoted)| *quoted || v.trim() == v.as_str())
+                        || (k.trim().is_empty() && self.blank_first_option_key(t))
+                }
                 KeyText::Unclosed | KeyText::AfterQuote => true,
             }
     }
@@ -157,16 +206,13 @@ impl Session {
     /// The key values of `k` for Evaluate into a RecordId variable, when `measured_key_text` holds (the caller checks it):
     /// - a quote not closed and characters after a closing quote: `Ok(None)`, the RecordID error (EvaluateRecordIdKeyErrors.al:
     ///   551-679, :695 by number, :714 by name);
+    /// - a key text of blanks only (a one-field Option key whose first member is blank): no key values, as an empty key text
+    ///   (EvaluateRecordIdValueForms.al:1809 `num  `);
     /// - one trailing empty value that is not quoted is dropped (`A,5,` reads `A,5`, EvaluateRecordIdEmptyKeyValues.al:1349);
     ///   then more values than fields: `Ok(None)` (EvaluateRecordIdKeyErrors.al:535);
-    /// - an empty value (not quoted, `""`, or `" "` but for a Text field) of a Code, Text, Date, Time or DateTime field is the
-    ///   empty value of its type (`""` for a Text field, `" "` keeps its blank: :536); of an Integer, BigInteger, Decimal,
-    ///   Option, Enum, Boolean or Guid field Evaluate fails (:564-860, :896, :1349 `A,""`), its last error and its statement
-    ///   form not measured: main's error where main's reader fails too, else with the result used false with a last error no
-    ///   reader may read, as a statement refused;
-    /// - another value raises the error of its field's type, which the caller turns into the last error when the result is
-    ///   used (EvaluateRecordIdKeyErrors.al:71-535): an Option field reads a member name in any case and an ordinal
-    ///   (`evaluate_option_key_part`, :215-263), a Boolean field reads `1` and `true` as Yes (:343, :359).
+    /// - each value as `measured_parts` reads it; an error is the caller's to turn into the last error when the result is
+    ///   used, and is raised as a statement (EvaluateRecordIdKeyErrors.al:71-535; codeunit 92062 "ERK Value Forms
+    ///   AssertError").
     ///
     /// The assumption flags only an answer that differs from `place_key_values` (`same_answer`): main gave every other one. An
     /// error where main also rejected the text flags its readers only (`AlError::read_hits`).
@@ -188,19 +234,15 @@ impl Session {
                 return Ok(None);
             }
         };
+        if k.trim().is_empty() {
+            assume(Assumption::EvaluateRecordIdKeyValues);
+            return Ok(Some(Vec::new()));
+        }
         if parts.len() > 1 && parts.last().is_some_and(|(v, quoted)| !quoted && v.is_empty()) {
             parts.pop();
         }
         let place = self.place_key_values(t, k, number);
-        let Some(r) = self.measured_parts(t, &kinds, &parts, number) else {
-            match place {
-                Err(Signal::Error(_)) => return place,
-                // Main's false (or main's raise) too; every reader of the last error this gives refuses.
-                Ok(None) => {}
-                _ => assume(Assumption::EvaluateRecordIdKeyValues),
-            }
-            return self.unmeasured_empty_value();
-        };
+        let r = self.measured_parts(t, &kinds, &parts, number);
         if same_answer(&r, &place) {
             return r;
         }
@@ -217,34 +259,31 @@ impl Session {
         }
     }
 
-    /// The failure of an empty value of a number, Option, Enum, Boolean or Guid field where main's reader does not fail: with
-    /// the result used false with a last error no reader may read, as a statement refused (neither measured).
-    fn unmeasured_empty_value(&self) -> Result<Option<Vec<Value>>, Signal> {
-        if self.ret_used {
-            return Err(Signal::Error(Box::new(al_builtins::native::unpinned_error_for(
-                "evaluate-record-id-key-values: the last error of an empty key value",
-            ))));
-        }
-        Err(Signal::unsupported(
-            "Evaluate into a RecordId of an empty key value of a number, Option, Enum, Boolean or Guid field as a statement (not measured)",
-        ))
-    }
-
-    /// The key values of `parts` (the trailing empty value dropped) for `measured_key_values`; `None` for an empty value of a
-    /// number, Option, Enum, Boolean or Guid field (Evaluate fails, how it fails is not measured).
+    /// The key values of `parts` (the trailing empty value dropped) for `measured_key_values`
+    /// (EvaluateRecordIdValueForms.al:145-1935, the same with format number 9 in its `xml` column; EvaluateRecordIdFormat9.al):
+    /// - more values than fields: `Ok(None)`;
+    /// - a key of a Code and a Text field: the pinned reader of that key (errors/Y68Small.al:65-180);
+    /// - an empty value (not quoted, `""`, or `" "` but for a Text field) of a Code, Text, Date, Time or DateTime field is the
+    ///   empty value of its type, a Text `" "` keeps its blank (EvaluateRecordIdEmptyKeyValues.al:536);
+    /// - an Option field reads its value with `option_key_part` (measured): a member name in any case, a caption, an ordinal
+    ///   (EvaluateRecordIdKeyErrors.al:215-263; EvaluateRecordIdValueForms.al:628-766, :1717-1849);
+    /// - a Boolean field reads an empty value as the empty text: `" "` fails with `The value "" can't be evaluated into type
+    ///   Boolean.` (EvaluateRecordIdValueForms.al:904-1040);
+    /// - every other value is read as Evaluate reads its field's type with `number`, and a value that is none fails with that
+    ///   type's error, the value as written in it (`The value " " can't be evaluated into type Integer.`; Guid
+    ///   InvalidGuidFormat; Enum InvalidOptionString).
     fn measured_parts(
         &mut self,
         t: &TableDef,
         kinds: &[Kind],
         parts: &[(String, bool)],
         number: i64,
-    ) -> Option<Result<Option<Vec<Value>>, Signal>> {
+    ) -> Result<Option<Vec<Value>>, Signal> {
         if parts.len() > kinds.len() {
-            return Some(Ok(None));
+            return Ok(None);
         }
-        // A Code and a Text field: the pinned reader of that key (errors/Y68Small.al:65-180).
         if let Some(key) = crate::recordid_code_text::code_text_key(t, parts) {
-            return Some(Ok(key));
+            return Ok(key);
         }
         let mut key = Vec::new();
         for ((v, _), (&p, &kind)) in parts.iter().zip(t.keys[0].iter().zip(kinds)) {
@@ -253,31 +292,24 @@ impl Session {
                 Kind::Text => v.is_empty(),
                 _ => v.trim().is_empty(),
             };
-            if empty {
-                match kind {
-                    Kind::Code | Kind::Text | Kind::Date | Kind::Time | Kind::DateTime => {
-                        key.push(Value::default_for(ty));
-                        continue;
-                    }
-                    _ => return None,
-                }
-            }
-            if let RtType::Option(members) = ty {
-                match self.evaluate_option_key_part(t, p, members, v) {
-                    Ok(x) => key.push(x),
-                    Err(e) => return Some(Err(e)),
-                }
+            if empty && matches!(kind, Kind::Code | Kind::Text | Kind::Date | Kind::Time | Kind::DateTime) {
+                key.push(Value::default_for(ty));
                 continue;
             }
+            if let RtType::Option(members) = ty {
+                key.push(self.option_key_part(t, p, members, v, true)?);
+                continue;
+            }
+            let v = match kind {
+                Kind::Boolean if empty => "",
+                _ => v.as_str(),
+            };
             let used = std::mem::replace(&mut self.ret_used, false);
             let r = al_builtins::evaluate::evaluate_key_part(self, ty, v, number);
             self.ret_used = used;
-            match r {
-                Ok(x) => key.push(x),
-                Err(e) => return Some(Err(e)),
-            }
+            key.push(r?);
         }
-        Some(Ok(Some(key)))
+        Ok(Some(key))
     }
 }
 

@@ -21,7 +21,7 @@ pub struct AlError {
     pub main_origin: Option<ErrorOrigin>,
     /// BC gives the error no AL call stack: `GetLastErrorCallStack` answers `''` (the only reader of this mark; every other
     /// reader keeps the frames the VM adds). Set only at measured raise sites: `RecordRef.Get` of a RecordId of no table
-    /// (format-evaluate/RecordRefGetNoTableLastError.al:119-355, corpus PR 1877).
+    /// (format-evaluate/RecordRefGetNoTableLastError.al:119-355, RecordRefGetNoTableForms.al:92-1010, corpus PR 1877).
     pub stackless: bool,
     /// The assumptions whose answer is the text, code or frames of this error where the rest of the call kept main's answer:
     /// each reader of the last error marks them (`AlError::mark_read`), so a test that reads only the call's result stays

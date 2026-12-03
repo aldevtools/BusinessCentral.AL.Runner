@@ -2492,7 +2492,7 @@ impl Session {
         number: i64,
         into_variable: bool,
     ) -> Result<Option<Vec<Value>>, Signal> {
-        if into_variable && self.measured_key_text(t, k) {
+        if into_variable && self.measured_key_text(t, k, number) {
             return self.measured_key_values(t, k, number);
         }
         self.place_key_values(t, k, number)
@@ -2593,7 +2593,18 @@ impl Session {
     /// carries so that its text shows the captions. None for a field without one, and for one whose captions are not known here
     /// (OptionCaptionML).
     fn option_key_captions(&self, t: &TableDef, p: usize) -> Option<std::sync::Arc<[String]>> {
-        let (_, list) = self.members_of_field(t, p).ok()??;
+        self.option_key_captions_in(t, p, false)
+    }
+
+    /// `option_key_captions`, with an OptionCaptionML read in the session language when `session_language` holds
+    /// (`members_of_field_in`).
+    fn option_key_captions_in(
+        &self,
+        t: &TableDef,
+        p: usize,
+        session_language: bool,
+    ) -> Option<std::sync::Arc<[String]>> {
+        let (_, list) = self.members_of_field_in(t, p, session_language).ok()??;
         list.iter()
             .any(|(_, name, caption)| name != caption)
             .then(|| list.into_iter().map(|(_, _, caption)| caption).collect())
@@ -2618,24 +2629,47 @@ impl Session {
         members: &[String],
         v: &str,
     ) -> Result<Value, Signal> {
+        self.option_key_part(t, p, members, v, false)
+    }
+
+    /// `evaluate_option_key_part`; `measured`: the reader of `recordid_key_values` (corpus PR 1877), which reads an
+    /// OptionCaptionML in the session language and shows its captions (format-evaluate/EvaluateRecordIdValueForms.al:1717
+    /// RecordId_ValueForms_OptionCaptionML), and reads an empty value (`v` blank) as the member whose name is blank, or else
+    /// fails with the error that names `v` as written (`'' is not an option`, `' ' is not an option`; :628-766, :1717-1808;
+    /// RecordId_ValueForms_OptionBlank :1809).
+    pub(crate) fn option_key_part(
+        &mut self,
+        t: &TableDef,
+        p: usize,
+        members: &[String],
+        v: &str,
+        measured: bool,
+    ) -> Result<Value, Signal> {
         let refuse = |what: &str| {
             unsupported(format!(
                 "Evaluate into a RecordId of table `{}` with an Option key field: {what} (not pinned)",
                 t.name
             ))
         };
-        let captions: Vec<String> = match self.members_of_field(t, p)? {
+        let captions: Vec<String> = match self.members_of_field_in(t, p, measured)? {
             Some((_, list)) if list.len() == members.len() => list.into_iter().map(|(_, _, caption)| caption).collect(),
             Some(_) => return refuse("captions of another number than the members"),
             None => members.to_vec(),
         };
         let shown = self
-            .option_key_captions(t, p)
+            .option_key_captions_in(t, p, measured)
             .unwrap_or_else(|| std::sync::Arc::from(members));
         let value = |o: i32| Ok(Value::Option(o, shown.clone()));
+        let written = v;
         let v = v.trim();
         if v.is_empty() {
-            return value(0);
+            if !measured {
+                return value(0);
+            }
+            if let Some(blank) = members.iter().position(|m| m.trim().is_empty()) {
+                return value(blank as i32);
+            }
+            return not_an_option(written, &captions);
         }
         if v.bytes().all(|b| b.is_ascii_digit()) {
             if let Ok(n) = v.parse::<i32>() {
@@ -2654,13 +2688,7 @@ impl Session {
         if captions.iter().any(|c| c.eq_ignore_ascii_case(v)) {
             return refuse("a caption in another case");
         }
-        al_builtins::native::raise(
-            format!(
-                "'{v}' is not an option. The existing options are: {}",
-                captions.join(",")
-            ),
-            "InvalidOptionString",
-        )
+        not_an_option(v, &captions)
     }
 
     /// `FieldError(Field [, Text])`. With a text: `<caption> <text> in <table> <key>.`; without:
@@ -2953,4 +2981,16 @@ fn closed_own_enum(objects: &al_ir::Objects, e: u32, app: u32) -> bool {
     extensible.map(|(_, v)| v.trim().to_ascii_lowercase()) == Some("false".into())
         && head.app == app
         && !objects.enum_extended(e as usize)
+}
+
+/// The error of an Option key value `v` that is no member: `'<v>' is not an option. The existing options are: <captions>`
+/// with code InvalidOptionString (errors/WcUnpinnedSingles.al:112-146).
+fn not_an_option(v: &str, captions: &[String]) -> Result<Value, Signal> {
+    al_builtins::native::raise(
+        format!(
+            "'{v}' is not an option. The existing options are: {}",
+            captions.join(",")
+        ),
+        "InvalidOptionString",
+    )
 }

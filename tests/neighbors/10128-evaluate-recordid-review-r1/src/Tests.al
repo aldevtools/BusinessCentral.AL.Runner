@@ -24,7 +24,7 @@ codeunit 51310 "NB10128R Tests"
         Rid: RecordId;
     begin
         Expect(Format(Evaluate(Rid, 'NB10128R OptCapDiff: Beta')), 'Yes');
-        Expect(Format(Rid), 'NB10128R OptCapDiff: Beta');
+        Expect(Format(Rid), 'NB10128R OptCapDiff: Second');
     end;
 
     [Test]

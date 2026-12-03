@@ -711,6 +711,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
                                 // A Text key that starts with a blank is quoted: `" lead"` (corpus:"LT Y14 SM Tests"/Evaluate_RecordId_TextKey,
                                 // corpus master). A trailing blank is not pinned.
                                 || (matches!(k, Value::Text(_)) && t.starts_with(' '))
+                                || decimal_with_comma(k, &t)
                             {
                                 format!("\"{}\"", t.replace('"', "\"\""))
                             } else {
@@ -2193,4 +2194,15 @@ mod tests {
             "Primero"
         );
     }
+}
+
+/// Whether the key value `k` of a RecordId is a Decimal whose text `t` holds a comma, which the RecordId's text quotes:
+/// `ERK Decimal: "1,000"` (corpus PR 1877, format-evaluate/EvaluateRecordIdValueForms.al:430 and the other `"1,000"` rows; assumption
+/// `evaluate-record-id-key-values`).
+fn decimal_with_comma(k: &Value, t: &str) -> bool {
+    let quoted = matches!(k, Value::Decimal(_)) && t.contains(',');
+    if quoted {
+        crate::assumptions::assume(crate::assumptions::Assumption::EvaluateRecordIdKeyValues);
+    }
+    quoted
 }

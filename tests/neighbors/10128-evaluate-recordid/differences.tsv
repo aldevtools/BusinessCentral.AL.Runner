@@ -7,9 +7,9 @@ NB10128 Tests::RecRefGet_NoTable_Used_CallStack	ASSUMED recordref-get-record-id-
 NB10128 Tests::RecRefGet_BlankRecordId_Stmt_CallStack	ASSUMED recordref-get-record-id-no-table-error (corpus PR 1877 RecordRefGetNoTableLastError.al:343)
 NB10128 Refused 0::Var_UnclosedQuote_Used	ASSUMED evaluate-record-id-key-values (corpus PR 1877 EvaluateRecordIdKeyErrors.al:551-679)
 NB10128 Refused 1::Var_IntegerCode_UnquotedEmptyInteger_Used	ASSUMED evaluate-record-id-key-values (corpus PR 1877 EvaluateRecordIdEmptyKeyValues.al:1313-1761)
-NB10128 Refused 2::Var_IntegerCode_UnquotedEmptyInteger_Stmt	REFUSED Evaluate into a RecordId of an empty key value of a number
+NB10128 Refused 2::Var_IntegerCode_UnquotedEmptyInteger_Stmt	ASSUMED evaluate-record-id-key-values (BC raises the Integer error of the empty value, corpus PR 1877 EvaluateRecordIdValueForms.al codeunit 92062)
 NB10128 Refused 3::RecRefGet_NoTable_Stmt_OpenRef	ASSUMED recordref-get-record-id-no-table-error,missing-object-emit-version-from-artifact (corpus PR 1877 RecordRefGetNoTableLastError.al:133)
 NB10128 Refused 4::RecRefGet_NoTable_Used_LastErrorObject	REFUSED GetLastErrorObject after an error of code 'MetadataNotFound'
-NB10128 Refused 5::RecRefGet_NoTable_Used_LastErrorTextTrue	REFUSED GetLastErrorText(true) of an error raised in a way the corpus does not pin
-NB10128 Refused 6::Var_CodeOption_QuotedEmptyOption_Stmt	REFUSED Evaluate into a RecordId of an empty key value of a number
+NB10128 Refused 5::RecRefGet_NoTable_Used_LastErrorTextTrue	ASSUMED recordref-get-record-id-no-table-error (GetLastErrorText(true) equals the text, corpus PR 1877 RecordRefGetNoTableForms.al:92-215)
+NB10128 Refused 6::Var_CodeOption_QuotedEmptyOption_Stmt	ASSUMED evaluate-record-id-key-values (BC raises InvalidOptionString, corpus PR 1877 EvaluateRecordIdValueForms.al codeunit 92062)
 NB10128 Refused 7::Var_CodeOption_QuotedEmptyOption_Used	ASSUMED evaluate-record-id-key-values (BC fails Evaluate of an empty Option value, corpus PR 1877 EvaluateRecordIdEmptyKeyValues.al:860-1272)
