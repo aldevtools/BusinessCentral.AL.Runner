@@ -112,6 +112,8 @@ pub(crate) struct Notes {
     /// The sequences `Next` or `Range` took numbers from since [`Session::take_numbers_taken`] (al-testrun
     /// `order_hint.rs`, ADR-070 decision 3).
     taken: std::collections::BTreeSet<Key>,
+    /// The NumberSequence and IsolatedStorage calls since [`Session::start_counting_storage_calls`].
+    storage_calls: u64,
 }
 
 /// Calls of the RecordRef methods the helper of corpus PR 1572 makes beside the measured ones ([`DataAccess::ref_loads`]).
@@ -471,6 +473,24 @@ impl Session {
         if !self.access_notes.taken.contains(key) {
             self.access_notes.taken.insert(key.clone());
         }
+    }
+
+    /// Counts the NumberSequence and IsolatedStorage calls of this session from zero ([`Session::storage_calls`]).
+    pub fn start_counting_storage_calls(&mut self) {
+        self.access_notes.storage_calls = 0;
+    }
+
+    /// The NumberSequence and IsolatedStorage calls of this session, by any caller, since
+    /// [`Session::start_counting_storage_calls`]. They are the only calls that read or change what a number sequence or
+    /// isolated storage holds (`sessionops.rs` `session_op`), so a session with none saw nothing of it (al-testrun
+    /// `carry_after.rs`).
+    pub fn storage_calls(&self) -> u64 {
+        self.access_notes.storage_calls
+    }
+
+    /// A NumberSequence or IsolatedStorage call begins ([`Session::storage_calls`]).
+    pub(crate) fn note_storage_call(&mut self) {
+        self.access_notes.storage_calls += 1;
     }
 
     /// The sequences (company, name) the session took numbers from since the last call, and starts the next count.

@@ -283,3 +283,64 @@ fn under_disabled_isolation_a_refused_codeunit_whose_handler_writes_a_table_hold
     let o = outcomes_with(&writes_nothing, DEP, &disabled);
     assert_eq!(outcome(&o, "SeesNoRow"), &Outcome::Pass, "{o:?}");
 }
+
+/// A test codeunit refused in its OnRun trigger after the trigger made a number sequence: the shape of
+/// corpus:"LT DO Confirm" (corpus PR 1783, al-runner issue 9980), whose Confirm outside a test method is refused. What it
+/// left in number sequences is not known. A later codeunit whose run makes no NumberSequence or IsolatedStorage call saw
+/// nothing of it and runs, also when its static reach names a sequence; one whose run makes such a call is held back.
+const REFUSED_IN_ON_RUN: &str = r#"
+codeunit 51110 "Refused In OnRun"
+{
+    Subtype = Test;
+    trigger OnRun()
+    begin
+        NumberSequence.Insert('ONRUN51110');
+        Commit();
+        if Confirm('go on?') then;
+    end;
+    [Test] procedure RunsAfterItsOnRun() begin end;
+}
+codeunit 51111 "No Storage Call"
+{
+    Subtype = Test;
+    [Test]
+    procedure NamesASequenceItNeverCalls()
+    var Calls: Boolean;
+    begin
+        if Calls then
+            if NumberSequence.Exists('ONRUN51110') then Error('the sequence is there');
+    end;
+}
+codeunit 51112 "Sequence Call"
+{
+    Subtype = Test;
+    [Test]
+    procedure CallsNumberSequence()
+    begin
+        if NumberSequence.Exists('OTHER51112') then Error('another sequence is there');
+    end;
+}
+codeunit 51113 "Storage Call"
+{
+    Subtype = Test;
+    [Test]
+    procedure CallsIsolatedStorage()
+    begin
+        if IsolatedStorage.Contains('KEY51113', DataScope::Module) then Error('a key is there');
+    end;
+}
+"#;
+
+const NO_DEP: &str = "codeunit 50999 \"Dep Nothing\" { }";
+
+#[test]
+fn a_codeunit_refused_after_its_on_run_made_a_sequence_holds_back_only_runs_that_call_storage() {
+    let o = outcomes_over(REFUSED_IN_ON_RUN, NO_DEP);
+    assert_eq!(outcome(&o, "NamesASequenceItNeverCalls"), &Outcome::Pass, "{o:?}");
+    for test in ["CallsNumberSequence", "CallsIsolatedStorage"] {
+        assert!(
+            matches!(outcome(&o, test), Outcome::NotRun(m) if m.contains("Refused In OnRun")),
+            "{test}: {o:?}"
+        );
+    }
+}

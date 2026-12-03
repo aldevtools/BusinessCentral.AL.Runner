@@ -5,7 +5,8 @@
 //! QU_D11_NextCodeunitSees, corpus:"LT RQ Disabled B" RQ_D11_NextCodeunitSees). What a member left when a test of it
 //! did not pass or was not run, or when it changed isolated storage or a number sequence, is not known or not followed
 //! (`run.rs` `carry_disabled`, [`Carried::unfinished`], [`Carried::storage_why`]): a later codeunit that reads it is
-//! refused. What a member left after a test of it ran after a refused step is not BC's ([`Carried::after_refused`]): a
+//! refused. It reads a table it read or wrote while it ran (`Scratch::leak_hits`), and number sequences and isolated
+//! storage when its run made a NumberSequence or IsolatedStorage call ([`After::read_storage`]). What a member left after a test of it ran after a refused step is not BC's ([`Carried::after_refused`]): a
 //! later codeunit that reads it runs flagged (ADR-083 decision 7, `After::mark`).
 //!
 //! A codeunit that comes after a carry-chain member, one rule for the walk (`chain_walk.rs`) and the re-run after the
@@ -26,8 +27,8 @@ pub(super) type Leak = Option<Arc<BTreeSet<u32>>>;
 /// A codeunit that comes after the chain member that left a carry (with what the members before it left): what of the
 /// carry its run looks at and why that can be refused.
 pub(super) struct After {
-    /// The carry changed isolated storage or a number sequence, and the codeunit's reach can touch them: it counts as
-    /// reading what the carry left, whatever its run read (`corpus.rs` `reaches_session_storage`).
+    /// The carry changed isolated storage or a number sequence: a run that made a NumberSequence or IsolatedStorage call
+    /// counts as reading what the carry left ([`After::read_storage`]).
     storage: bool,
     storage_why: Option<String>,
     unfinished: Option<String>,
@@ -38,9 +39,9 @@ pub(super) struct After {
 
 impl After {
     /// Codeunit `oi` after `carry`, which a member of hub leg `leg` left.
-    pub(super) fn new(engine: &Arc<al_vm::Engine>, lowered: &Lowered, carry: &Carried, oi: usize, leg: u8) -> Self {
+    pub(super) fn new(lowered: &Lowered, carry: &Carried, oi: usize, leg: u8) -> Self {
         After {
-            storage: carry.everything && super::corpus::reaches_session_storage(engine, lowered, oi),
+            storage: carry.everything,
             storage_why: carry.storage_why.clone(),
             unfinished: carry.unfinished.clone(),
             after_refused: carry.after_refused.clone(),
@@ -48,20 +49,26 @@ impl After {
         }
     }
 
-    /// Whether the codeunit's reach can touch the storage or numbers the carry changed.
-    pub(super) fn reaches_storage(&self) -> bool {
-        self.storage
+    /// Whether run `r` read the storage or numbers the carry changed: it made a NumberSequence or IsolatedStorage call
+    /// (`Scratch::storage_calls`), the only calls that read what a number sequence or isolated storage holds (al-vm
+    /// `Session::storage_calls`). A run that made none saw nothing the carry left there.
+    pub(super) fn read_storage(&self, r: &UnitResult) -> bool {
+        self.storage && r.result.as_ref().is_ok_and(|done| done.5.storage_calls)
     }
 
     /// Whether run `r` read what the carry left: a table it left rows in, or the storage it changed.
     pub(super) fn read(&self, r: &UnitResult) -> bool {
-        self.storage || r.result.as_ref().is_ok_and(|done| !done.5.leak_hits.is_empty())
+        self.read_storage(r) || r.result.as_ref().is_ok_and(|done| !done.5.leak_hits.is_empty())
     }
 
     /// Why what run `r` of a chain member found is refused: the storage the carry changed is not followed (when the
     /// member can touch it), or what the carry left is not known (when the run read it).
     pub(super) fn refusal(&self, r: &UnitResult) -> Option<&String> {
-        let storage = if self.storage { self.storage_why.as_ref() } else { None };
+        let storage = if self.read_storage(r) {
+            self.storage_why.as_ref()
+        } else {
+            None
+        };
         storage.or(if self.read(r) { self.unfinished.as_ref() } else { None })
     }
 

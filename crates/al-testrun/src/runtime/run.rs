@@ -1759,6 +1759,7 @@ fn ended(
     if scratch.driver.watches_reads() {
         scratch.note_reads(session.take_impact_trace());
     }
+    scratch.storage_calls = session.storage_calls() > 0;
     let out = singles_out(session, execute, scratch.refused_mid_run, scratch.hands_on_none());
     // Notes taken only for the partner login subscribers' SingleInstance globals (`run_codeunit_inner`) are not the lane's.
     out.filter(|_| scratch.watch)
@@ -1920,6 +1921,8 @@ impl Start<'_> {
         // amendment 1, A4 item 10). What the step relied on counts for every test of the session
         // (`mark_test_start_assumptions`).
         let opened = open_company(self, session, &skipped, perturb, scratch, after_refusal)?;
+        // From here on the codeunit's own run: its OnRun, its tests and the runner's steps around them (`Scratch::storage_calls`).
+        session.start_counting_storage_calls();
         Ok((skipped, opened))
     }
 
@@ -2052,8 +2055,8 @@ pub(crate) struct Carried {
     pub tables: BTreeSet<u32>,
     /// Why what it left is not known (a test of it did not pass): a later codeunit that reads `tables` is not run.
     pub unfinished: Option<String>,
-    /// It changed isolated storage or a number sequence: a later codeunit whose reach can touch them counts as reading
-    /// what it left (`corpus.rs` `reaches_session_storage`).
+    /// It changed isolated storage or a number sequence: a later codeunit whose run makes a NumberSequence or
+    /// IsolatedStorage call counts as reading what it left (`carry_after.rs` `After::read_storage`).
     pub everything: bool,
     /// Why what it left there is not followed (set with `everything`): such a later codeunit is not run.
     pub storage_why: Option<String>,

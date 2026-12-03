@@ -335,7 +335,7 @@ pub(super) fn refuse_after_pass(
             super::corpus::refuse_all(&mut done.0, why);
             continue;
         }
-        if let Some(why) = unpinned_reach(report, (si, cu, oi), &done.5.read_tables, engine, lowered) {
+        if let Some(why) = unpinned_reach(report, (si, cu, oi), &done.5, engine, lowered) {
             super::corpus::refuse_all(&mut done.0, &why);
             continue;
         }
@@ -362,7 +362,8 @@ pub(super) fn refuse_after_pass(
 /// Why codeunit `r` cannot be run after what the discovery pass of its session changed. Only the rows and the
 /// SingleInstance state the pass leaves are pinned (the file header of corpus:"LT SW OnRun Writes"), and only for the codeunits the Test Runner
 /// runs after the writer. So the codeunit is refused when the pass changed a number sequence or isolated storage (or the
-/// session language or WorkDate) and its reach can read them, whichever codeunit's OnRun changed them (its own included);
+/// session language or WorkDate) and its run made a NumberSequence or IsolatedStorage call (`Scratch::storage_calls`, as
+/// `carry_after.rs` `After::read_storage`), whichever codeunit's OnRun changed them (its own included);
 /// and when the OnRun of a later codeunit wrote a table the codeunit can read: one its static reach touches, or, when its
 /// reach opens tables through a RecordRef or is partly unknown, one its run read (`read`, measured: every record
 /// operation, FlowField, query and TableRelation read, `Scratch::read_tables`; a part of the reach that is not compiled
@@ -371,17 +372,17 @@ pub(super) fn refuse_after_pass(
 fn unpinned_reach(
     report: &super::ChainReport,
     (si, cu, oi): (usize, u32, usize),
-    read: &BTreeSet<u32>,
+    run: &super::Scratch,
     engine: &Arc<al_vm::Engine>,
     lowered: &Lowered,
 ) -> Option<String> {
-    let objs = &lowered.program.objects;
+    let (objs, read) = (&lowered.program.objects, &run.read_tables);
     let session: Vec<_> = report.discovery_wrote.iter().filter(|w| w.0 == si).collect();
     if session.is_empty() {
         return None;
     }
     if let Some((_, id, _, _)) = session.iter().find(|w| w.3)
-        && super::corpus::reaches_session_storage(engine, lowered, oi)
+        && run.storage_calls
     {
         return Some(format!(
             "BcContainerHelper's discovery pass ran the OnRun trigger of codeunit {id}, and it changed a number sequence or isolated storage, which this codeunit can read: only the rows and SingleInstance state the pass leaves are pinned"
@@ -554,14 +555,19 @@ pub(super) fn skip_methods_if_raised(u: &mut Unit, raised: &[(usize, u32)]) {
     }
 }
 
-/// What a discovery pass that did not run to its end (a panic) leaves: nothing known.
-pub(super) fn not_known(why: &str) -> Carried {
+/// What a discovery pass that did not run to its end (a panic) leaves: nothing known, in every table of `lowered` and in
+/// number sequences and isolated storage. A later codeunit whose run read none of them is run (`carry_after.rs`).
+pub(super) fn not_known(lowered: &Lowered, why: &str) -> Carried {
     let why = format!(
         "BcContainerHelper's discovery pass did not run to its end ({why}): what it left for the tests is not known"
     );
+    let objs = &lowered.program.objects;
     Carried {
         baseline: None,
-        tables: BTreeSet::new(),
+        tables: (0..objs.len())
+            .filter(|&t| objs[t].kind == al_ir::ObjKind::Table)
+            .map(|t| t as u32)
+            .collect(),
         unfinished: Some(why.clone()),
         everything: true,
         storage_why: Some(why),

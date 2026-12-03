@@ -69,8 +69,8 @@ pub(super) fn not_run_link(
         storage |= f.state_writes & (state::ISOLATED_STORAGE | state::NUMBER_SEQUENCE) != 0;
     }
     // The numbers its tests and the handler functions they name took: through their own calls ([`call_reach_facts`]). The event fan-out of a walk
-    // reaches a number sequence from almost any record of Microsoft's apps, and so does almost every later codeunit's
-    // reach (`corpus.rs` `reaches_session_storage`): counting it would hold back nearly the whole run for a codeunit
+    // reaches a number sequence from almost any record of Microsoft's apps, and so does the run of many later codeunits
+    // (`carry_after.rs` `After::read_storage`): counting it would hold back much of the run for a codeunit
     // whose tests take no number (the BC 27.5 corpus run, corpus:"LGN Login Checklist Tests"), as `login.rs` does for the login.
     if onrun_only {
         storage |= super::handlers::unit_roots(lowered, oi, false).iter().any(|&(_, r)| {

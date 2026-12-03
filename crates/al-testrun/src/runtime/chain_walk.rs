@@ -231,7 +231,7 @@ impl ChainWalk<'_> {
                         l.baseline = start.cloned();
                     }
                     if let Some((_, _, before_leg, b)) = before {
-                        let after = After::new(engine, lowered, b, units[k].oi, *before_leg);
+                        let after = After::new(lowered, b, units[k].oi, *before_leg);
                         // Sequential: a 130450 codeunit whose place against some hub-leg writers is not pinned
                         // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
                         let unpinned = (self.unpinned.and_then(|u| u.get(&id)))
@@ -346,9 +346,9 @@ impl ChainWalk<'_> {
             (Some(left), Ok(_)) => left,
             (_, Err(panic)) => {
                 taint.note("BcContainerHelper discovery pass", panic);
-                super::discovery::not_known(panic)
+                super::discovery::not_known(self.lowered, panic)
             }
-            (None, Ok(_)) => super::discovery::not_known("it was refused before it ran"),
+            (None, Ok(_)) => super::discovery::not_known(self.lowered, "it was refused before it ran"),
         }
     }
 }
