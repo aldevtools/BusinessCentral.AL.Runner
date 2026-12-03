@@ -12,17 +12,17 @@ codeunit 52810 "NR Counts"
     var
         Counts: Dictionary of [Text, Integer];
 
-    procedure Note(Key: Text)
+    procedure Note(K: Text)
     var
         N: Integer;
     begin
-        if Counts.Get(Key, N) then;
-        Counts.Set(Key, N + 1);
+        if Counts.Get(K, N) then;
+        Counts.Set(K, N + 1);
     end;
 
-    procedure Count(Key: Text) N: Integer
+    procedure Count(K: Text) N: Integer
     begin
-        if Counts.Get(Key, N) then;
+        if Counts.Get(K, N) then;
     end;
 }
 

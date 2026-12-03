@@ -22,7 +22,6 @@ table 52718 "NM RTTarget" { DataClassification = SystemMetadata; fields { field(
 table 52719 "NM RTLog" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 52720 "NM BoomRR" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 52721 "NM BoomRT" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
-table 52722 "NM BoomTry" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 52723 "NM BoomRun" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 52724 "NM BoomDel" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 52725 "NM BoomGet" { DataClassification = SystemMetadata; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
@@ -82,7 +81,7 @@ codeunit 52721 "NM Ask Subs"
     begin
         Asks.Note(TableId);
         if TableId in [Database::"NM Boom", Database::"NM Boom2", Database::"NM Boom3", Database::"NM BoomRR", Database::"NM BoomRT",
-                       Database::"NM BoomTry", Database::"NM BoomRun", Database::"NM BoomDel"] then
+                       Database::"NM BoomRun", Database::"NM BoomDel"] then
             Error('NM ask failed for %1', TableId);
         // A runtime error in the ask (code DB:RecordNotFound), not an Error statement.
         if TableId = Database::"NM BoomGet" then

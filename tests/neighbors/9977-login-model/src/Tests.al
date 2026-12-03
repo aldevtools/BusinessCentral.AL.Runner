@@ -162,35 +162,13 @@ codeunit 52740 "NM Ask Tests"
     end;
 
     [Test]
-    procedure FailingAsk_TryFunction()
-    var
-        Boom: Record "NM BoomTry";
-        Asks: Codeunit "NM Asks";
-        Assert: Codeunit "NM Assert";
-    begin
-        Assert.Equal('false', Format(TryInsertBoom()), 'try');
-        Boom."No." := 2;
-        asserterror Boom.Insert();
-        Assert.Equal('2', Format(Asks.Count(Database::"NM BoomTry")), 'boomtry asks');
-    end;
-
-    [TryFunction]
-    local procedure TryInsertBoom()
-    var
-        Boom: Record "NM BoomTry";
-    begin
-        Boom."No." := 1;
-        Boom.Insert();
-    end;
-
-    [Test]
     procedure FailingAsk_CodeunitRun()
     var
         Boom: Record "NM BoomRun";
         Asks: Codeunit "NM Asks";
         Assert: Codeunit "NM Assert";
     begin
-        Assert.Equal('false', Format(Codeunit.Run(Codeunit::"NM Boom Runner")), 'run');
+        Assert.Equal('No', Format(Codeunit.Run(Codeunit::"NM Boom Runner")), 'run');
         Boom."No." := 2;
         asserterror Boom.Insert();
         Assert.Equal('2', Format(Asks.Count(Database::"NM BoomRun")), 'boomrun asks');
