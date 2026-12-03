@@ -1171,12 +1171,12 @@ pub(crate) mod tests {
             x.contains(&format!("name=\"T2\" time=\"0.000\"><properties><property name=\"assumptions\" value=\"ran-after-refused-step\" /><property name=\"ran_after_refused\" value=\"{line}\" /></properties></testcase>")),
             "{x}"
         );
-        assert_eq!(x.matches("name=\"ran_after_refused\"").count(), 1, "{x}");
+        assert_eq!(x.matches("name=\"ran_after_refused\"").count(), 2, "{x}");
         let row = test_row(RowOf::from(&pass));
         assert_eq!(row["ranAfterRefused"], serde_json::json!(line));
         assert_eq!(row["flagged"], serde_json::json!(true));
         let row = test_row(RowOf::from(&fail));
-        assert!(row.get("ranAfterRefused").is_none(), "{row:?}");
+        assert_eq!(row["ranAfterRefused"], serde_json::json!(line));
         assert!(row["message"].as_str().unwrap().ends_with(line), "{row:?}");
         // The console shows a failure's first line; the reporter line goes under it.
         assert!(
