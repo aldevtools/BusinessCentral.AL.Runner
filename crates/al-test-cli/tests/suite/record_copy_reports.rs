@@ -938,9 +938,8 @@ pub(crate) fn check(o: &[(String, String, bool)], want: &[(&str, &str, bool)]) {
 /// The table's own OnInsert, OnModify and OnDelete call `Rec.Proc()` (Base Application's Sales Header OnInsert calls
 /// Rec.SetSellToCustomerFromFilter, which validates a field). `Insert(true)` on a record never inserted: the procedure reads the
 /// trigger's xRec, also in the trigger of a Validate it calls (record/validate/XRecTableProcThroughCodeunit.al:577 `OnInsert_RecProc`
-/// `R x=10`, :587 `OnInsert_RecProcValidates` `O x=10/0`). Modify(true) and Delete(true): the procedure reads the operation's
-/// xRec, Rec as passed (record/TestXRecContracts.al:69-87, XRecWholeTests.al Row_Mutate_TableProcInModify:10194; al-vm
-/// `records/xrec.rs`).
+/// `R x=10`, :587 `OnInsert_RecProcValidates` `O x=10/0`). Modify(true) and Delete(true) on the buffer of an own Insert, which the
+/// file does not measure: a plain call, whose xRec is blank, as on main.
 const XREC_OWN_TRIGGERS: &str = r##"
 table 50140 "XT Item"
 {
@@ -1030,7 +1029,7 @@ codeunit 50142 "XT Test"
 
     local procedure Expect(Seen: Integer)
     begin
-        ExpectSeen(Seen, 115);
+        ExpectSeen(Seen, 100);
     end;
 
     local procedure ExpectSeen(Seen: Integer; Want: Integer)

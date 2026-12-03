@@ -123,7 +123,8 @@ impl Session {
 
     /// The xRec a table procedure called on `rec` runs with, when an operation of this module answers: the running operation's
     /// xRec, shared, while a table extension's insert or delete trigger of it runs (the xRec carries [`XREC_OF_OPERATION`], so a
-    /// read flags) and the call comes from a local procedure that trigger called (`ext_local`), or the xRec a
+    /// read flags) and the call comes from a local procedure that trigger called (`ext_local`); main's refusing xRec for every
+    /// other call while that trigger runs; or the xRec a
     /// Rename left (marked, or refusing once touched). `None`, main's path (`table_proc_xrec` in `nested_validate.rs`), for
     /// every other call while an operation runs on `rec` (the table's own write triggers: main's `running_call_xrec.rs`
     /// `write_trigger_own_call_xrec` answers the chains record/validate/XRecTableProcThroughCodeunit.al:104-124 pins), while a
@@ -141,10 +142,17 @@ impl Session {
             return None;
         }
         if let Some(o) = op {
-            // The chain corpus PR 1794 measures (XRecInsDelObjects.al:115), served under `xrec-one-per-operation` (1): the mark
-            // flags each read.
-            let ext_trigger = o.xrec.borrow().unpinned_buffer == Some(XREC_OF_OPERATION);
-            return (ext_local && ext_trigger).then(|| ProcXrec::Shared(o.xrec.clone()));
+            // While a table extension's insert or delete trigger of the operation runs: the chain corpus PR 1794 measures
+            // (XRecInsDelObjects.al:115) shares the operation's xRec under `xrec-one-per-operation` (1), the mark flags each
+            // read; every other call gets main's refusing xRec (`ext_trigger_xrec.rs`).
+            if o.xrec.borrow().unpinned_buffer != Some(XREC_OF_OPERATION) {
+                return None;
+            }
+            return Some(if ext_local {
+                ProcXrec::Shared(o.xrec.clone())
+            } else {
+                ProcXrec::PlainUnpinned(super::XREC_OF_EXT_INSERT_DELETE_TRIGGER)
+            });
         }
         let rest = self
             .xrec_rest
