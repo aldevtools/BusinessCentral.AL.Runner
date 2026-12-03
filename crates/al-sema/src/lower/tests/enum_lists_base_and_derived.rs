@@ -75,22 +75,17 @@ fn lists_both_no_values_cast_that_runs_is_served_and_marked() {
     }
 }
 
-/// Not measured by corpus pull request 1886: the enum into a List or Dictionary of the interface.
+/// The enum into a List or Dictionary of the interface: lowered as on main, so the routine runs and main's run-time
+/// refusal of the conversion (al-builtins `ops.rs`) applies only when the statement runs.
 #[test]
-fn lists_both_no_values_into_a_list_or_dictionary_of_the_base_is_refused() {
+fn lists_both_no_values_into_a_list_or_dictionary_of_the_base_lowers_as_on_main() {
     for body in ["L.Add(K);", "D.Add(1, K);"] {
         let src = format!(
             "{IFACES} {NO_VALUES} codeunit 50102 User {{ procedure Run() var K: Enum Kind; L: List of [Interface Conn]; \
              D: Dictionary of [Integer, Interface Conn]; begin {body} end; }}"
         );
         let (_, l) = lower_files(&[("i.al", &src)], false);
-        assert!(
-            reasons(&l)
-                .iter()
-                .any(|r| r.contains("not measured (assumption enum-lists-base-and-derived-interface)")),
-            "{body}: {:?}",
-            reasons(&l)
-        );
+        assert!(reasons(&l).is_empty(), "{body}: {:?}", reasons(&l));
     }
 }
 
@@ -246,7 +241,8 @@ fn lists_both_with_an_unknown_value_implementation_of_the_derived_interface_cast
 
 /// A DefaultImplementation of the base and an UnknownValueImplementation of the derived interface (C4d
 /// `LT IXB DefBaseUnknownDer`, IxEnumOtherInterface.al:565): main ran it and raised "Enum does not contain value N."; the
-/// rule raises "Unable to cast" at index 0, marked on the statement of the cast only.
+/// rule raises "Unable to cast" at index 0. No mark at lowering: the VM marks the run when the cast raises it, so a cast of
+/// an ordinal with a value stays clean.
 #[test]
 fn a_default_of_the_base_with_an_unknown_value_implementation_of_the_derived_casts_at_index_0() {
     let e = "enum 50100 Kind implements Conn, ConnV2 { Extensible = true; DefaultImplementation = Conn = Both; \
@@ -254,9 +250,7 @@ fn a_default_of_the_base_with_an_unknown_value_implementation_of_the_derived_cas
     let l = lowered(e, "O := 1; F := K;");
     assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
     assert_eq!(cast_index(&l), ["Some(0)"]);
-    let top = top_level(&l);
-    let assume = top.iter().position(|s| s == "Assume(EnumListsBaseAndDerivedInterface)");
-    assert_eq!(assume, Some(1), "{top:?}");
+    assert!(!format!("{:?}", l.program.objects).contains("Assume(EnumListsBaseAndDerivedInterface)"));
 }
 
 /// An UnknownValueImplementation of the base itself (UnkBase, IxEnumCrossApp.al:522): the base gets it, main's clean
@@ -315,4 +309,26 @@ fn lists_both_and_an_unrelated_interface_with_its_default_is_served() {
             .any(|s| s == "Assume(EnumListsBaseAndDerivedInterface)")
     );
     assert_eq!(cast_index(&l), ["None"]);
+}
+
+/// A list with the base and a grandchild interface but not the interface between them: no cell of corpus pull request
+/// 1886 lists such a family, so main's result stays (refused where main refused, else main's conversion, unmarked).
+#[test]
+fn a_list_without_the_middle_interface_keeps_mains_result() {
+    let grand = "interface Mid extends Conn { procedure M(); } interface Grand extends Mid { procedure G(); } \
+        codeunit 50105 G implements Grand { procedure First() begin end; procedure M() begin end; procedure G() begin end; }";
+    let refused = format!(
+        "{grand} enum 50100 Kind implements Conn, Grand {{ Extensible = true; DefaultImplementation = Grand = G; }}"
+    );
+    let l = lowered(&refused, "F := K;");
+    assert!(!reasons(&l).is_empty());
+    assert!(!format!("{:?}", l.program.objects).contains("EnumListsBaseAndDerivedInterface"));
+    let kept = format!(
+        "{grand} enum 50100 Kind implements Conn, Grand {{ Extensible = true; DefaultImplementation = Conn = Both; \
+         UnknownValueImplementation = Grand = G; }}"
+    );
+    let l = lowered(&kept, "F := K;");
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    assert_eq!(cast_index(&l), ["None"]);
+    assert!(!format!("{:?}", l.program.objects).contains("EnumListsBaseAndDerivedInterface"));
 }

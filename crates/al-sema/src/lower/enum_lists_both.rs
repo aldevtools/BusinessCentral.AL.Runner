@@ -13,8 +13,10 @@
 //! Main's lowering gives the same result for every such cast but two: it refuses the cast when no implementation entry
 //! names I and one names an interface that extends I (`enum_implements_derived_only`, pinned "cannot publish" only for a
 //! list that does not name I), and it raises "Enum does not contain value N." where the rule raises "Unable to cast".
-//! Only those two are served here, marked; every other cast keeps main's lowering. Entry points: `enum_family_cast`,
-//! `enum_implements_derived_only`, `enum_lists_both_builtin`.
+//! Only those two are served here, marked (the first at lowering, the second by the VM when the cast raises "Unable to
+//! cast"); every other cast keeps main's lowering. A List or Dictionary of an interface filled from such an enum keeps
+//! main's run-time refusal of the conversion (al-builtins `ops.rs`). Entry points: `enum_family_cast`,
+//! `enum_implements_derived_only`.
 use super::*;
 
 /// What the rule of the assumption makes of the cast of an enum to an interface.
@@ -49,15 +51,23 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Whether the `implements` list of enum `e` names an interface and an interface that extends it, directly or through
-    /// others (the enums of corpus pull request 1886).
+    /// others, and names every interface between them (each direct base of a listed interface that is or extends a listed
+    /// interface is listed): the lists of corpus pull request 1886. A base with only a grandchild listed is not measured
+    /// and keeps main's result.
     fn enum_lists_base_and_derived(&self, e: usize) -> bool {
         let listed = self.enum_listed(e);
-        listed.iter().any(|&b| {
+        let families: Vec<Vec<usize>> = listed.iter().map(|&b| self.ws.interface_family(b)).collect();
+        let pair = listed
+            .iter()
+            .zip(&families)
+            .any(|(&b, family)| family.iter().any(|&d| d != b && listed.contains(&d)));
+        let every_middle = listed.iter().all(|&d| {
             self.ws
-                .interface_family(b)
+                .interface_direct_bases(d)
                 .iter()
-                .any(|&d| d != b && listed.contains(&d))
-        })
+                .all(|&p| listed.contains(&p) || families.iter().all(|family| !family.contains(&p)))
+        });
+        pair && every_middle
     }
 
     /// Whether implementation entry `im` (`Implementation`, `DefaultImplementation` or `UnknownValueImplementation`) names
@@ -95,7 +105,8 @@ impl<'a> Lowerer<'a> {
     /// The rule for the cast of enum `e` to `iface`. Served, and marked, only where it differs from main's lowering:
     /// main refused the cast (`enum_implements_derived_only`; the outermost statement of the routine carries the mark, as
     /// the routine lowers now: a foreach over the empty `Ordinals()` of `Email Connector` in GetAllAccounts), or a missing
-    /// ordinal raises "Unable to cast" where main raised "Enum does not contain value N." (the statement carries it).
+    /// ordinal raises "Unable to cast" where main raised "Enum does not contain value N." (al-vm `enum_implementation`
+    /// marks the run when it raises it).
     /// Not measured: a list position past 2 for that error (IxEnumOtherInterface.al:498 measures 2), enumextensions in
     /// three or more apps (IxEnumCrossApp.al measures two), and a listed interface of a family with default members.
     /// Such a cast keeps main's result: refused where main refused it, else main's lowering.
@@ -141,55 +152,15 @@ impl<'a> Lowerer<'a> {
                     cast_index: cannot_cast.then_some(position as u32),
                 })
             }
-            None => {
-                self.assume(al_builtins::assumptions::Assumption::EnumListsBaseAndDerivedInterface);
-                Ok(FamilyCast::Served {
-                    cast_index: Some(position as u32),
-                })
-            }
+            // Main ran the cast; only a missing ordinal differs, and the VM marks the run when it raises "Unable to cast".
+            None => Ok(FamilyCast::Served {
+                cast_index: Some(position as u32),
+            }),
             Some(why) if main_refuses => Err(format!(
                 "enum \"{}\" lists interface \"{}\" and an interface that extends it, {why}: not measured (assumption enum-lists-base-and-derived-interface)",
                 self.ws.objects[e].name, self.ws.objects[iface].name,
             )),
             Some(_) => Ok(FamilyCast::Main),
         }
-    }
-
-    /// Builtin `id` on a List or Dictionary receiver that holds an interface, with an argument that is an enum whose cast
-    /// to that interface main refused and the rule serves: not measured (corpus pull request 1886 casts by assignment,
-    /// parameter and return value only), so refused as on main.
-    pub(crate) fn enum_lists_both_builtin(
-        &self,
-        id: &str,
-        receiver: Option<&SyntaxNode>,
-        args: &[SyntaxNode],
-    ) -> L<()> {
-        let held: Vec<usize> = match receiver.map(|r| self.ty_of(r)) {
-            Some(Ty::List(e)) => vec![*e],
-            Some(Ty::Dictionary(k, v)) => vec![*k, *v],
-            _ => return Ok(()),
-        }
-        .iter()
-        .filter_map(|t| match t {
-            Ty::Object(ObjKind::Interface, n) => self.resolve_obj(ObjKind::Interface, n).ok(),
-            _ => None,
-        })
-        .collect();
-        for a in args {
-            let Ty::Enum(n) = self.ty_ref(a) else { continue };
-            let Ok(e) = self.resolve_obj(ObjKind::Enum, n) else {
-                continue;
-            };
-            if held.iter().any(|&i| {
-                self.enum_list_position(e, i).is_some()
-                    && self.enum_lists_base_and_derived(e)
-                    && self.enum_implements_derived_only(e, i)
-            }) {
-                return Err(format!(
-                    "builtin {id} with enum \"{n}\" into a collection of an interface it lists with an interface that extends it: not measured (assumption enum-lists-base-and-derived-interface)"
-                ));
-            }
-        }
-        Ok(())
     }
 }

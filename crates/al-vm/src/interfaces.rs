@@ -115,6 +115,9 @@ impl Session {
             // Assumption `enum-lists-base-and-derived-interface`: another interface of the enum has an
             // UnknownValueImplementation (corpus pull request 1886, IxEnumOtherInterface.al:388, IxEnumCrossApp.al:374).
             (None, None, Some(index)) => {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::EnumListsBaseAndDerivedInterface,
+                );
                 let name = &self.engine.program.objects[id as usize].name;
                 return Err(al_error_code(
                     &format!(

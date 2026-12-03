@@ -131,6 +131,109 @@ enum 50116 "N11 Unrelated Unknown" implements "N11 Rate", "N11 X1"
     UnknownValueImplementation = "N11 X1" = "N11 Xs";
 }
 
+// Review round 3: an UnknownValueImplementation of the derived interface only and a value that implements both
+// (1886 `LT XE Unk` ValA): the cast of the value is main's clean conversion.
+enum 50117 "N11 Unknown Der Valued" implements "N11 Conn", "N11 Conn V2"
+{
+    Extensible = true;
+    UnknownValueImplementation = "N11 Conn V2" = "N11 Impl";
+
+    value(1; One)
+    {
+        Implementation = "N11 Conn" = "N11 Base", "N11 Conn V2" = "N11 Impl";
+    }
+}
+
+// Review round 3: the base and a grandchild interface, the interface between them not listed (no 1886 cell): main's result.
+interface "N11 Mid" extends "N11 Conn"
+{
+    procedure Mid(): Text;
+}
+
+interface "N11 Grand" extends "N11 Mid"
+{
+    procedure Grand(): Text;
+}
+
+codeunit 50104 "N11 Grand Impl" implements "N11 Grand"
+{
+    procedure First(): Text
+    begin
+        exit('grand.first');
+    end;
+
+    procedure Mid(): Text
+    begin
+        exit('grand.mid');
+    end;
+
+    procedure Grand(): Text
+    begin
+        exit('grand.grand');
+    end;
+}
+
+enum 50118 "N11 Grand Default" implements "N11 Conn", "N11 Grand"
+{
+    Extensible = true;
+    DefaultImplementation = "N11 Grand" = "N11 Grand Impl";
+}
+
+enum 50119 "N11 Grand Unknown" implements "N11 Conn", "N11 Grand"
+{
+    Extensible = true;
+    DefaultImplementation = "N11 Conn" = "N11 Base";
+    UnknownValueImplementation = "N11 Grand" = "N11 Grand Impl";
+}
+
+codeunit 50160 "N11 Round 3 Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure UnknownDerValued_ValueToBase()
+    var
+        K: Enum "N11 Unknown Der Valued";
+        B: Interface "N11 Conn";
+    begin
+        K := K::One;
+        B := K;
+        if B.First() <> 'base.first' then
+            Error('got %1', B.First());
+    end;
+
+    [Test]
+    procedure UnknownDerValued_ValueToDerived()
+    var
+        K: Enum "N11 Unknown Der Valued";
+        D: Interface "N11 Conn V2";
+    begin
+        K := K::One;
+        D := K;
+        if D.Second() <> 'impl.second' then
+            Error('got %1', D.Second());
+    end;
+
+    [Test]
+    procedure GrandDefault_CastToBase()
+    var
+        K: Enum "N11 Grand Default";
+        B: Interface "N11 Conn";
+    begin
+        asserterror B := K;
+    end;
+
+    [Test]
+    procedure GrandUnknown_CastToBaseAt7()
+    var
+        K: Enum "N11 Grand Unknown";
+        B: Interface "N11 Conn";
+    begin
+        K := Enum::"N11 Grand Unknown".FromInteger(7);
+        asserterror B := K;
+    end;
+}
+
 codeunit 50150 "N11 Email Like Tests"
 {
     Subtype = Test;
@@ -359,6 +462,34 @@ codeunit 50159 "N11 List Tests"
         L: List of [Interface "N11 Conn"];
     begin
         asserterror L.Add(K);
+    end;
+
+    // Review round 3: the List.Add of that enum in a foreach over its empty Ordinals(): never runs, a pass on main and head.
+    [Test]
+    procedure EmailLike_EmptyLoopIntoListOfBase()
+    var
+        L: List of [Interface "N11 Conn"];
+        O: Integer;
+    begin
+        foreach O in Enum::"N11 Email Like".Ordinals() do
+            L.Add(Enum::"N11 Email Like".FromInteger(O));
+        if L.Count() <> 0 then
+            Error('count %1', L.Count());
+    end;
+
+    // Review round 3: the List.Add of that enum in a branch that is not taken: a pass on main and head.
+    [Test]
+    procedure EmailLike_UntakenIfIntoListOfBase()
+    var
+        K: Enum "N11 Email Like";
+        L: List of [Interface "N11 Conn"];
+        N: Integer;
+    begin
+        N := 1;
+        if N = 2 then
+            L.Add(K);
+        if L.Count() <> 0 then
+            Error('count %1', L.Count());
     end;
 
     // An enum whose cast main ran ("Enum does not contain value 0.") into a List of the base: List.Add refuses the
