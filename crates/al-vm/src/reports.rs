@@ -289,11 +289,7 @@ impl Session {
                     return unsupported("Report.GetSubstituteReportId with an id that is not an integer");
                 };
                 let n = *n;
-                if !self
-                    .engine
-                    .events
-                    .is_subscribed(crate::events::REPORTING_TRIGGERS, "substitutereport")
-                {
+                if !self.reporting_subscribed("substitutereport") {
                     return Ok(Value::Integer(n));
                 }
                 match self.raise_substitute(n, 0, Value::Text(String::new().into()))? {

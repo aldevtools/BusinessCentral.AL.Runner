@@ -349,7 +349,7 @@ impl Session {
         }
     }
 
-    fn reporting_subscribed(&self, event: &str) -> bool {
+    pub(super) fn reporting_subscribed(&self, event: &str) -> bool {
         self.engine
             .events
             .is_subscribed(crate::events::REPORTING_TRIGGERS, event)
