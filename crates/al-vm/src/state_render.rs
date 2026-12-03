@@ -92,7 +92,7 @@ impl<'a> Render<'a> {
                 s.library(kind, cell, depth)
             }),
             Value::Query(q) => self.shared(Rc::as_ptr(q) as usize, Rc::strong_count(q), |s| s.query(q, depth)),
-            Value::TextConst(..) => Ok(content(v)),
+            Value::TextConst(..) | Value::CaptionedOption(_) => Ok(content(v)),
             Value::TestPage(_) => Err("TestPage (a page the test client drives: it lives in its own session)".into()),
             Value::TestControl(_) => Err("TestControl (a control of a page the test client drives)".into()),
             Value::SqlCount(_) => Err("SQL counter value (its number counts the reads of its own session)".into()),

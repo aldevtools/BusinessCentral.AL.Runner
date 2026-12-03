@@ -1684,6 +1684,11 @@ impl Session {
             Value::Guid(g) => DotNetValue::Guid(*g),
             // A .NET enum parameter takes the ordinal; the host converts to the parameter's enum.
             Value::Option(o, _) => DotNetValue::Int32(*o),
+            // A Variant holding a captioned Option field goes as main's Option (al-builtins `conv::option_field_variant`).
+            Value::CaptionedOption(_) => {
+                let held = al_builtins::conv::option_field_variant::read(v.clone(), false);
+                return self.value_to_wire(&held, arg, book);
+            }
             Value::Enum(_, o) => DotNetValue::Int32(*o),
             Value::DotNet(o) => match &o.kind {
                 DotNetKind::Host { handle, clr_type } => DotNetValue::Handle {
