@@ -180,13 +180,15 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     if appends || keep == Keep::Partial {
         crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToOutStreamState);
     }
-    if options.is_none() && !utf16 && (bad.is_none() || keep == Keep::AtPosition) {
-        if super::write_to_position::write_at_position(&h, &mut a[stream], &text, latin1)? {
-            return match bad {
-                Some(bad) => Err(unwritable(&h, &bad)),
-                None => Ok(Value::Boolean(true)),
-            };
-        }
+    if options.is_none()
+        && !utf16
+        && (bad.is_none() || keep == Keep::AtPosition)
+        && super::write_to_position::write_at_position(&h, &mut a[stream], &text, latin1)?
+    {
+        return match bad {
+            Some(bad) => Err(unwritable(&h, &bad)),
+            None => Ok(Value::Boolean(true)),
+        };
     }
     if keep == Keep::AtPosition {
         return unsupported(
