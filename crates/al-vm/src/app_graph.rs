@@ -182,6 +182,24 @@ impl<'g> View<'g> {
         self.graph.ids.get(a).map_or(&[], Vec::as_slice)
     }
 
+    /// The dependency ids `ModuleInfo` lists for app `a`, sorted by id; the app under test also lists the
+    /// "Application" app, which its manifest states as `application`.
+    pub fn module_dependencies(&self, a: usize, under_test: bool) -> Vec<[u8; 16]> {
+        let mut deps: Vec<[u8; 16]> = self.ids(a).iter().filter_map(|d| crate::ops::parse_guid(d)).collect();
+        deps.sort();
+        if under_test {
+            // session-system/TestProbeSessionMiscContracts.al:ModuleInfo_CurrentModule: 6 dependencies, the Application one last.
+            if let Some(application) = crate::ops::parse_guid(al_builtins::moduleinfo::APPLICATION_APP_ID) {
+                if !deps.contains(&application) {
+                    deps.push(application);
+                }
+            }
+        }
+        // BC lists them by id.
+        deps.sort();
+        deps
+    }
+
     /// The number of apps of the program.
     pub fn apps(&self) -> usize {
         self.graph.direct.len()

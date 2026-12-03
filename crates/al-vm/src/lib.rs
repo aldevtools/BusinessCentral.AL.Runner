@@ -1828,7 +1828,6 @@ impl Session {
         }
     }
 
-    /// A fresh instance of codeunit `object` with default globals.
     /// What `ModuleInfo` reports for app `index` of the program, from its manifest.
     fn module_of_app(&self, index: usize) -> Option<al_builtins::value::ModuleInfoState> {
         let app = self.engine.program.apps.get(index)?;
@@ -1841,22 +1840,7 @@ impl Session {
         };
         // The dependencies BC lists for the app; a read of them rests on an implied dependency where the list differs
         // without them (`app_graph.rs`).
-        let list = |graph: crate::app_graph::View<'_>| {
-            let mut deps: Vec<[u8; 16]> = graph.ids(index).iter().filter_map(|d| ops::parse_guid(d)).collect();
-            // The app under test also depends on the "Application" app, which its manifest states as `application`
-            // (session-system/TestProbeSessionMiscContracts.al:ModuleInfo_CurrentModule: 6 dependencies, the Application one last).
-            deps.sort();
-            if !app.dependency {
-                if let Some(application) = ops::parse_guid(al_builtins::moduleinfo::APPLICATION_APP_ID) {
-                    if !deps.contains(&application) {
-                        deps.push(application);
-                    }
-                }
-            }
-            // BC lists them by id.
-            deps.sort();
-            deps
-        };
+        let list = |graph: crate::app_graph::View<'_>| graph.module_dependencies(index, !app.dependency);
         let dependencies_assume = self.engine.events.apps.differs(list);
         Some(al_builtins::value::ModuleInfoState {
             id: ops::parse_guid(&app.id)?,
