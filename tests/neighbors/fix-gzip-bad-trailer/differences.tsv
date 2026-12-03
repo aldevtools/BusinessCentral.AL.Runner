@@ -1,8 +1,23 @@
 # key	entry
 GZ Neighbor Main Refused Tests::Pinned_Size131073_Crc0_KeepsFirstCall	PINNED corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_MoreSizes#'n131073_crc_wrong'
-GZ Neighbor Tests::Changed_ValidMemberWithReservedFlag	PINNED corpus:"GZZ GZip Trailer"/GZipDecompress_ThreeAndFourByteStreams#'4_method8_reserved_flags' the same header byte before a whole member: zlib rejects it before any data
-GZ Neighbor Main Refused Tests::Changed_ReservedBlockTypeNotLast	PINNED corpus:"GZZ GZip Trailer"/GZipDecompress_CorruptFirstBlock_Shapes#'one_byte_255' block type 3 with BFINAL 1 there, 0 here: zlib rejects the block type either way
-GZ Neighbor Main Refused Tests::Assumed_CopyTo4096_Size81920_Crc0	ASSUMED gzipstream-copyto-buffer-size (corpus PR 1888)
-GZ Neighbor Main Refused Tests::Assumed_CopyTo81920_Valid	ASSUMED gzipstream-copyto-buffer-size (corpus PR 1888)
 GZ Neighbor Main Refused Tests::Composed_InStreamReadFrom_Size131073_Crc0	PINNED corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_MoreSizes#'n131073_crc_wrong' decoded from the InStream's position on
 GZ Neighbor Main Refused Tests::Composed_OutStreamHoldsBytes_Size131073_Crc0	PINNED corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_MoreSizes#'n131073_crc_wrong' appended after the byte the OutStream holds
+GZ Neighbor Tests::Changed_BigMemberWithReservedFlagE0	PINNED corpus:"GZZ GZip Trailer"/GZipDecompress_ThreeAndFourByteStreams#'4_method8_reserved_flags' the same header byte before a whole member: zlib rejects it before any data
+GZ Neighbor Main Refused Tests::Assumed_BigThenSecondMemberBlockFF	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Main Refused Tests::Assumed_CopyTo4096_Size1MB_Crc0	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Main Refused Tests::Assumed_CopyTo4096_Size262144_Crc0	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Main Refused Tests::Assumed_CopyTo4096_Size81920_Crc0	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Main Refused Tests::Assumed_CopyTo81920_Valid	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Main Refused Tests::Assumed_Short4141	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Main Refused Tests::Assumed_ShortFlags40	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Main Refused Tests::Assumed_ShortHeaderPrefixFhcrc	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Main Refused Tests::Assumed_ThirdMemberCrc0	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Main Refused Tests::Changed_ReservedBlockTypeNotLast	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_BigMemberWithReservedFlag20	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_BigThenSecondMemberFlagsE0	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_MemberThenFourBytesOfMethod99	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_SecondMemberFlagsE0	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_SecondMemberHeaderCrc0	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_ThirdMemberFlagsE0	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_ValidMemberWithReservedFlag	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Refused Tests::Refused_Flags60ThenTailMethod99	REFUSED GZipStream decompression of a stream shape no corpus cell measures

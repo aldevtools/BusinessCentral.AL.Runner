@@ -162,4 +162,80 @@ codeunit 50161 "GZ Neighbor Tests"
         H.Join(Big, Bad, Joined);
         H.Check(H.Decompress(Joined, 0, false), StrSubstNo(InvalidData, 200000));
     end;
+
+    [Test]
+    procedure MainKept_MemberFlags60()
+    var
+        Packed: Codeunit "Temp Blob";
+        Flagged: Codeunit "Temp Blob";
+    begin
+        H.Member(100, false, Packed);
+        H.Patched(Packed, 4, 96, Flagged);
+        H.Check(H.Decompress(Flagged, 0, false), 'ok len=100');
+    end;
+
+    [Test]
+    procedure MainKept_MemberFlags24()
+    var
+        Packed: Codeunit "Temp Blob";
+        Flagged: Codeunit "Temp Blob";
+    begin
+        H.EmptyMember(36, false, Packed);
+        H.Patched(Packed, 11, 0, Flagged);
+        H.Check(H.Decompress(Flagged, 0, false), 'ok len=0');
+    end;
+
+    [Test]
+    procedure MainKept_MemberHeaderCrc1234()
+    var
+        Packed: Codeunit "Temp Blob";
+        A: Codeunit "Temp Blob";
+        B: Codeunit "Temp Blob";
+    begin
+        H.EmptyMember(2, true, Packed);
+        H.Patched(Packed, 11, 18, A);
+        H.Patched(A, 12, 52, B);
+        H.Check(H.Decompress(B, 0, false), 'ok len=0');
+    end;
+
+    [Test]
+    procedure MainKept_MemberThenTailFlags60()
+    var
+        Good: Codeunit "Temp Blob";
+        Tail: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+    begin
+        H.Member(13, false, Good);
+        H.Hex4(31, 139, 8, 96, 4, Tail);
+        H.Join(Good, Tail, Joined);
+        H.Check(H.Decompress(Joined, 0, false), 'ok len=13');
+    end;
+
+    [Test]
+    procedure MainKept_MemberThenTailMethod7()
+    var
+        Good: Codeunit "Temp Blob";
+        Tail: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+    begin
+        H.Member(13, false, Good);
+        H.Hex4(31, 139, 7, 0, 4, Tail);
+        H.Join(Good, Tail, Joined);
+        H.Check(H.Decompress(Joined, 0, false), 'ok len=13');
+    end;
+
+    [Test]
+    procedure MainKept_SecondMemberFlags60()
+    var
+        Good: Codeunit "Temp Blob";
+        Packed: Codeunit "Temp Blob";
+        Flagged: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+    begin
+        H.Member(13, false, Good);
+        H.Member(100, false, Packed);
+        H.Patched(Packed, 4, 96, Flagged);
+        H.Join(Good, Flagged, Joined);
+        H.Check(H.Decompress(Joined, 0, false), 'ok len=113');
+    end;
 }

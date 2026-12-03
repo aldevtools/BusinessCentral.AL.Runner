@@ -40,4 +40,37 @@ codeunit 50162 "GZ Neighbor Refused Tests"
         H.Member(100, false, Packed);
         H.CopyTo(Packed, 1000);
     end;
+
+    [Test]
+    procedure Refused_ShortFlags60()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        H.Hex4(31, 139, 8, 96, 4, Packed);
+        H.Decompress(Packed, 0, false);
+    end;
+
+    [Test]
+    procedure Refused_MemberFlags60_Crc0()
+    var
+        Packed: Codeunit "Temp Blob";
+        Flagged: Codeunit "Temp Blob";
+    begin
+        H.Member(100, true, Packed);
+        H.Patched(Packed, 4, 96, Flagged);
+        H.Decompress(Flagged, 0, false);
+    end;
+
+    [Test]
+    procedure Refused_Flags60ThenTailMethod99()
+    var
+        Packed: Codeunit "Temp Blob";
+        Tail: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+    begin
+        H.EmptyMember(96, false, Packed);
+        H.Hex4(31, 139, 99, 0, 4, Tail);
+        H.Join(Packed, Tail, Joined);
+        H.Decompress(Joined, 0, false);
+    end;
 }
