@@ -251,8 +251,7 @@ fn unsupported_bracketed_filter(q: &str) -> Result<Vec<usize>, Signal> {
 /// by name :577). Every other text takes the path of any other place.
 pub(crate) fn measured_empty_values(t: &al_data::TableDef, parts: &[(String, bool)]) -> bool {
     use al_builtins::value::RtType;
-    let key: Vec<&RtType> = t.keys[0].iter().map(|&p| &t.fields[p].ty).collect();
-    matches!(key.as_slice(), [RtType::Code(_), RtType::Integer])
+    matches!(t.keys[0].as_slice(), [c, i] if matches!((&t.fields[*c].ty, &t.fields[*i].ty), (RtType::Code(_), RtType::Integer)))
         && matches!(parts, [(a, false), (b, false)] if a.is_empty() || b.is_empty())
 }
 
