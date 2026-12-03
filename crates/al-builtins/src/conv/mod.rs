@@ -8,6 +8,7 @@ mod arith;
 pub mod byte_char;
 mod compare;
 mod engine;
+pub mod option_field_variant;
 mod rows;
 pub mod text_constant;
 mod variant;

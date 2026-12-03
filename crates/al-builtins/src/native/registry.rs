@@ -3,9 +3,16 @@ use super::*;
 pub type NativeFn = fn(&mut dyn Ctx, Option<&mut Value>, &mut [Value]) -> Result<Value, Signal>;
 
 pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
-    ("System.Format#1", format_1),
-    ("System.Format#2", format_2),
-    ("System.FormatVariant#1", format_variant),
+    // A Variant holding a captioned Option field formats with its captions (`conv::option_field_variant::format`).
+    ("System.Format#1", |c, r, a| {
+        crate::conv::option_field_variant::format(c, r, a, format_1, false)
+    }),
+    ("System.Format#2", |c, r, a| {
+        crate::conv::option_field_variant::format(c, r, a, format_2, true)
+    }),
+    ("System.FormatVariant#1", |c, r, a| {
+        crate::conv::option_field_variant::format(c, r, a, format_variant, false)
+    }),
     ("TextBuilder.AppendVariant#1", crate::textfns::tb_append_variant),
     // `RecordRef.GetTable(V)` with a Variant argument (lowering picks it): the VM drops the record's company.
     ("RecordRef.GetTableVariant#1", |c, r, a| {
@@ -489,6 +496,10 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             _ => unsupported("a TextConstant from a value that is no text"),
         }
     }),
+    // An Option field with an OptionCaption going into a Variant where the lowering says (al-sema `lower/option_field_variant.rs`).
+    ("Variant.FromOptionField#1", |_, _, a| {
+        crate::conv::option_field_variant::from_builtin(a)
+    }),
     ("Variant.IntoInteger#1", |_, _, a| {
         let v = a.first().cloned().unwrap_or(Value::Null);
         if let Value::BigInteger(n) | Value::Duration(n) = v {
@@ -632,6 +643,7 @@ pub const INVENTED_IDS: &[&str] = &[
     "Media.ToVariant#1",
     "TextBuilder.AppendFieldValue#1",
     "Interface.AssertAssigned#1",
+    "Variant.FromOptionField#1",
     "Variant.FromTextConstant#1",
     "Variant.FromTransactionType#1",
     "Variant.IntoInteger#1",
