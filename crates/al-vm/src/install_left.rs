@@ -104,6 +104,7 @@ impl Session {
             tasks: _,
             install_scope: _,
             company_build: _,
+            opening_company: _,
             // Set from the run's session flags before any code runs, the same in every session of the run.
             no_client: _,
             background_session: _,
@@ -164,7 +165,7 @@ impl Session {
             // Carried: the Baseline.
             next_row_version: _,
             // Counts read only as a difference around one call (pages.rs, pages/empty_part_rec.rs).
-            deletes: _,
+            writes: _,
             rollbacks: _,
             install_row_version: _,
             // Made from the engine's test data, the same in every session of the run.
@@ -222,6 +223,7 @@ impl Session {
             permission_from_recordref: _,
             record_calls: _,
             setfilter_from_al: _,
+            setfilter_from_fieldref: _,
             permission_autocalc: _,
             permission_page_calc: _,
             find_first_read: _,

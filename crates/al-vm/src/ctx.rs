@@ -171,8 +171,19 @@ impl al_builtins::native::Ctx for Session {
     fn translated_app_text(&self, app: &str, what: &str, xliff: &str) -> Result<Option<String>, Signal> {
         Session::translated_app_text(self, app, what, xliff)
     }
+    fn translated_label_unit(
+        &self,
+        app: &str,
+        what: &str,
+        xliff: &str,
+    ) -> Result<Option<(String, Option<u32>)>, Signal> {
+        Session::translated_label_unit(self, app, what, xliff)
+    }
     fn translated_option_caption(&self, table: i32, field: i32) -> Result<Option<String>, Signal> {
         Session::translated_option_caption(self, table, field)
+    }
+    fn source_option_captions_in_force(&self, table: i32) -> bool {
+        Session::source_option_captions_in_force(self, table)
     }
 
     fn http_send(
@@ -515,6 +526,7 @@ impl al_builtins::native::Ctx for Session {
                     version: None,
                     dependencies: Vec::new(),
                     synthesized: true,
+                    dependencies_assume: None,
                 })),
             }
         }
@@ -541,6 +553,7 @@ impl al_builtins::native::Ctx for Session {
             version: Some([major, minor, build, revision]),
             dependencies: Vec::new(),
             synthesized: true,
+            dependencies_assume: None,
         }
     }
     fn module_by_id(&self, id: &[u8; 16]) -> al_builtins::native::ModuleLookup {
@@ -562,10 +575,11 @@ impl al_builtins::native::Ctx for Session {
                 return ModuleLookup::Found(m);
             }
         }
-        if apps
-            .iter()
-            .any(|a| a.dependencies.iter().any(|d| parse(d).as_ref() == Some(id)))
-        {
+        // An app names it as a dependency (`app_graph.rs`: the answer rests on an implied one where it differs without them).
+        let named = |graph: crate::app_graph::View<'_>| {
+            (0..apps.len()).any(|a| graph.ids(a).iter().any(|d| parse(d).as_ref() == Some(id)))
+        };
+        if self.engine.events.apps.answer(named) {
             return ModuleLookup::OutsideWorkspace;
         }
         ModuleLookup::NotInstalled
@@ -682,7 +696,18 @@ impl al_builtins::native::Ctx for Session {
         Some(if number == 10 {
             self.evaluate_record_id_bookmark(text)
         } else {
-            self.evaluate_record_id_text(text, number, true)
+            self.evaluate_record_id_text(text, number, true, false)
+        })
+    }
+    fn evaluate_record_id_variable(
+        &mut self,
+        text: &str,
+        number: i64,
+    ) -> Option<Result<Option<al_builtins::value::LibraryValue>, Signal>> {
+        Some(if number == 10 {
+            self.evaluate_record_id_bookmark(text)
+        } else {
+            self.evaluate_record_id_text(text, number, true, true)
         })
     }
     fn table_filter_table(
@@ -716,7 +741,7 @@ impl al_builtins::native::Ctx for Session {
             .map(|pos| {
                 let f = &def.fields[pos];
                 let mut class_caption = None;
-                let caption = match self.field_caption_written(&def, pos) {
+                let caption = match self.field_caption_written(&def, pos, false) {
                     Ok(crate::recmeta::WrittenCaption::Text(c)) => Ok(c),
                     Ok(written) => {
                         if matches!(written, crate::recmeta::WrittenCaption::Class(_)) {

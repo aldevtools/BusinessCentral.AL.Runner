@@ -29,6 +29,19 @@ pub fn journal_temp_part_reads_after_refresh(target: Option<&Target>) -> Resolve
     resolve_for(TABLE, target, 0)
 }
 
+/// Whether a text that names a member, into an Option or Enum field through `FieldRef.Validate` (and `FieldRef.Value :=` of an
+/// Enum field), raises the Evaluate error `The value "<text>" can't be evaluated into type Option.` (code Evaluate:Format):
+/// `true` on 28 and 29; on 27 it raises `The type NavOption is unknown.` (code NotSupportedType). Open corpus PR 1861,
+/// format-evaluate/OptionEnumTextConversion.al:563-860, the `#if BC28PLUS` guards (al-vm `fieldref_option_text`).
+pub fn member_text_into_option_evaluate_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether the test session under `al-runner test --no-client` (a web-service session: Microsoft's test runner called over
 /// OData) is measured on the target's major: the reporter's cells of al-runner issues 8154, 8158 and 8028 ran on BC 28.4, and
 /// the probe that measures them on each major (open corpus PR 1420, tests/al-language-webservice-probe/src/WsSessionDialogs.al)
@@ -173,6 +186,15 @@ mod tests {
         assert_eq!((at("29.0").value, at("29.0").source), (true, Source::Measured));
         let none = journal_temp_part_reads_after_refresh(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
+        let r = at("30.0");
+        assert_eq!((r.value, r.source.is_inherited()), (true, true));
+    }
+
+    #[test]
+    fn the_member_text_into_option_error_splits_at_28() {
+        let at = |v: &str| member_text_into_option_evaluate_error(Some(&target(v)));
+        assert_eq!((at("27.5").value, at("27.5").source), (false, Source::Measured));
+        assert_eq!((at("28.5").value, at("29.0").value), (true, true));
         let r = at("30.0");
         assert_eq!((r.value, r.source.is_inherited()), (true, true));
     }

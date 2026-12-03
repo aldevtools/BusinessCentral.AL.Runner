@@ -182,6 +182,50 @@ codeunit 69981 C
     begin
         Rec.LockTable(true, true);
     end;
+
+    procedure RecordLockTrueTrueInTry()
+    begin
+        if TryRecordLockTrueTrue() then;
+    end;
+
+    procedure RecordLockTrueTrueInStatementTry()
+    begin
+        TryRecordLockTrueTrue();
+    end;
+
+    [TryFunction]
+    local procedure TryRecordLockTrueTrue()
+    var Rec: Record "SV Row";
+    begin
+        Rec.LockTable(true, true);
+    end;
+
+    procedure LockNoArgumentInTry()
+    begin
+        if TryLockNoArgument() then;
+    end;
+
+    [TryFunction]
+    local procedure TryLockNoArgument()
+    var RecRef: RecordRef;
+    begin
+        RecRef.Open(69980);
+        RecRef.LockTable();
+    end;
+
+    procedure TemporaryLockTrueTrueInTry(): Text
+    begin
+        if TryTemporaryLockTrueTrue() then
+            exit('true');
+        exit('false|' + GetLastErrorText());
+    end;
+
+    [TryFunction]
+    local procedure TryTemporaryLockTrueTrue()
+    var Rec: Record "SV Row" temporary;
+    begin
+        Rec.LockTable(true, true);
+    end;
 }
 "#;
 
@@ -209,14 +253,28 @@ fn locktable_with_wait_false_fails() {
     assert_eq!(text(run("LockOutcomes")), want);
 }
 
-// Not pinned: Record.LockTable(true, true) (only the RecordRef form is, RfTViews.al:314-315).
+// Record.LockTable(true, true) raises the Wait = FALSE error (assumption record-locktable-true-true, corpus PR 1858,
+// record/crud/RcLockTableWait.al Overload_TrueTrue); a TryFunction called as a statement does not trap it, one whose result
+// is used does on a temporary record (RcLockTableWaitShapes.al:846 Direct_TryFunction_Forms, :527 Table_NormTempVar).
 #[test]
-fn record_locktable_true_true_is_refused() {
-    assert!(
-        matches!(run("RecordLockTrueTrue"), Err(Signal::Unsupported(_))),
-        "{:?}",
-        run("RecordLockTrueTrue")
-    );
+fn record_locktable_true_true_raises_outside_a_used_try_and_on_a_temporary_record_inside_one() {
+    let e = "The request to lock the SV Row table with a Wait parameter of FALSE is not supported.";
+    assert_eq!(al_testkit::error_message(run("RecordLockTrueTrue")), e);
+    assert_eq!(al_testkit::error_message(run("RecordLockTrueTrueInStatementTry")), e);
+    assert_eq!(text(run("TemporaryLockTrueTrueInTry")), format!("false|{e}"));
+}
+
+// Inside a TryFunction whose result is used, LockTable of a database table raises TryFunctionWrite with every form and the
+// try does not trap it (assumption locktable-in-used-try, corpus PR 1858, RcLockTableWaitShapes.al:503 Table_Norm `rec try`,
+// `ref try`).
+#[test]
+fn locktable_inside_a_used_try_raises_try_function_write() {
+    for routine in ["RecordLockTrueTrueInTry", "LockNoArgumentInTry"] {
+        match run(routine) {
+            Err(Signal::Error(e)) => assert_eq!(e.code, "TryFunctionWrite", "{routine}"),
+            other => panic!("{routine}: {other:?}"),
+        }
+    }
 }
 
 // AtGetIntegerOnCodeKey.al:86-140: an Integer (literal or variable) on a Code key reads as its digits; found, not found, and

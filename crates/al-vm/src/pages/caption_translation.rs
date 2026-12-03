@@ -71,7 +71,7 @@ impl Session {
         if self.field_property(&def, pos, "Caption").is_none() {
             return Ok(ControlCaption::Legacy);
         }
-        match self.field_caption_translation(&def, pos) {
+        match self.field_caption_translation(&def, pos, false) {
             Ok(Some(t)) => Ok(ControlCaption::Text(t)),
             Ok(None) => Ok(ControlCaption::Source),
             Err(why) => unsupported(why),
