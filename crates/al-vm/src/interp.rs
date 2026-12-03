@@ -117,7 +117,7 @@ impl Session {
         // A background task this call enqueued runs once the call wrote its arguments back; one that a call further out
         // enqueued waits for that call.
         let drain_pending = self.pages.bg_drain_after_call.is_some();
-        let ret = native(self, recv.as_mut(), &mut values);
+        let ret = al_builtins::conv::option_field_variant::call_on_receiver(native, self, recv.as_mut(), &mut values);
         if query_call {
             self.query_receiver = None;
         }
@@ -635,8 +635,8 @@ impl Session {
     #[inline(always)]
     pub(crate) fn binary_op(op: ir::BinOp, l: &Value, r: &Value) -> Result<Value, Signal> {
         use ir::BinOp as B;
-        if matches!(l, Value::SqlCount(_) | Value::TextConst(..))
-            || matches!(r, Value::SqlCount(_) | Value::TextConst(..))
+        if matches!(l, Value::SqlCount(_) | Value::TextConst(..) | Value::CaptionedOption(_))
+            || matches!(r, Value::SqlCount(_) | Value::TextConst(..) | Value::CaptionedOption(_))
         {
             return Self::special_operand_op(op, l, r);
         }
@@ -665,13 +665,15 @@ impl Session {
         })
     }
 
-    /// An operator with a SQL counter value or a TextConstant a Variant held on either side. A TextConstant operand is read
-    /// first (`al_builtins::conv::text_constant`: a Label is its Text, a TextConst is refused).
+    /// An operator with a SQL counter value, a TextConstant or a captioned Option field a Variant held on either side. Such an
+    /// operand is read first (`al_builtins::conv::text_constant`: a Label is its Text, a TextConst is refused, a captioned
+    /// Option field is the Option with its member names).
     #[cold]
     #[inline(never)]
     fn special_operand_op(op: ir::BinOp, l: &Value, r: &Value) -> Result<Value, Signal> {
         use al_builtins::conv::text_constant::{Reader, read};
-        if matches!(l, Value::TextConst(..)) || matches!(r, Value::TextConst(..)) {
+        let held = |v: &Value| matches!(v, Value::TextConst(..) | Value::CaptionedOption(_));
+        if held(l) || held(r) {
             let l = read(l.clone(), Reader::Operator)?;
             let r = read(r.clone(), Reader::Operator)?;
             return Self::binary_op(op, &l, &r);

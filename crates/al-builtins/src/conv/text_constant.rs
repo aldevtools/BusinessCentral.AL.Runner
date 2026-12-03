@@ -15,6 +15,8 @@
 //! - Any other reader of a TextConst is refused: before the TextConstant existed a TextConst never went into a Variant,
 //!   and no case pins these readers (docs/probes-needed.md "Variant").
 //!
+//! A Variant's `Value::CaptionedOption` takes the same four places to its own owner, `conv::option_field_variant`.
+//!
 //! What a reader gets from a Label or TextConst a Variant holds as a TextConstant (`Value::TextConst`
 //! with `TextConstFrom`): the one rule, called by `variant_into`, `ops::convert` and al-vm
 //! `exec/run.rs` (`text_constant_arguments`, the by-value arguments of every builtin). Entry points:
@@ -43,6 +45,12 @@ pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
     // Into another Variant it stays a TextConstant: the copy keeps the kind (`AllFlags(V)`, corpus:"LT VaM Is Matrix"/Simple_Kinds).
     if matches!(reader, Reader::Slot(RtType::Variant)) {
         return Ok(v);
+    }
+    if let Value::CaptionedOption(_) = v {
+        return Ok(super::option_field_variant::read(
+            v,
+            matches!(reader, Reader::VariantInto(RtType::Variant)),
+        ));
     }
     let Value::TextConst(text, from) = v else {
         return Ok(v);
@@ -78,11 +86,14 @@ fn reads_itself(name: &str, count: usize) -> bool {
 /// a `var` argument. A Label goes in as a Text either way; a TextConst by reference is refused like any other unpinned
 /// reader of a TextConst (what the Variant holds after the builtin writes it back is not pinned).
 pub fn read_arguments(name: &str, args: &mut [Value], by_ref: impl Fn(usize) -> bool) -> Result<(), Signal> {
-    if reads_itself(name, args.len()) {
-        return Ok(());
-    }
+    let text_constant_read_itself = reads_itself(name, args.len());
     for (i, a) in args.iter_mut().enumerate() {
-        if !matches!(a, Value::TextConst(..)) {
+        let read_itself = match a {
+            Value::TextConst(..) => text_constant_read_itself,
+            Value::CaptionedOption(_) => super::option_field_variant::reads_itself(name, i),
+            _ => true,
+        };
+        if read_itself {
             continue;
         }
         let reader = if by_ref(i) {

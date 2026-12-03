@@ -98,6 +98,7 @@ mod ext_validate_order;
 mod faultsite;
 mod fieldref_length;
 mod fieldref_media_filter;
+mod fieldref_option_text;
 mod fieldref_validate;
 mod fieldref_value_into;
 mod filter_text_arg;
@@ -1152,6 +1153,9 @@ pub struct Session {
     pub(crate) record_calls: Vec<crate::permission_bulk_no_match::RecordCall>,
     /// Set by AL code's `Record.SetFilter` right before `record_op_from_al`, taken by the SetFilter of `record_op_inner`.
     pub(crate) setfilter_from_al: bool,
+    /// Set by `FieldRef.SetFilter` right before `record_op_from_al`, taken by the SetFilter of `record_op_inner`
+    /// (`records/option_caption_filter.rs`).
+    pub(crate) setfilter_from_fieldref: bool,
     /// True while the fields of `SetAutoCalcFields` are calculated after a read: that read is allowed (Y24PermReads.al
     /// Y24_P15_FlowFieldsNothingOnSource, `autocalc_findfirst`).
     pub(crate) permission_autocalc: bool,
@@ -1609,6 +1613,7 @@ impl Session {
             permission_from_recordref: false,
             record_calls: Vec::new(),
             setfilter_from_al: false,
+            setfilter_from_fieldref: false,
             permission_autocalc: false,
             permission_page_calc: false,
             find_first_read: false,

@@ -1120,7 +1120,8 @@ impl Session {
             return Ok(answer);
         }
         self.ret_used = site.ret_used;
-        let result = native(self, recv.as_mut(), &mut values);
+        let result =
+            al_builtins::conv::option_field_variant::call_on_receiver(native, self, recv.as_mut(), &mut values);
         // In the order `run_native` lets go of them: the receiver, then the operands.
         drop(recv);
         self.return_vec(values);
@@ -1634,10 +1635,14 @@ fn holds_stream(v: &Value) -> bool {
     )
 }
 
-/// The arguments of a builtin as it gets them when one is a TextConstant a Variant held (`al_builtins::conv::text_constant`).
+/// The arguments of a builtin as it gets them when one is a TextConstant or a captioned Option field a Variant held
+/// (`al_builtins::conv::text_constant`).
 #[inline]
 fn text_constant_arguments(site: &BuiltinSite, values: &mut [Value]) -> Result<(), Signal> {
-    if !values.iter().any(|v| matches!(v, Value::TextConst(..))) {
+    if !values
+        .iter()
+        .any(|v| matches!(v, Value::TextConst(..) | Value::CaptionedOption(_)))
+    {
         return Ok(());
     }
     al_builtins::conv::text_constant::read_arguments(site.id.name(), values, |i| {
