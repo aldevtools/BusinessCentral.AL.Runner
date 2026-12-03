@@ -1,0 +1,15 @@
+{
+  "id": "07c10413-2dd4-4c73-bd39-9a7a29a8d793",
+  "name": "Trapped Card Edit Repro",
+  "publisher": "Neutral Fixtures",
+  "version": "1.0.0.0",
+  "runtime": "16.0",
+  "platform": "27.0.0.0",
+  "idRanges": [
+    {
+      "from": 50867,
+      "to": 50874
+    }
+  ],
+  "target": "Cloud"
+}

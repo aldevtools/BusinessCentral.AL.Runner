@@ -231,24 +231,39 @@ impl Session {
     /// the app that declares table `table` (Y19PermNoMatchShapes.al:112-126, :296; Y19PermNoMatchTriggers.al:158-167, :314),
     /// in a test codeunit with `TestPermissions = Disabled` (Y19PermNoMatchShapes.al:131, Y19PermNoMatchTriggers.al:172).
     pub(crate) fn probed_sets(&self, table: usize) -> bool {
-        let [all, set] = self.permission_roles.as_slice() else {
-            return false;
-        };
         let heads = self.engine.program.objects.heads();
-        let mut declaring = heads
-            .iter()
-            .filter(|o| o.kind == al_ir::ObjKind::PermissionSet && o.id.is_some() && o.name.to_uppercase() == *set);
-        let set_app = match (declaring.next(), declaring.next()) {
-            (Some(o), None) => Some(o.app),
-            _ => None,
+        let set_app = self.mock_set_one().map(|s| heads[s].app);
+        set_app == Some(heads[table].app) && self.test_permissions_disabled()
+    }
+
+    /// The one set X of `Permissions Mock.Set(X)`: the session's roles are 'All Objects' and then X, and one permission set
+    /// object declares X. Its object index.
+    pub(crate) fn mock_set_one(&self) -> Option<usize> {
+        let [all, set] = self.permission_roles.as_slice() else {
+            return None;
         };
-        let disabled = self.frames.get(self.test_frame_base()).is_some_and(|&t| {
+        if all != "ALL OBJECTS" {
+            return None;
+        }
+        let heads = self.engine.program.objects.heads();
+        let mut declaring = heads.iter().enumerate().filter(|(_, o)| {
+            o.kind == al_ir::ObjKind::PermissionSet && o.id.is_some() && o.name.to_uppercase() == *set
+        });
+        match (declaring.next(), declaring.next()) {
+            (Some((i, _)), None) => Some(i),
+            _ => None,
+        }
+    }
+
+    /// Whether the test codeunit of the running test (its first frame) has `TestPermissions = Disabled`.
+    pub(crate) fn test_permissions_disabled(&self) -> bool {
+        let heads = self.engine.program.objects.heads();
+        self.frames.get(self.test_frame_base()).is_some_and(|&t| {
             heads[t]
                 .properties
                 .iter()
                 .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled"))
-        });
-        all == "ALL OBJECTS" && set_app == Some(heads[table].app) && disabled
+        })
     }
 
     /// The code that makes the access in a shape the no-match probes measured:
