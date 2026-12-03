@@ -733,14 +733,16 @@ impl<'a> Lowerer<'a> {
         self.embeds.borrow_mut().insert(e);
         self.embeds.borrow_mut().insert(iface);
         let iname = &self.ws.objects[iface].name;
-        // An enum that implements a derived interface (and not `iface` itself), assigned to a base interface: the app
-        // compiles but BC cannot publish it, with one or many bases ("Failure while emitting method ... This program
-        // location is thought to be unreachable" on every major; header of IxMultiExtends.al, assumption `interface-multi-extends`).
+        // An enum whose `implements` list names an interface that extends `iface` and not `iface` itself, assigned to
+        // `iface`: the app compiles but BC cannot publish it, with one or many bases ("Failure while emitting method ...
+        // This program location is thought to be unreachable" on every major; header of IxMultiExtends.al, enum
+        // `LT IX Kind` implements `LT IX IBoth` only, assumption `interface-multi-extends`). An enum that also lists
+        // `iface` (System Application's `Email Connector`, al-runner issue 10156) is not that shape.
+        let file = self.ws.objects[e].file;
         let implements = |target: usize| {
-            self.members[e].enum_impls.iter().any(|im| {
-                let file = self.ws.objects[im.declared_in].file;
-                matches!(self.ws.resolve_ref(file, ObjKind::Interface, &im.interface), Resolution::Found(i) if i == target)
-            })
+            self.ws.objects[e].implements.iter().any(
+                |p| matches!(self.ws.resolve_ref(file, ObjKind::Interface, p), Resolution::Found(i) if i == target),
+            )
         };
         if !implements(iface)
             && self

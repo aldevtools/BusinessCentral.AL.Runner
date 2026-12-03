@@ -1,0 +1,143 @@
+// al-runner issue 10156: the enum-to-base-interface gate of assumption interface-multi-extends reads the enum's
+// `implements` list. One test per shape next to the pinned one (enum `LT IX Kind` implements only the derived interface).
+interface "N10 Conn"
+{
+    procedure First(): Text;
+}
+
+interface "N10 Conn V2" extends "N10 Conn"
+{
+    procedure Second(): Text;
+}
+
+codeunit 50000 "N10 Impl"
+    implements "N10 Conn V2"
+{
+    procedure First(): Text
+    begin
+        exit('first');
+    end;
+
+    procedure Second(): Text
+    begin
+        exit('second');
+    end;
+}
+
+// The shape of the issue: lists the base and the derived interface, no values, a default of the derived interface only.
+enum 50010 "N10 Lists Both" implements "N10 Conn", "N10 Conn V2"
+{
+    Extensible = true;
+    DefaultImplementation = "N10 Conn V2" = "N10 Impl";
+}
+
+// Lists the base and the derived interface, a value with an implementation of both.
+enum 50011 "N10 Lists Both Valued" implements "N10 Conn", "N10 Conn V2"
+{
+    Extensible = true;
+
+    value(0; Plain)
+    {
+        Implementation = "N10 Conn" = "N10 Impl", "N10 Conn V2" = "N10 Impl";
+    }
+}
+
+// The pinned shape: lists only the derived interface.
+enum 50012 "N10 Lists Derived" implements "N10 Conn V2"
+{
+    Extensible = true;
+
+    value(0; Plain)
+    {
+        Implementation = "N10 Conn V2" = "N10 Impl";
+    }
+}
+
+codeunit 50050 "N10 Tests"
+{
+    Subtype = Test;
+
+    // The loop of System Application's GetAllAccounts: no ordinal, so no assignment runs.
+    [Test]
+    procedure ListsBoth_NoValues_AssignedToBaseInEmptyLoop()
+    var
+        K: Enum "N10 Lists Both";
+        F: Interface "N10 Conn";
+        O: Integer;
+        N: Integer;
+    begin
+        foreach O in Enum::"N10 Lists Both".Ordinals() do begin
+            K := Enum::"N10 Lists Both".FromInteger(O);
+            F := K;
+            N += 1;
+        end;
+        if N <> 0 then
+            Error('ordinals %1', N);
+    end;
+
+}
+
+// The other shapes, in a codeunit of their own (a refused test flags the tests after it in its codeunit).
+codeunit 50052 "N10 Other Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ListsBoth_NoValues_AssignedToDerivedInEmptyLoop()
+    var
+        K: Enum "N10 Lists Both";
+        F: Interface "N10 Conn V2";
+        O: Integer;
+        N: Integer;
+    begin
+        foreach O in Enum::"N10 Lists Both".Ordinals() do begin
+            K := Enum::"N10 Lists Both".FromInteger(O);
+            F := K;
+            N += 1;
+        end;
+        if N <> 0 then
+            Error('ordinals %1', N);
+    end;
+
+    [Test]
+    procedure ListsBothValued_AssignedToBase()
+    var
+        K: Enum "N10 Lists Both Valued";
+        F: Interface "N10 Conn";
+    begin
+        K := K::Plain;
+        F := K;
+        if F.First() <> 'first' then
+            Error('first');
+    end;
+
+    [Test]
+    procedure ListsDerived_AssignedToDerived()
+    var
+        K: Enum "N10 Lists Derived";
+        F: Interface "N10 Conn V2";
+    begin
+        K := K::Plain;
+        F := K;
+        if F.Second() <> 'second' then
+            Error('second');
+    end;
+}
+
+// The pinned refusal, in a codeunit of its own: a refused test flags the tests after it in its codeunit.
+codeunit 50051 "N10 Pinned Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ListsDerived_AssignedToBase()
+    var
+        K: Enum "N10 Lists Derived";
+        F: Interface "N10 Conn";
+    begin
+        K := K::Plain;
+        F := K;
+        if F.First() <> 'first' then
+            Error('first');
+    end;
+}

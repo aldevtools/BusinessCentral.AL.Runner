@@ -63,6 +63,21 @@ fn an_enum_of_a_derived_interface_assigned_to_a_base_is_refused() {
     }
 }
 
+/// al-runner issue 10156: an enum whose `implements` list names the base itself as well as an interface that extends it
+/// (the shape of System Application's `Email Connector`), with no implementation of the base on the enum (no values, a
+/// `DefaultImplementation` of the derived interface only), is not the shape BC cannot publish: the assignment to the base
+/// is not refused for it.
+#[test]
+fn an_enum_that_lists_the_base_and_a_derived_interface_assigned_to_the_base_is_not_refused() {
+    let src = "interface Conn { procedure First(); } interface ConnV2 extends Conn { procedure Second(); } \
+        codeunit 50101 DefaultV2 implements ConnV2 { procedure First() begin end; procedure Second() begin end; } \
+        enum 50100 Conn implements Conn, ConnV2 { Extensible = true; DefaultImplementation = ConnV2 = DefaultV2; } \
+        codeunit 50102 User { procedure Run() var K: Enum Conn; F: Interface Conn; begin F := K; end; }";
+    let (_, l) = lower_files(&[("i.al", src)], false);
+    assert!(l.al_diagnostics.is_empty(), "{:?}", l.al_diagnostics);
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+}
+
 fn reasons(l: &Lowered) -> Vec<String> {
     l.unsupported
         .iter()

@@ -1,0 +1,4 @@
+# key	entry
+# Main refuses the procedure for the gate of al-runner issue 10156 (the enum lists "N10 Conn" itself); head runs it as
+# before the gate. Ordinals() of an enum without values is empty, so no assignment runs (the count pinned below).
+N10 Tests::ListsBoth_NoValues_AssignedToBaseInEmptyLoop	PINNED corpus:"EEM Tests"/SimpleExtension_OrdinalsCountIsMerged
