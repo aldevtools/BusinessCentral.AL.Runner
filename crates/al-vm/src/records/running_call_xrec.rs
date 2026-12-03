@@ -348,9 +348,9 @@ impl Session {
         self.measured_codeunit(f.object)
             && r.is_trigger
             && r.name.eq_ignore_ascii_case("OnRun")
-            && ob.rec_slot.is_some_and(|s| {
-                matches!(f.instance.borrow().globals.get(s), Some(Value::Record(own)) if Rc::ptr_eq(own, rc))
-            })
+            && ob.rec_slot.is_some_and(
+                |s| matches!(f.instance.borrow().globals.get(s), Some(Value::Record(own)) if Rc::ptr_eq(own, rc)),
+            )
     }
 
     /// The chain record/validate/XRecTableProcThroughCodeunit.al pins (`Way3_*` and `Way4_*`, :365-414): `object` is the table
@@ -584,9 +584,7 @@ impl Session {
             return false;
         }
         let objects = &self.engine.program.objects;
-        let tries = (base..caller)
-            .filter(|&i| Self::has_attribute(self.routine_at(i).1, "TryFunction"))
-            .count();
+        let tries = self.try_frames(base..caller);
         Self::is_test_codeunit(&objects[self.frames[base]])
             && self.tx.try_depth == tries + tries_above
             && (base..caller).all(|i| self.caller_frame_measured(i, base, caller, subscriber))
@@ -725,9 +723,7 @@ impl Session {
             true => self.sole_running_subscriber(pub_o, publisher).then_some(false)?,
             false => self.subscribers_measured(pub_o, publisher)?,
         };
-        let tries_above = ((trigger + 1)..(n - 2))
-            .filter(|&d| Self::has_attribute(self.routine_at(d).1, "TryFunction"))
-            .count();
+        let tries_above = self.try_frames((trigger + 1)..(n - 2));
         // The pinned cells raise the event in the trigger itself, with `pinned_event_params`; anything else is composed.
         let composed = manual || n - 2 != trigger + 1 || pub_o != table || !Self::pinned_event_params(publisher, table);
         let chain = CellChain::Subscriber(match two_subscribers {
@@ -864,6 +860,13 @@ impl Session {
         })
     }
 
+    /// How many of the frames `depths` run a TryFunction.
+    fn try_frames(&self, depths: std::ops::Range<usize>) -> usize {
+        depths
+            .filter(|&d| Self::has_attribute(self.routine_at(d).1, "TryFunction"))
+            .count()
+    }
+
     /// Whether object `o` is a codeunit that is no test codeunit: the codeunits of the transfers
     /// `measured_transfers_between` reads (corpus PR 1885's probe ran its procedures, subscribers and publishers in a plain
     /// codeunit).
@@ -889,13 +892,9 @@ impl Session {
     /// (events/xrec-manual-binding/XRecManualBindTrigObjects.al, codeunit 78163); one running subscriber composes from them
     /// (assumption `xrec-sites-composed`).
     fn sole_running_subscriber(&self, publisher_o: usize, publisher: &Routine) -> bool {
-        let bound = |o: usize| {
-            self.events
-                .bindings
-                .iter()
-                .any(|b| b.instance.upgrade().is_some_and(|i| i.borrow().object as usize == o))
+        let runs = |s: &&crate::events::Subscriber| {
+            !self.engine.object_facts[s.object].manual_subscriber || self.is_bound_object(s.object)
         };
-        let runs = |s: &&crate::events::Subscriber| !self.engine.object_facts[s.object].manual_subscriber || bound(s.object);
         self.subscribers_of(publisher_o, publisher)
             .is_some_and(|subs| subs.iter().filter(runs).count() == 1)
     }

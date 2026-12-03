@@ -356,15 +356,18 @@ impl Session {
     /// table without extensions, corpus PR 1891 XRecManualBindInsTests.al `Ins_*`, is main's clean answer), main's placement
     /// answer ([`Self::placement_miss`]).
     fn ext_order_miss(&self, t: &TableDef) -> Result<(), ExtXrecMiss> {
-        let main = self.placement_miss(t);
-        let declared = MEASURED_CROSS_APP_TRIGGERS
-            .iter()
-            .any(|name| !self.ext_triggers(t, name).is_empty());
-        let ordered = MEASURED_CROSS_APP_TRIGGERS
-            .iter()
-            .all(|name| self.ext_trigger_order_measured(t, name));
-        match main {
-            Err(_) if declared && ordered => Ok(()),
+        let declared = || {
+            MEASURED_CROSS_APP_TRIGGERS
+                .iter()
+                .any(|name| !self.ext_triggers(t, name).is_empty())
+        };
+        let ordered = || {
+            MEASURED_CROSS_APP_TRIGGERS
+                .iter()
+                .all(|name| self.ext_trigger_order_measured(t, name))
+        };
+        match self.placement_miss(t) {
+            Err(_) if declared() && ordered() => Ok(()),
             main => main,
         }
     }
