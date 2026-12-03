@@ -1167,9 +1167,10 @@ impl Session {
     /// (:1459 a row an extra `field` condition filters out, :1475 one an extra `const` condition filters out; and on each
     /// page the classes of 1681 that 1722 does not measure there, ListNewLineExtraCodeCodedLaterRelationSixConditionsValues.al
     /// :1603-:2204, corpus pull request 1854, merged at 424541c8, not pinned yet). A `filter` condition is the neighbor.
-    /// Three role checks below refuse shapes no cell measures and no neighbor reaches, because the cells' tables have no
-    /// field for them (not pinned; review of al-runner PR 9739, 2026-12-03): a `field` condition between fields of different
-    /// types, a `const` on a Boolean or Option field of the related key, and a further `field` condition into either key.
+    /// Four role checks below refuse shapes no cell measures and no neighbor reaches alone, because the cells' tables have
+    /// no field for them (not pinned; review of al-runner PR 9739, 2026-12-03): a `field` condition between fields of
+    /// different types, a further `field` condition from a field that is not Integer, a `const` on a Boolean or Option field
+    /// of the related key, and a further `field` condition into either key.
     /// `None` for another shape.
     fn later_relation_exact(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> Option<bool> {
         let ir::Binding::Field(f) = control.binding else {
