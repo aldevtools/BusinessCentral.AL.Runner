@@ -312,15 +312,6 @@ codeunit 50112 "N10221 Tests"
     end;
 
     [Test]
-    procedure Print_ProcessingOnly_SwapToRenderingReport_Refused()
-    var
-        Subs: Codeunit "N10221 Subs";
-    begin
-        Start(Subs, Report::"N10221 Print PA", Report::"N10221 NoLayout B");
-        Report.Print(Report::"N10221 Print PA", '');
-    end;
-
-    [Test]
     procedure Execute_NoLayout_Swap_AsBefore()
     var
         Subs: Codeunit "N10221 Subs";
@@ -328,5 +319,14 @@ codeunit 50112 "N10221 Tests"
         Start(Subs, Report::"N10221 Print PA", Report::"N10221 Print PB");
         Report.Execute(Report::"N10221 Print PA", '');
         CheckLog('Sub(50112,Execute);PB-pre;');
+    end;
+
+    [Test]
+    procedure Print_ProcessingOnly_SwapToRenderingReport_Refused()
+    var
+        Subs: Codeunit "N10221 Subs";
+    begin
+        Start(Subs, Report::"N10221 Print PA", Report::"N10221 NoLayout B");
+        Report.Print(Report::"N10221 Print PA", '');
     end;
 }

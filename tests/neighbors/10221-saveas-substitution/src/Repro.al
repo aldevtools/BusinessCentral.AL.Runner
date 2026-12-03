@@ -62,7 +62,7 @@ codeunit 50101 "Substitute Tests"
     Subtype = Test;
 
     var
-        Assert: Codeunit Assert;
+        Assert: Codeunit "Library Assert";
 
     [Test]
     procedure SaveAsAppliesSubstitution()
