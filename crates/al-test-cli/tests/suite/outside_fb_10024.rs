@@ -124,12 +124,13 @@ fn issue_10040_facts_in_any_set_beside_a_relation_on_a_sorted_page_cells() {
 /// fifth plain control with a Caption, an action group, a promoted actionref, a ToolTip on a plain control, a Caption on the
 /// landing control, a Caption on the second FactBox's page, the captioned first FactBox's page beside a fifth plain control,
 /// a Caption on a plain control beside a third action, a Caption on a plain control beside an action without its OnAction,
-/// and a Caption on a plain control with Editable = false. The test of LT QG0 is the first cell of LT NT9 with a Caption on a
-/// plain control of the later-relation page.
+/// a Caption on a plain control with Editable = false, a Caption on a plain control without its ApplicationArea, and a
+/// Caption on a plain control beside the variable's control without Editable = false. The test of LT QG0 is the first cell of
+/// LT NT9 with a Caption on a plain control of the later-relation page.
 #[test]
 fn issue_10040_facts_off_the_measured_landing_page_keep_main() {
     let source = format!("{SETS}\n{RELATION}\n{FACTS}");
-    refused(&source, "LT QF0 Nb Tests", 10, MAIN_REFUSAL);
+    refused(&source, "LT QF0 Nb Tests", 12, MAIN_REFUSAL);
     refused(&source, "LT QG0 Nb Tests", 1, MAIN_REFUSAL);
 }
 

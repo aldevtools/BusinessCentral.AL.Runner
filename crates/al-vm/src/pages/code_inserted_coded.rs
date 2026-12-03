@@ -672,8 +672,9 @@ impl Session {
     /// :288, LT NL9 :1031, LT NN9 :1773, LT NO9 :2517); ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus
     /// pull request 1915, open) the other 52 (LT QB0 :2655, LT QC0 :7810, LT QD0 :13933, LT QE0 :20203). Any other
     /// property, a fact on another page (the later-relation page LT NT9, a fifth plain control, a third action, an action
-    /// without its OnAction, a plain control with Editable = false), and an action group or a promoted actionref, which no cell
-    /// has, keep main's way (tests/neighbors/10024-sorted-literal/src/FactNeighbors.al).
+    /// without its OnAction, a plain control with Editable = false or without ApplicationArea, the variable's control without
+    /// Editable = false), and an action group or a promoted actionref, which no cell has, keep main's way
+    /// (tests/neighbors/10024-sorted-literal/src/FactNeighbors.al).
     fn sorted_bare_extras_measured(
         &self,
         st: &St,
