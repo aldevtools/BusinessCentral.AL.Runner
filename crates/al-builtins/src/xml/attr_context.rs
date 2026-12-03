@@ -8,7 +8,7 @@
 //! Pinned for an XmlAttribute receiver, result used, attached and detached, with and without a namespace manager, for
 //! the paths of corpus:"LT P97 Attr Query" ([`PINNED_PATHS`]). Every other shape (an XmlNode holding an attribute,
 //! another path, the statement form, the last error) runs through the assumption `xml-xpath-attribute-context`
-//! (al-runner issue 10153, corpus PR 1882). An unassigned XmlAttribute raises NotInitialized naming XmlNode in
+//! (al-runner issue 10153, corpus PR 1883). An unassigned XmlAttribute raises NotInitialized naming XmlNode in
 //! SelectNodes(Path, List) and SelectSingleNode(Path, Node) (corpus:"LT P97 Attr Query"/Select_Uninitialised).
 
 use super::*;

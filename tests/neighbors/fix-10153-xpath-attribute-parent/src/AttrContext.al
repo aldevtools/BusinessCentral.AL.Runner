@@ -1,5 +1,5 @@
 // Neighbors of SelectNodes and SelectSingleNode with an attribute as the context node (al-runner issue 10153).
-// Each test asserts what BC answers (corpus PR 1882, LT P97 Attr Query).
+// Each test asserts what BC answers (corpus PR 1883, LT P97 Attr Query).
 codeunit 50230 "NXA Attr Context"
 {
     Subtype = Test;
