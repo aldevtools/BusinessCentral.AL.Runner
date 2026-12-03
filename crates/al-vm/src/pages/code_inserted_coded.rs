@@ -67,6 +67,7 @@
 //! A page of that shape may also carry the properties a real page has (issue 9602, corpus pull request 1682,
 //! `PropertyKinds::Wide`, the section at the end of this file).
 
+use super::code_inserted_joined_beside::JoinedBeside;
 use super::pinned_shape::{TestCall, boolean_variable_prop};
 use super::state::{CodedLine, FactboxStep};
 use super::*;
@@ -223,6 +224,11 @@ impl Session {
         // `sorted_relation_six_page` requires of the rest of the page.
         let sorted_parts_six =
             sorted_wide && self.coded_extra_parts(st, PropertyKinds::Plain, PartsFit::RelationSix)?;
+        let joined_beside = if wide { self.coded_joined_beside(st)? } else { None };
+        let six_first_action = match joined_beside {
+            Some(JoinedBeside::RelationSix) => RelationSixSlot::JoinedAction,
+            _ => RelationSixSlot::Action,
+        };
         let has_view = engine.object_facts[object].has_source_table_view;
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
@@ -328,7 +334,7 @@ impl Session {
                                 counts == KEY_LINK_RELATION
                                     || !(wide || has_view)
                                     || (sorted_parts_six
-                                        && Self::sorted_relation_six_page(&engine, object, page, &table, c)
+                                        && Self::sorted_relation_six_page(&engine, object, page, &table, c, six_first_action)
                                         && counts == SORTED_WIDE_RELATION)
                             }) && (related_wide(RELATED_WIDE.1) || later_editable_variable_alone)))
                 }
@@ -441,8 +447,10 @@ impl Session {
         // neighbors NewLine_ActionVisibleJoinedBesideAnArrayElementControl, NewLine_ActionVisibleJoinedBesideACueGroupPart
         // NewLine_ActionVisibleJoinedBesideAFactBoxEnqueuingThroughAProcedure and
         // NewLine_ActionVisibleJoinedBesideALandingControlWithATableRelation, which BC 29.1 shows and saves, 3 runs of 3;
-        // the check takes any control with a TableRelation, the landing one of the last neighbor among them).
-        let joined_alone = !(joined_page && (related_page || beside_unmeasured));
+        // the check takes any control with a TableRelation, the landing one of the last neighbor among them). The pages of
+        // ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus pull request 1908, open) are
+        // the exception, each by equality (`coded_joined_beside`, :602-:2275 and :3090-:3245).
+        let joined_alone = !(joined_page && (related_page || beside_unmeasured)) || joined_beside.is_some();
         drop(engine);
         Ok(split
             && pinned
@@ -466,7 +474,10 @@ impl Session {
     }
 
     /// The number of fields `coded_sorting_view` sorts on, when it takes `(name, value)`.
-    fn coded_sorting_view_fields((name, value): &(String, String), table: &al_data::TableDef) -> Option<usize> {
+    pub(super) fn coded_sorting_view_fields(
+        (name, value): &(String, String),
+        table: &al_data::TableDef,
+    ) -> Option<usize> {
         if !name.eq_ignore_ascii_case("SourceTableView") {
             return None;
         }
@@ -560,6 +571,12 @@ impl Session {
         let table = self.table(&self.page_rec(st))?;
         let key = table.keys[0].clone();
         let parts = st.borrow().parts.clone();
+        // The cue part of corpus pull request 1908 only beside its joined Visible (`cue_marks_measured`).
+        let joined_cue = wide
+            && matches!(
+                self.coded_joined_beside(st)?,
+                Some(JoinedBeside::Cue | JoinedBeside::Three)
+            );
         let engine = self.engine();
         let page = page_of(&engine, st);
         if parts.len() != CODED_PART_TRIGGERS.len() {
@@ -653,7 +670,7 @@ impl Session {
             let cue_ok = !Self::coded_cue_group_part(part_page)
                 || (third
                     && !Self::binds_flow_field(&engine, part_object, part_page)
-                    && Self::cue_marks_measured(&engine, part_object, part_page));
+                    && Self::cue_marks_measured(&engine, part_object, part_page, joined_cue));
             if !(control_ok
                 && Self::is_card_part(&engine, part_object)
                 && properties
@@ -918,6 +935,9 @@ impl Session {
         let joined = Self::coded_joined_visible_page(&self.engine(), st);
         if extra && joined {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedJoinedVisible);
+        }
+        if extra && self.coded_joined_beside(st)?.is_some() {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedJoinedVisibleBeside);
         }
         let indirect_enqueue = Self::coded_indirect_enqueue_page(&self.engine(), st);
         if extra && indirect_enqueue {
@@ -1620,7 +1640,7 @@ impl Session {
     /// different types, a further `field` condition from a field that is not Integer, a `const` on a Boolean or Option field
     /// of the related key, and a further `field` condition into either key.
     /// `None` for another shape.
-    fn later_relation_counts(
+    pub(super) fn later_relation_counts(
         engine: &crate::Engine,
         control: &ir::Control,
         table: &al_data::TableDef,
@@ -1872,11 +1892,11 @@ const KEY_LINK_RELATION: RelationCounts = RelationCounts::new(2, 1);
 /// ListNewLineExtraCodeCodedLaterRelationSixConditions.al :313, eight value classes :458-:567 (a row in another slot :551 and a
 /// blocked row :567 among them). 3/1 there is the neighbor
 /// NewLine_SortedViewPagePropertiesLaterRelationThreeFieldOneConst.
-const SORTED_WIDE_RELATION: RelationCounts = RelationCounts::new(3, 3);
+pub(super) const SORTED_WIDE_RELATION: RelationCounts = RelationCounts::new(3, 3);
 
 /// A control of the page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (`sorted_relation_six_page`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum RelationSixSlot {
+pub(super) enum RelationSixSlot {
     Repeater,
     /// A field bound to a Text field of Rec without an OnValidate of its own, with no property but ApplicationArea.
     Field,
@@ -1890,6 +1910,10 @@ enum RelationSixSlot {
     Part,
     /// An action with ApplicationArea and an OnAction only.
     Action,
+    /// An action with ApplicationArea, a Visible that joins two comparisons (`joined_visible`) and an OnAction only: MarkLine
+    /// of the pages of ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus pull request
+    /// 1908, open) :3174-:3177 and :3329-:3332, in the slot of the first action (`JoinedBeside::RelationSix`).
+    JoinedAction,
 }
 
 /// The controls of that page in their order (:312-:399): the repeater, Name (with code), Note, Mark, Value (the later
@@ -1913,6 +1937,9 @@ const SORTED_RELATION_SIX_PAGE: [RelationSixSlot; 14] = {
         Action,
     ]
 };
+
+/// The slot of the first of the two actions in `SORTED_RELATION_SIX_PAGE`.
+const SORTED_RELATION_SIX_FIRST_ACTION: usize = 12;
 
 /// Whether `coded_extra_parts` takes the parts of the cells' pages (`Cells`) or only the FactBoxes of
 /// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (`RelationSix`), or the cells' parts with a Caption allowed
@@ -2030,7 +2057,7 @@ fn text_global(program: &ir::Program, object: usize, g: usize) -> bool {
 
 /// The numbers of `field` and `const` conditions of the TableRelation of a later control (`Session::later_relation_counts`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct RelationCounts {
+pub(super) struct RelationCounts {
     field: usize,
     constant: usize,
 }
@@ -2096,7 +2123,7 @@ const THIRTY_SHOWN: std::ops::RangeInclusive<i32> = 1..=19;
 
 /// The page properties of `coded_wide_page_property`, by name in sort order: under the sorted view a host carries them all or
 /// none (`coded_extra_shape_as`).
-const SORTED_WIDE_PAGE: &[&str] = &["caption", "editable", "extensible"];
+pub(super) const SORTED_WIDE_PAGE: &[&str] = &["caption", "editable", "extensible"];
 
 /// Where a control sits, for the properties it may carry under `PropertyKinds::Wide`.
 #[derive(Clone, Copy)]
@@ -2195,13 +2222,15 @@ impl Session {
     /// - an OnAction on an action: ...BesideAnActionWithoutCode; no property but ApplicationArea: ...BesideACaptionedAction;
     /// - the later control's Editable a Boolean variable: ...WithAComparedEditable.
     ///
-    /// The parts are `coded_extra_parts`'s under `PartsFit::RelationSix` (`sorted_parts_six`).
-    fn sorted_relation_six_page(
+    /// The parts are `coded_extra_parts`'s under `PartsFit::RelationSix` (`sorted_parts_six`). The first action is in
+    /// `first_action`'s slot: `Action` on 1845's page, `JoinedAction` on 1908's (`JoinedBeside::RelationSix`).
+    pub(super) fn sorted_relation_six_page(
         engine: &crate::Engine,
         object: usize,
         page: &ir::Page,
         table: &al_data::TableDef,
         later: &ir::Control,
+        first_action: RelationSixSlot,
     ) -> bool {
         use RelationSixSlot::*;
         let program = &engine.program;
@@ -2234,13 +2263,21 @@ impl Session {
                 }
                 (ir::ControlKind::Part, []) => Some(Part),
                 (ir::ControlKind::Action, ["onaction"]) if only(&["applicationarea"]) => Some(Action),
+                (ir::ControlKind::Action, ["onaction"])
+                    if c.prop("visible").is_some()
+                        && c.props.iter().all(|(k, v)| match k.as_str() {
+                            "visible" => Self::joined_visible(engine, object, v),
+                            _ => k == "applicationarea" && Self::plain_prop(k, v),
+                        }) =>
+                {
+                    Some(JoinedAction)
+                }
                 _ => None,
             }
         };
-        page.controls
-            .iter()
-            .map(slot)
-            .eq(SORTED_RELATION_SIX_PAGE.iter().copied().map(Some))
+        let mut want = SORTED_RELATION_SIX_PAGE;
+        want[SORTED_RELATION_SIX_FIRST_ACTION] = first_action;
+        page.controls.iter().map(slot).eq(want.into_iter().map(Some))
     }
 
     /// Whether part page property `(name, value)` is one the parts of the repro of 9602 declare (:1360): PageType and
@@ -2324,7 +2361,7 @@ impl Session {
     }
 
     /// Whether the third part of host `st` is a cue-group part (`coded_cue_group_part`; the cells put it only there).
-    fn coded_cue_part(engine: &crate::Engine, st: &St) -> bool {
+    pub(super) fn coded_cue_part(engine: &crate::Engine, st: &St) -> bool {
         st.borrow()
             .parts
             .last()
@@ -2332,7 +2369,7 @@ impl Session {
     }
 
     /// Whether a part of host `st` has an OnPageBackgroundTaskError trigger (ListNewLineExtraCodeCodedTaskError.al:135-192).
-    fn coded_task_error_part(engine: &crate::Engine, st: &St) -> bool {
+    pub(super) fn coded_task_error_part(engine: &crate::Engine, st: &St) -> bool {
         st.borrow().parts.iter().any(|(_, part)| {
             page_of(engine, part)
                 .triggers
@@ -2342,7 +2379,7 @@ impl Session {
     }
 
     /// Whether host `st` has a control bound to an element of an array of the page (`coded_array_element_binding`).
-    fn coded_array_element_page(engine: &crate::Engine, st: &St) -> bool {
+    pub(super) fn coded_array_element_page(engine: &crate::Engine, st: &St) -> bool {
         let object = st.borrow().object as usize;
         page_of(engine, st)
             .controls
@@ -2351,7 +2388,7 @@ impl Session {
     }
 
     /// Whether a part of host `st` enqueues its task through a procedure (`coded_enqueue_through_procedure`).
-    fn coded_indirect_enqueue_page(engine: &crate::Engine, st: &St) -> bool {
+    pub(super) fn coded_indirect_enqueue_page(engine: &crate::Engine, st: &St) -> bool {
         st.borrow().parts.iter().any(|(_, part)| {
             let object = part.borrow().object as usize;
             page_of(engine, part).triggers.iter().any(|(n, r)| {
@@ -2368,7 +2405,7 @@ impl Session {
     }
 
     /// The actions of host `st` whose Visible joins two comparisons (`joined_visible`).
-    fn coded_joined_actions(engine: &crate::Engine, st: &St) -> Vec<usize> {
+    pub(super) fn coded_joined_actions(engine: &crate::Engine, st: &St) -> Vec<usize> {
         let object = st.borrow().object as usize;
         page_of(engine, st)
             .controls
@@ -2483,8 +2520,8 @@ impl Session {
     /// alone, a field of Rec, two fields or an action in a cuegroup are the neighbors (CueNeighbors.al); a StyleExpr on a
     /// field of Rec or a Text variable, a Decimal cue, two marked fields outside a cuegroup, one next to either cuegroup
     /// layout, and a StyleExpr on the part's other field keep main's way (CueReviewNeighbors.al; review of al-runner PR 9708
-    /// in merge train 9851, 2026-12-01 06:21Z).
-    fn cue_marks_measured(engine: &crate::Engine, object: usize, page: &ir::Page) -> bool {
+    /// in merge train 9851, 2026-12-01 06:21Z). With `joined_cue` also the Usage part of corpus pull request 1908 (below).
+    fn cue_marks_measured(engine: &crate::Engine, object: usize, page: &ir::Page, joined_cue: bool) -> bool {
         let o = &engine.program.objects[object];
         fn names(c: &ir::Control) -> Vec<&str> {
             let mut n: Vec<&str> = c.props.iter().map(|(k, _)| k.as_str()).collect();
@@ -2588,7 +2625,34 @@ impl Session {
             }
             _ => false,
         };
-        styled_in_cue && bare && grouped
+        // Beside the joined Visible of ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus
+        // pull request 1908, open; `JoinedBeside::Cue` and `Three`, `joined_cue`) also its Usage part (:349, :511): the Text
+        // control Usage outside the cuegroup with Caption, ToolTip, a StyleExpr naming a Text variable and an OnDrillDown
+        // (:363), then the captioned cuegroup Counts (:375) holding the drill-down Hits of :1038 (:378) and Total over a field
+        // of a temporary record with Caption, ToolTip and the same StyleExpr (:389). Without the joined Visible it keeps main's
+        // way (the neighbor NewLine_JoinedBesideCuePartWithoutTheJoinedVisible).
+        let described = |c: &ir::Control| {
+            names(c) == ["applicationarea", "caption", "styleexpr", "tooltip"]
+                && c.props.iter().all(|(k, v)| match (k.as_str(), v) {
+                    ("styleexpr", ir::PropVal::Lit(t)) => global_type(&o.globals, t) == Some(&RtType::Text(None)),
+                    (_, v) => matches!(v, ir::PropVal::Lit(_)),
+                })
+        };
+        let usage = |c: &ir::Control| {
+            matches!(c.binding, ir::Binding::Var(g) if text_global(&engine.program, object, g))
+                && described(c)
+                && drills(c)
+        };
+        let total =
+            |c: &ir::Control| temp_integer(c) && described(c) && c.triggers.iter().all(|(n, _)| n == "__sourceset");
+        let field = |c: &ir::Control| c.kind == ir::ControlKind::Field;
+        let joined = joined_cue
+            && matches!(page.controls.as_slice(), [u, g, h, t]
+                if field(u) && !in_cue(u) && usage(u)
+                    && g.kind == ir::ControlKind::CueGroup && captioned(1)
+                    && field(h) && h.parent == Some(1) && drill(h)
+                    && field(t) && t.parent == Some(1) && total(t));
+        (styled_in_cue && bare && grouped) || joined
     }
 
     /// Whether a field control of part page `page` (object `object`) shows a FlowField or FlowFilter: a field of Rec, or a field
@@ -2864,7 +2928,8 @@ impl Session {
     /// NewLine_SetValueIntoTheLaterControlWithLiteralStyleNone, which BC 29.1 takes, 3 runs of 3, reach it). Before it,
     /// right after the open, main's answer holds: a read there,
     /// and a first SetValue on another control, which ends the steps (review of 16:28Z; the neighbors
-    /// NewLine_VisibleExpressionFalseReadRightAfterTheOpen and NewLine_EditableExpressionFalseFirstSetValueOnValue).
+    /// NewLine_VisibleExpressionFalseReadRightAfterTheOpen and NewLine_EditableExpressionFalseFirstSetValueOnValue). The
+    /// joined action's Visible() read on a page of corpus pull request 1908 is measured false (`joined_beside_visible_read`).
     pub(super) fn coded_expressions_true(
         &mut self,
         st: &St,
@@ -2908,7 +2973,9 @@ impl Session {
                  Visible = false or Style = None (not measured)",
             );
         }
-        let refused = (expression(self, "visible") && !self.control_visible(st, idx)?)
+        let refused = (expression(self, "visible")
+            && !self.control_visible(st, idx)?
+            && !self.joined_beside_visible_read(st, call, control)?)
             || (acts && expression(self, "editable") && !self.control_editable(st, idx)?)
             || (acts && expression(self, "enabled") && !self.control_enabled(st, idx)?);
         if refused {
