@@ -473,14 +473,36 @@ impl Session {
         // `Signal::Error` (a key value the table rejects, EvaluateRecordIdTableNumber.al:140 `97413: abc`,
         // EvaluateRecordIdTableNumberReaders.al:422-476) and a `Signal::Unsupported` (a quote not closed, :489, :518; a key
         // shape `evaluate_record_key` refuses; a table of an app not compiled). Every other signal is raised.
+        // A key text `recordid_key_values` measures keeps its own answer, also when it rejects the key
+        // (format-evaluate/EvaluateRecordIdKeyErrors.al:71-535, corpus PR 1877).
+        let measured = self.measured_key_text_of(object, key_text);
         match self.record_id_of_table(object, key_text, number, true) {
             Ok(Some(id)) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
                 Ok(Some(id))
             }
+            r if measured => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
+                r
+            }
             Ok(None) | Err(Signal::Error(_) | Signal::Unsupported(..)) => Ok(None),
             Err(other) => Err(other),
         }
+    }
+
+    /// Whether `measured_key_values` reads the key text `key_text` of the table with object index `object` (the text after
+    /// the colon, one blank after it dropped, as `record_id_of_table` reads it).
+    fn measured_key_text_of(&self, object: usize, key_text: Option<&str>) -> bool {
+        let Some(k) = key_text
+            .map(|k| k.strip_prefix(' ').unwrap_or(k))
+            .filter(|k| !k.is_empty())
+        else {
+            return false;
+        };
+        let compiled = !self.engine.program.objects[object].uncompiled;
+        compiled
+            && (self.engine.tables.get(object))
+                .is_some_and(|t| t.as_ref().is_some_and(|t| self.measured_key_text(t, k)))
     }
 
     /// The RecordId of the table with object index `object` and the key `key_text` reads, for `evaluate_record_id_text`;
@@ -772,21 +794,24 @@ impl Session {
 
     /// `RecordRef.Get` of the RecordId of table number `n` that no table has (format-evaluate/
     /// EvaluateRecordIdTableNumberReaders.al:139-141, :385, corpus PR 1863; assumption
-    /// `evaluate-record-id-unknown-table-number`). With the result used: false, the ref unchanged whether it was open or not,
-    /// and the last error left as main leaves it (BC sets a MetadataNotFound text the probe measures only in part).
-    /// As a statement on a ref never opened: the missing-object error of table `n`. As a statement on an open ref it is not
-    /// measured.
-    fn rr_get_record_id_no_table(&mut self, lib: &Lib, n: u32) -> Result<Option<Value>, Signal> {
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber);
+    /// `evaluate-record-id-unknown-table-number`), on a ref never opened or open on a table (format-evaluate/
+    /// RecordRefGetNoTableLastError.al:119-301, corpus PR 1877; assumption `recordref-get-record-id-no-table-error`). The ref
+    /// is unchanged. With the result used: false, and the last error is BC's MetadataNotFound text of `n` with code
+    /// `MetadataNotFound` and no call stack. As a statement: the missing-object error of table `n`, with no call stack.
+    fn rr_get_record_id_no_table(&mut self, n: u32) -> Result<Option<Value>, Signal> {
+        use al_builtins::assumptions::{Assumption, assume};
+        assume(Assumption::EvaluateRecordIdUnknownTableNumber);
+        assume(Assumption::RecordRefGetRecordIdNoTableError);
         if self.ret_used {
+            self.set_last_error_of_builtin(al_builtins::native::AlError {
+                message: al_builtins::metadata_not_found::metadata_not_found_text(i64::from(n)),
+                code: "MetadataNotFound".into(),
+                stackless: true,
+                ..Default::default()
+            });
             return Ok(Some(Value::Boolean(false)));
         }
-        if not_open(&lib.borrow()) {
-            return Err(self.missing_object("Table", i64::from(n)));
-        }
-        unsupported(
-            "RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref (not pinned)",
-        )
+        Err(stackless(self.missing_object("Table", i64::from(n))))
     }
 
     /// `RecordRef.Get(RecordId)` where the RecordRef is not open or is open on another table than the RecordId's. Pinned:
@@ -801,7 +826,7 @@ impl Session {
             Some(Value::Library(_, l)) => match &*l.borrow() {
                 LibraryValue::RecordId { table, key, .. } => Some((*table, key.clone())),
                 LibraryValue::Empty => None,
-                LibraryValue::RecordIdNoTable(n) => return self.rr_get_record_id_no_table(lib, *n),
+                LibraryValue::RecordIdNoTable(n) => return self.rr_get_record_id_no_table(*n),
                 other => return unsupported(format!("RecordRef.Get of {}", other.describe())),
             },
             other => return unsupported(format!("RecordRef.Get of {}", other.describe())),
@@ -813,8 +838,10 @@ impl Session {
         };
         let Some((table, key)) = id else {
             if !self.ret_used {
-                // RecordRefGetRecordId.al:Get_BlankRecordId_AsStatement: the table with the ID 0 does not exist.
-                return Err(self.missing_object("Table", 0));
+                // RecordRefGetRecordId.al:Get_BlankRecordId_AsStatement: the table with the ID 0 does not exist; it has no
+                // call stack, on a ref never opened and on one open on a table (format-evaluate/
+                // RecordRefGetNoTableLastError.al:343, corpus PR 1877).
+                return Err(stackless(self.missing_object("Table", 0)));
             }
             return Ok(Some(Value::Boolean(false)));
         };
@@ -2388,4 +2415,12 @@ fn unopened_system_field_no(lib: &Lib, method: &str) -> Option<i32> {
         "SystemModifiedByNo" => Some(2_000_000_004),
         _ => None,
     }
+}
+
+/// The error of `sig` with no call stack (`AlError::stackless`); any other signal as it is.
+fn stackless(mut sig: Signal) -> Signal {
+    if let Signal::Error(e) = &mut sig {
+        e.stackless = true;
+    }
+    sig
 }

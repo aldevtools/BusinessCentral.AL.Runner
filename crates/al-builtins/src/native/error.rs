@@ -19,6 +19,10 @@ pub struct AlError {
     /// How main raised the error where `origin` is a measured one that a reader the probes did not measure must not see (the same
     /// reader as `main_text`). `None`: it is `origin`.
     pub main_origin: Option<ErrorOrigin>,
+    /// BC gives the error no AL call stack: `GetLastErrorCallStack` answers `''` (the only reader of this mark; every other
+    /// reader keeps the frames the VM adds). Set only at measured raise sites: `RecordRef.Get` of a RecordId of no table
+    /// (format-evaluate/RecordRefGetNoTableLastError.al:119-355, corpus PR 1877).
+    pub stackless: bool,
 }
 
 impl AlError {

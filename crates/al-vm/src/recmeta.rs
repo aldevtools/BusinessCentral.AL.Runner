@@ -2482,8 +2482,8 @@ impl Session {
     /// and Date key field is pinned (RoundTrip_CodeCode, _EnumCode, _IntCodeCode, _DateCode); another type of a composite key is
     /// refused, a one-field key of another type reads as Evaluate reads it (format-evaluate/P128EvalRecordId.al).
     ///
-    /// `into_variable`: Evaluate into a RecordId variable, by table name or number: the empty values of
-    /// `recordid_table_name::measured_empty_values` read as it says; every other text takes the path of any other place.
+    /// `into_variable`: Evaluate into a RecordId variable, by table name or number: a text `recordid_key_values` measures reads
+    /// as it says (`Session::measured_key_values`); every other text takes the path of any other place.
     pub(crate) fn evaluate_record_key(
         &mut self,
         t: &TableDef,
@@ -2491,92 +2491,46 @@ impl Session {
         number: i64,
         into_variable: bool,
     ) -> Result<Option<Vec<Value>>, Signal> {
-        let fields = &t.keys[0];
-        // Each value with whether it was quoted.
-        let mut parts: Vec<(String, bool)> = Vec::new();
-        let mut rest = k;
-        loop {
-            if let Some(q) = rest.strip_prefix('"') {
-                let mut value = String::new();
-                let mut chars = q.char_indices();
-                let tail = loop {
-                    match chars.next() {
-                        Some((_, '"')) => match chars.clone().next() {
-                            Some((_, '"')) => {
-                                chars.next();
-                                value.push('"');
-                            }
-                            Some((i, _)) => break &q[i..],
-                            None => break "",
-                        },
-                        Some((_, c)) => value.push(c),
-                        None => {
-                            return unsupported(
-                                "Evaluate into a RecordId of a key text with a quote that is not closed (not pinned)",
-                            );
-                        }
-                    }
-                };
-                parts.push((value, true));
-                match tail.strip_prefix(',') {
-                    Some(more) => rest = more,
-                    None if tail.is_empty() => break,
-                    None => {
-                        return unsupported(
-                            "Evaluate into a RecordId of a key text with characters after a closing quote (not pinned)",
-                        );
-                    }
-                }
-            } else {
-                // An empty value that is not quoted is checked per field type below.
-                match rest.split_once(',') {
-                    Some((v, more)) => {
-                        parts.push((v.to_string(), false));
-                        rest = more;
-                    }
-                    None => {
-                        parts.push((rest.to_string(), false));
-                        break;
-                    }
-                }
-            }
+        if into_variable && self.measured_key_text(t, k) {
+            return self.measured_key_values(t, k, number);
         }
+        let fields = &t.keys[0];
+        let parts = match crate::recordid_key_values::split_key_text(k) {
+            crate::recordid_key_values::KeyText::Parts(parts) => parts,
+            crate::recordid_key_values::KeyText::Unclosed => {
+                return unsupported(
+                    "Evaluate into a RecordId of a key text with a quote that is not closed (not pinned)",
+                );
+            }
+            crate::recordid_key_values::KeyText::AfterQuote => {
+                return unsupported(
+                    "Evaluate into a RecordId of a key text with characters after a closing quote (not pinned)",
+                );
+            }
+        };
         if parts.len() > fields.len() {
             return Ok(None);
         }
         if let Some(key) = crate::recordid_code_text::code_text_key(t, &parts) {
             return Ok(key);
         }
-        if into_variable && crate::recordid_table_name::measured_empty_values(t, &parts) {
-            // Only a key made is the assumption's; a value that fails after an empty one takes every other place's path.
-            if let Ok(Some(key)) = self.evaluate_key_values(t, &parts, number, true) {
-                assume(Assumption::EvaluateRecordIdVariableKeyShapes);
-                return Ok(Some(key));
-            }
-        }
-        self.evaluate_key_values(t, &parts, number, false)
+        self.evaluate_key_values(t, &parts, number)
     }
 
-    /// The key values of `parts` for `evaluate_record_key`. `empty_values`: the text is a shape of
-    /// `recordid_table_name::measured_empty_values`, whose empty values read as it says.
+    /// The key values of `parts` for `evaluate_record_key`.
     fn evaluate_key_values(
         &mut self,
         t: &TableDef,
         parts: &[(String, bool)],
         number: i64,
-        empty_values: bool,
     ) -> Result<Option<Vec<Value>>, Signal> {
         let fields = &t.keys[0];
         let mut key = Vec::new();
-        for (i, ((v, quoted), &p)) in parts.iter().zip(fields).enumerate() {
+        for ((v, quoted), &p) in parts.iter().zip(fields) {
             let ty = &t.fields[p].ty;
             // An Option key field of a composite key (errors/WcUnpinnedSingles.al:112-146, al-runner issue 6322).
             if let (RtType::Option(members), true) = (ty, fields.len() > 1) {
                 key.push(self.evaluate_option_key_part(t, p, members, v)?);
-                continue;
-            }
-            if empty_values && v.is_empty() {
-                key.extend(crate::recordid_table_name::measured_empty_value(i));
                 continue;
             }
             if v.is_empty() && !quoted {
@@ -2626,7 +2580,7 @@ impl Session {
     /// The OptionCaption of the Option field at `p` when it differs from the members, as the member list a RecordId key value
     /// carries so that its text shows the captions. None for a field without one, and for one whose captions are not known here
     /// (OptionCaptionML).
-    fn option_key_captions(&self, t: &TableDef, p: usize) -> Option<std::sync::Arc<[String]>> {
+    pub(crate) fn option_key_captions(&self, t: &TableDef, p: usize) -> Option<std::sync::Arc<[String]>> {
         let (_, list) = self.members_of_field(t, p).ok()??;
         list.iter()
             .any(|(_, name, caption)| name != caption)
@@ -2645,7 +2599,7 @@ impl Session {
     ///   ordinal 0, a quoted name gives that member, `2147483647` is kept, `2147483648` and `-1` raise the error.
     ///
     /// A caption in another case, and a text that is the caption of one member and the name of another, are not pinned.
-    fn evaluate_option_key_part(
+    pub(crate) fn evaluate_option_key_part(
         &mut self,
         t: &TableDef,
         p: usize,

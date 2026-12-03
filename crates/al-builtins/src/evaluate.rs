@@ -1773,10 +1773,6 @@ pub fn evaluate_typed(
     })
 }
 
-/// The tail of the error for an unknown table name: a space, then each part after a real backslash and six spaces, the last one after
-/// four spaces (corpus:"LT Y88 XmlPort Probes"/Y88_EvaluateTableFilter_UnqualifiedErrorText, corpus:"LT Y88 XmlPort Probes"/Y88_XmlPortImport_UnqualifiedFilterErrorText; corpus:"W4 Platform Tests"/TableFilterEvaluate_ErrorsAsStatement pins the head up to the backslash).
-const METADATA_NOT_FOUND_TAIL: &str = " \\      The metadata object Table -1 was not found.\\      The application might be incompatible with the current compiler. Please unpublish the application that contains the application object Table -1 and republish it. \\      Or, run a technical upgrade of the application database with the 'Force' flag set.\\    ";
-
 /// `Evaluate(TableFilterField, Text)` (al-runner issues 5998 and 6006), pinned by corpus:"W4 Platform Tests" (writer SI:
 /// TableFilterEvaluate_AcceptedForms, _RejectedForms, _ErrorsAsStatement, _StoredValue; writer SR: TableFilterEvaluate_SeveralCodeFields,
 /// _SrMultiFieldForms, _SrSecondFieldTypes, _SrExpressionForms, _SrRejectedForms, _SrStoredSpaceValue). The text is
@@ -1823,9 +1819,13 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
     let def = match c.table_filter_table(table) {
         Some(Ok(Some(def))) => def,
         // An unknown table name: the whole text is pinned by corpus:"LT Y88 XmlPort Probes"/Y88_EvaluateTableFilter_UnqualifiedErrorText (Y88_EvaluateTableFilter_
-        // UnknownTableErrorText, 27-29), see METADATA_NOT_FOUND_TAIL.
+        // UnknownTableErrorText, 27-29), see `metadata_not_found_text`.
         Some(Ok(None)) if table.parse::<i64>().is_err() => {
-            return reject(c, METADATA_NOT_FOUND_TAIL, "Evaluate:MetadataNotFound");
+            return reject(
+                c,
+                &format!(" {}", crate::metadata_not_found::metadata_not_found_text(-1)),
+                "Evaluate:MetadataNotFound",
+            );
         }
         Some(Ok(None)) => return reject(c, "", "Evaluate:MetadataNotFound"),
         Some(Err(e)) => return Err(e),

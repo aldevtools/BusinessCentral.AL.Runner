@@ -120,6 +120,10 @@ pub(super) fn get_last_error_call_stack(
     _: &mut [Value],
 ) -> Result<Value, Signal> {
     let e = ctx.last_error();
+    if e.stackless {
+        crate::assumptions::assume(crate::assumptions::Assumption::RecordRefGetRecordIdNoTableError);
+        return Ok(Value::Text(String::new().into()));
+    }
     if e.call_stack.is_empty() && !(e.message.is_empty() && e.code.is_empty()) {
         // BC returns the AL frames of the error (corpus:"Test Codeunit Al Call Stack"). The VM adds
         // them as the error unwinds (al-vm/src/callstack.rs), so an error with no frame at all
