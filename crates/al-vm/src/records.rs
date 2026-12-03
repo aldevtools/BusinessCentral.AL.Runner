@@ -50,8 +50,8 @@ mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
 mod validate_event_xrec;
+pub(crate) mod xrec_operation;
 mod xrec_route_cells;
-pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
@@ -1199,7 +1199,7 @@ impl Session {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
             self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.as_ref())?;
-            let by = ByStatement::of(call.as_ref(), of_al && delete_all.is_none());
+            let by = ByStatement::of(call.as_ref().ok(), of_al && delete_all.is_none());
             self.run_insert_delete_table_trigger(t, "OnDelete", rec, by, at_call, Some(x))?;
             self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.as_ref())?;
         }
