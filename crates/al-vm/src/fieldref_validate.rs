@@ -133,13 +133,10 @@ impl Session {
             });
         }
         if let (RtType::Option(_) | RtType::Enum(_), Value::Text(s) | Value::Code(s)) = (ty, v) {
-            let named = match self.members_of_field(t, pos)? {
-                Some((_, members)) => members.iter().any(|(_, name, caption)| {
-                    name.eq_ignore_ascii_case(s.as_str()) || caption.eq_ignore_ascii_case(s.as_str())
-                }),
-                None => true,
-            };
-            if named {
+            if let Some(r) = self.fieldref_option_text(t, pos, s.as_str(), validate)? {
+                return Ok(Some(r));
+            }
+            if self.text_names_member(t, pos, s.as_str())?.unwrap_or(true) {
                 return Ok(None);
             }
         }

@@ -539,9 +539,7 @@ fn kept(
     if !lowered.dependency[memo] {
         return Kept::Refused("it is a codeunit of an app under test".into());
     }
-    let depends = |a: u32, b: u32| {
-        (session.engine.events.depends.get(a as usize)).is_some_and(|row| row.get(b as usize) == Some(&true))
-    };
+    let depends = |a: u32, b: u32| (session.engine.events.apps).answer(|graph| graph.depends(a as usize, b as usize));
     if !(memo_app == sub_app || depends(sub_app, memo_app)) {
         return Kept::Refused(
             "its app is neither the subscriber's app nor an app the subscriber's app depends on".into(),

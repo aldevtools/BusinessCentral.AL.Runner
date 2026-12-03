@@ -77,6 +77,7 @@ impl Session {
             depth: _,
             // Spare allocations, no AL value.
             spare_vecs: _,
+            xrec_operation: _,
             xp_pass_views: _,
             frames: _,
             runner_steps: _,
@@ -104,6 +105,7 @@ impl Session {
             tasks: _,
             install_scope: _,
             company_build: _,
+            opening_company: _,
             // Set from the run's session flags before any code runs, the same in every session of the run.
             no_client: _,
             background_session: _,
@@ -222,6 +224,7 @@ impl Session {
             permission_from_recordref: _,
             record_calls: _,
             setfilter_from_al: _,
+            setfilter_from_fieldref: _,
             permission_autocalc: _,
             permission_page_calc: _,
             find_first_read: _,

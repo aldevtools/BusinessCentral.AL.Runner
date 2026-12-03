@@ -200,6 +200,23 @@ pub fn format_with_field_places(
     places: (u32, bool),
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
+    let out = format_with_places(v, length, template, places, ctx)?;
+    // An Option or an Enum formatted with a `<Number>` code got its text from `option_number`: flagged only when the whole
+    // string is served, so a refused string (another code, a length that is not pinned) carries no assumption.
+    if matches!(v, Value::Option(..) | Value::Enum(..)) && template.contains("<Number") {
+        crate::assumptions::assume(crate::assumptions::Assumption::OptionEnumNumberFormat);
+    }
+    Ok(out)
+}
+
+/// [`format_with_field_places`] without the assumption of `option_number`.
+fn format_with_places(
+    v: &Value,
+    length: i32,
+    template: &str,
+    places: (u32, bool),
+    ctx: &dyn FormatCtx,
+) -> Result<String, String> {
     // A DateFormula runs only with the length its pins cover (owner: `format::date_formula_length`).
     if matches!(v, Value::DateFormula(_)) {
         crate::format::date_formula_length(length).map_err(fail)?;
@@ -208,6 +225,9 @@ pub fn format_with_field_places(
     // `text_string`, `length8_text_string`). Other codes on it are not pinned.
     if template == "<Text>" && matches!(v, Value::Library(crate::library_kind::LibraryKind::TextBuilder, _)) {
         return format_value(v, length, 0, ctx).map_err(fail);
+    }
+    if let Some(out) = option_number_in_length(v, length, template) {
+        return Ok(out);
     }
     let out = format_codes(v, length, template, places, ctx)?;
     if length != 0 {
@@ -1085,6 +1105,9 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
     if let Some(n) = numeric {
         return numeric_code(n, code, v, ctx);
     }
+    if let Some(number) = option_number(v, code) {
+        return number;
+    }
     // `<Integer>` is no code of an Option (Format_OptionFieldAndOptionVariable, `integer_cast_default`).
     if matches!(v, Value::Option(..)) && code.starts_with("Integer") {
         return Err(INVALID_FORMAT_MARK.to_string());
@@ -1319,6 +1342,36 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
 /// InvalidFormatString), `<Hourz>`, `<Hours24x,2>` and `<Hours 24>` (writer TU's branch al-runtime-rs-staging-tu, corpus:"LT DtT Format"
 /// TU_Time_Format_CodeNames). BC also accepts short names (`<Ho>`, `<Min>`), so another name that is no code is not pinned and is
 /// refused.
+/// `<Number>` and `<Number,N>` on an Option or an Enum: the ordinal, padded on the right with blanks to N and cut to N when it is
+/// longer (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:330-528: an Option field, variable, Variant and FieldRef
+/// value, an Enum variable, field and extension value; `<Number,2>` of 82822 is `82`). `None` for every other code and value.
+fn option_number(v: &Value, code: &str) -> Option<Result<String, String>> {
+    let (Value::Option(n, _) | Value::Enum(_, n)) = v else {
+        return None;
+    };
+    let ordinal = n.to_string();
+    let out = match code.strip_prefix("Number") {
+        Some("") => ordinal,
+        Some(w) => match w.strip_prefix(',').and_then(|w| w.trim().parse::<usize>().ok()) {
+            Some(w) if w > 0 => format!("{:<w$}", ordinal.chars().take(w).collect::<String>()),
+            _ => return None,
+        },
+        None => return None,
+    };
+    Some(Ok(out))
+}
+
+/// `Format(v, length, '<Number>')` of an Option or an Enum in a positive length: the ordinal padded on the right with blanks to
+/// the length and cut to it when it is longer, like `<Number,N>` (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:
+/// 345-357, :461-475, :523-526: lengths 5 and 1; `2` in 5 is `2    `, 82822 in 1 is `8`). `None` for another string, value or
+/// length (a negative length keeps its refusal).
+fn option_number_in_length(v: &Value, length: i32, template: &str) -> Option<String> {
+    if template != "<Number>" || length <= 0 {
+        return None;
+    }
+    option_number(v, &format!("Number,{length}"))?.ok()
+}
+
 fn invalid_time_code(code: &str) -> bool {
     let name = code.split_once(',').map_or(code, |(n, _)| n);
     !CODE_NAMES.contains(&name) && matches!(name, "Foo" | "Hourz" | "Hours24x" | "Hours 24")
@@ -1593,6 +1646,26 @@ mod tests {
 
     fn fmt(v: Value, template: &str) -> Result<Value, Signal> {
         call("System.Format#2", vec![v, Value::Integer(0), t(template)])
+    }
+
+    /// `<Number>` on an Option rests on `option-enum-number-format` only when the whole string is served: `<Number> <Text>` on
+    /// an Enum and a negative length refuse without it (neighbor app sshadows-t1-option-text, `NOT Refused`).
+    #[test]
+    fn option_number_refused_string_carries_no_assumption() {
+        use crate::assumptions::{Assumption, take_hits};
+        let members: std::sync::Arc<[String]> = vec![" ".to_string(), "Open".into(), "Closed".into()].into();
+        let option = Value::Option(2, members);
+        take_hits();
+        assert!(
+            call(
+                "System.Format#2",
+                vec![option.clone(), Value::Integer(-5), t("<Number>")]
+            )
+            .is_err()
+        );
+        assert!(!take_hits().contains(&Assumption::OptionEnumNumberFormat));
+        assert!(fmt(option, "<Number>").is_ok());
+        assert!(take_hits().contains(&Assumption::OptionEnumNumberFormat));
     }
 
     /// Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma".

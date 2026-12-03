@@ -1,6 +1,6 @@
 //! A library cell (al-builtins `LibraryValue`) in the arena, variant by variant. A state of plain owned data is kept
-//! as it is ([`OwnedLibrary`]); a record handle is a node. The image defers the nodes of JSON and XML trees
-//! (their parents are `Weak`), the Http types (shared header lists), FilterPageBuilder and a data transfer's plan, each
+//! as it is ([`OwnedLibrary`]); a record handle is a node, and so is each node of a JSON tree (`json.rs`). The image
+//! defers the nodes of XML trees (their parents are `Weak`), the Http types (shared header lists), FilterPageBuilder and a data transfer's plan, each
 //! with its own reason. What lies outside the session (a client of the network, a file, an open stream, a SecretText's
 //! text) is never imaged.
 
@@ -30,6 +30,8 @@ pub(crate) enum LibraryNode {
     Text(Txt),
     TextCap(Txt, i32),
     SystemTable(i64),
+    /// `LibraryValue::RecordIdNoTable`: the table number no table has.
+    RecordIdNoTable(u32),
     Version([i32; 4]),
     RecordId {
         table: u32,
@@ -47,6 +49,7 @@ pub(crate) enum LibraryNode {
         value: Option<String>,
     },
     ErrorInfo(Box<ErrorInfoNode>),
+    Json(Box<super::json::JsonFrozen>),
     Owned(OwnedLibrary),
 }
 
@@ -120,6 +123,7 @@ impl Walker<'_> {
             L::Text(t) => N::Text(t.clone()),
             L::TextCap(t, n) => N::TextCap(t.clone(), *n),
             L::SystemTable(n) => N::SystemTable(*n),
+            L::RecordIdNoTable(n) => N::RecordIdNoTable(*n),
             L::Version(v) => N::Version(*v),
             L::RecordId {
                 table,
@@ -164,7 +168,8 @@ impl Walker<'_> {
                 preserve_whitespace: *preserve_whitespace,
                 unindented: *unindented,
             }),
-            L::Json(_) | L::Xml(_) | L::XmlList(..) | L::XmlAttrs(_) | L::XmlNamespaces(_) => {
+            L::Json(c) => N::Json(Box::new(self.json(c, path)?)),
+            L::Xml(_) | L::XmlList(..) | L::XmlAttrs(_) | L::XmlNamespaces(_) => {
                 return Err(deferred(path, &kind.to_string()));
             }
             L::HttpRequest(_)
@@ -243,6 +248,7 @@ impl Maker<'_> {
             N::Text(t) => L::Text(t.clone()),
             N::TextCap(t, n) => L::TextCap(t.clone(), *n),
             N::SystemTable(n) => L::SystemTable(*n),
+            N::RecordIdNoTable(n) => L::RecordIdNoTable(*n),
             N::Version(v) => L::Version(*v),
             N::RecordId {
                 table,
@@ -265,6 +271,7 @@ impl Maker<'_> {
                 value: value.clone(),
             },
             N::ErrorInfo(e) => L::ErrorInfo(self.error_info(e)),
+            N::Json(j) => self.json(j),
             N::Owned(o) => match o {
                 OwnedLibrary::EmptiedRef(e) => L::EmptiedRef(*e),
                 OwnedLibrary::HandlerContext(c) => L::HandlerContext(c.clone()),

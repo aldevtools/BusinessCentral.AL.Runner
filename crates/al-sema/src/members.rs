@@ -22,6 +22,8 @@ pub struct FieldInfo {
     pub class: FieldClass,
     /// Object index of the table or tableextension that declares it (None for system fields).
     pub declared_in: Option<usize>,
+    /// A `modify` block of a table extension names the field, for any property.
+    pub modified: bool,
     /// A `modify` block of a table extension sets `Caption` or `CaptionML` of the field.
     pub caption_modified: bool,
     /// A `modify` block of a table extension sets `OptionCaption` or `OptionCaptionML` of the field.
@@ -237,6 +239,7 @@ fn merged_members(ws: &Workspace, i: usize) -> Members {
                 let Some(field) = target.fields.iter_mut().find(|f| f.name.eq_ignore_ascii_case(&name)) else {
                     continue;
                 };
+                field.modified = true;
                 for (k, v) in props {
                     if k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML") {
                         field.caption_modified = true;
@@ -477,6 +480,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     relation_scopes: Vec::new(),
                     caption_modified: false,
                     option_caption_modified: false,
+                    modified: false,
                 });
             }
         } else if name == "value" {
@@ -543,6 +547,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                 relation_scopes: Vec::new(),
                 caption_modified: false,
                 option_caption_modified: false,
+                modified: false,
             });
         }
         if ws.user_name_fields() {
@@ -568,6 +573,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     relation_scopes: Vec::new(),
                     caption_modified: false,
                     option_caption_modified: false,
+                    modified: false,
                 });
             }
         }

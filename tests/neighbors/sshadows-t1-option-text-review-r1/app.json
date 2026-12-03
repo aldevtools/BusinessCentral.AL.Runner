@@ -1,0 +1,10 @@
+{
+  "id": "3f6b1c2d-4e5a-4b8c-9d10-100961000101",
+  "name": "Neighbors Option Text Review 1",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [{ "from": 130420, "to": 130439 }]
+}
