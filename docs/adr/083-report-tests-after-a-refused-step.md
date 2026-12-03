@@ -314,3 +314,22 @@ measured).
   flagged failure, clean to flagged pass). Zero lost clean passes.
 - Neighbor apps under `tests/neighbors/report-after-refusal/`: one test per row of the table in Context, plus Function
   isolation.
+
+## Amendment 2026-12-03 (Proposed, al-runner issue 10150): a failure names the step in the same field
+
+Decision 5 put the reporter line of a failure only in its message. A tool that reads the rows (a mutation tester, a CI
+report) then has to parse the message to tell a failure the missing state may cause from another, and a test's own
+error text can hold the same words.
+
+Change to decision 5: a failure carries the line in the same places a pass does, and keeps it as the last line of its
+message.
+
+- JUnit: the test-case property `ran_after_refused` on a pass and on a failure; a failure's `failure` message still ends
+  with the line.
+- `--output-json` and serve: the field `ranAfterRefused` on a pass and on a failure; a failure's `message` still ends
+  with the line.
+- Unchanged: only a pass is `flagged` (decision 4: `flagged` marks a pass that ran through an assumption). A test the
+  runner skipped or did not run names no step.
+
+One writer decides it: `alrunner-cli/src/output.rs` `ran_after_refused_of`, read by the JSON row (`test_row`, which
+serve's `test` line reuses) and the JUnit writer. The change is additive: no field is removed or renamed.

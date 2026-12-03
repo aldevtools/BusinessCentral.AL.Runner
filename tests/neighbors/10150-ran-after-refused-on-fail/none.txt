@@ -1,0 +1,1 @@
+An output change no AL code sees: a failing row of --output-json, serve and JUnit gains the ranAfterRefused field and ran_after_refused property it already carries in its message; no test outcome changes (baseline-diff: 0 regressions on BC 27, 28 and 29).

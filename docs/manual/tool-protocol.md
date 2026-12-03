@@ -116,6 +116,7 @@ last `{` in column 0 to the end" still works). Null and empty fields are left ou
 | `tests[].durationMs` | present | present when the test started (also on a test refused while it ran); absent on a test refused before it started | none |
 | `tests[].sleptMs` | absent | the time the test's `Sleep` calls asked for, in milliseconds, summed; absent on a test that did not sleep | New. `Sleep` returns at once in v3, so `durationMs` does not hold this time; the sum counts toward the time limit. Add it to `durationMs` for the time the test would have taken on BC. |
 | `tests[].flagged` | absent | `true` on a pass that ran through an unprobed assumption (see `--list-assumptions`); absent otherwise | New. Count a flagged pass apart from a clean pass. |
+| `tests[].ranAfterRefused` | absent | on a pass or a failure that ran after a refused step whose state it shares (ADR-083): the line `ran after refused <what> (<reason>); the missing state may cause this`; a failure also keeps it as the last line of `message`. Absent otherwise. JUnit: the test-case property `ran_after_refused` | New (al-runner issue 10150 for a failure). Read this field, not the message, to tell a failure the missing state may cause from another. Also on `serve` `test` lines. |
 | `tests[].skipped` | absent | `true` on a test the test runner codeunit skipped (`status: "skipped"`); absent otherwise | New. A skipped test is not a refusal: it is in neither `notRun` nor `errors`. |
 | `tests[].notRun` | absent | `true` on a test that did not run | New. v3 refuses what it cannot answer instead of running it. Count these separately. |
 | `tests[].raisedIn`, `tests[].refusedIn` | absent | on a `notRun` row: `raisedIn`, a list of `{who, at}` (AL routine `codeunit 50100 "Name".Proc`, and `app: path:line:col`), the routines a refusal left from, innermost first; `refusedIn`, one `{who, at}`, for a refusal decided before the run. Absent (not `null`) on a row refused before any routine ran (whole codeunit, install code, handler resolution, company open, time limit, a test left out by an option) and on every row that ran | New (al-runner issue 9971). The same text as `--explain`; `path` is relative to the app. Also on `serve` `test` lines. |
@@ -223,7 +224,7 @@ Differences a client must adapt to:
    summary's `orderHints`), plus `type`: `name`, `codeunit`,
    `codeunitName`, `method` (use these instead of splitting `name`: a
    method name may hold a dot), `status` (`pass`, `fail`, `error`), `clock` on a timed-out test, `durationMs`,
-   `sleptMs`, `flagged`, `message`, `stackTrace`,
+   `sleptMs`, `flagged`, `ranAfterRefused`, `message`, `stackTrace`,
    `stackFrames` (the AL stack split into lines), and `notRun: true` for a test that did not run (status `error`, message
    `NotRun: out-of-scope: <reason>`, and `raisedIn` or `refusedIn` when the site is known; see section 4). `errorKind`, `alSourceFile`, `alSourceLine` are not sent.
 4. The `summary` has `exitCode` (the exit code of `al-runner test`, section 5), `passed`, `flagged` (as in
