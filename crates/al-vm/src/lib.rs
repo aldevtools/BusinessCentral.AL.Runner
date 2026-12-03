@@ -882,6 +882,9 @@ pub struct Session {
     pub(crate) frames: Vec<usize>,
     /// How many of the test runner's steps around a test run now (`single_unmeasured.rs` `in_runner_step`).
     pub(crate) runner_steps: u32,
+    /// The xRec a `Rename` statement of a `[Test]` method left for the table procedure of the next statement
+    /// (`records/xrec_operation.rs`).
+    pub(crate) rename_rest: Option<records::xrec_operation::RenameRest>,
     /// Set by `exec/run.rs` `run_iface` around an interface call, taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_interface_call: bool,
     /// Per argument of the next call, set by `exec/run.rs` `run_call`: where it comes from (`Session::by_value_arg_origins`);
@@ -1556,6 +1559,7 @@ impl Session {
             var_alias_watch: Vec::new(),
             frames: Vec::new(),
             runner_steps: 0,
+            rename_rest: None,
             next_interface_call: false,
             next_arg_origins: Vec::new(),
             call_stack: Vec::new(),

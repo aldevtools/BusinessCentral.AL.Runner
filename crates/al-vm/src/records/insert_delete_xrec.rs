@@ -233,7 +233,7 @@ fn fields_identical(a: &[Value], b: &[Value]) -> bool {
 /// (XRecPartialDepTests.al `DepBI_DeleteAll_True`), `A|B` of two values (XRecPartialMsTests.al `Cust_DeleteAll_True`) and a
 /// wildcard `XRM*` or `B*` (XRecMsMultiAppsTests.al `StdText_DeleteAll_True_SetFilter`, XRecMsMultiThreeTests.al
 /// `DeleteAll_True_ThreeExt_SetFilter_Filters`).
-fn filters_as_measured(r: &RecordState, delete_all: bool) -> bool {
+pub(super) fn filters_as_measured(r: &RecordState, delete_all: bool) -> bool {
     let form = |e: &FilterExpr| match e {
         FilterExpr::Range(Some(_), Some(_)) => true,
         FilterExpr::Like(_, false) => delete_all,

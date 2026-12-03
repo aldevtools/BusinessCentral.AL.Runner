@@ -223,6 +223,8 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // Read only by the statement after a Rename of the same frame (`records/xrec_operation.rs`).
+                rename_rest,
                 // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
                 walk_test_locals,
                 ret_used,

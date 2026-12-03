@@ -50,6 +50,7 @@ mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
 mod validate_event_xrec;
+pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
@@ -2458,6 +2459,7 @@ impl Session {
             self.note_record_op_under_validate(method, rec, args);
         }
         self.note_record_touch(Some(method), rec, args);
+        self.note_rename_rest_method(rec);
         self.probed_source_before(method, rec, args);
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);

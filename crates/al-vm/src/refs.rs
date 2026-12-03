@@ -2274,6 +2274,11 @@ fn record_method(method: &str) -> RecordOp {
 /// Get of the current row and of a row outside the link (testpage/R7138RunPageLinkCopyGet.al:117-134, :218 `rr[Project Code: P2]
 /// n=2;rr.get own O3;rr.get O1 O1`). A by-value copy of that Rec put into a Variant some other way is not pinned.
 fn variant_record_into_ref(lib: &Lib, src: &Rc<RefCell<RecordState>>) -> Result<Value, Signal> {
+    // A served extension trigger's xRec that corpus PR 1864 reads this way (`records/xrec_operation.rs`).
+    if let Some(copy) = crate::records::xrec_operation::gettable_xrec_copy(src) {
+        *lib.borrow_mut() = LibraryValue::RecordRef(Rc::new(RefCell::new(copy)));
+        return Ok(Value::Null);
+    }
     let mut copy = gettable_record_copy(src)?;
     // Through a Variant the row version's entry is not measured (`check_failed_insert_stale`).
     copy.version_entry.now_via(al_builtins::value::VersionVia::Cloned);
