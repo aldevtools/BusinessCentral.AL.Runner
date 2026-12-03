@@ -403,20 +403,24 @@ impl Session {
 
     /// Notes the touch `op` (`validate`: the Validate's field, site and value) on each running Validate of `rec`.
     fn mark_validates_touched(&mut self, rec: &Rec, op: Option<RecordOp>, validate: Option<ValidateCall>) {
-        let handle = Rc::as_ptr(rec) as usize;
         let touch = self.touch_here(op, validate);
-        let innermost = self.validate_sites.iter().rposition(|v| v.handle == handle);
-        for (i, v) in self
-            .validate_sites
-            .iter_mut()
-            .enumerate()
-            .filter(|(_, v)| v.handle == handle)
-        {
+        self.for_each_validate_of(rec, |v, innermost| {
             if v.touches.len() < TOUCHES_KEPT {
                 v.touches.push(touch);
             }
-            if Some(i) == innermost {
+            if innermost {
                 v.own_level.touches.push(touch);
+            }
+        });
+    }
+
+    /// Runs `note` on each running Validate of `rec`, telling it whether it is the innermost one (`ValidateRun::own_level`).
+    fn for_each_validate_of(&mut self, rec: &Rec, mut note: impl FnMut(&mut ValidateRun, bool)) {
+        let handle = Rc::as_ptr(rec) as usize;
+        let innermost = self.validate_sites.iter().rposition(|v| v.handle == handle);
+        for (i, v) in self.validate_sites.iter_mut().enumerate() {
+            if v.handle == handle {
+                note(v, Some(i) == innermost);
             }
         }
     }
@@ -455,20 +459,13 @@ impl Session {
     /// (`HeldVersion::fields_replaced`) and on the buffer (`RecordState::fields_from_other`, until a `Clear`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
     /// (`recmeta.rs`), which keeps the version unless it takes the key from a record of the same table.
     pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState) {
-        let handle = Rc::as_ptr(rec) as usize;
-        let innermost = self.validate_sites.iter().rposition(|v| v.handle == handle);
         let write = self.touch_here(None, None);
-        for (i, v) in self
-            .validate_sites
-            .iter_mut()
-            .enumerate()
-            .filter(|(_, v)| v.handle == handle)
-        {
+        self.for_each_validate_of(rec, |v, innermost| {
             v.whole_write = true;
-            if Some(i) == innermost {
+            if innermost {
                 v.own_level.whole_writes.push(write);
             }
-        }
+        });
         if let Some(h) = d.version_entry.0.as_mut() {
             h.fields_replaced = true;
         }

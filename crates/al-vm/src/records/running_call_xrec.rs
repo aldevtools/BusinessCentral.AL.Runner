@@ -627,13 +627,15 @@ impl Session {
     /// by `var` while a Validate runs on that record: the Validate's xRec. Composed of measured steps, the call stack not read:
     /// - the source, a call into a table procedure from other code on a record whose field OnValidate runs, shares that
     ///   trigger's xRec (record/validate/XRecTableProcThroughSubscriber.al:528-576, :722, :796, :886-922);
-    /// - the transfers that bring the record to the subscriber keep its handle: the trigger's call into a procedure of its own
-    ///   table, which shares the trigger's Rec and xRec, and an event publisher call by `var`, with any other parameters
-    ///   (corpus PR 1885 at 7983054f1, XRecSitesCustomerTests.al:123-377 (var Rec, var IsHandled) and
-    ///   XRecSitesVendorTests.al (var Rec, var IsHandled, CurrFieldNo by value), the event raised in procedure
-    ///   VATRegistrationValidation, which the OnValidate calls). The subscriber runs on the raise of an
-    ///   `[IntegrationEvent(false, false)]` (a platform event, such as a table event of a Modify, is a source of its own), and
-    ///   `rc` is one of its `var` parameters. A raise not straight from the trigger is composed: assumption `xrec-sites-composed`;
+    /// - the transfer that brings the record to the subscriber: the raise of an `[IntegrationEvent(false, false)]` procedure of
+    ///   the table (a platform event, such as a table event of a Modify, is a source of its own), handled by a subscriber of a
+    ///   codeunit not bound manually that declares the publisher's parameters with their `var` marks, its first parameter `rc`
+    ///   by `var`. Pinned: the raise straight from the trigger with `pinned_event_params`. Composed, assumption
+    ///   `xrec-sites-composed`: a raise from a procedure the trigger calls on the record (its own table's, or a codeunit's with
+    ///   the record by `var`), or other parameters (corpus PR 1885 at 7983054f1, XRecSitesCustomerTests.al:123-377 (var Rec,
+    ///   var IsHandled) and XRecSitesVendorTests.al (var Rec, var IsHandled, CurrFieldNo by value), the event raised in
+    ///   procedure VATRegistrationValidation, which the OnValidate calls). A manually bound subscriber keeps main's refusal: no
+    ///   probe measured it (docs/probes-needed.md);
     /// - the Validate is the newest on the record's handle (`validate_sites`), its trigger the table's field OnValidate; either
     ///   the one `Record.Validate` AL code called on the record, or one `nested_by_own_code` nested
     ///   (record/validate/XRecTableProcThroughSubscriber.al:590-618, :663-718, :750, :813, :832, :1084, :1098, :1112, :1126) with
@@ -655,20 +657,26 @@ impl Session {
         let (pub_o, pub_frame) = (self.frames[n - 2], self.call_stack[n - 2]);
         let subscriber = &objects[cu].routines[sub_frame.routine];
         let publisher = &objects[pub_o].routines[pub_frame.routine];
-        let by_var = (0..subscriber.params).any(|i| {
-            subscriber.by_var.get(i) == Some(&true)
-                && matches!(f.locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
-        });
+        let declares_publisher = subscriber.params == publisher.params
+            && (0..publisher.params).all(|i| subscriber.by_var.get(i) == publisher.by_var.get(i));
+        let reads_first = subscriber.by_var.first() == Some(&true)
+            && matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc));
         let handle = Rc::as_ptr(rc) as usize;
         let trigger = self.validate_sites.iter().rev().find(|v| v.handle == handle)?.depth;
-        let raised = pub_frame.event && Self::integration_event_measured(publisher);
-        if !(raised && by_var && trigger < n - 2 && self.field_on_validate_at(table, trigger)) {
+        let raised = pub_o == table && pub_frame.event && Self::integration_event_measured(publisher);
+        let bound_statically = !self.engine.object_facts[cu].manual_subscriber;
+        if !(raised
+            && bound_statically
+            && declares_publisher
+            && reads_first
+            && trigger < n - 2
+            && self.field_on_validate_at(table, trigger))
+        {
             return None;
         }
         let two_subscribers = self.subscribers_measured(pub_o, publisher)?;
-        let handle = Rc::as_ptr(rc) as usize;
-        // The pinned cells raise the event in the trigger itself; any transfer between them is composed (`xrec-sites-composed`).
-        let composed = n - 2 != trigger + 1;
+        // The pinned cells raise the event in the trigger itself, with `pinned_event_params`; anything else is composed.
+        let composed = n - 2 != trigger + 1 || !Self::pinned_event_params(publisher, table);
         let chain = CellChain::Subscriber(match two_subscribers {
             false => Subscribers::One,
             true if self.routes_subscriber_set(handle, (pub_o, pub_frame.routine), (cu, sub_frame.routine)) => {
@@ -697,6 +705,17 @@ impl Session {
             composed,
             ..Chain::pinned(table)
         })
+    }
+
+    /// Whether the parameters of event `publisher` of table `table` are the ones the cells measured
+    /// (record/validate/XRecTableProcThroughSubscriber.al:528-576, :722): one or two, all `var`, the
+    /// second a record of another table.
+    fn pinned_event_params(publisher: &Routine, table: usize) -> bool {
+        let second_is_other_table = publisher.params < 2
+            || matches!(publisher.locals.get(1).map(|s| &s.ty), Some(RtType::Record(t, _)) if *t as usize != table);
+        (1..=2).contains(&publisher.params)
+            && (0..publisher.params).all(|i| publisher.by_var.get(i) == Some(&true))
+            && second_is_other_table
     }
 
     /// Whether the event `publisher` of object `publisher_o` has the subscribers the cells measured: one (each event of

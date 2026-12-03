@@ -359,7 +359,11 @@ impl Session {
             apps.dedup();
             apps.len() == declaring
         });
-        if measured { Ok(()) } else { Err(ExtXrecMiss::ExtensionOrder) }
+        if measured {
+            Ok(())
+        } else {
+            Err(ExtXrecMiss::ExtensionOrder)
+        }
     }
 
     /// The call runs in a `[Test]` method or in procedures it called: from the newest `[Test]` method frame up, every frame runs a
