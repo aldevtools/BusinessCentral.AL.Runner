@@ -133,6 +133,9 @@ pub struct LineBreakHistory {
     pub xml_differs_from_main: bool,
     /// The last of them, when it wrote at the stream's position or stopped at a character and kept the bytes up to the value.
     pub xml_last: Option<XmlLastWrite>,
+    /// The bytes main's write would have left after the last of them, when it stopped and main's write gives other bytes
+    /// (al-builtins `xml/write_to_position.rs` `main_after_stop`).
+    pub xml_main_after_stop: Option<Vec<u8>>,
 }
 
 /// One XML `WriteTo(OutStream)` that wrote at the stream's position or stopped (al-builtins `xml/write_to_position.rs`).
@@ -174,11 +177,18 @@ impl LineBreakHistory {
     }
 
     /// One XML `WriteTo(OutStream)` into the buffer; `last`: what it wrote at the stream's position, `None` for main's write;
-    /// `differs`: it left bytes or a position other than main's write would have left.
-    pub(crate) fn note_xml_write_to(&mut self, last: Option<XmlLastWrite>, differs: bool) {
+    /// `differs`: it left bytes or a position other than main's write would have left; `main_after_stop`: the bytes main's
+    /// write would have left, when it stopped.
+    pub(crate) fn note_xml_write_to(
+        &mut self,
+        last: Option<XmlLastWrite>,
+        differs: bool,
+        main_after_stop: Option<Vec<u8>>,
+    ) {
         self.xml_write_tos += 1;
         self.xml_differs_from_main |= differs;
         self.xml_last = last;
+        self.xml_main_after_stop = main_after_stop;
     }
 
     /// `CreateOutStream` calls on the buffer.
@@ -211,6 +221,7 @@ impl LineBreakHistory {
             xml_write_tos,
             xml_differs_from_main,
             xml_last,
+            xml_main_after_stop,
         } = self;
         for n in [
             base_edits,
@@ -243,6 +254,8 @@ impl LineBreakHistory {
         for n in [main_pos.unwrap_or(0), edits, texts] {
             crate::value_codec::put_u32(out, n);
         }
+        crate::value_codec::put_u8(out, u8::from(xml_main_after_stop.is_some()));
+        crate::value_codec::put_bytes(out, xml_main_after_stop.as_deref().unwrap_or_default());
     }
 
     /// The history [`LineBreakHistory::put`] wrote; `None` for bytes it did not write.
@@ -269,6 +282,11 @@ impl LineBreakHistory {
                     edits,
                     texts,
                 })
+            },
+            xml_main_after_stop: {
+                let on = r.u8()? == 1;
+                let bytes = r.bytes()?.to_vec();
+                on.then_some(bytes)
             },
         })
     }

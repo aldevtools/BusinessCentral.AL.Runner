@@ -409,23 +409,90 @@ codeunit 50296 "NXR Refused"
     end;
 }
 
-codeunit 50297 "NXR Refused Comment"
+// A text, comment, CDATA or processing instruction that stopped at U+0001 in an empty stream, then a valid WriteTo with
+// nothing between: main's write on main's state (orchestrator decision, fix round 3). The bytes show main's tail stays.
+codeunit 50297 "NXR Stopped Then Main"
 {
     Subtype = Test;
+
+    var
+        U: Codeunit "NXR Util";
+
+    local procedure Hex(var T: Record "NXR Blob"): Text
+    var
+        I: InStream;
+        B: Byte;
+        S: Text;
+        D: Text;
+    begin
+        D := '0123456789ABCDEF';
+        T.B.CreateInStream(I);
+        while not I.EOS() do begin
+            I.Read(B);
+            S += CopyStr(D, B div 16 + 1, 1) + CopyStr(D, B mod 16 + 1, 1);
+        end;
+        exit(S);
+    end;
 
     [Test]
     procedure CommentStoppedThenValid_NoText()
     var
         T: Record "NXR Blob";
         O: OutStream;
-        C: Text[1];
     begin
-        C[1] := 1;
         T.B.CreateOutStream(O);
-        asserterror XmlComment.Create('x' + C + 'y').WriteTo(O);
+        if U.TryNode(XmlComment.Create('x' + U.Ch(1) + 'y').AsXmlNode(), O) then;
         XmlComment.Create('two').WriteTo(O);
-        if T.B.Length() <> 13 then
-            Error('length %1', T.B.Length());
+        U.ExpectText(Hex(T), 'EFBBBF3C212D2D74776F2D2D3E');
+    end;
+
+    [Test]
+    procedure CommentStoppedThenShortText()
+    var
+        T: Record "NXR Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        if U.TryNode(XmlComment.Create('x' + U.Ch(1) + 'y').AsXmlNode(), O) then;
+        XmlText.Create('a').WriteTo(O);
+        U.ExpectText(Hex(T), 'EFBBBF61212D2D7801792D2D3E');
+    end;
+
+    [Test]
+    procedure TextStoppedThenComment()
+    var
+        T: Record "NXR Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        if U.TryNode(XmlText.Create('x' + U.Ch(1) + 'y').AsXmlNode(), O) then;
+        XmlComment.Create('two').WriteTo(O);
+        U.ExpectText(Hex(T), 'EFBBBF3C212D2D74776F2D2D3E');
+    end;
+
+    [Test]
+    procedure CDataStoppedThenShortPi()
+    var
+        T: Record "NXR Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        if U.TryNode(XmlCData.Create('x' + U.Ch(1) + 'y').AsXmlNode(), O) then;
+        XmlProcessingInstruction.Create('p', '').WriteTo(O);
+        U.ExpectText(Format(U.Len(T)), '18');
+        U.ExpectText(CopyStr(Hex(T), 1, 16), 'EFBBBF3C3F703F3E');
+    end;
+
+    [Test]
+    procedure PiStoppedThenElement()
+    var
+        T: Record "NXR Blob";
+        O: OutStream;
+    begin
+        T.B.CreateOutStream(O);
+        if U.TryNode(XmlProcessingInstruction.Create('p', 'x' + U.Ch(1) + 'y').AsXmlNode(), O) then;
+        U.Tree('xoky').WriteTo(O);
+        U.ExpectText(Format(U.Len(T)), '40');
     end;
 }
 

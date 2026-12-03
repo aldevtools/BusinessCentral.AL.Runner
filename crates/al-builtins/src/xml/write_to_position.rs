@@ -173,7 +173,7 @@ fn written_from(kind: u8) -> Option<Written> {
 }
 
 /// One `WriteTo(OutStream)` of an XML node that wrote at the stream's position or stopped ([`note_write_to`]).
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct Placed {
     written: Written,
     recv: Receiver,
@@ -184,6 +184,9 @@ pub(super) struct Placed {
     pos: usize,
     /// Where main's write would have left the position, when main's write, from the state before, gives the same bytes.
     main_pos: Option<usize>,
+    /// The bytes main's write would have left in the buffer, the position 0, when it stopped and main's write gives other
+    /// bytes from the same state ([`main_after_stop`]).
+    main_bytes: Option<Vec<u8>>,
 }
 
 /// Records one `WriteTo(OutStream)` of an XML node into `stream`, whatever it wrote or raised (every caller, after it ran):
@@ -192,7 +195,8 @@ pub(super) fn note_write_to(stream: &Value, placed: Option<Placed>) {
     if let Ok((b, _)) = crate::stream::out_buf(Some(&mut stream.clone())) {
         let mut buf = b.borrow_mut();
         let (edits, texts) = (buf.content_edits, buf.line_breaks.default_text_writes());
-        let differs = placed.is_some_and(|p| p.main_pos != Some(p.pos));
+        let differs = placed.as_ref().is_some_and(|p| p.main_pos != Some(p.pos));
+        let main_bytes = placed.as_ref().and_then(|p| p.main_bytes.clone());
         let last = placed.map(|p| crate::stream_line_breaks::XmlLastWrite {
             kind: p.written as u8,
             node: p.recv == Receiver::Node,
@@ -202,16 +206,21 @@ pub(super) fn note_write_to(stream: &Value, placed: Option<Placed>) {
             edits,
             texts,
         });
-        buf.line_breaks.note_xml_write_to(last, differs);
+        buf.line_breaks.note_xml_write_to(last, differs, main_bytes);
     }
 }
 
-/// Before main's write of a `WriteTo(OutStream)` that `write_to_position` does not serve: right after a `WriteTo` it served
-/// that left the bytes main's write gives but another position, the position goes where main's write left it, so main's
-/// write runs on main's state (an XmlAttribute: 0; a document or element: past its bytes). Right after one that left other
-/// bytes than main's (it stopped at a character, or wrote into a stream that was not empty), main's state is not there:
-/// refused. Main's bytes after the stop are wrong for BC (77583 `element`, XmlWriteToStreamWriters.al:206: 26 bytes, main
-/// 37). Once something else was written since, the stream keeps its position ([`refuse_append_after_position_write`]).
+/// Before main's write of a `WriteTo(OutStream)` that `write_to_position` does not serve, right after a `WriteTo` it served or
+/// stopped, main's write runs on main's state:
+/// - after one that left the bytes main's write gives but another position, the position goes where main's write left it
+///   (an XmlAttribute: 0; a document or element: past its bytes);
+/// - after a text, comment, CDATA or processing instruction that stopped in an empty stream ([`main_after_stop`]), the buffer
+///   holds the bytes main's write left and the position is 0.
+///
+/// Right after any other that left other bytes than main's (an element or document that stopped, a stop or write into a stream
+/// that was not empty), main's state is not there: refused. Main's bytes after an element's stop are wrong for BC (77583
+/// `element`, XmlWriteToStreamWriters.al:206: 26 bytes, main 37). Once something else was written since, the stream keeps its
+/// position ([`refuse_append_after_position_write`]).
 pub(super) fn before_main_write(stream: &Value) -> Result<(), Signal> {
     let (b, _) = crate::stream::out_buf(Some(&mut stream.clone()))?;
     let mut buf = b.borrow_mut();
@@ -220,17 +229,37 @@ pub(super) fn before_main_write(stream: &Value) -> Result<(), Signal> {
         return Ok(());
     };
     let right_after = (since, buf.line_breaks.xml_differs_from_main) == ((l.edits, l.texts), true);
-    match (right_after, l.main_pos) {
-        (false, _) => Ok(()),
-        (true, Some(p)) => {
+    match (right_after, l.main_pos, buf.line_breaks.xml_main_after_stop.take()) {
+        (false, _, _) => Ok(()),
+        (true, Some(p), _) => {
             buf.write_pos = p as usize;
             buf.line_breaks.xml_differs_from_main = false;
             Ok(())
         }
-        (true, None) => unsupported(
+        (true, None, Some(main)) => {
+            buf.line_breaks.xml_differs_from_main = false;
+            drop(buf);
+            crate::stream::replace_bytes(&b, &main);
+            b.borrow_mut().write_pos = 0;
+            Ok(())
+        }
+        (true, None, None) => unsupported(
             "WriteTo(OutStream) right after a WriteTo that stopped at a character or wrote into a stream that held bytes (not measured)",
         ),
     }
+}
+
+/// What main's write leaves in the buffer for a `WriteTo(OutStream)` of `h` without XmlWriteOptions that stopped, written as
+/// `w`, in an empty buffer at position 0 (`fresh`): a text, comment, CDATA or processing instruction writes its mark and all
+/// of its text there, the position 0 (`write_to.rs`, `kept_of_unwritable`: written whole, rewinding). `None` for every other.
+fn main_after_stop(h: &Handle, w: Written, fresh: bool) -> Result<Option<Vec<u8>>, Signal> {
+    use Written::*;
+    if !(fresh && matches!(w, Text | Comment | CData | Pi)) {
+        return Ok(None);
+    }
+    let mut bytes = vec![0xEF, 0xBB, 0xBF];
+    bytes.extend_from_slice(serialize_with(h, true)?.as_bytes());
+    Ok(Some(bytes))
 }
 
 /// Main appends a document or an element at the stream's position. After a `WriteTo` that left another state than main's
@@ -308,14 +337,16 @@ pub(super) fn kept_before_value(
         return Ok(None);
     }
     assume(Assumption::XmlStreamStates);
+    let empty = (buf.bytes.len(), buf.write_pos) == (0, 0);
     let placed = Placed {
         written: w,
         recv,
         stopped: true,
-        fresh: (buf.bytes.len(), buf.write_pos) == (0, 0),
+        fresh: empty,
         pos: buf.write_pos,
         // Main writes all of it, or raises before it writes.
         main_pos: None,
+        main_bytes: main_after_stop(h, w, empty)?,
     };
     Ok(Some((value, placed)))
 }
@@ -400,6 +431,7 @@ pub(super) fn write_at_position(
         fresh: (held, pos) == (0, 0),
         pos: after,
         main_pos,
+        main_bytes: None,
     }))
 }
 
