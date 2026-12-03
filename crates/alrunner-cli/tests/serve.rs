@@ -914,7 +914,11 @@ fn the_wrapper_codeunit_avoids_the_ids_of_a_dependency_package() {
         r#"{"id":"33333333-0000-0000-0000-000000000002","name":"Lib","publisher":"Test","version":"1.0.0.0","dependencies":[{"id":"33333333-0000-0000-0000-000000000001","name":"Dep","publisher":"Fixture","version":"1.0.0.0"}]}"#,
     );
     write(&lib, "src/L.al", "codeunit 50200 \"Lib Cu\" { }");
-    let dep = support::app("33333333-0000-0000-0000-000000000001", "Dep", "codeunit 50100 \"Dep Cu\" { }");
+    let dep = support::app(
+        "33333333-0000-0000-0000-000000000001",
+        "Dep",
+        "codeunit 50100 \"Dep Cu\" { }",
+    );
     std::fs::create_dir_all(lib.join(".alpackages")).unwrap();
     std::fs::write(lib.join(".alpackages/Fixture_Dep_1.0.0.0.Source.zip"), dep).unwrap();
     let mut s = started();

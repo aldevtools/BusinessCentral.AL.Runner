@@ -872,7 +872,9 @@ fn inline_source(code: &str, id: u32) -> String {
     if is_object_declaration(code) {
         code.to_string()
     } else {
-        format!("codeunit {id} \"AL Runner Inline Execute\"\n{{\n    trigger OnRun()\n    begin\n{code}\n    end;\n}}\n")
+        format!(
+            "codeunit {id} \"AL Runner Inline Execute\"\n{{\n    trigger OnRun()\n    begin\n{code}\n    end;\n}}\n"
+        )
     }
 }
 
@@ -933,7 +935,10 @@ fn settle_wrapper(a: &TestArgs, dir: &std::path::Path, code: &str, ctx: &mut War
         return Ok(());
     };
     let program = &c.lowered().program;
-    let inline = program.apps.iter().position(|app| app.id.eq_ignore_ascii_case(INLINE_APP_ID));
+    let inline = program
+        .apps
+        .iter()
+        .position(|app| app.id.eq_ignore_ascii_case(INLINE_APP_ID));
     let taken: std::collections::BTreeSet<u32> = (program.objects.heads().iter())
         .filter(|h| h.kind == al_ir::ObjKind::Codeunit && Some(h.app as usize) != inline)
         .filter_map(|h| h.id)
@@ -983,7 +988,9 @@ fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flag
         // Inline code: the apps under `sourcePaths`, then the inline app, whose `OnRun` alone runs (issue 9987).
         Some(code) => {
             let with_microsoft = a.bc_version.is_some() || !a.deps.is_empty() || !a.package_caches.is_empty();
-            let read = (!sources.is_empty()).then(|| SourceApps::read(&a, &sources, ctx)).transpose();
+            let read = (!sources.is_empty())
+                .then(|| SourceApps::read(&a, &sources, ctx))
+                .transpose();
             let dir =
                 read.and_then(|s| inline_app(code, &s.unwrap_or_default(), with_microsoft, a.bc_version.as_deref()));
             match dir {
