@@ -2,29 +2,25 @@
 //! (`PageState::window_held_above`, set by `read_rows_before_the_first`; al-runner issues 5887 and 9957). Entry point:
 //! `move_from_rows_held_above` (by `move_in_client_rows`).
 //!
-//! Next and Previous over the rows held read nothing. First after a step back that stopped at a window of rows above reads
-//! the cursor row and the top row held, then steps up to the first row of the view (assumption list-first-above-held-rows,
-//! corpus PR 1823). Every other move from that state is refused: Last, GoToKey and GoToRecord belong to al-runner issue 9500.
-//! Every move after First is refused too: Next and Previous read nothing there as well, but BC then reads the cursor row when
-//! the page closes, if it read another row last (corpus PR 1823 WD_DayList_AfterFirst_Next_CloseReadsTheRow `close` = `R2;`),
-//! and that read is not modeled.
+//! Next and Previous over the rows held read nothing, but Next onto the last row held reads on below it (assumption
+//! list-next-onto-last-held-row-reads-on, corpus PR 1899). First after a step back that stopped at a window of rows above reads
+//! the cursor row and the top row held, unless the cursor stands on the top row, then steps up to the first row of the view
+//! (assumption list-first-above-held-rows, corpus PRs 1823 and 1899). Every other move from that state is refused: Last, GoToKey
+//! and GoToRecord belong to al-runner issue 9500. A First that finds no row above the rows held is refused, and so is every move
+//! after First: BC then reads the cursor row when the page closes (corpus PR 1899
+//! WD_DayList_OpensOnDayTwentyOne_First_NoRowAboveTheTopRowHeld `close` = `R1;`; corpus PR 1823
+//! WD_DayList_AfterFirst_Next_CloseReadsTheRow `close` = `R2;`), and that read is not modeled.
 
 use super::*;
 use al_builtins::page_op::PageMethod;
 
 impl Session {
-    /// The longest walk of `first_over_rows_held_above` the probe measures: 579 rows above the top row held (corpus PR 1823,
-    /// testpage/PnF06FindListMoves.al WD_DayList_OpensOnDay600OfThousand_First_StepsUp579Rows).
-    const FIRST_WALK_MEASURED: usize = 579;
-
     /// A move on a list whose open read stepped back from a full first window over the rows above it, with the client holding
     /// `held` rows. `None`: Next and Previous inside the rows held go on as a move between rows the client holds, which reads
     /// nothing (pages/list-order/AiListOrderTests.al:1090, :1127 `next_log` empty; testpage/PnF06FindListMoves.al:1947
     /// SF_DayList_OpensOnDayTen_Next_Previous `previous` `10|`). First after a step back that stopped at a window of rows above
-    /// steps up (`first_over_rows_held_above`), from a row below the top row held: the probe moves the cursor at most one row
-    /// before First, so First with the cursor on the top row held is not measured. That, the other moves, and First after a step
-    /// back that reached the first row of the view are not pinned and are refused, and so is every move after First (see the
-    /// module header).
+    /// steps up (`first_over_rows_held_above`), from any row held. The other moves, and First after a step back that reached the
+    /// first row of the view, are not pinned and are refused, and so is every move after First (see the module header).
     pub(super) fn move_from_rows_held_above(
         &mut self,
         st: &St,
@@ -40,10 +36,13 @@ impl Session {
         let key = self.row_key(&rec)?;
         let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key));
         match (how, at) {
-            (PageMethod::Next, Some(at)) if at + 1 < held.rows => Ok(None),
-            (PageMethod::Previous, Some(at)) if at > 0 => Ok(None),
-            (PageMethod::First, Some(at)) if held.stopped && at > 0 => {
-                self.first_over_rows_held_above(st, at).map(Some)
+            (PageMethod::Next, Some(at)) if at + 2 < held.rows => Ok(None),
+            (PageMethod::Next, Some(at)) if at + 2 == held.rows && !held.read_on && st.borrow().host.is_none() => {
+                self.next_onto_last_row_held(st, at + 1).map(Some)
+            }
+            (PageMethod::Previous, Some(at)) if at > 0 && !held.read_on => Ok(None),
+            (PageMethod::First, Some(at)) if held.stopped => {
+                self.first_over_rows_held_above(st, at, held.read_on).map(Some)
             }
             _ => unsupported(format!(
                 "{how}() on a list whose open read stepped back from a full first window over the rows above it (not pinned)"
@@ -53,26 +52,30 @@ impl Session {
 
     /// First on a list whose open read stopped its step back at a window of rows above, the cursor on row `at` of the rows it
     /// holds: the client reads the row the cursor stands on, reads the top row it holds, then steps up with OnNextRecord(-1),
-    /// reading each row, until that answers 0, and stands on the first row; it asks nothing else (corpus PR 1823,
+    /// reading each row, until that answers 0, and stands on the first row; it asks nothing else. With the cursor on the top row
+    /// held it reads neither and steps up at once, on a list and on a part (corpus PR 1899 testpage/PnF06FindListMoves.al
+    /// WD_DayList_TwentyPreviousThenFirst_FromTheTopRowHeld, WD_DayHost_Trap_PartTwentyPreviousThenFirst_FromTheTopRowHeld `first` =
+    /// `Yes|1|N(-1)=-1:9;R9;...`; from the row below it, WD_DayList_NineteenPreviousThenFirst_FromTheRowBelowTheTopRowHeld
+    /// `R11;R10;...`). The walk has no length of its own: 1, 2, 9, 39 and 579 rows above the top row held read the same way (corpus
+    /// PR 1899 WD_DayList_OpensOnDayTwentyTwo_First_OneRowAboveTheTopRowHeld, _TwentyThree_First_TwoRowsAboveTheTopRowHeld; corpus
+    /// PR 1823 below; a local run walked 9,979 rows the same way). With no row above, First reads the same, but Close then reads the
+    /// cursor row (WD_DayList_OpensOnDayTwentyOne_First_NoRowAboveTheTopRowHeld `close` = `R1;`), which is not modeled: refused
+    /// (corpus PR 1823,
     /// testpage/PnF06FindListMoves.al WD_DayList_OpensOnDayThirty_First_StepsUpToDayOne `first` =
     /// `Yes|1|R30;R10;N(-1)=-1:9;R9;...;N(-1)=-1:1;R1;N(-1)=0:1;`, after Next and after Previous `R31;R10;...` and `R29;R10;...`;
     /// the part of a ListPlus host, WD_DayHost_RunModal_PartFirst_StepsUpToDayOne and WD_DayHost_Trap_PartFirst_StepsUpToDayOne;
     /// a table's rows by two routes, pages/list-order/AiListOrderTests.al PageRun_RecordOnThirtiethOfSixty_First_StepsUpToTheFirstRow
     /// and PageVarTrap_RecordOnThirtiethOfSixty_First_StepsUpToTheFirstRow; assumption list-first-above-held-rows). The rows it then
-    /// holds start at the first row of the view; Close reads nothing then (`close` empty in each of those tests). The walk is served
-    /// up to the longest the probe measures; a longer one is refused.
-    fn first_over_rows_held_above(&mut self, st: &St, at: usize) -> Result<bool, Signal> {
+    /// holds start at the first row of the view; Close reads nothing then (`close` empty in each of those tests).
+    fn first_over_rows_held_above(&mut self, st: &St, at: usize, held_read_on: bool) -> Result<bool, Signal> {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListFirstAboveHeldRows);
         let rec = self.page_rec(st);
-        self.read_held_row(st, at)?;
-        self.read_held_row(st, 0)?;
+        if at > 0 {
+            self.read_held_row(st, at)?;
+            self.read_held_row(st, 0)?;
+        }
         let mut new_rows = Vec::new();
         while self.nav_next(st, -1)? {
-            if new_rows.len() == Self::FIRST_WALK_MEASURED {
-                return unsupported(
-                    "First() on a list whose open read stepped back from a full first window, with more rows above the rows it holds than the probe measures (not pinned)",
-                );
-            }
             let key = self.row_key(&rec)?;
             let stored = rec.borrow().fields.to_vec();
             self.populate_current(st)?;
@@ -81,6 +84,11 @@ impl Session {
                 stored,
                 shown: rec.borrow().fields.to_vec(),
             });
+        }
+        if new_rows.is_empty() {
+            return unsupported(
+                "First() on a list whose open read stepped back from a full first window, with no row above the rows it holds (what Close then reads is not modeled)",
+            );
         }
         new_rows.reverse();
         let (shown, stored) = {
@@ -91,8 +99,48 @@ impl Session {
                 rows: s.window.len(),
                 stopped: false,
                 stepped_up: true,
+                read_on: held_read_on,
             });
             (s.window[0].shown.clone(), s.window[0].stored.clone())
+        };
+        rec.borrow_mut().fields = shown.into();
+        self.set_xrec_fields(st, stored);
+        Ok(true)
+    }
+
+    /// Next onto `last`, the last row a list holds after its open read stepped back over the rows above it: the client reads the
+    /// row above it and that row again, then reads on with OnNextRecord(1), reading each row, until that answers 0 or it has read
+    /// a window of new rows; the cursor stands on `last`, and the Next steps before and after read nothing (corpus PR 1899
+    /// testpage/PnF06FindListMoves.al WD_DayList_OpensOnDayThirtyOfSixty_NextStepByStep `49[R48;R49;N(1)=1:50;R50;...;R60;
+    /// N(1)=0:60;]`, WD_DayList_OpensOnDayThirtyOfHundred_NextStepByStep `49[R48;R49;N(1)=1:50;...;R69;]`; First from there,
+    /// WD_DayList_NineteenNextThenFirst_FromTheLastRowHeld; assumption list-next-onto-last-held-row-reads-on). Close then reads
+    /// the cursor row on BC (`close` = `R51;`), which is not modeled (al-runner issue 9957 PR review). Measured on a list of its own;
+    /// a part, and Next onto the last row held a second time, are refused (`move_from_rows_held_above`).
+    fn next_onto_last_row_held(&mut self, st: &St, last: usize) -> Result<bool, Signal> {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListNextOntoLastHeldRowReadsOn);
+        let rec = self.page_rec(st);
+        self.read_held_row(st, last - 1)?;
+        self.read_held_row(st, last)?;
+        let mut new_rows = Vec::new();
+        while new_rows.len() < Self::WINDOW && self.nav_next(st, 1)? {
+            let key = self.row_key(&rec)?;
+            let stored = rec.borrow().fields.to_vec();
+            self.populate_current(st)?;
+            new_rows.push(WindowRow {
+                key,
+                stored,
+                shown: rec.borrow().fields.to_vec(),
+            });
+        }
+        let (shown, stored) = {
+            let mut s = st.borrow_mut();
+            s.window.append(&mut new_rows);
+            let rows = s.window.len();
+            if let Some(held) = s.window_held_above.as_mut() {
+                held.rows = rows;
+                held.read_on = true;
+            }
+            (s.window[last].shown.clone(), s.window[last].stored.clone())
         };
         rec.borrow_mut().fields = shown.into();
         self.set_xrec_fields(st, stored);

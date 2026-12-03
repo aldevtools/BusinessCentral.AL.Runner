@@ -385,6 +385,51 @@ codeunit 50120 T
         exit(Moves(60, 30, 'PPPPPPPPPPPPPPPPPPPPF'));
     end;
 
+    procedure ListNineteenPreviousThenFirst(): Text
+    begin
+        exit(Moves(60, 30, 'PPPPPPPPPPPPPPPPPPPF'));
+    end;
+
+    procedure ListNineteenNextThenFirst(): Text
+    begin
+        exit(Moves(60, 30, 'NNNNNNNNNNNNNNNNNNNF'));
+    end;
+
+    procedure ListTwentyOneNextOfSixty(): Text
+    begin
+        exit(Moves(60, 30, 'NNNNNNNNNNNNNNNNNNNNN'));
+    end;
+
+    procedure ListTwentyOneNextOfHundred(): Text
+    begin
+        exit(Moves(100, 30, 'NNNNNNNNNNNNNNNNNNNNN'));
+    end;
+
+    procedure ListThirtyNextOfSixty(): Text
+    begin
+        exit(Moves(60, 30, 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'));
+    end;
+
+    procedure ListThirtyNineNextOfHundred(): Text
+    begin
+        exit(Moves(100, 30, 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'));
+    end;
+
+    procedure ListOpenOnDay21First(): Text
+    begin
+        exit(Moves(60, 21, 'F'));
+    end;
+
+    procedure ListOpenOnDay22First(): Text
+    begin
+        exit(Moves(60, 22, 'F'));
+    end;
+
+    procedure ListOpenOnDay23First(): Text
+    begin
+        exit(Moves(60, 23, 'F'));
+    end;
+
     // Moves is a sequence of F (First), N (Next), P (Previous) and L (Last) after the open; returns what each move answered and
     // read, then what Close read.
     local procedure Moves(LastDayNo: Integer; StartDayNo: Integer; Steps: Text): Text
@@ -445,6 +490,53 @@ codeunit 50120 T
         exit(Observed);
     end;
 
+    procedure PartTwentyPreviousThenFirst(): Text
+    var
+        HostRow: Record "Wide Day Host";
+        Host: TestPage "Wide Day Host";
+        Observed: Text;
+        i: Integer;
+    begin
+        Walker.SetDays(60, 30);
+        HostRow.DeleteAll();
+        HostRow.Code := 'A';
+        HostRow.Insert();
+        HostRow.Code := 'B';
+        HostRow.Insert();
+        HostRow.SetRange(Code, 'A');
+        Host.Trap();
+        Page.Run(Page::"Wide Day Host", HostRow);
+        Log.Take();
+        for i := 1 to 20 do
+            Observed += Format(Host.Lines.Previous()) + ',';
+        Observed += '|' + Host.Lines."Day No.".Value() + '|' + Log.Take();
+        Observed += ' ' + Format(Host.Lines.First()) + '|' + Host.Lines."Day No.".Value() + '|' + Log.Take();
+        Host.Close();
+        exit(Observed + ' close=' + Log.Take());
+    end;
+
+    procedure ListNineteenNextThenPrevious(): Text
+    begin
+        exit(Moves(60, 30, 'NNNNNNNNNNNNNNNNNNNP'));
+    end;
+
+    procedure PartNineteenNext()
+    var
+        HostRow: Record "Wide Day Host";
+        Host: TestPage "Wide Day Host";
+        i: Integer;
+    begin
+        Walker.SetDays(60, 30);
+        HostRow.DeleteAll();
+        HostRow.Code := 'A';
+        HostRow.Insert();
+        HostRow.SetRange(Code, 'A');
+        Host.Trap();
+        Page.Run(Page::"Wide Day Host", HostRow);
+        for i := 1 to 19 do
+            Host.Lines.Next();
+    end;
+
     procedure PartFirst(): Text
     var
         HostRow: Record "Wide Day Host";
@@ -476,11 +568,23 @@ const OPEN: &str = "30|F(=><)=Y:30;R30;N(1)=1:31;R31;N(1)=1:32;R32;N(1)=1:33;R33
 // The reads of First from the row the list stands on, as BC 29 reads them (WD_DayList_OpensOnDayThirty_First_StepsUpToDayOne
 // spells out `step_up(30, 10)`).
 fn step_up(stands_on: u32, top_held: u32) -> String {
-    let mut log = format!("R{stands_on};R{top_held};");
+    format!("R{stands_on};R{top_held};{}", step_up_from_top(top_held))
+}
+
+// The step-up alone from the top row held: what First reads with the cursor on that row (WD_StepUpFromTopLog).
+fn step_up_from_top(top_held: u32) -> String {
+    let mut log = String::new();
     for day in (1..top_held).rev() {
         log += &format!("N(-1)=-1:{day};R{day};");
     }
     log + "N(-1)=0:1;"
+}
+
+// `count` moves of `step` ('P' or 'N') from day 30 over rows held, each reading nothing, as `Moves` writes them.
+fn moves_over_held_rows(step: char, count: u32) -> String {
+    (1..=count)
+        .map(|i| format!("{step}=Yes|{}| ", if step == 'P' { 30 - i } else { 30 + i }))
+        .collect()
 }
 
 // Pinned for a page of its own (AiListOrderTests.al:1197 PageRun_RecordOnThirtiethOfSixty_Nav); a part marks the assumption.
@@ -512,9 +616,17 @@ fn first_after_next_or_previous_reads_the_row_the_cursor_moved_to_first() {
     assert_eq!(text(b.run_in("T", "ListPreviousFirst")), want);
 }
 
+// Every length of the step-up: 1 and 2 rows above the top row held (corpus PR 1823's follow-up probe,
+// WD_DayList_OpensOnDayTwentyTwo_First_OneRowAboveTheTopRowHeld, _TwentyThree_First_TwoRowsAboveTheTopRowHeld), 39 and 579 rows
+// (WD_DayList_OpensOnDaySixtyOfHundred_First_StepsUpThirtyNineRows, WD_DayList_OpensOnDay600OfThousand_First_StepsUp579Rows), and
+// longer: BC has no cap (a local run walked 9,979 rows the same way).
 #[test]
-fn first_steps_up_over_as_many_rows_as_the_probe_measures() {
+fn first_steps_up_over_every_number_of_rows_above_the_top_row_held() {
     let mut b = Built::from_source(SRC);
+    for (start, want) in [(22, step_up(22, 2)), (23, step_up(23, 3))] {
+        let got = b.run_in("T", &format!("ListOpenOnDay{start}First"));
+        assert_eq!(text(got), format!("F=Yes|1|{want} close="), "day {start}");
+    }
     assert_eq!(
         text(b.run_in("T", "List100First")),
         format!("F=Yes|1|{} close=", step_up(60, 40))
@@ -523,6 +635,28 @@ fn first_steps_up_over_as_many_rows_as_the_probe_measures() {
         text(b.run_in("T", "List1000First")),
         format!("F=Yes|1|{} close=", step_up(600, 580))
     );
+    assert_eq!(
+        text(b.run_in("T", "List1001First")),
+        format!("F=Yes|1|{} close=", step_up(601, 581))
+    );
+}
+
+// The cursor on the row below the top row held reads as elsewhere (WD_DayList_NineteenPreviousThenFirst_FromTheRowBelowTheTopRowHeld);
+// on the top row held First reads neither the cursor row nor the top row and steps up at once, on a list and on a part
+// (WD_DayList_TwentyPreviousThenFirst_FromTheTopRowHeld, WD_DayHost_Trap_PartTwentyPreviousThenFirst_FromTheTopRowHeld).
+#[test]
+fn first_from_the_top_row_held_steps_up_at_once() {
+    let mut b = Built::from_source(SRC);
+    let want = format!("{}F=Yes|1|{} close=", moves_over_held_rows('P', 19), step_up(11, 10));
+    assert_eq!(text(b.run_in("T", "ListNineteenPreviousThenFirst")), want);
+    let want = format!(
+        "{}F=Yes|1|{} close=",
+        moves_over_held_rows('P', 20),
+        step_up_from_top(10)
+    );
+    assert_eq!(text(b.run_in("T", "ListTwentyPreviousThenFirst")), want);
+    let want = format!("{}|10| Yes|1|{} close=", "Yes,".repeat(20), step_up_from_top(10));
+    assert_eq!(text(b.run_in("T", "PartTwentyPreviousThenFirst")), want);
 }
 
 #[test]
@@ -534,17 +668,76 @@ fn a_part_of_a_list_plus_host_steps_up_the_same_way() {
     );
 }
 
-// Not measured: a walk longer than the probe's longest (579 rows above the top row held), First with the cursor on the top row
-// held (after 20 Previous), and the other moves from the open.
+// The read-on of Next onto the last row held: the row above it and that row again, then OnNextRecord(1) and the read of each row
+// until it answers 0 or a window of 20 new rows is read (`read_on(49, 60)` over 60 days ends `N(1)=0:60;`, over 100 days it stops
+// after R69).
+fn read_on(last_held: u32, last_day: u32) -> String {
+    let mut log = format!("R{};R{last_held};", last_held - 1);
+    let end = last_day.min(last_held + 20);
+    for day in last_held + 1..=end {
+        log += &format!("N(1)=1:{day};R{day};");
+    }
+    if end == last_day {
+        log += &format!("N(1)=0:{last_day};");
+    }
+    log
+}
+
+// Next onto the last row held reads on; the Next steps before and after it read nothing (corpus PR 1899
+// WD_DayList_OpensOnDayThirtyOfSixty_NextStepByStep, _OfHundred_NextStepByStep `49[R48;R49;N(1)=1:50;...]`). First from there reads
+// as from any row held (WD_DayList_NineteenNextThenFirst_FromTheLastRowHeld). Close after the Next steps reads the cursor row on BC
+// (`close` = `R51;`), which is not modeled, so only the walk is compared here.
 #[test]
-fn a_longer_walk_and_the_other_moves_from_the_open_are_refused() {
+fn next_onto_the_last_row_held_reads_on() {
+    let mut b = Built::from_source(SRC);
+    let walk = |last_day: u32| -> String {
+        let mut w = moves_over_held_rows('N', 18);
+        w += &format!("N=Yes|49|{} ", read_on(49, last_day));
+        w + "N=Yes|50| N=Yes|51| close="
+    };
+    for (routine, last_day) in [("ListTwentyOneNextOfSixty", 60), ("ListTwentyOneNextOfHundred", 100)] {
+        let got = text(b.run_in("T", routine));
+        assert_eq!(
+            got.split_once("close=").map(|(w, _)| w.to_string() + "close="),
+            Some(walk(last_day)),
+            "{routine}"
+        );
+    }
+    let want = format!(
+        "{}N=Yes|49|{} F=Yes|1|{} close=",
+        moves_over_held_rows('N', 18),
+        read_on(49, 60),
+        step_up(49, 10)
+    );
+    assert_eq!(text(b.run_in("T", "ListNineteenNextThenFirst")), want);
+}
+
+// Not measured: Next onto the last row held a second time (after the read-on reached the end of the view, or read a full window),
+// Previous after the read-on, and the read-on of a part.
+#[test]
+fn a_second_read_on_previous_after_it_and_the_read_on_of_a_part_are_refused() {
     let mut b = Built::from_source(SRC);
     for routine in [
-        "List1001First",
-        "ListTwentyPreviousThenFirst",
-        "ListLast",
-        "ListGoToKey",
+        "ListThirtyNextOfSixty",
+        "ListThirtyNineNextOfHundred",
+        "ListNineteenNextThenPrevious",
+        "PartNineteenNext",
     ] {
+        let r = b.run_in("T", routine);
+        assert!(
+            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+            "{routine}: {r:?}"
+        );
+    }
+}
+
+// First with no row above the top row held reads as elsewhere, but Close then reads the cursor row
+// (WD_DayList_OpensOnDayTwentyOne_First_NoRowAboveTheTopRowHeld `close` = `R1;`), which is not modeled: refused. Last and GoToKey
+// from the open are not measured.
+#[test]
+fn first_with_no_row_above_and_the_other_moves_from_the_open_are_refused() {
+    let mut b = Built::from_source(SRC);
+    for routine in ["ListOpenOnDay21First", "ListLast", "ListGoToKey"] {
         let r = b.run_in("T", routine);
         assert!(
             matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),

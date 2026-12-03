@@ -1049,6 +1049,7 @@ impl Session {
             rows: before.len(),
             stopped,
             stepped_up: false,
+            read_on: false,
         });
         s.window = before;
         Ok(())

@@ -1,4 +1,4 @@
-// Neighbors of al-runner issue 9957. Each test asserts what Business Central 29.0 answered for the same objects in corpus PR 1823
+// Neighbors of al-runner issue 9957. Each test asserts what Business Central 29.0 answered for the same objects in corpus PRs 1823 and 1899
 // (or its measurement runs); a test whose shape BC was not asked about only makes its moves. Logs: F, N, R of the walker; F:, N:,
 // R:, C: of the table list.
 
@@ -21,14 +21,33 @@ codeunit 97980 "NB9957 Tests"
     end;
 
     local procedure StepUp(StandsOn: Integer; TopHeld: Integer): Text
+    begin
+        exit('R' + Format(StandsOn) + ';R' + Format(TopHeld) + ';' + StepUpFromTop(TopHeld));
+    end;
+
+    local procedure StepUpFromTop(TopHeld: Integer): Text
     var
         Day: Integer;
         Result: Text;
     begin
-        Result := 'R' + Format(StandsOn) + ';R' + Format(TopHeld) + ';';
         for Day := TopHeld - 1 downto 1 do
             Result += 'N(-1)=-1:' + Format(Day) + ';R' + Format(Day) + ';';
         exit(Result + 'N(-1)=0:1;');
+    end;
+
+    // The Next onto day 49, the last row held after an open on day 30: the row above it and that row again, then the rows below up
+    // to day LastRead, and OnNextRecord(1) = 0 when that is the last day of the view.
+    local procedure ReadOn(LastRead: Integer; AtTheEnd: Boolean): Text
+    var
+        Day: Integer;
+        Result: Text;
+    begin
+        Result := 'R48;R49;';
+        for Day := 50 to LastRead do
+            Result += 'N(1)=1:' + Format(Day) + ';R' + Format(Day) + ';';
+        if AtTheEnd then
+            Result += 'N(1)=0:' + Format(LastRead) + ';';
+        exit(Result);
     end;
 
     // With OnAfterGetCurrRecord the open read takes another path; First from it is not measured. First in the codeunit, so no
@@ -120,6 +139,99 @@ codeunit 97980 "NB9957 Tests"
         Assert.IsTrue(List.First(), 'first');
         Assert.AreEqual('1|' + StepUp(600, 580), List."Day No.".Value() + '|' + Log.Take(), 'first');
         List.Close();
+    end;
+
+    // Every length of the step-up (corpus PR 1899 WD_DayList_OpensOnDayTwentyTwo_First_OneRowAboveTheTopRowHeld; longer than the
+    // 579 rows of WD_DayList_OpensOnDay600OfThousand_First_StepsUp579Rows: a local run walked 9,979 rows the same way).
+    [Test]
+    procedure List_OpenOnDayTwentyTwo_First()
+    var
+        List: TestPage "NB9957 Day List";
+    begin
+        OpenList(List, 60, 22);
+        Assert.IsTrue(List.First(), 'first');
+        Assert.AreEqual('1|' + StepUp(22, 2), List."Day No.".Value() + '|' + Log.Take(), 'first');
+        List.Close();
+    end;
+
+    [Test]
+    procedure List_OpenOnDay601Of1001_First()
+    var
+        List: TestPage "NB9957 Day List";
+    begin
+        OpenList(List, 1001, 601);
+        Assert.IsTrue(List.First(), 'first');
+        Assert.AreEqual('1|' + StepUp(601, 581), List."Day No.".Value() + '|' + Log.Take(), 'first');
+        List.Close();
+    end;
+
+    // The cursor on the top row held (20 Previous from day 30): First steps up at once; on the row below it (19 Previous) it
+    // reads as elsewhere (corpus PR 1899 WD_DayList_TwentyPreviousThenFirst_FromTheTopRowHeld,
+    // WD_DayList_NineteenPreviousThenFirst_FromTheRowBelowTheTopRowHeld).
+    [Test]
+    procedure List_TwentyPreviousThenFirst()
+    var
+        List: TestPage "NB9957 Day List";
+        i: Integer;
+    begin
+        OpenList(List, 60, 30);
+        for i := 1 to 20 do
+            List.Previous();
+        Assert.AreEqual('10|', List."Day No.".Value() + '|' + Log.Take(), 'on the top row held');
+        Assert.IsTrue(List.First(), 'first');
+        Assert.AreEqual('1|' + StepUpFromTop(10), List."Day No.".Value() + '|' + Log.Take(), 'first');
+        List.Close();
+        Assert.AreEqual('', Log.Take(), 'close');
+    end;
+
+    [Test]
+    procedure List_NineteenPreviousThenFirst()
+    var
+        List: TestPage "NB9957 Day List";
+        i: Integer;
+    begin
+        OpenList(List, 60, 30);
+        for i := 1 to 19 do
+            List.Previous();
+        Assert.IsTrue(List.First(), 'first');
+        Assert.AreEqual('1|' + StepUp(11, 10), List."Day No.".Value() + '|' + Log.Take(), 'first');
+        List.Close();
+    end;
+
+    // Next onto the last row held (day 49) reads on, to the end of the view or for 20 rows; First from there reads as elsewhere
+    // (corpus PR 1899 WD_DayList_OpensOnDayThirtyOfSixty_NextStepByStep, _OfHundred_NextStepByStep,
+    // WD_DayList_NineteenNextThenFirst_FromTheLastRowHeld). Close then reads the cursor row on BC, not modeled: not asserted.
+    [Test]
+    procedure List_NextOntoTheLastRowHeld_ReadsOn()
+    var
+        List: TestPage "NB9957 Day List";
+        i: Integer;
+    begin
+        OpenList(List, 100, 30);
+        for i := 1 to 18 do
+            List.Next();
+        Assert.AreEqual('48|', List."Day No.".Value() + '|' + Log.Take(), 'over the rows held');
+        Assert.IsTrue(List.Next(), 'next');
+        Assert.AreEqual('49|' + ReadOn(69, false), List."Day No.".Value() + '|' + Log.Take(), 'onto the last row held');
+        Assert.IsTrue(List.Next(), 'next');
+        Assert.AreEqual('50|', List."Day No.".Value() + '|' + Log.Take(), 'below');
+        List.Close();
+    end;
+
+    [Test]
+    procedure List_NineteenNextThenFirst()
+    var
+        List: TestPage "NB9957 Day List";
+        i: Integer;
+    begin
+        OpenList(List, 60, 30);
+        for i := 1 to 19 do
+            List.Next();
+        Assert.AreEqual('49|' + ReadOn(60, true), List."Day No.".Value() + '|' + Log.Take(), 'onto the last row held');
+        Assert.IsTrue(List.First(), 'first');
+        Assert.AreEqual('1|' + StepUp(49, 10), List."Day No.".Value() + '|' + Log.Take(), 'first');
+        List.Close();
+        Assert.AreEqual('', Log.Take(), 'close');
     end;
 
     [Test]
@@ -286,30 +398,62 @@ codeunit 97982 "NB9957 Refused Tests"
         List.Close();
     end;
 
-    // Past the longest walk the probe measures: refused on the head as on main.
+    // No row above the top row held (opened on day 21 of 60): First reads as elsewhere, but Close then reads the cursor row
+    // (corpus PR 1899 WD_DayList_OpensOnDayTwentyOne_First_NoRowAboveTheTopRowHeld `close` = `R1;`), which is not modeled.
     [Test]
-    procedure List_OpenOnDay601Of1001_First()
+    procedure List_OpenOnDayTwentyOne_First()
     var
         List: TestPage "NB9957 Day List";
     begin
-        OpenList(List, 1001, 601);
+        OpenList(List, 60, 21);
         List.First();
         List.Close();
     end;
 
-    // First with the cursor on the top row held (20 Previous from day 30, onto day 10): not measured, refused.
+    // After Next read on below the rows held: Previous and a second read-on are not measured.
     [Test]
-    procedure List_TwentyPreviousThenFirst()
+    procedure List_NineteenNextThenPrevious()
     var
         List: TestPage "NB9957 Day List";
         i: Integer;
     begin
         OpenList(List, 60, 30);
-        for i := 1 to 20 do
-            List.Previous();
-        Assert.AreEqual('10|', List."Day No.".Value() + '|' + Log.Take(), 'on the top row held');
-        List.First();
+        for i := 1 to 19 do
+            List.Next();
+        List.Previous();
         List.Close();
+    end;
+
+    [Test]
+    procedure List_ThirtyNext()
+    var
+        List: TestPage "NB9957 Day List";
+        i: Integer;
+    begin
+        OpenList(List, 60, 30);
+        for i := 1 to 30 do
+            List.Next();
+        List.Close();
+    end;
+
+    // The read-on of a part is not measured.
+    [Test]
+    procedure Part_Trap_NineteenNext()
+    var
+        HostRow: Record "NB9957 Day Host";
+        Host: TestPage "NB9957 Day Host";
+        i: Integer;
+    begin
+        Walker.SetDays(60, 30);
+        HostRow.DeleteAll();
+        HostRow.Code := 'A';
+        HostRow.Insert();
+        HostRow.SetRange(Code, 'A');
+        Host.Trap();
+        Page.Run(Page::"NB9957 Day Host", HostRow);
+        for i := 1 to 19 do
+            Host.Lines.Next();
+        Host.Close();
     end;
 
     // Moves after First: Next reads nothing on BC, but Close then reads the cursor row (not modeled).

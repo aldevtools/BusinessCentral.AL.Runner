@@ -80,4 +80,6 @@ pub struct HeldAbove {
     pub stopped: bool,
     /// First stepped up from the top row held to the first row of the view.
     pub stepped_up: bool,
+    /// Next onto the last row held read on below it (`Session::next_onto_last_row_held`).
+    pub read_on: bool,
 }
