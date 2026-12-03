@@ -631,6 +631,31 @@ fn array_len_of_a_parameter_answers_the_shape_of_the_array_it_holds() {
     assert!(matches!(r, Ok(Value::Integer(4))), "{r:?}");
 }
 
+/// A parameter that holds an array of another number of dimensions, or an array whose elements no longer fill its
+/// shape, refuses: no probe measures either (must-not-compile 3962 on corpus PR 1881 for the measured rank mismatch).
+#[test]
+fn array_len_of_a_parameter_refuses_another_rank_and_an_array_that_no_longer_fills_its_shape() {
+    let r = call(
+        "System.ArrayLen#1",
+        vec![
+            Value::Integer(1),
+            array_of_shape(&[12]),
+            Value::Integer(3),
+            Value::Integer(4),
+        ],
+    );
+    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+    let held = array_of_shape(&[4, 3]);
+    if let Value::Array(a) = &held {
+        a.borrow_mut().pop();
+    }
+    let r = call(
+        "System.ArrayLen#1",
+        vec![Value::Integer(1), held, Value::Integer(3), Value::Integer(4)],
+    );
+    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+}
+
 fn array_of_shape(dims: &[u32]) -> Value {
     Value::default_for(&crate::value::RtType::Array(
         dims.to_vec(),
