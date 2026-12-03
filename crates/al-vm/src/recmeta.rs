@@ -268,7 +268,7 @@ impl Session {
         pos: usize,
         rec: Option<&Rc<RefCell<RecordState>>>,
     ) -> Result<String, Signal> {
-        let written = self.field_caption_written(t, pos)?;
+        let written = self.field_caption_written(t, pos, true)?;
         // With an OnAfterCaptionClassResolve subscriber an area 3 CaptionClass is translated as well, which raises the event
         // (Y71CaptionClassEvents.al:168-170; FieldCaption: record/captions/WcExtFieldAfterResolve.al
         // WcExtField_Area3_FieldCaption). `3,` alone raises nothing and gives the Caption (WcExtField_ThreeAlone_FieldCaption).
@@ -320,12 +320,18 @@ impl Session {
 
     /// The caption of field `pos` that its declaration gives, a literal CaptionClass the platform translates, or the
     /// CaptionClass expression.
-    pub(crate) fn field_caption_written(&self, t: &TableDef, pos: usize) -> Result<WrittenCaption, Signal> {
+    /// `caption_read`: the read is `FieldCaption` or `FieldRef.Caption` (`field_caption_translation`).
+    pub(crate) fn field_caption_written(
+        &self,
+        t: &TableDef,
+        pos: usize,
+        caption_read: bool,
+    ) -> Result<WrittenCaption, Signal> {
         if let Some(why) = self.field_caption_class_refusal(t, pos) {
             return unsupported(why);
         }
         // A translation file of the table's app gives the caption in another language (ADR-053 step 2).
-        match self.field_caption_translation(t, pos) {
+        match self.field_caption_translation(t, pos, caption_read) {
             Err(why) => return unsupported(why),
             Ok(Some(text)) => return Ok(WrittenCaption::Text(text)),
             Ok(None) => {}
