@@ -14,6 +14,7 @@
 use crate::Session;
 use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
+use crate::recordid_key_values::{KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
@@ -2506,14 +2507,14 @@ impl Session {
         number: i64,
     ) -> Result<Option<Vec<Value>>, Signal> {
         let fields = &t.keys[0];
-        let parts = match crate::recordid_key_values::split_key_text(k) {
-            crate::recordid_key_values::KeyText::Parts(parts) => parts,
-            crate::recordid_key_values::KeyText::Unclosed => {
+        let parts = match split_key_text(k) {
+            KeyText::Parts(parts) => parts,
+            KeyText::Unclosed => {
                 return unsupported(
                     "Evaluate into a RecordId of a key text with a quote that is not closed (not pinned)",
                 );
             }
-            crate::recordid_key_values::KeyText::AfterQuote => {
+            KeyText::AfterQuote => {
                 return unsupported(
                     "Evaluate into a RecordId of a key text with characters after a closing quote (not pinned)",
                 );
