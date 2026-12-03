@@ -96,7 +96,7 @@ fn caller(text: &str) -> &str {
 }
 
 // Runner 130450 calls the test method: the statement in it names "Test Runner - Mgt", on BC 27 and from BC 28 alike
-// (corpus PR 1906, RecordRefGetCallerName.al:160, :963-1115); a procedure of another codeunit names the test codeunit
+// (corpus PR 1906, RecordRefGetCallerName.al:121, :2098-2452); a procedure of another codeunit names the test codeunit
 // (:468-614, :1269-1421).
 #[test]
 fn under_runner_130450_the_test_method_names_test_runner_mgt() {
@@ -107,8 +107,8 @@ fn under_runner_130450_the_test_method_names_test_runner_mgt() {
     }
 }
 
-// The TestRunnerHub adds no frame from BC 28: the statement in the test method names the test codeunit (:156); BC 27 runs
-// the hub leg under runner 130450 (:160).
+// The TestRunnerHub adds no frame from BC 28: the statement in the test method names the test codeunit (:118); BC 27 runs
+// the hub leg under runner 130450 (:121).
 #[test]
 fn on_the_hub_leg_the_test_method_names_the_test_codeunit_from_bc_28() {
     assert_eq!(caller(&texts("28.5", true)[0]), "RGC Tests");

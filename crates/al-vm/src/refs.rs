@@ -814,7 +814,7 @@ impl Session {
     /// missing-object error of table `n`, with no call stack and the same text for `GetLastErrorText(true)` (:216-276,
     /// :401-461, :586-646, :771-831), naming the caller [`Session::missing_table_of_record_ref_get`] names (corpus PR 1906,
     /// al-language-onprem-dotnet/dotnet/dotnet-interop/RecordRefGetCallerName.al); its `GetLastErrorObject` is a NavALException
-    /// whose Message is the text, on every version (RecordRefGetCallerName.al:157, :161).
+    /// whose Message is the text, on every version (RecordRefGetCallerName.al:160-161, :2150-2151).
     fn rr_get_record_id_no_table(&mut self, lib: &Lib, n: u32) -> Result<Option<Value>, Signal> {
         use al_builtins::assumptions::{Assumption, assume};
         use al_builtins::native::ExceptionKind;

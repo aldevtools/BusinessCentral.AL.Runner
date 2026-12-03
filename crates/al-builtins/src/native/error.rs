@@ -83,7 +83,7 @@ pub enum ExceptionKind {
     MetadataNotFound,
     /// The same Get as a statement, from a caller corpus PR 1906 measures (al-vm `missing_object.rs`
     /// `missing_table_of_record_ref_get`): a NavALException whose Message is the text, on every version
-    /// (RecordRefGetCallerName.al:157, :161); only `Message` and `GetType` are served.
+    /// (RecordRefGetCallerName.al:160-161, :2150-2151); only `Message` and `GetType` are served.
     MissingObject,
 }
 

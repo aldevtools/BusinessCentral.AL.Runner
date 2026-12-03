@@ -158,17 +158,21 @@ impl Session {
     /// `TestPermissions = Disabled` and a test method without a `TestPermissions` attribute:
     ///
     /// - The statement in the test method itself: the test method's caller, which the test runner decides. Runner 130450,
-    ///   whose frames the call stack shows (`Session::runner_frames`, [`Session::under_runner_130450`]), names "Test Runner -
-    ///   Mgt" (:160-162 on BC 27 and :963-1115 on every version; the blank RecordId :282-284, :1065-1115); the
-    ///   TestRunnerHub, which adds no frame, names the test codeunit (:156-158, :278-280 from BC 28).
-    /// - The statement in a local procedure of the test codeunit (:321-467), a procedure of another codeunit (:468-614) or
-    ///   the OnRun of a codeunit the test runs (:615-791): the test codeunit, on every version and runner.
+    ///   whose frames the call stack shows (al-runner's own runner replays them in `Session::runner_frames`; Microsoft's
+    ///   codeunit 130450 itself runs below the test codeunit, [`Session::under_runner_130450`]), names "Test Runner -
+    ///   Mgt" (codeunit 95319 on every version, :2098-2452: `_Text` :2111, the blank RecordId :2349; codeunit 95318 on
+    ///   BC 27, :121, :403); the TestRunnerHub, which adds no frame, names the test codeunit (95318 from BC 28, :105-525:
+    ///   :118, the blank RecordId :400).
+    /// - The statement in a local procedure of the test codeunit (:527-864, :2454-2809), a procedure of another codeunit
+    ///   (:866-1221, :2811-3184) or the OnRun of a codeunit the test runs (:1223-1614, :3186-3595): the test codeunit, on
+    ///   every version and runner.
     ///
     /// Every other shape keeps main's answer: a refusal for `open_no_table`, else [`Session::missing_object`].
     ///
     /// The error has no call stack (`AlError::stackless`) and the same text for `GetLastErrorText(true)`
-    /// (format-evaluate/RecordRefGetNoTableForms.al:216-276, corpus PR 1877; RecordRefGetCallerName.al:156, :160). Its
-    /// `GetLastErrorObject` is a NavALException whose Message is the text (`ExceptionKind::MissingObject`; :157, :161, :283)
+    /// (format-evaluate/RecordRefGetNoTableForms.al:216-276, corpus PR 1877; RecordRefGetCallerName.al `_TextTrue` :138,
+    /// :2127). Its `GetLastErrorObject` is a NavALException whose Message is the text (`ExceptionKind::MissingObject`;
+    /// `_Message` :160-161, :2150-2151, the blank RecordId :2388-2389)
     /// in the measured shapes, and keeps main's refusal in every other one. Main gave the same text: the readers of
     /// `stackless` mark the assumption, so a read of the text alone stays as main's.
     pub(crate) fn missing_table_of_record_ref_get(&self, n: i64, open_no_table: bool) -> Signal {
@@ -218,10 +222,11 @@ impl Session {
             if self.tx.try_depth != 0 {
                 return None;
             }
-            return match self.runner_frames.is_empty() {
-                true => (base == 0).then_some(test_codeunit),
-                false => self.under_runner_130450(base).then_some(TEST_RUNNER_MGT),
-            };
+            // al-runner's own runner on the TestRunnerHub leg: no frame below the test codeunit and none replayed.
+            if base == 0 && self.runner_frames.is_empty() {
+                return Some(test_codeunit);
+            }
+            return self.under_runner_130450(base).then_some(TEST_RUNNER_MGT);
         }
         (base + 1..self.frames.len())
             .all(|i| self.plain_codeunit_procedure(i) || self.codeunit_on_run(i))
