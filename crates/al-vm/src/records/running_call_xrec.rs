@@ -183,8 +183,8 @@ impl Session {
             return x;
         }
         // A table extension's insert or delete trigger runs on the record: its xRec is not measured, nor is the procedure's.
-        if self.ext_trigger_xrec_running(table, rc) {
-            return ProcXrec::PlainUnpinned(super::XREC_OF_EXT_INSERT_DELETE_TRIGGER);
+        if let Some(mark) = self.ext_trigger_xrec_running(table, rc) {
+            return ProcXrec::PlainUnpinned(mark);
         }
         if self.table_or_its_extension(f.object, table) {
             if let Some(x) = self.write_trigger_own_call_xrec(object, table, rc, f) {

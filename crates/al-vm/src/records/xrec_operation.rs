@@ -79,8 +79,8 @@ use std::rc::{Rc, Weak};
 pub(crate) const XREC_OPERATION_REF: &str = "a RecordRef that took the xRec of a table extension's insert or delete trigger: only RecordRef.Number, RecordRef.Field and FieldRef.Value are measured";
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger after the table's own
-/// trigger wrote a field of its xRec (clause (3) above). Every reader treats it as `ext_trigger_xrec.rs`
-/// `XREC_OF_EXT_INSERT_DELETE_TRIGGER` but [`Session::gettable_xrec_copy`].
+/// trigger wrote a field of its xRec (clause (3) above). Every reader treats it as an `ext_trigger_xrec.rs`
+/// `ExtXrecMiss` mark, but [`Session::gettable_xrec_copy`].
 pub(crate) const XREC_AFTER_OWN_TRIGGER_WRITE: &str = "xRec in a table extension's insert or delete trigger after the table's own trigger wrote it: only RecordRef.GetTable of a Variant that holds it is measured";
 
 /// The six table extension triggers the extension of 1876's Kept Row table declares among its insert and delete triggers
