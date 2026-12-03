@@ -16,10 +16,12 @@
 //!
 //! The assumption `gzip-decompress-shapes` (corpus PR 1888, GZipHeaderShapes.al and GZipDotNetHeaderShapes.al) marks what
 //! only that probe measures: the streams of 2 to 9 bytes it lists by kind (`short_pin`), and raises before the member
-//! gave output that the pinned cells above do not cover (`raise_cover`). A header error no cell measures (reserved flag
-//! bits other than one or all three, a wrong header CRC other than 00 00 after flag byte 02, another method) keeps
-//! main's answer, unmarked (`mains_answer`). A raise after the member gave output in a member without a plain header or
-//! in a second or later member, and a short stream no cell lists, are refused.
+//! gave output that the pinned cells above do not cover (`raise_cover`). A header error no cell measures (a flag byte
+//! with reserved bits other than exactly 20, 40, 80 or E0, a wrong header CRC other than 00 00 after flag byte 02,
+//! another method) keeps main's answer, unmarked (`mains_answer`), except when a later tail or member that a cell
+//! measures as an error follows it: refused, because BC raises either way (at the header, or there,
+//! GZipHeaderShapes.al:180-293) and the bytes kept are not measured. A raise after the member gave output in a member
+//! without a plain header or in a second or later member, and a short stream no cell lists, are refused.
 //!
 //! What a decompressing `GZipStream` decodes and raises, by .NET 8's `DeflateStream` call pattern over zlib's gzip
 //! inflate. Entry point: `copy_to`.
@@ -223,8 +225,9 @@ fn mains_answer(stream: &[u8], buffer: usize, start: usize, kept: Vec<u8>) -> Re
     }
 }
 
-/// `stream` with the header of the member at `start` cleared of its reserved flag bits and given its right header CRC;
-/// `None` when the member's method is not 8 or its header is cut.
+/// `stream` with the header of the member at `start` cleared of its reserved flag bits and given its right header CRC
+/// when the stream holds it whole (a cut field or CRC leaves zlib waiting for input, as main did); `None` when the
+/// member's method is not 8.
 fn repaired_header(stream: &[u8], start: usize) -> Option<Vec<u8>> {
     let mut out = stream.to_vec();
     let member = &mut out[start..];
@@ -232,10 +235,13 @@ fn repaired_header(stream: &[u8], start: usize) -> Option<Vec<u8>> {
         return None;
     }
     member[3] &= 0x1f;
-    if member[3] & 0x02 == 0x02 {
-        let at = header_end(member)?;
+    if member[3] & 0x02 == 0x02
+        && let Some(at) = header_end(member)
+    {
         let crc = header_crc(&member[..at]);
-        member.get_mut(at..at + 2)?.copy_from_slice(&crc);
+        if let Some(field) = member.get_mut(at..at + 2) {
+            field.copy_from_slice(&crc);
+        }
     }
     Some(out)
 }
@@ -393,7 +399,7 @@ fn header_end(member: &[u8]) -> Option<usize> {
             at += member.get(at..)?.iter().position(|b| *b == 0)? + 1;
         }
     }
-    Some(at)
+    (at <= member.len()).then_some(at)
 }
 
 /// The low 16 bits of the CRC32 of a gzip header, little-endian (RFC 1952 FHCRC).

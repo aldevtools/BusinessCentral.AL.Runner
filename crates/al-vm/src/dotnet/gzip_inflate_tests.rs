@@ -306,3 +306,25 @@ fn an_unmeasured_header_error_keeps_mains_answer() {
         assert!(refuses(short), "{short:02x?}");
     }
 }
+
+#[test]
+fn an_unmeasured_header_cut_in_its_fields_keeps_mains_answer() {
+    // Main waited for the rest of a header with reserved flag bits whose FHCRC or named fields are cut: no error, the
+    // bytes before. No cell measures these flag bytes (GZipHeaderShapes.al:83-97 measures single bits and E0).
+    let ok = |bytes: &[u8]| Decoded {
+        bytes: bytes.to_vec(),
+        raised: false,
+    };
+    let cut_crc = vec![0x1f, 0x8b, 8, 0x62, 0, 0, 0, 0, 0, 3];
+    let name_no_zero = [vec![0x1f, 0x8b, 8, 0x6a, 0, 0, 0, 0, 0, 3], vec![0x41; 20]].concat();
+    for stream in [
+        cut_crc.clone(),
+        [cut_crc.clone(), vec![0]].concat(),
+        name_no_zero,
+        [vec![0x1f, 0x8b, 8, 0x66, 0, 0, 0, 0, 0, 3], vec![9, 0, 1]].concat(),
+    ] {
+        assert_eq!(served(&stream, BUFFER), (ok(b""), false), "{stream:02x?}");
+    }
+    let good = gzip(b"first member;");
+    assert_eq!(served(&[good, cut_crc].concat(), BUFFER), (ok(b"first member;"), false));
+}

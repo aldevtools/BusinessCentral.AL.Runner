@@ -21,3 +21,4 @@ GZ Neighbor Tests::Changed_SecondMemberHeaderCrc0	ASSUMED gzip-decompress-shapes
 GZ Neighbor Tests::Changed_ThirdMemberFlagsE0	ASSUMED gzip-decompress-shapes (corpus PR 1888)
 GZ Neighbor Tests::Changed_ValidMemberWithReservedFlag	ASSUMED gzip-decompress-shapes (corpus PR 1888)
 GZ Neighbor Refused Tests::Refused_Flags60ThenTailMethod99	REFUSED GZipStream decompression of a stream shape no corpus cell measures
+GZ Neighbor Refused Tests::Refused_MemberFlags60ThenMemberFlagsE0	REFUSED GZipStream decompression of a stream shape no corpus cell measures

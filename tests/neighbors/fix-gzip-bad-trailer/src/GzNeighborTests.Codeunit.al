@@ -238,4 +238,62 @@ codeunit 50161 "GZ Neighbor Tests"
         H.Join(Good, Flagged, Joined);
         H.Check(H.Decompress(Joined, 0, false), 'ok len=113');
     end;
+
+    // A header with reserved flag bits whose CRC or named field is cut: main waited for input.
+    local procedure CutHeader(Flags: Integer; Extra: Integer; Fill: Integer; var Target: Codeunit "Temp Blob")
+    var
+        Values: List of [Integer];
+        i: Integer;
+    begin
+        Values.Add(31);
+        Values.Add(139);
+        Values.Add(8);
+        Values.Add(Flags);
+        for i := 1 to 5 do
+            Values.Add(0);
+        Values.Add(3);
+        for i := 1 to Extra do
+            Values.Add(Fill);
+        H.Bytes(Values, Target);
+    end;
+
+    [Test]
+    procedure MainKept_Flags62CutCrc10()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        CutHeader(98, 0, 0, Packed);
+        H.Check(H.Decompress(Packed, 0, false), 'ok len=0');
+    end;
+
+    [Test]
+    procedure MainKept_Flags62CutCrc11()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        CutHeader(98, 1, 0, Packed);
+        H.Check(H.Decompress(Packed, 0, false), 'ok len=0');
+    end;
+
+    [Test]
+    procedure MainKept_Flags6ANameNoZero()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        CutHeader(106, 20, 65, Packed);
+        H.Check(H.Decompress(Packed, 0, false), 'ok len=0');
+    end;
+
+    [Test]
+    procedure MainKept_MemberThenFlags62CutCrc10()
+    var
+        Good: Codeunit "Temp Blob";
+        Tail: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+    begin
+        H.Member(13, false, Good);
+        CutHeader(98, 0, 0, Tail);
+        H.Join(Good, Tail, Joined);
+        H.Check(H.Decompress(Joined, 0, false), 'ok len=13');
+    end;
 }

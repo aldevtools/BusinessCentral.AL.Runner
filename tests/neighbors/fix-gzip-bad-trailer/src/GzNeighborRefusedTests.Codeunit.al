@@ -73,4 +73,19 @@ codeunit 50162 "GZ Neighbor Refused Tests"
         H.Join(Packed, Tail, Joined);
         H.Decompress(Joined, 0, false);
     end;
+
+    [Test]
+    procedure Refused_MemberFlags60ThenMemberFlagsE0()
+    var
+        Good: Codeunit "Temp Blob";
+        Flagged: Codeunit "Temp Blob";
+        Second: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+    begin
+        H.Member(13, false, Good);
+        H.Patched(Good, 4, 96, Flagged);
+        H.EmptyMember(224, false, Second);
+        H.Join(Flagged, Second, Joined);
+        H.Decompress(Joined, 0, false);
+    end;
 }
