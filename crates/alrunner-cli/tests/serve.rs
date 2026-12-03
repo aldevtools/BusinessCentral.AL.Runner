@@ -3000,6 +3000,87 @@ fn an_entry_not_run_for_its_resources_has_no_resources_hash() {
     assert_eq!(s.line(), json!({"status": "shutting down"}));
 }
 
+/// An entry that its `stopGroup`'s earlier failure stopped ran no test, so its `entrySummary` has no `resourcesHash`; the
+/// entry that failed and an entry of another group ran, and have the digest of their texts.
+#[test]
+fn an_entry_its_stop_group_stopped_has_no_resources_hash() {
+    let d = tempfile::tempdir().unwrap();
+    let a = mutant_app(d.path());
+    let mut s = one_thread_server(&[]);
+    let lines = run_request(
+        &mut s,
+        &a,
+        json!({"stopAfterFirstFailure": true, "entries": [
+            {"id": "fails", "resources": {"active.txt": "M0001"}, "test": "Codeunit50661.Active", "stopGroup": "g"},
+            {"id": "stopped", "resources": {"active.txt": "M0002"}, "test": "Codeunit50661.Passes", "stopGroup": "g"},
+            {"id": "other", "resources": {"active.txt": "M0003"}, "test": "Codeunit50661.Passes", "stopGroup": "h"},
+        ]}),
+    );
+    let e = entry_summaries(&lines);
+    assert_eq!(e["fails"]["failed"], json!(1), "{lines:?}");
+    assert_eq!(e["stopped"]["notRun"], json!(1), "{lines:?}");
+    assert_eq!(
+        e["fails"]["resourcesHash"],
+        json!(resources_hash(&[("active.txt", "M0001")])),
+        "{lines:?}"
+    );
+    assert!(e["stopped"].get("resourcesHash").is_none(), "{lines:?}");
+    assert_eq!(
+        e["other"]["resourcesHash"],
+        json!(resources_hash(&[("active.txt", "M0003")])),
+        "{lines:?}"
+    );
+    shut_down(s);
+}
+
+/// A `cancel` during an entry's test stops the run after that test: a later entry's tests do not run, and its
+/// `entrySummary` still has the digest of the texts installed for it.
+#[test]
+fn an_entry_a_cancel_stopped_before_its_tests_has_the_hash_of_its_texts() {
+    let d = tempfile::tempdir().unwrap();
+    let a = d.path().join("spin");
+    write(
+        &a,
+        "app.json",
+        r#"{"id":"11111111-0000-0000-0000-000000056352","name":"Spin","publisher":"Test","version":"1.0.0.0","dependencies":[],"resourceFolders":["ProbeResources"]}"#,
+    );
+    write(&a, "ProbeResources/active.txt", "M0000");
+    write(
+        &a,
+        "src/T.al",
+        "codeunit 50662 \"Spin Tests\" { Subtype = Test;
+[Test] procedure Spins() var i: Integer; begin for i := 1 to 2000000000 do; end;
+[Test] procedure Passes() begin end; }",
+    );
+    // The CPU limit ends the spinning test after 2 s; the cancel stops the run after it.
+    let mut s = Server::start(&["--no-download", "--no-test-data", "--test-timeout", "2"]);
+    s.line();
+    s.send(
+        json!({"command": "runTests", "sourcePaths": [a], "announceStart": true, "entries": [
+            {"id": "spin", "resources": {"active.txt": "M0001"}, "test": "Codeunit50662.Spins"},
+            {"id": "after", "resources": {"active.txt": "M0002"}, "test": "Codeunit50662.Passes"},
+        ]}),
+    );
+    let started = s.line();
+    assert_eq!(started["type"], "started", "{started}");
+    s.send(json!({"command": "cancel"}));
+    assert_eq!(s.line(), json!({"type": "ack", "command": "cancel", "noop": false}));
+    let lines = s.until_summary();
+    assert_eq!(lines.last().unwrap()["cancelled"], json!(true), "{lines:?}");
+    assert!(
+        !lines.iter().any(|l| l["type"] == "test" && l["entry"] == "after"),
+        "a test of the later entry ran: {lines:?}"
+    );
+    let e = entry_summaries(&lines);
+    assert_eq!(
+        e["after"]["resourcesHash"],
+        json!(resources_hash(&[("active.txt", "M0002")])),
+        "{lines:?}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
 /// Al-runner issue 8206: a dependency with install code (a row `INSTALL`), and an app under test with a resource file
 /// `flag.txt` whose test fails with the flag text and the row count in its message. With `install_reads_resource`, the
 /// app's own install code (which the install baseline runs too) adds a row holding the text of `flag.txt`.
