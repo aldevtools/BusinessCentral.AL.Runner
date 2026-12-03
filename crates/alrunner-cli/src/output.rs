@@ -384,7 +384,7 @@ pub struct RowOf<'a> {
     pub ui_answered: &'a [String],
     pub slept_ms: u64,
     pub assumptions: &'a [al_builtins::assumptions::Assumption],
-    /// ADR-083 decision 5: the reporter line of a test after a refused step (written for a pass only).
+    /// ADR-083 decision 5: the reporter line of a test after a refused step (written as [`ran_after_refused_of`] says).
     pub ran_after_refused: Option<&'a str>,
     pub refusal: Option<&'a al_testrun::explain::TestDetail>,
 }
@@ -439,14 +439,23 @@ pub fn test_row(r: RowOf) -> serde_json::Map<String, serde_json::Value> {
     if matches!(r.outcome, Outcome::Pass) && !r.assumptions.is_empty() {
         row.insert("flagged".into(), serde_json::json!(true));
     }
-    // ADR-083 decision 5: a pass after a refused step names it (a failure carries the line in its message).
-    if let (Outcome::Pass, Some(line)) = (r.outcome, r.ran_after_refused) {
+    if let Some(line) = ran_after_refused_of(r.outcome, r.ran_after_refused) {
         row.insert("ranAfterRefused".into(), serde_json::json!(line));
     }
     if let (Outcome::NotRun(_), Some(site)) = (r.outcome, r.refusal) {
         add_refusal_site(&mut row, site);
     }
     row
+}
+
+/// The reporter line a test's row names (`ranAfterRefused` in JSON and serve, the property `ran_after_refused` in JUnit):
+/// `line` of a test that ran after a refused step, on a pass (ADR-083 decision 5) and on a failure, which also keeps it
+/// as the last line of its message (al-runner issue 10150). A test the runner skipped or did not run names none.
+fn ran_after_refused_of<'a>(outcome: &Outcome, line: Option<&'a str>) -> Option<&'a str> {
+    match outcome {
+        Outcome::Pass | Outcome::Fail(_) => line,
+        Outcome::NotRun(_) | Outcome::Skipped(_) => None,
+    }
 }
 
 /// `raisedIn` (the routines a refusal left from, innermost first) or `refusedIn` (the routine a refusal decided before the
@@ -676,9 +685,8 @@ fn suites_of<'a>(
                                 p.push(("stubbed".into(), r.stubs.join(", ")));
                             }
                             p.extend(crate::dev_endpoint_ui::junit_property(r));
-                            // ADR-083 decision 5: the reporter line of a pass after a refused step.
-                            if let (Outcome::Pass, Some(line)) = (&r.outcome, &r.ran_after_refused) {
-                                p.push(("ran_after_refused".into(), line.clone()));
+                            if let Some(line) = ran_after_refused_of(&r.outcome, r.ran_after_refused.as_deref()) {
+                                p.push(("ran_after_refused".into(), line.to_string()));
                             }
                             // ADR-070: why a failed test may pass in BC's order (decision 3), and the carried state a
                             // passing test read (decision 4).
@@ -1151,7 +1159,9 @@ pub(crate) mod tests {
             "{x}"
         );
         assert!(
-            x.contains(&format!("<property name=\"ran_after_refused\" value=\"{line}\" /></properties><failure")),
+            x.contains(&format!(
+                "<property name=\"ran_after_refused\" value=\"{line}\" /></properties><failure"
+            )),
             "{x}"
         );
         let mut skipped = r(1, "A", "T4", Outcome::Skipped("s".into()));

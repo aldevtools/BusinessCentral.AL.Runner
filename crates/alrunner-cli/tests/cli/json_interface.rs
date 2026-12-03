@@ -472,9 +472,14 @@ fn a_failure_after_a_refused_test_names_the_step_in_json_and_junit_as_a_pass_doe
     ]);
     let v = json_of(&o);
     assert_eq!(row(&v, "Codeunit91570.HttpGetPublic")["notRun"], true, "{v}");
-    assert!(row(&v, "Codeunit91570.HttpGetPublic").get("ranAfterRefused").is_none(), "{v}");
+    assert!(
+        row(&v, "Codeunit91570.HttpGetPublic").get("ranAfterRefused").is_none(),
+        "{v}"
+    );
     let passes = row(&v, "Codeunit91570.LaterPasses");
-    let line = passes["ranAfterRefused"].as_str().unwrap_or_else(|| panic!("no line on the pass: {v}"));
+    let line = passes["ranAfterRefused"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no line on the pass: {v}"));
     assert!(line.starts_with("ran after refused test HttpGetPublic ("), "{v}");
     assert_eq!(passes["flagged"], true, "{v}");
     let fails = row(&v, "Codeunit91570.LaterFails");
@@ -484,10 +489,18 @@ fn a_failure_after_a_refused_test_names_the_step_in_json_and_junit_as_a_pass_doe
     assert!(fails.get("flagged").is_none(), "only a pass is flagged: {v}");
     let x = std::fs::read_to_string(&junit).unwrap();
     let case = |name: &str| -> String {
-        let at = x.find(&format!("name=\"{name}\"")).unwrap_or_else(|| panic!("no case {name}: {x}"));
+        let at = x
+            .find(&format!("name=\"{name}\""))
+            .unwrap_or_else(|| panic!("no case {name}: {x}"));
         x[at..at + x[at..].find("</testcase>").unwrap_or(x.len() - at)].to_string()
     };
-    assert!(case("LaterFails").contains("<property name=\"ran_after_refused\""), "{x}");
-    assert!(case("LaterPasses").contains("<property name=\"ran_after_refused\""), "{x}");
+    assert!(
+        case("LaterFails").contains("<property name=\"ran_after_refused\""),
+        "{x}"
+    );
+    assert!(
+        case("LaterPasses").contains("<property name=\"ran_after_refused\""),
+        "{x}"
+    );
     assert_eq!(x.matches("name=\"ran_after_refused\"").count(), 2, "{x}");
 }
