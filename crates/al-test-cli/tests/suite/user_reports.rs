@@ -3330,6 +3330,14 @@ fn measured_card_new_skips_empty_part_current_record() {
     all_pass(run_with_deps(&[], include_str!("../fixtures/card-new-empty-part.al")));
 }
 
+#[test]
+fn trapped_card_new_skips_current_record_callbacks_of_multiple_empty_parts() {
+    all_pass(run_with_deps(
+        &[],
+        include_str!("../fixtures/trapped-card-multiple-empty-parts.al"),
+    ));
+}
+
 /// The pin opens the Card host with the test's own OpenEdit (TestCardNewEmptyPartRead.al:22); a host that AL code ran and
 /// the test trapped is not measured and refuses.
 #[test]
