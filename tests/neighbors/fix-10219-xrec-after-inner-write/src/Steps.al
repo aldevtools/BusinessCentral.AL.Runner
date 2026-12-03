@@ -25,9 +25,20 @@ table 51900 "NXW Line"
             trigger OnValidate()
             var
                 Log: Codeunit "NXW Log";
+                Mgt: Codeunit "NXW Mgt";
                 Other: Record "NXW Line";
             begin
                 case Log.Mode() of
+                    'rename-n2':
+                        begin
+                            Rec.Rename('L9');
+                            Log.Add('N2 x=' + Fmt(xRec));
+                        end;
+                    'rename-cu-n2':
+                        begin
+                            Mgt.RenameLine(Rec);
+                            Log.Add('N2 x=' + Fmt(xRec));
+                        end;
                     'modify', 'modify-own-insert':
                         Rec.Modify(true);
                     'rename':
@@ -163,6 +174,11 @@ codeunit 51903 "NXW Mgt"
         Line.UpdateCost();
     end;
 
+    procedure RenameLine(var Line: Record "NXW Line")
+    begin
+        Line.Rename('L9');
+    end;
+
     procedure ValidateRef2(var Line: Record "NXW Line2")
     begin
         Line.Validate("No.", 'NO1');
@@ -182,6 +198,14 @@ codeunit 51904 "NXW Help"
         Line.DeleteAll();
         Line2.DeleteAll();
         Want := 'T x=L1/OLDNO/1/MID;P x=L1/OLDNO/1/MID;T2 x=L1/OLDNO/1/MID;';
+        case Mode of
+            // Inner_Rename :442 (corpus PR 1885): after its own Rename the nested trigger reads the record before it.
+            'rename-n2':
+                Want := 'T x=L1/OLDNO/1/MID;N2 x=L1/NO1/1/MID;P x=L1/OLDNO/1/MID;T2 x=L1/OLDNO/1/MID;';
+            // A Rename by a codeunit that got Rec by var: not measured, main's xRec.
+            'rename-cu-n2':
+                Want := 'T x=L1/OLDNO/1/MID;N2 x=L1/OLDNO/1/MID;P x=L1/OLDNO/1/MID;T2 x=L1/OLDNO/1/MID;';
+        end;
         Log.Reset(Mode);
         if Mode = 'twokey-modify' then begin
             Line2."Key" := 'L1';
@@ -205,6 +229,26 @@ codeunit 51904 "NXW Help"
         end;
         if Log.Text() <> Want then
             Error('log %1, want %2', Log.Text(), Want);
+    end;
+
+    // The nested trigger's Rename under a Validate called straight from the test, no outer Validate: not measured, main's xRec.
+    procedure RunDirect()
+    var
+        Line: Record "NXW Line";
+        Log: Codeunit "NXW Log";
+    begin
+        Line.DeleteAll();
+        Log.Reset('rename-n2');
+        Line."Key" := 'L1';
+        Line."No." := 'OLDNO';
+        Line.Cost := 1;
+        Line.Name := 'N1';
+        Line.Insert(false);
+        Line.Get('L1');
+        Line.Name := 'MID';
+        Line.Validate("No.", 'NO1');
+        if Log.Text() <> 'N2 x=L1/OLDNO/1/MID;' then
+            Error('log %1', Log.Text());
     end;
 }
 
@@ -348,5 +392,44 @@ codeunit 51920 "NXW TwoKeyFieldsModify"
         H: Codeunit "NXW Help";
     begin
         H.Run('twokey-modify');
+    end;
+}
+
+codeunit 51921 "NXW RenameN2"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure RenameN2()
+    var
+        H: Codeunit "NXW Help";
+    begin
+        H.Run('rename-n2');
+    end;
+}
+
+codeunit 51922 "NXW RenameByCodeunitN2"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure RenameByCodeunitN2()
+    var
+        H: Codeunit "NXW Help";
+    begin
+        H.Run('rename-cu-n2');
+    end;
+}
+
+codeunit 51923 "NXW RenameDirectN2"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure RenameDirectN2()
+    var
+        H: Codeunit "NXW Help";
+    begin
+        H.RunDirect();
     end;
 }

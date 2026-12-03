@@ -191,10 +191,9 @@ impl Session {
     /// `xrec-sites-composed`): an assignment of a record of the table with the same or another primary key,
     /// `TransferFields` from the table (with and without the key) or from another table, `RecordRef.SetTable`; in the nested
     /// trigger assignments and `Get` of another row, after each of which the outer trigger's xRec held at the table
-    /// procedure, its subscriber and the trigger's end. A `Modify(true)` or `Delete(true)` of the row in the nested trigger writes
-    /// the row: served by `after_nested_write` in `running_call_xrec.rs` (assumption `xrec-after-nested-write`); a `Rename`
-    /// keeps its refusal (`straight_chain_buffer`, issue 10219). `Page.GetRecord` and
-    /// `Page.SetSelectionFilter` keep main's answer: no cell measures them.
+    /// procedure, its subscriber and the trigger's end. A `Modify(true)`, `Delete(true)` or `Rename` of the row in the nested
+    /// trigger writes the row: served by `after_nested_write` in `running_call_xrec.rs` (assumption
+    /// `xrec-after-nested-write`). `Page.GetRecord` and `Page.SetSelectionFilter` keep main's answer: no cell measures them.
     fn codeunit_validate_steps(&self, run: &ValidateRun, trigger: usize) -> bool {
         let Some(c) = self.frames.len().checked_sub(1) else {
             return false;

@@ -290,6 +290,16 @@ impl Session {
         self.sole_validate_from_al_depth(handle) == Some(depth)
     }
 
+    /// Whether exactly two Validates of the record at `handle` run now, both a `Record.Validate` AL code called, the outer one's
+    /// trigger in frame `outer` and the nested one's in frame `inner` (record/validate/XRecValidateSteps.al `Inner_Rename` :442,
+    /// corpus PR 1885: the nested trigger's Rename, `Session::rename_in_nested_trigger`).
+    pub(super) fn two_validates_from_al_at(&self, handle: usize, (outer, inner): (usize, usize)) -> bool {
+        (self.validate_sites.iter())
+            .filter(|v| v.handle == handle)
+            .map(|v| matches!(v.site, Some(ValidateSite::AlRecordValidate)).then_some(v.depth))
+            .eq([Some(outer), Some(inner)])
+    }
+
     /// [`Session::sole_validate_from_al_at`] for the Validate of a TestPage control on the line of a trapped static list
     /// (`ValidateSite::TestPageControl::trapped_static_list_line`, and no other page flag).
     pub(super) fn sole_validate_list_line_at(&self, handle: usize, depth: usize) -> bool {
