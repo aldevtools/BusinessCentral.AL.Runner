@@ -1,0 +1,7 @@
+# key	entry
+NB ETO Tests::Many_Insert_AppOrder	ASSUMED cross-app-table-ext-trigger-order (corpus PR 1829 Many8_*/Many10_*)
+NB ETO Tests::Many_Delete_AppOrder	ASSUMED cross-app-table-ext-trigger-order (corpus PR 1829 Many8_*/Many10_*)
+NB ETO Tests::TwoApps_AppOrder	ASSUMED cross-app-table-ext-trigger-order (corpus PR 1829)
+NB ETO Tests::Mixed_AppOrder	ASSUMED cross-app-table-ext-trigger-order (corpus PR 1829)
+NB ETO Tests::XRec_AppOrder	ASSUMED cross-app-table-ext-trigger-order,xrec-insert-delete-call (corpus PR 1829)
+NB ETO Tests::XRecUnservedOrder_StaysRefused	REFUSED xRec in a table extension's insert or delete trigger

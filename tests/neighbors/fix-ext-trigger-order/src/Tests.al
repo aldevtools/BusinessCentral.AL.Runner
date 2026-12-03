@@ -28,11 +28,11 @@ codeunit 50590 "NB ETO Tests"
     var
         R: Record "NB ETO Many";
     begin
-        R."Entry No." := 1;
+        R."Entry No." := 2;
         R.Validate(Name, 'CALLER');
         R.Insert(true);
         Log.Reset();
-        R.Get(1);
+        R.Get(2);
         R.Delete(true);
         Check('B1.AD;B2.AD;D1.AD;D2.AD;C1.AD;C2.AD;M1.AD;M2.AD;');
     end;

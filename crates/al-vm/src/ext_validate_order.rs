@@ -214,14 +214,14 @@ impl Session {
         {
             Assumption::CrossAppTableExtTriggerOrder
         } else if one_per_app
-                && SAME_DEP_TRIGGERS.contains(&name)
-                && self.declared_as_in_same_dep_cells(t, name, triggers.len(), extensions)
-                && self.same_dep_cell(table)
-            {
-                Assumption::TableExtSameDependencyApp
-            } else {
-                return None;
-            };
+            && SAME_DEP_TRIGGERS.contains(&name)
+            && self.declared_as_in_same_dep_cells(t, name, triggers.len(), extensions)
+            && self.same_dep_cell(table)
+        {
+            Assumption::TableExtSameDependencyApp
+        } else {
+            return None;
+        };
         let order = agreed_visit_order(&program.apps, &self.engine.events.apps, &apps)?;
         let mut sorted = triggers.to_vec();
         sorted.sort_by_key(|t| order.iter().position(|&a| a == app(t)));
