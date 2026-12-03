@@ -1,0 +1,165 @@
+// Neighbors of collections/used_result.rs (corpus PR 1889, CollSetResult.al). One fact flipped per test: the item, key or value
+// kind, the list kind (Enum.Names), the statement form, the index whose last error the probe did not read.
+codeunit 71880 "NSR Collections"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
+    [Test]
+    procedure ListSetOld_TextInRange_Served()
+    var
+        L: List of [Text];
+        Old: Text;
+    begin
+        L.Add('a');
+        Check(Format(L.Set(1, 'b', Old)) + Old, 'Yesa');
+    end;
+
+    [Test]
+    procedure ListSetOld_TextPastEnd_LastErrorCode()
+    var
+        L: List of [Text];
+        Old: Text;
+    begin
+        L.Add('a');
+        Old := 'keep';
+        Check(Format(L.Set(2, 'b', Old)) + Old + GetLastErrorCode(), 'NokeepArgumentOutOfRange');
+    end;
+
+    [Test]
+    procedure ListSetOld_TextFarPastEnd_LastErrorText()
+    var
+        L: List of [Text];
+        Old: Text;
+    begin
+        L.Add('a');
+        Check(Format(L.Set(5, 'b', Old)) + GetLastErrorText(), 'No');
+    end;
+
+    [Test]
+    procedure ListSetOld_DecimalItems()
+    var
+        L: List of [Decimal];
+        Old: Decimal;
+    begin
+        L.Add(1);
+        Check(Format(L.Set(3, 2, Old)), 'No');
+    end;
+
+    [Test]
+    procedure ListSet_TwoArgs_IntegerItems()
+    var
+        L: List of [Integer];
+    begin
+        L.Add(1);
+        Check(Format(L.Set(3, 2)), 'No');
+    end;
+
+    [Test]
+    procedure ListSet_TwoArgs_TextIndexZero_LastErrorCode()
+    var
+        L: List of [Text];
+    begin
+        L.Add('a');
+        Check(Format(L.Set(0, 'b')) + GetLastErrorCode(), 'No');
+    end;
+
+    [Test]
+    procedure ListSet_TwoArgs_EnumNames()
+    var
+        L: List of [Text];
+    begin
+        L := Enum::"NSR Kind".Names();
+        asserterror if L.Set(1, 'x') then;
+        Check(GetLastErrorCode(), 'NotSupportedOperation');
+    end;
+
+    [Test]
+    procedure ListSet_TwoArgs_Statement_PastEnd()
+    var
+        L: List of [Text];
+    begin
+        L.Add('a');
+        asserterror L.Set(2, 'b');
+        Check(GetLastErrorCode(), 'ArgumentOutOfRange');
+    end;
+
+    [Test]
+    procedure GetRange_IntegerPastEnd_LastErrorCode()
+    var
+        L: List of [Integer];
+        R: List of [Integer];
+    begin
+        L.Add(1);
+        Check(Format(L.GetRange(3, 1, R)) + GetLastErrorCode(), 'No');
+    end;
+
+    [Test]
+    procedure GetRange_IndexZeroCountTwo_LastErrorCode()
+    var
+        L: List of [Integer];
+        R: List of [Integer];
+    begin
+        L.Add(1);
+        Check(Format(L.GetRange(0, 2, R)) + GetLastErrorCode(), 'No');
+    end;
+
+    [Test]
+    procedure GetRange_DecimalItems()
+    var
+        L: List of [Decimal];
+        R: List of [Decimal];
+    begin
+        L.Add(1);
+        Check(Format(L.GetRange(1, 1, R)), 'Yes');
+    end;
+
+    [Test]
+    procedure GetRange_Statement_CountPlusOneNoItems()
+    var
+        L: List of [Integer];
+        R: List of [Integer];
+    begin
+        L.Add(1);
+        L.GetRange(2, 0, R);
+        Check(Format(R.Count()), '0');
+    end;
+
+    [Test]
+    procedure DictionarySetOld_TextKey_Served()
+    var
+        D: Dictionary of [Text, Integer];
+        Old: Integer;
+    begin
+        Check(Format(D.Set('a', 1, Old)) + Format(D.Set('a', 2, Old)) + Format(Old), 'NoYes1');
+    end;
+
+    [Test]
+    procedure DictionarySetOld_GuidKey()
+    var
+        D: Dictionary of [Guid, Integer];
+        Old: Integer;
+    begin
+        Check(Format(D.Set(CreateGuid(), 1, Old)), 'No');
+    end;
+
+    [Test]
+    procedure DictionarySetOld_BooleanValue()
+    var
+        D: Dictionary of [Integer, Boolean];
+        Old: Boolean;
+    begin
+        Check(Format(D.Set(1, true, Old)), 'No');
+    end;
+}
+
+enum 71881 "NSR Kind"
+{
+    value(0; A) { }
+    value(1; B) { }
+}

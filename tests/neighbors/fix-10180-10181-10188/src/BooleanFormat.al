@@ -1,0 +1,101 @@
+// Neighbors of formatstr/boolean_number.rs (corpus PR 1889, FMBooleanNumber.al). One fact flipped per test: the language, the
+// length shape, the filler character, the standard format form, the code width form, the type.
+codeunit 71882 "NSR Boolean Format"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
+    [Test]
+    procedure Number_1033_Served()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(true, 0, 'Bool: <Number,3>|<Text>'), 'Bool: 1  |Yes');
+    end;
+
+    [Test]
+    procedure Number_French()
+    var
+        Saved: Integer;
+        R: Text;
+    begin
+        Saved := GlobalLanguage();
+        GlobalLanguage(1036);
+        R := Format(true, 0, '<Number>');
+        GlobalLanguage(Saved);
+        Check(R, '1');
+    end;
+
+    [Test]
+    procedure NumberWidth_WithLength()
+    begin
+        Check(Format(true, 3, '<Number,5>'), '1  ');
+    end;
+
+    [Test]
+    procedure Number_NegativeLengthShorterThanText()
+    begin
+        Check(Format(true, -1, 'Bool: <Number>'), 'Bool: 1');
+    end;
+
+    [Test]
+    procedure Number_OtherFiller()
+    begin
+        Check(Format(true, 0, '<Filler Character,#><Number,3>'), '1##');
+    end;
+
+    [Test]
+    procedure StandardFormat10_NumberForm()
+    var
+        R: Text;
+    begin
+        asserterror R := Format(true, 0, 10);
+        Check(GetLastErrorText(), 'Standard format number 10 does not exist for the type ''Char''.');
+    end;
+
+    [Test]
+    procedure StandardFormat10_String_Served()
+    var
+        R: Text;
+    begin
+        asserterror R := Format(false, 0, '<Standard Format,10>');
+        Check(GetLastErrorText(), 'Standard format number 10 does not exist for the type ''Char''.');
+    end;
+
+    [Test]
+    procedure MonthWidth_Alone()
+    var
+        R: Text;
+    begin
+        asserterror R := Format(true, 0, '<Month,2>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+    end;
+
+    [Test]
+    procedure Month_WithLength()
+    var
+        R: Text;
+    begin
+        asserterror R := Format(true, 5, '<Month>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+    end;
+
+    [Test]
+    procedure Number_OnOption()
+    var
+        O: Option A,B,C;
+    begin
+        O := O::C;
+        Check(Format(O, 0, '<Number>'), '2');
+    end;
+
+    [Test]
+    procedure TextAlone_Boolean()
+    begin
+        Check(Format(true, 0, '<Text>'), 'Yes');
+    end;
+}

@@ -11,6 +11,7 @@
 //!
 //! Entry points: `format_with_string`.
 
+mod boolean_number;
 mod comma_point;
 mod second_dec;
 mod separators;
@@ -225,6 +226,10 @@ fn format_with_places(
     // `text_string`, `length8_text_string`). Other codes on it are not pinned.
     if template == "<Text>" && matches!(v, Value::Library(crate::library_kind::LibraryKind::TextBuilder, _)) {
         return format_value(v, length, 0, ctx).map_err(fail);
+    }
+    // The Boolean cells of corpus PR 1889 (owner: `boolean_number`).
+    if let Some(r) = boolean_number::serve(v, length, template, ctx) {
+        return r;
     }
     if let Some(out) = option_number_in_length(v, length, template) {
         return Ok(out);

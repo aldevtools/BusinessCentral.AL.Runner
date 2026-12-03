@@ -13,6 +13,8 @@ use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::rc::Rc;
 
+mod used_result;
+
 pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("List.Add#1", |_, r, a| {
         with_list(r, |l| {
@@ -180,7 +182,10 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             Ok(Value::Null)
         })
     }),
-    ("List.Set#1", |_, r, a| {
+    ("List.Set#1", |c, r, a| {
+        if c.ret_used() && used_result::measured_items(&r, &a[1..2], used_result::SET_TWO_ARGS_ITEMS) {
+            return used_result::list_set(c, r, a, None);
+        }
         let i = index(&a[0])?;
         with_list(r, |l| match l.get_mut(i) {
             Some(slot) => {
@@ -204,8 +209,11 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     }),
     // `Set(Index, NewValue, var OldValue)`: the item is replaced and OldValue gets what it held; an index outside the list
     // raises ArgumentOutOfRange and leaves OldValue (corpus:"LT P107 Collections"/P107_ListSetOld,
-    // P107_ListSetOld; corpus:"LT P107 Collections"/P107_ListSetOldInteger, P107_ListSetOldInteger). The Boolean result is not pinned.
+    // P107_ListSetOld; corpus:"LT P107 Collections"/P107_ListSetOldInteger, P107_ListSetOldInteger). The Boolean result: `used_result`.
     ("List.Set#2", |c, r, a| {
+        if c.ret_used() && used_result::measured_items(&r, &a[1..2], used_result::SET_OLD_VALUE_ITEMS) {
+            return used_result::list_set(c, r, a, Some(2));
+        }
         refuse_result(c.ret_used(), "List.Set(Index, NewValue, var OldValue)")?;
         let i = index(&a[0])?;
         let new = a[1].clone();
@@ -218,8 +226,12 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     }),
     // `GetRange(Index, Count, var Result)`: Result holds the items and nothing else, also when it is the list itself; the
     // errors are those of the other form, and an error leaves Result (corpus:"LT P107 Collections"/P107_ListGetRangeVar, P107_ListGetRangeVar; corpus:"LT P107 Collections"/P107_ListGetRangeVarSelf,
-    // P107_ListGetRangeVarSelf). A range of no items that starts past the end, and the Boolean result, are not pinned.
+    // P107_ListGetRangeVarSelf). A range of no items that starts past the end as a statement is not pinned; the Boolean
+    // result: `used_result`.
     ("List.GetRange#2", |c, r, a| {
+        if c.ret_used() && used_result::get_range_measured(&r) {
+            return used_result::list_get_range(c, r, a);
+        }
         refuse_result(c.ret_used(), "List.GetRange(Index, Count, var Result)")?;
         let i = index(&a[0])?;
         let n = count(&a[1])?;
@@ -320,10 +332,13 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         })
     }),
     // `Set(Key, Value, var OldValue)`: an existing key gets the value and OldValue what it held; a missing key is added and
-    // OldValue is left (corpus:"LT P107 Collections"/P107_DictionarySetOld, P107_DictionarySetOld; corpus:"LT P107 Collections"/P107_DictionarySetOldText, P107_DictionarySetOldText). The Boolean result
-    // is not pinned.
+    // OldValue is left (corpus:"LT P107 Collections"/P107_DictionarySetOld, P107_DictionarySetOld; corpus:"LT P107 Collections"/P107_DictionarySetOldText, P107_DictionarySetOldText). The Boolean result:
+    // `used_result::dictionary_set_measured`.
     ("Dictionary.Set#2", |c, r, a| {
-        refuse_result(c.ret_used(), "Dictionary.Set(Key, Value, var OldValue)")?;
+        let measured_result = c.ret_used() && used_result::dictionary_set_measured(&a[0], &a[1]);
+        if !measured_result {
+            refuse_result(c.ret_used(), "Dictionary.Set(Key, Value, var OldValue)")?;
+        }
         let old = with_dict(r, |d| {
             Ok(match find_key(d, &a[0], "Set")? {
                 Some(i) => Some(std::mem::replace(&mut d[i].1, a[1].clone())),
@@ -333,8 +348,13 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
                 }
             })
         })?;
+        let found = old.is_some();
         if let Some(old) = old {
             a[2] = old;
+        }
+        if measured_result {
+            crate::assumptions::assume(crate::assumptions::Assumption::CollectionSetGetRangeResult);
+            return Ok(Value::Boolean(found));
         }
         Ok(Value::Null)
     }),

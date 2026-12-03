@@ -18,6 +18,9 @@ pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32) -> Result<S
     if length == 0 {
         return Ok(s);
     }
+    if let Some(out) = boolean_cell(v, standard, &s, length) {
+        return Ok(out);
+    }
     if measured(v, standard, fit, length > 0) || measured_length(v, standard, chars, length) {
         // Of the measured cells only a Time's text can be longer than the length here (`time_cell`): cut to it.
         return Ok(pad(s.chars().take(length.unsigned_abs() as usize).collect(), length));
@@ -26,6 +29,25 @@ pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32) -> Result<S
         "Format of {} with length {length} in standard format {standard} (not pinned)",
         v.describe()
     )))
+}
+
+/// `Format(v, length, standard)` of a Boolean in the cells open corpus PR 1889 measured (format-evaluate/format-matrix/
+/// FMBooleanNumber.al:320-362, `len5 n0` .. `len2 n9`; BC 27.5, 28.5, 29.0), flagged `format-boolean-number-codes`: in formats
+/// 0, 2 and 9 a positive length pads the text on the right with blanks or cuts it (`Yes  `, `Ye`, `1    `, `true `, `tr`); in
+/// format 2 a negative length longer than the text keeps it. `None` for every other value, format, sign and fit.
+fn boolean_cell(v: &Value, standard: i32, s: &str, length: i32) -> Option<String> {
+    let Value::Boolean(_) = v else {
+        return None;
+    };
+    let chars = s.chars().count();
+    let out = match (standard, usize::try_from(length)) {
+        (0 | 2 | 9, Ok(l)) if l >= chars => format!("{s:<l$}"),
+        (0 | 2 | 9, Ok(l)) => s.chars().take(l).collect(),
+        (2, Err(_)) if fit(chars, length) == Ordering::Less => s.to_string(),
+        _ => return None,
+    };
+    crate::assumptions::assume(crate::assumptions::Assumption::FormatBooleanNumberCodes);
+    Some(out)
 }
 
 /// How a text of `chars` characters compares with the length.

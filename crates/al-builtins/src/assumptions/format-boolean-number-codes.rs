@@ -1,0 +1,11 @@
+FormatBooleanNumberCodes => {
+    id: "format-boolean-number-codes",
+    assumed: "Format(Value, Length, FormatString) of a Boolean under GlobalLanguage 1033 or 1031 and no format region (al-builtins `formatstr/boolean_number.rs`). `<Number>` (name in any case) is 1 for true and 0 for false; `<Number,N>` pads it on the right to N with blanks, or with `*` when the string holds `<Filler Character,*>` before or after it, and N 0 or 1 do not pad. A string of literal text and the codes `<Number>`, `<Number,N>`, `<Text>` (the value's text, Yes/No or Ja/Nein), `<Filler Character,*>` and `<Standard Format,2>` (1 or 0) with at least one `<Number..>` code gives the pieces in order. With a length the string must hold one `<Number>` and literal text only: a positive length pads it on the right with blanks or cuts it, a negative length leaves a text no longer than the length. Alone with length 0: `<Number` without `>`, `<Numbers>`, `<Foo>`, `<Month>`, `<Month Text>`, `<Year>`, `<Year4>`, `<Quarter>`, `<Week>`, `<Weekday>`, `<Weekday Text>`, `<Closing>`, `<Hours12>`, `<Minutes>`, `<Seconds>`, `<Second dec>`, `<Thousands>`, `<AM/PM>` and `<Integer Thousand>` raise InvalidFormatString ('An invalid field or attribute has been specified for the 'Format' property.\\\\' and the string); `<Standard Format,N>` for N 5, 6, 7, 8 and 10 raises InvalidStandardFormat 'Standard format number N does not exist for the type 'Char'.'; `<Comma,.>` and `<Precision,0:0>` give an empty text. `Format(Value, Length, N)` of a Boolean (al-builtins `format::length::boolean_cell`): in standard formats 0, 2 and 9 a positive Length pads the text on the right with blanks or cuts it, and in format 2 a negative Length longer than the text keeps it. Any other string, length, language, format or a format region keeps main's answer.",
+    tests: "No Microsoft test. Measured by the probe below on BC on Linux 27.5, 28.5 and 29.0 (standalone extension, then the corpus file).",
+    probe: "Corpus PR 1889, format-evaluate/format-matrix/FMBooleanNumber.al (\"LT FM Boolean Number\" :84-:516), al-runner issue 10188.",
+    awaiting: Awaiting {
+        issues: &[10188],
+        cases: &[r#"corpus-pr1889:"LT FM Boolean Number""#],
+        since: "2026-12-03",
+    },
+}
