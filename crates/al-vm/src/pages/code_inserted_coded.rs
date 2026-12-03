@@ -330,9 +330,11 @@ impl Session {
         // and 1852 :559-:615), or the two of ListNewLineExtraCodeCodedLiteralProperties.al :826 (Editable = true with Style =
         // None, and Visible = false with Editable = true; 1852 :629); beside a control with a TableRelation only Editable =
         // true with Style = None (ListNewLineExtraCodeCodedLiteralPropertiesBesideRelation.al, corpus pull request 1857,
-        // :577-:651 and :1176-:1253); and beside no array-element control, no cue-group part, no FactBox that enqueues its task
-        // through a procedure (corpus pull request 1695) and no FactBox with an OnPageBackgroundTaskError, which the part gate
-        // takes too but no literal cell measures (review of al-runner PR 9666, 2026-12-03 12:36Z). Where they stand among the
+        // :577-:651 and :1176-:1253); beside none of `coded_beside_unmeasured` (an array-element control, a cue-group part, a
+        // FactBox that enqueues its task through a procedure, corpus pull request 1695), no FactBox with an
+        // OnPageBackgroundTaskError, which the part gate takes too but no literal cell measures (review of al-runner PR 9666,
+        // 2026-12-03 12:36Z), and no action whose Visible joins two comparisons (`joined_visible`), which no literal cell has
+        // either (review of al-runner PR 9666, 2026-12-03 17:39Z). Where they stand among the
         // controls is free: ListNewLineExtraCodeCodedPagePropertiesLiteralKinds.al (corpus pull request 1871, merged at 38dee04e, not pinned yet) measures
         // them before the landing control (:6374, :7659), right after the Value control (:6388, :7687), before it (:6416, and on
         // each page with one property kind :1105-:1469), after the last control (:7673), split between the first and the last
@@ -340,7 +342,10 @@ impl Session {
         // reads of 1692. Other compositions are the
         // neighbors NewLine_TwoLiteralControlsInAnotherPairing, NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
         // NewLine_LiteralControlBesideAnArrayElementControl, NewLine_LiteralControlBesideACueGroupPart,
-        // NewLine_LiteralControlBesideAFactBoxEnqueuingThroughAProcedure and NewLine_LiteralControlBesideAFactBoxWithATaskErrorTrigger.
+        // NewLine_LiteralControlBesideAFactBoxEnqueuingThroughAProcedure, NewLine_LiteralControlBesideAFactBoxWithATaskErrorTrigger
+        // and NewLine_LiteralControlBesideAJoinedVisibleAction.
+        let beside_unmeasured = Self::coded_beside_unmeasured(&engine, st);
+        let joined_page = Self::coded_joined_visible_page(&engine, st);
         let literal_controls: Vec<&ir::Control> = Self::literal_controls(page).collect();
         let literal_sets: Vec<Option<LiteralSet>> = literal_controls.iter().map(|c| Self::literal_set(c)).collect();
         use LiteralSet::{Editable, EditableStyle, Hidden, HiddenEditable, Style};
@@ -365,10 +370,9 @@ impl Session {
                         }));
                 measured
                     && relation_composition_measured
-                    && !Self::coded_array_element_page(&engine, st)
-                    && !Self::coded_cue_part(&engine, st)
-                    && !Self::coded_indirect_enqueue_page(&engine, st)
+                    && !beside_unmeasured
                     && !Self::coded_task_error_part(&engine, st)
+                    && !joined_page
             }
         };
         // A joined Visible (`joined_visible`) only on the pages its cells measure (1720, 1809, 1853): beside no array-element
@@ -378,11 +382,7 @@ impl Session {
         // NewLine_ActionVisibleJoinedBesideAFactBoxEnqueuingThroughAProcedure and
         // NewLine_ActionVisibleJoinedBesideALandingControlWithATableRelation, which BC 29.1 shows and saves, 3 runs of 3;
         // the check takes any control with a TableRelation, the landing one of the last neighbor among them).
-        let beside_unmeasured = page.controls.iter().any(|c| c.prop("tablerelation").is_some())
-            || Self::coded_array_element_page(&engine, st)
-            || Self::coded_cue_part(&engine, st)
-            || Self::coded_indirect_enqueue_page(&engine, st);
-        let joined_alone = !(Self::coded_joined_visible_page(&engine, st) && beside_unmeasured);
+        let joined_alone = !(joined_page && (related_page || beside_unmeasured));
         drop(engine);
         Ok(split
             && pinned
@@ -1664,6 +1664,16 @@ impl Session {
             .iter()
             .all(|(k, v)| k == "applicationarea" || literal_prop(k, v))
             && Self::literal_set(c).is_some()
+    }
+
+    /// Whether a control or a part no cell measures beside a joined Visible (`coded_joined_visible_page`) or a literal control
+    /// (`literal_composition_measured` in `coded_extra_shape_as`) stands on host `st`: an array-element control
+    /// (`coded_array_element_page`), a cue-group part (`coded_cue_part`) or a FactBox that enqueues its task through a
+    /// procedure (`coded_indirect_enqueue_page`) (reviews of al-runner PRs 9735 and 9666, 2026-12-02 and 2026-12-03).
+    fn coded_beside_unmeasured(engine: &crate::Engine, st: &St) -> bool {
+        Self::coded_array_element_page(engine, st)
+            || Self::coded_cue_part(engine, st)
+            || Self::coded_indirect_enqueue_page(engine, st)
     }
 
     /// Whether the third part of host `st` is a cue-group part (`coded_cue_group_part`; the cells put it only there).
