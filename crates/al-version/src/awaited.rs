@@ -51,6 +51,19 @@ pub fn web_service_session_measured(target: Option<&Target>) -> Option<Resolved<
     measured_on(&[(Span::major(28), ())], target)
 }
 
+/// Whether the denied reads of system tables under a permission set that names none of them (al-runner issue 7854) are
+/// measured on the target's major: open corpus PR 1762 (tests/al-language/metadata/SystemTableReadsNarrowSet.al and
+/// tests/al-language-onprem/permissions/SystemTableReadsNarrowSetOnPrem.al) on a local BC 29.0 and by the corpus CI on 27.5,
+/// 28.5 and 29.0, and an outside reporter's sweep on BC 28.4, the same answer in every cell. Measured on 27, 28 and 29; another
+/// major inherits the nearest one ([`measured_on`]); no target is `None` (assumption `system-table-read-narrow-set`, al-vm
+/// `permission_system_table_reads.rs`).
+pub fn system_table_reads_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(
+        &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())],
+        target,
+    )
+}
+
 /// Whether the cells of open corpus PR 1749 (tests/al-language-isolation-probe/src/SqNextNoCommit.al, al-runner issue 8002)
 /// are measured on the target's major: what a test runner codeunit with TestIsolation = Function leaves of a number sequence
 /// or an isolated storage key a test changed without a Commit(), the same in every cell on BC 28.4 and BC 29.0, on BC on
@@ -266,6 +279,18 @@ mod tests {
             assert_eq!(at(v), Some(true), "{v}");
         }
         assert_eq!(is(http_probe_1424_measured(None)), None);
+    }
+
+    #[test]
+    fn the_system_table_reads_are_measured_on_27_28_and_29_and_others_inherit() {
+        let at = |v: &str| is(system_table_reads_measured(Some(&target(v))));
+        for v in ["27.5", "28.4", "28.5", "29.0", "29.1"] {
+            assert_eq!(at(v), Some(false), "{v}");
+        }
+        for v in ["26.5", "30.0"] {
+            assert_eq!(at(v), Some(true), "{v}");
+        }
+        assert_eq!(is(system_table_reads_measured(None)), None);
     }
 
     #[test]
