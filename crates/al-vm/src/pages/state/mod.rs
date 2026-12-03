@@ -608,6 +608,9 @@ pub struct PageState {
     /// The measured open over an empty view that left `empty_open_fields` ran no AL code and did not mark its assumption
     /// (`empty_view_open.rs`, `silent_lookup_open`): a reader of those values marks it, unless a pin answers that read.
     pub empty_open_silent: bool,
+    /// A measured lookup open over an empty view left a Worksheet on its new line (`EmptyOpen::LookupWorksheet`): its OK is
+    /// found (`lookup_ok_on_no_row`); set anew by every open.
+    pub empty_open_line_lookup: bool,
     /// The part reads its rows last to first, once each, at its next fill: as it opens with its host (see
     /// `view_names_link_field`), or after its host moved back (see `sync_parts_after_move`).
     pub read_backwards: Option<ReadBackwards>,

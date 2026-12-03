@@ -351,6 +351,7 @@ impl Session {
             s.blank_on_open = false;
             s.empty_open_fields = None;
             s.empty_open_silent = false;
+            s.empty_open_line_lookup = false;
             s.refused = false;
             s.pending = None;
             s.result = None;

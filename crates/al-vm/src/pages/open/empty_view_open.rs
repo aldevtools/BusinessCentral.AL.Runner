@@ -8,9 +8,9 @@
 //! CurrFieldNo 0, OnAfterValidateEvent), then runs OnNewRecord and OnAfterGetCurrRecord. How often, and what an error of the
 //! validation does, depends on how the page was run and on its type (`EmptyOpen`). `Page.RunModal(0, Rec)` and a Page
 //! variable ran over a table whose rows the filters hide too; every other cell ran over an empty table, and over a table with
-//! rows keeps main's landing. Every other shape keeps the landing of `page_first_row_from`, among them two measured cells this
-//! file does not serve yet: a SourceTableTemporary page (:814, :851 shows the handed record's stored rows, which the runner's
-//! view does not hold) and a Worksheet in lookup mode (:1210, its OK is refused at the close).
+//! rows keeps main's landing. Every other shape keeps the landing of `page_first_row_from`, among them a SourceTableTemporary page
+//! handed a record of a table with rows (:851 shows the stored row, which the runner's view does not hold; al-runner issue
+//! 10166).
 //! Entry: `empty_view_open_cell` (the allowlist), `open_empty_view_cell`, `empty_open_get_record`, `empty_open_hand_back`.
 use super::*;
 use crate::pages::page_run_close::PageRunCall;
@@ -20,7 +20,8 @@ use crate::pages::page_run_close::PageRunCall;
 pub(in crate::pages) enum EmptyOpen {
     /// A List in lookup mode: once, no row shown (:88 RunModal0_Empty_PkFg0 `H(//,first=No)`, :459 RunModalId_, :478
     /// Instance_LookupMode_, :736 RunModalEd_, :795 RunModalNoIns_, :870 RunModal0_TempRec_, :1052
-    /// RunModalPlain_). A validation error aborts the open (:107, :543, :755).
+    /// RunModalPlain_; a SourceTableTemporary page handed a record over an empty table: :814 RunModalTemp_RecNormal_PkFg0, :833
+    /// _RecNormal_NoFilter, :957 RunModalTemp_TempRec_Empty_PkFg0). A validation error aborts the open (:107, :543, :755, :1251).
     LookupList,
     /// A Card in lookup mode: twice, no row shown (:976 RunModalCard_Empty_PkFg0); an error aborts the open (:995).
     LookupCard,
@@ -32,6 +33,9 @@ pub(in crate::pages) enum EmptyOpen {
     /// The statement form on a Card: twice, no row shown (:1017 Stmt_RunModalCard_Empty_PkFg0). A validation error that
     /// fails both times: the page shows no row and the error stays the last error (:1358 Stmt_RunModalCard_Empty_PkFg0_FailFlag).
     StatementCard,
+    /// A Worksheet in lookup mode: twice, the line shown, its OK found (:1210 RunModalWs_Empty_PkFg0 `LookupOK`, :1339
+    /// RunModalWs_Empty_PkFg0_Cancel). A validation error of the first landing aborts the open (:1317 RunModalWs_Empty_PkFg0_Fails).
+    LookupWorksheet,
 }
 
 /// How the page was run, read from its state by equality.
@@ -88,8 +92,17 @@ impl Session {
         // Whether the table (or the handed temporary record) holds a row outside the view. Only `Page.RunModal(0, Rec)` was
         // run over such a table (:354 RunModal0_FilteredEmpty_PkFg0, :912 RunModal0_TempRec_WithRow_FilteredEmpty); every
         // other cell ran over an empty table (`Start(false)`).
+        // A SourceTableTemporary page handed a record: the database table too (:851 shows its stored row), every such cell ran
+        // over an empty one.
         let Some(table_rows) = self.page_table_has_rows(st) else {
             return Ok(None);
+        };
+        let table_rows = match (temp_source, table_rows) {
+            (true, false) => match self.page_table_has_rows_in(st, true) {
+                Some(rows) => rows,
+                None => return Ok(None),
+            },
+            _ => table_rows,
         };
         use Opener::*;
         use al_ir::PageType::{Card, List, Worksheet};
@@ -107,6 +120,12 @@ impl Session {
                 (StaticZeroLookup, Some(List), true, false, false, _, _) => Some(EmptyOpen::LookupList),
                 // :459 RunModalId_Empty_PkFg0, :1052 RunModalPlain_Empty_PkFg0.
                 (StaticIdLookup, Some(List), true, false, false, false, false) => Some(EmptyOpen::LookupList),
+                // :814 RunModalTemp_RecNormal_PkFg0, :833 _NoFilter, :1251 _Fails, :957 RunModalTemp_TempRec_Empty_PkFg0.
+                (StaticIdLookup, Some(List), true, false, true, false, false) => Some(EmptyOpen::LookupList),
+                // :1210 RunModalWs_Empty_PkFg0, :1317 _Fails, :1339 _Cancel.
+                (StaticIdLookup, Some(Worksheet), false, false, false, false, false) => {
+                    Some(EmptyOpen::LookupWorksheet)
+                }
                 // :478 Instance_LookupMode_Empty_PkFg0; over a table whose row the filters hide, corpus PR 1882
                 // (pages/run-modal/empty-lookup-getrecord/GetRecordHiddenRows.al, the GetRecord of every TpCancel cell).
                 (VariableLookup, Some(List), true, false, false, false, _) => Some(EmptyOpen::LookupList),
@@ -209,7 +228,7 @@ impl Session {
         let quiet_page = self.silent_lookup_page(st, cell)?;
         let calls = self.calls_made;
         let twice = cell != EmptyOpen::LookupList;
-        let shows_line = cell == EmptyOpen::StatementList;
+        let shows_line = matches!(cell, EmptyOpen::StatementList | EmptyOpen::LookupWorksheet);
         let table = self.page_rec(st).borrow().table as usize;
         let blank = self.initial_fields(table);
         for pass in 0..if twice { 2 } else { 1 } {
@@ -226,7 +245,9 @@ impl Session {
         }
         if shows_line {
             let stamped = !Self::same_values(&self.page_rec(st).borrow().fields, &blank);
-            st.borrow_mut().split_starts_low = stamped;
+            let mut s = st.borrow_mut();
+            s.split_starts_low = stamped;
+            s.empty_open_line_lookup = cell == EmptyOpen::LookupWorksheet;
         } else {
             self.show_no_row_after_empty_open(st);
             let left = self.page_rec(st).borrow().fields.to_vec();
@@ -266,6 +287,18 @@ impl Session {
         Ok(measured && self.page_table_has_rows(st) == Some(true))
     }
 
+    /// After the OK or Cancel of a Worksheet a measured lookup open left on its new line (`EmptyOpen::LookupWorksheet`): what
+    /// the handed `Rec` holds is not pinned (:1210 and :1339 do not read it), so a later use of it refuses. `true`: refused.
+    pub(in crate::pages) fn empty_open_line_rec_unpinned(st: &St, handed: &Option<Rec>) -> bool {
+        let Some(r) = handed.as_ref().filter(|_| st.borrow().empty_open_line_lookup) else {
+            return false;
+        };
+        r.borrow_mut().unpinned_buffer = Some(
+            "Rec after Page.RunModal(Id, Rec) of a Worksheet in lookup mode that opened over an empty view on its new line (not pinned)",
+        );
+        true
+    }
+
     /// The page shows no row: the controls read blank and First() answers false (`H(//,first=No)`).
     fn show_no_row_after_empty_open(&mut self, st: &St) {
         let mut s = st.borrow_mut();
@@ -287,6 +320,11 @@ impl Session {
             // The open stops with the client's abort and the OnValidate text; the handler and OnClosePage do not run (:107
             // RunModal0_Empty_PkFg0_Fails `run|code` = `ClientPageAbort:FormAbort`, :995 RunModalCard_Empty_PkFg0_Fails).
             EmptyOpen::LookupList | EmptyOpen::LookupCard if e.code == "Dialog" => {
+                e.code = "ClientPageAbort:FormAbort".into();
+                Err(Signal::Error(e))
+            }
+            // :1317 RunModalWs_Empty_PkFg0_Fails `run|code` = `ClientPageAbort:FormAbort` after the first validation.
+            EmptyOpen::LookupWorksheet if e.code == "Dialog" && !second_pass => {
                 e.code = "ClientPageAbort:FormAbort".into();
                 Err(Signal::Error(e))
             }
