@@ -137,6 +137,7 @@ impl Session {
     /// ListNewLineExtraCodeCodedPageProperties.al (`code_inserted_coded_props.rs`, issue 9602).
     pub(super) fn coded_extra_shape_as(&self, st: &St, kinds: PropertyKinds) -> Result<bool, Signal> {
         let wide = kinds == PropertyKinds::Wide;
+        let plain_joined = kinds == PropertyKinds::PlainJoined;
         let page_object = st.borrow().object as usize;
         let unextended = page_of(&self.engine(), st).extensions.is_empty();
         let active = self.has_bound_subscriber(page_object);
@@ -197,10 +198,18 @@ impl Session {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
                 wide && Self::coded_wide_control_prop(&engine, object, place, k, v)
             };
+            let joined_prop = |place: Place, k: &str, v: &ir::PropVal| {
+                plain_joined
+                    && matches!(place, Place::HostAction)
+                    && k == "visible"
+                    && Self::joined_visible(&engine, object, v)
+            };
             let props = |allowed: &[&str], place: Place| {
-                c.props
-                    .iter()
-                    .all(|(k, v)| (allowed.contains(&k.as_str()) && Self::plain_prop(k, v)) || wide_prop(place, k, v))
+                c.props.iter().all(|(k, v)| {
+                    (allowed.contains(&k.as_str()) && Self::plain_prop(k, v))
+                        || wide_prop(place, k, v)
+                        || joined_prop(place, k, v)
+                })
             };
             let triggers = |allowed: &str| c.triggers.iter().all(|(n, _)| n == allowed);
             // A promoted actionref (:1346) declares nothing of its own.
@@ -300,7 +309,7 @@ impl Session {
         // neighbors NewLine_ActionVisibleJoinedBesideAnArrayElementControl, NewLine_ActionVisibleJoinedBesideACueGroupPart
         // NewLine_ActionVisibleJoinedBesideAFactBoxEnqueuingThroughAProcedure and
         // NewLine_ActionVisibleJoinedBesideALandingControlWithATableRelation, which BC 29.1 shows and saves, 3 runs of 3;
-        // a later control with a TableRelation is refused by the same check).
+        // the check takes any control with a TableRelation, the landing one of the last neighbor among them).
         let beside_unmeasured = page.controls.iter().any(|c| c.prop("tablerelation").is_some())
             || Self::coded_array_element_page(&engine, st)
             || Self::coded_cue_part(&engine, st)
@@ -1316,6 +1325,10 @@ impl Session {
 pub(super) enum PropertyKinds {
     Plain,
     Wide,
+    /// The plain ones and an action Visible that joins two comparisons (`joined_visible`): the page of
+    /// ListNewLineExtraCodeCodedActionVisibleJoined.al, the one page whose cells measure that Visible true and changing
+    /// (`coded_joined_visible_false`). `coded_extra_shape` does not take it: the page runs under `Wide`.
+    PlainJoined,
 }
 
 /// The properties beyond ApplicationArea and TableRelation that a related control carries under `PropertyKinds::Wide` in the
@@ -1362,6 +1375,14 @@ fn global_type<'a>(globals: &'a [ir::Slot], name: &str) -> Option<&'a RtType> {
         .iter()
         .find(|g| g.name.eq_ignore_ascii_case(name))
         .map(|g| &g.ty)
+}
+
+/// `e` without the conversions around it.
+fn unconverted(e: &ir::Expr) -> &ir::Expr {
+    match e {
+        ir::Expr::Convert(_, x) => unconverted(x),
+        e => e,
+    }
 }
 
 /// Whether `value` is the literal `want`, in any case.
@@ -1422,12 +1443,23 @@ impl Session {
 
     /// Whether host `st` has an action whose Visible joins two comparisons (`joined_visible`).
     fn coded_joined_visible_page(engine: &crate::Engine, st: &St) -> bool {
+        !Self::coded_joined_actions(engine, st).is_empty()
+    }
+
+    /// The actions of host `st` whose Visible joins two comparisons (`joined_visible`).
+    fn coded_joined_actions(engine: &crate::Engine, st: &St) -> Vec<usize> {
         let object = st.borrow().object as usize;
-        page_of(engine, st).controls.iter().any(|c| {
-            c.kind == ir::ControlKind::Action
-                && c.prop("visible")
-                    .is_some_and(|v| Self::joined_visible(engine, object, v))
-        })
+        page_of(engine, st)
+            .controls
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| {
+                c.kind == ir::ControlKind::Action
+                    && c.prop("visible")
+                        .is_some_and(|v| Self::joined_visible(engine, object, v))
+            })
+            .map(|(i, _)| i)
+            .collect()
     }
 
     /// Whether field control `control` of page `object` is bound, read-only, to an element of an array variable of the
@@ -1780,8 +1812,9 @@ impl Session {
     /// and of corpus pull request 1809, 2026-12-02 00:37Z). With every property kind of
     /// ListNewLineExtraCodeCodedPageProperties.al, and with the sorted view with or without them:
     /// ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al (corpus pull request 1853, open), :570, :584, :1721,
-    /// :1735 and :2864-:2906; beside an array-element control, a cue-group part or a control with a TableRelation it keeps
-    /// main's way (`coded_extra_shape_as`). Three comparisons, an `or` of an enum and an Integer comparison,
+    /// :1735 and :2864-:2906; beside an array-element control, a cue-group part, a FactBox enqueuing its task through a procedure
+    /// or a control with a TableRelation it keeps main's way (`coded_extra_shape_as`). Off 1720's page without a view it runs
+    /// only false at every call (`coded_joined_visible_false`). Three comparisons, an `or` of an enum and an Integer comparison,
     /// an `and` of two enum comparisons, an Integer field compared with an enum value and a variable operand keep main's way
     /// (the neighbors, reviews of al-runner PR 9735, 2026-11-30 and 2026-12-01 16:28Z). A page with such an action runs under
     /// `list-new-line-extra-code-coded-joined-visible` from its open on.
@@ -1799,24 +1832,18 @@ impl Session {
             Some(RtType::Record(t, _)) => engine.tables.get(*t as usize).and_then(Option::as_ref),
             _ => None,
         };
-        fn strip(e: &ir::Expr) -> &ir::Expr {
-            match e {
-                ir::Expr::Convert(_, x) => strip(x),
-                e => e,
-            }
-        }
         // `Rec.<field> <op> <constant>`: the field's position and the constant.
         let compare = |e: &ir::Expr, op: ir::BinOp| -> Option<(usize, ir::Const)> {
-            let ir::Expr::Binary(o, a, b) = e else {
+            let ir::Expr::Binary(found, a, b) = e else {
                 return None;
             };
-            let field = match strip(a) {
+            let field = match unconverted(a) {
                 ir::Expr::Load(ir::Place::Field(base, f)) if **base == ir::Place::Global(rec) => *f,
                 ir::Expr::FieldOf(x, f) if **x == ir::Expr::Load(ir::Place::Global(rec)) => *f,
                 _ => return None,
             };
-            match strip(b) {
-                ir::Expr::Const(c) if *o == op => Some((field, c.clone())),
+            match unconverted(b) {
+                ir::Expr::Const(c) if *found == op => Some((field, c.clone())),
                 _ => None,
             }
         };
@@ -1854,13 +1881,7 @@ impl Session {
 
     /// Whether `e` is one `=` or `<>` comparison of a `measured_value` with a constant.
     fn measured_comparison(e: &ir::Expr) -> bool {
-        fn constant(e: &ir::Expr) -> bool {
-            match e {
-                ir::Expr::Convert(_, x) => constant(x),
-                ir::Expr::Const(_) => true,
-                _ => false,
-            }
-        }
+        let constant = |e: &ir::Expr| matches!(unconverted(e), ir::Expr::Const(_));
         match e {
             ir::Expr::Binary(ir::BinOp::Eq | ir::BinOp::Ne, a, b) => {
                 (Session::measured_value(a) && constant(b)) || (constant(a) && Session::measured_value(b))
@@ -1875,8 +1896,7 @@ impl Session {
         fn global(p: &ir::Place) -> bool {
             matches!(p, ir::Place::Global(_))
         }
-        match e {
-            ir::Expr::Convert(_, x) => Self::measured_value(x),
+        match unconverted(e) {
             ir::Expr::Load(ir::Place::Global(_)) => true,
             ir::Expr::Load(ir::Place::Index(base, index)) => {
                 global(base) && matches!(index.as_slice(), [ir::Expr::Const(_)])
@@ -1922,14 +1942,24 @@ impl Session {
         control: Option<usize>,
         call: Option<TestCall>,
     ) -> Result<(), Signal> {
+        let (root, _) = Self::tree_root(st);
+        let (steps, active) = {
+            let r = root.borrow();
+            let extra = r.coded_objects == super::state::CodedObjects::Extra;
+            (
+                extra
+                    && matches!(
+                        r.coded_line,
+                        CodedLine::EmptyOpen | CodedLine::LineRead | CodedLine::Landed
+                    ),
+                extra && matches!(r.coded_line, CodedLine::LineRead | CodedLine::Landed),
+            )
+        };
+        if steps {
+            self.coded_joined_visible_false(&root)?;
+        }
         let Some(idx) = control else {
             return Ok(());
-        };
-        let active = {
-            let (root, _) = Self::tree_root(st);
-            let r = root.borrow();
-            r.coded_objects == super::state::CodedObjects::Extra
-                && matches!(r.coded_line, CodedLine::LineRead | CodedLine::Landed)
         };
         if !active {
             return Ok(());
@@ -1952,6 +1982,38 @@ impl Session {
                 "a call on a control of a List page of the shape of the page with code whose Visible, Editable or Enabled \
                  expression is false at the call (not measured)",
             );
+        }
+        Ok(())
+    }
+
+    /// At a TestPage call on host `root`, or on a part of it, while its page-with-code steps run (`CodedLine::EmptyOpen`,
+    /// `LineRead` or `Landed`): the cells measure an action Visible that joins two comparisons (`joined_visible`) true on the
+    /// new line (ListNewLineExtraCodeCodedActionVisibleJoined.al:581, :595) and changing while the page is open
+    /// (ListNewLineExtraCodeCodedActionVisibleJoinedChanged.al:564-800) only on 1720's page (`PropertyKinds::PlainJoined`,
+    /// without a view). On any other page it runs only false at every call (review of al-runner PR 9735, 2026-12-03, b1): true
+    /// there is refused, even on 1720's page with the sorted view, whose cells
+    /// ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al:2892 and :2906 measure it true on the new line but none
+    /// changing (the neighbors NewLine_EveryPropertyKindActionVisibleAndTrueOnTheNewLine,
+    /// NewLine_SortedEveryPropertyKindActionVisibleOrTrueOnTheNewLine and NewLine_EveryPropertyKindActionVisibleAndTurnsTrueAtTheLanding,
+    /// which BC shows and saves, 3 runs of 3). No cell calls the action; a call on it ends the steps before the landing and is
+    /// refused after it (`refuse_off_factbox_row`; the neighbor NewLine_ActionVisibleJoinedTrueReadAfterTheLanding, which BC
+    /// reads as Yes, 3 runs of 3).
+    fn coded_joined_visible_false(&mut self, root: &St) -> Result<(), Signal> {
+        let joined = Self::coded_joined_actions(&self.engine(), root);
+        if joined.is_empty() {
+            return Ok(());
+        }
+        let has_view = self.engine().object_facts[root.borrow().object as usize].has_source_table_view;
+        if !has_view && self.coded_extra_shape_as(root, PropertyKinds::PlainJoined)? {
+            return Ok(());
+        }
+        for idx in joined {
+            if self.prop_bool_now(root, idx, "visible", true)? {
+                return unsupported(
+                    "an action Visible that joins two comparisons true at a call on a List page of the shape of the page with \
+                     code other than the page of ListNewLineExtraCodeCodedActionVisibleJoined.al without a view (not measured)",
+                );
+            }
         }
         Ok(())
     }

@@ -40,12 +40,31 @@ const REVIEW_NEIGHBORS: &str =
 const COMPOSITION_NEIGHBORS: &str =
     include_str!("../../../../tests/neighbors/9731-action-visible-joined/src/CompositionNeighbors.al");
 
+/// The joined Visible true or turning true on the pages of 1853, and a read of the joined action on 1720's page, with BC's
+/// answer (BC 29.1).
+const TRUE_NEIGHBORS: &str =
+    include_str!("../../../../tests/neighbors/9731-action-visible-joined/src/TrueNeighbors.al");
+
+/// The refusal of a joined Visible true at a call off 1720's page (`coded_expressions_true`).
+const JOINED_TRUE: &str = "an action Visible that joins two comparisons true at a call";
+
+/// Main's refusal of a call after the landing other than a control read or the later SetValue (`refuse_off_factbox_row`).
+const OFF_STEPS: &str = "a call on a List page with a CardPart FactBox, on the row its new line became";
+
 /// Every test of `codeunit` in `src` passes, flagged with each of `also`; there are `n`. Each is flagged with the
-/// joined-visible entry too, except a test named in `unjoined` (a copied cell without a joined Visible), which must not be.
-fn cells(src: &str, codeunit: &str, n: usize, also: &[Assumption], unjoined: &[&str]) {
+/// joined-visible entry too, except a test named in `unjoined` (a copied cell without a joined Visible), which must not be. A
+/// test named in `true_refused` is refused instead, its joined Visible true at a call off 1720's page.
+fn cells(src: &str, codeunit: &str, n: usize, also: &[Assumption], unjoined: &[&str], true_refused: &[&str]) {
     let o = super::outside_fb_8712::outcomes(src, codeunit);
     assert_eq!(o.len(), n, "{codeunit}");
     for (name, r, marks) in &o {
+        if true_refused.contains(&name.as_str()) {
+            assert!(
+                matches!(r, Outcome::NotRun(why) if why.starts_with(JOINED_TRUE)),
+                "{name}: {r:?}"
+            );
+            continue;
+        }
         assert_eq!(*r, Outcome::Pass, "{name}");
         for id in [ListNewLineExtraCodeCoded, ListNewLineExtraCode].iter().chain(also) {
             assert!(marks.contains(id), "{name}: {marks:?}");
@@ -63,16 +82,15 @@ const BASE_CELL: &str = "NewLine_PageWithCaptionsStylesAndPropertyExpressions_Sh
 
 /// Every test of `codeunit` in `src` keeps main's refusal at the landing's refresh; there are `n`.
 fn keep_main(src: &str, codeunit: &str, n: usize) {
+    refused(src, codeunit, n, "CurrPage.Update on a page that shows no row");
+}
+
+/// Every test of `codeunit` in `src` is refused with a reason that starts with `why`; there are `n`.
+fn refused(src: &str, codeunit: &str, n: usize, why: &str) {
     let o = super::outside_fb_8712::outcomes(src, codeunit);
     assert_eq!(o.len(), n, "{codeunit}");
     for (name, r, _) in &o {
-        match r {
-            Outcome::NotRun(why) => assert!(
-                why.starts_with("CurrPage.Update on a page that shows no row"),
-                "{name}: {why}"
-            ),
-            _ => panic!("{name}: {r:?}"),
-        }
+        assert!(matches!(r, Outcome::NotRun(w) if w.starts_with(why)), "{name}: {r:?}");
     }
 }
 
@@ -80,18 +98,20 @@ fn keep_main(src: &str, codeunit: &str, n: usize) {
 /// true on the new line.
 #[test]
 fn issue_9731_joined_visible_cells() {
-    cells(PROBE, "LT NX4 Tests", 4, &[], &[]);
+    cells(PROBE, "LT NX4 Tests", 4, &[], &[], &[]);
 }
 
 /// The sixteen cells of corpus pull request 1809 pass, flagged with the new entry: the expression turns true or false while the
 /// page is open, at the landing or at the later SetValue, through Rec or through another record.
 #[test]
 fn issue_9735_joined_visible_changed_cells() {
-    cells(CHANGED, "LT NS2 Tests", 16, &[], &[]);
+    cells(CHANGED, "LT NS2 Tests", 16, &[], &[], &[]);
 }
 
 /// The cells of corpus pull request 1853 pass, flagged with the new entry and the entries of their pages: the page with every
-/// property kind, that page with the sorted view, and 1720's page with the sorted view.
+/// property kind, that page with the sorted view, and 1720's page with the sorted view. The two cells of the last with the
+/// joined Visible true on the new line (:2892, :2906) are refused: off 1720's page without a view only a joined Visible false
+/// at every call runs (review of al-runner PR 9735, 2026-12-03, b1).
 #[test]
 fn issue_9735_joined_visible_every_kind_and_sorted_cells() {
     cells(
@@ -100,6 +120,7 @@ fn issue_9735_joined_visible_every_kind_and_sorted_cells() {
         3,
         &[ListNewLineExtraCodeCodedPageProperties],
         &[BASE_CELL],
+        &[],
     );
     cells(
         EVERY_KIND,
@@ -110,6 +131,7 @@ fn issue_9735_joined_visible_every_kind_and_sorted_cells() {
             ListNewLineExtraCodeCodedSortedViewPageProperties,
         ],
         &[BASE_CELL],
+        &[],
     );
     cells(
         EVERY_KIND,
@@ -117,6 +139,10 @@ fn issue_9735_joined_visible_every_kind_and_sorted_cells() {
         4,
         &[ListNewLineExtraCodeCodedSortedView],
         &[],
+        &[
+            "NewLine_ActionVisibleAndTrueOnTheNewLine_ShowsAndSavesTheRow",
+            "NewLine_ActionVisibleOrTrueOnTheNewLine_ShowsAndSavesTheRow",
+        ],
     );
 }
 
@@ -147,4 +173,17 @@ fn issue_9735_joined_visible_composition_neighbors() {
     ] {
         keep_main(COMPOSITION_NEIGHBORS, codeunit, 1);
     }
+}
+
+/// The joined Visible true on the new line on the page with every property kind and on that page with the sorted view, and
+/// turning true at the landing there, are refused although BC shows and saves the row (review of al-runner PR 9735,
+/// 2026-12-03, b1: no cell measures them). A read of the joined action true after the landing on 1720's page, which BC reads
+/// as Yes, keeps main's refusal (b2: no cell touches the action).
+#[test]
+fn issue_9735_joined_visible_true_neighbors() {
+    let src = format!("{PROBE}\n{EVERY_KIND}\n{TRUE_NEIGHBORS}");
+    for codeunit in ["LT NJ4 Nb Tests", "LT NJ5 Nb Tests", "LT NJ6 Nb Tests"] {
+        refused(&src, codeunit, 1, JOINED_TRUE);
+    }
+    refused(&src, "LT NJ7 Nb Tests", 1, OFF_STEPS);
 }
