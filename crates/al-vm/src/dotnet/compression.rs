@@ -108,7 +108,7 @@ fn mode_of(state: &RefCell<Vec<Value>>) -> i64 {
 /// buffer from `ArrayPool<byte>.Shared`: the default 81920 bytes give 131072 (GZipTrailerSizes.al:219-236 keeps 131072 of
 /// 131073 bytes). The bytes `gzip_inflate` keeps before a raise are written as any decoded bytes are: from the `InStream`'s
 /// position on, appended to the `OutStream`. An explicit size is measured for 81920 and 4096 only (corpus PR 1888,
-/// GZipDotNetBadTrailer.al:176-177), so it marks `gzipstream-copyto-buffer-size`.
+/// GZipDotNetBadTrailer.al:176-177), so it marks `gzip-decompress-shapes`.
 fn gzip_copy_to(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) -> Result<Value, Signal> {
     let state = state_of(this)?;
     if mode_of(state) != DECOMPRESS {
@@ -127,7 +127,7 @@ fn gzip_copy_to(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]
         return unsupported("DotNet GZipStream.CopyTo into something that is not an OutStream");
     }
     if args.len() == 2 {
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GZipStreamCopyToBufferSize);
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GZipDecompressShapes);
     }
     let mut source = state.borrow()[S_STREAM].clone();
     let bytes = drain_in(&mut source)?;

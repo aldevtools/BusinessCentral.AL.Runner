@@ -14,11 +14,10 @@
 //! (GZipTrailerMismatch.al:440-446, :553-555, :604-607, :650-656); cut trailers (:507-511); two members (:360-362,
 //! GZipTrailerSizes.al:303-304).
 //!
-//! Not measured, so a raise there is refused (a stream that decodes keeps main's answer): a first member with header flags
-//! whose error is not raised by the first call over a one-chunk stream (GZipTrailerMismatch.al:440-446 measures an 83-byte
-//! member); an error in a third or later member, in a second member that does not start `1F 8B 08 00` with its whole header,
-//! or anywhere but the first call after the second member starts, or in a stream longer than one input chunk.
-//! Fewer than 10 bytes after a member that zlib rejects are ignored: no probe measured them (al-runner issue 10202).
+//! The assumption `gzip-decompress-shapes` (corpus PR 1888, GZipHeaderShapes.al and GZipDotNetHeaderShapes.al) marks what
+//! only that probe measures: streams of 1 to 9 bytes the pinned corpus does not list, and raises before the member gave
+//! output that the pinned cells above do not cover (`raise_pin`). A raise after the member gave output in a member without
+//! a plain header, in a second or later member, or of a header kind no cell measured, is refused.
 //!
 //! What a decompressing `GZipStream` decodes and raises, by .NET 8's `DeflateStream` call pattern over zlib's gzip
 //! inflate. Entry point: `copy_to`.
@@ -58,9 +57,9 @@ struct Inflater<'a> {
     input: &'a [u8],
     finished: bool,
     member: usize,
-    /// The member being decoded started with `1F 8B 08 00` and its whole 10-byte header in the input it was reset over.
-    plain_header: bool,
     calls_in_member: usize,
+    /// What the member being decoded gave before the last `Inflate` call.
+    out_before: u64,
     /// Stream bytes zlib used so far, over every member.
     used: usize,
     /// Where the member being decoded starts in the stream.
@@ -68,14 +67,14 @@ struct Inflater<'a> {
 }
 
 impl<'a> Inflater<'a> {
-    fn new(stream: &[u8]) -> Self {
+    fn new() -> Self {
         Inflater {
             z: Decompress::new_gzip(WINDOW_BITS),
             input: &[],
             finished: false,
             member: 1,
-            plain_header: plain_header(stream),
             calls_in_member: 0,
+            out_before: 0,
             used: 0,
             member_start: 0,
         }
@@ -101,6 +100,7 @@ impl<'a> Inflater<'a> {
         let mut out = vec![0; space];
         let (in_before, out_before) = (self.z.total_in(), self.z.total_out());
         self.calls_in_member += 1;
+        self.out_before = out_before;
         let status = self.z.decompress(self.input, &mut out, FlushDecompress::None);
         let used = (self.z.total_in() - in_before) as usize;
         self.input = &self.input[used..];
@@ -111,7 +111,6 @@ impl<'a> Inflater<'a> {
             if !self.finished {
                 self.z = Decompress::new_gzip(WINDOW_BITS);
                 self.member += 1;
-                self.plain_header = plain_header(self.input);
                 self.calls_in_member = 0;
                 self.member_start = self.used;
             }
@@ -128,18 +127,57 @@ fn plain_header(bytes: &[u8]) -> bool {
     bytes.len() >= HEADER_LEN && bytes[..4] == [0x1f, 0x8b, 8, 0]
 }
 
+/// The evidence behind an answer of the decoder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pin {
+    /// A cell of the pinned corpus.
+    Corpus,
+    /// Only the cells of corpus PR 1888: the answer marks `gzip-decompress-shapes`.
+    Probe,
+}
+
+/// The streams shorter than a gzip header that the pinned corpus measures: GZipShortAndJoined.al:115-175 and
+/// GZipTrailerMismatch.al:612-656.
+const PINNED_SHORT: [&[u8]; 13] = [
+    &[0x1f],
+    &[0x41],
+    &[0x1f, 0x8b],
+    &[0x1f, 0x8b, 8, 0, 0],
+    &[1, 2, 3, 4, 5],
+    &[0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0],
+    &[0x1f, 0x8b, 8],
+    &[0x1f, 0x8b, 99],
+    &[0x1f, 0x8b, 0],
+    &[0x1f, 0x8b, 8, 0],
+    &[0x1f, 0x8b, 99, 0],
+    &[0x1f, 0x8b, 8, 8],
+    &[0x1f, 0x8b, 8, 0xe0],
+];
+
+/// The flag bytes of the members with one named field whose wrong trailer GZipTrailerMismatch.al:410-446 measures in an
+/// 83-byte member: FEXTRA, FNAME, FCOMMENT.
+const ONE_FIELD_FLAGS: [u8; 3] = [0x04, 0x08, 0x10];
+
 /// `GZipStream.CopyTo` with a buffer of `buffer` bytes (what `ArrayPool<byte>.Shared.Rent` gave for the size asked):
 /// the wrapped stream is read `buffer` bytes at a time, and each chunk is inflated into the buffer until zlib needs input
 /// or the stream finished (`DeflateStream.CopyToStream.Write`).
 pub(super) fn copy_to(stream: &[u8], buffer: usize) -> Result<Decoded, Signal> {
-    let mut inf = Inflater::new(stream);
+    let mut inf = Inflater::new();
     let mut bytes = Vec::new();
     for chunk in stream.chunks(buffer) {
         inf.set_input(chunk);
         while !inf.finished {
             let out = match inf.inflate(buffer) {
                 Ok(out) => out,
-                Err(DataError) => return measured_raise(&inf, stream.len(), buffer, bytes),
+                Err(DataError) => {
+                    let Some(pin) = raise_pin(&inf, stream, buffer) else {
+                        return unsupported(
+                            "GZipStream decompression that raises after the member gave output in a member without a plain header or in a later member, or at a header no probe measured: what BC keeps before its error is not pinned",
+                        );
+                    };
+                    mark(pin);
+                    return Ok(Decoded { bytes, raised: true });
+                }
             };
             if !out.is_empty() {
                 bytes.extend(out);
@@ -148,35 +186,85 @@ pub(super) fn copy_to(stream: &[u8], buffer: usize) -> Result<Decoded, Signal> {
             }
         }
     }
+    if (1..HEADER_LEN).contains(&stream.len()) {
+        mark(short_pin(stream));
+    }
     Ok(Decoded { bytes, raised: false })
 }
 
-/// The raise of the call `inf` just made over a stream of `len` bytes read `buffer` at a time, with the `bytes` before it
-/// kept, when its shape is measured.
-fn measured_raise(inf: &Inflater, len: usize, buffer: usize, bytes: Vec<u8>) -> Result<Decoded, Signal> {
-    if inf.member >= 2 && len - inf.member_start < HEADER_LEN {
-        // 4 to 9 bytes after a member that start `1F 8B` and that zlib rejects: no probe measured them (al-runner issue 10202,
-        // "bytes after a valid member"), so they stay ignored, as GZipShortAndJoined.al:312-343 ignores bytes after a
-        // member that do not start another one: the members before them, no error.
-        return Ok(Decoded { bytes, raised: false });
+fn mark(pin: Pin) {
+    if pin == Pin::Probe {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GZipDecompressShapes);
     }
-    let one_chunk = len <= buffer;
-    let first_call = inf.member == 1 && inf.calls_in_member == 1;
-    let measured = match inf.member {
-        // GZipTrailerMismatch.al:440-446: header fields (and their errors) only on a member whose error the first call
-        // over the whole stream raises; a member with a plain header at any size and layout (the rest of the pins).
-        1 => inf.plain_header || (first_call && one_chunk),
-        // GZipTrailerMismatch.al:360-362, GZipTrailerSizes.al:303-304: the second member raises in the first call after it
-        // started, all in one input chunk; the first member's bytes are kept.
-        2 => inf.plain_header && inf.calls_in_member == 1 && one_chunk,
-        _ => false,
-    };
-    if !measured {
-        return unsupported(
-            "GZipStream decompression that raises in a member with header flags, a later member or a later input chunk: what BC keeps before its error is not pinned",
-        );
+}
+
+/// A stream shorter than a gzip header: pinned when the corpus lists it; every other one GZipHeaderShapes.al:115-175
+/// (corpus PR 1888) measures by kind: not `1F 8B`, a header prefix, a rejected method or flag byte.
+fn short_pin(stream: &[u8]) -> Pin {
+    if PINNED_SHORT.contains(&stream) { Pin::Corpus } else { Pin::Probe }
+}
+
+/// What covers the raise of the call `inf` just made over `stream`, read `buffer` bytes at a time; `None` when no cell
+/// measures it. A raise before the member gave output keeps the members before it at any stream length: the first call
+/// reads only the start of the member (GZipHeaderShapes.al:37-82, :244-293).
+fn raise_pin(inf: &Inflater, stream: &[u8], buffer: usize) -> Option<Pin> {
+    if stream.len() < HEADER_LEN {
+        return Some(short_pin(stream));
     }
-    Ok(Decoded { bytes, raised: true })
+    let member = &stream[inf.member_start..];
+    let quiet = inf.out_before == 0;
+    let one_chunk = stream.len() <= buffer;
+    match (inf.member, quiet) {
+        // A plain first member at any size and layout: GZipTrailerMismatch.al, GZipTrailerText1MB.al, GZipTrailerSizes.al,
+        // a bad first block :583-607 (FF, 07, stored lengths). A first block of type 3 that is not the last (FE, 06):
+        // GZipHeaderShapes.al:99-110.
+        (1, _) if plain_header(member) => {
+            Some(if quiet && member.get(HEADER_LEN).map(|b| b & 0x07) == Some(0x06) { Pin::Probe } else { Pin::Corpus })
+        }
+        (1, true) => header_error_pin(member).or_else(|| {
+            // GZipTrailerMismatch.al:410-446: a wrong trailer after one named field, in the first call over one chunk.
+            (inf.calls_in_member == 1 && one_chunk && member[2] == 8 && ONE_FIELD_FLAGS.contains(&member[3]))
+                .then_some(Pin::Corpus)
+        }),
+        // GZipTrailerMismatch.al:360-362, GZipTrailerSizes.al:303-304: a plain second member raises in one input chunk.
+        // After a first member longer than one chunk, or as a third member: GZipHeaderShapes.al:261-289.
+        (m, true) if plain_header(member) => Some(if m == 2 && one_chunk { Pin::Corpus } else { Pin::Probe }),
+        // A header error in a second or later member, also a tail of 4 to 9 bytes: GZipHeaderShapes.al:180-207, :212-223,
+        // :244-293, :294-305.
+        (_, true) => header_error_pin(member).map(|_| Pin::Probe),
+        _ => None,
+    }
+}
+
+/// What covers a header error at the start of `member`, by the header byte zlib rejects; `None` for a header no cell
+/// measures an error of.
+fn header_error_pin(member: &[u8]) -> Option<Pin> {
+    if member.get(..2) != Some(&[0x1f, 0x8b]) {
+        // Text that is not gzip (PZGzip.al:201-205).
+        return Some(Pin::Corpus);
+    }
+    match (member.get(2), member.get(3)) {
+        // Method 99: GZipShortAndJoined.al:220-236, GZipTrailerMismatch.al:540-555.
+        (Some(99), _) => Some(Pin::Corpus),
+        // Reserved flags E0: GZipTrailerMismatch.al:650-656; 20, 40, 80: GZipHeaderShapes.al:51-94.
+        (Some(8), Some(0xe0)) => Some(Pin::Corpus),
+        (Some(8), Some(flags)) if flags & 0xe0 != 0 => Some(Pin::Probe),
+        // FHCRC with a header CRC of 00 00: GZipTrailerMismatch.al:437-446 (and over 131072 bytes, GZipHeaderShapes.al:62);
+        // another wrong CRC is served from those cells.
+        (Some(8), Some(0x02)) => match member.get(HEADER_LEN..HEADER_LEN + 2)? {
+            [0, 0] => Some(Pin::Corpus),
+            stored if stored != header_crc(&member[..HEADER_LEN]) => Some(Pin::Probe),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The low 16 bits of the CRC32 of a gzip header, little-endian (RFC 1952 FHCRC).
+fn header_crc(header: &[u8]) -> [u8; 2] {
+    let mut crc = flate2::Crc::new();
+    crc.update(header);
+    (crc.sum() as u16).to_le_bytes()
 }
 
 #[cfg(test)]

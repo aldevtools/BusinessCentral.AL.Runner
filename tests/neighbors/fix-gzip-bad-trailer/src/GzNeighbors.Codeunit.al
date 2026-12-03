@@ -207,4 +207,60 @@ codeunit 50160 "GZ Neighbor Helper"
         Bytes(Values, Lead);
         Join(Lead, Packed, Target);
     end;
+
+    // A valid member of N bytes from Random(256) - 1: deflate cannot shrink them, so the member is longer than 131072 bytes
+    // for N = 200000.
+    procedure NoiseMember(N: Integer; var Packed: Codeunit "Temp Blob")
+    var
+        Plain: Codeunit "Temp Blob";
+        OutS: OutStream;
+        B: Byte;
+        i: Integer;
+    begin
+        Randomize(7);
+        Plain.CreateOutStream(OutS);
+        for i := 1 to N do begin
+            B := Random(256) - 1;
+            OutS.Write(B);
+        end;
+        Compress(Plain, Packed);
+    end;
+
+    // An empty member (deflate 03 00, trailer of 8 zero bytes) with flag byte Flags; with Fhcrc a header CRC of 00 00.
+    procedure EmptyMember(Flags: Integer; Fhcrc: Boolean; var Target: Codeunit "Temp Blob")
+    var
+        Values: List of [Integer];
+        i: Integer;
+    begin
+        Values.Add(31);
+        Values.Add(139);
+        Values.Add(8);
+        Values.Add(Flags);
+        for i := 1 to 6 do
+            Values.Add(0);
+        if Fhcrc then begin
+            Values.Add(0);
+            Values.Add(0);
+        end;
+        Values.Add(3);
+        Values.Add(0);
+        for i := 1 to 8 do
+            Values.Add(0);
+        Bytes(Values, Target);
+    end;
+
+    // The first Count of the bytes B1 to B4.
+    procedure Hex4(B1: Integer; B2: Integer; B3: Integer; B4: Integer; Count: Integer; var Target: Codeunit "Temp Blob")
+    var
+        Values: List of [Integer];
+    begin
+        Values.Add(B1);
+        if Count > 1 then
+            Values.Add(B2);
+        if Count > 2 then
+            Values.Add(B3);
+        if Count > 3 then
+            Values.Add(B4);
+        Bytes(Values, Target);
+    end;
 }

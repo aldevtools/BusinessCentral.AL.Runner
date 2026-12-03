@@ -72,4 +72,85 @@ codeunit 50163 "GZ Neighbor Main Refused Tests"
         H.Member(100, false, Packed);
         H.Check(H.CopyTo(Packed, 81920), 'ok len=100');
     end;
+
+    [Test]
+    procedure Assumed_ThirdMemberCrc0()
+    var
+        Good: Codeunit "Temp Blob";
+        Bad: Codeunit "Temp Blob";
+        Two: Codeunit "Temp Blob";
+        Three: Codeunit "Temp Blob";
+    begin
+        H.Member(13, false, Good);
+        H.Member(13, true, Bad);
+        H.Join(Good, Good, Two);
+        H.Join(Two, Bad, Three);
+        H.Check(H.Decompress(Three, 0, false), StrSubstNo(InvalidData, 26));
+    end;
+
+    [Test]
+    procedure Assumed_Short4141()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        H.Hex4(65, 65, 0, 0, 2, Packed);
+        H.Check(H.Decompress(Packed, 0, false), StrSubstNo(InvalidData, 0));
+    end;
+
+    [Test]
+    procedure Assumed_ShortFlags40()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        H.Hex4(31, 139, 8, 64, 4, Packed);
+        H.Check(H.Decompress(Packed, 0, false), StrSubstNo(InvalidData, 0));
+    end;
+
+    [Test]
+    procedure Assumed_ShortHeaderPrefixFhcrc()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        H.Hex4(31, 139, 8, 2, 4, Packed);
+        H.Check(H.Decompress(Packed, 0, false), 'ok len=0');
+    end;
+
+    [Test]
+    procedure Assumed_BigThenSecondMemberBlockFF()
+    var
+        Big: Codeunit "Temp Blob";
+        Bad: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+        Values: List of [Integer];
+        i: Integer;
+    begin
+        H.NoiseMember(200000, Big);
+        Values.Add(31);
+        Values.Add(139);
+        Values.Add(8);
+        for i := 1 to 7 do
+            Values.Add(0);
+        Values.Add(255);
+        H.Bytes(Values, Bad);
+        H.Join(Big, Bad, Joined);
+        H.Check(H.Decompress(Joined, 0, false), StrSubstNo(InvalidData, 200000));
+    end;
+
+    [Test]
+    procedure Assumed_CopyTo4096_Size262144_Crc0()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        H.Member(262144, true, Packed);
+        H.Check(H.CopyTo(Packed, 4096), StrSubstNo(InvalidData, 258048));
+    end;
+
+    [Test]
+    procedure Assumed_CopyTo4096_Size1MB_Crc0()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        H.Member(1048576, true, Packed);
+        H.Check(H.CopyTo(Packed, 4096), StrSubstNo(InvalidData, 1046752));
+    end;
 }

@@ -18,18 +18,18 @@ codeunit 50162 "GZ Neighbor Refused Tests"
     end;
 
     [Test]
-    procedure Refused_ThirdMemberCrc0()
+    procedure Refused_LargeSecondMemberCrc0()
     var
         Good: Codeunit "Temp Blob";
+        Big: Codeunit "Temp Blob";
         Bad: Codeunit "Temp Blob";
-        Two: Codeunit "Temp Blob";
-        Three: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
     begin
         H.Member(13, false, Good);
-        H.Member(13, true, Bad);
-        H.Join(Good, Good, Two);
-        H.Join(Two, Bad, Three);
-        H.Decompress(Three, 0, false);
+        H.NoiseMember(200000, Big);
+        H.Crc0(Big, Bad);
+        H.Join(Good, Bad, Joined);
+        H.Decompress(Joined, 0, false);
     end;
 
     [Test]

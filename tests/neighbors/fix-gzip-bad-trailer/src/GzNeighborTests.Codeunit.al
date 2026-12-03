@@ -37,7 +37,7 @@ codeunit 50161 "GZ Neighbor Tests"
     end;
 
     [Test]
-    procedure MainKept_MemberThenFourBytesOfMethod99()
+    procedure Changed_MemberThenFourBytesOfMethod99()
     var
         Packed: Codeunit "Temp Blob";
         Tail: Codeunit "Temp Blob";
@@ -51,7 +51,7 @@ codeunit 50161 "GZ Neighbor Tests"
         Values.Add(0);
         H.Bytes(Values, Tail);
         H.Join(Packed, Tail, Joined);
-        H.Decompress(Joined, 0, false);
+        H.Check(H.Decompress(Joined, 0, false), StrSubstNo(InvalidData, 100));
     end;
 
     [Test]
@@ -63,5 +63,103 @@ codeunit 50161 "GZ Neighbor Tests"
         H.Member(100, false, Packed);
         H.Patched(Packed, 4, 32, Flagged);
         H.Check(H.Decompress(Flagged, 0, false), StrSubstNo(InvalidData, 0));
+    end;
+
+    [Test]
+    procedure MainKept_NotGzip200000()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        H.Pattern(200000, Packed);
+        H.Check(H.Decompress(Packed, 0, false), StrSubstNo(InvalidData, 0));
+    end;
+
+    [Test]
+    procedure MainKept_MemberThenHeaderPrefix()
+    var
+        Packed: Codeunit "Temp Blob";
+        Tail: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+    begin
+        H.Member(100, false, Packed);
+        H.Hex4(31, 139, 8, 0, 4, Tail);
+        H.Join(Packed, Tail, Joined);
+        H.Check(H.Decompress(Joined, 0, false), 'ok len=100');
+    end;
+
+    [Test]
+    procedure Changed_BigMemberWithReservedFlag20()
+    var
+        Packed: Codeunit "Temp Blob";
+        Flagged: Codeunit "Temp Blob";
+    begin
+        H.NoiseMember(200000, Packed);
+        H.Patched(Packed, 4, 32, Flagged);
+        H.Check(H.Decompress(Flagged, 0, false), StrSubstNo(InvalidData, 0));
+    end;
+
+    [Test]
+    procedure Changed_BigMemberWithReservedFlagE0()
+    var
+        Packed: Codeunit "Temp Blob";
+        Flagged: Codeunit "Temp Blob";
+    begin
+        H.NoiseMember(200000, Packed);
+        H.Patched(Packed, 4, 224, Flagged);
+        H.Check(H.Decompress(Flagged, 0, false), StrSubstNo(InvalidData, 0));
+    end;
+
+    [Test]
+    procedure Changed_SecondMemberFlagsE0()
+    var
+        Good: Codeunit "Temp Blob";
+        Bad: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+    begin
+        H.Member(13, false, Good);
+        H.EmptyMember(224, false, Bad);
+        H.Join(Good, Bad, Joined);
+        H.Check(H.Decompress(Joined, 0, false), StrSubstNo(InvalidData, 13));
+    end;
+
+    [Test]
+    procedure Changed_SecondMemberHeaderCrc0()
+    var
+        Good: Codeunit "Temp Blob";
+        Bad: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+    begin
+        H.Member(13, false, Good);
+        H.EmptyMember(2, true, Bad);
+        H.Join(Good, Bad, Joined);
+        H.Check(H.Decompress(Joined, 0, false), StrSubstNo(InvalidData, 13));
+    end;
+
+    [Test]
+    procedure Changed_ThirdMemberFlagsE0()
+    var
+        Good: Codeunit "Temp Blob";
+        Bad: Codeunit "Temp Blob";
+        Two: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+    begin
+        H.Member(13, false, Good);
+        H.EmptyMember(224, false, Bad);
+        H.Join(Good, Good, Two);
+        H.Join(Two, Bad, Joined);
+        H.Check(H.Decompress(Joined, 0, false), StrSubstNo(InvalidData, 26));
+    end;
+
+    [Test]
+    procedure Changed_BigThenSecondMemberFlagsE0()
+    var
+        Big: Codeunit "Temp Blob";
+        Bad: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+    begin
+        H.NoiseMember(200000, Big);
+        H.EmptyMember(224, false, Bad);
+        H.Join(Big, Bad, Joined);
+        H.Check(H.Decompress(Joined, 0, false), StrSubstNo(InvalidData, 200000));
     end;
 }
