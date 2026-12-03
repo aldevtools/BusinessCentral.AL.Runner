@@ -335,6 +335,8 @@ mod go_to_key_read_up;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
 mod list_card_action;
+mod no_row_part_cells;
+mod no_row_part_served;
 mod other_record_no_row;
 mod page_get_record;
 mod page_var_modeless_temp;
