@@ -6,8 +6,7 @@
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 use al_builtins::assumptions::Assumption::{
-    ListValidateViewRefresh, TestPageGetFieldControlId, TestpageFilterAfterGetRecordOnlyReads,
-    ValidateUpdateFalseRereadsRow,
+    ListValidateViewRefresh, TestPageGetFieldControlId, ValidateUpdateFalseRereadsRow,
 };
 use al_test_cli::report::Outcome;
 
@@ -19,14 +18,6 @@ const PROBE_READS: &str =
 /// The refusal of a call the cells do not make after the rule ran.
 const UNMEASURED: &str =
     "a call on a page of ListValidateFilterRefresh.al after the page read its row or the view again";
-
-/// The refusal of CurrPage.Update in a repeater control's OnValidate on a tree List page off the cells (al-vm
-/// pages/validate_view_refresh.rs `tree_update_off_cells`).
-pub(super) const TREE_OFF: &str =
-    "CurrPage.Update in the OnValidate of a repeater control on a tree List page (ShowAsTree) outside";
-
-/// The refusal of Last right after a TestPage filter on page 97584 (ListValidateFilterRefresh.al:934).
-const FILTER_LAST: &str = "TestPage Last right after a Filter.SetFilter on a List page opened with OpenEdit";
 
 /// The reporter's test passes: the SetValue reads the row first, the refresh reads it again from the table (the typed name is
 /// gone) and then the row before it in the filtered view, the second SetValue's refresh reads again, and First lands on B.
@@ -65,9 +56,8 @@ fn issue_8717_repro_passes() {
 
 /// Every cell on the issue's page (97583) and on page 97584 passes under list-validate-view-refresh, and every cell on the
 /// List with both row triggers, the List with OnAfterGetCurrRecord only, the Card and the Card of issue 8717 under
-/// validate-update-false-rereads-row. The cell that starts with the test's own filter and Last (:934) refuses at the Last
-/// (al-vm pages/filter.rs `refuse_last_after_filter_landing`: its open reads differ before the rule could run), and the List
-/// without row triggers needs no rule (main gave BC's answer).
+/// validate-update-false-rereads-row. The cell that starts with the test's own filter (:934) keeps main's path (its open
+/// reads differ before the rule could run), and the List without row triggers needs no rule (main gave BC's answer).
 #[test]
 fn probe_cells_pass_on_the_measured_pages() {
     let o = outcomes(PROBE, "LT RFU Tests");
@@ -84,9 +74,6 @@ fn probe_cells_pass_on_the_measured_pages() {
         .iter()
         .filter(|(n, r, marks)| match mark(n) {
             Some(m) => *r != Outcome::Pass || *marks != [m],
-            None if n == "List_ResetAfterTestFilterUpdateFalse" => {
-                !matches!(r, Outcome::NotRun(why) if why.starts_with(FILTER_LAST))
-            }
             None => !marks.is_empty(),
         })
         .collect();
@@ -181,7 +168,7 @@ fn read_only_calls_pass_only_where_measured() {
 
 /// Corpus pull request 1535 (ListValidateViewReads.al): on page 97498, the issue's page with controls of every type, the
 /// issue's cell and the As* reads, OptionCount, GetOption and IsExpanded at its points pass under the rule, and so does
-/// GetField by the Name control's id (al-runner issue 8832); the bad SetValue on Qty keeps main's path, and the tree page refuses.
+/// GetField by the Name control's id (al-runner issue 8832); the bad SetValue on Qty and the tree page keep main's path.
 #[test]
 fn wide_page_reads_pass_where_measured() {
     let o = outcomes(PROBE_READS, "LT RVR Tests");
@@ -201,15 +188,10 @@ fn wide_page_reads_pass_where_measured() {
                     "{n}: {r:?} {marks:?}"
                 )
             }
-            // The tree page 97499: CurrPage.Update in its control's OnValidate refuses (al-vm pages/validate_view_refresh.rs
-            // `tree_update_off_cells`); a GetField before the first step found the control first.
-            _ if n.starts_with("Tree_") => {
-                let got_field: &[_] = match n.as_str() {
-                    "Tree_GetFieldById_BeforeFirstStep" => &[TestPageGetFieldControlId],
-                    _ => &[],
-                };
+            // On the tree GetField finds the control too; the tree keeps main's path.
+            _ if n.starts_with("Tree_GetFieldById_") => {
                 assert!(
-                    matches!(r, Outcome::NotRun(why) if why.starts_with(TREE_OFF)) && *marks == got_field,
+                    *r != Outcome::Pass && *marks == [TestPageGetFieldControlId],
                     "{n}: {r:?} {marks:?}"
                 )
             }
@@ -256,22 +238,4 @@ fn wide_page_reads_need_their_field_type() {
         let o = outcomes(&src.replacen(read, to, 1), "LT RFU Neighbor Tests");
         refused(&o, "Wide_AsIntegerOnText_BetweenSteps");
     }
-}
-
-/// Last right after a TestPage filter refuses only on the facts of ListValidateFilterRefresh.al:639-643 (the test's own OpenEdit,
-/// page 97584 at :134-190: OnAfterGetRecord its only trigger, plain properties). A page run modally (Microsoft's 137038 "SCM
-/// Transfers" shape), a page with Editable = false and a page with another trigger keep main's answer under the assumption.
-#[test]
-fn filter_last_refuses_only_the_cells_open_and_page() {
-    let src = format!(
-        "{}\n{}",
-        include_str!("../../../../tests/neighbors/pin-bump-pages-8717-filter/src/Neighbors.al"),
-        include_str!("../../../../tests/neighbors/pin-bump-pages-8717-filter/src/ModalNeighbors.al")
-    );
-    let o = outcomes(&src, "NB FL Modal Tests");
-    let bad: Vec<_> = o
-        .iter()
-        .filter(|(_, r, marks)| *r != Outcome::Pass || *marks != [TestpageFilterAfterGetRecordOnlyReads])
-        .collect();
-    assert!(o.len() == 4 && bad.is_empty(), "{bad:#?}");
 }

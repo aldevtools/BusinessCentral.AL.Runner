@@ -1300,18 +1300,6 @@ impl Session {
         }
     }
 
-    /// The error of a sum of the field named `field` (its caption; `timestamp` for SystemRowVersion of a temporary table, records/
-    /// temp_row_version.rs) of table `t`, a field whose values are not numbers (`FieldRef.CalcSum`, refs.rs).
-    pub(crate) fn not_numeric_sum(&self, t: &TableDef, field: &str) -> Signal {
-        crate::transactions::al_error_code(
-            &format!(
-                "Cannot calculate a sum of the values in the {field} field in the {} table because one or more values are not normal numeric fields.",
-                self.caption(t)
-            ),
-            "DB:Ok",
-        )
-    }
-
     /// `CalcSums`: the sum of stored number fields over the record's own
     /// filters (corpus record/TestRecordFlowField.al:109-160).
     ///
@@ -1337,7 +1325,6 @@ impl Session {
         let (filters, flow_field_filters) = self.split_filters(rec)?;
         let mut sums = vec![Decimal::ZERO; positions.len()];
         let cx = self.cx_for(rec, &t)?;
-        self.held_version_sum(&cx, &t, rec, positions)?;
         let mut add = |row: &[Value]| -> Result<(), Signal> {
             for (s, &p) in sums.iter_mut().zip(positions) {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;
@@ -1509,6 +1496,9 @@ impl Session {
                 let mut r = rec.borrow_mut();
                 if positions.is_empty() {
                     r.auto_calc.clear();
+                    // The record now calculates nothing of its own accord: its reads no longer rest on what its caller's
+                    // set was (`RecordState::auto_calc_dropped`).
+                    r.auto_calc_dropped = false;
                 } else {
                     for p in positions {
                         if !r.auto_calc.contains(&p) {
@@ -1522,11 +1512,18 @@ impl Session {
         Ok(Value::Boolean(true))
     }
 
-    /// After a row is read into `rec`: the fields of `SetAutoCalcFields`. A by-value copy that did not take its caller's set
-    /// calculates only the fields it set itself (record/filters/ByValueAutoCalcFields.al
-    /// `ByValueAutoCalc_Codeunit_CalleeAddsAutoCalc`).
+    /// After a row is read into `rec`: the fields of `SetAutoCalcFields`. A row read of a by-value copy that did not take its
+    /// caller's SetAutoCalcFields (`RecordState::auto_calc_dropped`) rests on `by-value-record-no-auto-calc`, also when the
+    /// copy set fields of its own (record/filters/ByValueAutoCalcFields.al `ByValueAutoCalc_Codeunit_CalleeAddsAutoCalc`:
+    /// only those are calculated).
     pub(crate) fn auto_calculate(&mut self, rec: &Rec) -> Result<(), Signal> {
-        let auto = rec.borrow().auto_calc.clone();
+        let (auto, dropped) = {
+            let r = rec.borrow();
+            (r.auto_calc.clone(), r.auto_calc_dropped)
+        };
+        if dropped {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ByValueRecordNoAutoCalc);
+        }
         if auto.is_empty() {
             return Ok(());
         }

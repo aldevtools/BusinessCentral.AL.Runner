@@ -312,7 +312,6 @@ fn bccontainerhelper_refuses_every_isolation_and_runner_it_was_not_measured_unde
             app: Some(0),
             runner: Some(50790),
             driver: Some(TestDriver::BcContainerHelper),
-            codeunits: None,
         };
         let opts = RunOptions {
             required_isolation,

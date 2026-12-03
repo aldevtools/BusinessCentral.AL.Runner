@@ -1,36 +1,52 @@
 # key	entry
-CKK Kinds Test::ClearAll_SetterVar_Scalars	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:707
-CKK Kinds Test::ClearAll_SetterVar_Records	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:739
-CKK Kinds Test::ClearAll_SetterVar_Refs	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:762
-CKK Kinds Test::ClearAll_SetterVar_Codeunits	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:788
-CKK Kinds Test::ClearAll_SetterVar_Collections	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:825
-CKK Kinds Test::ClearAll_SetterByValue_Scalars	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:849
-CKK Kinds Test::ClearAll_SetterByValue_Records	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:881
-CKK Kinds Test::ClearAll_SetterByValue_Refs	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:904
-CKK Kinds Test::ClearAll_SetterByValue_Codeunits	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:930
-CKK Kinds Test::ClearAll_SetterByValue_Collections	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:967
-CKK Kinds Test::ClearAll_OwnerMadeGetterReturn_Scalars	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:991
-CKK Kinds Test::ClearAll_OwnerMadeGetterReturn_Records	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1023
-CKK Kinds Test::ClearAll_OwnerMadeGetterReturn_Refs	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1046
-CKK Kinds Test::ClearAll_OwnerMadeGetterReturn_Codeunits	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1072
-CKK Kinds Test::ClearAll_OwnerMadeGetterReturn_Collections	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1109
-CKK Kinds Test::ClearAll_OwnerMadeGetterVar_Scalars	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1133
-CKK Kinds Test::ClearAll_OwnerMadeGetterVar_Records	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1165
-CKK Kinds Test::ClearAll_OwnerMadeGetterVar_Refs	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1188
-CKK Kinds Test::ClearAll_OwnerMadeGetterVar_Codeunits	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1214
-CKK Kinds Test::ClearAll_OwnerMadeGetterVar_Collections	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1251
-CKK Kinds Test::ClearAll_TableNoOwnerRun_Scalars	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1275
-CKK Kinds Test::ClearAll_TableNoOwnerRun_Records	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1307
-CKK Kinds Test::ClearAll_TableNoOwnerRun_Refs	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1330
-CKK Kinds Test::ClearAll_TableNoOwnerRun_Codeunits	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1356
-CKK Kinds Test::ClearAll_TableNoOwnerRun_Collections	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1393
-CKK Kinds Test::ClearAll_SetterVarHandlesOnly_Codeunits	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1417
-CKK Kinds Test::ClearAll_CallerHandsNested_Codeunits	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al:1450
-CKL Late Binding Test::LateBinding_CallerMade_SetterVar	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitLateBinding.al:209
-CKL Late Binding Test::LateBinding_OwnerMade_GetterVar	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitLateBinding.al:226
-CKL Late Binding Test::LateBinding_CallerMade_NestedHandle	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitLateBinding.al:243
-CKW Whse Shape Test::WhseRegister_Primed_Run	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitWhseRegister.al:329
-CKW Whse Shape Test::WhseRegister_OneEntry_Run	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitWhseRegister.al:350
-CKW Whse Shape Test::WhseRegister_NeverUsed_Run	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitWhseRegister.al:363
-CKW Whse Shape Test::WhseRegister_Primed_DirectCall	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitWhseRegister.al:384
-CKW Whse Shape Test::WhseRegister_Primed_NestedHandle	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitWhseRegister.al:405
+CKK Kinds Test::ClearAll_SetterVar_Scalars	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_SetterVar_Records	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_SetterVar_Refs	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_SetterVar_Codeunits	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_SetterVar_Collections	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_SetterByValue_Scalars	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_SetterByValue_Records	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_SetterByValue_Refs	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_SetterByValue_Codeunits	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_SetterByValue_Collections	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_OwnerMadeGetterReturn_Scalars	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_OwnerMadeGetterReturn_Records	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_OwnerMadeGetterReturn_Refs	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_OwnerMadeGetterReturn_Codeunits	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_OwnerMadeGetterReturn_Collections	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_OwnerMadeGetterVar_Scalars	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_OwnerMadeGetterVar_Records	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_OwnerMadeGetterVar_Refs	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_OwnerMadeGetterVar_Codeunits	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_OwnerMadeGetterVar_Collections	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_TableNoOwnerRun_Scalars	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_TableNoOwnerRun_Records	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_TableNoOwnerRun_Refs	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_TableNoOwnerRun_Codeunits	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_TableNoOwnerRun_Collections	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_SetterVarHandlesOnly_Codeunits	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKK Kinds Test::ClearAll_CallerHandsNested_Codeunits	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKL Late Binding Test::LateBinding_CallerMade_SetterVar	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKL Late Binding Test::LateBinding_OwnerMade_GetterVar	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKL Late Binding Test::LateBinding_CallerMade_NestedHandle	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKW Whse Shape Test::WhseRegister_Primed_Run	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKW Whse Shape Test::WhseRegister_OneEntry_Run	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKW Whse Shape Test::WhseRegister_NeverUsed_Run	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKW Whse Shape Test::WhseRegister_Primed_DirectCall	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKW Whse Shape Test::WhseRegister_Primed_NestedHandle	ASSUMED clear-all-store-global-kinds (merged corpus PR 1587)
+CKT Register Test::TableNoReg_Primed_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::TableNoReg_Peeked_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::TableNoReg_NeverCalled_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::TableNoReg_RunBeforeShare_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::TableNoReg_RunThenPrimed_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::TableNoReg_Primed_PlainOwner	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::TableNoReg_NeverCalled_PlainOwner	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::TableNoReg_RunBeforeShare_PlainOwner	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::DeepReg_Primed_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::DeepReg_Peeked_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::DeepReg_NeverCalled_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::DeepReg_RunBeforeShare_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::CycReg_Primed_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::CycReg_Peeked_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::CycReg_NeverCalled_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
+CKT Register Test::CycReg_RunBeforeShare_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)

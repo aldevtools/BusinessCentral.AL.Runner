@@ -1,6 +1,6 @@
 //! The YAML reader of `ReadFromYaml`: a libyaml-style scanner (`scan`), a parser and the conversion to the tree BC hands
 //! on to JSON. Every rule here is measured by the cells of the corpus probes of al-runner issue 8580, identical on every
-//! BC major the corpus runs, pinned:
+//! BC major the corpus runs, read through the assumption `read-from-yaml-probed-shapes` until they are pinned:
 //! - PR 1493 `tests/al-language/json/JsonYamlBlankLines.al` (codeunit 75620),
 //! - PR 1515 `tests/al-language/json/JsonYamlUtf8.al` (codeunit 75621),
 //! - PR 1519 `tests/al-language/json/JsonYamlPunctMatrix.al` (codeunit 75623),

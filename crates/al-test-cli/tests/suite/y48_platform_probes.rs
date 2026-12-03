@@ -10,6 +10,9 @@ use al_test_cli::report::Outcome;
 use al_test_cli::runtime::run_codeunit;
 use al_vm::Engine;
 
+/// The build the helpers run as unless a test names another.
+const BC: &str = "27.5.0.0";
+
 fn system_app_files() -> Vec<(String, String)> {
     let bytes = std::fs::read(al_testfiles::system_app()).unwrap();
     read_package(&bytes).expect("System.app reads").1
@@ -23,13 +26,40 @@ pub(crate) fn outcomes(main: &str) -> Vec<(String, Outcome)> {
 /// [`outcomes`] with the id of the app under test chosen (a platform table lists apps by Guid).
 fn outcomes_app(app_id: &str, main: &str) -> Vec<(String, Outcome)> {
     let (engine, l) = compile_on_system(app_id, main);
+    tests_of(&engine, &l, "T", false)
+}
+
+/// [`outcomes`] with each test alone (`run_codeunit_each_test_alone`): for tests that pin one test's result, not what an
+/// earlier refused test leaves (ADR-083).
+pub(crate) fn outcomes_alone(main: &str) -> Vec<(String, Outcome)> {
+    let (engine, l) = compile_on_system("main", main);
+    tests_of(&engine, &l, "T", true)
+}
+
+/// The outcome of each test of codeunit `codeunit`: in declaration order in one session, or each `alone`.
+fn tests_of(
+    engine: &std::sync::Arc<Engine>,
+    l: &al_sema::lower::Lowered,
+    codeunit: &str,
+    alone: bool,
+) -> Vec<(String, Outcome)> {
     let oi = l
         .program
         .objects
         .iter()
-        .position(|o| o.name == "T")
-        .expect("test codeunit T");
-    run_codeunit(&engine, &l, oi)
+        .position(|o| o.name == codeunit)
+        .unwrap_or_else(|| panic!("test codeunit {codeunit}"));
+    if alone {
+        al_testrun::runtime::run_codeunit_each_test_alone(
+            engine,
+            l,
+            oi,
+            al_testrun::isolation::TestIsolation::Codeunit,
+            &mut Vec::new(),
+        )
+    } else {
+        run_codeunit(engine, l, oi)
+    }
 }
 
 /// The outcome of each test of the codeunit named `codeunit` in `main` (compiled as [`outcomes`] does), with the assumptions
@@ -44,7 +74,51 @@ pub(crate) fn outcomes_with_hits_app(
     main: &str,
     codeunit: &str,
 ) -> Vec<(String, Outcome, Vec<Assumption>)> {
+    with_hits(app_id, main, codeunit, false)
+}
+
+/// [`outcomes_with_hits_app`] with each test alone (`run_codeunit_each_test_alone`): for tests that pin one test's
+/// result, not what an earlier refused test leaves (ADR-083).
+pub(crate) fn outcomes_with_hits_app_alone(
+    app_id: &str,
+    main: &str,
+    codeunit: &str,
+) -> Vec<(String, Outcome, Vec<Assumption>)> {
+    with_hits(app_id, main, codeunit, true)
+}
+
+fn with_hits(app_id: &str, main: &str, codeunit: &str, alone: bool) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let (engine, l) = compile_on_system(app_id, main);
+    run_with_hits(&engine, &l, codeunit, alone)
+}
+
+/// The tests of every codeunit of `main` whose name `pick` takes, compiled once and run as the BC build `bc` (for example
+/// "28.5.0.0"), each codeunit with its own isolation, with the assumptions each test went through.
+pub(crate) fn outcomes_with_hits_on(
+    bc: &str,
+    main: &str,
+    pick: impl Fn(&str) -> bool,
+) -> Vec<(String, Outcome, Vec<Assumption>)> {
+    let (engine, l) = compile_on_system_edited(bc, "main", main, |_| {});
+    let names: Vec<String> = l
+        .program
+        .objects
+        .iter()
+        .map(|o| o.name.clone())
+        .filter(|n| pick(n))
+        .collect();
+    names
+        .iter()
+        .flat_map(|n| run_with_hits(&engine, &l, n, false))
+        .collect()
+}
+
+fn run_with_hits(
+    engine: &std::sync::Arc<Engine>,
+    l: &al_sema::lower::Lowered,
+    codeunit: &str,
+    alone: bool,
+) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let oi = l
         .program
         .objects
@@ -52,19 +126,29 @@ pub(crate) fn outcomes_with_hits_app(
         .position(|o| o.name == codeunit)
         .unwrap_or_else(|| panic!("test codeunit {codeunit}"));
     let mut hits = Vec::new();
-    let o = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
-        oi,
-        None,
-        al_testrun::isolation::TestIsolation::Codeunit,
-        None,
-        &mut Vec::new(),
-        &mut Vec::new(),
-        &mut hits,
-        None,
-        al_testrun::host::RunClock::begin(),
-    );
+    let o = if alone {
+        al_testrun::runtime::run_codeunit_each_test_alone(
+            engine,
+            l,
+            oi,
+            al_testrun::isolation::TestIsolation::Codeunit,
+            &mut hits,
+        )
+    } else {
+        al_testrun::runtime::run_codeunit_full(
+            engine,
+            l,
+            oi,
+            None,
+            al_testrun::isolation::TestIsolation::Codeunit,
+            None,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut hits,
+            None,
+            al_testrun::host::RunClock::begin(),
+        )
+    };
     o.into_iter()
         .map(|(name, outcome)| {
             let h = hits
@@ -79,28 +163,25 @@ pub(crate) fn outcomes_with_hits_app(
 
 /// `main` as the app `app_id` on the System app, compiled, and an engine for it that runs as BC 27.5.
 fn compile_on_system(app_id: &str, main: &str) -> (std::sync::Arc<Engine>, al_sema::lower::Lowered) {
-    compile_on_system_edited(app_id, main, |_| {})
+    compile_on_system_edited(BC, app_id, main, |_| {})
 }
 
 /// [`outcomes`] of a program changed by `edit` before the engine is made, with `skipped` as the dependency apps the run
-/// skipped (`Engine::skipped_apps`): for shapes a source alone does not make, such as a shell of an uncompiled app.
+/// skipped (`Engine::skipped_apps`): for shapes a source alone does not make, such as a shell of an uncompiled app. Each
+/// test runs alone (`run_codeunit_each_test_alone`).
 pub(crate) fn outcomes_edited(
     main: &str,
     edit: impl FnOnce(&mut al_ir::Program),
     skipped: Vec<String>,
 ) -> Vec<(String, Outcome)> {
-    let (mut engine, l) = compile_on_system_edited("main", main, edit);
+    let (mut engine, l) = compile_on_system_edited(BC, "main", main, edit);
     std::sync::Arc::get_mut(&mut engine).expect("not shared").skipped_apps = skipped;
-    let oi = l
-        .program
-        .objects
-        .iter()
-        .position(|o| o.name == "T")
-        .expect("test codeunit T");
-    run_codeunit(&engine, &l, oi)
+    // Each test alone: its users pin one test's result, not what an earlier refused test leaves (ADR-083).
+    tests_of(&engine, &l, "T", true)
 }
 
 fn compile_on_system_edited(
+    bc: &str,
     app_id: &str,
     main: &str,
     edit: impl FnOnce(&mut al_ir::Program),
@@ -137,9 +218,7 @@ fn compile_on_system_edited(
     let engine = Engine::with_target(
         std::sync::Arc::new(program),
         blocked,
-        Some(al_version::Target::for_bc(
-            al_version::BcVersion::parse("27.5.0.0").unwrap(),
-        )),
+        Some(al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap())),
     );
     (engine, l)
 }

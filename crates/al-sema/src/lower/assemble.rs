@@ -975,9 +975,8 @@ pub(crate) fn lower_core(
             .collect(),
         uncompiled_subscribers,
         tdd_stubs: tdd_stub_list(checked, &tdd_sites),
-        // `alcodes::duplicate_ids` lets a moved table stub of a dependency's table compile (al-runner issue 7914); only
-        // a stub of a dependency package with other fields or keys than the live table's is unmeasured.
-        assumes: if ws.has_unmeasured_moved_table_stub() {
+        // `alcodes::duplicate_ids` lets a moved table stub of a dependency's table compile (al-runner issue 7914).
+        assumes: if ws.has_moved_table_stub() {
             vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency]
         } else {
             Vec::new()
@@ -1921,8 +1920,9 @@ fn split_pages(staged: &mut StagedList, provided: &(dyn Fn(usize) -> bool + Sync
             continue;
         }
         // The properties of the controls the `modify` blocks change, before any applies.
-        for (ci, before) in mods.before {
-            page.controls[ci].props = before;
+        for (ci, (props, arithmetic)) in mods.before {
+            page.controls[ci].props = props;
+            page.controls[ci].client_arithmetic = arithmetic;
         }
         for c in &mut page.controls {
             c.ext_triggers.clear();
@@ -2001,6 +2001,7 @@ fn split_pages(staged: &mut StagedList, provided: &(dyn Fn(usize) -> bool + Sync
                     name: m.name,
                     props: m.props,
                     triggers: m.triggers,
+                    client_arithmetic: m.client_arithmetic,
                 });
         }
         for (name, e, r) in std::mem::take(&mut page.ext_triggers) {

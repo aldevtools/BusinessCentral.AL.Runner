@@ -2,12 +2,12 @@
 //! field (`field_relation::relation_columns` writes 0 there, pinned for Record reads by
 //! metadata/platform-tables/FieldRelationFieldNo.al:161-260).
 //!
-//! The readers metadata/platform-tables/FieldRelationFieldNoReaders.al pins read that 0; every other reader of it is
-//! refused. A temporary Field record keeps what AL wrote into
+//! The readers corpus PR 1477 measured (FieldRelationFieldNoReaders.al, not yet pinned) run under the assumption
+//! `relation-field-no-readers`; every other reader of that 0 is refused. A temporary Field record keeps what AL wrote into
 //! it; a Record variable's reads are not touched here (pinned by FieldRelationFieldNo.al:161-260).
 //!
 //! the readers of that RelationFieldNo 0 other than a Record variable. `relation_field_no_read` is
-//! the allowlist of the readers FieldRelationFieldNoReaders.al pins;
+//! the allowlist of the readers corpus PR 1477 measured (assumption `relation-field-no-readers`);
 //! every other reader refuses. `RecordRefTraces` (a `Session` field) keeps how each RecordRef buffer
 //! over the database Field table reached its row and which filters on RelationFieldNo
 //! FieldRef.SetRange, FieldRef.SetFilter and SetView set, fed from `recordref_op`. Called from
@@ -17,6 +17,7 @@
 //! (`pages/`); `queries.rs` raises the measured Query.Open error.
 
 use super::pos;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{LibraryValue, RecordState, Value};
@@ -119,7 +120,7 @@ pub(crate) enum Reader {
     PageView,
 }
 
-/// The readers FieldRelationFieldNoReaders.al pins read the 0; every other one is refused.
+/// The readers FieldRelationFieldNoReaders.al measured (corpus PR 1477) mark the assumption; every other one is refused.
 /// - `FieldRef.Value` of a row reached as [`Reach`] names, unchanged since (:148, :174, :198, :235);
 /// - a RecordRef Count, FindSet or Next whose filters on RelationFieldNo are all [`FilterSource::MeasuredOnRecordRef`]
 ///   (:283-325);
@@ -134,9 +135,12 @@ pub(crate) fn relation_field_no_read(r: Reader) -> Result<(), String> {
             PageOpen::CardOpenView | PageOpen::CardTrappedStaticRunWithRecord,
             ControlRead::AsInteger,
         )
-        | Reader::PageFilter(PageOpen::ListOpenView) => Ok(()),
+        | Reader::PageFilter(PageOpen::ListOpenView) => {
+            assume(Assumption::RelationFieldNoReaders);
+            Ok(())
+        }
         other => Err(format!(
-            "{} of the Field table's RelationFieldNo is not measured where a TableRelation names no field (FieldRelationFieldNoReaders.al pins only its readers)",
+            "{} of the Field table's RelationFieldNo is not measured where a TableRelation names no field (docs/probes-needed.md, relation-field-no-readers)",
             other.describe()
         )),
     }

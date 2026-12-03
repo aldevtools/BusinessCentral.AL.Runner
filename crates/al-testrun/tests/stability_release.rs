@@ -75,6 +75,7 @@ codeunit {id} "Release Tests {i}"
 
 fn manifest() -> Manifest {
     Manifest {
+        implied_dependencies: Vec::new(),
         publisher: "Me".into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -87,6 +88,7 @@ fn manifest() -> Manifest {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,

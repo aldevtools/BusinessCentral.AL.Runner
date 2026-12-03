@@ -2,17 +2,5 @@
 # The neighbors with CollapseAll and with OnAfterGetCurrRecord (al-runner issue 8882): main raised no error and saved nothing
 # when the filter left the tree's first row out; the head saves the row and raises the filtered-view error, as BC does. Their
 # pages read as pages 97678 and 97679 of corpus PR 1554, whose cells measure the same steps.
-LT TDN Tests::DropTreeCollapsed_FirstRow	PINNED tests/al-language/pages/currpage/TreeValidateFilterShapes.al:968
-LT TDN Tests::DropTreeCurr_FirstRow	PINNED tests/al-language/pages/currpage/TreeValidateFilterShapes.al:996
-# Corpus bump to dd02a9fc: the flags of the entries it deletes drop from these rows; the rest of each result is main's.
-LT TDN Close Tests::FirstRowDrops_ThenValueAndClose	REFUSED a tree page of TreeValidateFilterRefresh.al or TreeValidateFilterShapes.al after a SetValue whose filter left the row out of the view (not measured)
-# The same steps and rows as these corpus cells (al-vm pages/validate_view_cells.rs TREE_CELLS, TREE_LINES_CELLS, TREE_DROP_CELLS).
-LT TDN Left Page Tests::LeftPage1_FirstRowDrops	PINNED tests/al-language/pages/currpage/TreeValidateFilterRefresh.al:1300
-LT TDN Left Page Tests::LeftPage2_KeepSavesTheRow	PINNED tests/al-language/pages/currpage/TreeValidateFilterRefresh.al:794
-LT TDN Shape Tests::ChildInG0_LastRowDrops	PINNED tests/al-language/pages/currpage/TreeValidateFilterRefresh.al:1460
-LT TDN Shape Tests::FlatLastRowG0Drops	PINNED tests/al-language/pages/currpage/TreeValidateFilterRefresh.al:1472
-LT TDN Shape Tests::GroupsG0G2G1_FirstRowDrops	PINNED tests/al-language/pages/currpage/TreeValidateFilterRefresh.al:1436
-LT TDN Shape Tests::GroupsG1G0G2_LastRowDrops	PINNED tests/al-language/pages/currpage/TreeValidateFilterRefresh.al:1448
-LT TDN Shape Tests::GroupsG5G1G0_MiddleRowDrops	PINNED tests/al-language/pages/currpage/TreeValidateFilterRefresh.al:1424
-LT TDN Shape Tests::ListFlatLastRowG0Drops	PINNED tests/al-language/pages/currpage/TreeValidateFilterRefresh.al:1484
-Repro Tree Drop Tests::FirstRowSetRangeDropsRow_RaisesValidationError	PINNED tests/al-language/pages/currpage/TreeValidateFilterRefresh.al:1370
+LT TDN Tests::DropTreeCollapsed_FirstRow	ASSUMED tree-validate-view-refresh (corpus PR 1554 :968)
+LT TDN Tests::DropTreeCurr_FirstRow	ASSUMED tree-validate-view-refresh (corpus PR 1554 :996)

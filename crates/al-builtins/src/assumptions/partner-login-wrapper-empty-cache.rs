@@ -5,12 +5,7 @@ PartnerLoginWrapperEmptyCache => {
     probe: r#"Merged corpus PR 1571 (aldevtools/BusinessCentral.AL.Language.Tests, merge commit d8e9357fe on master, not in the pinned corpus): corpus-pr1571:"LT LM Login Cache Tests"/L1Memo_AfterLogin (LmLoginCacheTests.al:481, results at :35-38, cell L1), corpus-pr1571:"LT LM Login Cache Tests"/G3Memo_AfterLogin (:504, results at :39-42, cell G3: "LT LM XA G3 Memo A" 75890 of LmXaLoginCaches.al, four Booleans and two temporary Records, ends Checked Yes, Activated No, Loaded Yes, Disabled No, the setup copy empty with no filter, the second temporary Record empty with the filter "Company Name: ''", in both kinds of session), corpus-pr1571:"LT LM Login Cache Tests"/L1Memo_TestAddsSetupRow (:615) and corpus-pr1571:"LT LM Login Cache Tests B"/AllCaches_SecondCodeunit (:645); measured in both kinds of session (the first table asked is "User Login" 9008, or a login subscriber's own write) on a local BC of the newest supported major, and by the CI matrix on the three supported majors in one kind. The wrapper probe, open corpus PR 1715 (aldevtools/BusinessCentral.AL.Language.Tests, head 7cf385767): corpus-pr1715:"LT LW Login Wrapper A"/WrapperEmptySetup_AfterLogin (LwLoginWrapperTests.al:216, results at :26-30, cell W1: the same fill reached through "LT LW XA Wrapper" 98904 of LwXaLoginWrapper.al, not SingleInstance, bound automatically, whose subscribers of codeunit 49's events only raise its own events, gives the same values), corpus-pr1715:"LT LW Login Wrapper A"/WrapperEmptySetup_SecondTest (:278) and corpus-pr1715:"LT LW Login Wrapper B"/WrapperCaches_SecondCodeunit (:359); measured on a local BC of each of the three supported majors in both kinds of session (a second local leg ran the test codeunits three times in a row: the cache loaded on 9008 in the first run and on 98456 "LT LM XA Write", the first partner write of the login inside a login subscriber, in the second and third; header of LwLoginWrapperTests.al), the same W1 values in both kinds and on all three majors."#,
     awaiting: Awaiting {
         issues: &[9512, 9690, 9699],
-        files: &[
-            "tests/al-language/events/platform-triggers/LmLoginCacheTests.al",
-            "tests/al-language-xapp-a/LmXaLoginCaches.al",
-            "tests/al-language/events/platform-triggers/LwLoginWrapperTests.al",
-            "tests/al-language-xapp-a/LwXaLoginWrapper.al",
-        ],
+        cases: &[r#"corpus-pr1571:"LT LM Login Cache Tests""#, r#"corpus-pr1571:"LT LM Login Cache Tests B""#, r#"corpus-pr1571:"LT LM XA G3 Memo A""#, r#"corpus-pr1715:"LT LW Login Wrapper A""#, r#"corpus-pr1715:"LT LW Login Wrapper B""#, r#"corpus-pr1715:"LT LW XA Wrapper""#],
         since: "2026-11-29",
     },
 }

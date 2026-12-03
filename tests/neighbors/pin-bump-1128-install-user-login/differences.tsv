@@ -1,5 +1,0 @@
-# key	entry
-<baseline>	ASSUMED install-user-login-other-company (corpus probe PR 1639)
-NB UL Tests::OtherCompany_CompanyOpenRead	PINNED tests/al-language/install-upgrade/IsInstallSessionTests.al:93
-NB UL Tests::OtherCompany_InstallCodeRead	PINNED tests/al-language/install-upgrade/IsInstallSessionTests.al:93
-NB UL Tests::SessionCompany_InstallCodeRead	PINNED tests/al-language/install-upgrade/IsInstallSessionTests.al:88

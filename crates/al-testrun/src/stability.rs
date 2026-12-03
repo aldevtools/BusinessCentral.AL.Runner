@@ -41,6 +41,7 @@ pub const PRESET_ALL: &str = r#"{
     "order.methods": ["declared", "reverse"],
     "workDate.offset": ["+0D", "+1Y"],
     "order.codeunits": ["declared", "reverse"],
+    "order.installs": ["declared", "reverse"],
     "random.hostSeed": { "range": [2, 2147483647], "samples": 1 },
     "guid.seed": { "range": [2, 2147483647], "samples": 1 },
     "clock.date": ["+0D", "+1Y"],
@@ -109,6 +110,8 @@ pub const DIMENSIONS: &[Dimension] = &[
     dim("order.methods", Class::Safe, true, "declared"),
     dim("workDate.offset", Class::Safe, true, "+0D"),
     dim("order.codeunits", Class::Safe, true, "declared"),
+    // ADR-082 decision 3: apps with no dependency path between them install in another order.
+    dim("order.installs", Class::Safe, true, "declared"),
     dim("random.hostSeed", Class::Safe, true, "1"),
     dim("guid.seed", Class::Safe, true, "1"),
     dim("clock.date", Class::Safe, true, "+0D"),
@@ -390,6 +393,10 @@ pub struct Perturb {
     pub clock_date: Option<DateShift>,
     /// `order.codeunits`: the order test codeunits run in when they share the database (`--isolation disabled`).
     pub codeunit_order: MethodOrder,
+    /// `order.installs` (ADR-082 decision 3): the order the partner apps with no dependency path between them install in
+    /// (`install_ranks::arranged_ranks`, read by `install::InstallView`). Dependency order is kept; Microsoft's apps and
+    /// the test-toolkit apps keep their place.
+    pub install_order: MethodOrder,
     /// `random.hostSeed`: the seed of the session's `Random` before AL calls `Randomize`.
     pub host_seed: Option<i32>,
     /// `guid.seed`: the seed of `CreateGuid` and new SystemIds.
@@ -464,6 +471,9 @@ impl Perturb {
         }
         if let Some(e) = self.environment {
             k.push(format!("environment={}", environment_text(e)));
+        }
+        if self.install_order != MethodOrder::Declared {
+            k.push(format!("installs={:?}", self.install_order));
         }
         k.join(";")
     }
@@ -907,15 +917,15 @@ fn time_of_day(s: &str) -> Option<i64> {
 pub fn apply(p: &mut Perturb, name: &str, v: &Json) -> Result<String, String> {
     let bad = |what: &str| format!("the dimension \"{name}\" takes {what}, not {v}");
     match name {
-        "order.methods" | "order.codeunits" => {
+        "order.methods" | "order.codeunits" | "order.installs" => {
             let s = v
                 .as_str()
                 .ok_or_else(|| bad("\"declared\", \"reverse\" or \"shuffle:SEED\""))?;
             let order = order_of(s).ok_or_else(|| bad("\"declared\", \"reverse\" or \"shuffle:SEED\""))?;
-            if name == "order.methods" {
-                p.method_order = order;
-            } else {
-                p.codeunit_order = order;
+            match name {
+                "order.methods" => p.method_order = order,
+                "order.codeunits" => p.codeunit_order = order,
+                _ => p.install_order = order,
             }
             Ok(s.to_string())
         }
@@ -1297,6 +1307,7 @@ pub enum Kind {
     Pass,
     Fail,
     NotRun,
+    Skipped,
 }
 
 impl Kind {
@@ -1305,6 +1316,7 @@ impl Kind {
             crate::Outcome::Pass => Kind::Pass,
             crate::Outcome::Fail(_) => Kind::Fail,
             crate::Outcome::NotRun(_) => Kind::NotRun,
+            crate::Outcome::Skipped(_) => Kind::Skipped,
         }
     }
 
@@ -1313,6 +1325,7 @@ impl Kind {
             Kind::Pass => "pass",
             Kind::Fail => "fail",
             Kind::NotRun => "not run",
+            Kind::Skipped => "skipped",
         }
     }
 }
@@ -1336,7 +1349,9 @@ impl Change {
     /// A pass that became a failure or a failure that became a pass: a finding. A change to or from "not run" is
     /// listed apart (ADR-058 section 6).
     pub fn is_flip(&self) -> bool {
-        self.base != Kind::NotRun && self.outcome != Kind::NotRun
+        ![self.base, self.outcome]
+            .iter()
+            .any(|k| matches!(k, Kind::NotRun | Kind::Skipped))
     }
 }
 
@@ -1486,6 +1501,27 @@ mod tests {
             let e = refused(text);
             assert!(e.contains(want), "{text}: {e}");
         }
+    }
+
+    /// `order.installs` (ADR-082 decision 3): a safe dimension of the preset `all`, not of `microsoft`; `reverse` keys an
+    /// install baseline of its own and is not the base.
+    #[test]
+    fn the_install_order_is_a_dimension_with_its_own_install_baseline() {
+        let c = cfg(r#"{ "format": 1, "dimensions": { "order.installs": ["declared", "reverse"] } }"#);
+        let vs = variants(&c, 4711, DEFAULT_MAX_VARIANTS).unwrap();
+        let lines: Vec<String> = vs.iter().map(Variant::describe).collect();
+        assert_eq!(lines, ["base", "order.installs=reverse"]);
+        let p = &vs[1].perturb;
+        assert_eq!(p.install_order, MethodOrder::Reverse);
+        assert!(!p.is_base());
+        assert!(p.host_key().contains("installs=Reverse"), "{}", p.host_key());
+        assert!(
+            !vs[0].perturb.host_key().contains("installs="),
+            "{}",
+            vs[0].perturb.host_key()
+        );
+        assert!(PRESET_ALL.contains("order.installs"));
+        assert!(!PRESET_MICROSOFT.contains("order.installs"));
     }
 
     /// The environment of a cell is a host value its install baseline is built under (ADR-058 section 3: cells that

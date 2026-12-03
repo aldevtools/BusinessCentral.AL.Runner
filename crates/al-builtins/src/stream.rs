@@ -115,13 +115,13 @@ pub struct BlobBuf {
     /// ([`unread_content_blob`]): `Format` shows `*` (corpus:"LT Y49 FieldRef Text"/TbAppend_FieldIndexValue_AllTypes) and a comparison
     /// sees a Blob with content (`blob_compare`). A copy does not keep it.
     pub unread_content: bool,
-    /// An Insert did not store this Blob the record never loaded (al-vm `records/blob_saves.rs`, issue 9286,
-    /// record/lt-blob-field-assign/BlobInsertUnloaded.al): the bytes stay, so it answers HasValue
+    /// An Insert did not store this Blob the record never loaded (al-vm `records/blob_saves.rs`, assumption
+    /// `blob-never-loaded-not-stored`, issue 9286, corpus pull request 1631): the bytes stay, so it answers HasValue
     /// Yes. A temporary row's buffer loads empty at `CalcFields` (T12, T13, I1); a database record's own keeps it (I4).
     /// A stream write clears it; a copy does not keep it.
     pub never_loaded_insert: bool,
     /// The buffer is the unloaded copy (`temp_row`) a temporary Get, GetBySystemId or FindFirst handed out (al-vm
-    /// `Session::measured_temp_read`, BlobInsertUnloadedTemp.al:286), or the unloaded Blob a
+    /// `Session::measured_temp_read`, BlobInsertUnloadedTemp.al:286 of corpus pull request 1670), or the unloaded Blob a
     /// temporary Rename kept (`Session::renamed_blob`). Other temporary reads keep main's answer. A copy does not keep it.
     pub temp_read: bool,
     /// A Write of a value other than a Text went through a UTF-16 OutStream to this buffer. A UTF-16 Read(Text) of such bytes
@@ -268,9 +268,6 @@ pub fn is_unloaded_write_mark(what: &str) -> bool {
 pub fn render_pending_error(report: &str) -> Signal {
     if crate::placeholder_output::is_placeholder(report) {
         return crate::placeholder_output::refusal(report);
-    }
-    if report == crate::stream_msdos_acute::MARK {
-        return crate::stream_msdos_acute::refusal();
     }
     if report == UNLOADED_WRITE {
         return Signal::Unsupported(
@@ -1215,9 +1212,7 @@ fn blob_create_in(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> 
     let placeholder = pending
         .as_deref()
         .is_some_and(crate::placeholder_output::is_placeholder);
-    // The byte of a U+0301 an MS-DOS stream wrote is read only by ReadFromYaml from such a stream (`stream_msdos_acute`).
-    let acute = pending.as_deref() == Some(crate::stream_msdos_acute::MARK);
-    if pending.as_deref() != Some(QUERY_METADATA) && !carried && !placeholder && !acute {
+    if pending.as_deref() != Some(QUERY_METADATA) && !carried && !placeholder {
         b.borrow().observe()?;
     }
     b.borrow_mut().line_breaks.in_creates += 1;
@@ -1269,9 +1264,6 @@ fn blob_has_value(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> 
     let buf = b.borrow();
     if buf.render_pending.as_deref() == Some(QUERY_METADATA) {
         return Ok(Value::Boolean(true));
-    }
-    if let Some(has) = crate::stream_msdos_acute::has_value(buf.render_pending.as_deref(), &buf.bytes) {
-        return Ok(Value::Boolean(has));
     }
     // The stored content of an imported PNG has a value (corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream,
     // onprem corpus:"LT S Media Files"/Media_ImportFile_ExportFile `hascontent=Yes`); its bytes are not pinned.
@@ -2363,30 +2355,6 @@ pub(crate) fn in_stream_rest(stream: &mut Value) -> Result<Vec<u8>, Signal> {
     with_in(Some(stream), |st| Ok(st.rest()))
 }
 
-/// The encoding, the read position and the bytes from that position on of an `InStream` whose buffer holds the mark `mark`,
-/// past that mark; `None` for any other stream. The stream does not move; its other refusals stand (`refuse_use`).
-pub(crate) fn in_stream_marked(stream: &mut Value, mark: &str) -> Result<Option<(Encoding, usize, Vec<u8>)>, Signal> {
-    let mut g = in_state(Some(stream))?;
-    let LibraryValue::InStream(s) = &mut *g else {
-        return Ok(None);
-    };
-    let Source::Live(b) = &s.source else {
-        return Ok(None);
-    };
-    let bytes = {
-        let mut buf = b.borrow_mut();
-        if buf.render_pending.as_deref() != Some(mark) {
-            return Ok(None);
-        }
-        buf.line_breaks.in_uses += 1;
-        let seen = buf.visible();
-        seen[s.pos.min(seen.len())..].to_vec()
-    };
-    s.uses += 1;
-    refuse_use(s, false, false)?;
-    Ok(Some((s.enc, s.pos, bytes)))
-}
-
 /// The read position of an `InStream` argument, 0 at its start.
 pub(crate) fn in_stream_pos(stream: &mut Value) -> Result<usize, Signal> {
     with_in(Some(stream), |st| Ok(st.pos))
@@ -2468,25 +2436,7 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         Some(n) => text.chars().take(n).collect(),
         None => text,
     };
-    let acute = crate::stream_msdos_acute::applies(enc, &text);
-    let bytes = if acute {
-        crate::stream_msdos_acute::encode(&text, |part| write_text_encode(enc, part))?
-    } else {
-        write_text_encode(enc, &text)
-    };
-    write_text_bytes(&b, &bytes, &text);
-    if acute {
-        crate::stream_msdos_acute::mark(&b)?;
-    }
-    if a.len() == 1 {
-        b.borrow_mut().line_breaks.note_text_write(enc);
-    }
-    Ok(Value::Integer(bytes.len() as i32))
-}
-
-/// The bytes `OutStream.WriteText` writes for `text` on a stream of `enc`.
-fn write_text_encode(enc: Encoding, text: &str) -> Vec<u8> {
-    if enc == Encoding::MsDos && text.contains('\u{A7}') {
+    let bytes = if enc == Encoding::MsDos && text.contains('\u{A7}') {
         // `OutStream.WriteText` writes `§` to an MS-DOS stream as the code page's 0x15 (corpus PR 1549
         // JsonYamlFinalStreams.al:95 `sect-m-*`, read back by ReadFromYaml as U+0015). Only this writer is measured.
         crate::assumptions::assume(crate::assumptions::Assumption::ReadFromYamlFinalShapes);
@@ -2495,8 +2445,13 @@ fn write_text_encode(enc: Encoding, text: &str) -> Vec<u8> {
             .collect::<Vec<_>>()
             .join(&0x15)
     } else {
-        enc.encode(text)
+        enc.encode(&text)
+    };
+    write_text_bytes(&b, &bytes, &text);
+    if a.len() == 1 {
+        b.borrow_mut().line_breaks.note_text_write(enc);
     }
+    Ok(Value::Integer(bytes.len() as i32))
 }
 
 /// A Date as 4 bytes little endian: 0 for `0D`, else twice the day number (`0001-01-01` is day 1)
@@ -2559,6 +2514,9 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
     // corpus:"LT Q Stream Len Oth"/Record_RecordId_WriteLength, corpus:"LT AJ Misc"/OutStream_Write_RecordId_And_Label, corpus:"LT AJ Misc"/OutStream_Write_BigText_Record_JsonObject).
     let record_kind = match &a[0] {
         Value::Record(rec) => Some(rec.try_borrow().map(|r| r.temporary).unwrap_or(true)),
+        v if crate::value::record_id_no_table(v).is_some() => {
+            return unsupported("OutStream.Write of a RecordId of a table number no table has (not pinned)");
+        }
         Value::Library(_, h) => matches!(&*h.borrow(), LibraryValue::RecordId { .. }).then_some(false),
         _ => None,
     };

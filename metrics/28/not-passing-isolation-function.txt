@@ -2,32 +2,3 @@
 # CI fails when a case that is not listed does not pass, and when a listed case passes or left the oracle.
 # `al-test-cli --prune-not-passing` deletes stale lines; a corpus bump adds new cases with `--list-new-cases`.
 # A line for a case the oracle already had is a regression: it needs the owner's OK (CLAUDE.md hard rule 2).
-61302 T1_SetsGlobalCounterSingleInstanceAndRow
-61302 T2_GlobalSetByT1IsStillSet
-61302 T3_CallCounterCountsEveryEarlierTest
-61302 T4_SingleInstanceSetByT1IsStillSet
-61302 T5_RowInsertedByT1IsRolledBack
-61302 T6_RowInsertedByOnRunIsStillThere
-61302 T7_OnRunRanOnceOnThisInstance
-61302 T9_RowOfT8IsGoneAfterItsDeferredDuplicate
-61302 T11_CommittedRowOfT10IsGone
-61306 W1_InsertsPassRow
-61306 W4_FailRowRolledBack
-61306 W5_OnRunRowStillThere
-61307 R1_WriterOnRunRowKept
-61307 R3_WriterFailRowGone
-61308 C1_InsertsCommitsAndInsertsAgain
-61308 C2_CommittedRowRolledBack
-61308 C3_RowAfterCommitRolledBack
-61309 S1_InsertsCounterRow
-61309 S2_SetsIsolatedStorage
-61309 S3_NextOnNumberSequence
-61309 S4_CounterRowRolledBack
-61309 S5_AutoIncrementNotReset
-61309 S6_RowVersionNotReset
-61310 E1_EmptiesTheTable
-61310 E4_InsertsCommitsInsertsAndPasses
-61312 Q1_InsertsRF1
-61314 Q1_InsertsRD1
-61316 Q1_InsertsRC1
-61318 S1_RemovesTheSessionRow

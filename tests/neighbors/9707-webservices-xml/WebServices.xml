@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ExportedData>
+  <TenantWebServiceCollection>
+    <TenantWebService>
+      <ObjectType>Page</ObjectType>
+      <ServiceName>NGXCard</ServiceName>
+      <ObjectID>50151</ObjectID>
+      <Published>true</Published>
+    </TenantWebService>
+    <TenantWebService>
+      <ObjectType>Query</ObjectType>
+      <ServiceName>NGXQuery</ServiceName>
+      <ObjectID>50152</ObjectID>
+      <Published>true</Published>
+    </TenantWebService>
+    <TenantWebService>
+      <ObjectType>CodeUnit</ObjectType>
+      <ServiceName>NGXCodeunit</ServiceName>
+      <ObjectID>50153</ObjectID>
+      <Published>true</Published>
+    </TenantWebService>
+    <TenantWebService>
+      <ObjectType>Page</ObjectType>
+      <ServiceName>NGXUnpublished</ServiceName>
+      <ObjectID>50154</ObjectID>
+      <Published>false</Published>
+    </TenantWebService>
+  </TenantWebServiceCollection>
+</ExportedData>

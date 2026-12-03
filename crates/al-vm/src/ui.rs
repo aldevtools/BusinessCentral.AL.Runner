@@ -18,6 +18,9 @@ use al_builtins::value::{Instance, RtType, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
+mod shadowed;
+pub use shadowed::Unexecuted;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiKind {
     Message,
@@ -139,6 +142,18 @@ pub(crate) struct UiScope {
     /// The kind and the error text of the last dialog no handler took (`dispatch_ui_returning`): which UI call an error with
     /// the code MissingUIHandler came from, for a rule pinned for one kind (`pages/page_run_close.rs`).
     last_unhandled: Option<(UiKind, String)>,
+    /// The kind of the test's two bound handlers of one kind, the first of which takes every call (`ui/shadowed.rs`).
+    pub(crate) shadowed: Option<UiKind>,
+}
+
+impl UiScope {
+    /// The object and instance of the first bound handler of `kind`.
+    pub(crate) fn first_of(&self, kind: UiKind) -> Option<(usize, *const RefCell<Instance>)> {
+        self.handlers
+            .iter()
+            .find(|h| h.kind == kind)
+            .map(|h| (h.object, Rc::as_ptr(&h.instance)))
+    }
 }
 
 impl Session {
@@ -290,22 +305,32 @@ impl Session {
     }
 
     /// Starts a test method: from here until `end_ui_scope`, UI calls go to
-    /// `handlers`, and any other UI call is "Unhandled UI".
-    pub fn begin_ui_scope(&mut self, handlers: Vec<UiHandler>) {
+    /// `handlers`, and any other UI call is "Unhandled UI". `shadowed`: the kind of which the test binds two handlers, the
+    /// first listed taking every call (`ui/shadowed.rs`); measured in a session with a client only, so refused with
+    /// `--no-client`.
+    pub fn begin_ui_scope(&mut self, handlers: Vec<UiHandler>, shadowed: Option<UiKind>) -> Result<(), String> {
+        if let Some(kind) = shadowed
+            && self.ui_state.clientless
+        {
+            return Err(format!(
+                "two {} handlers bound in a session without a client (--no-client): which one BC binds there is not measured",
+                kind.label()
+            ));
+        }
         self.ui_state.scope = Some(UiScope {
             handlers,
             in_handler: false,
             last_unhandled: None,
+            shadowed,
         });
+        Ok(())
     }
 
-    /// Ends the test method; returns the names of the declared handlers that
-    /// never fired.
-    pub fn end_ui_scope(&mut self) -> Vec<String> {
-        let unfired: Vec<UiHandler> = self
-            .ui_state
-            .scope
-            .take()
+    /// Ends the test method; returns the declared handlers that never fired.
+    pub fn end_ui_scope(&mut self) -> Unexecuted {
+        let scope = self.ui_state.scope.take();
+        let shadowed = scope.as_ref().is_some_and(|s| s.shadowed.is_some());
+        let unfired: Vec<UiHandler> = scope
             .map(|s| s.handlers.into_iter().filter(|h| !h.fired).collect())
             .unwrap_or_default();
         // A RequestPageHandler bound under `--no-client` is never called: that it ends in "not executed" there is the reporter's
@@ -313,7 +338,7 @@ impl Session {
         if self.ui_state.clientless && unfired.iter().any(|h| h.kind == UiKind::RequestPage) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NoClientSession);
         }
-        unfired.into_iter().map(|h| h.name).collect()
+        Unexecuted::new(unfired.into_iter().map(|h| h.name).collect(), shadowed)
     }
 
     /// Runs the handler of `kind` with `args`; returns the handler's final
@@ -334,6 +359,7 @@ impl Session {
         if let Some(why) = self.caption_dialog_refusal(kind.label(), kind == UiKind::Message) {
             return Err(Signal::unsupported(why));
         }
+        self.check_shadowed_caller(kind)?;
         let Some(scope) = self.ui_state.scope.as_mut() else {
             return Err(Signal::unsupported(format!(
                 "{} outside a test method (what the runner does then is not pinned)",
@@ -823,6 +849,11 @@ impl Session {
                 log.push(text);
             }
             return Ok(());
+        }
+        // A capture (ADR-030) lists the Message calls of a test method too, the ones a handler takes and the ones that
+        // fail as Unhandled UI alike (al-runner issue 9984). Tooling output: AL code does not see it.
+        if self.ui_state.scope.is_some() {
+            self.cap_message(&text);
         }
         self.dispatch_ui(UiKind::Message, &text.clone(), vec![Value::Text(text.into())])
             .map(|_| ())

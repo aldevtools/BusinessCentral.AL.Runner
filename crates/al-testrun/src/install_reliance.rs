@@ -266,7 +266,6 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
             | Expr::FitOrRefuse { inner: a, .. }
             | Expr::Unary(_, a)
             | Expr::Convert(_, a)
-            | Expr::ParenExitValue(a)
             | Expr::DotNetCoerce(_, a)
             | Expr::DotNetOperand(a, _)
             | Expr::FieldOf(a, _)

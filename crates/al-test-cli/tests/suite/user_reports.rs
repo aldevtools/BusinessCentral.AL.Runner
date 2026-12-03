@@ -2224,7 +2224,7 @@ fn jfif_logo_size_takes_the_measured_structure_only() {
     assert_eq!(al_builtins::media::jfif_progressive_logo_size(base), None);
     assert_eq!(al_builtins::media::jfif_progressive_logo_size(prog), Some((535, 534)));
     assert_eq!(al_builtins::media::jfif_logo_size(prog), None);
-    let probed = |b: &[u8]| al_builtins::media::measured_jpeg_logo(b, None);
+    let probed = |b: &[u8]| al_builtins::media::measured_jpeg_logo(b, None).map(|r| r.value);
     use al_builtins::media::MeasuredJpegLogo::{Fixture8x8, Sized};
     assert_eq!(probed(&base[..]), Some(Sized(535, 534)));
     assert_eq!(probed(&prog[..]), Some(Sized(535, 534)));
@@ -3328,6 +3328,14 @@ codeunit 50995 T {
 #[test]
 fn measured_card_new_skips_empty_part_current_record() {
     all_pass(run_with_deps(&[], include_str!("../fixtures/card-new-empty-part.al")));
+}
+
+#[test]
+fn trapped_card_new_skips_current_record_callbacks_of_multiple_empty_parts() {
+    all_pass(run_with_deps(
+        &[],
+        include_str!("../fixtures/trapped-card-multiple-empty-parts.al"),
+    ));
 }
 
 /// The pin opens the Card host with the test's own OpenEdit (TestCardNewEmptyPartRead.al:22); a host that AL code ran and
@@ -4585,7 +4593,7 @@ fn dependency_report_extension_refuses_an_indirect_owner() {
 }
 
 /// Issue 8539: a local variable named `Key`, unquoted, does not compile (alc: AL0519 `'Key' is not valid value in this
-/// context.`; must-not-compile cases 3222-3277, `al_sema::alcodes::keyword_variable_names`). Quoted, it compiles and runs.
+/// context.`; assumption `keyword-variable-names`, `al_sema::alcodes::keyword_variable_names`). Quoted, it compiles and runs.
 #[test]
 fn issue_8539_a_variable_named_key_does_not_compile() {
     let repro = |name: &str| {

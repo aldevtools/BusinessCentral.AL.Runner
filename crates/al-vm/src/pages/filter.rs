@@ -3,9 +3,7 @@
 //! (corpus testpage/filters/TestTestFilter.al, TestTestFilterFilterGroups.al).
 
 use super::part_filter_find::FindPartAt;
-use super::pinned_shape::TestCall;
 use super::*;
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
@@ -183,6 +181,7 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("TestFilter.SetFilter: {e}")))?;
                 // The user filter is group 0, whatever group OnOpenPage left active; setting a
                 // field's filter again replaces the group-0 one.
+                let page_view_kept = crate::consistent_marks::page_view_group0_kept(&rec);
                 {
                     // In place when there is one: group 0 keeps its place ahead of the groups the
                     // page wrote after it (corpus testpage/filters/TestTestFilterFilterGroups.al:4).
@@ -199,6 +198,7 @@ impl Session {
                         }),
                     }
                 }
+                crate::consistent_marks::page_view_group0_follow(&rec, page_view_kept, Some(pos));
                 self.filter_changed(st, true)?;
                 Ok(Value::Null)
             }
@@ -233,42 +233,6 @@ impl Session {
             },
             other => unsupported(format!("TestFilter.{other}")),
         }
-    }
-
-    /// After `Filter.SetFilter` a top-level List page whose row triggers are OnAfterGetRecord alone and whose view holds a row
-    /// reads its window, and the runner then reads the row it stands on once more, as on a page with OnAfterGetCurrRecord
-    /// (pages/triggers/PnF04ListOpenReads.al:165 ListOpen_FilteredView `RRRRC` over two rows). Which step reads which row on the
-    /// page with OnAfterGetRecord alone is not measured: main's reads run under assumption
-    /// `testpage-filter-after-get-record-only-reads`. On the facts of pages/currpage/ListValidateFilterRefresh.al:934
-    /// List_ResetAfterTestFilterUpdateFalse a Last as the test's next call refuses (`refuse_last_after_filter_landing`): BC reads
-    /// `B;C;` over the filter and the Last, the runner `B;C;B;`. Those facts: the test's own OpenEdit (:639), page 97584
-    /// declaring OnAfterGetRecord as its only trigger and only plain properties (:134-190).
-    fn filter_landing_after_get_record_only(&self, st: &St, set_filter: bool) {
-        let shape = set_filter
-            && st.borrow().host.is_none()
-            && st.borrow().cursor == Cursor::Row
-            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::List)
-            && self.declares_only_after_get_record(st);
-        if shape {
-            assume(Assumption::TestpageFilterAfterGetRecordOnlyReads);
-            let cell = st.borrow().mode == PageMode::Edit
-                && st.borrow().opened_by_test
-                && self.page_declares_within(st, &["onaftergetrecord"], &[]);
-            st.borrow_mut().filter_landed_after_get_record_only = cell;
-        }
-    }
-
-    /// The test's call `call` on page `st` after `filter_landing_after_get_record_only` marked it: Last refuses (the shape of
-    /// ListValidateFilterRefresh.al:934); every test call ends the mark. Run by `test_page_op_held` and `test_control_op_held`.
-    pub(super) fn refuse_last_after_filter_landing(st: &St, call: Option<TestCall>) -> Result<(), Signal> {
-        let marked = std::mem::take(&mut st.borrow_mut().filter_landed_after_get_record_only);
-        if marked && call == Some(TestCall::Page(PageMethod::Last)) {
-            return unsupported(
-                "TestPage Last right after a Filter.SetFilter on a List page opened with OpenEdit whose row trigger is \
-                 OnAfterGetRecord alone: Business Central reads fewer rows than the runner (ListValidateFilterRefresh.al:934)",
-            );
-        }
-        Ok(())
     }
 
     /// The page reads its rows again after the filter or the key changed, and stands on the first
@@ -311,7 +275,6 @@ impl Session {
             self.page_first_row(st)
         };
         self.torn_down_on_error(st, r)?;
-        self.filter_landing_after_get_record_only(st, set_filter);
         if set_filter && self.part_filter_runs_fn_on_new_line(st) {
             self.run_fn_controls_on_new_line(st)?;
         }

@@ -2,8 +2,9 @@
 //! at the Modify, also with no Commit in between; a buffer never read, and one whose row nobody changed, write
 //! (record/crud/Y71FailedInsertModify.al: FailedInsert_ThenModify_*, FailedInsertTwice_ThenModify; its seed is
 //! committed, `Seed(true)` at :372, :389, :404, :419). With the seed not committed the table was written before the
-//! read, and the Modify is written (al-runner issue 8721;
-//! record/crud/TestRecordFailedInsertMovedKey.al:784 R6, the same key changed by another variable after the read).
+//! read, and the Modify is written (al-runner issue 8721; corpus PR 1523,
+//! record/crud/TestRecordFailedInsertMovedKey.al:784 R6, the same key changed by another variable after the read),
+//! through the assumption `failed-insert-after-table-write`.
 
 use al_testkit::text;
 
@@ -117,7 +118,7 @@ fn the_same_key_changed_after_the_read_after_an_open_seed_is_written() {
 }
 
 /// Two Commits after a version read once the table was written: no cell measures it, so the Modify refuses (al-runner
-/// issue 8721; record/crud/TestRecordFailedInsertMovedKey.al:481 Q4).
+/// issue 8721; corpus PR 1523 measures one Commit, record/crud/TestRecordFailedInsertMovedKey.al:481 Q4).
 #[test]
 fn two_commits_after_the_read_refuse() {
     match al_testkit::run_in(SRC, "C", "TwoCommitsAfterTheRead") {

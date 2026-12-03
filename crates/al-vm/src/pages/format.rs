@@ -1,6 +1,6 @@
 //! Reading a control: value, text, type, caption, editable, enabled, visible (a field control's own
-//! Visible is its value at open, or Yes on a Card for `Control::visible_row_field`, pin
-//! pages/controls/VisibleExpressionSource.al; `freeze_visible` evaluates them at open, and before BC 29
+//! Visible is its value at open, or Yes on a Card for `Control::visible_row_field`, assumption
+//! `visible-names-row-field-reads-yes`; `freeze_visible` evaluates them at open, and before BC 29
 //! raises the client error for such a Card).
 use super::auto_format_writer_cell::ControlRead;
 use super::*;
@@ -84,9 +84,7 @@ impl Session {
                     );
                 }
                 let rec = self.page_rec(st);
-                // SystemRowVersion of a temporary row (records/temp_row_version.rs).
-                let shown = self.shown_row_version_unpinned_reader(&rec.borrow(), pos)?;
-                let v = shown.unwrap_or_else(|| rec.borrow().fields[pos].clone());
+                let v = rec.borrow().fields[pos].clone();
                 // A column the platform row leaves unknown is not shown.
                 if let Some(why) = v.unknown() {
                     return unsupported(why.to_string());
@@ -844,7 +842,6 @@ impl Session {
             let shown = if n.eq_ignore_ascii_case("Media") {
                 Some(*id)
             } else if n.eq_ignore_ascii_case("MediaSet") {
-                self.media.refuse_unmeasured(*id)?;
                 self.media.sets.borrow().get(id).and_then(|m| m.first().copied())
             } else {
                 None
@@ -1829,10 +1826,8 @@ impl Session {
             if st.borrow().visible_route_unmeasured {
                 return unsupported(UNMEASURED_ROUTE);
             }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::VisibleNamesRowFieldReadsYes);
             true
-        } else if self.cue_field_visible_live(st, idx) {
-            // A CardPart cuegroup's field reads its own Visible from the row shown now (pages/cue_field_visible.rs).
-            self.prop_bool_now(st, idx, "visible", true)?
         } else {
             self.ext_column_shown(st, idx) || st.borrow().frozen_visible.get(idx).copied().unwrap_or(true)
         };
@@ -1847,34 +1842,38 @@ impl Session {
 
     /// Evaluates every control's Visible once, at open (`PageState::frozen_visible`), after OnOpenPage and before the first row's
     /// OnAfterGetRecord. A Card with a control that `Control::visible_row_field` marks: where
-    /// `al_version::visible_names_row_field_reads_yes` answers `Some(false)`, a TestPage's OpenEdit, OpenView or OpenNew raises
+    /// `al_version::visible_names_row_field_reads_yes` answers `false`, a TestPage's OpenEdit, OpenView or OpenNew raises
     /// "The identifier '<field>' could not be found." (code Expression:Argument) for the first such control's field
-    /// (pages/controls/VisibleExpressionSource.al, al-runner issue 8660); where it answers `Some(true)` the control reads Yes
+    /// (pages/controls/VisibleExpressionSource.al, al-runner issue 8660); where it answers `true` the control reads Yes
     /// (`visible_reads_row`). Another way to open it (`visible_route_measured`) is refused: at the open where it raises, since
     /// BC raises there; where it reads Yes only at the Visible read of such a control (`visible_route_unmeasured`), so a test
-    /// that never reads it runs as main. A major the probe did not measure is refused at the open.
+    /// that never reads it runs as main. A major the probe did not measure takes the nearest measured one's answer (flagged).
     pub(super) fn freeze_visible(&mut self, st: &St) -> Result<(), Signal> {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let first = (0..page.controls.len()).find_map(|i| self.visible_row_field_on_card(st, i));
-        let reads_yes = al_version::visible_names_row_field_reads_yes(self.engine.target.as_ref());
-        match (first, reads_yes) {
-            (None, _) => {}
-            (Some(_), Some(true)) => st.borrow_mut().visible_route_unmeasured = !self.visible_route_measured(st, true),
-            (Some(field), Some(false)) if self.visible_route_measured(st, false) => {
+        match first.map(|field| (field, self.visible_row_field_reads_yes())) {
+            None => {}
+            Some((_, true)) => st.borrow_mut().visible_route_unmeasured = !self.visible_route_measured(st, true),
+            Some((field, false)) if self.visible_route_measured(st, false) => {
                 // Not pinned yet: the probe's open PR is the only evidence, so a test that expects this error is a flagged pass.
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::VisibleNamesRowFieldReadsYes);
                 return Err(error_code(
                     format!("The identifier '{field}' could not be found."),
                     "Expression:Argument",
                 ));
             }
-            (Some(_), _) => {
+            Some(_) => {
                 return unsupported(UNMEASURED_ROUTE);
             }
         }
         let mut frozen = Vec::new();
         for i in 0..page.controls.len() {
-            frozen.push(self.prop_bool_now(st, i, "visible", true)?);
+            // A Visible with arithmetic is not evaluated (`client_arithmetic.rs`).
+            frozen.push(match self.client_arithmetic_visible(st, i)? {
+                Some(v) => v,
+                None => self.prop_bool_now(st, i, "visible", true)?,
+            });
         }
         st.borrow_mut().frozen_visible = frozen;
         Ok(())
@@ -1902,8 +1901,14 @@ impl Session {
 
     /// Whether control `idx` reads Yes by `Control::visible_row_field` on this page and BC major.
     fn visible_reads_row(&self, st: &St, idx: usize) -> bool {
-        self.visible_row_field_on_card(st, idx).is_some()
-            && al_version::visible_names_row_field_reads_yes(self.engine.target.as_ref()) == Some(true)
+        self.visible_row_field_on_card(st, idx).is_some() && self.visible_row_field_reads_yes()
+    }
+
+    /// `al_version::visible_names_row_field_reads_yes` on the run's target, read only for a Card with such a control: a value a
+    /// major the probe did not measure inherits marks the read (`al_builtins::assumptions::inherited_in`).
+    fn visible_row_field_reads_yes(&self) -> bool {
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::inherited_in(target, al_version::visible_names_row_field_reads_yes(target))
     }
 
     fn visible_row_field_on_card(&self, st: &St, idx: usize) -> Option<String> {

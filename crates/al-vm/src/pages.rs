@@ -267,8 +267,8 @@ mod modal_close_save_error;
 mod own_area_caption;
 mod triggerless_action;
 pub(crate) use code_close_veto::{CodeCloseVeto, PageTrigger, TriggerKind};
+mod client_arithmetic;
 mod controls;
-mod cue_field_visible;
 mod cue_value;
 mod currpage_run_typed_key;
 mod data_caption_get_body;
@@ -335,6 +335,8 @@ mod go_to_key_read_up;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
 mod list_card_action;
+mod no_row_part_cells;
+mod no_row_part_served;
 mod other_record_no_row;
 mod page_get_record;
 mod page_var_modeless_temp;
@@ -367,6 +369,7 @@ mod table_values_allowed;
 mod temp_list_gone_row;
 mod temp_list_refill;
 mod test_end;
+pub(crate) mod tree_gap;
 mod typed_handler_temp;
 mod validate_view_cells;
 mod validate_view_refresh;
@@ -442,9 +445,9 @@ impl Session {
         (r, origin)
     }
 
-    /// A mark that changes with every insert, modify and delete the store takes (SystemRowVersion and the delete count).
+    /// A mark that changes with every write that stamps a row and every delete (the write clock, al-data `row_writes.rs`).
     fn write_mark(&self) -> (i64, u64) {
-        (self.next_row_version, self.deletes)
+        self.writes.mark()
     }
 
     /// Whether the page is of type Card.
@@ -1179,11 +1182,12 @@ impl Session {
 
     /// The value of the routine behind property value `v` of control `idx`; `None` for a literal.
     fn prop_routine_value(&mut self, st: &St, idx: usize, v: &ir::PropVal) -> Result<Option<Value>, Signal> {
-        match v {
+        let r = match v {
             ir::PropVal::Lit(_) => Ok(None),
             ir::PropVal::Routine(r) => self.control_routine(st, idx, *r).map(Some),
             ir::PropVal::Ext(e, r) => self.owner_routine(st, Some(*e), *r).map(Some),
-        }
+        };
+        self.refuse_raised_arithmetic(st, idx, v, r)
     }
 }
 

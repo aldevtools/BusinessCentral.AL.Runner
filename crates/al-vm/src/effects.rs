@@ -515,8 +515,7 @@ impl Walk<'_> {
             | Expr::TddFit { inner: a, .. }
             | Expr::FitOrRefuse { inner: a, .. }
             | Expr::VarSectionValue(a)
-            | Expr::CompoundFieldValue(a)
-            | Expr::ParenExitValue(a) => self.expr(a, at, inst),
+            | Expr::CompoundFieldValue(a) => self.expr(a, at, inst),
             Expr::Binary(_, a, b) | Expr::CharAt(a, b) => {
                 self.expr(a, at, inst)?;
                 self.expr(b, at, inst)

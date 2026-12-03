@@ -6,8 +6,8 @@
 //! al-runner issues 6014, 6112). It follows `calls_before_run`: a page or report variable reaches the
 //! object's triggers, and a page or report procedure only through a call (issue 6031), so a procedure
 //! only an action calls is refused when the action runs. `Assumed` says what a reader of a table only
-//! `SkippedInstall::assumed` holds gets (a test and the company open run marked, an OnRun and later
-//! install code are refused); `subscribers_reached_reading` is the reach without the table-event
+//! `SkippedInstall::assumed` holds gets (a test and the company open run marked with the assumption; for an OnRun and
+//! later install code the table counts as one the stopped install code touches, ADR-083 decision 2); `subscribers_reached_reading` is the reach without the table-event
 //! subscribers of a table every routine of the walk only reads (`table_reads.rs`). Entry points:
 //! `blocked_site`, `refused_when_run`, `is_action_trigger`, `calls_before_run`,
 //! `run_install_codeunits`, `skipped_install_hit`, `subscribers_reached_from`,
@@ -17,21 +17,23 @@ use super::*;
 
 /// Runs the install code of the apps under test (`install.rs`, ADR-046 step A): per app, in dependency order, its
 /// per-company routines in the session company, then its per-database routines with no company chosen. A routine that
-/// cannot run is skipped; returned are the tables it touches and why, so tests that touch them can be reported not run.
+/// cannot run is skipped; returned are the tables it touches and why, so tests that touch them run marked (ADR-083
+/// decision 2).
 ///
 /// A routine a lean compile left out (`Lowered::left_out`) does not run: the compile is lean only for tests that
 /// read no data (`observe.rs`), and BC runs install code in a session of its own, so nothing else of it reaches a test's
 /// session (the install baseline, which runs it once in a session of its own, gives the same).
-/// Returned too: the notes of the install-order proof (`install::run_apps_under_test`).
 pub(crate) fn run_install_codeunits(
     lowered: &Lowered,
     session: &mut Session,
-) -> (Vec<al_vm::SkippedInstall>, Vec<String>) {
-    crate::install::run_apps_under_test(lowered, session)
+    order: crate::stability::MethodOrder,
+) -> Vec<al_vm::SkippedInstall> {
+    crate::install::run_apps_under_test(lowered, session, order)
 }
 
 /// The tables of `skipped` (what [`run_install_codeunits`] returns): the install code that could not run touches them, so
-/// the rows they hold are not BC's. Code that reads or writes one, through any path, is not run. The readers, each
+/// the rows they hold are not BC's. Code that reads or writes one, through any path, runs after a refused step (ADR-083
+/// decision 2), except install code of the install baseline, which is refused (`install::watching_skipped`). The readers, each
 /// watched: a test and the test codeunit's OnRun (`run.rs`, the store's watch next to the static check of their record
 /// variables); the install code that runs after it (`install::watching_skipped`), with the Company Triggers subscribers of
 /// the install session; and the code that runs when the test session opens the company, its Company Triggers subscribers
@@ -46,15 +48,17 @@ pub(crate) fn skipped_install_tables(skipped: &[al_vm::SkippedInstall]) -> BTree
 }
 
 /// What code that read or wrote a table only `SkippedInstall::assumed` holds gets: the tables that only the subscribers of
-/// table events of a table the install code only reads would add (`install.rs` `touched`,
-/// record/table-events-reads/TiReadEventTests.al and TiCompanyReadEventTests.al).
+/// table events of a table the install code only reads would add (`install.rs` `touched`, assumption
+/// `table-reads-raise-no-table-event`, corpus PR 1431, open).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Assumed {
-    /// It runs: a test method, and the code that runs when the test session opens the company (`run.rs`
-    /// `open_company`).
-    Runs,
-    /// It is not run, as for a table of `SkippedInstall::tables` (main's result): the test codeunit's OnRun and the install
-    /// code that runs after it, whose marks count for no test.
+    /// It runs, marked with the assumption: a test method (its own marks), and the code that runs when the test session
+    /// opens the company (its marks count for every test of the session, `run.rs` `open_company`).
+    Marked,
+    /// It counts as a table of `SkippedInstall::tables`: the test codeunit's OnRun and the install code that runs after
+    /// it, whose marks count for no test. A refused OnRun is a refused step its tests run after (`run.rs`); install code
+    /// of an app under test runs and its writes join the watch (`install::run_watched`); install code of the install
+    /// baseline is refused (`install::watching_skipped`).
     Refused,
 }
 
@@ -73,24 +77,32 @@ pub(crate) fn watching_skipped_installs<R>(
         return (run(session), None);
     }
     session.store_mut().watch(tables);
+    session.arm_watch_sites();
     let ran = run(session);
     let hits = session.store_mut().watch_hits();
     session.store_mut().watch(Default::default());
-    let hit = skipped_install_hit(skipped, &hits, assumed).map(|(t, why)| skipped_install_reason(lowered, t, why));
+    let sites = session.take_watch_sites();
+    let hit = skipped_install_hit(skipped, &hits, assumed).map(|(t, why)| {
+        let site = sites.get(&t).map_or(&[][..], Vec::as_slice);
+        skipped_install_reason(lowered, t, site, why)
+    });
     (ran, hit)
 }
 
-/// Why code that read or wrote table `t` of a skipped install (`why`: why that install did not run) is not run.
-pub(crate) fn skipped_install_reason(lowered: &Lowered, t: u32, why: &str) -> String {
+/// Why code that read or wrote table `t` of a skipped install (`why`: why that install did not run) is not run, with the
+/// first record operation on it that the session noted (`site`, outermost first; empty when none was: a read the store
+/// made for another operation) (al-runner issue 9114).
+pub(crate) fn skipped_install_reason(lowered: &Lowered, t: u32, site: &[al_vm::FaultFrame], why: &str) -> String {
     format!(
-        "it read or wrote table {}, whose rows install code that did not run to its end leaves unknown: {why}",
-        lowered.program.objects.get(t as usize).map_or("?", |o| o.name.as_str())
+        "it read or wrote table {}{}, whose rows install code that did not run to its end leaves unknown: {why}",
+        lowered.program.objects.get(t as usize).map_or("?", |o| o.name.as_str()),
+        crate::explain::site_suffix(&lowered.program, site)
     )
 }
 
 /// Of the tables `hits` that code read or wrote, the first of `skipped` that refuses it: the table and why its rows are
 /// not known. A table of `SkippedInstall::assumed` refuses as one of `SkippedInstall::tables` under `Assumed::Refused`;
-/// under `Assumed::Runs` a hit on one does not refuse.
+/// under `Assumed::Marked`, when nothing refuses, a hit on one marks `table-reads-raise-no-table-event`.
 pub(crate) fn skipped_install_hit<'a>(
     skipped: &'a [al_vm::SkippedInstall],
     hits: &BTreeSet<u32>,
@@ -99,7 +111,11 @@ pub(crate) fn skipped_install_hit<'a>(
     let refuses = |s: &al_vm::SkippedInstall, t: &u32| {
         s.tables.contains(t) || (assumed == Assumed::Refused && s.assumed.contains(t))
     };
-    (hits.iter()).find_map(|t| skipped.iter().find(|s| refuses(s, t)).map(|s| (*t, &s.why)))
+    let hit = (hits.iter()).find_map(|t| skipped.iter().find(|s| refuses(s, t)).map(|s| (*t, &s.why)));
+    if hit.is_none() && skipped.iter().any(|s| !s.assumed.is_disjoint(hits)) {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TableReadsRaiseNoTableEvent);
+    }
+    hit
 }
 
 /// Whether the table at object index `table` is a platform table whose rows are computed from the compiled objects
@@ -180,8 +196,8 @@ pub(crate) fn subscribers_reached_from(
 }
 
 /// [`subscribers_reached_from`] without the subscribers of the ten table events of a table that every routine of the walk
-/// only reads, in a shape record/table-events-reads/TiReadEventTests.al pins (`table_reads::ReadOnlyTables`): the
-/// reach `install.rs` `touched` narrows.
+/// only reads, in a shape corpus PR 1431 measured (`table_reads::ReadOnlyTables`): the reach `install.rs` `touched`
+/// narrows on assumption `table-reads-raise-no-table-event`.
 pub(crate) fn subscribers_reached_reading(
     engine: &Engine,
     lowered: &Lowered,

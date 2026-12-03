@@ -1,8 +1,11 @@
-//! xRec in a table extension's insert and delete triggers is not measured (al-runner issue 8986): every read of it refuses
-//! (`al-vm` `records/ext_trigger_xrec.rs`). Main gave `OnAfterInsert` the blank xRec of a plain call, a wrong value.
-//! Each test reaches one reader of the mark (`Get` and `Count` too: xRec's view is not measured either); the triggers that do not read xRec, and the pinned `OnAfterModify`
-//! (table-objects/extensions/TestTableExtensionTableTriggers_Tests.al:183), still run, and so do the methods that read neither its buffer nor its view (`TableCaption`, `FieldNo`, `FieldCaption`).
-
+//! xRec in a table extension's insert and delete triggers (al-runner issue 8986). Outside the call shapes
+//! `al-vm` `records/insert_delete_xrec.rs` serves (assumption `xrec-insert-delete-call`, corpus PR 1794), every read of it refuses
+//! (`records/ext_trigger_xrec.rs`); main once gave `OnAfterInsert` the blank xRec of a plain call, a wrong value. The unmeasured
+//! shape here is an `Insert(true)` on a record with a key that is not declared (`SetCurrentKey(Serial)`; the probe sets only declared
+//! keys, XRecInsDelTests.al:881). Each test reaches one reader of the mark (`Get` and `Count` too); the triggers that do not read
+//! xRec, and the pinned `OnAfterModify` (table-objects/extensions/TestTableExtensionTableTriggers_Tests.al:183), still run, and so do
+//! the methods that read neither its buffer nor its view (`TableCaption`, `FieldNo`, `FieldCaption`). In the measured call the
+//! reads the probe runs (a field, `Get`, `Count`) run and the rest refuse.
 use al_testrun::Outcome;
 
 const SRC: &str = r#"
@@ -19,6 +22,10 @@ table 50401 "Z Row"
 }
 tableextension 50402 "Z Ext" extends "Z Row"
 {
+    trigger OnBeforeInsert() begin end;
+    trigger OnInsert() begin end;
+    trigger OnBeforeDelete() begin end;
+    trigger OnAfterDelete() begin end;
     trigger OnAfterInsert()
     var Mode: Codeunit "Z Mode"; Other: Record "Z Row";
     begin
@@ -79,6 +86,14 @@ fn run(codeunit: &str) -> Vec<(String, Outcome)> {
     al_testkit::outcomes_in(SRC, codeunit)
 }
 
+/// `SRC` with the insert made on a key that is not declared: no measured call, main's refusing xRec.
+fn run_unmeasured(codeunit: &str) -> Vec<(String, Outcome)> {
+    al_testkit::outcomes_in(
+        &SRC.replace("Row.Insert(true);", "Row.SetCurrentKey(Serial); Row.Insert(true);"),
+        codeunit,
+    )
+}
+
 const MARK: &str = "xRec in a table extension's insert or delete trigger";
 
 #[test]
@@ -93,6 +108,24 @@ fn every_reader_of_the_ext_trigger_xrec_refuses() {
         "Z Count",
         "Z Validate",
     ] {
+        let o = run_unmeasured(codeunit);
+        assert!(
+            matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
+            "{codeunit}: {o:?}"
+        );
+    }
+}
+
+/// The measured call (corpus PR 1794): a field read (:595), `Delete(true)` (:513), `Get` (:284) and `Count` (:262) of the extension
+/// trigger's xRec run; a copy, a field write, a table procedure called straight from the trigger and a Validate that reads xRec
+/// refuse.
+#[test]
+fn in_the_measured_call_the_probed_reads_run_and_the_rest_refuse() {
+    for codeunit in ["Z Read", "Z Delete", "Z Get", "Z Count"] {
+        let o = run(codeunit);
+        assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{codeunit}: {o:?}");
+    }
+    for codeunit in ["Z Proc", "Z Copy", "Z Write", "Z Validate"] {
         let o = run(codeunit);
         assert!(
             matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
@@ -107,4 +140,37 @@ fn a_trigger_that_does_not_read_xrec_and_the_pinned_after_modify_run() {
         let o = run(codeunit);
         assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{codeunit}: {o:?}");
     }
+}
+
+/// The refusal names the first fact of the measured call shape that does not hold (diagnostics, ADR-009; al-runner issue
+/// 6924): the same refusal, one text per fact (`records/ext_trigger_xrec.rs` `ExtXrecMiss`).
+#[test]
+fn the_refusal_names_the_fact_that_failed() {
+    let not_run = |o: &[(String, Outcome)], fact: &str| {
+        assert!(
+            matches!(o, [(_, Outcome::NotRun(why))] if why.contains(MARK) && why.contains(fact)),
+            "{fact}: {o:?}"
+        );
+    };
+    not_run(
+        &run_unmeasured("Z Read"),
+        "(an adhoc key or descending order on the record)",
+    );
+    let attribute = SRC.replace("    procedure Run(How", "    [NonDebuggable] procedure Run(How");
+    not_run(
+        &al_testkit::outcomes_in(&attribute, "Z Read"),
+        "(a procedure that declares an attribute runs between the [Test] method and the call)",
+    );
+    let touched = SRC.replace(
+        "trigger OnInsert() begin end;",
+        "trigger OnInsert() begin if Rec.IsEmpty() then; end;",
+    );
+    not_run(
+        &al_testkit::outcomes_in(&touched, "Z Read"),
+        "(a record method ran on Rec since the call)",
+    );
+    not_run(
+        &run("Z Proc"),
+        "(a procedure called on Rec while the trigger runs, in a chain the corpus does not measure)",
+    );
 }

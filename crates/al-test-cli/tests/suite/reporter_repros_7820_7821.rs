@@ -636,11 +636,11 @@ pub(super) fn outcome_and_marks(
 
 #[test]
 fn r7820_and_r7821_repros_are_flagged_passes() {
-    use al_builtins::assumptions::Assumption::PostLeftOtherKeyOnNewLine;
+    use al_builtins::assumptions::Assumption::{PartUpdateFirstRowFindForward, PostLeftOtherKeyOnNewLine};
     for src in [R7820.to_string(), r7820_standalone()] {
         let (o, marks) = outcome_and_marks(&src, "Repro Refresh Tests", "FiveRowsSetValueOnFirst");
         assert!(matches!(o, Outcome::Pass), "{o:?}");
-        assert!(marks.is_empty(), "{marks:?}");
+        assert!(marks.contains(&PartUpdateFirstRowFindForward), "{marks:?}");
     }
     let (o, marks) = outcome_and_marks(R7821, "Journal Post Test", "NewRowPageOpenedWithPageRun");
     assert!(matches!(o, Outcome::Pass), "{o:?}");
@@ -650,6 +650,7 @@ fn r7820_and_r7821_repros_are_flagged_passes() {
 /// PR 1333's merged corpus file uses `Log` and these other page/object names. Every measured original cell is flagged.
 #[test]
 fn r7820_merged_probe_cells_are_flagged_passes() {
+    use al_builtins::assumptions::Assumption::PartUpdateFirstRowFindForward;
     let cases = [
         (1, 0, "F=>;R1;F=;R1;C1;", 10_000),
         (2, 0, "F=>;R1;R2;R1;F=;R1;C1;", 10_000),
@@ -660,7 +661,10 @@ fn r7820_merged_probe_cells_are_flagged_passes() {
         let src = r7820_merged_probe(rows, moves, expected, line);
         let (o, marks) = outcome_and_marks(&src, "Repro Refresh Tests", "OneRowSetValueOnFirst");
         assert!(matches!(o, Outcome::Pass), "{rows} rows, {moves} moves: {o:?}");
-        assert!(marks.is_empty(), "{rows} rows, {moves} moves: {marks:?}");
+        assert!(
+            marks.contains(&PartUpdateFirstRowFindForward),
+            "{rows} rows, {moves} moves: {marks:?}"
+        );
     }
 }
 
@@ -668,6 +672,7 @@ fn r7820_merged_probe_cells_are_flagged_passes() {
 /// repro's own check then fails with the log) and takes no assumption.
 #[test]
 fn r7820_neighbors_keep_mains_read() {
+    use al_builtins::assumptions::Assumption::PartUpdateFirstRowFindForward;
     let after_get_record = "    trigger OnAfterGetRecord()\n    var\n        ReadLog: Codeunit \"Repro Read Log\";\n    begin\n        \
                             ReadLog.Add('R' + Format(Rec.\"Line No.\" div 10000));\n    end;\n";
     let after_get_curr = "    trigger OnAfterGetCurrRecord()\n    var\n        ReadLog: Codeunit \"Repro Read Log\";\n    begin\n        \
@@ -740,13 +745,14 @@ fn r7820_neighbors_keep_mains_read() {
                 matches!(&o, Outcome::Fail(m) if m.contains("read F=><") || m.contains("read X=><")),
                 "{what}, {test}: {o:?}"
             );
-            assert!(marks.is_empty(), "{what}, {test}");
+            assert!(!marks.contains(&PartUpdateFirstRowFindForward), "{what}, {test}");
         }
     }
 }
 
 #[test]
 fn r7820_three_rows_on_the_first_keep_main_values() {
+    use al_builtins::assumptions::Assumption::PartUpdateFirstRowFindForward;
     for src in [R7820.to_string(), r7820_standalone()] {
         let src = variants(
             &variant(
@@ -758,12 +764,13 @@ fn r7820_three_rows_on_the_first_keep_main_values() {
         );
         let (o, marks) = outcome_and_marks(&src, "Repro Refresh Tests", "FiveRowsSetValueOnFirst");
         assert!(matches!(o, Outcome::Pass), "{o:?}");
-        assert!(marks.is_empty(), "{marks:?}");
+        assert!(!marks.contains(&PartUpdateFirstRowFindForward), "{marks:?}");
     }
 }
 
 #[test]
 fn r7820_mixed_page_properties_keep_main_values() {
+    use al_builtins::assumptions::Assumption::PartUpdateFirstRowFindForward;
     let src = variant(
         R7820,
         "    ApplicationArea = All;\n    AutoSplitKey = true;",
@@ -776,7 +783,7 @@ fn r7820_mixed_page_properties_keep_main_values() {
     );
     let (o, marks) = outcome_and_marks(&src, "Repro Refresh Tests", "OneRowSetValueOnFirst");
     assert!(matches!(o, Outcome::Pass), "{o:?}");
-    assert!(marks.is_empty(), "{marks:?}");
+    assert!(!marks.contains(&PartUpdateFirstRowFindForward), "{marks:?}");
 }
 
 /// A second SetValue after the pinned one: what the part asks then is not measured, so the call is refused (the first

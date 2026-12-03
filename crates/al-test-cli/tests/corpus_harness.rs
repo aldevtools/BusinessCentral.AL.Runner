@@ -91,10 +91,10 @@ impl AllVersions {
 fn every_oracle_case_is_reported_and_attributed_to_an_area() {
     // BC 29: the version a run without `--bc-version` picks.
     let r = all_versions().json("29");
-    assert_eq!(r["overall"]["total"], 36472);
+    assert_eq!(r["overall"]["total"], 30046);
     assert_eq!(r["unmapped"].as_array().unwrap().len(), 0, "{}", r["unmapped"]);
-    assert_eq!(r["areas"]["json"]["total"], 843); // corpus bump to 833a01ce: the restructure moved JSON tests into json/
-    assert_eq!(r["areas"]["record"]["total"], 5360); // corpus bump to 833a01ce: the restructure merged records, filters, calcfields and system-fields into record/
+    assert_eq!(r["areas"]["json"]["total"], 606); // corpus bump to 833a01ce: the restructure moved JSON tests into json/
+    assert_eq!(r["areas"]["record"]["total"], 4675); // corpus bump to 833a01ce: the restructure merged records, filters, calcfields and system-fields into record/
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn oracle_pinned_to_a_different_corpus_commit_is_refused() {
     std::fs::write(
         &bad,
         t.replace(
-            "dd02a9fca4ff73359f156b33fdaec8476cb77744",
+            "90e21a841735f131a4db10181f3eb3738043d41f",
             "0000000000000000000000000000000000000000",
         ),
     )
@@ -536,6 +536,76 @@ fn list_changes_tells_accepted_regressions_from_new_cases() {
     let (code, md) = changes("");
     assert_eq!(code, 0, "{md}");
     assert!(md.contains("No list changed."), "{md}");
+}
+
+// ADR-081 decision 1b: a pull request that moves the corpus pin may add a list line only for a case the base oracle did
+// not have. A line for a case it had (a lost pass) exits 6, which PR CI turns into an error; the same line without a
+// pin move stays the accepted regression of exit 1.
+#[test]
+fn list_changes_refuses_a_lost_pass_line_when_the_pin_moves() {
+    let root = root_with_a_failing_test();
+    let toml = root.path().join("oracle/oracle.toml");
+    let t = std::fs::read_to_string(&toml)
+        .unwrap()
+        .replace("metrics/27/not-passing.txt", "not-passing.txt");
+    std::fs::write(&toml, &t).unwrap();
+    std::fs::write(root.path().join("not-passing.txt"), "").unwrap();
+    commit_oracle(root.path());
+    let changes = |toml_text: &str| {
+        std::fs::write(&toml, toml_text).unwrap();
+        std::fs::write(root.path().join("not-passing.txt"), "60900 FailsOnPurpose\n").unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
+            .arg("--root")
+            .arg(root.path())
+            .args(["--list-changes", "HEAD"])
+            .output()
+            .unwrap();
+        (
+            o.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&o.stdout).to_string(),
+        )
+    };
+    let (code, md) = changes(&t);
+    assert_eq!(code, 1, "{md}");
+    // The bump: a new pin in oracle.toml.
+    let (code, md) = changes(&t.replace("corpus_commit = \"", "corpus_commit = \"1"));
+    assert_eq!(code, 6, "{md}");
+    assert!(
+        md.contains("the corpus pin moves") && md.contains("60900 FailsOnPurpose"),
+        "{md}"
+    );
+}
+
+// ADR-081 decision 2: metrics/awaiting-pending.txt gains an id only at a new pin. An id added at the pin of the base
+// file makes `--list-changes` exit 3 (a list that may only shrink grew); a deleted one does not.
+#[test]
+fn list_changes_refuses_a_pending_id_added_at_the_same_pin() {
+    let root = root_with_a_failing_test();
+    let pending = root.path().join("metrics/awaiting-pending.txt");
+    std::fs::create_dir_all(pending.parent().unwrap()).unwrap();
+    std::fs::write(&pending, "corpus abc\nkept\n").unwrap();
+    commit_oracle(root.path());
+    let changes = |text: &str| {
+        std::fs::write(&pending, text).unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
+            .arg("--root")
+            .arg(root.path())
+            .args(["--list-changes", "HEAD"])
+            .output()
+            .unwrap();
+        (
+            o.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&o.stdout).to_string(),
+        )
+    };
+    let (code, md) = changes("corpus abc\nadded\nkept\n");
+    assert_eq!(code, 3, "{md}");
+    assert!(
+        md.contains("metrics/awaiting-pending.txt") && md.contains("added"),
+        "{md}"
+    );
+    assert_eq!(changes("corpus abc\n").0, 0);
+    assert_eq!(changes("corpus def\nadded\nkept\n").0, 0);
 }
 
 /// The base oracle of the rename-map tests: `FailsOnPurpose` was called `WasFailing` on the old pin.
@@ -991,6 +1061,119 @@ fn the_corpus_apps_the_app_under_test_depends_on_are_loaded_from_source() {
     assert_eq!(report["overall"]["fail"], 1, "{}\n{err}", report["overall"]);
 }
 
+/// ADR-084 conformance: a `--no-deps` run has the platform layer and no app layer. A test that reads the platform tables
+/// `Integer` and `Windows Language` resolves both and passes; a test that names System Application's `Temp Blob` is not
+/// run, its object "outside the workspace" (the fixture app declares System Application, which `--no-deps` does not
+/// load).
+#[test]
+fn no_deps_resolves_platform_tables_and_not_system_application() {
+    al_testfiles::system_app();
+    let root = fake_root(|corpus| {
+        std::fs::write(
+            corpus.join("tests/app/app.json"),
+            r#"{"id":"0a1b2c3d-0000-4000-8000-000000000001","name":"Harness Fixture","publisher":"Test","version":"1.0.0.0","platform":"27.0.0.0","application":"27.0.0.0","dependencies":[{"id":"63ca2fa4-4f03-4f2b-a480-172fef340d3f","name":"System Application","publisher":"Microsoft","version":"27.0.0.0"}],"idRanges":[{"from":60900,"to":60999}],"runtime":"16.0","target":"Cloud"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            corpus.join("tests/app/Fixture.al"),
+            r#"codeunit 60900 "Harness Fixture"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Passes()
+    var
+        Numbers: Record Integer;
+        Languages: Record "Windows Language";
+    begin
+        Numbers.SetRange(Number, 1, 3);
+        if Numbers.Count() <> 3 then
+            Error('Integer has %1 rows', Numbers.Count());
+        Languages.SetRange("Language ID", 1033);
+    end;
+
+    [Test]
+    procedure FailsOnPurpose()
+    var
+        Blob: Codeunit "Temp Blob";
+    begin
+        Blob.CreateInStream();
+    end;
+}
+"#,
+        )
+        .unwrap();
+    });
+    let (out, junit) = (root.path().join("r.json"), root.path().join("r.xml"));
+    let o = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
+        .arg("--root")
+        .arg(root.path())
+        .args([
+            "--no-deps",
+            "--no-ratchet",
+            "--no-download",
+            "--bc-version",
+            "27",
+            "--json",
+        ])
+        .arg(&out)
+        .arg("--junit")
+        .arg(&junit)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&o.stderr).to_string();
+    let report = std::fs::read_to_string(&out).unwrap_or_else(|_| panic!("no report written; stderr:\n{err}"));
+    let json: serde_json::Value = serde_json::from_str(&report).unwrap();
+    assert_eq!(json["overall"]["pass"], 1, "{report}\n{err}");
+    assert_eq!(json["overall"]["fail"], 0, "{report}\n{err}");
+    assert_eq!(json["overall"]["not_run"], 1, "{report}\n{err}");
+    let cases = std::fs::read_to_string(&junit).unwrap();
+    assert!(
+        cases.contains("Temp Blob") && cases.contains("outside the workspace"),
+        "{cases}\n{err}"
+    );
+}
+
+/// ADR-084 section 3: a `--no-deps` run takes `System.app` from the build of its leg only. A `System` package of another
+/// major in a `--deps` folder does not serve the leg (on BC 27 the build is a 27 build, never "none needed").
+#[test]
+fn no_deps_takes_system_from_the_build_of_the_leg_not_from_deps() {
+    al_testfiles::system_app();
+    let root = fake_root(|_| {});
+    let other = root.path().join("system-29");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(
+        other.join("app.json"),
+        format!(
+            r#"{{"id":"{}","name":"System","publisher":"Microsoft","version":"29.0.0.0","dependencies":[]}}"#,
+            al_deps::select::SYSTEM_APP_ID
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        other.join("Integer.Table.al"),
+        "table 2000000026 Integer { fields { field(1; Number; Integer) { } } }",
+    )
+    .unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
+        .arg("--root")
+        .arg(root.path())
+        .args([
+            "--no-deps",
+            "--no-ratchet",
+            "--no-download",
+            "--bc-version",
+            "27",
+            "--deps",
+        ])
+        .arg(&other)
+        .output()
+        .unwrap();
+    let (out, err) = (String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+    assert!(out.contains("bc build: 27."), "{out}\n{err}");
+    assert!(!err.contains("System 29.0.0.0"), "{out}\n{err}");
+}
+
 /// The app the environment of the `env` suite adds (`extra_apps` in oracle.toml): one codeunit, which the tests run by
 /// its id. It has the id of Tests-TestLibraries' "Reset State Before Test Run", which the test runner runs before
 /// every test when it is installed (al-testrun `runner_reset.rs`); its OnRun does nothing.
@@ -1098,7 +1281,9 @@ extra_apps = [{{ id = "{ENV_APP_ID}", name = "Harness Env Lib" }}]
     root
 }
 
-/// Runs the CLI on `root` with the Microsoft apps off (`--no-download`) and the env app as a package folder.
+/// Runs the CLI on `root` with downloads off (`--no-download`: the Microsoft apps come from the artifact cache only) and
+/// the env app as a package folder. No app of the root declares a Microsoft app; the platform layer (`System.app`) still
+/// comes from the cache (ADR-084 decision 2).
 fn cli_env(root: &Path, args: &[&str]) -> (i32, String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
         .arg("--root")
@@ -1201,7 +1386,7 @@ fn markdown_summary_is_written() {
     let shared = all_versions();
     assert_eq!(shared.code, 0, "{}", shared.err);
     let md = std::fs::read_to_string(shared.file("pass-rate", "29", "md")).unwrap();
-    assert!(md.starts_with("- BC 29.0: ") && md.contains(" of 36472 ("), "{md}");
+    assert!(md.starts_with("- BC 29.0: ") && md.contains(" of 30046 ("), "{md}");
     assert_eq!(md.lines().count(), 1, "one line per version: {md}");
     // ... and `--markdown` of a single-version run writes the file it is given.
     let dir = tempfile::tempdir().unwrap();
@@ -1266,7 +1451,7 @@ fn every_bc_major_has_an_oracle_with_the_same_cases() {
     // 28 and 29 come from the hybrid runner: its OnRun pseudo-cases must be skipped, or the
     // run stops with exit 2 (ADR-015 1.6).
     // All three are recorded for the pinned corpus commit.
-    for (v, total) in [("27", 36143), ("28", 36310), ("29", 36472)] {
+    for (v, total) in [("27", 29756), ("28", 29903), ("29", 30046)] {
         let r = all_versions().json(v);
         assert_eq!(r["overall"]["total"], total, "BC {v}");
         assert_eq!(r["unmapped"].as_array().unwrap().len(), 0, "BC {v}");
@@ -1452,7 +1637,7 @@ fn require_dotnet_turns_an_unusable_dotnet_into_a_setup_error() {
 #[test]
 fn the_other_test_apps_are_reported_apart_from_the_main_one() {
     let r = all_versions().json("28");
-    assert_eq!(r["overall"]["total"], 36310);
+    assert_eq!(r["overall"]["total"], 29903);
     let suites = r["suites"].as_array().unwrap();
     let get = |n: &str| {
         suites
@@ -1460,7 +1645,7 @@ fn the_other_test_apps_are_reported_apart_from_the_main_one() {
             .find(|s| s["name"] == n)
             .unwrap_or_else(|| panic!("no suite {n}"))
     };
-    assert_eq!(get("onprem")["counts"]["total"], 596);
+    assert_eq!(get("onprem")["counts"]["total"], 551);
     // Real BC fails T8 and T10 (a deferred duplicate-key Insert at the end of the test) under both runners,
     // and the runtime fails them too. The nightly of 2026-11-09 adds the DJ and SD isolation codeunits
     // (61306-61318), many of which fail on BC on purpose (readers of rows a runner keeps or rolls back).

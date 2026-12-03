@@ -1,0 +1,11 @@
+ReportPreviewOpenEditRaisesBefore29 => {
+    id: "report-preview-openedit-raises-before-29",
+    assumed: "On BC 27 and 28, a TestPage's OpenEdit of a ReportPreview page with a source table, one group with one field, no trigger, no extension and no subscriber raises \"The identifier 'ReportLayoutFormat' could not be found.\" before the page shows. Its error code is not measured: the code readers refuse. From BC 29 the page opens.",
+    tests: "No Microsoft test. Corpus PR https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/1538 (merged at 703ba05e, not yet pinned), testpage/GetFieldByControlId.al:2643-2659 ReportPreview_GetFieldMissingId on page 97741 \"LT GFI Report Preview\" (:2338), measured on every supported major by the corpus CI.",
+    probe: "Pin corpus PR 1538 with the next corpus bump; then cite GetFieldByControlId.al:2648 as the gate's evidence and delete this entry. Not measured, main's result kept: OpenView, OpenNew, Trap with Page.Run, an OpenEdit of a ReportPreview page with a trigger, without a source table, extended, subscribed or as a part.",
+    awaiting: Awaiting {
+        issues: &[],
+        cases: &[r#"corpus-pr1538:"LT GFI Kinds Tests"/ReportPreview_GetFieldMissingId"#],
+        since: "2026-12-03",
+    },
+}

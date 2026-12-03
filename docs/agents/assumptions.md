@@ -23,11 +23,16 @@ Error texts come only from the corpus.
   `al-runner test --top-assumptions` ranks the entries by flagged passes; `--list-assumptions`
   prints the registry with the counts of the last run (also in `al-test-cli`).
 - **An entry that waits for a probe** (the probe PR is open, its file is not in the pinned corpus yet)
-  registers `awaiting: Awaiting { issues: &[N], files: &["tests/al-language/<area>/<file>.al"],
-  since: "YYYY-MM-DD" }`: the al-runner issue (empty when none) and the corpus file(s) the probe adds. A test fails when an
+  registers `awaiting: Awaiting { issues: &[N], cases: &[r#"corpus-pr<N>:"<test codeunit>""#], since: "YYYY-MM-DD" }`:
+  the al-runner issue (empty when none) and the cases the probe adds, as pending citations (`/<test>` for one test,
+  `must-not-compile:<stem>` for a must-not-compile case). They are found by name wherever the probe's file lands.
+  `no-open-probe:<stem>` marks a probe with no open pull request: it never lands and every run warns. A test fails when an
   entry names an al-runner issue without it. When the fix implements what the reporter asked, the PR
   says `Fixes #N` even though its passes are flagged (owner, 2026-10-28: close implemented issues, they can be
-  reopened); `Refs #N` only while cases of the issue are still refused. Once every awaited file is in the pinned corpus, `al-test-cli --root .
-  --awaiting-assumptions` (run by `cargo test`, `check.sh` and `tools/corpus_bump.sh`) fails until the entry is
-  removed and the pin cited, or the code is fixed where the pin disagrees. `--awaiting-assumptions --summary`
+  reopened); `Refs #N` only while cases of the issue are still refused. Once every awaited case is in the pinned corpus, `al-test-cli --root .
+  --awaiting-assumptions` (run by `cargo test`, `check.sh` and `tools/corpus_bump.sh`) gives one verdict per entry
+  (ADR-081): a wrong value blocks until the code is fixed; when every awaited test passes it fails and prints the
+  edits that remove the entry and cite the pin; awaited tests that do not run yet are serving pending (listed per
+  area, the entry stays, `metrics/awaiting-pending.txt` lists it and only a bump adds a line). Landed tests that the oracle of the
+  newest version has no case of are a warning, and the entry stays. `--awaiting-assumptions --summary`
   prints one status line, the oldest entry first.

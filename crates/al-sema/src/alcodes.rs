@@ -33,6 +33,30 @@ use al_syntax::{SyntaxKind, SyntaxNode, ast};
 /// The AL codes this front end reports, with what each one covers.
 pub const IMPLEMENTED: &[(&str, &str)] = &[
     (
+        "AL0582",
+        "a codeunit that `implements` an interface and declares no plain procedure of a body-less member's name and shape: the member of the interface or of an interface it extends; `local` and `TryFunction` procedures do not count (`Scope('Cloud')` does); another parameter count, `var`, `temporary` or one of six measured scalar pairs differs for certain, and for a family with a list of bases another Text or Code length (alcodes/interface_extends.rs; cases 0050, 0322, 0323, 1768, 3896-3921; assumption `interface-multi-extends` for the lists)",
+    ),
+    (
+        "AL0831",
+        "a `TryFunction` procedure for an interface member that returns Boolean (alcodes/interface_extends.rs; cases 1384, 1752, 3920)",
+    ),
+    (
+        "AL0587",
+        "a base named twice in one `extends` list of an interface (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
+    ),
+    (
+        "AL0852",
+        "an interface that extends itself or an interface that reaches it again, one diagnostic per interface of the cycle (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
+    ),
+    (
+        "AL0867",
+        "an interface that declares a procedure of the name and parameter types of one of its bases or their bases, `var` and non-`var` being two signatures (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
+    ),
+    (
+        "AL0868",
+        "two bases of an interface, neither the base of the other, that declare a procedure of one name and one list of parameter types (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
+    ),
+    (
         "AL0202",
         "a table FlowField of type Decimal whose CalcFormula is a count (alcodes/count_flowfield.rs; case 2970)",
     ),
@@ -58,7 +82,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0301",
-        "a trailing comma after a property of a Label declaration, `Label 'L', Locked = true,;` (cases 2330, 2331)",
+        "a trailing comma after a property of a Label declaration, `Label 'L', Locked = true,;` (cases 2330, 2331); a comma after the last name of an interface's `extends` list (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
     ),
     (
         "AL0111",
@@ -194,7 +218,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0133",
-        "reported only for the assignment form `X.M := v` of a builtin method whose one form takes one XML value, given an XML collection (check/infer.rs; case 2372), and from runtime 17.0 for a RecordRef variable or parameter as the record of `Page.Run` and `Page.RunModal` with two arguments, `Page.Run` with a field number, `Report.Run`, `Report.RunModal` and `Xmlport.Run` with four and `Codeunit.Run` with two, the object given by an Integer, and `Xmlport.Run` from the runtime floor (check/recordref_record_arg.rs; case 1634, and beyond it must-not-compile cases 3862-3868 and 3876); a local OutStream as the first of the two arguments of `XmlDocument.ReadFrom`, the result assigned (check/builtin_args.rs; the assumption `xmldocument-readfrom-outstream`, issue 9586); a local codeunit variable that implements the interface, passed to a `var` parameter of that interface type of a procedure without overloads (check/conv.rs; the assumption `codeunit-to-var-interface`, case 3833 on corpus pull request 1564); other argument conversions are not judged.",
+        "reported only for the assignment form `X.M := v` of a builtin method whose one form takes one XML value, given an XML collection (check/infer.rs; case 2372), and from runtime 17.0 for a RecordRef variable or parameter as the record of `Page.Run` and `Page.RunModal` with two arguments, `Page.Run` with a field number, `Report.Run`, `Report.RunModal` and `Xmlport.Run` with four and `Codeunit.Run` with two, the object given by an Integer, and `Xmlport.Run` from the runtime floor (check/recordref_record_arg.rs; case 1634, and beyond it the assumption `recordref-as-run-record`, cases 3862-3868 and 3876 on corpus pull request 1645); a local OutStream as the first of the two arguments of `XmlDocument.ReadFrom`, the result assigned (check/builtin_args.rs; the assumption `xmldocument-readfrom-outstream`, issue 9586); a local codeunit variable that implements the interface, passed to a `var` parameter of that interface type of a procedure without overloads (check/conv.rs; the assumption `codeunit-to-var-interface`, case 3833 on corpus pull request 1564); other argument conversions are not judged.",
     ),
     (
         "AL0192",
@@ -226,7 +250,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0175",
-        "reported for the operand shapes and types of the implicit-conversion compile matrix (check/conv.rs, tests/conversion_matrix.rs: variables, parameters, fields, literals, enum values, option members and test page control values of the scalar, text, date, Guid, RecordId, Variant, TextBuilder, Media, enum and interface types), for `=`, `<>`, `<`, `+`, `-` and `+=` (and `Char - Text` of must-not-compile 0500, and a Variant variable against an Integer literal or an enum value of 0502, and a compound assignment of a FieldRef's value into an Integer (`+=`, `-=`, `*=`, `/=`) or a Decimal, BigInteger or Text (`+=`) variable: check/joker_compound.rs, al-runner issue 9283, must-not-compile cases 3834-3875); any other call operand, any other literal right operand, other operators and DotNet operands (the .NET type behind the alias decides) are not decided.",
+        "reported for the operand shapes and types of the implicit-conversion compile matrix (check/conv.rs, tests/conversion_matrix.rs: variables, parameters, fields, literals, enum values, option members and test page control values of the scalar, text, date, Guid, RecordId, Variant, TextBuilder, Media, enum and interface types), for `=`, `<>`, `<`, `+`, `-` and `+=` (and `Char - Text` of must-not-compile 0500, and a Variant variable against an Integer literal or an enum value of 0502, and a compound assignment of a FieldRef's value into an Integer (`+=`, `-=`, `*=`, `/=`) or a Decimal, BigInteger or Text (`+=`) variable: check/joker_compound.rs, al-runner issue 9283, assumption `compound-assign-fieldref-value`); any other call operand, any other literal right operand, other operators and DotNet operands (the .NET type behind the alias decides) are not decided.",
     ),
     (
         "AL0369",
@@ -242,7 +266,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0185",
-        "reported only for the platform table Integer named bare by a Record variable or a report data item of a file in a namespace without `using System.Utilities;` (`platform_integer_without_using`: cases 2081, 2082), for a variable of a codeunit type nobody declares (`unknown_codeunit_variables`: case 0213), for a TestRequestPage parameter typed on a name no report has (`test_request_pages_of_no_report`: case 2513), and for a procedure variable of an enum type named by a name no app declares or declared once, in a sibling namespace of the file's own app (`enum_variables`: case 0214; al-runner issue 7921, assumption `enum-plain-name-outside-namespace`); any other missing object is not decided.",
+        "reported only for the platform table Integer named bare by a Record variable or a report data item of a file in a namespace without `using System.Utilities;` (`platform_integer_without_using`: cases 2081, 2082), for a variable of a codeunit type nobody declares (`unknown_codeunit_variables`: case 0213), for a TestRequestPage parameter typed on a name no report has (`test_request_pages_of_no_report`: case 2513), and for a procedure variable of an enum type named by a name no app declares or declared once, in a sibling namespace of the file's own app (`enum_variables`: case 0214; al-runner issue 7921, assumption `enum-plain-name-outside-namespace`); a base of an interface's `extends` list that no app declares or that is no interface (`interface_extends`: assumption `interface-multi-extends`); any other missing object is not decided.",
     ),
     (
         "AL0240",
@@ -250,7 +274,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0666",
-        "reported for a catalog method newer than the app's runtime (check/calls.rs: cases 0364, 0365, 0576, 0620, 0621, 0640, 0664, 0665, 1200, 1824), for those `Page.Run`, `Page.RunModal` and `Report.Run` calls with a RecordRef record from runtime 4.1 to below 17.0 (check/recordref_record_arg.rs: case 1633, and below and beside its runtime 16.1 must-not-compile cases 3862-3868, measured down to 4.0) and for the properties, data types, attributes and object types alc-features.txt measured (features.rs: cases 0684, 0777, 0778, 0799 to 0804, 0995 to 0997, 1431); a feature or element kind the table has no AL0666 row for is not decided.",
+        "reported for a catalog method newer than the app's runtime (check/calls.rs: cases 0364, 0365, 0576, 0620, 0621, 0640, 0664, 0665, 1200, 1824), for those `Page.Run`, `Page.RunModal` and `Report.Run` calls with a RecordRef record from runtime 4.1 to below 17.0 (check/recordref_record_arg.rs: case 1633, and below and beside its runtime 16.1 the assumption `recordref-as-run-record`, measured down to 4.0 on corpus pull request 1645) and for the properties, data types, attributes and object types alc-features.txt measured (features.rs: cases 0684, 0777, 0778, 0799 to 0804, 0995 to 0997, 1431); a feature or element kind the table has no AL0666 row for is not decided.",
     ),
 ];
 
@@ -594,6 +618,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         platform_integer_without_using(ws, oi, &obj, &types, &mut out);
         unknown_codeunit_variables(ws, oi, &decls, &mut out);
         enum_variables::check(ws, oi, &decls, &mut out);
+        interface_extends::check(ws, oi, &obj, &mut out);
         test_request_pages_of_no_report(ws, oi, &obj, &mut out);
         ambiguous_dotnet_aliases(ws, oi, &decls, &mut out);
         object_properties(ws, oi, &obj, &mut out);
@@ -1244,12 +1269,10 @@ pub(crate) fn duplicate_ids(ws: &Workspace, out: &mut Vec<Diagnostic>) {
             continue;
         }
         let Some(id) = o.id else { continue };
-        let in_dependency = ws.apps[o.app].dependencies.iter().any(|d| {
-            ws.apps
-                .iter()
-                .enumerate()
-                .any(|(ai, a)| ai != o.app && a.id.eq_ignore_ascii_case(d) && by_id.contains(&(ai, o.kind, id)))
-        });
+        let in_dependency =
+            ws.apps.iter().enumerate().any(|(ai, a)| {
+                ai != o.app && by_id.contains(&(ai, o.kind, id)) && ws.declares_dependency(o.app, &a.id)
+            });
         if in_dependency && !dups.contains(&oi) && ws.moved_table_of_dependency(oi).is_none() {
             report(out, oi);
         }
@@ -1516,11 +1539,11 @@ fn object_triggers(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<D
 /// Rules that read this list, each with the measurement it rests on:
 /// - parameter names (`parameter_names`): the probe above, must-not-compile 2016-2039;
 /// - variable names (`alcodes/keyword_variable_names.rs`, al-runner issue 8539): every word as a variable name in each
-///   section,
+///   section, corpus PR 1476;
 /// - table and table extension field names (`alcodes/keyword_section_names.rs`, al-runner issue 8630): every word as a
-///   table field name,
+///   table field name, corpus PR 1496;
 /// - the names of the other sections of its `NAMED` table (`alcodes/keyword_section_names.rs`, al-runner issue 8634):
-///   every word as the name of each section,
+///   every word as the name of each section, corpus PR 1497;
 /// - members of an option type (`alcodes/keyword_option_members.rs`, al-runner issue 8657): every word as a member in each
 ///   place, and Begin, End and Var in each position, corpus PR 1502 (the OptionMembers property has a list of its own).
 ///
@@ -2596,6 +2619,7 @@ mod control_visible;
 mod count_flowfield;
 mod enum_variables;
 mod field_types;
+mod interface_extends;
 mod keyword_member_names;
 mod keyword_option_members;
 mod keyword_section_names;

@@ -1,8 +1,10 @@
 //! TransferFields and a field declared ObsoleteState = Removed (al-runner issue 8494). The reporter's repro passes on
 //! Business Central 29.0 (W1 OnPrem): a removed Code[5] field of the target against a Boolean field of the source raises
 //! nothing, on two tables of one app and on two table extensions of one app; the same field not removed raises the type
-//! mismatch. Pinned by record/TransferFieldsRemovedField.al:428-488, :870-891. The shapes next to it: `transferfields_removed_field_neighbors.rs`.
+//! mismatch. Corpus PR 1486 measured the same (record/TransferFieldsRemovedField.al:428-488, :870-891); the skip runs on
+//! the assumption transferfields-removed-field. The shapes next to it: `transferfields_removed_field_neighbors.rs`.
 
+use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::value::Value;
 use al_testkit::AppSource;
 
@@ -124,18 +126,23 @@ fn call(b: &mut al_testkit::Built, routine: &str, args: Vec<Value>) -> String {
 /// The repro's TransferFieldsIntoTableWithRemovedFieldOfOtherType: field 2 of the target is a removed Code[5], the
 /// source's a Boolean; TransferFields copies the primary key (unless InitPrimaryKeyFields is false) and raises nothing.
 /// The repro's BaseAppTransferFieldsWithRemovedFieldOfOtherType in its shape: the two fields are table extension fields of
-/// one app.
+/// one app. Each call marks the assumption.
 #[test]
-fn a_removed_target_field_is_skipped() {
+fn a_removed_target_field_is_skipped_on_an_assumption() {
     let mut b = built();
+    let a = Assumption::TransferFieldsRemovedField;
     for (mode, pk) in [(1, "A"), (2, "T"), (3, "A")] {
+        take_hits();
         assert_eq!(
             call(&mut b, "Plain", vec![Value::Integer(mode)]),
             format!("ok: {pk}"),
             "mode {mode}"
         );
+        assert!(take_hits().contains(&a), "mode {mode} not flagged");
     }
+    take_hits();
     assert_eq!(call(&mut b, "Extension", vec![]), "ok: A");
+    assert!(take_hits().contains(&a), "extension fields not flagged");
 }
 
 /// The repro's control TransferFieldsIntoTableWithLiveFieldOfOtherType: the same field, not removed, raises the type
@@ -143,14 +150,16 @@ fn a_removed_target_field_is_skipped() {
 #[test]
 fn a_live_field_of_another_type_still_raises_the_type_mismatch() {
     let mut b = built();
+    take_hits();
     let r = call(&mut b, "Live", vec![]);
     assert!(
         r.starts_with("error: The following fields must have the same type:") && r.ends_with("| DB:TypeMisMatch"),
         "{r}"
     );
+    assert!(!take_hits().contains(&Assumption::TransferFieldsRemovedField));
 }
 
-/// A removed Boolean source field into a live Boolean field: a pair record/TransferFieldsRemovedField.al does not pin, where main copied the
+/// A removed Boolean source field into a live Boolean field: a pair corpus PR 1486 did not measure, where main copied the
 /// removed field's value. Refused.
 #[test]
 fn a_removed_source_field_into_a_live_field_is_refused() {

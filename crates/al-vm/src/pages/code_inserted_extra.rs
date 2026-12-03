@@ -1,8 +1,8 @@
 //! Code that is not a pinned page's around `CurrPage.SaveRecord()` and `CurrPage.Update` on the new line its table field
 //! inserted, on a List page without page triggers and parts (al-runner issues 8712 and 8713). The cells of
 //! `code_inserted_new_line.rs` run only the measured code, line for line (`code_inserted_pinned.rs`); on this page the gate is
-//! what the code did to the store, the row and Rec instead, as ListNewLineExtraCode.al (14 of 14
-//! green on BC 29.1 in 3 runs) measures it, under the pin pages/currpage/ListNewLineExtraCode.al:
+//! what the code did to the store, the row and Rec instead, as ListNewLineExtraCode.al (corpus pull request 1521, open, 14 of 14
+//! green on BC 29.1 in 3 runs) measures it, under the assumption `list-new-line-extra-code`:
 //! - the page's table declares no OnInsert, OnModify, OnDelete or OnRename trigger (:19-43, :102-126, :171-199), so a save runs
 //!   no table code;
 //! - before the save nothing but the table field's insert wrote the store; the save then writes Rec with every field it holds,
@@ -29,15 +29,15 @@
 //!
 //! - on a List page with OnAfterGetRecord, OnAfterGetCurrRecord and one CardPart FactBox (`Triggers::FactboxExtra`), the same
 //!   gate for SaveRecord under Page.RunModal on one group, with nothing but the insert written before the save, and the save
-//!   alone as the validation's last statement (ListNewLineExtraCodeFactbox.al, 18 of 18 green
-//!   on BC 29.1 in 3 runs, under the pin pages/currpage/ListNewLineExtraCodeFactbox.al); the refresh of the Update and its triggers
+//!   alone as the validation's last statement (ListNewLineExtraCodeFactbox.al, corpus pull request 1532, open, 18 of 18 green
+//!   on BC 29.1 in 3 runs, under the assumption `list-new-line-extra-code-factbox`); the refresh of the Update and its triggers
 //!   are `code_inserted_refresh`'s.
 //!
 //! Every other open, view and page keeps main's refusal (`UNMEASURED_CODE`).
 //!
 //! Code that is not a pinned page's around `CurrPage.SaveRecord()` and `CurrPage.Update` on the page
-//! without triggers of `code_inserted_new_line.rs` (al-runner issues 8712 and 8713; pin
-//! pages/currpage/ListNewLineExtraCode.al): the gate is what the code did, not its lines.
+//! without triggers of `code_inserted_new_line.rs` (al-runner issues 8712 and 8713; assumption `list-
+//! new-line-extra-code`, corpus pull request 1521): the gate is what the code did, not its lines.
 //! Before the save only the table field's insert wrote the store (`extra_code_cell`, by
 //! `code_inserted_cell` when `code_inserted_code` finds no pin); the save writes Rec as it is;
 //! between the save and `Update(false)` the row may change through another record or Rec may change,
@@ -59,6 +59,14 @@ use super::state::{CodeInsertedSave, SavedView};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
+/// A step of the effect gate runs under its assumption.
+pub(super) fn extra_code_assume() {
+    assume(Assumption::ListNewLineExtraCode);
+}
+
+/// A row of a table: the table's index and the row's primary key.
+type RowOf = (u32, Vec<Value>);
+
 impl Session {
     /// The SaveRecord or Update(true) cell `leave` on page `st` without triggers, opened as `opened` with the line in `view`, runs
     /// code that is not a pinned page's. It runs under the effect gate when the open and the view are measured (Page.RunModal on
@@ -68,7 +76,7 @@ impl Session {
     /// `rewritten`, that row once more inside the control's OnValidate, :443), or only other tables besides
     /// (`only_other_tables_written`); otherwise refused. On the page with triggers and a FactBox (`factbox`) only SaveRecord under
     /// Page.RunModal on one group, empty or with one row before, with nothing but the insert written before, is measured
-    /// (pin pages/currpage/ListNewLineExtraCodeFactbox.al).
+    /// (ListNewLineExtraCodeFactbox.al, `list-new-line-extra-code-factbox`).
     pub(super) fn extra_code_cell(
         &mut self,
         st: &St,
@@ -92,6 +100,8 @@ impl Session {
             if !(measured && only_the_insert && !rewritten && self.no_record_trigger(st)) {
                 return Err(Signal::unsupported(UNMEASURED_CODE));
             }
+            assume(Assumption::ListNewLineExtraCodeFactbox);
+            extra_code_assume();
             st.borrow_mut().code_inserted_extra = true;
             return Ok(());
         }
@@ -146,6 +156,7 @@ impl Session {
                 self.record_op(al_builtins::record_op::RecordOp::Modify, &rec, &mut [])?;
             }
         }
+        extra_code_assume();
         st.borrow_mut().code_inserted_extra = true;
         Ok(())
     }
@@ -230,6 +241,7 @@ impl Session {
         if !only_the_insert {
             assume(Assumption::ListNewLineWritesOtherTable);
         }
+        extra_code_assume();
         st.borrow_mut().code_inserted_extra = true;
         Ok(())
     }
@@ -258,9 +270,9 @@ impl Session {
     }
 
     /// Whether, since the line began, the table field's insert was the store's first write and the page's table's only one, and
-    /// every other write went to other tables, as inserts or modifies (no delete anywhere): the line's SystemRowVersion is the
-    /// first one handed out after the line's mark (`new_line_writes`), every other row of the page's table is older than the
-    /// mark, and the delete count is the mark's. For the `rewritten` row (`Inserted::Rewritten`) the line's version is the one
+    /// every other write went to other tables, as inserts or modifies (no delete anywhere): the line's write mark is the
+    /// first one the write clock gave after the line's mark (`new_line_writes`), every other row of the page's table is
+    /// older than the mark, and the delete count is the mark's. For the `rewritten` row (`Inserted::Rewritten`) the line's version is the one
     /// the control's OnValidate began with (`ControlOnValidate::row_version`). ListNewLineWritesOtherTable.al (corpus pull
     /// request 1527, merged, and 1536, open) measures it under Page.RunModal: the table field inserts rows of another table (:328,
     /// :342), the control does (:361, :373), both do (:642), the table field does before Update(true) (:386), and so does the
@@ -287,14 +299,18 @@ impl Session {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         let line = table.primary_key(&rec.borrow().fields);
-        Ok(rows.iter().all(|row| {
-            let version = crate::stale_rename::row_version(&table, row);
-            match Self::same_key(&table.primary_key(row), &line) {
+        for row in &rows {
+            let written = self.row_written_at(&rec, &table, row)?;
+            let kept = match Self::same_key(&table.primary_key(row), &line) {
                 true if rewritten => began == Some(mark + 1),
-                true => version == Some(mark + 1),
-                false => version.is_some_and(|v| v <= mark),
+                true => written == Some(mark + 1),
+                false => written.is_some_and(|v| v <= mark),
+            };
+            if !kept {
+                return Ok(false);
             }
-        }))
+        }
+        Ok(true)
     }
 
     /// `CurrPage.SaveRecord()` in the OnValidate of the later SetValue on a page of the page-with-code shape with other code
@@ -320,7 +336,7 @@ impl Session {
         let kept = match later_at {
             Some((counter, writes, stamp)) if landed && view_found => {
                 self.page_table_kept_since(st, writes)?
-                    && self.typed_other_writes_inserted_since(st, counter, writes, stamp)?
+                    && self.typed_other_writes_inserted_since(st, counter, writes, stamp, &[])?
             }
             _ => false,
         };
@@ -329,32 +345,76 @@ impl Session {
             return Err(Signal::unsupported(UNMEASURED_CODE));
         }
         st.borrow_mut().coded_typed_save_at = Some((self.store.change_counter(), self.last_stamp));
+        extra_code_assume();
         st.borrow_mut().code_inserted_extra = true;
         Ok(())
     }
 
     /// Whether every row of a table other than the page's that the later SetValue's code wrote after its save is a row it
-    /// inserted there: the cells insert there (ListNewLineExtraCodeCodedSecondSetValue.al:746); a modify or a delete of another
-    /// table's row between the save and the Update is not measured (review of al-runner PR 8847, 02:55Z).
+    /// inserted there, or a row stored before the open that a Modify `extra_coded_other_row_modified` takes wrote
+    /// (`typed_other_rows_modified`): the cells insert there (ListNewLineExtraCodeCodedSecondSetValue.al:746); other modifies or
+    /// deletes of another table's row between the save and the Update are not measured (review of al-runner PR 8847, 02:55Z).
     pub(super) fn extra_typed_other_writes_inserted(&mut self, st: &St, view: &SavedView) -> Result<bool, Signal> {
         let Some((counter, stamp)) = st.borrow().coded_typed_save_at else {
             return Ok(false);
         };
-        self.typed_other_writes_inserted_since(st, counter, view.writes, stamp)
+        // A sequence no cell measures, and a log that ended since the save (a Commit or a rollback), fall back to main's
+        // check, with no modified row (review of al-runner PR 9724, 2026-12-01 04:45Z): a Modify in another company runs as
+        // before (the neighbor NewLine_LaterSetValueModifiesATallyRowOfAnotherCompanyBetweenSaveAndUpdate).
+        let modified = self.typed_other_rows_modified(st, view)?.unwrap_or_default();
+        if !self.typed_other_writes_inserted_since(st, counter, view.writes, stamp, &modified)? {
+            return Ok(false);
+        }
+        if !modified.is_empty() {
+            assume(Assumption::ListNewLineExtraCodeCodedLaterOtherWrites);
+        }
+        Ok(true)
+    }
+
+    /// The rows of tables other than the page's that the writes in the write log since the later SetValue's save at `view`
+    /// modified, when those writes, all but inserts, are one of the sequences ListNewLineExtraCodeCodedLaterOtherWrites.al
+    /// (corpus pull request 1714, merged at 21f6bd6f, not pinned yet) makes, by equality (`later_writes_measured`), each a
+    /// Modify `other_row_modify_measured` takes. `None` when the log ended since the save (a Commit or a rollback), or the writes
+    /// are any other sequence (three tables, one record that modifies twice, two rows of one table, another order, a
+    /// ModifyAll after a Modify of that row: SequenceNeighbors.al) or another Modify (with RunTrigger true, Neighbors.al).
+    fn typed_other_rows_modified(&mut self, st: &St, view: &SavedView) -> Result<Option<Vec<RowOf>>, Signal> {
+        let page_table = self.page_rec(st).borrow().table;
+        let Some(writes) = self.tx.writes_since(view.noted_log).map(<[_]>::to_vec) else {
+            return Ok(None);
+        };
+        let Value::DateTime(opened) = crate::hostvalues::datetime_of_unix_millis(st.borrow().open_stamp) else {
+            return Ok(None);
+        };
+        let others: Vec<_> = writes
+            .into_iter()
+            .filter(|w| w.kind != crate::state::TxWriteKind::Insert && w.table != page_table)
+            .collect();
+        if !others.is_empty() && !Self::later_writes_measured(&others) {
+            return Ok(None);
+        }
+        let mut modified = Vec::new();
+        for write in &others {
+            if !self.other_row_modify_measured(write, page_table, opened)? {
+                return Ok(None);
+            }
+            modified.push((write.table, write.pk.clone()));
+        }
+        Ok(Some(modified))
     }
 
     /// Whether every row of a table other than the page's that the later SetValue wrote since `counter`, at write mark
     /// `writes` and last stamp `stamp`, is a row it inserted there: its SystemCreatedAt is later than that stamp and equal to
-    /// its SystemModifiedAt (stamps only grow, `stamp_millis`), and no row was deleted. The insert before the save is
-    /// ListNewLineExtraCodeCodedSecondSetValue.al:771; the insert after it is :746. A modify or delete before the save is
-    /// refused by this check at `extra_code_typed_save` (review of al-runner PR 8847, 18:55Z); the same shapes after the save
-    /// are refused at `extra_typed_other_writes_inserted`.
+    /// its SystemModifiedAt (stamps only grow, `stamp_millis`), or a row of `modified_rows` (table, primary key), and no row was
+    /// deleted. The insert before the save is ListNewLineExtraCodeCodedSecondSetValue.al:771; the insert after it is :746. A
+    /// modify or delete before the save is refused by this check at `extra_code_typed_save` (review of al-runner PR 8847,
+    /// 18:55Z); after the save only the modifies of `typed_other_rows_modified` are taken, at `extra_typed_other_writes_inserted`.
     fn typed_other_writes_inserted_since(
         &mut self,
         st: &St,
         counter: u64,
         writes: (i64, u64),
         stamp: i64,
+        modified_rows: &[RowOf],
     ) -> Result<bool, Signal> {
         if self.write_mark().1 != writes.1 {
             return Ok(false);
@@ -378,12 +438,17 @@ impl Session {
                 return Ok(false);
             };
             for row in self.all_rows(&cx, &def)? {
-                let written = crate::stale_rename::row_version(&def, &row).is_some_and(|v| v > writes.0);
+                let written = self.db_row_written_at(&cx, &def, &row).is_some_and(|v| v > writes.0);
                 let inserted = matches!(
                     (&row[created], &row[modified]),
                     (Value::DateTime(c), Value::DateTime(m)) if c == m && *c > after
                 );
-                if written && !inserted {
+                let measured_modify = || {
+                    modified_rows
+                        .iter()
+                        .any(|(t, pk)| *t == table && Self::same_key(&def.primary_key(&row), pk))
+                };
+                if written && !inserted && !measured_modify() {
                     return Ok(false);
                 }
             }
@@ -392,7 +457,7 @@ impl Session {
     }
 
     /// Whether no row of the page's table was written or deleted since the store's write mark was `(mark, deletes)`: every
-    /// stored row's SystemRowVersion is at most the mark, and the delete count is the mark's (`only_other_tables_written`).
+    /// stored row's write mark is at most the mark, and the delete count is the mark's (`only_other_tables_written`).
     fn page_table_kept_since(&mut self, st: &St, (mark, deletes): (i64, u64)) -> Result<bool, Signal> {
         if self.write_mark().1 != deletes {
             return Ok(false);
@@ -400,10 +465,14 @@ impl Session {
         let Some(rows) = self.coded_rows(st)? else {
             return Ok(false);
         };
-        let table = self.table(&self.page_rec(st))?;
-        Ok(rows
-            .iter()
-            .all(|row| crate::stale_rename::row_version(&table, row).is_some_and(|v| v <= mark)))
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        for row in &rows {
+            if !self.row_written_at(&rec, &table, row)?.is_some_and(|v| v <= mark) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// `CurrPage.Update(true)` after the save, when the code since kept what `Update(false)` needs kept (`view_kept`): the page
@@ -417,6 +486,7 @@ impl Session {
                  line onto the row the table field inserted, and the CurrPage.Update(true) after it (not measured)",
             );
         }
+        extra_code_assume();
         // The page writes Rec over the row as stored (:476); the table has no OnModify (`no_record_trigger`), so the write is
         // the page's whole save. Rec and xRec are then the same, and the save that follows writes nothing more.
         let rec = self.page_rec(st);
@@ -434,7 +504,7 @@ impl Session {
         self.ask_code_inserted_refresh(st)
     }
 
-    /// On the page's new line, the SystemRowVersion of the stored row Rec is, if any: what a control's OnValidate begins with
+    /// On the page's new line, the write mark of the stored row Rec is, if any: what a control's OnValidate begins with
     /// (`ControlOnValidate::row_version`, read by `inserted_by_table_field`). `None` off the new line and where the row cannot
     /// be read.
     pub(super) fn new_line_row_version(&mut self, st: &St) -> Option<i64> {
@@ -448,7 +518,7 @@ impl Session {
         let rec = self.page_rec(st);
         let table = self.table(&rec).ok()?;
         let stored = self.stored_row(&rec).ok()??;
-        crate::stale_rename::row_version(&table, &stored)
+        self.row_written_at(&rec, &table, &stored).ok()?
     }
 
     /// Every stored row of the page's table after the save, which the code before `CurrPage.Update(false)` must leave as it is
@@ -507,10 +577,10 @@ impl Session {
 
     /// Whether, between the save and `CurrPage.Update(false)` on a page of the shape of the page with code
     /// (`CodedObjects::Extra`), the validation did only what the cells do there: nothing (ListNewLineExtraCodeCodedPage.al:785)
-    /// or one modify of the row through another record (:773, :797), or one Modify of a row of another table stored before the
-    /// open (`extra_coded_other_row_modified`). Rec stays as the save left it, and the store took no
-    /// write, or that one write, and no delete. A field of Rec set, or another table written otherwise, there is not measured
-    /// (review of al-runner PR 8834, 21:06Z).
+    /// or one modify of the row through another record (:773, :797), or the Modify calls of rows of other tables stored before
+    /// the open and ModifyAll calls of the page's table that match no row of `extra_coded_other_row_modified`. Rec stays as the
+    /// save left it, and the store took no write, or those writes, and no delete. A field of Rec set, or another table written
+    /// otherwise, there is not measured (review of al-runner PR 8834, 21:06Z).
     pub(super) fn extra_coded_between_kept(&mut self, st: &St, at: &SavedView) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         if !Self::same_values(&rec.borrow().fields, &at.rec.fields) {
@@ -527,7 +597,7 @@ impl Session {
         if mark.1 != at.writes.1 {
             return Ok(false);
         }
-        if mark.0 == at.writes.0 + 1 && crate::stale_rename::row_version(&table, &stored) == Some(mark.0) {
+        if mark.0 == at.writes.0 + 1 && self.row_written_at(&rec, &table, &stored)? == Some(mark.0) {
             return Ok(true);
         }
         // The Modify of a row an uncommitted Insert left in the insert queue hands out a second row version (:630): the write
@@ -535,22 +605,118 @@ impl Session {
         self.extra_coded_other_row_modified(st, at)
     }
 
-    /// Whether the one write since the save at `at` is the one the cells make: in the transaction's write log after the save's
-    /// position (`SavedView::noted_log`, no Commit or rollback since), exactly one entry, a single-row `Modify` of a Record
-    /// variable with RunTrigger false, not through a RecordRef, in the current company, of a table other than the page's that no
-    /// automatic or bound subscriber listens to, and of a row stored before the page opened (its SystemCreatedAt is not later than
-    /// the last stamp at the open, `PageState::open_stamp`). ListNewLineExtraCodeCodedOtherRowModify.al (corpus pull request
-    /// 1678, open) measures a codeunit's Modify of a row the test committed :602 (then Rec read again; the gate compares Rec's
-    /// values only) and the page's own :617, a row the test inserted without a Commit :630, and a column of the page that reads
-    /// the row after the update :652. A Rename, a ModifyAll, a RecordRef's Modify, a Modify and a Commit, a bound subscriber, an
+    /// Whether the writes since the save at `at` are the ones the cells make: in the transaction's write log after the save's
+    /// position (`SavedView::noted_log`, no Commit or rollback since), one to five entries, each either a single-row `Modify` of a
+    /// Record variable with RunTrigger false, not through a RecordRef, in the current company, of a table other than the page's
+    /// that no automatic or bound subscriber listens to, and of a row stored before the page opened (its SystemCreatedAt is not
+    /// later than the last stamp at the open, `PageState::open_stamp`), or a `ModifyAll` of the page's table, not through a
+    /// RecordRef, in the current company, that matched no row (`landing_bulk_wrote_nothing`), in one of the measured sequences
+    /// (`other_writes_measured`). ListNewLineExtraCodeCodedOtherRowModify.al
+    /// (corpus pull request 1678, merged, not pinned yet) measures one Modify: of a row the test committed :602 (then Rec read
+    /// again; the gate compares Rec's values only) and the page's own :617, a row the test inserted without a Commit :630, and a
+    /// column of the page that reads the row after the update :652. ListNewLineExtraCodeCodedLandingOtherWrites.al (corpus pull
+    /// request 1712, open) measures more: two Modify calls of one row through two records, two ModifyAll calls of the page's
+    /// table matching no row, and a Modify of a row of a third table :1105; the two Modify calls alone :1120; one Modify of each
+    /// of two tables :1150 (the ModifyAll calls alone write nothing, :1135 and :1165, and take the path of no write). A Rename, a
+    /// ModifyAll of another table or one that matches a row, a RecordRef's Modify, a Modify and a Commit, a bound subscriber, an
     /// insert, a delete and a row stored after the open are the neighbors (review of al-runner PR 9608, 06:42Z). The path runs
-    /// under `list-new-line-extra-code-coded-other-row`.
+    /// under `list-new-line-extra-code-coded-other-row`, and with more than one write also under
+    /// `list-new-line-extra-code-coded-other-writes`.
     fn extra_coded_other_row_modified(&mut self, st: &St, at: &SavedView) -> Result<bool, Signal> {
         let page_table = self.page_rec(st).borrow().table;
-        let write = match self.tx.writes_since(at.noted_log) {
-            Some([w]) => w.clone(),
+        let writes = match self.tx.writes_since(at.noted_log) {
+            Some(w) if (1..=5).contains(&w.len()) => w.to_vec(),
             _ => return Ok(false),
         };
+        let Value::DateTime(opened) = crate::hostvalues::datetime_of_unix_millis(st.borrow().open_stamp) else {
+            return Ok(false);
+        };
+        for write in &writes {
+            let measured = if write.kind == crate::state::TxWriteKind::ModifyAll {
+                Self::landing_bulk_wrote_nothing(write, page_table)
+            } else {
+                self.other_row_modify_measured(write, page_table, opened)?
+            };
+            if !measured {
+                return Ok(false);
+            }
+        }
+        if !Self::other_writes_measured(&writes) {
+            return Ok(false);
+        }
+        assume(Assumption::ListNewLineExtraCodeCodedOtherRow);
+        if writes.len() > 1 {
+            assume(Assumption::ListNewLineExtraCodeCodedOtherWrites);
+        }
+        Ok(true)
+    }
+
+    /// Whether `writes`, each measured alone, are one of the sequences the cells make, by equality (review of al-runner PR 9721,
+    /// 2026-11-30 09:31Z): one Modify (ListNewLineExtraCodeCodedOtherRowModify.al); two Modify calls of one row through two
+    /// records (ListNewLineExtraCodeCodedLandingOtherWrites.al:1120); one Modify of each of two tables (:1150); those two Modify
+    /// calls, two ModifyAll calls of the page's table that match no row, and a Modify of a third table (:1105). Three tables,
+    /// a Modify next to a ModifyAll and one record that modifies twice are the neighbors (SequenceNeighbors.al).
+    fn other_writes_measured(writes: &[crate::state::TxWrite]) -> bool {
+        use crate::state::TxWriteKind::{Modify, ModifyAll};
+        let kinds: Vec<_> = writes.iter().map(|w| w.kind).collect();
+        let two_records = Self::two_records;
+        match writes {
+            [_] => kinds == [Modify],
+            [a, b] if kinds == [Modify, Modify] => two_records(a, b) || a.table != b.table,
+            [a, b, _, _, e] if kinds == [Modify, Modify, ModifyAll, ModifyAll, Modify] => {
+                two_records(a, b) && e.table != a.table
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `a` and `b` modify one row through two records: the two entries keep different record variables
+    /// (`TxWrite::writer_ref`).
+    fn two_records(a: &crate::state::TxWrite, b: &crate::state::TxWrite) -> bool {
+        a.table == b.table
+            && Self::same_key(&a.pk, &b.pk)
+            && match (&a.writer_ref, &b.writer_ref) {
+                (Some(x), Some(y)) => !std::rc::Weak::ptr_eq(x, y),
+                _ => false,
+            }
+    }
+
+    /// Whether `writes` of tables other than the page's after the later SetValue's save are one of the sequences
+    /// ListNewLineExtraCodeCodedLaterOtherWrites.al makes, by equality (review of al-runner PR 9724, 2026-12-01
+    /// 04:45Z), all Modify calls: the Tally row through two records and then a Ledger row :1267, the Tally pair alone
+    /// :1282, one Tally and one Ledger row :1312, one Tally row :1342. The page table's writes take their own check
+    /// (:1297, :1327).
+    fn later_writes_measured(writes: &[crate::state::TxWrite]) -> bool {
+        if writes.iter().any(|w| w.kind != crate::state::TxWriteKind::Modify) {
+            return false;
+        }
+        match writes {
+            [_] => true,
+            [a, b] => Self::two_records(a, b) || a.table != b.table,
+            [a, b, c] => Self::two_records(a, b) && c.table != a.table,
+            _ => false,
+        }
+    }
+
+    /// Whether `write` is a `ModifyAll` of the page's table `page_table` with RunTrigger false, in the current company and not
+    /// through a RecordRef, that ended without writing a row (ListNewLineExtraCodeCodedLandingOtherWrites.al:1105; with true,
+    /// :1165 ran it only alone, which writes nothing and takes the path of no write).
+    fn landing_bulk_wrote_nothing(write: &crate::state::TxWrite, page_table: u32) -> bool {
+        write.table == page_table
+            && write.company.is_none()
+            && !write.through_recordref
+            && write.by.is_some_and(|by| !by.run_trigger)
+            && write.bulk.is_some_and(|end| end.entries == 0)
+    }
+
+    /// Whether `write` is a single-row `Modify` of a Record variable with RunTrigger false of a row of a table other than
+    /// `page_table` stored before the page opened at `opened`, as `extra_coded_other_row_modified` takes it.
+    fn other_row_modify_measured(
+        &mut self,
+        write: &crate::state::TxWrite,
+        page_table: u32,
+        opened: i64,
+    ) -> Result<bool, Signal> {
         let measured = write.kind == crate::state::TxWriteKind::Modify
             && write.bulk.is_none()
             && !write.through_recordref
@@ -561,9 +727,6 @@ impl Session {
         if !measured {
             return Ok(false);
         }
-        let Value::DateTime(opened) = crate::hostvalues::datetime_of_unix_millis(st.borrow().open_stamp) else {
-            return Ok(false);
-        };
         let Some(def) = self.engine().tables.get(write.table as usize).cloned().flatten() else {
             return Ok(false);
         };
@@ -571,16 +734,11 @@ impl Session {
             return Ok(false);
         };
         let cx = self.cx.clone();
-        let stored_before_open = self
+        Ok(self
             .all_rows(&cx, &def)?
             .iter()
             .find(|row| Self::same_key(&def.primary_key(row), &write.pk))
-            .is_some_and(|row| matches!(&row[created], Value::DateTime(c) if *c <= opened));
-        if !stored_before_open {
-            return Ok(false);
-        }
-        assume(Assumption::ListNewLineExtraCodeCodedOtherRow);
-        Ok(true)
+            .is_some_and(|row| matches!(&row[created], Value::DateTime(c) if *c <= opened)))
     }
 
     /// Whether the stored rows of the page's table are the rows `at` noted, row for row (`coded_rows`).

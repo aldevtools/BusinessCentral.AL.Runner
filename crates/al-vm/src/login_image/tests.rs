@@ -52,7 +52,7 @@ codeunit 50100 Keeper
         Rec: Record Row; T1: Record TRow temporary; T2: Record TRow temporary;
         Items: List of [Integer]; Dict: Dictionary of [Integer, Text]; Refs: array[3] of RecordRef;
         V1: Variant; V2: Variant; J: JsonObject; Strm: InStream; TB: Record Row temporary; RR: RecordRef;
-        Builder: TextBuilder; Big: BigText;
+        Builder: TextBuilder; Big: BigText; X: XmlDocument;
 
     procedure FillTemps()
     begin
@@ -102,9 +102,9 @@ codeunit 50100 Keeper
     end;
     procedure Reseed() begin Randomize(7); end;
     procedure MakeSequence() begin NumberSequence.Insert('S50', 5, 3); Commit(); end;
-    procedure SetAgainAfterReadAtSnapshot() begin CurrentTransactionType(TransactionType::Snapshot); if Rec.FindFirst() then; CurrentTransactionType(TransactionType::Snapshot); Commit(); end;
+    procedure CommitAtSnapshot() begin CurrentTransactionType(TransactionType::Snapshot); Commit(); end;
     procedure Schedule() begin TaskScheduler.CreateTask(50101, 0, true); end;
-    procedure FillJson() begin J.Add('a', 1); end;
+    procedure FillXml() begin XmlDocument.ReadFrom('<a/>', X); end;
     procedure InsertBlobTemp() begin TB.Id := 1; TB.Insert(); end;
     procedure WriteBlobTemp(): Text
     var O: OutStream; I: InStream; T: Text;
@@ -718,7 +718,7 @@ fn a_value_with_no_exact_form_refuses_with_its_path() {
 #[test]
 fn a_deferred_shape_refuses_with_its_own_reason() {
     let mut f = fx();
-    f.run("FillJson");
+    f.run("FillXml");
     match refused(&mut f) {
         NotImaged::Value { what, .. } => assert!(what.contains("(deferred)"), "{what}"),
         other => panic!("{other:?}"),
@@ -1175,20 +1175,20 @@ fn the_size_counts_nodes_per_kind() {
 }
 
 // A count read only as a difference around one call (`counter` class: `calls_made`,
-// `caught_errors`, `deletes`, `rollbacks`) is not imaged: the thaw keeps the target's own, and no state line renders it.
+// `caught_errors`, `writes`, `rollbacks`) is not imaged: the thaw keeps the target's own, and no state line renders it.
 #[test]
 fn a_difference_only_counter_is_kept_from_the_target_and_not_rendered() {
     let mut f = fx();
     f.session.calls_made = 9;
-    f.session.deletes = 7;
+    f.session.writes.delete();
     let image = image(&mut f.session);
     let mut target = new_session(&f.session);
     target.calls_made = 5;
-    target.deletes = 2;
+    target.writes.write();
     target.thaw_login_image(&image).expect("a new session takes the image");
-    assert_eq!((target.calls_made, target.deletes), (5, 2));
+    assert_eq!((target.calls_made, target.writes.mark()), (5, (1, 0)));
     let lines = target.state_lines().lines;
-    for name in ["calls_made", "caught_errors", "deletes", "rollbacks"] {
+    for name in ["calls_made", "caught_errors", "writes", "rollbacks"] {
         assert!(
             !lines.iter().any(|l| l.starts_with(&format!("field.{name} "))),
             "{name}"
@@ -1253,17 +1253,17 @@ fn a_thaw_onto_a_store_without_the_tables_the_login_changed_refuses() {
     assert_eq!((lines_without_sql(&mut target), table_rows(&mut target, f.row)), before);
 }
 
-// A set after a read marks the type `transaction-type-set-after-start` (`Session::set_after_start`), and a Commit at a type
-// other than Update keeps the type with its marks (`Session::keep_type_at_commit`). Code that reads CurrentTransactionType
-// before the first test method starts is flagged through that mark, so the twin must carry it.
+// A Commit at a type other than Update keeps the type and marks it `commit-keeps-transaction-type`
+// (`Session::keep_type_at_commit`). Code that reads CurrentTransactionType before the first test method starts is flagged
+// through that mark, so the twin must carry it.
 #[test]
 fn a_login_that_commits_at_snapshot_gives_the_same_type_origin_in_the_twin() {
     let mut f = fx();
-    f.run("SetAgainAfterReadAtSnapshot");
+    f.run("CommitAtSnapshot");
     assert_ne!(
         f.session.tx.type_origin,
         Default::default(),
-        "the set after the read marks the type, and the Commit keeps it"
+        "the Commit marks the type"
     );
     let image = image(&mut f.session);
     let mut twin = thaw(&f.session, &image);
@@ -1295,19 +1295,12 @@ fn a_table_shared_by_copy_keeps_its_copy_target_in_the_twin() {
     assert_eq!(outcome(&mut twin, owner, "ClearAllGlobals"), ours);
 }
 
-// Main's state of issue 8969 (a read of the transaction type waiting for its set back) and of issue 8912 (the var Codeunit
-// parameters of the call being made) holds a new session's value only when empty: a session holding either is not imaged,
-// and the reason names the field.
+// Main's state of issue 8912 (the var Codeunit parameters of the call being made) holds a new session's value only when
+// empty: a session holding it is not imaged, and the reason names the field.
 #[test]
-fn a_saved_transaction_type_or_a_calls_var_codeunits_refuses_the_image() {
+fn a_calls_var_codeunits_refuses_the_image() {
     let mut f = fx();
     f.keeper_instance();
-    f.session
-        .tx
-        .saved_types
-        .push(crate::transaction_type_saved::SavedType::any());
-    assert_eq!(refused(&mut f), NotImaged::Field("tx.saved_types"));
-    f.session.tx.saved_types.clear();
     f.session.events.next_var_codeunits.push(None);
     assert_eq!(refused(&mut f), NotImaged::Field("events.next_var_codeunits"));
 }

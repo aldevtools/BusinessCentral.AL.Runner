@@ -21,15 +21,12 @@ fn run() -> CorpusRuntime {
     let dir = root().join("corpus/tests/al-language-isolation-probe");
     assert!(dir.join("app.json").exists(), "corpus submodule not checked out");
     let app = runtime::load_app(&dir).unwrap();
-    // ADR-074: the oracle is BcContainerHelper's run (the Windows nightly), so the discovery pass runs first, over the
-    // test codeunits of the nightly's `-testCodeunitRange` only (oracle.toml `test_codeunits`; corpus
-    // .github/workflows/nightly-windows.yml:996-1002).
+    // ADR-074: the oracle is BcContainerHelper's run (the Windows nightly), so the discovery pass runs first.
     let run = |name: &str, runner| SuiteRun {
         name: name.into(),
         app: Some(0),
         runner: Some(runner),
         driver: Some(runtime::TestDriver::BcContainerHelper),
-        codeunits: Some(61300..=61329),
     };
     CorpusRuntime::run_suites(
         vec![app],
@@ -52,13 +49,18 @@ fn mask_digits(text: &str) -> String {
 }
 
 fn agree(rt: &CorpusRuntime, suite: &str, file: &str) {
-    // The range 61300..61329 holds the eleven methods of the first probe codeunit and the DJ and SD isolation codeunits
-    // 61306-61318 (corpus PR 1222): 49 methods, every one in BC's isolation oracle. The other codeunits of the app (the
-    // runner-trigger probes, the OnRun probes, the sequence cells 76040-79399) are other runs of the nightly.
+    // The app has 49 test methods per runner since writer SD's runners 61304-61320 (corpus PR 735, al-runner issues
+    // 5607/5609), 85 since the ADR-066 runner-trigger probes P1-P8 and P5b (corpus PRs 1146 and 1148, 36 `[Test]` methods),
+    // 90 since corpus PR 1221 (a failing P4 method, two P4 reader tests, probe P8b and its reader test), 97 since corpus PR 1222
+    // (SwOnRunRunner.al: four OnRun probe methods and three reader tests), 101 since corpus PR 1314 (SwOnRunRunner.al:
+    // Writes_AfterOnRun, RaisesDiscovery_AfterOnRun and the reader tests OnRunWrites_DiscoveryRowAndRollback and
+    // OnRunRaisesInDiscovery_Rows); BC's isolation oracle covers the eleven of the first probe codeunits. Under
+    // BcContainerHelper (ADR-074) RaisesDiscovery_AfterOnRun gets no row: its OnRun raised in the discovery pass
+    // (SwOnRunRunner.al:24-26), so 100 report.
     assert_eq!(
         rt.cases_in(suite),
-        49,
-        "the probe app reports 49 methods under {suite} isolation"
+        100,
+        "the probe app reports 100 methods under {suite} isolation"
     );
     let bc = real_bc(file);
     assert_eq!(bc.len(), 49, "the oracle has 49 methods");
@@ -161,7 +163,6 @@ fn start_session_ends_as_measured_under_every_runner() {
             app: Some(0),
             runner: Some(*id),
             driver: None,
-            codeunits: None,
         })
         .collect();
     let rt = CorpusRuntime::run_suites(
@@ -225,7 +226,6 @@ fn the_pr_735_probe_under_every_runner_ends_as_measured() {
             app: Some(0),
             runner: Some(*id),
             driver: None,
-            codeunits: None,
         })
         .collect();
     let rt = CorpusRuntime::run_suites(

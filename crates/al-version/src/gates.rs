@@ -8,6 +8,7 @@
 //! Entry points: `Evidence`, `Gate`, `has`.
 
 use crate::Target;
+use crate::inherit::{Key, Resolved, Span, resolve, resolve_for};
 
 /// A corpus test file and the lines of its `#if BCnnPLUS` guards, relative to `corpus/tests/al-language/`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,15 +33,6 @@ const MEDIA_FIELDREF_FILTER_ARGUMENT_EVIDENCE: &[Evidence] = &[Evidence {
 /// posted from a worksheet opened with Page.Run log one OnNewRecord and OnAfterGetCurrRecord pair less on BC 28
 /// (testpage/R7821JournalPostVariants.al:421 TPV7821_TwoLines_PageRun).
 const THREE_LINE_LEAVES_KEY_EVIDENCE: &[Evidence] = &[
-    // Corpus bump to dd02a9fc: the same one pair less after a post on BC 28 only, with a new line and without subscribers.
-    Evidence {
-        file: "testpage/R7821JournalPostNewLine.al",
-        lines: "218",
-    },
-    Evidence {
-        file: "testpage/R7821JournalPostNoSubs.al",
-        lines: "269,291,595",
-    },
     Evidence {
         file: "pages/RtFilteredGoneRow.al",
         lines: "662,685",
@@ -157,102 +149,6 @@ const NO_CODEUNIT_AFTER_TEST_RUN_EVIDENCE: &[Evidence] = &[
     Evidence {
         file: "../al-language-isolation-probe/src/RpReaderB.Codeunit.al",
         lines: "43",
-    },
-];
-
-/// Evidence of [`Gate::FieldRefTextNumberEvaluateErrorFrom28`]; a constant so `Gate::evidence_of_first_gates` stays
-/// under the function length limit.
-const FIELDREF_TEXT_NUMBER_EVALUATE_ERROR_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "record/table-properties/UTableCdsOrdinals.al",
-        lines: "170,175",
-    },
-    // The number types (and Boolean, Date, Guid and Option at :294) set from a text through FieldRef.Value.
-    Evidence {
-        file: "recordref-fieldref/fieldref/TestFieldRefValue.al",
-        lines: "215,242,294",
-    },
-    // FieldRef.Value of an Integer, Text, Date or Guid field into a Blob: the Evaluate error from BC 28, the
-    // conversion error before (al-builtins `fieldref_value_text.rs` fieldref_value_into_blob).
-    Evidence {
-        file: "types/operators-expressions/Y71ValueConversions.al",
-        lines: "501,511,521,531",
-    },
-    // FieldRef.Validate and FieldRef.Value of an Integer field from a FieldRef holding a text.
-    Evidence {
-        file: "recordref-fieldref/recordref/Y47ValidateFieldRef.al",
-        lines: "308,339",
-    },
-    // FieldRef.Validate and FieldRef.Value := of a Variant of each kind into each field type that cannot convert it:
-    // the Variant's Format text evaluated into the field's type from BC 28, a conversion error before (al-builtins
-    // `fieldref_variant_cells.rs`).
-    Evidence {
-        file: "recordref-fieldref/fieldref/Y67FieldRefValidateVariant.al",
-        lines: "368,383,388",
-    },
-    // Record.Validate with a Variant converts as FieldRef.Validate does: the same error texts per version.
-    Evidence {
-        file: "record/validate/RecordValidateVariant.al",
-        lines: "373,394,415",
-    },
-    // Corpus bump to dd02a9fc: the same split for FieldRef.Value of a text, number or temporal value into a field of another
-    // type, and for FieldRef.SetRange and SetFilter values that do not convert (recordref-fieldref/fieldref and
-    // fieldref-value-convert).
-    Evidence {
-        file: "recordref-fieldref/fieldref/FieldRefConvertRefused.al",
-        lines: "462,502,606",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref/FieldRefFilterTextIntoNumber.al",
-        lines: "242,277,312",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref/FieldRefTextIntoBlob.al",
-        lines: "69,74,79",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref/SrcFilterConvertKinds.al",
-        lines: "736,741,746",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref/SrcSetRangeConvert.al",
-        lines: "920,925,930",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref-value-convert/FvcBigIntegerField.al",
-        lines: "42,47,54",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref-value-convert/FvcDateTimeDigits.al",
-        lines: "38,50,62",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref-value-convert/FvcDateTimeShapes.al",
-        lines: "38,50,62",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref-value-convert/FvcDateTimeShapesDateTime.al",
-        lines: "32,42,52",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref-value-convert/FvcDecimalPlacesExit.al",
-        lines: "219,235,254",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref-value-convert/FvcIntegerField.al",
-        lines: "48,53,60",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref-value-convert/FvcOtherFields.al",
-        lines: "93,98,166",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref-value-convert/FvcTemporalIntoNumberMore.al",
-        lines: "305",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref-value-convert/FvcTemporalIntoNumberPlaces.al",
-        lines: "549,621,839",
     },
 ];
 
@@ -653,8 +549,10 @@ pub enum Gate {
     /// permissions/permission_probed/extension_code.rs.
     ExtensionCodeWithoutBaseTableGrantFrom29,
     /// From BC 29 a TestPage's OpenEdit of a ReportPreview page opens it; on BC 27 and 28 the open raises "The identifier
-    /// 'ReportLayoutFormat' could not be found." (testpage/GetFieldByControlId.al:2648-2652 ReportPreview_GetFieldMissingId,
-    /// guarded `#if BC27PLUS and not BC29PLUS`, page 97741 at :2338). Consumed by `al-vm` pages/open/report_preview.rs.
+    /// 'ReportLayoutFormat' could not be found." (assumption report-preview-openedit-raises-before-29: corpus PR 1538, merged,
+    /// not yet pinned, testpage/GetFieldByControlId.al:2648-2652 ReportPreview_GetFieldMissingId, guarded
+    /// `#if BC27PLUS and not BC29PLUS`). No evidence at the pinned corpus yet: the bump that pins PR 1538 adds it.
+    /// Consumed by `al-vm` pages/open/report_preview.rs.
     ReportPreviewTestPageOpensFrom29,
 }
 
@@ -987,11 +885,6 @@ impl Gate {
             Gate::MediaFieldRefFilterArgumentEvaluateErrorFrom28 => MEDIA_FIELDREF_FILTER_ARGUMENT_EVIDENCE,
             Gate::RecordRefIsDirtyFrom28 => RECORD_REF_IS_DIRTY_EVIDENCE,
             Gate::ReportPartNamePropertiesFrom29 => &[
-                // A layout's Subtype, HeaderFooterPart and ThemePart compile from BC 29 (must-not-compile 0802-0804; corpus bump to dd02a9fc).
-                Evidence {
-                    file: "reports/layouts-saveas/ReportExtLayoutListColumns.al",
-                    lines: "77,135,256",
-                },
                 Evidence {
                     file: "metadata/platform-tables/BaLayoutNoSubtype.al",
                     lines: "40,93,102",
@@ -1055,10 +948,8 @@ impl Gate {
             Gate::LegacyStatisticsActionGoneFrom29 => LEGACY_STATISTICS_EVIDENCE,
             Gate::NoCodeunitAfterTestRunAfterFailedOnRunFrom29 => NO_CODEUNIT_AFTER_TEST_RUN_EVIDENCE,
             Gate::ExtensionCodeWithoutBaseTableGrantFrom29 => EXTENSION_CODE_WITHOUT_BASE_TABLE_GRANT_EVIDENCE,
-            Gate::ReportPreviewTestPageOpensFrom29 => &[Evidence {
-                file: "testpage/GetFieldByControlId.al",
-                lines: "2648",
-            }],
+            // Assumption report-preview-openedit-raises-before-29 (corpus PR 1538, not yet pinned).
+            Gate::ReportPreviewTestPageOpensFrom29 => &[],
             Gate::ObsoleteRequiredPendingAttributeFrom29 => &[Evidence {
                 file: "reports/runtime/ACAttributes.al",
                 lines: "146",
@@ -1212,11 +1103,6 @@ impl Gate {
                 lines: "304-308",
             }],
             Gate::TestRunnerHubRequiredIsolationFrom28 => &[
-                // A number sequence a later test of the codeunit sees under the hub's Function isolation (corpus bump to dd02a9fc).
-                Evidence {
-                    file: "codeunits/run-onrun/SeqNextHubFunction.al",
-                    lines: "278,367,455,465",
-                },
                 Evidence {
                     file: "codeunits/run-onrun/QuCommitIsolation.al",
                     lines: "443,531,724",
@@ -1322,11 +1208,6 @@ impl Gate {
                 lines: "1677,1715,1785,1854,1922,1960,1998,2068,2137,2205",
             }],
             Gate::PlatformMetadataColumnsFrom29 => &[
-                // The Field table lists the system fields 2000000005-8 of a table from BC 29 (corpus bump to dd02a9fc).
-                Evidence {
-                    file: "metadata/platform-tables/FieldRelationFieldNoReaders.al",
-                    lines: "250,273,370",
-                },
                 // The Tenant Report Layout columns "Layout Status" and "Layout Subtype" (corpus bump to bbfbf855).
                 Evidence {
                     file: "reports/runtime/Y6TenantReportLayoutRows.al",
@@ -1440,7 +1321,40 @@ impl Gate {
                 file: "text/text-methods/Y49FieldRefIntoText.al",
                 lines: "307",
             }],
-            Gate::FieldRefTextNumberEvaluateErrorFrom28 => FIELDREF_TEXT_NUMBER_EVALUATE_ERROR_EVIDENCE,
+            Gate::FieldRefTextNumberEvaluateErrorFrom28 => &[
+                Evidence {
+                    file: "record/table-properties/UTableCdsOrdinals.al",
+                    lines: "170,175",
+                },
+                // The number types (and Boolean, Date, Guid and Option at :294) set from a text through FieldRef.Value.
+                Evidence {
+                    file: "recordref-fieldref/fieldref/TestFieldRefValue.al",
+                    lines: "215,242,294",
+                },
+                // FieldRef.Value of an Integer, Text, Date or Guid field into a Blob: the Evaluate error from BC 28, the
+                // conversion error before (al-builtins `fieldref_value_text.rs` fieldref_value_into_blob).
+                Evidence {
+                    file: "types/operators-expressions/Y71ValueConversions.al",
+                    lines: "501,511,521,531",
+                },
+                // FieldRef.Validate and FieldRef.Value of an Integer field from a FieldRef holding a text.
+                Evidence {
+                    file: "recordref-fieldref/recordref/Y47ValidateFieldRef.al",
+                    lines: "308,339",
+                },
+                // FieldRef.Validate and FieldRef.Value := of a Variant of each kind into each field type that cannot convert it:
+                // the Variant's Format text evaluated into the field's type from BC 28, a conversion error before (al-builtins
+                // `fieldref_variant_cells.rs`).
+                Evidence {
+                    file: "recordref-fieldref/fieldref/Y67FieldRefValidateVariant.al",
+                    lines: "368,383,388",
+                },
+                // Record.Validate with a Variant converts as FieldRef.Validate does: the same error texts per version.
+                Evidence {
+                    file: "record/validate/RecordValidateVariant.al",
+                    lines: "373,394,415",
+                },
+            ],
             Gate::EnvironmentPreviewRingsFrom28 => &[Evidence {
                 file: "types/PVEnvironment.al",
                 lines: "35,55",
@@ -1492,8 +1406,10 @@ pub fn has(target: Option<&Target>, gate: Gate) -> bool {
 
 /// Which list of Feature Key rows a target has (record/PFFeatureKeyColumns.al:41-94 keys them on the version of the
 /// application): 27.0 (`RowsA`), 27.3 and 27.5 (`RowsB`), 28.0 (`RowsC`), 28.1 to 28.5 (`RowsD`, al-runner issue 5790) and
-/// 29.0 (`RowsE`). The minors not measured (27.1, 27.2, 27.4, 28.6 and on, 29.1 and on) are not served, except on the
-/// platform builds of [`NOTIFICATION_BAR_PLATFORMS`].
+/// 29.0 (`RowsE`) on every platform build (FeatureKeyRowsReads290.al:41, platform 29.0.55782). The 14-row list
+/// follows the platform build, not the application minor (corpus PR 1484, assumption feature-key-rows-container-measured):
+/// application 29.1 on platforms 29.0.57943 and 29.0.58337, W1 and DE (FeatureKeyRowsReads291.al:45-79).
+/// A version not listed inherits the nearest one at or below it ([`resolve`], owner decision 2026-12-01).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FeatureKeyRows {
     Bc27_0,
@@ -1501,40 +1417,27 @@ pub enum FeatureKeyRows {
     Bc28_0,
     Bc28,
     Bc29,
-    /// The 29.0 list and NewNotificationBar ([`NOTIFICATION_BAR_PLATFORMS`]).
+    /// The 29.0 list and NewNotificationBar.
     Bc29NotificationBar,
 }
 
+/// The measured (application minor, platform build) spans of the Feature Key lists, in the order of [`Key`].
+const FEATURE_KEY_TABLE: &[(Span, FeatureKeyRows)] = &[
+    (Span::minor(27, 0), FeatureKeyRows::Bc27_0),
+    (Span::minor(27, 3), FeatureKeyRows::Bc27),
+    (Span::minor(27, 5), FeatureKeyRows::Bc27),
+    (Span::minor(28, 0), FeatureKeyRows::Bc28_0),
+    (Span::minors(28, 1, 5), FeatureKeyRows::Bc28),
+    (Span::minor(29, 0), FeatureKeyRows::Bc29),
+    (Span::build(29, 1, 57943), FeatureKeyRows::Bc29NotificationBar),
+    (Span::build(29, 1, 58337), FeatureKeyRows::Bc29NotificationBar),
+];
+
 /// `platform`: the version of the platform's System app the run loaded, which is the platform build (the System.app of
 /// the 29.0.54011.55816 artifacts is version 29.0.55782.0, the platform the corpus file FeatureKeyRowsReads290.al names
-/// for that build); `None` when the run loaded none.
-pub fn feature_key_rows(target: Option<&Target>, platform: Option<&str>) -> Option<FeatureKeyRows> {
-    let t = target?;
-    if has_new_notification_bar(t, platform) {
-        return Some(FeatureKeyRows::Bc29NotificationBar);
-    }
-    match (t.bc.major, t.bc.minor) {
-        (27, 0) => Some(FeatureKeyRows::Bc27_0),
-        (27, 3 | 5) => Some(FeatureKeyRows::Bc27),
-        (28, 0) => Some(FeatureKeyRows::Bc28_0),
-        (28, 1..=5) => Some(FeatureKeyRows::Bc28),
-        (29, 0) => Some(FeatureKeyRows::Bc29),
-        _ => None,
-    }
-}
-
-/// The 14-row list follows the platform build, not the application minor (record/FeatureKeyRowsReads291.al).
-/// Served only on the (application minor, platform build) pairs it measured:
-/// application 29.1 on platforms 29.0.57943 and 29.0.58337, W1 and DE (FeatureKeyRowsReads291.al:45-79), and
-/// Application 29.0 on every platform build keeps the 13 rows (FeatureKeyRowsReads290.al:41, platform 29.0.55782; the
-/// other builds are not measured, al-runner issue 8618).
-const NOTIFICATION_BAR_PLATFORMS: &[(u16, u32)] = &[(1, 57943), (1, 58337)];
-
-fn has_new_notification_bar(t: &Target, platform: Option<&str>) -> bool {
-    let Some(build) = platform_build_29_0(platform) else {
-        return false;
-    };
-    t.bc.major == 29 && NOTIFICATION_BAR_PLATFORMS.contains(&(t.bc.minor, build))
+/// for that build); `None` when the run loaded none (the build is then 0, below every measured 29.1 build).
+pub fn feature_key_rows(target: Option<&Target>, platform: Option<&str>) -> Resolved<FeatureKeyRows> {
+    resolve_for(FEATURE_KEY_TABLE, target, platform_build_29_0(platform).unwrap_or(0))
 }
 
 /// The build part N of a platform version "29.0.N.x".
@@ -1546,54 +1449,35 @@ fn platform_build_29_0(platform: Option<&str>) -> Option<u32> {
     }
 }
 
-/// Why a read of the Feature Key table is refused where [`feature_key_rows`] serves no list. Application 29.1 names the
-/// platform builds of [`NOTIFICATION_BAR_PLATFORMS`] it was measured on and the run's own platform.
-pub fn feature_key_refusal(target: Option<&Target>, platform: Option<&str>) -> String {
-    let Some(t) = target.filter(|t| (t.bc.major, t.bc.minor) == (29, 1)) else {
-        return "Feature Key: its rows are served for the minors they were measured on only (docs/probes-needed.md)"
-            .into();
-    };
-    let measured: Vec<String> = NOTIFICATION_BAR_PLATFORMS
-        .iter()
-        .filter(|(minor, _)| *minor == t.bc.minor)
-        .map(|(_, build)| format!("29.0.{build}"))
-        .collect();
-    format!(
-        "the rows of application 29.1 are served on the platform builds they were measured on only ({}; \
-         docs/probes-needed.md), this run's platform is {}",
-        measured.join(", "),
-        platform.unwrap_or("not known (no System app loaded)")
-    )
-}
-
 /// The name of the test runner's outermost method, which the TryFunctionWrite error names when the test method itself uses
 /// the result of the TryFunction: 'RunTests' (the classic runner "Test Runner - Mgt.") on BC 27.5, 'RootMethodScope' (the
 /// TestRunnerHub runner) on 28.5 and 29.0. The corpus masks the name in its asserts; the measured names are recorded in
 /// corpus commit ff42e3d3 ("CU: mask the test-runner scope name in the TryFunction write errors", BC 27.5 full run
 /// 39322214364) and in errors/CuTryTests.al:236-238 and CuCommitTests.al:437-439. Not a [`Gate`]: the corpus
-/// has no `#if` guard for it. A major that was not measured gets `None` (the name is not pinned there); no target means the
+/// has no `#if` guard for it. A major that was not measured inherits the nearest measured one; no target means the
 /// newest behaviour, as [`has`] does.
-pub fn test_runner_root_scope(target: Option<&Target>) -> Option<&'static str> {
-    match target.map(|t| t.bc.major) {
-        Some(27) => Some("RunTests"),
-        Some(28 | 29) | None => Some("RootMethodScope"),
-        Some(_) => None,
-    }
+pub fn test_runner_root_scope(target: Option<&Target>) -> Resolved<&'static str> {
+    const TABLE: &[(Span, &str)] = &[
+        (Span::major(27), "RunTests"),
+        (Span::major(28), "RootMethodScope"),
+        (Span::major(29), "RootMethodScope"),
+    ];
+    resolve_for(TABLE, target, 0)
 }
 
 /// What the dev-endpoint test runner (TestRunnerHub, the runner VS Code uses) does with a UI call that no handler takes,
-/// for `al-runner test --dev-endpoint-ui` (al-runner issue 3697): `Some(false)` when it fails the call with "Unhandled UI"
-/// as Microsoft's Test Runner app does (BC 27.5), `Some(true)` when it answers it (BC 28.5, BC 29), `None` for a major that
-/// was not measured. BC 27 and 28 were measured on Windows containers, BC 29 on the SaaS Dev sandbox (real BC 29, same values as
+/// for `al-runner test --dev-endpoint-ui` (al-runner issue 3697): `false` when it fails the call with "Unhandled UI"
+/// as Microsoft's Test Runner app does (BC 27.5), `true` when it answers it (BC 28.5, BC 29), a major that was not measured inherits the nearest one below it. BC 27 and 28 were measured on Windows containers, BC 29 on the SaaS Dev sandbox (real BC 29, same values as
 /// 28.5; owner decision 2026-11-01), all in corpus pages/UiHandlerModes.al:129
 /// (DevEndpointTestRunner_MeasuredValues). Not a
 /// [`Gate`]: the corpus CI cannot run that runner, so no file has an `#if` guard for it.
-pub fn dev_endpoint_answers_unhandled_ui(bc_major: u16) -> Option<bool> {
-    match bc_major {
-        27 => Some(false),
-        28 | 29 => Some(true),
-        _ => None,
-    }
+pub fn dev_endpoint_answers_unhandled_ui(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
 /// Whether the member names that a page control bound to an Option field of another record variable shows before
@@ -1601,30 +1485,24 @@ pub fn dev_endpoint_answers_unhandled_ui(bc_major: u16) -> Option<bool> {
 /// (al-runner issue 7005, the reporter's run) shows `Short` as the Linux CI legs do (corpus pages/controls/
 /// OtherRecordOptionMembers.al:146, corpus PR 1135; SaOtherRecordControl.al:13-15). BC 27 is measured on the
 /// Linux CI legs only, a Linux suspect: not confirmed.
-pub fn other_record_option_member_names_confirmed(bc_major: u16) -> bool {
-    bc_major == 28
+pub fn other_record_option_member_names_confirmed(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[(Span::major(27), false), (Span::major(28), true)];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
 /// Whether `TestPage.GetField` with the control id of a field a page extension adds (the extension's id and the field's name)
 /// finds the field on `bc_major` when the field states no ApplicationArea of its own: BC 27 finds it, BC 28 and 29 do not;
-/// `None` for a major that was not measured. Corpus pull request 1538 (open), testpage/GetFieldByControlId.al:589
+/// a major that was not measured inherits the nearest one below it. Corpus pull request 1538 (open), testpage/GetFieldByControlId.al:589
 /// (Card_ExtensionControl, guarded `#if BC28PLUS`) and :2822, in its CI on BC 27.5, 28.5 and 29.0 and on a local BC 29.1 (one
 /// with ApplicationArea = All is found on each, :2804). Not a [`Gate`] yet: a gate's evidence is a file of the pinned corpus, so
 /// this becomes one when the probe is pinned. Consumed by `al-vm` pages/get_field.rs.
-pub fn getfield_finds_extension_fields(bc_major: u16) -> Option<bool> {
-    match bc_major {
-        27 => Some(true),
-        28 | 29 => Some(false),
-        _ => None,
-    }
-}
-
-/// Whether a CardPart cuegroup's field control whose own Visible compares a field of the row with a constant reads Visible
-/// from the row shown now (al-vm pages/cue_field_visible.rs): pinned on BC 29 only, by
-/// pages/controls/KeywordMemberExpressions.al:129-145 and :213-236 (guarded `#if BC29PLUS`); BC 27 and 28 are not measured
-/// and keep the value frozen at open. No target is the newest major.
-pub fn cardpart_cue_field_visible_live(target: Option<&Target>) -> bool {
-    matches!(target.map(|t| t.bc.major), Some(29) | None)
+pub fn getfield_finds_extension_fields(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), true),
+        (Span::major(28), false),
+        (Span::major(29), false),
+    ];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
 /// Whether the platform tables of System.app that are `Scope = OnPrem`, internal or removed are known for
@@ -1637,21 +1515,6 @@ pub fn platform_table_scopes_known(bc_major: Option<u32>) -> bool {
 
 /// The evidence of [`Gate::ProbedValuesDifferFrom28`], out of `Gate::evidence` to keep that function short.
 const PROBED_VALUES_DIFFER_FROM_29: &[Evidence] = &[
-    // Corpus bump to dd02a9fc: the CardPart and Card keyword-member pages are asserted from BC 29 only.
-    Evidence {
-        file: "pages/controls/KeywordMemberExpressions.al",
-        lines: "71,126,199,225",
-    },
-    // Corpus bump to dd02a9fc: a Visible expression naming a record field, asserted from BC 29 only.
-    Evidence {
-        file: "pages/controls/VisibleExpressionSource.al",
-        lines: "320",
-    },
-    // Corpus bump to dd02a9fc: the Pdf SaveAs cells are asserted below BC 29 only.
-    Evidence {
-        file: "reports/layouts-saveas/SaveAsTriggerErrors.al",
-        lines: "520,589,990,1059",
-    },
     Evidence {
         file: "recordref-fieldref/fieldref/Y80UserNameFieldExist.al",
         lines: "54,73,98,130,199",
@@ -1778,31 +1641,6 @@ const PROBED_VALUES_DIFFER_FROM_29: &[Evidence] = &[
 ];
 
 const PROBED_VALUES_DIFFER_FROM_28: &[Evidence] = &[
-    // Corpus bump to dd02a9fc: the emit version major in the MetadataNotFound text, per major.
-    Evidence {
-        file: "errors/last-error/EmitVersion.al",
-        lines: "63,65,79,85",
-    },
-    // Corpus bump to dd02a9fc: the response of a failed HttpClient call, asserted from BC 28 only.
-    Evidence {
-        file: "http/headers/ContainsEmptyShapes.al",
-        lines: "754",
-    },
-    // Corpus bump to dd02a9fc: the decimal formatter of a dotted data item column differs on BC 27.
-    Evidence {
-        file: "reports/dataset/DataItemNamesDottedQualifier.al",
-        lines: "235,285",
-    },
-    // Corpus bump to dd02a9fc: BC 27.5 converts an InStream from its read position (as Base64LineBreaks.al:200).
-    Evidence {
-        file: "streams/Base64LineBreakHolders.al",
-        lines: "646,815,971",
-    },
-    // Corpus bump to dd02a9fc: TestPage.GetField by a page extension's control id finds the field on BC 27 only.
-    Evidence {
-        file: "testpage/GetFieldByControlId.al",
-        lines: "598,2648,2831",
-    },
     // `Base64Convert.ToBase64(InStream, true)` after a part of the stream was read, and a second call on the same InStream
     // (streams/Base64LineBreaks.al:200,212 ToBase64_InStream_EmptyPartReadAndSecondCall); the OutStream line-break tests
     // exist from BC 28 only (:255-405).
@@ -1955,7 +1793,7 @@ const PROBED_VALUES_DIFFER_FROM_28: &[Evidence] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::BcVersion;
+    use crate::{BcVersion, Source};
 
     fn target(bc: &str) -> Target {
         Target::for_bc(BcVersion::parse(bc).unwrap())
@@ -1963,95 +1801,127 @@ mod tests {
 
     /// UiHandlerModes.al:123-144 (corpus branch al-runtime-rs-staging-y53).
     #[test]
-    fn the_dev_endpoint_answers_unhandled_ui_only_on_the_measured_major_that_does() {
-        assert_eq!(dev_endpoint_answers_unhandled_ui(27), Some(false));
-        assert_eq!(dev_endpoint_answers_unhandled_ui(28), Some(true));
-        assert_eq!(dev_endpoint_answers_unhandled_ui(29), Some(true));
-        assert_eq!(dev_endpoint_answers_unhandled_ui(26), None);
-        assert_eq!(dev_endpoint_answers_unhandled_ui(30), None);
+    fn the_dev_endpoint_answers_unhandled_ui_follows_the_measured_majors() {
+        let at = |m| dev_endpoint_answers_unhandled_ui(m);
+        for (m, v) in [(27, false), (28, true), (29, true)] {
+            assert_eq!((at(m).value, at(m).source), (v, Source::Measured), "{m}");
+        }
+        // An unmeasured major inherits the nearest one at or below it; older than all, the oldest.
+        assert!(at(30).value);
+        assert_eq!(
+            at(30).source,
+            Source::Inherited {
+                from: Key::new(29, u16::MAX, u32::MAX)
+            }
+        );
+        assert!(!at(26).value);
+        assert!(at(26).source.is_inherited());
+    }
+
+    #[test]
+    fn the_getfield_and_other_record_tables_inherit_too() {
+        assert!(getfield_finds_extension_fields(27).value);
+        assert!(!getfield_finds_extension_fields(28).value);
+        let r = getfield_finds_extension_fields(30);
+        assert_eq!((r.value, r.source.is_inherited()), (false, true));
+        assert_eq!(other_record_option_member_names_confirmed(28).source, Source::Measured);
+        let r = other_record_option_member_names_confirmed(29);
+        assert_eq!((r.value, r.source.is_inherited()), (true, true));
     }
 
     /// Corpus commit ff42e3d3, errors/CuTryTests.al:236-238.
     #[test]
     fn the_test_runner_root_scope_is_named_per_measured_major() {
-        assert_eq!(test_runner_root_scope(Some(&target("27.5"))), Some("RunTests"));
-        assert_eq!(test_runner_root_scope(Some(&target("28.5"))), Some("RootMethodScope"));
-        assert_eq!(test_runner_root_scope(Some(&target("29.0"))), Some("RootMethodScope"));
-        assert_eq!(test_runner_root_scope(None), Some("RootMethodScope"));
-        assert_eq!(test_runner_root_scope(Some(&target("30.0"))), None);
+        let at = |v: &str| test_runner_root_scope(Some(&target(v)));
+        assert_eq!((at("27.5").value, at("27.5").source), ("RunTests", Source::Measured));
+        assert_eq!(at("28.5").value, "RootMethodScope");
+        assert_eq!(at("29.0").value, "RootMethodScope");
+        let none = test_runner_root_scope(None);
+        assert_eq!((none.value, none.source), ("RootMethodScope", Source::Measured));
+        let r = at("30.0");
+        assert_eq!(r.value, "RootMethodScope");
+        assert!(r.source.is_inherited());
     }
 
     /// The Feature Key list of a 29 target follows the platform build (the version of the System app the run loaded):
     /// app 29.1 on platform 29.0.57943 or 29.0.58337 have NewNotificationBar
-    /// (record/FeatureKeyRowsReads291.al). Every other shape keeps main's answer: 29.0
-    /// the 13 rows (record/PFFeatureKeyColumns.al RowsE, measured on platform 29.0.55782), 29.1 and 29.2 none.
+    /// (assumption feature-key-rows-container-measured, corpus PR 1484). 29.0 has the 13 rows on every platform
+    /// (record/PFFeatureKeyColumns.al RowsE, measured on platform 29.0.55782). Every unmeasured (minor, platform build)
+    /// inherits the nearest measured one at or below it.
     #[test]
     fn the_feature_key_list_of_29_follows_the_platform_build() {
+        use FeatureKeyRows::*;
         let rows = |bc: &str, platform: Option<&str>| feature_key_rows(Some(&target(bc)), platform);
-        let bar = Some(FeatureKeyRows::Bc29NotificationBar);
         for (bc, platform) in [
             ("29.1", "29.0.57943.0"),
             ("29.1", "29.0.58337.0"),
             ("29.1.57326.58379", "29.0.58337.0"),
         ] {
-            assert_eq!(rows(bc, Some(platform)), bar, "{bc} on {platform}");
+            let r = rows(bc, Some(platform));
+            assert_eq!(
+                (r.value, r.source),
+                (Bc29NotificationBar, Source::Measured),
+                "{bc} on {platform}"
+            );
         }
-        // Main's answer: the 13 rows of 29.0 on every other platform, or with none known.
         for platform in [
             Some("29.0.55782.0"),
             Some("29.0.56212.0"),
-            Some("29.0.56479.0"),
-            Some("29.0.50000.0"),
             Some("29.0.56480.0"),
-            Some("29.0.56481.0"),
             Some("29.0.57943.0"),
             Some("29.0.61000.0"),
             None,
         ] {
-            assert_eq!(rows("29.0", platform), Some(FeatureKeyRows::Bc29), "{platform:?}");
+            let r = rows("29.0", platform);
+            assert_eq!((r.value, r.source), (Bc29, Source::Measured), "{platform:?}");
         }
-        // Main's answer: none for 29.1 on a platform build not measured or with no platform known, for another platform
-        // minor or major, a platform text that is no four-part build, and for 29.2.
-        for (bc, platform) in [
-            ("29.1", None),
-            ("29.1", Some("29.0.55782.0")),
-            ("29.1", Some("29.0.56212.0")),
-            ("29.1", Some("29.0.56480.0")),
-            ("29.1", Some("29.0.57944.0")),
-            ("29.1", Some("29.0.61000.0")),
-            ("29.1", Some("29.1.58337.0")),
-            ("29.1", Some("30.0.58337.0")),
-            ("29.1", Some("29.0.58337")),
-            ("29.1", Some("1.0.0.0")),
-            ("29.2", Some("29.0.58337.0")),
-            ("29.2", None),
+        // 29.1 below the first measured build, with no platform, or a platform text that names no 29.0 build: the 29.0 list.
+        for platform in [
+            None,
+            Some("29.0.55782.0"),
+            Some("29.0.56480.0"),
+            Some("29.1.58337.0"),
+            Some("30.0.58337.0"),
+            Some("29.0.58337"),
+            Some("1.0.0.0"),
         ] {
-            assert_eq!(rows(bc, platform), None, "{bc} on {platform:?}");
-        }
-        // Other majors ignore the platform.
-        assert_eq!(rows("28.4", Some("29.0.58337.0")), Some(FeatureKeyRows::Bc28));
-        assert_eq!(rows("27.0", Some("29.0.58337.0")), Some(FeatureKeyRows::Bc27_0));
-        assert_eq!(feature_key_rows(None, Some("29.0.58337.0")), None);
-    }
-
-    /// The refusal of an unserved Feature Key list: application 29.1 names the platform builds its list was measured on
-    /// and the run's own; every other target keeps main's text.
-    #[test]
-    fn the_feature_key_refusal_of_29_1_names_the_measured_platform_builds() {
-        let t = target("29.1");
-        let why = feature_key_refusal(Some(&t), Some("29.0.61000.0"));
-        assert!(why.contains("29.0.57943") && why.contains("29.0.58337"), "{why}");
-        assert!(why.contains("29.0.61000.0"), "{why}");
-        assert!(feature_key_refusal(Some(&t), None).contains("29.0.57943"));
-        let main = "Feature Key: its rows are served for the minors they were measured on only (docs/probes-needed.md)";
-        for bc in ["29.2", "27.1", "28.6"] {
+            let r = rows("29.1", platform);
+            assert_eq!(r.value, Bc29, "{platform:?}");
             assert_eq!(
-                feature_key_refusal(Some(&target(bc)), Some("29.0.61000.0")),
-                main,
-                "{bc}"
+                r.source,
+                Source::Inherited {
+                    from: Key::new(29, 0, u32::MAX)
+                },
+                "{platform:?}"
             );
         }
-        assert_eq!(feature_key_refusal(None, None), main);
+        // 29.1 above a measured build, and 29.2: the list of the nearest build below.
+        for (bc, platform, from) in [
+            ("29.1", "29.0.57944.0", 57943),
+            ("29.1", "29.0.61000.0", 58337),
+            ("29.1.57326.59180", "29.0.59180.0", 58337),
+            ("29.2", "29.0.58337.0", 58337),
+        ] {
+            let r = rows(bc, Some(platform));
+            assert_eq!(r.value, Bc29NotificationBar, "{bc} on {platform}");
+            assert_eq!(
+                r.source,
+                Source::Inherited {
+                    from: Key::new(29, 1, from)
+                },
+                "{bc} on {platform}"
+            );
+        }
+        // Other minors and majors: the list of the nearest minor below; the platform is ignored.
+        let r = rows("27.1", None);
+        assert_eq!((r.value, r.source.is_inherited()), (Bc27_0, true));
+        assert_eq!(rows("27.4", None).value, Bc27);
+        assert_eq!(rows("28.6", None).value, Bc28);
+        assert_eq!(rows("30.0", None).value, Bc29NotificationBar);
+        assert_eq!(rows("28.4", Some("29.0.58337.0")).source, Source::Measured);
+        assert_eq!(rows("27.0", Some("29.0.58337.0")).value, Bc27_0);
+        let none = feature_key_rows(None, Some("29.0.58337.0"));
+        assert_eq!((none.value, none.source), (Bc29NotificationBar, Source::Measured));
     }
 
     #[test]

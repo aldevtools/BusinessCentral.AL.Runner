@@ -1,7 +1,8 @@
 //! A Rename whose new key value does not convert to a field of another table that relates to the renamed key (al-runner
 //! issues 8988 and 9178).
 //!
-//! Pinned by record/table-relation/RenameShortRelatedField.al:248-429: a related field with ObsoleteState = Removed is not checked (Text[4]
+//! Measured by corpus PR 1610 (merged, not yet in the pinned corpus), record/table-relation/RenameShortRelatedField.al:248-429,
+//! through the assumption `rename-short-related-field`: a related field with ObsoleteState = Removed is not checked (Text[4]
 //! and Integer, Record.Rename and RecordRef.Rename); a related Text[4] field with ObsoleteState = Pending or without
 //! ObsoleteState raises the reference-field conversion error, with or without child rows. Only those shapes run
 //! (`Session::short_related_shape`), and only with the old key's measured conversion (old key 'AB', :197: it converts to
@@ -10,6 +11,7 @@
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
 use crate::rename::RenameRef;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, raise, unsupported};
 use al_builtins::value::{RtType, Value};
 use al_data::{AccessContext, Store, TableDef};
@@ -52,8 +54,12 @@ impl Session {
     ) -> Result<(), Signal> {
         let (_, pos, _) = r.parts();
         match self.short_related_shape(cx, t, child, r, call) {
-            Some(Shape::Skip) => Ok(()),
+            Some(Shape::Skip) => {
+                assume(Assumption::RenameShortRelatedField);
+                Ok(())
+            }
             Some(Shape::Error) => {
+                assume(Assumption::RenameShortRelatedField);
                 // The record keeps its old key after the error, as on the pinned blank-key Rename error
                 // (`blank_key_rename_raise`, rename_blank_key.rs); a direct cell is issue 9189.
                 call.rec.borrow_mut().fields = call.old.to_vec().into();
@@ -68,14 +74,14 @@ impl Session {
                 )
             }
             None => unsupported(format!(
-                "Rename of {}: the old or new key value does not convert to the related field {}.{} in a shape \
-                 RenameShortRelatedField.al does not pin",
+                "Rename of {}: the old or new key value does not convert to the related field {}.{} in a shape corpus PR \
+                 1610 does not measure",
                 t.name, child.name, child.fields[pos].name
             )),
         }
     }
 
-    /// The measured shape, read fact by fact from RenameShortRelatedField.al. Both shapes: the renamed
+    /// The measured shape, read fact by fact from RenameShortRelatedField.al (corpus PR 1610). Both shapes: the renamed
     /// table's only key is one Code[20] field (:22-26); the relation is one `TableRelation = <table>` arm (:33-34; the
     /// outside report of issue 8988 names the key field, `<table>.Code`) without where() or if, of a Normal field
     /// without Enabled or TestTableRelation of a per-company table without a table extension. The error also reads the

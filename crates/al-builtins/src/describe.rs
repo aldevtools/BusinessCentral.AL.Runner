@@ -63,6 +63,7 @@ impl Describe for Value {
                 Some(name) => format!("Option member {}", quoted(name)),
                 None => format!("Option member {ord}"),
             },
+            Value::CaptionedOption(c) => c.members_value().describe(),
             Value::Enum(_, ord) => format!("Enum value {ord}"),
             Value::List(l) => match l.try_borrow() {
                 Ok(l) => format!("List of {} elements", l.len()),
@@ -171,7 +172,7 @@ impl Describe for LibraryValue {
             }
             LibraryValue::KeyRef(..) => "KeyRef".into(),
             LibraryValue::SystemTable(n) => format!("RecordRef on system table {n}"),
-            LibraryValue::RecordId { .. } => "RecordId".into(),
+            LibraryValue::RecordId { .. } | LibraryValue::RecordIdNoTable(_) => "RecordId".into(),
             LibraryValue::WebServiceAction(_) => "WebServiceActionContext".into(),
             LibraryValue::SessionSettings(_) => "SessionSettings".into(),
             LibraryValue::FilterPageBuilder(_) => "FilterPageBuilder".into(),
@@ -190,7 +191,7 @@ impl Describe for LibraryValue {
             LibraryValue::ErrorInfo(_) => "ErrorInfo".into(),
             LibraryValue::Json(_) => "a JSON node".into(),
             LibraryValue::Xml(_) => "an XML node".into(),
-            LibraryValue::XmlList(_) => "XmlNodeList".into(),
+            LibraryValue::XmlList(..) => "XmlNodeList".into(),
             LibraryValue::XmlAttrs(_) => "XmlAttributeCollection".into(),
             LibraryValue::XmlNameTable => "XmlNameTable".into(),
             LibraryValue::XmlReadOptions { .. } => "XmlReadOptions".into(),
@@ -321,6 +322,7 @@ pub(crate) mod tests {
             assigned: false,
             inserted: false,
             fields_from_other: false,
+            copied_in: false,
             dirty_base: None,
             is_dirty_base: Default::default(),
             last_modify: None,
@@ -330,9 +332,13 @@ pub(crate) mod tests {
             own_read: Default::default(),
             rolled_read: Default::default(),
             page_view: Default::default(),
+            codeunit_read: Default::default(),
+            methods: Default::default(),
             probed_source: Default::default(),
             globals: Default::default(),
             unpinned_buffer: None,
+            view_assumption: None,
+            auto_calc_dropped: false,
             run_page_link: None,
         })))
     }

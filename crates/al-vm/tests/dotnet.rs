@@ -2267,10 +2267,10 @@ fn graph_get_current_user_returns_null_without_an_error() {
 
 // GetUserByObjectId (a guid text and '') and IsGroupMember (two guid texts) on a tier without Entra ID raise the
 // NullReference of the other directory calls (corpus PR 1612, Y93GraphNoDirectory.al GraphQuery_Direct_WithoutDirectory,
-// cells get_user_by_object_id, get_user_by_object_id_empty, is_group_member). Pinned: no call marks an entry.
+// cells get_user_by_object_id, get_user_by_object_id_empty, is_group_member). Not pinned yet: each call marks the entry.
 #[test]
 fn graph_user_by_object_id_and_is_group_member_raise_the_null_reference() {
-    use al_builtins::assumptions::take_hits;
+    use al_builtins::assumptions::{Assumption, take_hits};
     let host = no_host();
     take_hits();
     let r = run(
@@ -2297,7 +2297,7 @@ fn graph_user_by_object_id_and_is_group_member_raise_the_null_reference() {
             m("IsGroupMember")
         )
     );
-    assert_eq!(take_hits(), vec![]);
+    assert_eq!(take_hits(), vec![Assumption::GraphNoDirectoryMembers]);
     assert_eq!(host.log(), vec![]);
 }
 
@@ -2322,10 +2322,10 @@ fn graph_user_by_object_id_and_is_group_member_refuse_other_argument_shapes() {
 // The members ObjectId, AssignedPlans, Roles and Groups of a UserInfo that holds no object (the answer of GetCurrentUser,
 // and a variable never assigned), also as the collection of a foreach, raise DotNetVariableNotCreated naming the member,
 // the codeunit and the procedure (corpus PR 1612, Y93GraphNoDirectory.al UserInfo_FromGetCurrentUser_Members and
-// UserInfo_Unassigned_Members). Pinned: none marks an entry.
+// UserInfo_Unassigned_Members). Not pinned yet: each marks the entry.
 #[test]
 fn members_of_a_null_user_info_raise_variable_not_created() {
-    use al_builtins::assumptions::take_hits;
+    use al_builtins::assumptions::{Assumption, take_hits};
     for (init, body) in [
         (
             "G := G.GraphQuery(); U := G.GetCurrentUser();",
@@ -2359,7 +2359,7 @@ fn members_of_a_null_user_info_raise_variable_not_created() {
             ),
             "{body}"
         );
-        assert_eq!(take_hits(), vec![], "{body}");
+        assert_eq!(take_hits(), vec![Assumption::GraphNoDirectoryMembers], "{body}");
         assert_eq!(host.log(), vec![]);
     }
 }
@@ -2421,7 +2421,7 @@ fn the_graph_members_corpus_pr_1612_measures_are_answer_only() {
 
 // The walk takes the item members of a foreach over AssignedPlans, Roles or Groups of a UserInfo as answer-only because
 // that body never runs on this tier (corpus PR 1612 cell "ServicePlanInfo/RoleInfo/GroupInfo members: not reachable on
-// this tier"). The runtime is the backstop: no item member is served, so a call
+// this tier"; assumption graph-no-directory-members). The runtime is the backstop: no item member is served, so a call
 // that runs anyway is refused, never answered.
 #[test]
 fn the_items_of_the_unrun_user_info_collections_are_refused_when_called() {
@@ -5263,8 +5263,8 @@ fn the_constant_answers_are_registered_calls() {
     assert!(!keeps_nothing(helper, "SetTestTenantEnvironmentType"));
 }
 
-// ---- A null DotNet passed where its declared type is a .NET value type (al-runner issue 8268; pin
-// dotnet/dotnet-null-valuetype/N8268DotNetNullValueType.al) ----
+// ---- A null DotNet passed where its declared type is a .NET value type (al-runner issue 8268; assumption
+// dotnet-null-value-type-argument, corpus pull request 1623, dotnet-null-valuetype/N8268DotNetNullValueType.al) ----
 
 /// [TryFunction] helpers that take the null as a by-value parameter, the place the probe measured most cells in
 /// (N8268DotNetNullValueType.al:337-407).

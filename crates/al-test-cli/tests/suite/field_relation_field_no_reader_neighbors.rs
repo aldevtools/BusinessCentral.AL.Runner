@@ -1,12 +1,13 @@
-//! al-runner issue 8249, review round 2: the neighbors of the RelationFieldNo readers FieldRelationFieldNoReaders.al pins. The pin
-//! covers FieldRef.Value only after FindFirst, FindSet and Next, Get(RecordId) and GetTable, a RecordRef
+//! al-runner issue 8249, review round 2: the neighbors of the RelationFieldNo readers corpus PR 1477 measured. The assumption
+//! relation-field-no-readers covers FieldRef.Value only after FindFirst, FindSet and Next, Get(RecordId) and GetTable, a RecordRef
 //! Count, FindSet or Next filtered on RelationFieldNo only by FieldRef.SetRange(0), FieldRef.SetFilter('<>0') or SetView CONST(0), and Query.Open of one
 //! Field data item without a trigger; every other way refuses, and a named field keeps main's clean result.
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
-use super::field_extension_package_ids::run;
+use super::field_extension_package_ids::run_alone;
 use super::field_relation_field_no::{assert_clean_pass, assert_refused, outcome};
+use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppKind;
 use al_test_cli::report::Outcome;
 
@@ -351,12 +352,20 @@ codeunit 50120 T
 }
 "#;
 
-/// The measured positionings and filter sources pass clean; every other positioning, filter source, scan, Format 9 and query
+fn assert_flagged_pass(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str]) {
+    for n in names {
+        let (_, r, hits) = outcome(o, n);
+        assert_eq!(*r, Outcome::Pass, "{n}: {r:?}");
+        assert_eq!(hits, &[Assumption::RelationFieldNoReaders], "{n}");
+    }
+}
+
+/// The measured positionings and filter sources pass flagged; every other positioning, filter source, scan, Format 9 and query
 /// shape refuses; a named field and another column keep main's clean result.
 #[test]
 fn issue_8249_relation_field_no_reader_neighbors() {
-    let o = run(&[(APP_ID, AppKind::Workspace, SRC)]);
-    assert_clean_pass(&o, &["ScanValue", "GetTableAndRecordIdValue", "SetViewCount"]);
+    let o = run_alone(&[(APP_ID, AppKind::Workspace, SRC)]);
+    assert_flagged_pass(&o, &["ScanValue", "GetTableAndRecordIdValue", "SetViewCount"]);
     assert_refused(
         &o,
         &[

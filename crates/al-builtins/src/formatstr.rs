@@ -11,6 +11,7 @@
 //!
 //! Entry points: `format_with_string`.
 
+mod comma_point;
 mod second_dec;
 mod separators;
 mod std_comma;
@@ -199,6 +200,23 @@ pub fn format_with_field_places(
     places: (u32, bool),
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
+    let out = format_with_places(v, length, template, places, ctx)?;
+    // An Option or an Enum formatted with a `<Number>` code got its text from `option_number`: flagged only when the whole
+    // string is served, so a refused string (another code, a length that is not pinned) carries no assumption.
+    if matches!(v, Value::Option(..) | Value::Enum(..)) && template.contains("<Number") {
+        crate::assumptions::assume(crate::assumptions::Assumption::OptionEnumNumberFormat);
+    }
+    Ok(out)
+}
+
+/// [`format_with_field_places`] without the assumption of `option_number`.
+fn format_with_places(
+    v: &Value,
+    length: i32,
+    template: &str,
+    places: (u32, bool),
+    ctx: &dyn FormatCtx,
+) -> Result<String, String> {
     // A DateFormula runs only with the length its pins cover (owner: `format::date_formula_length`).
     if matches!(v, Value::DateFormula(_)) {
         crate::format::date_formula_length(length).map_err(fail)?;
@@ -207,6 +225,9 @@ pub fn format_with_field_places(
     // `text_string`, `length8_text_string`). Other codes on it are not pinned.
     if template == "<Text>" && matches!(v, Value::Library(crate::library_kind::LibraryKind::TextBuilder, _)) {
         return format_value(v, length, 0, ctx).map_err(fail);
+    }
+    if let Some(out) = option_number_in_length(v, length, template) {
+        return Ok(out);
     }
     let out = format_codes(v, length, template, places, ctx)?;
     if length != 0 {
@@ -227,7 +248,24 @@ fn format_codes(
     v: &Value,
     length: i32,
     template: &str,
+    places: (u32, bool),
+    ctx: &dyn FormatCtx,
+) -> Result<String, String> {
+    // The `<Comma,x>` cells of corpus PR 1842 that the strings below refuse (owner: `comma_point`).
+    if let Some(r) = comma_point::serve(v, length, template, places, ctx) {
+        return r;
+    }
+    format_pieces(v, length, template, places, &[], ctx)
+}
+
+/// [`format_codes`] without the `comma_point` cells. `precision_pairs`: the `<Precision,A:B>` pairs its one caller
+/// (`comma_point`) takes on top of the pinned ones below; empty for every other caller.
+fn format_pieces(
+    v: &Value,
+    length: i32,
+    template: &str,
     (min_decimals, negative_zero): (u32, bool),
+    precision_pairs: &[(u32, u32)],
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
     // A Guid takes no format string without codes: the platform asks for the standard format number -1
@@ -358,7 +396,7 @@ fn format_codes(
             )),
         };
     }
-    let numeric = numeric_of(v, &pieces, min_decimals, negative_zero).map_err(|e| {
+    let numeric = numeric_of(v, &pieces, min_decimals, negative_zero, precision_pairs).map_err(|e| {
         if e == INVALID_FORMAT_MARK {
             format!("{INVALID_FORMAT_MARK}{template}")
         } else {
@@ -448,8 +486,8 @@ fn format_codes(
     // A result longer than the length is cut to it (corpus:"LT P86 Format Decimal"/Len_WithFormatString#'l4' `l4`; a Date: corpus:"LT DtT Format"/Format_Length_Truncation
     // `date len 5 custom`; a Time: corpus:"LT DtT Format"/TU_Time_Format_CodeNames TU_Time_Format_CodeNames). Which values take a length: `format::length`
     // (`cuts_to_length`, the gate's own type list). An Integer or BigInteger is cut the same, and an Integer in a negative length
-    // is cut to its first |length| characters too (format-evaluate/format-length/FormatLengthIntegerString.al:34, :36, :39,
-    // :204); a Date, a Time and a DateTime in either sign: `cuts_to_length`. The cut
+    // is cut to its first |length| characters too (corpus PR 1505, FormatLengthIntegerString.al:34, :36, :39, :204; assumption
+    // `format-length-integer-string`, marked by the gate); a Date, a Time and a DateTime in either sign: `cuts_to_length`. The cut
     // also reaches the lone `<Standard Format,0>` gate (`lone_standard_format`): an Integer or BigInteger longer than a positive
     // length now passes clean, pinned at corpus:"FLN Length Neighbors"/StandardFormatString_Length_3 (BigInteger) and corpus:"FLN Length Neighbors"/StandardFormatString_Length_4
     // (Integer).
@@ -478,6 +516,16 @@ fn separators_template(v: &Value, length: i32, template: &str) -> Option<Result<
     })
 }
 
+/// `out` with its decimal point written as `point`. The strings of the callers write no point before the decimal one (their
+/// digits carry no grouping or group with commas, their text has no `.`), so the first point is the decimal one.
+fn write_point(out: String, point: char) -> String {
+    if point == '.' {
+        out
+    } else {
+        out.replacen('.', &point.to_string(), 1)
+    }
+}
+
 /// The format strings with a `<Comma,...>` element that the corpus pins (format-evaluate/
 /// FormatCommaFormatString.al): any other string with a `<Comma` element, or a value of another type, is refused.
 /// On a Decimal, `<Comma,.>` and `<Comma,,>` set the character that `<Decimals>` writes and write nothing themselves
@@ -485,7 +533,6 @@ fn separators_template(v: &Value, length: i32, template: &str) -> Option<Result<
 /// after `<Decimals>` only. On an Integer, a Text and a Date the element alone writes nothing and every
 /// longer string is an invalid format (:117-200).
 fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -> Result<String, String> {
-    const SIGN_INT_DEC: &str = "<Sign><Integer><Decimals>";
     let invalid = || Err(format!("{INVALID_FORMAT_MARK}{template}"));
     let pinned_other = [
         "<Sign><Integer><Decimals><Comma,.>",
@@ -522,55 +569,18 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
     ];
     match v {
         Value::Decimal(_) => {
+            // The strings that end in one `<Comma,x>` element: one owner, one scanner (`comma_point::pinned_end`).
+            if let Some((plain, point)) = comma_point::pinned_end(template, length) {
+                let out = format_with_string(v, 0, &plain, ctx)?;
+                return Ok(crate::format::pad(write_point(out, point), length));
+            }
             let (plain, point) = match template {
-                "<Sign><Integer><Decimals><Comma,.>" => (SIGN_INT_DEC, '.'),
-                // corpus:"LT FCM Tests" Format_SignIntegerDecimalsWidth3Comma_Lang1033/_Lang2055/_Lang1031
-                // (BC 27, 28, 29): width 3 includes the point; a longer fraction is `***`, not rounded. Only Length 0 is pinned.
-                "<Sign><Integer><Decimals,3><Comma,.>" if length == 0 => ("<Sign><Integer><Decimals,3>", '.'),
                 "<Integer><Comma,.><Decimals>" => ("<Integer><Decimals>", '.'),
-                "<Sign><Integer><Decimals><Comma,,>" => (SIGN_INT_DEC, ','),
-                // TP_Format_PrecisionStrings on corpus branch al-runtime-rs-staging-pub-tp (`p2comma.`, `p2comma,`, `p2thousand`):
-                // `1,234,50` for `<Precision,2:2><Integer Thousand><Decimals><Comma,,>` of 1234.5.
-                "<Precision,2:2><Sign><Integer><Decimals><Comma,.>" => {
-                    ("<Precision,2:2><Sign><Integer><Decimals>", '.')
-                }
-                "<Precision,2:2><Sign><Integer><Decimals><Comma,,>" => {
-                    ("<Precision,2:2><Sign><Integer><Decimals>", ',')
-                }
-                "<Precision,2:2><Integer Thousand><Decimals><Comma,,>" => {
-                    ("<Precision,2:2><Integer Thousand><Decimals>", ',')
-                }
-                // TQ_Format_PrecisionComma on corpus branch al-runtime-rs-staging-pub-tq: `1235`, `1,234.568`, `1234,568` of 1234.56789.
-                "<Precision,0:0><Integer><Decimals><Comma,,>" => ("<Precision,0:0><Integer><Decimals>", ','),
-                "<Precision,1:3><Integer Thousand><Decimals><Comma,.>" => {
-                    ("<Precision,1:3><Integer Thousand><Decimals>", '.')
-                }
-                "<Precision,3:3><Sign><Integer><Decimals><Comma,,>" => {
-                    ("<Precision,3:3><Sign><Integer><Decimals>", ',')
-                }
-                // Corpus master (corpus PR 871: corpus:"LT NP4 Format Json" NP4_Format_Precision33_CommaDot,
-                // _OtherCommaChars): the character after `Comma,` is
-                // the decimal point, whatever it is (`1234;568`, `1234 568`, `1234x568`).
-                t @ ("<Precision,3:3><Sign><Integer><Decimals><Comma,.>"
-                | "<Precision,3:3><Sign><Integer><Decimals><Comma,;>"
-                | "<Precision,3:3><Sign><Integer><Decimals><Comma, >"
-                | "<Precision,3:3><Sign><Integer><Decimals><Comma,x>"
-                | "<Precision,0:3><Sign><Integer><Decimals><Comma,.>"
-                | "<Precision,3:5><Sign><Integer><Decimals><Comma,.>"
-                | "<Precision,3:3><Sign><Integer Thousand><Decimals><Comma,.>") => {
-                    let cut = t.len() - "<Comma,.>".len();
-                    (&t[..cut], t[cut + "<Comma,".len()..].chars().next().unwrap_or('.'))
-                }
-                // Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Prec03_Sign_IntegerThousand_Decimals_Comma, corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Prec03_Integer_Decimals_Comma, corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Comma_First_Prec03: with
-                // `<Integer Thousand>`, without `<Sign>`, and with `<Comma,.>` first, which reads as the strings without it.
-                "<Precision,0:3><Sign><Integer Thousand><Decimals><Comma,.>" => {
-                    ("<Precision,0:3><Sign><Integer Thousand><Decimals>", '.')
-                }
-                "<Precision,0:3><Integer><Decimals><Comma,.>" => ("<Precision,0:3><Integer><Decimals>", '.'),
+                // Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Comma_First_Prec03: with `<Comma,.>` first,
+                // which reads as the string without it.
                 "<Comma,.><Precision,0:3><Sign><Integer><Decimals>" => {
                     ("<Precision,0:3><Sign><Integer><Decimals>", '.')
                 }
-                "<Decimals><Comma,.>" => ("<Decimals>", '.'),
                 "<Comma,.>" => return Ok(crate::format::pad(String::new(), length)),
                 "<Sign><Integer><Decimals><Comma>" => return invalid(),
                 t if COMMA_DROPPED.iter().any(|(k, _)| *k == t) => {
@@ -591,13 +601,7 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
                 }
             };
             let out = format_with_string(v, 0, plain, ctx)?;
-            // The digits before the point carry no grouping or group with commas, so the first point is the decimal one.
-            let out = if point == '.' {
-                out
-            } else {
-                out.replacen('.', &point.to_string(), 1)
-            };
-            Ok(crate::format::pad(out, length))
+            Ok(crate::format::pad(write_point(out, point), length))
         }
         Value::Integer(_) if separators_template(v, length, template).is_some() => {
             separators_template(v, length, template).expect("checked")
@@ -697,6 +701,7 @@ fn numeric_of(
     pieces: &[(bool, &str)],
     min_decimals: u32,
     negative_zero: bool,
+    precision_pairs: &[(u32, u32)],
 ) -> Result<Option<Numeric>, String> {
     let value = match v {
         Value::Integer(i) => Decimal::from(*i),
@@ -802,7 +807,11 @@ fn numeric_of(
             // _SignPositions_IntegerThousand corpus:"LT FCF Format Comma String"/Vq_Precision25_SignPositions_IntegerThousand, the VariableAndFields tests corpus:"LT FCF Format Comma String"/Vq_Precision25_VariableAndFields_A on). Other pairs stay refused.
             let has_sign = pieces.iter().any(|(is_code, t)| *is_code && t.starts_with("Sign"));
             let vq_pinned = (min, max) == (2, 5) || (!has_sign && matches!((min, max), (0, 5) | (1, 5) | (4, 6)));
-            if !precision_2_4 && !vq_pinned && !matches!((min, max), (0, 0) | (0, 3) | (1, 3) | (2, 2) | (3, 3)) {
+            if !precision_2_4
+                && !vq_pinned
+                && !precision_pairs.contains(&(min, max))
+                && !matches!((min, max), (0, 0) | (0, 3) | (1, 3) | (2, 2) | (3, 3))
+            {
                 return Err(format!(
                     "code `<Precision,{min}:{max}>` first without a standard format (not pinned)"
                 ));
@@ -1096,6 +1105,9 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
     if let Some(n) = numeric {
         return numeric_code(n, code, v, ctx);
     }
+    if let Some(number) = option_number(v, code) {
+        return number;
+    }
     // `<Integer>` is no code of an Option (Format_OptionFieldAndOptionVariable, `integer_cast_default`).
     if matches!(v, Value::Option(..)) && code.starts_with("Integer") {
         return Err(INVALID_FORMAT_MARK.to_string());
@@ -1330,6 +1342,36 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
 /// InvalidFormatString), `<Hourz>`, `<Hours24x,2>` and `<Hours 24>` (writer TU's branch al-runtime-rs-staging-tu, corpus:"LT DtT Format"
 /// TU_Time_Format_CodeNames). BC also accepts short names (`<Ho>`, `<Min>`), so another name that is no code is not pinned and is
 /// refused.
+/// `<Number>` and `<Number,N>` on an Option or an Enum: the ordinal, padded on the right with blanks to N and cut to N when it is
+/// longer (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:330-528: an Option field, variable, Variant and FieldRef
+/// value, an Enum variable, field and extension value; `<Number,2>` of 82822 is `82`). `None` for every other code and value.
+fn option_number(v: &Value, code: &str) -> Option<Result<String, String>> {
+    let (Value::Option(n, _) | Value::Enum(_, n)) = v else {
+        return None;
+    };
+    let ordinal = n.to_string();
+    let out = match code.strip_prefix("Number") {
+        Some("") => ordinal,
+        Some(w) => match w.strip_prefix(',').and_then(|w| w.trim().parse::<usize>().ok()) {
+            Some(w) if w > 0 => format!("{:<w$}", ordinal.chars().take(w).collect::<String>()),
+            _ => return None,
+        },
+        None => return None,
+    };
+    Some(Ok(out))
+}
+
+/// `Format(v, length, '<Number>')` of an Option or an Enum in a positive length: the ordinal padded on the right with blanks to
+/// the length and cut to it when it is longer, like `<Number,N>` (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:
+/// 345-357, :461-475, :523-526: lengths 5 and 1; `2` in 5 is `2    `, 82822 in 1 is `8`). `None` for another string, value or
+/// length (a negative length keeps its refusal).
+fn option_number_in_length(v: &Value, length: i32, template: &str) -> Option<String> {
+    if template != "<Number>" || length <= 0 {
+        return None;
+    }
+    option_number(v, &format!("Number,{length}"))?.ok()
+}
+
 fn invalid_time_code(code: &str) -> bool {
     let name = code.split_once(',').map_or(code, |(n, _)| n);
     !CODE_NAMES.contains(&name) && matches!(name, "Foo" | "Hourz" | "Hours24x" | "Hours 24")
@@ -1604,6 +1646,26 @@ mod tests {
 
     fn fmt(v: Value, template: &str) -> Result<Value, Signal> {
         call("System.Format#2", vec![v, Value::Integer(0), t(template)])
+    }
+
+    /// `<Number>` on an Option rests on `option-enum-number-format` only when the whole string is served: `<Number> <Text>` on
+    /// an Enum and a negative length refuse without it (neighbor app sshadows-t1-option-text, `NOT Refused`).
+    #[test]
+    fn option_number_refused_string_carries_no_assumption() {
+        use crate::assumptions::{Assumption, take_hits};
+        let members: std::sync::Arc<[String]> = vec![" ".to_string(), "Open".into(), "Closed".into()].into();
+        let option = Value::Option(2, members);
+        take_hits();
+        assert!(
+            call(
+                "System.Format#2",
+                vec![option.clone(), Value::Integer(-5), t("<Number>")]
+            )
+            .is_err()
+        );
+        assert!(!take_hits().contains(&Assumption::OptionEnumNumberFormat));
+        assert!(fmt(option, "<Number>").is_ok());
+        assert!(take_hits().contains(&Assumption::OptionEnumNumberFormat));
     }
 
     /// Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma".

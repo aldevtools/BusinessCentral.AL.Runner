@@ -23,7 +23,6 @@ fn run(code: &str, capture: CaptureConfig) -> al_testrun::runtime::TestResult {
             app: Some(0),
             runner: None,
             driver: None,
-            codeunits: None,
         }],
         &RunOptions {
             execute: true,
@@ -239,6 +238,25 @@ fn loops_alone_keep_no_values_and_values_alone_keep_no_loops() {
     let only_values = run(code, VALUES);
     let c = &only_values.captured.unwrap().captured;
     assert!(c.loops.is_empty() && !c.values.is_empty(), "{c:?}");
+}
+
+/// Al-runner issue 9984, review of its pull request: the tagged messages are output of `iterationTracking` only, so
+/// `captureValues` alone keeps none, and messages cannot fill the bound and mark values as truncated. The loop counts a
+/// global, which no value record watches.
+#[test]
+fn values_alone_keep_no_messages_and_messages_do_not_truncate_them() {
+    let r = run(
+        "codeunit 50100 X { var N: Integer; trigger OnRun() begin while N < 200001 do begin N += 1; Message('m'); end; end; }",
+        VALUES,
+    );
+    let c = &r.captured.as_ref().unwrap().captured;
+    assert!(c.messages.is_empty(), "{} messages kept", c.messages.len());
+    assert!(!c.truncated, "no value was dropped");
+    assert_eq!(
+        r.messages.len(),
+        200001,
+        "the run's own message list is not the capture's"
+    );
 }
 
 #[test]

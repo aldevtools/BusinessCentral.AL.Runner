@@ -154,8 +154,11 @@ impl Session {
         }
     }
 
-    /// Runs `chunk` on frame `f`. The frame's locals already hold the temporaries.
+    /// Runs `chunk` on frame `f`. The frame's locals already hold the temporaries. The stop flag is checked first, as at
+    /// each round of a loop (`Op::CheckStop`): code that calls routines without a loop of its own (recursion, a native
+    /// loop that runs a trigger or a subscriber per row) stops at its next call (al-runner issue 9941).
     pub(crate) fn run_chunk(&mut self, chunk: &Chunk, f: &mut Frame) -> Result<(), Signal> {
+        self.check_stop()?;
         self.run_range::<false>(chunk, f, 0, chunk.code.len()).map(|_| ())
     }
 
@@ -240,8 +243,8 @@ impl Session {
                 }
                 Op::Const { d, k } => set(&mut f.locals[d as usize], self.constant_once(&chunk.consts[k as usize])),
                 Op::ConstBesideLiteral { d, k } => set(&mut f.locals[d as usize], beside(&chunk.consts[k as usize])),
-                Op::LoadGlobal { d, i } => {
-                    let v = self.global_value(i as usize, f)?;
+                Op::LoadGlobal { d, i } | Op::LoadGlobalUnread { d, i } => {
+                    let v = self.global_value_as(i as usize, f, matches!(op, Op::LoadGlobal { .. }))?;
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::SingleWrite { i, kind } => self.single_write_op(i as usize, kind, f),
@@ -615,6 +618,7 @@ impl Session {
     #[inline(never)]
     fn run_special(&mut self, site: &SpecialSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         use al_builtins::builtin_id::ids;
+        self.runner_log_op(Some(site.id));
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
                 let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
@@ -786,6 +790,7 @@ impl Session {
 
     #[inline(never)]
     fn op_dotnet(&mut self, site: &DotNetSite, f: &mut Frame, d: u16, nl: u16) -> Result<(), Signal> {
+        self.runner_log_op(None);
         let v = self.run_dotnet(site, f, nl)?;
         set(&mut f.locals[d as usize], v);
         Ok(())
@@ -820,6 +825,13 @@ impl Session {
                 }
                 _ => v,
             },
+            AuxSite::HeldBackCompare {
+                op,
+                left_pos,
+                right,
+                right_pos,
+            } => self.held_back_compare(*op, (v, *left_pos), (take(f, *right, nl), *right_pos))?,
+            AuxSite::HeldBackOr { other } => crate::records::discarded_xrec_read::joined(&v, &take(f, *other, nl))?,
             AuxSite::VarDecimal { i, store } => {
                 self.var_decimal_store(f, *i, *store, &v)?;
                 v
@@ -1000,8 +1012,8 @@ impl Session {
             self.call_field_reads(site, &mut values, f)?;
         }
         // Taken by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
-        if !site.local_values.is_empty() {
-            self.next_own_locals = self.own_local_args(site, f);
+        if !site.local_values.is_empty() || self.engine.program.objects[f.object].kind == ir::ObjKind::Page {
+            self.next_arg_origins = self.by_value_arg_origins(site, f, &values);
         }
         let r = self.call_site(
             site.object,
@@ -1012,7 +1024,7 @@ impl Session {
             site.try_call,
             f,
         );
-        self.next_own_locals.clear();
+        self.next_arg_origins.clear();
         r
     }
 
@@ -1108,7 +1120,8 @@ impl Session {
             return Ok(answer);
         }
         self.ret_used = site.ret_used;
-        let result = native(self, recv.as_mut(), &mut values);
+        let result =
+            al_builtins::conv::option_field_variant::call_on_receiver(native, self, recv.as_mut(), &mut values);
         // In the order `run_native` lets go of them: the receiver, then the operands.
         drop(recv);
         self.return_vec(values);
@@ -1147,14 +1160,17 @@ impl Session {
         Ok(ret)
     }
 
-    /// The steps every builtin call takes on its evaluated operands before the guards: the install footprint note, the
+    /// The steps every builtin call takes on its evaluated operands before the guards: the
     /// audits, the record and Blob bookkeeping and the TextConstant arguments. Shared by `run_builtin`, `run_plain_builtin`
     /// and `run_stream_builtin`.
     #[inline]
-    fn builtin_prologue(&self, site: &BuiltinSite, recv: Option<&Value>, values: &mut [Value]) -> Result<(), Signal> {
-        if self.coverage.footprint_on {
-            self.note_footprint_builtin(site.id);
-        }
+    fn builtin_prologue(
+        &mut self,
+        site: &BuiltinSite,
+        recv: Option<&Value>,
+        values: &mut [Value],
+    ) -> Result<(), Signal> {
+        self.note_stream_write(recv, values);
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
         crate::blob_transfer::records_into_builtin(self.blob_sources, site.id, recv, values);
@@ -1170,6 +1186,7 @@ impl Session {
         recv: Option<&Value>,
         values: &[Value],
     ) -> Result<Option<Value>, Signal> {
+        self.appended_key_args(site.id, values)?;
         if self.sql.active {
             crate::sqlcount::guard(site.id, recv, values)?;
         }
@@ -1220,19 +1237,8 @@ impl Session {
         slot: Option<al_builtins::fieldref_value_temporal::TemporalSlot>,
         site: super::FieldValueSite,
     ) -> Result<Value, Signal> {
-        let mut site = site;
-        match site {
-            super::FieldValueSite::TextExit | super::FieldValueSite::TextExitParen => {
-                return self.convert_field_value_at_exit(v, ty, site == super::FieldValueSite::TextExitParen);
-            }
-            super::FieldValueSite::IntegerExitParen => {
-                if let Some(r) = al_builtins::fieldref_value_text::paren_exit_into_integer(&v, self.exit_unmeasured()) {
-                    return r;
-                }
-                // Any other kind converts as `exit(FR.Value())` into an Integer does.
-                site = super::FieldValueSite::Measured;
-            }
-            _ => {}
+        if site == super::FieldValueSite::TextExit {
+            return self.convert_field_value_at_exit(v, ty);
         }
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         if matches!(ty, RtType::Date | RtType::Time | RtType::DateTime) {
@@ -1256,24 +1262,19 @@ impl Session {
 
     /// The value of `exit(FR.Value())` into a Text or Code return: the cells the corpus measured, in an en-US session
     /// of a supported major (`fieldref_value_text::fieldref_value_at_exit`, which also refuses a number or an Enum
-    /// outside them); any other value converts as every exit value does. `paren`: `exit((FR.Value()))`.
+    /// outside them); any other value converts as every exit value does.
     #[cold]
     #[inline(never)]
-    fn convert_field_value_at_exit(&self, v: Value, ty: &RtType, paren: bool) -> Result<Value, Signal> {
-        al_builtins::fieldref_value_text::fieldref_value_at_exit(&v, ty, self, self.exit_unmeasured(), paren)
-            .unwrap_or_else(|| ops::convert_plain(v, ty))
-    }
-
-    /// The fact of the session the exit cells of a `FieldRef.Value()` do not cover (they ran in an en-US session of a
-    /// supported major), or `None`.
-    fn exit_unmeasured(&self) -> Option<&'static str> {
-        if !self.supported_major() {
+    fn convert_field_value_at_exit(&self, v: Value, ty: &RtType) -> Result<Value, Signal> {
+        let unmeasured = if !self.supported_major() {
             Some("on a major the corpus does not cover")
         } else if !al_builtins::format::en_us_session(self) {
             Some("outside an en-US session")
         } else {
             None
-        }
+        };
+        al_builtins::fieldref_value_text::fieldref_value_at_exit(&v, ty, self, unmeasured)
+            .unwrap_or_else(|| ops::convert_plain(v, ty))
     }
 
     /// A refusal about a text argument names the builtin that refused it.
@@ -1395,6 +1396,7 @@ impl Session {
     /// `Op::Builtin`: runs the builtin on its short or full path, then lets the profiler book a pending tick to it.
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
+        self.runner_log_op(Some(site.id));
         let v = match (site.plain, site.native, site.stream_local) {
             (true, Some(native), _) => self.run_plain_builtin(site, native, f, nl),
             (_, Some(native), Some(i)) if holds_stream(&f.locals[i as usize]) => {
@@ -1633,10 +1635,14 @@ fn holds_stream(v: &Value) -> bool {
     )
 }
 
-/// The arguments of a builtin as it gets them when one is a TextConstant a Variant held (`al_builtins::conv::text_constant`).
+/// The arguments of a builtin as it gets them when one is a TextConstant or a captioned Option field a Variant held
+/// (`al_builtins::conv::text_constant`).
 #[inline]
 fn text_constant_arguments(site: &BuiltinSite, values: &mut [Value]) -> Result<(), Signal> {
-    if !values.iter().any(|v| matches!(v, Value::TextConst(..))) {
+    if !values
+        .iter()
+        .any(|v| matches!(v, Value::TextConst(..) | Value::CaptionedOption(_)))
+    {
         return Ok(());
     }
     al_builtins::conv::text_constant::read_arguments(site.id.name(), values, |i| {

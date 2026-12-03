@@ -443,6 +443,27 @@ impl Mat {
         }
     }
 
+    /// The entry of the row with key `pk`, with every mark it was built with: a listing built from some rows of this one
+    /// keeps them. `None` when no row has that key.
+    pub(crate) fn entry_of(&self, t: &TableDef, pk: &[Value]) -> Option<Entry> {
+        let i = self.rows.binary_search_by(|r| key_cmp(&t.primary_key(r), pk)).ok()?;
+        Some(Entry {
+            row: self.rows[i].clone(),
+            poison: self.poison[i].clone(),
+            known: self.known[i],
+            known_cols: self.known_cols[i].clone(),
+            name_only: self.name_only[i].clone(),
+            name_set: self.name_set.get(i).copied().unwrap_or(false),
+            assumed: self.assumed.get(i).copied().flatten(),
+            assumed_cols: self
+                .assumed_rows
+                .iter()
+                .find(|(j, _)| *j as usize == i)
+                .map(|(_, c)| c.to_vec())
+                .unwrap_or_default(),
+        })
+    }
+
     /// Row `i` in key order, poisoned or not (a test walks the keys of a listing).
     pub(crate) fn row_at(&self, i: usize) -> Option<&Row> {
         self.rows.get(i)
@@ -451,7 +472,8 @@ impl Mat {
     pub(crate) fn get(&self, t: &TableDef, pk: &[Value]) -> Result<Option<Row>, StoreError> {
         self.refuse_unordered()?;
         // A poisoned row known only by a key prefix stands for every key that starts with it: a Get of such a key cannot
-        // answer that the row is missing (al-runner issue 5790: the one Feature Key row of a minor not measured).
+        // answer that the row is missing (the rows of platform metadata, pages, reports and permissions that a key prefix
+        // alone names, `Entry::poisoned_prefix`).
         if !self.clean {
             for (i, row) in self.rows.iter().enumerate() {
                 if let Some(why) = &self.poison[i]
@@ -929,6 +951,30 @@ mod tests {
         assert!(take_hits().contains(&a));
     }
 
+    /// A listing built from some rows of another keeps their marks: the entry of a row comes back whole.
+    #[test]
+    fn the_entry_of_a_row_keeps_its_marks() {
+        use al_builtins::assumptions::Assumption;
+        let a = Assumption::FeatureKeyEnabledModify;
+        let t = table();
+        let m = Mat::new(
+            &t,
+            vec![
+                Entry::ok(row(1, "a")).assuming(a),
+                Entry::ok(row(2, "b")).assuming_in(a, vec![1]),
+                Entry::ok(row(3, "c")),
+            ],
+        );
+        let e = m.entry_of(&t, &[Value::Integer(1)]).unwrap();
+        assert!(matches!(e.row[0], Value::Integer(1)));
+        assert_eq!((e.assumed, e.assumed_cols), (Some(a), vec![]));
+        let e = m.entry_of(&t, &[Value::Integer(2)]).unwrap();
+        assert_eq!((e.assumed, e.assumed_cols), (Some(a), vec![1]));
+        let e = m.entry_of(&t, &[Value::Integer(3)]).unwrap();
+        assert_eq!((e.assumed, e.assumed_cols), (None, vec![]));
+        assert!(m.entry_of(&t, &[Value::Integer(4)]).is_none());
+    }
+
     /// A row whose Name rests on an assumption marks it when a scan filters or orders on Name and could see the row, also
     /// when the scan leaves it out; a scan whose key filters leave the row out marks nothing.
     #[test]
@@ -1204,7 +1250,7 @@ mod tests {
 
     #[test]
     fn a_get_cannot_miss_a_row_whose_whole_key_is_unknown() {
-        // Feature Key on a minor that was not measured: one row, no key column known (al-runner issue 5790).
+        // One poisoned row with no key column known (`Entry::poisoned_prefix` with a prefix of 0).
         let t = table();
         let m = Mat::new(&t, vec![Entry::poisoned_prefix(row(0, ""), 0, "not measured".into())]);
         assert!(m.get(&t, &[Value::Integer(7)]).is_err());

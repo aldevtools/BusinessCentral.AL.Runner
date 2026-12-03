@@ -639,8 +639,7 @@ impl Walk<'_> {
             Expr::TddFit { inner, .. }
             | Expr::FitOrRefuse { inner, .. }
             | Expr::VarSectionValue(inner)
-            | Expr::CompoundFieldValue(inner)
-            | Expr::ParenExitValue(inner) => self.expr(inner),
+            | Expr::CompoundFieldValue(inner) => self.expr(inner),
             Expr::TddStub { args, ty, .. } => {
                 if let Some(t) = ty {
                     self.slot(t)?;

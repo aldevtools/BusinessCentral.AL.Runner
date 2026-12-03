@@ -332,21 +332,13 @@ fn the_checks_twin_holds_before_its_thaw_what_the_session_held_before_its_login(
     }
 }
 
-/// [`MAIN`] with a login subscriber that sets Snapshot, reads, sets Snapshot again (marked `transaction-type-set-after-start`,
-/// al-vm `Session::set_after_start`) and commits: the Commit keeps the type with its marks (al-vm
-/// `Session::keep_type_at_commit`, `TxState::type_origin`).
+/// [`MAIN`] with a login subscriber that commits: at UpdateNoLocks, the type the login runs at, the Commit keeps the
+/// type and marks it `commit-keeps-transaction-type` (al-vm `Session::keep_type_at_commit`, `TxState::type_origin`).
 const COMMITS_IN_THE_LOGIN: &str = r#"
 codeunit 77491 "RPL Commit Registration"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Guided Experience", 'OnRegisterManualSetup', '', false, false)]
-    local procedure RegisterManualSetup()
-    var G: Record "Guided Experience Item";
-    begin
-        CurrentTransactionType(TransactionType::Snapshot);
-        if G.FindFirst() then;
-        CurrentTransactionType(TransactionType::Snapshot);
-        Commit();
-    end;
+    local procedure RegisterManualSetup() begin Commit(); end;
 }
 "#;
 
@@ -360,7 +352,7 @@ fn transaction_line(state: &crate::login_replay::LoginState) -> String {
         .unwrap_or_default()
 }
 
-// Issue 8211, from the #8528 review: a login that commits a marked type other than Update leaves the type's origin (the
+// Issue 8211, from the #8528 review: a login that commits at a type other than Update leaves the type's origin (the
 // mark a later read of CurrentTransactionType before the first test method is flagged by). A replayed session holds the
 // same origin as a real login, in the transaction line the check compares.
 #[test]
@@ -1443,7 +1435,7 @@ fn a_session_whose_login_is_not_raised_is_not_counted_as_no_key() {
 /// [`MAIN`] with the Company table, a table of the apps under test whose rows the database holds in company `Other`
 /// ([`OtherCompanyRows`]), a login subscriber that makes company `Other` and deletes it with its rows, and a test that
 /// makes the company again and reads its table there: a company deleted and made again starts empty
-/// (corpus:"Probe Chg Company Arm"/ChangeCompany_TriggerCompany_VariantAndInsertIntoEmptyTable_BQ; al-vm `store/companies.rs`
+/// (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt; al-vm `store/companies.rs`
 /// `deleting_and_recreating_a_selected_backup_company_starts_empty`).
 const DELETES_A_COMPANY: &str = r#"
 table 2000000006 Company { DataPerCompany = false;

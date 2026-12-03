@@ -40,6 +40,15 @@ impl Session {
             self.note_row_version_buffer(rec, t.object, &company);
         }
         self.push_write(t, company, kind, pk, before, (Default::default(), by, changed));
+        // After a page-with-code save only (`OpenTx::writers_kept`), a Modify keeps its record, for
+        // `extra_coded_other_row_modified` to tell two records from one (review of al-runner PR 9721, 2026-11-30 16:19Z): no walk of
+        // the write log, so every write costs what it does on main.
+        if kind == crate::state::TxWriteKind::Modify
+            && self.tx.open.writers_kept
+            && let Some(w) = self.tx.open.writes.last_mut()
+        {
+            w.writer_ref = Some(Rc::downgrade(rec));
+        }
     }
 
     /// Notes a Record write for the row locks (`note_row_lock_write`) and appends it to `OpenTx::writes` (`note_write`).
@@ -69,6 +78,7 @@ impl Session {
             bulk_shape,
             by,
             changed,
+            writer_ref: None,
         });
     }
 
@@ -286,6 +296,7 @@ impl Session {
             self.tx.open.row_versions.sent_by.raise(false);
         } else {
             self.next_row_version += 1;
+            self.writes.write();
             self.tx.open.row_versions.sent = self.next_row_version;
             self.tx.open.row_versions.sent_by.raise(false);
         }
@@ -339,6 +350,12 @@ impl Session {
     pub(crate) fn note_delete_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Option<BulkMark> {
         let by = crate::state::WriteBy::of(rec, run);
         self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::DeleteAll, &[]), false, Some(by))
+    }
+
+    /// `note_bulk_write` of a `ModifyAll(.., run)`, with its writer and RunTrigger argument (`TxWrite::by`).
+    pub(crate) fn note_modify_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Option<BulkMark> {
+        let by = crate::state::WriteBy::of(rec, run);
+        self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::ModifyAll, &[]), false, Some(by))
     }
 
     /// `note_bulk_write` of a `Truncate(reset)`.
@@ -485,7 +502,7 @@ impl Session {
         };
         match unchanged {
             Some(old) if !self.bulk_modify => {
-                if let Some(i) = self.row_version_pos(t) {
+                if let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) {
                     rec.borrow_mut().fields[i] = old[i].clone();
                 }
                 None
@@ -495,11 +512,12 @@ impl Session {
     }
 
     pub(super) fn bump_row_version(&mut self, t: &TableDef, rec: &Rec) -> Option<(usize, Value)> {
-        let i = self.row_version_pos(t)?;
+        let i = t.fields.iter().position(|f| f.id == 2_000_000_005)?;
         if self.temp_never_stamps(t, rec) {
             return None;
         }
         self.next_row_version += 1;
+        self.writes.write();
         if !rec.borrow().temporary {
             self.tx.open.row_versions.handed_out += 1;
             self.tx.open.row_versions.last = self.next_row_version;
@@ -520,7 +538,7 @@ impl Session {
         if fields.is_empty() {
             return Ok(());
         }
-        if self.row_version_pos(t).is_none() {
+        if t.fields.iter().all(|f| f.id != 2_000_000_005) {
             return unsupported(format!(
                 "an SQLTimestamp field of {}, a table without a row version",
                 t.name
@@ -541,8 +559,7 @@ impl Session {
     /// A temporary record of a table with an SQLTimestamp field never stamps: the field and SystemRowVersion keep what the buffer
     /// holds through Insert, Modify and Rename (0 for a new row, the database row's values for a copy of one, a value code assigned
     /// to the field), and Init keeps them (record/temporary/QrTempTimestamp.al:76-85, :111-115, :160-170, :221-226).
-    /// A temporary record of a table without one keeps its own row versions in the store; what AL code reads of them is owned by
-    /// `records/temp_row_version.rs`.
+    /// A temporary record of a table without one is not pinned and keeps its own row versions.
     pub(super) fn temp_never_stamps(&self, t: &TableDef, rec: &Rec) -> bool {
         rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty()
     }
@@ -553,7 +570,7 @@ impl Session {
         if fields.is_empty() || rec.borrow().temporary {
             return;
         }
-        if let Some(v) = self.row_version_pos(t) {
+        if let Some(v) = t.fields.iter().position(|f| f.id == 2_000_000_005) {
             let mut r = rec.borrow_mut();
             let version = r.fields[v].clone();
             for &i in fields {

@@ -1,9 +1,9 @@
 //! The merged issue 7820 probe's exact cells: the local variable is `Log`, the object names differ from the reporter's, and
 //! the original page properties are present. The 1/2/5-row first-row cells and the 3-row second-cursor cell all refresh with
-//! `OnFindRecord =>` (`R7820PartUpdateFindForward.al:169`, :181, :193 and :205). Every cell runs unflagged; a 3-row first-row
-//! cell and mixed properties keep main's values.
+//! `OnFindRecord =>` (`R7820PartUpdateFindForward.al:169`, :181, :193 and :205, assumption
+//! `part-update-first-row-find-forward`). A 3-row first-row cell and mixed properties keep main's values unflagged.
 
-use al_builtins::assumptions::{clear_hits, take_hits};
+use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_testkit::text;
 
 const SRC: &str = r#"
@@ -149,45 +149,45 @@ codeunit 51605 C
 }
 "#;
 
-fn run_clean(routine: &str) -> String {
+fn run_flagged(routine: &str) -> String {
     clear_hits();
     let answer = text(al_testkit::run_in(SRC, "C", routine));
-    assert!(take_hits().is_empty());
+    assert!(take_hits().contains(&Assumption::PartUpdateFirstRowFindForward));
     answer
 }
 
 #[test]
 fn merged_probe_one_row_refreshes_forward_with_log_slot() {
-    assert_eq!(run_clean("One"), "F=>;R1;F=;R1;C1;|10000|100");
+    assert_eq!(run_flagged("One"), "F=>;R1;F=;R1;C1;|10000|100");
 }
 
 #[test]
 fn merged_probe_two_rows_refreshes_forward() {
-    assert_eq!(run_clean("Two"), "F=>;R1;R2;R1;F=;R1;C1;|10000|100");
+    assert_eq!(run_flagged("Two"), "F=>;R1;R2;R1;F=;R1;C1;|10000|100");
 }
 
 #[test]
 fn merged_probe_five_rows_refreshes_forward() {
-    assert_eq!(run_clean("Five"), "F=>;R1;R2;R3;R4;R5;R1;F=;R1;C1;|10000|100");
+    assert_eq!(run_flagged("Five"), "F=>;R1;R2;R3;R4;R5;R1;F=;R1;C1;|10000|100");
 }
 
 #[test]
 fn merged_probe_second_of_three_uses_the_exact_later_cursor_walk() {
-    assert_eq!(run_clean("ThreeSecond"), "F=>;R2;R3;R2;R1;R2;F=;R2;C2;|20000|100");
+    assert_eq!(run_flagged("ThreeSecond"), "F=>;R2;R3;R2;R1;R2;F=;R2;C2;|20000|100");
 }
 
 #[test]
 fn three_rows_on_the_first_keep_main_values_without_an_assumption() {
     clear_hits();
     assert_eq!(text(al_testkit::run_in(SRC, "C", "ThreeFirstValues")), "10000|100");
-    assert!(take_hits().is_empty());
+    assert!(!take_hits().contains(&Assumption::PartUpdateFirstRowFindForward));
 }
 
 #[test]
 fn other_seed_values_keep_main_values_without_an_assumption() {
     clear_hits();
     assert!(text(al_testkit::run_in(SRC, "C", "OtherSeedValues")).ends_with("|10000|100"));
-    assert!(take_hits().is_empty());
+    assert!(!take_hits().contains(&Assumption::PartUpdateFirstRowFindForward));
 }
 
 #[test]
@@ -199,5 +199,5 @@ fn mixed_page_properties_keep_main_values_without_an_assumption() {
     );
     clear_hits();
     assert!(text(al_testkit::run_in(&src, "C", "One")).ends_with("|10000|100"));
-    assert!(take_hits().is_empty());
+    assert!(!take_hits().contains(&Assumption::PartUpdateFirstRowFindForward));
 }

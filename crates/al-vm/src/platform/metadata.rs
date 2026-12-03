@@ -98,7 +98,8 @@ pub(super) fn xmlport_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
 pub(super) fn query_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
     let engine = p.engine();
     let c = Catalog::new(&engine);
-    entries(
+    let assumed = std::cell::RefCell::new(Vec::new());
+    let rows = entries(
         &c,
         t,
         |o| match (o.id, o.kind) {
@@ -118,7 +119,12 @@ pub(super) fn query_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             r[pos(t, 4)] = Value::Text(text(o, "APIPublisher", 40).into());
             r[pos(t, 5)] = Value::Text(text(o, "APIGroup", 40).into());
             r[pos(t, 6)] = match api_version_column(o) {
-                Ok(v) => Value::Text(v.into()),
+                Ok((v, a)) => {
+                    if a.is_some() {
+                        assumed.borrow_mut().push(o.id);
+                    }
+                    Value::Text(v.into())
+                }
                 Err(why) => Value::Unknown(format!("Query Metadata: query '{}': {why}", o.name).into()),
             };
             r[pos(t, 7)] = Value::Text(text(o, "EntitySetName", 250).into());
@@ -126,7 +132,18 @@ pub(super) fn query_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             r[pos(t, 10)] = Value::Guid(c.owner(o));
             Ok(())
         },
-    )
+    );
+    // A row whose APIVersion lists several versions rests on the assumption (objects.rs `api_version_column`).
+    let assumed = assumed.into_inner();
+    rows.into_iter()
+        .map(|e| match &e.row[pos(t, 1)] {
+            Value::Integer(id) if assumed.contains(&Some(*id as u32)) => e.assuming_in(
+                al_builtins::assumptions::Assumption::ApiVersionListCommaJoined,
+                vec![pos(t, 6)],
+            ),
+            _ => e,
+        })
+        .collect()
 }
 
 // ---- Event Subscription -----------------------------------------------------------------------------

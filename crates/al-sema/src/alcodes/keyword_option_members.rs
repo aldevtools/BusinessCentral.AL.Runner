@@ -12,10 +12,11 @@
 //! AL0105 for an option member named unquoted by one of the 24 parameter-name keywords in an option
 //! type (`O: Option Zero,Key;`; `end`, `begin` and `var` take AL0104 or AL0519 by place,
 //! `type_diagnostic`), or by one of seven words in a field's OptionMembers, at the word (al-runner
-//! issue 8657, pinned by must-not-compile 3560 onwards). Skips files the parser did not accept.
+//! issue 8657, assumption `keyword-option-members`). Skips files the parser did not accept.
 
 use super::{PARAM_NAME_KEYWORDS, push};
 use crate::workspace::{Diagnostic, ObjKind, Workspace};
+use al_builtins::assumptions::Assumption;
 use al_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, ast};
 
 /// The words the AL compilers reject unquoted in the OptionMembers property; of 99 words measured, these seven give
@@ -109,11 +110,14 @@ enum Place {
     Return,
 }
 
-/// One unquoted keyword member of a comma-separated list: whether it is the first member and the token after it.
+/// One unquoted keyword member of a comma-separated list: whether it is the first member, the token after it, and the
+/// registry entry the rule rests on (a compile refusal ends before any test runs, so it carries no flagged-pass mark; the
+/// gate names the entry so that deleting it at the pin names this check).
 struct Member {
     word: SyntaxToken,
     first: bool,
     next: Option<SyntaxToken>,
+    _rests_on: Assumption,
 }
 
 /// The first diagnostic the AL compilers give for `member` of an option type written at `place`, as (offset, code,
@@ -167,6 +171,7 @@ fn keyword_members(list: &[SyntaxToken], words: &[&str]) -> Vec<Member> {
                 word: one.clone(),
                 first: i == 0,
                 next: list.get(i + 1).cloned(),
+                _rests_on: Assumption::KeywordOptionMembers,
             });
         }
     }

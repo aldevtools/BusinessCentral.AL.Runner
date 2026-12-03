@@ -18,7 +18,7 @@ use rust_decimal::Decimal;
 type Cell = Option<Result<Value, Signal>>;
 
 const MS_PER_DAY: i64 = 86_400_000;
-pub(crate) const NS: &str = "Microsoft.Dynamics.Nav.Runtime.";
+const NS: &str = "Microsoft.Dynamics.Nav.Runtime.";
 
 fn err(message: String, code: &str) -> Option<Result<Value, Signal>> {
     Some(Err(error(message, code)))

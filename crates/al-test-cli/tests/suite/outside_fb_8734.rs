@@ -1,24 +1,12 @@
-//! The probe of al-runner issue 8734 (pin pages/currpage/ListNewLineExtraCodeFactbox.al): extra code
+//! The corpus probe of al-runner issue 8734 (corpus pull request 1532, open: tests/al-language/pages/currpage/
+//! ListNewLineExtraCodeFactbox.al, measured on BC 29.1, 18 of 18 green in 3 runs), run here until a bump pins it: extra code
 //! around `CurrPage.SaveRecord()` and `CurrPage.Update(false)` on the new line the table field's OnValidate inserted, on a List
 //! page with OnAfterGetRecord, OnAfterGetCurrRecord and a CardPart FactBox (`al-vm` pages/code_inserted_new_line.rs,
-//! `Triggers::FactboxExtra`). The probe is read from its copy in the neighbor app.
+//! `Triggers::FactboxExtra`). The probe is read from its copy in the neighbor app. Delete this file when the pin is in the
+//! corpus.
 
-use al_builtins::assumptions::Assumption::{HostSaveRecordRefreshesLinkedParts, TransactionTypeCarriesToNextTest};
+use al_builtins::assumptions::Assumption::{ListNewLineExtraCode, ListNewLineExtraCodeFactbox};
 use al_test_cli::report::Outcome;
-
-/// The marks a cell may carry: the CardPart FactBox read again after the save runs through the kept entry
-/// `host-save-record-refreshes-linked-parts` (`al-vm` pages/parts.rs), which this pin does not measure.
-fn only_part_refresh(marks: &[al_builtins::assumptions::Assumption]) -> bool {
-    marks.iter().all(|m| *m == HostSaveRecordRefreshesLinkedParts)
-}
-
-/// The marks a neighbor that runs may carry besides the part refresh: the transaction type an earlier refused test of its
-/// codeunit left (kept entry `transaction-type-carries-to-next-test`), which this pin does not measure either.
-fn only_part_refresh_or_carried_type(marks: &[al_builtins::assumptions::Assumption]) -> bool {
-    marks
-        .iter()
-        .all(|m| *m == HostSaveRecordRefreshesLinkedParts || *m == TransactionTypeCarriesToNextTest)
-}
 
 /// The corpus probe, whole, as the neighbor app holds it (its first line says so).
 const PROBE: &str = include_str!("../../../../tests/neighbors/8734-new-line-extra-code-factbox/src/Probe.al");
@@ -26,7 +14,7 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/8734-new-line-extr
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8734-new-line-extra-code-factbox/src/Neighbors.al");
 
-/// Every cell passes, flagged at most by the part refresh ([`only_part_refresh`]): the repro of 8734 on an empty group and with a row before, and the logging
+/// Every cell passes, flagged by both assumptions: the repro of 8734 on an empty group and with a row before, and the logging
 /// page (the page's and the part's triggers, step by step) with the repro's code, only the save, a modify through another record
 /// after the save and a field set before it, each on an empty group and with a row before; and after the save, a field of Rec
 /// set, a row of another table inserted or one deleted, each on an empty group and with a row before; and the save without an
@@ -41,7 +29,10 @@ fn issue_8734_probe_cells() {
     o.extend(more);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        assert!(only_part_refresh(marks), "{name}: {marks:?}");
+        assert!(
+            marks.contains(&ListNewLineExtraCodeFactbox) && marks.contains(&ListNewLineExtraCode),
+            "{name}: {marks:?}"
+        );
     }
 }
 
@@ -53,8 +44,7 @@ fn issue_8734_probe_cells() {
 /// OnAfterGetCurrRecord setting a field of the new line at New(), and OnAfterGetCurrRecord setting a filter on Rec in the
 /// refresh, and after a save without an Update: a primary-key field of Rec set, Rec moved to another row, or a key field set
 /// with a write of another table. The save without an Update after it, with a row before, Rec read again by its key after
-/// it, and a row of another table modified after it run as the cells :701, :713 and :816 measure them, flagged at most by the part refresh and the carried transaction type
-/// ([`only_part_refresh_or_carried_type`]).
+/// it, and a row of another table modified after it run as the cells :701, :713 and :816 measure them, flagged.
 #[test]
 fn issue_8734_neighbors_are_refused() {
     let mut o = super::outside_fb_8712::outcomes(NEIGHBORS, "LT NG Tests");
@@ -79,7 +69,7 @@ fn issue_8734_neighbors_are_refused() {
             "NewLine_SaveRecordWithoutUpdate_RowBefore_ShowsAndSavesTheRow"
             | "NewLine_RecFoundAgainAfterSaveRecordWithoutUpdate_KeepsTheRow"
             | "NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdate_ShowsAndSavesTheRow" => {
-                !(*r == Outcome::Pass && only_part_refresh_or_carried_type(marks))
+                !(*r == Outcome::Pass && marks.contains(&ListNewLineExtraCodeFactbox))
             }
             _ => !matches!(r, Outcome::NotRun(_)),
         })

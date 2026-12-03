@@ -1,46 +1,8 @@
 //! The xRec a table or table extension procedure reads when an event subscriber or a codeunit calls it on the record a field
 //! OnValidate hands on as a `var` parameter (al-runner issue 8284). The first test is the reporter's repro, unchanged.
 
+use super::xrec_validate_event::run;
 use al_builtins::assumptions::Assumption;
-use al_testkit::{blocked, compile};
-use al_testrun::isolation::TestIsolation;
-
-/// Each test of codeunit `codeunit` in `src`, each rolled back on its own: its outcome (debug form) and the assumptions it ran
-/// through.
-fn run(src: &str, codeunit: &str) -> Vec<(String, String, Vec<Assumption>)> {
-    let l = compile(src);
-    let engine = al_vm::Engine::new(l.program.clone(), blocked(&l));
-    let oi = l
-        .program
-        .objects
-        .iter()
-        .position(|o| o.name == codeunit)
-        .expect("test codeunit");
-    let mut hits = Vec::new();
-    let o = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
-        oi,
-        None,
-        TestIsolation::Function,
-        None,
-        &mut Vec::new(),
-        &mut Vec::new(),
-        &mut hits,
-        None,
-        al_testrun::host::RunClock::begin(),
-    );
-    o.into_iter()
-        .map(|(name, outcome)| {
-            let h = hits
-                .iter()
-                .filter(|(n, _): &&(String, Vec<Assumption>)| *n == name)
-                .flat_map(|(_, h)| h.iter().copied())
-                .collect();
-            (name, format!("{outcome:?}"), h)
-        })
-        .collect()
-}
 
 /// al-runner issue 8284, the reporter's app and tests as written.
 const ISSUE_8284: &str = r##"
@@ -945,8 +907,8 @@ fn measured_chains_share_the_trigger_xrec_and_their_neighbors_refuse() {
         } else if name.starts_with("RefusedAssign_") {
             outcome.starts_with(&format!("NotRun(\"{ASSIGN_REFUSED}"))
         } else if name.starts_with("OneXrec_") {
-            // The nest `nested_validate_xrec` gives one xRec (record/validate/XRecNestedValidateShapes.al, pinned).
-            outcome == "Pass" && hits.is_empty()
+            // The nest `nested_validate_xrec` gives one xRec (assumption xrec-one-across-nested-validate).
+            outcome == "Pass" && hits.as_slice() == [Assumption::XrecOneAcrossNestedValidate]
         } else if name.starts_with("Assumed_") {
             outcome == "Pass" && hits.as_slice() == [Assumption::XrecTableProcCallersSubscribers]
         } else {

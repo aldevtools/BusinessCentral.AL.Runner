@@ -65,6 +65,9 @@ impl Session {
     }
 }
 
+/// [`Session::random_state`].
+pub(crate) type RandomState = (bool, i32, u64, String);
+
 /// What a run of code left in the session besides the database rows, wider than [`StateStamp`]: also the SingleInstance
 /// codeunits and their globals, the manual event bindings, the `Random` sequence and the filters in filter group 1 (al-testrun
 /// `partner_login.rs` compares it before and after the partner dependency apps' login subscribers ran in the test session).
@@ -75,7 +78,7 @@ pub struct LeftStamp {
     bindings: Vec<usize>,
     /// `randomized_with_seed`, `unseeded_randomizes`, `random_draws` and the sequence itself (`rng`): a `Randomize(n)`
     /// restarts it without a draw and moves no counter after an earlier one (review of PR 9620, round 4).
-    random: (bool, i32, u64, String),
+    random: RandomState,
     group1: BTreeMap<u32, String>,
 }
 
@@ -236,14 +239,20 @@ impl Session {
             state: self.state_stamp(),
             singles,
             bindings: self.bound_subscriptions(),
-            random: (
-                self.randomized_with_seed,
-                self.unseeded_randomizes,
-                self.random_draws,
-                content(&self.rng),
-            ),
+            random: self.random_state(),
             group1,
         }
+    }
+
+    /// The `Random` state AL code can see: `randomized_with_seed`, `unseeded_randomizes`, `random_draws` and the sequence
+    /// itself (`rng`). Read by [`LeftStamp`].
+    pub(crate) fn random_state(&self) -> RandomState {
+        (
+            self.randomized_with_seed,
+            self.unseeded_randomizes,
+            self.random_draws,
+            content(&self.rng),
+        )
     }
 
     /// Each SingleInstance codeunit's instance as a [`LeftStamp`] holds it; with `only` (codeunit -> globals), of those
@@ -475,8 +484,7 @@ impl Session {
         // A clone drops the table's number, the own read, the rolled read, the probed source and the table globals (checked
         // above): what is left is the rest of the record state, field values and view included.
         let rest = |r: &RecordState| {
-            let mut c = r.clone();
-            c.temp_id = None;
+            let mut c = crate::state_render::compared(r);
             c.probed_source = Default::default();
             content(&c)
         };
@@ -644,6 +652,27 @@ impl Session {
     /// store inside the session, AL code never sees it, and al-testrun's watched and partner logins call `left_stamp`
     /// the same way.
     pub fn state_lines(&mut self) -> StateLines {
+        let mut out = self.left_lines(true);
+        self.counter_lines(&mut out);
+        out
+    }
+
+    /// What [`LeftStamp`] takes, without the SingleInstance codeunits' globals (al-testrun runtime/held_login.rs
+    /// `against_fresh` compares those apart, per codeunit, with `Session::single_states`), the last error and the session
+    /// fields the login image writes that AL code reads (`login_image/fields.rs` `Session::read_field_lines`: the
+    /// application areas, the table connections, the encryption state, ...), as [`Session::state_lines`] renders them: the
+    /// session state a test reads (GlobalLanguage, WorkDate, number sequences, isolated storage, the manual bindings,
+    /// `Random`, the group 1 filters, GetLastErrorText, ApplicationArea()). The manual bindings are numbered on their own.
+    pub fn left_lines_but_singles(&mut self) -> StateLines {
+        let mut out = self.left_lines(false);
+        out.lines.push(format!("last error {}", content(&self.last_error)));
+        out.lines.extend(self.read_field_lines());
+        out
+    }
+
+    /// The lines of [`Session::state_lines`] of what [`LeftStamp`] takes; the SingleInstance codeunits' globals only when
+    /// `singles`.
+    fn left_lines(&mut self, singles: bool) -> StateLines {
         let stamp = self.left_stamp();
         let id = |o: usize| self.engine.program.objects[o].id.unwrap_or(0);
         let mut out = StateLines::default();
@@ -651,7 +680,7 @@ impl Session {
         // Temporary tables, codeunit instances and shared handles are numbered by first sight, in this fixed order of the
         // globals.
         let mut render = crate::state_render::Render::new(self);
-        for (&o, single) in &stamp.singles {
+        for (&o, single) in stamp.singles.iter().filter(|_| singles) {
             let inst = self.singletons.get(&o).map(|i| i.borrow());
             for (g, fp) in single.globals.iter().enumerate() {
                 let value = inst.as_ref().and_then(|i| i.globals.get(g));
@@ -692,6 +721,12 @@ impl Session {
             self.carried_draws
         ));
         out.lines.push(format!("group1 {}", content(&stamp.group1)));
+        out
+    }
+
+    /// The lines of [`Session::state_lines`] after [`Session::left_lines`]: the counters, the last error, the facts and the
+    /// session fields.
+    fn counter_lines(&mut self, out: &mut StateLines) {
         out.lines.push(format!(
             "counters clock {} draws {} key {} last stamp {} guid key {} draws {} row versions {} committed {}",
             self.waited_ms,
@@ -710,7 +745,6 @@ impl Session {
         // Every field the login image writes or keeps from its target (`login_image/fields.rs`), last: the lines above
         // name what AL code reads, so a difference is named by them first.
         out.lines.extend(self.field_lines());
-        out
     }
 }
 

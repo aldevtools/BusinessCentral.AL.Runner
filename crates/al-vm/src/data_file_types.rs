@@ -21,17 +21,21 @@ const GUID_NET8: &str =
 const GUID_NET10: &str =
     "xs:string;System.Guid, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e";
 
-/// The type tag of a Guid column for BC `major`; another major is not pinned.
-pub(crate) fn guid_type(major: u16) -> Option<&'static str> {
-    match major {
-        27 | 28 => Some(GUID_NET8),
-        29 => Some(GUID_NET10),
-        _ => None,
-    }
+/// The type tag of a Guid column for the run's `target`: the .NET of its service tier, measured on 27, 28 and 29; a major no
+/// cell measured takes the nearest measured one's (a flagged pass, `al_builtins::assumptions::inherited_in`); no target is
+/// the newest.
+pub(crate) fn guid_type(target: Option<&al_version::Target>) -> &'static str {
+    use al_version::Span;
+    const TABLE: &[(Span, &str)] = &[
+        (Span::major(27), GUID_NET8),
+        (Span::major(28), GUID_NET8),
+        (Span::major(29), GUID_NET10),
+    ];
+    al_builtins::assumptions::inherited_in(target, al_version::resolve_for(TABLE, target, 0))
 }
 
 /// The type tag of a column declared on a table field of type `ty` (the type the schema lists when no row is written).
-pub(crate) fn declared(ty: &RtType, major: u16) -> Option<&'static str> {
+pub(crate) fn declared(ty: &RtType, target: Option<&al_version::Target>) -> Option<&'static str> {
     match ty {
         RtType::Integer => Some("xs:int"),
         RtType::Text(_) | RtType::Code(_) => Some("xs:string"),
@@ -40,12 +44,12 @@ pub(crate) fn declared(ty: &RtType, major: u16) -> Option<&'static str> {
         RtType::Date | RtType::Time | RtType::DateTime => Some("xs:dateTime"),
         RtType::Duration => Some("xs:string"),
         RtType::BigInteger => Some("xs:long"),
-        RtType::Guid => guid_type(major),
+        RtType::Guid => Some(guid_type(target)),
         // An Option or Enum field: the member name (Y60SaveAsXmlNoRow.al Columns_TableFields_NoRow `KindC`, `CatC`).
         RtType::Option(_) | RtType::Enum(_) => Some("xs:string"),
         // A Media or MediaSet field: the Guid type (al-language-onprem/reports/dataset/Y67SaveAsXmlColumns.al:388
         // Columns_MediaAndMediaSet `PicC`, `PicsC`, with no row and with a row).
-        RtType::Library(LibraryKind::Media | LibraryKind::MediaSet) => guid_type(major),
+        RtType::Library(LibraryKind::Media | LibraryKind::MediaSet) => Some(guid_type(target)),
         _ => None,
     }
 }
@@ -101,10 +105,10 @@ pub(crate) fn column(
     object: usize,
     table: Option<&al_data::TableDef>,
     c: &al_ir::ReportColumn,
-    major: u16,
+    target: Option<&al_version::Target>,
 ) -> Option<&'static str> {
     if let Some(f) = c.field.zip(table).and_then(|(pos, t)| t.fields.get(pos)) {
-        return declared(&f.ty, major);
+        return declared(&f.ty, target);
     }
     let routine = vm.engine.program.objects[object].routines.get(c.routine?)?;
     match routine.body.stmts().as_slice() {
@@ -129,7 +133,7 @@ fn expr_tag(vm: &crate::Session, object: usize, e: &al_ir::Expr) -> Option<&'sta
         Expr::Load(place) => expression(&place_type(vm, object, place)?),
         Expr::Const(Const::Text(_)) => Some("xs:string"),
         Expr::Const(Const::Integer(_)) => Some("xs:int"),
-        Expr::Builtin { id, .. } => match *id {
+        Expr::Builtin { id, .. } => match id.written_base() {
             ids::SYSTEM_TRANSLATEDTEXT_1
             | ids::SYSTEM_FORMAT_1
             | ids::SYSTEM_FORMAT_2
@@ -186,7 +190,7 @@ pub(crate) fn place_type(vm: &crate::Session, object: usize, place: &al_ir::Plac
 
 /// The type tag and data file text of a Time, DateTime, Duration, BigInteger or Guid column value, or `None` for another
 /// value or an unpinned shape (a DateTime whose milliseconds end in a zero).
-pub(crate) fn of_value(value: &Value, major: u16) -> Option<(&'static str, DataFileText)> {
+pub(crate) fn of_value(value: &Value, target: Option<&al_version::Target>) -> Option<(&'static str, DataFileText)> {
     Some(match value {
         Value::Time(0) | Value::DateTime(0) => ("xs:dateTime", DataFileText::Omit),
         Value::Time(t) => {
@@ -211,7 +215,7 @@ pub(crate) fn of_value(value: &Value, major: u16) -> Option<(&'static str, DataF
         }
         Value::Duration(_) => ("xs:string", DataFileText::Same),
         Value::BigInteger(_) => ("xs:long", DataFileText::Same),
-        Value::Guid(_) => (guid_type(major)?, DataFileText::Same),
+        Value::Guid(_) => (guid_type(target), DataFileText::Same),
         _ => return None,
     })
 }
@@ -234,8 +238,13 @@ pub(crate) fn element_attributes(ty: &str) -> String {
 mod tests {
     use super::*;
 
+    /// The target of BC `v` (`"29.0"`).
+    fn on(v: &str) -> Option<al_version::Target> {
+        Some(al_version::Target::for_bc(al_version::BcVersion::parse(v).unwrap()))
+    }
+
     fn text(v: &Value) -> String {
-        match of_value(v, 29) {
+        match of_value(v, on("29.0").as_ref()) {
             Some((_, DataFileText::Text(t))) => t,
             Some((_, DataFileText::Omit)) => "<omit>".into(),
             Some((_, DataFileText::Same)) => "<same>".into(),
@@ -249,7 +258,10 @@ mod tests {
         assert_eq!(text(&t(14, 30, 15, 123)), "1899-12-30T14:30:15+00:00");
         assert_eq!(text(&t(0, 0, 0, 1)), "1899-12-30T00:00:00+00:00");
         assert_eq!(text(&Value::Time(0)), "<omit>");
-        assert_eq!(of_value(&t(1, 0, 0, 0), 27).map(|(ty, _)| ty), Some("xs:dateTime"));
+        assert_eq!(
+            of_value(&t(1, 0, 0, 0), on("27.0").as_ref()).map(|(ty, _)| ty),
+            Some("xs:dateTime")
+        );
     }
 
     #[test]
@@ -266,12 +278,13 @@ mod tests {
     fn the_guid_type_names_the_dotnet_of_the_major() {
         let g = Value::Guid([0; 16]);
         assert_eq!(
-            element_attributes(of_value(&g, 28).unwrap().0),
+            element_attributes(of_value(&g, on("28.0").as_ref()).unwrap().0),
             "msdata:DataType=\"System.Guid, System.Private.CoreLib, Version=8.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e\" type=\"xs:string\""
         );
-        assert!(element_attributes(of_value(&g, 29).unwrap().0).contains("Version=10.0.0.0"));
-        assert!(of_value(&g, 30).is_none());
-        assert_eq!(declared(&RtType::BigInteger, 29), Some("xs:long"));
+        assert!(element_attributes(of_value(&g, on("29.0").as_ref()).unwrap().0).contains("Version=10.0.0.0"));
+        // A major no cell measured takes the nearest one's (BC 29: .NET 10).
+        assert!(element_attributes(of_value(&g, on("30.0").as_ref()).unwrap().0).contains("Version=10.0.0.0"));
+        assert_eq!(declared(&RtType::BigInteger, on("29.0").as_ref()), Some("xs:long"));
         assert_eq!(text(&Value::Duration(5)), "<same>");
     }
 
@@ -280,10 +293,10 @@ mod tests {
     #[test]
     fn option_enum_fields_and_expression_columns_have_their_type_without_a_row() {
         assert_eq!(
-            declared(&RtType::Option(vec!["A".into()].into()), 29),
+            declared(&RtType::Option(vec!["A".into()].into()), on("29.0").as_ref()),
             Some("xs:string")
         );
-        assert_eq!(declared(&RtType::Enum(5), 27), Some("xs:string"));
+        assert_eq!(declared(&RtType::Enum(5), on("27.0").as_ref()), Some("xs:string"));
         let want = [
             (RtType::Code(Some(10)), Some("xs:string")),
             (RtType::Text(None), Some("xs:string")),

@@ -122,15 +122,18 @@ pub(super) fn split_top(body: &str) -> Option<Vec<&str>> {
     (!parts.iter().any(|p| p.is_empty())).then_some(parts)
 }
 
-/// The APIVersion column of Page Metadata and Query Metadata.
+/// The APIVersion column of Page Metadata and Query Metadata, with the assumption a row that holds it rests on.
 /// Undeclared reads BC's own default `beta` (record/TestPageMetadataProperties.al:156-158, queries/W7QueryFilters.al
 /// QueryMetadata_NormalQuery_ApiColumnsAreBlank); one declared version reads as declared
 /// (pages/properties/PageMetadataApi.al:75, queries/TestQueryMetadataVirtualTable.al). Two to four declared versions read
-/// in declared order joined by `,` (pages/properties/PageMetadataMultiApiVersion.al:98-395); five or more are not
-/// measured and are refused. A value that is not a list of literals keeps the first literal, as before.
-pub(super) fn api_version_column<O: ObjectInfo + ?Sized>(o: &O) -> Result<String, String> {
+/// in declared order joined by `,` under assumption `api-version-list-comma-joined` (corpus PR 1602,
+/// pages/properties/PageMetadataMultiApiVersion.al:98-395); five or more are not measured and are refused. A value that
+/// is not a list of literals keeps the first literal, as before.
+pub(super) fn api_version_column<O: ObjectInfo + ?Sized>(
+    o: &O,
+) -> Result<(String, Option<al_builtins::assumptions::Assumption>), String> {
     let Some(v) = prop(o, "APIVersion") else {
-        return Ok("beta".into());
+        return Ok(("beta".into(), None));
     };
     let is_lit = |p: &&str| p.len() >= 2 && p.starts_with('\'') && p.ends_with('\'');
     let lits: Option<Vec<String>> = split_top(v)
@@ -138,8 +141,11 @@ pub(super) fn api_version_column<O: ObjectInfo + ?Sized>(o: &O) -> Result<String
         .and_then(|parts| parts.into_iter().map(string_lit).collect());
     let first = || truncate(&string_lit(v).unwrap_or_default(), 250);
     match lits.as_deref() {
-        Some([_]) | None => Ok(first()),
-        Some(several @ ([_, _] | [_, _, _] | [_, _, _, _])) => Ok(truncate(&several.join(","), 250)),
+        Some([_]) | None => Ok((first(), None)),
+        Some(several @ ([_, _] | [_, _, _] | [_, _, _, _])) => Ok((
+            truncate(&several.join(","), 250),
+            Some(al_builtins::assumptions::Assumption::ApiVersionListCommaJoined),
+        )),
         Some(more) => Err(format!(
             "APIVersion declares {} versions (what the column holds is measured for two to four)",
             more.len()
@@ -206,6 +212,8 @@ pub(super) struct Catalog<'a> {
     /// a permission guard asks once per control of a page): a provider that reads only `objects` and `apps` (a Field row by
     /// its key) does not pay for them.
     maps: &'a std::sync::OnceLock<Maps>,
+    /// Which app depends on which (`app_graph.rs`).
+    graph: &'a crate::app_graph::AppGraph,
 }
 
 #[derive(Default)]
@@ -215,8 +223,8 @@ pub(crate) struct Maps {
     names: HashMap<(al_ir::ObjKind, String), Vec<(u32, bool)>>,
     /// The same, with the index of the app that declares each object (for [`Catalog::id_of_from`]).
     named_in: HashMap<(al_ir::ObjKind, String), Vec<u32>>,
-    /// Per app index: the app indexes it sees (itself and its dependencies, transitively).
-    sees: Vec<Vec<bool>>,
+    /// The index of the platform's own app, seen from every app (for [`Catalog::id_of_from`]).
+    platform: Option<usize>,
     /// Table id to the first table object of that id that is not declared `ObsoleteState = Moved`, else the first.
     tables: HashMap<u32, usize>,
     /// Page id to the page extensions that extend it, in program order.
@@ -233,6 +241,7 @@ impl<'a> Catalog<'a> {
             full: &program.objects,
             apps: &program.apps,
             maps: &engine.catalog_maps,
+            graph: &engine.events.apps,
         }
     }
 
@@ -274,7 +283,7 @@ impl<'a> Catalog<'a> {
                     m.own_app_extensions.entry(base).or_default().push(i);
                 }
             }
-            m.sees = sees(self.apps);
+            m.platform = (self.apps.iter()).position(|a| a.id.eq_ignore_ascii_case(al_sema_platform_app_id()));
             m
         })
     }
@@ -327,22 +336,27 @@ impl<'a> Catalog<'a> {
         let key = (kind, name.to_lowercase());
         let maps = self.maps();
         let all = maps.names.get(&key).map_or(&[][..], Vec::as_slice);
-        let seen: Vec<(u32, bool)>;
-        let found = match (from.and_then(|a| maps.sees.get(a as usize)), maps.named_in.get(&key)) {
-            (Some(sees), Some(apps)) => {
-                seen = all
-                    .iter()
-                    .zip(apps)
-                    .filter(|(_, a)| sees.get(**a as usize).copied().unwrap_or(true))
-                    .map(|(f, _)| *f)
-                    .collect();
-                // The app's code compiled, so a name it sees in none of its apps means the dependency list read here is
-                // short (an app known under another id): the name is looked up in every app, as before.
-                if seen.is_empty() { all } else { &seen[..] }
+        // The platform's own app is seen from every app.
+        let platform = maps.platform;
+        let lookup = |graph: crate::app_graph::View<'_>| {
+            match (from.filter(|&a| (a as usize) < graph.apps()), maps.named_in.get(&key)) {
+                (Some(from), Some(apps)) => {
+                    let sees = |a: usize| a == from as usize || Some(a) == platform || graph.depends(from as usize, a);
+                    let seen: Vec<(u32, bool)> = all
+                        .iter()
+                        .zip(apps)
+                        .filter(|(_, a)| (**a as usize) >= graph.apps() || sees(**a as usize))
+                        .map(|(f, _)| *f)
+                        .collect();
+                    // The app's code compiled, so a name it sees in none of its apps means the dependency list read here
+                    // is short (an app known under another id): the name is looked up in every app, as before.
+                    one_id(if seen.is_empty() { all } else { &seen[..] })
+                }
+                _ => one_id(all),
             }
-            _ => all,
         };
-        match one_id(found) {
+        // The answer rests on an implied dependency where it differs without them (`app_graph.rs`).
+        match self.graph.answer(lookup) {
             Some(Ok(id)) => Ok(id),
             None => Err(format!("no {kind} named `{name}`")),
             Some(Err(())) => Err(format!("more than one {kind} is named `{name}`")),
@@ -363,34 +377,6 @@ fn gives_way(o: &ObjectHead) -> bool {
 /// The one id the objects of a name stand for: the stubs give way to the live objects, and objects of one id are one
 /// object to a grant, which is keyed on (object type, id) (al-runner issue 6716: Base Application 29's moved table 231
 /// "Reason Code" and Business Foundation's). `None` for no object, `Err` for two ids.
-/// Per app index: the app indexes it sees, itself and its dependencies (transitively, by app id), and the platform's own app.
-fn sees(apps: &[al_ir::AppInfo]) -> Vec<Vec<bool>> {
-    let index = |id: &str| apps.iter().position(|a| a.id.eq_ignore_ascii_case(id));
-    let platform = index(al_sema_platform_app_id());
-    (0..apps.len())
-        .map(|from| {
-            let mut seen = vec![false; apps.len()];
-            if let Some(p) = platform {
-                seen[p] = true;
-            }
-            let mut todo = vec![from];
-            while let Some(a) = todo.pop() {
-                if std::mem::replace(&mut seen[a], true) && a != from {
-                    continue;
-                }
-                todo.extend(
-                    apps[a]
-                        .dependencies
-                        .iter()
-                        .filter_map(|d| index(d))
-                        .filter(|&d| !seen[d]),
-                );
-            }
-            seen
-        })
-        .collect()
-}
-
 fn one_id(found: &[(u32, bool)]) -> Option<Result<u32, ()>> {
     let live = found.iter().any(|&(_, stub)| !stub);
     let mut ids = found.iter().filter(|&&(_, stub)| !live || !stub).map(|&(id, _)| id);
@@ -398,6 +384,8 @@ fn one_id(found: &[(u32, bool)]) -> Option<Result<u32, ()>> {
     Some(if ids.all(|id| id == first) { Ok(first) } else { Err(()) })
 }
 
+/// The id of Microsoft's `System` app. A copy of `al_sema::workspace::PLATFORM_APP_ID`, because al-sema is only a
+/// dev-dependency of al-vm; the test `the_platform_app_id_is_al_semas` keeps the two equal (ADR-084 section 7).
 pub(crate) fn al_sema_platform_app_id() -> &'static str {
     "8874ed3a-0643-4247-9ced-7a7002f7135d"
 }
@@ -568,10 +556,15 @@ fn is_platform<O: ObjectInfo + ?Sized>(o: &O) -> bool {
     o.id().is_some_and(|id| id >= 2_000_000_000)
 }
 
+/// The package id AllObj reports for a platform object (ids from 2000000000).
+fn platform_package() -> [u8; 16] {
+    ids::package_id([0x70; 16])
+}
+
 /// The package id AllObj reports for `o`: the owning app's, or the platform's own for a platform object.
 fn package_of<O: ObjectInfo + ?Sized>(c: &Catalog, o: &O) -> [u8; 16] {
     if is_platform(o) {
-        ids::package_id([0x70; 16])
+        platform_package()
     } else {
         ids::package_id(c.owner(o))
     }
@@ -960,6 +953,11 @@ pub(super) fn table_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_platform_app_id_is_al_semas() {
+        assert_eq!(al_sema_platform_app_id(), al_sema::workspace::PLATFORM_APP_ID);
+    }
 
     /// Two catalogs of one engine share one set of lookups: a page with guarded controls asks for a guard's object
     /// id once per control, and building the lookups walks every object of the program.

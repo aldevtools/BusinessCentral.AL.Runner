@@ -30,7 +30,7 @@ impl Lowerer<'_> {
             .iter()
             .any(|r| !r.is_trigger() && r.name().eq_ignore_ascii_case(name) && r.params().next().is_none());
         // On the page's own layout (List or Card), `Rec.Count` and the five other Record methods language pages/controls/RecCountControl.al
-        // measured (pin pages/controls/RecCountControl.al, issue 7875), when the table declares no
+        // measured (open corpus PR 1525, assumption `page-control-rec-method-source`, issue 7875), when the table declares no
         // procedure of that name.
         let rec_method = own_rec_methods
             && crate::pages::rec_method::measured_name(name)
@@ -71,6 +71,7 @@ impl Lowerer<'_> {
     ) -> ir::Page {
         let (mut unsupported, mut big_integer_expressions) = (reasons.to_vec(), Vec::new());
         let ext_assumes = std::cell::RefCell::new(layout.assumes.clone());
+        let arithmetic = std::cell::RefCell::new(Vec::new());
         let table = self.table_of[oi];
         let own_rec_methods = request_section.is_none() && crate::pages::rec_method::measured_page(obj);
         let extensions: Vec<usize> = self.page_extensions.get(&oi).cloned().unwrap_or_default();
@@ -155,7 +156,7 @@ impl Lowerer<'_> {
             let dynamic = crate::pages::dynamic_type(&name).filter(|t| !crate::pages::is_literal(*t, &value));
             // A Boolean control expression BC compiles on the client when the page opens (see `client_expression`).
             if dynamic == Some(crate::pages::PropType::Boolean) {
-                let notes = (&mut *unsupported, &mut *big_integer, &ext_assumes);
+                let notes = (&mut *unsupported, &mut *big_integer, (&ext_assumes, &arithmetic));
                 self.client_expr_reasons((ow.object, off), kind.as_ref(), (&name, &value, control), notes);
             }
             let val = match dynamic {
@@ -215,7 +216,8 @@ impl Lowerer<'_> {
             let mut ext_triggers = Vec::new();
             let mut caption_modifies = Vec::new();
             let mut ext_replaced = Vec::new();
-            let props_before = (!raw.modifies.is_empty()).then(|| props.clone());
+            let mut client_arithmetic = Self::take_client_arithmetic(&arithmetic, &raw.name);
+            let props_before = (!raw.modifies.is_empty()).then(|| (props.clone(), client_arithmetic.clone()));
             for (e, msec) in &raw.modifies {
                 let mow = owner_of(Some(*e));
                 let mut changed = Vec::new();
@@ -251,12 +253,15 @@ impl Lowerer<'_> {
                 if ir::Control::sets_caption(&changed) {
                     caption_modifies.push((*e, written.clone()));
                 }
+                let notes = Self::take_client_arithmetic(&arithmetic, &raw.name);
+                ir::apply_modify_arithmetic(&mut client_arithmetic, &changed, &notes);
                 self.page_mods.borrow_mut().mods.push(super::localize::PageMod {
                     control: controls.len(),
                     ext: *e,
                     name: written,
                     props: changed,
                     triggers: added,
+                    client_arithmetic: notes,
                 });
             }
             if let Some(before) = props_before {
@@ -536,6 +541,7 @@ impl Lowerer<'_> {
                 array_element,
                 bare_quoted_ext_source,
                 visible_row_field,
+                client_arithmetic,
                 factbox: raw.factbox,
                 fixed_or_grid: raw.kind == ir::ControlKind::Group
                     && ["fixed", "grid"].iter().any(|k| sec.name().eq_ignore_ascii_case(k)),
@@ -747,7 +753,7 @@ impl Lowerer<'_> {
                 }
                 LinkRhs::Filter(t) => ir::LinkEntry::Filter(pf, t),
                 // `filter(<> '')` on a measured shape (`not_blank_measured`): the rows whose field is not blank, the filter
-                // `<>''` (pin pages/subpagelink-empty-term/SubPageLinkNotBlank.al, al-runner issue 8873). Any other shape keeps the text it lowered
+                // `<>''` (assumption link-filter-not-blank, al-runner issue 8873). Any other shape keeps the text it lowered
                 // to before.
                 LinkRhs::NotBlank(t) => {
                     if self.not_blank_measured(what, linked_page, &self.members[target_table].fields[pf]) {
@@ -801,7 +807,7 @@ impl Lowerer<'_> {
     }
 
     /// Whether a `filter(<> '')` term of `what` on `field`, linking page `linked_page`, is a shape corpus PR 1548 measured
-    /// (pin pages/subpagelink-empty-term/SubPageLinkNotBlank.al, tests/al-language/pages/subpagelink-empty-term/SubPageLinkNotBlank.al): a Normal
+    /// (assumption link-filter-not-blank, tests/al-language/pages/subpagelink-empty-term/SubPageLinkNotBlank.al): a Normal
     /// Code or Text field (:30, :31), a SubPageLink of a ListPart (:39) or a RunPageLink of a List (:114).
     fn not_blank_measured(&self, what: &str, linked_page: usize, field: &crate::members::FieldInfo) -> bool {
         let measured_page = match what {
@@ -1035,6 +1041,7 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
         array_element: None,
         bare_quoted_ext_source: false,
         visible_row_field: None,
+        client_arithmetic: Vec::new(),
         source_text: None,
         factbox: false,
         fixed_or_grid: false,

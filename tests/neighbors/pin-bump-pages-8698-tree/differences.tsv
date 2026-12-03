@@ -1,8 +1,0 @@
-# key	entry
-NB TU Refused 1::TreeList_UpdateFalse_Refused	REFUSED CurrPage.Update in the OnValidate of a repeater control on a tree List page
-NB TU Refused 2::TreeList_UpdateTrue_Refused	REFUSED CurrPage.Update in the OnValidate of a repeater control on a tree List page
-NB TU Refused 3::IssueTree_FourRows_OffCells_Refused	REFUSED CurrPage.Update in the OnValidate of a repeater control on a tree List page
-NB TU Drop Refused::TreeFalse_RowDropped_Refused	REFUSED CurrPage.Update in the OnValidate of a repeater control on a tree List page
-NB TU Kept Refused::TreeTrue_RowKept_Refused	REFUSED CurrPage.Update in the OnValidate of a repeater control on a tree List page
-# Corpus bump to dd02a9fc: the flags of the entries it deletes drop from these rows; the rest of each result is main's.
-NB TU Tests::IssueTree_Cell_AsBefore	REFUSED a call on a tree page of TreeValidateFilterRefresh.al or TreeValidateFilterShapes.al after the page read its row or the view again as the cells measure it, whic

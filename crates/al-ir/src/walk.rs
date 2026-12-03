@@ -607,8 +607,7 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
         Expr::TddFit { inner, .. }
         | Expr::FitOrRefuse { inner, .. }
         | Expr::VarSectionValue(inner)
-        | Expr::CompoundFieldValue(inner)
-        | Expr::ParenExitValue(inner) => walk_expr(inner, v),
+        | Expr::CompoundFieldValue(inner) => walk_expr(inner, v),
         Expr::TddStub { stub: _, args, ty } => {
             if let Some(t) = ty {
                 walk_rt(t, v);
@@ -757,7 +756,6 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
                 value,
                 filter: _,
                 assumes: _,
-                through_declaring_file: _,
             } = c;
             fld(v, field, TableOf::Own);
             walk_const(value, v);
@@ -875,6 +873,7 @@ pub fn walk_page_contribution<V: RefVisitor>(c: &mut crate::sym::PageContributio
             name: _,
             props,
             triggers: _,
+            client_arithmetic: _,
         } = m;
         for (_, p) in props.iter_mut() {
             if let PropVal::Ext(o, r) = p {
@@ -937,6 +936,7 @@ fn walk_control<V: RefVisitor>(
         array_element: _,
         bare_quoted_ext_source: _,
         visible_row_field: _,
+        client_arithmetic: _,
         source_text: _,
         factbox: _,
         fixed_or_grid: _,

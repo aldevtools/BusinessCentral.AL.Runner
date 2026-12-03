@@ -1,4 +1,4 @@
-// Review round 1 neighbors of the kinds store (pin codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al): a store a call made but that
+// Review round 1 neighbors of the kinds store (assumption clear-all-store-global-kinds): a store a call made but that
 // wrote nothing, for each handle kind whose untouched value has no comparable form; a Label with a property; an Interface
 // global that holds an instance of a codeunit outside the measured kinds. Each refuses as on main.
 codeunit 86306 "NKR JsonObject Store"

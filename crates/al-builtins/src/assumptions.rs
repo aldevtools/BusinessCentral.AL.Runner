@@ -14,8 +14,9 @@
 //! the compiler then names every place that still marks it.
 //!
 //! An entry for a user issue fixed before its corpus probe sets `awaiting`: the al-runner issue(s) and the corpus
-//! file(s) that will pin it. A test requires it when the entry or its `docs/probes-needed.md` lines name an
-//! al-runner issue; `al-test-cli --awaiting-assumptions` fails once every awaited file is in the pinned corpus.
+//! case(s) that will pin it, by key (`Awaiting::cases`). A test requires it when the entry or its
+//! `docs/probes-needed.md` lines name an al-runner issue; `al-test-cli --awaiting-assumptions` fails once every awaited
+//! case is in the pinned corpus.
 //!
 //! A test (`every_entry_is_marked_somewhere`) checks that each entry is used by at least one code path; an
 //! unregistered marker does not compile.
@@ -30,6 +31,7 @@ macro_rules! registry {
         probe: $probe:expr,
         $(note: $note:expr,)?
         $(awaiting: $awaiting:expr,)?
+        $(awaited_cover_gates: $cover:expr,)?
     } ),* $(,)?) => {
         /// A behavior implemented on an assumption no probe has confirmed.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
@@ -50,6 +52,7 @@ macro_rules! registry {
                         probe: $probe,
                         note: registry!(@note $($note)?),
                         awaiting: registry!(@awaiting $($awaiting)?),
+                        awaited_cover_gates: registry!(@cover $($cover)?),
                     } ),*
                 }
             }
@@ -59,6 +62,8 @@ macro_rules! registry {
     (@note $n:expr) => { Some($n) };
     (@awaiting) => { None };
     (@awaiting $w:expr) => { Some($w) };
+    (@cover) => { false };
+    (@cover $c:expr) => { $c };
 }
 
 /// What the registry says about one assumption.
@@ -76,8 +81,13 @@ pub struct Info {
     pub note: Option<&'static str>,
     /// The corpus pin that will replace the assumption, when one is on its way. Required for an entry that
     /// names an al-runner issue (a runtime fix for a user issue that landed before its probe); `al-test-cli
-    /// --awaiting-assumptions` fails once every awaited file is in the pinned corpus.
+    /// --awaiting-assumptions` fails once every awaited case is in the pinned corpus.
     pub awaiting: Option<Awaiting>,
+    /// `awaited_cover_gates: true`: the awaited cases measure every shape the code paths that mark this entry run, so
+    /// when they all pass the corpus bump deletes the entry and its marks by itself (ADR-081 decision 3,
+    /// `al-test-cli/src/awaiting_remove.rs`). Set it only with `awaiting`, and only when the gates admit no shape the
+    /// awaited cases leave unmeasured (recurring finding 24); a reviewer checks it with the entry.
+    pub awaited_cover_gates: bool,
 }
 
 /// The corpus pin an assumption waits for.
@@ -85,9 +95,13 @@ pub struct Info {
 pub struct Awaiting {
     /// The al-runner issue number(s) the assumption serves; empty for a writer's probe that serves no issue.
     pub issues: &'static [u32],
-    /// The corpus test file(s) that will pin it, relative to the corpus root (`tests/al-language/...al`); for a test
-    /// that will be added to a file already in the corpus, `<file>::<test procedure>`.
-    pub files: &'static [&'static str],
+    /// The corpus case(s) that will pin it, by key, not by path (`al-test-cli/src/awaiting.rs` reads them): a pending
+    /// citation of the probe's test codeunit (`corpus-pr<N>:"<codeunit>"`, all its tests), of one test
+    /// (`corpus-pr<N>:"<codeunit>"/<test>`) or of another object (`corpus-pr<N>:<kind>:"<object>"`, present or not),
+    /// or a must-not-compile case by its stem (`must-not-compile:<stem>`). A probe with no open corpus pull request
+    /// (never opened, or closed without landing) is `no-open-probe:<planned file stem>`: it never lands, and every
+    /// run of the check warns about it.
+    pub cases: &'static [&'static str],
     /// The day the entry started waiting, `YYYY-MM-DD` (`--awaiting-assumptions --summary` lists the oldest first).
     pub since: &'static str,
 }
@@ -95,16 +109,16 @@ pub struct Awaiting {
 /// One sentence on what `w` waits for, for the generated table and `--list-assumptions`.
 pub fn awaiting_text(w: &Awaiting) -> String {
     let issues: Vec<String> = w.issues.iter().map(u32::to_string).collect();
-    let files: Vec<String> = w.files.iter().map(|f| format!("`{f}`")).collect();
+    let cases: Vec<String> = w.cases.iter().map(|f| format!("`{f}`")).collect();
     if issues.is_empty() {
-        return format!("Awaiting since {}: corpus {}.", w.since, files.join(", "));
+        return format!("Awaiting since {}: {}.", w.since, cases.join(", "));
     }
     format!(
-        "Awaiting since {}: al-runner issue{} {}, corpus {}.",
+        "Awaiting since {}: al-runner issue{} {}, {}.",
         w.since,
         if w.issues.len() == 1 { "" } else { "s" },
         issues.join(", "),
-        files.join(", ")
+        cases.join(", ")
     )
 }
 
@@ -135,6 +149,12 @@ impl HitBits {
     pub fn has(self, a: Assumption) -> bool {
         let i = a as usize;
         self.0[i / 64] & (1u64 << (i % 64)) != 0
+    }
+
+    /// The bit set with the marks of `o` taken out.
+    #[inline]
+    pub fn without(self, o: HitBits) -> HitBits {
+        HitBits(std::array::from_fn(|i| self.0[i] & !o.0[i]))
     }
 }
 
@@ -188,6 +208,8 @@ pub fn take_hits() -> Vec<Assumption> {
     let bits = HITS.with(|h| h.replace(HitBits::EMPTY));
     Assumption::ALL.iter().copied().filter(|a| bits.has(*a)).collect()
 }
+
+pub use crate::inherited::{inherited_in, inherited_noted, inherited_summary, measured_in};
 
 /// The entry with this id.
 pub fn by_id(id: &str) -> Option<Assumption> {
@@ -425,6 +447,13 @@ mod tests {
         assert!(al_runner_issues("AL Runner v2 does it, al-runner-rs too").is_empty());
     }
 
+    /// The problem of an entry that sets `awaited_cover_gates` without `awaiting`.
+    fn cover_problem(id: &str, awaiting: Option<&Awaiting>, cover: bool) -> Option<String> {
+        (cover && awaiting.is_none()).then(|| {
+            format!("{id}: `awaited_cover_gates: true` without `awaiting`: no awaited case measures the gates")
+        })
+    }
+
     /// The problems of one entry's `awaiting`, given the al-runner issues its texts and docs name.
     fn awaiting_problems(id: &str, awaiting: Option<&Awaiting>, named: &[u32]) -> Vec<String> {
         let mut out = Vec::new();
@@ -445,17 +474,9 @@ mod tests {
                 ));
             }
         }
-        if w.files.is_empty() {
-            out.push(format!("{id}: `awaiting` names no corpus file"));
-        }
-        for f in w.files {
-            // `file::Test`: one test of a file already in the corpus.
-            let f = f.split_once("::").map_or(*f, |(f, _)| f);
-            if !f.starts_with("tests/") || !f.ends_with(".al") || f.contains('\\') || f.contains("..") {
-                out.push(format!(
-                    "{id}: awaited corpus file `{f}` must be a path relative to the corpus root, `tests/<app>/.../<file>.al`"
-                ));
-            }
+        // The form of each case is checked where it is read (`al-test-cli/src/awaiting.rs`, `parse`).
+        if w.cases.is_empty() {
+            out.push(format!("{id}: `awaiting` names no corpus case"));
         }
         let b = w.since.as_bytes();
         let date = b.len() == 10
@@ -472,7 +493,7 @@ mod tests {
 
     const SAMPLE: Awaiting = Awaiting {
         issues: &[5806],
-        files: &["tests/al-language/bgtasks/lt-x/X.al"],
+        cases: &[concat!("corpus", r#"-pr1:"Bg X""#)],
         since: "2026-10-24",
     };
 
@@ -484,10 +505,20 @@ mod tests {
         assert_eq!(awaiting_problems("a", Some(&SAMPLE), &[5806, 5807]).len(), 1);
         let bad = Awaiting {
             issues: &[],
-            files: &["corpus/tests/x.al", "bgtasks/X.al"],
+            cases: &[],
             since: "24.10.2026",
         };
-        assert_eq!(awaiting_problems("a", Some(&bad), &[]).len(), 3);
+        assert_eq!(awaiting_problems("a", Some(&bad), &[]).len(), 2);
+    }
+
+    #[test]
+    fn awaited_cover_gates_needs_awaiting() {
+        assert_eq!(cover_problem("a", None, false), None);
+        assert_eq!(cover_problem("a", Some(&SAMPLE), true), None);
+        assert_eq!(
+            cover_problem("a", None, true).as_deref(),
+            Some("a: `awaited_cover_gates: true` without `awaiting`: no awaited case measures the gates")
+        );
     }
 
     /// The lines of `docs/probes-needed.md` outside the generated table that name the entry `id` (in backticks).
@@ -520,6 +551,7 @@ mod tests {
             named.sort();
             named.dedup();
             problems.extend(awaiting_problems(i.id, i.awaiting.as_ref(), &named));
+            problems.extend(cover_problem(i.id, i.awaiting.as_ref(), i.awaited_cover_gates));
         }
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
@@ -529,7 +561,11 @@ mod tests {
         let s = awaiting_text(&SAMPLE);
         assert_eq!(
             s,
-            "Awaiting since 2026-10-24: al-runner issue 5806, corpus `tests/al-language/bgtasks/lt-x/X.al`."
+            concat!(
+                "Awaiting since 2026-10-24: al-runner issue 5806, `",
+                "corpus",
+                r#"-pr1:"Bg X"`."#
+            )
         );
     }
 

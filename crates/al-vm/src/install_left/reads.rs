@@ -191,9 +191,6 @@ impl Session {
                 "media.outside_tenant",
                 |s| s.media.outside_tenant.borrow().canon(),
             ),
-            value(self.media.unmeasured.borrow().is_empty(), "media.unmeasured", |s| {
-                s.media.unmeasured.borrow().canon()
-            }),
             value(
                 self.media_removed.0.is_empty() && self.media_removed.1.is_empty(),
                 "media_removed",

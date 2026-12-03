@@ -7,9 +7,9 @@
 //!
 //! RelationTableNo and RelationFieldNo of a Field row (`relation_columns`, called by `field_row`); a
 //! relation without a field reads RelationFieldNo 0 in the shapes `no_field_measured` allows
-//! (metadata/platform-tables/FieldRelationFieldNo.al), in the key shapes of issue 8592 (`KEY_SHAPES`: those
-//! FieldRelationFieldNo.al:382-447 pins, the others through the assumption `relation-field-no-key-shapes`), and refuses a
-//! read of it in every other.
+//! (metadata/platform-tables/FieldRelationFieldNo.al), in the key shapes of issue 8592 through the
+//! assumption `relation-field-no-key-shapes` (`ASSUMED_SHAPES`), in the source-field lengths of issue 9803 through
+//! `relation-field-no-source-lengths` (`source_lengths_shape`), and refuses a read of it in every other.
 
 use super::objects::{Catalog, prop};
 use super::pos;
@@ -98,8 +98,8 @@ pub(super) fn relation_columns(
             _ => NoField::NotMeasured,
         };
         let assumed = match measured {
-            NoField::Pinned | NoField::KeyShape => None,
-            NoField::Assumed => Some(Assumption::RelationFieldNoKeyShapes),
+            NoField::Pinned => None,
+            NoField::Assumed(a) => Some(a),
             NoField::NotMeasured => {
                 r[pos(t, 22)] = super::unknown(
                     t,
@@ -119,18 +119,18 @@ pub(super) fn relation_columns(
 enum NoField {
     /// A shape the pinned corpus measured.
     Pinned,
-    /// A pinned shape of [`KEY_SHAPES`] (FieldRelationFieldNo.al:382-447, tables :516-591), without NotBlank as there.
-    KeyShape,
-    /// Any other shape of [`KEY_SHAPES`], through the assumption `relation-field-no-key-shapes`.
-    Assumed,
+    /// A shape of [`ASSUMED_SHAPES`] (`relation-field-no-key-shapes`) or of [`source_lengths_shape`]
+    /// (`relation-field-no-source-lengths`), through the assumption it carries.
+    Assumed(Assumption),
     /// Any other shape: a read of RelationFieldNo is refused.
     NotMeasured,
 }
 
-/// A field type of the pinned shapes and those corpus PR 1688 measured, length included.
+/// A field type of the shapes corpus PRs 1546, 1688 and 1745 measured, length included.
 #[derive(Clone, Copy, PartialEq)]
 enum Measured {
     Integer,
+    Code10,
     Code20,
     Text30,
 }
@@ -138,41 +138,42 @@ enum Measured {
 fn measured_type(t: &RtType) -> Option<Measured> {
     match t {
         RtType::Integer => Some(Measured::Integer),
+        RtType::Code(Some(10)) => Some(Measured::Code10),
         RtType::Code(Some(20)) => Some(Measured::Code20),
         RtType::Text(Some(30)) => Some(Measured::Text30),
         _ => None,
     }
 }
 
-/// One shape of [`KEY_SHAPES`], every fact required by equality.
+/// One shape of [`ASSUMED_SHAPES`], every fact required by equality.
 struct Shape {
-    /// Whether the pinned corpus measured it (FieldRelationFieldNo.al:382-447); the others are corpus PR 1688's.
-    pinned: bool,
     /// The types of the source table's primary key.
     source_key: &'static [Measured],
     /// The source field's position in that key (`None`: outside the key).
     place: Option<usize>,
     /// The source field's type.
     source: Measured,
-    /// Whether the source field has `NotBlank = true`; `None`: not read (the pinned rows, through the assumption unless the
-    /// field has no NotBlank as the pin's).
+    /// Whether the source field has `NotBlank = true`; `None`: not read (the rows of corpus PR 1546).
     not_blank: Option<bool>,
     /// The types of the target's primary key.
     target_key: &'static [Measured],
+    /// The field numbers of the target's primary key; `None`: not read (every row but the control of corpus PR 1745).
+    target_key_ids: Option<&'static [u32]>,
 }
 
-/// The source keys of the probes, also target keys: (Integer, Code[20]), table 75929 "RFN Source Keyed"
+/// The source keys of the probes, also target keys: (Integer, Code[20]), table 75929 "RFN Source Keyed" of corpus PR 1546
 /// (FieldRelationFieldNo.al:570-591); (Code[20], Integer) and (Code[20]), tables 75932-75934 of corpus PR 1688
 /// (FieldRelationFieldNo.al:652-701 at a05f12d6).
 const INT_CODE: &[Measured] = &[Measured::Integer, Measured::Code20];
 const CODE_INT: &[Measured] = &[Measured::Code20, Measured::Integer];
 const CODE: &[Measured] = &[Measured::Code20];
-/// The other target keys of the probes.
+/// The source key of corpus PR 1745 (merged as d52e2063, not yet pinned; table 75935 "MD RelFieldNo IntKey Src",
+/// FieldRelationFieldNoIntKeySource.al:21-43), also a target key of corpus PR 1688.
 const INT: &[Measured] = &[Measured::Integer];
+/// The other target key of the probes.
 const CODE_TEXT: &[Measured] = &[Measured::Code20, Measured::Text30];
 
 const fn shape(
-    pinned: bool,
     source_key: &'static [Measured],
     place: Option<usize>,
     source: Measured,
@@ -180,40 +181,74 @@ const fn shape(
     target_key: &'static [Measured],
 ) -> Shape {
     Shape {
-        pinned,
         source_key,
         place,
         source,
         not_blank,
         target_key,
+        target_key_ids: None,
     }
 }
 
-/// The shapes FieldRelationFieldNo.al:382-447 (tables :516-591) pins and corpus PR 1688 (open; the named tests of
-/// FieldRelationFieldNo.al at a05f12d6) measured, each 0. The controls (:371,
+/// The shapes corpus PR 1546 (merged, not yet pinned; FieldRelationFieldNo.al:382-447, tables :516-591) and corpus PR
+/// 1688 (open; the named tests of FieldRelationFieldNo.al at a05f12d6) measured, each 0. The controls (:371 of 1546,
 /// `FieldTable_NoField_CodeIntegerKeyedControlOutsideKey` of 1688: a Code[20] field outside its key onto one Code[20]
-/// key field) are pinned shapes of [`no_field_measured`].
-const KEY_SHAPES: [Shape; 10] = [
-    // :382, the second field of its own (Integer, Code[20]) key.
-    shape(true, INT_CODE, Some(1), Measured::Code20, None, CODE),
-    // :393
-    shape(true, INT_CODE, None, Measured::Code20, None, CODE_TEXT),
-    // :404
-    shape(true, INT_CODE, None, Measured::Integer, None, INT_CODE),
-    // :415
-    shape(true, INT_CODE, None, Measured::Code20, None, INT_CODE),
-    // :426
-    shape(true, INT_CODE, None, Measured::Code20, None, CODE_INT),
-    // :437
-    shape(true, INT_CODE, None, Measured::Integer, None, CODE_INT),
+/// key field) are pinned shapes of [`no_field_measured`]. Corpus PR 1745 (merged as d52e2063, not yet pinned;
+/// FieldRelationFieldNoIntKeySource.al, codeunit 75936) measured the last thirteen, each 0, the last one the control of
+/// its key-field cells (:201, an Integer whole key onto a target keyed by one Integer field, the key on field 5); its
+/// other control (:78 `FieldTable_IntKeySource_NoField_ControlCodeKey`, a Code[20] field onto one Code[20] key field) is
+/// a pinned shape too.
+const ASSUMED_SHAPES: [Shape; 23] = [
+    // 1546 :382, the second field of its own (Integer, Code[20]) key.
+    shape(INT_CODE, Some(1), Measured::Code20, None, CODE),
+    // 1546 :393
+    shape(INT_CODE, None, Measured::Code20, None, CODE_TEXT),
+    // 1546 :404
+    shape(INT_CODE, None, Measured::Integer, None, INT_CODE),
+    // 1546 :415
+    shape(INT_CODE, None, Measured::Code20, None, INT_CODE),
+    // 1546 :426
+    shape(INT_CODE, None, Measured::Code20, None, CODE_INT),
+    // 1546 :437
+    shape(INT_CODE, None, Measured::Integer, None, CODE_INT),
     // 1688 :485 FieldTable_NoField_SourceFirstOfCodeIntegerKey, the first field of its own (Code[20], Integer) key.
-    shape(false, CODE_INT, Some(0), Measured::Code20, Some(false), CODE),
+    shape(CODE_INT, Some(0), Measured::Code20, Some(false), CODE),
     // 1688 :495 FieldTable_NoField_SourceFirstOfCodeIntegerKeyNotBlank, the same with NotBlank = true (issue 8592).
-    shape(false, CODE_INT, Some(0), Measured::Code20, Some(true), CODE),
+    shape(CODE_INT, Some(0), Measured::Code20, Some(true), CODE),
     // 1688 :505 FieldTable_NoField_SourceSecondOfCodeIntegerKey, the second field onto one Integer key field.
-    shape(false, CODE_INT, Some(1), Measured::Integer, Some(false), INT),
+    shape(CODE_INT, Some(1), Measured::Integer, Some(false), INT),
     // 1688 :515 FieldTable_NoField_SourceIsWholeCodeKey, the field its table's whole key.
-    shape(false, CODE, Some(0), Measured::Code20, Some(false), CODE),
+    shape(CODE, Some(0), Measured::Code20, Some(false), CODE),
+    // 1745 :58 FieldTable_IntKeySource_NoField_CodeToIntegerCodeKey, a field outside its own Integer key.
+    shape(INT, None, Measured::Code20, Some(false), INT_CODE),
+    // 1745 :68 FieldTable_IntKeySource_NoField_CodeToCodeIntegerKey
+    shape(INT, None, Measured::Code20, Some(false), CODE_INT),
+    // 1745 :108 FieldTable_IntKeySource_NoField_IntegerToIntegerCodeKey
+    shape(INT, None, Measured::Integer, Some(false), INT_CODE),
+    // 1745 :118 FieldTable_IntKeySource_NoField_IntegerToCodeIntegerKey
+    shape(INT, None, Measured::Integer, Some(false), CODE_INT),
+    // 1745 :128 FieldTable_IntKeySource_NoField_Code10ToIntegerCodeKey
+    shape(INT, None, Measured::Code10, Some(false), INT_CODE),
+    // 1745 :138 FieldTable_IntKeySource_NoField_Code10ToCodeIntegerKey
+    shape(INT, None, Measured::Code10, Some(false), CODE_INT),
+    // 1745 :161 FieldTable_KeyField_Integer_NoField_ToIntegerCodeKey, the field its table's only key field (tables :233-349).
+    shape(INT, Some(0), Measured::Integer, Some(false), INT_CODE),
+    // 1745 :171 FieldTable_KeyField_Integer_NoField_ToCodeIntegerKey
+    shape(INT, Some(0), Measured::Integer, Some(false), CODE_INT),
+    // 1745 :181 FieldTable_KeyField_IntegerNotBlank_NoField_ToIntegerCodeKey, the same with NotBlank = true.
+    shape(INT, Some(0), Measured::Integer, Some(true), INT_CODE),
+    // 1745 :191 FieldTable_KeyField_IntegerNotBlank_NoField_ToCodeIntegerKey
+    shape(INT, Some(0), Measured::Integer, Some(true), CODE_INT),
+    // 1745 :211 FieldTable_KeyField_Code_NoField_ToIntegerCodeKey
+    shape(CODE, Some(0), Measured::Code20, Some(false), INT_CODE),
+    // 1745 :221 FieldTable_KeyField_Code_NoField_ToCodeIntegerKey
+    shape(CODE, Some(0), Measured::Code20, Some(false), CODE_INT),
+    // 1745 :201 FieldTable_KeyField_Integer_NoField_ControlKeyFive, onto 75921 "RFN Target Key Five", keyed by one Integer
+    // field, the key on field 5 (FieldRelationFieldNo.al:39-53; field 1 is Desc, Text[30]).
+    Shape {
+        target_key_ids: Some(&[5]),
+        ..shape(INT, Some(0), Measured::Integer, Some(false), INT)
+    },
 ];
 
 /// Whether `f` has `NotBlank = true` (`Some(true)`), the default (`Some(false)`: no property, or `false`), or another value.
@@ -229,27 +264,71 @@ fn not_blank(f: &Field) -> Option<bool> {
     Some(v)
 }
 
-/// The shape of [`KEY_SHAPES`] that field `f` of `table` onto a target keyed by fields of types `key` is, if any.
-fn key_shape(table: &Object, f: &Field, key: &[&RtType]) -> Option<&'static Shape> {
-    let schema = table.table.as_ref()?;
-    let own_key = schema.keys.first().map(Vec::as_slice).unwrap_or_default();
-    let own_types: Option<Vec<Measured>> = own_key
-        .iter()
-        .map(|&p| schema.fields.get(p).and_then(|x| measured_type(&x.ty)))
-        .collect();
+/// The fields of `schema`'s primary key and the position of `f` in it (`None`: outside the key); `None` when `f` is no field of
+/// `schema`.
+fn own_key<'a>(schema: &'a Table, f: &Field) -> Option<(Vec<&'a Field>, Option<usize>)> {
+    let own = schema.keys.first().map(Vec::as_slice).unwrap_or_default();
+    let idx = schema.fields.iter().position(|x| x.id == f.id)?;
+    let fields = own.iter().map(|&p| schema.fields.get(p)).collect::<Option<Vec<_>>>()?;
+    Some((fields, own.iter().position(|&p| p == idx)))
+}
+
+/// Whether field `f` of `table` onto a target keyed by fields of types `key`, numbered `key_ids`, is one of
+/// [`ASSUMED_SHAPES`].
+fn assumed_shape(table: &Object, f: &Field, key: &[&RtType], key_ids: &[u32]) -> bool {
+    let Some((own, place)) = table.table.as_ref().and_then(|s| own_key(s, f)) else {
+        return false;
+    };
+    let own_types: Option<Vec<Measured>> = own.iter().map(|x| measured_type(&x.ty)).collect();
     let key_types: Option<Vec<Measured>> = key.iter().map(|t| measured_type(t)).collect();
     let (Some(own_types), Some(key_types), Some(source)) = (own_types, key_types, measured_type(&f.ty)) else {
-        return None;
+        return false;
     };
-    let idx = schema.fields.iter().position(|x| x.id == f.id)?;
-    let place = own_key.iter().position(|&p| p == idx);
-    KEY_SHAPES.iter().find(|s| {
+    ASSUMED_SHAPES.iter().any(|s| {
         s.source_key == own_types.as_slice()
             && s.place == place
             && s.source == source
             && s.not_blank.is_none_or(|b| not_blank(f) == Some(b))
             && s.target_key == key_types.as_slice()
+            && s.target_key_ids.is_none_or(|ids| ids == key_ids)
     })
+}
+
+/// Whether a relation's `where` is none or one `const` condition, the two forms the probes measured.
+#[derive(Clone, Copy)]
+enum Where {
+    None,
+    OneConst,
+}
+
+/// Whether field `f` of `table` onto a target keyed by fields of types `key` is a shape of corpus PR 1750 (open; issue 9803;
+/// FieldRelationFieldNoSourceLengths.al at 409a8101, tests FieldTable_NoField_FlowFilterLengthsOntoCode10Key,
+/// _NormalLengthsOntoCode10Key, _FlowFilterCode2048OntoOtherKeys, _FlowFilterOtherTypesAndWhere), 0 through the assumption
+/// `relation-field-no-source-lengths`. Each fact by equality: the source table's primary key is one Code[10] field with no
+/// TableRelation, `f` is outside it with no NotBlank, and the class, type, target key and where are one cell of the probe. The
+/// Code[10] FlowFilter onto the Code[10] key is a pinned shape (`no_field_measured`), not repeated here.
+fn source_lengths_shape(table: &Object, f: &Field, key: &[&RtType], wh: Where) -> bool {
+    let Some((own, None)) = table.table.as_ref().and_then(|s| own_key(s, f)) else {
+        return false;
+    };
+    let [pk] = own.as_slice() else {
+        return false;
+    };
+    if pk.ty != RtType::Code(Some(10)) || pk.relation || not_blank(f) != Some(false) {
+        return false;
+    }
+    let flow = f.flow_filter;
+    let normal = f.stored && !f.flow_filter;
+    match (&f.ty, key, wh) {
+        (RtType::Code(Some(20 | 250)), [RtType::Code(Some(10))], Where::None) => flow,
+        (RtType::Code(Some(30 | 2048)), [RtType::Code(Some(10))], Where::None) => flow || normal,
+        (RtType::Code(Some(50)), [RtType::Code(Some(10))], Where::None) => normal,
+        (RtType::Text(Some(100)) | RtType::Integer, [RtType::Code(Some(10))], Where::None) => flow,
+        (RtType::Code(Some(2048)), [RtType::Code(Some(20)) | RtType::Text(Some(50))], Where::None) => flow,
+        (RtType::Code(Some(2048)), [RtType::Code(Some(10)), RtType::Code(Some(10))], Where::None) => flow,
+        (RtType::Code(Some(2048)), [RtType::Code(Some(10))], Where::OneConst) => flow,
+        _ => false,
+    }
 }
 
 /// The shapes of a relation that names a table and no field whose RelationFieldNo BC gives as 0, the target table staying
@@ -267,9 +346,8 @@ fn key_shape(table: &Object, f: &Field, key: &[&RtType]) -> Option<&'static Shap
 ///   Code fields of the same length (Code[10], :93, :62-63), with no where or one `const` where (:96, :97); an Integer field
 ///   onto one keyed by one Integer field (:91, :46), no where; a Guid field onto the platform User table (:118), no where.
 ///
-/// [`NoField::KeyShape`] and [`NoField::Assumed`] (issue 8592): a shape of [`KEY_SHAPES`], with the facts above but for
-/// the keys, narrowed to what the probes had: a Normal field the table itself declares, no where, the target of the table's
-/// app.
+/// [`NoField::Assumed`] (issue 8592): a shape of [`ASSUMED_SHAPES`], with the facts above but for the keys, narrowed to what
+/// the probes had: a Normal field the table itself declares, no where, the target of the table's app.
 fn no_field_measured(
     c: &Catalog,
     table: &Object,
@@ -321,6 +399,15 @@ fn no_field_measured(
                 .collect()
         })
         .unwrap_or_default();
+    let key_ids: Vec<u32> = related_schema
+        .keys
+        .first()
+        .map(|k| {
+            k.iter()
+                .filter_map(|&p| related_schema.fields.get(p).map(|x| x.id))
+                .collect()
+        })
+        .unwrap_or_default();
     let same_app = related.app == table.app;
     let types = match (&f.ty, key.as_slice()) {
         (RtType::Code(n), [RtType::Code(k)]) => same_app && n == k && (no_where || one_const),
@@ -341,15 +428,21 @@ fn no_field_measured(
         .and_then(|i| c.objects.get(i as usize))
         .is_some_and(|o| o.kind == al_ir::ObjKind::Table && o.app == table.app);
     let normal_field = f.stored && !f.flow_filter;
-    if !(common && normal_field && declared_by_table && no_where) {
-        return NoField::NotMeasured;
+    if common && normal_field && declared_by_table && no_where && assumed_shape(table, f, &key, &key_ids) {
+        return NoField::Assumed(Assumption::RelationFieldNoKeyShapes);
     }
-    match key_shape(table, f, &key) {
-        // The pinned tables declare no NotBlank (FieldRelationFieldNo.al:576-584).
-        Some(s) if s.pinned && not_blank(f) == Some(false) => NoField::KeyShape,
-        Some(_) => NoField::Assumed,
-        None => NoField::NotMeasured,
+    // Issue 9803: the source field's class, length and type against the target's key (`source_lengths_shape`).
+    let wh = if no_where {
+        Some(Where::None)
+    } else if one_const {
+        Some(Where::OneConst)
+    } else {
+        None
+    };
+    if common && declared_by_table && wh.is_some_and(|w| source_lengths_shape(table, f, &key, w)) {
+        return NoField::Assumed(Assumption::RelationFieldNoSourceLengths);
     }
+    NoField::NotMeasured
 }
 
 /// Whether a `TableRelation` text starts with an `if` condition.

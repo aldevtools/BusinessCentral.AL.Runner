@@ -1,11 +1,12 @@
-//! `DeleteAll(true)` with OnDelete over a record sorted descending runs the trigger in the scan order
-//! (record/crud/DeleteAllRowCodeOrder.al, al-runner issue 9401), and with row code that inserts into another
+//! `DeleteAll(true)` with OnDelete over a record sorted descending runs the trigger in the scan order (assumption
+//! delete-all-row-code-scan-order, corpus PR 1659, al-runner issue 9401), and with row code that inserts into another
 //! table (RecordPathsUnpinned.al:195-241). Row code that reads a stored row of any table (a record operation, a FlowField,
 //! a Blob through a FieldRef, an XmlPort export, RecordRef.IsDirty), writes a row of the table in any company (inside the
 //! filter or outside it, the row being deleted too), writes another table but by an Insert in the session's company,
 //! commits or raises an error is not measured, nor a record that called ChangeCompany: the run refuses with main's text,
 //! and the refused run carries no assumption id (records/delete_all_order.rs).
 
+use al_builtins::assumptions::Assumption;
 use al_builtins::native::Signal;
 use al_testkit::text;
 
@@ -221,7 +222,9 @@ fn descending_delete_all_runs_on_delete_in_scan_order() {
 /// (record/crud/RecordPathsUnpinned.al:41-47, :195-241).
 #[test]
 fn descending_delete_all_runs_row_code_that_inserts_into_another_table() {
+    al_builtins::assumptions::take_hits();
     assert_eq!(text(al_testkit::run_in(SRC, "C", "InsertsOtherTable")), "321/1");
+    assert!(al_builtins::assumptions::take_hits().contains(&Assumption::DeleteAllRowCodeScanOrder));
 }
 
 #[test]
@@ -270,9 +273,11 @@ fn descending_delete_all_refuses_row_code_that_reads_or_writes_the_table_commits
         "RenamesOtherTableByKey",
         "InsertsTemporaryOtherTable",
     ] {
+        al_builtins::assumptions::take_hits();
         let r = al_testkit::run_in(SRC, "C", routine);
-        if !matches!(&r, Err(Signal::Unsupported(m)) if m == MAIN_REFUSAL) {
-            wrong.push(format!("{routine}: {r:?}"));
+        let flagged = al_builtins::assumptions::take_hits().contains(&Assumption::DeleteAllRowCodeScanOrder);
+        if !matches!(&r, Err(Signal::Unsupported(m)) if m == MAIN_REFUSAL) || flagged {
+            wrong.push(format!("{routine}: {r:?}, flagged {flagged}"));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -281,6 +286,8 @@ fn descending_delete_all_refuses_row_code_that_reads_or_writes_the_table_commits
 /// `Record.IsDirty` of the row in its own OnDelete refuses with its own reason (a row image), before the order matters.
 #[test]
 fn descending_delete_all_refuses_row_code_that_asks_is_dirty() {
+    al_builtins::assumptions::take_hits();
     let r = al_testkit::run_in(SRC, "C", "AsksIsDirty");
     assert!(matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
+    assert!(!al_builtins::assumptions::take_hits().contains(&Assumption::DeleteAllRowCodeScanOrder));
 }

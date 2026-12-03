@@ -291,13 +291,14 @@ impl Session {
     pub(super) fn test_page_op_held(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         self.end_test_filter_steps_elsewhere(st, method);
         let call = self.note_test_call(st, method, None, args.len());
-        Self::refuse_last_after_filter_landing(st, call)?;
         self.end_read_at_test_call(st, call);
+        self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         self.refuse_after_pinned_end(st, call, None)?;
         self.validate_view_call(st, call, None, args)?;
         self.refuse_off_factbox_row(st, call)?;
         self.coded_line_before_set_value(st, call)?;
+        self.refuse_joined_visible_true(st, call)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
         if call.is_none() {
             // Page code calls a method of the page (`CurrPage.Update`): no List-host cell does (`empty_part_rec`).
@@ -385,8 +386,8 @@ impl Session {
         let st = &c.page;
         self.end_test_filter_steps_elsewhere(st, method);
         let call = self.note_test_call(st, method, Some(&c.target), args.len());
-        Self::refuse_last_after_filter_landing(st, call)?;
         self.end_read_at_test_call(st, call);
+        self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
         self.validate_view_call(st, call, Some(&c.target), args)?;
@@ -397,6 +398,8 @@ impl Session {
             ControlTarget::Control(i) => Some(i),
             _ => None,
         };
+        self.coded_expressions_true(st, control, call)?;
+        self.refuse_joined_visible_true(st, call)?;
         self.refuse_rec_control_after_open(st, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.

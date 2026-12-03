@@ -2717,6 +2717,7 @@ fn a_table_field_of_type_char_or_byte_is_al0156() {
     assert!(codes(&[&t("BigInteger")]).is_empty());
 }
 
+mod interface_extends;
 mod internals_grant;
 mod keyword_member_names;
 mod keyword_option_members;

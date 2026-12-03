@@ -10,16 +10,18 @@
 //! The login is raised through Microsoft's code first, as for any read of what that code writes. Only when that code
 //! refuses (`install::NotOpened::retry_own_login`), and only for subscribers that read the memos as the probe's did
 //! ([`filled_alone`]) and a test codeunit that reads them as the probe's test did ([`test_reads_measured`]), does the
-//! codeunit run again with the subscribers raised alone (`login::Login::Own`). That they get there what they get inside
-//! the login is pinned (P2LoginMemoTests.al:13-21, P2A_06 and P2A_11).
+//! codeunit run again with the subscribers raised alone (`login::Login::Own` with `memo_alone`). That they get there what
+//! they get inside the login is the assumption `login-own-memo-alone`, marked at the reads (`partner_login::own_step`).
 //! The facades and memos are matched by id, name and publisher: Microsoft's apps are compiled from their real source
 //! (ADR-013), whose bodies on BC 27.5, 28.5 and 29.0 the probe ran.
 //!
 //! Also the caches of Microsoft's apps that a partner subscriber's login fill corpus PR 1571 measured (merged, not yet
 //! pinned; al-runner issue 8945), for `partner_login::kept`: 3702 filled by two subscribers of one app ([`env_info_pair`], cell E1) and the
-//! caches 423, 6153, 9170 and 9177 by id, changed globals and raise site ([`microsoft_cache_measured`], cells M1 to M4).
+//! caches 423, 6153, 9170 and 9177 by id, changed globals and raise site ([`microsoft_cache_measured`], cells M1 to M4), and
+//! Azure AD User Subscribers 9034 the same way (open corpus PR 1738, al-runner issue 9699).
 
 use crate::runtime::written::{JoinedReach, ReachIndex, login_subscriber_reach_facts, login_subscribers_reach_without};
+use al_builtins::assumptions::Assumption;
 use al_sema::lower::Lowered;
 use al_vm::events::Registry;
 use std::collections::{BTreeMap, BTreeSet};
@@ -68,24 +70,41 @@ pub(crate) fn microsoft_login_memo(lowered: &Lowered, o: usize) -> bool {
 /// Management turns the event on; cell M3, ChangeLog_AfterLogin: only its two flags change, so `Get` found no setup row
 /// and its temporary records hold no row); API Webhook Notification Mgt. 6153 on the database insert event (M4,
 /// ApiCache_CountingSubscriber); Conf./Personalization Mgt. 9170 by a direct call (M2, Profile_AfterLogin); Application
-/// Area Cache 9177 by a direct call (M1, AppAreas_AfterLogin).
-const MEASURED_CACHES: &[(u32, &[&str], &[&str])] = &[
+/// Area Cache 9177 by a direct call (M1, AppAreas_AfterLogin). Azure AD User Subscribers 9034 by a direct call: its
+/// `Initialized` only, so `IsAzure` stays false (corpus PR 1738, AzLoginTelemetryTests.al, with the login subscriber of
+/// AzXaLoginTelemetry.al, which logs feature telemetry; assumption `partner-login-azure-ad-subscribers`). Each row's entry
+/// is the last element.
+const MEASURED_CACHES: &[(u32, &[&str], &[&str], Assumption)] = &[
     (
         423,
         &["ChangeLogSetupRead", "MonitorSensitiveFieldSetupRead"],
         &["getdatabasetabletriggersetup", "ondatabaseinsert"],
+        Assumption::PartnerLoginMicrosoftCache,
     ),
     (
         6153,
         &["CachedApiSubscriptionEnabled", "UseCachedApiSubscriptionEnabled"],
         &["ondatabaseinsert"],
+        Assumption::PartnerLoginMicrosoftCache,
     ),
     (
         9170,
         &["CurrentAllProfile", "CurrentAllProfileFetched", "ProfileFound"],
         &[""],
+        Assumption::PartnerLoginMicrosoftCache,
     ),
-    (9177, &["ApplicationAreaCache"], &[""]),
+    (
+        9177,
+        &["ApplicationAreaCache"],
+        &[""],
+        Assumption::PartnerLoginMicrosoftCache,
+    ),
+    (
+        9034,
+        &["Initialized"],
+        &[""],
+        Assumption::PartnerLoginAzureAdSubscribers,
+    ),
 ];
 
 /// The globals of codeunit 3702 the two subscribers of cell E1 changed, the first's and the second's ([`env_info_pair`]).
@@ -118,16 +137,24 @@ pub(crate) fn raise_watched(lowered: &Lowered) -> BTreeMap<usize, BTreeSet<usize
 /// Whether partner login subscriber change `by` of codeunit `memo` is one of [`MEASURED_CACHES`]: a codeunit of a dependency
 /// app published by Microsoft with that id, whose changed globals are by name exactly that row's, each changed in exactly
 /// one place, the same for all of them and one of that row's (a setup ask nested in an insert raise, or a change both
-/// outside and inside a raise, is none). The caller requires that no subscriber changed it before.
-pub(crate) fn microsoft_cache_measured(lowered: &Lowered, memo: usize, by: &crate::partner_login::By) -> bool {
+/// outside and inside a raise, is none): that row's entry. The caller requires that no subscriber changed it before.
+pub(crate) fn microsoft_cache_measured(
+    lowered: &Lowered,
+    memo: usize,
+    by: &crate::partner_login::By,
+) -> Option<Assumption> {
     let obj = &lowered.program.objects[memo];
-    microsoft_dependency(lowered, memo)
-        && obj.is_kind(al_ir::ObjKind::Codeunit)
-        && MEASURED_CACHES.iter().any(|&(id, names, places)| {
+    if !(microsoft_dependency(lowered, memo) && obj.is_kind(al_ir::ObjKind::Codeunit)) {
+        return None;
+    }
+    MEASURED_CACHES
+        .iter()
+        .find(|&&(id, names, places, _)| {
             obj.id == Some(id)
                 && globals_named(lowered, memo, by.globals, names)
                 && places.iter().any(|p| by.globals.iter().all(|&g| by.raised(g) == [*p]))
         })
+        .map(|&(.., entry)| entry)
 }
 
 /// Whether two login subscribers of one partner app, in the order they ran, changed codeunit 3702 of a dependency app

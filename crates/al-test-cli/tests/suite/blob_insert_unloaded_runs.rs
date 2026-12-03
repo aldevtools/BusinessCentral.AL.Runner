@@ -1,5 +1,5 @@
 //! The tests of the Blob a record never loaded (crates/al-vm/tests/store/blob_insert_unloaded.rs, issue 9286) that run a
-//! test codeunit the way `al-runner test` does (al-testrun): the outcome of each test, and the Commit under
+//! test codeunit the way `al-runner test` does (al-testrun): the assumption mark of each test, and the Commit under
 //! each test isolation.
 
 const TWO_TESTS: &str = r#"
@@ -45,16 +45,18 @@ codeunit 50134 "Bi Flag Tests"
 }
 "#;
 
-/// The copy inserted without its never-loaded Blob, and later reads of that row and of the source row, are clean passes
-/// (record/lt-blob-field-assign/BlobInsertUnloaded.al pins the rule).
 #[test]
-fn a_read_of_a_row_stored_without_a_blob_is_a_clean_pass_in_a_later_test() {
+fn a_read_of_a_row_the_assumption_stored_without_a_blob_is_flagged_in_a_later_test() {
+    use al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored as A;
     let outcomes = al_testkit::outcomes_and_marks_in(TWO_TESTS, "Bi Flag Tests");
-    for name in ["InsertCopy", "ReadTheRow", "ReadAnotherRow"] {
+    let marks = |name: &str| {
         let (_, outcome, marks) = outcomes.iter().find(|(n, _, _)| n == name).expect("the test ran");
         assert!(matches!(outcome, al_testrun::Outcome::Pass), "{name}: {outcome:?}");
-        assert!(marks.is_empty(), "{name}: {marks:?}");
-    }
+        marks.contains(&A)
+    };
+    assert!(marks("InsertCopy"));
+    assert!(marks("ReadTheRow"));
+    assert!(!marks("ReadAnotherRow"));
 }
 
 const COMMIT_TEST: &str = r#"
@@ -171,14 +173,15 @@ codeunit 50138 "Bi Modify Tests"
 }
 "#;
 
-/// A Modify that leaves the Blob of a row stored without a Blob as it is: every test passes clean (the row keeps its mark,
-/// so the later read still loads it empty).
+/// Copilot review of PR 9591: a Modify that leaves the Blob of a row the assumption stored without a Blob as it is keeps
+/// the row's mark, so a read in a later test is still flagged.
 #[test]
 fn a_modify_of_another_field_keeps_the_mark_of_a_row_stored_without_a_blob() {
+    use al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored as A;
     let outcomes = al_testkit::outcomes_and_marks_in(MODIFY_BETWEEN, "Bi Modify Tests");
     for name in ["InsertCopy", "ModifyAnotherField", "ReadTheRow"] {
         let (_, outcome, marks) = outcomes.iter().find(|(n, _, _)| n == name).expect("the test ran");
         assert!(matches!(outcome, al_testrun::Outcome::Pass), "{name}: {outcome:?}");
-        assert!(marks.is_empty(), "{name}: {marks:?}");
+        assert!(marks.contains(&A), "{name}");
     }
 }

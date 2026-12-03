@@ -9,7 +9,7 @@
 //! code (`login::Login::Raise`) that code runs them. Otherwise ([`subscribers`]) they run here, at the place
 //! "System Initialization Impl." raises the login, together with the apps under test's own (`install::own_login`, in the
 //! order the event reaches them, [`steps`]), and what they leave is watched ([`raise`]): the measured filter and globals
-//! stay, and so do the SingleInstance codeunits of the measured shapes ([`kept`]); a
+//! stay, and so do the SingleInstance codeunits of the measured shapes (some through an assumption entry, [`kept`]); a
 //! SingleInstance codeunit of another shape refuses every read of its globals; rows refuse their readers; other session
 //! state refuses the codeunit or its readers. In the default order each test codeunit starts with fresh SingleInstance
 //! state and its own login (ADR-066 amendment 12); in BC's order the single instances moved in from the codeunit before
@@ -23,8 +23,8 @@
 //! their readers, a group 1 filter stays, the partner subscribers run one at a time in the event's
 //! order (`Session::subscriber_order`) and each SingleInstance codeunit one changed is judged by
 //! `kept`: pinned when it is the one codeunit of the one subscriber's app with the pinned globals
-//! (two Integer, a List of [Text], a Text), and pinned by P2LoginMemoTests.al (corpus PR 1490) for the
-//! measured shapes (a dependency app's codeunit of the subscriber's app or one it
+//! (two Integer, a List of [Text], a Text), kept through assumption `partner-login-memo-kept` (corpus
+//! PR 1490) for the measured shapes (a dependency app's codeunit of the subscriber's app or one it
 //! depends on, measured global types or Microsoft's 3702/3703, at most two subscribers of different
 //! apps that change different globals), through the entries of corpus PR 1571 for Microsoft's
 //! measured caches and 3702 filled by two subscribers of one app (`login_memo.rs`), through entry
@@ -161,9 +161,17 @@ impl PartnerLogin {
         self.tables.iter().chain(&self.group1)
     }
 
-    /// After a test that began, of the tables it touched (`hits`), the first one they wrote.
-    pub fn test_hit(&self, hits: &BTreeSet<u32>) -> Option<u32> {
-        hits.iter().find(|t| self.tables.contains(t)).copied()
+    /// After a test that began, of the tables it touched other than by an append (`read`, al-data `append_watch.rs`), the
+    /// first one they wrote. An append is an Insert whose key the AutoIncrement counter gave
+    /// (corpus record/TestAutoIncrementContracts.al:20-28) and that inserted its row: it reads none of their rows, since the
+    /// counter is the same whether BC kept their rows or rolled them back (a rollback does not set it back,
+    /// IsolProbeAfterRollback.Codeunit.al:82-92). The key value it took counts the login's inserts, which no pin measures:
+    /// the Insert leaves that key unmeasured on the record (al-vm `records/appended_key.rs`): a read of the field and every
+    /// method of a Record, RecordRef or FieldRef whose buffer holds it refuses, unless the method reads neither the key nor
+    /// the buffer. What runs around the Insert (its triggers and events, a later read of the table) touches the table through
+    /// accesses of its own.
+    pub fn test_hit(&self, read: &BTreeSet<u32>) -> Option<u32> {
+        read.iter().find(|t| self.tables.contains(t)).copied()
     }
 
     /// After a step of theirs: the code that runs after it in the session open reads what they left. Opens the store's
@@ -390,6 +398,8 @@ pub(crate) fn raise(
                 Kept::Pinned => {}
                 Kept::Assumed(a) if TEST_READS_ONLY.contains(&a) => session.mark_single_assumed_in_test(*o, a),
                 Kept::Assumed(a) => session.mark_single_assumed(*o, a),
+                // The first subscriber's change was kept through the 3702/3703 arm; the pair's entry covers both.
+                Kept::Again(a) => session.replace_single_assumed(*o, Assumption::PartnerLoginMemoKept, a),
                 Kept::Refused(what) => refuse_reads(lowered, session, *o, &what),
             }
         }
@@ -413,8 +423,16 @@ fn refuse_reads(lowered: &Lowered, session: &mut Session, memo: usize, what: &st
 /// After a login step of the apps under test's own subscribers (`install::own_login`) that changed `singles` (codeunit ->
 /// globals): notes the changes in `left`, for the partner subscribers after it ([`kept`] refuses), and refuses the reads
 /// of each codeunit a partner subscriber changed before it. No probe has an own subscriber next to a partner one that
-/// changes the same codeunit (P2LoginMemoTests.al has none).
-pub(crate) fn own_step(lowered: &Lowered, session: &mut Session, singles: Singles, left: &mut PartnerLogin) {
+/// changes the same codeunit (corpus PR 1490 has none). With `memo_alone` (`login::Login::Own`, used because
+/// Microsoft's login code refused), a login memo of System Application (`login_memo::microsoft_login_memo`) they
+/// changed marks `login-own-memo-alone` at every read of its globals.
+pub(crate) fn own_step(
+    lowered: &Lowered,
+    session: &mut Session,
+    singles: Singles,
+    left: &mut PartnerLogin,
+    memo_alone: bool,
+) {
     for (o, globals) in singles {
         let earlier = left.changed_by.entry(o).or_default();
         // A setup-ask fill before it keeps its mark (`partner-login-setup-ask-cache`).
@@ -428,6 +446,8 @@ pub(crate) fn own_step(lowered: &Lowered, session: &mut Session, singles: Single
         if partner_before {
             let what = "a subscriber of an app under test changed it after a partner subscriber did";
             refuse_reads(lowered, session, o, what);
+        } else if memo_alone && crate::login_memo::microsoft_login_memo(lowered, o) {
+            session.mark_single_assumed(o, Assumption::LoginOwnMemoAlone);
         }
     }
 }
@@ -435,10 +455,12 @@ pub(crate) fn own_step(lowered: &Lowered, session: &mut Session, singles: Single
 /// What a read of a SingleInstance codeunit a partner login subscriber changed gets ([`kept`]).
 #[derive(Debug, PartialEq)]
 enum Kept {
-    /// What the subscribers left, pinned.
+    /// What the subscriber left, pinned.
     Pinned,
     /// What the subscribers left, through this assumption entry.
     Assumed(Assumption),
+    /// What both subscribers left, through this entry, which replaces the `partner-login-memo-kept` mark of the first.
+    Again(Assumption),
     /// Refused: the fact no probe measured, for the reason text.
     Refused(String),
 }
@@ -449,7 +471,7 @@ enum Kept {
 /// - Pinned (corpus:"LT PL XA Singles", the subscriber at corpus:"LT PL XA Login Subs"; read at corpus:"LT PL Login Singles A"/PlA_T1_FirstRead_ThenCntPlusOne, corpus:"LT PL Login Singles A"/PlA_T2_AfterCntPlusOne): the step has one
 ///   subscriber, it changes one SingleInstance codeunit, of its own app, no subscriber changed it before, and that
 ///   codeunit's globals are two Integers, one List of [Text] and one Text.
-/// - Pinned too (P2LoginMemoTests.al:13-21, P2A_02 to P2A_14 and P2B_01, :388-424): the codeunit
+/// - Assumed (`partner-login-memo-kept`, corpus PR 1490, P2LoginMemoTests.al P2A_02 to P2A_14 and P2B_01): the codeunit
 ///   is of a dependency app (P2XaLoginMemos.al: XApp A), the subscriber's own app (P2A_02) or an app the subscriber's
 ///   app depends on (P2A_03, P2A_04: XApp B's subscriber, P2XbLoginMemos.al); no subscriber changed it before, or one
 ///   partner subscriber of another app did, one of the two is of the codeunit's own app, and they changed other globals
@@ -462,6 +484,9 @@ enum Kept {
 ///   both outside any `Global Triggers` raise (`login_memo::env_info_pair`, cell E1); `partner-login-microsoft-cache`, a
 ///   Microsoft cache codeunit other than 3702 and 3703 that no subscriber changed before, by id, exactly the changed globals
 ///   and the raise each changed in (`login_memo::microsoft_cache_measured`, cells M1 to M4).
+/// - Assumed (`partner-login-azure-ad-subscribers`, open corpus PR 1738; al-runner issue 9699): Azure AD User
+///   Subscribers 9034 that no subscriber changed before, its `Initialized` only, outside any raise (the same row table,
+///   `login_memo::microsoft_cache_measured`).
 /// - Assumed (`partner-login-setup-ask-cache`, open corpus PR 1662; al-runner issue 8945): a codeunit of a partner app,
 ///   dependency or under test, whose every changed global changed only in the outermost setup ask of the subscriber's write
 ///   or in the ask nested in its insert raise that an insert subscriber of the codeunit's app made (cell E4), by a setup-ask
@@ -514,9 +539,7 @@ fn kept(
     if !lowered.dependency[memo] {
         return Kept::Refused("it is a codeunit of an app under test".into());
     }
-    let depends = |a: u32, b: u32| {
-        (session.engine.events.depends.get(a as usize)).is_some_and(|row| row.get(b as usize) == Some(&true))
-    };
+    let depends = |a: u32, b: u32| (session.engine.events.apps).answer(|graph| graph.depends(a as usize, b as usize));
     if !(memo_app == sub_app || depends(sub_app, memo_app)) {
         return Kept::Refused(
             "its app is neither the subscriber's app nor an app the subscriber's app depends on".into(),
@@ -538,7 +561,7 @@ fn kept(
         ] if *a == sub_app => {
             let pair = *outside_only && by.outside_raises_only();
             return if pair && crate::login_memo::env_info_pair(lowered, memo, first, by.globals) {
-                Kept::Assumed(Assumption::PartnerLoginEnvInfoPair)
+                Kept::Again(Assumption::PartnerLoginEnvInfoPair)
             } else {
                 Kept::Refused("two subscribers of the same app changed it".into())
             };
@@ -557,9 +580,11 @@ fn kept(
     let microsoft = (lowered.program.apps.get(memo_app as usize)).is_some_and(|a| a.publisher.trim() == "Microsoft");
     if microsoft {
         return if crate::login_memo::microsoft_login_memo(lowered, memo) {
-            Kept::Pinned
-        } else if earlier.is_empty() && crate::login_memo::microsoft_cache_measured(lowered, memo, by) {
-            Kept::Assumed(Assumption::PartnerLoginMicrosoftCache)
+            Kept::Assumed(Assumption::PartnerLoginMemoKept)
+        } else if earlier.is_empty()
+            && let Some(entry) = crate::login_memo::microsoft_cache_measured(lowered, memo, by)
+        {
+            Kept::Assumed(entry)
         } else {
             Kept::Refused(
                 "it is a codeunit of an app published by Microsoft other than 3702 and 3703 and not one of the caches \
@@ -571,7 +596,7 @@ fn kept(
     let measured_type =
         |ty: &RtType| matches!(ty, RtType::Boolean | RtType::Integer | RtType::Text(None)) || *ty == list_of_text;
     match globals.iter().find(|g| !measured_type(&g.ty)) {
-        None => Kept::Pinned,
+        None => Kept::Assumed(Assumption::PartnerLoginMemoKept),
         Some(_) if all_earlier.is_empty() && crate::login_enum_list_cache::measured(lowered, memo, by) => {
             Kept::Assumed(Assumption::PartnerLoginEnumListCache)
         }

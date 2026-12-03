@@ -201,8 +201,8 @@ fn single_app_by_id(publisher_arg: &str) -> Vec<AppSource> {
 
 #[test]
 fn a_bare_id_names_the_object_of_that_id() {
-    // The bare-id form runs as the name form, through no assumption (SbiSubscriberByIdTests.al:23-130).
-    let by_id: Vec<assumptions::Assumption> = Vec::new();
+    // The bare-id form runs through its own assumption, `subscriber-publisher-by-id`, and through no other.
+    let by_id = vec![assumptions::Assumption::SubscriberPublisherById];
     let (r, hits) = run(single_app_by_id("51650"), "Ping");
     assert!(al_testkit::boolean(r), "the codeunit subscriber by id runs");
     assert_eq!(hits, by_id);

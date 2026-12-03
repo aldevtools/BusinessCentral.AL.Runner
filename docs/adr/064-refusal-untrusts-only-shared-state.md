@@ -1,6 +1,6 @@
 # ADR-064: A refused test untrusts only the later tests that read what it could have written
 
-- Status: Accepted (by the project owner, 2026-11-02; bound only)
+- Status: Superseded by ADR-083 (2026-12-01); was Accepted (by the project owner, 2026-11-02; bound only)
 - Date: 2026-11-02
 
 ## Context

@@ -1,0 +1,15 @@
+{
+  "id": "4b9e2c71-0d3a-4f6e-8a51-9990c0de5e71",
+  "name": "Neighbors SetView malformed (9990)",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 91560,
+      "to": 91579
+    }
+  ]
+}

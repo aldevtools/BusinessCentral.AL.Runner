@@ -121,6 +121,23 @@ pub enum TextConstFrom {
     TextConst,
 }
 
+/// What `Value::CaptionedOption` holds: the ordinal, the field's member names, its source captions and the number of the
+/// field's table (whose app decides whether a translation file gives other captions).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaptionedOption {
+    pub ordinal: i32,
+    pub members: std::sync::Arc<[String]>,
+    pub captions: std::sync::Arc<[String]>,
+    pub table: i32,
+}
+
+impl CaptionedOption {
+    /// The Option with the member names: the value a Variant held before the captions (main's value).
+    pub fn members_value(&self) -> Value {
+        Value::Option(self.ordinal, self.members.clone())
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Value {
     /// An unassigned Variant.
@@ -149,6 +166,9 @@ pub enum Value {
     DateFormula(String),
     /// Ordinal and the option's member names (needed by Format).
     Option(i32, std::sync::Arc<[String]>),
+    /// An Option field with an OptionCaption put into a Variant: only a Variant ever holds it; what every reader gets is
+    /// `conv::option_field_variant`.
+    CaptionedOption(Box<CaptionedOption>),
     Enum(u32, i32),
     List(Rc<RefCell<ListVec>>),
     Dictionary(Rc<RefCell<Vec<(Value, Value)>>>),
@@ -691,6 +711,9 @@ pub struct RecordState {
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
     pub fields_from_other: bool,
+    /// A `Record.Copy` or `RecordRef.Copy` put another record's buffer and view into this one since the last `Clear` (al-vm
+    /// `recmeta.rs` `record_copy`). Read only by the measured call of al-vm `records/insert_delete_xrec.rs`.
+    pub copied_in: bool,
     /// What a RecordRef last read or wrote into the buffer: `RecordRef.IsDirty` compares with it, not with the stored row
     /// (corpus:"LT RecRef IsDirty Edges"/IsDirty_TwoRefs_OtherModifies). `None` when the
     /// buffer came from elsewhere (GetTable, Init).
@@ -721,26 +744,58 @@ pub struct RecordState {
     /// Every use of the record refuses with this reason: what its buffer holds is not pinned (the row a page closed on after
     /// `Page.RunModal(Id, Rec)` called as a statement, see `hand_back_selection`).
     pub unpinned_buffer: Option<&'static str>,
+    /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
+    /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks it. Clones of the state
+    /// keep it; `Reset`, `SetView` and `Clear` end it.
+    pub view_assumption: Option<crate::assumptions::Assumption>,
+    /// A by-value copy that did not take its caller's SetAutoCalcFields (al-vm `records/by_value_view.rs`
+    /// `measured_auto_calc`): a row read of it that calculates no field marks `by-value-record-no-auto-calc`
+    /// (al-vm `flowfields.rs` `auto_calculate`). Clones of the state keep it.
+    pub auto_calc_dropped: bool,
     /// The filters an action's `RunPageLink` put on this Rec of the page it opened: a copy of Rec passed by value does not
     /// carry them (corpus:"ARLG Tests", `filters=` in OnOpenPage and OnAfterGetCurrRecord).
     pub run_page_link: Option<Rc<Vec<crate::filter::FieldFilter>>>,
     /// The Rec of a List or Document page whose SourceTableView put its group-2 filters (al-vm `consistent_marks/page_view.rs`).
     pub page_view: PageViewMark,
+    /// The record methods the variable ran (see [`crate::record_op::MethodTrail`]).
+    pub methods: crate::record_op::MethodTrail,
+    /// The buffer holds the row a Get or FindFirst of codeunit code read (see [`CodeunitRead`]).
+    pub codeunit_read: CodeunitRead,
+}
+
+/// The buffer holds the row a `Get` or `FindFirst` statement of codeunit code (no event subscriber) read into this variable,
+/// and since then no record method ran on it but Validate and the Insert and Modify of AL code, and no whole record was
+/// written into it: the record of the group A cells of assumption `by-value-hand-on-view` (al-vm
+/// `records/codeunit_read.rs`, which sets and ends it).
+///
+/// `Clone` gives `false`: a copy of a record state (`:=`, Record.Copy, a record passed by value, xRec, a RecordRef's
+/// record) is not the variable that read the row, and no cell measures one.
+#[derive(Debug, Default)]
+pub struct CodeunitRead(pub bool);
+
+impl Clone for CodeunitRead {
+    fn clone(&self) -> Self {
+        CodeunitRead(false)
+    }
 }
 
 /// The group-2 filters a List or Document page's SourceTableView put on its Rec, as the page applied them, with the page
-/// (its object index and the address of its state): read only by al-vm `consistent_marks/page_view.rs`, set by the page
-/// open, kept by `Record.Copy` and ended by `Reset`, `SetView`, `Clear`, `CopyFilters` and a SetRange or SetFilter in filter
-/// group 2 (al-vm `page_view_op`).
+/// (its object index, its open and how it was opened) and the group-0 filters its open and the TestPage filters left: read
+/// only by al-vm `consistent_marks/page_view.rs`, set by the page open, kept by `Record.Copy` and ended by `Reset`,
+/// `SetView`, `Clear`, `CopyFilters` and a SetRange or SetFilter in filter group 2 (al-vm `page_view_op`).
+///
+/// The `bool` is whether this record holds the mark as a by-value copy for a Variant parameter of the page's Rec, of another
+/// such copy, or a `Record.Copy` of one (al-vm `page_view_into_variant`, `page_view_copied`): the hand-on of the posting
+/// preview cells. It is the record's own, not the shared [`PageView`]'s.
 ///
 /// `Clone` gives `None`: a copy of a record state (`:=`, a record passed by value, a Variant's or a RecordRef's record) is
 /// not the page's Rec, and no probe measured one.
 #[derive(Debug, Default)]
-pub struct PageViewMark(pub Option<Rc<PageView>>);
+pub struct PageViewMark(pub Option<Rc<PageView>>, pub bool);
 
 impl Clone for PageViewMark {
     fn clone(&self) -> Self {
-        PageViewMark(None)
+        PageViewMark(None, false)
     }
 }
 
@@ -751,8 +806,26 @@ pub struct PageView {
     /// The open of the page that set the mark (al-vm `PageState::open_id`).
     pub open_id: u64,
     pub group2: Vec<crate::filter::FieldFilter>,
+    /// How the page was opened.
+    pub open: PageViewOpen,
+    /// The group-0 filters as the page's open (its OnOpenPage included) and the test's TestPage filters left them; a
+    /// record method that changes group 0 does not update it.
+    pub group0: std::cell::RefCell<Vec<crate::filter::FieldFilter>>,
+    /// The fields of the TestPage filters in `group0`, in the order the test set them.
+    pub test_filters: std::cell::RefCell<Vec<usize>>,
     /// The page's Rec the open marked (a `Record.Copy` of it holds the same mark, but is not this record).
     pub origin: std::rc::Weak<std::cell::RefCell<RecordState>>,
+}
+
+/// How the page of a [`PageView`] was opened (al-vm `consistent_marks/page_view.rs`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PageViewOpen {
+    /// The test's own `TestPage.OpenView`.
+    TestOpenView,
+    /// The test's own `TestPage.OpenEdit`.
+    TestOpenEdit,
+    /// `Page.Run(Page, Record)` from AL code, caught by `TestPage.Trap()`.
+    RunTrapped,
 }
 
 /// The record is one whose Blobs the Blob copy probes measured as the source of a record-wide move (a record passed by
@@ -969,8 +1042,8 @@ pub enum TableWritten {
     /// Only a DeleteAll or ModifyAll that matched no row (no cell measures it alone).
     EmptyBulk,
     /// Only writes of kinds a cell measures: a Record variable's Insert, Modify or Delete, a DeleteAll or ModifyAll
-    /// that changed a row, and a Record variable's LockTable
-    /// (record/crud/TestRecordFailedInsertMovedKey.al).
+    /// that changed a row, and a Record variable's LockTable (corpus PR 1523,
+    /// record/crud/TestRecordFailedInsertMovedKey.al).
     Written,
     /// Also another write: a Rename, a Truncate, a write through a RecordRef.
     Unmeasured,
@@ -1850,6 +1923,9 @@ pub struct ModuleInfoState {
     /// The module BC makes up for the null app id: only its data version is pinned
     /// (corpus:"Probe Environment Contracts"/EnvironmentInformation_Name_AndApplicationFamily, corpus:"Probe Environment Contracts"/EnvironmentInformation_CanStartSession_AndPowerPlatformEnvironment); the other properties are refused.
     pub synthesized: bool,
+    /// The assumption a read of `dependencies` rests on: the list differs without the dependencies a corpus run added
+    /// for the app's floors (al-vm `app_graph.rs`, `application-floor-implies-dependencies`). `None` for every other list.
+    pub dependencies_assume: Option<crate::assumptions::Assumption>,
 }
 
 /// The global variables of one codeunit instance.
@@ -1897,6 +1973,9 @@ pub enum SingleMark {
     /// Like `Assumed`, for a read from a test method, the code it reaches but handler functions, and session-open code;
     /// a read in a handler function or one of the test runner's steps around a test is refused.
     AssumedInTest(crate::assumptions::Assumption),
+    /// What the run's held login left in it (al-testrun runtime/held_login.rs `mark_held_singles`): every read of one of
+    /// its globals marks these entries.
+    Held(crate::assumptions::HitBits),
 }
 
 thread_local! {
@@ -2011,6 +2090,10 @@ pub enum LibraryValue {
         name: String,
         key: Vec<Value>,
     },
+    /// A `RecordId` of a table number that no table has: `Evaluate` into a RecordId variable makes it from `<number>: <key>` (al-vm
+    /// `recordid_table_name::record_id_of_no_table`). Only `Format`, `TableNo`, `Record.Get` and `RecordRef.Get` read it; every
+    /// other reader refuses.
+    RecordIdNoTable(u32),
     /// A `WebServiceActionContext` that has been written to (an untouched one is `Empty`).
     WebServiceAction(WebServiceActionState),
     /// A `SessionSettings` that has been written to (an untouched one is `Empty`).
@@ -2049,8 +2132,8 @@ pub enum LibraryValue {
     Json(crate::json::JsonCell),
     /// A node behind an Xml* handle.
     Xml(crate::xml::XmlCell),
-    /// An XmlNodeList: a snapshot of nodes.
-    XmlList(Vec<crate::json::Handle>),
+    /// An XmlNodeList: a snapshot of nodes and the call that made it (`ListOrigin`).
+    XmlList(Vec<crate::json::Handle>, crate::xml::ListOrigin),
     /// An XmlAttributeCollection: a view of one element's attributes.
     XmlAttrs(crate::json::Handle),
     /// An XmlNameTable (opaque).
@@ -2081,6 +2164,17 @@ pub enum LibraryValue {
         Option<Rc<crate::stream::OutOpen>>,
         Option<u32>,
     ),
+}
+
+/// The table number of the `LibraryValue::RecordIdNoTable` that `v` holds.
+pub fn record_id_no_table(v: &Value) -> Option<u32> {
+    let Value::Library(_, h) = v else {
+        return None;
+    };
+    match &*h.borrow() {
+        LibraryValue::RecordIdNoTable(n) => Some(*n),
+        _ => None,
+    }
 }
 
 impl LibraryValue {
@@ -2278,6 +2372,7 @@ impl Value {
                 None => k == "option",
             },
             Value::Enum(..) => k == "option",
+            Value::CaptionedOption(c) => c.members_value().is(kind),
             Value::List(_) => k == "list",
             Value::Dictionary(_) => k == "dictionary",
             Value::Array(_) => false,

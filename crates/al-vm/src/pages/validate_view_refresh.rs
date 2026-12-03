@@ -7,7 +7,7 @@
 //! On a List without OnAfterGetCurrRecord a SetValue, the action and Close read the row first when the page's last read was
 //! of another row (`validate_view_read_row`). Main kept the typed value, and on a List the rows the client held.
 //!
-//! On a tree (ShowAsTree; al-runner issue 8833, tests/al-language/pages/currpage/
+//! On a tree (ShowAsTree; al-runner issue 8833, corpus pull request 1539, tests/al-language/pages/currpage/
 //! TreeValidateFilterRefresh.al, open) Update(false) saves the row as Update(true) does, and the refresh reads as on the List
 //! of the same row triggers, over the tree's hidden rows too; then the tree shows the rows of the new view
 //! (`validate_view_tree_refresh`). Main read only the typed row and saved nothing. When the filter leaves the row out of the
@@ -18,10 +18,8 @@
 //!
 //! Only on the probe's pages, line for line (`validate_view_cells.rs`; the repros of 8698, 8717, 8833 and 8846 read as four of
 //! them), as the test called them in the cells: assumption `list-validate-view-refresh` on a List without
-//! OnAfterGetCurrRecord, pin pages/currpage/TreeValidateFilterRefresh.al on a tree, `validate-update-false-rereads-row` on the other pages. Any
+//! OnAfterGetCurrRecord, `tree-validate-view-refresh` on a tree, `validate-update-false-rereads-row` on the other pages. Any
 //! other page, or calls the cells do not make before the rule changed anything, keep main's path; after it did they refuse.
-//! On a tree List page CurrPage.Update in a repeater control's OnValidate off the cells refuses (`tree_update_off_cells`):
-//! every measured tree contradicts main's refresh, and page 97499 of ListValidateViewReads.al reads by test, not by step.
 //!
 //! A control's OnValidate that calls `CurrPage.Update` on the pages of `validate_view_cells.rs` (al-
 //! runner issues 8698 and 8717): the refresh reads the row again from the table, so a typed value is
@@ -29,7 +27,7 @@
 //! assumption `list-validate-view-refresh` without OnAfterGetCurrRecord, where a SetValue, the action
 //! and Close also read the row first when the page's last read was of another row); on the other
 //! pages main's refresh reads the stored row (assumption `validate-update-false-rereads-row`). On a
-//! tree (al-runner issue 8833, pin pages/currpage/TreeValidateFilterRefresh.al) Update(false) saves the row,
+//! tree (al-runner issue 8833, assumption `tree-validate-view-refresh`) Update(false) saves the row,
 //! and the refresh reads as on the List of the same row triggers over the tree's hidden rows too
 //! (`validate_view_tree_refresh`); the same over the other rows, Expand calls and pages of corpus
 //! pull request 1554 (al-runner issue 8882). Only on those pages, line for line (`pinned_body.rs`), and only
@@ -55,10 +53,6 @@ use Step::{Action, Fail, Set};
 /// The refusal of a call the cells do not make, after the rule ran.
 const UNMEASURED: &str = "a call on a page of ListValidateFilterRefresh.al after the page read its row or the view again as the cells measure it, which the cells do not make (not measured)";
 const TREE_UNMEASURED: &str = "a call on a tree page of TreeValidateFilterRefresh.al or TreeValidateFilterShapes.al after the page read its row or the view again as the cells measure it, which the cells do not make (not measured)";
-
-/// The refusal of `CurrPage.Update` in a repeater control's OnValidate on a tree List page off the cells
-/// (`tree_update_off_cells`).
-const TREE_OFF_CELLS: &str = "CurrPage.Update in the OnValidate of a repeater control on a tree List page (ShowAsTree) outside the steps of the measured tree cells: the tree saves and reads its rows as main's refresh does not (not measured)";
 
 /// The refusal of a call the cells of `page` do not make, after the rule ran.
 fn unmeasured<T>(page: Option<CellPage>) -> Result<T, Signal> {
@@ -311,9 +305,7 @@ impl Session {
             return Ok(());
         }
         if let Some(page) = v.page {
-            if let Some(a) = page.assumption() {
-                assume(a);
-            }
+            assume(page.assumption());
         }
         v.ran = true;
         self.populate_current(st)?;
@@ -505,72 +497,16 @@ impl Session {
         )
     }
 
-    /// `CurrPage.Update(save)` ran in the SetValue or action of the cells that runs now; on a tree page outside the cells' steps
-    /// it refuses (`tree_update_off_cells`).
-    pub(super) fn validate_view_update(&mut self, st: &St, save: bool) -> Result<(), Signal> {
-        let running = {
-            let s = st.borrow();
-            s.validate_view.pending.is_some() && !s.validate_view.off
-        };
-        if !running {
-            if self.tree_update_off_cells(st) && !self.tree_update_keeps_mains_path(st, save)? {
-                return unsupported(TREE_OFF_CELLS);
-            }
-            return Ok(());
+    /// `CurrPage.Update(save)` ran in the SetValue or action of the cells that runs now.
+    pub(super) fn validate_view_update(&self, st: &St, save: bool) {
+        if st.borrow().validate_view.pending.is_none() {
+            return;
         }
         let typed = (!save).then(|| self.page_rec(st).borrow().fields.clone());
         if let Some(p) = st.borrow_mut().validate_view.pending.as_mut() {
             p.update = Some(save);
             p.typed = typed;
         }
-        Ok(())
-    }
-
-    /// Off the cells, `CurrPage.Update(true)` whose filter left the page's row out of the view keeps main's path on a tree: main
-    /// raises no error and saves the typed row, as BC (tests/neighbors/8846-tree-dropped-row DropTreeTrue_FirstRow `none|A2,B,C,`,
-    /// as the neighbor reads on BC, al-runner issue 8846; a view left without rows refuses on main's path).
-    /// Every other off-cell Update on a tree refuses (`tree_update_off_cells`).
-    fn tree_update_keeps_mains_path(&mut self, st: &St, save: bool) -> Result<bool, Signal> {
-        if !save {
-            return Ok(false);
-        }
-        let rec = self.page_rec(st);
-        let key = self.table(&rec)?.primary_key(&rec.borrow().fields);
-        Ok(self.view_index(&rec, &key)?.is_none())
-    }
-
-    /// `CurrPage.Update` in the OnValidate of a control in the repeater, bound to a field of Rec, of a top-level page of
-    /// PageType List with ShowAsTree over a database table, that none of the cells' steps runs now. Every measured tree page of
-    /// that shape saves the row with Update(false) and reads the tree's rows, its hidden child too, where main's refresh saved
-    /// nothing and read only the row (TreeValidateFilterRefresh.al:794 `setname` `P.AGR(B);P.V(C2);P.AGR(C2);P.AGR(C);
-    /// P.AGR(C2);`, `stored1` `A/,C2/,C/,`; :830 Update(true); :866 no change of view; :1012 with OnAfterGetCurrRecord only,
-    /// :1370 without row triggers, the row saved). Page 97499 of ListValidateViewReads.al (:650-:817) reads more rows still, by
-    /// test and not by the steps the test took (:650 `setvalue` four reads, :715 five, with the reads only after it), so no
-    /// cell can measure it: it refuses here too. A page of another type, a part, a temporary table, a header control and
-    /// CurrPage.Update outside a control's OnValidate keep main's path.
-    fn tree_update_off_cells(&self, st: &St) -> bool {
-        let control = {
-            let s = st.borrow();
-            if s.host.is_some() || !s.open {
-                return false;
-            }
-            match s.control_onvalidate.as_ref().and_then(|c| c.control) {
-                Some(i) => i,
-                None => return false,
-            }
-        };
-        if !self.is_list_page(st)
-            || !self.shows_as_tree(st)
-            || !self.has_source(st)
-            || self.page_rec(st).borrow().temporary
-        {
-            return false;
-        }
-        let field = matches!(
-            page_of(&self.engine(), st).controls[control].binding,
-            ir::Binding::Field(_)
-        );
-        field && self.in_repeater(st, control)
     }
 
     /// The refresh `CurrPage.Update` asked for in the OnValidate of the cells' SetValue that runs now
@@ -620,11 +556,6 @@ impl Session {
         if !measured {
             if ran {
                 return unmeasured(Some(page));
-            }
-            // A tree page's refresh off the cells is no longer main's (`tree_update_off_cells`), but where main's is measured
-            // (`tree_update_keeps_mains_path`).
-            if page.tree() && !self.tree_update_keeps_mains_path(st, update == Upd::True)? {
-                return unsupported(TREE_OFF_CELLS);
             }
             let mut s = st.borrow_mut();
             s.validate_view.off = true;
@@ -679,9 +610,7 @@ impl Session {
         }
         let done = match page {
             CellPage::Issue | CellPage::Wide | CellPage::Lines | CellPage::TreeLines => {
-                if let Some(a) = page.assumption() {
-                    assume(a);
-                }
+                assume(page.assumption());
                 self.reread_view_from_row(st, without_curr, without_parts, false)?;
                 // The note `read_list_again_from_row_as` leaves for a refresh without OnAfterGetCurrRecord would end the next
                 // one.
@@ -744,6 +673,7 @@ impl Session {
         without_curr: bool,
         without_parts: bool,
     ) -> Result<bool, Signal> {
+        assume(Assumption::TreeValidateViewRefresh);
         if matches!(page, CellPage::TreeCurr | CellPage::TreeDropCurr) {
             st.borrow_mut().dirty = false;
             return Ok(false);

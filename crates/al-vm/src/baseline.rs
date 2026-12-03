@@ -10,7 +10,6 @@
 
 use crate::Session;
 
-mod install_orders;
 mod shared;
 pub use shared::{NotShared, SharedBaseline};
 
@@ -464,10 +463,11 @@ impl Session {
     /// be accessed.
     pub fn set_company(&mut self, company: &str) -> String {
         let old = std::mem::replace(&mut self.cx.company, company.into()).to_string();
-        if old != company && !self.events.global_setups.is_empty() {
+        if old != company {
             // The per-company part of an install asks for the setup again in each company
             // (install-upgrade/install-triggers/UgInstallTests.al:59 "asked once for each company").
             self.events.global_setups.clear();
+            self.events.failed_asks.clear();
         }
         old
     }
@@ -572,7 +572,6 @@ impl Session {
         self.store = b.store.clone().attached(provider).as_database();
         self.next_guid = b.next_guid;
         self.next_row_version = b.next_row_version;
-        self.forget_held_versions_above(b.next_row_version);
         self.tx.committed_row_version = b.committed_row_version;
         self.autoinc = b.autoinc.clone();
         self.isolated_storage = b.isolated_storage.clone();
@@ -620,9 +619,6 @@ impl Session {
 
 #[cfg(test)]
 mod blob_tests;
-
-#[cfg(test)]
-mod install_order_tests;
 
 #[cfg(test)]
 mod tests {
@@ -741,8 +737,6 @@ mod tests {
             ran_on: None,
         }));
         b.held_logins.runner = b.held_logins.hub.clone();
-        b.held_logins.onrun = b.held_logins.hub.clone();
-        assert!(b.freeze().unwrap().thaw(None).held_logins.onrun.is_some());
         assert!(
             b.freeze()
                 .unwrap()

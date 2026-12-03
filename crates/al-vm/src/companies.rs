@@ -9,8 +9,7 @@
 //! `--companies` (`Session::companies`), `cx_for` refuses a dependency app's per-company table in
 //! another declared company (ADR-046 decision 5) unless the database holds no row of it there
 //! (`starts_empty_in`, amendment 4), and the tables `company_unknown` marks (decision 6). Entry
-//! points: `find_company`, `cx_for`, `change_company`. `Database.CopyCompany` and the Company insert
-//! events of its new row: `copy_company_rows`, `copy_company_insert_event`.
+//! points: `find_company`, `cx_for`, `change_company`.
 
 use crate::Session;
 use crate::records::Rec;
@@ -19,19 +18,13 @@ use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::Value;
 use al_data::{AccessContext, Store, TableDef};
-use al_ir::{BASE_APPLICATION_APP_ID, SYSTEM_APPLICATION_APP_ID};
+use al_ir::BASE_APPLICATION_APP_ID;
 
 /// The object id of the platform's Company table.
 pub(crate) const COMPANY_TABLE: u32 = 2_000_000_006;
 
 /// The company of the corpus CI database other than the session company (record/BfInstallTests.al:47-64).
 const CORPUS_OTHER_COMPANY: &str = "My Company";
-
-/// System Application's User Login table.
-const USER_LOGIN: u32 = 9008;
-
-/// The platform's Windows Language table.
-const WINDOWS_LANGUAGE: u32 = 2_000_000_045;
 
 /// Base Application's Company Information table.
 const COMPANY_INFORMATION: u32 = 79;
@@ -157,6 +150,7 @@ impl Session {
     pub(crate) fn cx_for(&self, rec: &Rec, t: &TableDef) -> Result<AccessContext, Signal> {
         let r = rec.borrow();
         let company = r.company.as_deref().unwrap_or(&self.cx.company);
+        let backed_company = self.backed_companies.iter().any(|known| known == company);
         // ADR-046 decision 5, under the `--companies` opt-in: in a declared company other than the session company only
         // the per-company tables of the apps under test are answered, unless the backup was explicitly selected to supply
         // that company's rows.
@@ -167,7 +161,7 @@ impl Session {
             if !company.is_empty()
                 && company != self.companies[0]
                 && self.companies.iter().any(|c| c == company)
-                && !self.backed_companies.iter().any(|known| known == company)
+                && !backed_company
                 && !self.install_scope
                 && (self.engine.install_facts.get())
                     .is_some_and(|f| f.company_open_elsewhere.contains(&(t.object as usize)))
@@ -179,29 +173,26 @@ impl Session {
                     company = company
                 ));
             }
-            if self.decision_5_covers(company, t, r.temporary) {
+            if !company.is_empty()
+                && company != self.companies[0]
+                && self.companies.iter().any(|c| c == company)
+                && !self
+                    .engine
+                    .install_facts
+                    .get()
+                    .is_some_and(|f| f.under_test_tables.contains(&(t.object as usize)))
+                && !backed_company
+            {
                 if self.starts_empty_in(company, t) {
                     return Ok(AccessContext {
                         company: company.into(),
                         user: self.cx.user.clone(),
                     });
                 }
-                if self.install_reads_user_login(company, t) {
-                    al_builtins::assumptions::assume(
-                        al_builtins::assumptions::Assumption::InstallUserLoginOtherCompany,
-                    );
-                    return Ok(AccessContext {
-                        company: company.into(),
-                        user: self.cx.user.clone(),
-                    });
-                }
-                if self.install_reads_windows_language(company, t) {
-                    return Ok(AccessContext {
-                        company: company.into(),
-                        user: self.cx.user.clone(),
-                    });
-                }
-                return Err(Self::decision_5_refusal(company, t));
+                return unsupported(format!(
+                    "{} in company {company}: what the dependency apps and the platform hold in a company other than the session company is not known; under --companies only the tables of the apps under test are answered there (ADR-046 decision 5)",
+                    t.name
+                ));
             }
             if r.company.is_some()
                 && self.companies.iter().any(|c| c == company)
@@ -238,102 +229,6 @@ impl Session {
             company: company.clone().into(),
             user: self.cx.user.clone(),
         })
-    }
-
-    /// Whether ADR-046 decision 5 applies to a record of table `t` in `company` (under the `--companies` opt-in): a declared
-    /// company other than the session company, a per-company table of neither the apps under test nor a backup that was
-    /// selected to supply that company's rows.
-    fn decision_5_covers(&self, company: &str, t: &TableDef, temporary: bool) -> bool {
-        !self.companies.is_empty()
-            && t.per_company
-            && !temporary
-            && !company.is_empty()
-            && company != self.companies[0]
-            && self.companies.iter().any(|c| c == company)
-            && !self
-                .engine
-                .install_facts
-                .get()
-                .is_some_and(|f| f.under_test_tables.contains(&(t.object as usize)))
-            && !self.backed_companies.iter().any(|known| known == company)
-    }
-
-    fn decision_5_refusal(company: &str, t: &TableDef) -> Signal {
-        Signal::unsupported(format!(
-            "{} in company {company}: what the dependency apps and the platform hold in a company other than the session company is not known; under --companies only the tables of the apps under test are answered there (ADR-046 decision 5)",
-            t.name
-        ))
-    }
-
-    /// Whether a record of `t` in `company` is the install session's read of System Application's User Login in the other
-    /// company of the corpus CI database. BC answers the read there, in company open and in the install code, and the
-    /// install session does not create or change the row (install-upgrade/IsInstallSessionTests.al:90-93, fixtures
-    /// IsInstallSession.al:78-87, :126-143, :176-188, corpus 31df2f4d, 76bf0c44). Which row BC holds there is not measured,
-    /// only that the answer does not change: the store's answer (no row, as nothing wrote one) runs through the assumption
-    /// `install-user-login-other-company`. A write refuses (`refuse_install_other_company_write`); with test data, in another
-    /// company or outside install code the read refuses as decision 5 says.
-    fn install_reads_user_login(&self, company: &str, t: &TableDef) -> bool {
-        self.install_scope
-            && self.engine.test_data.is_none()
-            && company == CORPUS_OTHER_COMPANY
-            && self.is_table_of_app(t, USER_LOGIN, SYSTEM_APPLICATION_APP_ID)
-    }
-
-    /// Whether a record of `t` in `company` is the install session's read of the platform's Windows Language in the other
-    /// company of the corpus CI database or with no company chosen (OnInstallAppPerDatabase). BC reads the same rows there
-    /// as in the session company and in the test session: in the company-open subscriber and OnInstallAppPerCompany of
-    /// both companies and in OnInstallAppPerDatabase, Count, Get of present and missing rows, an equality SetRange with
-    /// FindSet and Next, and a RecordRef checksum over every field of every row (install-upgrade/
-    /// WlInstallWindowsLanguageTests.al:117-129, :156-165, fixtures WlInstallWindowsLanguage.al:61-82, :84-133). The
-    /// whole content of the table is the same, and the provider does not depend on the company: in the other company
-    /// every read is answered. With no company chosen only the measured operations are (`install_blank_company_read`). A
-    /// write refuses (`refuse_install_other_company_write`, and the blank-company refusal of `record_op_inner`); with test
-    /// data, in another company or outside install code the read refuses as before.
-    pub(crate) fn install_reads_windows_language(&self, company: &str, t: &TableDef) -> bool {
-        self.install_scope
-            && self.engine.test_data.is_none()
-            && (company == CORPUS_OTHER_COMPANY || company.is_empty())
-            && self.is_table_of_app(t, WINDOWS_LANGUAGE, crate::platform::objects::al_sema_platform_app_id())
-    }
-
-    /// Whether `method` on `t` with no company chosen is an operation the install session's Windows Language read
-    /// measures there (`install_reads_windows_language`): Count, Get, FindSet and Next (WlInstallWindowsLanguage.al:84-133).
-    pub(crate) fn install_blank_company_read(&self, method: al_builtins::record_op::RecordOp, t: &TableDef) -> bool {
-        use al_builtins::record_op::RecordOp;
-        matches!(
-            method,
-            RecordOp::Count | RecordOp::Get | RecordOp::FindSet | RecordOp::Next
-        ) && self.install_reads_windows_language("", t)
-    }
-
-    /// Whether `t` is table `id` of the app `app_id`.
-    fn is_table_of_app(&self, t: &TableDef, id: u32, app_id: &str) -> bool {
-        let program = &self.engine.program;
-        let obj = &program.objects[t.object as usize];
-        obj.id == Some(id)
-            && program
-                .apps
-                .get(obj.app as usize)
-                .is_some_and(|a| a.id.eq_ignore_ascii_case(app_id))
-    }
-
-    /// A write of `method` to a record an install-session read of the other company covers (`install_reads_user_login`,
-    /// `install_reads_windows_language`) is refused as decision 5 refuses it: only the read is measured.
-    pub(crate) fn refuse_install_other_company_write(
-        &self,
-        rec: &Rec,
-        t: &TableDef,
-        writes: bool,
-    ) -> Result<(), Signal> {
-        let r = rec.borrow();
-        let company = r.company.as_deref().unwrap_or(&self.cx.company);
-        if writes
-            && self.decision_5_covers(company, t, r.temporary)
-            && (self.install_reads_user_login(company, t) || self.install_reads_windows_language(company, t))
-        {
-            return Err(Self::decision_5_refusal(company, t));
-        }
-        Ok(())
     }
 
     /// Whether the per-company table `t` of a dependency app or the platform holds no row in `company`, a declared company
@@ -382,10 +277,7 @@ impl Session {
         company != &*self.cx.company
             && !self.companies.iter().any(|c| c == company)
             && !self.full_copies.contains(company)
-            && program
-                .apps
-                .get(obj.app as usize)
-                .is_some_and(|a| a.id.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID))
+            && self.of_base_application(obj.app)
             && obj.id == Some(COMPANY_INFORMATION)
     }
 
@@ -530,8 +422,7 @@ impl Session {
     /// corpus pin 92031e20): a new Company row with the destination's name, `Evaluation Company` as the source's,
     /// `Display Name` and `Business Profile Id` empty, a new `Id` and `SystemId`; every per-company row of the source as it
     /// is (system fields included); tables that are not per company unchanged. No trigger or table event of a copied row
-    /// and no database trigger runs; the Company's `OnAfterInsertEvent` runs once for the new row. Its insert events:
-    /// [`Session::copy_company_insert_event`].
+    /// and no database trigger runs; the Company's `OnAfterInsertEvent` runs once for the new row.
     fn copy_company_rows(&mut self, source: &str, destination: &str) -> Result<Value, Signal> {
         // Copying the session company inside a test meets the test runner's own row on BC
         // (types/variant/OSmallBuiltins.al:87-90).
@@ -563,8 +454,12 @@ impl Session {
                 "Database.CopyCompany after a write to the Company table in the open transaction (not pinned)",
             );
         }
-        // The Company's database insert trigger during the copy was not observed (Y22CopyCompany.al does not set it up; the
-        // probe of assumption copycompany-company-insert-events cannot: GetDatabaseTableTriggerSetup is cached per session).
+        // The Company's OnBeforeInsertEvent and its database trigger were not observed (Y22CopyCompany.al binds neither).
+        if self.has_listeners(t.object as usize, "onbeforeinsertevent", None)? {
+            return unsupported(
+                "Database.CopyCompany with a subscriber to the Company's OnBeforeInsertEvent (not pinned)",
+            );
+        }
         if self.global_enabled(&t, crate::globaltriggers::GlobalOp::Insert)? {
             return unsupported(
                 "Database.CopyCompany with the database insert trigger on for the Company table (not pinned)",
@@ -579,8 +474,8 @@ impl Session {
         else {
             return unsupported("Database.CopyCompany of a company that has no row in the Company table");
         };
-        let at = |id: u32| crate::hostvalues::position_of(&t, id);
-        let (Some(name_at), Some(evaluation_at), Some(_)) = (at(1), at(2), at(8000)) else {
+        let at = |id: u32| t.fields.iter().position(|f| f.id == id);
+        let (Some(name_at), Some(evaluation_at), Some(id_at)) = (at(1), at(2), at(8000)) else {
             return unsupported("Database.CopyCompany on a Company table without Name, Evaluation Company and Id");
         };
         // Only these fields were observed; a source with any other field set (system fields aside) is not pinned.
@@ -595,8 +490,9 @@ impl Session {
             }
         }
         self.store.copy_company(source, destination);
-        let full_copy = (source == &*self.cx.company || self.full_copies.contains(source))
-            && self.full_copies.insert(destination.to_string());
+        if source == &*self.cx.company || self.full_copies.contains(source) {
+            self.full_copies.insert(destination.to_string());
+        }
         let Value::Record(company) = self.default_value(&al_builtins::value::RtType::Record(t.object, false)) else {
             unreachable!("a record type makes a record")
         };
@@ -607,97 +503,19 @@ impl Session {
                     Signal::Unsupported("Database.CopyCompany: a destination name that is no Company key".into())
                 })?;
             c.fields[evaluation_at] = source_row[evaluation_at].clone();
+            c.fields[id_at] = Value::Guid(self.fresh_guid());
         }
-        // The Id comes after OnBeforeInsertEvent (`copy_company_before_insert`). The insert runs no trigger of the Company
-        // table; its events get RunTrigger true (`copy_company_insert_event`).
-        self.copy_company_insert = true;
+        self.run_trigger_unknown = Some(
+            "the RunTrigger of the Company insert that Database.CopyCompany makes is not pinned (Y22CopyCompany.al does not log it)",
+        );
         let inserted = self.record_op(
             al_builtins::record_op::RecordOp::Insert,
             &company,
             &mut [Value::Boolean(false)],
         );
-        self.copy_company_insert = false;
-        // A failed copy leaves no new company (CopyCompanyInsertEvents.al:276-279, :327-330: the transaction's rollback
-        // takes the rows and the Company row); it is no full copy either.
-        if inserted.is_err() && full_copy {
-            self.full_copies.remove(destination);
-        }
+        self.run_trigger_unknown = None;
         inserted?;
         Ok(Value::Null)
-    }
-
-    /// The Company's insert events of the row [`Session::copy_company_rows`] inserts (assumption
-    /// copycompany-company-insert-events, corpus branch probe-copycompany-insert-events,
-    /// session-system/company/CopyCompanyInsertEvents.al, its pull request not open yet): OnBeforeInsertEvent, then
-    /// OnAfterInsertEvent, once each, both with RunTrigger true (:141, :176). The record_op of the insert raises no other
-    /// event. While the subscribers run the mark is off, so a Company insert they make is an insert of its own.
-    pub(crate) fn copy_company_insert_event(&mut self, t: &TableDef, event: &str, rec: &Rec) -> Result<(), Signal> {
-        self.copy_company_insert = false;
-        let r = match event {
-            "onbeforeinsertevent" => self.copy_company_before_insert(t, rec),
-            "onafterinsertevent" => self.copy_company_after_insert(t, rec),
-            other => unsupported(format!("Database.CopyCompany: the Company's {other} (not measured)")),
-        };
-        self.copy_company_insert = true;
-        r
-    }
-
-    /// OnBeforeInsertEvent of the copy's Company row: its subscribers see a null Id and a SystemId (:177), and the row gets
-    /// its Id after them. A change to Display Name or Evaluation Company is kept (:198, :223-228); an error fails the copy
-    /// (:244, :276-279). The probe's subscriber reads and changes only `Rec` and logs in memory (:13): one that reaches a
-    /// table of the database or commits, or changes another field, refuses.
-    fn copy_company_before_insert(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
-        let Some(id_at) = crate::hostvalues::position_of(t, 8000) else {
-            return unsupported("Database.CopyCompany on a Company table without Id");
-        };
-        if self.listened(t, "onbeforeinsertevent", None)? {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CopycompanyCompanyInsertEvents);
-            let (accesses, commits) = (self.store.accesses(), self.commits);
-            let entered = rec.borrow().fields.clone();
-            let raised = self.raise_table_event(t, "onbeforeinsertevent", rec, None, true, None);
-            if self.store.accesses() != accesses || self.commits != commits {
-                return unsupported(
-                    "Database.CopyCompany: a subscriber of the Company's OnBeforeInsertEvent that reads or writes a table or commits (not measured)",
-                );
-            }
-            raised?;
-            let r = rec.borrow();
-            let kept = |i: usize| [2, 3].contains(&t.fields[i].id);
-            if let Some(i) = (0..t.fields.len())
-                .find(|&i| !kept(i) && !ops::compare(&entered[i], &r.fields[i]).is_ok_and(|o| o.is_eq()))
-            {
-                return unsupported(format!(
-                    "Database.CopyCompany: a subscriber of the Company's OnBeforeInsertEvent that changes {} (not measured)",
-                    t.fields[i].name
-                ));
-            }
-        }
-        let id = self.fresh_guid();
-        rec.borrow_mut().fields[id_at] = Value::Guid(id);
-        Ok(())
-    }
-
-    /// OnAfterInsertEvent of the copy's Company row, as main ran it (Y22CopyCompany.al:136, 'company insert LT Y22 Dst;'),
-    /// with RunTrigger true (CopyCompanyInsertEvents.al:176); an error fails the copy (:295, :327-330). Flagged when a
-    /// subscriber declares RunTrigger: only the probe measures its value.
-    fn copy_company_after_insert(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
-        if !self.listened(t, "onafterinsertevent", None)? {
-            return Ok(());
-        }
-        let engine = self.engine.clone();
-        let declares_run_trigger = self
-            .event_subscribers(t.object as usize, "onafterinsertevent")?
-            .iter()
-            .any(|s| {
-                let r = &engine.program.objects[s.object].routines[s.routine];
-                r.locals[..r.params]
-                    .iter()
-                    .any(|p| p.name.eq_ignore_ascii_case("RunTrigger"))
-            });
-        if declares_run_trigger {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CopycompanyCompanyInsertEvents);
-        }
-        self.raise_table_event(t, "onafterinsertevent", rec, None, true, None)
     }
 
     /// Whether `name` is a company spelled exactly so (`Some(true)`), no company in any case (`Some(false)`), or a

@@ -1,7 +1,0 @@
-# key	entry
-NB WL Tests::OtherCompany_CompanyOpenRead	PINNED tests/al-language/install-upgrade/WlInstallWindowsLanguageTests.al:160
-NB WL Tests::OtherCompany_InstallPerCompanyRead	PINNED tests/al-language/install-upgrade/WlInstallWindowsLanguageTests.al:162
-NB WL Tests::SessionCompany_InstallPerCompanyRead	PINNED tests/al-language/install-upgrade/WlInstallWindowsLanguageTests.al:158
-NB WL Tests::BlankCompany_InstallPerDatabaseRead	PINNED tests/al-language/install-upgrade/WlInstallWindowsLanguageTests.al:164
-NB WL Tests::BlankCompany_InstallPerDatabaseRecordRef	PINNED tests/al-language/install-upgrade/WlInstallWindowsLanguageTests.al:165
-NB WL Tests::OtherCompany_InstallRangeFilterAndFindLast	PINNED tests/al-language/install-upgrade/WlInstallWindowsLanguageTests.al:161

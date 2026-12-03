@@ -5,7 +5,7 @@
 //! SetValue on a field with its own OnValidate, and Rec modified after its save. The probes are read from their copies in the
 //! neighbor app. Delete this file when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption::ListNewLineExtraCodeCoded;
+use al_builtins::assumptions::Assumption::{ListNewLineExtraCode, ListNewLineExtraCodeCoded};
 use al_test_cli::report::Outcome;
 
 /// The field probe, whole, as the neighbor app holds it (its first line says so).
@@ -22,7 +22,10 @@ const NEIGHBORS: &str =
 
 fn assert_flagged_pass(name: &str, r: &Outcome, marks: &[al_builtins::assumptions::Assumption]) {
     assert_eq!(*r, Outcome::Pass, "{name}");
-    assert!(marks.contains(&ListNewLineExtraCodeCoded), "{name}: {marks:?}");
+    assert!(
+        marks.contains(&ListNewLineExtraCodeCoded) && marks.contains(&ListNewLineExtraCode),
+        "{name}: {marks:?}"
+    );
 }
 
 /// The field's own OnValidate runs before the control's: the repro of 8848 and the field that only sets a field pass,
@@ -68,16 +71,15 @@ fn issue_8848_8849_neighbors_are_refused() {
     assert!(ran.is_empty(), "{ran:#?}");
 }
 
-/// A later SetValue on a control with its own OnValidate and a TableRelation stays refused; the same page opened, read and
-/// closed with OK keeps main's outcome.
+/// A later SetValue on a control with its own OnValidate and a TableRelation without a where part to a Text field alone in
+/// its key keeps main's refusal: ListNewLineExtraCodeCodedLaterRelationSixConditions.al:1523 (corpus pull request 1722)
+/// measures no where part only with the target the third field of a three-field key (review of PR 9739, 2026-12-02). The
+/// same page opened, read and closed with OK keeps main's outcome.
 #[test]
-fn issue_8848_table_relation_neighbors_keep_main_or_refuse() {
+fn issue_8848_table_relation_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{FIELD_PROBE}\n{REC_PROBE}\n{NEIGHBORS}"), "LT NT7 Rel Tests");
     assert_eq!(o.len(), 2);
-    let ran: Vec<_> = o
-        .iter()
-        .filter(|(_, r, _)| !matches!(r, Outcome::NotRun(_)))
-        .map(|(name, r, _)| format!("{name}: {r:?}"))
-        .collect();
-    assert!(ran.is_empty(), "{ran:#?}");
+    for (name, r, _) in &o {
+        assert!(matches!(r, Outcome::NotRun(_)), "{name}: {r:?}");
+    }
 }

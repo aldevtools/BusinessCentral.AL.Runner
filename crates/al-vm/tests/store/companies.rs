@@ -923,10 +923,8 @@ fn copy_company_rows_are_apart_from_the_source_after_the_copy() {
 }
 
 #[test]
-fn copy_company_gives_the_company_insert_events_run_trigger_true() {
-    // Assumption copycompany-company-insert-events (corpus branch probe-copycompany-insert-events,
-    // CopyCompanyInsertEvents.al:176): RunTrigger is true in the Company's OnAfterInsertEvent of the copy. Y22CopyCompany.al
-    // does not log it; until the probe, the runner refused a subscriber that read it.
+fn copy_company_refuses_a_company_subscriber_that_reads_run_trigger() {
+    // Y22CopyCompany.al logs the Company OnAfterInsertEvent but not its RunTrigger.
     let extra = r#"
 codeunit 50932 "CP Run Trigger"
 {
@@ -943,190 +941,13 @@ codeunit 50932 "CP Run Trigger"
     end;
 }
 "#;
-    al_builtins::assumptions::take_hits();
-    // The setup's own Insert of the source's Company row (RunTrigger false) logs 4001: it is deleted before the copy.
-    let out = copy_text(
-        extra,
-        "",
-        "L.Get(4001); L.Delete(); CopyCompany('Source', 'Dst'); exit(Format(L.Get(4000)) + Format(L.Get(4001)));",
-    );
-    assert_eq!(out, "YesNo");
-    let hits = al_builtins::assumptions::take_hits();
-    assert!(
-        hits.contains(&al_builtins::assumptions::Assumption::CopycompanyCompanyInsertEvents),
-        "{hits:?}"
-    );
-}
-
-#[test]
-fn copy_company_without_run_trigger_or_before_subscriber_is_a_clean_pass() {
-    // Y22CopyCompany.al:136 pins the OnAfterInsertEvent of a subscriber that does not read RunTrigger: no assumption.
-    al_builtins::assumptions::take_hits();
-    let out = copy_text("", "", "CopyCompany('Source', 'Dst'); exit(Format(L.Get(3003)));");
-    assert_eq!(out, "Yes");
-    let hits = al_builtins::assumptions::take_hits();
-    assert!(
-        !hits.contains(&al_builtins::assumptions::Assumption::CopycompanyCompanyInsertEvents),
-        "{hits:?}"
-    );
-}
-
-/// A SingleInstance codeunit whose static subscribers log the Company's insert events in memory, as the subscriber of
-/// CopyCompanyInsertEvents.al:20-79 (there bound manually) with its modes; `before_body` is extra code of
-/// OnBeforeInsertEvent.
-fn copy_event_subs(before_body: &str) -> String {
-    format!(
-        r#"
-codeunit 50933 "CP Event Subs"
-{{
-    SingleInstance = true;
-    var
-        Mode: Text;
-        EventLog: Text;
-
-    // The setup's Insert of the source's Company row reaches these subscribers too: a test starts its log with SetMode.
-    procedure SetMode(NewMode: Text) begin Mode := NewMode; EventLog := ''; end;
-    procedure GetLog(): Text begin exit(EventLog); end;
-
-    [EventSubscriber(ObjectType::Table, Database::Company, 'OnBeforeInsertEvent', '', false, false)]
-    local procedure OnBeforeInsert(var Rec: Record Company; RunTrigger: Boolean)
-    var
-        Other: Record "CP Row";
-    begin
-        EventLog += 'before ' + Rec.Name + ' ' + Format(RunTrigger) + ' ' + Format(Rec."Evaluation Company") + ' [' + Rec."Display Name"
-            + '] [' + Rec."Business Profile Id" + '] ' + Format(IsNullGuid(Rec.Id)) + Format(IsNullGuid(Rec.SystemId)) + ';';
-        if Mode = 'body' then begin
-            {before_body}
-        end;
-        case Mode of
-            'set':
-                begin
-                    Rec."Display Name" := 'set in before';
-                    Rec."Evaluation Company" := false;
-                end;
-            'before error':
-                Error('before error');
-        end;
-    end;
-
-    [EventSubscriber(ObjectType::Table, Database::Company, 'OnAfterInsertEvent', '', false, false)]
-    local procedure OnAfterInsert(var Rec: Record Company; RunTrigger: Boolean)
-    begin
-        EventLog += 'after ' + Rec.Name + ' ' + Format(RunTrigger) + ' ' + Format(Rec."Evaluation Company") + ' [' + Rec."Display Name"
-            + '] ' + Format(IsNullGuid(Rec.Id)) + Format(IsNullGuid(Rec.SystemId)) + ';';
-        if Mode = 'after error' then
-            Error('after error');
-    end;
-
-    [EventSubscriber(ObjectType::Table, Database::Company, 'OnBeforeModifyEvent', '', false, false)]
-    local procedure OnBeforeModify(var Rec: Record Company; var xRec: Record Company; RunTrigger: Boolean)
-    begin
-        EventLog += 'before modify;';
-    end;
-}}
-"#
-    )
-}
-
-const SUBS_VARS: &str = "Subs: Codeunit \"CP Event Subs\";";
-
-#[test]
-fn copy_company_raises_before_then_after_insert_with_the_measured_row() {
-    // CopyCompanyInsertEvents.al:141, :176-182 (assumption copycompany-company-insert-events): Before then After, once each,
-    // RunTrigger true; in Before the Id is null and the SystemId set; the destination as without the subscriber.
-    al_builtins::assumptions::take_hits();
-    let out = copy_text(
-        &copy_event_subs(""),
-        SUBS_VARS,
-        "Subs.SetMode(''); CopyCompany('Source', 'Dst'); Dst.Get('Dst'); Other.ChangeCompany('Dst');
-         exit(Subs.GetLog() + '|' + Dst.\"Display Name\" + '|' + Format(Dst.\"Evaluation Company\") + '|' + Format(IsNullGuid(Dst.Id)) + '|' + Format(Other.Count()));",
-    );
-    assert_eq!(
-        out,
-        "before Dst Yes Yes [] [] YesNo;after Dst Yes Yes [] NoNo;||Yes|No|2"
-    );
-    let hits = al_builtins::assumptions::take_hits();
-    assert!(
-        hits.contains(&al_builtins::assumptions::Assumption::CopycompanyCompanyInsertEvents),
-        "{hits:?}"
-    );
-}
-
-#[test]
-fn copy_company_keeps_a_change_made_in_before_insert() {
-    // CopyCompanyInsertEvents.al:198, :223-228.
-    let out = copy_text(
-        &copy_event_subs(""),
-        SUBS_VARS,
-        "Subs.SetMode('set'); CopyCompany('Source', 'Dst'); Dst.Get('Dst');
-         exit(Subs.GetLog() + '|' + Dst.\"Display Name\" + '|' + Format(Dst.\"Evaluation Company\"));",
-    );
-    assert_eq!(
-        out,
-        "before Dst Yes Yes [] [] YesNo;after Dst Yes No [set in before] NoNo;|set in before|No"
-    );
-}
-
-#[test]
-fn copy_company_fails_and_leaves_no_company_on_an_error_in_before_insert() {
-    // CopyCompanyInsertEvents.al:244, :276-279: the copy fails with the subscriber's error; no destination company, no rows.
-    let out = copy_text(
-        &copy_event_subs(""),
-        SUBS_VARS,
-        "Subs.SetMode('before error'); asserterror CopyCompany('Source', 'Dst');
-         exit(Subs.GetLog() + '|' + GetLastErrorText() + '|' + GetLastErrorCode() + '|' + Format(Dst.Get('Dst')));",
-    );
-    assert_eq!(out, "before Dst Yes Yes [] [] YesNo;|before error|Dialog|No");
-}
-
-#[test]
-fn copy_company_fails_and_leaves_no_company_on_an_error_in_after_insert() {
-    // CopyCompanyInsertEvents.al:295, :327-330.
-    let out = copy_text(
-        &copy_event_subs(""),
-        SUBS_VARS,
-        "Subs.SetMode('after error'); asserterror CopyCompany('Source', 'Dst');
-         exit(Subs.GetLog() + '|' + GetLastErrorText() + '|' + GetLastErrorCode() + '|' + Format(Dst.Get('Dst')));",
-    );
-    assert_eq!(
-        out,
-        "before Dst Yes Yes [] [] YesNo;after Dst Yes Yes [] NoNo;|after error|Dialog|No"
-    );
-}
-
-fn copy_refusal(before_body: &str) -> String {
-    let tables = format!("{TABLES}{COPY_OBJECTS}{}", copy_event_subs(before_body));
-    match run_with(
+    let tables = format!("{TABLES}{COPY_OBJECTS}{extra}");
+    let r = run_with(
         &tables,
-        &format!("{COPY_VARS}{SUBS_VARS}"),
-        &format!("{COPY_SETUP} Subs.SetMode('body'); CopyCompany('Source', 'Dst');"),
-    ) {
-        Err(Signal::Unsupported(why)) => why.to_string(),
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
-fn copy_company_refuses_a_before_insert_subscriber_that_reads_a_table() {
-    // The probe's subscriber reaches no table (CopyCompanyInsertEvents.al:13): whether the destination's rows or its
-    // Company row exist while the event runs is not measured.
-    let why = copy_refusal("Other.ChangeCompany('Dst'); if Other.IsEmpty() then;");
-    assert!(why.contains("reads or writes a table or commits"), "{why}");
-}
-
-#[test]
-fn copy_company_refuses_a_before_insert_subscriber_that_commits() {
-    let why = copy_refusal("Commit();");
-    assert!(why.contains("reads or writes a table or commits"), "{why}");
-}
-
-#[test]
-fn copy_company_refuses_a_before_insert_subscriber_that_changes_an_unmeasured_field() {
-    // CopyCompanyInsertEvents.al:64-65 changes Display Name and Evaluation Company only.
-    let why = copy_refusal("Rec.\"Business Profile Id\" := 'x';");
-    assert!(why.contains("changes Business Profile Id"), "{why}");
-    let why = copy_refusal("Rec.Name := 'Other';");
-    assert!(why.contains("changes Name"), "{why}");
+        COPY_VARS,
+        &format!("{COPY_SETUP} CopyCompany('Source', 'Dst');"),
+    );
+    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
 }
 
 #[test]

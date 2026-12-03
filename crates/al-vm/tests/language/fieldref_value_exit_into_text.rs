@@ -1,12 +1,11 @@
 //! `exit(FR.Value())` from a procedure that returns a Code[20], a Text, a Text[3], a Text[30] or a Code[3], for a field
 //! of another type (issue 9285): the value's Format text, as FieldRef.Validate converts it, upper-cased into a Code,
-//! StringLengthExceeded past the length. Pinned by recordref-fieldref/fieldref-value-convert/FvcTimestampField.al:443,
-//! :466, :485 ExitValue_* and :214 Field0_InsertedRow, and FvcExitValueMore.al:142-282 ExitValue_*. Outside an en-US session a
+//! StringLengthExceeded past the length. Assumption `fieldref-value-exit-into-text` (corpus PR 1629, merged at
+//! 778b8fc1, recordref-fieldref/fieldref-value-convert/FvcTimestampField.al:443, :466, :485 ExitValue_* and :214
+//! Field0_InsertedRow; corpus PR 1641, FvcExitValueMore.al:142-282 ExitValue_*). Outside an en-US session a
 //! number or an Enum refuses. A Variant variable exited into a Code keeps its TypeConversion error
 //! (types/variant/VaTCompare.al:Concat_After_Conversion), and the exit into a number checks the lowered value, so a
-//! parenthesized `exit((FR.Value()))` meets the conversion error of a Date (issue 9305). The parenthesized exit into a
-//! Code gives the same text for the measured kinds under the assumption fieldref-value-exit-paren; other kinds and
-//! another session language refuse.
+//! parenthesized `exit((FR.Value()))` meets the conversion error of a Date (issue 9305).
 
 const SRC: &str = r#"
 enum 50740 XKind { Extensible = false; value(0; Zero) { } value(1; One) { Caption = 'One Caption'; } }
@@ -24,8 +23,6 @@ table 50741 XRow
         field(8; DateF; Date) { }
         field(9; DurF; Duration) { }
         field(10; CodeF; Code[20]) { }
-        field(11; TextF; Text[30]) { }
-        field(12; GuidF; Guid) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -35,7 +32,6 @@ codeunit 50742 C
     local procedure ExitText(var FR: FieldRef): Text begin exit(FR.Value()); end;
     local procedure ExitCode3(var FR: FieldRef): Code[3] begin exit(FR.Value()); end;
     local procedure ExitParenCode20(var FR: FieldRef): Code[20] begin exit((FR.Value())); end;
-    local procedure ExitParenText(var FR: FieldRef): Text begin exit((FR.Value())); end;
     local procedure ExitParenInteger(var FR: FieldRef): Integer begin exit((FR.Value())); end;
     local procedure ExitVariantCode20(V: Variant): Code[20] begin exit(V); end;
     [TryFunction]
@@ -45,6 +41,7 @@ codeunit 50742 C
             'code20': Result := ExitCode20(FR);
             'text': Result := ExitText(FR);
             'code3': Result := ExitCode3(FR);
+            'paren': Result := ExitParenCode20(FR);
         end;
     end;
     local procedure Seed(var RecRef: RecordRef)
@@ -52,7 +49,6 @@ codeunit 50742 C
     begin
         Row.Id := 1; Row.IntF := 5; Row.BigF := 5000000000L; Row.DecF := 1.5; Row.EnumF := Row.EnumF::One;
         Row.OptF := Row.OptF::Beta; Row.BoolF := true; Row.DateF := 20260115D; Row.DurF := 1500; Row.CodeF := 'AB-1';
-        Row.TextF := 'Mixed Case'; Row.GuidF := '{1B2C3D4E-5F60-4A7B-8C9D-0E1F2A3B4C5D}';
         Row.Insert();
         RecRef.Open(Database::XRow); RecRef.FindFirst();
     end;
@@ -78,34 +74,13 @@ codeunit 50742 C
         if not TryExit(FR, 'code20', Result) then exit('E: ' + GetLastErrorText());
         exit(Format(Result = Format(FR.Value())) + '|' + Format(Result <> ''));
     end;
-    procedure Paren(FieldNo: Integer): Text
-    var RecRef: RecordRef; FR: FieldRef;
+    procedure Paren(): Text
+    var RecRef: RecordRef; FR: FieldRef; Result: Text;
     begin
         Seed(RecRef);
-        FR := RecRef.Field(FieldNo);
-        exit(ExitParenCode20(FR));
-    end;
-    procedure ParenText(FieldNo: Integer): Text
-    var RecRef: RecordRef; FR: FieldRef;
-    begin
-        Seed(RecRef);
-        FR := RecRef.Field(FieldNo);
-        exit(ExitParenText(FR));
-    end;
-    procedure ParenInteger(FieldNo: Integer): Integer
-    var RecRef: RecordRef; FR: FieldRef;
-    begin
-        Seed(RecRef);
-        FR := RecRef.Field(FieldNo);
-        exit(ExitParenInteger(FR));
-    end;
-    procedure ParenGerman(FieldNo: Integer): Text
-    var RecRef: RecordRef; FR: FieldRef;
-    begin
-        Seed(RecRef);
-        FR := RecRef.Field(FieldNo);
-        GlobalLanguage(1031);
-        exit(ExitParenCode20(FR));
+        FR := RecRef.Field(2);
+        TryExit(FR, 'paren', Result);
+        exit(Result);
     end;
     procedure ParenDateIntoInteger(): Integer
     var RecRef: RecordRef; FR: FieldRef;
@@ -192,73 +167,9 @@ fn the_timestamp_exited_as_a_code_is_its_format_text() {
     assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "Timestamp")), "Yes|Yes");
 }
 
-fn paren(proc: &str, field: i32) -> Result<al_builtins::value::Value, al_builtins::native::Signal> {
-    al_testkit::run_with(SRC, "C", proc, vec![al_builtins::value::Value::Integer(field)]).map(|r| r.0)
-}
-
-/// A parenthesized exit into a Code or Text gives the text of the plain exit and marks fieldref-value-exit-paren, a
-/// Code, Text and Guid field too (FvcExitParen.al Paren_Code20, Paren_TextLetters, Paren_Guid, corpus PR 1727); a
-/// Boolean in another session language refuses.
 #[test]
-fn a_parenthesized_exit_into_a_code_or_text_is_assumed() {
-    use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
-    for (proc, field, text) in [
-        ("Paren", 2, "5"),
-        ("Paren", 5, "ONE CAPTION"),
-        ("Paren", 7, "YES"),
-        ("Paren", 10, "AB-1"),
-        ("Paren", 11, "MIXED CASE"),
-        ("ParenText", 11, "Mixed Case"),
-        ("ParenText", 12, "{1B2C3D4E-5F60-4A7B-8C9D-0E1F2A3B4C5D}"),
-    ] {
-        clear_hits();
-        assert_eq!(al_testkit::text(paren(proc, field)), text, "{proc} {field}");
-        assert!(
-            take_hits().contains(&Assumption::FieldRefValueExitParen),
-            "{proc} {field}"
-        );
-    }
-    clear_hits();
-    assert_eq!(
-        al_testkit::error_message(paren("Paren", 12)),
-        "The length of the string is 38, but it must be less than or equal to 20 characters. Value: {1B2C3D4E-5F60-4A7B-8C9D-0E1F2A3B4C5D}"
-    );
-    assert!(take_hits().contains(&Assumption::FieldRefValueExitParen));
-    let r = paren("ParenGerman", 7);
-    assert!(
-        matches!(&r, Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("exit((FieldRef.Value()))")),
-        "{r:?}"
-    );
-}
-
-/// A parenthesized exit into an Integer: a Boolean true is 1, a Code, Text or Guid raises BC's Conversion error, each
-/// marking fieldref-value-exit-paren (FvcExitParen.al Paren_BooleanTrue, Paren_Code20, Paren_TextDigits, Paren_Guid,
-/// corpus PR 1727).
-#[test]
-fn a_parenthesized_exit_into_an_integer_takes_the_probe_cells() {
-    use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
-    clear_hits();
-    assert!(matches!(
-        paren("ParenInteger", 7),
-        Ok(al_builtins::value::Value::Integer(1))
-    ));
-    assert!(take_hits().contains(&Assumption::FieldRefValueExitParen));
-    for (field, nav) in [(10, "NavCode"), (11, "NavText"), (12, "NavGuid")] {
-        clear_hits();
-        assert_eq!(
-            al_testkit::error_message(paren("ParenInteger", field)),
-            format!("Unable to convert from Microsoft.Dynamics.Nav.Runtime.{nav} to System.Int32."),
-            "field {field}"
-        );
-        assert!(
-            take_hits().contains(&Assumption::FieldRefValueExitParen),
-            "field {field}"
-        );
-    }
-}
-
-#[test]
-fn a_parenthesized_exit_into_a_number_converts_as_the_plain_one() {
+fn a_parenthesized_exit_converts_as_the_plain_one() {
+    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "Paren")), "5");
     // FvcTemporalIntoNumberPlaces.al:382 Date1_Places `exit` (corpus PR 1629; issue 9265).
     assert_eq!(
         al_testkit::error_message(al_testkit::run_in(SRC, "C", "ParenDateIntoInteger")),

@@ -59,8 +59,10 @@ impl Session {
         r.temporary && r.key == 0 && r.ascending && r.filters.is_empty()
     }
 
-    /// Whether the rows the client holds are no longer what the table has (a row gone or changed).
-    pub(super) fn held_rows_changed(&mut self, st: &St) -> Result<bool, Signal> {
+    /// Whether the rows the client holds are no longer what the table has: a row gone, changed, or written since the write
+    /// mark `since` (a value of `Session::write_mark`, taken before the trigger ran), also with the values it had
+    /// (a DeleteAll and an Insert of the same row: al-vm `tree_refill_by_validate` tests; `row_writes.rs`).
+    pub(super) fn held_rows_changed(&mut self, st: &St, since: i64) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let held: Vec<WindowRow> = st.borrow().window.clone();
         for w in &held {
@@ -71,6 +73,11 @@ impl Session {
             if !matches!(self.record_op(RecordOp::Get, &probe, &mut pk)?, Value::Boolean(true))
                 || !Self::same_values(&probe.borrow().fields, &w.stored)
             {
+                return Ok(true);
+            }
+            let table = self.table(&rec)?;
+            let fields = probe.borrow().fields.to_vec();
+            if self.row_written_at(&probe, &table, &fields)?.is_some_and(|m| m > since) {
                 return Ok(true);
             }
         }
@@ -244,7 +251,7 @@ impl Session {
     /// (al-runner issue 6029; RmTempRefill.al TD_RefillFewer_WithCurrRecord_*, the reads below). Without OnAfterGetCurrRecord,
     /// Rec on another row of the view, and more rows than a window, are refused.
     /// Returns whether it handled the action.
-    pub(super) fn reread_after_refill_to_fewer_rows(&mut self, st: &St) -> Result<bool, Signal> {
+    pub(super) fn reread_after_refill_to_fewer_rows(&mut self, st: &St, since: i64) -> Result<bool, Signal> {
         if !self.temp_refill_shape_any_current(st) {
             return Ok(false);
         }
@@ -252,7 +259,7 @@ impl Session {
         // UJ_Temp_List_OneRowRebuilt `same key`: `invoke;R:1;R:1;R:1;R:1;C:1;`).
         let list = self.temp_list_without_writes(st);
         let gone = if list {
-            self.held_rows_changed(st)?
+            self.held_rows_changed(st, since)?
         } else {
             self.held_row_gone(st)?
         };
@@ -511,7 +518,7 @@ impl Session {
         // A tree part in another key whose action leaves it on another place of its view (or on none: R6889RealShape.al:1213
         // RunStep4 starts on an empty part and the reads of :1406 `R20;R20;R20;R10;R20;R20;R20;C20;R10;R10;R10;C10` are a different
         // walk) is not pinned.
-        if !once_more && at.is_some() && self.shows_as_tree(st) {
+        if !once_more && at.is_some() && self.part_is_tree(st) {
             return unsupported(
                 "an action of a tree part sorted by another key than the primary key, other than on the second of three rows or the first of two (the reads are not pinned)",
             );

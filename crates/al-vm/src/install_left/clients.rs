@@ -189,16 +189,11 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         unpinned_event_depth,
         skip_dependency_subscribers,
         not_installed_apps,
-        order_unknown_apps,
-        order_unknown_hits,
-        install_written,
-        install_rows,
-        setup_no_ops,
         db_setup_table,
         marked_uses,
         raise_watch,
-        trial,
         global_setups: _,
+        failed_asks,
     } = e;
     let crate::platform::EventStats {
         calls: _,
@@ -210,15 +205,9 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         no_client_test_session: _,
         // `Session::set_own_login`: set by al-testrun on a test codeunit's session after it is made, never on install code's.
         own_login: _,
+        // `Session::mark_identity_reads`: set by al-testrun on a test codeunit's session, never on install code's.
+        identity_marks: _,
     } = &**event_stats;
-    let crate::order_trial::TrialState {
-        allowed,
-        picked,
-        depth,
-        wrote,
-        read,
-        guarded,
-    } = trial;
     vec![
         reads::live_as_new(
             page_held.is_empty(),
@@ -263,30 +252,17 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         reads::as_new(next_carried_kept.is_empty(), "events.next_carried_kept"),
         reads::as_new(publisher_var_lens.is_empty(), "events.publisher_var_lens"),
         reads::as_new(*unpinned_event_depth == 0, "events.unpinned_event_depth"),
+        // Noted only in the host's session (setup_ask_cells.rs), never in an install session.
+        reads::as_new(failed_asks.is_empty(), "events.failed_asks"),
         reads::elsewhere(
             !skip_dependency_subscribers,
             "events.skip_dependency_subscribers",
             BOOKKEEPING,
         ),
         reads::elsewhere(not_installed_apps.is_none(), "events.not_installed_apps", BOOKKEEPING),
-        reads::elsewhere(order_unknown_apps.is_none(), "events.order_unknown_apps", BOOKKEEPING),
-        reads::elsewhere(
-            order_unknown_hits.borrow().is_empty(),
-            "events.order_unknown_hits",
-            BOOKKEEPING,
-        ),
-        reads::elsewhere(install_written.is_none(), "events.install_written", BOOKKEEPING),
-        reads::elsewhere(install_rows.is_none(), "events.install_rows", BOOKKEEPING),
-        reads::elsewhere(setup_no_ops.is_empty(), "events.setup_no_ops", BOOKKEEPING),
         reads::elsewhere(db_setup_table.is_none(), "events.db_setup_table", BOOKKEEPING),
         reads::elsewhere(marked_uses.is_none(), "events.marked_uses", BOOKKEEPING),
         reads::elsewhere(raise_watch.is_none(), "events.raise_watch", BOOKKEEPING),
-        reads::as_new(!allowed, "events.trial.allowed"),
-        reads::as_new(picked.is_empty(), "events.trial.picked"),
-        reads::as_new(*depth == 0, "events.trial.depth"),
-        reads::as_new(wrote.is_none(), "events.trial.wrote"),
-        reads::as_new(read.is_empty(), "events.trial.read"),
-        reads::as_new(guarded.is_empty(), "events.trial.guarded"),
     ]
 }
 
@@ -307,9 +283,8 @@ pub(crate) fn coverage_at_rest(c: &CoverageState) -> bool {
         impact_on,
         cells,
         profiler,
-        install_footprint,
-        footprint_on,
         stop_left,
+        watch_sites,
     } = c;
     !code_coverage
         && coverage_counts.is_none()
@@ -318,15 +293,15 @@ pub(crate) fn coverage_at_rest(c: &CoverageState) -> bool {
         && !impact_on
         && cells.as_ref().is_none_or(|tap| tap.record == Default::default())
         && profiler.is_none()
-        && install_footprint.borrow().is_none()
-        && !footprint_on
         && stop_left.is_off()
+        && watch_sites.is_none()
 }
 
 /// What AL code reads of the coverage state, in a form equal values share: `CodeCoverageLog()` answers `code_coverage`
 /// (sessionops.rs, codeunits/TestCodeCoverageStartStop.al:30-102), and the Code Coverage tables are written from `recorder` (platform/coverage.rs).
 /// The rest is the runner's own record of the run, which no AL code reads: the statement counts, the impact trace, the
-/// cell tap, the profiler, the install footprint and the mark of stopped Company Triggers (`stop_left.rs`). Stopped
+/// cell tap, the profiler, the mark of stopped Company Triggers (`stop_left.rs`) and the sites of
+/// watched tables (`faultsite.rs`). Stopped
 /// Company Triggers must leave it as they found it (review of PR 9620, round 4).
 pub(crate) fn coverage_read_by_al(c: &CoverageState) -> String {
     let CoverageState {
@@ -337,9 +312,8 @@ pub(crate) fn coverage_read_by_al(c: &CoverageState) -> String {
         impact_on: _,
         cells: _,
         profiler: _,
-        install_footprint: _,
-        footprint_on: _,
         stop_left: _,
+        watch_sites: _,
     } = c;
     content(&(code_coverage, recorder))
 }
@@ -382,10 +356,12 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         failed_trigger: _,
         // A counter read only as a difference over one SaveAs run.
         reports_started: _,
-        // Read only while `reports_started` holds the count the last SaveAs run expects and a report trigger runs.
+        // Set only while a SaveAs run is in progress, and cleared when it ends.
         save_run: _,
         // Weak references, read only by a RunRequestPage during a SaveAs run.
         report_methods_ran: _,
+        // Set and restored around each report method call.
+        fresh_receiver: _,
         flow_unwind,
         request_only_page,
         // With `print_only_if_detail`: held to false by [`report_as_new`], compared by value by [`report_stop`].

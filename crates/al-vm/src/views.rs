@@ -373,7 +373,8 @@ impl Session {
             .filter(|f| f.field == pos && f.group == r.filter_group)
             .map(|f| {
                 self.enum_ml_filter_check(&table, f)?;
-                // `<>'XYZ-* '`: record/filters/PlaceholderWildcardSuffix.al:221, :223.
+                // `<>'XYZ-* '`: corpus PR 1503 (open) record/filters/PlaceholderWildcardSuffix.al Text_NotEqualPlaceholder_StarSuffixValues;
+                // assumption `filter-placeholder-wildcard-edges`.
                 if let Some(p) = f.expr.edge_blank_not_like() {
                     return Ok(format!("<>'{p}'"));
                 }
@@ -900,15 +901,45 @@ impl Session {
 /// inside quotes do not count, see [`balanced`]). `None` when the view does not read so. The one reader of a view's
 /// structure: `set_view_in`, [`view_clauses`] and the page metadata view (`platform/pages.rs`) all read through it.
 pub(crate) fn view_parts(view: &str) -> Option<Vec<(String, &str)>> {
+    let parts = view_parts_as_written(view)?;
+    Some(
+        parts
+            .into_iter()
+            .map(|(word, inner)| (word.to_ascii_uppercase(), inner))
+            .collect(),
+    )
+}
+
+/// [`view_parts`] with each word as the view writes it (its case kept).
+pub(crate) fn view_parts_as_written(view: &str) -> Option<Vec<(&str, &str)>> {
     let mut out = Vec::new();
     let mut rest = view.trim();
     while !rest.is_empty() {
         let open = rest.find('(')?;
         let (inner, after) = balanced(&rest[open..])?;
-        out.push((rest[..open].trim().to_ascii_uppercase(), inner));
+        out.push((rest[..open].trim(), inner));
         rest = after.trim();
     }
     Some(out)
+}
+
+/// The fields of a view that is exactly `SORTING(fields) ORDER(ASCENDING)` or `ORDER(DESCENDING)`, read by [`view_parts`],
+/// and whether it is ascending; `None` for every other view (a WHERE part, no ORDER, a field the table does not have).
+pub(crate) fn sorting_only(t: &TableDef, view: &str) -> Option<(Vec<usize>, bool)> {
+    let parts = view_parts(view)?;
+    let [(sorting, fields), (order, direction)] = parts.as_slice() else {
+        return None;
+    };
+    let ascending = match direction.trim().to_ascii_uppercase().as_str() {
+        "ASCENDING" => true,
+        "DESCENDING" => false,
+        _ => return None,
+    };
+    let fields = split_top(fields, ',')
+        .into_iter()
+        .map(|f| field_by_name(t, f.trim()))
+        .collect::<Option<Vec<_>>>()?;
+    (sorting == "SORTING" && order == "ORDER").then_some((fields, ascending))
 }
 
 /// The field of a view that is exactly one `WHERE(field = CONST(value))` condition and nothing else, read by [`view_parts`];
@@ -1286,7 +1317,7 @@ fn balanced_with(s: &str, quotes: bool) -> Option<(&str, &str)> {
 }
 
 /// `s` split at each `sep` outside parentheses and quotes (see `balanced`).
-fn split_top(s: &str, sep: char) -> Vec<&str> {
+pub(crate) fn split_top(s: &str, sep: char) -> Vec<&str> {
     split_top_with(s, sep, true).unwrap_or_else(|| split_top_with(s, sep, false).unwrap_or_else(|| vec![s]))
 }
 
@@ -1318,10 +1349,7 @@ fn field_by_name(t: &TableDef, name: &str) -> Option<usize> {
     if let Some(p) = t.fields.iter().position(|f| f.name.eq_ignore_ascii_case(name)) {
         return Some(p);
     }
-    name.get(..5)
-        .filter(|p| p.eq_ignore_ascii_case("field"))
-        .and_then(|_| name[5..].parse::<u32>().ok())
-        .and_then(|id| t.fields.iter().position(|f| f.id == id))
+    crate::view_unknown::field_number(name).and_then(|id| t.fields.iter().position(|f| f.id == id))
 }
 
 /// The members of an enum for a text filter: the captions first, then the names (see `filter::parse_filter_with`). A value

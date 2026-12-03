@@ -22,7 +22,7 @@ use al_data::TableDef;
 use al_ir as ir;
 
 /// The refusal of a query over the Field table other than `Query.Open` of one Field data item and no trigger.
-const FIELD_TABLE_QUERY_REFUSAL: &str = "a query over the Field table other than Query.Open of one Field data item and no trigger (not measured; FieldRelationFieldNoReaders.al:327-353 pins only that Open)";
+const FIELD_TABLE_QUERY_REFUSAL: &str = "a query over the Field table other than Query.Open of one Field data item and no trigger (not measured; docs/probes-needed.md, relation-field-no-readers)";
 use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -244,10 +244,13 @@ impl Session {
             return Ok(Value::Boolean(true));
         }
         match method {
-            "Open" if self.field_table_query_open(def, object) => Err(crate::transactions::al_error_code(
-                "A query cannot be based on a virtual table. Please contact your system administrator.",
-                "DB:Ok",
-            )),
+            "Open" if self.field_table_query_open(def, object) => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RelationFieldNoReaders);
+                Err(crate::transactions::al_error_code(
+                    "A query cannot be based on a virtual table. Please contact your system administrator.",
+                    "DB:Ok",
+                ))
+            }
             "Open" if self.field_table_query(def) => unsupported(FIELD_TABLE_QUERY_REFUSAL),
             "Open" => {
                 // Opening an open query is not an error (queries/TestQueryRuntimeContracts.al:
@@ -803,7 +806,7 @@ impl Session {
             return unsupported("the caption of a Count column without a Caption property (not pinned)");
         };
         let t = self.engine.tables[def.items[c.item].table].clone().expect("table");
-        match self.field_caption_written(&t, field)? {
+        match self.field_caption_written(&t, field, false)? {
             crate::recmeta::WrittenCaption::Text(caption) => Ok(caption),
             crate::recmeta::WrittenCaption::Class(class) => unsupported(format!(
                 "the caption of query column {} whose field's CaptionClass `{class}` the platform translates (not pinned for a query column)",
@@ -1065,8 +1068,8 @@ impl Session {
 
     /// `Query.Open` of query object `object` raises 'A query cannot be based on a virtual table. ...' (code DB:Ok) when its one
     /// data item is the Field table and it has no trigger: plain columns, a run-time filter on RelationFieldNo, a
-    /// DataItemTableFilter and a ColumnFilter on it alike (metadata/platform-tables/FieldRelationFieldNoReaders.al:27-73,
-    /// :327-353). Every other query over the Field table is refused at Open and in `query_rows`.
+    /// DataItemTableFilter and a ColumnFilter on it alike (corpus PR 1477, FieldRelationFieldNoReaders.al:27-73, :327-353; assumption
+    /// relation-field-no-readers). Every other query over the Field table is refused at Open and in `query_rows`.
     fn field_table_query_open(&self, def: &ir::Query, object: usize) -> bool {
         let one_field_item = matches!(def.items.as_slice(), [item] if self.field_table_object(item.table));
         let triggers = self.engine.program.objects[object]

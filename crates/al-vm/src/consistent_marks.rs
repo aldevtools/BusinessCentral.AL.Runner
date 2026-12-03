@@ -16,7 +16,8 @@
 //! (`fail_probe_end`): a mark marked again by another variable, a FieldError, a filtered argument, a Commit inside the run.
 //! The record argument is read once, for every entry, by `arg_facts.rs`; the argument shapes these entries serve that no
 //! corpus cell measures yet (al-runner issues 9151, 9157, 9184) also run through `guarded-run-consistent-arg`. Every other
-//! shape is refused.
+//! shape is refused. The posting preview and Post action shapes of corpus PR 1709 (errors/ConsistentGuardedRunPreviewArgs.al)
+//! run through `guarded-run-consistent-preview` (`preview_args.rs`).
 //!
 //! Entry points: `Session::set_consistent`; `mark_snapshot`, `refuse_write_and_mark_at_run_start` and
 //! `guarded_run_end_marks` (by `codeunit_run`); `commit_mark_error` (by `commit_builtin`); `inconsistent_error`; `refuse_inconsistent_end` (an unguarded run, a
@@ -30,14 +31,24 @@ use al_builtins::filter::FieldFilter;
 use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, Value};
 use al_ir::FieldFacts;
+pub(crate) use other_vars::{BufferWrite, OtherUse, OtherUses};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 mod arg_facts;
+mod other_vars;
 mod page_args;
 mod page_view;
+mod posting_entry;
+mod preview_args;
+mod set_site;
 use arg_facts::{ArgFacts, ArgMarks, ArgTable};
-pub(crate) use page_view::{page_view_copied, page_view_ended};
+pub(crate) use page_view::{
+    page_view_copied, page_view_ended, page_view_group0_follow, page_view_group0_kept, page_view_into_variant,
+    page_view_opened,
+};
+pub(crate) use set_site::MarkerUses;
+use set_site::SetSite;
 
 /// How the variables of a table have called `Consistent` on its mark.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -69,6 +80,38 @@ pub(crate) struct ConsistentMark {
     /// The variable whose `Consistent(false)` gave `MarkedAgainByAnother`.
     again_by: Weak<RefCell<RecordState>>,
     pub(crate) state: MarkState,
+    /// The session's commit count when the mark was set (`Session::commits`): `consistent_marks/preview_args.rs` reads
+    /// whether a lifted mark was set after a Commit of the run.
+    pub(crate) commits_at_set: u64,
+    /// Where the setter called `Consistent(false)` (`set_site.rs`), and where it called `Consistent(true)` that lifted it.
+    site: SetSite,
+    lift_site: Option<SetSite>,
+    /// Where the variable that gave `MarkedAgainByAnother` called it, then each later `Consistent(true)` that left the mark
+    /// so (`true`: by the setter, `false`: by that variable) and where (read only by `preview_args.rs`).
+    again_site: Option<SetSite>,
+    after_again: Vec<(bool, SetSite)>,
+}
+
+impl ConsistentMark {
+    /// The addresses (`Weak::as_ptr`) of the variables that called `Consistent(false)` on this mark: the setter, and the
+    /// variable that marked it again when one did.
+    pub(crate) fn markers(&self) -> impl Iterator<Item = *const RefCell<RecordState>> + '_ {
+        let again = (self.state == MarkState::MarkedAgainByAnother).then_some(self.again_by.as_ptr());
+        std::iter::once(self.by.as_ptr()).chain(again)
+    }
+
+    /// No variable but the setter called `Consistent(true)` on this mark: `released_by` names no variable, and the mark is
+    /// the setter's as set (`Marked`) or marked again by another variable and since then lifted only by the setter
+    /// (`MarkedAgainByAnother`, every `after_again` entry the setter's). A `Consistent(true)` by the variable that marked it
+    /// again, or by a third one, is a release by a variable that did not set it.
+    pub(crate) fn kept_unreleased(&self) -> bool {
+        let by_setter_only = match self.state {
+            MarkState::Marked => true,
+            MarkState::MarkedAgainByAnother => self.after_again.iter().all(|&(by_setter, _)| by_setter),
+            MarkState::ReleasedByAnother | MarkState::Unmeasured => false,
+        };
+        by_setter_only && self.released_by.ptr_eq(&Weak::new())
+    }
 }
 
 /// The record a guarded `Codeunit.Run` hands to OnRun, as the end-of-run check reads it.
@@ -98,10 +141,7 @@ impl RunArg {
             None => RunArg::None,
             Some(Value::Record(r)) => {
                 let r = r.borrow();
-                let fields = page_args::ArgFields {
-                    facts: field_facts.get(r.table as usize).map_or(&[][..], Vec::as_slice),
-                    table: tables.get(r.table as usize).and_then(Option::as_deref),
-                };
+                let fields = page_args::ArgFields::of(r.table, field_facts, tables);
                 RunArg::Record {
                     table: r.table,
                     temporary: r.temporary,
@@ -220,10 +260,18 @@ pub(crate) struct RunStart<'a> {
     pub(crate) marks_dropped_inside: bool,
     /// A guarded run started inside this one (`GuardedBody::runs_inside`).
     pub(crate) runs_inside: bool,
+    /// What variables that had called `Consistent` on a mark did after it (`GuardedBody::marker_uses`).
+    pub(crate) marker_uses: MarkerUses,
+    /// Only Microsoft's code made the run's `Consistent` calls and noted uses (`GuardedBody::microsoft_code_only`).
+    pub(crate) microsoft_code_only: bool,
+    /// What variables that never marked did after a mark was set in the run (`GuardedBody::other_uses`).
+    pub(crate) other_uses: Option<&'a OtherUses>,
     /// The marks a `Consistent(true)` lifted while the run ran (`GuardedBody::lifted`).
     pub(crate) lifted: &'a [ConsistentMark],
     /// The frames below the run: the caller of `Codeunit.Run` is at index `caller_frame - 1` of `Session::frames`.
     pub(crate) caller_frame: usize,
+    /// The object index of the codeunit the run runs.
+    pub(crate) run_object: usize,
 }
 
 /// How a guarded `Codeunit.Run` ended.
@@ -367,11 +415,18 @@ impl Session {
             let r = rec.borrow();
             (r.table, r.temporary)
         };
+        self.note_use_frames();
         if temporary {
             assume(Assumption::GuardedRunConsistentEnd);
         }
         let Some(i) = self.tx.open.inconsistent.iter().position(|m| m.table == table) else {
             if !consistent {
+                let lifted_before = self
+                    .tx
+                    .guarded_bodies
+                    .last()
+                    .and_then(|b| b.lifted.iter().rfind(|m| m.table == table));
+                let site = self.set_site(rec, lifted_before.map(|m| &m.by));
                 self.tx.open.inconsistent.push(ConsistentMark {
                     table,
                     by: Rc::downgrade(rec),
@@ -379,15 +434,22 @@ impl Session {
                     released_by: Weak::new(),
                     again_by: Weak::new(),
                     state: MarkState::Marked,
+                    commits_at_set: self.commits,
+                    site,
+                    lift_site: None,
+                    again_site: None,
+                    after_again: Vec::new(),
                 });
             }
             return Ok(());
         };
+        let setter = self.tx.open.inconsistent[i].by.clone();
+        let site = self.set_site(rec, Some(&setter));
         let mark = &mut self.tx.open.inconsistent[i];
         let is = |w: &Weak<RefCell<RecordState>>| w.upgrade().is_some_and(|b| Rc::ptr_eq(&b, rec));
         let (same, releaser, again) = (is(&mark.by), is(&mark.released_by), is(&mark.again_by));
         match (mark.state, same, consistent) {
-            (MarkState::Marked, true, true) => self.lift_mark(i),
+            (MarkState::Marked, true, true) => self.lift_mark(i, site),
             (MarkState::Marked, true, false) => {}
             (MarkState::Marked, false, true) if !temporary => {
                 mark.state = MarkState::ReleasedByAnother;
@@ -400,14 +462,17 @@ impl Session {
             {
                 mark.state = MarkState::MarkedAgainByAnother;
                 mark.again_by = Rc::downgrade(rec);
+                mark.again_site = Some(site);
             }
             // Consistent(true) by the setter or by the variable that marked it again (steps `txa`, `txc`).
-            (MarkState::MarkedAgainByAnother, _, true) if !temporary && (same || again) => {}
+            (MarkState::MarkedAgainByAnother, _, true) if !temporary && (same || again) => {
+                mark.after_again.push((same, site))
+            }
             // Consistent(true) on the database variable that set the mark, after another one's: lifted
             // (ConsistentGuardedRunEnd.al Commit_FalseOnOneVariable_TrueOnAnother_ThenTrueOnFirst).
             (MarkState::ReleasedByAnother, true, true) if !temporary => {
                 assume(Assumption::GuardedRunConsistentEnd);
-                self.lift_mark(i);
+                self.lift_mark(i, site);
             }
             _ => mark.state = MarkState::Unmeasured,
         }
@@ -415,8 +480,9 @@ impl Session {
     }
 
     /// `Consistent(true)` lifts the mark at index `i`: each guarded run that is running keeps it (`GuardedBody::lifted`).
-    fn lift_mark(&mut self, i: usize) {
-        let mark = self.tx.open.inconsistent.remove(i);
+    fn lift_mark(&mut self, i: usize, site: SetSite) {
+        let mut mark = self.tx.open.inconsistent.remove(i);
+        mark.lift_site = Some(site);
         for body in &mut self.tx.guarded_bodies {
             body.lifted.push(mark.clone());
         }
@@ -536,6 +602,9 @@ impl Session {
         if let Some(entry) = page_end {
             assume(entry);
             facts.assume_if_lifted();
+            return Ok(None);
+        }
+        if self.preview_run_end(&start, &facts, &after, end, top_level) {
             return Ok(None);
         }
         Err(Signal::unsupported(format!(

@@ -1,10 +1,10 @@
 //! Al-runner issue 8882: a control's OnValidate that calls CurrPage.Update(false) on a tree page (ShowAsTree), over rows and
-//! with calls the cells of pin pages/currpage/TreeValidateFilterRefresh.al do not hold (al-vm pages/validate_view_refresh.rs).
-//! The cells of pin pages/currpage/TreeValidateFilterShapes.al and the
+//! with calls the cells of corpus pull request 1539 do not hold (al-vm pages/validate_view_refresh.rs, assumption
+//! tree-validate-view-refresh). The cells of corpus pull request 1554 (pages/currpage/TreeValidateFilterShapes.al) and the
 //! neighbors past them, as the neighbor app tests/neighbors/8882-tree-shapes holds them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
-use super::validate_view_refresh_8698::TREE_OFF;
+use al_builtins::assumptions::Assumption::TreeValidateViewRefresh;
 use al_test_cli::report::Outcome;
 
 const PROBE: &str = include_str!("../../../../tests/neighbors/8882-tree-shapes/src/Probe.al");
@@ -19,24 +19,23 @@ fn shape_cells_pass() {
     o.extend(outcomes(PROBE, "LT TVS Drop Tests"));
     let bad: Vec<_> = o
         .iter()
-        .filter(|(_, r, marks)| *r != Outcome::Pass || !marks.is_empty())
+        .filter(|(_, r, marks)| *r != Outcome::Pass || *marks != [TreeValidateViewRefresh])
         .collect();
     assert!(o.len() == 12 && bad.is_empty(), "{o:#?}");
 }
 
-/// The neighbors past the cells, each measured on BC: rows of one group under the first row, five rows, a cell's rows on the
-/// page with both row triggers, Expand(true) on the first row there; the filter leaving the last of four top-level rows out, or
-/// the first row whose children stay. Main failed each of them; they refuse (al-vm `tree_update_off_cells`). Update(true) from
-/// the first row keeps main's path, which refuses.
+/// The neighbors past the cells keep main's path, each measured on BC: rows of one group under the first row, five rows, a
+/// cell's rows on the page with both row triggers, Expand(true) on the first row there; the filter leaving the last of four
+/// top-level rows out, or the first row whose children stay; Update(true) from the first row, which main refuses.
 #[test]
 fn neighbors_keep_mains_path() {
     let src = format!("{PROBE}\n{NEIGHBORS}");
     let keep = outcomes(&src, "LT TVS Neighbor Tests");
     assert!(
         keep.len() == 4
-            && keep.iter().all(
-                |(_, r, marks)| matches!(r, Outcome::NotRun(why) if why.starts_with(TREE_OFF)) && marks.is_empty()
-            ),
+            && keep
+                .iter()
+                .all(|(_, r, marks)| matches!(r, Outcome::Fail(_)) && marks.is_empty()),
         "{keep:#?}"
     );
     let drop = outcomes(&src, "LT TVS Neighbor Drop Tests");
@@ -45,9 +44,7 @@ fn neighbors_keep_mains_path() {
         .filter(|(n, r, marks)| {
             !marks.is_empty()
                 || !match n.as_str() {
-                    "FourRows_LastRowDrops" | "FirstRowDrops_ChildrenStay" => {
-                        matches!(r, Outcome::NotRun(why) if why.starts_with(TREE_OFF))
-                    }
+                    "FourRows_LastRowDrops" | "FirstRowDrops_ChildrenStay" => matches!(r, Outcome::Fail(_)),
                     "FirstRowDrops_UpdateTrue" => {
                         matches!(r, Outcome::NotRun(why) if why.starts_with("CurrPage.Update on a list whose filters left the row"))
                     }

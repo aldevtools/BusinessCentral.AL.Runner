@@ -1,9 +1,10 @@
-//! The probe of al-runner issue 8638 (pin pages/background-tasks/BgTaskReadIsolationLock.al) and the reporter's repro: a page
+//! The corpus probe of al-runner issue 8638 (corpus pull request 1498, open: tests/al-language/pages/background-tasks/
+//! BgTaskReadIsolationLock.al, measured on BC 29.1) and the reporter's repro, run here until a bump pins the probe: a page
 //! background task's read under ReadCommitted, RepeatableRead or UpdLock of a row the test codeunit wrote waits on the test
 //! session's lock and fails (`al-vm` bg_readisolation_lock.rs). The probe and its neighbors are read from the neighbor app
-//! tests/neighbors/8638-bg-readisolation-lock.
+//! tests/neighbors/8638-bg-readisolation-lock. Delete this file and the repro fixture when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption;
+use al_builtins::assumptions::Assumption::{self, BgTaskReadIsolationLock};
 use al_test_cli::report::Outcome;
 use al_testrun::isolation::TestIsolation;
 
@@ -49,14 +50,27 @@ fn outcomes(src: &str, codeunit: &str, isolation: TestIsolation) -> Vec<(String,
         .collect()
 }
 
-/// Every probe test passes clean: the eleven lock cells and the four others.
+/// The probe's cells that read the row through the lock (BgTaskReadIsolationLock.al:175-205, :220-339).
+const CLEAN: [&str; 4] = [
+    "ReadUncommittedGet_RowTheTestModified_SeesTheChange",
+    "DefaultGet_RowTheTestModified_SeesTheChange",
+    "ReadCommittedGet_MissingKey_NotFound",
+    "DefaultGet_RowTheTestInsertedAndCommitted_ReadsTheRow",
+];
+
+/// Every probe test passes: the eleven lock cells through the assumption, the four others clean.
 #[test]
 fn issue_8638_probe_cells() {
     let o = outcomes(PROBE, "RL Tests", TestIsolation::Codeunit);
     assert_eq!(o.len(), 15);
     for (name, r, marks) in &o {
+        let short = name.trim_start_matches("BgTaskReadIsolation_");
         assert_eq!(*r, Outcome::Pass, "{name}");
-        assert!(marks.is_empty(), "{name}: {marks:?}");
+        assert_eq!(
+            marks.contains(&BgTaskReadIsolationLock),
+            !CLEAN.contains(&short),
+            "{name}: {marks:?}"
+        );
     }
 }
 
@@ -91,7 +105,7 @@ fn issue_8638_repro() {
     assert_eq!(o.len(), 1);
     let (name, r, marks) = &o[0];
     assert_eq!(*r, Outcome::Pass, "{name}");
-    assert!(marks.is_empty(), "{marks:?}");
+    assert!(marks.contains(&BgTaskReadIsolationLock), "{marks:?}");
 }
 
 /// The shapes next to the cells, one refused shape per test codeunit (tests/neighbors/8638-bg-readisolation-lock): each
@@ -114,7 +128,6 @@ fn issue_8638_refused_neighbors() {
         ("RL NB SecondaryKey", "a key other than the primary key"),
         ("RL NB RecordRef", "through a RecordRef"),
         ("RL NB CodeunitRun", "a write inside a Codeunit.Run"),
-        ("RL NB OnRun Written", "a test session whose writes are not noted"),
         (
             "RL NB Queued RepeatableRead",
             "a row the test session's insert queue still holds, in a form no cell measures",
@@ -134,6 +147,17 @@ fn issue_8638_refused_neighbors() {
             "{codeunit}::{name}: {r:?}"
         );
     }
+    // The read refused in OnRun: the test after it runs, from what the refused OnRun left, and its result names the
+    // refusal (ADR-083 decision 1; main reported it not run).
+    let o = outcomes(&src, "RL NB OnRun Written", TestIsolation::Codeunit);
+    assert_eq!(o.len(), 1);
+    let (name, r, marks) = &o[0];
+    assert!(
+        matches!(r, Outcome::Fail(w) if w.contains("ran after refused OnRun (OnRun: page background task read under ReadIsolation")
+            && w.contains("a test session whose")),
+        "{name}: {r:?}"
+    );
+    assert!(marks.contains(&Assumption::RanAfterRefusedStep), "{name}: {marks:?}");
 }
 
 /// A table the test codeunit did not write, and a read under ReadUncommitted, keep main's answer, clean; so does a worker that
@@ -146,7 +170,10 @@ fn issue_8638_kept_neighbors() {
         assert_eq!(o.len(), tests, "{codeunit}");
         for (name, r, marks) in &o {
             assert_eq!(*r, Outcome::Pass, "{codeunit}::{name}");
-            assert!(marks.is_empty(), "{codeunit}::{name}: {marks:?}");
+            assert!(
+                !marks.contains(&BgTaskReadIsolationLock),
+                "{codeunit}::{name}: {marks:?}"
+            );
         }
     }
 }
@@ -159,7 +186,11 @@ fn issue_8638_more_cells() {
     assert_eq!(o.len(), 3);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        assert!(marks.is_empty(), "{name}: {marks:?}");
+        assert_eq!(
+            marks.contains(&BgTaskReadIsolationLock),
+            !name.ends_with("EarlierTest_InsertsAndCommitsARow"),
+            "{name}: {marks:?}"
+        );
     }
 }
 
@@ -173,7 +204,10 @@ fn issue_8638_queued_insert_reads_the_view() {
         assert_eq!(o.len(), 1, "{codeunit}");
         let (name, r, marks) = &o[0];
         assert_eq!(*r, Outcome::Pass, "{codeunit}::{name}");
-        assert!(marks.is_empty(), "{codeunit}::{name}: {marks:?}");
+        assert!(
+            marks.contains(&BgTaskReadIsolationLock) && marks.contains(&Assumption::BgTaskInsertQueue),
+            "{codeunit}::{name}: {marks:?}"
+        );
     }
 }
 

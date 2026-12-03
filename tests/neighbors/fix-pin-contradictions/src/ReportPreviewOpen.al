@@ -1,5 +1,5 @@
-// Neighbors of the ReportPreview open on BC 27 and 28 (corpus testpage/GetFieldByControlId.al:2648-2652, page 97741):
-// the pinned shape (OpenEdit of a ReportPreview page with a source table and no code), one fact changed per test.
+// Neighbors of the ReportPreview open on BC 27 and 28 (corpus PR 1538, not yet pinned: testpage/GetFieldByControlId.al:2648-2652, page 97741):
+// the measured shape (OpenEdit of a ReportPreview page with a source table and no code), one fact changed per test.
 table 70100 "NB RP Row"
 {
     fields
@@ -13,7 +13,7 @@ table 70100 "NB RP Row"
     }
 }
 
-// The pinned page's shape.
+// The measured page's shape.
 page 70101 "NB RP Preview"
 {
     PageType = ReportPreview;
@@ -177,17 +177,6 @@ codeunit 70110 "NB RP Tests"
                 Error('other error: %1', GetLastErrorText());
     end;
 
-    // The pinned shape, then the code of the error: not measured.
-    [Test]
-    procedure Pinned_OpenEdit_ErrorCode()
-    var
-        Pg: TestPage "NB RP Preview";
-    begin
-        if not TryOpenEdit(Pg) then
-            if GetLastErrorCode() = '' then
-                Error('no code');
-    end;
-
     [Test]
     procedure OpenView()
     var
@@ -259,6 +248,17 @@ codeunit 70110 "NB RP Tests"
     begin
         Pg.OpenEdit();
         Pg.Close();
+    end;
+
+    // The measured shape, then the code of the error: not measured. Last, so its refusal marks no later test.
+    [Test]
+    procedure Pinned_OpenEdit_ErrorCode()
+    var
+        Pg: TestPage "NB RP Preview";
+    begin
+        if not TryOpenEdit(Pg) then
+            if GetLastErrorCode() = '' then
+                Error('no code');
     end;
 
     [TryFunction]

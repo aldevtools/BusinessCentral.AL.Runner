@@ -3,8 +3,8 @@
 //! starts from what another codeunit left keeps, and what a test of a held session may not read (`held_reads`), and how each session logs in (`login_plan`). The
 //! neighbor apps `tests/neighbors/disabled-login-writes*` run the same shapes end to end.
 use super::held_login::{
-    HeldOpened, LoginPlan, RunKind, carried_company_open, first_login, held_reads, login_plan, login_rows_as_held,
-    onrun_login_kept, own_session_id, runner_login_data, runs_own_login, thaw_onrun,
+    HeldOpened, LoginPlan, carried_company_open, first_login, held_reads, login_plan, login_rows_as_held,
+    own_session_id, runner_login_data, runs_own_login,
 };
 use super::*;
 use crate::install::CompanyOpenWrites;
@@ -12,19 +12,11 @@ use crate::install::CompanyOpenWrites;
 const SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     table 50101 Other { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     codeunit 50102 Memo { SingleInstance = true; var N: Integer; procedure Get(): Integer begin exit(N); end; }
+    codeunit 50104 Reader { trigger OnRun() var N: Integer; begin N := SessionId(); end; }
     codeunit 50103 T { Subtype = Test;
         [Test] procedure ReadsLoginRow() var R: Record \"Login Row\"; begin R.FindFirst(); end;
         [Test] procedure ReadsOther() var R: Record Other; begin R.FindFirst(); end;
         [Test] procedure ReadsMemo() var M: Codeunit Memo; begin M.Get(); end; }";
-
-/// A run on the TestRunnerHub (`hub`) or not, under bc-linux, of a codeunit whose OnRun carries nothing.
-fn kind(hub: bool) -> RunKind {
-    RunKind {
-        hub,
-        driver: TestDriver::BcLinux,
-        onrun_carry: false,
-    }
-}
 
 fn object(l: &al_sema::lower::Lowered, name: &str) -> usize {
     (l.program.objects.iter()).position(|o| o.name == name).expect(name)
@@ -99,14 +91,14 @@ fn only_runner_130450_codeunits_after_the_held_login_run_their_own_login() {
 fn a_disabled_codeunit_whose_login_wrote_carries_only_from_a_held_login() {
     let (l, _) = super::tests::engine_for(SRC);
     let wrote = login_wrote(&l);
-    let not_held = carried_company_open(false, true, TestIsolation::Disabled, false, true, &wrote);
+    let not_held = carried_company_open(false, true, TestIsolation::Disabled, false, &wrote);
     assert!(not_held.is_err_and(|why| why.starts_with("Disabled test isolation with a Company Triggers subscriber")));
     assert_eq!(
-        carried_company_open(true, true, TestIsolation::Disabled, false, true, &wrote),
+        carried_company_open(true, true, TestIsolation::Disabled, false, &wrote),
         Ok(true)
     );
     // Not on the hub: main's refusal, held or not.
-    assert!(carried_company_open(true, false, TestIsolation::Disabled, false, true, &wrote).is_err());
+    assert!(carried_company_open(true, false, TestIsolation::Disabled, false, &wrote).is_err());
 }
 
 #[test]
@@ -184,19 +176,19 @@ fn each_session_takes_the_login_plan_of_its_place_in_the_run() {
     let (l, engine) = super::tests::engine_for(SRC);
     let mut session = Session::new(engine.clone());
     assert!(matches!(
-        login_plan(&session, true, kind(true), TestIsolation::Codeunit),
+        login_plan(&session, true, true, TestIsolation::Codeunit),
         LoginPlan::HoldRunner
     ));
     assert!(matches!(
-        login_plan(&session, false, kind(true), TestIsolation::Disabled),
+        login_plan(&session, false, true, TestIsolation::Disabled),
         LoginPlan::HoldHub
     ));
     assert!(matches!(
-        login_plan(&session, false, kind(true), TestIsolation::Codeunit),
+        login_plan(&session, false, true, TestIsolation::Codeunit),
         LoginPlan::Run
     ));
     assert!(matches!(
-        login_plan(&session, false, kind(false), TestIsolation::Disabled),
+        login_plan(&session, false, false, TestIsolation::Disabled),
         LoginPlan::Run
     ));
     let opened = HeldOpened::of(
@@ -207,11 +199,11 @@ fn each_session_takes_the_login_plan_of_its_place_in_the_run() {
     let base = session.login_base();
     session.hold_runner_login(Err("none".into()), Box::new(opened), &base);
     assert!(matches!(
-        login_plan(&session, true, kind(true), TestIsolation::Function),
+        login_plan(&session, true, true, TestIsolation::Function),
         LoginPlan::Shared { runner: true, .. }
     ));
     assert!(matches!(
-        login_plan(&session, false, kind(true), TestIsolation::Codeunit),
+        login_plan(&session, false, true, TestIsolation::Codeunit),
         LoginPlan::Run
     ));
     let opened = HeldOpened::of(
@@ -221,7 +213,7 @@ fn each_session_takes_the_login_plan_of_its_place_in_the_run() {
     );
     session.hold_login(Err("none".into()), Box::new(opened));
     assert!(matches!(
-        login_plan(&session, false, kind(true), TestIsolation::Codeunit),
+        login_plan(&session, false, true, TestIsolation::Codeunit),
         LoginPlan::Shared { runner: false, .. }
     ));
 }
@@ -303,80 +295,251 @@ fn only_the_runner_login_without_an_image_keeps_its_data() {
     assert!(runner_login_data(&held_runner(Ok(image)), true).is_none());
 }
 
-// BC 27 (bc-linux, no hub): a codeunit whose OnRun the later codeunits start from holds its login where a dependency
-// app's login code wrote and no Company Triggers subscriber of the apps under test did; a later session from that data
-// under Codeunit isolation takes it (LgnLoginChecklistTests.al:12-15, :139-141, :166-167). Every other run, driver or
-// isolation keeps main's plan.
+const MARKS_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    table 50101 Other { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    codeunit 50102 Memo { SingleInstance = true; var N: Integer; procedure Get(): Integer begin exit(N); end; }
+    codeunit 50104 Reader { trigger OnRun() var N: Integer; begin N := SessionId(); end; }
+    codeunit 50103 T { Subtype = Test;
+        [Test] procedure ReadsNothing() var N: Integer; begin N := 1 + 2; end;
+        [Test] procedure ReadsOther() var R: Record Other; begin R.FindFirst(); end;
+        [Test] procedure ReadsLoginRow() var R: Record \"Login Row\"; begin R.FindFirst(); end;
+        [Test] procedure ReadsMemo() var M: Codeunit Memo; begin M.Get(); end;
+        [Test] procedure UsesRecordRef() var R: RecordRef; begin R.Open(50101); end;
+        [Test] procedure RunsByRuntimeId() var Id: Integer; begin Id := 50102; Codeunit.Run(Id); end;
+        [Test] procedure RunsByRuntimeIdReadsSessionId() var Id: Integer; begin Id := 50104; Codeunit.Run(Id); end;
+        [Test] procedure ReadsSessionId() var N: Integer; begin N := SessionId(); end;
+        [Test] procedure AsksIsSessionActive() begin if Session.IsSessionActive(1) then; end; }";
+
+/// The marks `held_marks` moves into `HeldMarks`, and which tests of codeunit T carry them while they run, in a session
+/// that is (`own`) or is not the one runner 130450 runs its codeunits in, once `carried_marks` set the session up.
+fn marked_tests(own: bool) -> Vec<(String, bool)> {
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let (l, engine) = super::tests::engine_for(MARKS_SRC);
+    let held = held_in(&l, &mut Session::new(engine.clone()));
+    let hits = HitBits::EMPTY
+        .with(Assumption::HubDisabledLoginOnce)
+        .with(Assumption::HubLoginLaterRunners)
+        .with(Assumption::TestCodeunitOnRunRows);
+    let mut wrote = CompanyOpenWrites::default();
+    let not = super::held_login::AgainstFresh::NotCompared;
+    let left = super::held_login::held_marks(Some(&held), own, hits, &mut wrote, not);
+    // The session keeps every other mark; the two of the held login move.
+    assert_eq!(left, HitBits::EMPTY.with(Assumption::TestCodeunitOnRunRows));
+    let mut session = Session::new(engine.clone());
+    let (wrote, left) = super::held_login::carried_marks(&mut session, false, wrote, left);
+    assert_eq!(left, HitBits::EMPTY.with(Assumption::TestCodeunitOnRunRows));
+    let marks = wrote.held_marks.expect("held marks").marks;
+    let t = object(&l, "T");
+    let o = &l.program.objects[t];
+    (0..o.routines.len())
+        .map(|r| {
+            al_builtins::assumptions::clear_hits();
+            let inst = session.instance(t);
+            let ran = session.call(t, r, inst, Vec::new());
+            // An AL error (a read of an empty table) still ran the test; a refusal did not.
+            let refused = matches!(ran, Err(al_builtins::native::Signal::Unsupported(_)));
+            assert!(!refused, "{}: {:?}", o.routines[r].name, ran.err());
+            let got = al_builtins::assumptions::take_hit_bits();
+            assert!(got == HitBits::EMPTY || got == marks, "{got:?}");
+            (o.routines[r].name.clone(), got != HitBits::EMPTY)
+        })
+        .collect()
+}
+
+// Runner issue 10078: only in the session runner 130450 runs its codeunits in does a test carry the held login's marks
+// for a read of the session's identity (its id is its own), and only when it reads it while it runs: a RecordRef of
+// another table or a run by an id known only at run time of code that reads none of it carries none. A read of the
+// login's table or SingleInstance state marks a test through the store watch and the single marks (`held_hit`,
+// `mark_held_singles`).
 #[test]
-fn a_bc27_session_from_what_an_onrun_left_takes_that_codeunits_login() {
-    let (l, engine) = super::tests::engine_for(SRC);
-    let onrun = |hub: bool, driver: TestDriver, onrun_carry: bool| RunKind {
-        hub,
-        driver,
-        onrun_carry,
+fn only_the_runner_session_marks_a_test_that_reads_its_identity_while_it_runs() {
+    let marked = |own| {
+        let mut out: Vec<String> = marked_tests(own)
+            .into_iter()
+            .filter(|(_, m)| *m)
+            .map(|(n, _)| n)
+            .collect();
+        out.sort();
+        out
     };
-    let bc_linux = TestDriver::BcLinux;
-    let helper = TestDriver::BcContainerHelper;
-    let mut session = with_login_row(&l, &engine);
-    let plan = |s: &Session, run: RunKind, isolation: TestIsolation| login_plan(s, false, run, isolation);
-    assert!(matches!(
-        plan(&session, onrun(false, bc_linux, true), TestIsolation::Codeunit),
-        LoginPlan::HoldOnRun
-    ));
-    assert!(matches!(
-        plan(&session, onrun(false, bc_linux, false), TestIsolation::Codeunit),
-        LoginPlan::Run
-    ));
-    assert!(matches!(
-        plan(&session, onrun(false, helper, true), TestIsolation::Codeunit),
-        LoginPlan::Run
-    ));
-    assert!(matches!(
-        plan(&session, onrun(true, bc_linux, true), TestIsolation::Codeunit),
-        LoginPlan::Run
-    ));
-    assert!(onrun_login_kept(&login_wrote(&l)));
-    assert!(!onrun_login_kept(&CompanyOpenWrites {
-        who: Some("Own Subs".into()),
-        ..login_wrote(&l)
-    }));
-    assert!(!onrun_login_kept(&CompanyOpenWrites::default()));
-    let image = session.login_image(&session.login_base()).expect("an image");
-    let opened = HeldOpened::of(&mut session, login_wrote(&l), Default::default());
-    session.hold_onrun_login(Ok(image), Box::new(opened));
-    let left = session.capture_baseline();
-    let mut later = Session::new(engine.clone());
-    later.restore_baseline(&left);
-    let held = match plan(&later, onrun(false, bc_linux, false), TestIsolation::Codeunit) {
-        LoginPlan::OnRunShared { held } => held,
-        _ => panic!("a Codeunit session from that data takes the login"),
+    assert!(marked(false).is_empty());
+    assert_eq!(
+        marked(true),
+        ["AsksIsSessionActive", "ReadsSessionId", "RunsByRuntimeIdReadsSessionId"]
+    );
+}
+
+// A read of a global of a SingleInstance codeunit the session held when the held marks were set marks them; a session
+// with an instance that carries another mark keeps the marks for every test.
+#[test]
+fn a_read_of_a_single_the_session_held_marks_the_held_entries() {
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let (l, engine) = super::tests::engine_for(MARKS_SRC);
+    let mut session = Session::new(engine.clone());
+    let t = object(&l, "T");
+    let routine = |name: &str| {
+        (l.program.objects[t].routines.iter())
+            .position(|r| r.name == name)
+            .expect(name)
     };
-    for isolation in [TestIsolation::Function, TestIsolation::Disabled] {
-        assert!(
-            matches!(plan(&later, onrun(false, bc_linux, false), isolation), LoginPlan::Run),
-            "{isolation:?}"
-        );
-    }
-    assert!(matches!(
-        plan(&later, onrun(false, helper, false), TestIsolation::Codeunit),
-        LoginPlan::Run
-    ));
-    assert!(matches!(
-        plan(&later, onrun(true, bc_linux, false), TestIsolation::Codeunit),
-        LoginPlan::Run
-    ));
-    let (wrote, hits) = thaw_onrun(&mut later, &held).expect("thawed");
-    assert_eq!(wrote.login.as_deref(), Some("Login Subs"));
-    assert!(!hits.has(al_builtins::assumptions::Assumption::HubDisabledLoginOnce));
-    let no_image = std::sync::Arc::new(al_vm::HeldLogin {
+    let run = |session: &mut Session, name: &str| {
+        al_builtins::assumptions::clear_hits();
+        let inst = session.instance(t);
+        assert!(session.call(t, routine(name), inst, Vec::new()).is_ok());
+        al_builtins::assumptions::take_hit_bits()
+    };
+    run(&mut session, "ReadsMemo");
+    let marks = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+    let wrote = CompanyOpenWrites {
+        held_marks: Some(crate::install::HeldMarks {
+            tables: Default::default(),
+            session: false,
+            setups: Default::default(),
+            singles: None,
+            marks,
+        }),
+        ..Default::default()
+    };
+    assert_eq!(
+        super::held_login::mark_held_singles(&mut session, &wrote, HitBits::EMPTY),
+        HitBits::EMPTY
+    );
+    assert_eq!(run(&mut session, "ReadsMemo"), marks);
+    assert_eq!(run(&mut session, "ReadsNothing"), HitBits::EMPTY);
+    let memo = object(&l, "Memo");
+    let mut other = Session::new(engine.clone());
+    run(&mut other, "ReadsMemo");
+    other.mark_single_assumed(memo, Assumption::TestCodeunitOnRunRows);
+    assert_eq!(
+        super::held_login::mark_held_singles(&mut other, &wrote, HitBits::EMPTY),
+        marks
+    );
+}
+
+// A session whose held login the runner noted nothing of, or that holds no login, keeps its marks as they are.
+#[test]
+fn without_a_noted_held_login_the_session_keeps_its_marks() {
+    use super::held_login::AgainstFresh::NotCompared;
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let hits = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+    let mut wrote = CompanyOpenWrites::default();
+    assert_eq!(
+        super::held_login::held_marks(None, false, hits, &mut wrote, NotCompared),
+        hits
+    );
+    let unnoted = al_vm::HeldLogin {
         image: Err("none".into()),
         singles: Vec::new(),
-        opened: Box::new(HeldOpened::of(&mut later, login_wrote(&l), Default::default())),
+        opened: Box::new(()),
         own_session_starts: Default::default(),
         ran_on: None,
-    });
-    assert!(
-        thaw_onrun(&mut later, &no_image).is_none(),
-        "no image: the session runs its login"
+    };
+    assert_eq!(
+        super::held_login::held_marks(Some(&unnoted), true, hits, &mut wrote, NotCompared),
+        hits
     );
+    assert!(wrote.held_marks.is_none());
+}
+
+// A Disabled codeunit that carries the held login: with held marks, the carry mark joins them (only a test that can see the
+// login carries it); the codeunit that holds the login it ran (no held marks) marks every test.
+#[test]
+fn a_disabled_codeunit_after_the_holder_marks_only_tests_that_see_the_login() {
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let mark = Assumption::HubDisabledLoginOnce;
+    let (_, every) = super::held_login::carried_mark(CompanyOpenWrites::default(), HitBits::EMPTY);
+    assert_eq!(every, HitBits::EMPTY.with(mark));
+    let with_held = CompanyOpenWrites {
+        held_marks: Some(crate::install::HeldMarks {
+            tables: Default::default(),
+            session: false,
+            setups: Default::default(),
+            singles: None,
+            marks: HitBits::EMPTY,
+        }),
+        ..Default::default()
+    };
+    let (wrote, hits) = super::held_login::carried_mark(with_held, HitBits::EMPTY);
+    assert_eq!(hits, HitBits::EMPTY);
+    assert_eq!(wrote.held_marks.map(|m| m.marks), Some(HitBits::EMPTY.with(mark)));
+}
+
+// Compared with a fresh login (runner issue 10078): only the tables and singles that differ mark a test; where it is not
+// known what differs, the session keeps the marks for every test.
+#[test]
+fn against_a_fresh_login_only_what_differs_marks() {
+    use super::held_login::AgainstFresh;
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let (l, engine) = super::tests::engine_for(MARKS_SRC);
+    let held = held_in(&l, &mut Session::new(engine.clone()));
+    let hits = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+    let mut wrote = CompanyOpenWrites::default();
+    assert_eq!(
+        super::held_login::held_marks(Some(&held), false, hits, &mut wrote, AgainstFresh::Whole),
+        hits
+    );
+    assert!(wrote.held_marks.is_none());
+    let differs = AgainstFresh::Differs {
+        tables: [7].into(),
+        singles: [3].into(),
+        setups: [2].into(),
+    };
+    let left = super::held_login::held_marks(Some(&held), false, hits, &mut wrote, differs);
+    assert_eq!(left, HitBits::EMPTY);
+    let marks = wrote.held_marks.expect("held marks");
+    assert_eq!(marks.tables, [7].into());
+    assert_eq!(marks.singles, Some([3].into()));
+    assert_eq!(marks.setups, [2].into());
+}
+
+// A single the compare left out (`HeldMarks::singles`) marks no read of its globals.
+#[test]
+fn a_single_that_a_fresh_login_sets_alike_marks_no_read() {
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let (l, engine) = super::tests::engine_for(MARKS_SRC);
+    let mut session = Session::new(engine.clone());
+    let t = object(&l, "T");
+    let reads = (l.program.objects[t].routines.iter())
+        .position(|r| r.name == "ReadsMemo")
+        .expect("ReadsMemo");
+    let inst = session.instance(t);
+    assert!(session.call(t, reads, inst.clone(), Vec::new()).is_ok());
+    let wrote = CompanyOpenWrites {
+        held_marks: Some(crate::install::HeldMarks {
+            tables: Default::default(),
+            session: false,
+            setups: Default::default(),
+            singles: Some(Default::default()),
+            marks: HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce),
+        }),
+        ..Default::default()
+    };
+    assert_eq!(
+        super::held_login::mark_held_singles(&mut session, &wrote, HitBits::EMPTY),
+        HitBits::EMPTY
+    );
+    al_builtins::assumptions::clear_hits();
+    assert!(session.call(t, reads, inst, Vec::new()).is_ok());
+    assert_eq!(al_builtins::assumptions::take_hit_bits(), HitBits::EMPTY);
+}
+
+// A single only one side holds compares with a new instance, which a read there makes (runner issue 10078): held only and
+// alike is no difference; held only and set is one; the fresh login's only and set is not known (every test keeps the
+// marks).
+#[test]
+fn a_single_only_one_side_holds_compares_with_a_new_instance() {
+    use super::held_login::{SingleStates, differing_singles};
+    let st = |s: &str| Ok::<_, String>(vec![s.to_string()]);
+    let new = |_: usize| st("N = 0");
+    let kept: SingleStates = [
+        (1, st("N = 0")),
+        (2, st("N = 5")),
+        (3, st("N = 1")),
+        (4, Err("no form".into())),
+    ]
+    .into();
+    let left: SingleStates = [(3, st("N = 2")), (5, st("N = 0"))].into();
+    assert_eq!(differing_singles(&kept, &left, new), Some([2, 3, 4].into()));
+    let left: SingleStates = [(5, st("N = 7"))].into();
+    assert_eq!(differing_singles(&kept, &left, new), None);
 }

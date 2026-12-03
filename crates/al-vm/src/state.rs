@@ -24,16 +24,14 @@ pub(crate) struct TxState {
     /// (`start_test_method`), and a Commit keeps it.
     pub(crate) transaction_type: i32,
     /// What `transaction_type` rests on when no corpus case pins it (`Session::transaction_type_seen`): the assumptions it
-    /// went through (a Commit kept it, al-runner issue 8605; a test method before left it, 8606), or that it is not known (a
-    /// test method before it did not run to its end and could set it). A set that takes effect clears it.
+    /// went through (a Commit kept it, al-runner issue 8605; a test method before left it, 8606). A set that takes effect
+    /// clears it.
     pub(crate) type_origin: crate::transaction_type::TypeOrigin,
     /// A test method of this codeunit has ended (`Session::test_method_ended`): the next one starts with the type it left.
     pub(crate) test_ended: bool,
-    /// Reads of the type while it was not known whose value only sets it back (`transaction_type_saved.rs`), innermost last.
-    pub(crate) saved_types: Vec<crate::transaction_type_saved::SavedType>,
     /// The rollback of an asserterror in the code of the test ended the test runner's transaction in a codeunit's first test
-    /// method (`OpenTx::runner_tx`) and no Commit came after it: a set of the type then follows
-    /// pin session-system/TxTypeFirstTestMethod.al.
+    /// method (`OpenTx::runner_tx`) and no Commit came after it: a set of the type then rests on
+    /// `first-test-rollback-ends-runner-transaction`.
     pub(crate) runner_tx_rolled_back: bool,
     /// `Database.LockTimeout`: whether a lock wait ends in a timeout error.
     pub(crate) lock_timeout: bool,
@@ -101,6 +99,8 @@ pub(crate) struct TxState {
     /// The TryFunction calls on the call stack whose result is used, innermost last: a write inside one fails with
     /// TryFunctionWrite (`transactions::try_write_error`).
     pub(crate) used_tries: Vec<transactions::UsedTry>,
+    /// How many of them `Session::outside_used_tries` set aside for the call running (`Session::used_try_running`).
+    pub(crate) set_aside_tries: usize,
     /// For each guarded `Codeunit.Run` running: the call stack depth of its OnRun frame.
     pub(crate) guarded_runs: Vec<usize>,
     /// For each guarded `Codeunit.Run` running: how far its body got along the pinned steps (`records/guarded_run_body.rs`).
@@ -124,6 +124,9 @@ pub(crate) struct OpenTx {
     pub(crate) locked_tables: Vec<u32>,
     /// The Record writes to the database store since the last Commit or rollback, in order (`Session::stale_verdict`).
     pub(crate) writes: Vec<TxWrite>,
+    /// A page of the page-with-code shape saved its new line in this transaction (`Session::code_inserted_saved`): from then on
+    /// a Modify keeps its record in `TxWrite::writer_ref`, for `extra_coded_other_row_modified`. Every other write keeps none.
+    pub(crate) writers_kept: bool,
     /// Per table and company, what those writes and LockTable did to it, kept as each is noted, so a load reads it
     /// without a scan of `writes` (`Session::load_version_entry`).
     pub(crate) table_writes: TableWrites,
@@ -214,6 +217,11 @@ pub(crate) enum WriteOfAl {
     Insert,
     Modify,
     ModifyAll,
+    /// Taken by `Session::delete_row` (records.rs) for `records/insert_delete_xrec.rs`.
+    Delete,
+    /// Taken by `Session::delete_all` (records/delete_all.rs), which hands each row's `delete_row` the caller's record
+    /// (`insert_delete_xrec.rs`).
+    DeleteAll,
     /// The Modify of one row by ModifyAll(.., true) of such a statement.
     ModifyAllRow,
 }
@@ -459,6 +467,11 @@ pub(crate) struct TxWrite {
     /// A single-row Modify of a Record: the ids of the stored fields below the system range (2000000000) whose value it
     /// changed (`Session::modified_fields`). Empty for other writes.
     pub(crate) changed: Vec<u32>,
+    /// A single-row Modify of a Record after a page-with-code save (`OpenTx::writers_kept`): the record variable that wrote
+    /// (`Session::note_write`). `WriteBy::writer` is its address, which a later variable may take once it is gone; while this
+    /// Weak lives the allocation stays, so `Weak::ptr_eq` of two entries tells two variables from one
+    /// (`extra_coded_other_row_modified`). `None` for other writes.
+    pub(crate) writer_ref: Option<InsertBuffer>,
 }
 
 /// Who wrote a Record Insert, Modify or DeleteAll ([`TxWrite::by`]).
@@ -491,7 +504,6 @@ impl TxState {
             transaction_type: 0,
             type_origin: Default::default(),
             test_ended: false,
-            saved_types: Vec::new(),
             runner_tx_rolled_back: false,
             lock_timeout: true,
             lock_timeout_duration: 10,
@@ -517,6 +529,7 @@ impl TxState {
             try_depth: 0,
             assert_frames: Vec::new(),
             used_tries: Vec::new(),
+            set_aside_tries: 0,
             guarded_runs: Vec::new(),
             guarded_bodies: Vec::new(),
             xp_export_try_world: None,
@@ -681,9 +694,10 @@ pub(crate) struct EventState {
     /// Set just before a subscriber is called, taken by its frame: the call is an event subscriber dispatch.
     pub(crate) next_is_subscriber: bool,
     /// Set by `publish` just before the raise: the publisher routine (object, routine) and the answer of
-    /// `Session::raise_arg_var_param` it took from `raise_arg_var_param`; taken by `raise_to_subscribers` for
-    /// `Session::event_publisher`.
-    pub(crate) by_value_publisher: Option<(usize, usize, bool)>,
+    /// `Session::raise_arg_var_param` it took from `raise_arg_var_param`, and whether a by-value Record argument is the
+    /// record of a data item handed from its `OnAfterGetRecord` (`Session::own_item_view_handed`); taken by
+    /// `raise_to_subscribers` for `Session::event_publisher`.
+    pub(crate) by_value_publisher: Option<(usize, usize, bool, bool)>,
     /// Set by `finish_call` for a publisher call, taken by `publish`, cleared after the call: `Session::raise_arg_var_param`.
     pub(crate) raise_arg_var_param: bool,
     /// Set just before a subscriber is called, taken by its frame (`records::ByValueCall`), cleared after the call: per
@@ -732,23 +746,6 @@ pub(crate) struct EventState {
     pub(crate) skip_dependency_subscribers: bool,
     /// Apps whose subscribers do not run, because they are not installed yet (`Session::set_apps_not_installed`).
     pub(crate) not_installed_apps: Option<std::collections::BTreeSet<u32>>,
-    /// Apps with no dependency path to the app whose install code runs (`Session::set_apps_install_order_unknown`): BC's
-    /// order between them is not known, so a subscriber of one of them that the install code reaches is refused.
-    pub(crate) order_unknown_apps: Option<std::collections::BTreeSet<u32>>,
-    /// The pairs (installing app, app of `order_unknown_apps`) whose refusal the install code met
-    /// (`Session::take_order_unknown_hits`, ADR-046 amendment 7).
-    pub(crate) order_unknown_hits: std::cell::RefCell<std::collections::BTreeSet<(u32, u32)>>,
-    /// The tables the install code of the apps under test may write (`Session::set_install_written_tables`); `None` or an
-    /// `Err` (the routine that makes them unknown): not known, so no table counts as empty in either install order
-    /// (empty_reads.rs).
-    pub(crate) install_written: Option<crate::order_trial::InstallWritten>,
-    /// Tables of `install_written` that only their own app's install code writes, with the rows it may insert
-    /// (`Session::set_install_rows`, empty_reads.rs).
-    pub(crate) install_rows: Option<std::sync::Arc<crate::empty_reads::InstallRows>>,
-    /// While the database trigger setup of one table is asked, or a database trigger event of one table is raised: the
-    /// subscribers of `order_unknown_apps` that leave every flag unchanged for it (setup_no_op.rs), or do nothing for it
-    /// (db_event_no_op.rs), which the raise leaves out instead of refusing.
-    pub(crate) setup_no_ops: std::collections::BTreeSet<(usize, usize)>,
     /// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: that table (object index), for the read
     /// they make under a restricted set (permission_trigger_setup.rs).
     pub(crate) db_setup_table: Option<usize>,
@@ -757,10 +754,12 @@ pub(crate) struct EventState {
     pub(crate) marked_uses: Option<crate::MarkedUses>,
     /// The watch of the `Global Triggers` raises, while one runs (raise_watch.rs). `None`: none runs.
     pub(crate) raise_watch: Option<Box<crate::raise_watch::RaiseWatch>>,
-    /// The trial runs of subscribers whose install order is not known (order_trial.rs).
-    pub(crate) trial: crate::order_trial::TrialState,
     /// What the subscribers of `Global Triggers` answered, per table object (globaltriggers.rs).
     pub(crate) global_setups: std::collections::HashMap<usize, globaltriggers::GlobalSetup>,
+    /// The tables whose first plain Insert's setup ask failed in the measured shape (setup_ask_cells.rs), with the marks
+    /// that ask collected and the call it ran in. Only a later plain Insert in that call reads it; every other reader
+    /// sees the table as not asked (main).
+    pub(crate) failed_asks: std::collections::HashMap<usize, (crate::MarkedUses, crate::setup_ask_cells::AskFrame)>,
 }
 
 /// A filter of a SetTableView as (field, filter group, filter text).
@@ -786,12 +785,11 @@ pub(crate) struct CoverageState {
     /// `al-runner test --profile`: the session's call tree (`profile.rs`). `None` when off: one branch per statement,
     /// call, builtin return and record method.
     pub(crate) profiler: Option<Box<crate::profile::Profiler>>,
-    /// The footprint of a partner app's install session while one is recorded (`install_footprint.rs`). `None` when off.
-    pub(crate) install_footprint: std::cell::RefCell<Option<Box<crate::install_footprint::Recording>>>,
-    /// `install_footprint` is `Some`: the one branch a builtin call costs when no footprint is recorded.
-    pub(crate) footprint_on: bool,
     /// What stopped Company Triggers of a partner app's install session left, and the watch for it (`stop_left.rs`).
     pub(crate) stop_left: crate::stop_left::StopLeft,
+    /// Per table the store's access watch watches (object index), the call stack of the first record operation on it, from
+    /// [`Session::arm_watch_sites`] to [`Session::take_watch_sites`]; `None` outside (`faultsite.rs`).
+    pub(crate) watch_sites: Option<std::collections::BTreeMap<u32, Vec<crate::FaultFrame>>>,
 }
 
 /// `Language` and `FormatRegion` set on a report variable outside a run.
@@ -842,13 +840,15 @@ pub(crate) struct ReportState {
     /// (`reports/save_trigger_error.rs` `request_page_closed`). Read only as a difference over one SaveAs run: another
     /// report that ran during it leaves the cells' shape.
     pub(crate) reports_started: u64,
-    /// The last SaveAs run the trigger-error gate read (`reports/save_trigger_error.rs`), set anew by each `start_save_run`. It
-    /// stays after the run ends; it is read only while `reports_started` holds the count it expects (plus the one of the
-    /// RunRequestPage under way) and a report trigger runs, which after the run means another report started.
+    /// The SaveAs run in progress, for the RunRequestPage its trigger may run (`reports/save_trigger_error.rs` `save_run`,
+    /// which sets it at the start of the run and clears it when the run ends).
     pub(crate) save_run: Option<SaveRun>,
     /// Report instances a report method ran on (`reports/excel_sheets.rs` `report_call`, after the call): an instance that is
     /// not listed had only procedure calls since it was made, the one instance fact of the measured RunRequestPage.
     pub(crate) report_methods_ran: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The report method running now (`reports/excel_sheets.rs` `report_call`) was called on a report variable that is
+    /// fresh (`report_variable_fresh`). Read by the SaveAs gate at the start of its run.
+    pub(crate) fresh_receiver: bool,
     /// A `CurrReport.Skip`, `Break` or `Quit` is leaving the procedures down to the report trigger at this depth.
     pub(crate) flow_unwind: Option<usize>,
     /// The request page of a `RunRequestPage` is open: a table write in its handler finds no transaction
@@ -982,11 +982,21 @@ pub(crate) struct SaveRun {
     pub(crate) report: usize,
     /// The count of reports started that the run expects: its own report body, and no other.
     pub(crate) expected: u64,
-    /// The report trigger of the SaveAs report that runs a RunRequestPage of the measured shape, until its page closes.
+    /// The SaveAs was called on a fresh report variable (`ReportState::fresh_receiver`), or by number.
+    pub(crate) fresh: bool,
+    /// The report trigger of the SaveAs report that runs a RunRequestPage of a measured shape, until its page closes.
     pub(crate) pending: Option<crate::reports::TrigKind>,
-    /// The report trigger of the SaveAs report that ran the one measured RunRequestPage of another report's variable, whose
-    /// page closed with OK or with its request page handler's error.
-    pub(crate) page_trigger: Option<crate::reports::TrigKind>,
+    /// The one measured RunRequestPage the run made (`request_page_closed`).
+    pub(crate) page: Option<MeasuredPage>,
+}
+
+/// The measured RunRequestPage of a SaveAs run (`reports/save_trigger_error.rs` `request_page_closed`).
+#[derive(Clone, Copy)]
+pub(crate) struct MeasuredPage {
+    /// The report trigger of the SaveAs report that ran it: the error may only leave that trigger.
+    pub(crate) trigger: crate::reports::TrigKind,
+    /// Its error is the wrapped error of a SetupPrinters subscriber (`closing_error`), not a literal `Error`.
+    pub(crate) wrapped: bool,
 }
 
 /// One report run in progress (`ReportState::report_running`).
@@ -1035,6 +1045,7 @@ impl OpenTx {
             tables_inserted,
             locked_tables,
             writes,
+            writers_kept,
             table_writes,
             reads_after_rollback,
             deferred_insert,
@@ -1060,6 +1071,7 @@ impl OpenTx {
             && tables_inserted.is_empty()
             && locked_tables.is_empty()
             && writes.is_empty()
+            && !writers_kept
             && table_writes.0.is_empty()
             && reads_after_rollback.is_empty()
             && deferred_insert.is_none()

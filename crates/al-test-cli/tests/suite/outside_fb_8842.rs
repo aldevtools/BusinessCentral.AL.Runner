@@ -3,7 +3,7 @@
 //! page of the page-with-code shape (`al-vm` pages/code_inserted_coded.rs `CodedObjects::Extra`) with a manual subscriber to the
 //! page. The probe is read from its copy in the neighbor app. Delete this file when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption::ListNewLineExtraCodeCoded;
+use al_builtins::assumptions::Assumption::{ListNewLineExtraCode, ListNewLineExtraCodeCoded};
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it (its first line says so).
@@ -29,7 +29,10 @@ fn issue_8842_probe_cells() {
             }
             _ => {
                 assert_eq!(*r, Outcome::Pass, "{name}");
-                assert!(marks.contains(&ListNewLineExtraCodeCoded), "{name}: {marks:?}");
+                assert!(
+                    marks.contains(&ListNewLineExtraCodeCoded) && marks.contains(&ListNewLineExtraCode),
+                    "{name}: {marks:?}"
+                );
             }
         }
     }

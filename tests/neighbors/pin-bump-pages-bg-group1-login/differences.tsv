@@ -1,5 +1,0 @@
-# key	entry
-NB G1L Tests::LoginEntryOnly_FirstAnswerKept	ASSUMED background-task-query-cache (open corpus PR 1495, BgTaskQueryCache.al:3391)
-# Corpus bump to dd02a9fc: the flags of the entries it deletes drop from these rows; the rest of each result is main's.
-NB G1L Tests::WorkerFilterGroup0_FirstAnswerKept	ASSUMED background-task-query-cache (main also carried bg-task-worker-filter-group-one, deleted by the corpus bump)
-NB G1L Tests::OwnEntryOnOtherTable_MainReads	ASSUMED bg-task-worker-group-one-beside-own-entry (corpus issue 1703, open); main carried bg-task-worker-filter-group-one, deleted by the corpus bump

@@ -1,26 +1,29 @@
 //! The open of a ReportPreview page on BC 27 and 28 (al-vm pages/open/report_preview.rs, gate
-//! `ReportPreviewTestPageOpensFrom29`; corpus testpage/GetFieldByControlId.al:2648-2652): the measured OpenEdit raises the
-//! pinned text with an unpinned code, every other open of such a page refuses, and BC 29 opens every one as main. The AL is the
+//! `ReportPreviewTestPageOpensFrom29`; assumption report-preview-openedit-raises-before-29, corpus PR 1538,
+//! testpage/GetFieldByControlId.al:2648-2652): the measured OpenEdit raises the measured text with an unpinned code, through
+//! the assumption; every other open of such a page opens as on main, and BC 29 opens every one as main. The AL is the
 //! neighbor app's (tests/neighbors/fix-pin-contradictions), one copy.
 
-use al_test_cli::report::Outcome;
+use al_builtins::assumptions::Assumption;
+use al_testrun::Outcome;
 
 const SRC: &str = include_str!("../../../../tests/neighbors/fix-pin-contradictions/src/ReportPreviewOpen.al");
 
-/// The tests of the neighbor codeunit, run as Business Central `bc`.
-fn outcomes_on(bc: &str) -> Vec<(String, Outcome)> {
+type Row = (String, Outcome, Vec<Assumption>);
+
+/// The tests of the neighbor codeunit, run as Business Central `bc`, with the assumptions each ran through.
+fn outcomes_on(bc: &str) -> Vec<Row> {
     let target = al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap());
-    al_testkit::outcomes_in_with(SRC, "NB RP Tests", |e| e.target = Some(target))
+    al_testkit::outcomes_and_marks_on(SRC, "NB RP Tests", Some(target))
 }
 
-fn outcome<'a>(o: &'a [(String, Outcome)], name: &str) -> &'a Outcome {
-    &o.iter()
-        .find(|(n, _)| n == name)
+fn row<'a>(o: &'a [Row], name: &str) -> &'a Row {
+    o.iter()
+        .find(|(n, ..)| n == name)
         .unwrap_or_else(|| panic!("{name}: {o:#?}"))
-        .1
 }
 
-const OTHER_OPENS: [&str; 7] = [
+const OTHER_OPENS: [&str; 8] = [
     "OpenView",
     "OpenNew",
     "OpenEdit_WithTrigger",
@@ -28,24 +31,28 @@ const OTHER_OPENS: [&str; 7] = [
     "OpenEdit_Extended",
     "OpenEdit_Subscribed",
     "Trap_PageRun",
+    "Card_OpenEdit",
 ];
 
 #[test]
-fn bc27_and_28_raise_the_measured_open_and_refuse_the_others() {
+fn bc27_and_28_raise_the_measured_open_and_keep_mains_result_for_the_others() {
     for bc in ["27.5", "28.5"] {
         let o = outcomes_on(bc);
-        assert_eq!(*outcome(&o, "Pinned_OpenEdit"), Outcome::Pass, "{bc}: {o:#?}");
-        assert_eq!(*outcome(&o, "Card_OpenEdit"), Outcome::Pass, "{bc}: {o:#?}");
+        let pinned = row(&o, "Pinned_OpenEdit");
+        assert_eq!(pinned.1, Outcome::Pass, "{bc}: {o:#?}");
+        assert_eq!(
+            pinned.2,
+            [Assumption::ReportPreviewOpenEditRaisesBefore29],
+            "{bc}: {o:#?}"
+        );
         // The open raised: the code reader refuses, since the code is not measured.
         assert!(
-            matches!(outcome(&o, "Pinned_OpenEdit_ErrorCode"), Outcome::NotRun(r) if r.contains("GetLastErrorCode")),
+            matches!(&row(&o, "Pinned_OpenEdit_ErrorCode").1, Outcome::NotRun(r) if r.contains("GetLastErrorCode")),
             "{bc}: {o:#?}"
         );
         for t in OTHER_OPENS {
-            assert!(
-                matches!(outcome(&o, t), Outcome::NotRun(r) if r.contains("ReportPreview page where its TestPage OpenEdit raises")),
-                "{bc} {t}: {o:#?}"
-            );
+            let r = row(&o, t);
+            assert!(r.1 == Outcome::Pass && r.2.is_empty(), "{bc} {t}: {o:#?}");
         }
     }
 }
@@ -53,5 +60,5 @@ fn bc27_and_28_raise_the_measured_open_and_refuse_the_others() {
 #[test]
 fn bc29_opens_every_report_preview_page() {
     let o = outcomes_on("29.0");
-    assert!(o.iter().all(|(_, r)| *r == Outcome::Pass), "{o:#?}");
+    assert!(o.iter().all(|(_, r, a)| *r == Outcome::Pass && a.is_empty()), "{o:#?}");
 }

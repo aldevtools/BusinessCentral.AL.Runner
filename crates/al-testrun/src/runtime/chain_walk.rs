@@ -144,10 +144,9 @@ impl ChainWalk<'_> {
         // default walk starts each member with fresh single instances.
         let keep = self.sequential;
         let mut singles = KeptSingles::default();
-        // Sequential: what the members that stopped (a test refused while it ran, a time-limit stop, a codeunit not run as
-        // a whole) and the ones flagged after them could have changed: a later member that can read it is flagged
-        // (`strict_taint.rs`).
-        let mut taint = super::strict_taint::Taint::default();
+        // Sequential: the first member that stopped the session (a test refused while it ran, a time-limit stop, a codeunit
+        // not run as a whole); every later member is flagged (ADR-083, `strict_walk::Stopped`).
+        let mut taint = super::strict_walk::Stopped::default();
         let mut hub_left = super::strict_walk::HubLeft::default();
         super::run::CARRIED.with(|c| c.borrow_mut().take());
         if keep {
@@ -193,7 +192,12 @@ impl ChainWalk<'_> {
                     let plain = self.sequential && super::strict_walk::leaves_nothing(&units[k]);
                     if self.sequential {
                         let dropped = held && !super::strict_walk::singles_held();
-                        super::strict_walk::after_run(&mut taint, engine, lowered, &units[k], &mut r, dropped);
+                        super::strict_walk::after_run(
+                            &mut taint,
+                            &lowered.program.objects[units[k].oi].name,
+                            &mut r,
+                            dropped,
+                        );
                         // A codeunit whose tests roll back and whose OnRun cannot write leaves nothing in the database even
                         // when it was not run: the later codeunits are flagged when they can read what it changed, not refused.
                         if plain && left.is_none() {
@@ -232,9 +236,13 @@ impl ChainWalk<'_> {
                         // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
                         let unpinned = (self.unpinned.and_then(|u| u.get(&id)))
                             .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, &r));
-                        let why = after.refusal(&r).cloned().or(unpinned);
-                        if let (Some(why), Ok(done)) = (why, &mut r.result) {
-                            refuse_all(&mut done.0, &why);
+                        match after.refusal(&r).cloned().or(unpinned) {
+                            Some(why) => {
+                                if let Ok(done) = &mut r.result {
+                                    refuse_all(&mut done.0, &why);
+                                }
+                            }
+                            None => after.mark(&mut r),
                         }
                     }
                     if !self.sequential {
@@ -255,8 +263,7 @@ impl ChainWalk<'_> {
                 Link::Refused(oi, why) => {
                     if self.sequential {
                         // `KeptSingles::enter(None)` dropped the single instances the session held (review finding 1).
-                        taint.add(&super::strict_taint::unit_facts(engine, lowered, oi), true);
-                        taint.singles_lost();
+                        taint.note(&lowered.program.objects[oi].name, &why);
                     }
                     report.members.push(super::ChainEntry {
                         id,
@@ -280,6 +287,7 @@ impl ChainWalk<'_> {
             if let Some((_, _, _, b)) = before {
                 left.tables.extend(b.tables.iter().copied());
                 left.unfinished = left.unfinished.or_else(|| b.unfinished.clone());
+                left.after_refused = left.after_refused.or_else(|| b.after_refused.clone());
                 left.storage_why = left.storage_why.or_else(|| b.storage_why.clone());
                 left.everything |= b.everything;
                 if left.baseline.is_none() {
@@ -304,12 +312,12 @@ impl ChainWalk<'_> {
         &self,
         si: usize,
         p: &super::discovery::Pass,
-        taint: &mut super::strict_taint::Taint,
+        taint: &mut super::strict_walk::Stopped,
         report: &mut super::ChainReport,
     ) -> super::run::Carried {
         let mut u = self.units[p.unit].clone();
         u.discovery = Some(p.objects.clone());
-        u.run_only = Some(Arc::new(BTreeSet::new()));
+        u.run_only = super::RunOnly::nothing();
         u.leak = None;
         u.carry = None;
         let running = (!self.sequential).then(|| self.pool.enter());
@@ -337,7 +345,7 @@ impl ChainWalk<'_> {
         match (left, &r.result) {
             (Some(left), Ok(_)) => left,
             (_, Err(panic)) => {
-                taint.singles_lost();
+                taint.note("BcContainerHelper discovery pass", panic);
                 super::discovery::not_known(panic)
             }
             (None, Ok(_)) => super::discovery::not_known("it was refused before it ran"),

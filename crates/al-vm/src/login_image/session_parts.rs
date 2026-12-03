@@ -52,13 +52,12 @@ struct EventsPart {
     language: i32,
 }
 
-/// The session's media, the five maps copied out of their shared cells, and what a rollback brings back.
+/// The session's media, the four maps copied out of their shared cells, and what a rollback brings back.
 struct MediaPart {
     objects: HashMap<Id, MediaObject>,
     sets: HashMap<Id, Vec<Id>>,
     removed: HashSet<Id>,
     outside_tenant: HashSet<Id>,
-    unmeasured: HashSet<Id>,
     removed_by_writes: Vec<(Id, MediaObject)>,
 }
 
@@ -173,6 +172,8 @@ impl EventsPart {
         let e = &mut s.events;
         e.caption_context_revision = self.caption_context_revision;
         e.global_setups.clone_from(&self.global_setups);
+        // A failed ask is read only in the call it ran in, which ended with the login.
+        e.failed_asks.clear();
         e.event_stats.calls.borrow_mut().clone_from(&self.calls);
         e.event_stats.active.borrow_mut().clone_from(&self.active);
         e.event_stats.language.set(self.language);
@@ -187,14 +188,12 @@ impl MediaPart {
             sets,
             removed,
             outside_tenant,
-            unmeasured,
         } = &s.media;
         MediaPart {
             objects: objects.borrow().clone(),
             sets: sets.borrow().clone(),
             removed: removed.borrow().clone(),
             outside_tenant: outside_tenant.borrow().clone(),
-            unmeasured: unmeasured.borrow().clone(),
             removed_by_writes: s.media_removed.1.clone(),
         }
     }
@@ -206,13 +205,11 @@ impl MediaPart {
             sets,
             removed,
             outside_tenant,
-            unmeasured,
         } = &s.media;
         objects.borrow_mut().clone_from(&self.objects);
         sets.borrow_mut().clone_from(&self.sets);
         removed.borrow_mut().clone_from(&self.removed);
         outside_tenant.borrow_mut().clone_from(&self.outside_tenant);
-        unmeasured.borrow_mut().clone_from(&self.unmeasured);
         s.media_removed = (Vec::new(), self.removed_by_writes.clone());
     }
 }

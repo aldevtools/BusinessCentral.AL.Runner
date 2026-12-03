@@ -1,7 +1,7 @@
 //! TestPage.OpenNew() on a NavigatePage over a temporary source whose OnOpenPage inserted its blank record (al-runner
 //! issue 7811, the reporter's repro unchanged): a SetValue edits the row OnOpenPage inserted, and the real table stays
-//! empty. The shape is pinned by corpus pages/opennew-findrecord/OpenNewTempOnOpenPageRow.al; the SMTP Account Wizard's
-//! extra page properties and table triggers run through assumption `open-new-temp-navigate-page-edits-inserted-row`.
+//! empty. Microsoft's SMTP Account Auth Tests open the SMTP Account Wizard this way and pass on BC; the path is flagged
+//! (assumption `open-new-temp-navigate-page-edits-inserted-row`) until the corpus probe lands.
 
 use al_testrun::Outcome;
 

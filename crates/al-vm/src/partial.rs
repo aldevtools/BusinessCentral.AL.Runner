@@ -70,8 +70,6 @@ impl Session {
     /// A row is about to be read into a record whose request is partial.
     pub(crate) fn note_partial_fetch(&mut self, rec: &Rec, row: &[Value], via_get: bool) -> Result<(), Signal> {
         let t = self.table(rec)?;
-        // The row a plain Get read whole just before comes back whole (whole_get_row.rs).
-        let whole = self.whole_get_hit(rec, via_get, &t.primary_key_shared(row));
         let r = rec.borrow();
         let mut have = r.load.request.clone().unwrap_or_default();
         // The current key and the filters are needed to find the row (:193-285).
@@ -176,10 +174,6 @@ impl Session {
         };
         drop(r);
         let mut buffer = buffer;
-        if whole {
-            buffer.have = FieldSet::All;
-            buffer.unsure = FieldSet::Of(Vec::new());
-        }
         buffer.fetched = al_builtins::value::FetchedRow(Some(std::rc::Rc::new(row.to_vec())));
         let mut r = rec.borrow_mut();
         r.load.partial = !matches!(buffer.have, FieldSet::All);

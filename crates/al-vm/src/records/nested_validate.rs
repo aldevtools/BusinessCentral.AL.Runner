@@ -56,7 +56,7 @@ pub(crate) enum ProcXrec {
     /// stays in the procedure, as on a plain call.
     PlainWith(Fields),
     /// The blank xRec of a plain call, marked with this `RecordState::unpinned_buffer` reason ([`XREC_OF_RUNNING_CALL`], or
-    /// `ext_trigger_xrec.rs` `XREC_OF_EXT_INSERT_DELETE_TRIGGER`).
+    /// an `ext_trigger_xrec.rs` `ExtXrecMiss` mark).
     PlainUnpinned(&'static str),
 }
 
@@ -77,7 +77,12 @@ pub(crate) enum ValidateSite {
     /// `GoToKey`, the test's only call since the open (`Session::write_after_go_to_key_on_card`).
     TestPageControl {
         new_line_of_trapped_static_card: bool,
+        /// Control edit on the saved row created by New on a trapped Card with two linked parts.
+        trapped_multi_part_card_new_edit: bool,
         after_go_to_key_on_card: bool,
+        /// The control is on the line of a List page that a static `Page.Run(Id, Rec)` opened and `TestPage.Trap()` caught:
+        /// `New()` or `First()` and then this write (`Session::trapped_static_list_line`, assumption `by-value-hand-on-view`).
+        trapped_static_list_line: bool,
     },
     /// The field element or attribute of an XmlPort import.
     XmlPortField,
@@ -251,6 +256,24 @@ impl Session {
         self.sole_validate_from_al_depth(handle) == Some(depth)
     }
 
+    /// [`Session::sole_validate_from_al_at`] for the Validate of a TestPage control on the line of a trapped static list
+    /// (`ValidateSite::TestPageControl::trapped_static_list_line`, and no other page flag).
+    pub(super) fn sole_validate_list_line_at(&self, handle: usize, depth: usize) -> bool {
+        matches!(
+            self.sole_validate_run(handle),
+            Some(ValidateRun {
+                site: Some(ValidateSite::TestPageControl {
+                    new_line_of_trapped_static_card: false,
+                    after_go_to_key_on_card: false,
+                    trapped_multi_part_card_new_edit: false,
+                    trapped_static_list_line: true,
+                }),
+                depth: d,
+                ..
+            }) if *d == depth
+        )
+    }
+
     /// The call site of the one Validate of the record at `handle` that runs now; `None` when none runs, when one is nested
     /// in another, or when the site is not named.
     pub(super) fn sole_validate_site(&self, handle: usize) -> Option<&ValidateSite> {
@@ -399,7 +422,8 @@ impl Session {
     /// the fields it replaced.
     pub(crate) fn replace_record_fields(&mut self, rec: &Rec, d: &mut RecordState, fields: Fields) -> Fields {
         self.note_fields_from_other_record(rec, d);
-        self.note_record_touch(None, rec);
+        self.end_codeunit_read_in(None, d);
+        self.note_record_touch(None, rec, &[]);
         std::mem::replace(&mut d.fields, fields)
     }
 
@@ -463,7 +487,13 @@ impl Session {
         if let Some(x) = self.validate_event_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
         }
-        self.running_call_xrec(object, rc, f)
+        match self.running_call_xrec(object, rc, f) {
+            // A table procedure called on a record variable after its Rename (`xrec_operation.rs`, clause (2)).
+            ProcXrec::Plain => self
+                .rename_rest_xrec(object, rc)
+                .map_or(ProcXrec::Plain, ProcXrec::PlainWith),
+            other => other,
+        }
     }
 
     /// The caller's xRec of [`Session::table_proc_xrec`] that the code running in frame `f` holds (the cases listed there).
@@ -543,9 +573,8 @@ impl Session {
     /// the outer Validate's own handle, so the whole nest has one xRec and every writer (a trigger, a table extension validate
     /// trigger, a validate event subscriber, a table procedure) is seen by every later reader at every level. Pinned for one
     /// nest by record/validate/XRecTableProcThroughSubscriber.al:1042-1083 (assign before the nest :1050, assign in it :1064,
-    /// filter in it :1078) and for every measured nest by record/validate/XRecNestedValidateShapes.al:764-2020 (each fact
-    /// read below by equality; xRec's filter and MarkedOnly also showing on Rec, the *_ReachesRec cells, is not served:
-    /// main's result, al-runner issue 9466). `None`, the caller's own copy of the outer before-image (`validate_before_image`), for every other
+    /// filter in it :1078); every measured nest runs through assumption `xrec-one-across-nested-validate`, each fact of its
+    /// entry by equality. `None`, the caller's own copy of the outer before-image (`validate_before_image`), for every other
     /// nest.
     pub(crate) fn nested_validate_xrec(
         &self,
@@ -578,7 +607,7 @@ impl Session {
             && self.buffer_version_measured(&rec.borrow(), first.depth, &runs)
             && super::XrecView::of(&rec.borrow()).untouched()
             && super::XrecView::of(&first.xrec.borrow()).untouched();
-        measured.then(|| first.xrec.clone())
+        (measured && assumptions::hit(Assumption::XrecOneAcrossNestedValidate)).then(|| first.xrec.clone())
     }
 
     /// Whether the buffer `r` of the nest whose outermost Validate's trigger runs in frame `o` (the nest's Validates `runs`)
@@ -634,7 +663,7 @@ impl Session {
     }
 
     /// Whether the trigger of the outermost Validate of a nest, in frame `o`, is called as record/validate/
-    /// XRecNestedValidateShapes.al measured: from the `[Test]` procedure of a test
+    /// XRecNestedValidateShapes.al measured (assumption `xrec-one-across-nested-validate`): from the `[Test]` procedure of a test
     /// codeunit (also one naming handlers, no other attribute), directly or through one procedure of that codeunit with no
     /// attribute (XRecTableProcThroughSubscriber.al:1049, :518-525), `[TryFunction]` (under no other try scope; its result
     /// used, or as a statement, which the runner does not tell apart) or `[MessageHandler]`; no event or trigger frame between.

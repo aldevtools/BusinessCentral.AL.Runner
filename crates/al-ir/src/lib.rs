@@ -55,6 +55,12 @@ pub struct Program {
     /// it runs of this program.
     #[serde(default)]
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
+    /// The apps (index into `apps`, ascending) an answer of whose compile rested on a dependency only a floor implies (al-sema
+    /// `Workspace::apps_using_implied_dependencies`, assumption `application-floor-implies-dependencies`, set by al-testrun
+    /// `apply_manifests`): a test that reaches an object of one, or an object one extends, carries the id (al-vm
+    /// `app_graph.rs`).
+    #[serde(default)]
+    pub implied_compile_apps: Vec<u32>,
 }
 
 /// An event subscriber that is declared but not compiled (see [`Program::uncompiled_subscribers`]).
@@ -266,6 +272,31 @@ pub enum AppLogo {
     File(Vec<u8>),
 }
 
+/// The `WebServices.xml` an app ships (at the root of its folder or package): the web services BC publishes when it installs
+/// the app. Read by the runner (`al_deps::load::web_services_xml`); read by the runtime only for `GetUrl(ClientType::Current)`
+/// under `--no-client` (al-vm `geturl/no_client.rs`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum WebServicesXml {
+    /// The app ships none.
+    #[default]
+    None,
+    /// The rows of the file, in file order.
+    Rows(Vec<WebServicesXmlRow>),
+    /// The app ships one that the runner cannot read: why.
+    Unread(String),
+}
+
+/// One row of a `WebServices.xml`: the element texts as the file has them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebServicesXmlRow {
+    /// A `TenantWebService` element (else a `WebService` element).
+    pub tenant: bool,
+    pub object_type: String,
+    pub object_id: String,
+    pub service_name: String,
+    pub published: String,
+}
+
 /// Reads a file of an app's package or folder when the run asks for it: the layout files of a Microsoft app are too many
 /// and too large to hold in the program (Base Application: 460 files, 80 MB). The front end that loaded the app supplies it
 /// (core crates do no OS access, ADR-006).
@@ -300,6 +331,11 @@ pub struct AppInfo {
     pub version: String,
     /// Ids of the apps it depends on.
     pub dependencies: Vec<String>,
+    /// The ids of `dependencies` a corpus run added for the app's floors (al-testrun `Dependencies::add_implied_to_folders`,
+    /// assumption `application-floor-implies-dependencies`); the runtime's `app_graph.rs` reads them. Set by the front end
+    /// on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub implied_dependencies: Vec<String>,
     /// The packaged resources (`resourceFolders` of the manifest): name relative to its folder, content.
     #[serde(default)]
     pub resources: Vec<(String, Vec<u8>)>,
@@ -352,6 +388,17 @@ pub struct AppInfo {
     /// `translations` is set.
     #[serde(skip)]
     pub translation_source: Option<TranslationSourceRef>,
+    /// The app's `WebServices.xml`. Set by the front end on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub web_services: WebServicesXml,
+}
+
+/// Whether a manifest's publisher `publisher` counts as Microsoft's: `Microsoft` (any case), or no publisher given (then an
+/// app keeps the rules that need no partner fact). The one copy of the rule (al-testrun `install_orders.rs`, al-vm
+/// `setup_ask_cells.rs`).
+pub fn is_microsoft_publisher(publisher: &str) -> bool {
+    let p = publisher.trim();
+    p.is_empty() || p.eq_ignore_ascii_case("Microsoft")
 }
 
 impl AppInfo {
@@ -432,6 +479,9 @@ pub struct TranslationFile {
     /// The `state` of each unit of `units`, in the same order; empty when no unit has one.
     #[serde(default)]
     pub states: Vec<UnitState>,
+    /// The `maxwidth` attribute of each unit of `units`, in the same order; empty when no unit has one.
+    #[serde(default)]
+    pub max_widths: Vec<Option<u32>>,
 }
 
 impl TranslationFile {
@@ -443,8 +493,18 @@ impl TranslationFile {
     /// The target and the state of unit `id`, when the file gives a text for it.
     pub fn unit(&self, id: &str) -> Option<(&str, &UnitState)> {
         static ABSENT: UnitState = UnitState::Absent;
-        let i = self.units.binary_search_by(|(k, _)| k.as_str().cmp(id)).ok()?;
+        let i = self.unit_index(id)?;
         Some((self.units[i].1.as_str(), self.states.get(i).unwrap_or(&ABSENT)))
+    }
+
+    /// The `maxwidth` of unit `id`, when the file gives a text for it and the unit has one.
+    pub fn max_width(&self, id: &str) -> Option<u32> {
+        self.max_widths.get(self.unit_index(id)?).copied().flatten()
+    }
+
+    /// The position of unit `id` in `units`.
+    fn unit_index(&self, id: &str) -> Option<usize> {
+        self.units.binary_search_by(|(k, _)| k.as_str().cmp(id)).ok()
     }
 }
 
@@ -1442,6 +1502,18 @@ pub fn apply_modify_prop(props: &mut Vec<(String, PropVal)>, replaced: &mut Vec<
     }
 }
 
+/// Applies a page extension's `modify` block to `Control::client_arithmetic` of its control: each property the block sets
+/// (`props`) replaces the note of the value before it, and the block's own notes (`notes`) are added. A plain replacement
+/// thus leaves no note (al-runner issue 9698).
+pub fn apply_modify_arithmetic(
+    arithmetic: &mut Vec<ClientArithmetic>,
+    props: &[(String, PropVal)],
+    notes: &[ClientArithmetic],
+) {
+    arithmetic.retain(|a| !props.iter().any(|(n, _)| n == &a.prop));
+    arithmetic.extend(notes.iter().cloned());
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Control {
     pub name: String,
@@ -1516,7 +1588,7 @@ pub struct Control {
     #[serde(default)]
     pub expr_call: bool,
     /// For a page's own control whose source is a Record method written without parentheses (`Rec.Count`): the methods
-    /// language pages/controls/RecCountControl.al measured (pin pages/controls/RecCountControl.al, issue 7875).
+    /// language pages/controls/RecCountControl.al measured (assumption `page-control-rec-method-source`, issue 7875).
     #[serde(default)]
     pub rec_method_source: bool,
     /// For a page's own control bound to an element of a one-dimensional page array variable with a number index
@@ -1533,9 +1605,14 @@ pub struct Control {
     /// constant expression) and whose own Visible is an expression that names a field of the source record (`Rec.Amount >
     /// 0`, `Rec.Flag`, a bare field name): the first field it names, as written. On a Card, a TestPage reads its Visible as
     /// Yes whatever the row holds, or opening it raises "The identifier '<field>' could not be found." (al-runner issue
-    /// 8660, `al_version::visible_names_row_field_reads_yes`, pin pages/controls/VisibleExpressionSource.al).
+    /// 8660, `al_version::visible_names_row_field_reads_yes`, assumption `visible-names-row-field-reads-yes`).
     #[serde(default)]
     pub visible_row_field: Option<String>,
+    /// The control's Boolean control expressions with a binary arithmetic operator, which BC compiles on the client when the
+    /// page opens, with a grammar that has none (al-runner issue 9698): the VM answers the measured shapes and runs the rest as
+    /// main does (al-vm `pages/client_arithmetic.rs`).
+    #[serde(default)]
+    pub client_arithmetic: Vec<ClientArithmetic>,
     /// For a report's own request page control bound to an expression: the source as written, trimmed (`BufArr[1].Name`).
     /// `Report.RunRequestPage` names the control's parameter by it (reports/request-page/R6960RequestParamBindings.al).
     #[serde(default)]
@@ -1547,6 +1624,28 @@ pub struct Control {
     /// empty, where a group's id finds nothing (corpus pull request 1538, testpage/GetFieldByControlId.al:545, :630).
     #[serde(default)]
     pub fixed_or_grid: bool,
+}
+
+/// One Boolean control expression of a control with a binary arithmetic operator (`Control::client_arithmetic`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientArithmetic {
+    /// The property, lower case (`visible`, `editable`, `enabled`, `hidevalue`).
+    pub prop: String,
+    /// No BigInteger literal and no qualified value through a member next to the arithmetic.
+    pub plain: bool,
+    /// The binary operators the expression uses, each once.
+    pub ops: Vec<ArithOp>,
+}
+
+/// A binary arithmetic operator of a control expression.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ArithOp {
+    Div,
+    Mod,
+    Times,
+    Slash,
+    Plus,
+    Minus,
 }
 
 /// The action an `actionref` delegates to.
@@ -1612,7 +1711,7 @@ pub struct PartLink {
     pub enum_values: Vec<usize>,
     /// The entries (indices into `entries`) written `filter(<> '')` on a measured shape (al-sema `not_blank_measured`),
     /// lowered to the filter `<>''`.
-    /// Applying one runs through the pin pages/subpagelink-empty-term/SubPageLinkNotBlank.al.
+    /// Applying one runs through the assumption `link-filter-not-blank`.
     #[serde(default)]
     pub not_blank: Vec<usize>,
 }
@@ -1774,14 +1873,6 @@ impl Field {
             .flat_map(|arm| &arm.conditions)
             .find_map(|c| c.assumes)
     }
-
-    /// A condition of the field's relation names its member through the declaring file (`RelationCond::through_declaring_file`).
-    pub fn relation_condition_through_declaring_file(&self) -> bool {
-        self.relation_arms
-            .iter()
-            .flat_map(|arm| &arm.conditions)
-            .any(|c| c.through_declaring_file)
-    }
 }
 
 /// One arm of a `TableRelation`: `if (Kind = const(A)) Table.Field where(...)`.
@@ -1832,11 +1923,6 @@ pub struct RelationCond {
     /// The unprobed assumption `value` rests on; the VM marks it each time it evaluates the condition.
     #[serde(default)]
     pub assumes: Option<al_builtins::assumptions::Assumption>,
-    /// `value` is a member of the field's own enum that a table extension's file names without naming that enum: pinned for
-    /// Validate, a rename and the metadata (table-objects/extensions/ExtRelationEnumNamespace_Tests.al:49-260, :353), not for
-    /// a TestPage lookup (`Field::relation_condition_through_declaring_file`).
-    #[serde(default)]
-    pub through_declaring_file: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2405,18 +2491,14 @@ pub enum Expr {
     /// range check differs (al-vm `Op::StorePlace` `own`, al-builtins `ops/decimal_overflow/field_range.rs`). Its value is
     /// `inner`'s.
     CompoundFieldValue(Box<Expr>),
-    /// The value of `inner`, a `FieldRef.Value()` that a parenthesized `exit((FR.Value()))` returns into a Text, Code or
-    /// Integer (al-sema lowers it inside the exit's `Convert`; al-vm `FieldValueSite::TextExitParen` and
-    /// `IntegerExitParen`). Its value is `inner`'s.
-    ParenExitValue(Box<Expr>),
 }
 
 impl Expr {
     /// The expression without the type conversions the lowering wraps around it (an assigned value, an argument).
     pub fn unconverted(&self) -> &Expr {
         let mut e = self;
-        // The compound and paren markers are no conversion but hold the same value: a reader of the shape sees through them.
-        while let Expr::Convert(_, inner) | Expr::CompoundFieldValue(inner) | Expr::ParenExitValue(inner) = e {
+        // The compound marker is no conversion but holds the same value: a reader of the shape sees through it.
+        while let Expr::Convert(_, inner) | Expr::CompoundFieldValue(inner) = e {
             e = inner;
         }
         e
@@ -2563,6 +2645,7 @@ mod tests {
             apps: vec![],
             tdd_stubs: vec!["C: procedure \"P\"()".into()],
             assumes: vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency],
+            implied_compile_apps: vec![1],
             sources: vec![],
             positions: Default::default(),
             uncompiled_subscribers: vec![UncompiledSubscriber {

@@ -241,7 +241,7 @@ const TREE_DROP_PAGE: [&str; 7] = [
     TREE_ISSUE_PAGE[6],
 ];
 
-/// Pages 97678 "LT TVS Drop Tree Collapsed" (TreeValidateFilterShapes.al:833-862): page 97714 with
+/// Pages 97678 "LT TVS Drop Tree Collapsed" (TreeValidateFilterShapes.al:833-862, corpus pull request 1554): page 97714 with
 /// TreeInitialState CollapseAll; and 97679 "LT TVS Drop Tree Curr" (:865-902): page 97714 with OnAfterGetCurrRecord, whose log
 /// codeunit 97681's Add reads as `EDIT_CALLEES`. Their table 97677 reads as `TREE_ISSUE_TABLE`.
 const TREE_DROP_COLLAPSED_PAGE: [&str; 7] = [
@@ -480,7 +480,7 @@ impl CellPage {
         None
     }
 
-    /// A tree page of TreeValidateFilterRefresh.al (pin pages/currpage/TreeValidateFilterRefresh.al).
+    /// A tree page of TreeValidateFilterRefresh.al (assumption `tree-validate-view-refresh`).
     pub(crate) fn tree(self) -> bool {
         matches!(
             self,
@@ -495,14 +495,14 @@ impl CellPage {
         )
     }
 
-    /// The entry the rule runs under on the page: none on the pages of TreeValidateFilterRefresh.al, the List 97727 too
-    /// (TreeValidateFilterRefresh.al and TreeValidateFilterShapes.al, pinned); the Lists without OnAfterGetCurrRecord of ListValidateFilterRefresh.al under
+    /// The entry the rule runs under on the page: the pages of TreeValidateFilterRefresh.al, the List 97727 too, run under
+    /// `tree-validate-view-refresh`; the Lists without OnAfterGetCurrRecord of ListValidateFilterRefresh.al under
     /// `list-validate-view-refresh`; the other pages under `validate-update-false-rereads-row`.
-    pub(crate) fn assumption(self) -> Option<Assumption> {
+    pub(crate) fn assumption(self) -> Assumption {
         match self {
-            CellPage::Issue | CellPage::Wide | CellPage::Lines => Some(Assumption::ListValidateViewRefresh),
+            CellPage::Issue | CellPage::Wide | CellPage::Lines => Assumption::ListValidateViewRefresh,
             CellPage::Both | CellPage::Curr | CellPage::Card | CellPage::EditCard => {
-                Some(Assumption::ValidateUpdateFalseRereadsRow)
+                Assumption::ValidateUpdateFalseRereadsRow
             }
             CellPage::TreeIssue
             | CellPage::Tree
@@ -512,7 +512,7 @@ impl CellPage {
             | CellPage::TreeDrop
             | CellPage::TreeLines
             | CellPage::TreeDropCollapsed
-            | CellPage::TreeDropCurr => None,
+            | CellPage::TreeDropCurr => Assumption::TreeValidateViewRefresh,
         }
     }
 

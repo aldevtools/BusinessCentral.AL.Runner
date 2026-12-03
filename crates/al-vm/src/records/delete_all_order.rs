@@ -1,17 +1,19 @@
 //! `DeleteAll` with row code over two or more rows of a record sorted descending (`Ascending(false)` or
 //! `SetAscending(Field, false)`): the rows are deleted one by one in the record's scan order, each with its row code,
-//! then the next row (al-runner issue 9401; record/crud/DeleteAllRowCodeOrder.al).
+//! then the next row (al-runner issue 9401; assumption `delete-all-row-code-scan-order`, corpus PR 1659).
 //!
 //! `scan_order_measured` is the one predicate for the record and table facts the probe measured; everything else keeps
 //! main's refusal. While it runs, the row code of each row may read no stored row of any table (a record read, or a read
 //! without a record operation: `Session::note_row_code_read`), may write no row of the table in any company but the row's
 //! own Delete, may write another table only by an Insert into a database table in the session's company, and may not
-//! commit, roll back or raise an error (none of that is measured): else the run refuses with main's text. With no other write to the table, the rows found at the start
+//! commit, roll back or raise an error (none of that is measured): else the run refuses with main's text, and the
+//! assumption is noted only for a run that got to its end. With no other write to the table, the rows found at the start
 //! are the rows a live cursor would find.
 //!
 //! Entry point: `Session::delete_all_in_scan_order`, called by `delete_all_selected` (delete_all.rs).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 /// Per running row of a descending DeleteAll, innermost last, whether its row code read a stored row of a table or wrote
 /// a temporary table (`Session::row_code_unmeasured`). Empty outside such a row.
@@ -22,7 +24,7 @@ const UNMEASURED: &str = "DeleteAll with delete events, database triggers or OnD
                           descending: the order of the row code is not pinned";
 
 impl Session {
-    /// The record and table facts of record/crud/DeleteAllRowCodeOrder.al, each by
+    /// The record and table facts of corpus PR 1659 (tests/al-language/record/crud/DeleteAllRowCodeOrder.al), each by
     /// equality:
     /// - a table of an app, not a platform table (tables 90660 to 90663, :28-111);
     /// - a key of one field over a primary key of one field, no ad hoc key (`PK; Id` and `ByGrp; Grp`, :38-41);
@@ -65,7 +67,8 @@ impl Session {
     /// (record/crud/RecordPathsUnpinned.al:41-47, :195-241). So once a row's code read a stored row of any table, wrote one
     /// of the table in any company (the row itself, one it has still to visit or one outside the filter), wrote another
     /// table but by that Insert (a Delete, Modify, Rename, bulk write, a write in another company or of a temporary
-    /// table), committed or rolled back, or raised an error, the run refuses with main's text.
+    /// table), committed or rolled back, or raised an error, the run refuses with main's text, and the assumption is noted
+    /// only for a run that got to its end.
     /// `rows` are the rows the caller's forward scan found: the record's order for `SetAscending`, the reverse of it for
     /// `Ascending(false)`.
     pub(super) fn delete_all_in_scan_order(
@@ -89,7 +92,7 @@ impl Session {
             let mark = self.tx.write_log_mark();
             let temp_writes = self.temp_table_writes(rec)?;
             self.row_code_unmeasured.borrow_mut().push(false);
-            let deleted = self.delete_row(t, &row, run);
+            let deleted = self.delete_row(t, &row, run, None);
             let unmeasured = self.row_code_unmeasured.borrow_mut().pop().unwrap_or(false);
             match deleted {
                 Err(Signal::Error(_)) => return unsupported(UNMEASURED),
@@ -99,6 +102,7 @@ impl Session {
                 return unsupported(UNMEASURED);
             }
         }
+        assume(Assumption::DeleteAllRowCodeScanOrder);
         Ok(Value::Null)
     }
 

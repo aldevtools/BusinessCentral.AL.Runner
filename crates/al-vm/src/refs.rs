@@ -187,13 +187,15 @@ impl Session {
         t: &TableDef,
         args: &[Value],
     ) -> Result<Value, Signal> {
-        // RecordRef.LockTable(true, true) raises the Wait = FALSE error (recordref-fieldref/recordref/RfTViews.al:314-322).
-        if matches!(args, [Value::Boolean(true), Value::Boolean(true)]) {
-            return Err(crate::recmeta::lock_table_bad_parm(t));
-        }
+        let (temporary, read_isolation) = {
+            let r = rec.borrow();
+            (r.temporary, r.read_isolation)
+        };
+        let via = crate::lock_table_wait::LockVia::RecordRef { read_isolation };
+        self.lock_table_wait_check(t, temporary, args, via)?;
         // What a RecordRef's LockTable does to its ReadIsolation is not pinned (only Record's is,
         // record/CvReadIsolationState.al:47-48).
-        if rec.borrow().read_isolation != 0 && !matches!(args.first(), Some(Value::Boolean(false))) {
+        if read_isolation != 0 {
             return unsupported("RecordRef.LockTable after a ReadIsolation was set (not pinned)");
         }
         let mut a: Vec<Value> = args.iter().take(1).cloned().collect();
@@ -329,6 +331,11 @@ impl Session {
             "RecordId" if sig.name == "GetRecord" => {
                 let (table, key) = match &*lib.borrow() {
                     LibraryValue::RecordId { table, key, .. } => (*table, key.clone()),
+                    LibraryValue::RecordIdNoTable(_) => {
+                        return unsupported(
+                            "RecordId.GetRecord of a RecordId of a table number no table has (not pinned)",
+                        );
+                    }
                     _ => return Err(record_not_open()),
                 };
                 let Value::Record(rec) = self.default_value(&RtType::Record(table, false)) else {
@@ -342,6 +349,13 @@ impl Session {
             }
             "RecordId" => match (&*lib.borrow(), sig.name.as_str()) {
                 (LibraryValue::RecordId { table_no, .. }, "TableNo") => Ok(Value::Integer(*table_no as i32)),
+                // EvaluateRecordIdTableNumber.al:139, :158 (corpus PR 1863, `record_id_of_no_table`).
+                (LibraryValue::RecordIdNoTable(table_no), "TableNo") => {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber,
+                    );
+                    Ok(Value::Integer(*table_no as i32))
+                }
                 (LibraryValue::Empty, "TableNo") => Ok(Value::Integer(0)),
                 (_, other) => unsupported(format!("RecordId.{other}")),
             },
@@ -366,7 +380,7 @@ impl Session {
         {
             return Ok(None);
         }
-        match self.evaluate_record_id_text(body, 0, false) {
+        match self.evaluate_record_id_text(body, 0, false, false) {
             Ok(Some(id)) => {
                 let v = handle("RecordId", id);
                 Ok(Some(Ok(if ne { FilterExpr::Ne(v) } else { FilterExpr::Eq(v) })))
@@ -388,12 +402,15 @@ impl Session {
 
     /// `Evaluate(RecordId, text)`: see `al_builtins::evaluate`. A one-field key is pinned; a composite key is an assumption.
     /// `prefix`: a prefix of a table name and the name in quotes name the table (`recordid_table_name`; Evaluate only, a filter
-    /// text is not pinned).
+    /// text is not pinned). `into_variable`: Evaluate into a RecordId variable (`Place::Variable`), where a table number names
+    /// the table when nothing else does (`table_by_number`) and the key reader takes the shapes measured there
+    /// (`evaluate_record_key`).
     pub(crate) fn evaluate_record_id_text(
         &mut self,
         text: &str,
         number: i64,
         prefix: bool,
+        into_variable: bool,
     ) -> Result<Option<LibraryValue>, Signal> {
         let (name, key_text) = match text.split_once(':') {
             Some((n, k)) => (n.trim(), Some(k)),
@@ -428,16 +445,7 @@ impl Session {
             qualified,
             name.strip_prefix("Table ").map(str::parse::<u32>),
         ) {
-            (true, None, Some(Ok(id))) => self
-                .engine
-                .program
-                .objects
-                .heads()
-                .iter()
-                .enumerate()
-                .filter(|(_, o)| o.table.is_some() && o.id == Some(id))
-                .map(|(i, _)| i)
-                .collect(),
+            (true, None, Some(Ok(id))) => self.tables_numbered(id),
             _ => tables,
         };
         let tables = if prefix && tables.is_empty() && qualified.is_none() {
@@ -445,11 +453,45 @@ impl Session {
         } else {
             tables
         };
+        let from_number = into_variable && tables.is_empty() && qualified.is_none();
+        let tables = if from_number {
+            self.table_by_number(name)
+        } else {
+            tables
+        };
         let object = match tables.as_slice() {
+            [] if from_number => return Ok(self.record_id_of_no_table(text, number)),
             [] => return Ok(None),
             [one] => *one,
             _ => return unsupported("Evaluate into a RecordId of a table name that two tables share (not pinned)"),
         };
+        if !from_number {
+            return self.record_id_of_table(object, key_text, number, into_variable);
+        }
+        // A table the number names: only a RecordId made is the assumption's; every other answer is main's, which found no
+        // table for the text: false, clean, with main's last error. That is `Ok(None)` (too many key values, :488), a
+        // `Signal::Error` (a key value the table rejects, EvaluateRecordIdTableNumber.al:140 `97413: abc`,
+        // EvaluateRecordIdTableNumberReaders.al:422-476) and a `Signal::Unsupported` (a quote not closed, :489, :518; a key
+        // shape `evaluate_record_key` refuses; a table of an app not compiled). Every other signal is raised.
+        match self.record_id_of_table(object, key_text, number, true) {
+            Ok(Some(id)) => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
+                Ok(Some(id))
+            }
+            Ok(None) | Err(Signal::Error(_) | Signal::Unsupported(..)) => Ok(None),
+            Err(other) => Err(other),
+        }
+    }
+
+    /// The RecordId of the table with object index `object` and the key `key_text` reads, for `evaluate_record_id_text`;
+    /// `None` when the key is rejected. `into_variable`: see `evaluate_record_key`.
+    fn record_id_of_table(
+        &mut self,
+        object: usize,
+        key_text: Option<&str>,
+        number: i64,
+        into_variable: bool,
+    ) -> Result<Option<LibraryValue>, Signal> {
         let o = &self.engine.program.objects[object];
         if o.uncompiled {
             return unsupported("Evaluate into a RecordId of a table of an app that is not compiled");
@@ -469,7 +511,7 @@ impl Session {
                 if k.is_empty() {
                     Vec::new()
                 } else {
-                    match self.evaluate_record_key(&t, k, number)? {
+                    match self.evaluate_record_key(&t, k, number, into_variable)? {
                         Some(v) => v,
                         None => return Ok(None),
                     }
@@ -485,11 +527,22 @@ impl Session {
     }
 
     /// The open record of a RecordRef method that is no early arm of `recordref_op_inner`, past the by-value view gate
-    /// (`records/by_value_view.rs` `by_value_ref_runs`).
-    fn open_ref_by_value(lib: &Lib, method: &str) -> Result<Rec, Signal> {
+    /// (`records/by_value_view.rs` `by_value_ref_runs`). The appended-key gate ran before, at the top of `recordref_op_inner`.
+    fn open_ref_by_value(&self, lib: &Lib, method: &str) -> Result<Rec, Signal> {
         let rec = Self::open_ref(lib, &format!("RecordRef.{method}"))?;
         Self::by_value_ref_runs("RecordRef", method, &rec)?;
         Ok(rec)
+    }
+
+    /// The appended-key gate (`records/appended_key.rs`) for the buffer a RecordRef or a user-name FieldRef holds. It is the
+    /// first line of `recordref_op` and of `user_name_fieldref_op` (`fieldref_op` returns into it first), before any early arm returns: a gate after an early return never sees
+    /// that arm's method (recurring-findings item 43). The other refs reach it where their buffer is bound (`fieldref_op`).
+    fn appended_key_ref_gate(&self, kind: &str, method: &str, lib: &Lib) -> Result<(), Signal> {
+        let rec = match &*lib.borrow() {
+            LibraryValue::RecordRef(r) | LibraryValue::UserNameFieldRef { rec: r, .. } => r.clone(),
+            _ => return Ok(()),
+        };
+        self.appended_key_ref_op(kind, method, &rec)
     }
 
     fn open_ref(lib: &Lib, what: &str) -> Result<Rec, Signal> {
@@ -717,6 +770,25 @@ impl Session {
         Ok(Value::Null)
     }
 
+    /// `RecordRef.Get` of the RecordId of table number `n` that no table has (format-evaluate/
+    /// EvaluateRecordIdTableNumberReaders.al:139-141, :385, corpus PR 1863; assumption
+    /// `evaluate-record-id-unknown-table-number`). With the result used: false, the ref unchanged whether it was open or not,
+    /// and the last error left as main leaves it (BC sets a MetadataNotFound text the probe measures only in part).
+    /// As a statement on a ref never opened: the missing-object error of table `n`. As a statement on an open ref it is not
+    /// measured.
+    fn rr_get_record_id_no_table(&mut self, lib: &Lib, n: u32) -> Result<Option<Value>, Signal> {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber);
+        if self.ret_used {
+            return Ok(Some(Value::Boolean(false)));
+        }
+        if not_open(&lib.borrow()) {
+            return Err(self.missing_object("Table", i64::from(n)));
+        }
+        unsupported(
+            "RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref (not pinned)",
+        )
+    }
+
     /// `RecordRef.Get(RecordId)` where the RecordRef is not open or is open on another table than the RecordId's. Pinned:
     /// a found row opens the RecordRef on the RecordId's table, from a never opened or closed ref and from one open on another table
     /// (recordref-fieldref/P131RecordRefGet.al:P131_Get_Unopened_ExistingRow, P131_Get_Closed_RecordRef, P131_Get_OpenOnAnotherTable
@@ -729,6 +801,7 @@ impl Session {
             Some(Value::Library(_, l)) => match &*l.borrow() {
                 LibraryValue::RecordId { table, key, .. } => Some((*table, key.clone())),
                 LibraryValue::Empty => None,
+                LibraryValue::RecordIdNoTable(n) => return self.rr_get_record_id_no_table(lib, *n),
                 other => return unsupported(format!("RecordRef.Get of {}", other.describe())),
             },
             other => return unsupported(format!("RecordRef.Get of {}", other.describe())),
@@ -950,6 +1023,7 @@ impl Session {
     }
 
     pub(crate) fn recordref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
+        self.appended_key_ref_gate("RecordRef", method, lib)?;
         // A RecordRef on a table whose filter group 1 holds an entry (`group1_sessions.rs`).
         let mut group1 = None;
         if self.global_group1.has_tables()
@@ -1019,7 +1093,7 @@ impl Session {
                     // Through a Variant the record keeps its filters and loses its ChangeCompany
                     // (recordref-fieldref/CwVariantChangeCompany.al:CW_Variant_KeepsOrDropsChangeCompany `variant to recordref`,
                     // record/TestChangeCompanyFiltersCopyDeleteContracts.al:248 `variantGetTableCompany`).
-                    Some(Value::Record(src)) if from_variant => return variant_record_into_ref(lib, src),
+                    Some(Value::Record(src)) if from_variant => return variant_record_into_ref(self, lib, src),
                     Some(Value::Record(src)) => src.clone(),
                     // A RecordRef as the source (only through a Variant: B.GetTable(A) does not compile, must-not-compile
                     // case 1140): a copy of its table, buffer, filters and current row, not shared afterwards
@@ -1122,7 +1196,7 @@ impl Session {
                 "RecordRef.{method} by this overload on a RecordRef that is not open (not pinned)"
             ));
         }
-        let rec = Self::open_ref_by_value(lib, method)?;
+        let rec = self.open_ref_by_value(lib, method)?;
         let t = self.table(&rec)?;
         match method {
             "Number" => Ok(Value::Integer(crate::object_ids::declared_id(
@@ -1400,6 +1474,11 @@ impl Session {
     /// `RecordRef.SetTable(Rec [, ShareTable])` and `RecordRef.SetTable(Variant)`; after it, whatever it gave, the record of the
     /// RecordRef is a GetTable copy no longer (`blob_transfer::recordref_set_table_ran`).
     fn rr_set_table(&mut self, rec: &Rec, lib: &Lib, args: &[Value]) -> Result<Value, Signal> {
+        // FieldRef.Value and FieldRef.Validate write the RecordRef's GetTable copy (`gettable_record_copy`), which no mark
+        // names (`Consistent` is a Record method); their write reaches a record variable here.
+        if let Some(Value::Record(dst)) = args.first() {
+            self.note_write_after_consistent(dst, crate::consistent_marks::BufferWrite::Other);
+        }
         let done = self.rr_set_table_into(rec, lib, args);
         crate::blob_transfer::recordref_set_table_ran(rec);
         // A key moved this way is no cell of TempBlobEmptyInsertShare.al (`temp_blob_share::measured_detach`).
@@ -1546,6 +1625,15 @@ impl Session {
         }
     }
 
+    /// FieldRef.SetRange or SetFilter (`method`) on the record `rec`: the record's method, with `setfilter_from_fieldref` set for
+    /// a SetFilter during the call (`records/option_caption_filter.rs`) and cleared after it.
+    fn fieldref_filter_op(&mut self, method: &str, rec: &Rec, a: &mut [Value]) -> Result<Value, Signal> {
+        self.setfilter_from_fieldref = method == "SetFilter";
+        let r = self.record_op_from_al(record_method(method), rec, a);
+        self.setfilter_from_fieldref = false;
+        r
+    }
+
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
@@ -1568,7 +1656,7 @@ impl Session {
                 ));
             }
         };
-        Self::by_value_ref_runs("FieldRef", method, &rec)?;
+        Self::by_value_ref_runs("FieldRef", method, &rec).and(self.appended_key_ref_op("FieldRef", method, &rec))?;
         let t = self.table(&rec)?;
         let field = &t.fields[pos];
         match method {
@@ -1596,8 +1684,6 @@ impl Session {
                     if let Some(why) = order {
                         return unsupported(why);
                     }
-                    // SystemRowVersion of a temporary row (records/temp_row_version.rs).
-                    let v = self.shown_row_version(&rec.borrow(), pos)?.unwrap_or(v);
                     // A Blob of a stored row read without CalcFields: a record's own field answers HasValue true and its stream reads
                     // nothing (streams/TestInOutStream.al InOutStream_WriteText_BlobHasValue, streams/TestBlob.al
                     // Blob_Get_WithoutCalcFields_InStreamReadsEmpty), and the value FieldRef.Value hands out is an empty Blob:
@@ -1787,7 +1873,14 @@ impl Session {
                                 | RtType::DateTime
                         ))
                 {
-                    return Err(self.not_numeric_sum(&t, &self.field_caption(&t, pos)));
+                    return Err(crate::transactions::al_error_code(
+                        &format!(
+                            "Cannot calculate a sum of the values in the {} field in the {} table because one or more values are not normal numeric fields.",
+                            self.field_caption(&t, pos),
+                            self.caption(&t)
+                        ),
+                        "DB:Ok",
+                    ));
                 }
                 if !stored
                     || !matches!(
@@ -1827,7 +1920,7 @@ impl Session {
                 self.media_fieldref_filter_argument(method, &field.ty, args)?;
                 let mut a = vec![Value::Integer(pos as i32)];
                 a.extend(args.iter().cloned());
-                let r = self.record_op_from_al(record_method(method), &rec, &mut a)?;
+                let r = self.fieldref_filter_op(method, &rec, &mut a)?;
                 self.relation_field_no_filter_set(&rec, Some(pos));
                 Ok(r)
             }
@@ -1870,6 +1963,7 @@ impl Session {
     /// not the user name); on a temporary record all four are blank. Everything else is refused: the value before
     /// `CalcField`, a normal record stamped by another user or by no one, and the other FieldRef methods.
     fn user_name_fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
+        self.appended_key_ref_gate("FieldRef", method, lib)?;
         let (rec, no, value) = match &*lib.borrow() {
             LibraryValue::UserNameFieldRef { rec, no, value } => (rec.clone(), *no, value.clone()),
             _ => unreachable!("checked by fieldref_op"),
@@ -2135,7 +2229,18 @@ impl Session {
         // OptionCaption and OptionMembers of a field with OptionCaptionML are pinned (XTablePropsTests.al:192-196); the other methods
         // are not.
         let session_language = matches!(method, "OptionCaption" | "OptionMembers");
-        let Some((is_enum, members)) = self.members_of_field_in(t, pos, session_language)? else {
+        // The translated captions of an Enum field under a da-DK file (`enum_field_captions_translated`, its three readers).
+        let translated = matches!(
+            method,
+            "OptionCaption" | "GetEnumValueCaption" | "GetEnumValueCaptionFromOrdinalValue"
+        )
+        .then(|| self.enum_field_captions_translated(t, pos))
+        .flatten();
+        let found = match translated {
+            Some(members) => Some((true, members)),
+            None => self.members_of_field_in(t, pos, session_language)?,
+        };
+        let Some((is_enum, members)) = found else {
             return match method {
                 "IsEnum" => Ok(Value::Boolean(false)),
                 "EnumValueCount" => Ok(Value::Integer(0)),
@@ -2228,7 +2333,12 @@ fn record_method(method: &str) -> RecordOp {
 /// RunPageLink, handed to a Variant parameter: the RecordRef carries the link filter and answers as any RecordRef: GetFilters, Count,
 /// Get of the current row and of a row outside the link (testpage/R7138RunPageLinkCopyGet.al:117-134, :218 `rr[Project Code: P2]
 /// n=2;rr.get own O3;rr.get O1 O1`). A by-value copy of that Rec put into a Variant some other way is not pinned.
-fn variant_record_into_ref(lib: &Lib, src: &Rc<RefCell<RecordState>>) -> Result<Value, Signal> {
+fn variant_record_into_ref(s: &Session, lib: &Lib, src: &Rc<RefCell<RecordState>>) -> Result<Value, Signal> {
+    // A served extension trigger's xRec that corpus PR 1864 reads this way (`records/xrec_operation.rs`).
+    if let Some(copy) = s.gettable_xrec_copy(src) {
+        *lib.borrow_mut() = LibraryValue::RecordRef(Rc::new(RefCell::new(copy)));
+        return Ok(Value::Null);
+    }
     let mut copy = gettable_record_copy(src)?;
     // Through a Variant the row version's entry is not measured (`check_failed_insert_stale`).
     copy.version_entry.now_via(al_builtins::value::VersionVia::Cloned);
@@ -2247,14 +2357,15 @@ fn variant_record_into_ref(lib: &Lib, src: &Rc<RefCell<RecordState>>) -> Result<
 /// The record a RecordRef takes in `RecordRef.GetTable`, from a Record, a Variant that holds one or a RecordRef: every GetTable
 /// copy is made here. Refused while the source carries a mark whose buffer or view must not be copied
 /// (`records.rs` `copy_refused_mark`, the same rule as an assignment and `Copy`); the mark of a by-value copy whose view is not
-/// pinned goes with the copy (`records/by_value_view.rs` `by_value_ref_runs` reads it).
+/// pinned goes with the copy (`records/by_value_view.rs` `by_value_view_into_ref`).
 pub(crate) fn gettable_record_copy(src: &Rc<RefCell<RecordState>>) -> Result<RecordState, Signal> {
     if let Some(why) = crate::records::copy_refused_mark(src) {
         return unsupported(format!("RecordRef.GetTable of a record: {why}"));
     }
+    crate::Session::by_value_view_into_ref(src);
     let mut copy = al_builtins::record_into_recordref::recordref_copy(&src.borrow());
-    // The ref takes the version as the record had it, carried by the clone
-    // (record/crud/TestRecordFailedInsertMovedKey.al:907 R10).
+    // The ref takes the version as the record had it, carried by the clone (corpus PR 1523,
+    // record/crud/TestRecordFailedInsertMovedKey.al:907 R10).
     copy.version_entry.now_via(al_builtins::value::VersionVia::GetTable);
     Ok(copy)
 }

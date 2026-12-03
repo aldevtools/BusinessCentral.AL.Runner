@@ -318,6 +318,48 @@ fn dependency_install_code_runs_per_selected_company_and_company_initialize_stay
     all_pass(&o);
 }
 
+/// Al-runner issue 6924: the log line "N of M install roots ran to their end" counted runs, and a root of an install session
+/// runs once per selected company, so N passed M ("130 of 73"). It counts roots.
+#[test]
+fn the_install_roots_that_ran_to_their_end_never_outnumber_the_roots() {
+    let dep = "codeunit 60905 Installer { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }";
+    let main = format!("{COMPANY_TABLE} codeunit 60102 T {{ Subtype = Test; [Test] procedure P() begin end; }}");
+    let (_, _, run, _) = compiled(
+        &[(BASE_APP, &[], dep), ("main", &[BASE_APP], &main)],
+        Some(Arc::new(SelectedBackup)),
+        true,
+    );
+    let run = run.expect("the dependency baseline ran");
+    assert!(run.total > 0, "no roots");
+    assert!(
+        run.ran <= run.total,
+        "{} of {} roots ran to their end",
+        run.ran,
+        run.total
+    );
+}
+
+/// Review of PR 9933 (al-runner issue 6924): a root that ran in the session company but whose company in another company was
+/// stopped by a Company Triggers subscriber that raised an error did not run to its end there: it is not counted as complete.
+#[test]
+fn an_install_root_stopped_by_company_triggers_in_one_company_is_not_counted_as_complete() {
+    let dep = r#"
+        codeunit 60905 Installer { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60906 OpenSubscriber {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+            local procedure OpenCompany() begin
+                if CompanyName() = 'My Company' then Error('refused in the other company');
+            end; }"#;
+    let main = format!("{COMPANY_TABLE} codeunit 60102 T {{ Subtype = Test; [Test] procedure P() begin end; }}");
+    let (_, _, run, _) = compiled(
+        &[(BASE_APP, &[], dep), ("main", &[BASE_APP], &main)],
+        Some(Arc::new(SelectedBackup)),
+        true,
+    );
+    let run = run.expect("the dependency baseline ran");
+    assert_eq!(run.ran, 0, "of {} roots, ran to their end: {:?}", run.total, run.notes);
+}
+
 #[test]
 fn a_selected_backup_company_does_not_bypass_the_unseeded_refusal() {
     let dep = r#"
@@ -384,12 +426,13 @@ fn install_code_that_reads_a_dependency_table_stops_in_the_other_company_only() 
     );
     let o = outcomes_of_apps(&[("dep", &[], dep), ("main", &["dep"], &main)]);
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
-    for i in [1, 2] {
-        assert!(
-            matches!(&o[i].1, Outcome::NotRun(r) if r.contains("My Company") && r.contains("decision 6")),
-            "{i}: {o:?}"
-        );
-    }
+    assert!(
+        matches!(&o[1].1, Outcome::NotRun(r) if r.contains("My Company") && r.contains("decision 6")),
+        "{o:?}"
+    );
+    // ADR-083 decision 2: the shared table is not known everywhere; the test that reads it runs after the refused install
+    // code (a flagged pass: the row the other company's run would add is missing).
+    assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
 }
 
 /// Base Application's tables the corpus pins for "My Company" (CDS Connection Setup holds no row there) and one table that
@@ -647,7 +690,7 @@ fn a_company_made_in_the_run_starts_without_company_information_and_copies() {
 // `group1_sessions.rs`) keeps main's refusal: it does not end with A's install session, and B's install code that reads
 // the table is not run.
 #[test]
-fn a_group1_filter_set_in_the_other_company_keeps_mains_refusal() {
+fn a_group1_filter_set_in_the_other_company_marks_the_later_install_codes_reader() {
     let a = format!(
         "table 60950 Item {{ fields {{ field(1; No; Code[20]) {{ }} field(2; Blocked; Boolean) {{ }} }} }}
         codeunit 60952 InstA {{ Subtype = Install;
@@ -660,8 +703,9 @@ fn a_group1_filter_set_in_the_other_company_keeps_mains_refusal() {
         codeunit 60962 T { Subtype = Test;
             [Test] procedure InstallRan() var S: Record Setup; begin S.Get(); end; }";
     let o = outcomes_of_apps(&[("a", &[], &a), ("b", &["a"], b)]);
+    // ADR-083 decision 2: the test runs after the refused install code and names it.
     assert!(
-        matches!(&o[0].1, Outcome::NotRun(r) if r.contains("filter group 1")),
+        matches!(&o[0].1, Outcome::Fail(r) if r.contains("\nran after refused install code (install routine codeunit \"InstB\"")),
         "{o:?}"
     );
 }
@@ -670,7 +714,7 @@ fn a_group1_filter_set_in_the_other_company_keeps_mains_refusal() {
 // then the runner stops it. The roll back takes the row, and the static reach does not name the table: as for a shared table
 // the routine names, a test that reads it is not run (decision 6).
 #[test]
-fn a_shared_table_a_stopped_routine_wrote_through_a_recordref_in_the_other_company_is_refused() {
+fn a_shared_table_a_stopped_routine_wrote_through_a_recordref_in_the_other_company_marks_its_reader() {
     let main = format!(
         "{COMPANY_TABLE}
         table 60902 Shared {{ DataPerCompany = false; fields {{ field(1; K; Code[40]) {{ }} field(2; Blocked; Boolean) {{ }} }} }}
@@ -683,8 +727,9 @@ fn a_shared_table_a_stopped_routine_wrote_through_a_recordref_in_the_other_compa
             [Test] procedure NoTable() begin end; }}"
     );
     let o = outcomes_of_apps(&[("main", &[], &main)]);
+    // ADR-083 decision 2: the test that reads the shared table runs after the refused install code and names it.
     assert!(
-        matches!(&o[0].1, Outcome::NotRun(r) if r.contains("My Company") && r.contains("decision 6")),
+        matches!(&o[0].1, Outcome::Fail(r) if r.starts_with("no row\nran after refused install code (install routine codeunit \"Inst\"")),
         "{o:?}"
     );
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
@@ -716,7 +761,7 @@ fn a_worker_read_while_the_insert_queue_holds_rows_of_the_other_company_is_refus
 
 /// The test session's CountApprox of the session company's table does not send the queue of the other company's rows (al-vm
 /// `records/insert_buffer.rs` `note_indirect_read_of_queue`, as `note_insert_buffer` does for the record methods): a worker that
-/// reads the other company's table still does not see its queued row (al-runner issue 8491, pin pages/background-tasks/BgTaskInsertQueue.al).
+/// reads the other company's table still does not see its queued row (al-runner issue 8491, assumption `bg-task-insert-queue`).
 #[test]
 fn a_read_of_the_session_company_leaves_the_queue_of_the_other_company() {
     let main = format!(

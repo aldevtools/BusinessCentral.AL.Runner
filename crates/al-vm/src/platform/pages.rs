@@ -325,7 +325,8 @@ pub(super) fn page_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         let mut key = blank.row();
         key[pos(t, 1)] = Value::Integer(id as i32);
         match page_metadata_row(&c, o, t, key.clone()) {
-            Ok(r) => out.push(Entry::ok(r)),
+            Ok((r, None)) => out.push(Entry::ok(r)),
+            Ok((r, Some(a))) => out.push(Entry::ok(r).assuming_in(a, vec![pos(t, 11)])),
             Err(why) => out.push(Entry::poisoned(key, why)),
         }
     }
@@ -365,7 +366,12 @@ fn allowed(c: &Catalog, o: &Object, name: &str) -> Result<bool, String> {
     }
 }
 
-fn page_metadata_row(c: &Catalog, o: &Object, t: &TableDef, mut r: Row) -> Result<Row, String> {
+fn page_metadata_row(
+    c: &Catalog,
+    o: &Object,
+    t: &TableDef,
+    mut r: Row,
+) -> Result<(Row, Option<al_builtins::assumptions::Assumption>), String> {
     // A page type that is not pinned leaves only this column unknown: a read of it, or a filter on it the row's other
     // columns do not already rule out, is refused (al-runner issue 6251: System Application's "Power BI Element Addin Host"
     // is a `UserControlHost`).
@@ -419,8 +425,9 @@ fn page_metadata_row(c: &Catalog, o: &Object, t: &TableDef, mut r: Row) -> Resul
     r[pos(t, 8)] = Value::Boolean(lit_bool(o, "RefreshOnActivate", false));
     r[pos(t, 9)] = Value::Text(text_prop(o, "APIPublisher", 40).into());
     r[pos(t, 10)] = Value::Text(text_prop(o, "APIGroup", 40).into());
-    r[pos(t, 11)] = match api_version_column(o).map_err(|e| format!("page '{}': {e}", o.name)) {
-        Ok(v) => Value::Text(v.into()),
+    let api_version = api_version_column(o).map_err(|e| format!("page '{}': {e}", o.name));
+    r[pos(t, 11)] = match &api_version {
+        Ok((v, _)) => Value::Text(v.as_str().into()),
         Err(why) => Value::Unknown(format!("Page Metadata: {why}").into()),
     };
     r[pos(t, 12)] = Value::Text(text_prop(o, "EntitySetName", 250).into());
@@ -468,7 +475,7 @@ fn page_metadata_row(c: &Catalog, o: &Object, t: &TableDef, mut r: Row) -> Resul
             .collect(),
     );
     r[pos(t, 32)] = Value::Text(o.namespace.clone().unwrap_or_default().into());
-    Ok(r)
+    Ok((r, api_version.ok().and_then(|(_, a)| a)))
 }
 
 // ---- Page Control Field -----------------------------------------------------------------------------

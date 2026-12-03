@@ -1,4 +1,4 @@
-// Neighbors of the kinds store (pin codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al): each shape a fact the new cells do not read.
+// Neighbors of the kinds store (assumption clear-all-store-global-kinds): each shape a fact the new cells do not read.
 codeunit 86302 "NKK Byte Store"
 {
     var

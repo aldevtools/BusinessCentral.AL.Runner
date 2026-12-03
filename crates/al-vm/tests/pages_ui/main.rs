@@ -27,6 +27,7 @@ mod close_action_navigate_parts;
 mod code_close_veto_asked_again;
 mod collapsed_tree_page_code;
 mod control_entry;
+mod control_expr_arithmetic;
 mod control_properties;
 mod control_text;
 mod control_values;
@@ -71,6 +72,7 @@ mod list_caption_expression;
 mod list_caption_filter;
 mod list_caption_relation_where;
 mod list_mode_reopen;
+mod relation_text_entry;
 mod secondary_key_marked_refill;
 mod selection_new_line;
 

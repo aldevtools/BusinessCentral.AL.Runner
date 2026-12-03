@@ -1,11 +1,10 @@
 // The shapes next to `exit(FR.Value())` from a procedure that returns a Code or Text (al-runner issue 9285). Corpus PR 1629
 // (merged at 778b8fc1; FvcTimestampField.al:443, :466, :485, :214) measured the exit of an Integer, BigInteger, Decimal, Enum,
-// Option, Boolean, Date and Duration field and the timestamp into Code[20], Text and Code[3]: head gives those, now
-// pinned. A Code or Text field, a number return, a Variant return, a Variant variable, assignment and
-// argument answer the same on both. Paren_ tests: a parenthesized exit (issue 9305, corpus PR 1727 FvcExitParen.al), into a
-// Code, a Text and an Integer return, and the values no cell has (an empty Text, a null Guid, a Boolean false, a Code of
-// digits); German_Paren_: the parenthesized exit in another language. German_ tests: a session in another
-// language, where no cell is measured. More_ tests: the cells of corpus PR 1641 (FvcExitValueMore.al:142-282).
+// Option, Boolean, Date and Duration field and the timestamp into Code[20], Text and Code[3]: head gives those, flagged with
+// fieldref-value-exit-into-text. A Code or Text field, a number return, a Variant return, a Variant variable, assignment and
+// argument answer the same on both. Paren_ tests: a parenthesized exit (issue 9305), into a Code and into an
+// Integer return. German_ tests: a session in another language, where no cell is measured. More_ tests:
+// the cells of corpus PR 1641 (FvcExitValueMore.al:142-282).
 enum 50310 "FY Kind" { Extensible = false; value(0; Zero) { } value(1; One) { Caption = 'One Caption'; } }
 
 table 50311 "FY Row"
@@ -28,10 +27,6 @@ table 50311 "FY Row"
         field(14; DecBigF; Decimal) { }
         field(15; OptCapF; Option) { OptionMembers = Alpha,Beta,Gamma; OptionCaption = 'First,Second,Third'; }
         field(16; EnumZeroF; Enum "FY Kind") { }
-        field(17; GuidSetF; Guid) { }
-        field(18; BoolFalseF; Boolean) { }
-        field(19; EmptyF; Text[30]) { }
-        field(20; CodeDigitsF; Code[20]) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -72,11 +67,6 @@ codeunit 50312 "FY Helper"
     begin
         FRef := RecRef.Field(FieldNo);
         exit((FRef.Value()));
-    end;
-
-    procedure ParenTextOf(var RecRef: RecordRef; FieldNo: Integer): Text
-    begin
-        exit((RecRef.Field(FieldNo).Value()));
     end;
 
     procedure ParenIntegerOf(var RecRef: RecordRef; FieldNo: Integer): Integer
@@ -132,8 +122,6 @@ codeunit 50313 "FY Tests"
         Row.DecBigF := 1234.5;
         Row.OptCapF := Row.OptCapF::Beta;
         Row.EnumZeroF := Row.EnumZeroF::Zero;
-        Row.GuidSetF := '{1B2C3D4E-5F60-4A7B-8C9D-0E1F2A3B4C5D}';
-        Row.CodeDigitsF := '42';
         Row.Insert();
         RecRef.Open(Database::"FY Row");
         RecRef.FindFirst();
@@ -512,96 +500,6 @@ codeunit 50313 "FY Tests"
     end;
 
     [Test]
-    procedure Paren_BigInteger_IntoText()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenTextOf(RecRef, 3));
-    end;
-
-    [Test]
-    procedure Paren_Decimal_IntoText()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenTextOf(RecRef, 4));
-    end;
-
-    [Test]
-    procedure Paren_Enum_IntoCode20()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenCode20Of(RecRef, 5));
-    end;
-
-    [Test]
-    procedure Paren_Option_IntoText()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenTextOf(RecRef, 6));
-    end;
-
-    [Test]
-    procedure Paren_Boolean_IntoCode20()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenCode20Of(RecRef, 7));
-    end;
-
-    [Test]
-    procedure Paren_Date_IntoText()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenTextOf(RecRef, 8));
-    end;
-
-    [Test]
-    procedure Paren_Duration_IntoText()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenTextOf(RecRef, 9));
-    end;
-
-    [Test]
-    procedure Paren_Text_IntoText()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenTextOf(RecRef, 11));
-    end;
-
-    [Test]
-    procedure Paren_Guid_IntoText()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenTextOf(RecRef, 12));
-    end;
-
-    [Test]
     procedure Paren_Date_IntoInteger()
     var
         H: Codeunit "FY Helper";
@@ -771,146 +669,6 @@ codeunit 50313 "FY Tests"
         Seed(RecRef);
         Error('got [%1]', H.Text3Of(RecRef, 10));
     end;
-
-    [Test]
-    procedure Paren_GuidSet_IntoText()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenTextOf(RecRef, 17));
-    end;
-
-    [Test]
-    procedure Paren_GuidSet_IntoCode20()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenCode20Of(RecRef, 17));
-    end;
-
-    [Test]
-    procedure Paren_Text_IntoCode20()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenCode20Of(RecRef, 11));
-    end;
-
-    [Test]
-    procedure Paren_EmptyText_IntoText()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenTextOf(RecRef, 19));
-    end;
-
-    [Test]
-    procedure Paren_Boolean_IntoInteger()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenIntegerOf(RecRef, 7));
-    end;
-
-    [Test]
-    procedure Paren_BooleanFalse_IntoInteger()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenIntegerOf(RecRef, 18));
-    end;
-
-    [Test]
-    procedure Paren_Code_IntoInteger()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenIntegerOf(RecRef, 10));
-    end;
-
-    [Test]
-    procedure Paren_CodeDigits_IntoInteger()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenIntegerOf(RecRef, 20));
-    end;
-
-    [Test]
-    procedure Paren_EmptyText_IntoInteger()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenIntegerOf(RecRef, 19));
-    end;
-
-    [Test]
-    procedure Paren_GuidSet_IntoInteger()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenIntegerOf(RecRef, 17));
-    end;
-
-    [Test]
-    procedure Paren_NullGuid_IntoInteger()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenIntegerOf(RecRef, 12));
-    end;
-
-    [Test]
-    procedure Paren_Enum_IntoInteger()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.ParenIntegerOf(RecRef, 5));
-    end;
-
-    [Test]
-    procedure Exit_Boolean_IntoInteger()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.IntegerOf(RecRef, 7));
-    end;
-
-    [Test]
-    procedure Exit_TextDigits_IntoInteger()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Error('got [%1]', H.IntegerOf(RecRef, 13));
-    end;
 }
 
 // GlobalLanguage stays set for the rest of a session: each German_ test has a codeunit of its own.
@@ -969,45 +727,5 @@ codeunit 50315 "FY German Code Tests"
         Seed(RecRef);
         GlobalLanguage(1031);
         Error('got [%1]', H.Code20Of(RecRef, 10));
-    end;
-}
-
-codeunit 50316 "FY German Paren Tests"
-{
-    Subtype = Test;
-
-    local procedure Seed(var RecRef: RecordRef)
-    var
-        Row: Record "FY Row";
-    begin
-        Row.DeleteAll();
-        Row.Id := 1;
-        Row.BoolF := true;
-        Row.TextF := 'Mixed Case';
-        Row.Insert();
-        RecRef.Open(Database::"FY Row");
-        RecRef.FindFirst();
-    end;
-
-    [Test]
-    procedure German_Paren_Boolean_IntoCode20()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        GlobalLanguage(1031);
-        Error('got [%1]', H.ParenCode20Of(RecRef, 7));
-    end;
-
-    [Test]
-    procedure German_Paren_Text_IntoInteger()
-    var
-        H: Codeunit "FY Helper";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        GlobalLanguage(1031);
-        Error('got [%1]', H.ParenIntegerOf(RecRef, 11));
     end;
 }

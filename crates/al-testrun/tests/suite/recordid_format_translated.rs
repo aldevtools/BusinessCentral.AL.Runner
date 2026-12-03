@@ -135,6 +135,37 @@ codeunit 50833 "ALR RecordId Format Tests"
     end;
 
     [Test]
+    procedure Format1OfTheExtendedTableUnderDanish()
+    var
+        R: Record "ALR Unit";
+    begin
+        R.Code := 'U1';
+        GlobalLanguage(1030);
+        Error('%1', Format(R.RecordId(), 0, 1));
+    end;
+
+    [Test]
+    procedure Format1OfAnOwnTableOfTheTranslatingAppUnderDanish()
+    var
+        R: Record "ALR Own Gadget";
+    begin
+        R."No." := 'G1';
+        GlobalLanguage(1030);
+        Error('%1', Format(R.RecordId(), 0, 1));
+    end;
+
+    [Test]
+    procedure TableCaptionOfAnOwnTableOfTheTranslatingAppUnderDanish()
+    var
+        R: Record "ALR Own Gadget";
+    begin
+        GlobalLanguage(1030);
+        Error('%1', R.TableCaption());
+    end;
+
+    // The refused shapes come after the measured ones: every test after a refused test of the codeunit is flagged
+    // (ADR-083 decision 3), and the measured ones are checked clean.
+    [Test]
     procedure Format9OfAnOwnTableOfTheTranslatingAppUnderDanish()
     var
         R: Record "ALR Own Row";
@@ -162,35 +193,6 @@ codeunit 50833 "ALR RecordId Format Tests"
         R."No." := 'B1';
         GlobalLanguage(1030);
         Error('%1', Format(R.RecordId(), 0, 9));
-    end;
-
-    [Test]
-    procedure Format1OfTheExtendedTableUnderDanish()
-    var
-        R: Record "ALR Unit";
-    begin
-        R.Code := 'U1';
-        GlobalLanguage(1030);
-        Error('%1', Format(R.RecordId(), 0, 1));
-    end;
-
-    [Test]
-    procedure Format1OfAnOwnTableOfTheTranslatingAppUnderDanish()
-    var
-        R: Record "ALR Own Gadget";
-    begin
-        R."No." := 'G1';
-        GlobalLanguage(1030);
-        Error('%1', Format(R.RecordId(), 0, 1));
-    end;
-
-    [Test]
-    procedure TableCaptionOfAnOwnTableOfTheTranslatingAppUnderDanish()
-    var
-        R: Record "ALR Own Gadget";
-    begin
-        GlobalLanguage(1030);
-        Error('%1', R.TableCaption());
     end;
 
     [Test]
@@ -271,6 +273,7 @@ fn danish(name: &str, units: Vec<(String, String)>) -> al_ir::TranslationFile {
         units,
         error: None,
         states: Vec::new(),
+        max_widths: Vec::new(),
     }
 }
 

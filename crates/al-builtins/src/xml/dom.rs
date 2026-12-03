@@ -88,6 +88,24 @@ pub(super) fn error(message: impl Into<String>, code: &str) -> Signal {
     }))
 }
 
+/// The `Xml:Xml` error BC reports a failure of its XML reader or writer with: the reader's `message`, then the `line` and
+/// `pos` it gives (corpus:"LT XmT Doc ReadWrite"/ReadFrom_Invalid).
+pub(super) fn xml_data_failure(message: &str, line: usize, pos: usize) -> crate::native::AlError {
+    crate::native::AlError {
+        message: format!(
+            "The following exception was encountered when processing XML data: '{message}' at line {line} and position {pos}."
+        ),
+        code: "Xml:Xml".into(),
+        call_stack: String::new(),
+        ..Default::default()
+    }
+}
+
+/// [`xml_data_failure`], raised.
+pub(super) fn xml_data_error(message: &str, line: usize, pos: usize) -> Signal {
+    Signal::Error(Box::new(xml_data_failure(message, line, pos)))
+}
+
 /// `Microsoft.Dynamics.Nav.Runtime.NavXmlDocumentType variable not initialized.` (code NotInitialized): a variable nobody assigned,
 /// used where the type is known (xml/xml/DocTypeErrors.al:Uninitialised_*).
 pub(crate) fn uninitialized(nav_type: &str) -> Signal {

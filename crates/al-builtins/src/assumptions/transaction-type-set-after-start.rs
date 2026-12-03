@@ -5,7 +5,7 @@ TransactionTypeSetAfterStart => {
     probe: "record/TxTypeSetAfterCall.al TxS01 to TxS15 of corpus pull request 1520, green on a local Business Central container and in the corpus pull request's CI on every supported major.",
     awaiting: Awaiting {
         issues: &[8708, 8709],
-        files: &["tests/al-language/record/TxTypeSetAfterCall.al"],
+        cases: &[r#"corpus-pr1520:"TxS Set After Call""#],
         since: "2026-11-22",
     },
 }

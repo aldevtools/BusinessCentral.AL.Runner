@@ -264,7 +264,7 @@ pub(crate) struct Lowerer<'a> {
     /// lowercase name (`char_option_byte_get`). A parameter, a return value and a platform option type are not among them.
     local_char_option_byte_vars: std::collections::HashSet<String>,
     /// Every variable of the routine's `var` section, by lowercase name; a parameter and a return value are not among them
-    /// (the `for` loop bounds pin language/ForCharBounds.al measures only such locals).
+    /// (the `for` loop bounds of `for-char-literal-bounds` measured only such locals).
     local_var_section_names: std::collections::HashSet<String>,
     /// Declared text of Label variables, by lowercase name; reads lower to that constant.
     global_labels: HashMap<String, String>,
@@ -287,8 +287,9 @@ pub(crate) struct Lowerer<'a> {
     /// The Label variables declared `Locked = true`, by lowercase name: no translation changes them (ADR-053 step 1).
     global_locked_labels: std::collections::HashSet<String>,
     local_locked_labels: std::collections::HashSet<String>,
-    /// The Label variables declared with `MaxLength`, by lowercase name (a conditional expression pairs them only where pinned).
-    global_maxlength_labels: std::collections::HashSet<String>,
+    /// The Label variables declared with `MaxLength`, by lowercase name (a conditional expression pairs them only where pinned),
+    /// with the MaxLength of a global one.
+    global_maxlength_labels: std::collections::HashMap<String, u32>,
     local_maxlength_labels: std::collections::HashSet<String>,
     /// Attributes of variables the lowering reads (`shared::var_attribute_names`), by lowercase name.
     global_var_attrs: HashMap<String, Vec<String>>,
@@ -645,6 +646,8 @@ mod ext_order;
 mod ext_request_page;
 mod extend;
 mod isolation_level;
+mod multi_extends;
+mod option_field_variant;
 mod setrange_written;
 
 #[cfg(test)]

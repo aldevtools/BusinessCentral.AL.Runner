@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::blob_transfer::FieldRead;
+use crate::single_unmeasured::receiver_unread;
 use al_builtins::builtin_id::{Class, ids};
 use al_builtins::value::RtType;
 use types::{DeclaredTypes, ExprTypes, Ty, of_rt};
@@ -63,6 +64,7 @@ fn compile_form(
             variant_copies: Vec::new(),
             nlocals,
             temps: 0,
+            report_locals: report_locals(program, r),
         },
         next: nlocals,
         max: nlocals,
@@ -94,6 +96,15 @@ fn compile_form(
         }
     }
     Some(c.chunk)
+}
+
+/// The slots of the report variables routine `r` declares, not its parameters (`Chunk::report_locals`).
+fn report_locals(program: &ir::Program, r: &ir::Routine) -> Vec<usize> {
+    let heads = program.objects.heads();
+    let report = |t: &RtType| matches!(t, RtType::Codeunit(o) if heads[*o as usize].is_kind(ir::ObjKind::Report));
+    (r.params..r.locals.len())
+        .filter(|&i| report(&r.locals[i].ty))
+        .collect()
 }
 
 struct LoopCtx {
@@ -551,6 +562,7 @@ impl<'a> Compiler<'a> {
                 self.emit(Op::ConstBesideLiteral { d: b, k: kr });
                 self.emit(Op::Bin { op: *op, d, a, b });
             }
+            E::Binary(op, l, r) if self.discarded_operand(*op, l, r, d)? => {}
             E::Binary(op, l, r) if self.typed_binary(*op, l, r, d)? => {}
             E::Binary(op, l, r) => {
                 let (a, b) = self.pair(l, r)?;
@@ -636,7 +648,7 @@ impl<'a> Compiler<'a> {
                 let temp_blob = crate::temp_blob_share::site_check(*id, all.iter().copied(), |i| self.locals_ty.get(i));
                 for (i, a) in all.iter().enumerate() {
                     let rest_pure = all[i + 1..].iter().all(|b| arg_pure(b));
-                    let (r, arg) = self.arg_reg(a, rest_pure)?;
+                    let (r, arg) = self.operand_reg(a, rest_pure, (i == 0 && receiver.is_some()).then_some(*id))?;
                     regs.push(r);
                     kept.push(arg);
                 }
@@ -799,9 +811,7 @@ impl<'a> Compiler<'a> {
                 self.aux(AuxSite::FieldOf { pos: *pos }, d, a);
             }
             E::QueryColumn { query, column } => self.query_column(query, *column, d)?,
-            E::VarSectionValue(inner) | E::CompoundFieldValue(inner) | E::ParenExitValue(inner) => {
-                self.expr_into(inner, d)?
-            }
+            E::VarSectionValue(inner) | E::CompoundFieldValue(inner) => self.expr_into(inner, d)?,
             E::TddFit { max, why, inner } | E::FitOrRefuse { max, why, inner } => self.fit_into(*max, why, inner, d)?,
             E::TddStub { stub, args, ty } => {
                 // The arguments run left to right for what they do, as a call's would; the stub reads none of them.
@@ -921,6 +931,26 @@ impl<'a> Compiler<'a> {
     /// The register of one call or builtin argument. A local is used in place when the arguments after it cannot write
     /// it; the register stays allocated until the instruction runs (the caller resets the temporaries per statement).
     /// The register of one argument, and the argument as the site keeps it: a value blanked, a place with its indexes in registers.
+    /// [`Self::arg_reg`]; `receiver_of`: the builtin `a` is the receiver of. A global passed by reference as the receiver
+    /// of a builtin that may write it and read nothing it held (`single_unmeasured::receiver_unread`) loads with
+    /// `Op::LoadGlobalUnread`, and the write-back of `arg_reg`'s `Arg::Ref` stays. Every other argument reads.
+    fn operand_reg(
+        &mut self,
+        a: &'a ir::Arg,
+        rest_pure: bool,
+        receiver_of: Option<al_builtins::builtin_id::BuiltinId>,
+    ) -> R<(u16, ir::Arg)> {
+        match a {
+            ir::Arg::Ref(p @ ir::Place::Global(g)) if receiver_of.is_some_and(receiver_unread) => {
+                let d = self.alloc()?;
+                self.emit(Op::LoadGlobalUnread { d, i: *g as u32 });
+                self.keep(d);
+                Ok((d, ir::Arg::Ref(p.clone())))
+            }
+            _ => self.arg_reg(a, rest_pure),
+        }
+    }
+
     fn arg_reg(&mut self, a: &'a ir::Arg, rest_pure: bool) -> R<(u16, ir::Arg)> {
         let blank = ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(0)));
         match a {
@@ -1079,6 +1109,8 @@ impl<'a> Compiler<'a> {
         self.emit(Op::ForeachInit { s: site });
         let top = self.here();
         let next = self.emit(Op::ForeachNext { s: site, t: 0 });
+        // Each round, as the other loops (al-runner issue 9941: nested `foreach` ran past the time limit).
+        self.emit(Op::CheckStop);
         self.loops.push(LoopCtx {
             depth: self.cap_depth,
             brk: Vec::new(),
@@ -1249,19 +1281,7 @@ impl<'a> Compiler<'a> {
             S::Exit(Some(ir::Expr::Convert(t @ (RtType::Text(_) | RtType::Code(_)), inner)))
                 if is_fieldref_value(inner) =>
             {
-                self.field_value_exit(t, inner, FieldValueSite::TextExit)?;
-            }
-            S::Exit(Some(ir::Expr::Convert(t @ (RtType::Text(_) | RtType::Code(_)), paren)))
-                if let ir::Expr::ParenExitValue(inner) = &**paren
-                    && is_fieldref_value(inner) =>
-            {
-                self.field_value_exit(t, inner, FieldValueSite::TextExitParen)?;
-            }
-            S::Exit(Some(ir::Expr::Convert(t @ RtType::Integer, paren)))
-                if let ir::Expr::ParenExitValue(inner) = &**paren
-                    && is_fieldref_value(inner) =>
-            {
-                self.field_value_exit(t, inner, FieldValueSite::IntegerExitParen)?;
+                self.field_value_exit(t, inner)?;
             }
             S::Exit(Some(e)) => {
                 self.mark_measured(e);
@@ -1728,15 +1748,14 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// `exit(FR.Value())` from a procedure that returns a Text or Code: `Op::ConvertFieldValue` marked as an exit, `site`
-    /// `TextExit` or, parenthesized, `TextExitParen` (al-builtins `fieldref_value_text::fieldref_value_at_exit`, issues 9285
-    /// and 9305); `exit((FR.Value()))` into an Integer, `IntegerExitParen`.
-    fn field_value_exit(&mut self, t: &RtType, inner: &'a ir::Expr, site: FieldValueSite) -> R<()> {
+    /// `exit(FR.Value())` from a procedure that returns a Text or Code: `Op::ConvertFieldValue` marked as an exit
+    /// (al-builtins `fieldref_value_text::fieldref_value_at_exit`, issue 9285).
+    fn field_value_exit(&mut self, t: &RtType, inner: &'a ir::Expr) -> R<()> {
         let a = self.expr_any(inner)?;
         self.chunk.types.push(t.clone());
         let t = (self.chunk.types.len() - 1) as u32;
         let d = self.alloc()?;
-        self.emit(Op::convert_field_value(d, a, t, site));
+        self.emit(Op::convert_field_value(d, a, t, FieldValueSite::TextExit));
         self.emit(Op::RetVal { a: d });
         Ok(())
     }
@@ -1838,6 +1857,7 @@ fn plain_builtin(
         && !args.iter().any(by_ref)
 }
 
+mod discarded_operand;
 #[cfg(test)]
 #[path = "stream_local_tests.rs"]
 mod stream_local_tests;

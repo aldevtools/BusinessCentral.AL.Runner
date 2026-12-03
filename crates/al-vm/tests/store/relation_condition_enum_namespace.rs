@@ -1,9 +1,9 @@
 //! A TableRelation a table extension sets, whose `const(Member)` condition names a member of the enum of a field the table
 //! declares, while the extension's file cannot name that enum (its namespace has no `using` of the enum's): Base Application's
 //! "Mfg. Item Journal Line" on Item Journal Line."Order Type" (al-runner issue 8297). The condition names a member of the enum
-//! the table's file names (table-objects/extensions/ExtRelationEnumNamespace_Tests.al:49-260, :369, :400, :424). The corpus
-//! probe pins the values; these tests pin what it cannot see: that no assumption is marked, and the neighbors that keep main's
-//! answer or stay refused.
+//! the table's file names, under assumption `relation-condition-enum-of-declaring-file` until corpus PR 1437
+//! (merged: table-objects/extensions/ExtRelationEnumNamespace_Tests.al:49-260, :369, :400, :424) is pinned. The corpus probe pins the values; these tests pin
+//! what it cannot see: where the assumption is marked, and the neighbors that keep main's answer or stay refused.
 
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
@@ -117,32 +117,34 @@ fn run(ext: String, more: &[&str], routine: &str) -> (Result<Value, Signal>, Vec
     (r, assumptions::take_hits())
 }
 
+const MARK: Assumption = Assumption::RelationConditionEnumOfDeclaringFile;
+
 #[test]
-fn an_extension_without_a_using_of_the_enum_applies_the_arm_unmarked() {
+fn an_extension_without_a_using_of_the_enum_applies_the_arm_under_the_assumption() {
     let (r, hits) = run(extension("", "Kind"), &[], "Matching");
     assert_eq!(al_testkit::text(r), "O1");
-    assert!(hits.is_empty(), "{hits:?}");
+    assert!(hits.contains(&MARK), "{hits:?}");
     let (r, hits) = run(extension("", "Kind"), &[], "Missing");
     assert!(
         al_testkit::error_message(r).contains("cannot be found in the related table"),
         "the arm applies"
     );
-    assert!(hits.is_empty(), "{hits:?}");
+    assert!(hits.contains(&MARK), "{hits:?}");
 }
 
 #[test]
-fn an_arm_that_does_not_apply_marks_nothing_either() {
+fn an_arm_that_does_not_apply_marks_the_assumption_too() {
     // That the arm does not apply rests on the same member.
     let (r, hits) = run(extension("", "Kind"), &[], "NoArmApplies");
     assert_eq!(al_testkit::text(r), "NONE");
-    assert!(hits.is_empty(), "{hits:?}");
+    assert!(hits.contains(&MARK), "{hits:?}");
 }
 
 #[test]
 fn an_extension_that_names_the_enum_marks_nothing() {
     let (r, hits) = run(extension("using T.Enums;", "Kind"), &[], "Matching");
     assert_eq!(al_testkit::text(r), "O1");
-    assert!(hits.is_empty(), "{hits:?}");
+    assert!(!hits.contains(&MARK), "{hits:?}");
 }
 
 #[test]
@@ -187,11 +189,11 @@ fn tests_naming_the_enum() -> String {
 }
 
 #[test]
-fn an_extension_in_another_app_applies_the_arm_unmarked() {
+fn an_extension_in_another_app_applies_the_arm_under_the_assumption() {
     // ExtRelationEnumNamespace_Tests.al ModifyRelation_ExtensionInDependentApp_Validate.
     let (r, hits) = run_two(vec![extension("", "Kind"), TESTS.to_string()], "Missing");
     assert!(al_testkit::error_message(r).contains("cannot be found in the related table"));
-    assert!(hits.is_empty(), "{hits:?}");
+    assert!(hits.contains(&MARK), "{hits:?}");
 }
 
 #[test]
@@ -203,7 +205,7 @@ fn an_enum_of_the_same_name_in_the_extensions_own_namespace_gives_way_to_the_fie
         "Missing",
     );
     assert!(al_testkit::error_message(r).contains("cannot be found in the related table"));
-    assert!(hits.is_empty(), "{hits:?}");
+    assert!(hits.contains(&MARK), "{hits:?}");
 }
 
 #[test]
@@ -219,7 +221,7 @@ fn an_enum_of_the_same_name_through_a_using_keeps_mains_answer() {
         "Missing",
     );
     assert_eq!(al_testkit::text(r), "NONE");
-    assert!(hits.is_empty(), "{hits:?}");
+    assert!(!hits.contains(&MARK), "{hits:?}");
 }
 
 #[test]

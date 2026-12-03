@@ -4,7 +4,7 @@
 //! neighbor apps' (tests/neighbors/8637-bg-cache-filtered-reads and 8677-bg-cache-calcfields), one copy. Delete this file
 //! when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption::{self, BackgroundTaskQueryCache};
+use al_builtins::assumptions::Assumption::{self, BackgroundTaskQueryCache, BgTaskWorkerFilterGroupOne};
 use al_test_cli::report::Outcome;
 
 const PROBE: &str = include_str!("../../../../tests/neighbors/8637-bg-cache-filtered-reads/src/Probe.al");
@@ -101,7 +101,7 @@ fn issue_8637_repro() {
 /// FlowField of the row, and a worker's fresh Record and RecordRef Count while the test session holds a filter in filter
 /// group 1 (:3391 measures the worker's own record setting it while the test session holds none). BC answers them from the
 /// cache but @k, which reads the rows as they are; the runner keeps main's answer, the rows as they are, with no flag. The
-/// worker's Count runs without the test session's group 1 (pin pages/background-tasks/BgTaskWorkerFilterGroup1.al), so it reads with
+/// worker's Count runs without the test session's group 1 (assumption `bg-task-worker-filter-group-one`), so it reads with
 /// no filter, a measured shape, and answers from the cache as BC does, through both entries.
 #[test]
 fn issue_8637_neighbors() {
@@ -111,7 +111,10 @@ fn issue_8637_neighbors() {
     for (name, r, marks) in &o {
         if name.starts_with("TestSessionGroup1") {
             assert_eq!(*r, Outcome::Pass, "{name}");
-            assert!(marks.contains(&BackgroundTaskQueryCache), "{name}: {marks:?}");
+            assert!(
+                marks.contains(&BackgroundTaskQueryCache) && marks.contains(&BgTaskWorkerFilterGroupOne),
+                "{name}: {marks:?}"
+            );
             continue;
         }
         assert!(!marks.contains(&BackgroundTaskQueryCache), "{name}: {marks:?}");
@@ -144,7 +147,7 @@ fn issue_8637_more_cells() {
 /// The cells of BQ Tests 7 (corpus PR 1495, BgTaskQueryCache.al:2812-3567): 9 to 7650 filters, filter groups 1 and 8-255,
 /// FindFirst and FindLast with a FlowField filter next to the key, and a FlowFilter filter answer from the cache, as do the test
 /// session's reads first, flagged. A worker's filter in filter group 1 ends with it (:3400): the later reads of its table run
-/// through pin pages/background-tasks/BgTaskWorkerFilterGroup1.al, and those the cache does not answer through it alone. A FlowField filter alone or without the key reads the table, and <>@ alone keeps
+/// through main's `bg-task-worker-filter-group-one`, and those the cache does not answer through it alone. A FlowField filter alone or without the key reads the table, and <>@ alone keeps
 /// no line, as on main.
 #[test]
 fn issue_8637_bq7_cells() {
@@ -153,7 +156,7 @@ fn issue_8637_bq7_cells() {
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
         assert!(
-            marks.contains(&BackgroundTaskQueryCache) || marks.is_empty(),
+            marks.contains(&BackgroundTaskQueryCache) || marks.contains(&BgTaskWorkerFilterGroupOne),
             "{name}: {marks:?}"
         );
     }
@@ -179,8 +182,8 @@ fn issue_8637_indirect_flowfields() {
 /// The cells of BQ Tests 8 (corpus PR 1495, BgTaskQueryCache.al:3568-4273): up to 26214 filters, and FindFirst and FindLast
 /// with FlowField filters of any kind, group and method next to one value on each key field in any filter group but the OR
 /// group, answer from the cache, flagged. The key in the OR group or as two values, and a commit of the counted table, read
-/// the table; after the worker's key filter in filter group 1 (:4226) a later read of its table runs through pin
-/// pages/background-tasks/BgTaskWorkerFilterGroup1.al.
+/// the table; after the worker's key filter in filter group 1 (:4226) a later read of its table runs through main's
+/// `bg-task-worker-filter-group-one`.
 #[test]
 fn issue_8637_bq8_cells() {
     let o = outcomes(PROBE, "BQ Tests 8");
@@ -190,7 +193,7 @@ fn issue_8637_bq8_cells() {
         let flagged = match name.as_str() {
             "BgQueryCache_Run_FlowFieldMin_CommitOfTheLine_SeesTheChange" => false,
             "BgQueryCache_Run_FlowFieldWithoutOneKeyValue_SeesTheChange" => {
-                assert!(marks.is_empty(), "{name}: {marks:?}");
+                assert!(marks.contains(&BgTaskWorkerFilterGroupOne), "{name}: {marks:?}");
                 false
             }
             _ => true,

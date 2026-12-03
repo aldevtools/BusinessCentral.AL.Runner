@@ -17,8 +17,8 @@ impl FilterExpr {
     /// `@` filter whose answer changes when the accents are ignored ([`at_refusal`]). `normal_record`: the value is of a normal
     /// record, the only kind either measurement covers.
     pub fn collation_refusal(&self, v: &Value, normal_record: bool) -> Option<String> {
-        // `<>'XYZ-* '` of a Text field (al-vm `placeholder_wildcard_edge`) is measured on rows without a blank at either end (record/filters/
-        // PlaceholderWildcardSuffix.al: the rows `XYZ-1 `, ` XYZ-1` are not in its table), so it is read before `blank_if_spaces` trims the row.
+        // `<>'XYZ-* '` of a Text field (al-vm `placeholder_wildcard_edge`) is measured on rows without a blank at either end (corpus
+        // PR 1503 rows `XYZ-1 `, ` XYZ-1` are not in its table), so it is read before `blank_if_spaces` trims the row.
         if let (Some(_), Value::Text(row)) = (self.edge_blank_not_like(), v)
             && edge_blank(row)
         {

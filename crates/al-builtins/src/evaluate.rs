@@ -8,17 +8,20 @@ mod date_forms;
 mod datetime_forms;
 mod duration;
 mod enum_text;
+mod guid_hex_groups;
 use duration::duration;
 mod option_blank;
 mod option_text;
 mod platform_options;
 mod short_us_date;
+mod translated_caption;
 use crate::describe::Describe;
 use crate::format::day_from_civil;
 use crate::native::{Ctx, Signal, unsupported};
 use crate::value::Value;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
+pub use translated_caption::translated_member_text;
 
 /// Whether `t` is a short list of numbers: two or three pieces of digits (one may hold a point) or nothing, with blanks around them,
 /// joined by one of `;`, `|`, `:`, `/` or `&` used throughout. Format number 0 rejects such a text for Decimal, Integer and BigInteger
@@ -1486,8 +1489,10 @@ pub fn evaluate(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Resu
 }
 
 /// `Evaluate` into a Date or DateTime local variable or parameter (`System.EvaluateDateVariable#1`: the shapes of
-/// `short_us_date`, else [`evaluate`]) or into an Enum variable of the routine's `var` section
-/// (`System.EvaluateEnumVariable#1`: `enum_text` reads the shapes measured on such a variable).
+/// `short_us_date`, else [`evaluate`]), into an Enum variable of the routine's `var` section
+/// (`System.EvaluateEnumVariable#1`: `enum_text` reads the shapes measured on such a variable), or into a Guid or a RecordId
+/// variable of the routine's `var` section or `var` parameter (`System.EvaluateLocalVariable#1`: `guid_hex_groups` and the
+/// table number of `into_record_id`).
 pub fn evaluate_variable(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     evaluate_with_max(c, a, false, None, false, Place::Variable)
 }
@@ -1525,6 +1530,9 @@ pub mod option_captions {
     pub const NONE: i32 = 2;
     /// The OptionCaption repeats the member names entry by entry.
     pub const SAME_AS_NAMES: i32 = 3;
+    /// A plain OptionCaption (the fourth argument), followed by the table and field numbers: the Evaluate reads the captions
+    /// a translation file gives under the probe language itself (`translated_caption::field`).
+    pub const TRANSLATABLE: i32 = 4;
 }
 
 /// `Evaluate` into an Enum record field named directly: `enum_text` reads the shapes measured on such a field.
@@ -1535,8 +1543,9 @@ pub fn evaluate_enum_field(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Valu
 /// The place the lowering chose an `Evaluate` id for, where a reader needs it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Place {
-    /// `System.EvaluateDateVariable#1` (a Date or DateTime local or parameter) or `System.EvaluateEnumVariable#1` (an Enum
-    /// variable of the routine's `var` section).
+    /// `System.EvaluateDateVariable#1` (a Date or DateTime local or parameter), `System.EvaluateEnumVariable#1` (an Enum
+    /// variable of the routine's `var` section) or `System.EvaluateLocalVariable#1` (a Guid or RecordId variable of the
+    /// routine's `var` section or `var` parameter).
     Variable,
     /// `System.EvaluateEnumField#1`: an Enum record field named directly.
     Field,
@@ -1598,6 +1607,9 @@ pub fn evaluate_option_field(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
 
 /// [`evaluate_option_field`] of a field named directly (`direct`) or through a FieldRef.
 fn option_field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Value, Signal> {
+    if matches!(a.get(4), Some(Value::Integer(option_captions::TRANSLATABLE))) {
+        return translated_caption::field(c, a, direct);
+    }
     // An OptionCaption that repeats the member names (fifth argument 3): the measured shapes read as captions do, every other
     // shape as a field without these captions (`option_text::same_as_names_measured`).
     if matches!(a.get(4), Some(Value::Integer(option_captions::SAME_AS_NAMES)))
@@ -2153,7 +2165,8 @@ fn store_table_filter(a: &mut [Value], text: &str) -> Value {
 /// is none of its field's type is rejected: with the result used the answer is false, the RecordId stays as it was and the error is the
 /// last error; with the result unused the error is raised (`garbageResult`, `garbageUnusedErr`, Evaluate_WrongNumberOfValues). The
 /// errors are `The value "<text>" can't be evaluated into type RecordID.` (code Evaluate) and the error of the value that failed.
-fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) -> Result<Value, Signal> {
+/// `place`: `Place::Variable` reads a table number in place of the name (`Ctx::evaluate_record_id_variable`).
+fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64, place: Place) -> Result<Value, Signal> {
     if !matches!(&a[0], Value::Library(..)) {
         return unsupported("Evaluate into a RecordId that is no RecordId");
     }
@@ -2170,7 +2183,11 @@ fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) -> 
     let new = if text.trim().is_empty() {
         crate::value::LibraryValue::Empty
     } else {
-        match c.evaluate_record_id(text, number) {
+        let read = match place {
+            Place::Variable => c.evaluate_record_id_variable(text, number),
+            Place::Field | Place::Other => c.evaluate_record_id(text, number),
+        };
+        match read {
             Some(Ok(Some(v))) => v,
             Some(Ok(None)) => {
                 let Err(e) = crate::native::raise::<()>(
@@ -2353,6 +2370,17 @@ fn evaluate_with_max(
         Some(Value::Integer(n)) => i64::from(*n),
         Some(other) => return unsupported(format!("Evaluate format number {}", other.describe())),
     };
+    // The hex-group text into a Guid local or `var` parameter, with the format numbers it was measured with, also 1 and 2,
+    // which `pinned_number` refuses for every other Guid text (corpus PR 1863, `guid_hex_groups`).
+    if place == Place::Variable
+        && matches!(a[0], Value::Guid(_))
+        && guid_hex_groups::NUMBERS.contains(&number)
+        && let Some(g) = guid_hex_groups::read(&text)
+    {
+        crate::assumptions::assume(crate::assumptions::Assumption::EvaluateGuidHexGroups);
+        a[0] = Value::Guid(g);
+        return Ok(Value::Boolean(true));
+    }
     let Some(number) = pinned_number(number, &a[0], variable_option) else {
         return unsupported(format!(
             "Evaluate with format number {number} (not pinned by the corpus)"
@@ -2362,7 +2390,7 @@ fn evaluate_with_max(
         return into_field_ref(c, a, number);
     }
     if matches!(&a[0], Value::Library(crate::library_kind::LibraryKind::RecordId, _)) {
-        return into_record_id(c, a, &text, number);
+        return into_record_id(c, a, &text, number, place);
     }
     if matches!(&a[0], Value::Library(name, _) if name == "TableFilter") {
         return into_table_filter(c, a, &text, number);
@@ -2461,7 +2489,7 @@ fn evaluate_with_max(
         Value::Option(_, members) if variable_option => option_text::variable(c, members, &text)?,
         Value::Option(_, members) => option_text::field(c, members, &text)?,
         // The blank-like texts store the empty formula; garbage fails and leaves the value
-        // (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage, corpus:"Probe DateFormula Duration"/Formats, corpus:"Probe DateFormula Duration"/Duration_StandardFormats_ZeroAndMillisecondsOnly, corpus:"Probe DateFormula Leftovers").
+        // (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage, corpus:"Probe DateFormula Leftovers").
         // The letters of the global language (corpus:"LT Y62 DateFormula Format", `date_formula_language`).
         // A comparison operator before a slashed date is no formula, with the result used: Filter Tokens.MakeDateFilter gives
         // `<=11/09/26`, `>=11/09/26` and `<=11/09/2026` back unchanged, which needs its Evaluate into a DateFormula to answer

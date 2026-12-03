@@ -319,10 +319,18 @@ pub const INVALID_GUID: &str = "invalid Guid filter value: ";
 /// caller decides whether the text is a shape it answers (al-vm `option_negative_error`); every other caller refuses it.
 pub const OPTION_NEGATIVE: &str = "Option filter value that is a negative number: ";
 
-/// The prefix of the error for a word of ASCII letters that is no member of an Option field; the word as the token holds it
+/// The prefix of the error for a word of ASCII letters (`words_of_letters`) that is no member of an Option field; the word as the token holds it
 /// follows. The caller decides whether the text is a shape it answers (al-vm `option_non_member_error`); every other caller
 /// refuses it.
 pub const OPTION_NOT_MEMBER: &str = "Option filter word that is no member: ";
+
+/// Whether `word` is words of letters with one blank between them (`Nonsense`, `Closed Cap`): the words an Option filter
+/// reports as [`OPTION_NOT_MEMBER`] (record/filters/FilterNonMemberOptionEnum.al:137; corpus PR 1861,
+/// format-evaluate/OptionEnumTextConversion.al:984).
+pub fn words_of_letters(word: &str) -> bool {
+    word.split(' ')
+        .all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphabetic()))
+}
 /// The prefix of the error for a date text no Date filter reads; the failing value follows (types/date-time/
 /// corpus:"LT P143 DePlain": `Das Format Date „17.01.27“ ...`).
 pub const INVALID_DATE: &str = "invalid Date filter value: ";
@@ -1405,13 +1413,14 @@ impl Parser<'_> {
             T::Option(m) => match m
                 .iter()
                 .position(|x| !x.is_empty() && x.trim().eq_ignore_ascii_case(text.trim()))
+                .or_else(|| crate::filter_option_caption::member(&text))
             {
                 Some(i) => Value::Option(i as i32, m.clone()),
                 None if text.parse::<i32>().is_ok_and(|n| n < 0) => return Err(format!("{OPTION_NEGATIVE}{text}")),
                 None => Value::Option(
                     text.parse().map_err(|_| {
                         let word = text.trim();
-                        if !word.is_empty() && word.bytes().all(|b| b.is_ascii_alphabetic()) {
+                        if words_of_letters(word) {
                             format!("{OPTION_NOT_MEMBER}{text}")
                         } else if matches!(word, "\" \"" | "\"\"") {
                             format!(
@@ -1600,7 +1609,7 @@ impl Parser<'_> {
             }
             _ if ci => Err("`<>@` before a value without a wildcard (not pinned)".into()),
             // A placeholder wildcard text with a blank at one end, or longer than a Code field, BC reads otherwise (trimmed, as a
-            // literal text, or the length error; record/filters/PlaceholderWildcardSuffix.al:189-192, :221-224, :249). al-vm
+            // literal text, or the length error; corpus PR 1503, open: record/filters/PlaceholderWildcardSuffix.al). al-vm
             // `placeholder_wildcard_edge` answers the measured caller and values before the parser; every other one refuses here.
             Some(Tok::Arg(s))
                 if wild(s)
@@ -2919,9 +2928,8 @@ mod placeholder_edge_tests {
     use super::{FilterExpr, parse_filter};
     use crate::value::{RtType, Value};
 
-    /// The parser refuses a `<>%1` wildcard text with a blank at one end or longer than the Code field
-    /// (record/filters/PlaceholderWildcardSuffix.al:189-192, :249); al-vm `placeholder_wildcard_edge` answers the measured shape
-    /// before it.
+    /// Corpus PR 1503 (open): the parser refuses a `<>%1` wildcard text with a blank at one end or longer than the Code field;
+    /// al-vm `placeholder_wildcard_edge` answers the measured shape before it.
     #[test]
     fn the_parser_refuses_a_wildcard_text_with_a_blank_at_one_end_or_too_long() {
         let code = RtType::Code(Some(20));

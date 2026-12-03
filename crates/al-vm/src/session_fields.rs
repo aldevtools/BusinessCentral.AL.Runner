@@ -67,16 +67,21 @@
 //!   `static UNANSWERED`, `crates/al-builtins/src/stream.rs` `static OBSERVED`, `static OBSERVED_ANY`,
 //!   `crates/al-builtins/src/text.rs` `static UNAUDITED`: transient (scoped by `with_date_context`; taken by the builtin
 //!   call, the statement or the procedure end that set it).
+//! - `crates/al-builtins/src/filter_option_caption.rs` `static CAPTIONS`, `static MATCHES`: transient (scoped by
+//!   `with_captions` to the parse of one filter text, and put back after it).
 //! - `crates/al-builtins/src/rendered_text.rs` `static RENDERS`, `static ACTIVE`, `static ALLOWED`,
 //!   `static DOTNET_ALLOWED`: run (a marked text keeps its number in the process; a text value keeps its mark).
 //! - `crates/al-builtins/src/placeholder_output.rs` `static SIZE_MADE`, `crates/al-vm/src/temp_blob_share.rs`
 //!   `static STREAMS_KEPT`: run (process flags that switch a guard on, never off).
 //! - `crates/al-builtins/src/permission_shadow.rs` `static ENABLED`, `static ALL`, `static LINES`: run (the shadow
 //!   permission log, diagnostics).
+//! - `crates/al-builtins/src/inherited.rs` `static INHERITED`: run (the pairs of BC version and measured version for
+//!   the summary line, diagnostics; the flagged mark itself is `assume`, kept in `HITS`).
 //! - `crates/al-data/src/memory.rs` `static STAMPS`, `static NO_COMPANY`, `static ORDER_BUILDS`,
 //!   `crates/al-builtins/src/text.rs` `static MARKER_SCANS`, `crates/al-vm/src/exec/mod.rs` `static ON`, `static STATS`:
 //!   run (stamps and diagnostic counters).
 //! - `crates/al-vm/src/lib.rs` `static NEXT_ENGINE_UID`, `crates/al-vm/src/baseline.rs` `static NEXT_ORIGIN`,
+//!   `crates/al-data/src/memory/row_writes.rs` `static NEXT_CLOCK`,
 //!   `crates/al-vm/src/dotnet/blob_stream.rs` `static NEXT_VIEW`: run (ids handed out once in the process).
 //! - `crates/al-vm/src/report_placeholder/files.rs` `static HEADERS`: run (the constant headers of the placeholder files,
 //!   built once).
@@ -150,8 +155,6 @@ macro_rules! session_fields {
                 full_copies: BTreeSet<String>,
                 // Kept until the session's data is replaced (`crate::state::RestampedRows`).
                 restamped_rows: Vec<crate::state::RestampedRows>,
-                // Forgotten above the baseline's row version at a restore (`records/temp_row_version.rs`).
-                held_versions: crate::records::temp_row_version::HeldVersions,
                 // The clock: offset, last system stamp, key and draws (state_stamp.rs `counters`).
                 waited_ms: i64,
                 encrypted: HashMap<String, String>,
@@ -191,7 +194,10 @@ macro_rules! session_fields {
                 calls_made,
                 // `pages.rs` (`write_mark`, compared before and after: `page_run_close.rs`, `pages/next_held_row_read.rs`,
                 // `pages/part_insert_swallowed.rs`, `pages/list_factbox_new_line.rs`, `pages/code_inserted_new_line.rs`).
-                deletes,
+                // The stores keep the marks it gave their rows (`row_writes.rs`), compared with a mark of the same clock
+                // only: a new session's clock has an id of its own, and the marks of another reach it as 0 (al-data
+                // `row_writes.rs`), so a session that takes over a store or a temporary table needs no value of it.
+                writes,
                 // `pages/empty_part_rec.rs` (`landing_store_state`).
                 rollbacks,
             }
@@ -217,8 +223,11 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
-                // A store operation ends what it holds (whole_get_row.rs).
-                whole_get_row,
+                // Read only by table procedure calls on a record variable a Rename left its xRec on (kept by a weak handle),
+                // and by RecordRef.GetTable of a served xRec (`records/xrec_operation.rs`).
+                xrec_operation,
+                // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
+                walk_test_locals,
                 ret_used,
                 exited_with_value,
                 constants,
@@ -236,9 +245,17 @@ macro_rules! session_fields {
                 // `--explain`: the fault sites of the login code are that session's. Set from the caller before install
                 // code runs.
                 fault_trace [image_only] => |s: &Session| !s.fault_trace,
-                isolated_set_in_test => |s: &Session| s.isolated_set_in_test.is_empty(),
+                // The keys the login set stay noted in `isolated_written_in_codeunit` (plain), and the first test method
+                // empties this set (`start_test_method`): the image takes a login that set keys (corpus PR 1869,
+                // LoginA.al:396, read by LoginSession.al:1542 "pre istore" in "ML T WS Disabled"). Before that first test only a page
+                // background task reads it (`worker_sees`), which, without the set, refuses where the login's own
+                // session answers. Install code is held to an empty set besides.
+                isolated_set_in_test [install => |s: &Session| s.isolated_set_in_test.is_empty()]
+                    => |s: &Session| s.isolated_set_in_test.is_subset(&s.isolated_written_in_codeunit),
                 // Nothing is noted before a test codeunit's first test (`begin_codeunit_row_locks`).
                 row_locks => |s: &Session| s.row_locks.as_new(),
+                // Nothing is noted before a test codeunit's transaction begins (`sequence_tx.rs`).
+                sequence_tx => |s: &Session| !s.sequence_tx_active(),
                 unmeasured => |s: &Session| s.unmeasured.as_new(),
                 // A task holds code to run.
                 tasks => |s: &Session| s.tasks.as_new();
@@ -269,6 +286,8 @@ macro_rules! session_fields {
                 form => |s: &Session| s.form == crate::Form::Plain,
                 debug => |s: &Session| s.debug.is_none(),
                 error_scopes => |s: &Session| s.error_scopes.as_new(),
+                // A buffer holding the appended-key mark (`records/appended_key.rs`) is one the image and install code do not carry.
+                appended_key_marked => |s: &Session| !s.appended_key_marked,
                 // Install code is held to `as_new` (`install_left`); a list of gone handles answers as an empty one.
                 variant_refs [image_only] => |s: &Session| s.variant_refs.holds_no_live_handle(),
                 // The .NET host process is the session's own.
@@ -315,7 +334,7 @@ macro_rules! session_fields {
                 next_interface_call => |s: &Session| !s.next_interface_call,
                 // Set by `run_call` and taken by the callee's frame or cleared after the call: empty whenever no call
                 // runs.
-                next_own_locals => |s: &Session| s.next_own_locals.is_empty(),
+                next_arg_origins => |s: &Session| s.next_arg_origins.is_empty(),
                 xp_unlinked_passes => |s: &Session| s.xp_unlinked_passes.is_empty(),
                 xp_link_hidden => |s: &Session| s.xp_link_hidden.is_empty(),
                 call_stack => |s: &Session| s.call_stack.is_empty(),
@@ -324,6 +343,8 @@ macro_rules! session_fields {
                 fault_site_lost => |s: &Session| !s.fault_site_lost,
                 install_scope => |s: &Session| !s.install_scope,
                 company_build => |s: &Session| !s.company_build,
+                // Set around the test session's company open (al-testrun `install::test_session_company_open`).
+                opening_company => |s: &Session| !s.opening_company,
                 background_session => |s: &Session| !s.background_session,
                 install_without_client => |s: &Session| !s.install_without_client,
                 dirty_ops_open => |s: &Session| s.dirty_ops_open == 0,
@@ -340,20 +361,22 @@ macro_rules! session_fields {
                 plain_proc_xrec => |s: &Session| s.plain_proc_xrec.is_empty(),
                 ext_xrec_triggers => |s: &Session| s.ext_xrec_triggers == 0,
                 ext_before_watch => |s: &Session| s.ext_before_watch.borrow().is_empty(),
+                insert_delete_calls => |s: &Session| s.insert_delete_calls.borrow().is_empty(),
+                statement_table_triggers => |s: &Session| s.statement_table_triggers.is_empty(),
+                modify_all_pk_xrec => |s: &Session| !s.modify_all_pk_xrec,
                 // Pushed and popped around one row of a descending DeleteAll (`records/delete_all_order.rs`).
                 row_code_unmeasured => |s: &Session| s.row_code_unmeasured.borrow().is_empty(),
                 shared_proc_xrec => |s: &Session| s.shared_proc_xrec.is_empty(),
                 iface_frames => |s: &Session| s.iface_frames.is_empty(),
                 run_callers => |s: &Session| s.run_callers.is_empty(),
                 field_error_form => |s: &Session| s.field_error_form.is_none(),
-                // Set around one TestField, FieldError or Format of a FieldRef (`records/temp_row_version.rs`).
-                showing_row_version => |s: &Session| s.showing_row_version.is_none(),
                 error_finals => |s: &Session| s.error_finals.is_none(),
                 var_alias_watch => |s: &Session| s.var_alias_watch.is_empty(),
                 permission_from_al => |s: &Session| !s.permission_from_al,
                 permission_from_recordref => |s: &Session| !s.permission_from_recordref,
                 record_calls => |s: &Session| s.record_calls.is_empty(),
                 setfilter_from_al => |s: &Session| !s.setfilter_from_al,
+                setfilter_from_fieldref => |s: &Session| !s.setfilter_from_fieldref,
                 permission_autocalc => |s: &Session| !s.permission_autocalc,
                 permission_page_calc => |s: &Session| !s.permission_page_calc,
                 find_first_read => |s: &Session| !s.find_first_read,
@@ -369,7 +392,7 @@ macro_rules! session_fields {
                 part_open_running => |s: &Session| !s.part_open_running,
                 host_move_running => |s: &Session| s.host_move_running.is_none(),
                 part_sync_keeps_same_link => |s: &Session| s.part_sync_keeps_same_link.is_none(),
-                copy_company_insert => |s: &Session| !s.copy_company_insert,
+                run_trigger_unknown => |s: &Session| s.run_trigger_unknown.is_none(),
                 package_load => |s: &Session| !s.package_load,
                 get_load => |s: &Session| !s.get_load,
                 sysid_load => |s: &Session| !s.sysid_load,

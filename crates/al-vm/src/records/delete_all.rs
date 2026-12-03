@@ -4,6 +4,7 @@
 //!
 //! `DeleteAll`, row by row or in one step in the store.
 
+use super::same_dep_cell::{BulkRow, BulkServe};
 use super::*;
 
 impl Session {
@@ -17,7 +18,7 @@ impl Session {
         run: bool,
     ) -> Result<Value, Signal> {
         let cascade = self.tenant_set_delete_one(cx, t, rec)?;
-        let deleted = self.delete_row(t, rec, run)?;
+        let deleted = self.delete_row(t, rec, run, None)?;
         if let Some(c) = cascade {
             self.tenant_set_cascade_apply(cx, t, c)?;
         }
@@ -34,12 +35,15 @@ impl Session {
         run: bool,
     ) -> Result<Value, Signal> {
         // The platform takes no delete on Tenant License State (record/TestPlatformTablesWritableContracts.al:96-101).
+        // The rows of a DeleteAll statement of AL code on a Record variable run as Delete statements for `insert_delete_xrec.rs`
+        // (corpus PR 1794, XRecInsDelTests.al:1146, and PR 1812, XRecPartialDepTests.al `DepBI_DeleteAll_True`: per row, xRec
+        // is that row with the caller's filters and key).
+        let rows_of_al = self.take_write_of_al(crate::state::WriteOfAl::DeleteAll);
         self.tenant_license_state_refuses(t, "delete")?;
         self.document_service_trigger_refused(t, rec, run, "DeleteAll")?;
         // A stored Tenant Permission Set row takes its permission rows with it (tenant_set_delete.rs).
         let cascade = self.tenant_set_delete_all(cx, t, rec)?;
-        self.mark_bulk_deleted_media(cx, t, rec)?;
-        let deleted = self.delete_all_selected(t, rec, cx, run)?;
+        let deleted = self.delete_all_selected(t, rec, cx, run, rows_of_al)?;
         if let Some(c) = cascade {
             self.tenant_set_cascade_apply(cx, t, c)?;
         }
@@ -57,48 +61,8 @@ impl Session {
         argument: bool,
     ) -> Result<Value, Signal> {
         self.tenant_set_truncate(cx, t, rec)?;
-        self.mark_bulk_deleted_media(cx, t, rec)?;
         self.note_truncate_write(rec, t, argument);
         self.truncate(t, rec, reset)
-    }
-
-    /// Before a DeleteAll or Truncate of database rows of `t`: the Media, MediaSet and set item ids of the rows it may remove go
-    /// into `MediaStore::unmeasured`, whose reads refuse (the pin is on that field). The rows are those `rec`'s field filters
-    /// select; a FlowField filter and MarkedOnly are not read, so the ids of rows such a DeleteAll keeps are marked too.
-    fn mark_bulk_deleted_media(&mut self, cx: &al_data::AccessContext, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
-        let (media, sets) = media_columns(t);
-        if rec.borrow().temporary || (media.is_empty() && sets.is_empty()) {
-            return Ok(());
-        }
-        let (filters, _) = self.split_filters(rec)?;
-        let mut ids = Vec::new();
-        let mut after: Option<Vec<Value>> = None;
-        loop {
-            let scan = Scan {
-                key: 0,
-                filters: &filters,
-                ascending: true,
-                after: after.as_deref(),
-            };
-            let Some(row) = self
-                .store_for(rec)?
-                .next(cx, t, &scan)
-                .map_err(|e| Signal::unsupported(format!("{e}")))?
-            else {
-                break;
-            };
-            for &i in media.iter().chain(&sets) {
-                if let Value::Guid(id) = row[i]
-                    && id != [0; 16]
-                {
-                    ids.push(id);
-                    ids.extend(self.media.sets.borrow().get(&id).into_iter().flatten().copied());
-                }
-            }
-            after = Some(position(t, 0, &row));
-        }
-        self.media.unmeasured.borrow_mut().extend(ids);
-        Ok(())
     }
 
     /// The rows `delete_all` deletes, after its refusals.
@@ -108,6 +72,7 @@ impl Session {
         rec: &Rec,
         cx: &al_data::AccessContext,
         run: bool,
+        rows_of_al: bool,
     ) -> Result<Value, Signal> {
         let (filters, flow_field_filters) = self.split_filters(rec)?;
         if !flow_field_filters.is_empty() {
@@ -147,7 +112,7 @@ impl Session {
             self.store_for(rec)?
                 .delete_all(cx, t, &filters)
                 .map_err(|e| Signal::unsupported(format!("{e}")))?;
-            self.deletes += 1;
+            self.writes.delete();
             return Ok(Value::Null);
         }
         // No row, no trigger and no event.
@@ -194,6 +159,10 @@ impl Session {
             // One fresh set of table globals for all rows, not the caller's
             // (ADR-021 decision 6; corpus probe TableGlobals_DeleteAll_TriggersRunOnOneInstanceForAllRows).
             let shared = al_builtins::value::TableGlobals::new_shared();
+            // Each row's record keeps the caller's filters in the placement of `same_dep_cell.rs` when a subscriber
+            // observes it (`Session::same_dep_bulk_row`); every other one clears them (`row_record`).
+            let keep_filters = rows_of_al
+                && self.same_dep_bulk_row(t, &rec.borrow(), BulkRow::DeleteAll, (rows.len(), run))? == BulkServe::Row;
             for row in rows {
                 // A row an earlier row's OnDelete deleted is not visited: BC finds the next row of the table as
                 // it is then. Not pinned; Requisition Line's OnDelete deletes the lines that follow it
@@ -208,7 +177,11 @@ impl Session {
                     // record/crud/DeleteAllSkipsDeleted.al:DeleteAllTrue_FirstDeletesAnEarlierSibling_NoneEarlier.
                     continue;
                 }
-                self.delete_row(t, &row_record(rec, row, &shared), run)?;
+                let row = row_record(rec, row, &shared);
+                if keep_filters {
+                    row.borrow_mut().filters = rec.borrow().filters.clone();
+                }
+                self.delete_row(t, &row, run, rows_of_al.then_some(rec))?;
             }
             return Ok(Value::Null);
         }
@@ -221,7 +194,7 @@ impl Session {
             .delete_all(cx, t, &filters)
             .map_err(|e| Signal::unsupported(format!("{e}")))?;
         self.forget_install_emptied(cx, t, temporary);
-        self.deletes += 1;
+        self.writes.delete();
         Ok(Value::Null)
     }
 

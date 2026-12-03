@@ -2,7 +2,7 @@
 //! Every test codeunit of a BC session runs one after the other in BC's order on one thread; the single instances, rows,
 //! number sequence values and storage move along (P7: corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft against corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows).
 //! BC sessions are the suite and hub leg, or each line of `--test-suites`. A later codeunit of a session that ran after a
-//! test refused while it ran is flagged (`Assumption::StrictAfterRefused`).
+//! test refused while it ran is flagged (`Assumption::RanAfterRefusedStep`).
 
 use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppSource;
@@ -89,6 +89,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn manifest(p: &str) -> Manifest {
     Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -101,6 +102,7 @@ fn manifest(p: &str) -> Manifest {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,
@@ -340,13 +342,13 @@ codeunit {id} "Seq Flag Reader {id}"
 }
 
 fn flagged(rt: &CorpusRuntime, t: &str) -> bool {
-    result(rt, t).assumptions.contains(&Assumption::StrictAfterRefused)
+    result(rt, t).assumptions.contains(&Assumption::RanAfterRefusedStep)
 }
 
-/// A test refused while it ran may have left state BC would not have: a later codeunit of its session whose reach can read
-/// what the refused test could have changed is flagged. One that cannot, earlier ones and other sessions are not.
+/// A test refused while it ran may have left state BC would not have: every later codeunit of its session is flagged,
+/// whatever it reads (ADR-083 decision 3, the reach narrowing is gone). Earlier ones and other sessions are not.
 #[test]
-fn only_codeunits_that_can_read_what_the_refused_test_changed_are_flagged_in_that_session() {
+fn every_later_codeunit_of_the_session_of_a_refused_test_is_flagged() {
     let src = [
         lenient(60651),
         REFUSING.to_string(),
@@ -366,16 +368,16 @@ fn only_codeunits_that_can_read_what_the_refused_test_changed_are_flagged_in_tha
     assert!(flagged(&rt, "Reads60653"), "it reads the flag the refused test sets");
     assert_eq!(result(&rt, "Reads60653").outcome, Outcome::Pass);
     assert!(
-        !flagged(&rt, "Lenient60655"),
-        "it reads nothing the refused test could change"
+        flagged(&rt, "Lenient60655"),
+        "it reads nothing the refused test could change, and is later in the session"
     );
     assert!(!flagged(&rt, "Reads60654"), "another session");
 }
 
-/// What a flagged codeunit writes may be wrong too, so a later codeunit that reads it is flagged: the flag reader bumps the
-/// count, and a codeunit that only bumps the count is flagged after it, though the refused test never touched the count.
+/// Every later codeunit of the session is flagged (ADR-083 decision 3): the one that reads what the refused test set, the
+/// one that only bumps a count the refused test never touched, and one that reads nothing of it.
 #[test]
-fn a_flagged_codeunit_taints_what_it_writes() {
+fn every_later_codeunit_is_flagged_whatever_it_reads() {
     let bumper = r#"
 codeunit 60662 "Seq Bumper"
 {
@@ -396,7 +398,7 @@ codeunit 60662 "Seq Bumper"
         flagged(&rt, "OnlyBumps"),
         "it reads the count the flagged codeunit wrote"
     );
-    assert!(!flagged(&rt, "Lenient60663"));
+    assert!(flagged(&rt, "Lenient60663"));
 }
 
 /// A refused test whose reach is not known (a codeunit run by an id known only at run time) may have changed anything:
@@ -448,7 +450,7 @@ codeunit 60672 "Seq After Slow"
     );
     let after = result(&rt, "RunsAfterTheTimeLimitStop");
     assert_eq!(after.outcome, Outcome::Pass);
-    assert!(after.assumptions.contains(&Assumption::StrictAfterRefused));
+    assert!(after.assumptions.contains(&Assumption::RanAfterRefusedStep));
 }
 
 /// A codeunit that is not run as a whole but could leave nothing in the database (its tests roll back, its OnRun cannot
@@ -474,13 +476,13 @@ codeunit 60682 "Seq Reads Numbers After"
     let rt = run(src, &strict());
     let after = result(&rt, "TakesANumberAfterTheRefusedCodeunit");
     assert_eq!(after.outcome, Outcome::Pass, "{:?}", after.outcome);
-    assert!(after.assumptions.contains(&Assumption::StrictAfterRefused));
+    assert!(after.assumptions.contains(&Assumption::RanAfterRefusedStep));
 }
 
 /// Review of the draft (finding 1): what ran before a test was refused ran on BC too, so the single instances move on
-/// past the stop. Only the stopped codeunit's reach differs from BC's, and that is what the later codeunits are checked
-/// against. The refused codeunit sets the flag only; the codeunit after it counts on the count the one before it bumped:
-/// on BC it is the second bumper, and here it passes, unflagged, as it reads nothing the refused codeunit can change.
+/// past the stop. The refused codeunit sets the flag only; the codeunit after it counts on the count the one before it
+/// bumped: on BC it is the second bumper, and here it passes. It ran after the stopped codeunit, so it is flagged
+/// (ADR-083 decision 3).
 #[test]
 fn the_single_instances_move_on_past_a_test_refused_while_it_ran() {
     let src = [ranked(60640, 1), REFUSING.to_string(), ranked(60695, 2)].concat();
@@ -492,10 +494,7 @@ fn the_single_instances_move_on_past_a_test_refused_while_it_ran() {
     );
     let after = result(&rt, "Rank60695");
     assert_eq!(after.outcome, Outcome::Pass, "{:?}", rt.results());
-    assert!(
-        !flagged(&rt, "Rank60695"),
-        "it reads only the count, which the refused codeunit does not change"
-    );
+    assert!(flagged(&rt, "Rank60695"), "it ran after the stopped codeunit");
 }
 
 /// Review of the draft (finding 2): a later codeunit whose own reach is not known (a codeunit run by an id known only at

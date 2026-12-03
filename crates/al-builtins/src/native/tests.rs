@@ -62,7 +62,10 @@ impl Ctx for TestCtx {
     }
 
     fn http_probe_1424_measured(&self) -> bool {
-        al_version::http_probe_1424_measured(self.target.as_ref())
+        crate::assumptions::measured_in(
+            self.target.as_ref(),
+            al_version::http_probe_1424_measured(self.target.as_ref()),
+        )
     }
 
     fn format_composite(&mut self, _v: &Value) -> Option<Result<String, Signal>> {
@@ -75,7 +78,8 @@ impl Ctx for TestCtx {
         self.temporary_table_local
     }
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
-        al_version::temporary_table_blob_line_breaks_measured(self.target.as_ref())
+        let target = self.target.as_ref();
+        crate::assumptions::measured_in(target, al_version::temporary_table_blob_line_breaks_measured(target))
     }
     fn codeunit_shape(&self, _id: u32) -> super::CodeunitShape {
         self.codeunit_shape.unwrap_or(super::CodeunitShape::UNKNOWN)
@@ -211,6 +215,7 @@ fn every_registered_id_is_in_the_catalog() {
         "System.EvaluateEnumVariable#1",
         "System.EvaluateOptionField#1",
         "System.EvaluateIsolationLevelVariable#1",
+        "System.EvaluateLocalVariable#1",
         "System.FormatVariant#1",
         "TextBuilder.AppendVariant#1",
         "RecordRef.GetTableVariant#1",
@@ -230,6 +235,7 @@ fn every_registered_id_is_in_the_catalog() {
         "System.FormatAutoFormatField#1",
         "System.AutoFormatWriterGuard#1",
         "System.FormatOptionColumn#1",
+        "System.FormatRecordId#1",
         "System.FromIsolationLevel#1",
         "System.ClearWithEventsTimer#1",
         "System.OptionCaptionML#1",
@@ -242,6 +248,7 @@ fn every_registered_id_is_in_the_catalog() {
         "TextBuilder.AppendFieldValue#1",
         "Media.ToVariant#1",
         "Interface.AssertAssigned#1",
+        "Variant.FromOptionField#1",
         "Variant.FromTextConstant#1",
         "Variant.FromTransactionType#1",
         "Variant.IntoInteger#1",

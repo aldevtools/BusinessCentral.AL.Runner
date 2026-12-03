@@ -58,8 +58,8 @@ pub const ANSWERS_ONLY: &[(&str, &str)] = &[
 /// nothing, besides [`ANSWERS_ONLY`]: the getters of the environment, the server settings and the tenant that System
 /// Application's Environment Information, Server Setting and Tenant Information wrappers call (al-runner issue 8954:
 /// partner install code reaches them through Upgrade Tag and Retention Policy). `TryGetStringTenantSetting` also writes
-/// its answer into its `var` argument, a variable of the caller. Read only by the install footprint
-/// ([`keeps_nothing`]); the readers of [`ANSWERS_ONLY`] do not take these. A member is added only with the same
+/// its answer into its `var` argument, a variable of the caller. Read only by the stop of install code
+/// (al-vm `dotnet/mod.rs` `member_kept_at_stop`, through [`keeps_nothing`]); the readers of [`ANSWERS_ONLY`] do not take these. A member is added only with the same
 /// reading of its implementation, which carries the comment that it is listed.
 pub const CONSTANT_ANSWERS: &[(&str, &str)] = &[
     (TENANT_SETTINGS_HELPER, "IsProduction"),
@@ -100,9 +100,9 @@ pub fn constructor_answers_only(clr_type: &str) -> bool {
 
 /// The UserInfo collections (member, CLR type of an item) whose read raises on a tier without Entra ID: the UserInfo
 /// is null there (`GetCurrentUser` answers null, `GetUser` and `GetUserByObjectId` raise), so reading one raises
-/// DotNetVariableNotCreated (`not_created.rs`) and the body of a `foreach` over it never runs (corpus PR 1612,
+/// DotNetVariableNotCreated (`not_created.rs`) and the body of a `foreach` over it never runs (corpus PR 1612, merged, not in the pin,
 /// Y93GraphNoDirectory.al header "Facts" line "ServicePlanInfo / RoleInfo / GroupInfo members cannot be reached on this
-/// tier", cells foreach_assigned_plans, foreach_roles, foreach_groups). No item
+/// tier", cells foreach_assigned_plans, foreach_roles, foreach_groups; assumption graph-no-directory-members). No item
 /// member is served: a body that runs anyway raises `Signal::Unsupported`.
 const UNRUN_ITEMS: &[(&str, &str)] = &[
     (
@@ -123,7 +123,7 @@ pub fn unrun_item_type(clr_type: &str, member: &str) -> Option<&'static str> {
 
 /// The GraphQuery members whose UserInfo is null on this tier, on a GraphQuery the no-argument constructor built:
 /// `GetCurrentUser` answers null, `GetUser` and `GetUserByObjectId` raise (corpus PR 1612, Y93GraphNoDirectory.al cells
-/// get_user_by_object_id, UserInfo_FromGetCurrentUser_Members).
+/// get_user_by_object_id, UserInfo_FromGetCurrentUser_Members; assumption graph-no-directory-members).
 const NULL_USER_MEMBERS: &[(&str, &str)] = &[
     (GRAPH_QUERY, "GetCurrentUser"),
     (GRAPH_QUERY, "GetUser"),
@@ -141,7 +141,7 @@ fn listed(list: &[(&str, &str)], clr_type: &str, member: &str) -> bool {
 }
 
 /// Whether `member` of `clr_type` is one of [`ANSWERS_ONLY`] or [`CONSTANT_ANSWERS`] (both without regard to case): its
-/// implementation here keeps nothing (al-vm `install_footprint.rs`).
+/// implementation here keeps nothing (al-vm `dotnet/mod.rs` `member_kept_at_stop`).
 pub fn keeps_nothing(clr_type: &str, member: &str) -> bool {
     answers_only(clr_type, member) || listed(CONSTANT_ANSWERS, clr_type, member)
 }
@@ -781,9 +781,8 @@ fn member_ref(name: &str, pin: Pin, f: MemberRefFn) -> RegistryMember {
 const GRAPH_PIN: &str =
     "probe tests/al-language-onprem/session-system/PXAzureAdGraph.al:1-12,86-109 (corpus branch al-runtime-rs-staging)";
 
-/// The cells of corpus PR 1612.
-const GRAPH_1612_PIN: &str =
-    "al-language-onprem-dotnet/dotnet/graph-mock/Y93GraphNoDirectory.al:128-131 (corpus PR 1612)";
+/// The cells of corpus PR 1612 (merged on corpus master, not in the pin): every run marks the assumption `graph-no-directory-members`.
+const GRAPH_1612_PIN: &str = "probe tests/al-language-onprem-dotnet/dotnet/graph-mock/Y93GraphNoDirectory.al (corpus PR 1612, merged, not in the pin; assumption graph-no-directory-members)";
 
 fn graph_query_new(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(args, "GraphQuery constructor")?;
@@ -864,7 +863,7 @@ fn built_graph_query(this: Option<&Rc<DotNetObject>>, member: &str) -> Result<()
     }
 }
 
-/// Corpus PR 1612, Y93GraphNoDirectory.al cells get_user_by_object_id and get_user_by_object_id_empty: one Text
+/// Corpus PR 1612 (merged, not in the pin), Y93GraphNoDirectory.al cells get_user_by_object_id and get_user_by_object_id_empty: one Text
 /// argument (a guid, or '') on a GraphQuery [`graph_query_new`] built; other shapes refuse.
 fn graph_user_by_object_id(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     built_graph_query(this, "GetUserByObjectId")?;
@@ -873,10 +872,11 @@ fn graph_user_by_object_id(_: &mut Session, this: Option<&Rc<DotNetObject>>, arg
             "GraphQuery.GetUserByObjectId with arguments other than one Text (corpus PR 1612 measures one Text)",
         ));
     };
+    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GraphNoDirectoryMembers);
     graph_null_reference("GetUserByObjectId")
 }
 
-/// Corpus PR 1612, Y93GraphNoDirectory.al cell is_group_member: two Text arguments on a GraphQuery
+/// Corpus PR 1612 (merged, not in the pin), Y93GraphNoDirectory.al cell is_group_member: two Text arguments on a GraphQuery
 /// [`graph_query_new`] built; other shapes refuse.
 fn graph_is_group_member(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     built_graph_query(this, "IsGroupMember")?;
@@ -885,6 +885,7 @@ fn graph_is_group_member(_: &mut Session, this: Option<&Rc<DotNetObject>>, args:
             "GraphQuery.IsGroupMember with arguments other than two Text (corpus PR 1612 measures two Text)",
         ));
     };
+    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GraphNoDirectoryMembers);
     graph_null_reference("IsGroupMember")
 }
 
@@ -1138,10 +1139,10 @@ fn own_types() -> Vec<RegistryType> {
                     g("GetUser", graph_user),
                     member(
                         "GetUserByObjectId",
-                        Pin::Corpus(GRAPH_1612_PIN.into()),
+                        Pin::Probe(GRAPH_1612_PIN.into()),
                         graph_user_by_object_id,
                     ),
-                    member("IsGroupMember", Pin::Corpus(GRAPH_1612_PIN.into()), graph_is_group_member),
+                    member("IsGroupMember", Pin::Probe(GRAPH_1612_PIN.into()), graph_is_group_member),
                     member(
                         "GetTenantDetail",
                         Pin::Corpus(TENANT_INFO_PIN.into()),

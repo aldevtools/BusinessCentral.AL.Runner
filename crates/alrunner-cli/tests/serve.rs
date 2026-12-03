@@ -5,6 +5,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+mod support;
+
 struct Server {
     child: Child,
     stdin: Option<ChildStdin>,
@@ -536,45 +538,90 @@ fn a_panic_in_a_test_is_reported_as_an_error_and_the_server_goes_on() {
     assert_eq!(s.until_summary().last().unwrap()["passed"], 1);
 }
 
-// Linux only: reads /proc, for the memory test below.
+// Linux only: reads /proc, for the memory test below. The value of `key` (`Threads:`, `RssAnon:` in kB) of the process.
 #[cfg(target_os = "linux")]
-fn rss_mb(pid: u32) -> u64 {
+fn proc_status(pid: u32, key: &str) -> u64 {
     let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap();
-    let kb: u64 = status
-        .lines()
-        .find_map(|l| l.strip_prefix("VmRSS:"))
-        .unwrap()
-        .split_whitespace()
-        .next()
-        .unwrap()
-        .parse()
-        .unwrap();
-    kb / 1024
+    let value = status.lines().find_map(|l| l.strip_prefix(key)).unwrap();
+    value.split_whitespace().next().unwrap().parse().unwrap()
 }
 
+/// The anonymous resident memory (MB) and the thread count of an idle server, once the compiles it dropped are freed.
+/// A dropped compile is freed on a thread of its own (`runtime::retire`), and on a loaded machine those threads run
+/// late: measured under load 40-120 on 32 cores, up to 33 of them waited at once and the resident memory rose with
+/// them, from 10 to 185 MB, then fell back to 54 MB once they ran (issue 9761). A sample taken then counted memory the
+/// server had already let go. The server is idle when its thread count stayed the same for one second and is at most
+/// `threads` (the count of an earlier idle point): no dropped compile waits that did not wait then.
+#[cfg(target_os = "linux")]
+fn idle_memory(pid: u32, threads: u64) -> (u64, u64) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    let (mut last, mut same) = (0, 0);
+    loop {
+        let now = proc_status(pid, "Threads:");
+        same = if now == last { same + 1 } else { 0 };
+        last = now;
+        if same >= 20 && now <= threads {
+            return (proc_status(pid, "RssAnon:") / 1024, now);
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the server has {now} threads after 120 s, idle it had {threads}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// A codeunit of `n` procedures: a compile that holds enough memory for the test below to see one kept per request.
+#[cfg(target_os = "linux")]
+fn bulk_codeunit(n: usize) -> String {
+    let mut s = String::from("codeunit 50101 \"Bulk\"\n{\n");
+    for p in 0..n {
+        s.push_str(&format!(
+            "    procedure P{p}(A: Integer; B: Text): Text\n    var\n        I: Integer;\n        T: Text;\n    begin\n        \
+             for I := 1 to A do\n            T += Format(I) + B;\n        if StrLen(T) > {p} then\n            \
+             exit(CopyStr(T, 1, {p}));\n        exit(T + 'p{p}');\n    end;\n\n"
+        ));
+    }
+    s.push_str("}\n");
+    s
+}
+
+// The bound, measured on a debug build under load 45-125 on 32 cores (issue 9761):
+// - six runs of this test binary: the idle memory after 50 requests was 9 MB below to 10 MB above the one after 10;
+// - with every dropped value kept instead (`runtime::retire` as `mem::forget`): 99 MB after 10 requests, 280 MB after
+//   50, about 4.5 MB per kept compile of these 800 procedures. Without the bulk codeunit a kept compile was too small
+//   to see (11 MB over 40 requests, as much as without the leak).
+// The run sets ALRUNNER_NO_INCREMENTAL=1, so the default incremental update path has no memory bound here.
+// 60 MB is six times the largest measured change and a third of what keeping each compile adds.
 #[test]
 #[cfg(target_os = "linux")]
 fn memory_stays_bounded_over_fifty_requests_that_change_the_source_every_time() {
     let d = tempfile::tempdir().unwrap();
     let a = app(d.path(), "many", MIXED);
-    let mut s = Server::start(&["--no-download", "--no-test-data"]);
+    let bulk = bulk_codeunit(800);
+    // mimalloc keeps freed pages resident until its purge delay runs out: purged at once, the resident memory is what
+    // the server holds. Without the incremental update, every changed file drops the compile and makes a new one.
+    let env = [("MIMALLOC_PURGE_DELAY", "0"), ("ALRUNNER_NO_INCREMENTAL", "1")];
+    let mut s = Server::start_with(&["--no-download", "--no-test-data"], &env);
     s.line();
     let pid = s.child.id();
-    let mut at_10 = 0;
+    let mut early = (0, u64::MAX);
     for i in 0..50 {
-        // A changed file every time: the compile is dropped and made again 50 times.
-        write(&a, "src/T.al", &format!("{MIXED}\n// request {i}\n"));
+        write(&a, "src/T.al", &format!("{MIXED}\n{bulk}\n// request {i}\n"));
         s.send(json!({"command": "runTests", "sourcePaths": [a]}));
         let lines = s.until_summary();
         assert_eq!(lines.last().unwrap()["total"], 2, "{lines:?}");
         if i == 9 {
-            at_10 = rss_mb(pid);
+            early = idle_memory(pid, u64::MAX);
         }
     }
-    let at_50 = rss_mb(pid);
+    // Two threads of slack: a pool that grows by one thread between the two windows is not a memory leak.
+    let late = idle_memory(pid, early.1 + 2);
     assert!(
-        at_50 < at_10 + 60,
-        "resident memory grew from {at_10} MB after 10 requests to {at_50} MB after 50"
+        late.0 < early.0 + 60,
+        "resident memory of the idle server grew from {} MB after 10 requests to {} MB after 50",
+        early.0,
+        late.0
     );
     s.send(json!({"command": "shutdown"}));
     s.line();
@@ -646,6 +693,26 @@ fn a_test_line_has_the_slept_time_of_the_test() {
     assert!(line("Codeunit50412.NoSleep").get("sleptMs").is_none(), "{lines:?}");
 }
 
+/// Al-runner issue 9971: a `test` line of a refused test has `raisedIn`, as the `--output-json` row does (one row writer).
+#[test]
+fn a_test_line_of_a_refused_test_says_where_it_was_refused() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(
+        d.path(),
+        "refused",
+        "codeunit 50413 \"Refused\" { Subtype = Test;
+            [Test] procedure Passes() begin end;
+            [Test] procedure Reads() var a: Integer; d: Date; begin a := Date2DMY(d, 6); end; }",
+    );
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    let line = |n: &str| lines.iter().find(|l| l["name"] == n).cloned().unwrap();
+    let raised = line("Codeunit50413.Reads")["raisedIn"].clone();
+    assert_eq!(raised[0]["who"], "codeunit 50413 \"Refused\".Reads", "{lines:?}");
+    assert!(line("Codeunit50413.Passes").get("raisedIn").is_none(), "{lines:?}");
+}
+
 fn started() -> Server {
     let mut s = Server::start(&["--no-download", "--no-test-data"]);
     assert_eq!(s.line(), json!({"ready": true}));
@@ -706,7 +773,6 @@ fn execute_runs_inline_code_a_statement_list_or_a_whole_object() {
 #[test]
 fn execute_checks_its_request_and_says_what_it_does_not_do_yet() {
     let d = tempfile::tempdir().unwrap();
-    let a = app(d.path(), "scratch", SCRATCH);
     let none = app(d.path(), "none", "codeunit 50100 NoRun { procedure P() begin end; }");
     let mut s = started();
     let mut ask = |v: Value| {
@@ -718,12 +784,6 @@ fn execute_checks_its_request_and_says_what_it_does_not_do_yet() {
             .as_str()
             .unwrap()
             .contains("sourcePaths")
-    );
-    assert!(
-        ask(json!({"command": "execute", "code": "x", "sourcePaths": [a]}))["error"]
-            .as_str()
-            .unwrap()
-            .contains("mutually exclusive")
     );
     assert!(
         ask(json!({"command": "execute", "code": "x", "bogus": 1}))["error"]
@@ -749,6 +809,130 @@ fn execute_checks_its_request_and_says_what_it_does_not_do_yet() {
     assert_eq!(r["tests"], json!([]), "{r}");
     assert_eq!(r["exitCode"], 6, "{r}");
     assert!(r["warnings"][0].as_str().unwrap().contains("OnRun"), "{r}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+const PARITY_LIB: &str = r#"
+codeunit 50100 "Parity Lib"
+{
+    trigger OnRun()
+    begin
+        Message('lib ran');
+    end;
+
+    procedure Answer(): Integer
+    begin
+        exit(42);
+    end;
+}
+"#;
+
+/// Issue 9987: inline `code` with `sourcePaths` is compiled as an app of its own that depends on each app under
+/// `sourcePaths`, and only the inline object's `OnRun` runs.
+#[test]
+fn execute_runs_inline_code_against_the_apps_under_source_paths() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = app(d.path(), "lib", PARITY_LIB);
+    let second = app(
+        d.path(),
+        "lib2",
+        "codeunit 50000 \"Second Lib\" { procedure Name(): Text begin exit('second'); end; }",
+    );
+    // An app beside them that no request names.
+    app(d.path(), "other", "codeunit 50500 \"Other Lib\" { }");
+    let mut s = started();
+    // An object: it calls into the app, and its values and coverage come back as for inline code alone.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib], "captureValues": true, "coverage": true,
+        "code": "codeunit 50101 Scratch { trigger OnRun() var L: Codeunit \"Parity Lib\"; X: Integer; begin X := L.Answer(); Message(Format(X)); end; }"
+    }));
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    let tests = r["tests"].as_array().unwrap();
+    // Only the inline object's OnRun ran: not the one of the app under `sourcePaths`.
+    assert_eq!(tests.len(), 1, "{r}");
+    assert_eq!(
+        (tests[0]["name"].as_str(), tests[0]["status"].as_str()),
+        (Some("Scratch.OnRun"), Some("pass")),
+        "{r}"
+    );
+    assert_eq!(tests[0]["messages"], json!(["42"]), "{r}");
+    let x = tests[0]["capturedValues"].as_array().unwrap();
+    assert!(x.iter().any(|v| v["variableName"] == "X" && v["value"] == 42), "{r}");
+    let files: Vec<&str> = (r["coverage"].as_array().unwrap().iter())
+        .filter_map(|c| c["file"].as_str())
+        .collect();
+    assert!(files.iter().any(|f| f.ends_with("/Inline.al")), "{files:?}");
+    // A statement list over two apps: the codeunit it is wrapped in takes an id neither app declares (50100 and 50000
+    // are theirs), and it sees the objects of both.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib, second],
+        "code": "Message('%1 %2 %3', Codeunit::\"Parity Lib\", Codeunit::\"Second Lib\", Codeunit::\"AL Runner Inline Execute\");"
+    }));
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    assert_eq!(r["tests"].as_array().unwrap().len(), 1, "{r}");
+    assert_eq!(r["tests"][0]["name"], "AL Runner Inline Execute.OnRun", "{r}");
+    assert_eq!(r["tests"][0]["messages"], json!(["50100 50000 50001"]), "{r}");
+    // The app no request names is not in the workspace: code that names its object does not pass.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "codeunit 50101 Outside { trigger OnRun() var O: Codeunit \"Other Lib\"; begin Message('ran'); end; }"
+    }));
+    let r = s.line();
+    assert_eq!(r["exitCode"], 7, "{r}");
+    assert_eq!(
+        r["tests"][0]["message"],
+        "NotRun: out-of-scope: Outside.OnRun: `O`: codeunit `Other Lib` is outside the workspace",
+        "{r}"
+    );
+    // A whole object keeps its id: one an app under `sourcePaths` has is a compile error (AL0264), exit code 3.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "codeunit 50100 Clash { trigger OnRun() begin Message('x'); end; }"
+    }));
+    let r = s.line();
+    assert_eq!(
+        (r["exitCode"].as_i64(), r["tests"].clone()),
+        (Some(3), json!([])),
+        "{r}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// Issue 9987, review: the codeunit a statement list is wrapped in takes an id no codeunit of the compiled workspace
+/// has, those of a dependency package of an app under `sourcePaths` included (here one in the app's `.alpackages`).
+#[test]
+fn the_wrapper_codeunit_avoids_the_ids_of_a_dependency_package() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = d.path().join("lib");
+    write(
+        &lib,
+        "app.json",
+        r#"{"id":"33333333-0000-0000-0000-000000000002","name":"Lib","publisher":"Test","version":"1.0.0.0","dependencies":[{"id":"33333333-0000-0000-0000-000000000001","name":"Dep","publisher":"Fixture","version":"1.0.0.0"}]}"#,
+    );
+    write(&lib, "src/L.al", "codeunit 50200 \"Lib Cu\" { }");
+    let dep = support::app(
+        "33333333-0000-0000-0000-000000000001",
+        "Dep",
+        "codeunit 50100 \"Dep Cu\" { }",
+    );
+    std::fs::create_dir_all(lib.join(".alpackages")).unwrap();
+    std::fs::write(lib.join(".alpackages/Fixture_Dep_1.0.0.0.Source.zip"), dep).unwrap();
+    let mut s = started();
+    let ask = json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "Message(Format(Codeunit::\"AL Runner Inline Execute\"));"
+    });
+    s.send(ask.clone());
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    assert_eq!(r["tests"][0]["messages"], json!(["50000"]), "{r}");
+    // The same request on the kept compile gives the same id.
+    s.send(ask);
+    assert_eq!(s.line()["tests"][0]["messages"], json!(["50000"]));
     s.send(json!({"command": "shutdown"}));
     s.line();
 }
@@ -923,6 +1107,267 @@ fn run_tests_puts_the_capture_on_the_test_line() {
     s.line();
 }
 
+const MESSAGE_TESTS: &str = r#"
+codeunit 50310 "Message Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('Msg')]
+    procedure Handled()
+    var
+        i: Integer;
+        Sum: Integer;
+    begin
+        for i := 1 to 2 do begin
+            Sum += i;
+            Message('M%1', i);
+        end;
+    end;
+
+    [Test]
+    procedure Unhandled()
+    begin
+        Message('nobody takes it');
+    end;
+
+    [MessageHandler]
+    procedure Msg(Text: Text[1024])
+    begin
+    end;
+}
+"#;
+
+/// The line and the byte column (both from 1) of the first `needle` in `source`.
+fn place_of(source: &str, needle: &str) -> (u64, u64) {
+    let (i, text) = source
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.contains(needle))
+        .unwrap_or_else(|| panic!("{needle} not in the source"));
+    (i as u64 + 1, text.find(needle).unwrap() as u64 + 1)
+}
+
+fn test_line_named<'a>(lines: &'a [Value], method: &str) -> &'a Value {
+    lines
+        .iter()
+        .find(|l| l["type"] == "test" && l["method"] == method)
+        .unwrap_or_else(|| panic!("no test line of {method}: {lines:?}"))
+}
+
+/// Al-runner issue 9984: with `iterationTracking` a `runTests` test line has the tagged `messages` of its test, in the
+/// shape of `execute`'s. A message a handler took and one that failed as Unhandled UI are both listed: both calls ran.
+#[test]
+fn run_tests_puts_the_tagged_messages_on_the_test_line() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "msgs", MESSAGE_TESTS);
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "captureValues": true, "iterationTracking": true}));
+    let lines = s.until_summary();
+    let handled = test_line_named(&lines, "Handled");
+    assert_eq!(handled["status"], "pass", "{handled}");
+    let loop_id = handled["loops"][0]["id"].clone();
+    let m = handled["messages"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no messages: {handled}"));
+    let tags: Vec<(Value, Value, Value, Value)> = m
+        .iter()
+        .map(|m| {
+            (
+                m["text"].clone(),
+                m["scopeName"].clone(),
+                m["loop"].clone(),
+                m["iteration"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        tags,
+        vec![
+            (json!("M1"), json!("Handled"), loop_id.clone(), json!(1)),
+            (json!("M2"), json!("Handled"), loop_id, json!(2)),
+        ],
+        "{handled}"
+    );
+    assert!(m.iter().all(|m| m["statementId"].is_u64()), "{handled}");
+    let unhandled = test_line_named(&lines, "Unhandled");
+    assert_eq!(unhandled["status"], "fail", "{unhandled}");
+    let m = &unhandled["messages"];
+    assert_eq!(m.as_array().map(Vec::len), Some(1), "{unhandled}");
+    assert_eq!(
+        (m[0]["text"].as_str(), m[0]["scopeName"].as_str(), m[0].get("loop")),
+        (Some("nobody takes it"), Some("Unhandled"), None),
+        "{unhandled}"
+    );
+    // Without `iterationTracking` there are none, as on `execute`.
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "captureValues": true}));
+    let lines = s.until_summary();
+    assert!(
+        test_line_named(&lines, "Handled").get("messages").is_none(),
+        "{lines:?}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// Al-runner issue 9986: a captured value and a tagged message carry the `file`, `line` and `column` of their statement,
+/// the place `coverage` gives the same statement id, on `runTests` and on `execute`.
+#[test]
+fn captured_values_and_messages_carry_the_place_of_their_statement() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "places", MESSAGE_TESTS);
+    let mut s = started();
+    // Every value and message is where the coverage table puts its statement.
+    let placed_as_covered = |records: &[Value], coverage: &Value| {
+        assert!(!records.is_empty());
+        for r in records {
+            let id = &r["statementId"];
+            let (file, st) = coverage
+                .as_array()
+                .unwrap()
+                .iter()
+                .find_map(|f| {
+                    let st = f["statements"].as_array().unwrap().iter().find(|st| &st["id"] == id)?;
+                    Some((f["file"].clone(), st.clone()))
+                })
+                .unwrap_or_else(|| panic!("statement {id} not covered: {coverage}"));
+            assert_eq!(
+                (&r["file"], &r["line"], &r["column"]),
+                (&file, &st["line"], &st["column"]),
+                "{r}"
+            );
+        }
+    };
+    s.send(
+        json!({"command": "runTests", "sourcePaths": [a], "test": "Codeunit50310.Handled",
+        "captureValues": true, "iterationTracking": true, "coverage": "hit"}),
+    );
+    let lines = s.until_summary();
+    let t = test_line_named(&lines, "Handled");
+    let coverage = &lines.last().unwrap()["coverage"];
+    let values = t["capturedValues"].as_array().unwrap();
+    let messages = t["messages"].as_array().unwrap();
+    placed_as_covered(values, coverage);
+    placed_as_covered(messages, coverage);
+    // And that is the place in the source.
+    let file = a.join("src/T.al").to_string_lossy().to_string();
+    let sum = values.iter().find(|v| v["variableName"] == "Sum").unwrap();
+    let (line, column) = place_of(MESSAGE_TESTS, "Sum += i;");
+    assert_eq!(
+        (sum["file"].as_str(), sum["line"].as_u64(), sum["column"].as_u64()),
+        (Some(file.as_str()), Some(line), Some(column)),
+        "{sum}"
+    );
+    let (line, column) = place_of(MESSAGE_TESTS, "Message('M%1', i);");
+    assert_eq!(
+        (
+            messages[0]["file"].as_str(),
+            messages[0]["line"].as_u64(),
+            messages[0]["column"].as_u64()
+        ),
+        (Some(file.as_str()), Some(line), Some(column)),
+        "{t}"
+    );
+    // `execute`: the values of the test and the tagged messages of the response.
+    let code = "codeunit 50105 X5\n{\n    trigger OnRun()\n    var\n        i: Integer;\n    begin\n        for i := 1 to 2 do\n            Message(Format(i));\n    end;\n}";
+    s.send(
+        json!({"command": "execute", "code": code, "captureValues": true, "iterationTracking": true, "coverage": true}),
+    );
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    placed_as_covered(r["tests"][0]["capturedValues"].as_array().unwrap(), &r["coverage"]);
+    let messages = r["messages"].as_array().unwrap();
+    placed_as_covered(messages, &r["coverage"]);
+    let (line, column) = place_of(code, "Message(Format(i));");
+    assert_eq!(
+        (messages[0]["line"].as_u64(), messages[0]["column"].as_u64()),
+        (Some(line), Some(column)),
+        "{r}"
+    );
+    // A statement list is placed in the server's generated file, inside the wrapper codeunit: its first line is line 5.
+    s.send(json!({"command": "execute", "code": "Message('a');\nMessage('b');", "iterationTracking": true}));
+    let r = s.line();
+    let placed: Vec<(bool, Option<u64>, Option<u64>)> = r["messages"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no messages: {r}"))
+        .iter()
+        .map(|m| {
+            (
+                m["file"].as_str().is_some_and(|f| f.ends_with("/Inline.al")),
+                m["line"].as_u64(),
+                m["column"].as_u64(),
+            )
+        })
+        .collect();
+    assert_eq!(placed, vec![(true, Some(5), Some(1)), (true, Some(6), Some(1))], "{r}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// The `coverage` list of `"coverage": "hit"`: the full list less its statements without a run, and less the files left
+/// with none.
+fn ran_only(full: &Value) -> Value {
+    let ran: Vec<Value> = full
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| {
+            let statements: Vec<Value> = f["statements"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|s| s["hits"] != 0)
+                .cloned()
+                .collect();
+            (!statements.is_empty()).then(|| json!({"file": f["file"], "statements": statements}))
+        })
+        .collect();
+    json!(ran)
+}
+
+fn statement_count(coverage: &Value) -> usize {
+    coverage
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["statements"].as_array().unwrap().len())
+        .sum()
+}
+
+/// Al-runner issue 9983: `execute` takes `"coverage": "hit"` as `runTests` does (only the statements that ran), and
+/// answers another value with the error `runTests` gives.
+#[test]
+fn execute_takes_coverage_hit_as_run_tests_does() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "mixed", MIXED);
+    let mut s = started();
+    let code = "codeunit 50104 X4 { procedure Unused() begin Message('never'); end; trigger OnRun() begin Message('ran'); end; }";
+    let mut ask = |coverage: Value| {
+        s.send(json!({"command": "execute", "code": code, "coverage": coverage}));
+        s.line()
+    };
+    let full = ask(json!(true));
+    let hit = ask(json!("hit"));
+    assert_eq!(
+        (full["exitCode"].as_i64(), hit["exitCode"].as_i64()),
+        (Some(0), Some(0)),
+        "{full} {hit}"
+    );
+    let ran = ran_only(&full["coverage"]);
+    assert!(
+        statement_count(&ran) > 0 && statement_count(&ran) < statement_count(&full["coverage"]),
+        "{full}"
+    );
+    assert_eq!(hit["coverage"], ran, "{hit}");
+    let bad = ask(json!("all"));
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "coverage": "all"}));
+    let run_tests_bad = s.until_summary().pop().unwrap();
+    assert!(bad["error"].as_str().is_some_and(|e| e.contains("`coverage`")), "{bad}");
+    assert_eq!(bad["error"], run_tests_bad["error"], "{run_tests_bad}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
 #[test]
 fn announce_start_writes_one_started_line_before_the_first_test() {
     let d = tempfile::tempdir().unwrap();
@@ -980,6 +1425,41 @@ fn a_selection_that_matches_no_test_answers_a_summary_with_exit_code_6() {
 
 /// Issue 8059: `excludeTestsExact` of a request and of an entry leaves out the test whose method name or qualified name
 /// is exactly the text, in any case; `excludeTests` with the same text matches by substring.
+/// Issue 9744 (review round 1): a server started with --parity leaves the disabled test out of an entry too: it does
+/// not run, so the global it sets does not reach the later test of the codeunit.
+#[test]
+fn parity_leaves_a_disabled_test_out_of_an_entry() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(
+        d.path(),
+        "paritystate",
+        "codeunit 50720 \"Parity Entry\"\n{\n    Subtype = Test;\n\n    var\n        Counter: Integer;\n\n    [Test]\n    procedure Disabled()\n    begin\n        Counter += 1;\n    end;\n\n    [Test]\n    procedure Reads()\n    begin\n        if Counter <> 0 then\n            Error('counter=%1', Counter);\n    end;\n}\n",
+    );
+    let list = d.path().join("DisabledTests");
+    write(
+        &list.join("ParityEntry"),
+        "a.json",
+        r#"[{"codeunitId":50720,"codeunitName":"Parity Entry","method":"Disabled"}]"#,
+    );
+    let l = list.to_str().unwrap();
+    let mut s = Server::start(&["--no-download", "--no-test-data", "--disabled-tests", l, "--parity"]);
+    s.line();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "entries": [{"id": "e1"}]}));
+    let lines = s.until_summary();
+    let tests: Vec<(String, String)> = lines
+        .iter()
+        .filter(|l| l["type"] == "test" && l["entry"] == "e1")
+        .map(|l| (l["name"].as_str().unwrap().to_string(), l["status"].to_string()))
+        .collect();
+    assert_eq!(
+        tests,
+        [("Codeunit50720.Reads".to_string(), "\"pass\"".to_string())],
+        "{lines:?}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
 #[test]
 fn exclude_tests_exact_leaves_out_only_the_test_named() {
     let d = tempfile::tempdir().unwrap();
@@ -2421,6 +2901,186 @@ fn the_companies_field_is_the_companies_flag_for_one_request() {
     assert_eq!(o.0, "pass", "{o:?}");
 }
 
+/// The `resourcesHash` of an entry whose run had `pairs` (name, text) in force, by the recipe of the protocol (section
+/// 4b, `entrySummary`): SHA-256, lowercase hex, over the pairs, a pair counted once, sorted by the UTF-8 bytes of the
+/// name and then of the text, each as the u64 little-endian byte length of the name, the name, the u64 little-endian
+/// byte length of the text, the text.
+fn resources_hash(pairs: &[(&str, &str)]) -> String {
+    use sha2::Digest;
+    let mut sorted: Vec<(&[u8], &[u8])> = pairs.iter().map(|(n, t)| (n.as_bytes(), t.as_bytes())).collect();
+    sorted.sort();
+    sorted.dedup();
+    let mut h = sha2::Sha256::new();
+    for (name, text) in sorted {
+        for part in [name, text] {
+            h.update((part.len() as u64).to_le_bytes());
+            h.update(part);
+        }
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The `entrySummary` lines of a request, by entry id.
+fn entry_summaries(lines: &[Value]) -> std::collections::BTreeMap<String, Value> {
+    lines
+        .iter()
+        .filter(|l| l["type"] == "entrySummary")
+        .map(|l| (l["entry"].as_str().unwrap_or("?").to_string(), l.clone()))
+        .collect()
+}
+
+/// Each `entrySummary` has `resourcesHash`, the digest of the resource texts its run had in force: two entries with
+/// different texts differ, each is the recipe's value of its texts, and an entry without resources (with other fields)
+/// has the digest of none.
+#[test]
+fn an_entry_summary_has_the_hash_of_the_resource_texts_its_run_had() {
+    assert_eq!(
+        resources_hash(&[("other.txt", "x"), ("active.txt", "M0001")]),
+        "b589aa5cbb6f0ba8c1defc2884eb82e47aeba964108a4736a440d004ccd51acd"
+    );
+    let d = tempfile::tempdir().unwrap();
+    let a = mutant_app(d.path());
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "entries": [
+        {"id": "m1", "resources": {"active.txt": "M0001"}, "test": "Codeunit50661.Passes"},
+        {"id": "m2", "resources": {"other.txt": "x", "active.txt": "M0001"}, "test": "Codeunit50661.Passes"},
+        {"id": "plain", "test": "Codeunit50661.Passes", "excludeTests": ["Codeunit50661.Active"], "testTimeoutSecs": 30},
+    ]}));
+    let lines = s.until_summary();
+    let e = entry_summaries(&lines);
+    let hash = |id: &str| {
+        e[id]["resourcesHash"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{id}: {lines:?}"))
+            .to_string()
+    };
+    assert_eq!(hash("m1"), resources_hash(&[("active.txt", "M0001")]), "{lines:?}");
+    assert_eq!(
+        hash("m2"),
+        resources_hash(&[("active.txt", "M0001"), ("other.txt", "x")]),
+        "{lines:?}"
+    );
+    // The worked example of the protocol (section 4b, `entrySummary`), end to end.
+    assert_eq!(
+        hash("m2"),
+        "b589aa5cbb6f0ba8c1defc2884eb82e47aeba964108a4736a440d004ccd51acd",
+        "{lines:?}"
+    );
+    assert_ne!(hash("m1"), hash("m2"));
+    assert_eq!(hash("plain"), resources_hash(&[]), "{lines:?}");
+    assert_eq!(
+        hash("plain"),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
+/// Al-runner issue 8206: when the install baseline read a resource file, an entry with resources of its own is not
+/// run, and its `entrySummary` has no `resourcesHash` (its texts were never in force for a test); an entry without
+/// resources runs and has the digest of none.
+#[test]
+fn an_entry_not_run_for_its_resources_has_no_resources_hash() {
+    let d = tempfile::tempdir().unwrap();
+    let (main, dep) = resource_baseline_apps(d.path(), true);
+    let dep = dep.to_string_lossy().to_string();
+    let cache = d.path().join("cache").to_string_lossy().to_string();
+    let mut s = Server::start(&["--no-download", "--no-test-data", "--dep", &dep, "--cache-dir", &cache]);
+    s.line();
+    s.send(json!({"command": "runTests", "sourcePaths": [main], "entries": [
+        {"id": "own", "resources": {"flag.txt": "on"}, "test": "Codeunit50832."},
+        {"id": "none", "test": "Codeunit50832."},
+    ]}));
+    let lines = s.until_summary();
+    let e = entry_summaries(&lines);
+    assert_eq!(e["own"]["errors"], json!(1), "{lines:?}");
+    assert!(e["own"].get("resourcesHash").is_none(), "{lines:?}");
+    assert_eq!(e["none"]["resourcesHash"], json!(resources_hash(&[])), "{lines:?}");
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
+/// An entry that its `stopGroup`'s earlier failure stopped ran no test, so its `entrySummary` has no `resourcesHash`; the
+/// entry that failed and an entry of another group ran, and have the digest of their texts.
+#[test]
+fn an_entry_its_stop_group_stopped_has_no_resources_hash() {
+    let d = tempfile::tempdir().unwrap();
+    let a = mutant_app(d.path());
+    let mut s = one_thread_server(&[]);
+    let lines = run_request(
+        &mut s,
+        &a,
+        json!({"stopAfterFirstFailure": true, "entries": [
+            {"id": "fails", "resources": {"active.txt": "M0001"}, "test": "Codeunit50661.Active", "stopGroup": "g"},
+            {"id": "stopped", "resources": {"active.txt": "M0002"}, "test": "Codeunit50661.Passes", "stopGroup": "g"},
+            {"id": "other", "resources": {"active.txt": "M0003"}, "test": "Codeunit50661.Passes", "stopGroup": "h"},
+        ]}),
+    );
+    let e = entry_summaries(&lines);
+    assert_eq!(e["fails"]["failed"], json!(1), "{lines:?}");
+    assert_eq!(e["stopped"]["notRun"], json!(1), "{lines:?}");
+    assert_eq!(
+        e["fails"]["resourcesHash"],
+        json!(resources_hash(&[("active.txt", "M0001")])),
+        "{lines:?}"
+    );
+    assert!(e["stopped"].get("resourcesHash").is_none(), "{lines:?}");
+    assert_eq!(
+        e["other"]["resourcesHash"],
+        json!(resources_hash(&[("active.txt", "M0003")])),
+        "{lines:?}"
+    );
+    shut_down(s);
+}
+
+/// A `cancel` during an entry's test stops the run after that test: a later entry's tests do not run, and its
+/// `entrySummary` still has the digest of the texts installed for it.
+#[test]
+fn an_entry_a_cancel_stopped_before_its_tests_has_the_hash_of_its_texts() {
+    let d = tempfile::tempdir().unwrap();
+    let a = d.path().join("spin");
+    write(
+        &a,
+        "app.json",
+        r#"{"id":"11111111-0000-0000-0000-000000056352","name":"Spin","publisher":"Test","version":"1.0.0.0","dependencies":[],"resourceFolders":["ProbeResources"]}"#,
+    );
+    write(&a, "ProbeResources/active.txt", "M0000");
+    write(
+        &a,
+        "src/T.al",
+        "codeunit 50662 \"Spin Tests\" { Subtype = Test;
+[Test] procedure Spins() var i: Integer; begin for i := 1 to 2000000000 do; end;
+[Test] procedure Passes() begin end; }",
+    );
+    // The CPU limit ends the spinning test after 2 s; the cancel stops the run after it.
+    let mut s = Server::start(&["--no-download", "--no-test-data", "--test-timeout", "2"]);
+    s.line();
+    s.send(
+        json!({"command": "runTests", "sourcePaths": [a], "announceStart": true, "entries": [
+            {"id": "spin", "resources": {"active.txt": "M0001"}, "test": "Codeunit50662.Spins"},
+            {"id": "after", "resources": {"active.txt": "M0002"}, "test": "Codeunit50662.Passes"},
+        ]}),
+    );
+    let started = s.line();
+    assert_eq!(started["type"], "started", "{started}");
+    s.send(json!({"command": "cancel"}));
+    assert_eq!(s.line(), json!({"type": "ack", "command": "cancel", "noop": false}));
+    let lines = s.until_summary();
+    assert_eq!(lines.last().unwrap()["cancelled"], json!(true), "{lines:?}");
+    assert!(
+        !lines.iter().any(|l| l["type"] == "test" && l["entry"] == "after"),
+        "a test of the later entry ran: {lines:?}"
+    );
+    let e = entry_summaries(&lines);
+    assert_eq!(
+        e["after"]["resourcesHash"],
+        json!(resources_hash(&[("active.txt", "M0002")])),
+        "{lines:?}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
 /// Al-runner issue 8206: a dependency with install code (a row `INSTALL`), and an app under test with a resource file
 /// `flag.txt` whose test fails with the flag text and the row count in its message. With `install_reads_resource`, the
 /// app's own install code (which the install baseline runs too) adds a row holding the text of `flag.txt`.
@@ -2746,34 +3406,12 @@ fn coverage_hit_lists_the_statements_that_ran_and_a_coverage_request_keeps_the_b
     assert_eq!(again["coverage"], full["coverage"]);
     assert_eq!(again["perTestCoverage"], full["perTestCoverage"]);
     assert_eq!(hit["perTestCoverage"], full["perTestCoverage"]);
-    // The full list less its statements without a run, and less the files left with none.
-    let ran: Vec<Value> = full["coverage"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|f| {
-            let statements: Vec<Value> = f["statements"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|s| s["hits"] != 0)
-                .cloned()
-                .collect();
-            (!statements.is_empty()).then(|| json!({"file": f["file"], "statements": statements}))
-        })
-        .collect();
-    let all = |v: &Value| {
-        v.as_array()
-            .unwrap()
-            .iter()
-            .map(|f| f["statements"].as_array().unwrap().len())
-            .sum::<usize>()
-    };
+    let ran = ran_only(&full["coverage"]);
     assert!(
-        all(&json!(ran)) > 0 && all(&json!(ran)) < all(&full["coverage"]),
+        statement_count(&ran) > 0 && statement_count(&ran) < statement_count(&full["coverage"]),
         "{full}"
     );
-    assert_eq!(hit["coverage"], json!(ran), "{hit}");
+    assert_eq!(hit["coverage"], ran, "{hit}");
     s.send(json!({"command": "runTests", "sourcePaths": [main], "coverage": "all"}));
     let lines = s.until_summary();
     assert!(

@@ -81,6 +81,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn manifest(p: &str) -> Manifest {
     Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -93,6 +94,7 @@ fn manifest(p: &str) -> Manifest {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,
@@ -307,14 +309,12 @@ fn a_chain_member_of_the_next_suite_starts_with_fresh_single_instances() {
                 app: Some(0),
                 runner: None,
                 driver: None,
-                codeunits: None,
             },
             SuiteRun {
                 name: "second".into(),
                 app: Some(1),
                 runner: None,
                 driver: None,
-                codeunits: None,
             },
         ],
         &RunOptions {
@@ -364,8 +364,10 @@ codeunit 60741 "Chain Refusing Member"
         rt.results()
     );
     assert_eq!(failure(&rt, "Reports60740"), "saw []");
-    assert_eq!(failure(&rt, "Reports60742"), "saw [refusing]");
-    assert_eq!(failure(&rt, "Reports60743"), "saw [after]");
+    // ADR-083 decision 1: every later member of the session ran after the stopped codeunit and names it.
+    let after = "\nran after refused codeunit Chain Refusing Member (SetsThenIsRefused2: Sleep with Integer -1 (only a non-negative number is pinned)); the missing state may cause this";
+    assert_eq!(failure(&rt, "Reports60742"), format!("saw [refusing]{after}"));
+    assert_eq!(failure(&rt, "Reports60743"), format!("saw [after]{after}"));
 }
 
 // ADR-058 amendment 1: order dependence through SingleInstance state, in stability mode.

@@ -1212,7 +1212,8 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "Query");
 }
 
-/// The APIVersion column holds two to four declared versions (pin pages/properties/PageMetadataMultiApiVersion.al); five are not measured, so a read of the column is refused while another column of
+/// The APIVersion column holds two to four declared versions (corpus PageMetadataMultiApiVersion.al, assumption
+/// `api-version-list-comma-joined`); five are not measured, so a read of the column is refused while another column of
 /// the same row still reads.
 #[test]
 fn an_api_object_with_five_versions_refuses_its_api_version_column_only() {
@@ -1470,11 +1471,11 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// al-runner #8297: a `const(Member)` condition that a table extension sets, on an Enum field of the table whose enum the
-/// extension's file cannot name (no `using` of its namespace), pinned at table-objects/extensions/ExtRelationEnumNamespace_Tests.al:297
-/// and :353: the Table Relations Metadata row lists the member's ordinal and the Field row RelationTableNo 0, and a read of
-/// either marks nothing.
+/// extension's file cannot name (no `using` of its namespace), rests on assumption `relation-condition-enum-of-declaring-file`
+/// (corpus PR 1437, merged, not pinned yet: table-objects/extensions/ExtRelationEnumNamespace_Tests.al:297 and :353): the Table Relations Metadata row lists the member's ordinal and the Field row
+/// RelationTableNo 0, and a read of either marks the assumption.
 #[test]
-fn the_metadata_rows_of_an_extension_condition_on_an_unnamed_enum_are_clean() {
+fn the_metadata_rows_of_an_extension_condition_on_an_unnamed_enum_are_flagged() {
     let dep = r#"namespace T.Journal;
 enum 50003 "Kinds" { value(0; " ") { } value(1; Production) { } }
 table 50002 "Line" { fields { field(1; Id; Integer) { } field(2; Kind; Enum "Kinds") { } field(3; "Order No."; Code[20]) { } }
@@ -1491,7 +1492,10 @@ codeunit 50000 "T" { Subtype = Test;
     for name in ["Value", "FieldRow"] {
         let (_, o, ids) = out.iter().find(|(n, _, _)| n == name).expect(name);
         assert_eq!(*o, Outcome::Pass, "{name}: {o:?}");
-        assert!(ids.is_empty(), "{name}: {ids:?}");
+        assert!(
+            ids.contains(&"relation-condition-enum-of-declaring-file"),
+            "{name}: {ids:?}"
+        );
     }
 }
 
@@ -2224,23 +2228,33 @@ codeunit 50000 "T" { Subtype = Test;
     assert!(why.contains("TableType `CDS`"), "{why}");
 }
 
-/// An install codeunit that cannot run (here: Confirm, which raises CallbackNotAllowed in install code) holds back the tests that touch the
-/// tables it could have written. AllObj and AllObjWithCaption are listed from the compiled objects only, so an
-/// install that reads them changes nothing a test reads there: a test that reads them still runs
-/// (metadata/CmInstallObjects.al:73-79 reads AllObjWithCaption and then calls Confirm).
+/// An install codeunit that cannot run (here: Confirm, which raises CallbackNotAllowed in install code) is a refused step
+/// (ADR-083): a test that touches the tables it could have written runs after it, flagged `ran-after-refused-step`.
+/// AllObj and AllObjWithCaption are listed from the compiled objects only, so an install that reads them changes nothing
+/// a test reads there: a test that reads them runs unflagged (metadata/CmInstallObjects.al:73-79 reads AllObjWithCaption
+/// and then calls Confirm).
 #[test]
-fn an_install_that_cannot_run_does_not_hold_back_tests_of_the_object_listings() {
-    let o = outcomes(
+fn an_install_that_cannot_run_flags_the_tests_after_it_and_not_the_object_listings() {
+    let o = hits_as(
         r#"table 50001 "Seed" { fields { field(1; Code; Code[30]) { } } keys { key(PK; Code) { Clustered = true; } } }
 codeunit 50002 "Inst" { Subtype = Install;
   trigger OnInstallAppPerCompany() var A: Record AllObjWithCaption; S: Record Seed; begin S.Code := Format(A.Count()); S.Insert(); if Confirm('q') then; end; }
 codeunit 50000 "T" { Subtype = Test;
   [Test] procedure ReadsAllObj() var A: Record AllObjWithCaption; begin A.Get(A."Object Type"::Table, 50001); end;
   [Test] procedure ReadsSeed() var S: Record Seed; begin if S.FindFirst() then; end; }"#,
+        None,
+        "27.5.0.0",
     );
-    passes(&o, "ReadsAllObj");
-    let why = not_run(&o, "ReadsSeed");
-    assert!(why.contains("\"Inst\".OnInstallAppPerCompany could not run"), "{why}");
+    let get = |n: &str| o.iter().find(|(x, _, _)| x == n).cloned().expect(n);
+    assert_eq!(
+        (get("ReadsAllObj").1, get("ReadsAllObj").2),
+        (Outcome::Pass, Vec::<&str>::new())
+    );
+    // ADR-083: the install wrote Seed before it was refused, so a test that reads Seed runs after that step, flagged.
+    assert_eq!(
+        (get("ReadsSeed").1, get("ReadsSeed").2),
+        (Outcome::Pass, vec!["ran-after-refused-step"])
+    );
 }
 
 /// Table Metadata DataCaptionFields lists the ids of the fields named, a table extension's included; LinkedObject reads the
@@ -2293,8 +2307,8 @@ codeunit 50002 "H" { procedure Open(No: Integer) var RR: RecordRef; begin RR.Ope
     assert!(not_run(&o, "RecordUse").contains("ObsoleteState = Moved"));
 }
 
-/// The number in the missing-object text is the emit version of the run's build (al-vm `emit_version`; pin
-/// errors/last-error/EmitVersion.al), here on the moved-table shape of
+/// The number in the missing-object text is the emit version of the run's build (al-vm `emit_version`; assumption
+/// `missing-object-emit-version-from-artifact`), here on the moved-table shape of
 /// `a_moved_table_has_no_all_obj_row_and_does_not_open`. Without the number the error is still raised on every build: a test
 /// that reads its code passes, one that reads its text is refused.
 #[test]
@@ -2948,7 +2962,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 // al-runner issue 5790: Feature Key rows per minor (record/PFFeatureKeyColumns.al:41-94). 28.1 to 28.5 have one list,
 // 28.0 another (SemanticMetadataSearch All Users); 27.0 differs from 27.3 and 27.5 in the same row; a minor the corpus
-// did not measure (27.1, 29.2) is refused, also for a Get.
+// did not measure (27.1, 29.2) inherits the nearest measured minor at or below it (owner 2026-12-01, ADR-015 amendment).
 #[test]
 fn feature_key_rows_follow_the_measured_minors() {
     let main = r#"codeunit 50000 "T" { Subtype = Test;
@@ -2975,18 +2989,28 @@ fn feature_key_rows_follow_the_measured_minors() {
         assert_eq!(outcome(&o, "Concurrent"), Some(Outcome::Pass), "{bc}: {o:?}");
         assert_eq!(outcome(&o, semantic), Some(Outcome::Pass), "{bc}: {o:?}");
     }
-    for bc in ["27.1.0.0", "29.2.0.0"] {
+    // An unmeasured minor runs with the list of the nearest measured one at or below it: 27.1 the 27.0 list, 28.6 and 29.2
+    // the newest of their measured predecessors, 30.0 the newest list of all.
+    for (bc, semantic) in [
+        ("27.1.0.0", "SemanticNone"),
+        ("27.4.0.0", "SemanticAllUsers"),
+        ("28.6.0.0", "SemanticNone"),
+        ("29.2.0.0", "SemanticAllUsers"),
+        ("30.0.0.0", "SemanticAllUsers"),
+    ] {
         let o = outcomes_bc("main", main, roots(), bc);
-        assert!(not_run(&o, "Concurrent").contains("Feature Key"), "{bc}: {o:?}");
+        assert_eq!(outcome(&o, "Concurrent"), Some(Outcome::Pass), "{bc}: {o:?}");
+        assert_eq!(outcome(&o, semantic), Some(Outcome::Pass), "{bc}: {o:?}");
     }
 }
 
 // al-runner issue 8192: the Feature Key list follows the platform build (the System app's version), not the application
 // minor. Application 29.1 on platform 29.0.57943 or 29.0.58337 serves the
-// 29.0 rows and NewNotificationBar (record/FeatureKeyRowsReads291.al), and the Description
-// columns of FEATURE_KEY_TEXTS are served, and the Description of all 14 keys (FeatureKeyRowsReads291.al:81). Application 29.0 on any other platform keeps main's 13 rows
+// 29.0 rows and NewNotificationBar on the assumption feature-key-rows-container-measured (corpus PR 1484,
+// record/FeatureKeyRowsReads291.al): every read of the table marks it, also one that finds no row, and the Description
+// columns of FEATURE_KEY_TEXTS are served, and the Description of all 14 keys (FeatureKeyRowsReads291.al:81). Application 29.0 on any other platform keeps main's 13 rows unflagged
 // (record/PFFeatureKeyColumns.al RowsE, measured on platform 29.0.55782); application 29.1 on any other platform build
-// is refused with a text naming the measured builds; 29.2 keeps main's refusal.
+// inherits the nearest measured (minor, build) at or below it (see below).
 #[test]
 fn feature_key_rows_follow_the_platform_build() {
     let src = r#"codeunit 50000 "T" { Subtype = Test;
@@ -3026,6 +3050,8 @@ fn feature_key_rows_follow_the_platform_build() {
     if K.Description <> 'Feature: Preview semantic similarity search on application metadata.' then Error(K.Description);
     K.Get('ConcurrentInventoryPosting');
     if K.Description <> 'Feature Update: Enable multiple users to post item ledger entries and value entries at the same time' then Error(K.Description); end; }"#;
+    let a = al_builtins::assumptions::Assumption::FeatureKeyRowsContainerMeasured;
+    let inherits = al_builtins::assumptions::Assumption::VersionInheritsNearestMeasured;
     let run = |bc: &str, platform: &str| {
         let roots = al_sema::check::Roots::default();
         let (engine, l) = engine_on_platform("main", src, None, roots, bc, Vec::new(), None, platform);
@@ -3047,17 +3073,18 @@ fn feature_key_rows_follow_the_platform_build() {
         (out, hits)
     };
     let mut wrong = Vec::new();
-    // The 14 rows.
+    // The 14 rows, every read flagged.
     for (bc, platform) in [("29.1.0.0", "29.0.57943.0"), ("29.1.0.0", "29.0.58337.0")] {
-        let (out, _) = run(bc, platform);
+        let (out, hits) = run(bc, platform);
         assert_eq!(out.len(), 9, "{bc} on {platform}: {out:?}");
         for (n, o) in &out {
-            if *o != Outcome::Pass {
-                wrong.push(format!("{bc} on {platform} {n}: {o:?}"));
+            let flagged = hits.iter().any(|(h, m)| h == n && m.contains(&a));
+            if *o != Outcome::Pass || !flagged || hits.iter().any(|(_, m)| m.contains(&inherits)) {
+                wrong.push(format!("{bc} on {platform} {n}: {o:?}, flagged {flagged}"));
             }
         }
     }
-    // Main's 13 rows: no NewNotificationBar.
+    // Main's 13 rows, nothing flagged: no NewNotificationBar.
     for platform in [
         "29.0.55782.0",
         "29.0.56212.0",
@@ -3066,7 +3093,7 @@ fn feature_key_rows_follow_the_platform_build() {
         "29.0.61000.0",
         "1.0.0.0",
     ] {
-        let (out, _) = run("29.0.0.0", platform);
+        let (out, hits) = run("29.0.0.0", platform);
         for (n, o) in &out {
             let ok = match n.as_str() {
                 "Bar" | "BarTexts" | "RowCount" | "Order" => matches!(o, Outcome::Fail(_)),
@@ -3074,23 +3101,32 @@ fn feature_key_rows_follow_the_platform_build() {
                 "AllDescriptions" => matches!(o, Outcome::NotRun(_) | Outcome::Fail(_)),
                 _ => *o == Outcome::Pass,
             };
-            if !ok {
+            if !ok || hits.iter().any(|(_, m)| m.contains(&a) || m.contains(&inherits)) {
                 wrong.push(format!("29.0 on {platform} {n}: {o:?}"));
             }
         }
     }
-    // Refused: 29.1 names the measured platform builds, 29.2 keeps main's text.
-    for (bc, platform, names) in [
-        ("29.1.0.0", "29.0.56212.0", "29.0.57943, 29.0.58337"),
-        ("29.1.0.0", "29.0.55782.0", "29.0.57943, 29.0.58337"),
-        ("29.1.0.0", "29.0.56480.0", "29.0.57943, 29.0.58337"),
-        ("29.1.0.0", "29.0.61000.0", "29.0.57943, 29.0.58337"),
-        ("29.1.0.0", "1.0.0.0", "29.0.57943, 29.0.58337"),
-        ("29.2.0.0", "29.0.58337.0", "measured on only"),
+    // Unmeasured builds of 29.1 and later inherit the nearest measured (application minor, platform build) at or below
+    // them (owner 2026-12-01, ADR-015 amendment): the 14 rows from platform 29.0.57943 on (and from 29.2), the 13 rows of 29.0
+    // below it and where the platform build is not known.
+    for (bc, platform, fourteen) in [
+        ("29.1.0.0", "29.0.56212.0", false),
+        ("29.1.0.0", "29.0.55782.0", false),
+        ("29.1.0.0", "29.0.56480.0", false),
+        ("29.1.0.0", "29.0.61000.0", true),
+        ("29.1.0.0", "1.0.0.0", false),
+        ("29.2.0.0", "29.0.58337.0", true),
     ] {
-        let (out, _) = run(bc, platform);
+        let (out, hits) = run(bc, platform);
         for (n, o) in &out {
-            if !matches!(o, Outcome::NotRun(why) if why.contains("Feature Key") && why.contains(names)) {
+            let ok = match n.as_str() {
+                "Bar" | "BarTexts" | "RowCount" | "Order" if !fourteen => matches!(o, Outcome::Fail(_)),
+                "AllDescriptions" if !fourteen => matches!(o, Outcome::NotRun(_) | Outcome::Fail(_)),
+                _ => *o == Outcome::Pass,
+            };
+            // Every read marks the inheritance; the 14 rows rest on their own assumption too.
+            let marks = |a| hits.iter().any(|(h, m)| h == n && m.contains(&a));
+            if !ok || !marks(inherits) || marks(a) != fourteen {
                 wrong.push(format!("{bc} on {platform} {n}: {o:?}"));
             }
         }
@@ -4664,7 +4700,12 @@ fn ext_event_outcomes(src: &str, dep: Option<&str>) -> Vec<(String, Outcome, boo
 
 /// Runs test codeunit `T` of `src` and gives each test's outcome and the ids of the assumptions it passed through.
 fn ext_event_hits(src: &str, dep: Option<&str>) -> Vec<(String, Outcome, Vec<&'static str>)> {
-    let (engine, l) = engine_over("main", src, dep, al_sema::check::Roots::default(), FALLBACK_BC);
+    hits_as(src, dep, FALLBACK_BC)
+}
+
+/// [`ext_event_hits`] run as BC build `bc`.
+fn hits_as(src: &str, dep: Option<&str>, bc: &str) -> Vec<(String, Outcome, Vec<&'static str>)> {
+    let (engine, l) = engine_over("main", src, dep, al_sema::check::Roots::default(), bc);
     let oi = l.program.objects.iter().position(|o| o.name == "T").expect("T");
     let mut hits = Vec::new();
     let out = al_testrun::runtime::run_codeunit_full(
@@ -4796,12 +4837,26 @@ codeunit 50111 "EE Plain Sub" {
   [Test] procedure PlainCalls() var E: Record "Event Subscription"; begin E.Get(50111, 'OnPlainSub'); if E."Number of Calls" <> 0 then Error('calls'); end;
 "#;
     let src = format!("{EXT_EVENT_OBJECTS}{subs}codeunit 50000 \"T\" {{ Subtype = Test;\n{tests}}}");
-    let out = ext_event_outcomes(&src, None);
+    let hits = ext_event_hits(&src, None);
+    let out: Vec<_> = hits
+        .iter()
+        .map(|(n, o, ids)| (n.clone(), o.clone(), !ids.is_empty()))
+        .collect();
     let get = |n: &str| out.iter().find(|(x, _, _)| x == n).cloned().expect(n);
-    assert_clean_passes(&[get("BoundRow"), get("Unbound")]);
+    let ids_of = |n: &str| hits.iter().find(|(x, _, _)| x == n).expect(n).2.clone();
+    assert_clean_passes(&[get("BoundRow")]);
+    // Unbound runs after the refused BoundInstances, a step whose state it shares (ADR-083): it passes, flagged.
+    assert_eq!(
+        (get("Unbound").1, ids_of("Unbound")),
+        (Outcome::Pass, vec!["ran-after-refused-step"]),
+        "Unbound runs after a refused test"
+    );
     assert_refused(&[get("BoundInstances"), get("Calls"), get("CallsFilter")]);
-    let plain = get("PlainCalls");
-    assert_eq!((plain.1, plain.2), (Outcome::Pass, false), "main's answer, no flag");
+    assert_eq!(
+        (get("PlainCalls").1, ids_of("PlainCalls")),
+        (Outcome::Pass, vec!["ran-after-refused-step"]),
+        "main's answer; flagged only as a test after a refused one (ADR-083)"
+    );
 }
 
 /// al-runner #8060, object facts corpus PR 1412 holds by one value each: a table of no TableType (ExtensionEventSubscriptionRows.al

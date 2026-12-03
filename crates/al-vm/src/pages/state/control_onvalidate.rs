@@ -31,8 +31,6 @@ pub struct ControlOnValidate {
     /// On the page's new line: the SystemRowVersion of the row the table field stored for it when the OnValidate began
     /// (`code_inserted_extra.rs` `extra_code_row_rewritten`).
     pub row_version: Option<i64>,
-    /// The control whose OnValidate it is (`validate_view_refresh.rs` `refuse_tree_update_off_cells`).
-    pub control: Option<usize>,
 }
 
 /// A record call on the page's Rec: the method and, for `Find`, its argument (`None` for `Find()`).
@@ -52,7 +50,6 @@ impl ControlOnValidate {
             saves: Vec::new(),
             positioned: None,
             row_version: None,
-            control: None,
         }
     }
 }

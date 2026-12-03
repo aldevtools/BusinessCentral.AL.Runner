@@ -128,7 +128,6 @@ pub fn kind_of(e: &Expr) -> u8 {
         Expr::ControlAddInCall { .. } => 26,
         Expr::VarSectionValue(_) => 27,
         Expr::CompoundFieldValue(_) => 28,
-        Expr::ParenExitValue(_) => 29,
     }
 }
 
@@ -341,8 +340,7 @@ pub fn children(e: &Expr, f: &mut dyn FnMut(&Expr)) {
         Expr::TddFit { inner, .. }
         | Expr::FitOrRefuse { inner, .. }
         | Expr::VarSectionValue(inner)
-        | Expr::CompoundFieldValue(inner)
-        | Expr::ParenExitValue(inner) => f(inner),
+        | Expr::CompoundFieldValue(inner) => f(inner),
     }
 }
 

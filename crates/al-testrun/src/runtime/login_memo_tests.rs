@@ -1,7 +1,7 @@
 // The scans of production code stop at the first `#[cfg(test)]` of a file; a test module in a file of its own starts with one.
 #![cfg(test)]
-//! An app under test's login subscriber that fills System Application's login memos (`login_memo.rs`, pinned by
-//! P2LoginMemoTests.al P2A_06 and P2A_11). The dependency app `dep` (publisher Microsoft) stands in
+//! An app under test's login subscriber that fills System Application's login memos (`login_memo.rs`, assumption
+//! `login-own-memo-alone`, corpus PR 1490 P2A_06 and P2A_11). The dependency app `dep` (publisher Microsoft) stands in
 //! for "System Initialization" (150), "System Initialization Impl." (151), the facades "Environment Information" (457)
 //! and "Server Setting" (6723) and their memos 3702 and 3703. Its login code fills the memo and then stops: with an AL
 //! error ([`ERRORS`]), which keeps main's result (not run), or with a refusal of the runner ([`REFUSES`]), after which
@@ -106,14 +106,19 @@ fn kept_not_run((o, hits): &OutcomesAndHits, what: &str) {
 }
 
 // The measured shape: the subscriber calls IsSaaS(), IsSandbox() and GetEnableMembershipEntitlement() from its own app.
-// Microsoft's login code runs first, as on main; it refuses, so the codeunit runs again with the subscriber alone: both
-// tests pass clean (pinned: P2LoginMemoTests.al P2A_06, P2A_11).
+// Microsoft's login code runs first, as on main; it refuses, so the codeunit runs again with the subscriber alone: the
+// test that reads the memo is flagged, the one that reads nothing is clean.
 #[test]
-fn a_refused_microsoft_login_falls_back_to_the_own_subscriber_clean() {
+fn a_refused_microsoft_login_falls_back_to_the_own_subscriber_flagged() {
     let (o, hits) = run(REFUSES, "Microsoft", MEASURED);
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
-    assert!(hits.iter().all(|(_, h)| h.is_empty()), "{hits:?}");
+    let flagged: Vec<_> = hits.iter().filter(|(_, h)| !h.is_empty()).collect();
+    assert_eq!(
+        flagged,
+        [&("ReadsMemo".to_string(), vec!["login-own-memo-alone"])],
+        "{hits:?}"
+    );
 }
 
 // The same shape where Microsoft's login code stops with an AL error: main's result, every test not run with it.

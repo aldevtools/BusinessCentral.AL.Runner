@@ -4,7 +4,7 @@
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
-use super::field_extension_package_ids::run;
+use super::field_extension_package_ids::run_alone;
 use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppKind;
 use al_test_cli::report::Outcome;
@@ -290,10 +290,14 @@ pub(super) fn assert_clean_pass(o: &[(String, Outcome, Vec<Assumption>)], names:
 }
 
 pub(super) fn assert_assumed(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str]) {
+    assert_assumed_by(o, names, Assumption::RelationFieldNoKeyShapes);
+}
+
+pub(super) fn assert_assumed_by(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str], a: Assumption) {
     for n in names {
         let (_, r, hits) = outcome(o, n);
         assert_eq!(*r, Outcome::Pass, "{n}: {r:?}");
-        assert_eq!(hits, &[Assumption::RelationFieldNoKeyShapes], "{n}");
+        assert_eq!(hits, &[a], "{n}");
     }
 }
 
@@ -311,7 +315,7 @@ pub(super) fn assert_refused(o: &[(String, Outcome, Vec<Assumption>)], names: &[
 #[test]
 fn issue_8249_relation_without_field_reads_field_no_zero() {
     let src = format!("{TABLES}{TESTS}");
-    let o = run(&[(APP_ID, AppKind::Workspace, &src)]);
+    let o = run_alone(&[(APP_ID, AppKind::Workspace, &src)]);
     assert_refused(
         &o,
         &[
@@ -412,7 +416,7 @@ codeunit 50120 T
             Error('table %1', F.RelationTableNo);
     end;
 }"#;
-    let o = run(&[
+    let o = run_alone(&[
         (OTHER_ID, AppKind::Workspace, TABLES),
         (APP_ID, AppKind::Workspace, test),
     ]);
@@ -451,6 +455,6 @@ codeunit 50142 T
             Error('row %1/%2', F.RelationTableNo, F.RelationFieldNo);
     end;
 }"#;
-    let o = run(&[(APP_ID, AppKind::Workspace, src)]);
+    let o = run_alone(&[(APP_ID, AppKind::Workspace, src)]);
     assert_clean_pass(&o, &["QualifiedTarget"]);
 }

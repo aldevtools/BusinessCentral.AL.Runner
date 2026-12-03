@@ -1,10 +1,11 @@
 //! Al-runner issue 8846: a control's OnValidate whose filter leaves the row out of the view, then CurrPage.Update(false), on a
-//! tree page (ShowAsTree) and on the List of the same code (al-vm pages/validate_view_refresh.rs). The reporter's
-//! repro, the drop cells of pin pages/currpage/TreeValidateFilterRefresh.al and the neighbors past them, as the neighbor apps
+//! tree page (ShowAsTree) and on the List of the same code (al-vm pages/validate_view_refresh.rs, assumption
+//! tree-validate-view-refresh). The reporter's repro, the drop cells of corpus pull request 1539
+//! (pages/currpage/TreeValidateFilterRefresh.al) and the neighbors past them, as the neighbor apps
 //! tests/neighbors/8846-tree-dropped-row and 8833-tree-update-false-refresh hold them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
-use super::validate_view_refresh_8698::TREE_OFF;
+use al_builtins::assumptions::Assumption::TreeValidateViewRefresh;
 use al_test_cli::report::Outcome;
 
 const PROBE: &str = include_str!("../../../../tests/neighbors/8833-tree-update-false-refresh/src/Probe.al");
@@ -39,7 +40,10 @@ fn issue_8846_repro_passes() {
         include_str!("../../../../tests/neighbors/8846-tree-dropped-row/src/ReproTests.al")
     );
     let o = outcomes(&src, "Repro Tree Drop Tests");
-    assert!(o.len() == 1 && o[0].1 == Outcome::Pass && o[0].2.is_empty(), "{o:#?}");
+    assert!(
+        o.len() == 1 && o[0].1 == Outcome::Pass && o[0].2 == [TreeValidateViewRefresh],
+        "{o:#?}"
+    );
 }
 
 /// Every drop cell passes under the entry: on the List the refresh settles on the next row of the view, else the one before
@@ -50,7 +54,7 @@ fn drop_cells_pass() {
     let drops: Vec<_> = o.iter().filter(|(n, ..)| DROP_CELLS.contains(&n.as_str())).collect();
     let bad: Vec<_> = drops
         .iter()
-        .filter(|(_, r, marks)| *r != Outcome::Pass || !marks.is_empty())
+        .filter(|(_, r, marks)| *r != Outcome::Pass || *marks != [TreeValidateViewRefresh])
         .collect();
     assert!(drops.len() == DROP_CELLS.len() && bad.is_empty(), "{drops:#?}");
 }
@@ -69,11 +73,18 @@ fn neighbors_past_the_cells() {
     let o = outcomes(&src, "LT TDN Tests");
     let bad: Vec<_> = o
         .iter()
-        .filter(|(n, r, marks)| !match n.as_str() {
-            "DropTreeTrue_FirstRow" => *r == Outcome::Pass && marks.is_empty(),
-            "DropTreeCollapsed_FirstRow" | "DropTreeCurr_FirstRow" => *r == Outcome::Pass && marks.is_empty(),
-            "DropTree_NoRowLeft" => marks.is_empty() && matches!(r, Outcome::NotRun(why) if why.starts_with(TREE_OFF)),
-            _ => false,
+        .filter(|(n, r, marks)| {
+            !match n.as_str() {
+                "DropTreeTrue_FirstRow" => *r == Outcome::Pass && marks.is_empty(),
+                "DropTreeCollapsed_FirstRow" | "DropTreeCurr_FirstRow" => {
+                    *r == Outcome::Pass && *marks == [TreeValidateViewRefresh]
+                }
+                "DropTree_NoRowLeft" => {
+                    marks.is_empty()
+                        && matches!(r, Outcome::NotRun(why) if why.starts_with("CurrPage.Update on a list whose filters left the row"))
+                }
+                _ => false,
+            }
         })
         .collect();
     assert!(o.len() == 4 && bad.is_empty(), "{o:#?}");
@@ -91,7 +102,7 @@ fn shape_neighbors() {
         shapes.len() == 6
             && shapes
                 .iter()
-                .all(|(_, r, marks)| *r == Outcome::Pass && marks.is_empty()),
+                .all(|(_, r, marks)| *r == Outcome::Pass && *marks == [TreeValidateViewRefresh]),
         "{shapes:#?}"
     );
     let after = outcomes(src, "LT TDN Close Tests");
@@ -104,13 +115,16 @@ fn shape_neighbors() {
     // entry, and the second reads as without the page left behind, as on BC.
     let left = outcomes(src, "LT TDN Left Page Tests");
     assert!(
-        left.len() == 2 && left.iter().all(|(_, r, marks)| *r == Outcome::Pass && marks.is_empty()),
+        left.len() == 2
+            && left
+                .iter()
+                .all(|(_, r, marks)| *r == Outcome::Pass && *marks == [TreeValidateViewRefresh]),
         "{left:#?}"
     );
 }
 
 /// The group of each row is part of a cell, by equality: the middle-row shape over the groups G0, G1 and G7, which no cell
-/// measures, refuses (al-vm `tree_update_off_cells`; main failed it), where G5 runs under the entry.
+/// measures, keeps main's path (no error, no entry), where G5 runs under the entry.
 #[test]
 fn rows_in_groups_no_cell_holds_keep_mains_path() {
     let src = include_str!("../../../../tests/neighbors/8846-tree-dropped-row/src/ShapeNeighbors.al");
@@ -122,7 +136,7 @@ fn rows_in_groups_no_cell_holds_keep_mains_path() {
     let o = outcomes(&other, "LT TDN Shape Tests");
     let middle = o.iter().find(|(n, ..)| n == "GroupsG5G1G0_MiddleRowDrops");
     assert!(
-        matches!(middle, Some((_, Outcome::NotRun(why), marks)) if why.starts_with(TREE_OFF) && marks.is_empty()),
+        matches!(middle, Some((_, Outcome::Fail(_), marks)) if marks.is_empty()),
         "{o:#?}"
     );
 }

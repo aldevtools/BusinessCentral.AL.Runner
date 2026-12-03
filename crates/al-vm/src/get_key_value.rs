@@ -140,29 +140,6 @@ impl Session {
             .is_some_and(|f| f.init.is_some())
     }
 
-    /// `Get` with more values than the primary key has fields raises, with the result used and unused
-    /// (record/builtin-name-procedures/Y36BuiltinNameSameArity.al:131-157 Y36_SameArity_Get_IntegerArgs: two Integers on a
-    /// one-field key of a table without a Caption). A table with a Caption is not pinned (name or caption).
-    pub(crate) fn get_too_many_key_values(&self, t: &TableDef) -> Result<Value, Signal> {
-        let o = &self.engine.program.objects[t.object as usize];
-        if o.properties
-            .iter()
-            .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k == al_ir::EXT_CAPTION_OVER_OWN)
-        {
-            return unsupported(
-                "Get with more values than the primary key has fields, on a table with a Caption (not pinned)",
-            );
-        }
-        Err(crate::transactions::al_error_code(
-            &format!(
-                "Too many key fields were specified, so \"{}\" could not be retrieved. The number of fields in the primary key is {}.",
-                t.name,
-                t.keys[0].len()
-            ),
-            "AL:ToManyKeyFields",
-        ))
-    }
-
     /// The key field values the not-found error of `Get(args)` names, in the record's field slots: `fields` (the record
     /// variable's values) with each key field replaced. Error text and code: RcAGetFind.al:532-577 Get_Fewer_Values_Than_Key_Fields_BQ
     /// and GetRecordId.al P98_Get_RecordId_Missing_*.

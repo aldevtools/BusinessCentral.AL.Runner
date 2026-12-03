@@ -5,7 +5,10 @@
 //! OnValidate of its own. The probe and the neighbors are read from the neighbor app. Delete this file when the pin is in
 //! the corpus.
 
-use al_builtins::assumptions::Assumption::{ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLaterRelationCode};
+use al_builtins::assumptions::Assumption::{
+    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLaterRelationCode,
+    ListNewLineExtraCodeCodedLaterRelationConditions,
+};
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it (its first line says so).
@@ -25,26 +28,33 @@ fn issue_9606_probe_cells() {
     assert_eq!(o.len(), 6);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        for id in [ListNewLineExtraCodeCodedLaterRelationCode, ListNewLineExtraCodeCoded] {
+        for id in [
+            ListNewLineExtraCodeCodedLaterRelationCode,
+            ListNewLineExtraCodeCoded,
+            ListNewLineExtraCode,
+        ] {
             assert!(marks.contains(&id), "{name}: {marks:?}");
         }
     }
 }
 
-/// A relation with a filter() condition, and one without a where part over the field with code, keep main's refusal at the
-/// landing's refresh.
+/// A relation with a filter() condition keeps main's refusal at the landing's refresh. One without a where part over
+/// the field with code runs, flagged, as ListNewLineExtraCodeCodedLaterRelationSixConditions.al:1523 (corpus pull
+/// request 1722, merged at 18d3c489, not pinned yet) measures it, and gives BC's answer.
 #[test]
-fn issue_9606_neighbors_keep_main() {
+fn issue_9606_filter_keeps_main_and_no_conditions_runs() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NZ4 Nb Tests");
     assert_eq!(o.len(), 2);
-    for (name, r, _) in &o {
-        match r {
-            Outcome::NotRun(why) => assert!(
-                why.starts_with("CurrPage.Update on a page that shows no row"),
-                "{name}: {why}"
-            ),
-            _ => panic!("{name}: {r:?}"),
+    for (name, r, marks) in &o {
+        if name == "NewLine_LaterRelationWithoutConditionsFieldWithCode" {
+            assert_eq!(*r, Outcome::Pass, "{name}");
+            assert!(
+                marks.contains(&ListNewLineExtraCodeCodedLaterRelationConditions),
+                "{name}: {marks:?}"
+            );
+            continue;
         }
+        super::outside_fb_8712::assert_main_refusal(name, r);
     }
 }
 
@@ -57,13 +67,7 @@ fn issue_9612_review_neighbors() {
     assert_eq!(o.len(), 3);
     for (name, r, marks) in &o {
         if name.contains("FieldIsCode") {
-            match r {
-                Outcome::NotRun(why) => assert!(
-                    why.starts_with("CurrPage.Update on a page that shows no row"),
-                    "{name}: {why}"
-                ),
-                _ => panic!("{name}: {r:?}"),
-            }
+            super::outside_fb_8712::assert_main_refusal(name, r);
         } else {
             assert_eq!(*r, Outcome::Pass, "{name}");
             assert!(

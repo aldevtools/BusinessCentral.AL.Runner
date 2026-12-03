@@ -65,7 +65,6 @@ fn run(a: &Apps, apps: Vec<AppSource>, narrow: Option<Narrow>) -> CorpusRuntime 
             app: Some(a.tested),
             runner: None,
             driver: None,
-            codeunits: None,
         }],
         &opts,
     )

@@ -210,6 +210,102 @@ fn a_refused_entry_needs_a_head_refusal_that_starts_with_its_text() {
     assert!(out.contains("3 of 3 tests differ, 2 without an entry"), "{out}");
 }
 
+/// The `--output-json` document of a side, from `(method, status)` rows of codeunit `P`.
+fn json_doc(dir: &Path, file: &str, rows: &[(&str, &str)]) -> PathBuf {
+    let tests: Vec<String> = rows
+        .iter()
+        .map(|(m, s)| format!("{{\"codeunitName\": \"P\", \"method\": \"{m}\", \"status\": \"{s}\"}}"))
+        .collect();
+    let p = dir.join(file);
+    std::fs::write(&p, format!("{{\"tests\": [{}]}}", tests.join(", "))).unwrap();
+    p
+}
+
+/// A test the test runner skipped (`status: skipped` in `--output-json`; JUnit has `<skipped>` for it and for a refusal)
+/// is `skipped`: only a SKIPPED entry states it, and a SKIPPED entry does not state a refusal with the same text, so a
+/// skip that turns into a refusal fails the check (review of PR 9898, MED-2). A flagged skip needs
+/// `SKIPPED ASSUMED id[,id] text`, with the ids as an ASSUMED entry names them.
+#[test]
+fn a_skipped_entry_needs_a_head_the_test_runner_skipped() {
+    let d = tempfile::tempdir().unwrap();
+    const SKIP: &str = "<skipped message=\"skipped by the test runner: its OnBeforeTestRun answered false\" />";
+    let flagged_skip = format!("{FLAGGED}{SKIP}");
+    let main = junit(
+        d.path(),
+        "m.xml",
+        &[
+            ("A", ""),
+            ("B", ""),
+            ("C", ""),
+            ("D", ""),
+            ("E", ""),
+            ("F", ""),
+            ("G", ""),
+        ],
+    );
+    let head = junit(
+        d.path(),
+        "h.xml",
+        &[
+            ("A", SKIP),
+            ("B", SKIP),
+            ("C", SKIP),
+            ("D", SKIP),
+            ("E", &flagged_skip),
+            ("F", &flagged_skip),
+            ("G", &flagged_skip),
+        ],
+    );
+    let mj = json_doc(
+        d.path(),
+        "m.json",
+        &[("A", "passed"), ("B", "passed"), ("C", "passed"), ("D", "passed")],
+    );
+    let hj = json_doc(
+        d.path(),
+        "h.json",
+        &[
+            ("A", "skipped"),
+            ("B", "notRun"),
+            ("C", "skipped"),
+            ("D", "skipped"),
+            ("E", "skipped"),
+            ("F", "skipped"),
+            ("G", "notRun"),
+        ],
+    );
+    let entries = "P::A\tSKIPPED skipped by the test runner\n\
+        P::B\tSKIPPED skipped by the test runner\n\
+        P::C\tREFUSED skipped by the test runner\n\
+        P::D\tSKIPPED another text\n\
+        P::E\tSKIPPED ASSUMED left-view-filter skipped by the test runner\n\
+        P::F\tSKIPPED skipped by the test runner\n\
+        P::G\tSKIPPED ASSUMED left-view-filter skipped by the test runner\n";
+    let json = ["--json", mj.to_str().unwrap(), hj.to_str().unwrap()];
+    let (code, out) = compare_on(d.path(), &main, &head, entries, &json);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("| P::A | pass | skipped: skipped by the test runner: its OnBeforeTestRun answered false | SKIPPED skipped by the test runner |"),
+        "{out}"
+    );
+    assert!(
+        out.contains(
+            "| P::B | pass | not run: skipped by the test runner: its OnBeforeTestRun answered false | MISSING |"
+        ),
+        "{out}"
+    );
+    assert!(
+        out.contains("| P::E | pass | skipped, flagged (left-view-filter)"),
+        "{out}"
+    );
+    assert!(
+        out.contains("SKIPPED ASSUMED left-view-filter skipped by the test runner |"),
+        "{out}"
+    );
+    // F: a flagged skip with a clean SKIPPED entry; G: a flagged refusal with a SKIPPED ASSUMED entry.
+    assert!(out.contains("7 of 7 tests differ, 5 without an entry"), "{out}");
+}
+
 #[test]
 fn an_assumed_entry_needs_its_id_in_the_head_flags_and_in_the_registry() {
     let d = tempfile::tempdir().unwrap();
@@ -280,6 +376,8 @@ fn a_pinned_entry_may_name_its_case_by_a_pinned_citation_token() {
         "corpus:tests/al-language/x.al:12",
         "corpus: \"LT X\"",
         "corpus:Codeunit \"LT X\"",
+        // A member with a non-ASCII letter: the check reads member `T` only (review r2 of PR 9588, LOW 1).
+        "corpus:\"LT X\"/T\u{e4}",
     ];
     let mut m: Vec<(String, &str)> = ["A", "B", "C", "D", "E"]
         .iter()
@@ -322,7 +420,7 @@ fn a_pinned_entry_may_name_its_case_by_a_pinned_citation_token() {
         ),
         "{out}"
     );
-    assert!(out.contains("10 of 10 tests differ, 9 without an entry"), "{out}");
+    assert!(out.contains("11 of 11 tests differ, 10 without an entry"), "{out}");
 }
 
 /// The gate's token grammar (`compare_junit.py`) and the citation check's (`citation::find`) are one: every shape the
@@ -372,10 +470,12 @@ fn every_pinned_token_the_gate_accepts_is_a_citation_the_check_reads() {
     }
 }
 
-/// `entry` starts with a pinned citation that `citation::find` reads.
+/// `entry` starts with a pinned citation that `citation::find` reads, and the token ends at the end of the entry or
+/// before white space, so the check resolves the case the entry names (not a shorter member).
 fn assert_pinned_token(entry: &str, from: &str) {
     let found = al_test_cli::citation::find(entry);
     let ok = matches!(found.first(), Some(f) if f.at.start == 0
+        && entry[f.at.end..].chars().next().is_none_or(char::is_whitespace)
         && matches!(&f.citation, Ok(c) if c.status == al_test_cli::citation::Status::Pinned));
     assert!(ok, "{from}: `{entry}` is no pinned citation the check reads: {found:?}");
 }
@@ -812,4 +912,71 @@ fn the_main_run_gets_its_own_sidecar_when_the_sidecar_sources_differ() {
         script.contains("main_env=(-u ALRT_DOTNET_SIDECAR)") && script.contains("env \"${side_env[@]}\""),
         "the main run drops ALRT_DOTNET_SIDECAR when its sidecar is its own"
     );
+}
+
+/// A test that passes clean on a head whose install baseline ran through an assumption rests on that assumption:
+/// its ASSUMED entry may name the baseline ids, and must name every new one.
+#[test]
+fn an_assumed_entry_of_a_test_counts_the_flagged_baseline_of_its_run() {
+    let d = tempfile::tempdir().unwrap();
+    let main = junit(d.path(), "m.xml", &[("A", REFUSED), ("Z", "")]);
+    let head = junit_baseline(d.path(), "h.xml", "left-view-filter", &[("A", ""), ("Z", "")]);
+    let baseline = "<baseline>\tASSUMED left-view-filter\n";
+    let (code, out) = compare(
+        d.path(),
+        &main,
+        &head,
+        &format!("{baseline}P::A\tASSUMED left-view-filter\n"),
+    );
+    assert_eq!(code, 0, "{out}");
+    // An id that is neither the test's nor the baseline's still counts as missing.
+    let (code, out) = compare(d.path(), &main, &head, &format!("{baseline}P::A\tASSUMED other-id\n"));
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("2 of 3 tests differ, 1 without an entry"), "{out}");
+    // A baseline id the entry leaves out is a new id of the head the entry does not name.
+    let two = junit_baseline(d.path(), "h2.xml", "left-view-filter,other-id", &[("A", ""), ("Z", "")]);
+    let (code, out) = compare(
+        d.path(),
+        &main,
+        &two,
+        "<baseline>\tASSUMED left-view-filter,other-id\nP::A\tASSUMED left-view-filter\n",
+    );
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("2 of 3 tests differ, 1 without an entry"), "{out}");
+}
+
+/// The flagged baseline of a run covers a test only when the head ran it (pass or fail): a test the head did not run
+/// is never covered by an ASSUMED entry, or a whole suite refused after a flagged read would pass the check.
+#[test]
+fn an_assumed_entry_does_not_cover_a_test_the_head_did_not_run() {
+    let d = tempfile::tempdir().unwrap();
+    let main = junit(d.path(), "m.xml", &[("A", "")]);
+    let head = junit_baseline(d.path(), "h.xml", "left-view-filter", &[("A", REFUSED)]);
+    let (code, out) = compare(
+        d.path(),
+        &main,
+        &head,
+        "<baseline>\tASSUMED left-view-filter\nP::A\tASSUMED left-view-filter\n",
+    );
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("MISSING"), "{out}");
+}
+
+/// A head that runs no test while main ran them is a difference per test, not a run that cannot be compared.
+#[test]
+fn a_head_that_runs_nothing_where_main_ran_is_a_difference_per_test() {
+    let d = tempfile::tempdir().unwrap();
+    let main = junit(d.path(), "m.xml", &[("A", ""), ("B", "")]);
+    let head = junit(d.path(), "h.xml", &[("A", REFUSED), ("B", REFUSED)]);
+    let (code, out) = compare(d.path(), &main, &head, "");
+    assert_eq!(code, 1, "{out}");
+    assert!(!out.contains("not compared"), "{out}");
+    assert!(out.contains("2 of 2 tests differ, 2 without an entry"), "{out}");
+    let refused = "REFUSED First() on a part";
+    let (code, out) = compare(d.path(), &main, &head, &format!("P::A\t{refused}\nP::B\t{refused}\n"));
+    assert_eq!(code, 0, "{out}");
+    // The same holds the other way round: main ran nothing, head runs them.
+    let (code, out) = compare(d.path(), &head, &main, "");
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("2 of 2 tests differ, 2 without an entry"), "{out}");
 }

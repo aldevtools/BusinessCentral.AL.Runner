@@ -195,18 +195,24 @@ const PROBED_PROGRESSIVE_SIZE: (i32, i32) = (535, 534);
 /// Which logo of open corpus PR 1594 `b` is built as, on a major the probe measured on Windows BC
 /// ([`al_version::app_logo_jpeg_sizes_measured`]: 27 and 29): the probe's JFIF header by equality, then a baseline walk
 /// ([`jfif_logo_size`]) of 8 x 8 (fixture E) or of one of the baseline sizes, or a progressive walk ([`jfif_progressive_logo_size`])
-/// of the progressive size. `None` for every other file and major (BC 28: only BC on Linux ran the probe, whose Mime Type
-/// differs from Windows on 27.5).
-pub fn measured_jpeg_logo(b: &[u8], target: Option<&al_version::Target>) -> Option<MeasuredJpegLogo> {
-    if !al_version::app_logo_jpeg_sizes_measured(target) || !jfif_header_of_measured_logos(b) {
+/// of the progressive size. `None` for every other file and on BC 28 (only BC on Linux ran the probe, whose Mime Type differs
+/// from Windows on 27.5). A major the probe did not measure inherits the nearest measured one: the caller that uses the logo
+/// marks it (`crate::assumptions::inherited_in`).
+pub fn measured_jpeg_logo(
+    b: &[u8],
+    target: Option<&al_version::Target>,
+) -> Option<al_version::Resolved<MeasuredJpegLogo>> {
+    let served = al_version::app_logo_jpeg_sizes_measured(target);
+    if !served.value || !jfif_header_of_measured_logos(b) {
         return None;
     }
-    match (jfif_logo_size(b), jfif_progressive_logo_size(b)) {
-        (Some((8, 8)), None) => Some(MeasuredJpegLogo::Fixture8x8),
-        (Some((w, h)), None) if PROBED_BASELINE_SIZES.contains(&(w, h)) => Some(MeasuredJpegLogo::Sized(w, h)),
-        (None, Some((w, h))) if (w, h) == PROBED_PROGRESSIVE_SIZE => Some(MeasuredJpegLogo::Sized(w, h)),
-        _ => None,
-    }
+    let logo = match (jfif_logo_size(b), jfif_progressive_logo_size(b)) {
+        (Some((8, 8)), None) => MeasuredJpegLogo::Fixture8x8,
+        (Some((w, h)), None) if PROBED_BASELINE_SIZES.contains(&(w, h)) => MeasuredJpegLogo::Sized(w, h),
+        (None, Some((w, h))) if (w, h) == PROBED_PROGRESSIVE_SIZE => MeasuredJpegLogo::Sized(w, h),
+        _ => return None,
+    };
+    Some(served.map(|_| logo))
 }
 
 /// The Guided Experience icon of a logo of open corpus PR 1594: what `GuidedExperienceImpl.InsertGuidedExperienceItem` stores
@@ -290,24 +296,6 @@ pub struct MediaStore {
     /// Media imported into a field of a Media Resources row, which BC keeps out of Tenant Media
     /// (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob): their Tenant Media row is refused.
     pub outside_tenant: Rc<RefCell<std::collections::HashSet<Id>>>,
-    /// Media, MediaSet and set item ids of the rows a DeleteAll or Truncate of database rows removed. BC's Tenant Media rows
-    /// after that are pinned for one shape only (record/crud/RecordPathsUnpinned.al:325-345: 'tenant media pic/set' '0/1' after
-    /// DeleteAll() and DeleteAll(true), where a Delete of each row leaves '0/0'), so every read of these ids refuses
-    /// ([`MediaStore::refuse_unmeasured`]): their Tenant Media rows, `FindOrphans`, a page control and a holder's methods.
-    pub unmeasured: Rc<RefCell<std::collections::HashSet<Id>>>,
-}
-
-impl MediaStore {
-    /// Refuses a read of media `id` when a DeleteAll or Truncate removed a row holding it ([`MediaStore::unmeasured`]).
-    pub fn refuse_unmeasured(&self, id: Id) -> Result<(), Signal> {
-        if self.unmeasured.borrow().contains(&id) {
-            return unsupported(
-                "a read of a media or media set a DeleteAll or Truncate of database rows removed (which Tenant Media rows BC keeps \
-                 is pinned only for RecordPathsUnpinned.al:325-345)",
-            );
-        }
-        Ok(())
-    }
 }
 
 type Out = Result<Value, Signal>;
@@ -317,15 +305,6 @@ fn id_of(r: &Option<&mut Value>) -> Result<Id, Signal> {
         Some(Value::Guid(g)) => Ok(*g),
         other => unsupported(format!("Media method on {}", other.describe())),
     }
-}
-
-/// The id of the Media or MediaSet value `r`, for a method that reads what the session holds for it.
-fn held_id(c: &mut dyn Ctx, r: &Option<&mut Value>) -> Result<Id, Signal> {
-    let id = id_of(r)?;
-    if let Some(m) = c.media_store() {
-        m.refuse_unmeasured(id)?;
-    }
-    Ok(id)
 }
 
 fn store(c: &mut dyn Ctx) -> Result<&mut MediaStore, Signal> {
@@ -451,7 +430,7 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
 }
 
 fn has_value(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
-    let id = held_id(c, &r)?;
+    let id = id_of(&r)?;
     if id == [0; 16] {
         return Ok(Value::Boolean(false));
     }
@@ -495,7 +474,7 @@ fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
 const IMPORT_INTO_A_SET: &str = "an import into a MediaSet always makes a media";
 
 fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
-    let current = held_id(c, &r)?;
+    let current = id_of(&r)?;
     if current != [0; 16] {
         // Another import adds a member and answers the set's id again (corpus:"LT StT Media"/MediaSetImportThreeArgs `count2` 2,
         // :MediaSetImportTwiceAdds `count` 2 and `ids-differ` No).
@@ -523,7 +502,7 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
 }
 
 fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
-    let id = held_id(c, &r)?;
+    let id = id_of(&r)?;
     if id == [0; 16] {
         // An empty field exports without an error, writes nothing and answers false (corpus:"LT StT Media"/MediaExportStreamEmpty
         // MediaExportStreamEmpty `len` 0, corpus:"W7 Media Probes"/ExportStream_OfAnEmptyField ExportStream_OfAnEmptyField `exported length` 0; al-runner issue
@@ -615,7 +594,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
 }
 
 fn set_count(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
-    let id = held_id(c, &r)?;
+    let id = id_of(&r)?;
     if id == [0; 16] {
         return Ok(Value::Integer(0));
     }
@@ -624,7 +603,7 @@ fn set_count(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
 }
 
 fn set_item(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
-    let id = held_id(c, &r)?;
+    let id = id_of(&r)?;
     let Some(Value::Integer(i)) = a.first() else {
         return unsupported("MediaSet.Item with this index");
     };
@@ -647,7 +626,7 @@ fn set_item(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
 }
 
 fn set_remove(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
-    let id = held_id(c, &r)?;
+    let id = id_of(&r)?;
     let Some(Value::Guid(m)) = a.first() else {
         return unsupported("MediaSet.Remove with this argument");
     };
@@ -668,7 +647,7 @@ fn set_remove(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
 /// Insert stores it. Not pinned, so refused: adding to a set that holds other media, and the id of a media no set holds
 /// (a Media field's), and the ID of a Tenant Media row an AL Insert stored.
 fn set_insert(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
-    let id = held_id(c, &r)?;
+    let id = id_of(&r)?;
     let Some(Value::Guid(m)) = a.first() else {
         return unsupported("MediaSet.Insert with this argument");
     };
@@ -790,7 +769,7 @@ fn bare_file_name(path: &str) -> &str {
 /// (`FileColumn::Bare`). A Word package follows `media_word_package::set_import_file`. Any other file, a path with a `/`, and a
 /// set of two or more members, is refused.
 fn set_import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
-    let set = held_id(c, &r)?;
+    let set = id_of(&r)?;
     let held = if set == [0; 16] {
         0
     } else {
@@ -859,7 +838,7 @@ fn set_import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
 /// item, an empty set, a set of two or more items, an empty prefix and a folder that does not exist (the errors are not
 /// pinned).
 fn set_export_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
-    let set = held_id(c, &r)?;
+    let set = id_of(&r)?;
     let prefix = text_arg(a, 0)?;
     let folder = prefix.rfind(['\\', '/']).map(|i| &prefix[..i]).unwrap_or_default();
     if prefix.is_empty() || !c.fs_serves_path(&prefix) {

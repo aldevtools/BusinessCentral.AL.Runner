@@ -86,6 +86,9 @@ pub(crate) enum PageRunCall {
     /// the run of Microsoft's Navigate page from a posted document, evidence of the assumption
     /// `data-caption-two-microsoft-opens-skipped` (`data_caption_kept_open.rs`).
     VariableRunOnly,
+    /// `SetTableView(Row)`, `SetRecord(Row)`, then `Run()`, and no other call on the Page variable (the reporter's repro of
+    /// al-runner issue 10025, ReproPartNoRowLinkTest.Codeunit.al:57-60; `no_row_part_served.rs`).
+    VariableAfterSetTableViewAndSetRecord,
     /// Any other run.
     Other,
 }
@@ -105,12 +108,20 @@ impl PageRunCall {
         match st.borrow().code_calls.as_slice() {
             [PageMethod::SetRecord, PageMethod::Run] => Self::VariableAfterSetRecord,
             [PageMethod::Run] => Self::VariableRunOnly,
+            [PageMethod::SetTableView, PageMethod::SetRecord, PageMethod::Run] => {
+                Self::VariableAfterSetTableViewAndSetRecord
+            }
             _ => Self::Other,
         }
     }
 }
 
 impl PageRun {
+    /// The run is AL code's static `Page.Run(Id, Rec)` ([`PageRunCall::StaticWithRecord`]).
+    pub(crate) fn is_static_with_record(&self) -> bool {
+        self.call == PageRunCall::StaticWithRecord
+    }
+
     /// `TestPage.Trap()` variable `trap` takes the page AL code runs on `from` (`run_page_ui_with`): it is caught by the trap,
     /// and `trapped_run` keeps how AL code ran it.
     pub(crate) fn catch_by_trap(trap: &St, from: &St) {
@@ -146,7 +157,7 @@ enum HandlerEnd {
 
 /// The page and run of the pins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum PinnedRun {
+enum PinnedRun {
     /// `Page.Run(Page::"CEM Card", Row)` (CemFixtures.al:476-479).
     CardStatic,
     /// `CardPage.SetRecord(Row); CardPage.Run()` (CemFixtures.al:481-487).
@@ -415,7 +426,7 @@ impl Session {
     }
 
     /// Whether page `object` declares what the fixture page of `run` declares (see `pinned_run`).
-    pub(super) fn cem_page_code(engine: &Engine, object: usize, run: PinnedRun) -> bool {
+    fn cem_page_code(engine: &Engine, object: usize, run: PinnedRun) -> bool {
         let program = &engine.program;
         let Some(page) = program.objects[object].page.as_ref() else {
             return false;
@@ -621,12 +632,12 @@ impl Session {
     /// - nothing committed since the run started (no pin commits after `Setup`, CemFixtures.al:549), and the test binds no
     ///   handler but PageHandlers (every test of CemPageHandlerTests.al binds only its PageHandler);
     /// - an error caught before the close changes no cell: every test of CemPageHandlerTests.al gives its answer again with
-    ///   a handler that first catches an error (CemPageHandlerCaughtTests.al; asserterror, a TryFunction and four more
-    ///   ways of catching, CemHandlerCaughtErrors.al:150-:234 on the card, CemRunCaughtWaysTests.al:158-:403 on the
-    ///   wizard, the card from a Page variable and the list). The flag does not tell who caught it: any error the session
-    ///   caught since the run started counts (`PageRunClose::caught`, caught_errors.rs), the handler's, a page trigger's or
-    ///   the code they call; a catch by a page or table trigger is not measured, so such a close runs through the
-    ///   assumption `page-handler-caught-error-close`;
+    ///   a handler that first catches an error (corpus PR 1531, CemPageHandlerCaughtTests.al; asserterror, a TryFunction
+    ///   and four more ways of catching, CemHandlerCaughtErrors.al:150-:234 on the card, CemRunCaughtWaysTests.al on the
+    ///   wizard, the card from a Page variable and the list). The flag does not tell who caught it: any
+    ///   error the session caught since the run started counts (`PageRunClose::caught`, caught_errors.rs), the handler's,
+    ///   a page trigger's or the code they call, and only the handler's catches are measured. Such a close runs through
+    ///   the assumption `page-handler-caught-error-close`;
     /// - a typed value was saved by this close before a close trigger failed: the page holds nothing unsaved, and the only
     ///   write since the run started is that one modify of a row of the page's table (CemPageHandlerTests.al:386 `M-card EDIT; T-mod R1
     ///   EDIT; Q-card OK;`); in every other cell nothing was written since the run started.

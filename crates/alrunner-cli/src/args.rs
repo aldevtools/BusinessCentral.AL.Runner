@@ -55,6 +55,19 @@ pub enum ContosoData {
     All,
 }
 
+/// Whose `OnRun` a scratch run (`TestArgs::execute`) runs (`run::scratch_suites`).
+#[derive(Debug, Default, Clone, PartialEq)]
+pub enum ScratchRuns {
+    /// Of one codeunit of every app.
+    #[default]
+    EveryApp,
+    /// The inline app's only (serve's `execute` with inline `code`; the apps under `sourcePaths` are its dependencies,
+    /// issue 9987).
+    Only(PathBuf),
+    /// None: the request is compiled only (serve's `settle_wrapper`).
+    Nothing,
+}
+
 /// `al-runner test`.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct TestArgs {
@@ -178,6 +191,8 @@ pub struct TestArgs {
     /// Not a command line option: `al-runner serve`'s `execute` runs the `OnRun` trigger of one codeunit per app
     /// instead of the tests.
     pub execute: bool,
+    /// Not a command line option: whose `OnRun` a scratch run (`execute`) runs.
+    pub scratch_runs: ScratchRuns,
     /// Not a command line option: `captureValues` and `iterationTracking` of a server request.
     pub capture: al_vm::CaptureConfig,
     pub verbose: bool,
@@ -682,8 +697,9 @@ selects only the tests both match)
                          one test has) and print
                          its outcome and, for a failure or a refusal, the routines and source
                          lines it left from. Selects that test like --filter.
-    A selected test's codeunit runs whole (tests of a codeunit share state); only the selected
-    tests are reported. Only the selected codeunits are compiled.
+    A selected test's codeunit runs whole (tests of a codeunit share state), but for the tests
+    --exclude-test and --exclude-test-exact leave out: those do not run. Only the selected tests
+    are reported. Only the selected codeunits are compiled.
     --run-selected-only  Run only the selected tests of each codeunit, as BC's test tool runs only
                          the test methods that are enabled: the other tests do not run, so their
                          globals, rows, time and refusals do not reach the selected ones. The
@@ -1236,10 +1252,11 @@ OTHER
                          with dynamicsnav://. They need an http address; with https only Web, Current,
                          Background, Management and NAS answer, the other forms are refused.
     --environment ENV    The server Environment Information describes: `saas` (default; the probed
-                         sandbox: IsSaaS and IsSandbox Yes) or `onprem` (IsSaaS and IsSandbox No
-                         until a test library's SetTestability* calls change them; Microsoft's own
-                         test suites expect this, for example codeunit 134614). The on-prem values
-                         are an unprobed assumption (docs/probes-needed.md).
+                         sandbox container: IsSaaS, IsSandbox and IsOnPrem all Yes, as there) or
+                         `onprem` (IsSaaS and IsSandbox No until a test library's
+                         SetTestability* calls change them; Microsoft's own test suites expect this,
+                         for example codeunit 134614). The on-prem values are an unprobed assumption
+                         (docs/probes-needed.md). Business Central online is not measured.
     --companies NAMES    The companies of the database, comma separated, the session company first, or
                          `all` (every company of the restored test data, the session company first). The
                          per-company install code of the apps under test runs once in each company, then

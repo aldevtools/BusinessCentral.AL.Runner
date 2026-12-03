@@ -15,9 +15,9 @@ impl Session {
         if st.borrow().request_new_blank {
             return unsupported("SetValue on a request page after New() (only Close, OK and Cancel are pinned)");
         }
-        if let Some(v) = args.first() {
-            self.refuse_text_entry_with_relation(st, idx, v)?;
-        }
+        // A control with a TableRelation takes the related row's key, raises the related table's error or refuses
+        // (`relation_text_entry.rs`).
+        self.relation_text_entry(st, idx, args)?;
         if st.borrow().lookup_setting_value {
             st.borrow_mut().lookup_left.value_written();
         }
@@ -39,9 +39,13 @@ impl Session {
         let held_row =
             (st.borrow().host.is_some() && self.has_source(st)).then(|| self.page_rec(st).borrow().fields.to_vec());
         st.borrow_mut().row_before_write = held_row;
+        let writes_before = self.write_mark().0;
         let r = self.control_set_value_now(st, idx, args);
         if let (Ok(_), Some(held)) = (&r, refill_held) {
-            if !st.borrow().refresh.asked() && self.temp_refill_shape_or_tree(st) && self.held_rows_changed(st)? {
+            if !st.borrow().refresh.asked()
+                && self.temp_refill_shape_or_tree(st)
+                && self.held_rows_changed(st, writes_before)?
+            {
                 self.reread_after_refill_by_validate(st, &held, expanded)?;
             }
         }
@@ -328,7 +332,7 @@ impl Session {
         self.save_host_before_part_edit(st)?;
         // OnBefore/AfterValidate of `modify` wrap the control's OnValidate on a field-bound control (pageextensiontrigger/TestModified
         // ControlValidateTriggers_Tests.al); on a variable-bound request page control OnAfterValidate alone (6651, Y64LocalProcNames.al:445);
-        // on a variable-bound control of a Card both (`ext_validate_on_variable_pinned`).
+        // on a variable-bound control of the page types and routes `ext_validate_on_variable_served` names both.
         let ext_validate = |name: &str| -> Vec<(usize, usize)> {
             ctl.ext_triggers
                 .iter()
@@ -338,8 +342,8 @@ impl Session {
         };
         let (ext_before, ext_after) = (ext_validate("onbeforevalidate"), ext_validate("onaftervalidate"));
         if !rec_bound
-            && !self.ext_validate_on_variable_pinned(st)
             && unpinned_ext_validate(&ext_before, &ext_after, self.is_request_page(st))
+            && !self.ext_validate_on_variable_served(st, idx, &ty)
         {
             return unsupported("OnBeforeValidate/OnAfterValidate on a control bound to a variable (not pinned)");
         }
@@ -1259,10 +1263,6 @@ impl Session {
             let ok = matches!(&c.target, ControlTarget::BuiltIn(n) if n == "OK") && m == PageMethod::Invoke;
             let activate = m == PageMethod::Activate && matches!(c.target, ControlTarget::Control(_));
             let host_field_read = field_read && matches!(c.target, ControlTarget::Control(_));
-            // After the measured SetValue only a read of a host field follows (`trapped_card_blank_part.rs`).
-            if st.borrow().trapped_blank_part_edit && !host_field_read {
-                return blank_part_host_refusal(m);
-            }
             let trapped_card_edit = if m == PageMethod::SetValue
                 && let ControlTarget::Control(index) = c.target
             {
@@ -1270,7 +1270,9 @@ impl Session {
             } else {
                 false
             };
-            if !host_field_read && !ok && !activate && !trapped_card_edit {
+            // A second edit may move focus and save the measured two-part draft. The single-part shape is read/Close only.
+            let guarded_edit = st.borrow().trapped_blank_part_edit;
+            if !host_field_read && !trapped_card_edit && (guarded_edit || (!ok && !activate)) {
                 return blank_part_host_refusal(m);
             }
         }
@@ -1902,8 +1904,93 @@ impl Session {
     fn test_page_control_site(&self, st: &St) -> ValidateSite {
         ValidateSite::TestPageControl {
             new_line_of_trapped_static_card: self.new_line_of_trapped_static_card(st),
+            trapped_multi_part_card_new_edit: self.trapped_card_with_linked_parts(st)
+                && {
+                    let page = st.borrow();
+                    page.new_by_call && !page.draft && page.cursor == Cursor::Row
+                }
+                && matches!(self.trapped_card_blank_part_shape(st, false), Ok(true))
+                && Self::test_calls_all_succeeded(st).is_some_and(|calls| {
+                    matches!(calls.split_first(), Some((TestCall::Page(PageMethod::New), edits))
+                        if edits.iter().all(|edit| matches!(edit, TestCall::Read | TestCall::Write(_))))
+                }),
             after_go_to_key_on_card: self.write_after_go_to_key_on_card(st),
+            trapped_static_list_line: self.trapped_static_list_line(st),
         }
+    }
+
+    /// The control written is on a line of a List page that AL code opened with a static `Page.Run(Id, Rec)` and
+    /// `TestPage.Trap()` caught, at the top level, the test's calls since the open being exactly `New()` or `First()` and
+    /// then this write, on a page whose own code is no more than the pinned shapes' (cells `R04` and `R05`, and `P01` to `P03`
+    /// of the local probe, assumption `by-value-hand-on-view`; the page of `P01` to `P03` has no code, that of `R04` and `R05`
+    /// an OnOpenPage that sets a group 2 filter and a DataCaptionFields property). The page call form of
+    /// `ValidateSite::TestPageControl` that `by_value_view/hand_on.rs` `own_rec_hand_on` takes.
+    fn trapped_static_list_line(&self, st: &St) -> bool {
+        const NO_CODE: super::pinned_shape::PinnedCode = super::pinned_shape::PinnedCode {
+            triggers: &[],
+            control_triggers: &[],
+            properties: &[],
+            action_props: Some(&[]),
+            part_props: None,
+            table_triggers: &[],
+            action_groups: false,
+        };
+        const OPEN_PAGE_ONLY: super::pinned_shape::PinnedCode = super::pinned_shape::PinnedCode {
+            triggers: &["onopenpage"],
+            properties: &["datacaptionfields"],
+            // The page of cells `R04` and `R05` of probe3 has the action of Base Application's page 7501 (`RunObject`,
+            // `RunPageLink` on two fields, a promoted action reference): the readings equal those of the page without it.
+            action_props: Some(&["runpagelink"]),
+            action_groups: true,
+            ..NO_CODE
+        };
+        let trapped_static = {
+            let s = st.borrow();
+            s.caught_by_trap && s.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord) && !s.modal
+        };
+        let line = matches!(
+            Self::test_calls_all_succeeded_over_inserts(st).as_deref(),
+            Some([TestCall::Page(PageMethod::New | PageMethod::First), TestCall::Write(_)])
+        );
+        trapped_static
+            && line
+            && self.is_list_page(st)
+            && (self.page_own_code_is(st, &NO_CODE)
+                || (self.page_own_code_is(st, &OPEN_PAGE_ONLY) && self.open_page_reads_as_cells(st)))
+    }
+
+    /// Whether the OnOpenPage of page `st` reads as that of the page of cells `R04` and `R05` (local probe, assumption
+    /// `by-value-hand-on-view`; corpus PR 1790, merged, not pinned yet, record/filters/ByValueTriggerHandlerScopePage.al:204-215),
+    /// which is also the OnOpenPage of Base Application's page 7501 "Item Attribute Values": the filter on the Integer field
+    /// `Attribute ID` of the source table, the first field of its primary key (as in the cells' table `BTS Value`, :75, and in
+    /// table 7502), copied into filter group 2, calling no procedure. Any other body or table keeps main's answer (review of
+    /// PR 9888, round 1).
+    fn open_page_reads_as_cells(&self, st: &St) -> bool {
+        const CELL_OPEN_PAGE: &str = "var AttributeID: Integer; begin if (Rec.GetFilter(«F») <> '') then begin AttributeID := \
+            Rec.GetRangeMin(«F»); end; if (AttributeID <> 0) then begin Rec.FilterGroup(2); Rec.SetRange(«F», AttributeID); \
+            Rec.FilterGroup(0); end; end";
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let o = &engine.program.objects[object];
+        let table = o.rec_slot.and_then(|s| match o.globals.get(s)?.ty {
+            RtType::Record(t, _) => engine.program.objects.get(t as usize)?.table.as_ref(),
+            _ => None,
+        });
+        let attribute_id = table.and_then(|t| {
+            let first = *t.keys.first()?.first()?;
+            let f = t.fields.get(first)?;
+            (f.name == "Attribute ID" && f.ty == RtType::Integer).then_some(first)
+        });
+        let (Some(page), Some(field)) = (o.page.as_ref(), attribute_id) else {
+            return false;
+        };
+        let mut callees = Vec::new();
+        let text = page
+            .triggers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case("onopenpage"))
+            .and_then(|&(_, r)| super::pinned_body::routine_text(&engine.program, object, r, &mut callees));
+        text.as_deref() == Some(CELL_OPEN_PAGE.replace("«F»", &format!("field#{field}")).as_str()) && callees.is_empty()
     }
 
     /// The control written is on a Card the test opened with its own `OpenEdit` (`PageState::test_open_edit`), right after
@@ -1919,6 +2006,7 @@ impl Session {
             action_props: None,
             part_props: None,
             table_triggers: &[],
+            action_groups: false,
         };
         matches!(
             Self::test_calls_all_succeeded(st).as_deref(),
@@ -1958,27 +2046,115 @@ impl Session {
         trapped_static && key_field && self.is_card(st)
     }
 
-    /// OnBeforeValidate and OnAfterValidate of `modify` blocks on a control bound to a page variable, on a Card opened as a
-    /// TestPage: the extensions' OnBeforeValidate in extension order, the control's own OnValidate when it has one, then the
-    /// extensions' OnAfterValidate (corpus pages/extensions/W2ExtModify.al:367-386 Validate_VariableControl `low.before.VarName(first);
-    /// high.before.VarName(first);page.VarName(first);low.after.VarName(first);high.after.VarName(first);`, :388-401
-    /// Validate_VariableControlWithoutOwnTrigger; BC 27.5, 28.5 and 29.0; al-runner issue 7372). The same order on a
-    /// StandardDialog page with no source table, run modally and set from a ModalPageHandler or opened with OpenEdit
-    /// (pages/extensions/ModifyVariableControlOnDialog.al:188-190, :207, :232, :258, :282-284). A part and every other page
-    /// type are not pinned yet.
-    fn ext_validate_on_variable_pinned(&self, st: &St) -> bool {
-        let page_type = {
+    /// Whether OnBeforeValidate and OnAfterValidate of `modify` blocks run on a control bound to a page variable of this page:
+    /// the extensions' OnBeforeValidate in extension order, the control's own OnValidate when it has one, then the extensions'
+    /// OnAfterValidate. Pinned on a Card that is not modal (corpus pages/extensions/W2ExtModify.al:
+    /// 367-386 Validate_VariableControl `low.before.VarName(first);high.before.VarName(first);page.VarName(first);
+    /// low.after.VarName(first);high.after.VarName(first);`, :388-401 Validate_VariableControlWithoutOwnTrigger; al-runner issue
+    /// 7372), and on a StandardDialog page with no source table, run modally and set from a ModalPageHandler or opened with
+    /// OpenEdit (pages/extensions/ModifyVariableControlOnDialog.al:188-190, :207, :232, :258, :282-284). The cells corpus PR
+    /// 1822 measures (pages/extensions/ModifyVariableControlPageTypes.al, al-runner issue 9956) run through assumption
+    /// `ext-validate-variable-control-page-types` (`ext_validate_on_variable_assumed`). A part, and every other page type are
+    /// not measured.
+    fn ext_validate_on_variable_served(&self, st: &St, idx: usize, ty: &RtType) -> bool {
+        let (page_type, modal) = {
             let s = st.borrow();
             if s.host.is_some() {
                 return false;
             }
             (self.engine.object_facts[s.object as usize].page_type.clone(), s.modal)
         };
-        match page_type {
+        match (&page_type, modal) {
             (Some(al_ir::PageType::Card), false) => true,
-            (Some(al_ir::PageType::StandardDialog), _) => !self.has_source(st),
-            _ => false,
+            (Some(al_ir::PageType::StandardDialog), _) if !self.has_source(st) => true,
+            _ => {
+                self.ext_validate_on_variable_assumed(st, idx, ty, page_type.as_ref())
+                    && al_builtins::assumptions::hit(
+                        al_builtins::assumptions::Assumption::ExtValidateVariableControlPageTypes,
+                    )
+            }
         }
+    }
+
+    /// Whether the SetValue of control `idx` (of type `ty`) on this page, which is not a part and has a source table, equals a
+    /// cell of corpus PR 1822 (ModifyVariableControlPageTypes.al). In every cell the control is the page's own, bound to a page
+    /// variable and outside a repeater, and the test made no other call on the page since it opened than reads and writes of
+    /// such controls (`PageState::tree_calls`). The validate triggers come from one or two extensions of the page's own app, or
+    /// from one extension of another app. Then by page type and route:
+    /// - a ListPlus page the test opened with OpenEdit: a control of type Enum, Text, Boolean, Integer, Decimal, Date, Code or
+    ///   Option, with or without an OnValidate of its own (:647, :674, :839, :1100);
+    /// - a ListPlus page on another route of `opened_by_a_validate_cell_route` (:695-:867); a Card run by `Page.RunModal(Id, Rec)`
+    ///   under a ModalPageHandler (:1037; its `Page.Run` under a PageHandler, :1020, is not modal and takes the pinned arm); a
+    ///   List, Document, Worksheet, NavigatePage, ConfirmationDialog or StandardDialog page the test opened with OpenEdit, its
+    ///   mode never switched since (:885-:995): an Enum control with an OnValidate of its own.
+    fn ext_validate_on_variable_assumed(
+        &self,
+        st: &St,
+        idx: usize,
+        ty: &RtType,
+        page_type: Option<&al_ir::PageType>,
+    ) -> bool {
+        use al_ir::PageType as T;
+        if !self.has_source(st) || self.in_repeater(st, idx) {
+            return false;
+        }
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let var_control = |i: usize| matches!(page.controls[i].binding, ir::Binding::Var(_));
+        let s = st.borrow();
+        let calls_measured = super::pinned_shape::tree_calls_all_kept(&s)
+            && s.tree_calls.iter().all(|c| {
+                c.part.is_none()
+                    && !c.failed
+                    && match c.call {
+                        TestCall::Read => true,
+                        TestCall::Write(i) => var_control(i),
+                        _ => false,
+                    }
+            });
+        // The extensions that give the control a validate trigger: one or two of the page's own app (ListPlus :647, the other
+        // page types :885-:1037), or one of another app (XApp A's ListPlus :839, :867).
+        let objects = &engine.program.objects;
+        let mut extensions: Vec<usize> = page.controls[idx]
+            .ext_triggers
+            .iter()
+            .filter(|(name, _, _)| name == "onbeforevalidate" || name == "onaftervalidate")
+            .map(|(_, e, _)| *e)
+            .collect();
+        extensions.sort_unstable();
+        extensions.dedup();
+        let page_app = objects[s.object as usize].app;
+        let extensions_measured = match extensions.as_slice() {
+            [_] => true,
+            [a, b] => objects[*a].app == page_app && objects[*b].app == page_app,
+            _ => false,
+        };
+        if !var_control(idx) || !calls_measured || !extensions_measured {
+            return false;
+        }
+        let test_open_edit = s.test_open_edit() && s.still_as_opened();
+        if matches!(page_type, Some(T::ListPlus)) && test_open_edit {
+            return matches!(
+                ty,
+                RtType::Enum(_)
+                    | RtType::Text(_)
+                    | RtType::Boolean
+                    | RtType::Integer
+                    | RtType::Decimal
+                    | RtType::Date
+                    | RtType::Code(_)
+                    | RtType::Option(_)
+            );
+        }
+        let route = match page_type {
+            Some(T::ListPlus) => s.opened_by_a_validate_cell_route(),
+            Some(T::Card) => s.modal && s.opened_by_a_cell_route(),
+            Some(
+                T::List | T::Document | T::Worksheet | T::NavigatePage | T::ConfirmationDialog | T::StandardDialog,
+            ) => test_open_edit,
+            _ => false,
+        };
+        route && matches!(ty, RtType::Enum(_)) && page.controls[idx].trigger("onvalidate").is_some()
     }
 
     /// Cancel of a list with OnFindRecord that the static Page.RunModal opened in lookup mode finds the current row again (`=`) and

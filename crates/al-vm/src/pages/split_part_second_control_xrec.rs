@@ -182,7 +182,7 @@ fn log_call(program: &ir::Program, routine: &ir::Routine, s: &ir::Stmt, formatte
                 args,
                 ..
             } => {
-                *id == al_builtins::builtin_id::ids::SYSTEM_FORMAT_1
+                id.written_base() == al_builtins::builtin_id::ids::SYSTEM_FORMAT_1
                     && matches!(args.as_slice(), [ir::Arg::Value(v)] if formatted(v.unconverted()))
             }
             _ => false,

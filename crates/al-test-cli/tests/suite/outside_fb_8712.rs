@@ -1,9 +1,10 @@
-//! The probe of al-runner issues 8712 and 8713 (pin pages/currpage/ListNewLineExtraCode.al): a List page without
+//! The corpus probe of al-runner issues 8712 and 8713 (corpus pull request 1521, open: tests/al-language/pages/currpage/
+//! ListNewLineExtraCode.al, measured on BC 29.1, 14 of 14 green in 3 runs), run here until a bump pins it: a List page without
 //! triggers whose new line the table field's OnValidate inserts, with extra code around `CurrPage.SaveRecord()` and
 //! `CurrPage.Update` in the control's OnValidate (`al-vm` pages/code_inserted_extra.rs). The probe is read from its copy in the
-//! neighbor app.
+//! neighbor app. Delete this file when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption;
+use al_builtins::assumptions::Assumption::{self, ListNewLineExtraCode};
 use al_test_cli::report::Outcome;
 
 /// The corpus probe, whole, as the neighbor app holds it (its first line says so).
@@ -11,6 +12,14 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/8712-new-line-extr
 
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8712-new-line-extra-code/src/Neighbors.al");
+
+/// `r`, the outcome of test `name`, is main's refusal at the landing's refresh.
+pub(super) fn assert_main_refusal(name: &str, r: &Outcome) {
+    assert!(
+        matches!(r, Outcome::NotRun(why) if why.starts_with("CurrPage.Update on a page that shows no row")),
+        "{name}: {r:?}"
+    );
+}
 
 pub(super) fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let l = al_testkit::compile_apps(vec![al_testkit::app(src)]);
@@ -49,7 +58,7 @@ pub(super) fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<A
         .collect()
 }
 
-/// The measured cells pass clean (pin pages/currpage/ListNewLineExtraCode.al): the repro of 8712 (a modify through another record between
+/// The measured cells pass, flagged by list-new-line-extra-code: the repro of 8712 (a modify through another record between
 /// the save and `Update(false)`) on an empty group and with a row before; the repro of 8713 (a field set before
 /// the save) on an empty group and with a row before; a field the table field sets; `Update(true)` after a field set; a field set
 /// after the save, which `Update(false)` drops; a write of another table after the save; the field the table field sets, the
@@ -75,7 +84,7 @@ fn issue_8712_probe_cells() {
     ] {
         let (_, r, marks) = o.iter().find(|(n, _, _)| n == name).expect("the test");
         assert_eq!(*r, Outcome::Pass, "{name}");
-        assert!(marks.is_empty(), "{name}: {marks:?}");
+        assert!(marks.contains(&ListNewLineExtraCode), "{name}: {marks:?}");
     }
 }
 

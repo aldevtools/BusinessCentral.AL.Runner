@@ -1,4 +1,4 @@
-//! A link term `filter(<> '')` (al-runner issue 8873, pin pages/subpagelink-empty-term/SubPageLinkNotBlank.al). The parser
+//! A link term `filter(<> '')` (al-runner issue 8873, assumption `link-filter-not-blank`, corpus PR 1548). The parser
 //! marks only the two exact terms; the lowering takes them as "not blank" only on the shapes the probe measured: a
 //! Normal Code or Text field, a SubPageLink of a ListPart and a RunPageLink of a List. Every other shape keeps main's
 //! text.

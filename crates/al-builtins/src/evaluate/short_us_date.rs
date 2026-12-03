@@ -1,14 +1,18 @@
 //! `Evaluate` into a Date or DateTime local variable or parameter (`System.EvaluateDateVariable#1`), without a number or with
-//! number 0, in an en-US session: the texts pin format-evaluate/EvalShortUsDate.al measures that the other readers do not
-//! answer (al-runner issues 8643 and 8644): a time after a date, and the last error a rejected text leaves when the result is
-//! used. Every other text, target, number and language keeps the readers of `evaluate.rs`.
+//! number 0, in an en-US session: the texts corpus PR 1503 measured and the pinned readers do not answer
+//! (tests/al-language/format-evaluate/EvalShortUsDate.al, al-runner issues 8643 and 8644; open, not yet pinned). Two entries
+//! mark them: `evaluate-date-variable-time-dropped` (a time after a date) and `evaluate-short-date-rejected-last-error` (the
+//! last error a rejected text leaves when the result is used). Every other text, target, number and language keeps the readers
+//! of `evaluate.rs`.
 //!
 //! `Evaluate` into a Date or DateTime local or parameter (`System.EvaluateDateVariable#1`, lowered in
 //! al-sema `lower/evaluate_id.rs`), no number or 0, en-US: the `mm/dd/yy` texts with a time after the
-//! date and the rejected texts pin format-evaluate/EvalShortUsDate.al measures; every other text keeps the readers of
+//! date and the rejected texts corpus PR 1503 measured (assumptions `evaluate-date-variable-time-
+//! dropped`, `evaluate-short-date-rejected-last-error`); every other text keeps the readers of
 //! `evaluate.rs`. Entry points: `measured`, `read` (by `evaluate_with_max`).
 
 use super::{Parsed, date};
+use crate::assumptions::{Assumption, assume};
 use crate::native::{Ctx, Signal, unsupported};
 use crate::value::Value;
 
@@ -105,13 +109,14 @@ fn not_a_day(date: &str) -> bool {
 
 /// What a measured text does; `None`: the readers of `evaluate.rs` answer it.
 enum Cell {
-    /// The date part reads, the tail is not read: the Date, or the DateTime at midnight.
+    /// The date part reads, the tail is not read: the Date, or the DateTime at midnight (time-dropped entry).
     DateOnly,
-    /// Rejected; with the result used it leaves a last error of this code whose text is not measured. The
+    /// Rejected; with the result used it leaves a last error of this code whose text is not measured (last-error entry). The
     /// statement form raises the type's own error (measured), unless `statement_measured` is false: then it refuses.
     LastError {
         code: &'static str,
         statement_measured: bool,
+        time_dropped: bool,
     },
 }
 
@@ -126,6 +131,7 @@ fn cell(datetime: bool, ret_used: bool, s: &Shape) -> Option<Cell> {
         (_, Tail::None) if s.bad && ret_used => Some(Cell::LastError {
             code: "Evaluate",
             statement_measured: true,
+            time_dropped: false,
         }),
         (_, Tail::None) => None,
         // Date_WithTime_*_Return `13/04/25 12:00 PM` (lasterr=Evaluate), Date_Statement_* (the Date error with the whole text);
@@ -133,6 +139,7 @@ fn cell(datetime: bool, ret_used: bool, s: &Shape) -> Option<Cell> {
         (_, Tail::Pm1200) if s.bad => Some(Cell::LastError {
             code: "Evaluate",
             statement_measured: true,
+            time_dropped: !datetime,
         }),
         // A day that does not exist with another tail is not measured.
         _ if s.bad => None,
@@ -140,11 +147,13 @@ fn cell(datetime: bool, ret_used: bool, s: &Shape) -> Option<Cell> {
         (true, Tail::Pm1300) => Some(Cell::LastError {
             code: "DateInvalid",
             statement_measured: false,
+            time_dropped: false,
         }),
         // DateTime_WithTime_*_Return `01/04/25 25:00` (lasterr=Evaluate), DateTime_Statement_* (the DateTime error).
         (true, Tail::H2500) => Some(Cell::LastError {
             code: "Evaluate",
             statement_measured: true,
+            time_dropped: false,
         }),
         // DateTime_WithTime_* `01/04/25T12:00`: midnight.
         (true, Tail::T1200) => Some(Cell::DateOnly),
@@ -175,15 +184,23 @@ pub(super) fn read(c: &mut dyn Ctx, datetime: bool, text: &str) -> Result<Parsed
         return unsupported(format!("Evaluate of `{text}` outside the shapes of corpus PR 1503"));
     };
     match cell {
-        Cell::DateOnly => match date(s.date, 0, c.today_day(), c.work_date_day(), true)? {
-            Parsed::Value(Value::Date(d, false)) if datetime => Ok(Parsed::Value(super::date_start(d))),
-            p @ Parsed::Value(Value::Date(_, false)) => Ok(p),
-            _ => unsupported(format!("Evaluate of `{text}`: a date part not measured")),
-        },
+        Cell::DateOnly => {
+            assume(Assumption::EvaluateDateVariableTimeDropped);
+            match date(s.date, 0, c.today_day(), c.work_date_day(), true)? {
+                Parsed::Value(Value::Date(d, false)) if datetime => Ok(Parsed::Value(super::date_start(d))),
+                p @ Parsed::Value(Value::Date(_, false)) => Ok(p),
+                _ => unsupported(format!("Evaluate of `{text}`: a date part not measured")),
+            }
+        }
         Cell::LastError {
             code,
             statement_measured,
+            time_dropped,
         } => {
+            if time_dropped {
+                assume(Assumption::EvaluateDateVariableTimeDropped);
+            }
+            assume(Assumption::EvaluateShortDateRejectedLastError);
             if ret_used {
                 return Ok(Parsed::RejectedUsedCode(code));
             }

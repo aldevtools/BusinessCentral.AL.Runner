@@ -2,12 +2,7 @@
 # Main refused RelationFieldNo of a TableRelation without a field for a source field inside its own (Code[20], Integer) key or
 # its whole Code[20] key. Head answers 0 for the shapes corpus PR 1688 measured, through the assumption. The other inside-key
 # shapes stay refused on both.
-# Main answered the shapes FieldRelationFieldNo.al:382-447 measured through the assumption; the corpus bump pins them, a clean
-# pass for a field without NotBlank as the pinned table's (:576-584). With NotBlank (Assumed_CodeToIntCodeNotBlank) they stay assumed.
-NB RFN Tests::Measured_CodeToIntCode	PINNED corpus:"RFN Relation Field No Tests"/FieldTable_NoField_CodeToIntegerCodeKey
-NB RFN Tests::Measured_CodeToCodeInt	PINNED corpus:"RFN Relation Field No Tests"/FieldTable_NoField_CodeToCodeIntegerKey
-NB RFN Tests::Measured_IntToIntCode	PINNED corpus:"RFN Relation Field No Tests"/FieldTable_NoField_IntegerToIntegerCodeKey
-NB RFN Tests::Measured_IntToCodeInt	PINNED corpus:"RFN Relation Field No Tests"/FieldTable_NoField_IntegerToCodeIntegerKey
-NB RFN Tests::Measured_CodeToCodeText	PINNED corpus:"RFN Relation Field No Tests"/FieldTable_NoField_CodeToCodeTextKey
-NB RFN Tests::Measured_InsideOwnIntCodeKey	PINNED corpus:"RFN Relation Field No Tests"/FieldTable_NoField_SourceInsideOwnPrimaryKey
-NB RFN Tests::Measured_CodeToIntCode_FindFirst	PINNED corpus:"RFN Relation Field No Tests"/FieldTable_NoField_CodeToIntegerCodeKey
+NB RFN Tests::Measured_FirstOfOwnCodeIntKey	ASSUMED relation-field-no-key-shapes (corpus PR 1688, FieldTable_NoField_SourceFirstOfCodeIntegerKey)
+NB RFN Tests::Measured_FirstOfOwnCodeIntKeyNotBlank	ASSUMED relation-field-no-key-shapes (corpus PR 1688, FieldTable_NoField_SourceFirstOfCodeIntegerKeyNotBlank)
+NB RFN Tests::Measured_SecondOfOwnCodeIntKey	ASSUMED relation-field-no-key-shapes (corpus PR 1688, FieldTable_NoField_SourceSecondOfCodeIntegerKey)
+NB RFN Tests::Measured_WholeOwnKey	ASSUMED relation-field-no-key-shapes (corpus PR 1688, FieldTable_NoField_SourceIsWholeCodeKey)
