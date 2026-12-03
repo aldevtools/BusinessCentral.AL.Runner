@@ -1,165 +1,36 @@
-// Neighbors of al-runner issue 10169 (corpus pull request 1908): each keeps main's refusal in the runner. Not measured on
-// BC here; each is one fact away from a page of the probe (ProbeJoinedBeside.al).
+// BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/properties/devenv-visible-property
+// Scope: in-scope
+// local object: the sorted List pages with page code and three CardPart FactBoxes of
+//   ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (pull request 1908), each with one
+//   fact changed beside the action Visible joined with and, are what is under test
+// Fixtures used: own pages 54662, 54664, 54665, 54667, 54668, 54670, 54672, 54673, 54675, codeunits 54663, 54666,
+//   54669, 54671, 54674, 54676, test codeunits 54677 and 54678; the LT NW4 and LT NW5 enums, tables, pages and
+//   codeunits of ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al
+// Probe (al-runner issue 10169, its open items "action Visible joined with or beside an array-element control and a
+//   cue-group FactBox" and "action Visible joined with or beside the later Value control's TableRelation"): the pages
+//   next to the And pages of pull request 1908, one fact away from one of them each: (1) the LT NW4 Cue And page
+//   without MarkLine's Visible; (2) the LT NW4 Array And page itself, with ClearNote's Visible() read instead of
+//   MarkLine's, an action with no Visible property; (3) the LT NW4 Array And page whose third FactBox also declares the
+//   OnPageBackgroundTaskError trigger of ListNewLineExtraCodeCodedTaskError.al (:165-:169); (4) the LT NW4 Cue And page
+//   whose third FactBox has the layout of the cuegroup part of ListNewLineExtraCodeCodedCueGroupPart.al (:197-:211);
+//   (5) the LT NW4 Array And page whose Kind and KindHeader are arrays of Text with no length; (6) the LT NW4 Indirect
+//   And page whose third FactBox enqueues through a procedure that is not local; (7) the LT NW5 And page with a Caption
+//   on ClearNote. Each cell is the cell of its page in 1908, with that cell's expected values: (1) the cuegroup cell
+//   (:2550) without the visible readings, (2), (3) and (5) the array element cell (:2522), (2) with ClearNote's reading
+//   Yes, (4) the cuegroup cell (:2550), (6) the procedure cell (:2578), (7) the no-row relation cell (:3408). Measured
+//   in three runs on a local BC 29.1 OnPrem w1 container (29.1.57326.57497).
+// Not measured: the same facts on the Or pages and on the page with the three facts at once; two of these facts at
+//   once; an action invoked; MarkLine's Visible() on the page of (1), and ClearNote's Visible() on another page; a
+//   background task that fails, so that the error trigger of (3) runs; other array lengths, element types and element
+//   counts; other cuegroup layouts (two cuegroups with a Caption each, a cuegroup field outside a cuegroup); other
+//   FactBox triggers; other relation cells beside a captioned ClearNote.
+// BC versions: 27, 28, 29
 
+// The LT NW4 Cue And page of
+// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (:1080) without
+// MarkLine's Visible: its cuegroup FactBox beside no joined Visible.
 
-// The LT NW5 And page with a Caption on ClearNote: not the six-condition page.
-
-page 50100 "LT NW9 Relation Lines"
-{
-    PageType = List;
-    SourceTable = "LT NW5 Line";
-    SourceTableView = sorting("Sort No.") order(ascending);
-    AutoSplitKey = true;
-    ApplicationArea = All;
-    UsageCategory = None;
-    Caption = 'Lines';
-    Editable = true;
-    Extensible = false;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Lines)
-            {
-                field(Name; Rec.Name)
-                {
-                    ApplicationArea = All;
-
-                    trigger OnValidate()
-                    begin
-                        Rec.Note := 'Resolved';
-                        CurrPage.SaveRecord();
-                        StampMark(Rec);
-                        CurrPage.Update(false);
-                    end;
-                }
-                field(Note; Rec.Note) { ApplicationArea = All; }
-                field(Mark; Rec.Mark) { ApplicationArea = All; }
-                field(Value; Rec.Value)
-                {
-                    ApplicationArea = All;
-                    Editable = ValueEditable;
-                    Lookup = false;
-                    ToolTip = 'Specifies the value.';
-                    TableRelation = "LT NW5 Choice".Value where("Group Code" = field("Group Code"), "Line Entry No." = field("Entry No."), "Slot No." = field("Slot No."), Active = const(true), Blocked = const(false), "Choice Type" = const(Listed));
-
-                    trigger OnValidate()
-                    var
-                        Stamper: Codeunit "LT NW5 Stamper";
-                        Applier: Codeunit "LT NW5 Applier";
-                    begin
-                        Rec.ApplyValue();
-                        CurrPage.SaveRecord();
-                        Rec.GetBySystemId(Rec.SystemId);
-                        Stamper.Stamp(Rec);
-                        Applier.Apply(Rec);
-                        CurrPage.Usage.Page.ClearUsage();
-                        CurrPage.Update(false);
-                    end;
-                }
-                field(Shown; Rec.Shown) { ApplicationArea = All; }
-                field(Status; Rec.Status) { ApplicationArea = All; }
-                field(Checked; Rec.Checked) { ApplicationArea = All; }
-                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
-            }
-        }
-        area(FactBoxes)
-        {
-            part(Info; "LT NW5 Info")
-            {
-                ApplicationArea = All;
-                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
-            }
-            part(Picture; "LT NW5 Picture")
-            {
-                ApplicationArea = All;
-                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
-            }
-            part(Usage; "LT NW5 Usage")
-            {
-                ApplicationArea = All;
-                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
-            }
-        }
-    }
-
-    actions
-    {
-        area(Processing)
-        {
-            action(MarkLine)
-            {
-                ApplicationArea = All;
-                Visible = (Rec.Source = Rec.Source::Manual) and (Rec."Source No." <> 0);
-
-                trigger OnAction()
-                begin
-                    StampMark(Rec);
-                    CurrPage.Update(false);
-                end;
-            }
-            action(ClearNote)
-            {
-                ApplicationArea = All;
-                Caption = 'Clear Note';
-
-                trigger OnAction()
-                begin
-                    Rec.Note := '';
-                    CurrPage.Update(true);
-                end;
-            }
-        }
-    }
-
-    trigger OnOpenPage()
-    begin
-        Opened := true;
-        ValueEditable := true;
-    end;
-
-    trigger OnAfterGetRecord()
-    begin
-        Kind := '';
-        if Opened and (Rec.Note <> '') then
-            Kind := 'Noted';
-    end;
-
-    trigger OnDeleteRecord(): Boolean
-    begin
-        exit(true);
-    end;
-
-    local procedure StampMark(Line: Record "LT NW5 Line")
-    var
-        Other: Record "LT NW5 Line";
-    begin
-        Other.Get(Line."Group Code", Line."Entry No.");
-        Other.Mark := 'Stamped';
-        Other.Modify();
-    end;
-
-    var
-        Opened: Boolean;
-        ValueEditable: Boolean;
-        Kind: Text;
-}
-
-codeunit 50101 "LT NW9 Relation Opener"
-{
-    procedure Open(GroupCode: Code[10])
-    var
-        Line: Record "LT NW5 Line";
-    begin
-        Line.SetRange("Group Code", GroupCode);
-        Page.RunModal(Page::"LT NW9 Relation Lines", Line);
-    end;
-}
-
-// The LT NW4 Cue And page without MarkLine's Visible: the cue part of 1908 beside no joined Visible.
-
-page 50102 "LT NW9 Cue Plain Lines"
+page 54662 "LT NW9 Cue Unjoined Lines"
 {
     AutoSplitKey = true;
     Caption = 'Lines';
@@ -383,20 +254,21 @@ page 50102 "LT NW9 Cue Plain Lines"
         KindHeader: array[2] of Text[30];
 }
 
-codeunit 50103 "LT NW9 Cue Plain Opener"
+codeunit 54663 "LT NW9 Cue Unjoined Opener"
 {
     procedure Open(GroupCode: Code[10])
     var
         Line: Record "LT NW4 Line";
     begin
         Line.SetRange("Group Code", GroupCode);
-        Page.RunModal(Page::"LT NW9 Cue Plain Lines", Line);
+        Page.RunModal(Page::"LT NW9 Cue Unjoined Lines", Line);
     end;
 }
 
-// The plain Usage part with an OnPageBackgroundTaskError.
+// The LT NW4 Usage part (:260 there) that also declares the OnPageBackgroundTaskError trigger of the part of
+// ListNewLineExtraCodeCodedTaskError.al (:165-:169).
 
-page 50104 "LT NW9 Task Error Usage"
+page 54664 "LT NW9 Task Error Usage"
 {
     Caption = 'Line Usage';
     Editable = false;
@@ -453,8 +325,9 @@ page 50104 "LT NW9 Task Error Usage"
             Usage := Results.Get('Count');
     end;
 
-    trigger OnPageBackgroundTaskError(TaskId: Integer; ErrorCode: Text; ErrorText: Text; ErrorCallStack: Text; var IsHandled: Boolean)
+    trigger OnPageBackgroundTaskError(ErroredTaskId: Integer; ErrorCode: Text; ErrorText: Text; ErrorCallStack: Text; var IsHandled: Boolean)
     begin
+        Usage := 'Failed';
         IsHandled := true;
     end;
 
@@ -471,9 +344,9 @@ page 50104 "LT NW9 Task Error Usage"
         TempTotal: Record "LT NW4 Detail" temporary;
 }
 
-// The LT NW4 Array And page whose third FactBox is the part above.
+// The LT NW4 Array And page (:602 there) whose third FactBox is the part above.
 
-page 50105 "LT NW9 Task Error Lines"
+page 54665 "LT NW9 Task Error Lines"
 {
     AutoSplitKey = true;
     Caption = 'Lines';
@@ -698,7 +571,7 @@ page 50105 "LT NW9 Task Error Lines"
         KindHeader: array[2] of Text[30];
 }
 
-codeunit 50106 "LT NW9 Task Error Opener"
+codeunit 54666 "LT NW9 Task Error Opener"
 {
     procedure Open(GroupCode: Code[10])
     var
@@ -709,9 +582,11 @@ codeunit 50106 "LT NW9 Task Error Opener"
     end;
 }
 
-// The LT NW4 Cue Usage part with the layout of the repro of ListNewLineExtraCodeCodedCueGroupPart.al (:996).
+// The LT NW4 Cue Usage part (:349 there) with the layout of the LT NZ8 Usage part of
+// ListNewLineExtraCodeCodedCueGroupPart.al (:197-:211): the Usage field with ApplicationArea alone, and the cuegroup
+// without its Caption and its Total field.
 
-page 50107 "LT NW9 Repro Cue Usage"
+page 54667 "LT NW9 Cue Layout Usage"
 {
     Caption = 'Line Usage';
     Editable = false;
@@ -769,14 +644,12 @@ page 50107 "LT NW9 Repro Cue Usage"
     var
         TaskId: Integer;
         Usage: Text;
-        UsageStyle: Text;
-        TempTotal: Record "LT NW4 Detail" temporary;
         Hits: Integer;
 }
 
-// The LT NW4 Cue And page whose third FactBox is the part above.
+// The LT NW4 Cue And page (:1080 there) whose third FactBox is the part above.
 
-page 50108 "LT NW9 Repro Cue Lines"
+page 54668 "LT NW9 Cue Layout Lines"
 {
     AutoSplitKey = true;
     Caption = 'Lines';
@@ -891,7 +764,7 @@ page 50108 "LT NW9 Repro Cue Lines"
                 ApplicationArea = All;
                 SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
             }
-            part(Usage; "LT NW9 Repro Cue Usage")
+            part(Usage; "LT NW9 Cue Layout Usage")
             {
                 SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
             }
@@ -1001,20 +874,21 @@ page 50108 "LT NW9 Repro Cue Lines"
         KindHeader: array[2] of Text[30];
 }
 
-codeunit 50109 "LT NW9 Repro Cue Opener"
+codeunit 54669 "LT NW9 Cue Layout Opener"
 {
     procedure Open(GroupCode: Code[10])
     var
         Line: Record "LT NW4 Line";
     begin
         Line.SetRange("Group Code", GroupCode);
-        Page.RunModal(Page::"LT NW9 Repro Cue Lines", Line);
+        Page.RunModal(Page::"LT NW9 Cue Layout Lines", Line);
     end;
 }
 
-// The LT NW4 Array And page whose Kind and KindHeader are arrays of two Text elements with no length.
+// The LT NW4 Array And page (:602 there) whose Kind and KindHeader are arrays of two Text elements with no length
+// instead of Text[30].
 
-page 50112 "LT NW9 Text Array Lines"
+page 54670 "LT NW9 Text Array Lines"
 {
     AutoSplitKey = true;
     Caption = 'Lines';
@@ -1239,7 +1113,7 @@ page 50112 "LT NW9 Text Array Lines"
         KindHeader: array[2] of Text;
 }
 
-codeunit 50113 "LT NW9 Text Array Opener"
+codeunit 54671 "LT NW9 Text Array Opener"
 {
     procedure Open(GroupCode: Code[10])
     var
@@ -1250,9 +1124,9 @@ codeunit 50113 "LT NW9 Text Array Opener"
     end;
 }
 
-// The LT NW4 Indirect Usage part whose StartCount is not local.
+// The LT NW4 Indirect Usage part (:434 there) whose StartCount is not local.
 
-page 50114 "LT NW9 Global Indirect Usage"
+page 54672 "LT NW9 Global Indirect Usage"
 {
     Caption = 'Line Usage';
     Editable = false;
@@ -1328,9 +1202,9 @@ page 50114 "LT NW9 Global Indirect Usage"
         TempTotal: Record "LT NW4 Detail" temporary;
 }
 
-// The LT NW4 Indirect And page whose third FactBox is the part above.
+// The LT NW4 Indirect And page (:1558 there) whose third FactBox is the part above.
 
-page 50115 "LT NW9 Global Indirect Lines"
+page 54673 "LT NW9 Global Indirect Lines"
 {
     AutoSplitKey = true;
     Caption = 'Lines';
@@ -1555,7 +1429,7 @@ page 50115 "LT NW9 Global Indirect Lines"
         KindHeader: array[2] of Text[30];
 }
 
-codeunit 50116 "LT NW9 Global Indirect Opener"
+codeunit 54674 "LT NW9 Global Indirect Opener"
 {
     procedure Open(GroupCode: Code[10])
     var
@@ -1566,7 +1440,163 @@ codeunit 50116 "LT NW9 Global Indirect Opener"
     end;
 }
 
-codeunit 50110 "LT NW9 Tests"
+// The LT NW5 And page (:3090 there) with a Caption on ClearNote, an action beside the joined MarkLine that has none
+// there.
+
+page 54675 "LT NW9 Relation Lines"
+{
+    PageType = List;
+    SourceTable = "LT NW5 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+    Caption = 'Lines';
+    Editable = true;
+    Extensible = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+                    Editable = ValueEditable;
+                    Lookup = false;
+                    ToolTip = 'Specifies the value.';
+                    TableRelation = "LT NW5 Choice".Value where("Group Code" = field("Group Code"), "Line Entry No." = field("Entry No."), "Slot No." = field("Slot No."), Active = const(true), Blocked = const(false), "Choice Type" = const(Listed));
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT NW5 Stamper";
+                        Applier: Codeunit "LT NW5 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Checked; Rec.Checked) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT NW5 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT NW5 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT NW5 Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+                Visible = (Rec.Source = Rec.Source::Manual) and (Rec."Source No." <> 0);
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+                Caption = 'Clear Note';
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+        ValueEditable := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT NW5 Line")
+    var
+        Other: Record "LT NW5 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        ValueEditable: Boolean;
+        Kind: Text;
+}
+
+codeunit 54676 "LT NW9 Relation Opener"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT NW5 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT NW9 Relation Lines", Line);
+    end;
+}
+
+codeunit 54677 "LT NW9 Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1576,10 +1606,10 @@ codeunit 50110 "LT NW9 Tests"
         TypedValue: Text;
 
     [Test]
-    [HandlerFunctions('CuePlainHandler')]
-    procedure NewLine_JoinedBesideCuePartWithoutTheJoinedVisible()
+    [HandlerFunctions('CueUnjoinedHandler')]
+    procedure NewLine_CueGroupFactBoxWithoutActionVisibleJoined_ShowsAndSavesTheRow()
     var
-        Opener: Codeunit "LT NW9 Cue Plain Opener";
+        Opener: Codeunit "LT NW9 Cue Unjoined Opener";
     begin
         Initialize();
         Opener.Open('G1');
@@ -1591,7 +1621,7 @@ codeunit 50110 "LT NW9 Tests"
 
     [Test]
     [HandlerFunctions('ClearNoteVisibleHandler')]
-    procedure NewLine_JoinedBesideVisibleReadOfAnActionThatIsNotJoined()
+    procedure NewLine_ActionVisibleJoinedWithAndBesideArrayElementControlReadingOtherActionVisible_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT NW4 Array And Opener";
     begin
@@ -1605,7 +1635,7 @@ codeunit 50110 "LT NW9 Tests"
 
     [Test]
     [HandlerFunctions('TaskErrorHandler')]
-    procedure NewLine_JoinedBesideAnArrayElementAndAFactBoxWithATaskErrorTrigger()
+    procedure NewLine_ActionVisibleJoinedWithAndBesideArrayElementControlAndTaskErrorFactBox_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT NW9 Task Error Opener";
     begin
@@ -1617,8 +1647,50 @@ codeunit 50110 "LT NW9 Tests"
         Check('stamps', 'Value V;', Stamps());
     end;
 
+    [Test]
+    [HandlerFunctions('CueLayoutHandler')]
+    procedure NewLine_ActionVisibleJoinedWithAndBesideCueGroupFactBoxInCueGroupPartLayout_ShowsAndSavesTheRow()
+    var
+        Opener: Codeunit "LT NW9 Cue Layout Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A visible=No value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 visible=No ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('TextArrayHandler')]
+    procedure NewLine_ActionVisibleJoinedWithAndBesideElementOfUnsizedTextArray_ShowsAndSavesTheRow()
+    var
+        Opener: Codeunit "LT NW9 Text Array Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A visible=No value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 visible=No ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('GlobalIndirectHandler')]
+    procedure NewLine_ActionVisibleJoinedWithAndBesideFactBoxEnqueuingThroughGlobalProcedure_ShowsAndSavesTheRow()
+    var
+        Opener: Codeunit "LT NW9 Global Indirect Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A visible=No value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 visible=No ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
     [ModalPageHandler]
-    procedure CuePlainHandler(var Lines: TestPage "LT NW9 Cue Plain Lines")
+    procedure CueUnjoinedHandler(var Lines: TestPage "LT NW9 Cue Unjoined Lines")
     begin
         Lines.New();
         Lines.Name.SetValue('A');
@@ -1660,50 +1732,8 @@ codeunit 50110 "LT NW9 Tests"
         Lines.OK().Invoke();
     end;
 
-    [Test]
-    [HandlerFunctions('ReproCueHandler')]
-    procedure NewLine_JoinedBesideTheCuePartOfTheCueGroupRepro()
-    var
-        Opener: Codeunit "LT NW9 Repro Cue Opener";
-    begin
-        Initialize();
-        Opener.Open('G1');
-        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A visible=No value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 visible=No ', Shown);
-        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
-        Check('details', 'A1;A2;', Details());
-        Check('stamps', 'Value V;', Stamps());
-    end;
-
-    [Test]
-    [HandlerFunctions('TextArrayHandler')]
-    procedure NewLine_JoinedBesideAnElementOfAnArrayOfTextWithNoLength()
-    var
-        Opener: Codeunit "LT NW9 Text Array Opener";
-    begin
-        Initialize();
-        Opener.Open('G1');
-        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A visible=No value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 visible=No ', Shown);
-        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
-        Check('details', 'A1;A2;', Details());
-        Check('stamps', 'Value V;', Stamps());
-    end;
-
-    [Test]
-    [HandlerFunctions('GlobalIndirectHandler')]
-    procedure NewLine_JoinedBesideAFactBoxEnqueuingThroughAProcedureThatIsNotLocal()
-    var
-        Opener: Codeunit "LT NW9 Global Indirect Opener";
-    begin
-        Initialize();
-        Opener.Open('G1');
-        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A visible=No value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 visible=No ', Shown);
-        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
-        Check('details', 'A1;A2;', Details());
-        Check('stamps', 'Value V;', Stamps());
-    end;
-
     [ModalPageHandler]
-    procedure ReproCueHandler(var Lines: TestPage "LT NW9 Repro Cue Lines")
+    procedure CueLayoutHandler(var Lines: TestPage "LT NW9 Cue Layout Lines")
     begin
         Lines.New();
         Lines.Name.SetValue('A');
@@ -1799,7 +1829,7 @@ codeunit 50110 "LT NW9 Tests"
     end;
 }
 
-codeunit 50111 "LT NW9 Relation Tests"
+codeunit 54678 "LT NW9 Relation Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1810,7 +1840,7 @@ codeunit 50111 "LT NW9 Relation Tests"
 
     [Test]
     [HandlerFunctions('RelationHandler')]
-    procedure NewLine_JoinedBesideATableRelationOffTheSixConditionPage()
+    procedure NewLine_ActionVisibleJoinedWithAndBesideLaterSetValueRelatedNoRowAndCaptionedOtherAction_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT NW9 Relation Opener";
     begin
@@ -1882,58 +1912,6 @@ codeunit 50111 "LT NW9 Relation Tests"
             repeat
                 Result += Stamp.Text + ';';
             until Stamp.Next() = 0;
-    end;
-
-    // Inserts the choice Value for group G1 and the line the next new line becomes plus Offset, active or not: the line's
-    // AutoIncrement number is read from a row inserted and deleted in another group first.
-    local procedure AddChoice(Offset: Integer; Active: Boolean; Value: Text[30])
-    var
-        Line: Record "LT NW5 Line";
-        Choice: Record "LT NW5 Choice";
-    begin
-        Line."Group Code" := 'G0';
-        Line.Insert();
-        Choice."Group Code" := 'G1';
-        Choice."Line Entry No." := Line."Entry No." + 1 + Offset;
-        Choice.Value := Value;
-        Choice.Active := Active;
-        Choice."Choice Type" := Choice."Choice Type"::Listed;
-        Choice.Insert();
-        Line.Delete();
-        Commit();
-    end;
-
-    // Whether the choice row's line is the line the page saved: same or other.
-    local procedure AddSlotChoice(Offset: Integer; Slot: Integer; Blocked: Boolean)
-    var
-        Line: Record "LT NW5 Line";
-        Choice: Record "LT NW5 Choice";
-    begin
-        Line."Group Code" := 'G0';
-        Line.Insert();
-        Choice."Group Code" := 'G1';
-        Choice."Line Entry No." := Line."Entry No." + 1 + Offset;
-        Choice.Value := 'V';
-        Choice.Active := true;
-        Choice."Slot No." := Slot;
-        Choice.Blocked := Blocked;
-        Choice."Choice Type" := Choice."Choice Type"::Listed;
-        Choice.Insert();
-        Line.Delete();
-        Commit();
-    end;
-
-    local procedure ChoiceLine(): Text
-    var
-        Line: Record "LT NW5 Line";
-        Choice: Record "LT NW5 Choice";
-    begin
-        Line.SetRange("Group Code", 'G1');
-        if not (Line.FindFirst() and Choice.FindFirst()) then
-            exit('none');
-        if Choice."Line Entry No." = Line."Entry No." then
-            exit('same');
-        exit('other');
     end;
 
     local procedure Check(What: Text; Expected: Text; Actual: Text)
