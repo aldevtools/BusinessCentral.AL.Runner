@@ -2,6 +2,7 @@
 //!
 //! Expressions, constants, operands, controls. Entry points: `expr`, `constant`.
 use super::*;
+use al_builtins::native::LabelDecl;
 use al_syntax::ast::NodeText;
 
 impl Lowerer<'_> {
@@ -548,31 +549,75 @@ impl Lowerer<'_> {
         self.label_read_xliff(text, translatable, object, None, None)
     }
 
-    /// The XLIFF unit id of the local (or `global`) Label `name`, where it is known, and its `MaxLength` for a global Label of
-    /// a codeunit: the one shape corpus PR 1862 LabelsWithMaxLength measures (assumption `xliff-label-cut-to-maxlength`). A
-    /// local Label and a Label of another object kind pass no MaxLength and keep the whole text.
-    fn label_unit(&self, name: &str, global: bool) -> (Option<String>, Option<u32>) {
+    /// The XLIFF unit id of the local (or `global`) Label `name`, where it is known, and its `MaxLength` with its declaration
+    /// where [`Self::label_decl`] names one (al-builtins `label_within_max_length` cuts the translation in those). Any other
+    /// Label passes no MaxLength and keeps the whole text.
+    fn label_unit(&self, name: &str, global: bool) -> (Option<String>, Option<(u32, LabelDecl)>) {
         match global {
             true => (
                 self.global_label_xliff.get(name).cloned(),
-                (self.ws.objects[self.oi].kind == ObjKind::Codeunit)
-                    .then(|| self.global_maxlength_labels.get(name).copied())
-                    .flatten(),
+                self.global_maxlength_labels
+                    .get(name)
+                    .copied()
+                    .zip(self.label_decl(None)),
             ),
-            false => (self.local_label_xliff.get(name).cloned(), None),
+            false => (
+                self.local_label_xliff.get(name).cloned(),
+                self.local_maxlength_labels
+                    .get(name)
+                    .and_then(|(max, decl)| decl.map(|d| (*max, d))),
+            ),
+        }
+    }
+
+    /// The declaration of a Label of the object being lowered (`routine`: a local of that routine) whose translation
+    /// al-builtins `label_within_max_length` may cut to MaxLength, by equality on each fact the probes measured:
+    /// - a global of a codeunit (corpus PR 1862 TranslatedCaptionsDa.al LabelsWithMaxLength); of subtype Normal, no Subtype
+    ///   or `Subtype = Normal` (corpus PR 1880 LabelMaxLengthShapesDa.al:67-73);
+    /// - a local of a `procedure` with no access modifier and no attributes in a codeunit of subtype Normal (PR 1880
+    ///   LabelMaxLengthShapesDa.al:90-95; a routine not declared in the object body has no XLIFF id, `label_xliff_id`);
+    /// - a global of a table with no TableType (PR 1880 LabelMaxLengthShapesDa.al:28-43);
+    /// - a global of a page with `PageType = Card` and no SourceTable (PR 1880 LabelMaxLengthShapesDa.al:52-58).
+    ///
+    /// `None` for every other declaration.
+    pub(crate) fn label_decl(&self, routine: Option<&ast::Routine>) -> Option<LabelDecl> {
+        let obj = self.ws.object_ast(self.oi);
+        let prop = |name: &str| {
+            obj.properties()
+                .find(|p| p.name().eq_ignore_ascii_case(name))
+                .map(|p| p.value_text().trim().to_string())
+        };
+        let normal_codeunit = prop("Subtype").is_none_or(|v| v.eq_ignore_ascii_case("Normal"));
+        let plain_procedure = |r: &ast::Routine| {
+            !r.is_trigger() && !r.is_local() && !r.is_internal() && !r.is_protected() && r.attributes().next().is_none()
+        };
+        match (self.ws.objects[self.oi].kind, routine) {
+            (ObjKind::Codeunit, None) if normal_codeunit => Some(LabelDecl::NormalCodeunitGlobal),
+            (ObjKind::Codeunit, None) => Some(LabelDecl::CodeunitGlobal),
+            (ObjKind::Codeunit, Some(r)) if normal_codeunit && plain_procedure(r) => {
+                Some(LabelDecl::NormalCodeunitProcedureLocal)
+            }
+            (ObjKind::Table, None) if prop("TableType").is_none() => Some(LabelDecl::NormalTableGlobal),
+            (ObjKind::Page, None)
+                if prop("PageType").is_some_and(|v| v.eq_ignore_ascii_case("Card"))
+                    && prop("SourceTable").is_none() =>
+            {
+                Some(LabelDecl::CardPageGlobal)
+            }
+            _ => None,
         }
     }
 
     /// [`Self::label_read`] of a Label whose XLIFF unit id is `xliff` when it is known: the read takes the text a translation
-    /// file of the app gives in the language in force (ADR-053 step 2). The Label's `MaxLength`, when it declares one, goes
-    /// along after the id (al-builtins `System.TranslatedText#1` cuts a longer translation to it).
+    /// file of the app gives in the language in force (ADR-053 step 2). The Label's `MaxLength` and declaration, where
+    /// [`Self::label_unit`] gives them, go along after the id (al-builtins `System.TranslatedText#1` cuts a longer translation).
     pub(crate) fn label_read_xliff(
         &self,
         text: String,
         translatable: bool,
         object: usize,
         xliff: Option<String>,
-        max_length: Option<u32>,
+        max_length: Option<(u32, LabelDecl)>,
     ) -> L<ir::Expr> {
         let value = ir::Expr::Const(ir::Const::Text(text.clone()));
         if !translatable {
@@ -581,8 +626,9 @@ impl Lowerer<'_> {
         let mut read = self.translated_text(value, object, format!("the Label '{text}'"))?;
         if let (Some(id), ir::Expr::Builtin { args, .. }) = (xliff, &mut read) {
             args.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Text(id))));
-            if let Some(max) = max_length.and_then(|m| i32::try_from(m).ok()) {
+            if let Some((max, decl)) = max_length.and_then(|(m, d)| Some((i32::try_from(m).ok()?, d))) {
                 args.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(max))));
+                args.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(decl.code()))));
             }
         }
         Ok(read)

@@ -50,10 +50,15 @@ pub(crate) struct TestCtx {
     /// What `codeunit_procedure` answers: the procedures every codeunit declares and whether it is of the app under test;
     /// `None` as for a codeunit that was not compiled.
     pub(crate) procedures: Option<(&'static [&'static str], bool)>,
+    /// What `language` answers: `None` as before any `GlobalLanguage` (1033).
+    pub(crate) language: Option<i32>,
 }
 impl FormatCtx for TestCtx {
     fn enum_name(&self, _id: u32, o: i32) -> String {
         format!("E{o}")
+    }
+    fn language(&self) -> i32 {
+        self.language.unwrap_or(1033)
     }
 }
 impl Ctx for TestCtx {
@@ -571,4 +576,75 @@ fn clear_of_a_with_events_timer_unassigns_only_a_timer() {
         Err(Signal::Unsupported(why)) => assert!(why.contains("WithEvents Timer"), "{why}"),
         other => panic!("{other:?}"),
     }
+}
+
+/// The translated Label cut (`registry::label_within_max_length`): what each declaration, maxwidth and target gives under
+/// 1030, as UTF-16 units. The served shapes are corpus PR 1862 LabelsWithMaxLength and corpus PR 1880
+/// LabelMaxLengthShapesDa.al; every other shape keeps the whole target (main's answer).
+fn label_cut(language: i32, text: &str, max: usize, width: Option<u32>, decl: LabelDecl) -> Vec<u16> {
+    let c = TestCtx {
+        language: Some(language),
+        ..TestCtx::default()
+    };
+    super::registry::label_within_max_length(&c, text.to_string(), (max, width), decl).units()
+}
+
+fn units(s: &str) -> Vec<u16> {
+    s.encode_utf16().collect()
+}
+
+#[test]
+fn label_cut_serves_the_measured_shapes() {
+    // PR 1862: a codeunit global with maxwidth equal to MaxLength, on any codeunit subtype (main's shape).
+    for decl in [LabelDecl::CodeunitGlobal, LabelDecl::NormalCodeunitGlobal] {
+        assert_eq!(label_cut(1030, "Abcdef", 3, Some(3), decl), units("Abc"));
+    }
+    // PR 1880 LabelMaxLengthShapesDa.al:139-200: a Normal codeunit global with no, a smaller and a larger maxwidth.
+    for width in [None, Some(3), Some(10)] {
+        assert_eq!(
+            label_cut(1030, "Abcdefgh", 6, width, LabelDecl::NormalCodeunitGlobal),
+            units("Abcdef")
+        );
+    }
+    // PR 1880 LabelMaxLengthShapesDa.al:202-263: a local, a table and a page Label with maxwidth equal to MaxLength.
+    for decl in [
+        LabelDecl::NormalCodeunitProcedureLocal,
+        LabelDecl::NormalTableGlobal,
+        LabelDecl::CardPageGlobal,
+    ] {
+        assert_eq!(label_cut(1030, "Abcdef", 3, Some(3), decl), units("Abc"));
+    }
+    // PR 1880 LabelMaxLengthShapesDa.al:265-290: cut at 3 UTF-16 units, the high half of U+1F600 kept.
+    assert_eq!(
+        label_cut(1030, "Ab\u{1F600}cd", 3, Some(3), LabelDecl::NormalCodeunitGlobal),
+        vec![65, 98, 0xD83D]
+    );
+}
+
+#[test]
+fn label_cut_keeps_the_whole_target_outside_the_measured_shapes() {
+    let whole = |text: &str, max, width, decl| assert_eq!(label_cut(1030, text, max, width, decl), units(text));
+    // Another maxwidth on a codeunit of another subtype, a local, a table and a page Label.
+    whole("Abcdefgh", 6, None, LabelDecl::CodeunitGlobal);
+    whole("Abcdefgh", 6, Some(10), LabelDecl::CodeunitGlobal);
+    for decl in [
+        LabelDecl::NormalCodeunitProcedureLocal,
+        LabelDecl::NormalTableGlobal,
+        LabelDecl::CardPageGlobal,
+    ] {
+        whole("Abcdef", 3, None, decl);
+        whole("Abcdef", 3, Some(6), decl);
+        // A target outside the BMP on any declaration but a Normal codeunit's global.
+        whole("Ab\u{1F600}cd", 3, Some(3), decl);
+    }
+    whole("Ab\u{1F600}cd", 3, Some(3), LabelDecl::CodeunitGlobal);
+    // A target outside the BMP whose unit's maxwidth is not MaxLength.
+    whole("Ab\u{1F600}cd", 3, None, LabelDecl::NormalCodeunitGlobal);
+    // No more characters than MaxLength, though more UTF-16 units.
+    whole("Ab\u{1F600}", 3, Some(3), LabelDecl::NormalCodeunitGlobal);
+    // Another language.
+    assert_eq!(
+        label_cut(1033, "Abcdefgh", 6, None, LabelDecl::NormalCodeunitGlobal),
+        units("Abcdefgh")
+    );
 }

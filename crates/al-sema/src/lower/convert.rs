@@ -563,7 +563,10 @@ impl<'a> Lowerer<'a> {
         let (no_node, value) = no;
         let form = |lw: &Self, node: &SyntaxNode| -> (bool, bool) {
             match lw.res(node) {
-                Some(Res::Local(n)) => (lw.local_textconsts.contains(n), lw.local_maxlength_labels.contains(n)),
+                Some(Res::Local(n)) => (
+                    lw.local_textconsts.contains(n),
+                    lw.local_maxlength_labels.contains_key(n),
+                ),
                 Some(Res::Global(n)) => (
                     lw.global_textconsts.contains(n),
                     lw.global_maxlength_labels.contains_key(n),
