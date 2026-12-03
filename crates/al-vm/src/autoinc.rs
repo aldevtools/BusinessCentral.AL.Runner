@@ -38,6 +38,17 @@ impl Session {
         self.autoinc = c.0;
     }
 
+    /// The tables (object index) whose AutoIncrement counter differs between this session and `other`, in any company: the
+    /// next value an insert there takes differs. al-testrun runtime/held_login.rs `against_fresh` counts them with the
+    /// tables whose rows differ (runner issue 10078).
+    pub fn auto_increment_tables_differing(&self, other: &Session) -> std::collections::BTreeSet<u32> {
+        let (mine, theirs) = (&self.autoinc, &other.autoinc);
+        (mine.iter().filter(|(k, v)| theirs.get(*k) != Some(*v)))
+            .chain(theirs.iter().filter(|(k, _)| !mine.contains_key(*k)))
+            .map(|((_, t), _)| *t)
+            .collect()
+    }
+
     /// The AutoIncrement field of the table, if it has one this runtime can drive.
     pub(crate) fn auto_increment_field(&self, t: &TableDef) -> Result<Option<usize>, Signal> {
         let schema = self.engine.program.objects[t.object as usize]

@@ -36,7 +36,7 @@ mod state;
 pub(crate) use state::*;
 mod baseline;
 mod held_login;
-pub use held_login::{HeldLogin, HeldLogins, OwnLogin};
+pub use held_login::{HELD_LOGIN_MARKS, HeldLogin, HeldLogins, OwnLogin, ThreadFollows};
 mod hub_sequences;
 mod sequence_start;
 mod sequence_tx;
@@ -887,6 +887,9 @@ pub struct Session {
     pub(crate) frames: Vec<usize>,
     /// How many of the test runner's steps around a test run now (`single_unmeasured.rs` `in_runner_step`).
     pub(crate) runner_steps: u32,
+    /// The state of `records/xrec_operation.rs`: the xRec each `Rename` left on its record variable, and whether a
+    /// `DeleteAll(true)` row's xRec was served.
+    pub(crate) xrec_operation: records::xrec_operation::XrecOperation,
     /// Set by `exec/run.rs` `run_iface` around an interface call, taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_interface_call: bool,
     /// Per argument of the next call, set by `exec/run.rs` `run_call`: where it comes from (`Session::by_value_arg_origins`);
@@ -1564,6 +1567,7 @@ impl Session {
             var_alias_watch: Vec::new(),
             frames: Vec::new(),
             runner_steps: 0,
+            xrec_operation: Default::default(),
             next_interface_call: false,
             next_arg_origins: Vec::new(),
             call_stack: Vec::new(),

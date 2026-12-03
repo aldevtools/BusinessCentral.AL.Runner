@@ -8,7 +8,7 @@
 "crates/al-builtins/src/ops.rs::arith_general" = 261
 "crates/al-deps/src/artifact.rs::load_with_artifacts" = 406
 "crates/alrunner-cli/src/args.rs::parse" = 403
-"crates/alrunner-cli/src/run.rs::test_inner" = 1310
+"crates/alrunner-cli/src/run.rs::test_inner" = 1301
 "crates/al-sema/src/check/infer.rs::infer" = 472
 "crates/al-sema/src/check/mod.rs::check_inner" = 257
 "crates/al-sema/src/lower/assemble.rs::build_shared" = 562
@@ -23,7 +23,7 @@
 "crates/al-testrun/src/reach.rs::report" = 315
 "crates/al-testrun/src/runtime/corpus.rs::compile_suites_once" = 422
 "crates/al-testrun/src/runtime/corpus.rs::run_compiled_kept" = 829
-"crates/al-testrun/src/runtime/run.rs::run_codeunit_inner" = 733
+"crates/al-testrun/src/runtime/run.rs::run_codeunit_inner" = 730
 "crates/al-version/src/gates.rs::evidence" = 419
 "crates/al-vm/src/exec/compile.rs::expr_into" = 312
 "crates/al-vm/src/exec/run.rs::run_range" = 337
