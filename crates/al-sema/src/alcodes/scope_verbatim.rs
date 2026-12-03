@@ -8,6 +8,9 @@ use crate::workspace::{Diagnostic, Workspace};
 use al_syntax::ast;
 use al_syntax::ast::NodeText;
 
+/// The text of the one AL0112 this check reports (case 4010); the must-not-compile harness checks AL0112 only for it.
+pub(super) const SCOPE_CLOUD_VERBATIM_TEXT: &str = "'@''Cloud''' is not a valid attribute";
+
 /// AL0112 for the `[Scope(@'Cloud')]` attributes of the routines of object `oi`.
 pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
     let file = ws.objects[oi].file;
@@ -23,7 +26,7 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
                     file,
                     offset_of(&args),
                     "AL0112",
-                    "'@''Cloud''' is not a valid attribute".to_string(),
+                    SCOPE_CLOUD_VERBATIM_TEXT.to_string(),
                 );
             }
         }
