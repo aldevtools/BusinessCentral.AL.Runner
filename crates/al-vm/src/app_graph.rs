@@ -316,7 +316,10 @@ fn compiled_through_implied(program: &al_ir::Program) -> (Vec<bool>, HashSet<usi
         .filter(|(_, o)| o.kind == al_ir::ObjKind::Enum && o.id.is_some_and(|id| extended.contains(&(o.kind, id))))
         .map(|(i, _)| i)
         .collect();
-    for (i, o) in program.objects.iter().enumerate().filter(|_| !enums.is_empty()) {
+    if enums.is_empty() {
+        return (out, enums);
+    }
+    for (i, o) in program.objects.iter().enumerate() {
         let mut declaration = al_ir::Object {
             globals: o.globals.clone(),
             table: o.table.clone(),
