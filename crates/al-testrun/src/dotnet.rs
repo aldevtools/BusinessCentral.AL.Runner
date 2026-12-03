@@ -238,6 +238,11 @@ impl Shared {
         if simple.is_empty() || !lock(&self.fetched).insert(simple.to_ascii_lowercase()) {
             return;
         }
+        if let Ok(r) = self.resolve()
+            && runtime_ships(&r.dotnet, &r.runtime.version, simple)
+        {
+            return;
+        }
         if let Err(why) = (fetch.0)(simple) {
             let dirs = self
                 .resolve()
@@ -398,6 +403,14 @@ pub fn probe_dirs(
 pub(crate) fn fetch_warning(simple: &str, why: &str, dirs: &[PathBuf]) -> Option<String> {
     (!dirs.iter().any(|d| holds_assembly(d, simple)))
         .then(|| format!("warning: DotNet assembly {simple} was not fetched from the BC artifacts: {why}"))
+}
+
+/// Whether the `Microsoft.NETCore.App` `version` next to `dotnet` (`shared/Microsoft.NETCore.App/<version>`) ships the
+/// assembly `simple` (such as `netstandard`): the sidecar loads it from the runtime, so no BC artifact is asked for it.
+pub(crate) fn runtime_ships(dotnet: &Path, version: &str, simple: &str) -> bool {
+    let real = std::fs::canonicalize(dotnet).unwrap_or_else(|_| dotnet.to_path_buf());
+    real.parent()
+        .is_some_and(|root| holds_assembly(&root.join("shared").join("Microsoft.NETCore.App").join(version), simple))
 }
 
 /// Whether `dir`'s top level has `<assembly>.dll` or `.exe`, as the sidecar would find it.
@@ -1761,6 +1774,33 @@ mod tests {
             probe_dirs(std::slice::from_ref(&mine), None, None, 27, None),
             vec![mine]
         );
+    }
+
+    /// Review round 2 of PR 10195: the edge gate's offline bucket runs warned "DotNet assembly netstandard was not
+    /// fetched"; the runtime the sidecar runs on ships it, so it is not fetched.
+    #[test]
+    fn an_assembly_the_runtime_ships_is_not_fetched() {
+        let t = tempfile::tempdir().unwrap();
+        let real = t.path().join("dotnet-root");
+        let fx = real.join("shared/Microsoft.NETCore.App/10.0.13");
+        std::fs::create_dir_all(&fx).unwrap();
+        std::fs::write(fx.join("netstandard.dll"), b"").unwrap();
+        std::fs::write(real.join("dotnet"), b"").unwrap();
+        assert!(runtime_ships(&real.join("dotnet"), "10.0.13", "netstandard"));
+        assert!(!runtime_ships(
+            &real.join("dotnet"),
+            "10.0.13",
+            "Microsoft.Dynamics.Nav.OpenXml"
+        ));
+        assert!(!runtime_ships(&real.join("dotnet"), "8.0.32", "netstandard"));
+        // `/usr/bin/dotnet` is a link to the install folder's `dotnet`.
+        #[cfg(unix)]
+        {
+            let bin = t.path().join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            std::os::unix::fs::symlink(real.join("dotnet"), bin.join("dotnet")).unwrap();
+            assert!(runtime_ships(&bin.join("dotnet"), "10.0.13", "netstandard"));
+        }
     }
 
     /// al-runner issue 6924: the folder al-runner fetches service-tier assemblies into comes last, after the user's
