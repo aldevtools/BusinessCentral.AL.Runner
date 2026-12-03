@@ -63,9 +63,12 @@ pub(crate) const XREC_OF_EXT_INSERT_DELETE_TRIGGER: &str = "xRec in a table exte
 /// `OnBeforeInsert` or `OnBeforeDelete`, in a shape corpus PR 1611 does not measure.
 pub(crate) const XREC_AFTER_EXT_BEFORE_UNMEASURED: &str = "xRec in a table's OnInsert or OnDelete after a table extension's OnBeforeInsert or OnBeforeDelete, in a shape the corpus does not measure";
 
-/// Whether `why` is a mark of this module.
+/// Whether `why` is a mark of this module, or `xrec_operation.rs` `XREC_AFTER_OWN_TRIGGER_WRITE`, which every reader but
+/// `Session::gettable_xrec_copy` treats as [`XREC_OF_EXT_INSERT_DELETE_TRIGGER`].
 pub(crate) fn unmeasured_trigger_xrec(why: &str) -> bool {
-    why == XREC_OF_EXT_INSERT_DELETE_TRIGGER || why == XREC_AFTER_EXT_BEFORE_UNMEASURED
+    why == XREC_OF_EXT_INSERT_DELETE_TRIGGER
+        || why == XREC_AFTER_EXT_BEFORE_UNMEASURED
+        || why == super::xrec_operation::XREC_AFTER_OWN_TRIGGER_WRITE
 }
 
 /// Rec at an `Insert(true)` or `Delete(true)` call of the shape XebXRecAfterExtBeforeTrigger.al measures (`Start`,
@@ -274,6 +277,7 @@ impl Session {
         self.ext_xrec_triggers > 0
             && self.running_xrecs(table, rc).iter().any(|(_, x)| {
                 matches!(x.borrow().unpinned_buffer, Some(w) if w == XREC_OF_EXT_INSERT_DELETE_TRIGGER
+                        || w == super::xrec_operation::XREC_AFTER_OWN_TRIGGER_WRITE
                         || w == super::insert_delete_xrec::XREC_OF_INSERT_DELETE_CALL)
             })
     }

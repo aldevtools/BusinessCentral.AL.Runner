@@ -38,11 +38,29 @@
 //! tables are not measured); a call on any other variable keeps main's blank xRec. A served call that changes the view of
 //! its xRec (a filter, a key) ends the slot: not measured, main's blank xRec after it.
 //!
+//! (3) xRec in a table extension's insert or delete trigger after the table's own `OnInsert` or `OnDelete` wrote a field of
+//! its xRec. BC hands the triggers after it the xRec as the own trigger left it (1876 Kept_Insert_ThenTriggerWrites :1630,
+//! `E.I` and `E.AI x=A/NA/1/TW`; Kept_Delete_ThenTriggerWrites :1688, `E.D` and `E.AD x=A/OA/1/TW`; the write is
+//! XRecGapsObjects.al:30-48 `xRec.FldC := 'TW'`). Main's rule ends the served xRec there and gives those triggers its
+//! refusing blank xRec. Served ([`Session::own_trigger_write_served`]) only in the cells' shape, every fact by equality: a
+//! single `Insert(true)` or `Delete(true)` statement of a `[Test]` method that `insert_delete_xrec.rs` measures, the own
+//! trigger got the call's xRec, a normal record of the session company with no filters, no marks, the primary key in
+//! ascending order; a table outside Microsoft's apps with one table extension in the table's app that declares the six
+//! insert and delete triggers, and one bound manual subscriber on each of the call's two table events (XRecGapsObjects.al
+//! :63-115, :642-680); the own trigger names xRec only in field reads, field assignments and by-value call arguments, no
+//! procedure of the table names it, and the trigger left xRec's view as it got it with exactly one Code field outside the
+//! primary key changed. The later extension triggers get those fields with the mark [`XREC_AFTER_OWN_TRIGGER_WRITE`], which
+//! every reader treats as main's refusing mark (`ext_trigger_xrec.rs` `unmeasured_trigger_xrec`) except the cells' read:
+//! `RecordRef.GetTable` of a Variant that holds it ([`Session::gettable_xrec_copy`]), while an extension trigger whose xRec
+//! holds those values runs (the cells read it in `E.I`, `E.AI`, `E.D` and `E.AD`; a copy read after the operation is not
+//! measured and keeps main's refusal). The served xRec ends when an extension trigger leaves it changed.
+//!
 //! Entry points: `refs.rs` `variant_record_into_ref` ([`Session::gettable_xrec_copy`]), `records/by_value_view.rs`
 //! `by_value_ref_runs` ([`ref_method_measured`]), `insert_delete_xrec.rs` `run_insert_delete_ext_trigger`
 //! ([`XrecOperation::note_delete_all_row_xrec`]), the Rename arm of `op_inner.rs` ([`Session::renamed`]),
 //! `nested_validate.rs` `table_proc_xrec` ([`Session::rename_rest_xrec`]), `interp.rs` after a plain table procedure call
-//! ([`Session::left_rename_rest_call`]).
+//! ([`Session::left_rename_rest_call`]), `insert_delete_xrec.rs` `run_insert_delete_table_trigger`
+//! ([`Session::own_trigger_write_served`]).
 
 use super::XrecView;
 use super::insert_delete_xrec::XREC_OF_INSERT_DELETE_CALL;
@@ -51,13 +69,91 @@ use crate::records::Rec;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::record_fields::Fields;
-use al_builtins::value::{RecordState, Value};
+use al_builtins::value::{RecordState, RtType, Value};
+use al_ir::{Arg, Expr, Place};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 /// The `RecordState::unpinned_buffer` reason of a RecordRef that took a served extension trigger's xRec through a Variant
 /// (clause (1) above).
 pub(crate) const XREC_OPERATION_REF: &str = "a RecordRef that took the xRec of a table extension's insert or delete trigger: only RecordRef.Number, RecordRef.Field and FieldRef.Value are measured";
+
+/// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger after the table's own
+/// trigger wrote a field of its xRec (clause (3) above). Every reader treats it as `ext_trigger_xrec.rs`
+/// `XREC_OF_EXT_INSERT_DELETE_TRIGGER` but [`Session::gettable_xrec_copy`].
+pub(crate) const XREC_AFTER_OWN_TRIGGER_WRITE: &str = "xRec in a table extension's insert or delete trigger after the table's own trigger wrote it: only RecordRef.GetTable of a Variant that holds it is measured";
+
+/// The six table extension triggers the extension of 1876's Kept Row table declares among its insert and delete triggers
+/// (XRecGapsObjects.al:63-115).
+const KEPT_ROW_EXT_TRIGGERS: [&str; 6] = [
+    "OnBeforeInsert",
+    "OnInsert",
+    "OnAfterInsert",
+    "OnBeforeDelete",
+    "OnDelete",
+    "OnAfterDelete",
+];
+
+/// The facts of a measured `Insert(true)` or `Delete(true)` call (`insert_delete_xrec.rs`) at the end of the table's own
+/// `OnInsert` or `OnDelete` that changed its xRec (clause (3)).
+pub(super) struct OwnTriggerWrite<'a> {
+    /// The table object and the routine of its trigger that ran.
+    pub(super) table: usize,
+    pub(super) trigger: usize,
+    /// The two table events the call raises (`insert_delete_xrec.rs` `CallKind::events`).
+    pub(super) events: [&'static str; 2],
+    /// `Session::call_stack` length at the call.
+    pub(super) depth: usize,
+    /// The call is one `Insert(true)` or `Delete(true)` statement (no row of a `DeleteAll`) on a table outside Microsoft's apps,
+    /// and the trigger got the call's xRec.
+    pub(super) served: bool,
+    /// The xRec the trigger got (its fields and view) and left, and Rec.
+    pub(super) got: (&'a [Value], &'a XrecView),
+    pub(super) left: &'a RecordState,
+    pub(super) rec: &'a RecordState,
+}
+
+/// Whether the record of a call has the view of the cells of clause (3): a normal record of the session company with no
+/// filters, filter group 0, no marks, not MarkedOnly, the primary key in ascending order (Kept_Insert_ThenTriggerWrites
+/// :1630-1645 `R.Init` .. `R.Insert(true)`, Kept_Delete_ThenTriggerWrites :1688-1701 `R.Get('A')` .. `R.Delete(true)`).
+fn view_of_kept_cells(r: &RecordState) -> bool {
+    !r.temporary && r.filters.is_empty() && view_of_1864(r)
+}
+
+/// Whether the routine `trigger` of table object `table` names its xRec only in field reads, field assignments and Variant
+/// arguments by value of a call (`Log.Site('T.I', Rec, xRec)` and `xRec.FldC := 'TW'`, XRecGapsObjects.al:30-48), and calls
+/// only procedures of other objects with every argument by value: no whole-record assignment, loop variable, `var` argument,
+/// method receiver, other use or call of a table procedure (which would share the xRec), so a field assignment is its only
+/// write.
+fn writes_xrec_fields_only(program: &al_ir::Program, table: usize, trigger: usize) -> bool {
+    let o = &program.objects[table];
+    let Some(slot) = o.xrec_slot else {
+        return false;
+    };
+    let whole = |p: &Place| matches!(p, Place::Global(g) if *g == slot);
+    let body = o.routines[trigger].body.stmts();
+    if !crate::effects::stmts_keep_local(body, &whole) {
+        return false;
+    }
+    let (mut loads, mut by_value, mut other) = (0usize, 0usize, false);
+    al_ir::types::for_each_expr_post(body, &mut |x| {
+        match x {
+            Expr::Load(p) if whole(p) => loads += 1,
+            Expr::Load(Place::Field(p, _)) if whole(p) => {}
+            Expr::Call { object, args, .. } => {
+                other |= *object == table || args.iter().any(|a| matches!(a, Arg::Ref(_)));
+                by_value += args
+                    .iter()
+                    .filter(|a| matches!(a, Arg::Value(Expr::Convert(RtType::Variant, v)) if matches!(&**v, Expr::Load(p) if whole(p))))
+                    .count();
+            }
+            _ => {}
+        }
+        let read = matches!(x, Expr::Load(p) if whole(p) || matches!(p, Place::Field(q, _) if whole(q)));
+        other |= !read && crate::pages::validate_xrec::expr_names_xrec(x, Some(slot), None);
+    });
+    !other && loads == by_value
+}
 
 /// The views the insert and delete cells of 1864 call on: no filters (Row_Fresh_InsertTrue :192) or a `SetRange` with both
 /// ends in filter group 0 (Row_FindSet_InsertTrue :802-816, main's filter facts `filters_as_measured`), no marks, not
@@ -128,7 +224,12 @@ impl Session {
     /// (`xrec-one-per-operation`).
     pub(crate) fn gettable_xrec_copy(&self, src: &Rec) -> Option<RecordState> {
         let s = src.borrow();
-        let served = s.unpinned_buffer == Some(XREC_OF_INSERT_DELETE_CALL) && view_of_1864(&s);
+        let marked = match s.unpinned_buffer {
+            Some(w) if w == XREC_OF_INSERT_DELETE_CALL => true,
+            Some(w) if w == XREC_AFTER_OWN_TRIGGER_WRITE => self.own_write_running(&s.fields),
+            _ => false,
+        };
+        let served = marked && view_of_1864(&s);
         if !served || self.xrec_operation.delete_all_row_xrec {
             return None;
         }
@@ -138,6 +239,41 @@ impl Session {
         super::insert_delete_xrec::served_xrec_read();
         assume(Assumption::XrecOnePerOperation);
         Some(copy)
+    }
+
+    /// Whether the table's own trigger of a measured call left the write of clause (3) on its xRec (`w`), in the cells' shape:
+    /// then the extension triggers after it get `w.left`'s fields (`insert_delete_xrec.rs` `run_insert_delete_ext_trigger`).
+    pub(super) fn own_trigger_write_served(&self, w: &OwnTriggerWrite<'_>) -> bool {
+        let objects = &self.engine.program.objects;
+        let Some(def) = objects[w.table].id.and_then(|id| self.table_def(id)) else {
+            return false;
+        };
+        let changed: Vec<usize> = (0..def.fields.len())
+            .filter(|&i| !matches!((w.left.fields.get(i), w.got.0.get(i)), (Some(a), Some(b)) if a.identical(b)))
+            .collect();
+        let one_code_field = matches!(changed.as_slice(), [i] if !def.keys[0].contains(i)
+            && def.fields[*i].id < 2_000_000_000
+            && matches!(def.fields[*i].ty, RtType::Code(_)));
+        let d = w.depth;
+        let from_test = d > 0
+            && !self.call_stack[d - 1].event
+            && self.is_test_method(self.frames[d - 1], self.call_stack[d - 1].routine);
+        let exts = objects[w.table].table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
+        let layout = matches!(exts, [e] if objects[*e].app == objects[w.table].app
+            && KEPT_ROW_EXT_TRIGGERS.iter().all(|n| objects[*e].routines.iter()
+                .any(|r| r.is_trigger && r.field.is_none() && r.name.eq_ignore_ascii_case(n))));
+        let subscribers = w.events.iter().all(|e| {
+            matches!(self.engine.events.subscribers_at(w.table, e).map(Vec::as_slice),
+                Some([s]) if s.manual && self.is_bound_object(s.object))
+        });
+        w.served
+            && from_test
+            && view_of_kept_cells(w.rec)
+            && layout
+            && subscribers
+            && XrecView::of(w.left).same(w.got.1)
+            && one_code_field
+            && writes_xrec_fields_only(&self.engine.program, w.table, w.trigger)
     }
 
     /// The end of a successful `Rename` of `rec` (the Rename arm of `op_inner.rs`): the Rename's xRec `xrec` becomes the
