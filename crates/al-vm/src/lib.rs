@@ -188,6 +188,7 @@ mod state_facts;
 mod state_render;
 mod state_stamp;
 mod table_facts;
+mod table_filter_captions;
 mod tasks;
 mod temp_blob_impl_field;
 mod temp_blob_share;
