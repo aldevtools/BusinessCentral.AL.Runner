@@ -46,8 +46,8 @@ impl<'a> Lowerer<'a> {
     }
 
     /// `ArrayLen(Array, Dimension)` with a dimension that is not a constant (assumption `arraylen-runtime-dimension`, al-runner
-    /// issue 10152 and its repro; corpus PR 1881, collections/ArrayLenRuntimeDim.al): an Integer dimension, or a Decimal one
-    /// (`Abs(-3)`; the native refuses one that is not a whole number inside the array), of an array
+    /// issue 10152 and its repro; corpus PR 1881, collections/ArrayLenRuntimeDim.al): an Integer dimension, or one typed Decimal
+    /// (`Abs(-3)`, an Integer when the call runs; the native refuses a Decimal value), of an array
     /// variable that is a local, a global, or a parameter of one dimension. A parameter of one dimension answers the length
     /// of the caller's array, as `ArrayLen(A)` does (types/W7VarArray.al); a parameter of more dimensions is refused, as
     /// the shape of the caller's array is not measured.

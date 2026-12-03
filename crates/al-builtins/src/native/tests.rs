@@ -593,10 +593,11 @@ fn array_len_with_the_lowest_integer_dimension_raises_out_of_range() {
 /// A Decimal dimension (`ArrayLen(A3, Abs(-3))`, ArrayLenRuntimeDim.al ArrayLen_DimForms `expr abs`) that is a whole number
 /// inside the array answers its length; any other Decimal dimension is not measured and refuses.
 #[test]
-fn array_len_with_a_decimal_dimension_answers_a_whole_one_inside_the_array_and_refuses_others() {
+fn array_len_with_a_decimal_dimension_value_refuses() {
+    // Corpus PR 1881 measures `ArrayLen(A3, Abs(-3))`, whose dimension is an Integer when the call runs (Abs keeps the type
+    // of its argument); no probe measures a Decimal value as the dimension.
     let lens = |d: Value| vec![d, Value::Integer(2), Value::Integer(3), Value::Integer(4)];
-    assert_eq!(int(call("System.ArrayLen#1", lens(Value::Decimal(3.into())))), 4);
-    for d in [Value::Decimal(4.into()), Value::Decimal(0.into())] {
+    for d in [Value::Decimal(3.into()), Value::Decimal(4.into()), Value::Decimal(0.into())] {
         assert!(matches!(
             call("System.ArrayLen#1", lens(d)),
             Err(Signal::Unsupported(_))

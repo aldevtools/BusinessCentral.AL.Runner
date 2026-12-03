@@ -83,26 +83,6 @@ codeunit 68154 "NAL Neighbors"
     end;
 
     [Test]
-    procedure TwoDimVarParam_RuntimeDim()
-    var
-        M: array[3, 4] of Integer;
-    begin
-        if LenOfTwoDim(M, 2) <> 4 then
-            Error('got %1', LenOfTwoDim(M, 2));
-    end;
-
-    [Test]
-    procedure BigIntegerDim()
-    var
-        A2: array[3, 4] of Integer;
-        D: BigInteger;
-    begin
-        D := 2;
-        if ArrayLen(A2, D) <> 4 then
-            Error('got %1', ArrayLen(A2, D));
-    end;
-
-    [Test]
     procedure DecimalDim_AbsWhole()
     var
         A3: array[2, 3, 4] of Text;
@@ -113,12 +93,15 @@ codeunit 68154 "NAL Neighbors"
     end;
 
     [Test]
-    procedure DecimalDim_Outside_Refused()
+    procedure DecimalDim_AbsOutside()
     var
         A2: array[3, 4] of Integer;
     begin
-        // a Decimal dimension outside the array is not measured: the runner refuses it when the call runs
+        // Abs(-3) is typed Decimal but holds an Integer when the call runs (Abs keeps the type of its argument), so it
+        // raises as the Integer dimension 3 of a 2-D array does (collections/ArrayLenRuntimeDim.al ArrayLen_DimForms `expr d+2`)
         asserterror if ArrayLen(A2, Abs(-3)) = 0 then;
+        if GetLastErrorText() <> 'The value of ARRAYLEN parameter 2 is outside of the permitted range. The current value is: 3. The permitted range is: from 1 to 2.' then
+            Error('text %1', GetLastErrorText());
     end;
 
     [Test]
@@ -148,11 +131,6 @@ codeunit 68154 "NAL Neighbors"
     begin
         exit(ArrayLen(A, Dim));
     end;
-
-    local procedure LenOfTwoDim(var M: array[3, 4] of Integer; Dim: Integer): Integer
-    begin
-        exit(ArrayLen(M, Dim));
-    end;
 }
 
 table 68155 "NAL Row"
@@ -161,4 +139,47 @@ table 68155 "NAL Row"
     {
         field(1; Id; Integer) { }
     }
+}
+
+// Shapes the runner refuses. A codeunit of their own, so that the tests above do not run after a refused test.
+codeunit 68156 "NAL Refused"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TwoDimVarParam_RuntimeDim()
+    var
+        M: array[3, 4] of Integer;
+    begin
+        if LenOfTwoDim(M, 2) <> 4 then
+            Error('got %1', LenOfTwoDim(M, 2));
+    end;
+
+    [Test]
+    procedure BigIntegerDim()
+    var
+        A2: array[3, 4] of Integer;
+        D: BigInteger;
+    begin
+        D := 2;
+        if ArrayLen(A2, D) <> 4 then
+            Error('got %1', ArrayLen(A2, D));
+    end;
+
+    [Test]
+    procedure DecimalValueDim()
+    var
+        A3: array[2, 3, 4] of Text;
+        D: Decimal;
+    begin
+        // a Decimal value as the dimension is not measured: the runner refuses it when the call runs
+        D := 3;
+        if ArrayLen(A3, D) <> 4 then
+            Error('got %1', ArrayLen(A3, D));
+    end;
+
+    local procedure LenOfTwoDim(var M: array[3, 4] of Integer; Dim: Integer): Integer
+    begin
+        exit(ArrayLen(M, Dim));
+    end;
 }
