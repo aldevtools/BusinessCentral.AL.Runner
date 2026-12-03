@@ -51,8 +51,9 @@ pub(crate) enum WatchedBy {
     /// An [`AtCall`] (part (2), corpus PR 1611): `SetRange` and `SetCurrentKey` only (XebXRecAfterExtBeforeTrigger.al:590, :627).
     ExtBeforeCall,
     /// A call of `insert_delete_xrec.rs` (corpus PR 1794): also `GetFilters`, `MarkedOnly`, `CurrentKey` and `Count`
-    /// (XRecInsDelTests.al:240, :262, after which the table's `OnInsert` reads xRec).
-    InsertDeleteCall,
+    /// (XRecInsDelTests.al:240, :262, after which the table's `OnInsert` reads xRec), and the methods of
+    /// `insert_delete_cells.rs` `CellReads::measured` (corpus PR 1829).
+    InsertDeleteCall(super::insert_delete_cells::CellReads),
 }
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger.
@@ -203,7 +204,10 @@ impl Session {
         );
         let handle = Rc::as_ptr(rec) as usize;
         for (h, touched, by) in self.ext_before_watch.borrow().iter() {
-            let measured_read = read && *by == WatchedBy::InsertDeleteCall;
+            let measured_read = match by {
+                WatchedBy::ExtBeforeCall => false,
+                WatchedBy::InsertDeleteCall(cell) => read || cell.measured(method),
+            };
             if *h == handle && !measured_read {
                 touched.set(true);
             }

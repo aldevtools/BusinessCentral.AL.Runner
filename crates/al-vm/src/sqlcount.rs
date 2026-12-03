@@ -735,12 +735,15 @@ impl SqlCounters {
         }
     }
 
-    /// A database Insert while the counters are inactive, right before it reaches the store (`ops`: the store operations
-    /// then): it brings [`SqlCounters::buffer`] up to date as a logged Insert would, so that a measurement whose first read
+    /// A database Insert while the counters are inactive (`ops`: the store operations right before it reached the store;
+    /// `None` while they are active): it brings [`SqlCounters::buffer`] up to date as a logged Insert would, so that a measurement whose first read
     /// comes after Inserts knows what they left buffered (the reporter's tests of al-runner issue 6116, SkSqlBudget.al:521:
     /// ten Inserts, then the first read). Any other store access while a row is buffered, an Insert with RunTrigger or into a
     /// table with an AutoIncrement field, or an Insert into a second table leaves it unknown.
-    pub(crate) fn pre_insert(&mut self, table: u32, plain: bool, ops: u64) {
+    pub(crate) fn pre_insert(&mut self, table: u32, plain: bool, ops: Option<u64>) {
+        let Some(ops) = ops else {
+            return;
+        };
         let touched = ops != self.pre_ops;
         self.buffer = match self.buffer {
             _ if !plain => Buffer::Unknown,
@@ -749,11 +752,8 @@ impl SqlCounters {
             Buffer::Pending(t, n) if t == table => Buffer::Pending(t, (n + 1) % BATCH),
             _ => Buffer::Unknown,
         };
-    }
-
-    /// The Insert of [`SqlCounters::pre_insert`] reached the store; `ops`: the store operations right after it.
-    pub(crate) fn pre_inserted(&mut self, ops: u64) {
-        self.pre_ops = ops;
+        // The store operations right after the Insert.
+        self.pre_ops = al_data::memory::store_ops();
     }
 
     /// Whether `m` needs its primary key noted.

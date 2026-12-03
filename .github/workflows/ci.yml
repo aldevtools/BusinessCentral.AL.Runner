@@ -398,15 +398,17 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       # Tests that read a Microsoft file (the platform's System.app, for one) take it from the pinned build in the
       # artifact cache and never download (crates/al-testfiles, ADR-013 amendment of 2026-11-10): a missing file fails
-      # them. They read the build of BC 27 only. The binary is built the way the test step builds it (the workspace's
-      # features, without the default ones), so that step does not compile it again.
+      # them. Every pinned major: a `--no-deps` run loads the platform layer (`System.app`) of the major it runs (ADR-084),
+      # and the suite runs BC 29 as well as BC 27. The key equals the one of the jobs that fetch all majors, so the entry
+      # is shared. The binary is built the way the test step builds it (the workspace's features, without the default
+      # ones), so that step does not compile it again.
       - name: Build the debug binary
         run: cargo build --workspace --no-default-features --bin al-test-cli
-      - name: Microsoft apps of the pinned BC 27 build
+      - name: Microsoft apps of every pinned BC build
         uses: ./.github/actions/bc-artifacts
         with:
           binary: ./target/debug/al-test-cli
-          versions: --bc-version 27
+          versions: --all-versions
       # Without the cli-e2e feature: `dev_tooling` runs in the corpus job and `corpus_harness` in the release-tests job.
       # The test binaries run side by side, at most one per core (`cargo test` ran them one after the other).
       # `must_not_compile` runs in release in the release-tests job: in debug it alone took 92 s.

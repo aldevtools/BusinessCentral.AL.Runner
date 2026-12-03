@@ -11,6 +11,7 @@
 //!
 //! Entry points: `format_with_string`.
 
+mod comma_point;
 mod second_dec;
 mod separators;
 mod std_comma;
@@ -227,7 +228,24 @@ fn format_codes(
     v: &Value,
     length: i32,
     template: &str,
+    places: (u32, bool),
+    ctx: &dyn FormatCtx,
+) -> Result<String, String> {
+    // The `<Comma,x>` cells of corpus PR 1842 that the strings below refuse (owner: `comma_point`).
+    if let Some(r) = comma_point::serve(v, length, template, places, ctx) {
+        return r;
+    }
+    format_pieces(v, length, template, places, &[], ctx)
+}
+
+/// [`format_codes`] without the `comma_point` cells. `precision_pairs`: the `<Precision,A:B>` pairs its one caller
+/// (`comma_point`) takes on top of the pinned ones below; empty for every other caller.
+fn format_pieces(
+    v: &Value,
+    length: i32,
+    template: &str,
     (min_decimals, negative_zero): (u32, bool),
+    precision_pairs: &[(u32, u32)],
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
     // A Guid takes no format string without codes: the platform asks for the standard format number -1
@@ -358,7 +376,7 @@ fn format_codes(
             )),
         };
     }
-    let numeric = numeric_of(v, &pieces, min_decimals, negative_zero).map_err(|e| {
+    let numeric = numeric_of(v, &pieces, min_decimals, negative_zero, precision_pairs).map_err(|e| {
         if e == INVALID_FORMAT_MARK {
             format!("{INVALID_FORMAT_MARK}{template}")
         } else {
@@ -478,6 +496,16 @@ fn separators_template(v: &Value, length: i32, template: &str) -> Option<Result<
     })
 }
 
+/// `out` with its decimal point written as `point`. The strings of the callers write no point before the decimal one (their
+/// digits carry no grouping or group with commas, their text has no `.`), so the first point is the decimal one.
+fn write_point(out: String, point: char) -> String {
+    if point == '.' {
+        out
+    } else {
+        out.replacen('.', &point.to_string(), 1)
+    }
+}
+
 /// The format strings with a `<Comma,...>` element that the corpus pins (format-evaluate/
 /// FormatCommaFormatString.al): any other string with a `<Comma` element, or a value of another type, is refused.
 /// On a Decimal, `<Comma,.>` and `<Comma,,>` set the character that `<Decimals>` writes and write nothing themselves
@@ -485,7 +513,6 @@ fn separators_template(v: &Value, length: i32, template: &str) -> Option<Result<
 /// after `<Decimals>` only. On an Integer, a Text and a Date the element alone writes nothing and every
 /// longer string is an invalid format (:117-200).
 fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -> Result<String, String> {
-    const SIGN_INT_DEC: &str = "<Sign><Integer><Decimals>";
     let invalid = || Err(format!("{INVALID_FORMAT_MARK}{template}"));
     let pinned_other = [
         "<Sign><Integer><Decimals><Comma,.>",
@@ -522,55 +549,18 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
     ];
     match v {
         Value::Decimal(_) => {
+            // The strings that end in one `<Comma,x>` element: one owner, one scanner (`comma_point::pinned_end`).
+            if let Some((plain, point)) = comma_point::pinned_end(template, length) {
+                let out = format_with_string(v, 0, &plain, ctx)?;
+                return Ok(crate::format::pad(write_point(out, point), length));
+            }
             let (plain, point) = match template {
-                "<Sign><Integer><Decimals><Comma,.>" => (SIGN_INT_DEC, '.'),
-                // corpus:"LT FCM Tests" Format_SignIntegerDecimalsWidth3Comma_Lang1033/_Lang2055/_Lang1031
-                // (BC 27, 28, 29): width 3 includes the point; a longer fraction is `***`, not rounded. Only Length 0 is pinned.
-                "<Sign><Integer><Decimals,3><Comma,.>" if length == 0 => ("<Sign><Integer><Decimals,3>", '.'),
                 "<Integer><Comma,.><Decimals>" => ("<Integer><Decimals>", '.'),
-                "<Sign><Integer><Decimals><Comma,,>" => (SIGN_INT_DEC, ','),
-                // TP_Format_PrecisionStrings on corpus branch al-runtime-rs-staging-pub-tp (`p2comma.`, `p2comma,`, `p2thousand`):
-                // `1,234,50` for `<Precision,2:2><Integer Thousand><Decimals><Comma,,>` of 1234.5.
-                "<Precision,2:2><Sign><Integer><Decimals><Comma,.>" => {
-                    ("<Precision,2:2><Sign><Integer><Decimals>", '.')
-                }
-                "<Precision,2:2><Sign><Integer><Decimals><Comma,,>" => {
-                    ("<Precision,2:2><Sign><Integer><Decimals>", ',')
-                }
-                "<Precision,2:2><Integer Thousand><Decimals><Comma,,>" => {
-                    ("<Precision,2:2><Integer Thousand><Decimals>", ',')
-                }
-                // TQ_Format_PrecisionComma on corpus branch al-runtime-rs-staging-pub-tq: `1235`, `1,234.568`, `1234,568` of 1234.56789.
-                "<Precision,0:0><Integer><Decimals><Comma,,>" => ("<Precision,0:0><Integer><Decimals>", ','),
-                "<Precision,1:3><Integer Thousand><Decimals><Comma,.>" => {
-                    ("<Precision,1:3><Integer Thousand><Decimals>", '.')
-                }
-                "<Precision,3:3><Sign><Integer><Decimals><Comma,,>" => {
-                    ("<Precision,3:3><Sign><Integer><Decimals>", ',')
-                }
-                // Corpus master (corpus PR 871: corpus:"LT NP4 Format Json" NP4_Format_Precision33_CommaDot,
-                // _OtherCommaChars): the character after `Comma,` is
-                // the decimal point, whatever it is (`1234;568`, `1234 568`, `1234x568`).
-                t @ ("<Precision,3:3><Sign><Integer><Decimals><Comma,.>"
-                | "<Precision,3:3><Sign><Integer><Decimals><Comma,;>"
-                | "<Precision,3:3><Sign><Integer><Decimals><Comma, >"
-                | "<Precision,3:3><Sign><Integer><Decimals><Comma,x>"
-                | "<Precision,0:3><Sign><Integer><Decimals><Comma,.>"
-                | "<Precision,3:5><Sign><Integer><Decimals><Comma,.>"
-                | "<Precision,3:3><Sign><Integer Thousand><Decimals><Comma,.>") => {
-                    let cut = t.len() - "<Comma,.>".len();
-                    (&t[..cut], t[cut + "<Comma,".len()..].chars().next().unwrap_or('.'))
-                }
-                // Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Prec03_Sign_IntegerThousand_Decimals_Comma, corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Prec03_Integer_Decimals_Comma, corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Comma_First_Prec03: with
-                // `<Integer Thousand>`, without `<Sign>`, and with `<Comma,.>` first, which reads as the strings without it.
-                "<Precision,0:3><Sign><Integer Thousand><Decimals><Comma,.>" => {
-                    ("<Precision,0:3><Sign><Integer Thousand><Decimals>", '.')
-                }
-                "<Precision,0:3><Integer><Decimals><Comma,.>" => ("<Precision,0:3><Integer><Decimals>", '.'),
+                // Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Comma_First_Prec03: with `<Comma,.>` first,
+                // which reads as the string without it.
                 "<Comma,.><Precision,0:3><Sign><Integer><Decimals>" => {
                     ("<Precision,0:3><Sign><Integer><Decimals>", '.')
                 }
-                "<Decimals><Comma,.>" => ("<Decimals>", '.'),
                 "<Comma,.>" => return Ok(crate::format::pad(String::new(), length)),
                 "<Sign><Integer><Decimals><Comma>" => return invalid(),
                 t if COMMA_DROPPED.iter().any(|(k, _)| *k == t) => {
@@ -591,13 +581,7 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
                 }
             };
             let out = format_with_string(v, 0, plain, ctx)?;
-            // The digits before the point carry no grouping or group with commas, so the first point is the decimal one.
-            let out = if point == '.' {
-                out
-            } else {
-                out.replacen('.', &point.to_string(), 1)
-            };
-            Ok(crate::format::pad(out, length))
+            Ok(crate::format::pad(write_point(out, point), length))
         }
         Value::Integer(_) if separators_template(v, length, template).is_some() => {
             separators_template(v, length, template).expect("checked")
@@ -697,6 +681,7 @@ fn numeric_of(
     pieces: &[(bool, &str)],
     min_decimals: u32,
     negative_zero: bool,
+    precision_pairs: &[(u32, u32)],
 ) -> Result<Option<Numeric>, String> {
     let value = match v {
         Value::Integer(i) => Decimal::from(*i),
@@ -802,7 +787,11 @@ fn numeric_of(
             // _SignPositions_IntegerThousand corpus:"LT FCF Format Comma String"/Vq_Precision25_SignPositions_IntegerThousand, the VariableAndFields tests corpus:"LT FCF Format Comma String"/Vq_Precision25_VariableAndFields_A on). Other pairs stay refused.
             let has_sign = pieces.iter().any(|(is_code, t)| *is_code && t.starts_with("Sign"));
             let vq_pinned = (min, max) == (2, 5) || (!has_sign && matches!((min, max), (0, 5) | (1, 5) | (4, 6)));
-            if !precision_2_4 && !vq_pinned && !matches!((min, max), (0, 0) | (0, 3) | (1, 3) | (2, 2) | (3, 3)) {
+            if !precision_2_4
+                && !vq_pinned
+                && !precision_pairs.contains(&(min, max))
+                && !matches!((min, max), (0, 0) | (0, 3) | (1, 3) | (2, 2) | (3, 3))
+            {
                 return Err(format!(
                     "code `<Precision,{min}:{max}>` first without a standard format (not pinned)"
                 ));

@@ -270,9 +270,9 @@ impl Session {
     }
 
     /// Whether, since the line began, the table field's insert was the store's first write and the page's table's only one, and
-    /// every other write went to other tables, as inserts or modifies (no delete anywhere): the line's SystemRowVersion is the
-    /// first one handed out after the line's mark (`new_line_writes`), every other row of the page's table is older than the
-    /// mark, and the delete count is the mark's. For the `rewritten` row (`Inserted::Rewritten`) the line's version is the one
+    /// every other write went to other tables, as inserts or modifies (no delete anywhere): the line's write mark is the
+    /// first one the write clock gave after the line's mark (`new_line_writes`), every other row of the page's table is
+    /// older than the mark, and the delete count is the mark's. For the `rewritten` row (`Inserted::Rewritten`) the line's version is the one
     /// the control's OnValidate began with (`ControlOnValidate::row_version`). ListNewLineWritesOtherTable.al (corpus pull
     /// request 1527, merged, and 1536, open) measures it under Page.RunModal: the table field inserts rows of another table (:328,
     /// :342), the control does (:361, :373), both do (:642), the table field does before Update(true) (:386), and so does the
@@ -299,14 +299,18 @@ impl Session {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         let line = table.primary_key(&rec.borrow().fields);
-        Ok(rows.iter().all(|row| {
-            let version = crate::stale_rename::row_version(&table, row);
-            match Self::same_key(&table.primary_key(row), &line) {
+        for row in &rows {
+            let written = self.row_written_at(&rec, &table, row)?;
+            let kept = match Self::same_key(&table.primary_key(row), &line) {
                 true if rewritten => began == Some(mark + 1),
-                true => version == Some(mark + 1),
-                false => version.is_some_and(|v| v <= mark),
+                true => written == Some(mark + 1),
+                false => written.is_some_and(|v| v <= mark),
+            };
+            if !kept {
+                return Ok(false);
             }
-        }))
+        }
+        Ok(true)
     }
 
     /// `CurrPage.SaveRecord()` in the OnValidate of the later SetValue on a page of the page-with-code shape with other code
@@ -434,7 +438,7 @@ impl Session {
                 return Ok(false);
             };
             for row in self.all_rows(&cx, &def)? {
-                let written = crate::stale_rename::row_version(&def, &row).is_some_and(|v| v > writes.0);
+                let written = self.db_row_written_at(&cx, &def, &row).is_some_and(|v| v > writes.0);
                 let inserted = matches!(
                     (&row[created], &row[modified]),
                     (Value::DateTime(c), Value::DateTime(m)) if c == m && *c > after
@@ -453,7 +457,7 @@ impl Session {
     }
 
     /// Whether no row of the page's table was written or deleted since the store's write mark was `(mark, deletes)`: every
-    /// stored row's SystemRowVersion is at most the mark, and the delete count is the mark's (`only_other_tables_written`).
+    /// stored row's write mark is at most the mark, and the delete count is the mark's (`only_other_tables_written`).
     fn page_table_kept_since(&mut self, st: &St, (mark, deletes): (i64, u64)) -> Result<bool, Signal> {
         if self.write_mark().1 != deletes {
             return Ok(false);
@@ -461,10 +465,14 @@ impl Session {
         let Some(rows) = self.coded_rows(st)? else {
             return Ok(false);
         };
-        let table = self.table(&self.page_rec(st))?;
-        Ok(rows
-            .iter()
-            .all(|row| crate::stale_rename::row_version(&table, row).is_some_and(|v| v <= mark)))
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        for row in &rows {
+            if !self.row_written_at(&rec, &table, row)?.is_some_and(|v| v <= mark) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// `CurrPage.Update(true)` after the save, when the code since kept what `Update(false)` needs kept (`view_kept`): the page
@@ -496,7 +504,7 @@ impl Session {
         self.ask_code_inserted_refresh(st)
     }
 
-    /// On the page's new line, the SystemRowVersion of the stored row Rec is, if any: what a control's OnValidate begins with
+    /// On the page's new line, the write mark of the stored row Rec is, if any: what a control's OnValidate begins with
     /// (`ControlOnValidate::row_version`, read by `inserted_by_table_field`). `None` off the new line and where the row cannot
     /// be read.
     pub(super) fn new_line_row_version(&mut self, st: &St) -> Option<i64> {
@@ -510,7 +518,7 @@ impl Session {
         let rec = self.page_rec(st);
         let table = self.table(&rec).ok()?;
         let stored = self.stored_row(&rec).ok()??;
-        crate::stale_rename::row_version(&table, &stored)
+        self.row_written_at(&rec, &table, &stored).ok()?
     }
 
     /// Every stored row of the page's table after the save, which the code before `CurrPage.Update(false)` must leave as it is
@@ -589,7 +597,7 @@ impl Session {
         if mark.1 != at.writes.1 {
             return Ok(false);
         }
-        if mark.0 == at.writes.0 + 1 && crate::stale_rename::row_version(&table, &stored) == Some(mark.0) {
+        if mark.0 == at.writes.0 + 1 && self.row_written_at(&rec, &table, &stored)? == Some(mark.0) {
             return Ok(true);
         }
         // The Modify of a row an uncommitted Insert left in the insert queue hands out a second row version (:630): the write
