@@ -21,6 +21,11 @@ pub(super) fn get_last_error_text_without_customer_content(
     let e = ctx.last_error();
     e.mark_read();
     refuse_unpinned_text(&e, "GetLastErrorText(true)")?;
+    if e.stackless {
+        // RecordRef.Get of a RecordId of no table or of a blank RecordId: the text (`ErrorOrigin::SameText`), where main
+        // refused (corpus PR 1877, RecordRefGetNoTableForms.al:92-1010).
+        crate::assumptions::assume(crate::assumptions::Assumption::RecordRefGetRecordIdNoTableError);
+    }
     if e.message.is_empty() {
         return Ok(Value::Text(String::new().into()));
     }
@@ -59,8 +64,8 @@ pub(super) fn get_last_error_object(
     _: &mut [Value],
 ) -> Result<Value, Signal> {
     use crate::dotnet_sigs::{
-        AL_EXCEPTION, NCL_DIALOG_EXCEPTION, NCL_DOTNET_INVOKE_EXCEPTION, NCL_EVALUATE_EXCEPTION,
-        RECORD_NOT_FOUND_EXCEPTION, TEST_FIELD_EXCEPTION,
+        AL_EXCEPTION, METADATA_NOT_FOUND_EXCEPTION, MISSING_OBJECT_EXCEPTION, NCL_DIALOG_EXCEPTION,
+        NCL_DOTNET_INVOKE_EXCEPTION, NCL_EVALUATE_EXCEPTION, RECORD_NOT_FOUND_EXCEPTION, TEST_FIELD_EXCEPTION,
     };
     let e = ctx.last_error();
     e.mark_read();
@@ -88,6 +93,9 @@ pub(super) fn get_last_error_object(
         // Corpus PR 1365 (open), onprem-dotnet corpus:"DnExc Outcome"; set only by al-vm
         // `dotnet/invoke_exception.rs` under its assumption.
         ExceptionKind::DotNetInvoke => NCL_DOTNET_INVOKE_EXCEPTION,
+        // Set only by al-vm `refs.rs` `rr_get_record_id_no_table` (corpus PR 1877, RecordRefGetNoTableErrorObject.al).
+        ExceptionKind::MetadataNotFound => METADATA_NOT_FOUND_EXCEPTION,
+        ExceptionKind::MissingObject => MISSING_OBJECT_EXCEPTION,
         // The class follows the error code for these (corpus:"LT LEK Tests"/Kind_FailingTestFieldWithValue, corpus:"LT LEK Tests"/Kind_FailingTestFieldWithoutValue,
         // _ModifyOfMissingRow, _DeleteOfMissingRow, _EvaluateWithoutReturnValue).
         ExceptionKind::Unknown if e.code == "Dialog" => NCL_DIALOG_EXCEPTION,

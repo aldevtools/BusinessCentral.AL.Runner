@@ -33,3 +33,15 @@ table 51305 "NB10128R OptCapDiff"
     fields { field(1; O; Option) { OptionMembers = Alpha,Beta; OptionCaption = 'First,Second'; } }
     keys { key(PK; O) { Clustered = true; } }
 }
+
+table 51320 "NB10128R Code"
+{
+    fields { field(1; C; Code[20]) { } }
+    keys { key(PK; C) { Clustered = true; } }
+}
+
+table 51321 "NB10128R IntCode"
+{
+    fields { field(1; I; Integer) { } field(2; C; Code[20]) { } }
+    keys { key(PK; I, C) { Clustered = true; } }
+}

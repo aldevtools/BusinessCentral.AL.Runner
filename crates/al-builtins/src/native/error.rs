@@ -19,9 +19,10 @@ pub struct AlError {
     /// How main raised the error where `origin` is a measured one that a reader the probes did not measure must not see (the same
     /// reader as `main_text`). `None`: it is `origin`.
     pub main_origin: Option<ErrorOrigin>,
-    /// BC gives the error no AL call stack: `GetLastErrorCallStack` answers `''` (the only reader of this mark; every other
-    /// reader keeps the frames the VM adds). Set only at measured raise sites: `RecordRef.Get` of a RecordId of no table
-    /// (format-evaluate/RecordRefGetNoTableLastError.al:119-355, RecordRefGetNoTableForms.al:92-1010, corpus PR 1877).
+    /// BC gives the error no AL call stack: `GetLastErrorCallStack` answers `''` (every other reader keeps the frames the VM
+    /// adds). Set only at measured raise sites: `RecordRef.Get` of a RecordId of no table and of a blank RecordId
+    /// (format-evaluate/RecordRefGetNoTableLastError.al:119-355, RecordRefGetNoTableForms.al:92-1010, corpus PR 1877). Its
+    /// readers, `GetLastErrorCallStack` and `GetLastErrorText(true)`, mark assumption `recordref-get-record-id-no-table-error`.
     pub stackless: bool,
     /// The assumptions whose answer is the text, code or frames of this error where the rest of the call kept main's answer:
     /// each reader of the last error marks them (`AlError::mark_read`), so a test that reads only the call's result stays
@@ -76,6 +77,13 @@ pub enum ExceptionKind {
     /// The inconsistency error a guarded run end raised for a page-view record argument (al-vm
     /// `consistent_marks/page_view.rs`): read by the test page's action error code; `GetLastErrorObject` refuses it.
     ConsistentPageViewEnd,
+    /// `RecordRef.Get` of a RecordId of no table with the result used: NavMetadataNotFoundException, its Message the text
+    /// with a line break for each backslash (al-vm `refs.rs` `rr_get_record_id_no_table`; corpus PR 1877,
+    /// RecordRefGetNoTableErrorObject.al:77, :102, :157, :182; assumption `recordref-get-record-id-no-table-error`).
+    MetadataNotFound,
+    /// The same Get as a statement under asserterror, on the versions of `Gate::MetadataNotFoundNamesTheCallerFrom28`: a NavALException whose Message is the text (:128, :208);
+    /// only `Message` and `GetType` are measured.
+    MissingObject,
 }
 
 /// How the text of `Error(Text, ...)` or `FieldError(Field, Text)` is written in the code: the text `GetLastErrorText(true)`

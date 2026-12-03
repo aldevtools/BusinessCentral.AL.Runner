@@ -14,7 +14,7 @@
 use crate::Session;
 use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
-use crate::recordid_key_values::{KeyText, split_key_text};
+use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
@@ -2483,22 +2483,24 @@ impl Session {
     /// and Date key field is pinned (RoundTrip_CodeCode, _EnumCode, _IntCodeCode, _DateCode); another type of a composite key is
     /// refused, a one-field key of another type reads as Evaluate reads it (format-evaluate/P128EvalRecordId.al).
     ///
-    /// `into_variable`: Evaluate into a RecordId variable, by table name or number: a text `recordid_key_values` measures reads
-    /// as it says (`Session::measured_key_values`); every other text takes the path of any other place.
+    /// `reader`: Evaluate into a RecordId variable, by table name or number: a text `recordid_key_values` measures reads
+    /// as it says (`Session::measured_key_values`); every other text, and every other place, takes the path of any other place.
     pub(crate) fn evaluate_record_key(
         &mut self,
         t: &TableDef,
         k: &str,
         number: i64,
-        into_variable: bool,
+        reader: KeyReader,
     ) -> Result<Option<Vec<Value>>, Signal> {
-        if into_variable && self.measured_key_text(t, k, number) {
-            return self.measured_key_values(t, k, number);
+        if matches!(reader, KeyReader::VariableByName | KeyReader::VariableByNumber)
+            && self.measured_key_text(t, k, number)
+        {
+            return self.measured_key_values(t, k, number, reader);
         }
         self.place_key_values(t, k, number)
     }
 
-    /// The key values of the key text `k` as every place but a measured text of `evaluate_record_key`'s `into_variable` reads
+    /// The key values of the key text `k` as every place but a measured text of a RecordId variable (`evaluate_record_key`) reads
     /// them (the rules of `evaluate_record_key`); `measured_key_values` compares its answer with this one.
     pub(crate) fn place_key_values(
         &mut self,

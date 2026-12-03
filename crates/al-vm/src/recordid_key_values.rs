@@ -66,6 +66,25 @@ pub(crate) fn split_key_text(k: &str) -> KeyText {
     KeyText::Parts(parts)
 }
 
+/// Who reads a key text of `Evaluate(RecordId, ...)`: any place but a RecordId variable, or a RecordId variable whose table the
+/// text names by name or by table number (al-vm `refs.rs` `evaluate_record_id_text`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeyReader {
+    Place,
+    VariableByName,
+    VariableByNumber,
+}
+
+/// The answer main gave for a key text whose answer is `r` on the path of `reader`. By table number main answered a refused
+/// key text false, clean (`refs.rs` `evaluate_record_id_text` maps a `Signal::Unsupported` there to `Ok(None)`); by name
+/// the refusal is main's answer.
+fn main_answer(reader: KeyReader, r: Result<Option<Vec<Value>>, Signal>) -> Result<Option<Vec<Value>>, Signal> {
+    match (reader, r) {
+        (KeyReader::VariableByNumber, Err(Signal::Unsupported(..))) => Ok(None),
+        (_, r) => r,
+    }
+}
+
 /// The kind of a key field in the measured layouts, by the type of the field.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -214,35 +233,32 @@ impl Session {
     ///   used, and is raised as a statement (EvaluateRecordIdKeyErrors.al:71-535; codeunit 92062 "ERK Value Forms
     ///   AssertError").
     ///
-    /// The assumption flags only an answer that differs from `place_key_values` (`same_answer`): main gave every other one. An
-    /// error where main also rejected the text flags its readers only (`AlError::read_hits`).
+    /// The assumption flags only an answer that differs from main's (`main_answer`): main gave every other one. An error where
+    /// main also rejected the text flags its readers only (`AlError::read_hits`).
     pub(crate) fn measured_key_values(
         &mut self,
         t: &TableDef,
         k: &str,
         number: i64,
+        reader: KeyReader,
     ) -> Result<Option<Vec<Value>>, Signal> {
         let Some(kinds) = self.measured_kinds(t) else {
             return Err(Signal::unsupported(
                 "Evaluate into a RecordId of a key layout corpus PR 1877 does not measure",
             ));
         };
-        let mut parts = match split_key_text(k) {
-            KeyText::Parts(parts) => parts,
-            KeyText::Unclosed | KeyText::AfterQuote => {
-                assume(Assumption::EvaluateRecordIdKeyValues);
-                return Ok(None);
+        let r = match split_key_text(k) {
+            KeyText::Unclosed | KeyText::AfterQuote => Ok(None),
+            KeyText::Parts(_) if k.trim().is_empty() => Ok(Some(Vec::new())),
+            KeyText::Parts(mut parts) => {
+                if parts.len() > 1 && parts.last().is_some_and(|(v, quoted)| !quoted && v.is_empty()) {
+                    parts.pop();
+                }
+                self.measured_parts(t, &kinds, &parts, number)
             }
         };
-        if k.trim().is_empty() {
-            assume(Assumption::EvaluateRecordIdKeyValues);
-            return Ok(Some(Vec::new()));
-        }
-        if parts.len() > 1 && parts.last().is_some_and(|(v, quoted)| !quoted && v.is_empty()) {
-            parts.pop();
-        }
-        let place = self.place_key_values(t, k, number);
-        let r = self.measured_parts(t, &kinds, &parts, number);
+        let r = main_answer(reader, r);
+        let place = main_answer(reader, self.place_key_values(t, k, number));
         if same_answer(&r, &place) {
             return r;
         }
@@ -313,9 +329,9 @@ impl Session {
     }
 }
 
-/// Whether the answer `r` of a measured key text is the one every other place gives for it (`Session::place_key_values`,
+/// Whether the answer `r` of a measured key text is main's answer `place` (`main_answer` of `Session::place_key_values`,
 /// pinned by the citations of `evaluate_record_key`): the same key values, both no key, or the same error. Only another
-/// answer (a refusal of that path included) is the assumption's and flagged.
+/// answer (a refusal of main included) is the assumption's and flagged.
 fn same_answer(r: &Result<Option<Vec<Value>>, Signal>, place: &Result<Option<Vec<Value>>, Signal>) -> bool {
     match (r, place) {
         (Ok(Some(a)), Ok(Some(b))) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y)),

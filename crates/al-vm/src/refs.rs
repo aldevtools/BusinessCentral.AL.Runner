@@ -11,6 +11,7 @@
 use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
 use crate::permission_bulk_no_match::RecordCaller;
+use crate::recordid_key_values::KeyReader;
 use crate::unopened_refs::record_not_open;
 use al_builtins::catalog::Catalog;
 use al_builtins::describe::Describe;
@@ -466,7 +467,11 @@ impl Session {
             _ => return unsupported("Evaluate into a RecordId of a table name that two tables share (not pinned)"),
         };
         if !from_number {
-            return self.record_id_of_table(object, key_text, number, into_variable);
+            let reader = match into_variable {
+                true => KeyReader::VariableByName,
+                false => KeyReader::Place,
+            };
+            return self.record_id_of_table(object, key_text, number, reader);
         }
         // A table the number names: only a RecordId made is the assumption's; every other answer is main's, which found no
         // table for the text: false, clean, with main's last error. That is `Ok(None)` (too many key values, :488), a
@@ -478,7 +483,7 @@ impl Session {
         // rejected it too (false, or raised as a statement), so only a reader of the error sees the new answer: the error
         // carries the mark for its readers (`AlError::read_hits`).
         let measured = self.measured_key_text_of(object, key_text, number);
-        match self.record_id_of_table(object, key_text, number, true) {
+        match self.record_id_of_table(object, key_text, number, KeyReader::VariableByNumber) {
             Ok(Some(id)) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
                 Ok(Some(id))
@@ -510,13 +515,13 @@ impl Session {
     }
 
     /// The RecordId of the table with object index `object` and the key `key_text` reads, for `evaluate_record_id_text`;
-    /// `None` when the key is rejected. `into_variable`: see `evaluate_record_key`.
+    /// `None` when the key is rejected. `reader`: see `evaluate_record_key`.
     fn record_id_of_table(
         &mut self,
         object: usize,
         key_text: Option<&str>,
         number: i64,
-        into_variable: bool,
+        reader: KeyReader,
     ) -> Result<Option<LibraryValue>, Signal> {
         let o = &self.engine.program.objects[object];
         if o.uncompiled {
@@ -537,7 +542,7 @@ impl Session {
                 if k.is_empty() {
                     Vec::new()
                 } else {
-                    match self.evaluate_record_key(&t, k, number, into_variable)? {
+                    match self.evaluate_record_key(&t, k, number, reader)? {
                         Some(v) => v,
                         None => return Ok(None),
                     }
@@ -802,24 +807,38 @@ impl Session {
     /// RecordRefGetNoTableLastError.al:119-301, corpus PR 1877; assumption `recordref-get-record-id-no-table-error`). The ref
     /// is unchanged. With the result used, in the test, in a procedure and in a try function alike: false, and the last
     /// error is BC's MetadataNotFound text of `n` with code `MetadataNotFound`, no call stack, and the same text for
-    /// `GetLastErrorText(true)` (format-evaluate/RecordRefGetNoTableForms.al:92-215, :277-400, :462-585, :647-770). As a
-    /// statement, under asserterror and in a codeunit `Codeunit.Run` runs alike: the missing-object error of table `n`, with
-    /// no call stack and the same text for `GetLastErrorText(true)` (:216-276, :401-461, :586-646, :771-831).
+    /// `GetLastErrorText(true)` (format-evaluate/RecordRefGetNoTableForms.al:92-215, :277-400, :462-585, :647-770);
+    /// `GetLastErrorObject` is a NavMetadataNotFoundException whose Message is the text with a CR LF for each backslash
+    /// (al-language-onprem-dotnet/dotnet/dotnet-interop/RecordRefGetNoTableErrorObject.al:77-78, :102-103 in a try function,
+    /// :157-158, :182-183 from 2000000000). As a statement, under asserterror and in a codeunit `Codeunit.Run` runs alike: the
+    /// missing-object error of table `n`, with no call stack and the same text for `GetLastErrorText(true)` (:216-276,
+    /// :401-461, :586-646, :771-831); on the versions of `Gate::MetadataNotFoundNamesTheCallerFrom28` its `GetLastErrorObject`
+    /// is a NavALException whose Message is the text (RecordRefGetNoTableErrorObject.al:128-129, :208-209, behind the
+    /// version guard). Before that gate the probe's Message names "Test Runner - Mgt" where the text names the test codeunit
+    /// (:131), so `GetLastErrorObject` keeps main's refusal there.
     fn rr_get_record_id_no_table(&mut self, n: u32) -> Result<Option<Value>, Signal> {
         use al_builtins::assumptions::{Assumption, assume};
+        use al_builtins::native::ExceptionKind;
         assume(Assumption::EvaluateRecordIdUnknownTableNumber);
         assume(Assumption::RecordRefGetRecordIdNoTableError);
         if self.ret_used {
+            let message = al_builtins::metadata_not_found::metadata_not_found_text(i64::from(n));
             self.set_last_error_of_builtin(al_builtins::native::AlError {
-                message: al_builtins::metadata_not_found::metadata_not_found_text(i64::from(n)),
+                exception_message: Some(message.replace('\\', "\r\n")),
+                message,
                 code: "MetadataNotFound".into(),
                 stackless: true,
                 origin: al_builtins::native::ErrorOrigin::SameText,
+                exception: ExceptionKind::MetadataNotFound,
                 ..Default::default()
             });
             return Ok(Some(Value::Boolean(false)));
         }
-        Err(no_table_error(self.missing_object("Table", i64::from(n))))
+        let exception = match self.has(al_version::Gate::MetadataNotFoundNamesTheCallerFrom28) {
+            true => ExceptionKind::MissingObject,
+            false => ExceptionKind::Unknown,
+        };
+        Err(no_table_error(self.missing_object("Table", i64::from(n)), exception))
     }
 
     /// `RecordRef.Get(RecordId)` where the RecordRef is not open or is open on another table than the RecordId's. Pinned:
@@ -850,7 +869,10 @@ impl Session {
                 // call stack and the same text for GetLastErrorText(true), on a ref never opened and on one open on a table,
                 // under asserterror and in a codeunit Codeunit.Run runs (format-evaluate/RecordRefGetNoTableLastError.al:343;
                 // RecordRefGetNoTableForms.al:952-1010, corpus PR 1877).
-                return Err(no_table_error(self.missing_object("Table", 0)));
+                return Err(no_table_error(
+                    self.missing_object("Table", 0),
+                    al_builtins::native::ExceptionKind::Unknown,
+                ));
             }
             // With the result used it sets no last error (RecordRefGetNoTableForms.al:832-951).
             return Ok(Some(Value::Boolean(false)));
@@ -2433,12 +2455,15 @@ fn unopened_system_field_no(lib: &Lib, method: &str) -> Option<i32> {
     }
 }
 
-/// The missing-object error `sig` of `RecordRef.Get` of a RecordId of no table, as a statement: no call stack
-/// (`AlError::stackless`) and the same text for `GetLastErrorText(true)`; any other signal as it is.
-fn no_table_error(mut sig: Signal) -> Signal {
+/// The missing-object error `sig` of `RecordRef.Get` of a RecordId of no table or of a blank RecordId, as a statement: no
+/// call stack (`AlError::stackless`), the same text for `GetLastErrorText(true)` and the exception `exception` for
+/// `GetLastErrorObject` (`Unknown`: refused); any other signal as it is. Main gave the same text: the readers of
+/// `stackless` mark assumption `recordref-get-record-id-no-table-error`, so a read of the text alone stays as main's.
+fn no_table_error(mut sig: Signal, exception: al_builtins::native::ExceptionKind) -> Signal {
     if let Signal::Error(e) = &mut sig {
         e.stackless = true;
         e.origin = al_builtins::native::ErrorOrigin::SameText;
+        e.exception = exception;
     }
     sig
 }

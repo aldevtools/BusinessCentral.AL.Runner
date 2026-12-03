@@ -5,7 +5,7 @@ NB10128R Tests::Number_OneInteger_RejectedValue_LastErrorCode	ASSUMED evaluate-r
 NB10128R Tests::Number_OneInteger_RejectedValue_LastErrorCallStack	ASSUMED evaluate-record-id-table-number (a read of the rejected value's error, corpus PR 1877)
 NB10128R B Own 1::RecRefGet_NoTable_AssertError_TextTrue	ASSUMED recordref-get-record-id-no-table-error (GetLastErrorText(true) equals the text, corpus PR 1877 RecordRefGetNoTableForms.al:832-951)
 NB10128R B Own 2::RecRefGet_NoTable_AssertError_OpenRef_CallStack	ASSUMED missing-object-emit-version-from-artifact,recordref-get-record-id-no-table-error (statement form on an open ref, stackless, corpus PR 1877 RecordRefGetNoTableForms.al:832-951)
-NB10128R B Own 3::RecRefGet_Blank_AssertError_TextTrue	ASSUMED missing-object-emit-version-from-artifact (blank RecordId Get now answered; main refused the flag read, corpus PR 1877 RecordRefGetNoTableForms.al:832-951)
+NB10128R B Own 3::RecRefGet_Blank_AssertError_TextTrue	ASSUMED missing-object-emit-version-from-artifact,recordref-get-record-id-no-table-error (blank RecordId as a statement: GetLastErrorText(true) = text, corpus PR 1877 RecordRefGetNoTableForms.al:952-1010)
 NB10128R B Tests::RecRefGet_NoTable_AssertError_Text	ASSUMED recordref-get-record-id-no-table-error (corpus PR 1877 RecordRefGetNoTableForms.al:832-951)
 NB10128R B Tests::RecRefGet_NoTable_CodeunitRun	ASSUMED recordref-get-record-id-no-table-error (Codeunit.Run statement form, corpus PR 1877 RecordRefGetNoTableForms.al:832-951)
 NB10128R B Tests::RecRefGet_NoTable_UsedInProc_TextTrue	ASSUMED recordref-get-record-id-no-table-error (used form, GetLastErrorText(true) = text, corpus PR 1877 RecordRefGetNoTableForms.al:832-951)
@@ -13,3 +13,22 @@ NB10128R B Tests::Var_CodeOption_QuotedEmpty_AssertError	ASSUMED evaluate-record
 NB10128R B Tests::Var_OneBoolean_QuotedBlank_Used	ASSUMED evaluate-record-id-key-values (empty value rejected for Boolean with the value's own error, corpus PR 1877)
 NB10128R B Tests::Var_OneOptionBlank_BlanksOnly	ASSUMED evaluate-record-id-key-values (blank-first-member Option one-field key, blanks-only text gives no key, corpus PR 1877)
 NB10128R Tests::Var_OneOption_OptionCaptionDiffers	ASSUMED evaluate-record-id-key-values (one-field key Option caption in session language, corpus PR 1877)
+NB10128R R2 Tests::Number_IntCode_UnquotedEmpty_LastErrorText	ASSUMED evaluate-record-id-key-values,evaluate-record-id-table-number (a read of the value error by number; corpus PR 1877 EvaluateRecordIdKeyErrors.al:71-535)
+NB10128R R2 Tests::Number_CodeOpt_QuotedEmpty_NoRead	ASSUMED evaluate-record-id-key-values (quoted empty Option value rejected; corpus PR 1877 EvaluateRecordIdValueForms.al)
+NB10128R R2 Name::Name_Unclosed_Used_NoRead	ASSUMED evaluate-record-id-key-values (by name main refused a quote not closed; corpus PR 1877 EvaluateRecordIdKeyErrors.al:551-679)
+NB10128R R2 Exc 1::RecRefGet_Used_InTest_Unopened_ErrorObject	ASSUMED recordref-get-record-id-no-table-error (NavMetadataNotFoundException, corpus PR 1877 RecordRefGetNoTableErrorObject.al:77)
+NB10128R R2 Exc 2::RecRefGet_Used_InTest_Open_ErrorObject	ASSUMED recordref-get-record-id-no-table-error (NavMetadataNotFoundException, corpus PR 1877 RecordRefGetNoTableErrorObject.al:78)
+NB10128R R2 Exc 3::RecRefGet_Used_InTry_System_ErrorObject	ASSUMED recordref-get-record-id-no-table-error (system text in a try function, corpus PR 1877 RecordRefGetNoTableErrorObject.al:182)
+NB10128R R2 Exc 4::RecRefGet_Used_InProc_ErrorObject	ASSUMED recordref-get-record-id-no-table-error (in a procedure: the same last error as in the test, RecordRefGetNoTableForms.al:152; its class corpus PR 1877 RecordRefGetNoTableErrorObject.al:77)
+NB10128R R2 Exc 5::RecRefGet_Used_InnerException_ErrorObject	REFUSED DotNet Microsoft.Dynamics.Nav.Types.NavMetadataNotFoundException.InnerException
+NB10128R R2 Exc 6::RecRefGet_Used_Format_ErrorObject	REFUSED Format of a runtime-provided Microsoft.Dynamics.Nav.Types.NavMetadataNotFoundException
+NB10128R R2 Exc 9::RecRefGet_AssertError_InnerException_ErrorObject	REFUSED DotNet <NavALException of RecordRef.Get of a RecordId of no table>.InnerException	28
+NB10128R R2 Exc 9::RecRefGet_AssertError_InnerException_ErrorObject	REFUSED DotNet <NavALException of RecordRef.Get of a RecordId of no table>.InnerException	29
+NB10128R R2 Exc 9::RecRefGet_AssertError_InnerException_ErrorObject	REFUSED GetLastErrorObject after an error of code 'AL:MetadataNotFound'	27
+NB10128R R2 Exc 10::RecRefGet_AssertError_Blank_ErrorObject	REFUSED GetLastErrorObject after an error of code 'AL:MetadataNotFound'
+NB10128R R2 Exc 7::RecRefGet_AssertError_Unopened_ErrorObject	ASSUMED missing-object-emit-version-from-artifact,recordref-get-record-id-no-table-error (NavALException from BC 28, corpus PR 1877 RecordRefGetNoTableErrorObject.al:128)	28
+NB10128R R2 Exc 7::RecRefGet_AssertError_Unopened_ErrorObject	ASSUMED missing-object-emit-version-from-artifact,recordref-get-record-id-no-table-error (NavALException from BC 28, corpus PR 1877 RecordRefGetNoTableErrorObject.al:128)	29
+NB10128R R2 Exc 8::RecRefGet_AssertError_Open_System_ErrorObject	ASSUMED missing-object-emit-version-from-artifact,recordref-get-record-id-no-table-error (NavALException from BC 28, corpus PR 1877 RecordRefGetNoTableErrorObject.al:209)	28
+NB10128R R2 Exc 8::RecRefGet_AssertError_Open_System_ErrorObject	ASSUMED missing-object-emit-version-from-artifact,recordref-get-record-id-no-table-error (NavALException from BC 28, corpus PR 1877 RecordRefGetNoTableErrorObject.al:209)	29
+NB10128R R2 Exc 7::RecRefGet_AssertError_Unopened_ErrorObject	REFUSED GetLastErrorObject after an error of code 'AL:MetadataNotFound'	27
+NB10128R R2 Exc 8::RecRefGet_AssertError_Open_System_ErrorObject	REFUSED GetLastErrorObject after an error of code 'AL:MetadataNotFound'	27
