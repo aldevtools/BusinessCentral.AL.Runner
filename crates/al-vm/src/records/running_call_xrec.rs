@@ -325,10 +325,11 @@ impl Session {
         } else if subscriber {
             return None;
         }
-        // The pinned cells call a plain codeunit procedure; a TryFunction with the record by `var` and the OnRun of
-        // `Codeunit.Run(Rec)` are transfers corpus PR 1885 measured (`measured_transfers_between`), composed.
+        // The pinned cells call a plain codeunit procedure or, from the test, a TryFunction with the record by `var`
+        // (record/validate/XRecTableProcThroughSubscriber.al:1176); the OnRun of `Codeunit.Run(Rec)` is a transfer corpus PR
+        // 1885 measured (`measured_transfers_between`), composed.
         let try_function = Self::has_attribute(callee, "TryFunction");
-        let frame = (on_run || try_function, usize::from(try_function));
+        let frame = (on_run, usize::from(try_function));
         let (trigger_object, assumed, routes, composed) = self.straight_from_trigger(object, table, rc, frame)?;
         Some(Chain {
             assumed,
@@ -408,9 +409,10 @@ impl Session {
     /// :764, :780). Which facts are
     /// only assumed (`cell_facts`). Or the OnValidate of a field of a table extension calls the codeunit, which calls a
     /// procedure of the table, the facts all pinned (`ExtField_Codeunit_BaseProc` :669, `ValidateExtAndObserve` :657): the
-    /// extension's xRec. `frame`: whether the codeunit frame is a composed transfer (a TryFunction or an OnRun, from a base
-    /// field only), and how many TryFunction frames run above the trigger. The object whose trigger runs, which facts are only
-    /// assumed, and whether composed (`cell_facts`, or the frame).
+    /// extension's xRec. `frame`: whether the codeunit frame is a composed transfer (an OnRun, from a base field only), and
+    /// how many TryFunction frames run above the trigger; a TryFunction under assumed callers is composed too (corpus PR 1885
+    /// record/validate/XRecFramesToRaise.al:369, :391: the pinned TryFunction cell :1176 runs from the test). The object whose
+    /// trigger runs, which facts are only assumed, and whether composed (`cell_facts`, or the frame).
     fn straight_from_trigger(
         &self,
         object: usize,
@@ -431,7 +433,7 @@ impl Session {
         }
         let (assumed, routes, steps) =
             self.cell_facts(rc, self.frames[n - 1], (n - 2, n - 2, tries_above), CellChain::Straight)?;
-        let composed = steps || frame_composed;
+        let composed = steps || frame_composed || (assumed && tries_above > 0);
         if ext_field && (assumed || routes || composed) {
             return None;
         }
