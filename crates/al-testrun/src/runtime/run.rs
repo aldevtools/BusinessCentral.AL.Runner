@@ -1735,10 +1735,12 @@ fn carry_disabled(
     baseline.workspace_installs = Some(skipped_installs.to_vec());
     let carried = Carried {
         baseline: Some(baseline),
+        unknown: if unfinished.is_some() { tables.clone() } else { BTreeSet::new() },
         tables,
         unfinished,
         storage_why,
         everything,
+        storage_by_reach: false,
         after_refused,
         as_started: false,
     };
@@ -2053,11 +2055,20 @@ pub(crate) struct Carried {
     pub baseline: Option<al_vm::Baseline>,
     /// The tables it changed.
     pub tables: BTreeSet<u32>,
-    /// Why what it left is not known (a test of it did not pass): a later codeunit that reads `tables` is not run.
+    /// Why what it left is not known (a test of it did not pass): a later codeunit that reads a table of `unknown` is
+    /// not run.
     pub unfinished: Option<String>,
+    /// The tables of `tables` whose rows are not known (`unfinished`): those of a link that did not run to its end, and
+    /// those every link after it changed (`chain_walk.rs`). The tables earlier links left stay known: a later link
+    /// writes only its own `tables`.
+    pub unknown: BTreeSet<u32>,
     /// It changed isolated storage or a number sequence: a later codeunit whose run makes a NumberSequence or
     /// IsolatedStorage call counts as reading what it left (`carry_after.rs` `After::read_storage`).
     pub everything: bool,
+    /// A BcContainerHelper discovery pass that did not run to its end left it (`discovery::not_known`): a later codeunit
+    /// whose static reach can touch number sequences or isolated storage also counts as reading them
+    /// (`discovery::reach_reads_storage`).
+    pub storage_by_reach: bool,
     /// Why what it left there is not followed (set with `everything`): such a later codeunit is not run.
     pub storage_why: Option<String>,
     /// A test of it ran after a refused step (ADR-083): what it left is not BC's. A later codeunit that reads `tables`
@@ -2076,7 +2087,9 @@ impl Carried {
             baseline: None,
             tables: BTreeSet::new(),
             unfinished: None,
+            unknown: BTreeSet::new(),
             everything: false,
+            storage_by_reach: false,
             storage_why: None,
             after_refused: None,
             as_started: false,

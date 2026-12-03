@@ -1634,7 +1634,7 @@ impl CorpusRuntime {
             for (k, mut r) in rest.into_iter().zip(results) {
                 let at = carried.iter().rposition(|c| sees(c.0, c.1, c.2, &units[k]));
                 let before = at.map(|i| &carried[i]);
-                let after = before.map(|(_, _, leg, c)| (After::new(lowered, c, units[k].oi, *leg), c));
+                let after = before.map(|(_, _, leg, c)| (After::new(&engine, lowered, c, units[k].oi, *leg), c));
                 if let Some((after, c)) = after.filter(|(a, _)| a.read(&r)) {
                     let storage = after.read_storage(&r);
                     let refused = after.outside_refusal(&r).cloned();

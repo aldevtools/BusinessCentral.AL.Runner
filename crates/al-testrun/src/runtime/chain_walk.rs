@@ -231,7 +231,7 @@ impl ChainWalk<'_> {
                         l.baseline = start.cloned();
                     }
                     if let Some((_, _, before_leg, b)) = before {
-                        let after = After::new(lowered, b, units[k].oi, *before_leg);
+                        let after = After::new(engine, lowered, b, units[k].oi, *before_leg);
                         // Sequential: a 130450 codeunit whose place against some hub-leg writers is not pinned
                         // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
                         let unpinned = (self.unpinned.and_then(|u| u.get(&id)))
@@ -285,11 +285,18 @@ impl ChainWalk<'_> {
                 left.baseline = self.baseline.cloned();
             }
             if let Some((_, _, _, b)) = before {
+                // What a link changed after one whose rows are not known is not known either; what the links before
+                // that one left stays known (`Carried::unknown`).
+                if b.unfinished.is_some() {
+                    left.unknown.extend(left.tables.iter().copied());
+                }
+                left.unknown.extend(b.unknown.iter().copied());
                 left.tables.extend(b.tables.iter().copied());
                 left.unfinished = left.unfinished.or_else(|| b.unfinished.clone());
                 left.after_refused = left.after_refused.or_else(|| b.after_refused.clone());
                 left.storage_why = left.storage_why.or_else(|| b.storage_why.clone());
                 left.everything |= b.everything;
+                left.storage_by_reach |= b.storage_by_reach;
                 if left.baseline.is_none() {
                     left.baseline = b.baseline.clone();
                 }
@@ -346,9 +353,9 @@ impl ChainWalk<'_> {
             (Some(left), Ok(_)) => left,
             (_, Err(panic)) => {
                 taint.note("BcContainerHelper discovery pass", panic);
-                super::discovery::not_known(self.lowered, panic)
+                super::discovery::not_known(panic)
             }
-            (None, Ok(_)) => super::discovery::not_known(self.lowered, "it was refused before it ran"),
+            (None, Ok(_)) => super::discovery::not_known("it was refused before it ran"),
         }
     }
 }

@@ -409,7 +409,7 @@ fn unpinned_reach(
 /// What the run's call of a codeunit's OnRun leaves under BcContainerHelper (`run.rs`; `left` is what it left, as
 /// bc-linux carries it, `start` the state before it): its rows are rolled back with the codeunit (the file header of corpus:"LT SW OnRun Writes"),
 /// so the later codeunits start from `start`. Whether a number sequence or isolated storage it changed stays is not
-/// pinned: a later codeunit whose reach can touch them is refused (`Carried::storage_why`).
+/// pinned: a later codeunit whose run makes a NumberSequence or IsolatedStorage call is refused (`Carried::storage_why`).
 pub(super) fn run_onrun_left(mut left: Carried, start: &al_vm::Baseline, name: &str) -> Carried {
     let mut b = start.clone();
     if let Some(l) = &left.baseline {
@@ -418,6 +418,7 @@ pub(super) fn run_onrun_left(mut left: Carried, start: &al_vm::Baseline, name: &
     }
     left.baseline = Some(b);
     left.tables.clear();
+    left.unknown.clear();
     left.as_started = false;
     if left.everything {
         left.storage_why = Some(format!(
@@ -520,10 +521,12 @@ pub(super) fn run_pass(
     baseline.workspace_installs = Some(skipped_installs.to_vec());
     let carried = Carried {
         baseline: Some(baseline),
+        unknown: if unfinished.is_some() { tables.clone() } else { BTreeSet::new() },
         tables,
         storage_why: unfinished.clone().filter(|_| everything),
         unfinished,
         everything,
+        storage_by_reach: false,
         after_refused: None,
         as_started: false,
     };
@@ -555,25 +558,34 @@ pub(super) fn skip_methods_if_raised(u: &mut Unit, raised: &[(usize, u32)]) {
     }
 }
 
-/// What a discovery pass that did not run to its end (a panic) leaves: nothing known, in every table of `lowered` and in
-/// number sequences and isolated storage. A later codeunit whose run read none of them is run (`carry_after.rs`).
-pub(super) fn not_known(lowered: &Lowered, why: &str) -> Carried {
+/// What a discovery pass that did not run to its end (a panic) leaves: nothing known. A later codeunit counts as reading
+/// it when its run made a NumberSequence or IsolatedStorage call or its static reach can touch them
+/// ([`reach_reads_storage`]), and when it reads a table a later link changed (`Carried::unknown`).
+pub(super) fn not_known(why: &str) -> Carried {
     let why = format!(
         "BcContainerHelper's discovery pass did not run to its end ({why}): what it left for the tests is not known"
     );
-    let objs = &lowered.program.objects;
     Carried {
-        baseline: None,
-        tables: (0..objs.len())
-            .filter(|&t| objs[t].kind == al_ir::ObjKind::Table)
-            .map(|t| t as u32)
-            .collect(),
         unfinished: Some(why.clone()),
         everything: true,
+        storage_by_reach: true,
         storage_why: Some(why),
-        after_refused: None,
-        as_started: false,
+        ..Carried::nothing()
     }
+}
+
+/// Whether the static reach of test codeunit `oi` (its tests, their handler functions and its `OnRun`) can read or
+/// change isolated storage or a number sequence, or is not fully known: such a codeunit is refused after a discovery
+/// pass that did not run to its end ([`not_known`], `Carried::storage_by_reach`). This keeps main's answer for that
+/// carry: what the pass wrote is not known, so a run that made no storage call is not enough to run the codeunit.
+pub(super) fn reach_reads_storage(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> bool {
+    use super::written::{ReachIndex, state, union_reach_has};
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let bits = state::ISOLATED_STORAGE | state::NUMBER_SEQUENCE | state::MAY_LEAVE;
+    let roots = super::handlers::unit_roots(lowered, oi, true);
+    union_reach_has(&engine.events, lowered, &index, &roots, &|f| {
+        f.unknown.is_some() || (f.state_reads | f.state_writes) & bits != 0
+    })
 }
 
 /// The reach of everything test codeunit `oi` runs: its OnRun trigger, its test methods and their handler functions, in

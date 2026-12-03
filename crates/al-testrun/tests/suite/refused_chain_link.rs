@@ -344,3 +344,65 @@ fn a_codeunit_refused_after_its_on_run_made_a_sequence_holds_back_only_runs_that
         );
     }
 }
+
+/// A codeunit's OnRun trigger leaves a known row (runner 130450 carries it); a later codeunit is refused in its OnRun trigger, whose reach
+/// writes another table. What the refused codeunit left is not known only in the table its reach writes: a reader of the
+/// earlier row runs from the known carry, a reader of the refused codeunit's table is held back (al-runner issue 9980:
+/// the BC 27 corpus run of corpus PR 1783, where every codeunit after "LT DO Confirm" read Test Method Line, which the
+/// discovery pass before it left).
+const KNOWN_THEN_REFUSED: &str = r#"
+table 51120 "Known Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51121 "Refused Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 51120 "Known Writer"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var R: Record "Known Row";
+    begin
+        R.K := 'KNOWN'; R.Insert();
+    end;
+    [Test] procedure WritesTheKnownRow() begin end;
+}
+codeunit 51121 "Refused Writer"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var R: Record "Refused Row";
+    begin
+        R.K := 'REFUSED'; R.Insert();
+        Commit();
+        if Confirm('go on?') then;
+    end;
+    [Test] procedure RunsAfterItsOnRun() begin end;
+}
+codeunit 51122 "Reads Known"
+{
+    Subtype = Test;
+    [Test]
+    procedure SeesTheKnownRow()
+    var R: Record "Known Row";
+    begin
+        R.Get('KNOWN');
+    end;
+}
+codeunit 51123 "Reads Refused"
+{
+    Subtype = Test;
+    [Test]
+    procedure ReadsTheRefusedTable()
+    var R: Record "Refused Row";
+    begin
+        if R.Get('REFUSED') then;
+    end;
+}
+"#;
+
+#[test]
+fn a_refused_codeunit_holds_back_readers_of_its_own_tables_only_not_of_rows_known_before_it() {
+    let o = outcomes_over(KNOWN_THEN_REFUSED, NO_DEP);
+    assert_eq!(outcome(&o, "SeesTheKnownRow"), &Outcome::Pass, "{o:?}");
+    assert!(
+        matches!(outcome(&o, "ReadsTheRefusedTable"), Outcome::NotRun(m) if m.contains("Refused Writer")),
+        "{o:?}"
+    );
+}

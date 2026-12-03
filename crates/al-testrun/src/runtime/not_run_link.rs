@@ -97,9 +97,11 @@ pub(super) fn not_run_link(
     );
     Carried {
         baseline: None,
+        unknown: tables.clone(),
         tables,
         unfinished: Some(reason.clone()),
         everything: storage,
+        storage_by_reach: false,
         storage_why: storage.then_some(reason),
         after_refused: None,
         as_started: false,

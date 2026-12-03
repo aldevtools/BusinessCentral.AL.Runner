@@ -1,4 +1,4 @@
 { "id": "99800000-0000-4000-8000-000000059800", "name": "Neighbor 9980-refused-carry", "publisher": "Neighbor 9980", "version": "1.0.0.0",
   "platform": "27.0.0.0", "runtime": "16.0",
-  "idRanges": [ { "from": 59800, "to": 59899 } ],
+  "idRanges": [ { "from": 59790, "to": 59899 } ],
   "dependencies": [] }
