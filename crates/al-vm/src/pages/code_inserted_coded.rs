@@ -236,8 +236,7 @@ impl Session {
                 && c.props
                     .iter()
                     .all(|(k, _)| matches!(k.as_str(), "applicationarea" | "tablerelation" | "editable"))
-                && c.prop("editable")
-                    .is_some_and(|v| Self::page_variable_expression(&engine, object, v));
+                && boolean_variable_prop(&engine.program, object, c, "editable").is_some();
             own && match c.kind {
                 ir::ControlKind::Repeater => props(&[], Place::HostRepeater) && c.triggers.is_empty(),
                 // A read-only control bound to an element of an array of the page has only its setter (issue 9655), and
@@ -2083,13 +2082,6 @@ impl Session {
             (Place::PartAction, "applicationarea" | "caption" | "image" | "tooltip") => text(),
             _ => false,
         }
-    }
-
-    /// Whether property value `value` of object `object` is `exit` of a variable of the page, the form of
-    /// `Editable = ValueEditable` in corpus pull request 1846 (`later_editable_variable_alone`).
-    fn page_variable_expression(engine: &crate::Engine, object: usize, value: &ir::PropVal) -> bool {
-        matches!(value, ir::PropVal::Routine(r)
-            if matches!(Self::exit_expression(engine, object, *r), Some(ir::Expr::Load(ir::Place::Global(_)))))
     }
 
     /// The expression routine `routine` of object `object` exits with, when its body is that one `exit`.
