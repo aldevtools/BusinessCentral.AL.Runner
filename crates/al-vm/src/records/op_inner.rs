@@ -92,14 +92,21 @@ impl Session {
         Ok(())
     }
 
+    /// The table of `rec`, after marking a record op on it for al-vm `AppGraph::mark_reached` (a table of an app whose
+    /// compile used an implied dependency, or one such an app extends; temporary records too).
+    fn table_reached(&self, rec: &Rec) -> Result<std::sync::Arc<TableDef>, Signal> {
+        let t = self.table(rec)?;
+        self.engine.events.apps.mark_reached(t.object as usize);
+        Ok(t)
+    }
+
     pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.connection_check(rec)?;
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
         }
         Self::view_and_source_marks(method, rec, args)?;
-        let t = self.table(rec)?;
-        self.engine.events.apps.mark_reached(t.object as usize);
+        let t = self.table_reached(rec)?;
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
         if !rec.borrow().temporary {

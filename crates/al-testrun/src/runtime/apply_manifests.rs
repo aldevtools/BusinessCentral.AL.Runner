@@ -4,7 +4,7 @@ use super::Manifest;
 use std::sync::Arc;
 
 /// Sets the manifest facts (publisher, version, resources, layout files, ...) on `program`'s apps, `manifests[i]` on app `i`,
-/// the reader of the layout files of each app in `opts.layout_sources` (by app id), and `implied_apps`, the apps whose
+/// the reader of the layout files of each app in `opts.layout_sources` (by app id), and the apps of `ws` whose
 /// compile used a dependency only a floor implies (al-sema `Workspace::apps_using_implied_dependencies`, al-runner issue
 /// 10087), into `Program::implied_compile_apps`: a test that reaches their objects carries
 /// `application-floor-implies-dependencies` (al-vm `app_graph.rs`). The apps a stored compile carries stay.
@@ -12,7 +12,7 @@ pub(super) fn apply(
     program: &mut Arc<al_ir::Program>,
     manifests: &[Manifest],
     opts: &super::RunOptions,
-    implied_apps: Vec<u32>,
+    ws: &al_sema::Workspace,
 ) {
     let program = Arc::make_mut(program);
     for (app, m) in program.apps.iter_mut().zip(manifests) {
@@ -35,7 +35,9 @@ pub(super) fn apply(
             app.layout_source = Some(source.clone());
         }
     }
-    program.implied_compile_apps.extend(implied_apps);
+    program
+        .implied_compile_apps
+        .extend(ws.apps_using_implied_dependencies());
     program.implied_compile_apps.sort_unstable();
     program.implied_compile_apps.dedup();
 }
