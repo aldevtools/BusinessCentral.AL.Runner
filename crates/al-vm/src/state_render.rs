@@ -750,6 +750,56 @@ mod tests {
         assert!(buffer.contains(r#"Some("row 0 of temp table 0")"#), "{buffer}");
     }
 
+    /// A session over a table and a SingleInstance codeunit whose global record `R` reads a row of it (`Fill`), with the
+    /// session counters a record stamps advanced by `ahead` first; the object index of the codeunit.
+    fn session_with_counters_ahead(ahead: u64) -> (Session, usize) {
+        let l = al_testkit::compile(
+            "table 50100 Row { fields { field(1; Id; Integer) { } field(2; V; Integer) { } } keys { key(PK; Id) { } } }
+            codeunit 50101 Memo { SingleInstance = true; var R: Record Row;
+                procedure Fill(V: Integer) var X: Record Row; begin X.Id := 1; X.V := V; X.Insert(); R.Get(1); end; }",
+        );
+        let engine = crate::Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let memo = engine.program.objects.iter().position(|o| o.name == "Memo").unwrap();
+        let mut s = Session::new(engine);
+        s.commits += ahead;
+        s.rollbacks += ahead;
+        s.tx.ended += 2 * ahead;
+        s.pages.test_methods_started += ahead as u32;
+        let w = &mut s.tx.write_counts;
+        (w.all, w.unmeasured, w.at_commit) = (w.all + 3 * ahead, w.unmeasured + ahead, w.at_commit + 3 * ahead);
+        (s, memo)
+    }
+
+    fn fill(s: &mut Session, memo: usize, v: i32) -> Vec<String> {
+        let inst = s.codeunit_instance(memo);
+        assert!(s.call(memo, 0, inst, vec![Value::Integer(v)]).is_ok());
+        s.single_states().remove(&memo).unwrap().unwrap()
+    }
+
+    // Two sessions whose SingleInstance record read the same row compare equal when only the session counters the
+    // record's stamps were taken from differ (commits, rollbacks, ended transactions, test methods started, noted writes):
+    // the runtime reads a stamp only against the session's own counter, never AL code (runner issue 10224).
+    #[test]
+    fn stamps_taken_at_other_counter_values_compare_equal() {
+        let (mut a, memo) = session_with_counters_ahead(0);
+        let (mut b, _) = session_with_counters_ahead(5);
+        assert_eq!(fill(&mut a, memo, 10), fill(&mut b, memo, 10));
+    }
+
+    // What AL code reads (a field value) and how a stamp stands to the session's counter now (a Commit since the read,
+    // which the stale-buffer rules read) still tell two sessions apart.
+    #[test]
+    fn a_read_value_or_a_counter_moved_since_the_stamp_still_differs() {
+        let (mut a, memo) = session_with_counters_ahead(0);
+        let (mut b, _) = session_with_counters_ahead(5);
+        let held = fill(&mut a, memo, 10);
+        assert_ne!(held, fill(&mut b, memo, 11));
+        let (mut c, _) = session_with_counters_ahead(5);
+        fill(&mut c, memo, 10);
+        c.commits += 1;
+        assert_ne!(held, c.single_states().remove(&memo).unwrap().unwrap());
+    }
+
     fn library(kind: LibraryKind, v: LibraryValue) -> Value {
         Value::Library(kind, Rc::new(RefCell::new(v)))
     }
