@@ -1,6 +1,6 @@
 // Neighbors of the Validate guard of records/xrec.rs xrec_for_table_call: a table procedure called while a Validate of the
 // record runs that started inside an Insert, Modify, Delete or Rename (or after a Rename) gets main's xRec (nested_validate.rs
-// table_proc_xrec, running_call_xrec.rs); a Modify started inside a Validate gives its own table procedures the Modify's xRec.
+// table_proc_xrec, running_call_xrec.rs), as does one called from a Modify started inside a Validate.
 table 55990 "XRVG Row"
 {
     DataClassification = SystemMetadata;

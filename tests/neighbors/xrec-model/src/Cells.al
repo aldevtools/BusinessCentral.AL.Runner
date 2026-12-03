@@ -1,4 +1,4 @@
-// Neighbors of the one-xRec-per-operation model (records/xrec.rs): the hook that keeps main's answer for an assignment to a
+// Neighbors of the one-xRec-per-operation model (records/xrec.rs): main's answer for an assignment to a
 // table procedure's implicit xRec under a write trigger, the reads the model serves, and the refusals it keeps.
 table 55900 "XRN Row"
 {
@@ -131,7 +131,7 @@ codeunit 55903 "XRN Tests"
     var
         R: Record "XRN Row";
     begin
-        // Main's answer kept (serves_proc_xrec_assignment = false): the assignment stays in the procedure.
+        // Main's answer kept (running_call_xrec.rs write_trigger_own_call_xrec, a copy): the assignment stays in the procedure.
         Log.Start('ins-assign');
         R."No." := 'A1';
         R.Value := 10;

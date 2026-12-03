@@ -4,9 +4,9 @@
 //! - Modify from code: xRec is Rec as passed, at the triggers and the events (record/TestXRecContracts.al:69-87,
 //!   record/TestTableEventSequenceContracts.al ModifyRenameDelete_EventsAndTrigger), after the missing fields are loaded
 //!   (record/events/AfModifyLoadFields.al:92-130).
-//! - A table procedure called on the var Rec of a running operation reads that operation's xRec, and its assignment to xRec is
-//!   what the later sites read (XRecWholeTests.al Row_Mutate_TableProcInModify:10194); on a by-value copy it reads a blank
-//!   xRec, as a plain call does (record/PWTableGlobals.al:196-260).
+//! - A table procedure called on Rec (`Rec.Proc()`) while an operation runs keeps main's xRec (`running_call_xrec.rs`; the
+//!   chains record/validate/XRecTableProcThroughCodeunit.al:104-124 pins), except from a local procedure a table extension's
+//!   insert or delete trigger called (corpus PR 1794, XRecInsDelObjects.al:115): the operation's xRec, flagged.
 //! - A Validate is not an operation here: its xRec, and that of a table procedure called while a Validate of the record runs
 //!   that started inside the operation, stay on main's path (`nested_validate.rs`, `running_call_xrec.rs`).
 //! - Insert and Delete: the same one xRec in the table's trigger, every table extension trigger and the table procedures they
@@ -122,12 +122,14 @@ impl Session {
     }
 
     /// The xRec a table procedure called on `rec` runs with, when an operation of this module answers: the running operation's
-    /// xRec, shared, when the call comes from the code of the table or its extensions on `rec` (`from_own_code`: a trigger of
-    /// the operation or a procedure it called; a codeunit or a subscriber keeps main's `running_call_xrec`), or the xRec a
-    /// Rename left (marked, or refusing once touched). `None`, main's path (`table_proc_xrec` in `nested_validate.rs`), while a
-    /// Validate of `rec` runs that started inside the innermost operation on `rec`, or with no operation on `rec`: a Validate
-    /// is not an operation of this module.
-    pub(crate) fn xrec_for_table_call(&self, rec: &Rec, from_own_code: bool) -> Option<ProcXrec> {
+    /// xRec, shared, while a table extension's insert or delete trigger of it runs (the xRec carries [`XREC_OF_OPERATION`], so a
+    /// read flags) and the call comes from a local procedure that trigger called (`ext_local`), or the xRec a
+    /// Rename left (marked, or refusing once touched). `None`, main's path (`table_proc_xrec` in `nested_validate.rs`), for
+    /// every other call while an operation runs on `rec` (the table's own write triggers: main's `running_call_xrec.rs`
+    /// `write_trigger_own_call_xrec` answers the chains record/validate/XRecTableProcThroughCodeunit.al:104-124 pins), while a
+    /// Validate of `rec` runs that started inside the innermost operation on `rec`, or with no operation on `rec` and no Rename
+    /// left: a Validate is not an operation of this module.
+    pub(crate) fn xrec_for_table_call(&self, rec: &Rec, ext_local: bool) -> Option<ProcXrec> {
         let op = self.xrec_ops.iter().rev().find(|o| Rc::ptr_eq(&o.rec, rec));
         let handle = Rc::as_ptr(rec) as usize;
         let after = op.map_or(0, |o| o.depth);
@@ -139,12 +141,10 @@ impl Session {
             return None;
         }
         if let Some(o) = op {
-            if !from_own_code {
-                return None;
-            }
-            // Its assignment to xRec is what the later sites of the operation read (XRecWholeTests.al Row_Mutate_TableProcInInsert:10164,
-            // Row_Mutate_TableProcInModify:10194, Row_Mutate_TableProcInDelete:10226, Row_Mutate_TableProcInRename:10253).
-            return Some(ProcXrec::Shared(o.xrec.clone()));
+            // The chain corpus PR 1794 measures (XRecInsDelObjects.al:115), served under `xrec-one-per-operation` (1): the mark
+            // flags each read.
+            let ext_trigger = o.xrec.borrow().unpinned_buffer == Some(XREC_OF_OPERATION);
+            return (ext_local && ext_trigger).then(|| ProcXrec::Shared(o.xrec.clone()));
         }
         let rest = self
             .xrec_rest
@@ -158,13 +158,11 @@ impl Session {
         Some(ProcXrec::Shared(rest.xrec.clone()))
     }
 
-    /// The before-image of a Validate of `rec` called in a table procedure (no trigger) that runs with an xRec of this module
-    /// ([`Session::xrec_for_table_call`]), so that the Validate gets what it got on main, where that procedure ran as main's
-    /// call: under a table extension's insert or delete trigger ([`XREC_OF_OPERATION`] on the xRec) main's refusing mark
-    /// (`ext_trigger_xrec.rs`); under the table's own write trigger the trigger's xRec values, as main's
-    /// `write_trigger_own_call_xrec` hands them in the chains record/validate/XRecTableProcThroughCodeunit.al pins
-    /// (OnInsert_RecProcValidates:587 `O x=10/0`, OnModify_RecProcValidates:617, OnDelete_RecProcValidates:647); after a
-    /// Rename, the blank xRec of main's plain call. `None`: not such a procedure.
+    /// The before-image of a Validate of `rec` called in a table procedure (no trigger) that a call on Rec entered with an xRec
+    /// of this module ([`Session::xrec_for_table_call`], the innermost `shared_proc_xrec`), so that the Validate gets what it got
+    /// on main, where that procedure ran as main's call: under a table extension's insert or delete trigger
+    /// ([`XREC_OF_OPERATION`] on the xRec) main's refusing mark (`ext_trigger_xrec.rs`); after a Rename, the blank xRec of
+    /// main's plain call. `None`: not such a procedure.
     pub(crate) fn model_proc_validate_image(&mut self, rec: &Rec) -> Option<BeforeImage> {
         let object = *self.frames.last()?;
         let frame = self.call_stack.last()?;
@@ -180,25 +178,29 @@ impl Session {
         let Value::Record(x) = inst.borrow().globals[slot].clone() else {
             return None;
         };
+        if !self.shared_proc_xrec.last().is_some_and(|p| Rc::ptr_eq(p, &x)) {
+            return None;
+        }
         if self
             .xrec_ops
             .iter()
             .any(|o| Rc::ptr_eq(&o.rec, rec) && Rc::ptr_eq(&o.xrec, &x))
         {
             let xs = x.borrow();
-            if xs.unpinned_buffer == Some(XREC_OF_OPERATION) {
-                let blank = xs.fields.to_vec();
-                return Some((blank, Some(super::XREC_OF_EXT_INSERT_DELETE_TRIGGER)));
-            }
-            return Some((xs.fields.to_vec(), None));
+            let marked = xs.unpinned_buffer == Some(XREC_OF_OPERATION);
+            return marked.then(|| (xs.fields.to_vec(), Some(super::XREC_OF_EXT_INSERT_DELETE_TRIGGER)));
         }
         let rest = self.xrec_rest.iter().any(|r| Rc::ptr_eq(&r.xrec, &x));
         rest.then(|| (self.initial_fields(rec.borrow().table as usize).to_vec(), None))
     }
 
-    /// The xRec the table extension insert or delete triggers of an operation get: the operation's `xrec`, or `None` (main's
-    /// refusing xRec, `run_ext_trigger_unmeasured_xrec`) for the shapes [`keeps_main_ext_xrec`] names.
-    pub(crate) fn ext_insert_delete_xrec(&self, t: &TableDef, xrec: &Rec, insert: bool) -> Option<Rec> {
+    /// The xRec the table extension insert or delete triggers of an operation on `rec` get: the operation's `xrec`, or `None`
+    /// (main's refusing xRec, `run_ext_trigger_unmeasured_xrec`) for the shapes [`keeps_main_ext_xrec`] names and for an
+    /// insert that is no `Record.Insert` of AL code (a RecordRef.Insert: corpus PR 1864 has no such cell).
+    pub(crate) fn ext_insert_delete_xrec(&self, t: &TableDef, rec: &Rec, xrec: &Rec, insert: bool) -> Option<Rec> {
+        if insert && !self.is_al_record_call(al_builtins::record_op::RecordOp::Insert, rec) {
+            return None;
+        }
         let o = &self.engine.program.objects[t.object as usize];
         let contact_update = o.id.is_some_and(|id| CONTACT_UPDATE_TABLES.contains(&id))
             && self.of_base_application(o.app)
