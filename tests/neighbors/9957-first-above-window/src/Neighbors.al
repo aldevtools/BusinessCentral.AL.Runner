@@ -386,7 +386,7 @@ codeunit 97980 "NB9957 Tests"
     end;
 
     // A read-on of exactly 20 rows up to the last day does not ask again, so the Next onto that day reads on once more and reads no
-    // row; Next on it then answers No (corpus PR 1911 WD_DayList_OfSixtyNine_ReadOnOfExactlyTwentyRowsToTheLastDay,
+    // row; Next on it then answers No (corpus PR 1916 WD_DayList_OfSixtyNine_ReadOnOfExactlyTwentyRowsToTheLastDay,
     // WD_DayList_OfFortyNine_NextOntoTheLastDayHeld, and the part's cells). Close then reads the cursor row, not modeled.
     [Test]
     procedure List_FortyOneNextOfSixtyNine_ReadOnOfExactlyTwentyRows()
