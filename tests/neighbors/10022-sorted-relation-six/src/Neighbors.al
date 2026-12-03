@@ -8,7 +8,7 @@
 // - NewLine_SortedViewPagePropertiesLaterRelationSixConditionsBesideAStrongStyle: the probe's page with Style = Strong on its Shown control, a control property of ListNewLineExtraCodeCodedPageProperties.al :1332.
 // - NewLine_SortedViewPagePropertiesLaterRelationSixConditionsBesideAnActionGroup: the probe's page with its actions in an action group without properties, as ListNewLineExtraCodeCodedPageProperties.al :1346 groups them.
 // - NewLine_SortedViewPagePropertiesLaterRelationSixConditionsBesideAPromotedAction: the probe's page with a promoted actionref of MarkLine, as ListNewLineExtraCodeCodedPageProperties.al :1346 has.
-// - NewLine_SortedViewPagePropertiesLaterRelationSixConditionsBesideAnArrayElementControl: the probe's page with a read-only control bound to an element of an array of the page, as ListNewLineExtraCodeCodedArrayElementControl.al :248.
+// - NewLine_SortedViewPagePropertiesLaterRelationSixConditionsBesideAnArrayElementControl: the probe's page with a read-only control bound to the first element of a two-element Text array of the page, as ListNewLineExtraCodeCodedArrayElementControl.al :248 (:705).
 // - NewLine_SortedViewPagePropertiesLaterRelationSixConditionsBesideACaptionedPart: the probe's page with its first FactBox's page with a Caption, a part page property of ListNewLineExtraCodeCodedPageProperties.al :1360.
 
 page 87300 "LT NS3 Three One Lines"
@@ -786,7 +786,7 @@ page 82909 "LT NS3 Array Lines"
         Opened: Boolean;
         ValueEditable: Boolean;
         Kind: Text;
-        Extra: array[3] of Text[30];
+        Extra: array[2] of Text;
 }
 
 codeunit 82910 "LT NS3 Array Opener"

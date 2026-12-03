@@ -1428,7 +1428,8 @@ const KEY_LINK_RELATION: RelationCounts = RelationCounts::new(2, 1);
 /// The count measured beyond `KEY_LINK_RELATION` on the sorted page with the page properties: 3/3 of
 /// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request 1845, open, al-runner issue 10022), the
 /// later-relation page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al with the relation of
-/// ListNewLineExtraCodeCodedLaterRelationSixConditions.al :313, six value classes :458-:535. 3/1 there is the neighbor
+/// ListNewLineExtraCodeCodedLaterRelationSixConditions.al :313, eight value classes :458-:567 (a row in another slot :551 and a
+/// blocked row :567 among them). 3/1 there is the neighbor
 /// NewLine_SortedViewPagePropertiesLaterRelationThreeFieldOneConst.
 const SORTED_WIDE_RELATION: RelationCounts = RelationCounts::new(3, 3);
 
