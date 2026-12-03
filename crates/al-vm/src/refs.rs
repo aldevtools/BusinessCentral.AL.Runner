@@ -450,16 +450,41 @@ impl Session {
         } else {
             tables
         };
-        let tables = match (by_number, tables.is_empty(), qualified) {
-            (true, true, None) => self.table_by_number(name),
-            _ => tables,
+        let from_number = by_number && tables.is_empty() && qualified.is_none();
+        let tables = if from_number {
+            self.table_by_number(name)
+        } else {
+            tables
         };
         let object = match tables.as_slice() {
-            [] if by_number && qualified.is_none() => return Ok(self.record_id_of_no_table(text, number)),
+            [] if from_number => return Ok(self.record_id_of_no_table(text, number)),
             [] => return Ok(None),
             [one] => *one,
             _ => return unsupported("Evaluate into a RecordId of a table name that two tables share (not pinned)"),
         };
+        if !from_number {
+            return self.record_id_of_table(object, key_text, number);
+        }
+        // A table the number names: only a RecordId made is the assumption's; every other answer is main's, which found no
+        // table for the text: false, clean (a key the table rejects, EvaluateRecordIdTableNumber.al:140 `97413: abc`, too
+        // many key values, a quote not closed, an empty unquoted value, a table of an app not compiled).
+        match self.record_id_of_table(object, key_text, number) {
+            Ok(Some(id)) => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
+                Ok(Some(id))
+            }
+            Ok(None) | Err(_) => Ok(None),
+        }
+    }
+
+    /// The RecordId of the table with object index `object` and the key `key_text` reads, for `evaluate_record_id_text`;
+    /// `None` when the key is rejected.
+    fn record_id_of_table(
+        &mut self,
+        object: usize,
+        key_text: Option<&str>,
+        number: i64,
+    ) -> Result<Option<LibraryValue>, Signal> {
         let o = &self.engine.program.objects[object];
         if o.uncompiled {
             return unsupported("Evaluate into a RecordId of a table of an app that is not compiled");
@@ -750,6 +775,15 @@ impl Session {
             Some(Value::Library(_, l)) => match &*l.borrow() {
                 LibraryValue::RecordId { table, key, .. } => Some((*table, key.clone())),
                 LibraryValue::Empty => None,
+                // A RecordId of a table number no table has names no row: with the result used, the answer of a missing row of
+                // another table, false and the ref unchanged (recordref-fieldref/P131RecordRefGet.al:172-186
+                // P131_Get_Unopened_MissingRow; assumption `evaluate-record-id-unknown-table-number`). Unused it is not pinned.
+                LibraryValue::RecordIdNoTable(_) if self.ret_used => {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber,
+                    );
+                    return Ok(Some(Value::Boolean(false)));
+                }
                 other => return unsupported(format!("RecordRef.Get of {}", other.describe())),
             },
             other => return unsupported(format!("RecordRef.Get of {}", other.describe())),

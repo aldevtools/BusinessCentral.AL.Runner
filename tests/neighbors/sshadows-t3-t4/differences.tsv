@@ -10,8 +10,8 @@ SXN Unknown Table::Reader_StrSubstNo	REFUSED a RecordId of a table number no tab
 SXN Unknown Table::Reader_FormatVariant	REFUSED a RecordId of a table number no table has, formatted other than by Format with format 0 or 9
 SXN Unknown Table::Reader_GetRecord	REFUSED RecordId.GetRecord of a RecordId of a table number no table has
 SXN Unknown Table::Reader_Compare	REFUSED comparison of RecordId and RecordId
-SXN Unknown Table::Reader_RecordGet	REFUSED Get of a RecordId of a table number no table has
-SXN Unknown Table::Reader_RecordRefGet	REFUSED RecordRef.Get of RecordId
+SXN Unknown Table::Reader_RecordGet	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumber.al:148; Get answers as for another table's RecordId, GetRecordId.al:148)
+SXN Unknown Table::Reader_RecordRefGet	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumber.al:148; RecordRef.Get answers as for a missing row, P131RecordRefGet.al:172)
 SXN Unknown Table::Reader_OutStreamWrite	REFUSED OutStream.Write of a RecordId of a table number no table has
 SXN Unknown Table::Reader_TestField	REFUSED TestField of a RecordId of a table number no table has
 SXN Unknown Table::Reader_VariantIntoRecordRef	REFUSED a Variant holding a RecordId of a table number no table has, into a record slot

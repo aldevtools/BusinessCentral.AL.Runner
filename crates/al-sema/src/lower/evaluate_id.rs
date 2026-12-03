@@ -72,12 +72,12 @@ impl Lowerer<'_> {
         "System.Evaluate#1"
     }
 
-    /// `a` names a variable of the routine's `var` section: a slot past the parameters that is not the named return value.
     /// Whether `a` is typed RecordId.
     pub(super) fn is_record_id(&self, a: &SyntaxNode) -> bool {
         matches!(self.ty_of(a), Ty::Builtin(b) if b.eq_ignore_ascii_case("RecordId"))
     }
 
+    /// `a` names a variable of the routine's `var` section: a slot past the parameters that is not the named return value.
     fn declared_local(&self, a: &SyntaxNode) -> bool {
         let Some(Res::Local(n)) = (a.kind() == SyntaxKind::NameRef).then(|| self.res(a)).flatten() else {
             return false;

@@ -2408,9 +2408,10 @@ fn evaluate_with_max(
         Value::Decimal(_) => decimal(&text, number)?,
         Value::Duration(_) => duration(&text, number, c.language())?,
         Value::Boolean(_) => boolean_in_language(c.session_locale().map(|l| l.0), &text, number, c.ret_used())?,
-        // The hex-group text into a Guid local or `var` parameter (corpus PR 1863, `guid_hex_groups`).
-        Value::Guid(_) => match (place, guid_hex_groups::read(&text)) {
-            (Place::Variable, Some(g)) => {
+        // The hex-group text into a Guid local or `var` parameter, without a number or with number 0 or 9 (corpus PR 1863,
+        // `guid_hex_groups`); number 10, which `pinned_number` reads as 0, keeps the plain reader.
+        Value::Guid(_) => match (place, a.get(2), guid_hex_groups::read(&text)) {
+            (Place::Variable, None | Some(Value::Integer(0 | 9)), Some(g)) => {
                 crate::assumptions::assume(crate::assumptions::Assumption::EvaluateGuidHexGroups);
                 Parsed::Value(Value::Guid(g))
             }

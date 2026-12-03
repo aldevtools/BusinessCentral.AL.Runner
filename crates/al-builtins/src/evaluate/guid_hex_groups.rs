@@ -7,13 +7,19 @@
 
 /// The Guid a hex-group text gives, for the shapes BC accepted in the probe: blanks around the text dropped, `{`, three
 /// groups, `,{`, eight bytes, `}}`, each part prefixed `0x` or `0X` (mixed: `mixed 0x 0X`), hex digits in either case
-/// (`lower digits`), one blank or none after each comma (`with spaces`). The first group has 1 to 8 digits (`short first
-/// group`, `short all groups`; 9 is rejected: `long first group`), the second 1 to 4, or 5 of which the first is dropped
-/// (`long second group`: `0x18D4A` reads `8D4A`), the third 1 to 4, each byte 1 or 2 (`short byte digits`; 3 is rejected:
-/// `long byte`). A short part is zero-padded.
+/// (`lower digits`), one blank after every comma (`with spaces`) or no blank at all inside. The first group has 1 to 8 digits
+/// (`short first group`, `short all groups`; 9 is rejected: `long first group`), the second 1 to 4, or 5 of which the first
+/// is dropped (`long second group`: `0x18D4A` reads `8D4A`), the third 1 to 4, each byte 1 or 2 (`short byte digits`; 3 is
+/// rejected: `long byte`). A short part is zero-padded. A blank after only some commas, two blanks after a comma and a blank
+/// anywhere else are not measured and give `None`.
 pub(super) fn read(text: &str) -> Option<[u8; 16]> {
     let inner = text.trim_matches(' ').strip_prefix('{')?.strip_suffix("}}")?;
-    let (groups, bytes) = inner.split_once(",{").or_else(|| inner.split_once(", {"))?;
+    let spaced = inner.matches(", ").count();
+    let unspaced = inner.replace(", ", ",");
+    if !((spaced == 0 || spaced == inner.matches(',').count()) && !unspaced.contains(' ')) {
+        return None;
+    }
+    let (groups, bytes) = unspaced.split_once(",{")?;
     let groups: Vec<&str> = groups.split(',').collect();
     let bytes: Vec<&str> = bytes.split(',').collect();
     let [first, second, third] = groups.as_slice() else {
@@ -23,13 +29,13 @@ pub(super) fn read(text: &str) -> Option<[u8; 16]> {
         return None;
     }
     let mut hex = String::with_capacity(32);
-    hex.push_str(&padded(part(first, false)?, 1..=8, 8)?);
-    let second = part(second, true)?;
+    hex.push_str(&padded(part(first)?, 1..=8, 8)?);
+    let second = part(second)?;
     let second = if second.len() == 5 { &second[1..] } else { second };
     hex.push_str(&padded(second, 1..=4, 4)?);
-    hex.push_str(&padded(part(third, true)?, 1..=4, 4)?);
+    hex.push_str(&padded(part(third)?, 1..=4, 4)?);
     for b in &bytes {
-        hex.push_str(&padded(part(b, true)?, 1..=2, 2)?);
+        hex.push_str(&padded(part(b)?, 1..=2, 2)?);
     }
     let mut out = [0u8; 16];
     for (i, b) in out.iter_mut().enumerate() {
@@ -38,13 +44,8 @@ pub(super) fn read(text: &str) -> Option<[u8; 16]> {
     Some(out)
 }
 
-/// The digits of one part: `0x` or `0X`, then hex digits. `after_comma`: one blank may come first.
-fn part(p: &str, after_comma: bool) -> Option<&str> {
-    let p = if after_comma {
-        p.strip_prefix(' ').unwrap_or(p)
-    } else {
-        p
-    };
+/// The digits of one part: `0x` or `0X`, then hex digits.
+fn part(p: &str) -> Option<&str> {
     let digits = p.strip_prefix("0x").or_else(|| p.strip_prefix("0X"))?;
     digits.bytes().all(|b| b.is_ascii_hexdigit()).then_some(digits)
 }
@@ -97,6 +98,11 @@ mod tests {
             "{0x6B1F3C2E;0x8D4A;0x4F6B;{0x9A;0x1E;0x91;0x55;0x0C;0x0D;0xE0;0x01}}",
             "{}",
             "",
+            // Blanks the probe did not measure: after the inner brace, after some commas only, two after a comma.
+            "{0x6B1F3C2E,0x8D4A,0x4F6B,{ 0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
+            "{0x6B1F3C2E, 0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
+            "{0x6B1F3C2E,  0x8D4A,  0x4F6B,  {0x9A,  0x1E,  0x91,  0x55,  0x0C,  0x0D,  0xE0,  0x01}}",
+            "{ 0x6B1F3C2E, 0x8D4A, 0x4F6B, {0x9A, 0x1E, 0x91, 0x55, 0x0C, 0x0D, 0xE0, 0x01}}",
         ] {
             assert_eq!(read(t), None, "{t}");
         }

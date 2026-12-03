@@ -540,8 +540,18 @@ impl Session {
         match &*l.borrow() {
             L::RecordId { table, key, .. } if *table == t.object => Continue(Some(key.clone())),
             L::RecordId { table, .. } => Break(self.get_other_tables_record_id(t, *table as usize)),
+            // A RecordId of a table number no table has names no row of `t`: with the result used, the answer of the RecordId of
+            // another table, false with no error (record/crud/GetRecordId.al:148 P98_Get_RecordId_OtherTable_ResultUsed;
+            // assumption `evaluate-record-id-unknown-table-number`). Unused, BC's error
+            // names the RecordId's table by its caption, which a table that does not exist does not have: not pinned.
+            L::RecordIdNoTable(_) if self.ret_used => {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber,
+                );
+                Break(Ok(Value::Boolean(false)))
+            }
             L::RecordIdNoTable(_) => Break(Err(Signal::unsupported(
-                "Get of a RecordId of a table number no table has (not pinned)",
+                "Get of a RecordId of a table number no table has, with the result unused (not pinned)",
             ))),
             // An empty RecordId finds no row: false, no error (record/lt-record-conversion-assumptions/
             // GetRecordId.al: P98_Get_RecordId_Empty). With the result unused the outcome is not pinned.
