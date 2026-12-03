@@ -49,6 +49,9 @@ pub struct SidecarConfig {
     /// The service tier the DotNet types load from, which names the .NET major the sidecar runs on
     /// (`dotnet_runtime::ServiceRuntime`). `None`: the run has none, and `bc_major` decides.
     pub service_runtime: Option<crate::dotnet_runtime::ServiceRuntime>,
+    /// The extracted service folder of another build of the BC major, probed after `assembly_dirs` when the run's
+    /// service tier runs on the .NET major its runtime configuration names (`dotnet_runtime::probe_folders`).
+    pub other_build_dir: Option<PathBuf>,
     /// Where each process gets its working folders; default: `run/` under the helper's cache ([`work_root`]).
     pub work_root: Option<PathBuf>,
     /// Deadline of one call; on expiry the process is killed (ADR-014 section 10).
@@ -86,6 +89,7 @@ impl Default for SidecarConfig {
             allow_roll_forward: false,
             bc_major: None,
             service_runtime: None,
+            other_build_dir: None,
             work_root: None,
             timeout: Duration::from_secs(60),
             reuse: None,
@@ -103,6 +107,8 @@ pub(crate) struct Resolved {
     versions: Vec<String>,
     /// The one of them the sidecar runs on (`--fx-version`).
     pub(crate) runtime: crate::dotnet_runtime::RuntimeChoice,
+    /// The folders the sidecar probes (`dotnet_runtime::probe_folders`).
+    pub(crate) assembly_dirs: Vec<PathBuf>,
 }
 
 /// What the sidecars of one host cost, so start-up is reported apart from the calls
@@ -233,7 +239,13 @@ impl Shared {
             return;
         }
         if let Err(why) = (fetch.0)(simple) {
-            eprintln!("warning: DotNet assembly {simple} was not fetched from the BC artifacts: {why}");
+            let dirs = self
+                .resolve()
+                .as_ref()
+                .map_or(&self.cfg.assembly_dirs, |r| &r.assembly_dirs);
+            if let Some(warning) = fetch_warning(simple, &why, dirs) {
+                eprintln!("{warning}");
+            }
         }
     }
 
@@ -272,7 +284,8 @@ impl Shared {
 /// A named `build` (the chosen build) takes only its own folder: when it is not extracted, `None`, and the run fetches
 /// that build's own assemblies (alrunner-cli `service_tier`), whose runtime configuration names the .NET major the sidecar
 /// runs on. Builds of one BC major can name different .NET majors (`al_version::MEASURED_SERVICE_RUNTIMES`), so another
-/// build's folder never serves a named build; the report renderer follows the same rule ([`renderer_probe_dirs`]). Without a build, the newest
+/// build's folder is not the named build's default: the sidecar probes it last, only on the same .NET major
+/// (`dotnet_runtime::probe_folders`), and the report renderer never ([`renderer_probe_dirs`]). Without a build, the newest
 /// build of that major.
 /// The folder is `<build>/platform/ServiceTier/PFiles64/Microsoft Dynamics NAV/<NNN>/Service`,
 /// where `<NNN>` is derived from what is on disk (270, 280, 290), never fixed. `None` when the
@@ -378,6 +391,20 @@ pub fn probe_dirs(
         }
     }
     dirs
+}
+
+/// The warning for an assembly `simple` the fetch could not bring (`why`), when no probe folder of `dirs` holds it
+/// either (the sidecar will then say it is missing).
+pub(crate) fn fetch_warning(simple: &str, why: &str, dirs: &[PathBuf]) -> Option<String> {
+    (!dirs.iter().any(|d| holds_assembly(d, simple)))
+        .then(|| format!("warning: DotNet assembly {simple} was not fetched from the BC artifacts: {why}"))
+}
+
+/// Whether `dir`'s top level has `<assembly>.dll` or `.exe`, as the sidecar would find it.
+pub fn holds_assembly(dir: &Path, assembly: &str) -> bool {
+    ["dll", "exe"]
+        .iter()
+        .any(|ext| dir.join(format!("{assembly}.{ext}")).is_file())
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -610,7 +637,7 @@ impl DotNetHost for SidecarHost {
             r.sidecar.display(),
             modified,
             cfg.allow_roll_forward,
-            cfg.assembly_dirs,
+            r.assembly_dirs,
         ))
     }
 
@@ -710,6 +737,7 @@ pub(crate) fn resolve(cfg: &SidecarConfig) -> Result<Resolved, String> {
         sidecar,
         versions,
         runtime,
+        assembly_dirs: crate::dotnet_runtime::probe_folders(&cfg.assembly_dirs, cfg.other_build_dir.as_deref(), &need),
     })
 }
 
@@ -1197,8 +1225,8 @@ impl SidecarSession {
             })?;
         check_hello(&hello["value"], &r, "sidecar", None)?;
         // Where assemblies other than the standard library come from (ADR-014 section 3).
-        if !self.shared.cfg.assembly_dirs.is_empty() {
-            let dirs = wire_probe_dirs(&self.shared.cfg.assembly_dirs);
+        if !r.assembly_dirs.is_empty() {
+            let dirs = wire_probe_dirs(&r.assembly_dirs);
             self.raw_request(json!({"op":"probe","dirs":dirs}))
                 .map_err(|f| f.to_string())?;
         }
