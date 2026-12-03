@@ -1218,11 +1218,13 @@ impl Session {
     }
 
     /// [`Self::global_value`]; `read` false for the receiver of a builtin that writes it and reads nothing it held
-    /// (`single_unmeasured::receiver_unread`): the instance's mark is then neither checked nor noted.
+    /// (`single_unmeasured::receiver_unread`): when the global holds what that builtin reads nothing of
+    /// (`single_unmeasured::unread_value`), the instance's mark is neither checked nor noted.
     #[inline]
     pub(crate) fn global_value_as(&mut self, i: usize, f: &Frame, read: bool) -> Result<Value, Signal> {
         self.alias_access(i, f)?;
-        if read && let Some(mark) = &f.instance.borrow().unmeasured {
+        let unread = !read && crate::single_unmeasured::unread_value(&f.instance.borrow().globals[i]);
+        if !unread && let Some(mark) = &f.instance.borrow().unmeasured {
             self.single_marked_read(mark)?;
             self.marked_read(f.object);
         }

@@ -63,16 +63,23 @@ codeunit 52700 "SR Login Subs"
         if Row.Count() = 1 then begin
             if Plain.Value() = 0 then;
             Kept.Set(5);
+            ReadOnly.SetOrdinals();
         end;
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
     local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    var
+        LoginRow: Record "SR Login Row";
     begin
         if TableId = Database::"SR Asked" then
             if Memo.Logins() > 0 then;
         if TableId = Database::"SR Listed" then
             Listed.Note(TableId);
+        if TableId = Database::"SR Asked Rows" then
+            OnDatabaseInsert := not LoginRow.IsEmpty();
+        if TableId = Database::"SR Asked Id" then
+            OnDatabaseInsert := SessionId() <> 0;
     end;
 
     var
@@ -81,6 +88,68 @@ codeunit 52700 "SR Login Subs"
         Plain: Codeunit "SR Plain Memo";
         Kept: Codeunit "SR Kept Memo";
         Listed: Codeunit "SR Login List";
+        ReadOnly: Codeunit "SR Login Read Only";
+}
+
+// The first login (no row of "SR Login Row" before it) sets the list to the read-only list of Enum.Ordinals; a fresh
+// login on the rows the held login left keeps a list it may change. List.Add raises on the first and adds to the second,
+// so it reads which list the global holds (review of runner PR 10105, round 1, H1).
+codeunit 52709 "SR Login Read Only"
+{
+    SingleInstance = true;
+
+    var
+        Entries: List of [Integer];
+
+    procedure SetOrdinals()
+    begin
+        Entries := Enum::"SR Shade".Ordinals();
+    end;
+
+    // Raises on the read-only list, adds to any other.
+    [TryFunction]
+    procedure TryNote(N: Integer)
+    begin
+        Entries.Add(N);
+    end;
+}
+
+enum 52700 "SR Shade"
+{
+    value(0; Light) { }
+    value(1; Dark) { }
+}
+
+// Tables whose Global Triggers setup ask reads the held login's table ("SR Asked Rows") or the session's id ("SR Asked
+// Id"): a later write takes the answer that ask gave, made from what it read (review of runner PR 10105, round 1, M2).
+table 52704 "SR Asked Rows"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; No; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; No) { Clustered = true; }
+    }
+}
+
+table 52705 "SR Asked Id"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; No; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; No) { Clustered = true; }
+    }
 }
 
 // What the login saw of "SR Login Row", as a List entry and a Dictionary key: they differ from a fresh login's as "SR

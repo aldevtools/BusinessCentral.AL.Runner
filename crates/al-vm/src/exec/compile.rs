@@ -931,8 +931,9 @@ impl<'a> Compiler<'a> {
     /// The register of one call or builtin argument. A local is used in place when the arguments after it cannot write
     /// it; the register stays allocated until the instruction runs (the caller resets the temporaries per statement).
     /// The register of one argument, and the argument as the site keeps it: a value blanked, a place with its indexes in registers.
-    /// [`Self::arg_reg`]; `receiver_of`: the builtin `a` is the receiver of. A global as the receiver of a builtin that
-    /// writes it and reads nothing it held (`single_unmeasured::receiver_unread`) loads with `Op::LoadGlobalUnread`.
+    /// [`Self::arg_reg`]; `receiver_of`: the builtin `a` is the receiver of. A global passed by reference as the receiver
+    /// of a builtin that may write it and read nothing it held (`single_unmeasured::receiver_unread`) loads with
+    /// `Op::LoadGlobalUnread`, and the write-back of `arg_reg`'s `Arg::Ref` stays. Every other argument reads.
     fn operand_reg(
         &mut self,
         a: &'a ir::Arg,
@@ -940,17 +941,11 @@ impl<'a> Compiler<'a> {
         receiver_of: Option<al_builtins::builtin_id::BuiltinId>,
     ) -> R<(u16, ir::Arg)> {
         match a {
-            ir::Arg::Ref(ir::Place::Global(g)) | ir::Arg::Value(ir::Expr::Load(ir::Place::Global(g)))
-                if receiver_of.is_some_and(receiver_unread) =>
-            {
+            ir::Arg::Ref(p @ ir::Place::Global(g)) if receiver_of.is_some_and(receiver_unread) => {
                 let d = self.alloc()?;
                 self.emit(Op::LoadGlobalUnread { d, i: *g as u32 });
                 self.keep(d);
-                let kept = match a {
-                    ir::Arg::Ref(p) => ir::Arg::Ref(p.clone()),
-                    _ => ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(0))),
-                };
-                Ok((d, kept))
+                Ok((d, ir::Arg::Ref(p.clone())))
             }
             _ => self.arg_reg(a, rest_pure),
         }

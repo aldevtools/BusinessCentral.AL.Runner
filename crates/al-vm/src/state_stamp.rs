@@ -652,6 +652,25 @@ impl Session {
     /// store inside the session, AL code never sees it, and al-testrun's watched and partner logins call `left_stamp`
     /// the same way.
     pub fn state_lines(&mut self) -> StateLines {
+        let mut out = self.left_lines(true);
+        self.counter_lines(&mut out);
+        out
+    }
+
+    /// What [`LeftStamp`] takes, without the SingleInstance codeunits' globals (al-testrun runtime/held_login.rs
+    /// `against_fresh` compares those apart, per codeunit, with `Session::single_states`), and the last error, as
+    /// [`Session::state_lines`] renders them: the session state a test reads (GlobalLanguage, WorkDate, number sequences,
+    /// isolated storage, the manual bindings, `Random`, the group 1 filters, GetLastErrorText). The manual bindings are
+    /// numbered on their own.
+    pub fn left_lines_but_singles(&mut self) -> StateLines {
+        let mut out = self.left_lines(false);
+        out.lines.push(format!("last error {}", content(&self.last_error)));
+        out
+    }
+
+    /// The lines of [`Session::state_lines`] of what [`LeftStamp`] takes; the SingleInstance codeunits' globals only when
+    /// `singles`.
+    fn left_lines(&mut self, singles: bool) -> StateLines {
         let stamp = self.left_stamp();
         let id = |o: usize| self.engine.program.objects[o].id.unwrap_or(0);
         let mut out = StateLines::default();
@@ -659,7 +678,7 @@ impl Session {
         // Temporary tables, codeunit instances and shared handles are numbered by first sight, in this fixed order of the
         // globals.
         let mut render = crate::state_render::Render::new(self);
-        for (&o, single) in &stamp.singles {
+        for (&o, single) in stamp.singles.iter().filter(|_| singles) {
             let inst = self.singletons.get(&o).map(|i| i.borrow());
             for (g, fp) in single.globals.iter().enumerate() {
                 let value = inst.as_ref().and_then(|i| i.globals.get(g));
@@ -700,6 +719,12 @@ impl Session {
             self.carried_draws
         ));
         out.lines.push(format!("group1 {}", content(&stamp.group1)));
+        out
+    }
+
+    /// The lines of [`Session::state_lines`] after [`Session::left_lines`]: the counters, the last error, the facts and the
+    /// session fields.
+    fn counter_lines(&mut self, out: &mut StateLines) {
         out.lines.push(format!(
             "counters clock {} draws {} key {} last stamp {} guid key {} draws {} row versions {} committed {}",
             self.waited_ms,
@@ -718,7 +743,6 @@ impl Session {
         // Every field the login image writes or keeps from its target (`login_image/fields.rs`), last: the lines above
         // name what AL code reads, so a difference is named by them first.
         out.lines.extend(self.field_lines());
-        out
     }
 }
 

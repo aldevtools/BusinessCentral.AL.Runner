@@ -188,6 +188,34 @@ codeunit 52711 "SR H Codeunit"
         Listed.No := 1;
         Listed.Insert();
     end;
+
+    // The held login set the list to the read-only list of Enum.Ordinals: List.Add reads which list it is.
+    [Test]
+    procedure H_AddsToReadOnlyList()
+    var
+        ReadOnly: Codeunit "SR Login Read Only";
+    begin
+        if ReadOnly.TryNote(9) then;
+    end;
+
+    // The setup ask of "SR Asked Rows" reads the held login's table; the second write takes the answer it gave.
+    [Test]
+    procedure H_SetupAskReadsLoginTable()
+    var
+        Asked: Record "SR Asked Rows";
+    begin
+        Asked.No := 1;
+        Asked.Insert();
+    end;
+
+    [Test]
+    procedure H_SetupAskReadsLoginTableAgain()
+    var
+        Asked: Record "SR Asked Rows";
+    begin
+        Asked.No := 2;
+        Asked.Insert();
+    end;
 }
 
 // Hub, Function isolation: takes the held login (`hub-login-later-runners`).
@@ -421,6 +449,33 @@ codeunit 52720 "SR R Runner"
     begin
         Listed.No := 1;
         Listed.Insert();
+    end;
+
+    [Test]
+    procedure R_AddsToReadOnlyList()
+    var
+        ReadOnly: Codeunit "SR Login Read Only";
+    begin
+        if ReadOnly.TryNote(9) then;
+    end;
+
+    // The setup ask of "SR Asked Id" reads the session's id; the second write takes the answer it gave.
+    [Test]
+    procedure R_SetupAskReadsSessionId()
+    var
+        Asked: Record "SR Asked Id";
+    begin
+        Asked.No := 1;
+        Asked.Insert();
+    end;
+
+    [Test]
+    procedure R_SetupAskReadsSessionIdAgain()
+    var
+        Asked: Record "SR Asked Id";
+    begin
+        Asked.No := 2;
+        Asked.Insert();
     end;
 }
 

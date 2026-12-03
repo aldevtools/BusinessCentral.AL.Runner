@@ -280,6 +280,10 @@ struct Watch {
     /// The watched tables whose appends leave the key they took unmeasured ([`MemStore::watch_appends`]).
     unmeasured_keys: std::collections::BTreeSet<u32>,
     window: Option<(std::collections::BTreeSet<u32>, Option<u32>)>,
+    /// The watched tables accessed while each open recording runs ([`MemStore::watch_record`]), innermost last.
+    recordings: Vec<std::collections::BTreeSet<u32>>,
+    /// The watched tables an answer made from them was taken again ([`MemStore::watch_again`]), with no access.
+    again: std::collections::BTreeSet<u32>,
 }
 
 /// A change to a row the restored company holds, made while recording was on.
@@ -979,6 +983,41 @@ impl MemStore {
         self.watch.as_ref().map(|w| w.borrow().hits.clone()).unwrap_or_default()
     }
 
+    /// Starts a recording of the watched tables read or written ([`MemStore::watch`]) until [`MemStore::watch_record_end`],
+    /// so a caller that keeps an answer made meanwhile can note them again where it takes that answer
+    /// ([`MemStore::note_again`]). Recordings nest. Nothing is recorded while nothing is watched.
+    pub fn watch_record_begin(&mut self) {
+        if let Some(w) = &self.watch {
+            w.borrow_mut().recordings.push(Default::default());
+        }
+    }
+
+    /// Ends the innermost recording of [`MemStore::watch_record_begin`]: the watched tables accessed since (empty when
+    /// nothing was watched at its start; the runner sets a watch only between the code it runs).
+    pub fn watch_record_end(&mut self) -> std::collections::BTreeSet<u32> {
+        (self.watch.as_ref())
+            .and_then(|w| w.borrow_mut().recordings.pop())
+            .unwrap_or_default()
+    }
+
+    /// Code took again an answer made from the tables `tables` ([`MemStore::watch_record`]): those of them watched now are
+    /// noted in [`MemStore::watch_again`], apart from the accesses of [`MemStore::watch_hits`].
+    pub fn note_again(&mut self, tables: &std::collections::BTreeSet<u32>) {
+        if let Some(w) = &self.watch {
+            let mut w = w.borrow_mut();
+            let watched: Vec<u32> = tables.intersection(&w.tables).copied().collect();
+            w.again.extend(watched);
+        }
+    }
+
+    /// Every watched table that an answer taken again since [`MemStore::watch`] was made from ([`MemStore::note_again`]).
+    pub fn watch_again(&self) -> std::collections::BTreeSet<u32> {
+        self.watch
+            .as_ref()
+            .map(|w| w.borrow().again.clone())
+            .unwrap_or_default()
+    }
+
     /// Opens a window on `tables`: [`MemStore::watch_window_end`] says which of them was accessed first while it is
     /// open. The watch ([`MemStore::watch`]) goes on as it was, and an access the watch noted before does not count.
     pub fn watch_window(&mut self, tables: std::collections::BTreeSet<u32>) {
@@ -1043,6 +1082,7 @@ impl MemStore {
             if w.tables.contains(&object) {
                 w.hit.get_or_insert(object);
                 w.hits.insert(object);
+                w.recordings.iter_mut().for_each(|r| _ = r.insert(object));
                 if w.appending != Some(object) {
                     w.reads.insert(object);
                 }
@@ -1065,6 +1105,8 @@ impl MemStore {
             }
             w.hits = w.tables.clone();
             w.reads = w.tables.clone();
+            let all = w.tables.clone();
+            w.recordings.iter_mut().for_each(|r| r.extend(all.iter().copied()));
             if let Some((tables, hit @ None)) = &mut w.window {
                 *hit = tables.iter().next().copied();
             }
@@ -1406,6 +1448,12 @@ fn bump() {
 /// counters compare two of these to see store access that no record method it logged made (al-vm `sqlcount.rs`).
 pub fn store_ops() -> u64 {
     STORE_OPS.with(|c| c.get())
+}
+
+/// Sets the count of [`store_ops`] back to `ops`, a value it had: the operations of a store that ran in between (al-vm
+/// `ThreadFollows`) are none of the session's whose SQL counters compare it.
+pub fn set_store_ops(ops: u64) {
+    STORE_OPS.with(|c| c.set(ops));
 }
 
 impl Store for MemStore {

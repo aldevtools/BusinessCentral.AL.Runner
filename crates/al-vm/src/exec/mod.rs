@@ -46,8 +46,9 @@ pub(crate) enum Op {
         d: u16,
         i: u32,
     },
-    /// `d := Global i`, the receiver of a builtin that writes it and reads nothing it held
-    /// (`single_unmeasured::receiver_unread`): a write, so the mark of a single instance is not checked.
+    /// `d := Global i`, the receiver of a builtin that may write it and read nothing it held
+    /// (`single_unmeasured::receiver_unread`): when the value is one it reads nothing of (`unread_value`), a write, so the
+    /// mark of a single instance is not checked; otherwise a read.
     LoadGlobalUnread {
         d: u16,
         i: u32,

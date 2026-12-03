@@ -267,9 +267,7 @@ fn open_company(
             let thawed = thaw_held(session, &shared);
             let thaws = thawed.is_some();
             if let Some((wrote, _)) = &thawed {
-                let data = session.capture_baseline();
-                let fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);
-                against = held_login::against_fresh(session, &shared, wrote, fresh);
+                against = against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, after_refusal);
             }
             let (mut wrote, hits) = match thawed {
                 Some(opened) => opened,
@@ -320,10 +318,33 @@ fn open_company(
     Ok((wrote, hits))
 }
 
+/// `held_login::against_fresh` of `session`, which took the held login `held` from its image and noted `wrote` of it, and
+/// a login of its own on the data it holds now ([`fresh_login`]). The marks of this thread and the thread-locals the
+/// session keeps in step with its state (al-vm `ThreadFollows`) are as before: none of the work is the session's.
+fn against_fresh_login(
+    start: &Start,
+    session: &mut Session,
+    held: &al_vm::HeldLogin,
+    wrote: &crate::install::CompanyOpenWrites,
+    skipped_installs: &[al_vm::SkippedInstall],
+    scratch: &Scratch,
+    after_refusal: bool,
+) -> held_login::AgainstFresh {
+    let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
+    let data = session.capture_baseline();
+    let fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);
+    let against = held_login::against_fresh(session, held, wrote, fresh);
+    al_builtins::assumptions::clear_hits();
+    al_builtins::assumptions::add_hit_bits(marks);
+    follows.put_back();
+    against
+}
+
 /// A new session on `data`, the data a session that took the held login's session state from its image starts from,
 /// that runs the login of the codeunit's session itself (`held_login::against_fresh`), and what it noted; `None`: the
-/// login did not end. Nothing of it reaches the run: no profile, coverage or trace, no kept login start, and the marks
-/// of this thread are as before.
+/// login did not end. Nothing of it reaches the run: no profile, coverage or trace, no kept login start ([`against_fresh_login`]
+/// puts back the marks and the thread-locals). The instance registry of the thread (al-builtins `instance_cycles`) notes
+/// the new session's instances: they are freed with it, and the thread frees its cycles at its end.
 fn fresh_login(
     start: &Start,
     data: &al_vm::Baseline,
@@ -335,7 +356,6 @@ fn fresh_login(
     let mut fresh = session_on(steps.engine, session_host(scratch), steps.own_session, Some(data), None);
     scratch.flags.apply(&mut fresh);
     enter_test_codeunit(&mut fresh, scratch, steps.object, steps.isolation);
-    let marks = al_builtins::assumptions::take_hit_bits();
     let disabled = steps.isolation == TestIsolation::Disabled;
     let wrote = crate::install::login_work_date(steps.engine, steps.lowered, &mut fresh)
         .ok()
@@ -344,8 +364,6 @@ fn fresh_login(
             open(steps.lowered, &mut fresh, disabled, skipped_installs, after_refusal).ok()
         });
     fresh.commit_transaction();
-    al_builtins::assumptions::clear_hits();
-    al_builtins::assumptions::add_hit_bits(marks);
     wrote.map(|wrote| (fresh, wrote))
 }
 
@@ -882,13 +900,13 @@ fn run_codeunit_inner(
                 }
                 let timed_out = watchdog.and_then(Watchdog::finish);
                 let ran = on_run_time_limit(session, ran, limit, timed_out);
-                let hits = session.store_mut().watch_hits();
+                let (hits, again) = (session.store_mut().watch_hits(), session.store_mut().watch_again());
                 scratch.leak_hits.extend(leak.intersection(&hits));
                 session.store_mut().watch(Default::default());
                 if let Some((_, why)) = skipped_install_hit(&skipped_installs, &hits, Refused) {
                     break 'on_run Some(format!("OnRun: {why}"));
                 }
-                if let Err(why) = company_open.after_on_run(&hits, lowered) {
+                if let Err(why) = company_open.after_on_run(&hits, &again, lowered) {
                     break 'on_run Some(format!("OnRun: {why}"));
                 }
                 match ran {
@@ -1352,7 +1370,7 @@ fn run_codeunit_inner(
             // table the test touched first (review of al-runner issue 7717, round five, probe p13).
             let touched = session.store_mut().watch_hits();
             let read = session.store_mut().watch_reads();
-            let hit = company_open.watch_hit(&touched, &read, began);
+            let hit = company_open.watch_hit(&touched, &read, &session.store_mut().watch_again(), began);
             // A test that read or wrote a table install code that could not run touches, through a path its record
             // variables do not show (a RecordRef): flagged, as for the static check of a record variable (al-runner issue
             // 8115, scenario s03b; ADR-083 decision 2).

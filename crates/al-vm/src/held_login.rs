@@ -220,6 +220,81 @@ impl OwnLogin {
     }
 }
 
+/// The marks of the held login a test carries only where it sees what that login did (al-testrun runtime/held_login.rs
+/// `held_marks`).
+pub const HELD_LOGIN_MARKS: [al_builtins::assumptions::Assumption; 2] = [
+    al_builtins::assumptions::Assumption::HubDisabledLoginOnce,
+    al_builtins::assumptions::Assumption::HubLoginLaterRunners,
+];
+
+/// What code whose answer the session keeps read of the held login ([`Session::held_reads_in`]): the marks of
+/// [`HELD_LOGIN_MARKS`] it carried (a held single instance's global, the session's identity) and the watched tables it
+/// read or wrote (al-data `MemStore::watch_record_begin`; the runner watches the tables the held login wrote). Code that
+/// takes the answer again reads them again ([`AskReads::again`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AskReads {
+    marks: al_builtins::assumptions::HitBits,
+    tables: std::collections::BTreeSet<u32>,
+}
+
+impl AskReads {
+    /// The answer is taken again: its marks are this test's, and its tables are noted as read again (al-data
+    /// `MemStore::note_again`, al-testrun `CompanyOpenWrites::held_hit`).
+    pub(crate) fn again(&self, store: &mut al_data::memory::MemStore) {
+        al_builtins::assumptions::add_hit_bits(self.marks);
+        store.note_again(&self.tables);
+    }
+}
+
+impl Session {
+    /// Runs `f` and gives what it read of the held login ([`AskReads`]); the marks it made stay this thread's.
+    pub(crate) fn held_reads_in<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> (T, AskReads) {
+        use al_builtins::assumptions::{HitBits, add_hit_bits, take_hit_bits};
+        let before = take_hit_bits();
+        self.store.watch_record_begin();
+        let r = f(self);
+        let tables = self.store.watch_record_end();
+        let made = take_hit_bits();
+        add_hit_bits(before | made);
+        let marks = (HELD_LOGIN_MARKS.into_iter())
+            .filter(|a| made.has(*a))
+            .fold(HitBits::EMPTY, HitBits::with);
+        (r, AskReads { marks, tables })
+    }
+}
+
+/// The thread-locals of al-builtins and al-data a session keeps in step with its own state (session_fields.rs, the
+/// "follows" owners: the filter language and the Turkic case rule, `BORN_RESTRICTED`, the store operation count the SQL
+/// counters compare), as a second session run on the same thread left them otherwise: al-testrun runtime/run.rs
+/// `fresh_login` runs a login in the middle of the session's open, after its thaw set them, and before any code of the
+/// session runs. [`ThreadFollows::put_back`] gives them back the values [`ThreadFollows::now`] took.
+pub struct ThreadFollows {
+    language: i32,
+    turkic: bool,
+    born_restricted: bool,
+    store_ops: u64,
+}
+
+impl ThreadFollows {
+    /// The values now.
+    pub fn now() -> ThreadFollows {
+        ThreadFollows {
+            language: al_builtins::filter::filter_language(),
+            turkic: al_builtins::ops::turkic_code(),
+            born_restricted: al_builtins::value::Born::default().0,
+            store_ops: al_data::memory::store_ops(),
+        }
+    }
+
+    /// Sets them back to the values [`ThreadFollows::now`] took.
+    pub fn put_back(self) {
+        al_builtins::filter::set_filter_language(self.language);
+        al_builtins::ops::set_turkic_code(self.turkic);
+        al_builtins::value::set_born_restricted(self.born_restricted);
+        al_data::memory::set_store_ops(self.store_ops);
+    }
+}
+
 impl crate::platform::EventStats {
     /// A read of the session's identity: adds the marks [`Session::mark_identity_reads`] set.
     pub(crate) fn identity_read(&self) {

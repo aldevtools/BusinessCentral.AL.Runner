@@ -2,7 +2,7 @@
 //! found it marks the instance (`Instance::unmeasured`): [`Session::mark_single_unmeasured`] when what it holds is not
 //! BC's value, then every read of one of its globals by name is refused, from any code (a test, session-open code, the
 //! runner's steps around a test, a handler, a subscriber a RecordRef write reaches), and a write reads nothing and runs
-//! (`List.Add` on such a global is a write: [`receiver_unread`]);
+//! (`List.Add` on such a global that holds a list it may change is a write: [`receiver_unread`], [`unread_value`]);
 //! [`Session::mark_single_assumed`] when an assumption entry gives BC's value, then every such read marks the entry;
 //! [`Session::mark_single_assumed_in_test`] when the entry's probe measured reads from test code and session-open code
 //! only, then a read in a handler function or in one of the runner's steps around a test ([`Session::in_runner_step`])
@@ -18,7 +18,7 @@
 use crate::Session;
 use al_builtins::assumptions::Assumption;
 use al_builtins::native::Signal;
-use al_builtins::value::{Instance, SingleMark};
+use al_builtins::value::{Instance, SingleMark, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -74,8 +74,10 @@ impl Session {
     }
 
     /// A setup of `Global Triggers` the session asked before and now takes again (globaltriggers.rs `global_setup`): what
-    /// that ask read of an instance with the mark [`SingleMark::Held`] counts again, as the answer comes from it.
-    pub(crate) fn held_reads_again(&self, uses: &MarkedUses) {
+    /// that ask read of the held login counts again, as the answer comes from it. Its reads of an instance with the mark
+    /// [`SingleMark::Held`] now (the mark the instance carries in this codeunit, which an earlier codeunit's ask did not
+    /// see), and the held login's marks and watched tables it read ([`crate::held_login::AskReads`]).
+    pub(crate) fn reads_again(&mut self, uses: &MarkedUses, held: &crate::held_login::AskReads) {
         for o in &uses.read {
             if let Some(i) = self.singletons.get(o)
                 && let Some(SingleMark::Held(marks)) = i.borrow().unmeasured
@@ -83,6 +85,7 @@ impl Session {
                 al_builtins::assumptions::add_hit_bits(marks);
             }
         }
+        held.again(&mut self.store);
     }
 
     /// Gives the live instance of `object` the mark `mark` unless it holds one already.
@@ -224,11 +227,19 @@ impl Session {
     }
 }
 
-/// Whether builtin `id` writes its receiver and reads nothing it held, so a global as its receiver is written, not read
-/// (`Op::LoadGlobalUnread`): `List.Add`, which raises on no list and adds an entry whatever the list holds. A later read of
-/// the list checks the mark. `Dictionary.Add` raises on a key the dictionary holds: a read.
+/// Whether builtin `id` may write its receiver and read nothing it held, so a global as its receiver loads with
+/// `Op::LoadGlobalUnread`: `List.Add`. Whether it reads nothing is decided at run time on the value ([`unread_value`]). A
+/// later read of the list checks the mark. `Dictionary.Add` raises on a key the dictionary holds: a read.
 pub(crate) fn receiver_unread(id: al_builtins::builtin_id::BuiltinId) -> bool {
     id == al_builtins::builtin_id::ids::LIST_ADD_1
+}
+
+/// Whether `List.Add` reads nothing of `v`, the value its receiver global holds: a list that is not read-only, to which it
+/// adds an entry whatever the list holds. On the read-only list of `Enum.Ordinals` / `Enum.Names` it raises
+/// (corpus:"LT CS Collections"/EnumOrdinals_Mutations, collections.rs `with_list`), and on any other value it refuses: both
+/// read the value, so the mark is checked.
+pub(crate) fn unread_value(v: &Value) -> bool {
+    matches!(v, Value::List(l) if !l.borrow().read_only)
 }
 
 /// A read of a global of a marked single instance: refused, or the assumption entry marked.
@@ -251,7 +262,9 @@ mod tests {
     use crate::{Engine, Session};
     use al_builtins::assumptions::{self as a, Assumption, HitBits};
     use al_builtins::native::Signal;
-    use al_builtins::value::Value::Integer;
+    use al_builtins::value::{Instance, Value, Value::Integer};
+    use std::cell::RefCell;
+    use std::rc::Rc;
 
     const SRC: &str = r#"
 codeunit 50101 Memo
@@ -272,19 +285,27 @@ codeunit 50101 Memo
     begin
         Keyed.Add(V, V);
     end;
+    procedure SetOrdinals()
+    begin
+        Entries := Enum::Shade.Ordinals();
+    end;
+}
+enum 50102 Shade
+{
+    value(0; Light) { }
+    value(1; Dark) { }
 }
 "#;
 
-    // `List.Add` on a global of a marked single instance writes it and reads nothing it held: no mark, no refusal. A later
-    // read of the list marks or refuses as before. `Dictionary.Add` reads the keys (it raises on one it holds): a read.
-    #[test]
-    fn list_add_on_a_marked_global_reads_nothing() {
+    type Call = Box<dyn Fn(&mut Session, &str, Vec<Value>) -> (Result<(Value, Vec<Value>), Signal>, bool)>;
+
+    /// A session over [`SRC`] and a call of one of Memo's procedures on its single instance: the result and whether the
+    /// call marked `HubLoginLaterRunners`.
+    fn memo() -> (Session, Call) {
         let l = al_testkit::compile(SRC);
-        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
-        let marks = HitBits::EMPTY.with(Assumption::HubLoginLaterRunners);
-        let mut s = Session::new(engine.clone());
-        let inst = s.codeunit_instance(0);
-        let call = |s: &mut Session, routine: &str, args| {
+        let mut s = Session::new(Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        let inst: Rc<RefCell<Instance>> = s.codeunit_instance(0);
+        let call = move |s: &mut Session, routine: &str, args| {
             let ri = (s.engine.program.objects[0].routines.iter())
                 .position(|r| r.name == routine)
                 .expect("routine");
@@ -292,7 +313,19 @@ codeunit 50101 Memo
             let r = s.call(0, ri, inst.clone(), args);
             (r, a::take_hit_bits().has(Assumption::HubLoginLaterRunners))
         };
-        assert!(s.mark_singles_held(marks, |_| true));
+        (s, Box::new(call))
+    }
+
+    fn held() -> HitBits {
+        HitBits::EMPTY.with(Assumption::HubLoginLaterRunners)
+    }
+
+    // `List.Add` on a global of a marked single instance writes it and reads nothing it held: no mark, no refusal. A later
+    // read of the list marks or refuses as before. `Dictionary.Add` reads the keys (it raises on one it holds): a read.
+    #[test]
+    fn list_add_on_a_marked_global_reads_nothing() {
+        let (mut s, call) = memo();
+        assert!(s.mark_singles_held(held(), |_| true));
         let (r, hit) = call(&mut s, "Add", vec![Integer(1)]);
         assert!(r.is_ok() && !hit, "List.Add marks: {r:?}");
         let (r, hit) = call(&mut s, "Count", vec![]);
@@ -302,5 +335,25 @@ codeunit 50101 Memo
         s.mark_single_unmeasured(0, "probe".into());
         assert!(call(&mut s, "Add", vec![Integer(2)]).0.is_ok());
         assert!(matches!(call(&mut s, "Count", vec![]).0, Err(Signal::Unsupported(_))));
+    }
+
+    // `List.Add` on the read-only list of `Enum.Ordinals` raises (corpus:"LT CS Collections"/EnumOrdinals_Mutations): it
+    // reads whether the list is read-only, so a held instance marks and a refused one refuses.
+    #[test]
+    fn list_add_on_a_read_only_list_reads_it() {
+        let (mut s, call) = memo();
+        assert!(call(&mut s, "SetOrdinals", vec![]).0.is_ok());
+        assert!(s.mark_singles_held(held(), |_| true));
+        let (r, hit) = call(&mut s, "Add", vec![Integer(1)]);
+        assert!(
+            matches!(r, Err(Signal::Error(_))) && hit,
+            "held read-only List.Add: {r:?} {hit}"
+        );
+        s.mark_single_unmeasured(0, "probe".into());
+        let (r, _) = call(&mut s, "Add", vec![Integer(1)]);
+        assert!(
+            matches!(r, Err(Signal::Unsupported(_))),
+            "refused read-only List.Add: {r:?}"
+        );
     }
 }

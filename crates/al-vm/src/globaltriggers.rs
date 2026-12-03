@@ -42,6 +42,9 @@ pub(crate) struct GlobalSetup {
     /// The codeunits whose marked single instance (`single_unmeasured.rs`) had a global read or written while the
     /// subscribers were asked, in either raise or in code they ran (`Session::marked_uses_in`).
     pub uses: crate::MarkedUses,
+    /// What else of the held login the ask read: a code that takes the answer again reads it again
+    /// ([`Session::reads_again`]).
+    pub held: crate::held_login::AskReads,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,16 +87,16 @@ impl Session {
     /// marked state the ask read or wrote.
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
         let table = t.object as usize;
-        if let Some(s) = self.events.global_setups.get(&table) {
-            self.held_reads_again(&s.uses);
-            return Ok(s.clone());
+        if let Some(s) = self.events.global_setups.get(&table).cloned() {
+            self.reads_again(&s.uses, &s.held);
+            return Ok(s);
         }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
-        let (asked, uses) = self.marked_uses_in(|s| s.ask_global_setup(t));
+        let ((asked, uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
         match asked {
             Ok(setup) => {
-                let setup = GlobalSetup { uses, ..setup };
+                let setup = GlobalSetup { uses, held, ..setup };
                 self.events.global_setups.insert(table, setup.clone());
                 Ok(setup)
             }

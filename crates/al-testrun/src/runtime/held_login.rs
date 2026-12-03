@@ -232,12 +232,11 @@ pub(super) fn held_marks(
     wrote: &mut crate::install::CompanyOpenWrites,
     against: AgainstFresh,
 ) -> al_builtins::assumptions::HitBits {
-    use al_builtins::assumptions::{Assumption, HitBits};
+    use al_builtins::assumptions::HitBits;
     let Some(opened) = held.and_then(held_opened) else {
         return hits;
     };
-    let marks = [Assumption::HubDisabledLoginOnce, Assumption::HubLoginLaterRunners]
-        .into_iter()
+    let marks = (al_vm::HELD_LOGIN_MARKS.into_iter())
         .filter(|a| hits.has(*a))
         .fold(HitBits::EMPTY, HitBits::with);
     let (tables, singles) = match against {
@@ -271,15 +270,17 @@ pub(super) enum AgainstFresh {
         tables: std::collections::BTreeSet<u32>,
         singles: std::collections::BTreeSet<usize>,
     },
-    /// Not known where they differ: the fresh login did not end, a row has no byte form, or the fresh login left an
-    /// instance of a codeunit the session holds none of (a read there makes a new one, unmarked). Every test carries
-    /// the marks.
+    /// Not known where they differ: the fresh login did not end, a row has no byte form, the fresh login left an
+    /// instance of a codeunit the session holds none of (a read there makes a new one, unmarked), or the session state a
+    /// test reads apart from the tables and the singles (al-vm `Session::left_lines_but_singles`) differs or has no
+    /// comparable form. Every test carries the marks.
     Whole,
 }
 
 /// [`AgainstFresh`] of `session`, which thawed the held login `held` and noted `wrote` of it, and `fresh`, a session on the
 /// same data that ran the login itself, with what it noted (`None`: its login did not end). The tables compared are
-/// those either login wrote ([`written`]); the singles every codeunit either session holds an instance of.
+/// those either login wrote ([`written`]); the singles every codeunit either session holds an instance of; the rest of
+/// the session state a test reads by al-vm `Session::left_lines_but_singles`, which must be equal.
 pub(super) fn against_fresh(
     session: &mut Session,
     held: &al_vm::HeldLogin,
@@ -299,6 +300,12 @@ pub(super) fn against_fresh(
     let (Ok(now), Ok(again)) = digests else {
         return AgainstFresh::Whole;
     };
+    // The rest of the session state a test reads (the session language, WorkDate, the manual bindings, ...): one
+    // difference, or a value with no comparable form, and every test carries the marks.
+    let (here, there) = (session.left_lines_but_singles(), fresh.left_lines_but_singles());
+    if here != there || !here.opaque.is_empty() {
+        return AgainstFresh::Whole;
+    }
     let (kept, left) = (session.single_states(), fresh.single_states());
     let Some(singles) = differing_singles(&kept, &left, |o| fresh.single_new_state(o)) else {
         return AgainstFresh::Whole;
