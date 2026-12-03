@@ -653,3 +653,147 @@ fn a_codeunit_stopped_in_its_on_run_leaves_no_database_event_writes_when_the_set
         );
     }
 }
+
+/// A Test Runner app whose runner reads its tests from "Test Method Line" rows (al-testrun `suite_rows.rs`): al-runner
+/// writes those rows and the "AL Test Suite" row for each codeunit.
+const ROW_RUNNER: &str = r#"
+table 130450 "Test Method Line"
+{
+    fields
+    {
+        field(1; "Test Suite"; Code[10]) { }
+        field(2; "Line No."; Integer) { AutoIncrement = true; }
+        field(3; "Line Type"; Option) { OptionMembers = "Codeunit","Function"; }
+        field(4; "Test Codeunit"; Integer) { }
+        field(5; Name; Text[128]) { }
+        field(6; "Function"; Text[128]) { }
+        field(7; Run; Boolean) { }
+        field(8; Result; Option) { OptionMembers = " ",Failure,Success,Skipped; }
+        field(10; "Start Time"; DateTime) { }
+        field(11; "Finish Time"; DateTime) { }
+        field(12; Level; Integer) { }
+    }
+    keys { key(PK; "Test Suite", "Line No.") { } }
+}
+table 130451 "AL Test Suite"
+{
+    fields { field(1; Name; Code[10]) { } field(8; "Test Runner Id"; Integer) { } }
+    keys { key(PK; Name) { } }
+}
+codeunit 130456 "Test Suite Mgt."
+{
+    procedure RunNextTest(var TestMethodLine: Record "Test Method Line"): Boolean
+    var
+        Suite: Record "AL Test Suite";
+    begin
+        Suite.Get(TestMethodLine."Test Suite");
+        TestMethodLine.Reset();
+        TestMethodLine.SetRange("Test Suite", Suite.Name);
+        TestMethodLine.SetRange("Line Type", TestMethodLine."Line Type"::Codeunit);
+        if not TestMethodLine.FindFirst() then
+            exit(false);
+        Codeunit.Run(Suite."Test Runner Id", TestMethodLine);
+        exit(true);
+    end;
+}
+codeunit 51190 "Row Runner"
+{
+    Subtype = TestRunner;
+    TableNo = "Test Method Line";
+    TestIsolation = Codeunit;
+    trigger OnRun()
+    begin
+        Codeunit.Run(Rec."Test Codeunit");
+    end;
+}
+"#;
+
+/// Under a runner that reads its tests from rows, the run of a codeunit stopped in its OnRun trigger changed the runner's
+/// own rows too, which no code of the codeunit writes (the BC 27 corpus run of corpus PR 1783: "LT DO Confirm"). They
+/// do not hide that its own writes raise no database event.
+#[test]
+fn a_codeunit_stopped_in_its_on_run_under_a_row_runner_leaves_no_database_event_writes_when_the_setup_is_off() {
+    let opts = RunOptions {
+        test_runner: al_testrun::runtime::TestRunner::Codeunit(51190),
+        ..RunOptions::default()
+    };
+    let o = outcomes_with(&format!("{DATABASE_EVENTS}\n{ROW_RUNNER}"), NO_DEP, &opts);
+    assert_eq!(outcome(&o, "ReadsTheLogAfterAQuietWriter"), &Outcome::Pass, "{o:?}");
+    assert!(
+        matches!(outcome(&o, "ReadsTheLogAfterAnEnabledWriter"), Outcome::NotRun(m) if m.contains("Enabled Writer")),
+        "{o:?}"
+    );
+}
+
+// The setup subscriber fills a SingleInstance cache while it is asked, as Base App's "Change Log Management" and "Server
+// Setting Impl." do. The scratch session that asks is discarded; what the ask answers decides.
+const SETUP_FILLS_A_CACHE: &str = r#"
+table 51160 "Quiet Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51161 "Enabled Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51162 "Event Log" { fields { field(1; K; Integer) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 51160 "Setup Cache"
+{
+    SingleInstance = true;
+    var Filled: Boolean;
+    procedure Fill() begin Filled := true; end;
+}
+codeunit 51161 "Cache Subscribers"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    var C: Codeunit "Setup Cache";
+    begin
+        C.Fill();
+        if TableId = Database::"Enabled Row" then OnDatabaseInsert := true;
+    end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+    local procedure LogInsert(RecRef: RecordRef)
+    var L: Record "Event Log";
+    begin
+        if RecRef.Number = Database::"Event Log" then exit;
+        L.K := RecRef.Number; L.Insert();
+    end;
+}
+codeunit 51162 "Quiet Writer"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var R: Record "Quiet Row";
+    begin
+        if Confirm('go on?') then;
+        R.K := 'ONRUN'; R.Insert();
+    end;
+    [Test] procedure QuietCacheTest() begin end;
+}
+codeunit 51163 "Reads Log After Quiet"
+{
+    Subtype = Test;
+    [Test] procedure LogAfterQuietCache() var L: Record "Event Log"; begin if L.IsEmpty() then; end;
+}
+codeunit 51164 "Enabled Writer"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var R: Record "Enabled Row";
+    begin
+        if Confirm('go on?') then;
+        R.K := 'ONRUN'; R.Insert();
+    end;
+    [Test] procedure EnabledCacheTest() begin end;
+}
+codeunit 51165 "Reads Log After Enabled"
+{
+    Subtype = Test;
+    [Test] procedure LogAfterEnabledCache() var L: Record "Event Log"; begin if L.IsEmpty() then; end;
+}
+"#;
+
+#[test]
+fn a_setup_that_fills_a_single_instance_cache_while_asked_still_answers_for_a_stopped_codeunit() {
+    let o = outcomes_over(SETUP_FILLS_A_CACHE, NO_DEP);
+    assert_eq!(outcome(&o, "LogAfterQuietCache"), &Outcome::Pass, "{o:?}");
+    assert!(
+        matches!(outcome(&o, "LogAfterEnabledCache"), Outcome::NotRun(m) if m.contains("Enabled Writer")),
+        "{o:?}"
+    );
+}

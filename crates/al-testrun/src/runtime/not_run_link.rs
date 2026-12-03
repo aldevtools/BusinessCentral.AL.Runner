@@ -31,11 +31,12 @@
 //! `globaltriggers.rs`). So for a codeunit that ran ([`note_stopped`]), the writes are those of its own reach without
 //! those subscribers when a scratch session, started from the codeunit's start state, answers for each of them that the
 //! write raises no `Global Triggers` event, and that answer is the one BC's write would get: the ask changed no row, hit
-//! no assumption, read none of these tables and made no NumberSequence or IsolatedStorage call; the own reach is known,
-//! writes no table not known statically, no SingleInstance global and no session state other than number sequences and
-//! isolated storage; the run changed no table outside it. Marked SingleInstance state the ask reads counts as it does at
-//! every write (al-vm `GlobalSetup::uses`). Any other shape, and a codeunit refused before it started (no session),
-//! keeps the full reach.
+//! no assumption, read none of these tables, read or wrote no marked SingleInstance state (al-vm
+//! `write_raises_no_global_event`, which accepts the SingleInstance caches the ask fills in the dropped session) and
+//! made no NumberSequence or IsolatedStorage call; the own reach is known, writes no table not known statically, no
+//! SingleInstance global and no session state other than number sequences and isolated storage; the run changed no
+//! table outside it but the Test Runner's rows al-runner writes for its runner. Any other shape, and a codeunit refused
+//! before it started (no session), keeps the full reach.
 //!
 //! What a chain codeunit that was not run as a whole leaves for the later codeunits (`not_run_link`):
 //! its OnRun's writes, under Disabled its tests' writes, under runner 130450 the numbers its tests
@@ -100,8 +101,8 @@ fn own_reach_known(own: &ReachFacts, lowered: &Lowered) -> bool {
 }
 
 /// Asks scratch session `s` the `Global Triggers` setup of each of `tables`: `true` when every write of them raises no
-/// event and the asks changed no row, hit no assumption, read or wrote none of `tables` and made no NumberSequence or
-/// IsolatedStorage call.
+/// event (`write_raises_no_global_event`) and the asks changed no row, hit no assumption, read or wrote none of `tables`
+/// and made no NumberSequence or IsolatedStorage call.
 fn asks_all_off(s: &mut al_vm::Session, tables: &BTreeSet<u32>) -> bool {
     s.store_mut().watch(tables.clone());
     s.start_counting_storage_calls();
@@ -116,14 +117,17 @@ fn asks_all_off(s: &mut al_vm::Session, tables: &BTreeSet<u32>) -> bool {
 
 /// At the end of the run of chain codeunit `oi` that left nothing known (no [`Carried`]), while a chain walk asks
 /// ([`STOPPED`]): notes the writes of its own reach ([`link_roots`] of `onrun_only`) when that reach is known, the run
-/// changed no other table since `changes_from`, and a session from `scratch` (the codeunit's start state) answers that
-/// none of them raises a `Global Triggers` event ([`asks_all_off`]). Else notes nothing: the full reach counts.
+/// changed no other table since `changes_from` than `runner_rows`, and a session from `scratch` (the codeunit's start
+/// state) answers that none of them raises a `Global Triggers` event ([`asks_all_off`]). Else notes nothing: the full
+/// reach counts. `runner_rows`: the Test Runner's tables al-runner writes for the codeunit's runner
+/// (`suite_rows::tables_of_runner`); the codeunit's own code, OnRun included, may not touch them (`al_runner.rs`
+/// `Steps::rows_touched`), and every codeunit gets its own rows.
 pub(crate) fn note_stopped(
     session: &mut al_vm::Session,
     engine: &Arc<al_vm::Engine>,
     lowered: &Lowered,
     (oi, onrun_only): (usize, bool),
-    changes_from: u64,
+    (changes_from, runner_rows): (u64, &BTreeSet<u32>),
     scratch: impl FnOnce() -> Option<al_vm::Session>,
 ) {
     let asked = STOPPED.with(|s| matches!(*s.borrow(), Some(None)));
@@ -134,7 +138,8 @@ pub(crate) fn note_stopped(
     let roots = link_roots(lowered, oi, onrun_only);
     let own = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
     let changed = session.store_mut().tables_changed_since(changes_from);
-    if !own_reach_known(&own, lowered) || !changed.is_subset(&own.writes) {
+    let other_changed = changed.difference(runner_rows).any(|t| !own.writes.contains(t));
+    if !own_reach_known(&own, lowered) || other_changed {
         return;
     }
     let kept = take_hit_bits();
