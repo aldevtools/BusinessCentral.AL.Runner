@@ -496,7 +496,7 @@ table 58322 "Ref Capt"
 "#;
 
 #[test]
-fn option_non_member_neighbors_keep_mains_refusal() {
+fn option_non_member_neighbors() {
     let rec = |stmt: &str| format!("var R: Record \"Ref Row\"; C: Record \"Ref Capt\"; begin {stmt} end;");
     let bodies = [
         ("Alternatives", rec("asserterror R.SetFilter(Kind, 'Alpha|Delta');")),
@@ -519,7 +519,27 @@ fn option_non_member_neighbors_keep_mains_refusal() {
     }
     src += "}\n";
     let o = run(&src);
-    for (name, _) in &bodies {
+    // The `|` and `<>` forms are pinned (record/filters/FilterNonMemberOptionEnum.al:138, :140); a caption names its member
+    // (:172-174), so `First` raises no error; the blank-first field and FieldRef.SetFilter rest on `option-caption-filter`
+    // (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:991, :1016).
+    let outcome = |name: &str| get(&o, name);
+    assert_eq!(outcome("Alternatives"), ("Pass", &[][..]));
+    assert_eq!(outcome("NotEqual"), ("Pass", &[][..]));
+    assert_eq!(
+        outcome("Caption"),
+        (
+            "Fail(\"An error was expected inside an ASSERTERROR statement.\")",
+            &[][..]
+        )
+    );
+    for name in ["BlankMember", "FieldRef"] {
+        assert_eq!(
+            outcome(name),
+            ("Pass", &[Assumption::OptionCaptionFilter][..]),
+            "{name}"
+        );
+    }
+    for name in ["LeadingBlank", "TrailingBlank", "Placeholder", "Danish"] {
         refused(&o, name);
     }
 }

@@ -73,6 +73,12 @@ fn plain_heap(p: &Plain) -> usize {
         Plain::Text(t) | Plain::Code(t) | Plain::TextConst(t, _) => t.audited_str().len(),
         Plain::DateFormula(s) => s.len(),
         Plain::Option(_, names) => names.iter().map(|n| size_of::<String>() + n.len()).sum(),
+        Plain::CaptionedOption(c) => c
+            .members
+            .iter()
+            .chain(c.captions.iter())
+            .map(|n| size_of::<String>() + n.len())
+            .sum(),
         Plain::Unknown(s) => s.len(),
         Plain::Null
         | Plain::Boolean(_)
