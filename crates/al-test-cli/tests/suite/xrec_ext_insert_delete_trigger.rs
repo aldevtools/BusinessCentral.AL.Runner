@@ -1,6 +1,6 @@
 //! xRec in a table extension's insert and delete triggers (al-runner issue 8986): the operation's one xRec (al-vm
 //! `records/xrec.rs`, assumption `xrec-one-per-operation`, corpus PR 1864). Each test reaches one reader of it (a field read,
-//! a table procedure, a copy, a write, `Delete`, `Get`, `Count`, a Validate); each runs and flags the test, also for an
+//! a table procedure, a copy, a write, `Delete`, `Get`, `Count`); each runs and flags the test, also for an
 //! `Insert(true)` on a key that is not declared. The triggers that do not read xRec, and the pinned `OnAfterModify`
 //! (table-objects/extensions/TestTableExtensionTableTriggers_Tests.al:183), run unflagged.
 use al_testrun::Outcome;
@@ -90,16 +90,7 @@ fn run(codeunit: &str) -> Vec<(String, Outcome)> {
 fn every_reader_of_the_ext_trigger_xrec_runs_flagged() {
     use al_builtins::assumptions::Assumption::XrecOnePerOperation as A;
     let mut wrong = Vec::new();
-    for codeunit in [
-        "Z Read",
-        "Z Proc",
-        "Z Copy",
-        "Z Write",
-        "Z Delete",
-        "Z Get",
-        "Z Count",
-        "Z Validate",
-    ] {
+    for codeunit in ["Z Read", "Z Proc", "Z Copy", "Z Write", "Z Delete", "Z Get", "Z Count"] {
         for src in [
             SRC.to_string(),
             SRC.replace("Row.Insert(true);", "Row.SetCurrentKey(Serial); Row.Insert(true);"),
@@ -111,6 +102,22 @@ fn every_reader_of_the_ext_trigger_xrec_runs_flagged() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A Validate in the table procedure the extension trigger calls, whose trigger reads xRec: a Validate is no operation of the
+/// model, so its xRec is main's, and main refused it (al-vm `records/xrec.rs` `model_proc_validate_image`).
+#[test]
+fn a_validate_in_a_procedure_the_ext_trigger_calls_keeps_mains_refusal() {
+    for src in [
+        SRC.to_string(),
+        SRC.replace("Row.Insert(true);", "Row.SetCurrentKey(Serial); Row.Insert(true);"),
+    ] {
+        let o = al_testkit::outcomes_in(&src, "Z Validate");
+        assert!(
+            matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains("xRec in a table extension's insert or delete trigger")),
+            "{o:?}"
+        );
+    }
 }
 
 #[test]

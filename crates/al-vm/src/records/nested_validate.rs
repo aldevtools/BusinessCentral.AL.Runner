@@ -477,8 +477,8 @@ impl Session {
     /// own code keeps the blank xRec of a plain call, unprobed (those triggers on other buffers or through other procedures,
     /// OnRename, OnBeforeValidate, another record variable, a table extension's own procedure, a table extension's trigger at a
     /// call site that is not measured). A subscriber of a validate event calling it on Rec: [`Session::validate_event_xrec`].
-    /// An Insert, Modify, Delete or Rename running on `rc` with no Validate of `rc` started inside it, or the xRec a Rename
-    /// left: `records/xrec.rs` `xrec_for_table_call`. A call from other code: [`Session::running_call_xrec`].
+    /// An Insert, Modify, Delete or Rename running on `rc` with no Validate of `rc` started inside it, called from the code of the
+    /// table or its extensions on `rc`, or the xRec a Rename left: `records/xrec.rs` `xrec_for_table_call`. A call from other code: [`Session::running_call_xrec`].
     pub(crate) fn table_proc_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         if let Some(x) = self.frame_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
@@ -486,10 +486,22 @@ impl Session {
         if let Some(x) = self.validate_event_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
         }
-        if let Some(x) = self.xrec_for_table_call(rc) {
+        let from_own_code = self.own_code_on(object, rc, f);
+        if let Some(x) = self.xrec_for_table_call(rc, from_own_code) {
             return x;
         }
         self.running_call_xrec(object, rc, f)
+    }
+
+    /// Whether the code running in frame `f` is code of table `object` or of one of its table extensions, on the instance whose
+    /// Rec is `rc` (a trigger or procedure of the record itself, not a codeunit, a subscriber or another record's code).
+    fn own_code_on(&self, object: usize, rc: &Rec, f: &Frame) -> bool {
+        let fi = f.instance.borrow();
+        let o = &self.engine.program.objects[fi.object as usize];
+        let Some(slot) = o.rec_slot else { return false };
+        matches!(&fi.globals[slot], Value::Record(r) if Rc::ptr_eq(r, rc))
+            && self.table_or_its_extension(fi.object as usize, object)
+            && self.table_or_its_extension(f.object, object)
     }
 
     /// The caller's xRec of [`Session::table_proc_xrec`] that the code running in frame `f` holds (the cases listed there).
@@ -699,7 +711,7 @@ impl Session {
     /// the mark, so the triggers' and validate events' read of xRec refuses, and a Validate nested in them by the table's code
     /// gets it again (`outer`).
     pub(crate) fn validate_before_image(
-        &self,
+        &mut self,
         handle: usize,
         outer: Option<BeforeImage>,
         rec: &Rec,
@@ -717,6 +729,9 @@ impl Session {
             let x = x.2.borrow();
             let mark = x.unpinned_buffer.filter(|m| super::unmeasured_xrec_mark(m));
             return Ok((x.fields.to_vec(), mark));
+        }
+        if let Some(image) = self.model_proc_validate_image(rec) {
+            return Ok(image);
         }
         let before = rec.borrow().fields.clone();
         let image = self
