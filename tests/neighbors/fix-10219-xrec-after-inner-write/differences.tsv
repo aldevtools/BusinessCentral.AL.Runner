@@ -1,0 +1,5 @@
+# key	entry
+NXW ModifyTrue::ModifyTrue	ASSUMED xrec-after-nested-write,xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 4c2b1a54a XRecValidateSteps.al:416)
+NXW DeleteTrue::DeleteTrue	ASSUMED xrec-after-nested-write,xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 4c2b1a54a XRecValidateSteps.al:455)
+NXW Rename::Rename	ASSUMED xrec-after-nested-write,xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 4c2b1a54a XRecValidateSteps.al:494)
+NXW RenameN2::RenameN2	ASSUMED xrec-after-nested-write,xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 4c2b1a54a XRecValidateSteps.al:442)
