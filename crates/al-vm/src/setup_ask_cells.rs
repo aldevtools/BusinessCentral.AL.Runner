@@ -39,11 +39,11 @@ const UNSUBSCRIBED: [&str; 5] = [
 const DIALOG: &str = "Dialog";
 
 impl Session {
-    /// The setup of table `t` for the Insert of a permanent row (`globaltriggers::global_trigger_of`; `plain`: the
-    /// measured statement form): the two measured cells of the module header, else [`Session::global_setup`].
+    /// The setup of table `t` for the Insert of a permanent row (`globaltriggers::global_trigger_of`; `plain`: a Record
+    /// statement `Insert()` of AL code with RunTrigger false; not through a RecordRef is read here): the two measured cells of the module header, else [`Session::global_setup`].
     pub(crate) fn insert_setup(&mut self, t: &TableDef, plain: bool) -> Result<GlobalSetup, Signal> {
         let table = t.object as usize;
-        if !(plain && self.measured_ask_shape(table)) {
+        if !(plain && !self.through_recordref && self.measured_ask_shape(table)) {
             return self.global_setup(t);
         }
         if self.events.db_setup_table.is_some() {

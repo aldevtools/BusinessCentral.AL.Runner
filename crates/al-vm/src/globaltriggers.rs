@@ -230,7 +230,7 @@ impl Session {
     }
 
     /// [`Session::global_trigger`]; `plain_insert`: the write is a Record statement `Insert()` of AL code with RunTrigger
-    /// false, not through a RecordRef (the form setup_ask_cells.rs measured).
+    /// false (the form setup_ask_cells.rs measured, which also reads that it does not run through a RecordRef).
     pub(crate) fn global_trigger_of(
         &mut self,
         t: &TableDef,
