@@ -813,7 +813,11 @@ impl Session {
         let v = take(f, a, nl);
         let r = match site {
             AuxSite::InterfaceTest { objects, cast } => self.interface_test(v, objects, *cast)?,
-            AuxSite::EnumImpl { by_ordinal, unknown } => self.enum_implementation(v, by_ordinal, *unknown)?,
+            AuxSite::EnumImpl {
+                by_ordinal,
+                unknown,
+                cast_index,
+            } => self.enum_implementation(v, by_ordinal, *unknown, *cast_index)?,
             AuxSite::Control { control, runtime } => self.page_control(v, *control, *runtime)?,
             // A field read off what a procedure returns is the field of the returned copy (corpus record/
             // lt-record-conversion-assumptions/RecordResultField.al).

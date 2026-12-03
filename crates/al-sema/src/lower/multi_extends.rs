@@ -61,7 +61,7 @@ impl<'a> Lowerer<'a> {
     /// The connected family of interface `i`: every interface reachable from `i` over `extends`, in both directions, so a
     /// sibling base (another base of an interface that extends `i`) and its bases count too. The family the headers of
     /// IxMultiExtends.al and IxMultiExtendsDefaults.al judge for default members and apps.
-    fn connected_family(&self, i: usize) -> Vec<usize> {
+    pub(crate) fn connected_family(&self, i: usize) -> Vec<usize> {
         let mut out = vec![i];
         let mut next = 0;
         while next < out.len() {
