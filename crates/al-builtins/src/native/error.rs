@@ -21,18 +21,29 @@ pub struct AlError {
     pub main_origin: Option<ErrorOrigin>,
     /// Where each line of `call_stack` stood, in the same order: al-vm `callstack.rs` pushes a frame where it pushes a
     /// line ([`AlError::push_frame`]). AL code cannot read it; tools get each frame's file, line and column from it
-    /// (issue 9985). Boxed, and `None` until the first frame, so an error that never unwinds pays one pointer.
-    pub frames: Option<Box<ErrorFrames>>,
+    /// (issue 9985).
+    pub frames: ErrorFrames,
 }
 
-/// The frames of an error ([`AlError::frames`]), innermost first. Its `Debug` shows how many there are, not the
-/// numbers: they are indexes of one compile, and an error must print the same from two compiles of the same code.
-#[derive(Clone, Default, PartialEq, Eq)]
-pub struct ErrorFrames(pub Vec<ErrorFrame>);
+/// The frames of an error ([`AlError::frames`]), innermost first: boxed, and nothing until the first frame, so an error
+/// that never unwinds pays one pointer. They are tooling data AL code cannot read, so they take no part in the error's
+/// equality (two errors that differ only in their frames are equal: the background-task code compares errors to decide
+/// whether a later last-error read is flagged, `pages/background.rs`), and their `Debug` shows how many there are, not
+/// the numbers: those are indexes of one compile, and an error prints the same from two compiles of the same code.
+#[derive(Clone, Default)]
+pub struct ErrorFrames(Option<Box<Vec<ErrorFrame>>>);
+
+impl PartialEq for ErrorFrames {
+    fn eq(&self, _: &ErrorFrames) -> bool {
+        true
+    }
+}
+
+impl Eq for ErrorFrames {}
 
 impl std::fmt::Debug for ErrorFrames {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "ErrorFrames({})", self.0.len())
+        write!(f, "ErrorFrames({})", self.0.as_ref().map_or(0, |v| v.len()))
     }
 }
 
@@ -48,12 +59,12 @@ pub struct ErrorFrame {
 impl AlError {
     /// The frames of the error's call stack ([`AlError::frames`]), innermost first.
     pub fn frames(&self) -> &[ErrorFrame] {
-        self.frames.as_deref().map_or(&[], |f| f.0.as_slice())
+        self.frames.0.as_deref().map_or(&[], Vec::as_slice)
     }
 
     /// Adds the next frame, outward, of the error's call stack.
     pub fn push_frame(&mut self, frame: ErrorFrame) {
-        self.frames.get_or_insert_with(Default::default).0.push(frame);
+        self.frames.0.get_or_insert_with(Default::default).push(frame);
     }
 
     /// The last error a TestRunner's OnAfterTestRun reads for a test method that failed with this error
@@ -246,9 +257,9 @@ mod tests {
     #[test]
     #[cfg(target_pointer_width = "64")]
     fn the_frames_cost_one_pointer_and_signal_keeps_its_size() {
-        assert_eq!(std::mem::size_of::<Option<Box<ErrorFrames>>>(), 8);
+        assert_eq!(std::mem::size_of::<ErrorFrames>(), 8);
         assert_eq!(std::mem::size_of::<Signal>(), 40);
-        assert!(AlError::default().frames.is_none());
+        assert!(AlError::default().frames().is_empty());
     }
 
     /// Issue 9985, review: two errors that differ only in their frames are equal. AL code cannot read the frames, and

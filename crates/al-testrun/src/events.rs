@@ -327,14 +327,10 @@ mod tests {
             routine: routine as u32,
             pos,
         };
-        let e = AlError {
-            frames: Some(Box::new(al_builtins::native::ErrorFrames(vec![
-                frame(object, routines[routine].pos),
-                frame(object, al_ir::NO_POS),
-                frame(program.objects.heads().len(), 0),
-            ]))),
-            ..Default::default()
-        };
+        let mut e = AlError::default();
+        e.push_frame(frame(object, routines[routine].pos));
+        e.push_frame(frame(object, al_ir::NO_POS));
+        e.push_frame(frame(program.objects.heads().len(), 0));
         let frames = FrameAt::of_error(&program, &[7], &e);
         assert_eq!(frames.len(), 2, "{frames:?}");
         assert_eq!(

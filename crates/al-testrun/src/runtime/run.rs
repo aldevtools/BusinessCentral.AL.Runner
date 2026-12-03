@@ -1221,7 +1221,7 @@ fn run_codeunit_inner(
                                 Some(_) if model == al_vm::TxModel::AutoCommit => {
                                     let mut e = session.take_deferred_insert_error().expect("checked");
                                     e.call_stack.clear();
-                                    e.frames = None;
+                                    e.frames = Default::default();
                                     Err(Signal::Error(Box::new(e)))
                                 }
                                 Some(t) => Err(Signal::unsupported(format!(
@@ -1578,7 +1578,7 @@ fn discover(
 }
 
 /// The call stack recorded last for test `name` (empty when none was).
-fn last_stack(stacks: &[(String, String)], name: &str) -> String {
+pub(super) fn last_stack(stacks: &[(String, String)], name: &str) -> String {
     stacks
         .iter()
         .rev()
