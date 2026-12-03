@@ -15,7 +15,7 @@
 //! Entry points: [`AppGraph::of_program`], [`AppGraph::answer`], [`AppGraph::answer_once`], [`AppGraph::mark_reached`].
 
 use al_builtins::assumptions::{Assumption, assume};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 /// The edges a [`View`] reads.
@@ -122,9 +122,14 @@ pub struct AppGraph {
     declared: Option<Graph>,
     /// Per key of [`AppGraph::answer_once`]: whether the answer differs without the implied edges.
     differs: Mutex<HashMap<String, bool>>,
-    /// Per object: an object of an app of `Program::implied_compile_apps`, or one such an app extends. Empty when the
-    /// program names none.
+    /// Per object: an object of an app of `Program::implied_compile_apps`, or one such an app extends, or one whose
+    /// globals or declaration name an enum such an app extends. Empty when the program names none.
     compiled_through_implied: Vec<bool>,
+    /// The enums an app of `Program::implied_compile_apps` extends: their value lists hold that app's values. Empty
+    /// when it extends none.
+    extended_enums: HashSet<usize>,
+    /// Per (object, routine) called so far, while `extended_enums` is not empty: whether the routine names one.
+    names_extended_enum: Mutex<HashMap<(usize, usize), bool>>,
 }
 
 /// One set of edges of an [`AppGraph`]; the questions a reader asks inside [`AppGraph::answer`].
@@ -192,13 +197,17 @@ impl AppGraph {
             declared: implied.then(|| Graph::new(apps, Edges::Declared)),
             differs: Mutex::default(),
             compiled_through_implied: Vec::new(),
+            extended_enums: HashSet::new(),
+            names_extended_enum: Mutex::default(),
         }
     }
 
     /// The graph of `program`'s apps, and the objects its compile's implied answers reach.
     pub fn of_program(program: &al_ir::Program) -> AppGraph {
+        let (compiled_through_implied, extended_enums) = compiled_through_implied(program);
         AppGraph {
-            compiled_through_implied: compiled_through_implied(program),
+            compiled_through_implied,
+            extended_enums,
             ..AppGraph::new(&program.apps)
         }
     }
@@ -207,6 +216,27 @@ impl AppGraph {
     /// implied edge, or one such an app extends ([`AppGraph::of_program`]).
     pub fn mark_reached(&self, object: usize) {
         if self.compiled_through_implied.get(object) == Some(&true) {
+            assume(Assumption::ApplicationFloorImpliesDependencies);
+        }
+    }
+
+    /// [`mark_reached`](Self::mark_reached) for a call of routine `routine` (`body`) of object `object`, which also
+    /// marks when the routine names an enum an app whose compile used an implied edge extends. Each routine is looked
+    /// at once, on its first call (its body is decoded by then).
+    pub fn mark_called(&self, object: usize, routine: usize, body: &al_ir::Routine) {
+        self.mark_reached(object);
+        if self.extended_enums.is_empty() {
+            return;
+        }
+        let mut seen = self.names_extended_enum.lock().unwrap_or_else(|e| e.into_inner());
+        let names = *(seen.entry((object, routine))).or_insert_with(|| {
+            let mut one = al_ir::Object {
+                routines: vec![body.clone()],
+                ..Default::default()
+            };
+            names_any(&mut one, &self.extended_enums)
+        });
+        if names {
             assume(Assumption::ApplicationFloorImpliesDependencies);
         }
     }
@@ -265,20 +295,58 @@ impl AppGraph {
 }
 
 /// Per object of `program`: whether it is an object of an app of `Program::implied_compile_apps`, or the object an
-/// extension object of such an app extends (by kind and id, `ObjKind::extended`). Empty when the program names no app.
-fn compiled_through_implied(program: &al_ir::Program) -> Vec<bool> {
+/// extension object of such an app extends (by kind and id, `ObjKind::extended`). When such an app extends an enum,
+/// also the objects whose globals or declaration name that enum; and the enums such an app extends, for
+/// [`AppGraph::mark_called`] (an enum's value list holds the values of its extensions). Empty when the program names
+/// no app.
+fn compiled_through_implied(program: &al_ir::Program) -> (Vec<bool>, HashSet<usize>) {
     let apps = &program.implied_compile_apps;
     if apps.is_empty() {
-        return Vec::new();
+        return (Vec::new(), HashSet::new());
     }
     let of_app = |o: &al_ir::Object| apps.contains(&o.app);
-    let extended: std::collections::HashSet<(al_ir::ObjKind, u32)> = (program.objects.iter())
+    let extended: HashSet<(al_ir::ObjKind, u32)> = (program.objects.iter())
         .filter(|o| of_app(o))
         .filter_map(|o| Some((o.kind.extended()?, o.extends_id?)))
         .collect();
-    (program.objects.iter())
+    let mut out: Vec<bool> = (program.objects.iter())
         .map(|o| of_app(o) || o.id.is_some_and(|id| extended.contains(&(o.kind, id))))
-        .collect()
+        .collect();
+    let enums: HashSet<usize> = (program.objects.iter().enumerate())
+        .filter(|(_, o)| o.kind == al_ir::ObjKind::Enum && o.id.is_some_and(|id| extended.contains(&(o.kind, id))))
+        .map(|(i, _)| i)
+        .collect();
+    for (i, o) in program.objects.iter().enumerate().filter(|_| !enums.is_empty()) {
+        let mut declaration = al_ir::Object {
+            globals: o.globals.clone(),
+            table: o.table.clone(),
+            page: o.page.clone(),
+            query: o.query.clone(),
+            xmlport: o.xmlport.clone(),
+            report: o.report.clone(),
+            report_ext: o.report_ext.clone(),
+            ..Default::default()
+        };
+        out[i] |= names_any(&mut declaration, &enums);
+    }
+    (out, enums)
+}
+
+/// Whether `o` holds a reference to one of the objects `targets` (al-ir `walk_object`).
+fn names_any(o: &mut al_ir::Object, targets: &HashSet<usize>) -> bool {
+    struct Seen<'t>(&'t HashSet<usize>, bool);
+    impl al_ir::walk::RefVisitor for Seen<'_> {
+        fn object(&mut self, r: &mut usize) {
+            self.1 |= self.0.contains(r);
+        }
+        fn routine(&mut self, _: &mut usize, _: usize) {}
+        fn field(&mut self, _: &mut usize, _: al_ir::walk::TableOf) {}
+        fn expansion(&mut self, _: usize, _: al_ir::walk::ExpansionSite<'_>) {}
+        fn control(&mut self, _: &mut usize) {}
+    }
+    let mut seen = Seen(targets, false);
+    al_ir::walk::walk_object(o, &mut seen);
+    seen.1
 }
 
 #[cfg(test)]

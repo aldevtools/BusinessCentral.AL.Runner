@@ -370,7 +370,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 ### al-vm
 
-- `app_graph.rs`: Which app of the program depends on which, with and without implied dependencies; the objects an implied compile answer reaches. Entry: `AppGraph::answer`.
+- `app_graph.rs`: Which app of the program depends on which, with and without implied dependencies; the objects and routines an implied compile answer reaches. Entry: `AppGraph::answer`.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `stop_left.rs`: What a run of code left in the session (stopped partner Company Triggers, the runner's setup ask). Entry: `before_code`.

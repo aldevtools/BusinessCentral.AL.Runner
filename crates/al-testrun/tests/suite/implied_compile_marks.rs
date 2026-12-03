@@ -1,6 +1,6 @@
 //! A compile that used an implied dependency marks only the tests that reach its objects (al-runner issue 10087,
 //! assumption `application-floor-implies-dependencies`, al-vm `app_graph.rs`): app `floor` sees `base` only through the
-//! implied edge, extends its table and has a codeunit; the test app names both apps as declared dependencies.
+//! implied edge, extends its table and its enum and has a codeunit; the test app names both apps as declared dependencies.
 
 use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppSource;
@@ -42,10 +42,13 @@ fn manifest(publisher: &str, implied: &[&str]) -> Manifest {
 
 const BASE: &str = "table 50100 \"Base Row\" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
 table 50101 \"Base Other\" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
-codeunit 50102 \"Base Cu\" { procedure Ping(): Integer begin exit(1); end; }";
+codeunit 50102 \"Base Cu\" { procedure Ping(): Integer begin exit(1); end; }
+enum 50103 \"Base Kind\" { Extensible = true; value(0; None) { } }";
 
-const FLOOR: &str = "tableextension 50110 \"Floor Row Ext\" extends \"Base Row\" { fields { field(50110; Extra; Integer) { } } }
-codeunit 50111 \"Floor Cu\" { procedure Ping(): Integer begin exit(2); end; }";
+const FLOOR: &str =
+    "tableextension 50110 \"Floor Row Ext\" extends \"Base Row\" { fields { field(50110; Extra; Integer) { } } }
+codeunit 50111 \"Floor Cu\" { procedure Ping(): Integer begin exit(2); end; }
+enumextension 50112 \"Floor Kind\" extends \"Base Kind\" { value(50112; FloorValue) { } }";
 
 const TESTS: &str = "table 50120 \"Own Row\" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
 codeunit 50121 \"Floor Mark Tests\" { Subtype = Test;
@@ -54,6 +57,7 @@ codeunit 50121 \"Floor Mark Tests\" { Subtype = Test;
     [Test] procedure BaseTableNotExtended() var R: Record \"Base Other\"; begin R.Id := 1; R.Insert(); end;
     [Test] procedure RunsFloorCode() var C: Codeunit \"Floor Cu\"; begin if C.Ping() <> 2 then Error('ping'); end;
     [Test] procedure TouchesExtendedTable() var R: Record \"Base Row\"; begin R.Id := 1; R.Insert(); end;
+    [Test] procedure ReadsExtendedEnum() begin if Enum::\"Base Kind\".Names().Count() <> 2 then Error('names'); end;
 }";
 
 fn run(implied: &[&str]) -> CorpusRuntime {
@@ -63,7 +67,11 @@ fn run(implied: &[&str]) -> CorpusRuntime {
             app("floor", &["base"], FLOOR),
             app("base", &[], BASE),
         ],
-        vec![al_sema::AppKind::Workspace, al_sema::AppKind::Workspace, al_sema::AppKind::Dependency],
+        vec![
+            al_sema::AppKind::Workspace,
+            al_sema::AppKind::Workspace,
+            al_sema::AppKind::Dependency,
+        ],
         &[manifest("Me", &[]), manifest("Me", implied), manifest("Microsoft", &[])],
         &Default::default(),
         None,
@@ -93,7 +101,7 @@ fn only_tests_that_reach_the_floor_apps_objects_are_flagged() {
     for clean in ["OwnTableOnly", "BaseCodeOnly", "BaseTableNotExtended"] {
         assert!(!flagged(&rt, clean), "{clean}");
     }
-    for marked in ["RunsFloorCode", "TouchesExtendedTable"] {
+    for marked in ["RunsFloorCode", "TouchesExtendedTable", "ReadsExtendedEnum"] {
         assert!(flagged(&rt, marked), "{marked}");
     }
 }
@@ -101,7 +109,14 @@ fn only_tests_that_reach_the_floor_apps_objects_are_flagged() {
 #[test]
 fn without_the_implied_edge_no_test_is_flagged() {
     let rt = run(&[]);
-    for test in ["OwnTableOnly", "BaseCodeOnly", "BaseTableNotExtended", "RunsFloorCode", "TouchesExtendedTable"] {
+    for test in [
+        "OwnTableOnly",
+        "BaseCodeOnly",
+        "BaseTableNotExtended",
+        "RunsFloorCode",
+        "TouchesExtendedTable",
+        "ReadsExtendedEnum",
+    ] {
         assert!(!flagged(&rt, test), "{test}");
     }
 }

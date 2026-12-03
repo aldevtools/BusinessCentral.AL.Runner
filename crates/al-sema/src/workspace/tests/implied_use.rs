@@ -98,12 +98,26 @@ fn naming_the_list_again_keeps_a_recorded_use() {
 /// App `floor` with `deps` (each named, `implied` of them implied), next to Base Application and a plain app `other`.
 fn floor_with(deps: &[&str], implied: &[&str], floor_src: &str) -> Workspace {
     use crate::workspace::BASE_APPLICATION_APP_ID as BASE;
-    let mut base = app(BASE, &[], &[("Base.al", "table 18 \"Base Customer\" { fields { field(1; \"No.\"; Code[20]) { } } }")]);
+    let mut base = app(
+        BASE,
+        &[],
+        &[(
+            "Base.al",
+            "table 18 \"Base Customer\" { fields { field(1; \"No.\"; Code[20]) { } } }",
+        )],
+    );
     base.name = "Base Application".into();
     let apps = vec![
         base,
         app("floor", deps, &[("Floor.al", floor_src)]),
-        app("other", &[], &[("Other.al", "table 50300 \"Other Row\" { fields { field(1; Id; Integer) { } } }")]),
+        app(
+            "other",
+            &[],
+            &[(
+                "Other.al",
+                "table 50300 \"Other Row\" { fields { field(1; Id; Integer) { } } }",
+            )],
+        ),
     ];
     let symbols = al_version::corpus_symbols(
         &al_version::BcVersion::new(27, 0),
@@ -160,7 +174,11 @@ fn a_moved_stub_whose_target_is_implied_records_a_use() {
 fn the_same_id_diagnostic_against_an_implied_app_records_a_use() {
     // M2, alcodes.rs: a floor table with the id of a table of an app it names only through the implied id.
     use crate::workspace::BASE_APPLICATION_APP_ID as BASE;
-    let ws = floor_with(&[BASE], &[BASE], "table 18 \"Floor Customer\" { fields { field(1; Id; Integer) { } } }");
+    let ws = floor_with(
+        &[BASE],
+        &[BASE],
+        "table 18 \"Floor Customer\" { fields { field(1; Id; Integer) { } } }",
+    );
     crate::alcodes::duplicate_ids(&ws, &mut Vec::new());
     assert_eq!(ws.apps_using_implied_dependencies(), [1]);
 }
