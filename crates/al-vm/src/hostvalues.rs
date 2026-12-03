@@ -166,13 +166,19 @@ impl Session {
             },
             ids::DATABASE_USERID_1 => Ok(Value::Text(self.host.identity.user_id().into())),
             ids::DATABASE_USERSECURITYID_1 => Ok(Value::Guid(self.host.identity.user_security_id())),
-            ids::DATABASE_SESSIONID_1 => Ok(Value::Integer(self.session_id())),
+            ids::DATABASE_SESSIONID_1 => {
+                self.identity_read();
+                Ok(Value::Integer(self.session_id()))
+            }
             // An id no session has is not active (session-system/TestSessionComplete.al:45-52: 99999; metadata/platform-tables/
             // PlTSession.al:295-296: 0 and 2147483647); the running session is (PlTSession.al:294 SessionId_Relations). In
             // the session runner 130450 runs its codeunits in after the held login, the hub session is not (assumption
             // `hub-login-later-runners`, corpus PR 1657, LgnRunnerSessions.al:439).
             ids::SESSION_ISSESSIONACTIVE_1 => match args.first() {
-                Some(Value::Integer(n)) => Ok(Value::Boolean(*n == self.session_id())),
+                Some(Value::Integer(n)) => {
+                    self.identity_read();
+                    Ok(Value::Boolean(*n == self.session_id()))
+                }
                 other => unsupported(format!(
                     "Session.IsSessionActive({other}): only an id other than the running session's is pinned",
                     other = other.describe()
