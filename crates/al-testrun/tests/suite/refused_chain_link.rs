@@ -284,10 +284,11 @@ fn under_disabled_isolation_a_refused_codeunit_whose_handler_writes_a_table_hold
     assert_eq!(outcome(&o, "SeesNoRow"), &Outcome::Pass, "{o:?}");
 }
 
-/// A test codeunit refused in its OnRun trigger after the trigger made a number sequence: the shape of
-/// corpus:"LT DO Confirm" (corpus PR 1783, al-runner issue 9980), whose Confirm outside a test method is refused. What it
-/// left in number sequences is not known. A later codeunit whose run makes no NumberSequence or IsolatedStorage call saw
-/// nothing of it and runs, also when its static reach names a sequence; one whose run makes such a call is held back.
+/// A test codeunit refused in its OnRun trigger after the trigger made a number sequence: the shape of codeunit
+/// "LT DO Confirm" of corpus PR 1783 (not pinned; al-runner issue 9980), whose Confirm outside a test method is refused.
+/// What it left in number sequences is not known. A later codeunit whose run makes no NumberSequence or IsolatedStorage
+/// call saw nothing of it and runs, also when its static reach names a sequence; one whose run makes such a call is held
+/// back.
 const REFUSED_IN_ON_RUN: &str = r#"
 codeunit 51110 "Refused In OnRun"
 {
