@@ -55,7 +55,9 @@ codeunit 50461 "RN Tests"
     begin
         Unknown(R);
         RR.Open(Database::"RN Row");
-        Check(Format(RR.Get(R)) + '|' + Format(RR.Number()), 'No|50460');
+        ClearLastError();
+        Check(Format(RR.Get(R)) + '|' + Format(RR.Number()) + '|' + GetLastErrorCode() + '|' + GetLastErrorText(),
+          'No|50460|MetadataNotFound|The metadata object Table 99999 was not found.');
     end;
 
     [Test]
@@ -63,7 +65,7 @@ codeunit 50461 "RN Tests"
     var
         R: RecordId;
     begin
-        Check(Format(Evaluate(R, '50000: E1')) + Format(Evaluate(R, '99999: 7')), 'NoNo');
+        Check(Format(Evaluate(R, '+99999: E1')) + Format(Evaluate(R, '99999:E1')) + Format(Evaluate(R, '2147483648: E1')), 'NoNoNo');
     end;
 
     [Test]
@@ -71,7 +73,15 @@ codeunit 50461 "RN Tests"
     var
         R: RecordId;
     begin
-        Check(Format(Evaluate(R, '50460: abc')) + Format(Evaluate(R, '50460: 1,2')) + Format(Evaluate(R, '50460: "1')), 'NoNoNo');
+        Check(Format(Evaluate(R, '50460: abc')) + Format(Evaluate(R, '50460: 1,2')), 'NoNo');
+    end;
+
+    [Test]
+    procedure NumberUnclosedQuote_Flagged()
+    var
+        R: RecordId;
+    begin
+        Check(Format(Evaluate(R, '50460: "1')), 'No');
     end;
 
     [Test]
@@ -84,13 +94,25 @@ codeunit 50461 "RN Tests"
     end;
 
     [Test]
-    procedure Refused_RecordGetStatement()
+    procedure Served_RecordGetStatement()
     var
         R: RecordId;
         Rec: Record "RN Row";
     begin
         Unknown(R);
-        Rec.Get(R);
+        asserterror Rec.Get(R);
+        Check(GetLastErrorCode() + '|' + GetLastErrorText(), 'DB:Ok|A RecordID from table '''' cannot be used with a record from table ''RN Row''.');
+    end;
+
+    [Test]
+    procedure Refused_RecordRefGetStatementOpen()
+    var
+        R: RecordId;
+        RR: RecordRef;
+    begin
+        Unknown(R);
+        RR.Open(Database::"RN Row");
+        RR.Get(R);
     end;
 
     [Test]
@@ -149,16 +171,18 @@ fn record_id_of_no_table_readers() {
             ("Served_Format", PASS, true),
             ("Served_RecordGet", PASS, true),
             ("Served_RecordRefGet", PASS, true),
+            ("Served_RecordGetStatement", PASS, true),
             ("OtherText_KeepsMain", PASS, false),
             ("NumberBadKey_Clean", PASS, false),
+            ("NumberUnclosedQuote_Flagged", PASS, true),
             (
                 "Refused_FormatLength",
                 "formatted other than by Format with format 0 or 9",
                 true,
             ),
             (
-                "Refused_RecordGetStatement",
-                "Get of a RecordId of a table number no table has, with the result unused",
+                "Refused_RecordRefGetStatementOpen",
+                "RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref",
                 true,
             ),
             (

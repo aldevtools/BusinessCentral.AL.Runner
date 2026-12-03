@@ -2,24 +2,34 @@
 //! `{0x6B1F3C2E,0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}` (corpus PR 1863,
 //! format-evaluate/EvaluateGuidHexGroups.al:54-146, assumption `evaluate-guid-hex-groups`, al-runner issue 10049).
 //!
-//! Entry point: `read`. It answers only the measured accepted shapes; every other text returns `None` and keeps the
-//! readers of `evaluate.rs`, which reject it as BC does for the measured rejected shapes.
+//! Entry points: `read`, `NUMBERS`. It answers only the measured accepted shapes; every other text returns `None` and keeps
+//! the readers of `evaluate.rs`, which reject it as BC does for the measured rejected shapes.
 
-/// The Guid a hex-group text gives, for the shapes BC accepted in the probe: blanks around the text dropped, `{`, three
-/// groups, `,{`, eight bytes, `}}`, each part prefixed `0x` or `0X` (mixed: `mixed 0x 0X`), hex digits in either case
-/// (`lower digits`), one blank after every comma (`with spaces`) or no blank at all inside. The first group has 1 to 8 digits
-/// (`short first group`, `short all groups`; 9 is rejected: `long first group`), the second 1 to 4, or 5 of which the first
-/// is dropped (`long second group`: `0x18D4A` reads `8D4A`), the third 1 to 4, each byte 1 or 2 (`short byte digits`; 3 is
-/// rejected: `long byte`). A short part is zero-padded. A blank after only some commas, two blanks after a comma and a blank
-/// anywhere else are not measured and give `None`.
+/// The format numbers the hex-group text was measured with: none (0), 0, 1, 2, 9 and 10
+/// (format-evaluate/EvaluateGuidHexGroupsBlanks.al:120-141, corpus PR 1863).
+pub(super) const NUMBERS: [i64; 5] = [0, 1, 2, 9, 10];
+
+/// The Guid a hex-group text gives, for the shapes BC accepted in the probe: `{`, three groups, `,{`, eight bytes, `}}`, each
+/// part prefixed `0x` or `0X` (mixed: `mixed 0x 0X`), hex digits in either case (`lower digits`). A blank anywhere is dropped
+/// (EvaluateGuidHexGroupsBlanks.al:56-85: around the text, after either brace, before and after a comma, two blanks,
+/// before and between the closing braces, inside a part and after `0x`), and so is a tab right after a comma (:96).
+/// The first group has 1 to 8 digits (`short first group`; 9 is rejected: `long first group`), or 9 of which the first is
+/// `0` (:102); the second and the third 1 to 4, or 5 of which the first is dropped (`long second group`: `0x18D4A` reads
+/// `8D4A`; :99-100), or 6 that start with `00` (:98, :101); each byte 1 or 2 (`short byte digits`; 3 is rejected:
+/// `long byte`), or 3 that start with `0` (:103). A short part is zero-padded. Another whitespace character, a tab
+/// elsewhere and every other length are not measured and give `None`.
 pub(super) fn read(text: &str) -> Option<[u8; 16]> {
-    let inner = text.trim_matches(' ').strip_prefix('{')?.strip_suffix("}}")?;
-    let spaced = inner.matches(", ").count();
-    let unspaced = inner.replace(", ", ",");
-    if !((spaced == 0 || spaced == inner.matches(',').count()) && !unspaced.contains(' ')) {
-        return None;
+    let mut compact = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            ' ' => {}
+            '\t' if compact.ends_with(',') => {}
+            c if c.is_whitespace() => return None,
+            c => compact.push(c),
+        }
     }
-    let (groups, bytes) = unspaced.split_once(",{")?;
+    let inner = compact.strip_prefix('{')?.strip_suffix("}}")?;
+    let (groups, bytes) = inner.split_once(",{")?;
     let groups: Vec<&str> = groups.split(',').collect();
     let bytes: Vec<&str> = bytes.split(',').collect();
     let [first, second, third] = groups.as_slice() else {
@@ -29,13 +39,18 @@ pub(super) fn read(text: &str) -> Option<[u8; 16]> {
         return None;
     }
     let mut hex = String::with_capacity(32);
-    hex.push_str(&padded(part(first)?, 1..=8, 8)?);
-    let second = part(second)?;
-    let second = if second.len() == 5 { &second[1..] } else { second };
-    hex.push_str(&padded(second, 1..=4, 4)?);
-    hex.push_str(&padded(part(third)?, 1..=4, 4)?);
+    hex.push_str(&padded(longer(part(first)?, 8, "0")?, 8)?);
+    for group in [second, third] {
+        let digits = part(group)?;
+        let digits = if digits.len() == 5 {
+            &digits[1..]
+        } else {
+            longer(digits, 4, "00")?
+        };
+        hex.push_str(&padded(digits, 4)?);
+    }
     for b in &bytes {
-        hex.push_str(&padded(part(b)?, 1..=2, 2)?);
+        hex.push_str(&padded(longer(part(b)?, 2, "0")?, 2)?);
     }
     let mut out = [0u8; 16];
     for (i, b) in out.iter_mut().enumerate() {
@@ -44,14 +59,27 @@ pub(super) fn read(text: &str) -> Option<[u8; 16]> {
     Some(out)
 }
 
+/// `digits` when it has at most `width` digits; when it is longer by the length of `zeros` and starts with them, the digits
+/// after them; else `None`.
+fn longer<'a>(digits: &'a str, width: usize, zeros: &str) -> Option<&'a str> {
+    match digits.len() {
+        n if n <= width => Some(digits),
+        n if n == width + zeros.len() => digits.strip_prefix(zeros),
+        _ => None,
+    }
+}
+
 /// The digits of one part: `0x` or `0X`, then hex digits.
 fn part(p: &str) -> Option<&str> {
     let digits = p.strip_prefix("0x").or_else(|| p.strip_prefix("0X"))?;
     digits.bytes().all(|b| b.is_ascii_hexdigit()).then_some(digits)
 }
 
-fn padded(digits: &str, lengths: std::ops::RangeInclusive<usize>, width: usize) -> Option<String> {
-    lengths.contains(&digits.len()).then(|| format!("{digits:0>width$}"))
+/// `digits`, 1 to `width` of them, zero-padded to `width`.
+fn padded(digits: &str, width: usize) -> Option<String> {
+    (1..=width)
+        .contains(&digits.len())
+        .then(|| format!("{digits:0>width$}"))
 }
 
 #[cfg(test)]
@@ -71,6 +99,15 @@ mod tests {
             "{0x6B1F3C2E, 0x8D4A, 0x4F6B, {0x9A, 0x1E, 0x91, 0x55, 0x0C, 0x0D, 0xE0, 0x01}}",
             " {0x6B1F3C2E,0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}} ",
             "{0x6B1F3C2E,0x18D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
+            // EvaluateGuidHexGroupsBlanks.al:60-72, :96-103.
+            "{ 0x6B1F3C2E,0x8D4A,0x4F6B,{ 0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
+            "{0x6B1F3C2E, 0x8D4A,0x4F6B,{0x9A, 0x1E,0x91,0x55, 0x0C,0x0D,0xE0,0x01}}",
+            "{0x6B1F3C2E,  0x8D4A,0x4F6B ,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01 } }",
+            "{0x 6B1F 3C2E,0x8D4A,0x4F6B, {0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
+            "{0x6B1F3C2E,\t0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
+            "{0x06B1F3C2E,0x008D4A,0x04F6B,{0x09A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
+            "{0x6B1F3C2E,0x8D4A,0x14F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
+            "{0x6B1F3C2E,0x8D4A,0x004F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
         ] {
             assert_eq!(read(t).map(text).as_deref(), Some(full), "{t}");
         }
@@ -98,11 +135,11 @@ mod tests {
             "{0x6B1F3C2E;0x8D4A;0x4F6B;{0x9A;0x1E;0x91;0x55;0x0C;0x0D;0xE0;0x01}}",
             "{}",
             "",
-            // Blanks the probe did not measure: after the inner brace, after some commas only, two after a comma.
-            "{0x6B1F3C2E,0x8D4A,0x4F6B,{ 0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
-            "{0x6B1F3C2E, 0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
-            "{0x6B1F3C2E,  0x8D4A,  0x4F6B,  {0x9A,  0x1E,  0x91,  0x55,  0x0C,  0x0D,  0xE0,  0x01}}",
-            "{ 0x6B1F3C2E, 0x8D4A, 0x4F6B, {0x9A, 0x1E, 0x91, 0x55, 0x0C, 0x0D, 0xE0, 0x01}}",
+            // Not measured: a tab after a brace, a line feed, 6 digits in a group not starting with 00, 4 in a byte.
+            "{\t0x6B1F3C2E,0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
+            "{0x6B1F3C2E,\n0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
+            "{0x6B1F3C2E,0x108D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
+            "{0x6B1F3C2E,0x8D4A,0x4F6B,{0x009A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
         ] {
             assert_eq!(read(t), None, "{t}");
         }

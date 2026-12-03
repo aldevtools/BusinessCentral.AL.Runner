@@ -1,7 +1,8 @@
 // Review round 1 of the SShadowS Evaluate/Json change (corpus PR 1863): the shapes the reviewer named next to the served
-// cells. Texts the unknown-table gate no longer serves (another number, another key), Guid hex-group texts with format 10
-// or blanks the probe did not measure, by-number texts whose key the table rejects (main's clean No), Get of an
-// unknown-table RecordId, and Format(RecordId) as a report column of a SaveAsXml data file with no row.
+// cells. Other numbers and keys of the unknown-table gate and Guid hex-group texts with format 10 or blanks (measured since
+// review round 2 by EvaluateRecordIdTableNumberReaders.al and EvaluateGuidHexGroupsBlanks.al), by-number texts whose key the
+// table rejects (main's clean No), Get of an unknown-table RecordId, and Format(RecordId) as a report column of a SaveAsXml
+// data file with no row.
 table 50480 "SXR Int Key"
 {
     fields { field(1; No; Integer) { } }
@@ -81,47 +82,47 @@ codeunit 50484 "SXR Review"
     end;
 
     [Test]
-    procedure Text_OtherNumberInRange_KeepsMain()
+    procedure Text_OtherNumberInRange()
     begin
-        Check(Ev('50000: E1'), 'No|0');
+        Check(Ev('50000: E1'), 'Yes|50000');
     end;
 
     [Test]
-    procedure Text_OtherKey_KeepsMain()
+    procedure Text_OtherKey()
     begin
-        Check(Ev('99999: 7'), 'No|0');
+        Check(Ev('99999: 7'), 'Yes|99999');
     end;
 
     [Test]
-    procedure Text_OtherKeyLetters_KeepsMain()
+    procedure Text_OtherKeyLetters()
     begin
-        Check(Ev('99999: ABC'), 'No|0');
+        Check(Ev('99999: ABC'), 'Yes|99999');
     end;
 
     [Test]
-    procedure Text_MaxNumber_KeepsMain()
+    procedure Text_MaxNumber()
     begin
-        Check(Ev('2147483647: E1'), 'No|0');
+        Check(Ev('2147483647: E1'), 'Yes|2147483647');
     end;
 
     [Test]
-    procedure Guid_Number10_KeepsMain()
+    procedure Guid_Number10()
     var
         G: Guid;
     begin
-        Check(Format(Evaluate(G, '{0x6B1F3C2E,0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}', 10)), 'No');
+        Check(Format(Evaluate(G, '{0x6B1F3C2E,0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}', 10)), 'Yes');
     end;
 
     [Test]
-    procedure Guid_BlankAfterInnerBrace_KeepsMain()
+    procedure Guid_BlankAfterInnerBrace()
     begin
-        Check(EvGuid('{0x6B1F3C2E,0x8D4A,0x4F6B,{ 0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}'), 'No');
+        Check(EvGuid('{0x6B1F3C2E,0x8D4A,0x4F6B,{ 0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}'), 'Yes');
     end;
 
     [Test]
-    procedure Guid_BlankAfterSomeCommas_KeepsMain()
+    procedure Guid_BlankAfterSomeCommas()
     begin
-        Check(EvGuid('{0x6B1F3C2E, 0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}'), 'No');
+        Check(EvGuid('{0x6B1F3C2E, 0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}'), 'Yes');
     end;
 
     [Test]
@@ -137,7 +138,7 @@ codeunit 50484 "SXR Review"
     end;
 
     [Test]
-    procedure RecordId_NumberUnclosedQuote_KeepsMain()
+    procedure RecordId_NumberUnclosedQuote()
     begin
         Check(Ev('50481: "A'), 'No|0');
     end;

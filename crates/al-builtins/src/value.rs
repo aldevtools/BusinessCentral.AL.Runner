@@ -2064,8 +2064,8 @@ pub enum LibraryValue {
         name: String,
         key: Vec<Value>,
     },
-    /// A `RecordId` of a table number that no table has: `Evaluate` into a RecordId variable makes it from `99999: E1` (al-vm
-    /// `recordid_table_name::record_id_of_no_table`). Only `Format`, `TableNo` and `Get` with the result used read it; every
+    /// A `RecordId` of a table number that no table has: `Evaluate` into a RecordId variable makes it from `<number>: <key>` (al-vm
+    /// `recordid_table_name::record_id_of_no_table`). Only `Format`, `TableNo`, `Record.Get` and `RecordRef.Get` read it; every
     /// other reader refuses.
     RecordIdNoTable(u32),
     /// A `WebServiceActionContext` that has been written to (an untouched one is `Empty`).

@@ -400,14 +400,15 @@ impl Session {
 
     /// `Evaluate(RecordId, text)`: see `al_builtins::evaluate`. A one-field key is pinned; a composite key is an assumption.
     /// `prefix`: a prefix of a table name and the name in quotes name the table (`recordid_table_name`; Evaluate only, a filter
-    /// text is not pinned). `by_number`: a table number names the table when nothing else does (`table_by_number`; Evaluate
-    /// into a variable only).
+    /// text is not pinned). `into_variable`: Evaluate into a RecordId variable (`Place::Variable`), where a table number names
+    /// the table when nothing else does (`table_by_number`) and the key reader takes the shapes measured there
+    /// (`evaluate_record_key`).
     pub(crate) fn evaluate_record_id_text(
         &mut self,
         text: &str,
         number: i64,
         prefix: bool,
-        by_number: bool,
+        into_variable: bool,
     ) -> Result<Option<LibraryValue>, Signal> {
         let (name, key_text) = match text.split_once(':') {
             Some((n, k)) => (n.trim(), Some(k)),
@@ -450,7 +451,7 @@ impl Session {
         } else {
             tables
         };
-        let from_number = by_number && tables.is_empty() && qualified.is_none();
+        let from_number = into_variable && tables.is_empty() && qualified.is_none();
         let tables = if from_number {
             self.table_by_number(name)
         } else {
@@ -463,12 +464,12 @@ impl Session {
             _ => return unsupported("Evaluate into a RecordId of a table name that two tables share (not pinned)"),
         };
         if !from_number {
-            return self.record_id_of_table(object, key_text, number);
+            return self.record_id_of_table(object, key_text, number, into_variable);
         }
         // A table the number names: only a RecordId made is the assumption's; every other answer is main's, which found no
-        // table for the text: false, clean (a key the table rejects, EvaluateRecordIdTableNumber.al:140 `97413: abc`, too
-        // many key values, a quote not closed, an empty unquoted value, a table of an app not compiled).
-        match self.record_id_of_table(object, key_text, number) {
+        // table for the text: false, clean (a key the table rejects, EvaluateRecordIdTableNumber.al:140 `97413: abc`,
+        // EvaluateRecordIdTableNumberReaders.al:422-476; too many key values, :488; a table of an app not compiled).
+        match self.record_id_of_table(object, key_text, number, true) {
             Ok(Some(id)) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
                 Ok(Some(id))
@@ -478,12 +479,13 @@ impl Session {
     }
 
     /// The RecordId of the table with object index `object` and the key `key_text` reads, for `evaluate_record_id_text`;
-    /// `None` when the key is rejected.
+    /// `None` when the key is rejected. `into_variable`: see `evaluate_record_key`.
     fn record_id_of_table(
         &mut self,
         object: usize,
         key_text: Option<&str>,
         number: i64,
+        into_variable: bool,
     ) -> Result<Option<LibraryValue>, Signal> {
         let o = &self.engine.program.objects[object];
         if o.uncompiled {
@@ -504,7 +506,7 @@ impl Session {
                 if k.is_empty() {
                     Vec::new()
                 } else {
-                    match self.evaluate_record_key(&t, k, number)? {
+                    match self.evaluate_record_key(&t, k, number, into_variable)? {
                         Some(v) => v,
                         None => return Ok(None),
                     }
@@ -763,6 +765,35 @@ impl Session {
         Ok(Value::Null)
     }
 
+    /// `RecordRef.Get` of the RecordId of table number `n` that no table has (format-evaluate/
+    /// EvaluateRecordIdTableNumberReaders.al:139-141, :385, corpus PR 1863; assumption
+    /// `evaluate-record-id-unknown-table-number`). With the result used: false, the ref unchanged whether it was open or not,
+    /// and the last error MetadataNotFound `The metadata object Table <n> was not found.`, from 2000000000 `The system metadata
+    /// object Table <n> was not found.` (the probe asserts the text holds that sentence). As a statement on a ref never
+    /// opened: the missing-object error of table `n`. As a statement on an open ref it is not measured.
+    fn rr_get_record_id_no_table(&mut self, lib: &Lib, n: u32) -> Result<Option<Value>, Signal> {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber);
+        if self.ret_used {
+            let system = if n >= al_builtins::platform::SYSTEM_OBJECT_BASE {
+                "system "
+            } else {
+                ""
+            };
+            self.set_last_error_of_builtin(AlError {
+                message: format!("The {system}metadata object Table {n} was not found."),
+                code: "MetadataNotFound".into(),
+                ..Default::default()
+            });
+            return Ok(Some(Value::Boolean(false)));
+        }
+        if not_open(&lib.borrow()) {
+            return Err(self.missing_object("Table", i64::from(n)));
+        }
+        unsupported(
+            "RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref (not pinned)",
+        )
+    }
+
     /// `RecordRef.Get(RecordId)` where the RecordRef is not open or is open on another table than the RecordId's. Pinned:
     /// a found row opens the RecordRef on the RecordId's table, from a never opened or closed ref and from one open on another table
     /// (recordref-fieldref/P131RecordRefGet.al:P131_Get_Unopened_ExistingRow, P131_Get_Closed_RecordRef, P131_Get_OpenOnAnotherTable
@@ -775,15 +806,7 @@ impl Session {
             Some(Value::Library(_, l)) => match &*l.borrow() {
                 LibraryValue::RecordId { table, key, .. } => Some((*table, key.clone())),
                 LibraryValue::Empty => None,
-                // A RecordId of a table number no table has names no row: with the result used, the answer of a missing row of
-                // another table, false and the ref unchanged (recordref-fieldref/P131RecordRefGet.al:172-186
-                // P131_Get_Unopened_MissingRow; assumption `evaluate-record-id-unknown-table-number`). Unused it is not pinned.
-                LibraryValue::RecordIdNoTable(_) if self.ret_used => {
-                    al_builtins::assumptions::assume(
-                        al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber,
-                    );
-                    return Ok(Some(Value::Boolean(false)));
-                }
+                LibraryValue::RecordIdNoTable(n) => return self.rr_get_record_id_no_table(lib, *n),
                 other => return unsupported(format!("RecordRef.Get of {}", other.describe())),
             },
             other => return unsupported(format!("RecordRef.Get of {}", other.describe())),

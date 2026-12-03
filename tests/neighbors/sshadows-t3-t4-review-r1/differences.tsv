@@ -1,3 +1,12 @@
 # key	entry
-SXR Review::Reader_RecordGetStatement	REFUSED Get of a RecordId of a table number no table has, with the result unused
-SXR Review::Reader_RecordRefGetUnopened	ASSUMED evaluate-record-id-unknown-table-number,ran-after-refused-step (corpus PR 1863, EvaluateRecordIdTableNumber.al:148; RecordRef.Get answers as for a missing row, P131RecordRefGet.al:172)
+SXR Review::Reader_RecordGetStatement	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:138)
+SXR Review::Reader_RecordRefGetUnopened	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:139)
+SXR Review::RecordId_NumberUnclosedQuote	ASSUMED evaluate-record-id-variable-key-shapes (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:489)
+SXR Review::SaveAsXml_RecordIdColumn_NoRow	PINNED tests/al-language-onprem/reports/layouts-saveas/Y60SaveAsXmlNoRow.al:338
+SXR Review::Text_OtherNumberInRange	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:307)
+SXR Review::Text_OtherKey	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:129)
+SXR Review::Text_OtherKeyLetters	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:157)
+SXR Review::Text_MaxNumber	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:397)
+SXR Review::Guid_Number10	ASSUMED evaluate-guid-hex-groups (corpus PR 1863, EvaluateGuidHexGroupsBlanks.al:120)
+SXR Review::Guid_BlankAfterInnerBrace	ASSUMED evaluate-guid-hex-groups (corpus PR 1863, EvaluateGuidHexGroupsBlanks.al:60)
+SXR Review::Guid_BlankAfterSomeCommas	ASSUMED evaluate-guid-hex-groups (corpus PR 1863, EvaluateGuidHexGroupsBlanks.al:65)

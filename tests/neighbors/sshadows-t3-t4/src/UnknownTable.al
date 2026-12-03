@@ -1,6 +1,7 @@
-// The RecordId of a table number no table has (`99999: E1`, corpus PR 1863): one fact of the served cell flipped per test
-// (the text, the format number, the target's place), each keeping main's answer, and one test per reader of such a RecordId
-// other than Format(R), Format(R, 0, 9) and TableNo, each refused on the head.
+// The RecordId of a table number no table has (corpus PR 1863): one fact of the served cell flipped per test (the text, the
+// format number, the target's place). A *_KeepsMain test keeps main's answer; the texts named without it are measured by
+// EvaluateRecordIdTableNumberReaders.al (review round 2). One test per reader of such a RecordId other than Format(R),
+// Format(R, 0, 9), TableNo and Get, each refused on the head.
 codeunit 50493 "SXN Unknown Table"
 {
     Subtype = Test;
@@ -39,15 +40,15 @@ codeunit 50493 "SXN Unknown Table"
     end;
 
     [Test]
-    procedure Text_NumberOnly_KeepsMain()
+    procedure Text_NumberOnly()
     begin
-        Check(Ev('99999'), 'No|0');
+        Check(Ev('99999'), 'Yes|99999');
     end;
 
     [Test]
-    procedure Text_TwoKeyValues_KeepsMain()
+    procedure Text_TwoKeyValues()
     begin
-        Check(Ev('99999: A,B'), 'No|0');
+        Check(Ev('99999: A,B'), 'Yes|99999');
     end;
 
     [Test]
@@ -57,15 +58,15 @@ codeunit 50493 "SXN Unknown Table"
     end;
 
     [Test]
-    procedure Text_BelowCustomerRange_KeepsMain()
+    procedure Text_BelowCustomerRange()
     begin
-        Check(Ev('49999: E1'), 'No|0');
+        Check(Ev('49999: E1'), 'Yes|49999');
     end;
 
     [Test]
-    procedure Text_AboveCustomerRange_KeepsMain()
+    procedure Text_AboveCustomerRange()
     begin
-        Check(Ev('100000: E1'), 'No|0');
+        Check(Ev('100000: E1'), 'Yes|100000');
     end;
 
     [Test]

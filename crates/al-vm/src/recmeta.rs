@@ -2489,12 +2489,20 @@ impl Session {
     /// type; a value that is none raises that type's error (`badInteger`, `badEnum`, `badDate`, `codeTooLong`). A Code, Integer, Enum
     /// and Date key field is pinned (RoundTrip_CodeCode, _EnumCode, _IntCodeCode, _DateCode); another type of a composite key is
     /// refused, a one-field key of another type reads as Evaluate reads it (format-evaluate/P128EvalRecordId.al).
+    ///
+    /// `into_variable`: Evaluate into a RecordId variable, by table name or number (assumption
+    /// `evaluate-record-id-variable-key-shapes`, corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumberReaders.al): a quote
+    /// not closed is rejected (:489, :517-518); an empty value that is not quoted is dropped when it is the last of two or more
+    /// and its field is an Integer (:547, :549, :577), and reads as the empty Code before the last value (:548-549). Every
+    /// other place and shape keeps the refusals below.
     pub(crate) fn evaluate_record_key(
         &mut self,
         t: &TableDef,
         k: &str,
         number: i64,
+        into_variable: bool,
     ) -> Result<Option<Vec<Value>>, Signal> {
+        use al_builtins::assumptions::{Assumption, assume};
         let fields = &t.keys[0];
         // Each value with whether it was quoted.
         let mut parts: Vec<(String, bool)> = Vec::new();
@@ -2514,6 +2522,10 @@ impl Session {
                             None => break "",
                         },
                         Some((_, c)) => value.push(c),
+                        None if into_variable => {
+                            assume(Assumption::EvaluateRecordIdVariableKeyShapes);
+                            return Ok(None);
+                        }
                         None => {
                             return unsupported(
                                 "Evaluate into a RecordId of a key text with a quote that is not closed (not pinned)",
@@ -2552,12 +2564,25 @@ impl Session {
             return Ok(key);
         }
         let mut key = Vec::new();
-        for ((v, quoted), &p) in parts.iter().zip(fields) {
+        for (i, ((v, quoted), &p)) in parts.iter().zip(fields).enumerate() {
             let ty = &t.fields[p].ty;
             // An Option key field of a composite key (errors/WcUnpinnedSingles.al:112-146, al-runner issue 6322).
             if let (RtType::Option(members), true) = (ty, fields.len() > 1) {
                 key.push(self.evaluate_option_key_part(t, p, members, v)?);
                 continue;
+            }
+            let last = i + 1 == parts.len();
+            match (v.is_empty() && !quoted && into_variable, ty) {
+                (true, RtType::Integer) if last && parts.len() > 1 => {
+                    assume(Assumption::EvaluateRecordIdVariableKeyShapes);
+                    break;
+                }
+                (true, RtType::Code(_)) if !last => {
+                    assume(Assumption::EvaluateRecordIdVariableKeyShapes);
+                    key.push(Value::Code("".into()));
+                    continue;
+                }
+                _ => {}
             }
             if v.is_empty() && !quoted {
                 return unsupported(

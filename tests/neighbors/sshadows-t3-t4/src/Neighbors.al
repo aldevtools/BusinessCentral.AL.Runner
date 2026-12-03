@@ -1,5 +1,7 @@
 // One fact flipped per test from a served cell of corpus PR 1863: the target's place (field, global, value parameter,
-// FieldRef), the text shape, the table number, the Json content and format number. Head keeps main's answer for each.
+// FieldRef), the text shape, the table number, the Json content and format number. Head keeps main's answer for each
+// *_KeepsMain test; Guid_TwoBlanksAfterComma and Guid_FiveDigitThirdGroup are measured since review round 2
+// (EvaluateGuidHexGroupsBlanks.al:67, :100).
 codeunit 50492 "SXN Neighbors"
 {
     Subtype = Test;
@@ -59,19 +61,19 @@ codeunit 50492 "SXN Neighbors"
     end;
 
     [Test]
-    procedure Guid_TwoBlanksAfterComma_KeepsMain()
+    procedure Guid_TwoBlanksAfterComma()
     var
         G: Guid;
     begin
-        Check(Format(Evaluate(G, '{0x6B1F3C2E,  0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}')), 'No');
+        Check(Format(Evaluate(G, '{0x6B1F3C2E,  0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}')), 'Yes');
     end;
 
     [Test]
-    procedure Guid_FiveDigitThirdGroup_KeepsMain()
+    procedure Guid_FiveDigitThirdGroup()
     var
         G: Guid;
     begin
-        Check(Format(Evaluate(G, '{0x6B1F3C2E,0x8D4A,0x14F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}')), 'No');
+        Check(Format(Evaluate(G, '{0x6B1F3C2E,0x8D4A,0x14F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}')), 'Yes');
     end;
 
     [Test]

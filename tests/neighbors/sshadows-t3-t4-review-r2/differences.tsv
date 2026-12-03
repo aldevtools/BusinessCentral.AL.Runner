@@ -1,0 +1,17 @@
+# key	entry
+SXS Review::Guid_Blanks	ASSUMED evaluate-guid-hex-groups,ran-after-refused-step (corpus PR 1863, EvaluateGuidHexGroupsBlanks.al:56)
+SXS Review::Guid_FormatNumbers	ASSUMED evaluate-guid-hex-groups,ran-after-refused-step (corpus PR 1863, EvaluateGuidHexGroupsBlanks.al:126-129)
+SXS Review::Guid_Lengths	ASSUMED evaluate-guid-hex-groups,ran-after-refused-step (corpus PR 1863, EvaluateGuidHexGroupsBlanks.al:98-103)
+SXS Review::Guid_TabAfterComma	ASSUMED evaluate-guid-hex-groups,ran-after-refused-step (corpus PR 1863, EvaluateGuidHexGroupsBlanks.al:96)
+SXS Review::Key_EmptyValues	ASSUMED evaluate-record-id-table-number,evaluate-record-id-variable-key-shapes,ran-after-refused-step (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:547-549, :577)
+SXS Review::Key_UnclosedQuote	ASSUMED evaluate-record-id-variable-key-shapes,ran-after-refused-step (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:489, :517-518)
+SXS Review::NoTable_BigNumbers	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:369, :397-398)
+SXS Review::NoTable_KeyShapes	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:159, :247-249, :277)
+SXS Review::NoTable_Numbers	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:307, :337, :339)
+SXS Review::Reader_RecordGetStatement	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:138)
+SXS Review::Reader_RecordGetUsed	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:137)
+SXS Review::Reader_RecordRefGetOpen	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:140)
+SXS Review::Reader_RecordRefGetStatement	ASSUMED evaluate-record-id-unknown-table-number,missing-object-emit-version-from-artifact (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:141)
+SXS Review::Reader_RecordRefGetStatementOpen_Refused	REFUSED RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref
+SXS Review::Reader_RecordRefGetSystemNumber	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:385)
+SXS Review::Reader_RecordRefGetUnopened	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:139)

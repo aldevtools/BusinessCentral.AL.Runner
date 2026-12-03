@@ -48,19 +48,26 @@ impl Session {
     }
 
     /// The RecordId of a table number that no table has, for `Evaluate` into a RecordId variable (`Place::Variable`) without a
-    /// format number: BC answers true and a RecordId that formats as `Table 99999` and has TableNo 99999, its key dropped
-    /// (corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumber.al:120 and :139 as a statement into a `var` parameter, :148
-    /// and :158 into a local, :250 and :259 over a RecordId that held a value; assumption `evaluate-record-id-unknown-table-number`).
-    /// Measured for the one text `99999: E1` only, so that is the only text served. `None` for every other text (the readers of
-    /// `evaluate_record_id_text` answer as before: false).
+    /// format number: BC answers true and a RecordId that formats as `Table <number>` and has that TableNo, the key text
+    /// ignored (assumption `evaluate-record-id-unknown-table-number`, corpus PR 1863). Measured for the text that is the number
+    /// alone or the number, `: ` and any key text (format-evaluate/EvaluateRecordIdTableNumberReaders.al:122-296: letters,
+    /// digits, a quote not closed, empty values, two values, a long key, no key), the number written in digits without a
+    /// leading zero, from 1 (:352) to 2147483647 (:400); 2147483648 is false (:406), as main answers. Every other text keeps
+    /// main's answer, false: a plus sign, a leading zero, quotes, no blank after the colon. A run that skipped a dependency app
+    /// may lack the table BC has (`missing_may_be_skipped`): false, as main answers.
     pub(crate) fn record_id_of_no_table(&self, text: &str, number: i64) -> Option<LibraryValue> {
-        const MEASURED_TEXT: &str = "99999: E1";
-        const MEASURED_TABLE: u32 = 99_999;
-        if !(number == 0 && text == MEASURED_TEXT && self.tables_numbered(MEASURED_TABLE).is_empty()) {
+        let digits = text.split_once(": ").map_or(text, |(n, _)| n);
+        let measured_digits = digits.bytes().all(|b| b.is_ascii_digit())
+            && digits.bytes().next().is_some_and(|b| (b'1'..=b'9').contains(&b));
+        let table_no = measured_digits.then(|| digits.parse::<i32>().ok()).flatten()?;
+        let table_no = u32::try_from(table_no).ok()?;
+        if !(number == 0 && self.tables_numbered(table_no).is_empty())
+            || self.missing_may_be_skipped("Table", i64::from(table_no)).is_some()
+        {
             return None;
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber);
-        Some(LibraryValue::RecordIdNoTable(MEASURED_TABLE))
+        Some(LibraryValue::RecordIdNoTable(table_no))
     }
 
     /// The tables whose name starts with `name` (any case), for a text that names no table exactly. One such table is that

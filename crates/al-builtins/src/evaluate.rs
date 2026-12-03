@@ -2370,6 +2370,17 @@ fn evaluate_with_max(
         Some(Value::Integer(n)) => i64::from(*n),
         Some(other) => return unsupported(format!("Evaluate format number {}", other.describe())),
     };
+    // The hex-group text into a Guid local or `var` parameter, with the format numbers it was measured with, also 1 and 2,
+    // which `pinned_number` refuses for every other Guid text (corpus PR 1863, `guid_hex_groups`).
+    if place == Place::Variable
+        && matches!(a[0], Value::Guid(_))
+        && guid_hex_groups::NUMBERS.contains(&number)
+        && let Some(g) = guid_hex_groups::read(&text)
+    {
+        crate::assumptions::assume(crate::assumptions::Assumption::EvaluateGuidHexGroups);
+        a[0] = Value::Guid(g);
+        return Ok(Value::Boolean(true));
+    }
     let Some(number) = pinned_number(number, &a[0], variable_option) else {
         return unsupported(format!(
             "Evaluate with format number {number} (not pinned by the corpus)"
@@ -2416,15 +2427,7 @@ fn evaluate_with_max(
         Value::Decimal(_) => decimal(&text, number)?,
         Value::Duration(_) => duration(&text, number, c.language())?,
         Value::Boolean(_) => boolean_in_language(c.session_locale().map(|l| l.0), &text, number, c.ret_used())?,
-        // The hex-group text into a Guid local or `var` parameter, without a number or with number 0 or 9 (corpus PR 1863,
-        // `guid_hex_groups`); number 10, which `pinned_number` reads as 0, keeps the plain reader.
-        Value::Guid(_) => match (place, a.get(2), guid_hex_groups::read(&text)) {
-            (Place::Variable, None | Some(Value::Integer(0 | 9)), Some(g)) => {
-                crate::assumptions::assume(crate::assumptions::Assumption::EvaluateGuidHexGroups);
-                Parsed::Value(Value::Guid(g))
-            }
-            _ => guid(&text)?,
-        },
+        Value::Guid(_) => guid(&text)?,
         // A Char reads one character, any (a blank, `?`, NUL, `é`, `¶`, `€`), with format 0 and 9 alike, in English and German; the
         // empty text, two characters and more (`AB`, `65`, `256`, `-1`, `a b`, `1D`) are rejected (format-evaluate/format-matrix/
         // corpus:"LT FM Eval Char", corpus PR 1256). A character outside the 16-bit range is not pinned.
