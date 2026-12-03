@@ -5,7 +5,7 @@
 
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::text::Txt;
-use al_builtins::value::{TextConstFrom, Value};
+use al_builtins::value::{CaptionedOption, TextConstFrom, Value};
 use rust_decimal::Decimal;
 use std::sync::Arc;
 
@@ -29,6 +29,7 @@ pub(crate) enum Plain {
     Guid([u8; 16]),
     DateFormula(String),
     Option(i32, Arc<[String]>),
+    CaptionedOption(Box<CaptionedOption>),
     Enum(u32, i32),
     Unknown(Arc<str>),
 }
@@ -55,6 +56,7 @@ impl Plain {
             Value::Guid(g) => Plain::Guid(*g),
             Value::DateFormula(f) => Plain::DateFormula(f.clone()),
             Value::Option(o, names) => Plain::Option(*o, names.clone()),
+            Value::CaptionedOption(c) => Plain::CaptionedOption(c.clone()),
             Value::Enum(e, o) => Plain::Enum(*e, *o),
             Value::Unknown(u) => Plain::Unknown(u.clone()),
             Value::List(_)
@@ -93,6 +95,7 @@ impl Plain {
             Plain::Guid(g) => Value::Guid(*g),
             Plain::DateFormula(f) => Value::DateFormula(f.clone()),
             Plain::Option(o, names) => Value::Option(*o, names.clone()),
+            Plain::CaptionedOption(c) => Value::CaptionedOption(c.clone()),
             Plain::Enum(e, o) => Value::Enum(*e, *o),
             Plain::Unknown(u) => Value::Unknown(u.clone()),
         }

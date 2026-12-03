@@ -1252,9 +1252,7 @@
 75406 Enum_NonMember_Danish1030
 75406 Enum_NonMember_English1033
 75406 OptionCaption_NonMember_Danish1030
-75406 OptionCaption_NonMember_English1033
 75406 Option_NonMember_Danish1030
-75406 Option_NonMember_English1033
 75408 BoolFilter_ForeignWords_Danish1030
 75408 BoolFilter_ForeignWords_Norwegian1044
 75408 BoolFilter_ForeignWords_Swedish1053

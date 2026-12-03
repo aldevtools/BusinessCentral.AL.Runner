@@ -222,6 +222,7 @@ impl Session {
             permission_from_recordref: _,
             record_calls: _,
             setfilter_from_al: _,
+            setfilter_from_fieldref: _,
             permission_autocalc: _,
             permission_page_calc: _,
             find_first_read: _,

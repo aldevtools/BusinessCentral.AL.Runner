@@ -441,6 +441,7 @@ impl<'a> Walker<'a> {
             | Value::Guid(_)
             | Value::DateFormula(_)
             | Value::Option(..)
+            | Value::CaptionedOption(_)
             | Value::Enum(..)
             | Value::Unknown(_) => Ok(Frozen::Plain(
                 Plain::of(v).ok_or_else(|| no_form(path, "a plain value"))?,
