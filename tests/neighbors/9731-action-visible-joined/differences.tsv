@@ -32,3 +32,13 @@ LT NQ4 Tests::NewLine_PageWithEveryPropertyKindAndActionVisibleJoinedWithAnd_Sho
 LT NQ4 Tests::NewLine_PageWithEveryPropertyKindAndActionVisibleJoinedWithOr_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-joined-visible,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded-sorted-view-page-properties,list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1853, open: ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al:1735)
 LT NQ5 Tests::NewLine_ActionVisibleJoinsTwoComparisonsWithAnd_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-joined-visible,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded-sorted-view-page-properties,list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1853, open: ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al:2864)
 LT NQ5 Tests::NewLine_ActionVisibleJoinsTwoComparisonsWithOr_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-joined-visible,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded-sorted-view-page-properties,list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1853, open: ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al:2878)
+# The joined Visible true at a call off 1720's page without a view (review of PR 9735, 2026-12-03, b1): main refuses the
+# landing's refresh unflagged; the head refuses at the first call with the expression true, flagged with the page's entries.
+LT NQ5 Tests::NewLine_ActionVisibleAndTrueOnTheNewLine_ShowsAndSavesTheRow	REFUSED an action Visible that joins two comparisons true at a call
+LT NQ5 Tests::NewLine_ActionVisibleOrTrueOnTheNewLine_ShowsAndSavesTheRow	REFUSED an action Visible that joins two comparisons true at a call
+LT NJ4 Nb Tests::NewLine_EveryPropertyKindActionVisibleAndTrueOnTheNewLine	REFUSED an action Visible that joins two comparisons true at a call
+LT NJ5 Nb Tests::NewLine_SortedEveryPropertyKindActionVisibleOrTrueOnTheNewLine	REFUSED an action Visible that joins two comparisons true at a call
+LT NJ6 Nb Tests::NewLine_EveryPropertyKindActionVisibleAndTurnsTrueAtTheLanding	REFUSED an action Visible that joins two comparisons true at a call
+# A read of the joined action after the landing (b2): the head runs to the read and refuses it as main refuses any call
+# there off the steps.
+LT NJ7 Nb Tests::NewLine_ActionVisibleJoinedTrueReadAfterTheLanding	REFUSED a call on a List page with a CardPart FactBox, on the row its new line became
