@@ -1,4 +1,5 @@
 //! Lowering of calls.
+use super::option_field_variant::VariantPlace;
 use super::*;
 use al_syntax::ast::NodeText;
 
@@ -524,11 +525,7 @@ impl Lowerer<'_> {
                             out.push(ir::Arg::Value(value));
                             continue;
                         }
-                        let (callee_local, callee_has_attributes) = self
-                            .routine_nodes
-                            .get(object)
-                            .get(routine)
-                            .map_or((false, true), |r| (r.is_local(), r.attributes().next().is_some()));
+                        let (callee_local, callee_has_attributes) = self.callee_shape(object, routine);
                         let site = if receiver_node.is_none()
                             && ir::is_same_object_procedure_argument(
                                 object == self.oi,
@@ -560,14 +557,7 @@ impl Lowerer<'_> {
                             out.push(ir::Arg::Value(value));
                             continue;
                         }
-                        let place = if receiver_kind == Some(ObjKind::Codeunit)
-                            && object != self.oi
-                            && !callee_has_attributes
-                        {
-                            super::option_field_variant::VariantPlace::ParameterOfCodeunitVariable
-                        } else {
-                            super::option_field_variant::VariantPlace::Other
-                        };
+                        let place = VariantPlace::of_argument(receiver_kind, object == self.oi, callee_has_attributes);
                         out.push(ir::Arg::Value(self.converted_arg(place, &p.ty, a, value)?));
                     }
                 }
@@ -1174,6 +1164,15 @@ impl Lowerer<'_> {
             object as u32,
             0,
         )))))
+    }
+
+    /// Whether routine `routine` of object `object` is local and whether it declares attributes; `(false, true)` for a
+    /// routine without a node.
+    fn callee_shape(&self, object: usize, routine: usize) -> (bool, bool) {
+        self.routine_nodes
+            .get(object)
+            .get(routine)
+            .map_or((false, true), |r| (r.is_local(), r.attributes().next().is_some()))
     }
 
     fn char_into_number_of_other_object(&self, receiver: ObjKind, param: &Ty, arg: &SyntaxNode) -> L<Option<ir::Expr>> {

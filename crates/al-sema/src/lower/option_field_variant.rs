@@ -18,6 +18,18 @@ pub(crate) enum VariantPlace {
     Other,
 }
 
+impl VariantPlace {
+    /// The place of a by-value argument of a procedure call: `receiver` is the kind of the object variable the call goes
+    /// through, `same_object` whether the callee is in the caller's object, `attributes` whether it declares any.
+    pub(crate) fn of_argument(receiver: Option<ObjKind>, same_object: bool, attributes: bool) -> Self {
+        if receiver == Some(ObjKind::Codeunit) && !same_object && !attributes {
+            VariantPlace::ParameterOfCodeunitVariable
+        } else {
+            VariantPlace::Other
+        }
+    }
+}
+
 impl Lowerer<'_> {
     /// `value`, the lowered `node`, for a slot of type `target` at `place`: an Option field named directly (not one of its
     /// members), that its own table of this app declares, whose literal OptionCaption has an entry per member, differs from them
