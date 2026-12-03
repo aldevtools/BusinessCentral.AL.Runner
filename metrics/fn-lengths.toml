@@ -22,7 +22,7 @@
 "crates/al-testrun/src/impact_static.rs::build" = 329
 "crates/al-testrun/src/reach.rs::report" = 315
 "crates/al-testrun/src/runtime/corpus.rs::compile_suites_once" = 422
-"crates/al-testrun/src/runtime/corpus.rs::run_compiled_kept" = 815
+"crates/al-testrun/src/runtime/corpus.rs::run_compiled_kept" = 811
 "crates/al-testrun/src/runtime/run.rs::run_codeunit_inner" = 730
 "crates/al-version/src/gates.rs::evidence" = 419
 "crates/al-vm/src/exec/compile.rs::expr_into" = 312
