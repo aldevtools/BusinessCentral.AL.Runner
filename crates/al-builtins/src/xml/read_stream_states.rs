@@ -90,6 +90,6 @@ fn measured_lead(before: &[u8]) -> bool {
     };
     let (name, text) = (&rest[..close], &rest[close + 1..]);
     let name_ok = name.first().is_some_and(u8::is_ascii_alphabetic) && name.iter().all(u8::is_ascii_alphanumeric);
-    let text_ok = text.first().is_some() && text.iter().all(u8::is_ascii_alphanumeric);
+    let text_ok = text.first().is_some_and(u8::is_ascii_alphanumeric) && text.iter().all(u8::is_ascii_alphanumeric);
     name_ok && text_ok
 }
