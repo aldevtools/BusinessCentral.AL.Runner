@@ -102,9 +102,6 @@ pub(super) fn non_utf8(c: &mut dyn Ctx, bytes: &[u8]) -> Option<Result<String, N
     Some(Err(Ok(Value::Boolean(false))))
 }
 
-/// Whether the bytes before the E9 byte have the shape of `<r>a` in `NoBom_NoDeclaration_Latin1Byte`: one start tag of an
-/// ASCII name without attributes, then ASCII letters and digits. .NET parses those bytes before it meets the byte, so a
-/// prefix that does not parse fails with its own error first: not measured.
 /// Whether `before` is a root of [`measured_lead`] closed by the end tag of its name (`<r>a</r>`).
 fn closed_root(before: &[u8]) -> bool {
     let Some(name) = before.strip_prefix(b"<").and_then(|r| r.split(|&b| b == b'>').next()) else {
@@ -114,6 +111,9 @@ fn closed_root(before: &[u8]) -> bool {
     before.strip_suffix(end_tag.as_slice()).is_some_and(measured_lead)
 }
 
+/// Whether the bytes before the E9 byte have the shape of `<r>a` in `NoBom_NoDeclaration_Latin1Byte`: one start tag of an
+/// ASCII name without attributes, then ASCII letters and digits. .NET parses those bytes before it meets the byte, so a
+/// prefix that does not parse fails with its own error first: not measured.
 fn measured_lead(before: &[u8]) -> bool {
     let Some(rest) = before.strip_prefix(b"<") else {
         return false;

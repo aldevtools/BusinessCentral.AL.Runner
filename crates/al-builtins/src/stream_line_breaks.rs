@@ -135,7 +135,7 @@ pub struct LineBreakHistory {
 }
 
 /// One XML `WriteTo(OutStream)` that wrote at the stream's position or stopped (al-builtins `xml/write_to_position.rs`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct XmlLastWrite {
     /// What it wrote, as `write_to_position::Written` numbers it.
     pub kind: u8,
@@ -223,12 +223,7 @@ impl LineBreakHistory {
             crate::value_codec::put_u32(out, *n);
         }
         crate::value_codec::put_u8(out, u8::from(*xml_at_position));
-        let l = xml_last.unwrap_or(XmlLastWrite {
-            kind: 0,
-            stopped: false,
-            edits: 0,
-            texts: 0,
-        });
+        let l = xml_last.unwrap_or_default();
         crate::value_codec::put_u8(out, u8::from(xml_last.is_some()));
         crate::value_codec::put_u8(out, l.kind);
         crate::value_codec::put_u8(out, u8::from(l.stopped));

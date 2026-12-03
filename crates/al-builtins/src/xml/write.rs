@@ -419,6 +419,7 @@ impl Writer {
             })
             .collect();
         self.guard(ns, false, &[], None)?;
+        let alone = (self.level, self.out.is_empty()) == (0, true);
         for (i, (_, al, ans, av)) in items.iter().enumerate() {
             self.guard(ans, false, &[], None)?;
             // The start tag up to the value, for the first attribute of an element without a namespace or prefix, when neither
@@ -428,7 +429,6 @@ impl Writer {
                 let (p, l, n, _) = &items[j];
                 (prefix, ns, p.as_str(), n.as_str()) == ("", "", "", "") && l != "xmlns"
             };
-            let alone = (self.level, self.out.is_empty()) == (0, true);
             let lead = match i {
                 0 if plain(0) => Some(Lead::Attribute {
                     local,
