@@ -363,6 +363,12 @@ impl Lowerer<'_> {
             .then_some("System.FormatRecordId#1")
     }
 
+    /// The id of the implementation for a call whose argument type BC treats apart: a RecordId, then a Variant.
+    fn typed_argument_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
+        self.record_id_argument_id(id, args)
+            .or_else(|| self.variant_argument_id(id, args))
+    }
+
     /// The id of the implementation for a call whose argument is written as a Variant, where BC treats it apart.
     fn variant_argument_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
         let variant = |i: usize| args.get(i).is_some_and(|a| matches!(self.ty_of(a), Ty::Variant));
@@ -747,10 +753,8 @@ impl Lowerer<'_> {
                     "ErrorInfo.CreateLiteral#1".to_string()
                 } else if matches!(id.as_str(), "Record.FieldError#1" | "Record.FieldError#2") && args.len() == 2 {
                     self.field_error_variant_id(&id, args)
-                } else if let Some(record_id) = self.record_id_argument_id(&id, args) {
-                    record_id.to_string()
-                } else if let Some(variant_id) = self.variant_argument_id(&id, args) {
-                    variant_id.to_string()
+                } else if let Some(typed_id) = self.typed_argument_id(&id, args) {
+                    typed_id.to_string()
                 } else if let Some(field_value_id) = self.field_value_argument_id(&id, args) {
                     field_value_id.to_string()
                 } else if id == "TextBuilder.Append#1"
