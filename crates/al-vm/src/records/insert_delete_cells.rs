@@ -1,8 +1,8 @@
-//! The facts of corpus PR 1829 (al-runner issue 6924, open, not yet merged or pinned: assumption `xrec-insert-delete-call`,
+//! The facts of corpus PR 1829 (merged, not pinned; al-runner issue 6924; assumption `xrec-insert-delete-call`,
 //! table-objects/extensions/xrec-insert-delete/XRecMsTablesTests.al, codeunit "LT XSM Tests") that the gate of
 //! `insert_delete_xrec.rs` reads, one predicate per fact:
 //! - [`MEASURED_1829_TABLES`] (`Session::of_1829`) and [`layout_measured`]: the tables and the layouts of their table
-//!   extensions the cells measure, with at most one declaring extension per app and insert or delete trigger;
+//!   extensions the cells measure, with at most one declaring extension per app and insert or delete trigger on a 1829 table;
 //! - [`CellReads::measured`]: the record methods on Rec that leave the call measured, by where they run: the reads of Rec's
 //!   identity that Base Application's own subscribers run on the measured tables, and the methods the table's own
 //!   `OnInsert` or `OnDelete` may run for a single `Insert(true)` or `Delete(true)`;
@@ -17,6 +17,7 @@ use super::insert_delete_xrec::CallKind;
 use crate::Session;
 use al_builtins::record_op::RecordOp;
 use al_ir::ObjKind;
+use std::ops::RangeInclusive;
 
 /// The Microsoft tables of the cells, by id: Sales Header (36), Sales Line (37), Item (27), Location (14), Purchase Header (38),
 /// Vendor (23) and Sales Invoice Header (112) (XRecMsTablesTests.al:109-612). Each cell ran the table with the table extensions
@@ -44,6 +45,11 @@ impl ExtLayout {
         count(&mut self.exts, app);
     }
 
+    /// The number of extensions in all.
+    pub(super) fn extensions(&self) -> usize {
+        self.exts.iter().map(|(_, n)| n).sum()
+    }
+
     /// An extension of `app` declares insert or delete trigger `trigger`.
     pub(super) fn declares(&mut self, app: u32, trigger: &'static str) {
         count(&mut self.declaring, (app, trigger));
@@ -62,21 +68,35 @@ impl ExtLayout {
 /// the cells one main-app extension declares them (54210-54216), and `ext_validate_order.rs` `cross_app_order` gives the
 /// cells' order (app by dependency) only for one per app; with two, main's id order runs (review of PR 9995 r1, H1).
 ///
-/// Every other layout keeps main's answer: "XA XSM Many8" and "XA XSM Many10" (:637-738, two and three extensions per app
-/// that declare the same triggers) expect the app order, and the runner runs those in id order.
-pub(super) fn layout_measured(layout: &ExtLayout, microsoft_1829: bool, depends: impl Fn(u32, u32) -> bool) -> bool {
+/// - On another table, four apps placed as XApp B, D, C and the main app, one to three extensions in each, where
+///   `ext_validate_order.rs` serves the order of every insert and delete trigger of the table's extensions (`orders_served`,
+///   `Session::ext_trigger_order_measured`): "XA XSM Many8" and "XA XSM Many10" (:637-738, two extensions in each app, and
+///   three in XApp B and the main app, every one declaring OnBeforeInsert, OnAfterInsert and OnAfterDelete).
+///
+/// Every other layout keeps main's answer.
+pub(super) fn layout_measured(
+    layout: &ExtLayout,
+    microsoft_1829: bool,
+    orders_served: bool,
+    depends: impl Fn(u32, u32) -> bool,
+) -> bool {
     let apps = &layout.exts;
-    let up_to_four = (1..=4).contains(&apps.iter().map(|(_, n)| n).sum::<usize>());
+    let up_to_four = (1..=4).contains(&layout.extensions());
     if !microsoft_1829 {
-        return up_to_four;
+        return up_to_four || orders_served && placed_as_b_d_c_main(apps, 1..=3, 1..=3, depends);
     }
     let one_declaring_per_app = layout.declaring.iter().all(|&(_, n)| n == 1);
-    one_declaring_per_app && (up_to_four || placed_as_b_d_c_main(apps, depends))
+    one_declaring_per_app && (up_to_four || placed_as_b_d_c_main(apps, 1..=1, 1..=4, depends))
 }
 
-/// Four apps placed as XApp B, D, C and the main app of [`layout_measured`], one extension in each of B, D and C, one to four
-/// in the main app.
-fn placed_as_b_d_c_main(apps: &[(u32, usize)], depends: impl Fn(u32, u32) -> bool) -> bool {
+/// Four apps placed as XApp B, D, C and the main app of [`layout_measured`], `dependency` extensions in each of B, D and C,
+/// `main` in the main app.
+fn placed_as_b_d_c_main(
+    apps: &[(u32, usize)],
+    dependency: RangeInclusive<usize>,
+    main: RangeInclusive<usize>,
+    depends: impl Fn(u32, u32) -> bool,
+) -> bool {
     if apps.len() != 4 {
         return false;
     }
@@ -88,7 +108,7 @@ fn placed_as_b_d_c_main(apps: &[(u32, usize)], depends: impl Fn(u32, u32) -> boo
                 return false;
             };
             let placed = dep(m, c) && dep(c, b) && dep(c, d) && !dep(b, d) && !dep(d, b);
-            placed && [b, d, c].iter().all(|&i| apps[i].1 == 1) && (1..=4).contains(&apps[m].1)
+            placed && [b, d, c].iter().all(|&i| dependency.contains(&apps[i].1)) && main.contains(&apps[m].1)
         })
     })
 }
@@ -230,42 +250,51 @@ mod tests {
     fn only_the_measured_layouts_of_more_than_four_extensions() {
         for main in 1..=4 {
             assert!(
-                layout_measured(&layout([1, 1, 1, main]), true, cell_apps),
+                layout_measured(&layout([1, 1, 1, main]), true, false, cell_apps),
                 "main app with {main}"
             );
         }
         for main in 2..=4 {
             assert!(
-                !layout_measured(&layout([1, 1, 1, main]), false, cell_apps),
+                !layout_measured(&layout([1, 1, 1, main]), false, false, cell_apps),
                 "not a 1829 table, main app with {main}"
             );
         }
-        assert!(!layout_measured(&layout([1, 1, 1, 5]), true, cell_apps));
-        assert!(!layout_measured(&layout([2, 1, 1, 1]), true, cell_apps));
-        // Many8 and Many10: more than four extensions on a table outside the 1829 tables.
-        assert!(!layout_measured(&layout([2, 2, 2, 2]), false, cell_apps));
-        assert!(!layout_measured(&layout([3, 2, 2, 3]), false, cell_apps));
+        assert!(!layout_measured(&layout([1, 1, 1, 5]), true, false, cell_apps));
+        assert!(!layout_measured(&layout([2, 1, 1, 1]), true, false, cell_apps));
+        // Many8 and Many10: more than four extensions on a table outside the 1829 tables, measured where
+        // `ext_validate_order.rs` serves the order of every insert and delete trigger.
+        assert!(!layout_measured(&layout([2, 2, 2, 2]), false, false, cell_apps));
+        assert!(!layout_measured(&layout([3, 2, 2, 3]), false, false, cell_apps));
+        assert!(layout_measured(&layout([2, 2, 2, 2]), false, true, cell_apps));
+        assert!(layout_measured(&layout([3, 2, 2, 3]), false, true, cell_apps));
+        assert!(!layout_measured(&layout([4, 2, 2, 2]), false, true, cell_apps));
+        assert!(!layout_measured(&layout([2, 2, 2, 4]), false, true, cell_apps));
+        assert!(!layout_measured(&layout([3, 3, 0, 3]), false, true, cell_apps));
+        assert!(!layout_measured(&layout([2, 2, 2, 2]), false, true, |a, b| a == 3 && b < 3));
+        // On a 1829 table the served order does not widen the layouts.
+        assert!(!layout_measured(&layout([2, 2, 2, 2]), true, true, cell_apps));
         // Two extensions of one app declare the same trigger (review of PR 9995 r1, H1): on a 1829 table in no layout; on
         // another table main's answer.
         let mut two_declaring = layout([1, 1, 1, 2]);
         two_declaring.declares(3, "OnAfterInsert");
         two_declaring.declares(3, "OnAfterInsert");
-        assert!(!layout_measured(&two_declaring, true, cell_apps));
+        assert!(!layout_measured(&two_declaring, true, false, cell_apps));
         let mut two_declaring = layout([0, 0, 0, 2]);
         two_declaring.declares(3, "OnAfterInsert");
         two_declaring.declares(3, "OnAfterInsert");
-        assert!(!layout_measured(&two_declaring, true, cell_apps));
-        assert!(layout_measured(&two_declaring, false, cell_apps));
+        assert!(!layout_measured(&two_declaring, true, false, cell_apps));
+        assert!(layout_measured(&two_declaring, false, false, cell_apps));
         // One declaring extension per app and trigger, two triggers in the main app.
         let mut one_each = layout([1, 1, 1, 2]);
         one_each.declares(3, "OnAfterInsert");
         one_each.declares(3, "OnBeforeInsert");
         one_each.declares(0, "OnAfterInsert");
-        assert!(layout_measured(&one_each, true, cell_apps));
+        assert!(layout_measured(&one_each, true, false, cell_apps));
         // Three dependency apps that do not depend on each other.
-        assert!(!layout_measured(&layout([1, 1, 1, 2]), true, |a, b| a == 3 && b < 3));
+        assert!(!layout_measured(&layout([1, 1, 1, 2]), true, false, |a, b| a == 3 && b < 3));
         // One to four in all, whatever the apps.
-        assert!(layout_measured(&layout([1, 1, 1, 1]), false, |_, _| false));
-        assert!(layout_measured(&layout([0, 0, 0, 4]), false, |_, _| false));
+        assert!(layout_measured(&layout([1, 1, 1, 1]), false, false, |_, _| false));
+        assert!(layout_measured(&layout([0, 0, 0, 4]), false, false, |_, _| false));
     }
 }
