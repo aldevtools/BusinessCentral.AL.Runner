@@ -441,3 +441,46 @@ page 97979 "NB9957 Item List Curr"
         Log.Add('C:' + Rec."No.");
     end;
 }
+
+// The day list with a descending view: the open read, First and Next on it are not measured (review of al-runner PR 9967).
+page 97983 "NB9957 Day List Desc"
+{
+    PageType = List;
+    SourceTable = "NB9957 Day Row";
+    SourceTableTemporary = true;
+    SourceTableView = sorting(Day) order(descending);
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "NB9957 Day Walker";
+        Pos: Date;
+}

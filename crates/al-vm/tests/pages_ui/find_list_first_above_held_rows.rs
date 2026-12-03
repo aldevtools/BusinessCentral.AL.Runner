@@ -405,14 +405,40 @@ codeunit 50120 T
         exit(Moves(100, 30, 'NNNNNNNNNNNNNNNNNNNNN'));
     end;
 
-    procedure ListThirtyNextOfSixty(): Text
+    procedure ListThirtyOneNextOfSixty(): Text
     begin
-        exit(Moves(60, 30, 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'));
+        exit(Moves(60, 30, 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'));
     end;
 
-    procedure ListThirtyNineNextOfHundred(): Text
+    procedure ListFortyNextOfHundred(): Text
     begin
-        exit(Moves(100, 30, 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'));
+        exit(Moves(100, 30, 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'));
+    end;
+
+    procedure ListTwentyNextThenFirst(): Text
+    begin
+        exit(Moves(60, 30, 'NNNNNNNNNNNNNNNNNNNNF'));
+    end;
+
+    procedure ListTwentyFiveNextThenFirst(): Text
+    begin
+        exit(Moves(60, 30, 'NNNNNNNNNNNNNNNNNNNNNNNNNF'));
+    end;
+
+    procedure ListOpenEditTwentyOneNext(): Text
+    var
+        List: TestPage "Wide Day List";
+        Observed: Text;
+        i: Integer;
+    begin
+        Walker.SetDays(60, 30);
+        Log.Take();
+        List.OpenEdit();
+        Log.Take();
+        for i := 1 to 21 do
+            Observed += 'N=' + Format(List.Next()) + '|' + List."Day No.".Value() + '|' + Log.Take() + ' ';
+        List.Close();
+        exit(Observed + 'close=' + Log.Take());
     end;
 
     procedure ListOpenOnDay21First(): Text
@@ -515,26 +541,54 @@ codeunit 50120 T
         exit(Observed + ' close=' + Log.Take());
     end;
 
-    procedure ListNineteenNextThenPrevious(): Text
+    procedure ListNineteenNextThenThreePrevious(): Text
     begin
-        exit(Moves(60, 30, 'NNNNNNNNNNNNNNNNNNNP'));
+        exit(Moves(60, 30, 'NNNNNNNNNNNNNNNNNNNPPP'));
     end;
 
-    procedure PartNineteenNext()
+    procedure PartThirtyOneNextOfSixty(): Text
+    begin
+        exit(PartMoves(60, 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'));
+    end;
+
+    procedure PartNineteenNextThenThreePrevious(): Text
+    begin
+        exit(PartMoves(60, 'NNNNNNNNNNNNNNNNNNNPPP'));
+    end;
+
+    procedure PartFortyNextOfHundred(): Text
+    begin
+        exit(PartMoves(100, 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'));
+    end;
+
+    // The part of the host behind Trap (row A of two), opened on day 30 of LastDayNo; Steps as in Moves (N and P only).
+    local procedure PartMoves(LastDayNo: Integer; Steps: Text): Text
     var
         HostRow: Record "Wide Day Host";
         Host: TestPage "Wide Day Host";
+        Observed: Text;
+        Moved: Boolean;
         i: Integer;
     begin
-        Walker.SetDays(60, 30);
+        Walker.SetDays(LastDayNo, 30);
         HostRow.DeleteAll();
         HostRow.Code := 'A';
+        HostRow.Insert();
+        HostRow.Code := 'B';
         HostRow.Insert();
         HostRow.SetRange(Code, 'A');
         Host.Trap();
         Page.Run(Page::"Wide Day Host", HostRow);
-        for i := 1 to 19 do
-            Host.Lines.Next();
+        Log.Take();
+        for i := 1 to StrLen(Steps) do begin
+            if Steps[i] = 'N' then
+                Moved := Host.Lines.Next()
+            else
+                Moved := Host.Lines.Previous();
+            Observed += Format(Steps[i]) + '=' + Format(Moved) + '|' + Host.Lines."Day No.".Value() + '|' + Log.Take() + ' ';
+        end;
+        Host.Close();
+        exit(Observed + 'close=' + Log.Take());
     end;
 
     procedure PartFirst(): Text
@@ -712,22 +766,86 @@ fn next_onto_the_last_row_held_reads_on() {
     assert_eq!(text(b.run_in("T", "ListNineteenNextThenFirst")), want);
 }
 
-// Not measured: Next onto the last row held a second time (after the read-on reached the end of the view, or read a full window),
-// Previous after the read-on, and the read-on of a part.
+// Moves that each moved one day and read nothing, from day `from` to day `to`, as `Moves` writes them.
+fn quiet(step: char, from: u32, to: u32) -> String {
+    let days: Vec<u32> = if from <= to {
+        (from..=to).collect()
+    } else {
+        (to..=from).rev().collect()
+    };
+    days.iter().map(|d| format!("{step}=Yes|{d}| ")).collect()
+}
+
+// The walk without what Close reads: Close reads the cursor row on BC after a read-on, which is not modeled.
+fn walk(got: String) -> String {
+    got.split_once("close=").map(|(w, _)| w.to_string()).unwrap_or(got)
+}
+
+// Next onto the last row held reads on each time the rows held end there: over 100 days the Next onto day 69 reads on again,
+// days 70 to 89. Once a read-on reached the last day (OnNextRecord(1) answered 0), the Next onto it reads nothing and Next on it
+// answers No and reads nothing. Previous after the read-on reads nothing. The part of the host behind Trap and the list opened by
+// OpenEdit read the same (corpus PR 1911 testpage/PnF06FindListMoves.al
+// WD_DayList_OfHundred_NineteenNext_ThenNextOntoTheLastRowHeldAgain_ReadsOnAgain,
+// WD_DayList_OfSixty_NineteenNext_ThenNextToTheLastDay_ReadsNothing, WD_DayList_NineteenNext_ThenPreviousStepByStep_ReadsNothing,
+// WD_DayHost_Trap_PartNextToTheLastDay, WD_DayHost_Trap_PartNineteenNext_ThenPreviousStepByStep,
+// WD_DayHost_Trap_PartOfHundred_NextOntoTheLastRowHeldTwice, WD_DayList_OpenEdit_NextStepByStep).
 #[test]
-fn a_second_read_on_previous_after_it_and_the_read_on_of_a_part_are_refused() {
+fn next_reads_on_again_and_previous_after_the_read_on_reads_nothing_on_a_list_and_a_part() {
     let mut b = Built::from_source(SRC);
-    for routine in [
-        "ListThirtyNextOfSixty",
-        "ListThirtyNineNextOfHundred",
-        "ListNineteenNextThenPrevious",
-        "PartNineteenNext",
+    let to_the_end = format!(
+        "{}N=Yes|49|{} {}N=No|60| ",
+        quiet('N', 31, 48),
+        read_on(49, 60),
+        quiet('N', 50, 60)
+    );
+    let twice = format!(
+        "{}N=Yes|49|{} {}N=Yes|69|{} N=Yes|70| ",
+        quiet('N', 31, 48),
+        read_on(49, 100),
+        quiet('N', 50, 68),
+        read_on(69, 100)
+    );
+    let back = format!(
+        "{}N=Yes|49|{} {}",
+        quiet('N', 31, 48),
+        read_on(49, 60),
+        quiet('P', 48, 46)
+    );
+    for (routine, want) in [
+        ("ListThirtyOneNextOfSixty", &to_the_end),
+        ("PartThirtyOneNextOfSixty", &to_the_end),
+        ("ListFortyNextOfHundred", &twice),
+        ("PartFortyNextOfHundred", &twice),
+        ("ListNineteenNextThenThreePrevious", &back),
+        ("PartNineteenNextThenThreePrevious", &back),
     ] {
-        let r = b.run_in("T", routine);
-        assert!(
-            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
-            "{routine}: {r:?}"
+        assert_eq!(walk(text(b.run_in("T", routine))), *want, "{routine}");
+    }
+    let want = format!(
+        "{}N=Yes|49|{} N=Yes|50| N=Yes|51| ",
+        quiet('N', 31, 48),
+        read_on(49, 60)
+    );
+    assert_eq!(walk(text(b.run_in("T", "ListOpenEditTwentyOneNext"))), want);
+}
+
+// First from a row the read-on read reads that row and the top row held and steps up, as from day 30; Close then reads nothing
+// (WD_DayList_TwentyNextThenFirst_FromARowTheReadOnRead, WD_DayList_TwentyFiveNextThenFirst_FromARowTheReadOnRead).
+#[test]
+fn first_from_a_row_the_read_on_read_steps_up_from_the_top_row_held() {
+    let mut b = Built::from_source(SRC);
+    for (routine, next, stands_on) in [
+        ("ListTwentyNextThenFirst", 20, 50),
+        ("ListTwentyFiveNextThenFirst", 25, 55),
+    ] {
+        let want = format!(
+            "{}N=Yes|49|{} {}F=Yes|1|{} close=",
+            quiet('N', 31, 48),
+            read_on(49, 60),
+            quiet('N', 50, 30 + next),
+            step_up(stands_on, 10)
         );
+        assert_eq!(text(b.run_in("T", routine)), want, "{routine}");
     }
 }
 

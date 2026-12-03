@@ -588,7 +588,7 @@ impl Session {
             let reread = with_current;
             if !with_current && stepped_back {
                 // A full window and rows before its first one ends the same way, no OnFindRecord('=') and no read of the first
-                // row again (AiListOrderTests.al:1090 PageRun_RecordOnTenthOfForty_Nav, :1127 OpenOnRow_TenthOfForty_Pos:
+                // row again (AiListOrderTests.al:1132 PageRun_RecordOnTenthOfForty_Nav, :1169 OpenOnRow_TenthOfForty_Pos:
                 // `...;R:R1029;R:R1010;N:-1=-1;R:R1009;...;R:R1001;N:-1=0`).
                 let full = keys.len() >= Self::WINDOW;
                 return self.read_rows_before_the_first(st, keys, full);
@@ -991,7 +991,7 @@ impl Session {
     /// rows; a part, and more rows than a window in all, are refused.
     ///
     /// `full`: the first window was full. A page of its own and a part step back the same way over the rows above it
-    /// (AiListOrderTests.al:1090 PageRun_RecordOnTenthOfForty_Nav, :1127 OpenOnRow_TenthOfForty_Pos: 20 rows from R1010, 9 rows
+    /// (AiListOrderTests.al:1132 PageRun_RecordOnTenthOfForty_Nav, :1169 OpenOnRow_TenthOfForty_Pos: 20 rows from R1010, 9 rows
     /// above; testpage/PnF06FindListMoves.al:1968 SF_DayHost_RunWithFilter_OpensPart). A step back that reaches a window of rows
     /// above stops there and asks no more: pinned for a page of its own (AiListOrderTests.al:1197 PageRun_RecordOnThirtiethOfSixty_Nav,
     /// `open` ends `N:-1=-1;R:R1010`), not for a part (assumption list-open-full-window-rows-before, corpus PR 1823
@@ -1049,7 +1049,7 @@ impl Session {
             rows: before.len(),
             stopped,
             stepped_up: false,
-            read_on: false,
+            at_end: false,
         });
         s.window = before;
         Ok(())

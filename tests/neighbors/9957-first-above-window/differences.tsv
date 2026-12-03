@@ -29,12 +29,24 @@ NB9957 Refused Tests::List_FirstThenNext	REFUSED Next() after First stepped up o
 NB9957 Refused Tests::List_FirstThenPrevious	REFUSED Previous() after First stepped up over the rows a list's open read held (what Close then reads is not modeled)
 NB9957 Refused Tests::List_FirstThenFirst	REFUSED First() after First stepped up over the rows a list's open read held (what Close then reads is not modeled)
 NB9957 Refused Tests::List_FirstThenLast	REFUSED Last() after First stepped up over the rows a list's open read held (what Close then reads is not modeled)
-NB9957 Refused Tests::List_ThirtyNext	REFUSED Next() onto the last row a list holds after Next read on below the rows its open read held (not pinned)
 # No row above the top row held: First reads as elsewhere, but Close then reads the cursor row (corpus PR 1899
 # WD_DayList_OpensOnDayTwentyOne_First_NoRowAboveTheTopRowHeld `close` = `R1;`), not modeled. Refused on both sides.
 NB9957 Refused Tests::List_OpenOnDayTwentyOne_First	REFUSED First() on a list whose open read stepped back from a full first window, with no row above the rows it holds (what Close then reads is not modeled)
-# Main ran these but read nothing on the Next onto the last row held, where BC reads on (corpus PR 1899
-# WD_DayList_OpensOnDayThirtyOfSixty_NextStepByStep); these tests only make the moves, so main passed them with the wrong reads.
-# Previous after the read-on, and the read-on of a part, are not measured: refused.
-NB9957 Refused Tests::List_NineteenNextThenPrevious	REFUSED Previous() after Next read on below the rows a list's open read held (not pinned)
-NB9957 Refused Tests::Part_Trap_NineteenNext	REFUSED Next() onto the last row a part holds after its open read stepped back over the rows above it (the read-on of a part is not pinned)
+# Main ran these but read nothing on the Next onto the last row held, where BC reads on; they only made the moves, so main passed
+# them with the wrong reads. Now they assert what BC reads (corpus PR 1911): Previous after the read-on, a second read-on, Next to
+# and past the last day, on the list and the part.
+NB9957 Tests::List_NineteenNextThenThreePrevious	ASSUMED list-next-onto-last-held-row-reads-on (corpus PR 1911 WD_DayList_NineteenNext_ThenPreviousStepByStep_ReadsNothing)
+NB9957 Tests::List_ThirtyOneNext_ToTheLastDayAndPast	ASSUMED list-next-onto-last-held-row-reads-on (corpus PR 1911 WD_DayList_OfSixty_NineteenNext_ThenNextToTheLastDay_ReadsNothing)
+NB9957 Tests::List_FortyNextOfHundred_ReadsOnTwice	ASSUMED list-next-onto-last-held-row-reads-on (corpus PR 1911 WD_DayList_OfHundred_NineteenNext_ThenNextOntoTheLastRowHeldAgain_ReadsOnAgain)
+NB9957 Tests::Part_Trap_NineteenNextThenThreePrevious	ASSUMED list-next-onto-last-held-row-reads-on,list-open-full-window-rows-before (corpus PR 1911 WD_DayHost_Trap_PartNineteenNext_ThenPreviousStepByStep)
+NB9957 Tests::Part_Trap_ThirtyOneNext_ToTheLastDayAndPast	ASSUMED list-next-onto-last-held-row-reads-on,list-open-full-window-rows-before (corpus PR 1911 WD_DayHost_Trap_PartNextToTheLastDay)
+NB9957 Tests::List_OpenEdit_TwentyOneNext	ASSUMED list-next-onto-last-held-row-reads-on (corpus PR 1911 WD_DayList_OpenEdit_NextStepByStep)
+NB9957 Tests::Table_PageVarTrap_TwentyOneNext	ASSUMED list-next-onto-last-held-row-reads-on (corpus PR 1911 PageVarTrap_RecordOnThirtiethOfSixty_NextStepByStep)
+NB9957 Handler Tests::Part_RunModal_TwentyOneNext	ASSUMED list-next-onto-last-held-row-reads-on,list-open-full-window-rows-before (corpus PR 1911 WD_DayHost_RunModal_PartNextStepByStep)
+NB9957 Handler Tests::Table_PageRun_TwentyOneNext	ASSUMED list-next-onto-last-held-row-reads-on (corpus PR 1911 PageRun_RecordOnThirtiethOfSixty_NextStepByStep)
+# First from a row the read-on read (corpus PR 1911): main refused it.
+NB9957 Tests::List_TwentyNextThenFirst	ASSUMED list-first-above-held-rows,list-next-onto-last-held-row-reads-on (corpus PR 1911 WD_DayList_TwentyNextThenFirst_FromARowTheReadOnRead)
+NB9957 Tests::List_TwentyFiveNextThenFirst	ASSUMED list-first-above-held-rows,list-next-onto-last-held-row-reads-on (corpus PR 1911 WD_DayList_TwentyFiveNextThenFirst_FromARowTheReadOnRead)
+# A descending SourceTableView on the day list: its triggers serve the rows, so BC reads as on the day list (corpus PR 1911).
+NB9957 Desc Tests::Desc_OpenOnDayThirty_First	ASSUMED list-first-above-held-rows (corpus PR 1911 WD_DayListDesc_OpensOnDayThirty_First)
+NB9957 Desc Tests::Desc_TwentyOneNext	ASSUMED list-next-onto-last-held-row-reads-on (corpus PR 1911 WD_DayListDesc_NextStepByStep)
