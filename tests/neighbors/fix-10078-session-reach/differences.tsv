@@ -37,3 +37,11 @@ SR R Runner::R_MemoNotRead	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitS
 SR R Runner::R_RecordRef	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
 SR R Runner::R_RunByRuntimeId	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
 SR R Runner::R_StopOtherSession	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR H Codeunit::H_AddsToList	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	28
+SR H Codeunit::H_WritesListed	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	28
+SR R Runner::R_AddsToList	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	28
+SR R Runner::R_WritesListed	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	28
+SR H Codeunit::H_AddsToList	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	29
+SR H Codeunit::H_WritesListed	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	29
+SR R Runner::R_AddsToList	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	29
+SR R Runner::R_WritesListed	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	29

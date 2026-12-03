@@ -32,9 +32,6 @@ use al_builtins::value::{Instance, LibraryValue, RecordState, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// The field id of SystemRowVersion.
-const ROW_VERSION: u32 = 2_000_000_005;
-
 /// How deep values may nest in one another (instances, arrays, lists, dictionaries, records, nodes).
 const DEEPEST: u8 = 8;
 
@@ -382,13 +379,7 @@ impl<'a> Render<'a> {
         let rows = self.session.temps.get(&id).map(|s| s.export_current());
         let mut k = 0;
         for t in rows.unwrap_or_default() {
-            let def = self
-                .session
-                .engine
-                .tables
-                .get(t.object as usize)
-                .and_then(|d| d.as_deref());
-            let pos = def.and_then(|d| d.fields.iter().position(|f| f.id == ROW_VERSION));
+            let pos = self.row_version_pos(t.object);
             for (_, row) in &t.rows {
                 if let Some(Value::BigInteger(v)) = pos.and_then(|p| row.get(p)) {
                     self.rows_by_version.insert((n, *v), k);
@@ -403,6 +394,21 @@ impl<'a> Render<'a> {
             }
         }
         n
+    }
+
+    /// The place of SystemRowVersion among the fields of table `table` (object index).
+    fn row_version_pos(&self, table: u32) -> Option<usize> {
+        let def = self
+            .session
+            .engine
+            .tables
+            .get(table as usize)
+            .and_then(|d| d.as_deref());
+        def.and_then(|d| {
+            d.fields
+                .iter()
+                .position(|f| f.id == crate::hostvalues::SYSTEM_ROW_VERSION)
+        })
     }
 
     /// A row version a buffer of temporary table `temp` (by number) holds as its origin or own read. The runtime compares
