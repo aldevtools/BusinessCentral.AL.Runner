@@ -14,14 +14,15 @@
 //! (GZipTrailerMismatch.al:440-446, :553-555, :604-607, :650-656); cut trailers (:507-511); two members (:360-362,
 //! GZipTrailerSizes.al:303-304).
 //!
-//! The assumption `gzip-decompress-shapes` (corpus PR 1888, GZipHeaderShapes.al and GZipDotNetHeaderShapes.al) marks what
-//! only that probe measures: the streams of 2 to 9 bytes it lists by kind (`short_pin`), and raises before the member
-//! gave output that the pinned cells above do not cover (`raise_cover`). A header error no cell measures (a flag byte
-//! with reserved bits other than exactly 20, 40, 80 or E0, a wrong header CRC other than 00 00 after flag byte 02,
-//! another method) keeps main's answer, unmarked (`mains_answer`), except when a later tail or member that a cell
-//! measures as an error follows it: refused, because BC raises either way (at the header, or there,
-//! GZipHeaderShapes.al:180-293) and the bytes kept are not measured. A raise after the member gave output in a member
-//! without a plain header or in a second or later member, and a short stream no cell lists, are refused.
+//! The assumption `gzip-decompress-shapes` (corpus PR 1888 at e63eee813, GZipHeaderShapes.al and
+//! GZipDotNetHeaderShapes.al) marks what only that probe measures: the streams of 1 to 9 bytes it lists by kind
+//! (`short_pin`), and raises before the member gave output that the pinned cells above do not cover (`raise_cover`):
+//! every header zlib rejects raises in the first call of its member, keeping the members before it (`header_fault`). A
+//! header error no cell measures (a method other than 0, 7, 8, 9 and 99; a wrong header CRC after more than one of
+//! FEXTRA, FNAME and FCOMMENT) keeps main's answer, unmarked (`mains_answer`), except when a later tail or member that a
+//! cell measures as an error follows it: refused, because BC raises either way and the bytes kept are not measured. A
+//! raise after the member gave output in a member without a plain header or in a second or later member, and a short
+//! stream no cell lists, are refused.
 //!
 //! What a decompressing `GZipStream` decodes and raises, by .NET 8's `DeflateStream` call pattern over zlib's gzip
 //! inflate. Entry point: `copy_to`.
@@ -179,9 +180,12 @@ const PINNED_SHORT: [&[u8]; 13] = [
 /// 83-byte member: FEXTRA, FNAME, FCOMMENT.
 const ONE_FIELD_FLAGS: [u8; 3] = [0x04, 0x08, 0x10];
 
-/// The flag bytes of a short header prefix after method 8 that GZipHeaderShapes.al:83-97, :135-179 (corpus PR 1888) and
-/// the pinned short streams measure: none, one optional field, one reserved bit, or E0.
-const SHORT_PREFIX_FLAGS: [u8; 9] = [0x00, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0xe0];
+/// The flag bytes without reserved bits of a short header prefix after method 8 that GZipHeaderShapes.al:99-113,
+/// :151-195 (corpus PR 1888) and the pinned short streams measure: none or one optional field.
+const SHORT_PREFIX_FLAGS: [u8; 5] = [0x00, 0x02, 0x04, 0x08, 0x10];
+
+/// The methods other than 8 whose header GZipHeaderShapes.al:512-573 and the pinned cells measure as an error.
+const REJECTED_METHODS: [u8; 4] = [0, 7, 9, 99];
 
 /// The message of a refusal: a stream shape no cell measures.
 const UNMEASURED: &str = "GZipStream decompression of a stream shape no corpus cell measures (a raise after the member gave output in a member without a plain header or in a later member, a header no probe measured, or a short stream no probe lists): what BC keeps before its error is not pinned";
@@ -204,8 +208,8 @@ fn answer(stream: &[u8], buffer: usize) -> Result<(Decoded, Pin), Signal> {
 }
 
 /// Main's answer at a header error of a kind no cell measures, in the member at `start`: main left bytes after a member
-/// alone when there were fewer than a header's 10, and decoded a member of method 8 whatever its reserved flag bits and
-/// header CRC. So the stream decodes as one with that header repaired; main refused every raise there.
+/// alone when there were fewer than a header's 10, and decoded a member of method 8 whatever its header CRC. So the
+/// stream decodes as one with that header repaired; main refused every raise there.
 fn mains_answer(stream: &[u8], buffer: usize, start: usize, kept: Vec<u8>) -> Result<(Decoded, Pin), Signal> {
     if start > 0 && stream.len() - start < HEADER_LEN {
         return Ok((
@@ -225,19 +229,15 @@ fn mains_answer(stream: &[u8], buffer: usize, start: usize, kept: Vec<u8>) -> Re
     }
 }
 
-/// `stream` with the header of the member at `start` cleared of its reserved flag bits and given its right header CRC
-/// when the stream holds it whole (a cut field or CRC leaves zlib waiting for input, as main did); `None` when the
-/// member's method is not 8.
+/// `stream` with the member at `start` given its right header CRC; `None` when the member's method is not 8. Its only
+/// method-8 caller is a wrong header CRC (`Fault::Unmeasured` needs FHCRC), so the bytes after the fields are the CRC.
 fn repaired_header(stream: &[u8], start: usize) -> Option<Vec<u8>> {
     let mut out = stream.to_vec();
     let member = &mut out[start..];
     if member.get(2) != Some(&8) {
         return None;
     }
-    member[3] &= 0x1f;
-    if member[3] & 0x02 == 0x02
-        && let Some(at) = header_end(member)
-    {
+    if let Some(at) = header_end(member) {
         let crc = header_crc(&member[..at]);
         if let Some(field) = member.get_mut(at..at + 2) {
             field.copy_from_slice(&crc);
@@ -285,27 +285,26 @@ fn run(stream: &[u8], buffer: usize) -> Result<Run, Signal> {
     Ok(Run::Served(Decoded { bytes, raised: false }, pin))
 }
 
-/// A stream shorter than a gzip header: pinned when the corpus lists it; else measured by GZipHeaderShapes.al:83-97,
-/// :115-179 (corpus PR 1888) when it does not start `1F 8B`, is `1F 8B 41`, or is a header prefix of method 8 with a flag
-/// byte of `SHORT_PREFIX_FLAGS` or of method 99. `None` for every other one (main refused them all).
+/// A stream shorter than a gzip header: pinned when the corpus lists it; else measured by GZipHeaderShapes.al:99-195,
+/// :575-605 (corpus PR 1888) when it is one byte, does not start `1F 8B`, ends after the method byte, or is a header
+/// prefix of method 8 with a flag byte of `SHORT_PREFIX_FLAGS` or with reserved bits, or of method 41 or
+/// `REJECTED_METHODS`. `None` for every other one (main refused them all).
 fn short_pin(stream: &[u8]) -> Option<Pin> {
     if PINNED_SHORT.contains(&stream) {
         return Some(Pin::Corpus);
     }
     let measured = match stream {
-        [0x1f, 0x8b, 0x41] => true,
-        [0x1f, 0x8b, 8, flags, ..] => SHORT_PREFIX_FLAGS.contains(flags),
-        [0x1f, 0x8b, 99, _, ..] => true,
-        [0x1f, 0x8b, ..] => false,
-        [_, _, ..] => true,
-        _ => false,
+        [_] | [0x1f, 0x8b, _] => true,
+        [0x1f, 0x8b, 8, flags, ..] => SHORT_PREFIX_FLAGS.contains(flags) || flags & 0xe0 > 0,
+        [0x1f, 0x8b, method, ..] => *method == 0x41 || REJECTED_METHODS.contains(method),
+        _ => true,
     };
     measured.then_some(Pin::Probe)
 }
 
 /// What covers the raise of the call `inf` just made over `stream`, read `buffer` bytes at a time. A raise before the
 /// member gave output keeps the members before it at any stream length: the first call reads only the start of the
-/// member (GZipHeaderShapes.al:37-82, :244-293).
+/// member (GZipHeaderShapes.al:53-98, :260-309, :371-545, :607-651).
 fn raise_cover(inf: &Inflater, stream: &[u8], buffer: usize) -> Cover {
     if stream.len() < HEADER_LEN {
         return short_pin(stream).map_or(Cover::Unmeasured, Cover::Served);
@@ -316,7 +315,7 @@ fn raise_cover(inf: &Inflater, stream: &[u8], buffer: usize) -> Cover {
     match (inf.member, quiet) {
         // A plain first member at any size and layout: GZipTrailerMismatch.al, GZipTrailerText1MB.al, GZipTrailerSizes.al,
         // a bad first block :583-607 (FF, 07, stored lengths). A first block of type 3 that is not the last (FE, 06):
-        // GZipHeaderShapes.al:99-110.
+        // GZipHeaderShapes.al:115-126.
         (1, _) if plain_header(member) => {
             Cover::Served(if quiet && member.get(HEADER_LEN).map(|b| b & 0x07) == Some(0x06) {
                 Pin::Probe
@@ -334,10 +333,10 @@ fn raise_cover(inf: &Inflater, stream: &[u8], buffer: usize) -> Cover {
             Fault::None => Cover::Unmeasured,
         },
         // GZipTrailerMismatch.al:360-362, GZipTrailerSizes.al:303-304: a plain second member raises in one input chunk.
-        // After a first member longer than one chunk, or as a third member: GZipHeaderShapes.al:261-289.
+        // After a first member longer than one chunk, or as a third member: GZipHeaderShapes.al:277-305.
         (m, true) if plain_header(member) => Cover::Served(if m == 2 && one_chunk { Pin::Corpus } else { Pin::Probe }),
-        // A header error in a second or later member, also a tail of 4 to 9 bytes: GZipHeaderShapes.al:180-207, :212-223,
-        // :244-293, :294-305.
+        // A header error in a second or later member, also a tail of 4 to 9 bytes: GZipHeaderShapes.al:196-239, :260-321,
+        // :416-445, :464-478, :496-510, :529-573, :622-651.
         (_, true) => match header_fault(member) {
             Fault::Measured(_) => Cover::Served(Pin::Probe),
             Fault::Unmeasured => Cover::UnmeasuredHeader,
@@ -351,8 +350,8 @@ fn raise_cover(inf: &Inflater, stream: &[u8], buffer: usize) -> Cover {
 enum Fault {
     /// A header error a cell measures, of a first member.
     Measured(Pin),
-    /// A header error no cell measures: another method, reserved flag bits other than one or all three, a wrong header
-    /// CRC other than 00 00 after flag byte 02.
+    /// A header error no cell measures: a method other than 0, 7, 8, 9 and 99, a wrong header CRC after more than one
+    /// of FEXTRA, FNAME and FCOMMENT.
     Unmeasured,
     /// The header has no error.
     None,
@@ -363,18 +362,25 @@ fn header_fault(member: &[u8]) -> Fault {
     match member {
         // Method 99: GZipShortAndJoined.al:220-236, GZipTrailerMismatch.al:540-555.
         [0x1f, 0x8b, 99, ..] => Fault::Measured(Pin::Corpus),
-        // Reserved flags E0: GZipTrailerMismatch.al:650-656; 20, 40, 80: GZipHeaderShapes.al:51-94.
+        // Methods 00, 07, 09: GZipHeaderShapes.al:512-573.
+        [0x1f, 0x8b, method, ..] if REJECTED_METHODS.contains(method) => Fault::Measured(Pin::Probe),
+        // Reserved flags E0: GZipTrailerMismatch.al:650-656.
         [0x1f, 0x8b, 8, 0xe0, ..] => Fault::Measured(Pin::Corpus),
-        [0x1f, 0x8b, 8, 0x20 | 0x40 | 0x80, ..] => Fault::Measured(Pin::Probe),
-        [0x1f, 0x8b, 8, flags, ..] if flags & 0xe0 > 0 => Fault::Unmeasured,
+        // Any other flag byte with reserved bits, alone, together and with other flags: GZipHeaderShapes.al:67-113,
+        // :371-445, :560-573, :591-605.
+        [0x1f, 0x8b, 8, flags, ..] if flags & 0xe0 > 0 => Fault::Measured(Pin::Probe),
         [0x1f, 0x8b, 8, flags, ..] if flags & 0x02 == 0x02 => {
             let Some(at) = header_end(member) else {
                 return Fault::None;
             };
             match member.get(at..at + 2) {
+                // The right header CRC decodes, also after one named field: GZipHeaderShapes.al:447-510.
                 Some(stored) if stored == header_crc(&member[..at]) => Fault::None,
-                // FHCRC with a header CRC of 00 00: GZipTrailerMismatch.al:437-446 (over 131072 bytes, GZipHeaderShapes.al:62).
+                // FHCRC with a header CRC of 00 00: GZipTrailerMismatch.al:437-446 (over 131072 bytes, GZipHeaderShapes.al:78).
                 Some([0, 0]) if *flags == 0x02 => Fault::Measured(Pin::Corpus),
+                // A wrong header CRC (00 00, 12 34, FF FF, 26 1D, 1D 00) after none or one named field:
+                // GZipHeaderShapes.al:447-510.
+                Some(_) if (flags & 0x1c).count_ones() <= 1 => Fault::Measured(Pin::Probe),
                 Some(_) => Fault::Unmeasured,
                 None => Fault::None,
             }

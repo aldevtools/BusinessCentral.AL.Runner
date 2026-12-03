@@ -42,50 +42,38 @@ codeunit 50162 "GZ Neighbor Refused Tests"
     end;
 
     [Test]
-    procedure Refused_ShortFlags60()
+    procedure Refused_ShortFlags06()
     var
         Packed: Codeunit "Temp Blob";
     begin
-        H.Hex4(31, 139, 8, 96, 4, Packed);
+        H.Hex4(31, 139, 8, 6, 4, Packed);
         H.Decompress(Packed, 0, false);
     end;
 
     [Test]
-    procedure Refused_MemberFlags60_Crc0()
+    procedure Refused_MemberMethod5()
     var
         Packed: Codeunit "Temp Blob";
-        Flagged: Codeunit "Temp Blob";
+        Patched: Codeunit "Temp Blob";
     begin
-        H.Member(100, true, Packed);
-        H.Patched(Packed, 4, 96, Flagged);
-        H.Decompress(Flagged, 0, false);
+        H.Member(100, false, Packed);
+        H.Patched(Packed, 3, 5, Patched);
+        H.Decompress(Patched, 0, false);
     end;
 
     [Test]
-    procedure Refused_Flags60ThenTailMethod99()
+    procedure Refused_TwoFieldsCrc1234ThenTailMethod99()
     var
         Packed: Codeunit "Temp Blob";
-        Tail: Codeunit "Temp Blob";
-        Joined: Codeunit "Temp Blob";
+        Values: List of [Integer];
+        Part: Text;
+        V: Integer;
     begin
-        H.EmptyMember(96, false, Packed);
-        H.Hex4(31, 139, 99, 0, 4, Tail);
-        H.Join(Packed, Tail, Joined);
-        H.Decompress(Joined, 0, false);
-    end;
-
-    [Test]
-    procedure Refused_MemberFlags60ThenMemberFlagsE0()
-    var
-        Good: Codeunit "Temp Blob";
-        Flagged: Codeunit "Temp Blob";
-        Second: Codeunit "Temp Blob";
-        Joined: Codeunit "Temp Blob";
-    begin
-        H.Member(13, false, Good);
-        H.Patched(Good, 4, 96, Flagged);
-        H.EmptyMember(224, false, Second);
-        H.Join(Flagged, Second, Joined);
-        H.Decompress(Joined, 0, false);
+        foreach Part in '31,139,8,14,0,0,0,0,0,3,2,0,65,65,97,0,18,52,3,0,0,0,0,0,0,0,0,0,31,139,99,0'.Split(',') do begin
+            Evaluate(V, Part);
+            Values.Add(V);
+        end;
+        H.Bytes(Values, Packed);
+        H.Decompress(Packed, 0, false);
     end;
 }

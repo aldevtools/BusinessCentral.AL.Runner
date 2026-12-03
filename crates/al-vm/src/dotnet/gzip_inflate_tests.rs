@@ -140,7 +140,7 @@ fn a_named_field_member_raises_only_where_measured() {
     );
     let mut method7 = gzip(&pattern(83));
     method7[2] = 7;
-    assert!(refuses(&method7), "method 7");
+    assert_eq!(served(&method7, BUFFER), (raised(&[]), true), "method 7");
 }
 
 #[test]
@@ -257,74 +257,91 @@ fn member_with(plain: &[u8], flags: u8, crc: Option<[u8; 2]>) -> Vec<u8> {
 }
 
 #[test]
+fn every_measured_header_error_raises_at_its_member() {
+    // Corpus PR 1888 (e63eee813), GZipHeaderShapes.al:371-651: a header zlib rejects raises in the first call of its
+    // member, keeping the members before it; the first of two faults decides.
+    let plain = pattern(200_000);
+    let good = gzip(b"first member;");
+    let cut = vec![0x1f, 0x8b, 8, 0x62, 0, 0, 0, 0, 0, 3];
+    for (stream, before) in [
+        (member_with(&plain, 0x60, None), &b""[..]),
+        (member_with(&plain, 0x24, None), b""),
+        (member_with(&plain, 0xa2, Some([0, 0])), b""),
+        (member_with(&plain, 0x02, Some([0x12, 0x34])), b""),
+        (member_with(&plain, 0x0a, Some([0, 0])), b""),
+        (cut.clone(), b""),
+        ([cut.clone(), vec![0]].concat(), b""),
+        (
+            [vec![0x1f, 0x8b, 8, 0x6a, 0, 0, 0, 0, 0, 3], vec![0x41; 20]].concat(),
+            b"",
+        ),
+        (
+            [member_with(b"first member;", 0x60, None), vec![0x1f, 0x8b, 99, 0]].concat(),
+            b"",
+        ),
+        (
+            [good.clone(), member_with(&plain, 0x60, None)].concat(),
+            b"first member;",
+        ),
+        ([good.clone(), vec![0x1f, 0x8b, 8, 0x60]].concat(), b"first member;"),
+        ([good.clone(), vec![0x1f, 0x8b, 7, 0]].concat(), b"first member;"),
+        ([good.clone(), cut.clone()].concat(), b"first member;"),
+        ([vec![0x1f, 0x8b, 8, 0x60], vec![0; 6]].concat(), b""),
+        (vec![0x1f, 0x8b, 7, 0], b""),
+    ] {
+        assert_eq!(served(&stream, BUFFER), (raised(before), true), "{:02x?}", &stream[..4]);
+    }
+    // The right header CRC decodes, also after a named field; a stream that ends before the flag byte is empty.
+    let ok = |bytes: &[u8]| Decoded {
+        bytes: bytes.to_vec(),
+        raised: false,
+    };
+    assert_eq!(served(&member_with(&plain, 0x0a, None), BUFFER), (ok(&plain), false));
+    for short in [&[0][..], &[0x1f, 0x8b, 7]] {
+        assert_eq!(served(short, BUFFER), (ok(b""), true), "{short:02x?}");
+    }
+}
+
+#[test]
 fn an_unmeasured_header_error_keeps_mains_answer() {
-    // Main decoded a member whatever its reserved flags and header CRC: corpus PR 1888 measures the flag bytes 20, 40,
-    // 80 and E0 and a header CRC of 00 00 after flags 02 only.
+    // Main decoded a member of method 8 whatever its header CRC and left a short tail alone: corpus PR 1888 measures a
+    // wrong header CRC after none or one named field, and the methods 0, 7, 9 and 99.
     let plain = pattern(200_000);
     let ok = |bytes: &[u8]| Decoded {
         bytes: bytes.to_vec(),
         raised: false,
     };
-    for stream in [
-        member_with(&plain, 0x60, None),
-        member_with(&plain, 0x24, None),
-        member_with(&plain, 0x02, Some([0x12, 0x34])),
-        member_with(&plain, 0x0a, Some([0, 0])),
-        member_with(&plain, 0xa2, Some([0, 0])),
-    ] {
-        assert_eq!(served(&stream, BUFFER), (ok(&plain), false), "{:02x?}", &stream[..4]);
-    }
+    let two_fields = member_with(&plain, 0x0e, Some([0x12, 0x34]));
+    assert_eq!(served(&two_fields, BUFFER), (ok(&plain), false));
     let good = gzip(b"first member;");
     assert_eq!(
-        served(&[good.clone(), member_with(&plain, 0x60, None)].concat(), BUFFER),
+        served(
+            &[good.clone(), member_with(&plain, 0x1a, Some([0, 0]))].concat(),
+            BUFFER
+        ),
         (ok(&[b"first member;".as_slice(), &plain].concat()), false)
     );
-    // A tail of fewer than 10 bytes after a member: main left it alone.
     assert_eq!(
-        served(&[good.clone(), vec![0x1f, 0x8b, 8, 0x60]].concat(), BUFFER),
+        served(&[good.clone(), vec![0x1f, 0x8b, 5, 0, 0]].concat(), BUFFER),
         (ok(b"first member;"), false)
     );
-    assert_eq!(
-        served(&[good.clone(), vec![0x1f, 0x8b, 7, 0, 0]].concat(), BUFFER),
-        (ok(b"first member;"), false)
-    );
-    // Main refused a corrupt member and a short stream it did not list.
+    // Main refused a corrupt member, another method and a short stream no cell lists; a measured fault after an
+    // unmeasured header refuses.
+    let mut method5 = gzip(&pattern(83));
+    method5[2] = 5;
+    assert!(refuses(&crc0(two_fields)), "a wrong trailer after two named fields");
+    assert!(refuses(&method5), "method 5");
     assert!(
-        refuses(&crc0(member_with(&plain, 0x60, None))),
-        "a wrong trailer after flags 60"
+        refuses(
+            &[
+                member_with(b"first member;", 0x0e, Some([0x12, 0x34])),
+                vec![0x1f, 0x8b, 99, 0]
+            ]
+            .concat()
+        ),
+        "a tail after an unmeasured header"
     );
-    assert!(
-        refuses(&[member_with(b"first member;", 0x60, None), vec![0x1f, 0x8b, 99, 0]].concat()),
-        "a tail after flags 60"
-    );
-    for short in [
-        &[0x1f, 0x8b, 8, 0x60][..],
-        &[0x1f, 0x8b, 0x41, 0],
-        &[0],
-        &[0x1f, 0x8b, 7],
-    ] {
+    for short in [&[0x1f, 0x8b, 8, 0x06][..], &[0x1f, 0x8b, 5, 0]] {
         assert!(refuses(short), "{short:02x?}");
     }
-}
-
-#[test]
-fn an_unmeasured_header_cut_in_its_fields_keeps_mains_answer() {
-    // Main waited for the rest of a header with reserved flag bits whose FHCRC or named fields are cut: no error, the
-    // bytes before. No cell measures these flag bytes (GZipHeaderShapes.al:83-97 measures single bits and E0).
-    let ok = |bytes: &[u8]| Decoded {
-        bytes: bytes.to_vec(),
-        raised: false,
-    };
-    let cut_crc = vec![0x1f, 0x8b, 8, 0x62, 0, 0, 0, 0, 0, 3];
-    let name_no_zero = [vec![0x1f, 0x8b, 8, 0x6a, 0, 0, 0, 0, 0, 3], vec![0x41; 20]].concat();
-    for stream in [
-        cut_crc.clone(),
-        [cut_crc.clone(), vec![0]].concat(),
-        name_no_zero,
-        [vec![0x1f, 0x8b, 8, 0x66, 0, 0, 0, 0, 0, 3], vec![9, 0, 1]].concat(),
-    ] {
-        assert_eq!(served(&stream, BUFFER), (ok(b""), false), "{stream:02x?}");
-    }
-    let good = gzip(b"first member;");
-    assert_eq!(served(&[good, cut_crc].concat(), BUFFER), (ok(b"first member;"), false));
 }

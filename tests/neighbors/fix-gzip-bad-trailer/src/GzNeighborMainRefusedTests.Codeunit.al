@@ -153,4 +153,31 @@ codeunit 50163 "GZ Neighbor Main Refused Tests"
         H.Member(1048576, true, Packed);
         H.Check(H.CopyTo(Packed, 4096), StrSubstNo(InvalidData, 1046752));
     end;
+
+    [Test]
+    procedure Assumed_ShortOneByte00()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        H.Hex4(0, 0, 0, 0, 1, Packed);
+        H.Check(H.Decompress(Packed, 0, false), 'ok len=0');
+    end;
+
+    [Test]
+    procedure Assumed_Short1F8B07()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        H.Hex4(31, 139, 7, 0, 3, Packed);
+        H.Check(H.Decompress(Packed, 0, false), 'ok len=0');
+    end;
+
+    [Test]
+    procedure Assumed_ShortMethod7()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        H.Hex4(31, 139, 7, 0, 4, Packed);
+        H.Check(H.Decompress(Packed, 0, false), StrSubstNo(InvalidData, 0));
+    end;
 }

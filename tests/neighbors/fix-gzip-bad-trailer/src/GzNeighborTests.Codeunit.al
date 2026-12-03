@@ -7,6 +7,29 @@ codeunit 50161 "GZ Neighbor Tests"
         H: Codeunit "GZ Neighbor Helper";
         InvalidData: Label 'error:DotNetInvoke:InvalidData len=%1', Locked = true;
 
+    // First in the codeunit: main answers both, and no shape main refuses runs before them.
+    [Test]
+    procedure MainKept_TwoFieldsHeaderCrc1234()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        TwoFieldsCrc1234(Packed);
+        H.Check(H.Decompress(Packed, 0, false), 'ok len=0');
+    end;
+
+    [Test]
+    procedure MainKept_MemberThenTailMethod5()
+    var
+        Good: Codeunit "Temp Blob";
+        Tail: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+    begin
+        H.Member(13, false, Good);
+        H.Hex4(31, 139, 5, 0, 4, Tail);
+        H.Join(Good, Tail, Joined);
+        H.Check(H.Decompress(Joined, 0, false), 'ok len=13');
+    end;
+
     [Test]
     procedure MainKept_InStreamReadFrom_Valid()
     var
@@ -164,29 +187,29 @@ codeunit 50161 "GZ Neighbor Tests"
     end;
 
     [Test]
-    procedure MainKept_MemberFlags60()
+    procedure Changed_MemberFlags60()
     var
         Packed: Codeunit "Temp Blob";
         Flagged: Codeunit "Temp Blob";
     begin
         H.Member(100, false, Packed);
         H.Patched(Packed, 4, 96, Flagged);
-        H.Check(H.Decompress(Flagged, 0, false), 'ok len=100');
+        H.Check(H.Decompress(Flagged, 0, false), StrSubstNo(InvalidData, 0));
     end;
 
     [Test]
-    procedure MainKept_MemberFlags24()
+    procedure Changed_MemberFlags24()
     var
         Packed: Codeunit "Temp Blob";
         Flagged: Codeunit "Temp Blob";
     begin
         H.EmptyMember(36, false, Packed);
         H.Patched(Packed, 11, 0, Flagged);
-        H.Check(H.Decompress(Flagged, 0, false), 'ok len=0');
+        H.Check(H.Decompress(Flagged, 0, false), StrSubstNo(InvalidData, 0));
     end;
 
     [Test]
-    procedure MainKept_MemberHeaderCrc1234()
+    procedure Changed_MemberHeaderCrc1234()
     var
         Packed: Codeunit "Temp Blob";
         A: Codeunit "Temp Blob";
@@ -195,11 +218,11 @@ codeunit 50161 "GZ Neighbor Tests"
         H.EmptyMember(2, true, Packed);
         H.Patched(Packed, 11, 18, A);
         H.Patched(A, 12, 52, B);
-        H.Check(H.Decompress(B, 0, false), 'ok len=0');
+        H.Check(H.Decompress(B, 0, false), StrSubstNo(InvalidData, 0));
     end;
 
     [Test]
-    procedure MainKept_MemberThenTailFlags60()
+    procedure Changed_MemberThenTailFlags60()
     var
         Good: Codeunit "Temp Blob";
         Tail: Codeunit "Temp Blob";
@@ -208,11 +231,11 @@ codeunit 50161 "GZ Neighbor Tests"
         H.Member(13, false, Good);
         H.Hex4(31, 139, 8, 96, 4, Tail);
         H.Join(Good, Tail, Joined);
-        H.Check(H.Decompress(Joined, 0, false), 'ok len=13');
+        H.Check(H.Decompress(Joined, 0, false), StrSubstNo(InvalidData, 13));
     end;
 
     [Test]
-    procedure MainKept_MemberThenTailMethod7()
+    procedure Changed_MemberThenTailMethod7()
     var
         Good: Codeunit "Temp Blob";
         Tail: Codeunit "Temp Blob";
@@ -221,11 +244,11 @@ codeunit 50161 "GZ Neighbor Tests"
         H.Member(13, false, Good);
         H.Hex4(31, 139, 7, 0, 4, Tail);
         H.Join(Good, Tail, Joined);
-        H.Check(H.Decompress(Joined, 0, false), 'ok len=13');
+        H.Check(H.Decompress(Joined, 0, false), StrSubstNo(InvalidData, 13));
     end;
 
     [Test]
-    procedure MainKept_SecondMemberFlags60()
+    procedure Changed_SecondMemberFlags60()
     var
         Good: Codeunit "Temp Blob";
         Packed: Codeunit "Temp Blob";
@@ -236,10 +259,10 @@ codeunit 50161 "GZ Neighbor Tests"
         H.Member(100, false, Packed);
         H.Patched(Packed, 4, 96, Flagged);
         H.Join(Good, Flagged, Joined);
-        H.Check(H.Decompress(Joined, 0, false), 'ok len=113');
+        H.Check(H.Decompress(Joined, 0, false), StrSubstNo(InvalidData, 13));
     end;
 
-    // A header with reserved flag bits whose CRC or named field is cut: main waited for input.
+    // A header with flag byte Flags, OS byte 3, then Extra bytes of value Fill.
     local procedure CutHeader(Flags: Integer; Extra: Integer; Fill: Integer; var Target: Codeunit "Temp Blob")
     var
         Values: List of [Integer];
@@ -258,34 +281,34 @@ codeunit 50161 "GZ Neighbor Tests"
     end;
 
     [Test]
-    procedure MainKept_Flags62CutCrc10()
+    procedure Changed_Flags62CutCrc10()
     var
         Packed: Codeunit "Temp Blob";
     begin
         CutHeader(98, 0, 0, Packed);
-        H.Check(H.Decompress(Packed, 0, false), 'ok len=0');
+        H.Check(H.Decompress(Packed, 0, false), StrSubstNo(InvalidData, 0));
     end;
 
     [Test]
-    procedure MainKept_Flags62CutCrc11()
+    procedure Changed_Flags62CutCrc11()
     var
         Packed: Codeunit "Temp Blob";
     begin
         CutHeader(98, 1, 0, Packed);
-        H.Check(H.Decompress(Packed, 0, false), 'ok len=0');
+        H.Check(H.Decompress(Packed, 0, false), StrSubstNo(InvalidData, 0));
     end;
 
     [Test]
-    procedure MainKept_Flags6ANameNoZero()
+    procedure Changed_Flags6ANameNoZero()
     var
         Packed: Codeunit "Temp Blob";
     begin
         CutHeader(106, 20, 65, Packed);
-        H.Check(H.Decompress(Packed, 0, false), 'ok len=0');
+        H.Check(H.Decompress(Packed, 0, false), StrSubstNo(InvalidData, 0));
     end;
 
     [Test]
-    procedure MainKept_MemberThenFlags62CutCrc10()
+    procedure Changed_MemberThenFlags62CutCrc10()
     var
         Good: Codeunit "Temp Blob";
         Tail: Codeunit "Temp Blob";
@@ -294,6 +317,68 @@ codeunit 50161 "GZ Neighbor Tests"
         H.Member(13, false, Good);
         CutHeader(98, 0, 0, Tail);
         H.Join(Good, Tail, Joined);
-        H.Check(H.Decompress(Joined, 0, false), 'ok len=13');
+        H.Check(H.Decompress(Joined, 0, false), StrSubstNo(InvalidData, 13));
+    end;
+
+    [Test]
+    procedure Changed_ShortFlags60()
+    var
+        Packed: Codeunit "Temp Blob";
+    begin
+        H.Hex4(31, 139, 8, 96, 4, Packed);
+        H.Check(H.Decompress(Packed, 0, false), StrSubstNo(InvalidData, 0));
+    end;
+
+    [Test]
+    procedure Changed_MemberFlags60_Crc0()
+    var
+        Packed: Codeunit "Temp Blob";
+        Flagged: Codeunit "Temp Blob";
+    begin
+        H.Member(100, true, Packed);
+        H.Patched(Packed, 4, 96, Flagged);
+        H.Check(H.Decompress(Flagged, 0, false), StrSubstNo(InvalidData, 0));
+    end;
+
+    [Test]
+    procedure Changed_Flags60ThenTailMethod99()
+    var
+        Packed: Codeunit "Temp Blob";
+        Tail: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+    begin
+        H.EmptyMember(96, false, Packed);
+        H.Hex4(31, 139, 99, 0, 4, Tail);
+        H.Join(Packed, Tail, Joined);
+        H.Check(H.Decompress(Joined, 0, false), StrSubstNo(InvalidData, 0));
+    end;
+
+    [Test]
+    procedure Changed_MemberFlags60ThenMemberFlagsE0()
+    var
+        Good: Codeunit "Temp Blob";
+        Flagged: Codeunit "Temp Blob";
+        Second: Codeunit "Temp Blob";
+        Joined: Codeunit "Temp Blob";
+    begin
+        H.Member(13, false, Good);
+        H.Patched(Good, 4, 96, Flagged);
+        H.EmptyMember(224, false, Second);
+        H.Join(Flagged, Second, Joined);
+        H.Check(H.Decompress(Joined, 0, false), StrSubstNo(InvalidData, 0));
+    end;
+
+    // FEXTRA "AA", FNAME "a", then a header CRC of 12 34: no cell measures a wrong CRC after two named fields.
+    local procedure TwoFieldsCrc1234(var Target: Codeunit "Temp Blob")
+    var
+        Values: List of [Integer];
+        Part: Text;
+        V: Integer;
+    begin
+        foreach Part in '31,139,8,14,0,0,0,0,0,3,2,0,65,65,97,0,18,52,3,0,0,0,0,0,0,0,0,0'.Split(',') do begin
+            Evaluate(V, Part);
+            Values.Add(V);
+        end;
+        H.Bytes(Values, Target);
     end;
 }

@@ -20,5 +20,21 @@ GZ Neighbor Tests::Changed_SecondMemberFlagsE0	ASSUMED gzip-decompress-shapes (c
 GZ Neighbor Tests::Changed_SecondMemberHeaderCrc0	ASSUMED gzip-decompress-shapes (corpus PR 1888)
 GZ Neighbor Tests::Changed_ThirdMemberFlagsE0	ASSUMED gzip-decompress-shapes (corpus PR 1888)
 GZ Neighbor Tests::Changed_ValidMemberWithReservedFlag	ASSUMED gzip-decompress-shapes (corpus PR 1888)
-GZ Neighbor Refused Tests::Refused_Flags60ThenTailMethod99	REFUSED GZipStream decompression of a stream shape no corpus cell measures
-GZ Neighbor Refused Tests::Refused_MemberFlags60ThenMemberFlagsE0	REFUSED GZipStream decompression of a stream shape no corpus cell measures
+GZ Neighbor Tests::Changed_MemberFlags60	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_MemberFlags24	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_MemberHeaderCrc1234	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_MemberThenTailFlags60	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_MemberThenTailMethod7	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_SecondMemberFlags60	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_Flags62CutCrc10	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_Flags62CutCrc11	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_Flags6ANameNoZero	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_MemberThenFlags62CutCrc10	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_ShortFlags60	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_MemberFlags60_Crc0	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_Flags60ThenTailMethod99	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Tests::Changed_MemberFlags60ThenMemberFlagsE0	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Main Refused Tests::Assumed_ShortOneByte00	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Main Refused Tests::Assumed_Short1F8B07	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Main Refused Tests::Assumed_ShortMethod7	ASSUMED gzip-decompress-shapes (corpus PR 1888)
+GZ Neighbor Refused Tests::Refused_TwoFieldsCrc1234ThenTailMethod99	REFUSED GZipStream decompression of a stream shape no corpus cell measures
