@@ -27,6 +27,7 @@ use al_host::testdata::TestData;
 use al_testrun::deps::{self, Provision};
 use al_testrun::dotnet::SidecarHost;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun, TestResult};
+use al_testrun::events::Phase;
 use al_testrun::{CaseId, Outcome, target};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -584,6 +585,8 @@ pub struct WarmCtx {
     pub on_test: Option<OnTest>,
     /// Called just before each selected test starts to run.
     pub on_start: Option<al_testrun::events::OnStart>,
+    /// Called as each phase of the request's run starts (al-runner issue 10244).
+    pub on_phase: Option<al_testrun::events::OnPhase>,
     /// The entries of the request (`runTests` with `entries`, issue 5635): each runs its own tests with its own
     /// resource files, over one compile and one install baseline. Empty: one run, as the arguments say.
     pub entries: Vec<Entry>,
@@ -1651,6 +1654,7 @@ fn test_inner(
                     }) as Arc<dyn Fn(al_testrun::events::TestEvent) + Send + Sync>
                 }),
                 on_start: w.on_start.clone(),
+                on_phase: w.on_phase.clone(),
                 cancel: w.cancel.clone(),
                 ..Default::default()
             }
@@ -2159,7 +2163,7 @@ fn test_inner(
     }
 
     let mut coverage_doc: Option<serde_json::Value> = None;
-    let coverage_started = std::time::Instant::now();
+    let coverage_started = opts.hooks.phase_starts(a.coverage && collect.is_none(), Phase::Coverage);
     // An impact run counts statements for its own report and writes no coverage file.
     if a.coverage && collect.is_none() {
         let cwd = std::env::current_dir().unwrap_or_default();

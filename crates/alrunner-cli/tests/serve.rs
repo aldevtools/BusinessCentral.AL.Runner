@@ -5552,3 +5552,179 @@ fn the_run_tests_summary_has_the_order_mode_of_the_request() {
     assert_eq!(s.line(), json!({"status": "shutting down"}));
     assert!(s.child.wait().unwrap().success());
 }
+
+/// Al-runner issue 10243: `capabilities` names the protocol additions of the build, with the version and commit
+/// `--version` prints, so a client can check a field before it sends it. The ready line stays `{"ready":true}`.
+#[test]
+fn capabilities_names_the_protocol_additions_and_the_build() {
+    let mut s = started();
+    s.send(json!({"command": "Capabilities"}));
+    let c = s.line();
+    assert_eq!(c["type"], "capabilities", "{c}");
+    assert_eq!(c["protocolVersion"], 2, "{c}");
+    let version = c["version"].as_str().unwrap();
+    let commit = c["commit"].as_str().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_al-runner"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        format!("al-runner {version} ({commit})")
+    );
+    let names: Vec<&str> = c["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        ["testLineMessages", "executeCodeWithSourcePaths", "announcePhases", "listTests"]
+    );
+    s.send(json!({"command": "capabilities", "extra": 1}));
+    assert_eq!(s.line(), json!({"error": "unknown field `extra` for capabilities"}));
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+    assert!(s.child.wait().unwrap().success());
+}
+
+/// The phase lines of a `runTests` with `announcePhases`, up to its summary, as `phase` values (`compile` with its
+/// `incremental` flag).
+fn phases(lines: &[Value]) -> Vec<String> {
+    lines
+        .iter()
+        .filter(|l| l["type"] == "phase")
+        .map(|l| match l["incremental"].as_bool() {
+            Some(true) => format!("{}+incremental", l["phase"].as_str().unwrap()),
+            _ => l["phase"].as_str().unwrap().to_string(),
+        })
+        .collect()
+}
+
+/// Al-runner issue 10244: with `announcePhases` a `runTests` writes one line as each phase starts, the phases of the
+/// summary's `timings`. A reused compile has no `compile` line, an update of some routines is `incremental`, and a run
+/// with coverage has a `coverage` line. Without the field there are none.
+#[test]
+fn announce_phases_writes_a_line_as_each_phase_of_the_request_starts() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "mixed", MIXED);
+    let mut s = started();
+    let run = |s: &mut Server, extra: Value| {
+        let mut r = json!({"command": "runTests", "sourcePaths": [a], "announcePhases": true});
+        r.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        s.send(r);
+        let lines = s.until_summary();
+        // Each phase line comes before the first test line of the phase that runs the tests.
+        let first_test = lines.iter().position(|l| l["type"] == "test").unwrap();
+        let tests_phase = lines.iter().position(|l| l["phase"] == "tests").unwrap();
+        assert!(tests_phase < first_test, "{lines:?}");
+        lines
+    };
+    // No dependency app: no install baseline.
+    assert_eq!(
+        phases(&run(&mut s, json!({}))),
+        ["setup", "compile", "engine", "tests"]
+    );
+    let lines = run(&mut s, json!({"coverage": true}));
+    assert_eq!(lines.last().unwrap()["cached"], true);
+    assert_eq!(phases(&lines), ["setup", "engine", "tests", "coverage"]);
+    write(&a, "src/T.al", &MIXED.replace("boom %1', 5", "boom %1', 6"));
+    let lines = run(&mut s, json!({}));
+    assert_eq!(lines.last().unwrap()["incremental"], true, "{lines:?}");
+    assert_eq!(
+        phases(&lines),
+        ["setup", "compile+incremental", "engine", "tests"]
+    );
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    assert_eq!(phases(&lines), Vec::<String>::new(), "{lines:?}");
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "announcePhases": "yes"}));
+    assert!(s.line()["error"].as_str().unwrap().contains("announcePhases"));
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+    assert!(s.child.wait().unwrap().success());
+}
+
+/// A test app for `listTests`: the attribute shapes a scan by lines misses, a quoted name, a procedure that is not a
+/// test, and a codeunit that is not a test codeunit.
+const LISTED: &str = r#"codeunit 50300 "Listed Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('ConfirmYes')]
+
+    // A comment between the attribute and the procedure.
+
+    procedure FarFromItsAttribute()
+    begin
+    end;
+
+    [Test][HandlerFunctions('ConfirmYes')]
+    procedure "Quoted Name"()
+    begin
+    end;
+
+    [ConfirmHandler]
+    procedure ConfirmYes(Question: Text[1024]; var Reply: Boolean)
+    begin
+        Reply := true;
+    end;
+}
+
+codeunit 50301 Helper
+{
+    [Test]
+    procedure NotInATestCodeunit()
+    begin
+    end;
+}
+"#;
+
+/// Al-runner issue 10245: `listTests` answers the tests of the apps under `sourcePaths` without running them, with the
+/// names `runTests` gives them and where each procedure name starts. It reads the sources only: an app that does not
+/// compile is listed too, and an app with no test answers an empty list.
+#[test]
+fn list_tests_answers_the_tests_of_the_apps_with_their_positions_without_running_them() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "listed", LISTED);
+    let mut s = started();
+    s.send(json!({"command": "ListTests", "sourcePaths": [a]}));
+    let file = std::path::absolute(a.join("src/T.al"))
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/");
+    assert_eq!(
+        s.line(),
+        json!({"type": "tests", "tests": [
+            {"codeunit": 50300, "codeunitName": "Listed Tests", "method": "FarFromItsAttribute",
+             "name": "Codeunit50300.FarFromItsAttribute", "file": file, "line": 10, "column": 15},
+            {"codeunit": 50300, "codeunitName": "Listed Tests", "method": "Quoted Name",
+             "name": "Codeunit50300.Quoted Name", "file": file, "line": 15, "column": 15},
+        ]})
+    );
+    // The names are the names of the `test` lines of a run.
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let mut names: Vec<String> = s
+        .until_summary()
+        .iter()
+        .filter(|l| l["type"] == "test")
+        .map(|l| l["name"].as_str().unwrap().to_string())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["Codeunit50300.FarFromItsAttribute", "Codeunit50300.Quoted Name"]);
+    let broken = app(d.path(), "broken", &LISTED.replace("Reply := true;", "Reply := ;"));
+    s.send(json!({"command": "listTests", "sourcePaths": [broken], "packagePaths": []}));
+    assert_eq!(s.line()["tests"].as_array().unwrap().len(), 2);
+    let none = app(d.path(), "none", "codeunit 50302 Plain { }");
+    s.send(json!({"command": "listTests", "sourcePaths": [none]}));
+    assert_eq!(s.line(), json!({"type": "tests", "tests": []}));
+    s.send(json!({"command": "listTests"}));
+    assert_eq!(s.line(), json!({"error": "`sourcePaths` needs at least one app folder"}));
+    s.send(json!({"command": "listTests", "sourcePaths": [a], "test": "X"}));
+    assert_eq!(s.line(), json!({"error": "unknown field `test` for listTests"}));
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+    assert!(s.child.wait().unwrap().success());
+}
