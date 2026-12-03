@@ -67,8 +67,7 @@
 //! A page of that shape may also carry the properties a real page has (issue 9602, corpus pull request 1682,
 //! `PropertyKinds::Wide`, the section at the end of this file).
 
-use super::hidden_part_journal_code::boolean_variable_prop;
-use super::pinned_shape::TestCall;
+use super::pinned_shape::{TestCall, boolean_variable_prop};
 use super::state::{CodedLine, FactboxStep};
 use super::*;
 use al_builtins::assumptions::assume;
@@ -270,6 +269,7 @@ impl Session {
                                     || !(wide || has_view)
                                     || (sorted_parts_plain
                                         && Self::sorted_relation_six_page(&engine, object, page, &table, c)
+                                        && Self::sorted_relation_six_parts(&engine, page)
                                         && counts == SORTED_WIDE_RELATION)
                             }) && related_wide(RELATED_WIDE.1)))
                 }
@@ -1473,6 +1473,20 @@ const SORTED_RELATION_SIX_PAGE: [RelationSixSlot; 14] = {
     ]
 };
 
+/// The kinds of the controls of the three FactBoxes of that page and their triggers, sorted (:178-:274): Info, three fields
+/// and OnAfterGetRecord; Picture, a field and an action; Usage, a field, OnAfterGetCurrRecord and OnPageBackgroundTaskCompleted.
+const SORTED_RELATION_SIX_PARTS: [(&[ir::ControlKind], &[&str]); 3] = [
+    (
+        &[ir::ControlKind::Field, ir::ControlKind::Field, ir::ControlKind::Field],
+        &["onaftergetrecord"],
+    ),
+    (&[ir::ControlKind::Field, ir::ControlKind::Action], &[]),
+    (
+        &[ir::ControlKind::Field],
+        &["onaftergetcurrrecord", "onpagebackgroundtaskcompleted"],
+    ),
+];
+
 /// The numbers of `field` and `const` conditions of the TableRelation of a later control (`Session::later_relation_counts`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct RelationCounts {
@@ -1577,23 +1591,24 @@ impl Session {
     /// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request 1845, :296-:434) slot by slot
     /// (`SORTED_RELATION_SIX_PAGE`), with the later control `later` in the Value slot and its Editable a Boolean variable of
     /// the page (:331). Each clause keeps main's refusal with its neighbors, which BC 29.1 shows and saves (3 runs of 3;
-    /// review of al-runner PR 10037, 2026-12-03 and 2026-12-04), all named
-    /// NewLine_SortedViewPagePropertiesLaterRelationSixConditions...:
+    /// review of al-runner PR 10037, 2026-12-03), all named NewLine_SortedViewPagePropertiesLaterRelationSixConditions...:
     /// - the order and count of the slots: ...BesideAThirdCodedControl, ...InTheLastSlot, ...BesideANinthField;
     /// - a control of a kind no slot has: ...BesideAnActionGroup, and ...BesideAPromotedAction, an actionref without an
-    ///   OnAction (both also add a control);
+    ///   OnAction (a control of another kind is always one more on this page, so the count refuses both too);
+    /// - ApplicationArea on every control but the repeater and the parts: ...BesideAFieldWithoutApplicationArea;
     /// - no property on the repeater: ...WithACaptionedRepeater;
-    /// - ApplicationArea only on a field of Rec: ...BesideAStrongStyle, ...BesideAReadOnlyRecField;
-    /// - a Text field of Rec: ...BesideAnIntegerField;
-    /// - the variable's slot bound to a variable: ...WithTheVariableSlotOnARecField, and with no trigger:
-    ///   ...WithACodedVariableField; an array element, bound by an expression with its setter, fails both
-    ///   (...BesideAnArrayElementControl);
-    /// - ApplicationArea and Editable = false, both, on the variable's field: ...BesideAToolTipOnTheVariableField,
-    ///   ...BesideAnEditableVariableField;
-    /// - ApplicationArea only on an action: ...BesideACaptionedAction;
-    /// - the later control's Editable a variable: ...WithAComparedEditable.
+    /// - no property but ApplicationArea on a field of Rec: ...BesideAStrongStyle, ...BesideAReadOnlyRecField;
+    /// - a Text field of Rec: ...BesideAnIntegerField; without an OnValidate of its own but in the landing's slot:
+    ///   ...BesideAFieldWithCodeInAPlainSlot;
+    /// - the variable's slot bound to a variable: ...WithTheVariableSlotOnARecField, a Text one:
+    ///   ...WithACodeVariableInTheVariableSlot, and with no trigger: ...WithACodedVariableField; an array element, bound by
+    ///   an expression with its setter, fails both binding and trigger (...BesideAnArrayElementControl);
+    /// - no property but ApplicationArea and Editable = false on the variable's field: ...BesideAToolTipOnTheVariableField,
+    ///   ...WithAnEditableExpressionOnTheVariableField; Editable present: ...BesideAnEditableVariableField;
+    /// - an OnAction on an action: ...BesideAnActionWithoutCode; no property but ApplicationArea: ...BesideACaptionedAction;
+    /// - the later control's Editable a Boolean variable: ...WithAComparedEditable.
     ///
-    /// The parts' own properties and pages are `coded_extra_parts`'s (`sorted_parts_plain`).
+    /// The parts are `sorted_relation_six_parts`'s, and their properties and pages `coded_extra_parts`'s (`sorted_parts_plain`).
     fn sorted_relation_six_page(
         engine: &crate::Engine,
         object: usize,
@@ -1602,9 +1617,15 @@ impl Session {
         later: &ir::Control,
     ) -> bool {
         use RelationSixSlot::*;
+        let program = &engine.program;
         let slot = |c: &ir::Control| {
+            if !matches!(c.kind, ir::ControlKind::Repeater | ir::ControlKind::Part)
+                && c.prop("applicationarea").is_none()
+            {
+                return None;
+            }
             if std::ptr::eq(c, later) {
-                return boolean_variable_prop(&engine.program, object, c, "editable").map(|_| Later);
+                return boolean_variable_prop(program, object, c, "editable").map(|_| Later);
             }
             let only = |names: &[&str]| {
                 c.props
@@ -1613,15 +1634,29 @@ impl Session {
             };
             let triggers: Vec<&str> = c.triggers.iter().map(|(n, _)| n.as_str()).collect();
             let text_field = |f: usize| matches!(table.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_)));
+            let coded_field = |f: usize| {
+                program.objects[table.object as usize]
+                    .table
+                    .as_ref()
+                    .and_then(|t| t.fields.get(f))
+                    .is_some_and(|d| d.on_validate.is_some())
+            };
+            let text_variable = |g: usize| {
+                program
+                    .objects
+                    .get(object)
+                    .and_then(|o| o.globals.get(g))
+                    .is_some_and(|s| matches!(s.ty, RtType::Text(_)))
+            };
             let field = matches!(c.binding, ir::Binding::Field(f) if text_field(f)) && only(&["applicationarea"]);
+            let plain_field = field && !matches!(c.binding, ir::Binding::Field(f) if coded_field(f));
+            let variable = matches!(c.binding, ir::Binding::Var(g) if text_variable(g));
             match (&c.kind, triggers.as_slice()) {
                 (ir::ControlKind::Repeater, []) if c.props.is_empty() => Some(Repeater),
-                (ir::ControlKind::Field, []) if field => Some(Field),
+                (ir::ControlKind::Field, []) if plain_field => Some(Field),
                 (ir::ControlKind::Field, ["onvalidate"]) if field => Some(CodedField),
                 (ir::ControlKind::Field, [])
-                    if matches!(c.binding, ir::Binding::Var(_))
-                        && only(&["applicationarea", "editable"])
-                        && c.prop("editable").is_some() =>
+                    if variable && only(&["applicationarea", "editable"]) && c.prop("editable").is_some() =>
                 {
                     Some(ReadOnlyVariable)
                 }
@@ -1634,6 +1669,39 @@ impl Session {
             .iter()
             .map(slot)
             .eq(SORTED_RELATION_SIX_PAGE.iter().copied().map(Some))
+    }
+
+    /// Whether the parts of page `page` are the three FactBoxes of
+    /// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (:178-:274) control by control and trigger by trigger
+    /// (`SORTED_RELATION_SIX_PARTS`), the third enqueuing its task in its OnAfterGetCurrRecord itself (:256). Another control
+    /// (...BesideAPartWithAnotherField), an OnPageBackgroundTaskError (...BesideAPartWithATaskErrorTrigger) and the task
+    /// enqueued through a procedure (...BesideAPartEnqueuingThroughAProcedure), each a shape `coded_extra_parts` takes on the
+    /// plain page, keep main's refusal here (review of al-runner PR 10037, 2026-12-03; BC 29.1 shows and saves, 3 runs of 3).
+    fn sorted_relation_six_parts(engine: &crate::Engine, page: &ir::Page) -> bool {
+        let parts: Vec<usize> = page
+            .controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Part)
+            .filter_map(|c| c.part_page)
+            .collect();
+        parts.len() == SORTED_RELATION_SIX_PARTS.len()
+            && parts
+                .iter()
+                .zip(SORTED_RELATION_SIX_PARTS)
+                .all(|(&o, (kinds, triggers))| {
+                    let Some(part) = engine.program.objects.get(o).and_then(|x| x.page.as_ref()) else {
+                        return false;
+                    };
+                    let mut names: Vec<&str> = part.triggers.iter().map(|(n, _)| n.as_str()).collect();
+                    names.sort_unstable();
+                    part.controls.iter().map(|c| &c.kind).eq(kinds.iter())
+                        && names == triggers
+                        && part
+                            .triggers
+                            .iter()
+                            .filter(|(n, _)| n == "onaftergetcurrrecord")
+                            .all(|&(_, r)| Self::routine_calls(engine, o, r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1]))
+                })
     }
 
     /// Whether part page property `(name, value)` is one the parts of the repro of 9602 declare (:1360): PageType and

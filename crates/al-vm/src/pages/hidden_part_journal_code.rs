@@ -10,7 +10,7 @@
 //! procedure holds only the measured kinds of code (`part_procedure_is`), the Visible expression is
 //! one Boolean variable (`visible_variable`).
 
-use super::pinned_shape::{code_stmts, codeunit_var_call, text_log_routine};
+use super::pinned_shape::{boolean_variable_prop, code_stmts, codeunit_var_call, text_log_routine};
 use super::*;
 use al_builtins::builtin_id::ids;
 
@@ -26,32 +26,6 @@ const FILL_RECORD_METHODS: [al_builtins::builtin_id::BuiltinId; 8] = [
     ids::RECORD_COUNT_1,
     ids::RECORD_ISEMPTY_1,
 ];
-
-/// The global of host page `host` that property `name` of its control `control` returns, when that expression is one
-/// Boolean variable of the page (`Visible = ShowStatus` on a part, HiddenPartJournalShape.al:239; `Editable = ValueEditable`,
-/// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al:331).
-pub(super) fn boolean_variable_prop(
-    program: &ir::Program,
-    host: usize,
-    control: &ir::Control,
-    name: &str,
-) -> Option<usize> {
-    let (_, value) = control.props.iter().find(|(k, _)| k.eq_ignore_ascii_case(name))?;
-    let ir::PropVal::Routine(r) = value else {
-        return None;
-    };
-    match code_stmts(program, host, *r).as_slice() {
-        [ir::Stmt::Exit(Some(ir::Expr::Load(ir::Place::Global(g))))]
-            if program.objects[host]
-                .globals
-                .get(*g)
-                .is_some_and(|s| s.ty == RtType::Boolean) =>
-        {
-            Some(*g)
-        }
-        _ => None,
-    }
-}
 
 /// Which codeunit calls the code checks let through in the host's page triggers, the part's triggers and the part's procedure.
 #[derive(Clone, Copy, PartialEq, Eq)]

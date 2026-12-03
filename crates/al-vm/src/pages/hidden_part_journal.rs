@@ -31,8 +31,10 @@
 //! after (`journal_part_after_host_move`); the measured pairs of host type and part source
 //! (`MEASURED_PAIRS`).
 
-use super::hidden_part_journal_code::{Calls, boolean_variable_prop, host_bodies_are, part_procedure_is};
-use super::pinned_shape::{NextEnd, PinnedCode, PinnedEnd, Reads, TestCall, code_stmts, codeunit_var_call};
+use super::hidden_part_journal_code::{Calls, host_bodies_are, part_procedure_is};
+use super::pinned_shape::{
+    NextEnd, PinnedCode, PinnedEnd, Reads, TestCall, boolean_variable_prop, code_stmts, codeunit_var_call,
+};
 use super::*;
 use al_builtins::page_op::PageMethod;
 

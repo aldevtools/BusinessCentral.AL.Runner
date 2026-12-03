@@ -40,12 +40,14 @@ fn issue_10022_sorted_relation_six_cells() {
 /// fact its page does not carry (Style = Strong on Shown, an action group, a promoted actionref, an array-element control, a
 /// part page with a Caption, Editable = false on a field of Rec, a third control with an OnValidate, a ninth field, a Caption
 /// on the repeater or an action, a ToolTip, an OnValidate or no Editable = false on the variable's field, that slot on an
-/// array element or a field of Rec, an Integer field), in another slot, or with its Editable a comparison, keep main's
-/// refusal at the landing's refresh.
+/// array element, a field of Rec or a Code variable, an Integer field or one with code of its own, a field without
+/// ApplicationArea, an action without code, its third part with another field, a task error trigger or the task enqueued
+/// through a procedure, an expression for the variable's Editable), in another slot, or with its Editable a comparison, keep
+/// main's refusal at the landing's refresh.
 #[test]
 fn issue_10022_sorted_relation_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NS3 Nb Tests");
-    assert_eq!(o.len(), 18);
+    assert_eq!(o.len(), 26);
     for (name, r, _) in &o {
         let Outcome::NotRun(why) = r else {
             panic!("{name}: {r:?}");
