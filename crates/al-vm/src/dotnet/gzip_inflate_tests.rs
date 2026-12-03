@@ -3,145 +3,75 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use std::io::Write;
 
+const BUFFER: usize = 131072;
+
 fn gzip(plain: &[u8]) -> Vec<u8> {
     let mut enc = GzEncoder::new(Vec::new(), Compression::default());
     enc.write_all(plain).unwrap();
     enc.finish().unwrap()
 }
 
-fn raises(r: Result<Vec<u8>, Signal>) -> bool {
-    matches!(r, Err(Signal::Error(_)))
+/// a..z repeated, as the corpus's PatternBlob (GZipTrailerMismatch.al:51-68).
+fn pattern(n: usize) -> Vec<u8> {
+    (0..n).map(|i| b'a' + ((i % 4096) % 26) as u8).collect()
 }
 
-fn refuses(r: Result<Vec<u8>, Signal>) -> bool {
-    matches!(r, Err(Signal::Unsupported(_)))
+fn crc0(mut packed: Vec<u8>) -> Vec<u8> {
+    let at = packed.len() - 8;
+    packed[at..at + 4].fill(0);
+    packed
 }
 
-fn text(n: usize) -> Vec<u8> {
-    b"corrupt me after the header "
-        .iter()
-        .copied()
-        .cycle()
-        .take(n)
-        .collect()
+fn kept(stream: &[u8], buffer: usize) -> Decoded {
+    copy_to(stream, buffer).expect("served")
 }
 
-fn flip(mut bytes: Vec<u8>, at: usize) -> Vec<u8> {
-    bytes[at] = 255 - bytes[at];
-    bytes
+fn refuses(stream: &[u8]) -> bool {
+    matches!(copy_to(stream, BUFFER), Err(Signal::Unsupported(_)))
 }
 
-#[test]
-fn short_streams_other_than_the_measured_ones_refuse() {
-    assert!(inflate(&[31]).unwrap().is_empty());
-    assert!(raises(inflate(&[1, 2, 3, 4, 5])));
-    assert!(refuses(inflate(&[0])));
-    assert!(refuses(inflate(&[31, 139, 8])));
-    assert!(refuses(inflate(&[1, 2, 3, 4, 6])));
+fn with_name(packed: &[u8]) -> Vec<u8> {
+    let mut out = packed[..10].to_vec();
+    out[3] = 8;
+    out.extend_from_slice(b"a.txt\0");
+    out.extend_from_slice(&packed[10..]);
+    out
 }
 
 #[test]
-fn an_unknown_method_raises_only_in_the_measured_shape() {
-    let mut header = vec![31, 139, 99, 0, 0, 0, 0, 0, 0, 3, 1, 2];
-    assert!(raises(inflate(&header)));
-    header[2] = 7;
-    assert!(refuses(inflate(&header)), "another method");
-    header[2] = 99;
-    header[3] = 0x10;
-    header.push(0);
-    assert!(refuses(inflate(&header)), "a header with a comment field");
-    // Only the measured 12-byte stream raises; other method-99 streams keep the refusal.
-    let measured = [31, 139, 99, 0, 0, 0, 0, 0, 0, 3, 1, 2];
-    assert!(refuses(inflate(&measured[..10])), "the header alone");
-    let then_member = [&measured[..10], &gzip(b"A")[..]].concat();
-    assert!(refuses(inflate(&then_member)), "the header then a valid member");
-    let mut other_header = measured;
-    other_header[4] = 7;
-    other_header[9] = 0;
-    assert!(refuses(inflate(&other_header)), "other time and OS bytes");
+fn a_valid_stream_decodes_whole() {
+    let plain = pattern(200_000);
+    assert_eq!(kept(&gzip(&plain), BUFFER), Decoded { bytes: plain, raised: false });
+    assert_eq!(kept(&[], BUFFER), Decoded { bytes: Vec::new(), raised: false });
 }
 
 #[test]
-fn a_corrupt_first_block_raises_only_in_the_measured_shapes() {
-    let header = [31, 139, 8, 0, 0, 0, 0, 0, 0, 3];
-    let with = |data: &[u8]| [&header[..], data].concat();
-    assert!(raises(inflate(&with(&[255; 20]))));
-    assert!(raises(inflate(&with(&[65; 20]))));
-    // Main's refusal stays for the shapes the corpus did not measure: a reserved block that is not the last, a stored
-    // block whose length fields differ.
-    assert!(refuses(inflate(&with(&[0xfe; 20]))));
-    assert!(refuses(inflate(&with(&[1, 0x41, 0x41, 0x42, 0x42, 0, 0]))));
-    // Only the two measured byte runs raise; other blocks of the same type keep the refusal.
-    for data in [
-        &[255][..],
-        &[7],
-        &[0xe7; 20],
-        &[7, b'c', b'o', b'r', b'r', b'u', b'p', b't'],
-        &[65; 5],
-        &[1, 0, 0, 0, 0],
-        &[1, 5, 0, 5, 0, 1, 2, 3, 4, 5],
-        &[0xc1, 3, 0, 3, 0, 1, 2, 3],
-    ] {
-        assert!(refuses(inflate(&with(data))), "first block {data:?}");
-    }
+fn a_raise_keeps_the_calls_before_it() {
+    // GZipTrailerSizes.al:205: 131072 of 131073; GZipDotNetBadTrailer.al:211 (corpus PR 1888): 77824 of 81920 at 4096.
+    let d = kept(&crc0(gzip(&pattern(131_073))), BUFFER);
+    assert!(d.raised);
+    assert_eq!(d.bytes, pattern(131_072));
+    let d = kept(&crc0(gzip(&pattern(81_920))), 4096);
+    assert!(d.raised);
+    assert_eq!(d.bytes.len(), 77_824);
 }
 
 #[test]
-fn a_trailer_mismatch_raises_only_for_the_measured_member() {
-    let packed = gzip(&text(CORRUPT_MEMBER_TEXT_LEN));
-    let last = packed.len() - 1;
-    assert!(raises(inflate(&flip(packed.clone(), last))), "size field");
-    assert!(raises(inflate(&flip(packed.clone(), last - 4))), "CRC32 field");
-    let longer = gzip(&text(CORRUPT_MEMBER_TEXT_LEN + 1));
-    assert!(
-        refuses(inflate(&flip(longer.clone(), longer.len() - 1))),
-        "a longer member"
-    );
-    for n in [0, 1, 2, 40, CORRUPT_MEMBER_TEXT_LEN - 1] {
-        let shorter = gzip(&text(n));
-        let end = shorter.len();
-        assert!(
-            refuses(inflate(&flip(shorter.clone(), end - 1))),
-            "size field of a {n}-byte member"
-        );
-        assert!(
-            refuses(inflate(&flip(shorter.clone(), end - 5))),
-            "CRC32 field of a {n}-byte member"
-        );
-    }
-    let joined = [gzip(b"first"), flip(packed.clone(), last)].concat();
-    assert!(refuses(inflate(&joined)), "the second member");
-    let followed = [flip(packed.clone(), last), vec![1, 2, 3]].concat();
-    assert!(refuses(inflate(&followed)), "bytes after the member");
+fn header_flags_raise_only_in_the_first_call() {
+    let small = with_name(&crc0(gzip(&pattern(83))));
+    assert_eq!(kept(&small, BUFFER), Decoded { bytes: Vec::new(), raised: true });
+    assert!(refuses(&with_name(&crc0(gzip(&pattern(131_073))))), "a large member with a name field");
 }
 
 #[test]
-fn a_member_with_a_name_field_still_decodes() {
-    let mut enc = flate2::GzBuilder::new()
-        .filename("a.txt")
-        .write(Vec::new(), Compression::default());
-    enc.write_all(b"named").unwrap();
-    let packed = enc.finish().unwrap();
-    assert_eq!(inflate(&packed).unwrap(), b"named");
-    assert!(
-        refuses(inflate(&flip(packed.clone(), packed.len() - 1))),
-        "its trailer mismatch refuses"
-    );
-}
-
-#[test]
-fn a_trailer_cut_after_its_crc32_keeps_the_decoded_bytes_when_the_crc32_matches() {
-    let packed = gzip(b"cut in the size field");
-    let cut = &packed[..packed.len() - 4];
-    assert_eq!(inflate(cut).unwrap(), b"cut in the size field");
-    let shorter = &packed[..packed.len() - 6];
-    assert_eq!(
-        inflate(shorter).unwrap(),
-        b"cut in the size field",
-        "two CRC32 bytes are not checked"
-    );
-    assert!(
-        refuses(inflate(&flip(cut.to_vec(), cut.len() - 1))),
-        "a CRC32 that differs"
-    );
+fn later_members_raise_only_in_the_measured_shape() {
+    let good = gzip(b"first member;");
+    let bad = crc0(gzip(b"second member"));
+    let d = kept(&[good.clone(), bad.clone()].concat(), BUFFER);
+    assert_eq!(d, Decoded { bytes: b"first member;".to_vec(), raised: true });
+    assert!(refuses(&[good.clone(), good.clone(), bad.clone()].concat()), "a third member");
+    assert!(refuses(&[good.clone(), with_name(&bad)].concat()), "a second member with header flags");
+    assert!(refuses(&[good.clone(), vec![0x1f, 0x8b, 99, 0, 0, 0, 0, 0, 0, 0, 1]].concat()), "method 99");
+    let noise: Vec<u8> = (0..300_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
+    assert!(refuses(&[gzip(&noise), bad].concat()), "a stream longer than one input chunk");
 }

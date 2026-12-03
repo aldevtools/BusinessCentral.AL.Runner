@@ -1,190 +1,163 @@
-//! The decoder behind `GZipStream.CopyTo` (Data Compression's `GZipDecompress`): the bytes a valid gzip stream
-//! gives, BC's error for the exact corrupt streams the corpus measured, and a refusal for every other corrupt stream.
+//! The decoder behind a decompressing `GZipStream` (`CopyTo`, Data Compression's `GZipDecompress`): what
+//! .NET 8's `DeflateStream` gives and raises over zlib's gzip inflate (window bits 31), call by call. The bytes a caller
+//! keeps are the output of every `Inflater.Inflate` call before the one that raises; the raising call's output is lost.
+//! Each call gets the caller's buffer as output space and the bytes the stream read so far as input, so what is kept
+//! follows from the deflate block layout and the buffer sizes, never from the kind of corruption.
 //!
-//! Pinned by tests/al-language/types/PZGzip.al (round trips, an empty stream, text that is not gzip, a stream cut in
-//! half) and tests/al-language/streams/blob-tempblob/GZipShortAndJoined.al (the streams of 1 to 10 bytes it lists, a
-//! valid header followed by twenty bytes 255 or 65, a 12-byte stream with method 99, a flipped byte in the deflate
-//! data and in the size field of an 83-byte member, two members joined, a member followed by bytes that are not a
-//! member). Every corrupt stream BC answered there raises the same error, with nothing written to the target stream.
+//! Pinned by tests/al-language/types/PZGzip.al (round trips, an empty stream, text that is not gzip, a stream cut in half),
+//! tests/al-language/streams/blob-tempblob/GZipShortAndJoined.al (streams of 1 to 10 bytes, a corrupt first block, method
+//! 99, a flipped byte, two members, bytes after a member) and GZipTrailerMismatch.al, GZipTrailerText1MB.al,
+//! GZipTrailerSizes.al (the same folder): a wrong CRC32 or ISIZE keeps nothing up to 131072 decoded bytes, 131072 for
+//! 131073 to 262143 (GZipTrailerSizes.al:191-205, :219-236), 917504 for 1 MB (GZipTrailerText1MB.al:189); stored blocks keep
+//! the plain bytes inside the first 131072 or 1048576 input bytes (GZipTrailerSizes.al:269-270, GZipTrailerMismatch.al:318);
+//! a corrupt byte in the middle (GZipTrailerText1MB.al:211, GZipTrailerMismatch.al:319); header fields and header errors
+//! (GZipTrailerMismatch.al:440-446, :553-555, :604-607, :650-656); cut trailers (:507-511); two members (:360-362,
+//! GZipTrailerSizes.al:303-304).
 //!
-//! what `GZipStream.CopyTo` decodes and raises (GZipShortAndJoined.al): the measured whole streams
-//! (the short ones and the corrupt ones that raise InvalidData), CRC32 and size checks, a refusal for
-//! every other corrupt stream. Entry points: `inflate`.
+//! Not measured, so a raise there is refused (a stream that decodes keeps main's answer): a first member with header flags
+//! whose error is not raised by the first call over a one-chunk stream (GZipTrailerMismatch.al:440-446 measures an 83-byte
+//! member); an error in a third or later member, in a second member that does not start `1F 8B 08 00` with its whole header,
+//! or anywhere but the first call after the second member starts, or in a stream longer than one input chunk.
+//!
+//! What a decompressing `GZipStream` decodes and raises, by .NET 8's `DeflateStream` call pattern over zlib's gzip
+//! inflate. Entry point: `copy_to`.
 
 use al_builtins::native::{Signal, unsupported};
-use flate2::{Crc, Decompress, FlushDecompress, Status};
+use flate2::{Decompress, FlushDecompress, Status};
 
-const MAGIC: [u8; 2] = [0x1f, 0x8b];
-/// The gzip header without its optional fields.
-const HEADER_LEN: usize = 10;
-/// Compression method 8 (deflate), the only one BC decodes in the corpus.
-const DEFLATE: u8 = 8;
-/// The plain text of GZipShortAndJoined.al:253, whose packed stream with a flipped byte (:262, :272) raises with
-/// nothing written: the only decoded length a CRC32 or size mismatch is measured at.
-const CORRUPT_MEMBER_TEXT_LEN: usize =
-    "corrupt me after the header corrupt me after the header corrupt me after the header".len();
-
-/// The plain gzip header of GZipShortAndJoined.al:188-197 followed by twenty bytes `fill` (:198-199, :214-215).
-const fn header_then_twenty(fill: u8) -> [u8; HEADER_LEN + 20] {
-    let header = [31, 139, 8, 0, 0, 0, 0, 0, 0, 3];
-    let mut stream = [fill; HEADER_LEN + 20];
-    let mut i = 0;
-    while i < HEADER_LEN {
-        stream[i] = header[i];
-        i += 1;
-    }
-    stream
+/// zlib's window bits for a gzip-only stream are 16 + 15 (.NET's `GZip_DefaultWindowBits`, 31).
+const WINDOW_BITS: u8 = 15;
+/// What a `GZipStream` decoded before it ended or raised.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Decoded {
+    /// The output of every `Inflate` call that did not raise, in order.
+    pub(super) bytes: Vec<u8>,
+    /// The last call raised InvalidData (zlib's `Z_DATA_ERROR`).
+    pub(super) raised: bool,
 }
-const HEADER_THEN_FF: [u8; HEADER_LEN + 20] = header_then_twenty(255);
-const HEADER_THEN_TEXT: [u8; HEADER_LEN + 20] = header_then_twenty(65);
 
-/// The whole streams GZipShortAndJoined.al:115-237 decompresses that the member decoder below does not answer:
-/// the ones shorter than a gzip header, and the measured corrupt ones. `true`: BC raises; `false`: an empty result.
-const MEASURED_STREAMS: [(&[u8], bool); 9] = [
-    (&[31], false),                                    // :121-123, :170
-    (&[65], false),                                    // :126-128, :171
-    (&[31, 139], false),                               // :131-134, :172
-    (&[31, 139, 8, 0, 0], false),                      // :137-143, :173
-    (&[1, 2, 3, 4, 5], true),                          // :146-152, :174
-    (&[31, 139, 8, 0, 0, 0, 0, 0, 0], false),          // :155-165, :175
-    (&HEADER_THEN_FF, true),                           // :188-201, :234
-    (&HEADER_THEN_TEXT, true),                         // :204-217, :235
-    (&[31, 139, 99, 0, 0, 0, 0, 0, 0, 3, 1, 2], true), // :220-233, :236
-];
-
-/// The error of `GZipStream.CopyTo` over data it cannot decode (PZGzip.al:201-205, GZipShortAndJoined.al:174, :234-236,
-/// :279-280).
-fn invalid_data<T>() -> Result<T, Signal> {
+/// The error of `GZipStream.CopyTo` over data zlib rejects (PZGzip.al:201-205, GZipShortAndJoined.al:174, :234-236,
+/// GZipTrailerMismatch.al:240).
+pub(super) fn invalid_data<T>() -> Result<T, Signal> {
     al_builtins::native::raise(
         "A call to System.IO.Compression.GZipStream.CopyTo failed with this message: The archive entry was compressed using an unsupported compression method.",
         "DotNetInvoke:InvalidData",
     )
 }
 
-/// The bytes of a gzip stream as `GZipStream.CopyTo` gives them.
-pub(super) fn inflate(bytes: &[u8]) -> Result<Vec<u8>, Signal> {
-    // An empty stream gives an empty result (PZGzip.al:224, :238).
-    if bytes.is_empty() {
-        return Ok(Vec::new());
-    }
-    match MEASURED_STREAMS.iter().find(|(s, _)| *s == bytes) {
-        Some((_, true)) => return invalid_data(),
-        Some((_, false)) => return Ok(Vec::new()),
-        None if bytes.len() < HEADER_LEN => {
-            return unsupported(
-                "GZipStream decompression of fewer than 10 bytes (the header is 10): BC's answer is not pinned",
-            );
-        }
-        None => {}
-    }
-    if bytes[..2] != MAGIC {
-        return invalid_data();
-    }
-    let mut out = Vec::new();
-    let mut rest = bytes;
-    // One member after the other (GZipShortAndJoined.al:285-308); bytes after a member that do not start another one
-    // are left alone (:312-343).
-    while rest.len() >= HEADER_LEN && rest[..2] == MAGIC {
-        let first = rest.len() == bytes.len();
-        match member(rest, first, &mut out)? {
-            Some(next) => rest = next,
-            None => break,
-        }
-    }
-    Ok(out)
+/// zlib's `Z_DATA_ERROR`: .NET raises InvalidData "The archive entry was compressed using an unsupported compression method."
+struct DataError;
+
+/// .NET 8's `System.IO.Compression.Inflater` over one gzip stream: the input it holds, whether it finished, and the members
+/// it started after the first.
+struct Inflater<'a> {
+    z: Decompress,
+    input: &'a [u8],
+    finished: bool,
+    member: usize,
+    /// The member being decoded started with `1F 8B 08 00` and its whole 10-byte header in the input it was reset over.
+    plain_header: bool,
+    calls_in_member: usize,
 }
 
-/// Decodes the member at the start of `bytes` onto `out`; the bytes after it, or `None` when the stream ends inside it.
-/// `first`: the member starts the stream.
-fn member<'a>(bytes: &'a [u8], first: bool, out: &mut Vec<u8>) -> Result<Option<&'a [u8]>, Signal> {
-    let (method, flags) = (bytes[2], bytes[3]);
-    let plain_first = first && flags == 0;
-    if method != DEFLATE {
-        return unsupported(format!(
-            "GZipStream decompression of a member with compression method {method}: BC's answer is not pinned"
-        ));
+impl<'a> Inflater<'a> {
+    fn new(stream: &[u8]) -> Self {
+        Inflater {
+            z: Decompress::new_gzip(WINDOW_BITS),
+            input: &[],
+            finished: false,
+            member: 1,
+            plain_header: plain_header(stream),
+            calls_in_member: 0,
+        }
     }
-    let Some(data) = member_data(bytes) else {
-        return Ok(None);
+
+    /// `NeedsInput`: zlib holds no input.
+    fn needs_input(&self) -> bool {
+        self.input.is_empty()
+    }
+
+    /// `SetInput`: an empty chunk changes nothing; any other clears `Finished`.
+    fn set_input(&mut self, chunk: &'a [u8]) {
+        if !chunk.is_empty() {
+            self.input = chunk;
+            self.finished = false;
+        }
+    }
+
+    /// One `Inflate` call with `space` bytes of output: the bytes it gives. At the end of a member with input left that
+    /// starts `1F` (and `8B` when there is a second byte), zlib starts over on it (`ResetStreamForLeftoverInput`); other
+    /// input left over is ignored.
+    fn inflate(&mut self, space: usize) -> Result<Vec<u8>, DataError> {
+        let mut out = vec![0; space];
+        let (in_before, out_before) = (self.z.total_in(), self.z.total_out());
+        self.calls_in_member += 1;
+        let status = self.z.decompress(self.input, &mut out, FlushDecompress::None);
+        self.input = &self.input[(self.z.total_in() - in_before) as usize..];
+        out.truncate((self.z.total_out() - out_before) as usize);
+        if status.map_err(|_| DataError)? == Status::StreamEnd {
+            self.finished = self.needs_input() || !self.starts_member();
+            if !self.finished {
+                self.z = Decompress::new_gzip(WINDOW_BITS);
+                self.member += 1;
+                self.plain_header = plain_header(self.input);
+                self.calls_in_member = 0;
+            }
+        }
+        Ok(out)
+    }
+
+    fn starts_member(&self) -> bool {
+        self.input[0] == 0x1f && self.input.get(1).is_none_or(|b| *b == 0x8b)
+    }
+}
+
+fn plain_header(bytes: &[u8]) -> bool {
+    bytes.len() >= 10 && bytes[..4] == [0x1f, 0x8b, 8, 0]
+}
+
+/// `GZipStream.CopyTo` with a buffer of `buffer` bytes (what `ArrayPool<byte>.Shared.Rent` gave for the size asked):
+/// the wrapped stream is read `buffer` bytes at a time, and each chunk is inflated into the buffer until zlib needs input
+/// or the stream finished (`DeflateStream.CopyToStream.Write`).
+pub(super) fn copy_to(stream: &[u8], buffer: usize) -> Result<Decoded, Signal> {
+    let mut inf = Inflater::new(stream);
+    let mut bytes = Vec::new();
+    for chunk in stream.chunks(buffer) {
+        inf.set_input(chunk);
+        while !inf.finished {
+            let out = match inf.inflate(buffer) {
+                Ok(out) => out,
+                Err(DataError) => return measured_raise(&inf, stream.len() <= buffer, bytes),
+            };
+            if !out.is_empty() {
+                bytes.extend(out);
+            } else if inf.needs_input() {
+                break;
+            }
+        }
+    }
+    Ok(Decoded { bytes, raised: false })
+}
+
+/// The raise of the call `inf` just made, with the `bytes` before it kept, when its shape is measured. `one_chunk`: the
+/// whole stream was one input chunk.
+fn measured_raise(inf: &Inflater, one_chunk: bool, bytes: Vec<u8>) -> Result<Decoded, Signal> {
+    let first_call = inf.member == 1 && inf.calls_in_member == 1;
+    let measured = match inf.member {
+        // GZipTrailerMismatch.al:440-446: header fields (and their errors) only on a member whose error the first call
+        // over the whole stream raises; a member with a plain header at any size and layout (the rest of the pins).
+        1 => inf.plain_header || (first_call && one_chunk),
+        // GZipTrailerMismatch.al:360-362, GZipTrailerSizes.al:303-304: the second member raises in the first call after it
+        // started, all in one input chunk; the first member's bytes are kept.
+        2 => inf.plain_header && inf.calls_in_member == 1 && one_chunk,
+        _ => false,
     };
-    let start = out.len();
-    let Some(used) = deflate(data, out)? else {
-        // A stream cut inside the deflate data gives what was decoded before the cut (PZGzip.al:227-239).
-        return Ok(None);
-    };
-    let trailer = &data[used..];
-    match trailer_matches(trailer, &out[start..]) {
-        Trailer::Matches => Ok(Some(&trailer[8..])),
-        Trailer::Cut => Ok(None),
-        Trailer::Differs if plain_first && trailer.len() == 8 && out.len() == CORRUPT_MEMBER_TEXT_LEN => {
-            // GZipShortAndJoined.al:241-281: a CRC32 mismatch (flip_byte_14) and a size mismatch (flip_last_crc_byte).
-            invalid_data()
-        }
-        Trailer::Differs => unsupported(
-            "GZipStream decompression of a member whose CRC32 or size does not match: what BC writes before its error is not pinned",
-        ),
+    if !measured {
+        return unsupported(
+            "GZipStream decompression that raises in a member with header flags, a later member or a later input chunk: what BC keeps before its error is not pinned",
+        );
     }
-}
-
-/// Decodes the raw deflate data of one member onto `out`: how many bytes of `data` it used, or `None` when the data
-/// ends before the member does.
-fn deflate(data: &[u8], out: &mut Vec<u8>) -> Result<Option<usize>, Signal> {
-    let mut d = Decompress::new(false);
-    loop {
-        out.reserve(8192);
-        let (in_before, out_before) = (d.total_in(), d.total_out());
-        let status = d
-            .decompress_vec(&data[d.total_in() as usize..], out, FlushDecompress::None)
-            .map_err(|_| {
-                Signal::unsupported("GZipStream decompression of corrupt data: the error BC raises is not pinned")
-            })?;
-        if status == Status::StreamEnd {
-            return Ok(Some(d.total_in() as usize));
-        }
-        if d.total_in() == in_before && d.total_out() == out_before {
-            return Ok(None);
-        }
-    }
-}
-
-enum Trailer {
-    Matches,
-    Differs,
-    /// Fewer than 8 bytes, with a CRC32 that matches when its 4 bytes are there: the stream ends as a cut one does.
-    Cut,
-}
-
-/// Compares the CRC32 and size fields after a member's deflate data with what the member decoded to.
-fn trailer_matches(trailer: &[u8], decoded: &[u8]) -> Trailer {
-    let mut crc = Crc::new();
-    crc.update(decoded);
-    let expected = [crc.sum().to_le_bytes(), (decoded.len() as u32).to_le_bytes()].concat();
-    let n = trailer.len().min(8);
-    let present = if n >= 4 { n } else { 0 };
-    match (trailer[..present] == expected[..present], n) {
-        (true, 8) => Trailer::Matches,
-        (true, _) => Trailer::Cut,
-        (false, _) => Trailer::Differs,
-    }
-}
-
-/// The deflate data of the gzip member at the start of `bytes` (after the header and its optional fields).
-fn member_data(bytes: &[u8]) -> Option<&[u8]> {
-    let flags = bytes[3];
-    let mut at = HEADER_LEN;
-    if flags & 0x04 != 0 {
-        let n = u16::from_le_bytes([*bytes.get(at)?, *bytes.get(at + 1)?]) as usize;
-        at += 2 + n;
-    }
-    for bit in [0x08, 0x10] {
-        if flags & bit != 0 {
-            at += bytes.get(at..)?.iter().position(|b| *b == 0)? + 1;
-        }
-    }
-    if flags & 0x02 != 0 {
-        at += 2;
-    }
-    bytes.get(at..)
+    Ok(Decoded { bytes, raised: true })
 }
 
 #[cfg(test)]
