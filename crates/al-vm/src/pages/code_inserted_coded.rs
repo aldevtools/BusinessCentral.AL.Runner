@@ -447,8 +447,8 @@ impl Session {
         // the check takes any control with a TableRelation, the landing one of the last neighbor among them). The pages of
         // ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus pull request 1908, open) are
         // the exception, each by equality with one shape of each fact (`coded_joined_beside`, :602-:2275 and :3090-:3245), and
-        // the pages of its corpus follow-up (not yet opened), one fact moved on an `and` page each
-        // (ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al :33-:1598); another shape of
+        // the pages of its corpus follow-up (not yet opened), one fact moved on an `and` page and on an `or` page each
+        // (ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al :38-:2711); another shape of
         // those facts keeps this refusal (the neighbors of tests/neighbors/10169-joined-beside).
         let joined_alone = !(joined_page && (related_page || beside_unmeasured)) || joined_beside.is_some();
         drop(engine);
@@ -1915,7 +1915,8 @@ pub(super) enum RelationSixSlot {
     JoinedAction,
     /// An action with ApplicationArea, a Caption and an OnAction only: ClearNote of
     /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al (the corpus follow-up of pull
-    /// request 1908, not yet opened) :1540-:1543, in the slot of the second action (`JoinedBeside::RelationSixCaptioned`).
+    /// request 1908, not yet opened) :2499-:2502 and :2654-:2657, in the slot of the second action
+    /// (`JoinedBeside::RelationSixCaptioned`).
     CaptionedAction,
 }
 
@@ -2658,8 +2659,9 @@ impl Session {
         // (:378) and Total over a field of a temporary record with Caption, ToolTip and the same StyleExpr (:389). The
         // corpus follow-up of 1908 (not yet opened),
         // ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al, measures that part on the page
-        // with no Visible on an action (`JoinedBeside::CueUnjoined`, :33, :1610), and beside the joined `and` the part of
-        // ListNewLineExtraCodeCodedCueGroupPart.al :197-:211 (`JoinedCue::Layout`, :589-:604, :1652): the Usage control over
+        // with no Visible on an action (`JoinedBeside::CueUnjoined`, :38, :2721), and beside either joined form the part of
+        // ListNewLineExtraCodeCodedCueGroupPart.al :197-:211 (`JoinedCue::Layout`, :832-:849, :2805, :2819): the Usage
+        // control over
         // a Text variable with ApplicationArea alone, then a cuegroup with no property holding the drill-down Hits alone.
         // Beside the joined Visible another cue part of main's arms keeps main's way.
         let described = |c: &ir::Control| {

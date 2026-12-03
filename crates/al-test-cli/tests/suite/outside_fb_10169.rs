@@ -65,7 +65,8 @@ fn issue_10169_joined_visible_beside_shapes() {
 }
 
 /// Beyond the follow-up, run on BC 29.1 (3 runs of 3, each shows and saves the row) but not measured in the corpus this
-/// round: two facts at once, a background task that fails, and an array of three elements. Each keeps its refusal.
+/// round: two facts at once and an array of three elements keep main's refusal; a background task that fails is refused
+/// when it fails.
 #[test]
 fn issue_10169_joined_visible_beside_unmeasured_refused() {
     const REFUSED: &str =
@@ -74,6 +75,12 @@ fn issue_10169_joined_visible_beside_unmeasured_refused() {
     let o = super::outside_fb_8712::outcomes(&src, "LT NW9 Refusal Neighbor Tests");
     assert_eq!(o.len(), 3);
     for (name, r, _) in &o {
-        super::outside_fb_8712::assert_main_refusal(name, r);
+        match name.as_str() {
+            "NewLine_FailingBackgroundTaskBesideActionVisibleJoinedWithAnd" => assert!(
+                matches!(r, Outcome::NotRun(why) if why.starts_with("a page background task that failed on a List page")),
+                "{name}: {r:?}"
+            ),
+            _ => super::outside_fb_8712::assert_main_refusal(name, r),
+        }
     }
 }
