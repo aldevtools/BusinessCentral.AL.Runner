@@ -56,6 +56,7 @@ mod legacy_guid;
 mod linked_view;
 mod pass;
 mod plain_tree;
+mod prefixed_import;
 mod root_nested;
 mod run_request;
 mod sequence;
@@ -95,6 +96,12 @@ fn xerr(message: impl Into<String>, code: &str) -> Signal {
         call_stack: String::new(),
         ..Default::default()
     }))
+}
+
+/// The schema error of an attribute `name` (`uri:local` for one in a namespace) that its element does not declare
+/// (lt-xmlport-query-datatransfer/XpTImportBasic.al:682 Import_AttributeOnItem).
+fn attribute_not_declared(name: &str) -> Signal {
+    schema_error(format!("The '{name}' attribute is not declared."))
 }
 
 /// xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_SchemaMismatch_ThrowsXmlPortInvalidXml

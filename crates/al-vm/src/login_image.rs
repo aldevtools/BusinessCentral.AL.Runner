@@ -30,6 +30,7 @@ use crate::Session;
 mod arena;
 pub(crate) mod fields;
 mod freeze;
+mod json;
 mod library;
 mod plain;
 mod record;
@@ -375,6 +376,14 @@ impl Session {
             return Some("global_group1");
         }
         (!self.temp_blob_impl_fields.as_new()).then_some("temp_blob_impl_fields")
+    }
+}
+
+impl LoginImage {
+    /// Whether the image holds a node of a JSON tree (`json.rs`).
+    pub(crate) fn holds_json(&self) -> bool {
+        use arena::Node;
+        (self.arena.nodes.iter()).any(|n| matches!(n, Node::Library(_, library::LibraryNode::Json(_))))
     }
 }
 

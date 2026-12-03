@@ -123,11 +123,30 @@ pub trait Ctx: FormatCtx {
         Ok(None)
     }
 
+    /// [`Self::translated_app_text`] with the `maxwidth` of the unit, when the file of the language's own culture gives the
+    /// text and the unit has one. A context without a program has none.
+    fn translated_label_unit(
+        &self,
+        app: &str,
+        what: &str,
+        xliff: &str,
+    ) -> Result<Option<(String, Option<u32>)>, Signal> {
+        Ok(self.translated_app_text(app, what, xliff)?.map(|text| (text, None)))
+    }
+
     /// The OptionCaption list of field `field` of table `table` in the language in force, when a translation file gives one
     /// (ADR-053 step 2); `None` keeps the source captions. A context without a program has none.
     fn translated_option_caption(&self, table: i32, field: i32) -> Result<Option<String>, Signal> {
         let _ = (table, field);
         Ok(None)
+    }
+
+    /// Whether the source OptionCaption of a field that table `table` declares is the text a reader sees: the language in
+    /// force is 1033 and the table's app ships no translation file of that language (`conv::option_field_variant`). A
+    /// context without a program answers `false`.
+    fn source_option_captions_in_force(&self, table: i32) -> bool {
+        let _ = table;
+        false
     }
 
     /// `Error` with a text is about to raise: a context may refuse it where the error is not measured (al-vm, a CaptionClass
@@ -308,6 +327,15 @@ pub trait Ctx: FormatCtx {
     ) -> Option<Result<Option<crate::value::LibraryValue>, Signal>> {
         None
     }
+    /// [`Ctx::evaluate_record_id`] into a RecordId variable of the routine's `var` section or `var` parameter
+    /// (`System.EvaluateLocalVariable#1`), where a table number may stand in place of the name (corpus PR 1863).
+    fn evaluate_record_id_variable(
+        &mut self,
+        text: &str,
+        number: i64,
+    ) -> Option<Result<Option<crate::value::LibraryValue>, Signal>> {
+        self.evaluate_record_id(text, number)
+    }
     /// `Evaluate` into a TableFilter: the table `table` names (its name in any casing, or its number), with its fields.
     /// `Some(Ok(None))` where no single table has that name, `None` where the context has no program.
     fn table_filter_table(&mut self, _table: &str) -> Option<Result<Option<TableFilterTable>, Signal>> {
@@ -395,6 +423,7 @@ pub trait Ctx: FormatCtx {
             version: None,
             dependencies: Vec::new(),
             synthesized: true,
+            dependencies_assume: None,
         }
     }
     /// The installed app with this id.

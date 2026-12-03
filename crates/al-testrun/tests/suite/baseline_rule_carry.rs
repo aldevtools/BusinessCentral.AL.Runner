@@ -59,6 +59,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn run(check_baseline_rule: bool, required_isolation: bool) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],

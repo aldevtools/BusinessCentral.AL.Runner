@@ -131,6 +131,7 @@ fn texts() -> [String; 5] {
 
 fn manifest(publisher: &str) -> Manifest {
     Manifest {
+        implied_dependencies: Vec::new(),
         publisher: publisher.to_string(),
         version: "1.0.0.0".into(),
         resources: vec![],

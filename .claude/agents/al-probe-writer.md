@@ -25,6 +25,9 @@ could reach: open modes, page types, extension triggers and subscribers, types a
 call sequences, record states. A cell you leave out is a shape the runtime must refuse. Say which ones in
 your hand-over.
 
+A probe may be staffed for a PR's review findings. Then measure the shapes the review found as a matrix, in the
+context of that PR, so the implementer can serve what BC shows.
+
 ## Loop
 
 1. Write tests that only observe. Never type an expected value by hand.
