@@ -5,8 +5,8 @@
 //! Entry points: `read`, `NUMBERS`. It answers only the measured accepted shapes; every other text returns `None` and keeps
 //! the readers of `evaluate.rs`, which reject it as BC does for the measured rejected shapes.
 
-/// The format numbers the hex-group text was measured with: none (0), 0, 1, 2, 9 and 10
-/// (format-evaluate/EvaluateGuidHexGroupsBlanks.al:120-141, corpus PR 1863).
+/// The format numbers the hex-group text was measured with, corpus PR 1863: none (0), 0, 1, 2 and 10
+/// (format-evaluate/EvaluateGuidHexGroupsBlanks.al:120-127), 9 (EvaluateGuidHexGroups.al:69-70, EvaluateGuidHexGroupsBlanks.al:129).
 pub(super) const NUMBERS: [i64; 5] = [0, 1, 2, 9, 10];
 
 /// The Guid a hex-group text gives, for the shapes BC accepted in the probe: `{`, three groups, `,{`, eight bytes, `}}`, each
@@ -20,13 +20,15 @@ pub(super) const NUMBERS: [i64; 5] = [0, 1, 2, 9, 10];
 /// elsewhere and every other length are not measured and give `None`.
 pub(super) fn read(text: &str) -> Option<[u8; 16]> {
     let mut compact = String::with_capacity(text.len());
+    let mut previous = None;
     for c in text.chars() {
         match c {
             ' ' => {}
-            '\t' if compact.ends_with(',') => {}
+            '\t' if previous == Some(',') => {}
             c if c.is_whitespace() => return None,
             c => compact.push(c),
         }
+        previous = Some(c);
     }
     let inner = compact.strip_prefix('{')?.strip_suffix("}}")?;
     let (groups, bytes) = inner.split_once(",{")?;
@@ -138,6 +140,9 @@ mod tests {
             // Not measured: a tab after a brace, a line feed, 6 digits in a group not starting with 00, 4 in a byte.
             "{\t0x6B1F3C2E,0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
             "{0x6B1F3C2E,\n0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
+            // A tab after a blank after a comma, two tabs after a comma: only a tab right after a comma was measured (:96).
+            "{0x6B1F3C2E, \t0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
+            "{0x6B1F3C2E,\t\t0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
             "{0x6B1F3C2E,0x108D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
             "{0x6B1F3C2E,0x8D4A,0x4F6B,{0x009A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}",
         ] {

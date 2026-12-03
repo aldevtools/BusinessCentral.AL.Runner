@@ -280,6 +280,18 @@ codeunit 50494 "SXS Review"
           'No|{00000000-0000-0000-0000-000000000000}');
     end;
 
+    // Not measured: a tab after a blank after a comma, two tabs after a comma (only a tab right after a comma, G:96).
+    [Test]
+    procedure Guid_TabAfterBlankOrTab_KeepsMain()
+    var
+        Tab: Text[1];
+    begin
+        Tab[1] := 9;
+        Check(EvGuid('{0x6B1F3C2E, ' + Tab + '0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}') + '|' +
+          EvGuid('{0x6B1F3C2E,' + Tab + Tab + '0x8D4A,0x4F6B,{0x9A,0x1E,0x91,0x55,0x0C,0x0D,0xE0,0x01}}'),
+          'No|{00000000-0000-0000-0000-000000000000}|No|{00000000-0000-0000-0000-000000000000}');
+    end;
+
     // G:98-103: leading zeros past the length of a part.
     [Test]
     procedure Guid_Lengths()

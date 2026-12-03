@@ -243,3 +243,23 @@ fn unsupported_bracketed_filter(q: &str) -> Result<Vec<usize>, Signal> {
         "SetFilter on a RecordId field of the bracketed name `[{q}]` (not pinned for a filter)"
     )))
 }
+
+/// An empty value that is not quoted at `index` of `count` values of a key text, Evaluated into a RecordId variable
+/// (assumption `evaluate-record-id-variable-key-shapes`, corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumberReaders.al):
+/// the last of two or more on an Integer field is dropped, `Some(None)` (:547, :549, :577); one before the last on a Code
+/// field is the empty Code (:548-549). `None` for every other shape: the caller keeps its refusal.
+pub(crate) fn variable_empty_key_part(
+    ty: &al_builtins::value::RtType,
+    index: usize,
+    count: usize,
+) -> Option<Option<al_builtins::value::Value>> {
+    use al_builtins::assumptions::{Assumption, assume};
+    let last = index + 1 == count;
+    let part = match ty {
+        al_builtins::value::RtType::Integer if last && count > 1 => None,
+        al_builtins::value::RtType::Code(_) if !last => Some(al_builtins::value::Value::Code("".into())),
+        _ => return None,
+    };
+    assume(Assumption::EvaluateRecordIdVariableKeyShapes);
+    Some(part)
+}
