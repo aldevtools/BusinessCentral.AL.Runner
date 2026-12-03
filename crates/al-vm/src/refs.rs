@@ -187,13 +187,15 @@ impl Session {
         t: &TableDef,
         args: &[Value],
     ) -> Result<Value, Signal> {
-        // RecordRef.LockTable(true, true) raises the Wait = FALSE error (recordref-fieldref/recordref/RfTViews.al:314-322).
-        if matches!(args, [Value::Boolean(true), Value::Boolean(true)]) {
-            return Err(crate::recmeta::lock_table_bad_parm(t));
-        }
+        let (temporary, read_isolation) = {
+            let r = rec.borrow();
+            (r.temporary, r.read_isolation)
+        };
+        let via = crate::lock_table_wait::LockVia::RecordRef { read_isolation };
+        self.lock_table_wait_check(t, temporary, args, via)?;
         // What a RecordRef's LockTable does to its ReadIsolation is not pinned (only Record's is,
         // record/CvReadIsolationState.al:47-48).
-        if rec.borrow().read_isolation != 0 && !matches!(args.first(), Some(Value::Boolean(false))) {
+        if read_isolation != 0 {
             return unsupported("RecordRef.LockTable after a ReadIsolation was set (not pinned)");
         }
         let mut a: Vec<Value> = args.iter().take(1).cloned().collect();
@@ -1563,6 +1565,15 @@ impl Session {
         }
     }
 
+    /// FieldRef.SetRange or SetFilter (`method`) on the record `rec`: the record's method, with `setfilter_from_fieldref` set for
+    /// a SetFilter during the call (`records/option_caption_filter.rs`) and cleared after it.
+    fn fieldref_filter_op(&mut self, method: &str, rec: &Rec, a: &mut [Value]) -> Result<Value, Signal> {
+        self.setfilter_from_fieldref = method == "SetFilter";
+        let r = self.record_op_from_al(record_method(method), rec, a);
+        self.setfilter_from_fieldref = false;
+        r
+    }
+
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
@@ -1849,7 +1860,7 @@ impl Session {
                 self.media_fieldref_filter_argument(method, &field.ty, args)?;
                 let mut a = vec![Value::Integer(pos as i32)];
                 a.extend(args.iter().cloned());
-                let r = self.record_op_from_al(record_method(method), &rec, &mut a)?;
+                let r = self.fieldref_filter_op(method, &rec, &mut a)?;
                 self.relation_field_no_filter_set(&rec, Some(pos));
                 Ok(r)
             }
@@ -2158,7 +2169,18 @@ impl Session {
         // OptionCaption and OptionMembers of a field with OptionCaptionML are pinned (XTablePropsTests.al:192-196); the other methods
         // are not.
         let session_language = matches!(method, "OptionCaption" | "OptionMembers");
-        let Some((is_enum, members)) = self.members_of_field_in(t, pos, session_language)? else {
+        // The translated captions of an Enum field under a da-DK file (`enum_field_captions_translated`, its three readers).
+        let translated = matches!(
+            method,
+            "OptionCaption" | "GetEnumValueCaption" | "GetEnumValueCaptionFromOrdinalValue"
+        )
+        .then(|| self.enum_field_captions_translated(t, pos))
+        .flatten();
+        let found = match translated {
+            Some(members) => Some((true, members)),
+            None => self.members_of_field_in(t, pos, session_language)?,
+        };
+        let Some((is_enum, members)) = found else {
             return match method {
                 "IsEnum" => Ok(Value::Boolean(false)),
                 "EnumValueCount" => Ok(Value::Integer(0)),

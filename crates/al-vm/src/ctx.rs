@@ -171,8 +171,19 @@ impl al_builtins::native::Ctx for Session {
     fn translated_app_text(&self, app: &str, what: &str, xliff: &str) -> Result<Option<String>, Signal> {
         Session::translated_app_text(self, app, what, xliff)
     }
+    fn translated_label_unit(
+        &self,
+        app: &str,
+        what: &str,
+        xliff: &str,
+    ) -> Result<Option<(String, Option<u32>)>, Signal> {
+        Session::translated_label_unit(self, app, what, xliff)
+    }
     fn translated_option_caption(&self, table: i32, field: i32) -> Result<Option<String>, Signal> {
         Session::translated_option_caption(self, table, field)
+    }
+    fn source_option_captions_in_force(&self, table: i32) -> bool {
+        Session::source_option_captions_in_force(self, table)
     }
 
     fn http_send(
@@ -716,7 +727,7 @@ impl al_builtins::native::Ctx for Session {
             .map(|pos| {
                 let f = &def.fields[pos];
                 let mut class_caption = None;
-                let caption = match self.field_caption_written(&def, pos) {
+                let caption = match self.field_caption_written(&def, pos, false) {
                     Ok(crate::recmeta::WrittenCaption::Text(c)) => Ok(c),
                     Ok(written) => {
                         if matches!(written, crate::recmeta::WrittenCaption::Class(_)) {

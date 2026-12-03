@@ -257,7 +257,7 @@ const METHODS: &[(&str, &str)] = &[
     ("Time", "Hour Millisecond Minute Second ToText"),
     (
         "Variant",
-        "FromTextConstant FromTransactionType Into IntoInteger IntoOption IsAction IsAutomation \
+        "FromOptionField FromTextConstant FromTransactionType Into IntoInteger IntoOption IsAction IsAutomation \
          IsBigInteger IsBinary IsBoolean IsByte IsChar IsClientType IsCode IsCodeunit IsDataClassification \
          IsDataClassificationType IsDate IsDateFormula IsDateTime IsDecimal IsDefaultLayout IsDictionary \
          IsDotNet IsDuration IsExecutionMode IsFieldRef IsFile IsFilterPageBuilder IsGuid IsInStream \

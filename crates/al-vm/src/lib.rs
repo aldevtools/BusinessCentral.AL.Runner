@@ -24,6 +24,7 @@ mod clientless;
 mod consistent_marks;
 mod decimal_column;
 mod get_key_value;
+mod lock_table_wait;
 mod package_data;
 mod partial_gone;
 mod placeholder_files;
@@ -96,6 +97,7 @@ mod ext_validate_order;
 mod faultsite;
 mod fieldref_length;
 mod fieldref_media_filter;
+mod fieldref_option_text;
 mod fieldref_validate;
 mod fieldref_value_into;
 mod filter_text_arg;
@@ -169,6 +171,7 @@ pub(crate) mod missing_object;
 mod report_save;
 mod reports;
 mod resource_reads;
+mod row_writes;
 mod run_page_link_open;
 mod session_fields;
 mod sessionops;
@@ -1011,9 +1014,9 @@ pub struct Session {
     /// How many `Randomize()` calls without a seed the session has seen.
     pub(crate) unseeded_randomizes: i32,
     pub(crate) next_row_version: i64,
-    /// How many Delete calls and DeleteAll calls that found a row have reached the store, and every Truncate call (on an empty
-    /// table too): with `next_row_version`, it tells whether code wrote.
-    pub(crate) deletes: u64,
+    /// The write clock (al-data `row_writes.rs`): every write that stamps a row, every Delete and DeleteAll call that found a
+    /// row and every Truncate call (on an empty table too) moves it; page code reads it to tell whether code wrote.
+    pub(crate) writes: al_data::memory::WriteClock,
     /// How many times the store rolled back (`rollback_transaction`): a rollback takes rows back and moves neither count above.
     pub(crate) rollbacks: u64,
     /// The highest SystemRowVersion install code gave a row (`Session::mark_install_end`): a row at or below it was
@@ -1054,6 +1057,9 @@ pub struct Session {
     /// The measured `Insert(true)` and `Delete(true)` calls still running, newest last (`records/insert_delete_xrec.rs`
     /// `CallXRec`, which drops its entry when the call ends).
     pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
+    /// The `call_stack` lengths at which a table's own `OnInsert` or `OnDelete` of a single statement runs, innermost last
+    /// (`records/insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`).
+    pub(crate) statement_table_triggers: Vec<usize>,
     /// A row of a `ModifyAll(.., true)` whose xRec gets the primary key runs now (`records/same_dep_cell.rs`
     /// `Session::same_dep_bulk_row`, `BulkServe::XRecKey`); set and restored around the row's Modify (`recmeta.rs`
     /// `modify_all_rows`).
@@ -1144,6 +1150,9 @@ pub struct Session {
     pub(crate) record_calls: Vec<crate::permission_bulk_no_match::RecordCall>,
     /// Set by AL code's `Record.SetFilter` right before `record_op_from_al`, taken by the SetFilter of `record_op_inner`.
     pub(crate) setfilter_from_al: bool,
+    /// Set by `FieldRef.SetFilter` right before `record_op_from_al`, taken by the SetFilter of `record_op_inner`
+    /// (`records/option_caption_filter.rs`).
+    pub(crate) setfilter_from_fieldref: bool,
     /// True while the fields of `SetAutoCalcFields` are calculated after a read: that read is allowed (Y24PermReads.al
     /// Y24_P15_FlowFieldsNothingOnSource, `autocalc_findfirst`).
     pub(crate) permission_autocalc: bool,
@@ -1435,16 +1444,7 @@ impl Session {
         let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
-        let mut store = al_data::memory::MemStore::with_virtual_tables(Rc::new(platform::Providers::new(
-            &engine,
-            ident.clone(),
-            event_stats.clone(),
-            media.clone(),
-        )))
-        .as_database();
-        if let Some(td) = &engine.test_data {
-            store = store.with_backing(Rc::new(testdata::TestBacking::new(&engine, td.clone())));
-        }
+        let store = testdata::session_store(&engine, &ident, &event_stats, &media);
         let sequences = restored_sequences(&engine, &company);
         // A restored database hands out row versions after its own: every row a session writes sorts after the restored
         // rows, as on BC, where the counter is database wide (`TableProvider::last_row_version`).
@@ -1519,7 +1519,7 @@ impl Session {
             carried_draws: 0,
             unseeded_randomizes: 0,
             next_row_version: restored_row_version,
-            deletes: 0,
+            writes: al_data::memory::WriteClock::default(),
             rollbacks: 0,
             install_row_version: restored_row_version,
             restored_row_version,
@@ -1536,6 +1536,7 @@ impl Session {
             ext_xrec_triggers: 0,
             ext_before_watch: Default::default(),
             insert_delete_calls: Default::default(),
+            statement_table_triggers: Vec::new(),
             modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
             shared_proc_xrec: Vec::new(),
@@ -1609,6 +1610,7 @@ impl Session {
             permission_from_recordref: false,
             record_calls: Vec::new(),
             setfilter_from_al: false,
+            setfilter_from_fieldref: false,
             permission_autocalc: false,
             permission_page_calc: false,
             find_first_read: false,

@@ -164,7 +164,7 @@ impl Session {
             // Carried: the Baseline.
             next_row_version: _,
             // Counts read only as a difference around one call (pages.rs, pages/empty_part_rec.rs).
-            deletes: _,
+            writes: _,
             rollbacks: _,
             install_row_version: _,
             // Made from the engine's test data, the same in every session of the run.
@@ -183,6 +183,7 @@ impl Session {
             ext_xrec_triggers: _,
             ext_before_watch: _,
             insert_delete_calls: _,
+            statement_table_triggers: _,
             modify_all_pk_xrec: _,
             row_code_unmeasured: _,
             shared_proc_xrec: _,
@@ -221,6 +222,7 @@ impl Session {
             permission_from_recordref: _,
             record_calls: _,
             setfilter_from_al: _,
+            setfilter_from_fieldref: _,
             permission_autocalc: _,
             permission_page_calc: _,
             find_first_read: _,

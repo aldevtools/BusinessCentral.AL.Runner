@@ -9,8 +9,45 @@ pub(super) fn write_to_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
         return Err(uninitialized("XmlNode"));
     }
     let h = recv_write_to(r)?;
-    a[0] = Value::Text(serialize(&h)?.into());
+    // A character XML 1.0 does not allow raises and leaves the Text as it was (XmlWriteToErrors.al:672 State_Text_Variable).
+    let written = serialize_checked(&h, true)?.map_err(|bad| unwritable(&h, &bad))?;
+    a[0] = Value::Text(written.into());
     Ok(Value::Boolean(true))
+}
+
+/// The error of `WriteTo` for the character `bad` names. Pinned for a document without a declaration whose only child is an
+/// element without a namespace, prefix or attributes that holds one text with U+0001 or U+000B (xml/XmlDocReadWrite.al:878,
+/// corpus:"LT XmT Doc ReadWrite"/WriteTo_Char_Not_Allowed_In_Xml); every other shape [`serialize_checked`] stops at is assumed
+/// (`xml-invalid-chars`).
+fn unwritable(h: &Handle, bad: &Unwritable) -> Signal {
+    if !(bad.in_text && matches!(bad.c, '\u{1}' | '\u{B}') && is_pinned_document(h)) {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlInvalidChars);
+    }
+    nav_argument()
+}
+
+/// The document of the pin: no declaration, one child, an element without a namespace, prefix or attributes whose only child is
+/// a text.
+fn is_pinned_document(doc: &Handle) -> bool {
+    let (decl, kids) = match with(doc, |d| match d {
+        XData::Document { decl, children } => Some((decl.is_none(), children.clone())),
+        _ => None,
+    }) {
+        Some(v) => v,
+        None => return false,
+    };
+    let [root] = kids.as_slice() else { return false };
+    let inner = with(root, |d| match d {
+        XData::Element {
+            prefix,
+            ns,
+            attrs,
+            children,
+            ..
+        } if prefix.is_empty() && ns.is_empty() && attrs.is_empty() => Some(children.clone()),
+        _ => None,
+    });
+    decl && matches!(inner.as_deref(), Some([t]) if with(t, |d| matches!(d, XData::Text(_))))
 }
 
 /// `WriteTo(XmlWriteOptions, var Text)`.
@@ -83,10 +120,25 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         },
         Some(_) => return unsupported("WriteTo with something that is not an XmlWriteOptions"),
     };
-    let text = serialize_with(&h, indent)?;
+    // `measured_stream`: a receiver and a stream corpus PR 1856 measured after other bytes. `partial`: the stream is left as it
+    // measured after the error; otherwise the text is written whole, as on main.
+    let measured_stream = options.is_none() && state_measured_kind(&h) && measured_written_stream(&a[stream])?;
+    let (mut text, mut bad, mut partial) = match options {
+        Some(_) => (serialize_with(&h, indent)?, None, false),
+        None => match serialize_checked(&h, indent)? {
+            Ok(text) => (text, None, false),
+            Err(bad) => match stream_unwritable(&h, &bad) {
+                // The error is not measured: written whole, as on main.
+                None => (serialize_with(&h, indent)?, None, false),
+                Some(kept) if measured_stream => (kept, Some(bad), true),
+                // The error is measured, the stream after it is not: main's bytes, then the error.
+                Some(_) => (serialize_with(&h, indent)?, Some(bad), false),
+            },
+        },
+    };
     let is_doc = with(&h, |d| matches!(d, XData::Document { .. }));
     let mut utf16 = false;
-    let text = if is_doc && !text.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"") {
+    text = if is_doc && !text.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"") {
         match outstream_declaration(&h, options) {
             Some(OutDecl::AddUtf8) => text.replacen(
                 "<?xml version=\"1.0\" encoding=\"utf-16\"?>",
@@ -107,17 +159,41 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     } else {
         text
     };
+    if bad.is_some() && utf16 {
+        // Not measured for a UTF-16 document: written whole, as on main.
+        (text, bad, partial) = (serialize_with(&h, indent)?, None, false);
+    }
+    // A document or element writes after the bytes of the measured stream without a byte order mark (assumed
+    // `xml-write-to-outstream-state`, XmlWriteToErrors.al:690 `valid`, 40 and 80 bytes). Every other stream keeps main's mark.
+    let appends = !utf16 && measured_stream && matches!(kind(&h), "XmlDocument" | "XmlElement");
+    if appends || partial {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToOutStreamState);
+    }
     let bytes = if utf16 {
         let mut b = vec![0xFF, 0xFE];
         for u in text.encode_utf16() {
             b.extend_from_slice(&u.to_le_bytes());
         }
         b
+    } else if appends {
+        text.as_bytes().to_vec()
     } else {
         let mut b = vec![0xEF, 0xBB, 0xBF];
         b.extend_from_slice(text.as_bytes());
         b
     };
+    if let (Some(bad), true) = (&bad, partial) {
+        // What was written before the text that holds the character stays in the stream, and the stream's position stays
+        // where it was (assumed `xml-write-to-outstream-state`, corpus PR 1856, XmlWriteToErrors.al:690 State_OutStream_Length).
+        // An XmlText writes nothing (`stream_unwritable`).
+        if !text.is_empty() {
+            let (b, _) = crate::stream::out_buf(Some(&mut a[stream]))?;
+            let pos = b.borrow().write_pos;
+            crate::stream::write_bytes(&b, &bytes);
+            b.borrow_mut().write_pos = pos;
+        }
+        return Err(unwritable(&h, bad));
+    }
     // A text, CDATA, comment or processing instruction leaves the stream where it was, as JSON does: a second WriteTo writes over the
     // first one's bytes (corpus:"LT P90 CData Read"/WriteTo_OutStream_TwiceIntoSameStream and its three siblings:
     // one copy, 16 bytes). Pinned for a stream nothing else was written to. A document and an element keep appending.
@@ -130,7 +206,46 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     } else {
         crate::stream::write_raw_bytes(&mut a[stream], &bytes)?;
     }
-    Ok(Value::Boolean(true))
+    match bad {
+        Some(bad) => Err(unwritable(&h, &bad)),
+        None => Ok(Value::Boolean(true)),
+    }
+}
+
+/// What `WriteTo(OutStream)` without options keeps of the text when [`serialize_checked`] stopped at `bad`: `Some` when it raises
+/// (assumed `xml-invalid-chars`). A document, an element or an XmlNode of one keeps what was written before the text value that
+/// holds the character (XmlWriteToErrors.al:690); an XmlText and an XmlComment keep nothing (:428, :446, :501, :690 `xmltext`).
+/// `None` for every other shape (a character in another place of a document or element): main's result, no error.
+fn stream_unwritable(h: &Handle, bad: &Unwritable) -> Option<String> {
+    match kind(h) {
+        "XmlDocument" | "XmlElement" if bad.in_text => Some(bad.written.clone()),
+        "XmlText" | "XmlComment" => Some(String::new()),
+        _ => None,
+    }
+}
+
+/// The receivers corpus PR 1856 measured the stream after the error of (XmlWriteToErrors.al:690: `element`, `document`, `node`
+/// of an element, `xmltext`). An XmlComment is not measured there.
+fn state_measured_kind(h: &Handle) -> bool {
+    matches!(kind(h), "XmlDocument" | "XmlElement" | "XmlText")
+}
+
+/// Whether `stream` is the one corpus PR 1856 measured `WriteTo(OutStream)` into after other bytes (XmlWriteToErrors.al:645-:705
+/// `StreamState`): `CreateOutStream` without an encoding on an empty Blob, one `WriteText` of 3 bytes through it, nothing else
+/// since. The facts, in order: the OutStream's encoding, that history ([`LineBreakHistory::one_text_write`]), the bytes, the
+/// position.
+///
+/// [`LineBreakHistory::one_text_write`]: crate::stream_line_breaks::LineBreakHistory::one_text_write
+fn measured_written_stream(stream: &Value) -> Result<bool, Signal> {
+    let (b, enc) = crate::stream::out_buf(Some(&mut stream.clone()))?;
+    let buf = b.borrow();
+    let facts = (
+        enc,
+        buf.line_breaks.one_text_write(buf.content_edits),
+        buf.bytes.len(),
+        buf.write_pos,
+    );
+    Ok(facts == (crate::stream::Encoding::MsDos, true, 3, 3))
 }
 
 /// What `WriteTo(OutStream)` does with the declaration of a document that does not say `utf-8`.

@@ -60,6 +60,38 @@ impl Session {
             && !self.install_scope
     }
 
+    /// The read-side checks of a record operation before it runs: the unseeded-read, coverage and company-table refusals.
+    fn read_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
+        if matches!(
+            method,
+            RecordOp::Find
+                | RecordOp::FindFirst
+                | RecordOp::FindLast
+                | RecordOp::FindSet
+                | RecordOp::Next
+                | RecordOp::Count
+                | RecordOp::IsEmpty
+                | RecordOp::CalcSums
+        ) {
+            let temporary = rec.borrow().temporary;
+            self.unseeded_read(t, temporary, method.name())?;
+            self.coverage_read(t, temporary)?;
+            // `Count` stays answered (it counts only the companies the runtime knows): refusing it loses the baseline case
+            // session-system/TestProbeSessionMiscContracts.al:Company_Names (69815, `Count() >= 1`). Kept, not pinned.
+            if !temporary && self.is_company_table(t) && method != RecordOp::Count {
+                self.company_table_read(rec, method.name())?;
+            }
+        }
+        if matches!(
+            method,
+            RecordOp::Get | RecordOp::GetBySystemId | RecordOp::CalcFields | RecordOp::LoadFields
+        ) {
+            let temporary = rec.borrow().temporary;
+            self.coverage_read(t, temporary)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.connection_check(rec)?;
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
@@ -87,33 +119,7 @@ impl Session {
             self.note_watch_site(t.object);
         }
         self.note_row_code_record_op(method, rec);
-        if matches!(
-            method,
-            RecordOp::Find
-                | RecordOp::FindFirst
-                | RecordOp::FindLast
-                | RecordOp::FindSet
-                | RecordOp::Next
-                | RecordOp::Count
-                | RecordOp::IsEmpty
-                | RecordOp::CalcSums
-        ) {
-            let temporary = rec.borrow().temporary;
-            self.unseeded_read(&t, temporary, method.name())?;
-            self.coverage_read(&t, temporary)?;
-            // `Count` stays answered (it counts only the companies the runtime knows): refusing it loses the baseline case
-            // session-system/TestProbeSessionMiscContracts.al:Company_Names (69815, `Count() >= 1`). Kept, not pinned.
-            if !temporary && self.is_company_table(&t) && method != RecordOp::Count {
-                self.company_table_read(rec, method.name())?;
-            }
-        }
-        if matches!(
-            method,
-            RecordOp::Get | RecordOp::GetBySystemId | RecordOp::CalcFields | RecordOp::LoadFields
-        ) {
-            let temporary = rec.borrow().temporary;
-            self.coverage_read(&t, temporary)?;
-        }
+        self.read_checks(method, rec, &t)?;
         let cx = self.cx_for(rec, &t)?;
         // A Count or IsEmpty of a table whose demo rows the corpus database holds, before the session's own code wrote to it:
         // BC counts 1 Company Information row and 36 Accounting Period rows (session-system/company/
@@ -493,7 +499,8 @@ impl Session {
                     // The extension's triggers bracket the base table's own (tableextensiontrigger/
                     // TestTableExtensionTableTriggers_Tests.al); Insert(false) runs none of them.
                     self.run_insert_delete_ext_trigger(&t, "OnBeforeInsert", rec, call.as_ref())?;
-                    self.run_insert_delete_table_trigger(&t, "OnInsert", rec, call.as_ref(), at_call, insert_xrec)?;
+                    let by = ByStatement::of(call.as_ref(), of_al);
+                    self.run_insert_delete_table_trigger(&t, "OnInsert", rec, by, at_call, insert_xrec)?;
                     self.document_service_insert(&t, rec)?;
                     self.run_insert_delete_ext_trigger(&t, "OnInsert", rec, call.as_ref())?;
                 }
@@ -566,7 +573,7 @@ impl Session {
                 }
                 self.check_code_storage(&t, rec, false)?;
                 self.sql_timestamp_before(&t, rec, None)?;
-                let old_version = self.bump_row_version(&t, rec);
+                let (old_version, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 self.sql_timestamp_after(&t, rec);
                 let stamped = self.stamp_insert(&t, rec);
                 // The key is chosen below the trigger: OnInsert starts with it still 0 and a
@@ -625,18 +632,16 @@ impl Session {
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
+                let store = self.store_for(rec)?;
+                store.mark_next_write(mark);
                 // A whole key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
-                match self
-                    .store_for(rec)?
+                match store
                     .insert_appending(&cx, &t, stored, appended_key::counter_gave_the_key(&t, auto, taken))
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
                     (InsertOutcome::Inserted, appended) => {
-                        if let Some(ops) = pre_ops {
-                            let plain = !run && auto.is_none() && rec.borrow().company.is_none();
-                            self.sql.pre_insert(t.object, plain, ops);
-                            self.sql.pre_inserted(al_data::memory::store_ops());
-                        }
+                        let plain = !run && auto.is_none() && rec.borrow().company.is_none();
+                        self.sql.pre_insert(t.object, plain, pre_ops);
                         self.note_insert(rec, &t, before, run);
                         self.queue_stored_row(rec, &t);
                         Self::blobs_after_insert(rec, &t, empty_blob, &never_loaded);
@@ -855,7 +860,7 @@ impl Session {
                 self.check_code_storage(&t, rec, true)?;
                 self.check_failed_insert_stale(&t, rec, stored_row.as_deref())?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
-                let old_version = self.modify_row_version(&t, rec, stored_row.as_deref());
+                let (old_version, mark) = self.marked(|s| s.modify_row_version(&t, rec, stored_row.as_deref()));
                 self.sql_timestamp_after(&t, rec);
                 let keeps_assigned = stored_row.as_deref().is_some_and(|s| {
                     crate::assigned_audit::modify_keeps_assigned_modified(&t, s, &rec.borrow().fields, &audit)
@@ -905,8 +910,9 @@ impl Session {
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 let before = self.store.change_counter();
-                match self
-                    .store_for(rec)?
+                let store = self.store_for(rec)?;
+                store.mark_next_write(mark);
+                match store
                     .modify(&cx, &t, stored)
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
@@ -1411,7 +1417,7 @@ impl Session {
                 Ok(Value::Null)
             }
             RecordOp::SetFilter => {
-                let from_al = std::mem::take(&mut self.setfilter_from_al);
+                let (from_al, fieldref) = self.take_setfilter_callers(args.len());
                 let pos = arg_pos(args, 0)?;
                 rec.borrow_mut().position = None;
                 let ty = t.fields[pos].ty.clone();
@@ -1453,7 +1459,7 @@ impl Session {
                     Some(p) => p,
                     None => match self.measured_language_filter(shape.as_ref(), &t, pos)? {
                         Some(expr) => Ok(expr),
-                        None => parse(&text),
+                        None => self.option_caption_parse(shape.as_ref(), fieldref, &t, pos, &text, &parse),
                     },
                 };
                 // A Date text with a piece no filter reads asks `MakeDateFilter` subscribers first.
@@ -1578,7 +1584,7 @@ impl Session {
                         return Err(self.option_negative_error(shape.as_ref(), &t, pos, &e));
                     }
                     Err(e) if e.starts_with(al_builtins::filter::OPTION_NOT_MEMBER) => {
-                        return Err(self.option_non_member_error(shape.as_ref(), &t, pos, &e));
+                        return Err(self.option_non_member_error(shape.as_ref(), fieldref, &text, &t, pos, &e));
                     }
                     Err(e) => return Err(Signal::unsupported(format!("SetFilter: {e}"))),
                 };
@@ -2010,7 +2016,7 @@ impl Session {
                 self.run_ext_trigger(&t, "OnRename", rec, Some(&xrec))?;
                 self.raise_deferred_auto_increment(&cx, &t, rec, &xrec, (&old_pk, &old), auto_increment_refusal)?;
                 self.blank_key_rename_raise(&t, rec, blank_key, &old)?;
-                let _ = self.bump_row_version(&t, rec);
+                let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
                 if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
@@ -2046,6 +2052,7 @@ impl Session {
                 // stamps it (record/TestRecordSystemId.al:752-775).
                 let same_key = ops::compare_keys(&old_pk, &Self::sql_key(rec, &t, &row))?;
                 let before_store = self.store.change_counter();
+                self.store_for(rec)?.mark_next_write(mark);
                 let outcome = if same_key {
                     match self
                         .store_for(rec)?
