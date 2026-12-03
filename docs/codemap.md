@@ -95,6 +95,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption: which member it names. Entry: `blank_text`.
 - `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid local or `var` parameter of the hex-group text .NET's `Guid.ToString("X")` writes… Entry: `read`, `NUMBERS`.
 - `evaluate/translated_caption.rs`: `Evaluate` into an Option field whose OptionCaption a translation file changes: the text read (`translated_member_text`) and the da-DK probe shapes read against the translated captions (`field`).
+- `metadata_not_found.rs`: The MetadataNotFound error text of a table number no table has. Entry: `metadata_not_found_text`.
 - `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
 - `filter_option_caption.rs`: The captions an Option filter value may name. Entries: `with_captions`, `member`.
@@ -448,6 +449,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
 - `fieldref_option_text.rs`: A member text given to FieldRef.Validate of an Option or Enum field. Entry: `fieldref_option_text`.
+- `recordid_key_values.rs`: The key text of `Evaluate(RecordId, ...)`: its split, and the reader of the key layouts corpus PR 1877 measures. Entry: `split_key_text`, `measured_key_values`.
 - `recordid_table_name.rs`: Table a RecordId text names beyond the exact name, and the RecordId of a table number no table has. Entry: `record_id_tables_bracketed`, `record_id_of_no_table`.
 - `relations.rs`: TableRelation: lookups, Validate checks… Entry: `field_relation`.
 - `rename.rs`: Rename propagation to related tables. Entry: `rename_references`.
