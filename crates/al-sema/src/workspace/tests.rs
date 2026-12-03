@@ -182,6 +182,7 @@ fn a_table_moved_to_another_app_does_not_make_its_name_ambiguous() {
     }
 }
 
+mod implied_use;
 mod interface_bases;
 mod relation_target;
 

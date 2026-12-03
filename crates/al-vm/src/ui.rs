@@ -850,6 +850,11 @@ impl Session {
             }
             return Ok(());
         }
+        // A capture (ADR-030) lists the Message calls of a test method too, the ones a handler takes and the ones that
+        // fail as Unhandled UI alike (al-runner issue 9984). Tooling output: AL code does not see it.
+        if self.ui_state.scope.is_some() {
+            self.cap_message(&text);
+        }
         self.dispatch_ui(UiKind::Message, &text.clone(), vec![Value::Text(text.into())])
             .map(|_| ())
     }
