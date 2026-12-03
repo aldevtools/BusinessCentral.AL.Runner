@@ -71,10 +71,17 @@ pub struct TableFilterTable {
     pub fields: Vec<TableFilterField>,
 }
 
-/// A field of a [`TableFilterTable`].
+/// Whether `name` starts with `text` in any casing: how a TableFilter text names a table or field by a prefix (corpus PR 1890,
+/// format-evaluate/tablefilter-neutral/TableFilterNameResolve.al TableName_Quotes_Case_Spaces and FieldName_Caption_Forms).
+pub fn table_filter_prefix(name: &str, text: &str) -> bool {
+    name.get(..text.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(text))
+}
+
 /// A member of an Option or Enum field: (ordinal, name, caption).
 pub type FieldMember = (i32, String, String);
 
+/// A field of a [`TableFilterTable`].
 pub struct TableFilterField {
     pub number: u32,
     pub name: String,
@@ -83,6 +90,8 @@ pub struct TableFilterField {
     /// For a field whose caption is a literal CaptionClass (`caption` is refused): its declared caption (the Caption property,
     /// else the English CaptionML, else its name), which the virtual Field table gives as its "Field Caption".
     pub class_caption: Option<String>,
+    /// The field declares a CaptionClass property (also one whose caption the runner reads, like `'3,<text>'`).
+    pub declares_caption_class: bool,
     pub ty: crate::value::RtType,
     /// An Option or Enum field's members as (ordinal, name, caption), or why reading them is refused; `Ok(None)` for other
     /// fields.

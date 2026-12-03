@@ -729,10 +729,15 @@ impl al_builtins::native::Ctx for Session {
             })
             .map(|(i, _)| i)
             .collect();
-        let [object] = objects.as_slice() else {
-            return Some(Ok(None));
+        let object = match objects.as_slice() {
+            [object] => *object,
+            [] if number.is_none() && !table.is_empty() => match table_name_prefix(heads, table) {
+                Some(object) => object,
+                None => return Some(Ok(None)),
+            },
+            _ => return Some(Ok(None)),
         };
-        let Some(def) = self.engine.tables.get(*object).cloned().flatten() else {
+        let Some(def) = self.engine.tables.get(object).cloned().flatten() else {
             return Some(Err(Signal::unsupported(format!(
                 "Evaluate into TableFilter of a table that was not compiled ({table})"
             ))));
@@ -741,7 +746,11 @@ impl al_builtins::native::Ctx for Session {
             .map(|pos| {
                 let f = &def.fields[pos];
                 let mut class_caption = None;
-                let caption = match self.field_caption_written(&def, pos, false) {
+                let caption = match crate::table_filter_captions::field(self, &def, pos) {
+                    Some(c) => Ok(crate::recmeta::WrittenCaption::Text(c)),
+                    None => self.field_caption_written(&def, pos, false),
+                };
+                let caption = match caption {
                     Ok(crate::recmeta::WrittenCaption::Text(c)) => Ok(c),
                     Ok(written) => {
                         if matches!(written, crate::recmeta::WrittenCaption::Class(_)) {
@@ -768,6 +777,7 @@ impl al_builtins::native::Ctx for Session {
                     name: f.name.clone(),
                     caption,
                     class_caption,
+                    declares_caption_class: self.field_property(&def, pos, "CaptionClass").is_some(),
                     ty: f.ty.clone(),
                     options,
                 }
@@ -775,7 +785,7 @@ impl al_builtins::native::Ctx for Session {
             .collect();
         Some(Ok(Some(TableFilterTable {
             name: def.name.clone(),
-            caption: self.caption(&def),
+            caption: crate::table_filter_captions::table(self, &def).unwrap_or_else(|| self.caption(&def)),
             fields,
         })))
     }
@@ -1078,6 +1088,22 @@ impl Session {
             ))),
         }
     }
+}
+
+/// The table a TableFilter text names by a prefix of its name: the lowest id among the tables whose name starts with `text`, in
+/// any casing, also in the middle of a word (corpus PR 1890, format-evaluate/tablefilter-neutral/TableFilterNameResolve.al:
+/// TableName_PrefixOrder `TNR Ord` gives `TNR Ord B` 82928, not `TNR Ord A` 82929; `TNR Do` gives `TNR Doc XYZ`;
+/// TableName_Caption_Number `TNR Prefix` gives `TNR Prefix Long`). The caller asks only when no table name equals the text.
+/// Runs under the assumption tablefilter-name-prefix until a bump pins that file.
+fn table_name_prefix(heads: &[al_ir::ObjectHead], text: &str) -> Option<usize> {
+    let (object, _) = heads
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| o.is_kind(al_ir::ObjKind::Table) && al_builtins::native::table_filter_prefix(&o.name, text))
+        .filter_map(|(i, o)| Some((i, o.id?)))
+        .min_by_key(|(_, id)| *id)?;
+    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TablefilterNamePrefix);
+    Some(object)
 }
 
 #[cfg(test)]
