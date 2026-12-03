@@ -5,6 +5,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+mod support;
+
 struct Server {
     child: Child,
     stdin: Option<ChildStdin>,
@@ -896,6 +898,37 @@ fn execute_runs_inline_code_against_the_apps_under_source_paths() {
         (Some(3), json!([])),
         "{r}"
     );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// Issue 9987, review: the codeunit a statement list is wrapped in takes an id no codeunit of the compiled workspace
+/// has, those of a dependency package of an app under `sourcePaths` included (here one in the app's `.alpackages`).
+#[test]
+fn the_wrapper_codeunit_avoids_the_ids_of_a_dependency_package() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = d.path().join("lib");
+    write(
+        &lib,
+        "app.json",
+        r#"{"id":"33333333-0000-0000-0000-000000000002","name":"Lib","publisher":"Test","version":"1.0.0.0","dependencies":[{"id":"33333333-0000-0000-0000-000000000001","name":"Dep","publisher":"Fixture","version":"1.0.0.0"}]}"#,
+    );
+    write(&lib, "src/L.al", "codeunit 50200 \"Lib Cu\" { }");
+    let dep = support::app("33333333-0000-0000-0000-000000000001", "Dep", "codeunit 50100 \"Dep Cu\" { }");
+    std::fs::create_dir_all(lib.join(".alpackages")).unwrap();
+    std::fs::write(lib.join(".alpackages/Fixture_Dep_1.0.0.0.Source.zip"), dep).unwrap();
+    let mut s = started();
+    let ask = json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "Message(Format(Codeunit::\"AL Runner Inline Execute\"));"
+    });
+    s.send(ask.clone());
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    assert_eq!(r["tests"][0]["messages"], json!(["50000"]), "{r}");
+    // The same request on the kept compile gives the same id.
+    s.send(ask);
+    assert_eq!(s.line()["tests"][0]["messages"], json!(["50000"]));
     s.send(json!({"command": "shutdown"}));
     s.line();
 }
