@@ -156,9 +156,26 @@ impl Session {
                 .validated_by_codeunit(run, trigger)
                 .map(RecordSince::ValidatedByCodeunit);
         }
-        let steps = trigger == caller && chain == CellChain::Straight && self.codeunit_validate_steps(run, trigger);
-        (steps && self.fields_changed_by_assignment(run, rc))
+        self.validated_by_codeunit_steps(run, rc, trigger, caller, chain)
             .then_some(RecordSince::ValidatedByCodeunit(CodeunitValidate::Steps))
+    }
+
+    /// Whether the record `rc` went only through the composed steps of `codeunit_validate_steps` since the outermost Validate
+    /// `run` started, its trigger in frame `trigger` (= `caller`) on the codeunit chain, the fields changed only in Normal
+    /// fields. Also read by `cell_facts` (running_call_xrec.rs) where `record_since` found a pinned state no cell has for the
+    /// Validate's callers.
+    pub(super) fn validated_by_codeunit_steps(
+        &self,
+        run: &ValidateRun,
+        rc: &crate::records::Rec,
+        trigger: usize,
+        caller: usize,
+        chain: CellChain,
+    ) -> bool {
+        trigger == caller
+            && chain == CellChain::Straight
+            && self.codeunit_validate_steps(run, trigger)
+            && self.fields_changed_by_assignment(run, rc)
     }
 
     /// Whether the outermost Validate `run` (its trigger in frame `trigger`, a field OnValidate of the table) did on its own
@@ -299,7 +316,14 @@ impl Session {
 
     /// Who called the outermost Validate of a record of `table`, whose trigger runs in frame `caller`, when it is one
     /// `measured_cell` knows.
-    pub(super) fn validate_callers(&self, caller: usize, subscriber: bool, table: usize) -> Option<Callers> {
+    /// `tries_above`: the TryFunction frames of the measured transfers above frame `caller` (`callers_assumed`).
+    pub(super) fn validate_callers(
+        &self,
+        caller: usize,
+        subscriber: bool,
+        table: usize,
+        tries_above: usize,
+    ) -> Option<Callers> {
         if self.only_test_codeunit_frames(0, self.frames.len() - caller) {
             return Some(Callers::Test);
         }
@@ -307,7 +331,7 @@ impl Session {
         if caller <= base || caller > self.frames.len() || self.call_stack.len() != self.frames.len() {
             return None;
         }
-        if self.callers_assumed(caller, subscriber) {
+        if self.callers_assumed(caller, subscriber, tries_above) {
             let codeunit =
                 caller == base + 2 && self.test_procedure_at(base) && self.plain_codeunit_procedure_at(base + 1);
             return Some(if codeunit {

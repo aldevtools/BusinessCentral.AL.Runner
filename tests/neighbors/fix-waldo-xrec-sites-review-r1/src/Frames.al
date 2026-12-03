@@ -445,3 +445,30 @@ codeunit 51821 "NXR ManualTryFunctionBetween"
         H.Run('manual-try', '', false, 'T x=R1/OLD/MID;S x=R1/OLD/MID;S2 x=R1/OLD/MID;try=ok;T2 x=R1/OLD/MID;');
     end;
 }
+
+codeunit 51822 "NXR ManualBoundFromTest"
+{
+    Subtype = Test;
+
+    // ManualBound with the Validate called by the test procedure itself: the callers a changed record was measured with.
+    [Test]
+    procedure ManualBoundFromTest()
+    var
+        Row: Record "NXR Row";
+        Log: Codeunit "NXR Log";
+        Sub: Codeunit "NXR Manual Sub";
+    begin
+        BindSubscription(Sub);
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Val := 'OLD';
+        Row.Name := 'OLDN';
+        Row.Insert(false);
+        Log.Reset('manual', '');
+        Row.Get('R1');
+        Row.Name := 'MID';
+        Row.Validate(Val, 'NEW');
+        if Log.Text() <> 'T x=R1/OLD/MID;S x=R1/OLD/MID;S2 x=R1/OLD/MID;T2 x=R1/OLD/MID;' then
+            Error('log %1', Log.Text());
+    end;
+}
