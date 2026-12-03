@@ -76,10 +76,18 @@ pub struct TableFilterTable {
 /// What the context finds for the table part of a TableFilter text (see [`Ctx::table_filter_table`]).
 pub enum TableFilterLookup {
     Table(TableFilterTable),
-    /// No single table has that name or number.
+    /// No table has that name or number.
     NoTable,
-    /// The table found is one the run did not compile (a dependency table nothing reached): main's error text stays.
-    Uncompiled,
+    /// Main's error text stays: the table found is one the run did not compile (a dependency table nothing reached), or two
+    /// tables have that name or number (not measured).
+    KeepMain,
+}
+
+/// Whether a TableFilter table part is a number in form: an optional sign, then ASCII digits, also more than any integer
+/// holds. The name stages past the exact name do not read such a text (main's result stays for it).
+pub fn table_filter_number_text(text: &str) -> bool {
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// How a TableFilter text names a table or field name, compared with Unicode case rules (corpus PR 1890,

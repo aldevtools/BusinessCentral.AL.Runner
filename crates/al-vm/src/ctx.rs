@@ -712,11 +712,13 @@ impl al_builtins::native::Ctx for Session {
     }
     fn table_filter_table(&mut self, table: &str) -> Option<Result<al_builtins::native::TableFilterLookup, Signal>> {
         use al_builtins::native::{TableFilterField, TableFilterLookup, TableFilterTable};
-        let Some((object, folded)) = table_filter_object(self.engine.program.objects.heads(), table) else {
-            return Some(Ok(TableFilterLookup::NoTable));
+        let (object, folded) = match table_filter_object(self.engine.program.objects.heads(), table) {
+            TableFilterObject::One(object, folded) => (object, folded),
+            TableFilterObject::None => return Some(Ok(TableFilterLookup::NoTable)),
+            TableFilterObject::Several => return Some(Ok(TableFilterLookup::KeepMain)),
         };
         if self.engine.program.objects.heads()[object].is_shell_of(al_ir::ObjKind::Table) {
-            return Some(Ok(TableFilterLookup::Uncompiled));
+            return Some(Ok(TableFilterLookup::KeepMain));
         }
         if folded {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TablefilterNamePrefix);
@@ -1086,50 +1088,63 @@ impl Session {
     }
 }
 
-/// The object of the table a TableFilter table part names, with whether only the Unicode or prefix stage found it. Every table
-/// head is a candidate, also one the run did not compile (the caller keeps main's error for it): BC picks among all tables of
-/// the app and its dependencies, also those nothing references (corpus PR 1890, format-evaluate/tablefilter-neutral/
-/// TableFilterNameResolveR1.al:1621 LowestId_AcrossApps).
+/// What [`table_filter_object`] finds.
+enum TableFilterObject {
+    /// The object, with whether only the Unicode or prefix stage found it.
+    One(usize, bool),
+    None,
+    /// Two tables have the number or the name (in different apps): not measured, main's MetadataNotFound text stays.
+    Several,
+}
+
+/// The object of the table a TableFilter table part names. Every table head is a candidate, also one the run did not compile
+/// (the caller keeps main's error for it): BC picks among all tables of the app and its dependencies, also those nothing
+/// references (corpus PR 1890, format-evaluate/tablefilter-neutral/TableFilterNameResolveR1.al:1621 LowestId_AcrossApps).
 /// 1. A number: the table with that id (corpus:"TableFilter Evaluate Tests"/TableFilter_Evaluate_NumericIds_NormalizesValue).
 /// 2. The one table whose name equals the text in ASCII casing (corpus:"W4 Platform Tests"/TableFilterEvaluate_AcceptedForms).
+///    A number this does not find (a sign, or too many digits for an id) finds nothing, as on main.
 /// 3. Under the assumption tablefilter-name-prefix (`al_builtins::native::table_filter_name_match`): the one table whose name
 ///    equals it with Unicode case rules (TableFilterNameResolveR1.al:465 Unicode_TableNames `TNX ärger a`), else the lowest id
 ///    among the tables whose name starts with it, also in the middle of a word (TableFilterNameResolve.al TableName_PrefixOrder
 ///    `TNR Ord` gives `TNR Ord B` 82928, not `TNR Ord A` 82929; TableFilterNameResolveR1.al:781 DeclarationOrder_TablesAndFields,
 ///    :1621 LowestId_AcrossApps: a dependency table with a lower id wins, an exact name wins over a lower id).
-///
-/// Two tables of one name (in different apps) are not measured and stay main's MetadataNotFound.
-fn table_filter_object(heads: &[al_ir::ObjectHead], text: &str) -> Option<(usize, bool)> {
-    use al_builtins::native::{NameMatch, table_filter_name_match};
+fn table_filter_object(heads: &[al_ir::ObjectHead], text: &str) -> TableFilterObject {
+    use al_builtins::native::{NameMatch, table_filter_name_match, table_filter_number_text};
     let tables = || {
         heads
             .iter()
             .enumerate()
             .filter(|(_, o)| o.kind == al_ir::ObjKind::Table)
     };
-    let single = |found: Vec<usize>| match found.as_slice() {
-        [object] => Some(*object),
-        _ => None,
+    let found = |found: Vec<usize>, folded: bool| match found.as_slice() {
+        [] => TableFilterObject::None,
+        [object] => TableFilterObject::One(*object, folded),
+        _ => TableFilterObject::Several,
     };
     if let Ok(n) = text.parse::<u32>() {
-        return single(tables().filter(|(_, o)| o.id == Some(n)).map(|(i, _)| i).collect()).map(|o| (o, false));
+        return found(
+            tables().filter(|(_, o)| o.id == Some(n)).map(|(i, _)| i).collect(),
+            false,
+        );
     }
     let exact: Vec<usize> = tables()
         .filter(|(_, o)| o.name.eq_ignore_ascii_case(text))
         .map(|(i, _)| i)
         .collect();
-    if !exact.is_empty() {
-        return single(exact).map(|o| (o, false));
+    if !exact.is_empty() || table_filter_number_text(text) {
+        return found(exact, false);
     }
     let folded = |m: NameMatch| tables().filter(move |(_, o)| table_filter_name_match(&o.name, text) == Some(m));
     let equal: Vec<usize> = folded(NameMatch::Equal).map(|(i, _)| i).collect();
     if !equal.is_empty() {
-        return single(equal).map(|o| (o, true));
+        return found(equal, true);
     }
-    let (object, _) = folded(NameMatch::Prefix)
+    folded(NameMatch::Prefix)
         .filter_map(|(i, o)| Some((i, o.id?)))
-        .min_by_key(|(_, id)| *id)?;
-    Some((object, true))
+        .min_by_key(|(_, id)| *id)
+        .map_or(TableFilterObject::None, |(object, _)| {
+            TableFilterObject::One(object, true)
+        })
 }
 
 #[cfg(test)]

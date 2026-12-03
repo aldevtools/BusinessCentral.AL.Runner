@@ -1829,10 +1829,10 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
                 "Evaluate:MetadataNotFound",
             );
         }
-        Some(Ok(crate::native::TableFilterLookup::Uncompiled)) => {
+        Some(Ok(crate::native::TableFilterLookup::KeepMain)) => {
             return fail(
                 c,
-                table_filter_names::uncompiled(text, table),
+                table_filter_names::keep_main(text, table),
                 "Evaluate:MetadataNotFound",
             );
         }

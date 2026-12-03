@@ -23,6 +23,8 @@ pub(super) enum UnknownTable {
     Number(i32),
     /// Digits too many for a table id.
     Overflow,
+    /// Digits too many for a 64-bit number: main read it as a name (not measured).
+    TooLarge,
     /// Another negative number.
     OtherNumber,
 }
@@ -35,6 +37,7 @@ impl UnknownTable {
             Ok(n) if n >= -1 => Self::Number(n),
             Ok(_) => Self::OtherNumber,
             Err(_) if table.parse::<i64>().is_ok() => Self::Overflow,
+            Err(_) if crate::native::table_filter_number_text(table) => Self::TooLarge,
             Err(_) => Self::Name,
         }
     }
@@ -59,7 +62,8 @@ fn german(text: &str, more: &str) -> String {
 /// tail naming `Table <n>`, the number without its sign or leading zeros, and `Table -1` for too many digits
 /// (TableFilterNameResolve.al:436 NoMatch_RetUnknownNumber, :446 NoMatch_BareUnknownNumber; TableFilterNameResolveR1.al:802
 /// TableNumber_Forms, :843 TableNumber_Forms_Bare: `+50320`, `099499`, `0`, `-1`, `99999999999`). A number in German and any
-/// other negative number keep the head alone (main's text; not measured). The corpus PR 1890 texts run under the assumption
+/// other negative number keep the head alone, and a number too large for 64 bits the English text naming Table -1 in every
+/// language (main's texts; not measured). The corpus PR 1890 texts run under the assumption
 /// tablefilter-name-forms until a bump pins those files.
 pub(super) fn unknown_table(text: &str, table: UnknownTable, language: i32) -> String {
     match (table, language) {
@@ -70,7 +74,7 @@ pub(super) fn unknown_table(text: &str, table: UnknownTable, language: i32) -> S
                 " \\      Das Metadatenobjekt Table -1 wurde nicht gefunden.\\      Die Anwendung ist möglicherweise nicht mit dem aktuellen Compiler kompatibel. Bitte heben Sie die Veröffentlichung der Anwendung, die das Anwendungsobjekt Table -1 enthält, auf, und veröffentlichen Sie sie erneut. \\      Oder führen Sie ein technisches Upgrade der Anwendungsdatenbank mit gesetztem „Force“-Flag aus.\\    ",
             )
         }
-        (UnknownTable::Name, _) => english(text, &english_tail("-1")),
+        (UnknownTable::Name | UnknownTable::TooLarge, _) => english(text, &english_tail("-1")),
         (UnknownTable::Number(n), 1033) => {
             assume(Assumption::TablefilterNameForms);
             english(text, &english_tail(&n.to_string()))
@@ -83,9 +87,9 @@ pub(super) fn unknown_table(text: &str, table: UnknownTable, language: i32) -> S
     }
 }
 
-/// The MetadataNotFound message when the table found is one the run did not compile: main's text (a name names Table -1, a
-/// number gives the head alone), since the runner cannot read that table's fields.
-pub(super) fn uncompiled(text: &str, table: &str) -> String {
+/// The MetadataNotFound message of [`crate::native::TableFilterLookup::KeepMain`]: main's text (a name names Table -1, a
+/// 64-bit number gives the head alone).
+pub(super) fn keep_main(text: &str, table: &str) -> String {
     match table.parse::<i64>() {
         Err(_) => english(text, &english_tail("-1")),
         Ok(_) => english(text, ""),
@@ -218,9 +222,10 @@ fn find<'a>(def: &'a TableFilterTable, text: &str) -> Result<Option<&'a TableFil
         Err(Unmeasured) => return unknown(def),
     }
     // The probe's caption prefixes are on fields without a CaptionClass. A field before the found one that declares a
-    // CaptionClass is passed over when neither its stored caption nor its CaptionClass text starts with the text (R1.al:587
-    // CaptionClass_Prefix `plain_prefix` gives `Plain Cap` after `Pre Cls` (class `Cls Cap`) and `Cls Four Cap` (class
-    // `Cls Four Class`)); when one of them starts with it, or the runner does not read one, main's FieldNotFound stays.
+    // CaptionClass is passed over when neither its stored caption nor its CaptionClass text starts with the text
+    // (R1.al:587 and :599 CaptionClass_Prefix `plain_prefix` gives `Plain Cap` after `Pre Cls` (class `Cls Cap`) and
+    // `Cls Four Cap` (class `Cls Four Class`)); when one of them starts with it, or the runner does not read one, main's
+    // FieldNotFound stays.
     let caption_starts = |f: &TableFilterField| f.caption.as_ref().is_ok_and(|c| starts(c));
     let passed_over = |g: &TableFilterField| {
         plain_caption(g)
