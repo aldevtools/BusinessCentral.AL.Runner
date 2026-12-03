@@ -28,11 +28,14 @@
 //!
 //! The static reach of a write includes the subscribers of the `Global Triggers` database events. BC raises them only
 //! when `GetDatabaseTableTriggerSetup` enabled them for the table (record/TestTriggerDispatchOrder.al:125-165, al-vm
-//! `globaltriggers.rs`). So for a codeunit that ran in a session ([`note_stopped`]), the writes are those of its own
-//! reach without those subscribers ([`StoppedSession::own_writes`]) when its session answers that no write of any of
-//! them raises a `Global Triggers` event. The answer holds for BC's run only when nothing the codeunit does can change
-//! it: the reach of the setup subscribers is known, writes nothing and reads no table and no global the codeunit's reach
-//! or its run writes. Any other shape, and a codeunit refused before it started (no session), keeps the full reach.
+//! `globaltriggers.rs`). So for a codeunit that ran ([`note_stopped`]), the writes are those of its own reach without
+//! those subscribers when a scratch session, started from the codeunit's start state, answers for each of them that the
+//! write raises no `Global Triggers` event, and that answer is the one BC's write would get: the ask changed no row, hit
+//! no assumption, read none of these tables and made no NumberSequence or IsolatedStorage call; the own reach is known,
+//! writes no table not known statically, no SingleInstance global and no session state other than number sequences and
+//! isolated storage; the run changed no table outside it. Marked SingleInstance state the ask reads counts as it does at
+//! every write (al-vm `GlobalSetup::uses`). Any other shape, and a codeunit refused before it started (no session),
+//! keeps the full reach.
 //!
 //! What a chain codeunit that was not run as a whole leaves for the later codeunits (`not_run_link`):
 //! its OnRun's writes, under Disabled its tests' writes, under runner 130450 the numbers its tests
@@ -52,111 +55,108 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 thread_local! {
-    /// What the session of the last run link answered ([`note_stopped`]). The chain walk sets it to `Some(None)` before
-    /// a run link and takes it after (`chain_walk.rs`); `None`: no chain walk asks.
+    /// What the last run link left without its database events ([`note_stopped`]). The chain walk sets it to
+    /// `Some(None)` before a run link and takes it after (`chain_walk.rs`); `None`: no chain walk asks.
     pub(crate) static STOPPED: RefCell<Option<Option<StoppedSession>>> = const { RefCell::new(None) };
 }
 
-/// What the session of a chain codeunit that left nothing known (`Carried`) answered at its end, for [`not_run_link`].
-#[derive(Debug, Default)]
+/// What a chain codeunit that left nothing known (`Carried`) wrote, measured at its end ([`note_stopped`]).
+#[derive(Debug)]
 pub(crate) struct StoppedSession {
-    /// The tables its reach writes whose write raises no `Global Triggers` event (al-vm
-    /// `Session::write_raises_no_global_event`), asked with no row changed and no assumption reached.
-    quiet: BTreeSet<u32>,
-    /// The tables whose rows its run changed.
-    changed: BTreeSet<u32>,
+    /// The roots it was measured for ([`link_roots`]).
+    onrun_only: bool,
+    /// The tables its own reach writes, none of whose writes raises a `Global Triggers` event.
+    writes: BTreeSet<u32>,
+    /// Its own reach changes isolated storage or a number sequence.
+    storage: bool,
 }
 
-/// The reach of the subscribers of `Global Triggers` `GetDatabaseTableTriggerSetup` and `GetGlobalTableTriggerMask`:
-/// the code a session's first write of a table runs to ask its setup. Kept per engine.
-struct SetupAskReach(ReachFacts);
-
-impl SetupAskReach {
-    fn new(engine: &al_vm::Engine, lowered: &Lowered, index: &ReachIndex) -> SetupAskReach {
-        let events = &engine.events;
-        let roots: Vec<(usize, usize)> = ["getdatabasetabletriggersetup", "getglobaltabletriggermask"]
-            .iter()
-            .filter_map(|e| events.subscribers.get(&(events.global_key, e.to_string())))
-            .flatten()
-            .map(|s| (s.object, s.routine))
-            .collect();
-        SetupAskReach(union_reach_facts_without_database_events(
-            events,
-            lowered,
-            index,
-            &roots,
-            &[],
-        ))
+/// The routines whose writes chain codeunit `oi` leaves: its OnRun trigger when `onrun_only`, else its tests and the
+/// handler functions they name too.
+fn link_roots(lowered: &Lowered, oi: usize, onrun_only: bool) -> Vec<(usize, usize)> {
+    match onrun_only {
+        true => (lowered.program.objects[oi].routines.iter())
+            .position(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"))
+            .map(|r| (oi, r))
+            .into_iter()
+            .collect(),
+        false => super::handlers::unit_roots(lowered, oi, true),
     }
 }
 
-impl StoppedSession {
-    /// What the roots `roots` write, and whether they change isolated storage or a number sequence, without the
-    /// `Global Triggers` database events: when the own reach is known, the session answered for each table it writes
-    /// that the write raises no event, and nothing the codeunit does can change that answer (the module header).
-    /// `None`: the full reach counts.
-    fn own_writes(
-        &self,
-        engine: &al_vm::Engine,
-        lowered: &Lowered,
-        index: &ReachIndex,
-        roots: &[(usize, usize)],
-    ) -> Option<(BTreeSet<u32>, bool)> {
-        let own = union_reach_facts_without_database_events(&engine.events, lowered, index, roots, &[]);
-        let ask = &engine.derived(|| SetupAskReach::new(engine, lowered, index)).0;
-        let own_known = own.unknown.is_none() && !own.writes_any && own.writes.is_subset(&self.quiet);
-        let ask_writes_nothing = ask.unknown.is_none()
-            && !ask.writes_any
-            && ask.writes.is_empty()
-            && ask.state_writes == 0
-            && ask.globals_written.is_empty();
-        let ask_unchanged = !ask.reads_any
-            && ask.touched.is_disjoint(&own.writes)
-            && ask.touched.is_disjoint(&self.changed)
-            && ask.globals_read.is_disjoint(&own.globals_written);
-        (own_known && ask_writes_nothing && ask_unchanged).then(|| {
-            let storage = own.state_writes & (state::ISOLATED_STORAGE | state::NUMBER_SEQUENCE) != 0;
-            (own.writes, storage)
-        })
-    }
+/// The session state other than the database that an own reach may change and still be measured by the scratch ask:
+/// what the ask reads of it is seen by its storage calls ([`asks_all_off`]).
+const STORAGE: u16 = state::ISOLATED_STORAGE | state::NUMBER_SEQUENCE;
+
+/// Whether an own reach (without the database events) is known: no unknown part, every write on a table known
+/// statically, every global it writes one of a codeunit with `SingleInstance = false`, its session state changes
+/// number sequences and isolated storage only.
+fn own_reach_known(own: &ReachFacts, lowered: &Lowered) -> bool {
+    let single = |o: usize| al_ir::ObjectFacts::of_properties(&lowered.program.objects[o].properties).single_instance;
+    own.unknown.is_none()
+        && !own.writes_any
+        && own.globals_written.iter().all(|&(o, _)| !single(o))
+        && own.state_writes & !STORAGE == 0
+}
+
+/// Asks scratch session `s` the `Global Triggers` setup of each of `tables`: `true` when every write of them raises no
+/// event and the asks changed no row, hit no assumption, read or wrote none of `tables` and made no NumberSequence or
+/// IsolatedStorage call.
+fn asks_all_off(s: &mut al_vm::Session, tables: &BTreeSet<u32>) -> bool {
+    s.store_mut().watch(tables.clone());
+    s.start_counting_storage_calls();
+    let from = s.store_mut().change_counter();
+    take_hit_bits();
+    let off = tables.iter().all(|&t| s.write_raises_no_global_event(t));
+    off && s.store_mut().change_counter() == from
+        && s.storage_calls() == 0
+        && s.store_mut().watch_hits().is_empty()
+        && take_hit_bits() == HitBits::EMPTY
 }
 
 /// At the end of the run of chain codeunit `oi` that left nothing known (no [`Carried`]), while a chain walk asks
-/// ([`STOPPED`]): asks `session` for each table the codeunit's reach writes whether a write of it raises a `Global
-/// Triggers` event, and notes the tables its run changed since `changes_from`. The session ends after: what the asks run
-/// reaches no test.
+/// ([`STOPPED`]): notes the writes of its own reach ([`link_roots`] of `onrun_only`) when that reach is known, the run
+/// changed no other table since `changes_from`, and a session from `scratch` (the codeunit's start state) answers that
+/// none of them raises a `Global Triggers` event ([`asks_all_off`]). Else notes nothing: the full reach counts.
 pub(crate) fn note_stopped(
     session: &mut al_vm::Session,
     engine: &Arc<al_vm::Engine>,
     lowered: &Lowered,
-    oi: usize,
+    (oi, onrun_only): (usize, bool),
     changes_from: u64,
+    scratch: impl FnOnce() -> Option<al_vm::Session>,
 ) {
     let asked = STOPPED.with(|s| matches!(*s.borrow(), Some(None)));
     if !asked || super::run::CARRIED.with(|c| c.borrow().is_some()) {
         return;
     }
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    let roots = super::handlers::unit_roots(lowered, oi, true);
+    let roots = link_roots(lowered, oi, onrun_only);
     let own = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
     let changed = session.store_mut().tables_changed_since(changes_from);
+    if !own_reach_known(&own, lowered) || !changed.is_subset(&own.writes) {
+        return;
+    }
     let kept = take_hit_bits();
-    let quiet = (own.writes.iter().copied())
-        .filter(|&t| {
-            let from = session.store_mut().change_counter();
-            let off = session.write_raises_no_global_event(t);
-            let unchanged = session.store_mut().change_counter() == from;
-            off && unchanged && take_hit_bits() == HitBits::EMPTY
-        })
-        .collect();
+    let quiet = scratch().is_some_and(|mut s| asks_all_off(&mut s, &own.writes));
     take_hit_bits();
     add_hit_bits(kept);
-    STOPPED.with(|s| *s.borrow_mut() = Some(Some(StoppedSession { quiet, changed })));
+    if quiet {
+        let storage = own.state_writes & STORAGE != 0;
+        let writes = own.writes;
+        STOPPED.with(|s| {
+            *s.borrow_mut() = Some(Some(StoppedSession {
+                onrun_only,
+                writes,
+                storage,
+            }))
+        });
+    }
 }
 
 /// What chain codeunit `oi`, which was not run (`why`), leaves for the later codeunits. `onrun_only`: it runs under
-/// Codeunit or Function isolation, so its tests' rows do not carry. `stopped`: what its session answered
-/// ([`note_stopped`]); `None` when it was refused before it started.
+/// Codeunit or Function isolation, so its tests' rows do not carry. `stopped`: what its run wrote without its
+/// database events ([`note_stopped`]); `None` when it was refused before it started or that was not measured.
 pub(super) fn not_run_link(
     engine: &Arc<al_vm::Engine>,
     lowered: &Lowered,
@@ -167,15 +167,8 @@ pub(super) fn not_run_link(
 ) -> Carried {
     let o = &lowered.program.objects[oi];
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    let on_run = o
-        .routines
-        .iter()
-        .position(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"));
-    let roots: Vec<(usize, usize)> = match onrun_only {
-        true => on_run.map(|r| (oi, r)).into_iter().collect(),
-        false => super::handlers::unit_roots(lowered, oi, true),
-    };
-    let own = stopped.and_then(|s| s.own_writes(engine, lowered, &index, &roots));
+    let roots = link_roots(lowered, oi, onrun_only);
+    let own = (stopped.filter(|s| s.onrun_only == onrun_only)).map(|s| (s.writes.clone(), s.storage));
     let (tables, mut storage) = own.unwrap_or_else(|| {
         let mut tables = BTreeSet::new();
         let mut storage = false;

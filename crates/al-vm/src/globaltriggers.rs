@@ -230,9 +230,10 @@ impl Session {
     }
 
     /// Whether a write of table object `object` raises no `Global Triggers` event in this session: no app subscribes, or
-    /// the setup ([`Session::global_setup`], asked the first time) is the default one, every database event and the
-    /// Rename bit off, with no marked state read. `false` for an object without a schema and for a failed ask. For the
-    /// runner's count of what a codeunit that was not run as a whole can leave (al-testrun `not_run_link.rs`).
+    /// the setup ([`Session::global_setup`], asked the first time) has every database event and the Rename bit off, and
+    /// the ask wrote no global of a codeunit instance. A read of marked single instance state counts as at a write
+    /// ([`GlobalSetup::uses`]). `false` for an object without a schema and for a failed ask. For the runner's count of
+    /// what a codeunit that was not run as a whole can leave (al-testrun `not_run_link.rs`).
     pub fn write_raises_no_global_event(&mut self, object: u32) -> bool {
         if !self.engine.events.has_global_triggers {
             return true;
@@ -240,7 +241,8 @@ impl Session {
         let Some(t) = self.engine.tables.get(object as usize).and_then(Option::clone) else {
             return false;
         };
-        self.global_setup(&t).is_ok_and(|s| s == GlobalSetup::default())
+        self.global_setup(&t)
+            .is_ok_and(|s| s.answer() == [false; 5] && s.uses.wrote.is_empty() && !s.uses.wrote_global)
     }
 
     /// Raises the `Global Triggers` events of `op` on the record `rec` (`xrec`: the old row of a

@@ -557,3 +557,99 @@ fn a_codeunit_stopped_in_its_on_run_leaves_the_database_event_writes_only_of_tab
         "{o:?}"
     );
 }
+
+// The setup subscriber's static reach is not known (a RecordRef write it never reaches for these tables), and it reads
+// "Watched Row" when asked about it. What the ask does when it runs decides: asked from the writer's start state, it
+// answers off for "Quiet Row" and reads nothing the writer writes; for "Watched Row" it reads that table, which the
+// writer could change before its write; a writer that sets a SingleInstance global could change what the ask reads.
+const SETUP_ASK_AT_START: &str = r#"
+table 51150 "Quiet Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51151 "Watched Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51152 "Event Log" { fields { field(1; K; Integer) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 51150 "Ask Subscribers"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    var W: Record "Watched Row"; R: RecordRef;
+    begin
+        if TableId = Database::"Watched Row" then
+            OnDatabaseInsert := not W.IsEmpty();
+        if TableId = 0 then begin
+            R.Open(TableId);
+            R.Insert();
+        end;
+    end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+    local procedure LogInsert(RecRef: RecordRef)
+    var L: Record "Event Log";
+    begin
+        if RecRef.Number = Database::"Event Log" then exit;
+        L.K := RecRef.Number; L.Insert();
+    end;
+}
+codeunit 51151 "Counter SI" { SingleInstance = true; var N: Integer; procedure Bump() begin N += 1; end; }
+codeunit 51152 "Quiet Writer"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var R: Record "Quiet Row";
+    begin
+        if Confirm('go on?') then;
+        R.K := 'ONRUN'; R.Insert();
+    end;
+    [Test] procedure QuietTest() begin end;
+}
+codeunit 51153 "Reads Log After Quiet"
+{
+    Subtype = Test;
+    [Test] procedure LogAfterQuiet() var L: Record "Event Log"; begin if L.IsEmpty() then; end;
+}
+codeunit 51154 "Single Writer"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var R: Record "Quiet Row"; C: Codeunit "Counter SI";
+    begin
+        if Confirm('go on?') then;
+        C.Bump();
+        R.K := 'SINGLE'; R.Insert();
+    end;
+    [Test] procedure SingleTest() begin end;
+}
+codeunit 51155 "Reads Log After Single"
+{
+    Subtype = Test;
+    [Test] procedure LogAfterSingle() var L: Record "Event Log"; begin if L.IsEmpty() then; end;
+}
+codeunit 51156 "Watched Writer"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var R: Record "Watched Row";
+    begin
+        if Confirm('go on?') then;
+        R.K := 'ONRUN'; R.Insert();
+    end;
+    [Test] procedure WatchedTest() begin end;
+}
+codeunit 51157 "Reads Log After Watched"
+{
+    Subtype = Test;
+    [Test] procedure LogAfterWatched() var L: Record "Event Log"; begin if L.IsEmpty() then; end;
+}
+"#;
+
+#[test]
+fn a_codeunit_stopped_in_its_on_run_leaves_no_database_event_writes_when_the_setup_asked_at_its_start_is_off() {
+    let o = outcomes_over(SETUP_ASK_AT_START, NO_DEP);
+    assert_eq!(outcome(&o, "LogAfterQuiet"), &Outcome::Pass, "{o:?}");
+    for (reader, writer) in [
+        ("LogAfterSingle", "Single Writer"),
+        ("LogAfterWatched", "Watched Writer"),
+    ] {
+        assert!(
+            matches!(outcome(&o, reader), Outcome::NotRun(m) if m.contains(writer)),
+            "{reader}: {o:?}"
+        );
+    }
+}

@@ -768,7 +768,8 @@ fn run_codeunit_inner(
     let mut opened = start.open(&mut session, scratch, &perturb, false);
     // Microsoft's login code refused where only System Application's login memos made it decide (`login::decide`): the
     // codeunit starts again from a new session, with the apps under test's own login.
-    if opened.as_ref().is_err_and(|not| not.retry_own_login) {
+    let retried = opened.as_ref().is_err_and(|not| not.retry_own_login);
+    if retried {
         session = start.again(scratch, moved.as_ref());
         opened = start.open(&mut session, scratch, &perturb, true);
     }
@@ -1588,7 +1589,9 @@ fn run_codeunit_inner(
         );
     }
     super::numbers_taken::carry_left(&session, obj, onrun_left, onrun_from, &skipped_installs);
-    super::not_run_link::note_stopped(&mut session, engine, lowered, object, changes_from);
+    let at_start = || start.scratch(scratch, &perturb, retried);
+    let link = (object, isolation != TestIsolation::Disabled);
+    super::not_run_link::note_stopped(&mut session, engine, lowered, link, changes_from, at_start);
     out
 }
 
@@ -1939,6 +1942,21 @@ impl Start<'_> {
     fn twin_baseline(&self) -> Option<al_vm::SharedBaseline> {
         let not_installed = matches!(self.steps.installs, super::install_once::FromBaseline::NotInstalled);
         not_installed.then(|| self.baseline?.freeze().ok()).flatten()
+    }
+
+    /// A session at the codeunit's start state, made by the same steps as its session ([`Start::open`], `after_refusal`
+    /// as there), without its profile, coverage and trace: the code it runs reaches no test
+    /// (`not_run_link.rs` `note_stopped`). `None` when single instances of an earlier codeunit moved into the codeunit's
+    /// session, or the open did not end.
+    fn scratch(&self, scratch: &Scratch, perturb: &crate::stability::Perturb, after_refusal: bool) -> Option<Session> {
+        if self.steps.moved_in {
+            return None;
+        }
+        let s = &self.steps;
+        let mut session = session_on(s.engine, session_host(scratch), s.own_session, self.baseline, None);
+        scratch.flags.apply(&mut session);
+        self.open(&mut session, scratch, perturb, after_refusal).ok()?;
+        Some(session)
     }
 
     /// A new session in place of one whose open did not end, set up as the first ([`set_up_session`]).

@@ -1,57 +1,4 @@
-// al-runner issue 9980: a test codeunit refused in its OnRun trigger (a Confirm outside a test method, the shape of
-// "LT DO Confirm", corpus PR 1783) whose OnRun writes a table. A Global Triggers OnDatabaseInsert subscriber writes
-// "DS Log" on every insert it is raised for. BC raises it only for a table GetDatabaseTableTriggerSetup enabled
-// (record/TestTriggerDispatchOrder.al:125-165). Each writer is followed by one reader of "DS Log".
-
-table 59900 "DS Quiet Row"
-{
-    fields { field(1; K; Code[20]) { } }
-    keys { key(PK; K) { Clustered = true; } }
-}
-
-table 59901 "DS Enabled Row"
-{
-    fields { field(1; K; Code[20]) { } }
-    keys { key(PK; K) { Clustered = true; } }
-}
-
-table 59902 "DS Setup"
-{
-    fields { field(1; K; Code[20]) { } field(2; Enable; Boolean) { } }
-    keys { key(PK; K) { Clustered = true; } }
-}
-
-table 59903 "DS Log"
-{
-    fields { field(1; K; Integer) { AutoIncrement = true; } field(2; TableNo; Integer) { } }
-    keys { key(PK; K) { Clustered = true; } }
-}
-
-codeunit 59900 "DS Subscribers"
-{
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
-    local procedure EnableDatabaseTableTriggers(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
-    var
-        Setup: Record "DS Setup";
-    begin
-        if TableId = Database::"DS Enabled Row" then
-            OnDatabaseInsert := true;
-        if TableId = Database::"DS Setup" then
-            if Setup.Get('ON') then
-                OnDatabaseInsert := Setup.Enable;
-    end;
-
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
-    local procedure LogInsert(RecRef: RecordRef)
-    var
-        Log: Record "DS Log";
-    begin
-        if RecRef.Number = Database::"DS Log" then
-            exit;
-        Log.TableNo := RecRef.Number;
-        Log.Insert();
-    end;
-}
+// Writers whose database events the setup asked at their start leaves off, then the shapes that keep main's count.
 
 codeunit 59901 "DS Quiet Writer"
 {
@@ -88,39 +35,53 @@ codeunit 59902 "DS Reader After Quiet"
     end;
 }
 
-codeunit 59903 "DS Setup Writer"
+codeunit 59917 "DS Seq OnRun Writer"
 {
-    // Its OnRun writes "DS Setup", which the setup subscriber reads: the session's answer may not be BC's.
+    // Its OnRun takes a number sequence and writes a quiet table: the setup ask makes no storage call for that table.
     Subtype = Test;
 
     trigger OnRun()
     var
-        Setup: Record "DS Setup";
+        Row: Record "DS Quiet Row";
     begin
+        if not NumberSequence.Exists('DSSEQ2') then
+            NumberSequence.Insert('DSSEQ2', 1, 1);
         if Confirm('go on?') then;
-        Setup.K := 'ON';
-        Setup.Enable := true;
-        Setup.Insert();
+        Row.K := 'SEQONRUN';
+        Row.Insert();
     end;
 
     [Test]
-    procedure W2_SetupRunsAfterItsOnRun()
+    procedure W9_SeqOnRunRunsAfterItsOnRun()
     begin
     end;
 }
 
-codeunit 59904 "DS Reader After Setup"
+codeunit 59918 "DS Reader After Seq OnRun"
 {
-    // Reads the log after the writer of the table the setup subscriber reads.
     Subtype = Test;
 
     [Test]
-    procedure R2_ReadsTheLogAfterASetupWriter()
+    procedure R9_ReadsTheLogAfterASeqOnRunWriter()
     var
         Log: Record "DS Log";
     begin
         if not Log.IsEmpty() then
             Error('a log row is there');
+    end;
+}
+
+codeunit 59907 "DS Reader Quiet Row"
+{
+    // Reads the quiet writer's own table: what it left there is not known on both binaries.
+    Subtype = Test;
+
+    [Test]
+    procedure R4_ReadsTheQuietWritersTable()
+    var
+        Row: Record "DS Quiet Row";
+    begin
+        if Row.Get('ONRUN') then;
     end;
 }
 
@@ -156,19 +117,5 @@ codeunit 59906 "DS Reader After Enabled"
     begin
         if not Log.IsEmpty() then
             Error('a log row is there');
-    end;
-}
-
-codeunit 59907 "DS Reader Quiet Row"
-{
-    // Reads the quiet writer's own table: what it left there is not known on both binaries.
-    Subtype = Test;
-
-    [Test]
-    procedure R4_ReadsTheQuietWritersTable()
-    var
-        Row: Record "DS Quiet Row";
-    begin
-        if Row.Get('ONRUN') then;
     end;
 }
