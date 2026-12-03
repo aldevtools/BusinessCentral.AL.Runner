@@ -195,7 +195,7 @@ impl Session {
 
     /// The object of Base Application's ReportManagement, whose subscribers to `al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS` this
     /// module raises.
-    pub(super) fn report_management_object(&self) -> Option<usize> {
+    pub(crate) fn report_management_object(&self) -> Option<usize> {
         self.report_management_subscriber("selectreportlayoutcode")
             .map(|(o, _)| o)
     }
