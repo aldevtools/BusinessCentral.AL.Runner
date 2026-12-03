@@ -14,6 +14,8 @@ pub struct Xliff {
     pub units: Vec<(String, String)>,
     /// The state of each unit of `units`, in the same order; empty when no unit has one.
     pub states: Vec<al_ir::UnitState>,
+    /// The `maxwidth` of each unit of `units`, in the same order; empty when no unit has one.
+    pub max_widths: Vec<Option<u32>>,
 }
 
 /// The `target-language` of the first `<file>` of an XLIFF file whose first bytes are `start` (enough to hold the `<file>`
@@ -59,8 +61,8 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
     };
     let mut language: Option<String> = None;
     let mut units = Vec::new();
-    // The unit being read: its id and whether it is translated.
-    let mut unit: Option<(String, bool)> = None;
+    // The unit being read: its id, whether it is translated and its `maxwidth` (a value that is not a number reads as none).
+    let mut unit: Option<(String, bool, Option<u32>)> = None;
     let mut target: Option<String> = None;
     let mut state = al_ir::UnitState::Absent;
     loop {
@@ -90,7 +92,8 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
                     b"trans-unit" if !empty => {
                         let id = attr(&e, b"id")?.ok_or("a <trans-unit> without id")?;
                         let translate = attr(&e, b"translate")?.is_none_or(|v| !v.eq_ignore_ascii_case("no"));
-                        unit = Some((id, translate));
+                        let max_width = attr(&e, b"maxwidth")?.and_then(|w| w.parse().ok());
+                        unit = Some((id, translate, max_width));
                     }
                     b"target" if !empty && unit.is_some() => {
                         target = Some(String::new());
@@ -115,9 +118,9 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
             }
             Event::End(e) => match e.name().as_ref() {
                 b"target" => {
-                    if let (Some(s), Some((id, true))) = (target.take(), &unit) {
+                    if let (Some(s), Some((id, true, max_width))) = (target.take(), &unit) {
                         if !s.is_empty() {
-                            units.push((id.clone(), s, std::mem::take(&mut state)));
+                            units.push((id.clone(), s, std::mem::take(&mut state), *max_width));
                         }
                     }
                 }
@@ -134,11 +137,16 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
     }
     let stated = units.iter().any(|u| u.2 != al_ir::UnitState::Absent);
     let mut states = Vec::with_capacity(if stated { units.len() } else { 0 });
+    let widened = units.iter().any(|u| u.3.is_some());
+    let mut max_widths = Vec::with_capacity(if widened { units.len() } else { 0 });
     let units = units
         .into_iter()
-        .map(|(id, text, state)| {
+        .map(|(id, text, state, max_width)| {
             if stated {
                 states.push(state);
+            }
+            if widened {
+                max_widths.push(max_width);
             }
             (id, text)
         })
@@ -147,6 +155,7 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
         target_language,
         units,
         states,
+        max_widths,
     })
 }
 
@@ -160,6 +169,7 @@ pub fn translation_file(name: String, parsed: Result<Xliff, String>) -> al_ir::T
             units: x.units,
             error: None,
             states: x.states,
+            max_widths: x.max_widths,
         },
         Err(e) => al_ir::TranslationFile {
             name,
@@ -245,6 +255,19 @@ mod tests {
         assert_eq!(target_language(start).unwrap(), "nl-BE");
         assert_eq!(target_language(FILE.as_bytes()).unwrap(), "nl-BE");
         assert!(target_language(b"<?xml version=\"1.0\"?><xliff><fi").is_err());
+    }
+
+    #[test]
+    fn a_unit_keeps_its_maxwidth() {
+        let file = r#"<xliff><file target-language="da-DK"><body>
+<trans-unit id="b" maxwidth="3"><source>B</source><target>Bt</target></trans-unit>
+<trans-unit id="a"><source>A</source><target>At</target></trans-unit>
+<trans-unit id="c" maxwidth="wide"><source>C</source><target>Ct</target></trans-unit>
+</body></file></xliff>"#;
+        let x = parse(file.as_bytes()).unwrap();
+        assert_eq!(x.max_widths, vec![None, Some(3), None]);
+        // A file whose units have no maxwidth keeps none.
+        assert!(parse(FILE.as_bytes()).unwrap().max_widths.is_empty());
     }
 
     #[test]

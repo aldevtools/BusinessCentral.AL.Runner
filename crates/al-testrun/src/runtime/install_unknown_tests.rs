@@ -26,8 +26,32 @@ const APP_B: &str = "table 60960 Setup { fields { field(1; K; Code[10]) { } fiel
         [Test] procedure NoTable() begin end; }";
 
 fn run_ab(a: &str, b: &str) -> Vec<(String, Outcome)> {
-    outcomes_and_hits_of_apps(&[("a", &[], a), ("b", &["a"], b)], "T").0
+    run_ab_hits(a, b).0
 }
+
+/// [`run_ab`] with the assumption ids of each flagged test.
+fn run_ab_hits(a: &str, b: &str) -> super::app_outcomes_tests::OutcomesAndHits {
+    outcomes_and_hits_of_apps(&[("a", &[], a), ("b", &["a"], b)], "T")
+}
+
+/// Whether test `name` ran after a refused step (ADR-083 decision 1): it carries the mark `ran-after-refused-step`.
+fn marked(hits: &[(String, Vec<&str>)], name: &str) -> bool {
+    hits.iter()
+        .any(|(t, h)| t == name && h.contains(&"ran-after-refused-step"))
+}
+
+/// Whether `o` is a failure with message `msg` whose last line says it ran after install code `what` that left rows
+/// unknown (ADR-083 decision 1).
+fn failed_after(o: &Outcome, msg: &str, what: &str) -> bool {
+    matches!(o, Outcome::Fail(m) if m.starts_with(&format!("{msg}\nran after refused install code ({what}")))
+}
+
+/// The start of the step of install code that ran on the rows of install code that did not run to its end (ADR-083
+/// decision 2): B's install routine.
+const B_RAN: &str = "install code codeunit \"InstB\".OnInstallAppPerCompany ran";
+
+/// The start of the step of B's stopped install routine.
+const B_STOPPED: &str = "install routine codeunit \"InstB\".OnInstallAppPerCompany could not run";
 
 fn not_run(o: &Outcome) -> bool {
     matches!(o, Outcome::NotRun(_))
@@ -39,12 +63,15 @@ fn not_run_for(o: &Outcome, why: &str) -> bool {
 }
 
 // Scenario s15: A's install trigger stops after its inserts and is rolled back. On BC it runs to its end (2 rows), so the
-// count B's install code takes is not known: B is not run, and the test that reads what B wrote is not run.
+// count B's install code takes is not known. ADR-083 decision 2: B runs, and the tables it writes join the watched set:
+// the test that reads what B wrote runs and fails with the line; the test that touches no table stays clean.
 #[test]
-fn install_code_that_reads_a_stopped_routines_table_is_not_run() {
-    let o = run_ab(&app_a(STOPS), APP_B);
-    assert!(not_run(&o[0].1), "{o:?}");
+fn install_code_that_reads_a_stopped_routines_table_runs_and_its_readers_are_marked() {
+    let (o, hits) = run_ab_hits(&app_a(STOPS), APP_B);
+    assert!(failed_after(&o[0].1, "B saw 0", B_RAN), "{o:?}");
+    assert!(marked(&hits, "Seen"), "{hits:?}");
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
+    assert!(!marked(&hits, "NoTable"), "{hits:?}");
 }
 
 // The control: A runs to its end, and B counts both rows (main's result).
@@ -66,22 +93,23 @@ fn install_code_that_does_not_touch_the_stopped_routines_tables_runs() {
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
 }
 
-// B reads A's table through a RecordRef, which the static reach of B does not see: the read still makes B not run.
+// B reads A's table through a RecordRef, which the static reach of B does not see: the store's watch still sees the read,
+// so what B wrote is watched (ADR-083 decision 2).
 #[test]
-fn install_code_that_reads_the_table_through_a_recordref_is_not_run() {
+fn install_code_that_reads_the_table_through_a_recordref_runs_and_its_readers_are_marked() {
     let b = "table 60960 Setup { fields { field(1; K; Code[10]) { } field(2; N; Integer) { } } }
         codeunit 60961 InstB { Subtype = Install;
             trigger OnInstallAppPerCompany() var R: RecordRef; S: Record Setup; begin R.Open(60950); S.N := R.Count(); if S.Insert() then; end; }
         codeunit 60962 T { Subtype = Test;
             [Test] procedure Seen() var S: Record Setup; begin S.Get(); if S.N <> 2 then Error('B saw %1', S.N); end; }";
     let o = run_ab(&app_a(STOPS), b);
-    assert!(not_run(&o[0].1), "{o:?}");
+    assert!(failed_after(&o[0].1, "B saw 0", B_RAN), "{o:?}");
 }
 
 // Scenario s03b: B's install code stops after its insert and is rolled back, so the rows of its table are not known. A test
-// that reads that table through a RecordRef is not run, as one through a Record is.
+// that reads that table through a RecordRef runs marked, as one through a Record does (ADR-083 decision 2).
 #[test]
-fn a_recordref_read_of_a_not_run_routines_table_is_not_run() {
+fn a_recordref_read_of_a_not_run_routines_table_is_marked() {
     let b = "table 60960 Setup { fields { field(1; K; Code[10]) { } field(2; Blocked; Boolean) { } } }
         codeunit 60961 InstB { Subtype = Install;
             trigger OnInstallAppPerCompany() var S: Record Setup; T: Record Setup temporary;
@@ -89,9 +117,10 @@ fn a_recordref_read_of_a_not_run_routines_table_is_not_run() {
         codeunit 60962 T { Subtype = Test;
             [Test] procedure ViaRecordRef() var R: RecordRef; begin R.Open(60960); if R.Count() <> 1 then Error('rows %1', R.Count()); end;
             [Test] procedure NoTable() begin end; }";
-    let o = run_ab(&app_a(""), b);
-    assert!(not_run(&o[0].1), "{o:?}");
+    let (o, hits) = run_ab_hits(&app_a(""), b);
+    assert!(failed_after(&o[0].1, "rows 0", B_STOPPED), "{o:?}");
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
+    assert!(!marked(&hits, "NoTable"), "{hits:?}");
 }
 
 /// A dependency app with Microsoft's login code: "System Initialization" raises OnAfterLogin from a Company Triggers
@@ -127,19 +156,22 @@ fn app_b_keep(first: &str) -> String {
     )
 }
 
-// Probe n1b: B's first install routine reads A's stopped table and puts a number into a SingleInstance codeunit. It is
-// rolled back and refused, but the global stays: B's second routine, which reads it, is not run either.
+// Probe n1b: B's first install routine reads A's stopped table and puts a number into a SingleInstance codeunit, which
+// B's second routine reads. ADR-083 decision 2: both run; the number is not BC's (100, BC 102), so what the second one
+// writes is watched too, though it reads no watched table.
 #[test]
-fn install_code_after_a_refused_routine_that_wrote_a_global_is_not_run() {
-    let o = run_ab(&app_a(STOPS), &app_b_keep("K.Put(I.Count() + 100);"));
+fn install_code_after_a_routine_that_wrote_a_global_on_unknown_rows_runs_and_is_watched() {
+    let (o, hits) = run_ab_hits(&app_a(STOPS), &app_b_keep("K.Put(I.Count() + 100);"));
     assert!(
-        not_run_for(
+        failed_after(
             &o[0].1,
-            "can change a SingleInstance codeunit's global or the session state"
+            "B2 saw 107",
+            "install code codeunit \"InstB2\".OnInstallAppPerCompany ran after"
         ),
         "{o:?}"
     );
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
+    assert!(!marked(&hits, "NoTable"), "{hits:?}");
 }
 
 // The neighbor: the refused routine's reach writes no global and no session state, so the routine after it runs (main's
@@ -173,10 +205,10 @@ fn install_code_after_a_refused_routine_that_wrote_a_plain_global_runs() {
 }
 
 // The same through B's Company Triggers subscriber in its install session: it reads A's stopped table and its reach
-// writes a global, so the rest of B's install code (its per-database routine) is not run. The read is only in a session
-// without GuiAllowed (the install session), so that the test session's run of the subscriber does not decide.
+// writes a global, so what the rest of B's install code (its per-database routine) writes is watched. The read is only in
+// a session without GuiAllowed (the install session), so that the test session's run of the subscriber does not decide.
 #[test]
-fn install_code_after_a_refused_company_triggers_subscriber_is_not_run() {
+fn install_code_after_a_company_triggers_subscriber_on_unknown_rows_runs_and_is_watched() {
     let b = app_b_keep("")
         .replace("table 60960 Setup {", "table 60960 Setup { DataPerCompany = false;")
         .replace("codeunit 60963 InstB2 { Subtype = Install;\n            trigger OnInstallAppPerCompany()", "codeunit 60963 InstB2 { Subtype = Install;\n            trigger OnInstallAppPerDatabase()")
@@ -185,14 +217,10 @@ fn install_code_after_a_refused_company_triggers_subscriber_is_not_run() {
             [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted', '', false, false)]
             local procedure O() var I: Record Item; K: Codeunit Keep; begin if not GuiAllowed() then K.Put(I.Count() + 100); end; }";
     assert!(b.contains("OnInstallAppPerDatabase"));
-    let o = run_ab(&app_a(STOPS), &b);
-    assert!(
-        not_run_for(
-            &o[0].1,
-            "can change a SingleInstance codeunit's global or the session state"
-        ),
-        "{o:?}"
-    );
+    let (o, hits) = run_ab_hits(&app_a(STOPS), &b);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert!(marked(&hits, "Seen"), "{hits:?}");
+    assert!(!marked(&hits, "NoTable"), "{hits:?}");
 }
 
 /// App B of probes n15 and n16: `Keep` is set by a subscriber (`subscriber`, an attribute and a procedure that reads A's
@@ -262,14 +290,16 @@ fn a_test_session_login_subscriber_that_reads_a_stopped_table_refuses_the_codeun
     assert!(not_run(&o[1].1), "{o:?}");
 }
 
-// Probe n10: the test codeunit's OnRun reads A's stopped table through a RecordRef: the codeunit is not run.
+// Probe n10: the test codeunit's OnRun reads A's stopped table through a RecordRef: OnRun is refused, and the tests run
+// after it, marked (ADR-083 decision 2).
 #[test]
-fn an_onrun_that_reads_a_stopped_table_refuses_the_codeunit() {
+fn an_onrun_that_reads_a_stopped_table_marks_the_codeunits_tests() {
     let b = "codeunit 60962 T { Subtype = Test;
         trigger OnRun() var R: RecordRef; begin R.Open(60950); if R.IsEmpty() then; end;
         [Test] procedure NoTable() begin end; }";
-    let o = run_ab(&app_a(STOPS), b);
-    assert!(not_run(&o[0].1), "{o:?}");
+    let (o, hits) = run_ab_hits(&app_a(STOPS), b);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert!(marked(&hits, "NoTable"), "{hits:?}");
 }
 
 // Probe n3_temp_only: A's stopped routine uses `Other` only as a temporary record, which adds no row to the table. B's
@@ -291,16 +321,18 @@ fn install_code_that_reads_a_table_the_stopped_routine_holds_only_as_temporary_r
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
 }
 
-// Probe n2_write_only: B only inserts into A's stopped table: a duplicate key changes what its Insert does, so B is not run.
+// Probe n2_write_only: B only inserts into A's stopped table: a duplicate key changes what its Insert does, so what B
+// writes is watched (ADR-083 decision 2).
 #[test]
-fn install_code_that_only_writes_a_stopped_table_is_not_run() {
+fn install_code_that_only_writes_a_stopped_table_runs_and_is_watched() {
     let b = "table 60960 Setup { fields { field(1; K; Code[10]) { } field(2; N; Integer) { } } }
         codeunit 60961 InstB { Subtype = Install;
             trigger OnInstallAppPerCompany() var I: Record Item; S: Record Setup; begin I.No := 'X9'; if I.Insert() then; S.N := 7; if S.Insert() then; end; }
         codeunit 60962 T { Subtype = Test;
             [Test] procedure Seen() var S: Record Setup; begin S.Get(); if S.N <> 7 then Error('B saw %1', S.N); end; }";
-    let o = run_ab(&app_a(STOPS), b);
-    assert!(not_run(&o[0].1), "{o:?}");
+    let (o, hits) = run_ab_hits(&app_a(STOPS), b);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert!(marked(&hits, "Seen"), "{hits:?}");
 }
 
 /// App B of probes n19 and n19b: its install trigger runs `body` (variables `I: Record Item`, `R: RecordRef`, `Id`), which
@@ -317,41 +349,44 @@ fn app_b_recref(body: &str) -> String {
     )
 }
 
-// Probe n19: B reads A's stopped table and is rolled back, which takes the row it wrote into `Mark` through
-// `RecordRef.Open(Database::Mark)` with it. Its static reach does not name `Mark`, but the store saw the write: the test
-// that reads `Mark` is not run.
+// Probe n19: B reads A's stopped table and writes a row into `Mark` through `RecordRef.Open(Database::Mark)`. B runs to
+// its end (ADR-083 decision 2). Its static reach does not name `Mark`, but the store saw the write: the test that reads
+// `Mark` is marked.
 #[test]
-fn a_table_rolled_back_code_wrote_through_a_recordref_is_not_read() {
-    let o = run_ab(
+fn a_table_code_on_unknown_rows_wrote_through_a_recordref_is_watched() {
+    let (o, hits) = run_ab_hits(
         &app_a(STOPS),
         &app_b_recref("N := I.Count(); R.Open(Database::Mark); R.Init(); if R.Insert() then;"),
     );
-    assert!(not_run(&o[0].1), "{o:?}");
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert!(marked(&hits, "MarkSaw"), "{hits:?}");
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
+    assert!(!marked(&hits, "NoTable"), "{hits:?}");
 }
 
 // Probe n19b: the same with a table id known only at run time.
 #[test]
-fn a_table_rolled_back_code_wrote_through_a_recordref_of_a_run_time_id_is_not_read() {
-    let o = run_ab(
+fn a_table_code_on_unknown_rows_wrote_through_a_recordref_of_a_run_time_id_is_watched() {
+    let (o, hits) = run_ab_hits(
         &app_a(STOPS),
         &app_b_recref("N := I.Count(); Id := Database::Mark; R.Open(Id); R.Init(); if R.Insert() then;"),
     );
-    assert!(not_run(&o[0].1), "{o:?}");
-    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert!(marked(&hits, "MarkSaw"), "{hits:?}");
+    assert!(!marked(&hits, "NoTable"), "{hits:?}");
 }
 
 // Probe n19c: B's own install routine writes `Mark` through a RecordRef and then stops (the runner refuses a statement): the
-// roll back takes the row, so the test that reads `Mark` is not run. Main lost the row too.
+// roll back takes the row, so the test that reads `Mark` runs marked (ADR-083 decision 2). Main lost the row too.
 #[test]
-fn a_table_a_stopped_routine_wrote_through_a_recordref_is_not_read() {
+fn a_table_a_stopped_routine_wrote_through_a_recordref_is_marked() {
     let o = run_ab(
         &app_a(""),
         &app_b_recref(
             "R.Open(Database::Mark); R.Init(); if R.Insert() then; T.FilterGroup(1); T.SetRange(Blocked, true); T.FilterGroup(0);",
         ),
     );
-    assert!(not_run(&o[0].1), "{o:?}");
+    assert!(failed_after(&o[0].1, "no mark", B_STOPPED), "{o:?}");
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
 }
 
@@ -367,9 +402,9 @@ fn a_table_written_through_a_recordref_by_code_that_ran_is_read() {
 
 // Two Company Triggers subscribers of B in its install session: the OnCompanyOpen one writes `Mark` through a RecordRef and
 // runs to its end, the OnCompanyOpenCompleted one then fails. The roll back takes the first one's row with it: the test
-// that reads `Mark` is not run.
+// that reads `Mark` runs marked (ADR-083 decision 2).
 #[test]
-fn a_table_an_earlier_company_triggers_subscriber_wrote_before_a_later_one_failed_is_not_read() {
+fn a_table_an_earlier_company_triggers_subscriber_wrote_before_a_later_one_failed_is_marked() {
     let b = app_b_recref("").replace(
         "codeunit 60962 T {",
         "codeunit 60966 Open {
@@ -380,15 +415,23 @@ fn a_table_an_earlier_company_triggers_subscriber_wrote_before_a_later_one_faile
             local procedure C() begin if not GuiAllowed() then Error('stop'); end; }
         codeunit 60962 T {",
     );
-    let o = run_ab(&app_a(""), &b);
-    assert!(not_run(&o[0].1), "{o:?}");
+    let (o, hits) = run_ab_hits(&app_a(""), &b);
+    assert!(
+        failed_after(
+            &o[0].1,
+            "no mark",
+            "Company Triggers subscriber codeunit \"Open\".O in the install session of b could not run"
+        ),
+        "{o:?}"
+    );
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
+    assert!(!marked(&hits, "NoTable"), "{hits:?}");
 }
 
 // The Company Triggers path: B's subscriber in its install session (no GuiAllowed) reads A's stopped table and writes
-// `Mark` through a RecordRef. The roll back takes the row: the test that reads `Mark` is not run.
+// `Mark` through a RecordRef. It runs to its end (ADR-083 decision 2): the test that reads `Mark` is marked.
 #[test]
-fn a_table_a_rolled_back_company_triggers_subscriber_wrote_through_a_recordref_is_not_read() {
+fn a_table_a_company_triggers_subscriber_on_unknown_rows_wrote_through_a_recordref_is_watched() {
     let b = app_b_recref("").replace(
         "codeunit 60962 T {",
         "codeunit 60966 Open {
@@ -397,9 +440,10 @@ fn a_table_a_rolled_back_company_triggers_subscriber_wrote_through_a_recordref_i
             begin if not GuiAllowed() then if I.Count() >= 0 then begin R.Open(Database::Mark); R.Init(); if R.Insert() then; end; end; }
         codeunit 60962 T {",
     );
-    let o = run_ab(&app_a(STOPS), &b);
-    assert!(not_run(&o[0].1), "{o:?}");
-    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
+    let (o, hits) = run_ab_hits(&app_a(STOPS), &b);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert!(marked(&hits, "MarkSaw"), "{hits:?}");
+    assert!(!marked(&hits, "NoTable"), "{hits:?}");
 }
 
 /// App B of probe n19d (review of al-runner PR 8119): its install trigger stops (`STOPS` on a temporary record) before
@@ -419,42 +463,47 @@ fn app_b_stops_before(tail: &str) -> String {
 }
 
 // Probe n19d: B stops before its RecordRef insert into Mark. On BC it runs to its end and the mark row is there; on main
-// MarkSaw failed with "no mark". The table of a RecordRef.Open with a constant id is refused now.
+// MarkSaw failed with "no mark". The table of a RecordRef.Open with a constant id is watched: its reader fails with the
+// line (ADR-083 decision 2).
 #[test]
-fn a_stopped_routines_recordref_write_after_the_stop_refuses_its_readers() {
+fn a_stopped_routines_recordref_write_after_the_stop_marks_its_readers() {
     let b = app_b_stops_before("R.Open(Database::Mark); R.Init(); if R.Insert() then;");
-    let o = run_ab(&app_a(""), &b);
-    assert!(not_run(&o[0].1), "{o:?}");
+    let (o, hits) = run_ab_hits(&app_a(""), &b);
+    assert!(failed_after(&o[0].1, "no mark", B_STOPPED), "{o:?}");
     assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
+    assert!(!marked(&hits, "NoTable"), "{hits:?}");
 }
 
-// The same with a table id known only at run time: every table may hold a row BC keeps, so every reader is refused; the
-// test that touches no table runs here, without Microsoft's apps (with them, the tables the test runner's code touches are
+// The same with a table id known only at run time: every table may hold a row BC keeps, so every reader is marked; the
+// test that touches no table stays clean here, without Microsoft's apps (with them, the tables the test runner's code touches are
 // among every table, and no test of the app runs: probe p3/runtimeid of the review of al-runner PR 8138).
 #[test]
-fn a_stopped_routines_recordref_write_of_a_run_time_table_refuses_every_reader() {
+fn a_stopped_routines_recordref_write_of_a_run_time_table_marks_every_reader() {
     let b = app_b_stops_before("Id := 60964; R.Open(Id); R.Init(); if R.Insert() then;");
-    let o = run_ab(&app_a(""), &b);
-    assert!(not_run(&o[0].1), "{o:?}");
-    assert!(not_run(&o[1].1), "{o:?}");
+    let (o, hits) = run_ab_hits(&app_a(""), &b);
+    assert!(failed_after(&o[0].1, "no mark", B_STOPPED), "{o:?}");
+    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
+    assert!(marked(&hits, "SetupTable"), "{hits:?}");
     assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
+    assert!(!marked(&hits, "NoTable"), "{hits:?}");
 }
 
 // Probe p3/recid2 of the review of al-runner PR 8138: the RecordRef gets its table from a RecordId. Its table is not known
-// statically: every reader is refused; the test that touches no table runs (without Microsoft's apps, as above).
+// statically: every reader is marked; the test that touches no table stays clean (without Microsoft's apps, as above).
 #[test]
-fn a_stopped_routines_recordref_write_through_a_record_id_refuses_every_reader() {
+fn a_stopped_routines_recordref_write_through_a_record_id_marks_every_reader() {
     let b = app_b_stops_before("R := Rid.GetRecord(); if R.Insert() then;")
         .replace("Id: Integer;", "Id: Integer; Rid: RecordId;");
-    let o = run_ab(&app_a(""), &b);
-    assert!(not_run(&o[0].1), "{o:?}");
-    assert!(not_run(&o[1].1), "{o:?}");
+    let (o, hits) = run_ab_hits(&app_a(""), &b);
+    assert!(failed_after(&o[0].1, "no mark", B_STOPPED), "{o:?}");
+    assert!(marked(&hits, "SetupTable"), "{hits:?}");
     assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
+    assert!(!marked(&hits, "NoTable"), "{hits:?}");
 }
 
 // The same through `RecordRef.Get(RecordId)` and through `GetTable` of a Variant.
 #[test]
-fn a_stopped_routines_recordref_write_after_get_or_a_variant_refuses_every_reader() {
+fn a_stopped_routines_recordref_write_after_get_or_a_variant_marks_every_reader() {
     for tail in [
         "if R.Get(Rid) then; if R.Insert() then;",
         "V := M; R.GetTable(V); if R.Insert() then;",
@@ -463,20 +512,23 @@ fn a_stopped_routines_recordref_write_after_get_or_a_variant_refuses_every_reade
             "Id: Integer;",
             "Id: Integer; Rid: RecordId; V: Variant; M: Record Mark;",
         );
-        let o = run_ab(&app_a(""), &b);
-        assert!(not_run(&o[0].1) && not_run(&o[1].1), "{tail}: {o:?}");
+        let (o, hits) = run_ab_hits(&app_a(""), &b);
+        assert!(failed_after(&o[0].1, "no mark", B_STOPPED), "{tail}: {o:?}");
+        assert!(marked(&hits, "SetupTable"), "{tail}: {hits:?}");
         assert_eq!(o[2].1, Outcome::Pass, "{tail}: {o:?}");
+        assert!(!marked(&hits, "NoTable"), "{tail}: {hits:?}");
     }
 }
 
 // A `DeleteAll` through a RecordRef after the stop is a write: on BC the rows are gone, so the readers of its table are
-// refused (probe p3/delete).
+// marked (probe p3/delete, ADR-083 decision 2).
 #[test]
-fn a_stopped_routines_recordref_delete_after_the_stop_refuses_its_readers() {
+fn a_stopped_routines_recordref_delete_after_the_stop_marks_its_readers() {
     let b = app_b_stops_before("R.Open(Database::Mark); R.DeleteAll();");
-    let o = run_ab(&app_a(""), &b);
-    assert!(not_run(&o[0].1), "{o:?}");
+    let (o, hits) = run_ab_hits(&app_a(""), &b);
+    assert!(failed_after(&o[0].1, "no mark", B_STOPPED), "{o:?}");
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
+    assert!(!marked(&hits, "NoTable"), "{hits:?}");
 }
 
 // A neighbor that keeps main's result: a RecordRef that only reads after the stop adds no table.

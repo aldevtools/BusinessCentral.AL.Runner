@@ -18,6 +18,7 @@ use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 mod dump;
+mod implied_use;
 mod moved_tables;
 pub(crate) mod stored;
 mod subscriber_publisher;
@@ -186,6 +187,8 @@ pub struct ObjectSym {
     pub ordinal: usize,
     /// `extends X` of an extension object, as name parts.
     pub extends: Option<Vec<String>>,
+    /// The names after the first of an interface's `extends` list, as name parts (`interface I extends A, B`: B).
+    pub extends_more: Vec<Vec<String>>,
     pub implements: Vec<Vec<String>>,
     /// Event subscriptions it declares, for objects of scanned files.
     pub subscribers: Vec<al_syntax::scan::ScannedSubscriber>,
@@ -268,8 +271,8 @@ pub struct Workspace {
     subscribers_by_publisher: HashMap<usize, Vec<(usize, usize)>>,
     /// Scanned objects that implement an interface, by lower-case interface name.
     implementers_of: HashMap<String, Vec<usize>>,
-    /// For an interface that `extends` another, the interface it extends.
-    iface_base: HashMap<usize, usize>,
+    /// For an interface that `extends` others, the interfaces it extends directly, in the order of its list.
+    iface_base: HashMap<usize, Vec<usize>>,
     /// For an interface, the interfaces that extend it directly, in object order.
     iface_derived: HashMap<usize, Vec<usize>>,
     /// Per object: whether it can be used (see `usable`); filled on first ask.
@@ -294,6 +297,16 @@ pub struct Workspace {
     /// The ids (lower case) of the apps the platform package's `InternalsVisibleTo` grants access to its internal
     /// members, matched by id and publisher by the caller ([`Workspace::set_internals_granted`]).
     internals_granted: Vec<String>,
+    /// The dependencies the caller added for the apps' floors, and whether the compile used one (`implied_use.rs`).
+    implied: implied_use::ImpliedUse,
+}
+
+/// What a load is given besides the apps' files ([`Workspace::load_given`]).
+enum Given {
+    /// A fresh load: per app id, the dependency ids the caller added for its floors (`implied_use.rs`).
+    Fresh(Vec<(String, Vec<String>)>),
+    /// A stored workspace's load: its diagnostics, so its references are not resolved again (`stored.rs`).
+    Stored(Vec<Diagnostic>),
 }
 
 /// The gate that says from which BC major every table has the user-name system FlowFields.
@@ -373,7 +386,21 @@ impl Workspace {
         kinds: Vec<AppKind>,
         symbols: &BTreeSet<String>,
         app_symbols: &[Option<BTreeSet<String>>],
+        lazy: Vec<Option<LazyDep>>,
+    ) -> Workspace {
+        Workspace::load_apps_implied(apps, kinds, symbols, app_symbols, lazy, Vec::new())
+    }
+
+    /// [`load_apps_symbols`](Self::load_apps_symbols) where `implied` names, per app id, the dependency ids the caller
+    /// added to the app's `dependencies` for its floors (`implied_use.rs`): the load's own visibility tests (extension
+    /// targets, subscribers, unresolved references) record a use too.
+    pub fn load_apps_implied(
+        apps: Vec<AppSource>,
+        kinds: Vec<AppKind>,
+        symbols: &BTreeSet<String>,
+        app_symbols: &[Option<BTreeSet<String>>],
         mut lazy: Vec<Option<LazyDep>>,
+        implied: Vec<(String, Vec<String>)>,
     ) -> Workspace {
         let symbols_of: Vec<BTreeSet<String>> = (0..apps.len())
             .map(|i| app_symbols.get(i).cloned().flatten().unwrap_or_else(|| symbols.clone()))
@@ -392,11 +419,20 @@ impl Workspace {
             .into_iter()
             .map(|l| l.map(|l| l.index.into_iter().map(GivenFile::scanned).collect()))
             .collect();
-        Workspace::load_given(apps, kinds, symbols, symbols_of, loaders, indexes, None)
+        Workspace::load_given(
+            apps,
+            kinds,
+            symbols,
+            symbols_of,
+            loaders,
+            indexes,
+            Given::Fresh(implied),
+        )
     }
 
-    /// The load of [`load_apps_symbols`](Self::load_apps_symbols), with the files of some apps given (`indexes`, by app)
-    /// and, with `diagnostics`, the references not resolved again (`stored.rs`).
+    /// The load of [`load_apps_symbols`](Self::load_apps_symbols), with the files of some apps given (`indexes`, by app):
+    /// a fresh load names the implied dependencies, a stored one gives the diagnostics instead of resolving the references
+    /// again (`stored.rs`).
     fn load_given(
         apps: Vec<AppSource>,
         kinds: Vec<AppKind>,
@@ -404,7 +440,7 @@ impl Workspace {
         symbols_of: Vec<BTreeSet<String>>,
         loaders: Vec<Option<std::sync::Arc<dyn SourceLoader>>>,
         indexes: Vec<Option<Vec<GivenFile>>>,
-        diagnostics: Option<Vec<Diagnostic>>,
+        given: Given,
     ) -> Workspace {
         let indexes = indexes.into_iter().map(|l| l.map(Vec::into_iter)).collect();
         let mut ws = Workspace {
@@ -434,9 +470,17 @@ impl Workspace {
             loaded_files: 0,
             user_name_fields: symbols.contains(&format!("BC{}PLUS", USER_NAME_FIELDS_GATE.since_bc())),
             internals_granted: Vec::new(),
+            implied: Default::default(),
         };
         let all: Vec<&AppSource> = apps.iter().collect();
         ws.visible = (0..apps.len()).map(|i| visible_from(&all, i)).collect();
+        let diagnostics = match given {
+            Given::Fresh(implied) => {
+                ws.set_implied_dependencies(implied);
+                None
+            }
+            Given::Stored(diagnostics) => Some(diagnostics),
+        };
         ws.ingest(apps, indexes, diagnostics);
         ws
     }
@@ -497,6 +541,7 @@ impl Workspace {
         self.loaders.extend((0..apps.len()).map(|_| None));
         self.compiled = OnceLock::new();
         self.unreached = OnceLock::new();
+        self.implied.reset();
         self.ingest(apps, (0..self.kinds.len()).map(|_| None).collect(), None);
         Ok(())
     }
@@ -542,7 +587,7 @@ impl Workspace {
         self.ext_of.retain(|&k, v| k < n_obj && keep(v));
         self.implementers_of.retain(|_, v| keep(v));
         self.iface_derived.retain(|&k, v| k < n_obj && keep(v));
-        self.iface_base.retain(|&k, &mut b| k < n_obj && b < n_obj);
+        self.iface_base.retain(|&k, v| k < n_obj && keep(v));
         self.subscribers_of.retain(|_, v| {
             v.retain(|&(o, _)| o < n_obj);
             !v.is_empty()
@@ -554,6 +599,7 @@ impl Workspace {
         self.loaded_files = self.files.len();
         self.compiled = OnceLock::new();
         self.unreached = OnceLock::new();
+        self.implied.reset();
         removed
     }
 
@@ -685,6 +731,7 @@ impl Workspace {
                     offset: o.offset,
                     ordinal,
                     extends: o.extends,
+                    extends_more: o.extends_more,
                     implements: o.implements,
                     subscribers: o.subscribers,
                     scanned_properties: o.properties,
@@ -757,7 +804,8 @@ impl Workspace {
         let same = in_file.len() == parsed.objects.len()
             && in_file.iter().zip(&parsed.objects).all(|(&i, n)| {
                 let o = &self.objects[i];
-                (o.kind, o.id, &o.name, &o.extends, &o.implements) == (n.kind, n.id, &n.name, &n.extends, &n.implements)
+                (o.kind, o.id, &o.name, &o.extends, &o.extends_more, &o.implements)
+                    == (n.kind, n.id, &n.name, &n.extends, &n.extends_more, &n.implements)
             })
             && parsed.namespace == self.files[fi].namespace
             && parsed.usings == self.files[fi].usings;
@@ -811,13 +859,19 @@ impl Workspace {
         }
         for i in first..self.objects.len() {
             let o = &self.objects[i];
-            if let (ObjKind::Interface, Some(parts)) = (o.kind, &o.extends) {
-                // Like the extension targets above: no parse of the base interface's file.
-                if let Resolution::Found(b) =
-                    self.resolve_in_scope(o.file, ObjKind::Interface, parts, Tiers::Compiler, false)
-                {
-                    self.iface_base.insert(i, b);
-                    self.iface_derived.entry(b).or_default().push(i);
+            if let (ObjKind::Interface, Some(first_base)) = (o.kind, &o.extends) {
+                // Like the extension targets above: no parse of the base interface's file. A base that does not resolve
+                // is left out (`alcodes::interface_extends` reports it).
+                for parts in std::iter::once(first_base).chain(&o.extends_more) {
+                    if let Resolution::Found(b) =
+                        self.resolve_in_scope(o.file, ObjKind::Interface, parts, Tiers::Compiler, false)
+                    {
+                        let bases = self.iface_base.entry(i).or_default();
+                        if !bases.contains(&b) {
+                            bases.push(b);
+                            self.iface_derived.entry(b).or_default().push(i);
+                        }
+                    }
                 }
             }
         }
@@ -839,20 +893,45 @@ impl Workspace {
         }
     }
 
-    /// The interfaces interface `i` extends, nearest first (`interface I extends J`, and J's own
-    /// base after it). A cycle ends the list. Pinned by codeunits/TestInterfaceRuntimeContracts.al:
-    /// `Probe IBar extends Probe IFoo` (:19).
+    /// The interfaces interface `i` extends, nearest first: its direct bases in the order of its `extends` list, then theirs
+    /// (`interface I extends J, K`; a base reached twice is listed once). A cycle ends the list. Pinned by
+    /// codeunits/TestInterfaceRuntimeContracts.al: `Probe IBar extends Probe IFoo` (:19) for one base; two or more bases
+    /// and a diamond are assumption `interface-multi-extends` (corpus probe `LT IX Multi Extends`).
     pub fn interface_bases(&self, i: usize) -> Vec<usize> {
-        let mut out = Vec::new();
-        let mut at = i;
-        while let Some(&b) = self.iface_base.get(&at) {
-            if b == i || out.contains(&b) {
-                break;
+        let mut out: Vec<usize> = Vec::new();
+        let mut next = 0;
+        let mut at = vec![i];
+        while next < at.len() {
+            for &b in self.interface_direct_bases(at[next]) {
+                if b != i && !out.contains(&b) {
+                    out.push(b);
+                    at.push(b);
+                }
             }
-            out.push(b);
-            at = b;
+            next += 1;
         }
         out
+    }
+
+    /// Whether interface `i`, an interface it extends or one that extends it lists two or more bases: the shapes of assumption
+    /// `interface-multi-extends` (a diamond needs two bases too).
+    pub fn interface_multi_extends(&self, i: usize) -> bool {
+        self.interface_family(i)
+            .into_iter()
+            .chain(self.interface_bases(i))
+            .any(|k| self.interface_direct_bases(k).len() >= 2)
+    }
+
+    /// The interfaces of the `extends` list of interface `i` that resolve, in its order.
+    pub fn interface_direct_bases(&self, i: usize) -> &[usize] {
+        self.iface_base.get(&i).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether interface `i` declares a member with a body (a default member, runtime 18).
+    pub fn interface_has_default_member(&self, i: usize) -> bool {
+        ast::routines_in(self.object_ast(i).syntax())
+            .iter()
+            .any(|r| r.body().is_some())
     }
 
     /// Interface `i` and every interface that extends it, directly or through others.
@@ -1027,6 +1106,7 @@ impl Workspace {
                         name: o.name.clone(),
                         offset: o.offset,
                         extends: o.extends.clone(),
+                        extends_more: o.extends_more.clone(),
                         implements: o.implements.clone(),
                         subscribers: o.subscribers.clone(),
                         properties: o.scanned_properties.clone(),
@@ -1247,7 +1327,11 @@ impl Workspace {
                 .iter()
                 .position(|d| d.app == a && d.decl.alias.eq_ignore_ascii_case(name) && in_namespace(d))
         };
-        find(app).or_else(|| self.visible[app].iter().find_map(|&a| find(a)))
+        find(app).or_else(|| {
+            self.visible[app]
+                .iter()
+                .find_map(|&a| find(a).filter(|_| self.sees(app, a)))
+        })
     }
 
     fn add_object(&mut self, o: ObjectSym) {
@@ -1290,21 +1374,24 @@ impl Workspace {
     /// Whether `app` is a dependency app that stands on a workspace app, directly or through other dependency apps
     /// (al-runner issue 6044: a `--dep` app on a workspace app).
     pub fn dependency_on_workspace(&self, app: usize) -> bool {
-        self.kinds.get(app) == Some(&AppKind::Dependency)
-            && self.visible[app]
-                .iter()
-                .any(|&a| self.kinds.get(a).is_some_and(|k| *k != AppKind::Dependency))
+        self.kinds.get(app) == Some(&AppKind::Dependency) && {
+            let on_workspace = |v: &BTreeSet<usize>| {
+                v.iter()
+                    .any(|&a| self.kinds.get(a).is_some_and(|k| *k != AppKind::Dependency))
+            };
+            self.record_if_differs(app, on_workspace(&self.visible[app]), |v, _| on_workspace(v))
+        }
     }
 
     /// Whether `app` sees `other`: itself or one of its dependencies, directly or through others.
     pub fn app_sees(&self, app: usize, other: usize) -> bool {
-        self.visible.get(app).is_some_and(|v| v.contains(&other))
+        self.visible.get(app).is_some() && self.sees(app, other)
     }
 
     /// How many apps `app` can see (itself and its transitive dependencies). A dependent sees
     /// more than anything it depends on, so this orders dependencies before their dependents.
     pub fn app_depth(&self, app: usize) -> usize {
-        self.visible[app].len()
+        self.record_if_differs(app, self.visible[app].len(), |v, _| v.len())
     }
 
     /// Resolves an object reference written in `file`. `parts` is the name
@@ -1350,7 +1437,7 @@ impl Workspace {
             .get(&(kind, name.to_lowercase()))
             .into_iter()
             .flatten()
-            .filter(|&&i| self.visible[f.app].contains(&self.objects[i].app))
+            .filter(|&&i| self.sees(f.app, self.objects[i].app))
             .any(|&i| {
                 let ns = &self.objects[i].namespace;
                 ns.is_none() || eq_ns(ns, &f.namespace) || f.usings.iter().any(|u| eq_ns(ns, &Some(u.clone())))
@@ -1365,7 +1452,7 @@ impl Workspace {
             .into_iter()
             .flatten()
             .copied()
-            .filter(|&i| self.visible[app].contains(&self.objects[i].app))
+            .filter(|&i| self.sees(app, self.objects[i].app))
             .collect()
     }
 
@@ -1380,13 +1467,19 @@ impl Workspace {
     /// The `Application` aggregate is never loaded (it has no source) and declares no objects: it hides nothing once Base
     /// Application, which depends on the rest of the aggregate, is among the apps `app` sees.
     pub fn has_unloaded_dependency(&self, app: usize) -> bool {
+        let answer = self.any_unloaded(&self.visible[app], |a| &self.apps[a].dependencies);
+        self.record_if_differs(app, answer, |v, declared| self.any_unloaded(v, |a| &declared[a]))
+    }
+
+    /// Whether an app of `visible` names, in its dependency ids `lists(a)`, an app that is not loaded (the aggregate
+    /// excepted once Base Application is among `visible`).
+    fn any_unloaded<'a>(&'a self, visible: &BTreeSet<usize>, lists: impl Fn(usize) -> &'a [String]) -> bool {
         let loaded = |id: &str| self.apps.iter().any(|x| x.id.eq_ignore_ascii_case(id));
-        let sees_base = self.visible[app]
+        let sees_base = visible
             .iter()
             .any(|&a| self.apps[a].id.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID));
-        self.visible[app].iter().any(|&a| {
-            self.apps[a]
-                .dependencies
+        visible.iter().any(|&a| {
+            lists(a)
                 .iter()
                 .any(|d| !loaded(d) && !(sees_base && d.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID)))
         })
@@ -1415,9 +1508,12 @@ impl Workspace {
     /// Whether Microsoft's Base Application is among the apps `app` sees. Then no app is absent that
     /// could shadow a name, and the tiers resolve as the compiler resolves them.
     pub(crate) fn sees_base_application(&self, app: usize) -> bool {
-        self.visible[app].iter().any(|&a| {
-            self.kinds[a] == AppKind::Dependency && self.apps[a].name.eq_ignore_ascii_case("Base Application")
-        })
+        let sees = |visible: &BTreeSet<usize>| {
+            visible.iter().any(|&a| {
+                self.kinds[a] == AppKind::Dependency && self.apps[a].name.eq_ignore_ascii_case("Base Application")
+            })
+        };
+        self.record_if_differs(app, sees(&self.visible[app]), |v, _| sees(v))
     }
 
     /// A `TableRelation` target. The file of a dependency app resolves it among the apps that app
@@ -1433,7 +1529,8 @@ impl Workspace {
     /// Otherwise it resolves as `resolve_ref_certain` does.
     pub fn resolve_relation_target(&self, file: usize, kind: ObjKind, parts: &[String]) -> Resolution {
         let app = self.files[file].app;
-        if self.kinds[app] == AppKind::Dependency || self.sees_base_application(app) || self.no_app_absent(app) {
+        // `no_app_absent` first: where it holds, whether the app sees Base Application does not decide (`implied_use.rs`).
+        if self.kinds[app] == AppKind::Dependency || self.no_app_absent(app) || self.sees_base_application(app) {
             self.resolve_in_scope(file, kind, parts, Tiers::Relation, true)
         } else {
             self.resolve_ref_certain(file, kind, parts)
@@ -1453,8 +1550,7 @@ impl Workspace {
         let certain_only = tiers == Tiers::Certain;
         let f = &self.files[file];
         let visible = |i: &usize| {
-            self.visible[f.app].contains(&self.objects[*i].app)
-                && (!check_usable || (self.in_compile(*i) && self.usable(*i)))
+            self.sees(f.app, self.objects[*i].app) && (!check_usable || (self.in_compile(*i) && self.usable(*i)))
         };
         let Some(name) = parts.last() else {
             return Resolution::Missing;
@@ -1568,9 +1664,7 @@ impl Workspace {
     /// Resolves a reference as seen from `from_app` (None = from anywhere).
     pub fn lookup(&self, from_app: Option<usize>, kind: ObjKind, name_or_id: &str) -> Option<usize> {
         let visible = |i: &&usize| {
-            from_app.is_none_or(|a| self.visible[a].contains(&self.objects[**i].app))
-                && self.in_compile(**i)
-                && self.usable(**i)
+            from_app.is_none_or(|a| self.sees(a, self.objects[**i].app)) && self.in_compile(**i) && self.usable(**i)
         };
         let hits = match name_or_id.parse::<u32>() {
             Ok(id) => self.by_id.get(&(kind, id)),
@@ -1588,6 +1682,11 @@ impl Workspace {
     /// Whether object `i` belongs to a dependency app.
     pub fn is_dependency(&self, i: usize) -> bool {
         self.kinds[self.objects[i].app] == AppKind::Dependency
+    }
+
+    /// Whether object `i` is declared by an app of the workspace (not a dependency app).
+    pub fn is_workspace(&self, i: usize) -> bool {
+        self.kinds[self.objects[i].app] == AppKind::Workspace
     }
 
     /// The syntax node of object `i`.
@@ -1698,6 +1797,8 @@ pub struct FileObject {
     pub name: String,
     pub offset: usize,
     pub extends: Option<Vec<String>>,
+    #[serde(default)]
+    pub extends_more: Vec<Vec<String>>,
     pub implements: Vec<Vec<String>>,
     pub subscribers: Vec<al_syntax::scan::ScannedSubscriber>,
     pub properties: Vec<(String, String)>,
@@ -1764,6 +1865,7 @@ fn parsed_file(parse: al_syntax::Parse) -> ParsedFile {
                 name: o.name(),
                 offset: o.syntax().text_range().start().into(),
                 extends: o.extends_parts(),
+                extends_more: o.extends_all_parts().into_iter().skip(1).collect(),
                 implements: o.implements_parts(),
                 subscribers: Vec::new(),
                 properties: Vec::new(),
@@ -1806,6 +1908,7 @@ fn scanned_file(src: &str, symbols: &BTreeSet<String>) -> ParsedFile {
                 name: o.name,
                 offset: o.offset,
                 extends: o.extends,
+                extends_more: o.extends_more,
                 implements: o.implements,
                 subscribers: o.subscribers,
                 properties: o.properties,
@@ -1835,7 +1938,7 @@ fn pick(c: Vec<usize>) -> Resolution {
 
 /// Id of Microsoft's `Application` aggregate: a package without source or objects that only depends on System
 /// Application, Business Foundation and Base Application (al-deps `select::APPLICATION_APP_ID`).
-pub const APPLICATION_AGGREGATE_APP_ID: &str = "c1335042-3002-4257-bf8a-75c898ccb1b8";
+pub const APPLICATION_AGGREGATE_APP_ID: &str = al_builtins::moduleinfo::APPLICATION_APP_ID;
 
 /// Id of Microsoft's Base Application.
 pub const BASE_APPLICATION_APP_ID: &str = "437dbf0e-84ff-417a-965d-ed2bb9650972";

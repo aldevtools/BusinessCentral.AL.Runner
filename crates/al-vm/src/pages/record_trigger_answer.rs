@@ -36,6 +36,7 @@ const CODE: PinnedCode = PinnedCode {
     action_props: None,
     part_props: None,
     table_triggers: &["oninsert", "onmodify"],
+    action_groups: false,
 };
 
 impl Session {
@@ -166,6 +167,7 @@ impl Session {
             action_props: None,
             part_props: None,
             table_triggers: &[],
+            action_groups: false,
         };
         if name != "onmodifyrecord" || st.borrow().mode != PageMode::Edit || !self.top_card_of_test(st) {
             return Ok(false);
@@ -303,7 +305,9 @@ fn mod_mode_form(program: &ir::Program, object: usize, r: usize) -> bool {
                 receiver: None,
                 args,
                 ..
-            } => *id == ids::SYSTEM_FORMAT_1 && matches!(args.as_slice(), [ir::Arg::Value(v)] if v == mode),
+            } => {
+                id.written_base() == ids::SYSTEM_FORMAT_1 && matches!(args.as_slice(), [ir::Arg::Value(v)] if v == mode)
+            }
             _ => false,
         }
     }

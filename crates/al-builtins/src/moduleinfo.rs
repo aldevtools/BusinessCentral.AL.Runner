@@ -200,7 +200,6 @@ fn get_module(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         ModuleLookup::OutsideWorkspace => {
             unsupported("GetModuleInfo of an app outside the workspace (Microsoft apps, ADR-013)")
         }
-        ModuleLookup::OrderUnknown(why) => unsupported(why),
         ModuleLookup::NotInstalled if c.ret_used() => Ok(Value::Boolean(false)),
         ModuleLookup::NotInstalled => Err(Signal::Error(Box::new(AlError {
             message: format!("No installed extension was found with ID '{}'.", plain_guid(&id)),
@@ -238,6 +237,7 @@ fn state_of(r: Option<&mut Value>, _synthesized_ok: bool) -> Result<ModuleInfoSt
                 version: Some([0; 4]),
                 dependencies: Vec::new(),
                 synthesized: false,
+                dependencies_assume: None,
             }),
             other => unsupported(format!("a ModuleInfo nobody filled ({})", other.describe())),
         },
@@ -319,6 +319,9 @@ fn dependencies(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out 
     if m.synthesized && m.name == "Test Runner" {
         return unsupported("the dependencies of the Test Runner app, which this run did not load");
     }
+    if let Some(a) = m.dependencies_assume {
+        crate::assumptions::assume(a);
+    }
     let items = m
         .dependencies
         .iter()
@@ -356,6 +359,7 @@ fn dependency_app(c: &mut dyn Ctx, r: Option<&mut Value>) -> Result<ModuleInfoSt
             version: None,
             dependencies: Vec::new(),
             synthesized: false,
+            dependencies_assume: None,
         });
     }
     match c.module_by_id(&id) {

@@ -390,11 +390,10 @@ fn with_skip_after_timeout_too_the_codeunit_carries_the_stop_text() {
     );
 }
 
-/// Issue 9213 (review of the pull request): a timeout the judging does not trust, because an earlier test of the codeunit
-/// was refused while it ran and wrote what it reads, still hit the time limit. It stops as a trusted one does, alone and
-/// with the failure stop too: the trigger is the row before the judging, as for `skip_after_timeout`.
+/// Issue 9213 (review of the pull request): a timeout after an earlier test of the codeunit that was refused while it ran
+/// keeps its own reason (ADR-083 decision 1). It stops as any timeout does, alone and with the failure stop too.
 #[test]
-fn an_untrusted_timeout_stops_the_codeunit_and_the_later_entries() {
+fn a_timeout_after_a_refused_test_stops_the_codeunit_and_the_later_entries() {
     for failure in [false, true] {
         let rt = run(RunOptions {
             stop_after_first_failure: failure,
@@ -402,7 +401,7 @@ fn an_untrusted_timeout_stops_the_codeunit_and_the_later_entries() {
         });
         let rows = entry_rows(&rt);
         assert!(
-            matches!(&rows[0][1].1, Outcome::NotRun(m) if m.contains("this timeout is not trusted: the test used more than the time limit")),
+            matches!(&rows[0][1].1, Outcome::NotRun(m) if m.starts_with("the test used more than the time limit")),
             "failure stop {failure}: {rows:?}"
         );
         let named = "Codeunit50727.B_ReadsThenTimesOut";

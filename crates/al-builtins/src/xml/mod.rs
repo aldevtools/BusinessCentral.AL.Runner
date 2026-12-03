@@ -40,12 +40,14 @@ mod parse;
 mod prefixes;
 mod queries;
 mod read;
+mod read_stream_states;
 mod read_tree;
 mod select;
 mod tree;
 mod unassigned_element;
 mod write;
 mod write_to;
+mod write_to_position;
 mod xpath;
 
 use attrs::*;
@@ -78,10 +80,60 @@ use xpath::*;
 
 pub(super) type NResult = Result<Value, Signal>;
 
+/// Whether `i` is one of the indexes the probes of corpus PR 1856 (XmlListGetBounds.al, XmlListGetReceivers.al) call `Get` with on a list or
+/// collection of `count` items: -1, 0, `count` + 1, `count` + 2 and the largest Integer.
+pub(super) fn is_measured_get_index(count: i32, i: i32) -> bool {
+    [-1, 0, count.saturating_add(1), count.saturating_add(2), i32::MAX].contains(&i)
+}
+
+/// The call that made an `XmlNodeList`: `NodeList.Get` out of range answers only for the calls its probes measured
+/// (`lists::out_of_range`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListCall {
+    /// `SelectNodes(Path, List)` without a namespace manager.
+    SelectNodes,
+    /// `SelectNodes(Path, NamespaceManager, List)`.
+    SelectNodesNs,
+    /// `GetChildNodes()`.
+    ChildNodes,
+    /// `GetChildElements()`.
+    ChildElements,
+    /// `GetChildElements(Name)`.
+    ChildElementsNamed,
+    /// `GetDescendantElements()`.
+    DescendantElements,
+    /// Every other call, and a list nobody assigned.
+    Other,
+}
+
+/// The call that made an `XmlNodeList` and the kind of node it was called on ([`kind`] of the receiver).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ListOrigin {
+    pub call: ListCall,
+    pub on: &'static str,
+}
+
+impl ListOrigin {
+    /// A list of no measured call.
+    pub const OTHER: ListOrigin = ListOrigin {
+        call: ListCall::Other,
+        on: "",
+    };
+}
+
 pub(super) fn list_of(items: Vec<Handle>) -> Value {
+    list_with(items, ListOrigin::OTHER)
+}
+
+/// A list made by `call` on the node `on`.
+pub(super) fn list_from(items: Vec<Handle>, call: ListCall, on: &Handle) -> Value {
+    list_with(items, ListOrigin { call, on: kind(on) })
+}
+
+fn list_with(items: Vec<Handle>, origin: ListOrigin) -> Value {
     Value::Library(
         "XmlNodeList".into(),
-        Rc::new(RefCell::new(LibraryValue::XmlList(items))),
+        Rc::new(RefCell::new(LibraryValue::XmlList(items, origin))),
     )
 }
 
@@ -220,10 +272,11 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         ("XmlDeclaration", "WriteTo", ["OutStream"] | ["XmlWriteOptions", "OutStream"]) => declaration_write_to_outstream,
         // The byte order mark and the markup, as for an element (corpus:"LT P90 CData Read":
         // WriteTo_OutStream_Attached_AndText, `Ù‹<![CDATA[x]]>`, 16 bytes; the Text, Comment and ProcessingInstruction files pin their own).
+        // The same write, through an XmlNode (`write_to_position::Receiver`).
+        ("XmlNode", "WriteTo", ["OutStream"] | ["XmlWriteOptions", "OutStream"]) => node_write_to_outstream,
         (
             "XmlDocument"
             | "XmlElement"
-            | "XmlNode"
             | "XmlText"
             | "XmlCData"
             | "XmlComment"

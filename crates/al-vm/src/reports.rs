@@ -5,6 +5,7 @@
 //! (`Signal::Unsupported`) and listed in docs/probes-needed.md. In particular a run whose request
 //! page would open is refused: request pages arrive with the page work.
 
+use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
 use crate::transactions::TxModel;
@@ -893,6 +894,7 @@ impl Session {
                     for a in &r.assumes {
                         al_builtins::assumptions::assume(*a);
                     }
+                    schema.engine.events.apps.mark_reached(object);
                     Ok(schema)
                 }
                 Some(why) => unsupported(format!("Report \"{}\": {why}", schema.name())),
@@ -2601,7 +2603,7 @@ impl Session {
         let outer_language = self.report.curr_report_language.take();
         let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
-        let (changes, ran) = self.save_run(schema.object, enters, |s| {
+        let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {
             s.report_body(&inst, &schema, false, Some(&parameters), deferred)
         });
         self.report.format_region = outer_region;
@@ -3159,10 +3161,7 @@ impl Session {
         // static subscriber of streams/TestReportLayoutByNameMergerCapture.al:47-75 inserts a row on every render, and the
         // SaveAs of reports/layouts-saveas/ReportMergerLabelsSM.al:54-75 and :76-95 runs inside the used TrySaveAs,
         // ReportMergerFixtures.al:367-380, and passes on BC).
-        let used_tries = std::mem::take(&mut self.tx.used_tries);
-        let raised = self.raise(&call, &mut args);
-        self.tx.used_tries = used_tries;
-        raised?;
+        self.outside_used_tries(|s| s.raise(&call, &mut args))?;
         if matches!(args[6], Value::Boolean(true)) {
             Ok(Value::Boolean(true))
         } else {
@@ -3327,9 +3326,8 @@ impl Session {
         fn walk(vm: &Session, run: &Run, r: ItemRef, out: &mut Vec<dataset::DeclaredItem>) -> Result<(), Signal> {
             let item = run.item(r);
             let table = item.table.and_then(|t| vm.engine.tables.get(t).cloned().flatten());
-            let major = vm.engine.target.as_ref().map_or(29, |t| t.bc.major);
             let ty = |o: usize, c: &ir::ReportColumn| -> Result<(String, Option<&'static str>), Signal> {
-                let ty = crate::data_file_types::column(vm, o, table.as_deref(), c, major);
+                let ty = crate::data_file_types::column(vm, o, table.as_deref(), c, vm.engine.target.as_ref());
                 Ok((dataset::dataset_name(&c.name)?, ty))
             };
             let mut columns = Vec::new();
@@ -3704,11 +3702,11 @@ impl Session {
             }
         };
         // A Time, DateTime, Duration, BigInteger or Guid column (data_file_types.rs); under a FormatRegion it is not pinned.
-        let major = self.engine.target.as_ref().map_or(29, |t| t.bc.major);
-        let (schema_type, data) = match crate::data_file_types::of_value(&value, major) {
+        let target = self.engine.target.as_ref();
+        let (schema_type, data) = match crate::data_file_types::of_value(&value, target) {
             Some((ty, d)) if schema_type.is_none() && !regional && !media => (Some(ty), d),
             // An empty Media or MediaSet field: the Guid type, the element left out (Y67SaveAsXmlColumns.al:388).
-            _ if media => (crate::data_file_types::guid_type(major), dataset::DataFileText::Omit),
+            _ if media => (Some(guid_type(target)), dataset::DataFileText::Omit),
             _ => (schema_type.or_else(|| self.data_file_member_type(&value, &text)), data),
         };
         Ok(Column {

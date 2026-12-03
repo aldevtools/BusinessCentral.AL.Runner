@@ -33,7 +33,7 @@ mod host_tables;
 pub(crate) use host_tables::culture_name;
 mod identity;
 mod ids;
-mod install_reads;
+mod installed_rows;
 mod integer;
 mod links;
 pub use links::RECORD_LINK;
@@ -98,6 +98,8 @@ pub(crate) struct EventStats {
     pub no_client_test_session: std::cell::Cell<bool>,
     /// The session runner 130450 runs its codeunits in after the held login (`Session::set_own_login`, its one writer).
     pub own_login: std::cell::Cell<Option<crate::OwnLogin>>,
+    /// The marks a read of the session's identity adds (`Session::mark_identity_reads`, its one writer; held_login.rs).
+    pub identity_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
@@ -109,13 +111,11 @@ pub(crate) struct InstallView {
     pub not_installed: std::collections::BTreeSet<u32>,
     /// The app whose install code runs; its own row does not exist yet.
     pub installing: Option<u32>,
-    /// Apps with no dependency path to the installing one and no known install order: whether their row exists is not known.
-    pub order_unknown: std::collections::BTreeSet<u32>,
 }
 
 impl InstallView {
     pub(crate) fn active(&self) -> bool {
-        !self.not_installed.is_empty() || self.installing.is_some() || !self.order_unknown.is_empty()
+        !self.not_installed.is_empty() || self.installing.is_some()
     }
 }
 
@@ -296,8 +296,8 @@ pub(crate) struct Providers {
     media: al_builtins::media::MediaStore,
     /// (subscriber codeunit id, lower-case function) to (object, routine); built on first use.
     event_index: RefCell<Option<EventIndex>>,
-    /// Per provider table read in an install session: its listing and the last read worked out (`install_reads.rs`).
-    install_listed: RefCell<HashMap<Virtual, install_reads::InstallListing>>,
+    /// Per table listed without the rows of the apps an install session has not installed: that listing (`installed_rows.rs`).
+    installed_listed: RefCell<HashMap<Virtual, installed_rows::InstalledListing>>,
 }
 
 /// Per object index of the engine's program: the provider of that table, if it is a virtual platform table. It depends on
@@ -349,7 +349,7 @@ impl Providers {
             events,
             media,
             event_index: RefCell::new(None),
-            install_listed: RefCell::default(),
+            installed_listed: RefCell::default(),
         }
     }
 
@@ -587,7 +587,7 @@ impl Providers {
     /// The session's own Active Session row and the rows an Insert added: a Get, Count and Count with a filter find them
     /// (RvActiveSessionWrites.al:42-70, :90-130, :173-204).
     fn active_session_listing(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Result<Listed, StoreError> {
-        self.no_client_session_read(Virtual::ActiveSession)?;
+        self.session_table_read(Virtual::ActiveSession)?;
         let stored = store.stored_rows(cx, t);
         if stored.is_empty() {
             return self.listed(t, Virtual::ActiveSession);
@@ -661,6 +661,15 @@ impl Providers {
         Ok(Listed::Own(Rc::new(mat::Mat::new(t, entries))))
     }
 
+    /// A read of a table of `kind` (every read of the Session and Active Session tables comes here): of those two, a read
+    /// of the session's identity (`EventStats::identity_read`), refused under `--no-client` ([`Self::no_client_session_read`]).
+    fn session_table_read(&self, kind: Virtual) -> Result<(), StoreError> {
+        if matches!(kind, Virtual::Session | Virtual::ActiveSession) {
+            self.events.identity_read();
+        }
+        self.no_client_session_read(kind)
+    }
+
     /// A read of the Session or Active Session table in the test session under `--no-client` (`EventStats::no_client_test_session`).
     /// BC fails every read of the Session table in a web-service session, with a text the corpus does not measure (al-runner
     /// issue 8158, the reporter's measurement on BC 28.4: IsEmpty and FindFirst, with and without the Read grant). What a read
@@ -682,9 +691,16 @@ impl Providers {
         }
     }
 
-    /// The rows of a table that is listed in full.
+    /// The rows of a table that is listed in full, as the session sees them: without the rows of the apps it has not
+    /// installed (`installed_rows.rs`).
     fn listed(&self, t: &TableDef, kind: Virtual) -> Result<Listed, StoreError> {
-        self.no_client_session_read(kind)?;
+        let all = self.listed_all(t, kind)?;
+        Ok(self.of_installed_apps(t, kind, all))
+    }
+
+    /// The rows of a table that is listed in full, as the test session sees them.
+    fn listed_all(&self, t: &TableDef, kind: Virtual) -> Result<Listed, StoreError> {
+        self.session_table_read(kind)?;
         // In another language than 1033 the layouts' descriptions are that language's: listed per read, not kept.
         if kind == Virtual::ReportLayoutList && self.language() != 1033 {
             return Ok(Listed::Own(Rc::new(mat::Mat::new(
@@ -1005,12 +1021,6 @@ impl VirtualTables for Providers {
     }
 
     fn get(&self, store: &MemStore, cx: &AccessContext, t: &TableDef, pk: &[Value]) -> Result<Option<Row>, StoreError> {
-        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Key(pk), false)? {
-            return match self.kind(t) {
-                Virtual::FeatureKey => feature_key::get_ignoring_case(&m, t, pk),
-                _ => m.get(t, pk),
-            };
-        }
         match self.kind(t) {
             Virtual::AggregatePermissionSet => self.aggregate(store, cx, t)?.get(t, pk),
             Virtual::MetadataPermission | Virtual::ExpandedPermission | Virtual::Permission => {
@@ -1057,9 +1067,6 @@ impl VirtualTables for Providers {
     }
 
     fn next(&self, store: &MemStore, cx: &AccessContext, t: &TableDef, scan: &Scan) -> Result<Option<Row>, StoreError> {
-        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Filtered(scan.filters), false)? {
-            return m.next(t, scan);
-        }
         if self.kind(t) == Virtual::TimeZone
             && let Some(m) = host_tables::time_zone_by_id(t, &self.ident, scan.filters)?
         {
@@ -1134,9 +1141,6 @@ impl VirtualTables for Providers {
         t: &TableDef,
         filters: &[FieldFilter],
     ) -> Result<usize, StoreError> {
-        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Filtered(filters), true)? {
-            return m.count(t, filters);
-        }
         if self.kind(t) == Virtual::TimeZone
             && let Some(m) = host_tables::time_zone_by_id(t, &self.ident, filters)?
         {

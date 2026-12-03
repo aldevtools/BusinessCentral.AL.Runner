@@ -1,6 +1,4 @@
 # key	entry
-# Review of round 7, HIGH 3: D1's install counts the root app's test codeunit (installed after D1) by ID, then also by TestType.
-# Main counts 1/1 (the test session's rows); head at b6dde2e7e counted 0/1. Corpus PR 1752: a filter on TestType keeps exactly the
-# test session's rows of the apps that have rows, so 0/0.
-<baseline>	ASSUMED codeunit-metadata-in-install,provider-tables-in-install-unmeasured (corpus PR 1730, corpus PR 1752)
-CMFK R7 Tests::InstallFilterOnTestTypeKeepsNoRowOfAnAppInstalledLater	ASSUMED codeunit-metadata-in-install,provider-tables-in-install-unmeasured (corpus PR 1752)
+# Restored in PR 9840 round 1 (ADR-082). D1's install counts the root app's test codeunit (installed after D1). Main and
+# head give the same test results; only the install baseline's ids differ.
+<baseline>	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3)

@@ -69,7 +69,8 @@ fn issue_8735_probe_cells() {
 /// committed then inserted, and rewritten once runs as main ran it; a temporary Insert of the table field runs as on main too.
 #[test]
 fn issue_8735_neighbors_are_refused() {
-    let o = super::outside_fb_8712::outcomes(NEIGHBORS, "LT NX Tests");
+    // Each test alone: the test pins each neighbor's own result, not what an earlier refused one leaves (ADR-083).
+    let o = al_testkit::outcomes_and_marks_alone_in(NEIGHBORS, "LT NX Tests");
     assert_eq!(o.len(), 17);
     let run = [
         "NewLine_TableFieldAndControlWriteAnotherTable_ShowsAndSavesTheRow",

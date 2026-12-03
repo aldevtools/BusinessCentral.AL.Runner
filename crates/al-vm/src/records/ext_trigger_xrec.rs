@@ -1,5 +1,6 @@
 //! xRec in the insert and delete triggers of a table extension (`OnBeforeInsert`, `OnInsert`, `OnAfterInsert`,
-//! `OnBeforeDelete`, `OnDelete`, `OnAfterDelete`): the corpus does not measure what it holds, so every read of it refuses.
+//! `OnBeforeDelete`, `OnDelete`, `OnAfterDelete`) outside the call shapes `insert_delete_xrec.rs` serves: every read of it
+//! refuses.
 //!
 //! What is pinned nearby: xRec in the table's own `OnInsert`, `OnModify`, `OnDelete` and `OnRename` (record/TestXRecContracts.al:77-161,
 //! record/TestXRecStampFields.al:38-73) and in a table extension's `OnAfterModify` (table-objects/extensions/
@@ -17,7 +18,7 @@
 //! (`Session::unpinned_buffer_op`).
 //!
 //! The table's own `OnInsert` and `OnDelete` xRec when a table extension declares `OnBeforeInsert` or `OnBeforeDelete`
-//! (assumption `xrec-after-ext-before-trigger`, corpus PR 1611, merged and not yet pinned, record/events/XebXRecAfterExtBeforeTrigger.al:292-874): its
+//! (assumption `xrec-insert-delete-call`, part (2), corpus PR 1611, merged and not yet pinned, record/events/XebXRecAfterExtBeforeTrigger.al:292-874): its
 //! fields are Rec at the `Insert(true)` or `Delete(true)` call, before the `OnBefore...Event` subscribers and the extension's
 //! trigger; its filters and key are Rec's after the extension's trigger. Only the call shape the probe measures runs
 //! ([`AtCall`]); every other call shape keeps main's xRec (the buffer after the subscribers, before the extension's
@@ -39,10 +40,21 @@ use al_data::TableDef;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-/// The `touched` flags of the measured calls still in their subscribers or extension trigger, per record handle
-/// (`Session::ext_before_watch`). An [`AtCall`] removes its own entry when it is dropped, so the list is empty outside
-/// such a call.
-pub(crate) type ExtBeforeWatch = Rc<RefCell<Vec<(usize, Rc<Cell<bool>>)>>>;
+/// The `touched` flags of the measured calls still in their subscribers or extension trigger, per record handle, with the
+/// call that watches (`Session::ext_before_watch`). An [`AtCall`] or a `CallXRec` removes its own entry when it is dropped,
+/// so the list is empty outside such a call.
+pub(crate) type ExtBeforeWatch = Rc<RefCell<Vec<(usize, Rc<Cell<bool>>, WatchedBy)>>>;
+
+/// Which measured call a watch entry belongs to: the reads each probe runs on Rec before its xRec read differ.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WatchedBy {
+    /// An [`AtCall`] (part (2), corpus PR 1611): `SetRange` and `SetCurrentKey` only (XebXRecAfterExtBeforeTrigger.al:590, :627).
+    ExtBeforeCall,
+    /// A call of `insert_delete_xrec.rs` (corpus PR 1794): also `GetFilters`, `MarkedOnly`, `CurrentKey` and `Count`
+    /// (XRecInsDelTests.al:240, :262, after which the table's `OnInsert` reads xRec), and the methods of
+    /// `insert_delete_cells.rs` `CellReads::measured` (corpus PR 1829).
+    InsertDeleteCall(super::insert_delete_cells::CellReads),
+}
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger.
 pub(crate) const XREC_OF_EXT_INSERT_DELETE_TRIGGER: &str = "xRec in a table extension's insert or delete trigger (OnBeforeInsert, OnInsert, OnAfterInsert, OnBeforeDelete, OnDelete, OnAfterDelete): the corpus does not measure what it holds";
@@ -77,7 +89,9 @@ pub(crate) struct AtCall {
 /// The measured call ended, by its own trigger or by an error before it: its watch entry goes.
 impl Drop for AtCall {
     fn drop(&mut self) {
-        self.watch.borrow_mut().retain(|(_, t)| !Rc::ptr_eq(t, &self.touched));
+        self.watch
+            .borrow_mut()
+            .retain(|(_, t, _)| !Rc::ptr_eq(t, &self.touched));
     }
 }
 
@@ -112,6 +126,14 @@ fn view_as_measured(r: &RecordState) -> bool {
 }
 
 impl Session {
+    /// [`table_code_names_xrec`] of table object `table`, computed once per table.
+    pub(super) fn table_code_names_xrec(&self, table: usize) -> bool {
+        let program = &self.engine.program;
+        *self.engine.table_facts[table]
+            .xrec_named
+            .get_or_init(|| table_code_names_xrec(program, table))
+    }
+
     fn table_extended(&self, t: &TableDef) -> bool {
         self.engine.program.objects[t.object as usize]
             .table
@@ -153,14 +175,11 @@ impl Session {
         if !measured {
             return None;
         }
-        let program = &self.engine.program;
-        let xrec_named = *self.engine.table_facts[t.object as usize]
-            .xrec_named
-            .get_or_init(|| table_code_names_xrec(program, t.object as usize));
+        let xrec_named = self.table_code_names_xrec(t.object as usize);
         let touched = Rc::new(Cell::new(false));
         self.ext_before_watch
             .borrow_mut()
-            .push((Rc::as_ptr(rec) as usize, touched.clone()));
+            .push((Rc::as_ptr(rec) as usize, touched.clone(), WatchedBy::ExtBeforeCall));
         Some(AtCall {
             fields: r.fields.to_vec(),
             position: r.position.clone(),
@@ -173,16 +192,23 @@ impl Session {
 
     /// Notes that a record method `method` ran on `rec`, or a whole record or a filter was written into it (`method` `None`),
     /// as `Session::note_record_touch` (running_call_xrec.rs) reports it: on a call of the measured shape still in its subscribers or the
-    /// extension's trigger, every method but `SetRange` and `SetCurrentKey` (XebXRecAfterExtBeforeTrigger.al:590, :627)
-    /// sets [`AtCall::touched`].
+    /// extension's trigger, every method but the ones its probe runs ([`WatchedBy`]) sets the call's `touched` flag.
     pub(crate) fn note_ext_before_touch(&mut self, method: Option<al_builtins::record_op::RecordOp>, rec: &Rec) {
         use al_builtins::record_op::RecordOp;
         if matches!(method, Some(RecordOp::SetRange | RecordOp::SetCurrentKey)) {
             return;
         }
+        let read = matches!(
+            method,
+            Some(RecordOp::GetFilters | RecordOp::MarkedOnly | RecordOp::CurrentKey | RecordOp::Count)
+        );
         let handle = Rc::as_ptr(rec) as usize;
-        for (h, touched) in self.ext_before_watch.borrow().iter() {
-            if *h == handle {
+        for (h, touched, by) in self.ext_before_watch.borrow().iter() {
+            let measured_read = match by {
+                WatchedBy::ExtBeforeCall => false,
+                WatchedBy::InsertDeleteCall(cell) => read || cell.measured(method),
+            };
+            if *h == handle && !measured_read {
                 touched.set(true);
             }
         }
@@ -214,7 +240,7 @@ impl Session {
         let x = Self::xrec_handle(rec, std::mem::take(&mut at.fields));
         if measured {
             if at.xrec_named {
-                assume(Assumption::XRecAfterExtBeforeTrigger);
+                assume(Assumption::XRecInsertDeleteCall);
             }
         } else {
             x.borrow_mut().unpinned_buffer = Some(XREC_AFTER_EXT_BEFORE_UNMEASURED);
@@ -246,9 +272,9 @@ impl Session {
     /// A counter (`Session::ext_xrec_triggers`) keeps the scan off the calls made while no such trigger runs.
     pub(super) fn ext_trigger_xrec_running(&self, table: usize, rc: &Rec) -> bool {
         self.ext_xrec_triggers > 0
-            && self
-                .running_xrecs(table, rc)
-                .iter()
-                .any(|(_, x)| x.borrow().unpinned_buffer == Some(XREC_OF_EXT_INSERT_DELETE_TRIGGER))
+            && self.running_xrecs(table, rc).iter().any(|(_, x)| {
+                matches!(x.borrow().unpinned_buffer, Some(w) if w == XREC_OF_EXT_INSERT_DELETE_TRIGGER
+                        || w == super::insert_delete_xrec::XREC_OF_INSERT_DELETE_CALL)
+            })
     }
 }

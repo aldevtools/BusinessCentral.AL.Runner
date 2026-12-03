@@ -6,7 +6,7 @@ use al_builtins::assumptions::Assumption;
 use al_testkit::{blocked, compile};
 use al_testrun::isolation::TestIsolation;
 
-/// Each test of codeunit `codeunit` in `src`, each rolled back on its own: its outcome (debug form) and whether it ran through
+/// Each test of codeunit `codeunit` in `src`, each run alone (`run_codeunit_each_test_alone`): its outcome (debug form) and whether it ran through
 /// an assumption.
 pub(crate) fn run(src: &str, codeunit: &str) -> Vec<(String, String, bool)> {
     run_with(src, codeunit, |_| {})
@@ -28,19 +28,8 @@ pub(crate) fn run_with(
         .position(|o| o.name == codeunit)
         .expect("test codeunit");
     let mut hits = Vec::new();
-    let o = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
-        oi,
-        None,
-        TestIsolation::Function,
-        None,
-        &mut Vec::new(),
-        &mut Vec::new(),
-        &mut hits,
-        None,
-        al_testrun::host::RunClock::begin(),
-    );
+    // Each test alone: these tests pin one test's result, not what an earlier refused test leaves (ADR-083).
+    let o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, TestIsolation::Function, &mut hits);
     o.into_iter()
         .map(|(name, outcome)| {
             let flagged = hits
@@ -680,10 +669,10 @@ fn issue_8189_neighbors_refuse_a_read_of_xrec_or_keep_main() {
         ("MeasuredChain_FieldRefValidate_Refused", XREC_REFUSED, false),
         ("MeasuredChain_ReadByFindFirst_Refused", XREC_REFUSED, false),
         ("MeasuredChain_Temporary_Runs", PASS, false),
-        // The pinned chain hands the trigger's xRec on whether the procedure reads it or not. Each writes after refused
-        // tests whose reach is not fully known, so the type they left is not known: the write is marked.
-        ("MeasuredChain_NoXRecRead_Runs", PASS, true),
-        ("NoRunningCall_PlainCall_BlankXRec", PASS, true),
+        // The pinned chain hands the trigger's xRec on whether the procedure reads it or not. Run alone, no refused test
+        // comes before them: clean (ADR-083).
+        ("MeasuredChain_NoXRecRead_Runs", PASS, false),
+        ("NoRunningCall_PlainCall_BlankXRec", PASS, false),
     ];
     check(&o, &want);
 }

@@ -3,22 +3,28 @@
 # follows the corpus branch master without a person starting it. Three steps, each usable on its own:
 #
 #   tools/corpus_bump_bot.sh find
-#       Prints `run=ID` and `sha=COMMIT` of the newest green corpus CI push or nightly (schedule) run whose commit
-#       is on master after the pin and passes the checks of tools/corpus_bump.sh (--dry-run). Prints nothing when there
-#       is none.
+#       Prints `run=ID` and `sha=COMMIT` of the newest green corpus CI push, nightly (schedule) or by-hand
+#       (workflow_dispatch) run whose commit is on master after the pin and passes the checks of tools/corpus_bump.sh
+#       (--dry-run). Prints nothing when there is none. When no green run of these is at master's head, it says on
+#       stderr how to start one; it never starts one (owner, 2026-12-02, "Cron plus a run per bump").
 #   tools/corpus_bump_bot.sh bump RUN OUT
 #       In the checkout this script belongs to: the corpus outcomes on the old pin, then tools/corpus_bump.sh RUN
 #       without the not-passing lists (pin, oracle, harness counts), then one run on the new pin that writes the two
 #       kinds of list change a bump may make (ADR-065: lines for new cases that do not pass, `--list-new-cases HEAD`;
-#       deletion of stale lines, `--prune-not-passing`) and prints --baseline-diff, the awaiting assumptions, the
+#       deletion of stale lines, `--prune-not-passing`) and prints --baseline-diff with the pass-loss table (ADR-081;
+#       after the awaiting check, whose BLOCK verdicts the table reads), the awaiting assumptions (rewriting
+#       metrics/awaiting-pending.txt, removing the entries whose removal is automatic; the workflow opens and updates
+#       one runner issue per area of tests not run yet once the pull request is open), the
 #       gate, harness and golden-file tests. Writes the pull request body to OUT/body.md
 #       (tools/corpus_bump_report.py) and commits with `commit`. What needs judgment does not stop it: the
-#       body lists it. It exits nonzero only when the bump itself or the commit is refused.
+#       body lists it. It exits nonzero only when the bump itself or the commit is refused,
+#       and the commit is refused on any blocking pass loss of the diff run (after the report is written).
 #   tools/corpus_bump_bot.sh commit REPO SHA RUN
 #       Commits the bump in REPO: only the corpus submodule (at SHA), oracle/, the harness counts and the not-passing
 #       lists metrics/*/not-passing*.txt (and the strict-order lists, whose renamed lines a bump moves), and files of
 #       crates/, docs/ and metrics/strict-order-codeunits.txt whose every changed line holds a citation token (the
-#       citations the bump rewrote to the new pin, ADR-065 amendment 2). Any other changed path is refused. A list
+#       citations the bump rewrote to the new pin, ADR-065 amendment 2), and the files of an assumption the awaiting
+#       check removed by itself with docs/probes-needed.md (ADR-081). Any other changed path is refused. A list
 #       may only gain lines for cases the base oracle (HEAD) did not have and lose lines: `al-test-cli --list-changes
 #       HEAD` must find no line for a case HEAD's oracle had (that line would hide a regression; adding one is the
 #       owner's decision, CLAUDE.md hard rule 2) and no passing case the corpus rename map sends to no oracle (ADR-065
@@ -67,6 +73,16 @@ find_run() {
     --json databaseId,headSha,createdAt)"
   nightly="$("$gh" run list -R "$repo" --workflow "$workflow" --event schedule --branch master --status success -L 40 \
     --json databaseId,headSha,createdAt)"
+  # A full run started by hand on master (owner, 2026-12-02: the orchestrator starts one when master's head has no
+  # green full run; the corpus writes its manifest only without inputs, and corpus_bump.sh refuses one without).
+  byhand="$("$gh" run list -R "$repo" --workflow "$workflow" --event workflow_dispatch --branch master --status success \
+    -L 40 --json databaseId,headSha,createdAt)"
+  # Master is tested on a schedule that can start hours late (corpus PR 1828), so its head may have no green run yet.
+  head="$(git -C "$corpus" rev-parse "$ref")"
+  if ! python3 -c 'import json, sys; sys.exit(0 if any(r["headSha"] == sys.argv[1] for a in sys.argv[2:]
+for r in json.loads(a)) else 1)' "$head" "$nightly" "$byhand"; then
+    echo "no green full master run on ${head:0:12}: start one with gh workflow run ci.yml -R $repo --ref master" >&2
+  fi
   # Both lists merged, newest created first.
   while read -r id sha; do
     [ -n "$id" ] || continue
@@ -84,9 +100,9 @@ find_run() {
     echo "run $id: refused by the bump checks, skipped" >&2
   done < <(python3 -c '
 import json, sys
-runs = json.loads(sys.argv[1]) + json.loads(sys.argv[2])
+runs = [r for a in sys.argv[1:] for r in json.loads(a)]
 for r in sorted(runs, key=lambda r: r["createdAt"], reverse=True):
-    print(r["databaseId"], r["headSha"])' "$push" "$nightly")
+    print(r["databaseId"], r["headSha"])' "$push" "$nightly" "$byhand")
   echo "no green corpus run after the pin ${pin:0:12}" >&2
 }
 
@@ -101,9 +117,17 @@ print(sum(1 for _ in ET.parse(src).iter("testcase")))' "$1"
 # The paths a bump may change, and why any other is refused.
 allowed() {
   case "$1" in
-    corpus | oracle/* | "$harness" | metrics/*/not-passing*.txt) return 0 ;;
+    corpus | oracle/* | "$harness" | metrics/*/not-passing*.txt | metrics/awaiting-pending.txt) return 0 ;;
   esac
-  return 1
+  removed "$1"
+}
+
+# Whether the awaiting check of this bump removed an assumption by itself and changed path $1 (its `  applied: ` lines
+# in OUT/awaiting.txt, ADR-081 decision 3); docs/probes-needed.md is regenerated after such a removal.
+removed() {
+  local log="${out:-}/awaiting.txt"
+  [ -n "${out:-}" ] && [ -f "$log" ] && grep -q "^  applied: " "$log" || return 1
+  [ "$1" = docs/probes-needed.md ] || grep -qxF "  applied: $1" "$log"
 }
 
 # Whether the working tree changed file $2 of repository $1 against HEAD (staged or not: the bot commits the whole
@@ -119,6 +143,8 @@ commit_bump() { # repository, commit, run
     [ -n "$path" ] || continue
     case "$path" in
       metrics/*/not-passing*.txt) ;;
+      # ADR-081: the serving-pending list; --update-awaiting-pending adds an id only at a new pin.
+      metrics/awaiting-pending.txt) ;;
       # A strict-list line of a case the corpus rename map renamed moves to the new key (ADR-065 amendment 1); a line
       # added to that list makes --list-changes below exit 3.
       metrics/*/strict-order-not-run.txt) ;;
@@ -147,9 +173,32 @@ commit_bump() { # repository, commit, run
   # only when a list changed: a passing case the rename map sends to no oracle changes no list (exit 4, ADR-065
   # amendment 1, item 2).
   local cli="${CORPUS_BUMP_BOT_CLI:-$r/target/release/al-test-cli}" changes
-  changes="$("$cli" --root "$r" --list-changes HEAD 2>&1)" || {
+  local loss=()
+  if [ -n "${out:-}" ]; then
+    # Owner rule (ADR-081): a true pass never becomes failed or not run in a bump. `keep` lets the diff run end in any
+    # exit code (a plain regression is reported in the body), so the blocking losses of its pass-loss table stop the
+    # commit here, and so does a run without the old pin's report (--all-versions names it pass-rate-<major>.json):
+    # without it the pass-loss check would silently not run.
+    [ -f "$out/before/pass-rate-27.json" ] || die "$out/before/pass-rate-27.json is missing: the pass-loss check cannot run; nothing committed"
+    # `keep` writes both files of the diff run whatever its exit code: one missing is a broken run, never a clean one.
+    [ -f "$out/diff.txt" ] && [ -r "$out/diff.txt" ] || die "$out/diff.txt is missing or unreadable: the pass-loss check cannot run; nothing committed"
+    local diff_code
+    diff_code="$(cat "$out/diff.code" 2>/dev/null)" && [[ "$diff_code" =~ ^[0-9]+$ ]] || die "$out/diff.code is missing or not a number: the --baseline-diff run is unknown; nothing committed"
+    [ "$diff_code" -le 1 ] || die "the --baseline-diff run exited above 1 (setup error, $out/diff.txt); nothing committed"
+    # The table line of each of BC 27, 28 and 29 must be there (tools/pass-loss-line.ere, one pattern for the bump
+    # tooling): a wording change of the table must stop the bump, not pass it. Exit 3: a table is missing, 1: a loss.
+    local gate_rc=0
+    python3 "$here/pass_loss_gate.py" "$out/diff.txt" 27 28 29 || gate_rc=$?
+    case "$gate_rc" in
+      0) ;;
+      1) die "a pass the pin does not show wrong became failed or not run (table above): a bump never takes one; nothing committed" ;;
+      *) die "the pass-loss tables of BC 27, 28 and 29 are not all in $out/diff.txt (above); nothing committed" ;;
+    esac
+    loss=(--pass-loss-before "$out/before/pass-rate.json" --pass-loss-awaiting "$out/awaiting.txt")
+  fi
+  changes="$("$cli" --root "$r" --list-changes HEAD "${loss[@]}" 2>&1)" || {
     printf '%s\n' "$changes" >&2
-    die "a not-passing list gained a line for a case the base oracle had (a regression), a strict-order list gained a line, or the rename map sends a passing case to no oracle; nothing committed"
+    die "a not-passing list gained a line for a case the base oracle had (a regression; exit 6 with the pin moved, 5: a pass the pin does not show wrong, ADR-081), a strict-order list gained a line, or the rename map sends a passing case to no oracle; nothing committed"
   }
   local now
   now="$(git -C "$r/corpus" rev-parse HEAD)"
@@ -158,6 +207,11 @@ commit_bump() { # repository, commit, run
   git -C "$r" add -- corpus oracle
   git -C "$r" add -A -- 'metrics/*/not-passing*.txt' 2>/dev/null || true
   git -C "$r" add -A -- 'metrics/*/strict-order-not-run.txt' 2>/dev/null || true
+  git -C "$r" add -A -- metrics/awaiting-pending.txt 2>/dev/null || true
+  # ADR-081 decision 3: the files of the assumptions the awaiting check removed by itself.
+  if removed docs/probes-needed.md; then
+    git -C "$r" add -A -- docs/probes-needed.md $(sed -n 's/^  applied: //p' "$out/awaiting.txt")
+  fi
   [ ! -e "$r/$harness" ] || git -C "$r" add -- "$harness"
   # The citations the bump rewrote (checked above: every changed line holds a token).
   [ "${#cited[@]}" = 0 ] || git -C "$r" add -- "${cited[@]}"
@@ -189,8 +243,10 @@ bump() { # run, out
   [ -z "$(git status --porcelain=v1 -uall --ignore-submodules=none)" ] || die "the checkout has changes"
   old="$(pin_of "$root")"
   cargo build --release -q -p al-test-cli
-  # The outcomes on the old pin, to tell new failures from old ones.
-  keep before ./target/release/al-test-cli --root . --all-versions --require-dotnet --no-ratchet --junit "$out/before/runtime-junit.xml"
+  # The outcomes on the old pin, to tell new failures from old ones, and its flagged passes for the pass-loss table
+  # (ADR-081).
+  keep before ./target/release/al-test-cli --root . --all-versions --require-dotnet --no-ratchet --junit "$out/before/runtime-junit.xml" \
+    --json "$out/before/pass-rate.json"
   CORPUS_BUMP_LISTS=0 bash "$here/corpus_bump.sh" "$run" 2>&1 | tee "$out/bump.log"
   sha="$(git -C corpus rev-parse HEAD)"
   python3 -c '
@@ -199,11 +255,23 @@ json.dump({"sha": sys.argv[1], "old": sys.argv[2], "run": sys.argv[3], "repo": s
     "$sha" "$old" "$run" "$repo" "$out/meta.json"
   git -C corpus log --first-parent --format='%h %s' "$old..$sha" > "$out/corpus-log.txt" || true
   cargo build --release -q -p al-test-cli
+  # ADR-081: wrong values block, landed entries whose tests all pass are removed by the tool when that is automatic
+  # (else their edits are printed), tests not run yet are serving pending (per area, kept in
+  # metrics/awaiting-pending.txt, which this new pin may extend; the workflow updates one runner issue per area from
+  # OUT/awaiting.txt once the bump pull request is open).
+  # It runs before the diff: the pass-loss table reads its BLOCK verdicts, the assumptions the new pin contradicts
+  # (--pass-loss-awaiting, ADR-081 decision 1).
+  keep awaiting ./target/release/al-test-cli --root . --awaiting-assumptions --update-awaiting-pending --apply-removals
+  if grep -q "^  applied: " "$out/awaiting.txt"; then
+    # The removed entries leave the registry: rebuild, then regenerate the table of docs/probes-needed.md.
+    cargo build --release -q -p al-test-cli
+    keep assumptions-doc ./target/release/al-test-cli --root . --assumptions-doc
+  fi
   # The outcomes on the new pin against the not-passing lists (ADR-065). The same run lists the new cases that do not
   # pass and deletes the stale lines; a regression exits 1, stays out of the lists and is reported in the body.
   keep diff ./target/release/al-test-cli --root . --all-versions --require-dotnet --baseline-diff \
-    --list-new-cases HEAD --prune-not-passing --junit "$out/after/runtime-junit.xml"
-  keep awaiting ./target/release/al-test-cli --root . --awaiting-assumptions
+    --list-new-cases HEAD --prune-not-passing --junit "$out/after/runtime-junit.xml" \
+    --pass-loss-before "$out/before/pass-rate.json" --pass-loss-awaiting "$out/awaiting.txt"
   keep gates cargo test -q -p al-version --test gate_completeness
   keep harness cargo test -q --release -p al-test-cli --test corpus_harness
   keep golden cargo test -q --release -p al-test-cli --test corpus_resolve_deps -- --ignored

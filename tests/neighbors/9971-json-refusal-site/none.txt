@@ -1,0 +1,1 @@
+Adds raisedIn/refusedIn to the --output-json row of a not-run test; a diagnostic field, no outcome, reason or AL behavior changes (tests: output.rs, cli json_interface.rs).

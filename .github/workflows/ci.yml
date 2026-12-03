@@ -60,7 +60,8 @@ name: CI
 # a binary input (tools/binary-inputs.txt) adds a neighbor app (or a none.txt with the reason), and every test of it whose outcome differs between
 # the main binary and the head binary has an entry. The rule is checked first, in seconds; only a pull request that
 # adds an app builds. The main binary is the artifact `al-runner-main-<commit>` that the `corpus` job uploads on a push
-# to main; the job builds main only when no main commit with the same binary inputs has one.
+# to main; the job builds main only when no main commit with the same binary inputs has one. The head binary it builds
+# is uploaded as `al-runner-<merge commit>` (3 days) for the local edge gate (owner decision 2026-12-01).
 #
 # Nothing is dropped by the split. The two test files that run the `al-test-cli` binary over the
 # whole pinned corpus (`corpus_harness`, `dev_tooling`) are gated behind the `cli-e2e` feature of
@@ -324,6 +325,29 @@ jobs:
         run: git submodule update --init --depth 1 corpus
       - uses: ./.github/actions/setup
         if: steps.plan.outputs.apps == 'true'
+      # The head binary, built here so it can be uploaded before the neighbor apps run; the build of neighbor-diff.sh
+      # below then finds it up to date (same command and flags as its build_head; a Rust test pins that). The artifact is the release al-runner of the merge commit this run checks out
+      # (github.sha, not the pull request head), with commit.txt: that commit, its tree and its parents (main first, the
+      # pull request head second). The local edge gate downloads it instead of building the same tree (owner decision
+      # 2026-12-01). No apps, no build and no artifact.
+      - name: Build the head binary
+        if: steps.plan.outputs.apps == 'true'
+        run: cargo build --release -p alrunner-cli
+      - name: Stage the head binary
+        if: steps.plan.outputs.apps == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/al-runner-bin"
+          cp target/release/al-runner "$RUNNER_TEMP/al-runner-bin/"
+          git log -1 --format='%H %T %P' > "$RUNNER_TEMP/al-runner-bin/commit.txt"
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.apps == 'true'
+        with:
+          name: al-runner-${{ github.sha }}
+          path: ${{ runner.temp }}/al-runner-bin/
+          retention-days: 3
+          compression-level: 6
+          # A re-run of the job uploads the same name again (upload-artifact v4 refuses that without overwrite).
+          overwrite: true
       - name: Neighbor apps on the main binary and the head binary
         if: steps.plan.outputs.apps == 'true'
         env:
@@ -374,15 +398,17 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       # Tests that read a Microsoft file (the platform's System.app, for one) take it from the pinned build in the
       # artifact cache and never download (crates/al-testfiles, ADR-013 amendment of 2026-11-10): a missing file fails
-      # them. They read the build of BC 27 only. The binary is built the way the test step builds it (the workspace's
-      # features, without the default ones), so that step does not compile it again.
+      # them. Every pinned major: a `--no-deps` run loads the platform layer (`System.app`) of the major it runs (ADR-084),
+      # and the suite runs BC 29 as well as BC 27. The key equals the one of the jobs that fetch all majors, so the entry
+      # is shared. The binary is built the way the test step builds it (the workspace's features, without the default
+      # ones), so that step does not compile it again.
       - name: Build the debug binary
         run: cargo build --workspace --no-default-features --bin al-test-cli
-      - name: Microsoft apps of the pinned BC 27 build
+      - name: Microsoft apps of every pinned BC build
         uses: ./.github/actions/bc-artifacts
         with:
           binary: ./target/debug/al-test-cli
-          versions: --bc-version 27
+          versions: --all-versions
       # Without the cli-e2e feature: `dev_tooling` runs in the corpus job and `corpus_harness` in the release-tests job.
       # The test binaries run side by side, at most one per core (`cargo test` ran them one after the other).
       # `must_not_compile` runs in release in the release-tests job: in debug it alone took 92 s.
@@ -656,6 +682,8 @@ jobs:
       # ADR-065, owner decision 2: how this pull request changes the not-passing lists against the base branch. A line
       # for a case the base oracle already had is a regression the owner approves in review: listed in the job summary
       # with a warning, not a failure (the run above already fails while such a case is neither passing nor listed).
+      # ADR-081 decision 1b: when the pull request moves the corpus pin, such a line is an error (exit 6): a bump never
+      # takes a lost pass; a false pass is shut off in a pull request of its own.
       - name: Not-passing lists against the base branch
         if: always() && github.event_name == 'pull_request'
         run: |
@@ -666,8 +694,11 @@ jobs:
           cat list-changes.md
           if [ "$status" = 1 ]; then
             echo "::warning::this pull request adds a not-passing line for a case the base oracle had (a regression); it needs the owner's OK"
+          elif [ "$status" = 6 ]; then
+            echo "::error::this pull request moves the corpus pin and adds a not-passing line for a case the base oracle had: a bump never takes a lost pass; shut a false pass off in a pull request of its own (ADR-081 decision 1b)"
+            exit 1
           elif [ "$status" = 3 ]; then
-            echo "::error::this pull request adds a line to a strict-order-not-run list that may only shrink, or seeds one without a '# not run:' paragraph naming its issue (ADR-070 decision 5)"
+            echo "::error::this pull request adds a line to a strict-order-not-run list that may only shrink, seeds one without a '# not run:' paragraph naming its issue (ADR-070 decision 5), or adds an id to metrics/awaiting-pending.txt at the same corpus pin (ADR-081 decision 2)"
             exit 1
           elif [ "$status" = 4 ]; then
             echo "::error::the corpus rename map sends a case that passed on the base branch to a key no oracle has (ADR-065 amendment 1)"

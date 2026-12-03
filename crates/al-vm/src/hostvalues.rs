@@ -46,6 +46,11 @@ impl Session {
         self.host.clock.now_utc_millis() + self.waited_ms
     }
 
+    /// The clock now, in milliseconds since the Unix epoch, without moving it on.
+    pub fn clock_now_millis(&self) -> i64 {
+        self.now_millis()
+    }
+
     /// One reading of the clock by AL code (`Today`, `Time`, `CurrentDateTime`, the .NET clock
     /// members): the instant now, after which the clock moves on by the host's step (1 ms, the resolution of `DateTime`
     /// and `Time`; `Host::clock_step_ms`), so the next
@@ -161,13 +166,19 @@ impl Session {
             },
             ids::DATABASE_USERID_1 => Ok(Value::Text(self.host.identity.user_id().into())),
             ids::DATABASE_USERSECURITYID_1 => Ok(Value::Guid(self.host.identity.user_security_id())),
-            ids::DATABASE_SESSIONID_1 => Ok(Value::Integer(self.session_id())),
+            ids::DATABASE_SESSIONID_1 => {
+                self.identity_read();
+                Ok(Value::Integer(self.session_id()))
+            }
             // An id no session has is not active (session-system/TestSessionComplete.al:45-52: 99999; metadata/platform-tables/
             // PlTSession.al:295-296: 0 and 2147483647); the running session is (PlTSession.al:294 SessionId_Relations). In
             // the session runner 130450 runs its codeunits in after the held login, the hub session is not (assumption
             // `hub-login-later-runners`, corpus PR 1657, LgnRunnerSessions.al:439).
             ids::SESSION_ISSESSIONACTIVE_1 => match args.first() {
-                Some(Value::Integer(n)) => Ok(Value::Boolean(*n == self.session_id())),
+                Some(Value::Integer(n)) => {
+                    self.identity_read();
+                    Ok(Value::Boolean(*n == self.session_id()))
+                }
                 other => unsupported(format!(
                     "Session.IsSessionActive({other}): only an id other than the running session's is pinned",
                     other = other.describe()
@@ -268,11 +279,11 @@ impl Session {
             // Install code runs in a SOAP session on the corpus CI's publish path, the same on BC 27.5, 28.5 and 29.0
             // (errors/RlInstallUi.al:211).
             ids::SESSION_CURRENTCLIENTTYPE_1 if self.install_without_client => Ok(client_type_named("SOAP")),
-            // `--no-client`: a web-service session called over OData answers ODataV4 in a test method on the measured major, else
-            // refused (al-runner issue 8028, the reporter's measurement on BC; `clientless.rs`). A page background task worker
-            // refuses it before here (`clientless_guard`).
+            // `--no-client`: a web-service session answers ODataV4 on the majors the probe of al-runner issue 9707 measured; a
+            // newer major inherits them, flagged (`clientless.rs` `no_client_client_type`). A page background task worker refuses it before here
+            // (`clientless_guard`).
             ids::SESSION_CURRENTCLIENTTYPE_1 if self.no_client_test_session() => {
-                self.no_client_client_type().map(|()| client_type_named("ODataV4"))
+                Ok(client_type_named(self.no_client_client_type()))
             }
             ids::SESSION_CURRENTCLIENTTYPE_1 => Ok(client_type(self.host.identity.current_client_type())),
             ids::SESSION_DEFAULTCLIENTTYPE_1 => Ok(client_type(self.host.identity.default_client_type())),

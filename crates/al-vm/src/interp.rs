@@ -66,7 +66,8 @@ impl Session {
         }
         if class == Class::Report {
             self.ret_used = ret_used;
-            return self.report_call(id, recv, &values, f.instance.clone());
+            let fresh = matches!(&recv, Some(Value::Codeunit(rc)) if self.report_variable_fresh(rc, receiver, f));
+            return self.report_call(id, recv, &values, f.instance.clone(), fresh);
         }
         if class == Class::FilterPageBuilder {
             return self.filter_page_builder_op(id, recv, &values, ret_used);
@@ -116,7 +117,7 @@ impl Session {
         // A background task this call enqueued runs once the call wrote its arguments back; one that a call further out
         // enqueued waits for that call.
         let drain_pending = self.pages.bg_drain_after_call.is_some();
-        let ret = native(self, recv.as_mut(), &mut values);
+        let ret = al_builtins::conv::option_field_variant::call_on_receiver(native, self, recv.as_mut(), &mut values);
         if query_call {
             self.query_receiver = None;
         }
@@ -154,6 +155,9 @@ impl Session {
         }
         if let Some((p, v)) = recv {
             self.write_native_back(p, v, f, id)?;
+        }
+        if !f.declared_reports.is_empty() {
+            Self::forget_declared_reports(args, f);
         }
         for (a, slot) in args.iter().zip(values.iter_mut()) {
             if let ir::Arg::Ref(p) = a {
@@ -345,8 +349,6 @@ impl Session {
         let page_ext = o.kind == al_ir::ObjKind::PageExtension;
         self.alias_any(f)?;
         let globals = f.instance.borrow().globals.clone();
-        let bound = self.clear_all_bound_globals(&globals, &keep, true)?;
-        let mut keep: Vec<usize> = keep.into_iter().chain(bound).collect();
         let site = crate::clear_shared_codeunit::ClearAllSite {
             instance: &f.instance,
             object: f.object,
@@ -354,6 +356,14 @@ impl Session {
             locals: &f.locals,
             globals: &globals,
         };
+        // A bound store with temporary rows in a measured cell is reset in place by `clear_all_in_place`.
+        let in_place: Vec<usize> = keep
+            .iter()
+            .copied()
+            .chain(self.bound_temp_stores(object, &site, &keep))
+            .collect();
+        let bound = self.clear_all_bound_globals(&globals, &in_place, Some(object))?;
+        let mut keep: Vec<usize> = keep.into_iter().chain(bound).collect();
         keep.extend(self.clear_all_in_place(object, &site, &keep)?);
         let kept_tables = self.clear_all_temp_arrays(object, &globals, &keep)?;
         let fresh = self.cleared_slot_defaults(&o.globals);
@@ -399,7 +409,7 @@ impl Session {
                         .chain(eo.globals.iter().position(|g| g.name == "CurrPage"))
                         .collect();
                     let ext_globals = ext.borrow().globals.clone();
-                    self.clear_all_bound_globals(&ext_globals, &keep, false)?;
+                    self.clear_all_bound_globals(&ext_globals, &keep, None)?;
                     let fresh = self.cleared_slot_defaults(&eo.globals);
                     let mut ei = ext.borrow_mut();
                     for (i, v) in fresh.into_iter().enumerate() {
@@ -424,15 +434,16 @@ impl Session {
     /// `BindSubscription`. Real BC keeps the bound instance in the variable and its binding, and resets the instance's own
     /// globals (events/binding-senders/BindSubscriptionClearAll.al:7-10, ClearAll_HolderWithBoundGlobal_Binding :76-107 and
     /// ClearAll_TestCodeunitWithBoundGlobal_Binding :148-171; al-runner issue 6974).
-    /// Pinned only for a codeunit's global (`in_place`) whose bound instance has no TableNo record and only Text globals
+    /// Pinned only for a codeunit's global (`owner` Some) whose bound instance has no TableNo record and only Text globals
     /// (the probe's subscriber "LT BSK Manual" has one global, `Tag: Text`, BindSubscriptionKinds.Objects.al:44-49).
-    /// Everything else is refused: an array of codeunits, a page extension's global, a bound instance with a TableNo
-    /// record, or with a global of any other kind (records, temporary records, codeunits, arrays, numbers, ...).
+    /// Everything else is refused: an array of codeunits, a page extension's global (`owner` None), a bound instance with
+    /// a TableNo record, or with a global of any other kind (records, temporary records, codeunits, arrays, numbers, ...);
+    /// one whose temporary table holds rows names its shape (`Session::bound_temp_rows_refusal`).
     fn clear_all_bound_globals(
         &mut self,
         globals: &[Value],
         keep: &[usize],
-        in_place: bool,
+        owner: Option<usize>,
     ) -> Result<Vec<usize>, Signal> {
         let refuse = || {
             Err(Signal::Unsupported(
@@ -446,8 +457,9 @@ impl Session {
                 continue;
             }
             let Value::Codeunit(rc) = v else { return refuse() };
-            if !in_place {
-                return refuse();
+            let Some(owner) = owner else { return refuse() };
+            if let Some(refusal) = self.bound_temp_rows_refusal(owner, i, v) {
+                return Err(refusal);
             }
             let object = rc.borrow().object as usize;
             let engine = self.engine.clone();
@@ -623,8 +635,8 @@ impl Session {
     #[inline(always)]
     pub(crate) fn binary_op(op: ir::BinOp, l: &Value, r: &Value) -> Result<Value, Signal> {
         use ir::BinOp as B;
-        if matches!(l, Value::SqlCount(_) | Value::TextConst(..))
-            || matches!(r, Value::SqlCount(_) | Value::TextConst(..))
+        if matches!(l, Value::SqlCount(_) | Value::TextConst(..) | Value::CaptionedOption(_))
+            || matches!(r, Value::SqlCount(_) | Value::TextConst(..) | Value::CaptionedOption(_))
         {
             return Self::special_operand_op(op, l, r);
         }
@@ -653,13 +665,15 @@ impl Session {
         })
     }
 
-    /// An operator with a SQL counter value or a TextConstant a Variant held on either side. A TextConstant operand is read
-    /// first (`al_builtins::conv::text_constant`: a Label is its Text, a TextConst is refused).
+    /// An operator with a SQL counter value, a TextConstant or a captioned Option field a Variant held on either side. Such an
+    /// operand is read first (`al_builtins::conv::text_constant`: a Label is its Text, a TextConst is refused, a captioned
+    /// Option field is the Option with its member names).
     #[cold]
     #[inline(never)]
     fn special_operand_op(op: ir::BinOp, l: &Value, r: &Value) -> Result<Value, Signal> {
         use al_builtins::conv::text_constant::{Reader, read};
-        if matches!(l, Value::TextConst(..)) || matches!(r, Value::TextConst(..)) {
+        let held = |v: &Value| matches!(v, Value::TextConst(..) | Value::CaptionedOption(_));
+        if held(l) || held(r) {
             let l = read(l.clone(), Reader::Operator)?;
             let r = read(r.clone(), Reader::Operator)?;
             return Self::binary_op(op, &l, &r);
@@ -867,7 +881,8 @@ impl Session {
                     }
                     let r = self.finish_call(object, routine, inst.clone(), args, values, try_call, f);
                     if pushed {
-                        self.plain_proc_xrec.pop();
+                        let left = self.plain_proc_xrec.pop();
+                        self.left_rename_rest_call(left);
                     }
                     if caller_xrec.is_some() {
                         self.shared_proc_xrec.pop();
@@ -930,6 +945,9 @@ impl Session {
         try_call: bool,
         f: &mut Frame,
     ) -> Result<Value, Signal> {
+        if !f.declared_reports.is_empty() {
+            Self::forget_declared_reports(args, f);
+        }
         // A publisher's `var` argument that is a global of the caller's instance is that variable itself for its subscribers
         // (events/binding-senders/EventVarThroughSender.al): they alias it, see `Frame::aliases`.
         let facts = self.engine.routine_facts(object, routine);
@@ -1019,6 +1037,9 @@ impl Session {
         // The take below writes back only what this call's routine left as it failed (errors/TestTryFunctionContracts.al:85-95,
         // codeunits/TestScopeIsolationContracts.al:63-77): what an earlier error left, wherever it ended, is not this call's.
         self.error_finals = None;
+        if self.call_stack.len() == self.test_frame_base() + 1 {
+            self.note_test_locals(f);
+        }
         let result = self.call_with_facts(object, routine, inst, values, facts);
         if try_call {
             self.leave_used_try();
@@ -1196,8 +1217,17 @@ impl Session {
     /// whose state no pin covers (`single_unmeasured.rs`: refused or assumed), then the single-instance notes.
     #[inline]
     pub(crate) fn global_value(&mut self, i: usize, f: &Frame) -> Result<Value, Signal> {
+        self.global_value_as(i, f, true)
+    }
+
+    /// [`Self::global_value`]; `read` false for the receiver of a builtin that writes it and reads nothing it held
+    /// (`single_unmeasured::receiver_unread`): when the global holds what that builtin reads nothing of
+    /// (`single_unmeasured::unread_value`), the instance's mark is neither checked nor noted.
+    #[inline]
+    pub(crate) fn global_value_as(&mut self, i: usize, f: &Frame, read: bool) -> Result<Value, Signal> {
         self.alias_access(i, f)?;
-        if let Some(mark) = &f.instance.borrow().unmeasured {
+        let unread = !read && crate::single_unmeasured::unread_value(&f.instance.borrow().globals[i]);
+        if !unread && let Some(mark) = &f.instance.borrow().unmeasured {
             self.single_marked_read(mark)?;
             self.marked_read(f.object);
         }
@@ -1340,7 +1370,6 @@ impl Session {
         if !self.singletons.contains_key(&object) {
             let inst = self.instance(object);
             self.single_made(object, &inst);
-            self.trial_made(object, &inst);
             self.singletons.insert(object, inst);
         } else if !self.singles_unclaimed.is_empty() {
             self.claim_carried_single(object);
@@ -1945,7 +1974,7 @@ impl Session {
                             self.marked_wrote(&f.instance);
                             self.single_replaced(&f.instance, *i);
                         }
-                        self.note_write_after_consistent(&dst, crate::consistent_marks::BufferWrite::Other);
+                        self.note_write_after_consistent(&dst, crate::consistent_marks::BufferWrite::RecordAssign);
                         // A source whose buffer is not pinned and must not be copied (records.rs `copy_refused_mark`).
                         if let Some(why) = crate::records::copy_refused_mark(src) {
                             return Err(Signal::unsupported(format!("an assignment from a record: {why}")));
@@ -2692,5 +2721,30 @@ pub(crate) fn keep_temp_table(old: &Value, new: &Value) {
             }
         }
         _ => {}
+    }
+}
+
+/// Hashes a node address: a multiply, where the default hasher reads eight bytes through SipHash.
+#[derive(Default, Clone, Copy)]
+pub(crate) struct PtrHash(u64);
+
+impl std::hash::BuildHasher for PtrHash {
+    type Hasher = PtrHash;
+    fn build_hasher(&self) -> PtrHash {
+        PtrHash(0)
+    }
+}
+
+impl std::hash::Hasher for PtrHash {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = (self.0.rotate_left(8) ^ u64::from(*b)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
+    }
+    fn write_usize(&mut self, n: usize) {
+        self.0 = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     }
 }
