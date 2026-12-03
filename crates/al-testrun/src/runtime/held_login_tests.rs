@@ -394,6 +394,7 @@ fn a_read_of_a_single_the_session_held_marks_the_held_entries() {
         held_marks: Some(crate::install::HeldMarks {
             tables: Default::default(),
             session: false,
+            setups: Default::default(),
             singles: None,
             marks,
         }),
@@ -452,6 +453,7 @@ fn a_disabled_codeunit_after_the_holder_marks_only_tests_that_see_the_login() {
         held_marks: Some(crate::install::HeldMarks {
             tables: Default::default(),
             session: false,
+            setups: Default::default(),
             singles: None,
             marks: HitBits::EMPTY,
         }),
@@ -480,12 +482,14 @@ fn against_a_fresh_login_only_what_differs_marks() {
     let differs = AgainstFresh::Differs {
         tables: [7].into(),
         singles: [3].into(),
+        setups: [2].into(),
     };
     let left = super::held_login::held_marks(Some(&held), false, hits, &mut wrote, differs);
     assert_eq!(left, HitBits::EMPTY);
     let marks = wrote.held_marks.expect("held marks");
     assert_eq!(marks.tables, [7].into());
     assert_eq!(marks.singles, Some([3].into()));
+    assert_eq!(marks.setups, [2].into());
 }
 
 // A single the compare left out (`HeldMarks::singles`) marks no read of its globals.
@@ -504,6 +508,7 @@ fn a_single_that_a_fresh_login_sets_alike_marks_no_read() {
         held_marks: Some(crate::install::HeldMarks {
             tables: Default::default(),
             session: false,
+            setups: Default::default(),
             singles: Some(Default::default()),
             marks: HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce),
         }),
