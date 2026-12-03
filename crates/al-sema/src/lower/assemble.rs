@@ -976,11 +976,14 @@ pub(crate) fn lower_core(
         uncompiled_subscribers,
         tdd_stubs: tdd_stub_list(checked, &tdd_sites),
         // `alcodes::duplicate_ids` lets a moved table stub of a dependency's table compile (al-runner issue 7914).
-        assumes: if ws.has_moved_table_stub() {
-            vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency]
-        } else {
-            Vec::new()
-        },
+        assumes: [
+            ws.has_moved_table_stub().then_some(al_builtins::assumptions::Assumption::MovedTableStubOfDependency),
+            // A property value or attribute argument written `@'...'` (`workspace/verbatim.rs`).
+            ws.has_verbatim_literal_in_metadata().then_some(al_builtins::assumptions::Assumption::VerbatimLiteralPositions),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
         ..Default::default()
     };
     let mut out = Lowered {

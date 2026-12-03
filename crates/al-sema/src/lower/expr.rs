@@ -700,6 +700,15 @@ impl Lowerer<'_> {
         })
     }
 
+    /// Marks assumption `verbatim-literal-positions` when the Label or TextConst `name` (a global with `global`) was declared
+    /// with a multiline text literal.
+    fn note_verbatim_read(&self, name: &str, global: bool) {
+        let set = if global { &self.global_verbatim_texts } else { &self.local_verbatim_texts };
+        if set.contains(name) {
+            self.assume(al_builtins::assumptions::Assumption::VerbatimLiteralPositions);
+        }
+    }
+
     pub(crate) fn constant(&self, n: &SyntaxNode) -> L<ir::Const> {
         let t = sig_tokens(n).into_iter().next().ok_or("empty literal")?;
         let text = t.text();
@@ -710,7 +719,15 @@ impl Lowerer<'_> {
                 Err(_) => return Err(bad()),
             },
             SyntaxKind::Decimal => ir::Const::Decimal(text.to_string()),
-            SyntaxKind::StringLit => ir::Const::Text(al_syntax::ast::string_lit_text(text)),
+            SyntaxKind::StringLit => {
+                let value = al_syntax::ast::string_lit_text(text);
+                // A `@'...'` of more characters is a Text (language/PLiteralExpressions.al:152-173); one of one character or
+                // none is typed as its plain counterpart only by the probe.
+                if al_syntax::ast::is_verbatim_lit(text) && value.chars().count() <= 1 {
+                    self.assume(al_builtins::assumptions::Assumption::VerbatimLiteralPositions);
+                }
+                ir::Const::Text(value)
+            }
             SyntaxKind::BigIntLit => ir::Const::BigInteger(text[..text.len() - 1].parse().map_err(|_| bad())?),
             SyntaxKind::Ident if text.eq_ignore_ascii_case("true") => ir::Const::Boolean(true),
             SyntaxKind::Ident if text.eq_ignore_ascii_case("false") => ir::Const::Boolean(false),
@@ -1218,18 +1235,22 @@ impl Lowerer<'_> {
                     _ => Err("`this.<variable of the base>` in this extension (what BC raises is not pinned)".into()),
                 },
                 Some(Res::Local(name)) if self.local_textconst_languages.contains_key(&name) => {
+                    self.note_verbatim_read(&name, false);
                     textconst_read(&self.local_textconst_languages[&name])
                 }
                 Some(Res::Global(name)) if self.global_textconst_languages.contains_key(&name) => {
+                    self.note_verbatim_read(&name, true);
                     textconst_read(&self.global_textconst_languages[&name])
                 }
                 Some(Res::Local(name)) if self.local_labels.contains_key(&name) => {
+                    self.note_verbatim_read(&name, false);
                     let text = self.local_labels[&name].clone();
                     let plain = self.local_textconsts.contains(&name) || self.local_locked_labels.contains(&name);
                     let (xliff, max) = self.label_unit(&name, false);
                     self.label_read_xliff(text, !plain, self.oi, xliff, max)
                 }
                 Some(Res::Global(name)) if self.global_labels.contains_key(&name) => {
+                    self.note_verbatim_read(&name, true);
                     let text = self.global_labels[&name].clone();
                     let plain = self.global_textconsts.contains(&name) || self.global_locked_labels.contains(&name);
                     let (xliff, max) = self.label_unit(&name, true);

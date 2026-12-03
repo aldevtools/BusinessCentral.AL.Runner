@@ -225,6 +225,8 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         local_textconst_languages: HashMap::default(),
         global_locked_labels: Default::default(),
         local_locked_labels: Default::default(),
+        global_verbatim_texts: Default::default(),
+        local_verbatim_texts: Default::default(),
         global_maxlength_labels: Default::default(),
         local_maxlength_labels: Default::default(),
         global_var_attrs: HashMap::default(),
@@ -291,6 +293,9 @@ fn note_global_label_facts(lw: &mut Lowerer<'_>, v: &ast::VarDecl, n: &str, labe
     }
     if v.type_ref().as_ref().is_some_and(label_locked) {
         lw.global_locked_labels.insert(key.clone());
+    }
+    if v.type_ref().as_ref().is_some_and(verbatim_text_decl) {
+        lw.global_verbatim_texts.insert(key.clone());
     }
     if v.type_ref().as_ref().is_some_and(plain_text_constant) {
         lw.global_plain_text_constants.insert(key.clone());
@@ -1325,7 +1330,14 @@ fn type_tokens(t: &ast::TypeRef) -> Vec<al_syntax::SyntaxToken> {
 
 /// A string literal with at least one character between its quotes (every pinned text has one, `Simple` of VaTTextConst.al:13 among them; the empty text of :16 never goes into a Variant).
 fn text_not_empty(t: &al_syntax::SyntaxToken) -> bool {
-    t.kind() == SyntaxKind::StringLit && t.text().len() >= 3
+    t.kind() == SyntaxKind::StringLit && !ast::string_lit_text(t.text()).is_empty()
+}
+
+/// Whether a Label or TextConst declaration holds a multiline text literal `@'...'` (assumption `verbatim-literal-positions`).
+pub(crate) fn verbatim_text_decl(t: &ast::TypeRef) -> bool {
+    type_tokens(t)
+        .iter()
+        .any(|k| k.kind() == SyntaxKind::StringLit && ast::is_verbatim_lit(k.text()))
 }
 
 /// Whether a declaration is of type `TextConst`.

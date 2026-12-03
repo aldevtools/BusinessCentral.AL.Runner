@@ -1,7 +1,8 @@
 //! A Label or TextConst declared with a multiline text literal `@'...'` (al-runner issue 10185): its text is the text
 //! between the quotes, a doubled quote read as one and the source line ends kept, as for the literal in an expression
 //! (language/PLiteralExpressions.al:152-173 LF, text/text-methods/BuMultilineCrlf.al:23-38 CRLF), cut by MaxLength as a
-//! plain Label is (text/textbuilder-bigtext/TxCLabel.al:282-294).
+//! plain Label is (text/textbuilder-bigtext/TxCLabel.al:282-294). The declaration forms are measured by corpus pull request 1892
+//! (assumption `verbatim-literal-positions`, text/verbatim-literals/VerbatimLiteralDeclarations.al:41-193).
 
 use al_testkit::{run_in, text};
 
@@ -50,4 +51,16 @@ fn maxlength_cuts_a_verbatim_label() {
 #[test]
 fn a_verbatim_textconst_reads_as_the_text_between_the_quotes() {
     both("TextConst ENU = @'abc'", "abc|3");
+}
+
+#[test]
+fn a_verbatim_textconst_in_several_languages_reads_the_enu_text() {
+    both("TextConst DEU = @'x', ENU = @'y''z'", "y'z|3");
+    both("TextConst ENU = @''", "|0");
+}
+
+#[test]
+fn strsubstno_fills_a_verbatim_label() {
+    let src = "codeunit 50110 C {\n    var Lbl: Label @'v %1', Locked = true;\n    procedure P(): Text begin exit(StrSubstNo(Lbl, 7)); end;\n}\n";
+    assert_eq!(text(run_in(src, "C", "P")), "v 7");
 }
