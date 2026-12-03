@@ -78,6 +78,7 @@ impl Session {
     /// table in the test session for a table the install code wrote).
     pub fn end_install_session_setups(&mut self) {
         self.events.global_setups.clear();
+        self.events.failed_asks.clear();
     }
 
     /// The setup of table `t`, asking the subscribers the first time (BC caches it per session), with the codeunits whose
@@ -225,6 +226,19 @@ impl Session {
         rec: &Rec,
         xrec: Option<&Rec>,
     ) -> Result<(), Signal> {
+        self.global_trigger_of(t, op, rec, xrec, false)
+    }
+
+    /// [`Session::global_trigger`]; `plain_insert`: the write is a Record statement `Insert()` of AL code with RunTrigger
+    /// false (the form setup_ask_cells.rs measured, which also reads that it does not run through a RecordRef).
+    pub(crate) fn global_trigger_of(
+        &mut self,
+        t: &TableDef,
+        op: GlobalOp,
+        rec: &Rec,
+        xrec: Option<&Rec>,
+        plain_insert: bool,
+    ) -> Result<(), Signal> {
         if !self.engine.events.has_global_triggers {
             return Ok(());
         }
@@ -233,7 +247,11 @@ impl Session {
         if rec.borrow().temporary {
             return Ok(());
         }
-        let setup = self.global_setup(t)?;
+        // The Insert's ask has two measured cells of its own (setup_ask_cells.rs).
+        let setup = match op {
+            GlobalOp::Insert => self.insert_setup(t, plain_insert)?,
+            _ => self.global_setup(t)?,
+        };
         let any = match op {
             GlobalOp::Insert => setup.insert,
             GlobalOp::Modify => setup.modify,
