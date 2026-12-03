@@ -769,7 +769,10 @@ const DEP_LIB: &str = "codeunit 50400 \"DepLib\"
 
 /// The absolute name of `rel` under `dir`, with forward slashes, as `coverage[].file` names a file.
 fn slashed(dir: &Path, rel: &str) -> String {
-    std::path::absolute(dir.join(rel)).unwrap().to_string_lossy().replace('\\', "/")
+    std::path::absolute(dir.join(rel))
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/")
 }
 
 /// Issue 9985, review: a frame in a dependency app compiled from source (`--dep`) is placed in that app's file, and the
@@ -797,7 +800,11 @@ fn a_failed_test_line_has_the_frame_of_a_dependency_app_first() {
     s.send(json!({"command": "runTests", "sourcePaths": [a]}));
     let lines = s.until_summary();
     let t = lines.iter().find(|l| l["type"] == "test").unwrap();
-    assert_eq!((t["status"].as_str(), t["message"].as_str()), (Some("fail"), Some("dep boom")), "{t}");
+    assert_eq!(
+        (t["status"].as_str(), t["message"].as_str()),
+        (Some("fail"), Some("dep boom")),
+        "{t}"
+    );
     assert_eq!(
         t["frames"],
         json!([
@@ -830,7 +837,11 @@ fn execute_gives_the_frame_of_a_dependency_package_first() {
     );
     let package = lib.join(".alpackages/Fixture_Dep_1.0.0.0.Source.zip");
     std::fs::create_dir_all(package.parent().unwrap()).unwrap();
-    std::fs::write(&package, support::app("44444444-0000-0000-0000-000000000003", "Dep", DEP_LIB)).unwrap();
+    std::fs::write(
+        &package,
+        support::app("44444444-0000-0000-0000-000000000003", "Dep", DEP_LIB),
+    )
+    .unwrap();
     let mut s = started();
     s.send(json!({
         "command": "execute", "sourcePaths": [lib],
@@ -838,16 +849,31 @@ fn execute_gives_the_frame_of_a_dependency_package_first() {
     }));
     let r = s.line();
     let t = &r["tests"][0];
-    assert_eq!((t["status"].as_str(), t["message"].as_str()), (Some("fail"), Some("dep boom")), "{r}");
+    assert_eq!(
+        (t["status"].as_str(), t["message"].as_str()),
+        (Some("fail"), Some("dep boom")),
+        "{r}"
+    );
     let f = t["frames"].as_array().unwrap();
     let place = |i: usize| (f[i]["name"].as_str(), f[i]["line"].as_i64(), f[i]["column"].as_i64());
     assert_eq!(
         (place(0), place(1), place(2)),
-        ((Some("DepLib.Boom"), Some(5), Some(9)), (Some("Lib Cu.Go"), Some(7), Some(9)), (Some("X.OnRun"), Some(7), Some(9))),
+        (
+            (Some("DepLib.Boom"), Some(5), Some(9)),
+            (Some("Lib Cu.Go"), Some(7), Some(9)),
+            (Some("X.OnRun"), Some(7), Some(9))
+        ),
         "{r}"
     );
-    let package_abs = std::path::absolute(&package).unwrap().to_string_lossy().replace('\\', "/");
-    assert_eq!(f[0]["file"].as_str(), Some(format!("{package_abs}!/src/Code.al").as_str()), "{r}");
+    let package_abs = std::path::absolute(&package)
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/");
+    assert_eq!(
+        f[0]["file"].as_str(),
+        Some(format!("{package_abs}!/src/Code.al").as_str()),
+        "{r}"
+    );
     assert_eq!(f[1]["file"].as_str(), Some(slashed(&lib, "src/L.al").as_str()), "{r}");
     assert!(f[2]["file"].as_str().unwrap().ends_with("/Inline.al"), "{r}");
     s.send(json!({"command": "shutdown"}));

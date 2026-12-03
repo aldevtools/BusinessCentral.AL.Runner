@@ -556,10 +556,10 @@ pub fn json_row(
 /// text and a profile have it (`CodeUnit`, `Table`, ...); `objectId` is left out for an object without one. `file`
 /// (named as `coverage[].file` is), `line` and `column` are where the statement the frame was running starts: the
 /// `Error` call in the innermost frame, the call of the next frame in the others; all three are left out where the run
-/// has no source of it.
+/// has no source of it, or `files` no name for its app (`coverage::AppFiles::absolute`).
 pub fn frames_json(
     frames: &[al_testrun::events::FrameAt],
-    label: &dyn Fn(usize, &str) -> crate::coverage::Label,
+    files: &dyn Fn(usize, &str) -> Option<String>,
 ) -> serde_json::Value {
     use serde_json::json;
     let list = frames.iter().map(|f| {
@@ -573,8 +573,8 @@ pub fn frames_json(
             m.insert("objectId".into(), json!(id));
         }
         m.insert("routine".into(), json!(f.routine));
-        if let Some(at) = &f.at {
-            m.insert("file".into(), json!(label(at.app, &at.file).absolute));
+        if let Some((at, file)) = (f.at.as_ref()).and_then(|at| Some((at, files(at.app, &at.file)?))) {
+            m.insert("file".into(), json!(file));
             m.insert("line".into(), json!(at.line));
             m.insert("column".into(), json!(at.column));
         }
