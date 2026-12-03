@@ -8,7 +8,8 @@
 //! RelationTableNo and RelationFieldNo of a Field row (`relation_columns`, called by `field_row`); a
 //! relation without a field reads RelationFieldNo 0 in the shapes `no_field_measured` allows
 //! (metadata/platform-tables/FieldRelationFieldNo.al), in the key shapes of issue 8592 through the
-//! assumption `relation-field-no-key-shapes` (`ASSUMED_SHAPES`), and refuses a read of it in every other.
+//! assumption `relation-field-no-key-shapes` (`ASSUMED_SHAPES`), in the source-field lengths of issue 9803 through
+//! `relation-field-no-source-lengths` (`source_lengths_shape`), and refuses a read of it in every other.
 
 use super::objects::{Catalog, prop};
 use super::pos;
@@ -98,7 +99,7 @@ pub(super) fn relation_columns(
         };
         let assumed = match measured {
             NoField::Pinned => None,
-            NoField::Assumed => Some(Assumption::RelationFieldNoKeyShapes),
+            NoField::Assumed(a) => Some(a),
             NoField::NotMeasured => {
                 r[pos(t, 22)] = super::unknown(
                     t,
@@ -118,8 +119,9 @@ pub(super) fn relation_columns(
 enum NoField {
     /// A shape the pinned corpus measured.
     Pinned,
-    /// A shape of [`ASSUMED_SHAPES`], through the assumption `relation-field-no-key-shapes`.
-    Assumed,
+    /// A shape of [`ASSUMED_SHAPES`] (`relation-field-no-key-shapes`) or of [`source_lengths_shape`]
+    /// (`relation-field-no-source-lengths`), through the assumption it carries.
+    Assumed(Assumption),
     /// Any other shape: a read of RelationFieldNo is refused.
     NotMeasured,
 }
@@ -262,25 +264,26 @@ fn not_blank(f: &Field) -> Option<bool> {
     Some(v)
 }
 
+/// The fields of `schema`'s primary key and the position of `f` in it (`None`: outside the key); `None` when `f` is no field of
+/// `schema`.
+fn own_key<'a>(schema: &'a Table, f: &Field) -> Option<(Vec<&'a Field>, Option<usize>)> {
+    let own = schema.keys.first().map(Vec::as_slice).unwrap_or_default();
+    let idx = schema.fields.iter().position(|x| x.id == f.id)?;
+    let fields = own.iter().map(|&p| schema.fields.get(p)).collect::<Option<Vec<_>>>()?;
+    Some((fields, own.iter().position(|&p| p == idx)))
+}
+
 /// Whether field `f` of `table` onto a target keyed by fields of types `key`, numbered `key_ids`, is one of
 /// [`ASSUMED_SHAPES`].
 fn assumed_shape(table: &Object, f: &Field, key: &[&RtType], key_ids: &[u32]) -> bool {
-    let Some(schema) = table.table.as_ref() else {
+    let Some((own, place)) = table.table.as_ref().and_then(|s| own_key(s, f)) else {
         return false;
     };
-    let own_key = schema.keys.first().map(Vec::as_slice).unwrap_or_default();
-    let own_types: Option<Vec<Measured>> = own_key
-        .iter()
-        .map(|&p| schema.fields.get(p).and_then(|x| measured_type(&x.ty)))
-        .collect();
+    let own_types: Option<Vec<Measured>> = own.iter().map(|x| measured_type(&x.ty)).collect();
     let key_types: Option<Vec<Measured>> = key.iter().map(|t| measured_type(t)).collect();
     let (Some(own_types), Some(key_types), Some(source)) = (own_types, key_types, measured_type(&f.ty)) else {
         return false;
     };
-    let Some(idx) = schema.fields.iter().position(|x| x.id == f.id) else {
-        return false;
-    };
-    let place = own_key.iter().position(|&p| p == idx);
     ASSUMED_SHAPES.iter().any(|s| {
         s.source_key == own_types.as_slice()
             && s.place == place
@@ -289,6 +292,43 @@ fn assumed_shape(table: &Object, f: &Field, key: &[&RtType], key_ids: &[u32]) ->
             && s.target_key == key_types.as_slice()
             && s.target_key_ids.is_none_or(|ids| ids == key_ids)
     })
+}
+
+/// Whether a relation's `where` is none or one `const` condition, the two forms the probes measured.
+#[derive(Clone, Copy)]
+enum Where {
+    None,
+    OneConst,
+}
+
+/// Whether field `f` of `table` onto a target keyed by fields of types `key` is a shape of corpus PR 1750 (open; issue 9803;
+/// FieldRelationFieldNoSourceLengths.al at 409a8101, tests FieldTable_NoField_FlowFilterLengthsOntoCode10Key,
+/// _NormalLengthsOntoCode10Key, _FlowFilterCode2048OntoOtherKeys, _FlowFilterOtherTypesAndWhere), 0 through the assumption
+/// `relation-field-no-source-lengths`. Each fact by equality: the source table's primary key is one Code[10] field with no
+/// TableRelation, `f` is outside it with no NotBlank, and the class, type, target key and where are one cell of the probe. The
+/// Code[10] FlowFilter onto the Code[10] key is a pinned shape (`no_field_measured`), not repeated here.
+fn source_lengths_shape(table: &Object, f: &Field, key: &[&RtType], wh: Where) -> bool {
+    let Some((own, None)) = table.table.as_ref().and_then(|s| own_key(s, f)) else {
+        return false;
+    };
+    let [pk] = own.as_slice() else {
+        return false;
+    };
+    if pk.ty != RtType::Code(Some(10)) || pk.relation || not_blank(f) != Some(false) {
+        return false;
+    }
+    let flow = f.flow_filter;
+    let normal = f.stored && !f.flow_filter;
+    match (&f.ty, key, wh) {
+        (RtType::Code(Some(20 | 250)), [RtType::Code(Some(10))], Where::None) => flow,
+        (RtType::Code(Some(30 | 2048)), [RtType::Code(Some(10))], Where::None) => flow || normal,
+        (RtType::Code(Some(50)), [RtType::Code(Some(10))], Where::None) => normal,
+        (RtType::Text(Some(100)) | RtType::Integer, [RtType::Code(Some(10))], Where::None) => flow,
+        (RtType::Code(Some(2048)), [RtType::Code(Some(20)) | RtType::Text(Some(50))], Where::None) => flow,
+        (RtType::Code(Some(2048)), [RtType::Code(Some(10)), RtType::Code(Some(10))], Where::None) => flow,
+        (RtType::Code(Some(2048)), [RtType::Code(Some(10))], Where::OneConst) => flow,
+        _ => false,
+    }
 }
 
 /// The shapes of a relation that names a table and no field whose RelationFieldNo BC gives as 0, the target table staying
@@ -389,7 +429,18 @@ fn no_field_measured(
         .is_some_and(|o| o.kind == al_ir::ObjKind::Table && o.app == table.app);
     let normal_field = f.stored && !f.flow_filter;
     if common && normal_field && declared_by_table && no_where && assumed_shape(table, f, &key, &key_ids) {
-        return NoField::Assumed;
+        return NoField::Assumed(Assumption::RelationFieldNoKeyShapes);
+    }
+    // Issue 9803: the source field's class, length and type against the target's key (`source_lengths_shape`).
+    let wh = if no_where {
+        Some(Where::None)
+    } else if one_const {
+        Some(Where::OneConst)
+    } else {
+        None
+    };
+    if common && declared_by_table && wh.is_some_and(|w| source_lengths_shape(table, f, &key, w)) {
+        return NoField::Assumed(Assumption::RelationFieldNoSourceLengths);
     }
     NoField::NotMeasured
 }

@@ -290,10 +290,14 @@ pub(super) fn assert_clean_pass(o: &[(String, Outcome, Vec<Assumption>)], names:
 }
 
 pub(super) fn assert_assumed(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str]) {
+    assert_assumed_by(o, names, Assumption::RelationFieldNoKeyShapes);
+}
+
+pub(super) fn assert_assumed_by(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str], a: Assumption) {
     for n in names {
         let (_, r, hits) = outcome(o, n);
         assert_eq!(*r, Outcome::Pass, "{n}: {r:?}");
-        assert_eq!(hits, &[Assumption::RelationFieldNoKeyShapes], "{n}");
+        assert_eq!(hits, &[a], "{n}");
     }
 }
 
