@@ -101,33 +101,6 @@ codeunit 51903 "NXA Tests"
         Check('E.BI n=51900 x=A/N');
     end;
 
-    // Neighbor: the rows of DeleteAll(true) (1864 has no DeleteAll(true) cell) -> main.
-    [Test]
-    procedure GetTable_DeleteAllTrue()
-    var
-        R: Record "NXA Row";
-    begin
-        Start();
-        Seed('A');
-        Seed('B');
-        R.DeleteAll(true);
-        Check('E.BD n=51900 x=A/N;E.BD n=51900 x=B/N');
-    end;
-
-    // Neighbor: the rows of DeleteAll(true) under a SetRange -> main.
-    [Test]
-    procedure GetTable_DeleteAllTrue_SetRange()
-    var
-        R: Record "NXA Row";
-    begin
-        Start();
-        Seed('A');
-        Seed('B');
-        R.SetRange(Code, 'A', 'B');
-        R.DeleteAll(true);
-        Check('E.BD n=51900 x=A/N;E.BD n=51900 x=B/N');
-    end;
-
     // Neighbor: Modify(true) (no insert or delete trigger) -> main.
     [Test]
     procedure GetTable_ModifyTrue()
@@ -352,44 +325,12 @@ codeunit 51903 "NXA Tests"
         R.Code := 'A';
         R.Name := 'N';
         R.Insert(true);
+        Log.SetMode('');
         O.Get('B');
         O.Delete(true);
         Log.Reset();
         Log.AddKept('K');
         Check('K n=51900 x=A/N');
-    end;
-
-    // Refused (new mark): an xRec kept at a DeleteAll(true) row, read after the DeleteAll; neither 1864 nor 1876 has a
-    // DeleteAll(true) cell -> main's refusal.
-    [Test]
-    procedure Kept_DeleteAllRow_ReadAfter()
-    var
-        R: Record "NXA Row";
-    begin
-        Start();
-        Seed('A');
-        Log.SetMode('keep');
-        R.DeleteAll(true);
-        Log.AddKept('K');
-        Check('K n=51900 x=A/N');
-    end;
-
-    // Refused (reader of the new mark): after a DeleteAll(true) row's served xRec, an Insert(true)'s GetTable -> main's refusal.
-    [Test]
-    procedure GetTable_InsertTrue_AfterDeleteAllTrue()
-    var
-        R: Record "NXA Row";
-    begin
-        Start();
-        Seed('A');
-        Log.SetMode('keep');
-        R.DeleteAll(true);
-        Log.SetMode('');
-        Log.Reset();
-        R.Code := 'B';
-        R.Name := 'N';
-        R.Insert(true);
-        Check('E.BI n=51900 x=B/N');
     end;
 
     // Served shape (2): the table's own OnRename writes xRec directly (corpus PR 1876 RenameWrite_Row_TriggerDirect).
@@ -557,5 +498,81 @@ codeunit 51903 "NXA Tests"
     local procedure CallReadX(var R: Record "NXA Row")
     begin
         R.ReadX();
+    end;
+
+    // The tests below set the session's DeleteAll(true) flag (xrec_operation.rs): they run last.
+
+    // Neighbor: the rows of DeleteAll(true) (1864 has no DeleteAll(true) cell) -> main.
+    [Test]
+    procedure GetTable_DeleteAllTrue()
+    var
+        R: Record "NXA Row";
+    begin
+        Start();
+        Seed('A');
+        Seed('B');
+        R.DeleteAll(true);
+        Check('E.BD n=51900 x=A/N;E.BD n=51900 x=B/N');
+    end;
+
+    // Neighbor: the rows of DeleteAll(true) under a SetRange -> main.
+    [Test]
+    procedure GetTable_DeleteAllTrue_SetRange()
+    var
+        R: Record "NXA Row";
+    begin
+        Start();
+        Seed('A');
+        Seed('B');
+        R.SetRange(Code, 'A', 'B');
+        R.DeleteAll(true);
+        Check('E.BD n=51900 x=A/N;E.BD n=51900 x=B/N');
+    end;
+
+    // Refused (new mark): an xRec kept at a DeleteAll(true) row, read after the DeleteAll; neither 1864 nor 1876 has a
+    // DeleteAll(true) cell -> main's refusal.
+    [Test]
+    procedure Kept_DeleteAllRow_ReadAfter()
+    var
+        R: Record "NXA Row";
+    begin
+        Start();
+        Seed('A');
+        Log.SetMode('keep');
+        R.DeleteAll(true);
+        Log.AddKept('K');
+        Check('K n=51900 x=A/N');
+    end;
+
+    // Refused (reader of the new mark): after a DeleteAll(true) row's served xRec, an Insert(true)'s GetTable -> main's refusal.
+    [Test]
+    procedure GetTable_InsertTrue_AfterDeleteAllTrue()
+    var
+        R: Record "NXA Row";
+    begin
+        Start();
+        Seed('A');
+        Log.SetMode('keep');
+        R.DeleteAll(true);
+        Log.SetMode('');
+        Log.Reset();
+        R.Code := 'B';
+        R.Name := 'N';
+        R.Insert(true);
+        Check('E.BI n=51900 x=B/N');
+    end;
+
+    // Refused (reader of the new mark, next test): the DeleteAll(true) flag holds for the rest of the session, so an
+    // Insert(true)'s GetTable in a later test of the codeunit keeps main's refusal. The DeleteAll tests run last for that.
+    [Test]
+    procedure GetTable_InsertTrue_NextTestAfterDeleteAll()
+    var
+        R: Record "NXA Row";
+    begin
+        Start();
+        R.Code := 'A';
+        R.Name := 'N';
+        R.Insert(true);
+        Check('E.BI n=51900 x=A/N');
     end;
 }
