@@ -13,6 +13,14 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/8712-new-line-extr
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8712-new-line-extra-code/src/Neighbors.al");
 
+/// `r`, the outcome of test `name`, is main's refusal at the landing's refresh.
+pub(super) fn assert_main_refusal(name: &str, r: &Outcome) {
+    assert!(
+        matches!(r, Outcome::NotRun(why) if why.starts_with("CurrPage.Update on a page that shows no row")),
+        "{name}: {r:?}"
+    );
+}
+
 pub(super) fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let l = al_testkit::compile_apps(vec![al_testkit::app(src)]);
     let engine = al_vm::Engine::new(l.program.clone(), al_testkit::blocked(&l));
