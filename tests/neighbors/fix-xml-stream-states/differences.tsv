@@ -6,8 +6,8 @@ NXS Error Pinned::Attribute_Fresh	ASSUMED xml-invalid-chars,xml-stream-states (c
 NXS Write Neighbors::Element_ThenWriteText	ASSUMED xml-stream-states (corpus PR 1867, XmlWriteToStreamWriters.al:442 Element_Prefixes)
 NXS Second WriteTo::TwoDocuments_SameStream	REFUSED WriteTo(OutStream) of a document or element into a stream an earlier WriteTo wrote at its position
 NXS Read Neighbors::NeverOpened_Value	ASSUMED xml-stream-states (corpus PR 1867, XmlReadFromUntouchedInStream.al)
-NXS Read Neighbors::OptionsStatement_Empty	ASSUMED xml-stream-states (corpus PR 1867, XmlReadFromStreamStates.al:276 OpenedEmpty_Statements)
-NXS Read Neighbors::OptionsStatement_PartlyRead	ASSUMED xml-stream-states (corpus PR 1867, XmlReadFromStreamStates.al:428 PartlyReadIntoXml_Statements)
+NXS Read Neighbors::OptionsStatement_Empty	ASSUMED ran-after-refused-step,xml-stream-states (corpus PR 1867, XmlReadFromStreamStates.al:276 OpenedEmpty_Statements)
+NXS Read Neighbors::OptionsStatement_PartlyRead	ASSUMED ran-after-refused-step,xml-stream-states (corpus PR 1867, XmlReadFromStreamStates.al:428 PartlyReadIntoXml_Statements)
 NXS Read Neighbors::E9_Measured_Value	ASSUMED xml-stream-states (corpus PR 1867, XmlReadFromStreamEncodings.al:200 NoBom_NoDeclaration_Latin1Byte)
 NXS Node Carriers::ElementNode_Prefix_Valid	ASSUMED xml-stream-states (corpus PR 1867, XmlWriteToStreamWriters.al:457 Node_Prefixes)
 NXS Places And Histories::PiOnItsOwn_Fresh	ASSUMED xml-invalid-chars,xml-stream-states (corpus PR 1867, 77583 `pi`, XmlWriteToStreamWriters.al:245)
@@ -15,3 +15,5 @@ NXS Places And Histories::StoppedThenTextThenValid	ASSUMED xml-invalid-chars,xml
 NXS Places And Histories::StoppedAttributeThenStopped	ASSUMED xml-invalid-chars,xml-stream-states (corpus PR 1867, 77583 `attribute` for the first WriteTo; the second keeps main's write)
 NXS Second WriteTo::TwoElements_SameStream	REFUSED WriteTo(OutStream) of a document or element into a stream an earlier WriteTo wrote at its position
 NXS Second WriteTo::StoppedThenValid	REFUSED WriteTo(OutStream) of a document or element into a stream an earlier WriteTo wrote at its position
+NXS Read Neighbors::E9_Line1_Value	ASSUMED xml-stream-states (corpus PR 1867, XmlReadFromStreamEncodings.al:200 NoBom_NoDeclaration_Latin1Byte)
+NXS Second WriteTo::TwoAttributes_SameStream	REFUSED WriteTo(OutStream) of an attribute or document type into a stream that holds bytes
