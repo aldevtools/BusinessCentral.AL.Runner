@@ -697,28 +697,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
                 // corpus:"LT P79 RId Blank Temp"/NeverRead_BlankRecordId, a blank Date too).
                 let key = key
                     .iter()
-                    .map(|k| {
-                        format_value(k, 0, key_standard, ctx).map(|t| {
-                            // A text that starts with a double quote is quoted and doubles its quotes (format-evaluate/
-                            // corpus:"LT EVR Tests"/RoundTrip_KeyValueWithComma `dquote`: `"Q"` reads `"""Q"""`); a quote further in
-                            // is left as it is (corpus:"LT P79 RId Format Numbers"/CompositeKey_SpecialCharacters: `A"B`).
-                            // An Option key value whose member is a blank (` `) is quoted too: `" "`
-                            // (corpus:"LT WC Unpinned Singles"/WC_Evaluate_RecordId_OptionKey).
-                            if t.is_empty()
-                                || (matches!(k, Value::Option(..)) && t.trim().is_empty())
-                                || (matches!(k, Value::Text(_) | Value::Code(_))
-                                    && (t.contains(',') || t.starts_with('"')))
-                                // A Text key that starts with a blank is quoted: `" lead"` (corpus:"LT Y14 SM Tests"/Evaluate_RecordId_TextKey,
-                                // corpus master). A trailing blank is not pinned.
-                                || (matches!(k, Value::Text(_)) && t.starts_with(' '))
-                                || decimal_with_comma(k, &t)
-                            {
-                                format!("\"{}\"", t.replace('"', "\"\""))
-                            } else {
-                                t
-                            }
-                        })
-                    })
+                    .map(|k| recordid_key_text(k, key_standard, ctx))
                     .collect::<Result<Vec<_>, _>>()?;
                 let shown = recordid_number::table_shown(standard, *table, name, ctx)?;
                 // A RecordId made by Evaluate from a table name alone has no key values and reads as the name
@@ -1594,6 +1573,41 @@ fn format_date(day: i32, closing: bool, standard: i32, lang: i32) -> Result<Stri
     })
 }
 
+/// The text of one key value `k` of a RecordId, quoted when the RecordId's text quotes it.
+fn recordid_key_text(k: &Value, key_standard: i32, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
+    format_value(k, 0, key_standard, ctx).map(|t| {
+        // A text that starts with a double quote is quoted and doubles its quotes (format-evaluate/
+        // corpus:"LT EVR Tests"/RoundTrip_KeyValueWithComma `dquote`: `"Q"` reads `"""Q"""`); a quote further in
+        // is left as it is (corpus:"LT P79 RId Format Numbers"/CompositeKey_SpecialCharacters: `A"B`).
+        // An Option key value whose member is a blank (` `) is quoted too: `" "`
+        // (corpus:"LT WC Unpinned Singles"/WC_Evaluate_RecordId_OptionKey).
+        if t.is_empty()
+            || (matches!(k, Value::Option(..)) && t.trim().is_empty())
+            || (matches!(k, Value::Text(_) | Value::Code(_))
+                && (t.contains(',') || t.starts_with('"')))
+            // A Text key that starts with a blank is quoted: `" lead"` (corpus:"LT Y14 SM Tests"/Evaluate_RecordId_TextKey,
+            // corpus master). A trailing blank is not pinned.
+            || (matches!(k, Value::Text(_)) && t.starts_with(' '))
+            || decimal_with_comma(k, &t)
+        {
+            format!("\"{}\"", t.replace('"', "\"\""))
+        } else {
+            t
+        }
+    })
+}
+
+/// Whether the key value `k` of a RecordId is a Decimal whose text `t` holds a comma, which the RecordId's text quotes:
+/// `ERK Decimal: "1,000"` (corpus PR 1877, format-evaluate/EvaluateRecordIdValueForms.al:430 and the other `"1,000"` rows; assumption
+/// `evaluate-record-id-key-values`).
+fn decimal_with_comma(k: &Value, t: &str) -> bool {
+    let quoted = matches!(k, Value::Decimal(_)) && t.contains(',');
+    if quoted {
+        crate::assumptions::assume(crate::assumptions::Assumption::EvaluateRecordIdKeyValues);
+    }
+    quoted
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2194,15 +2208,4 @@ mod tests {
             "Primero"
         );
     }
-}
-
-/// Whether the key value `k` of a RecordId is a Decimal whose text `t` holds a comma, which the RecordId's text quotes:
-/// `ERK Decimal: "1,000"` (corpus PR 1877, format-evaluate/EvaluateRecordIdValueForms.al:430 and the other `"1,000"` rows; assumption
-/// `evaluate-record-id-key-values`).
-fn decimal_with_comma(k: &Value, t: &str) -> bool {
-    let quoted = matches!(k, Value::Decimal(_)) && t.contains(',');
-    if quoted {
-        crate::assumptions::assume(crate::assumptions::Assumption::EvaluateRecordIdKeyValues);
-    }
-    quoted
 }
