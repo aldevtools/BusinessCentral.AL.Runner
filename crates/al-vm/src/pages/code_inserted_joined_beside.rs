@@ -5,25 +5,35 @@
 //! the cue-group Usage FactBox (:349), a FactBox enqueuing through a local procedure (:434, :483) and the three at once
 //! (:511) (LT NW4, the pages :602-:2275), and on the six-condition relation page (1845) with each joined form on MarkLine
 //! (LT NW5, :3090, :3245). BC 29.1 shows and saves the rows and answers MarkLine's Visible() No after each SetValue
-//! (:2639-:2748, :3663-:3682), 3 runs of 3. `coded_joined_beside` names those pages; the page-with-code gate takes them
+//! (:2639-:2748, :3663-:3682), 3 runs of 3. Its follow-up,
+//! ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al (the corpus follow-up of pull request
+//! 1908, not yet opened; LT NW9, the cells :1610-:1680 and :1843), moves one fact of an `and` page each, and BC 29.1 shows
+//! and saves the rows with the readings of 1908, 3 runs of 3: the Usage FactBox with no Visible joined on the page (:33),
+//! ClearNote's Visible() read on 1908's Array And page (:1712, :1716), the third FactBox with the error trigger of
+//! ListNewLineExtraCodeCodedTaskError.al :165-:169 (:271, :328), the cuegroup part of ListNewLineExtraCodeCodedCueGroupPart.al
+//! :197-:211 (:589), Kind and KindHeader of Text with no length (:1112), StartCount not local (:1178), and a Caption on
+//! ClearNote of the relation page (:1541). `coded_joined_beside` names those pages; the page-with-code gate takes them
 //! (`coded_extra_shape_as`), they run under `list-new-line-extra-code-coded-joined-visible-beside` from their open on, and
-//! the joined action's Visible() read is let through after the landing and after the Value SetValue
-//! (`joined_beside_visible_read`). Every other composition keeps the earlier behavior, main's refusal: another shape of
-//! main's array, cue-group or indirect-enqueue entries beside the joined Visible (the neighbors of
-//! tests/neighbors/10169-joined-beside), and the full combination of LT NW6 (:4160, :4545).
+//! the joined action's Visible() read, and on the Array And page ClearNote's, is let through after the landing and after the
+//! Value SetValue (`joined_beside_visible_read`). Every other composition keeps the earlier behavior, main's refusal: another
+//! shape of main's array, cue-group, indirect-enqueue or task-error entries beside the joined Visible, a follow-up fact on
+//! an `or` page or two of them at once (the neighbors of tests/neighbors/10169-joined-beside), and the full combination of
+//! LT NW6 (:4160, :4545).
 
-use super::code_inserted_coded::{RelationSixSlot, SORTED_WIDE_PAGE, SORTED_WIDE_RELATION, lit};
-use super::pinned_shape::TestCall;
+use super::code_inserted_coded::{RelationSixSlot, SORTED_WIDE_PAGE, SORTED_WIDE_RELATION, lit, text_global};
+use super::pinned_shape::{TestCall, boolean_variable_prop};
 use super::state::{CodedObjects, FactboxStep};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
-/// A page of corpus pull request 1908 whose joined Visible the page-with-code steps take (`Session::coded_joined_beside`).
+/// A page of corpus pull request 1908 or of its follow-up whose composition the page-with-code steps take
+/// (`Session::coded_joined_beside`). The follow-up's lines are those of
+/// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al (not yet opened).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum JoinedBeside {
     /// Beside the read-only control of `Kind[1]` (:691, `joined_beside_array_control`), the pages :602 and :841.
     Array,
-    /// Beside the cue-group Usage FactBox :349 (`cue_marks_measured` with `joined_cue`), the pages :1080 and :1319.
+    /// Beside the cue-group Usage FactBox :349 (`JoinedCue::Usage`), the pages :1080 and :1319.
     Cue,
     /// Beside the FactBox enqueuing through the local procedure StartCount :434 (:479, :483), the pages :1558 and :1797.
     Indirect,
@@ -32,23 +42,103 @@ pub(super) enum JoinedBeside {
     /// On the six-condition relation page of 1845, its first action the joined one (`RelationSixSlot::JoinedAction`), the
     /// pages :3090 and :3245.
     RelationSix,
+    /// The follow-up's Usage FactBox of 1908 (`JoinedCue::Usage`) on a page with no Visible joined, :33.
+    CueUnjoined,
+    /// The follow-up's `and` page beside `Kind[1]` whose third FactBox has the error trigger of TaskError.al :165-:169
+    /// (`joined_beside_task_error`), :271 and :349.
+    ArrayTaskError,
+    /// The follow-up's `and` page beside the cuegroup part of CueGroupPart.al :197-:211 (`JoinedCue::Layout`), :589 and :652.
+    CueLayout,
+    /// The follow-up's `and` page beside `Kind[1]` of arrays of Text with no length (`ArrayText::Unsized`), :891 and :1112.
+    TextArray,
+    /// The follow-up's `and` page beside the FactBox enqueuing through StartCount not local, :1129, :1178 and :1207.
+    GlobalIndirect,
+    /// The follow-up's `and` page of `RelationSix` with a Caption on ClearNote (`RelationSixSlot::CaptionedAction`), :1446 and
+    /// :1541-:1544.
+    RelationSixCaptioned,
+}
+
+/// The cue part of a page of `JoinedBeside` (`Session::cue_marks_measured`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum JoinedCue {
+    /// 1908's Usage part :349, beside the joined Visible (`Cue`, `Three`) or with no Visible joined (`CueUnjoined`).
+    Usage,
+    /// The follow-up's part :589, the layout of CueGroupPart.al :197-:211 (`CueLayout`).
+    Layout,
+}
+
+/// The element type of the arrays of the Kind control (`Session::joined_beside_array_control`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ArrayText {
+    /// Text[30], 1908's :823-:824.
+    Sized,
+    /// Text with no length, the follow-up's :1112-:1113.
+    Unsized,
+}
+
+/// The facts of `Session::joined_beside_facts`: the Kind control's element type, the cue part, whether the enqueuing
+/// procedure is local, and whether the third FactBox has the error trigger.
+type BesideFacts = (Option<ArrayText>, Option<JoinedCue>, Option<bool>, bool);
+
+impl JoinedBeside {
+    /// The cue part this page shows as its third FactBox, if any.
+    pub(super) fn cue(self) -> Option<JoinedCue> {
+        match self {
+            JoinedBeside::Cue | JoinedBeside::Three | JoinedBeside::CueUnjoined => Some(JoinedCue::Usage),
+            JoinedBeside::CueLayout => Some(JoinedCue::Layout),
+            _ => None,
+        }
+    }
+
+    /// The two action slots of `sorted_relation_six_page` on page `beside`: 1845's two plain actions on any other page.
+    pub(super) fn relation_six_actions(beside: Option<JoinedBeside>) -> [RelationSixSlot; 2] {
+        use RelationSixSlot::*;
+        match beside {
+            Some(JoinedBeside::RelationSix) => [JoinedAction, Action],
+            Some(JoinedBeside::RelationSixCaptioned) => [JoinedAction, CaptionedAction],
+            _ => [Action, Action],
+        }
+    }
 }
 
 impl Session {
-    /// Which page of corpus pull request 1908 host `st` is, when it is one: one joined action (:732-:738), the page
-    /// properties of `SORTED_WIDE_PAGE` whole and a SourceTableView sorting on one field (1853's sorted page), no FactBox with
-    /// an OnPageBackgroundTaskError and no literal control, and by equality the one shape the cells measure of each fact
-    /// beside it, alone or all three, with no TableRelation: the Kind control (`joined_beside_array_control`), the Usage part
-    /// as the third FactBox (`cue_marks_measured` with `joined_cue`), the third FactBox enqueuing through a local procedure;
-    /// or none of them, on the page of `sorted_relation_six_page` with the joined action first. Any other composition is
-    /// `None` and keeps the earlier behavior: another shape of main's array, cue-group or indirect-enqueue entries (the
-    /// neighbors NewLine_JoinedBesideAnElementOfAnArrayOfTextWithNoLength, ...TheCuePartOfTheCueGroupRepro and
-    /// ...AFactBoxEnqueuingThroughAProcedureThatIsNotLocal), and LT NW6 (:4160 and :4545 join all four with literal controls).
+    /// Which page of corpus pull request 1908 or of its follow-up host `st` is, when it is one. Each has the page properties
+    /// of `SORTED_WIDE_PAGE` whole and a SourceTableView sorting on one field (1853's sorted page), no literal control, and
+    /// one action whose Visible joins two comparisons (:732-:738), or, on the follow-up's :33 only, none and no Visible on an
+    /// action but a Boolean variable (Suggest's, :200). Beside it, by equality, one measured shape of each fact
+    /// (`joined_beside_facts`), with no TableRelation but on the relation page:
+    /// - 1908, with either form of the joined Visible: the Kind control (`ArrayText::Sized`), the Usage part as the third
+    ///   FactBox (`JoinedCue::Usage`) or the third FactBox enqueuing through a local procedure, alone or all three; or none of
+    ///   them, on the page of `sorted_relation_six_page` with the joined action first;
+    /// - the follow-up, each fact alone: the Usage part with no Visible joined (:33, :1610); and beside the joined `and`
+    ///   only: the Kind control beside a third FactBox with the error trigger of TaskError.al :165-:169
+    ///   (`joined_beside_task_error`, :349, :1638), the cuegroup part of CueGroupPart.al :197-:211 (`JoinedCue::Layout`,
+    ///   :652, :1652), the Kind control over arrays of Text with no length (`ArrayText::Unsized`, :891, :1666), the third
+    ///   FactBox enqueuing through a procedure that is not local (:1207, :1680), and the relation page with a Caption on
+    ///   ClearNote (`RelationSixSlot::CaptionedAction`, :1446, :1843).
+    ///
+    /// Any other composition is `None` and keeps the earlier behavior: another shape of main's array, cue-group,
+    /// indirect-enqueue or task-error entries, a follow-up fact on an `or` page or beside another fact (the follow-up's
+    /// "Not measured", :22-:26), and LT NW6 (:4160 and :4545 join all four with literal controls).
     pub(super) fn coded_joined_beside(&self, st: &St) -> Result<Option<JoinedBeside>, Signal> {
+        use ArrayText::{Sized, Unsized};
+        use JoinedBeside::*;
         let engine = self.engine();
-        if Self::coded_joined_actions(&engine, st).len() != 1
-            || Self::coded_task_error_part(&engine, st)
-            || Self::coded_literal_control_props(page_of(&engine, st))
+        let object = st.borrow().object as usize;
+        let page = page_of(&engine, st);
+        // The form of the one joined Visible, `Some(true)` for `and`; `None` with no Visible joined.
+        let and = match Self::coded_joined_actions(&engine, st).as_slice() {
+            [] => None,
+            [a] => Some(Self::joined_with_and(&engine, object, &page.controls[*a])),
+            _ => return Ok(None),
+        };
+        let plain_visible = page.controls.iter().all(|c| {
+            c.kind != ir::ControlKind::Action
+                || c.prop("visible").is_none()
+                || boolean_variable_prop(&engine.program, object, c, "visible").is_some()
+        });
+        if Self::coded_literal_control_props(page)
+            || (and.is_none() && !(plain_visible && Self::coded_cue_part(&engine, st)))
         {
             return Ok(None);
         }
@@ -58,7 +148,6 @@ impl Session {
             .get(table.object as usize)
             .and_then(Option::as_ref)
             .unwrap_or(&table);
-        let object = st.borrow().object as usize;
         let properties = &engine.program.objects[object].properties;
         let mut page_set: Vec<String> = properties
             .iter()
@@ -72,92 +161,187 @@ impl Session {
         if !(sorted && page_set == SORTED_WIDE_PAGE) {
             return Ok(None);
         }
-        let page = page_of(&engine, st);
         let related = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
-        // Each fact beside the joined Visible: absent (`Some(false)`), in 1908's one shape (`Some(true)`), or in a shape of
-        // main's entries 1908 does not measure (`None`, which keeps main's way).
-        let measured = |present: bool, exact: bool| match (present, exact) {
-            (false, _) => Some(false),
-            (true, true) => Some(true),
-            (true, false) => None,
-        };
-        let arrays: Vec<&ir::Control> = page
-            .controls
-            .iter()
-            .filter(|c| Self::coded_array_element_binding(&engine, object, c))
-            .collect();
-        let array = measured(
-            !arrays.is_empty(),
-            matches!(arrays.as_slice(), [c] if Self::joined_beside_array_control(&engine, object, c)),
-        );
-        let parts = st.borrow().parts.clone();
-        let third = parts.last().map(|(_, part)| part);
-        let cue = measured(
-            Self::coded_cue_part(&engine, st),
-            third.is_some_and(|part| {
-                Self::cue_marks_measured(&engine, part.borrow().object as usize, page_of(&engine, part), true)
-            }),
-        );
-        let enqueuers: Vec<(usize, usize, usize)> = parts
-            .iter()
-            .enumerate()
-            .filter_map(|(i, (_, part))| {
-                Self::coded_indirect_enqueue_procedure(&engine, part).map(|r| (i, part.borrow().object as usize, r))
-            })
-            .collect();
-        // StartCount, a local procedure (:483, :571), called from the third part's OnAfterGetCurrRecord (:479, :567).
-        let indirect = measured(
-            !enqueuers.is_empty(),
-            matches!(enqueuers.as_slice(), [(i, o, r)]
-                if *i + 1 == parts.len() && engine.program.objects[*o].routines[*r].local),
-        );
-        let (Some(array), Some(cue), Some(indirect)) = (array, cue, indirect) else {
+        let Some(facts) = Self::joined_beside_facts(&engine, st) else {
             return Ok(None);
         };
-        let six = || {
+        let six = |beside: JoinedBeside| {
             page.controls.iter().any(|c| {
                 Self::later_relation_counts(&engine, c, &table) == Some(SORTED_WIDE_RELATION)
-                    && Self::sorted_relation_six_page(&engine, object, page, &table, c, RelationSixSlot::JoinedAction)
+                    && Self::sorted_relation_six_page(
+                        &engine,
+                        object,
+                        page,
+                        &table,
+                        c,
+                        JoinedBeside::relation_six_actions(Some(beside)),
+                    )
             })
         };
-        Ok(match (related, (array, cue, indirect)) {
-            (false, (true, false, false)) => Some(JoinedBeside::Array),
-            (false, (false, true, false)) => Some(JoinedBeside::Cue),
-            (false, (false, false, true)) => Some(JoinedBeside::Indirect),
-            (false, (true, true, true)) => Some(JoinedBeside::Three),
-            (true, (false, false, false)) if six() => Some(JoinedBeside::RelationSix),
+        let usage = Some(JoinedCue::Usage);
+        Ok(match (and, related, facts) {
+            (Some(_), false, (Some(Sized), None, None, false)) => Some(Array),
+            (Some(_), false, (None, cue, None, false)) if cue == usage => Some(Cue),
+            (Some(_), false, (None, None, Some(true), false)) => Some(Indirect),
+            (Some(_), false, (Some(Sized), cue, Some(true), false)) if cue == usage => Some(Three),
+            (Some(_), true, (None, None, None, false)) if six(RelationSix) => Some(RelationSix),
+            (None, false, (None, cue, None, false)) if cue == usage => Some(CueUnjoined),
+            (Some(true), false, (Some(Sized), None, None, true)) => Some(ArrayTaskError),
+            (Some(true), false, (None, Some(JoinedCue::Layout), None, false)) => Some(CueLayout),
+            (Some(true), false, (Some(Unsized), None, None, false)) => Some(TextArray),
+            (Some(true), false, (None, None, Some(false), false)) => Some(GlobalIndirect),
+            (Some(true), true, (None, None, None, false)) if six(RelationSixCaptioned) => Some(RelationSixCaptioned),
             _ => None,
         })
     }
 
-    /// Whether field control `control` of page `object` is the Kind control of 1908 (:691): `Kind[1]` of an
-    /// `array[2] of Text[30]` (:823) with CaptionClass `KindHeader[1]`, the same element of a second such array (:824;
-    /// `coded_array_element` holds the CaptionClass to that), Editable = false, a ToolTip and ApplicationArea, and no
-    /// trigger of its own. Main's other array shapes, an array of Text with no length among them, keep main's way beside the
-    /// joined Visible (the neighbor NewLine_JoinedBesideAnElementOfAnArrayOfTextWithNoLength).
-    fn joined_beside_array_control(engine: &crate::Engine, object: usize, control: &ir::Control) -> bool {
+    /// The facts beside the joined Visible on host `st`, each absent (`None`, `false`) or in a measured shape: the
+    /// element type of the Kind control (`joined_beside_array_control`), the cue part as the third FactBox
+    /// (`cue_marks_measured`), whether the third FactBox enqueues through a local procedure (StartCount, 1908's :483 and
+    /// :571 called from :479 and :567; the follow-up's :1178 not local), and whether the third FactBox alone has the error
+    /// trigger of `joined_beside_task_error`. `None` when a fact is in a shape of main's entries none of these measures,
+    /// which keeps main's way.
+    fn joined_beside_facts(engine: &crate::Engine, st: &St) -> Option<BesideFacts> {
+        fn measured<T>(present: bool, shape: Option<T>) -> Option<Option<T>> {
+            match (present, shape) {
+                (false, _) => Some(None),
+                (true, Some(s)) => Some(Some(s)),
+                (true, None) => None,
+            }
+        }
+        let object = st.borrow().object as usize;
+        let page = page_of(engine, st);
+        let arrays: Vec<&ir::Control> = page
+            .controls
+            .iter()
+            .filter(|c| Self::coded_array_element_binding(engine, object, c))
+            .collect();
+        let array = measured(
+            !arrays.is_empty(),
+            match arrays.as_slice() {
+                [c] => Self::joined_beside_array_control(engine, object, c),
+                _ => None,
+            },
+        )?;
+        let parts = st.borrow().parts.clone();
+        let last = parts.len().checked_sub(1);
+        let cue = measured(
+            Self::coded_cue_part(engine, st),
+            parts.last().and_then(|(_, part)| {
+                let (part_object, part_page) = (part.borrow().object as usize, page_of(engine, part));
+                [JoinedCue::Usage, JoinedCue::Layout]
+                    .into_iter()
+                    .find(|cue| Self::cue_marks_measured(engine, part_object, part_page, Some(*cue)))
+            }),
+        )?;
+        let enqueuers: Vec<(usize, usize, usize)> = parts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, (_, part))| {
+                Self::coded_indirect_enqueue_procedure(engine, part).map(|r| (i, part.borrow().object as usize, r))
+            })
+            .collect();
+        let indirect = measured(
+            !enqueuers.is_empty(),
+            match enqueuers.as_slice() {
+                [(i, o, r)] if Some(*i) == last => Some(engine.program.objects[*o].routines[*r].local),
+                _ => None,
+            },
+        )?;
+        let erring: Vec<usize> = parts
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, part))| {
+                page_of(engine, part)
+                    .triggers
+                    .iter()
+                    .any(|(n, _)| n == "onpagebackgroundtaskerror")
+            })
+            .map(|(i, _)| i)
+            .collect();
+        let task_error = measured(
+            !erring.is_empty(),
+            match erring.as_slice() {
+                [i] if Some(*i) == last => Self::joined_beside_task_error(engine, &parts[*i].1).then_some(()),
+                _ => None,
+            },
+        )?;
+        Some((array, cue, indirect, task_error.is_some()))
+    }
+
+    /// Whether the joined Visible of action `control` of page `object` is the `and` form of `joined_visible`.
+    fn joined_with_and(engine: &crate::Engine, object: usize, control: &ir::Control) -> bool {
+        matches!(control.prop("visible"), Some(ir::PropVal::Routine(r))
+            if matches!(Self::exit_expression(engine, object, *r), Some(ir::Expr::Binary(ir::BinOp::And, ..))))
+    }
+
+    /// Whether the OnPageBackgroundTaskError trigger of part `part` is the follow-up's :328-:332, line for line
+    /// ListNewLineExtraCodeCodedTaskError.al :165-:169: its five parameters, IsHandled the only `var`, and the body
+    /// `Usage := 'Failed'; IsHandled := true;` over the Text variable a control of the part shows.
+    fn joined_beside_task_error(engine: &crate::Engine, part: &St) -> bool {
+        let object = part.borrow().object as usize;
+        let page = page_of(engine, part);
+        let Some(routine) = page
+            .triggers
+            .iter()
+            .find(|(n, _)| n == "onpagebackgroundtaskerror")
+            .and_then(|(_, r)| engine.program.objects[object].routines.get(*r))
+        else {
+            return false;
+        };
+        let shown = |g: usize| {
+            text_global(&engine.program, object, g)
+                && page
+                    .controls
+                    .iter()
+                    .any(|c| matches!(c.binding, ir::Binding::Var(v) if v == g))
+        };
+        let body: Vec<&ir::Stmt> = routine
+            .body
+            .stmts()
+            .iter()
+            .filter(|s| !matches!(s, ir::Stmt::Pos(_)))
+            .collect();
+        routine.params == 5
+            && routine.by_var == [false, false, false, false, true]
+            && matches!(body.as_slice(), [ir::Stmt::Assign(ir::Place::Global(g), usage), ir::Stmt::Assign(ir::Place::Local(4), handled)]
+                if shown(*g)
+                    && matches!(usage.unconverted(), ir::Expr::Const(ir::Const::Text(t)) if t == "Failed")
+                    && matches!(handled.unconverted(), ir::Expr::Const(ir::Const::Boolean(true))))
+    }
+
+    /// The element type of the arrays of field control `control` of page `object` when it is the Kind control of 1908 (:691):
+    /// `Kind[1]` of an `array[2] of Text[30]` (:823) with CaptionClass `KindHeader[1]`, the same element of a second such
+    /// array (:824; `coded_array_element` holds the CaptionClass to that), Editable = false, a ToolTip and ApplicationArea,
+    /// and no trigger of its own; or that control over two arrays of Text with no length (the follow-up's :1112-:1113).
+    /// Main's other array shapes keep main's way beside the joined Visible.
+    fn joined_beside_array_control(engine: &crate::Engine, object: usize, control: &ir::Control) -> Option<ArrayText> {
         let o = &engine.program.objects[object];
-        let element = Self::coded_array_element(engine, object, control).is_some_and(|e| {
-            e.index == 1
-                && e.size == 2
-                && matches!(o.globals.get(e.array).map(|s| &s.ty), Some(RtType::Array(_, el)) if **el == RtType::Text(Some(30)))
-        });
+        let element = Self::coded_array_element(engine, object, control)
+            .filter(|e| e.index == 1 && e.size == 2)
+            .and_then(|e| match o.globals.get(e.array).map(|s| &s.ty) {
+                Some(RtType::Array(_, el)) if **el == RtType::Text(Some(30)) => Some(ArrayText::Sized),
+                Some(RtType::Array(_, el)) if **el == RtType::Text(None) => Some(ArrayText::Unsized),
+                _ => None,
+            });
         let mut names: Vec<&str> = control.props.iter().map(|(k, _)| k.as_str()).collect();
         names.sort_unstable();
-        element
-            && names == ["applicationarea", "captionclass", "editable", "tooltip"]
+        let shaped = names == ["applicationarea", "captionclass", "editable", "tooltip"]
             && control.props.iter().all(|(k, v)| match k.as_str() {
                 "captionclass" => true,
                 "editable" => lit(v, "false"),
                 _ => matches!(v, ir::PropVal::Lit(_)),
             })
-            && control.triggers.iter().all(|(n, _)| n == "__sourceset")
+            && control.triggers.iter().all(|(n, _)| n == "__sourceset");
+        element.filter(|_| shaped)
     }
 
     /// Whether the test's `call` on control `control` of page `st` is a read of the joined action's Visible() on a page of
     /// `coded_joined_beside`, right after the landing or after the Value SetValue (`FactboxStep::Coded` with no or one
     /// SetValue since): the reads of :2639 and :2643 (each NW4 handler alike, to :2748) and of :3663, :3667, :3678 and :3682,
-    /// which BC answers No. Another call, another control or another step keeps main's refusal (`refuse_off_factbox_row`,
+    /// which BC answers No; and on 1908's Array And page (:602, `JoinedBeside::Array` with the `and` form) the same reads of
+    /// an action with no Visible property, ClearNote's of the follow-up's :1712 and :1716, which BC answers Yes. Another call,
+    /// another control, another page or another step keeps main's refusal (`refuse_off_factbox_row`,
     /// `coded_expressions_true`).
     pub(super) fn joined_beside_visible_read(
         &self,
@@ -177,8 +361,24 @@ impl Session {
                     Some(FactboxStep::Coded { steps: 0 | 1 })
                 )
         };
-        Ok(at_step
-            && Self::coded_joined_actions(&self.engine(), st) == [idx]
-            && self.coded_joined_beside(st)?.is_some())
+        if !at_step {
+            return Ok(false);
+        }
+        let beside = self.coded_joined_beside(st)?;
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let page = page_of(&engine, st);
+        Ok(match Self::coded_joined_actions(&engine, st).as_slice() {
+            [a] if *a == idx => beside.is_some(),
+            [a] => {
+                beside == Some(JoinedBeside::Array)
+                    && Self::joined_with_and(&engine, object, &page.controls[*a])
+                    && page
+                        .controls
+                        .get(idx)
+                        .is_some_and(|c| c.kind == ir::ControlKind::Action && c.prop("visible").is_none())
+            }
+            _ => false,
+        })
     }
 }
