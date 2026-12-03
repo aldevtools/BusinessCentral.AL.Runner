@@ -304,7 +304,10 @@ package` only on `w1`). One bad cell stops the run with exit 2.
 
 By default a run has one company, the session company. The install code of your
 apps runs once, in that company. This matches a database with one company. A test
-that looks for other companies sees only that one.
+that could list other companies is not run, with the reason: `FindSet`, `Find*`,
+`Next`, `IsEmpty` and `CalcSums` on the Company table. `Get(CompanyName())`, a
+filter on one known company name and `Count` are answered. To make the list reads
+run, pass `--companies` with the session company's name.
 
 Many apps support customers with several companies. To test that, name the
 companies:
