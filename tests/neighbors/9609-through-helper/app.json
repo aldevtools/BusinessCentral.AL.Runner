@@ -1,0 +1,4 @@
+{ "id": "96090000-0000-4000-8000-000000091710", "name": "Neighbor 9609-through-helper", "publisher": "Neighbor 9609", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "16.0",
+  "idRanges": [ { "from": 91710, "to": 91729 } ],
+  "dependencies": [] }

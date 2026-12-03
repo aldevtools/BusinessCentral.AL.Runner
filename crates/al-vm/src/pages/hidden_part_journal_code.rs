@@ -166,7 +166,7 @@ pub(super) fn part_procedure_is(program: &ir::Program, object: usize, page: &ir:
                 receiver: None,
                 args,
                 ..
-            } => *id == ids::SYSTEM_FORMAT_1 && values(args),
+            } => id.written_base() == ids::SYSTEM_FORMAT_1 && values(args),
             ir::Expr::Call { args, .. } => {
                 codeunit_var_call(program, object, e) && calls.allows(program, e) && values(args)
             }
