@@ -193,23 +193,10 @@ impl Session {
         // keeps main's way (NewLine_SortedViewOnTwoFieldsWithEveryPropertyKind).
         let wide_sorting = |p: &(String, String)| Self::coded_sorting_view_fields(p, base) == Some(1);
         let sorted_wide = wide && properties.iter().any(&wide_sorting);
-        // The page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request 1845, :296-:435)
-        // carries, beside its page properties and the later control's set, only plain properties: ApplicationArea, a
-        // SubPageLink, Editable = false (:353), and plain parts (review of al-runner PR 10037, 2026-12-03; the neighbor
-        // NewLine_SortedViewPagePropertiesLaterRelationSixConditionsBesideAStrongStyle, which BC 29.1 shows and saves, 3 runs
-        // of 3).
-        let sorted_relation_page_plain = sorted_wide
-            && page_of(&engine, st)
-                .controls
-                .iter()
-                .filter(|c| c.prop("tablerelation").is_none())
-                .all(|c| {
-                    c.props.iter().all(|(k, v)| {
-                        matches!(k.as_str(), "applicationarea" | "subpagelink")
-                            || (k == "editable" && Self::plain_prop(k, v))
-                    })
-                })
-            && self.coded_extra_parts(st, PropertyKinds::Plain)?;
+        // The parts of the page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request 1845,
+        // :178-:295) are plain, as `sorted_relation_page_plain` requires of the rest of the page (the neighbor
+        // NewLine_SortedViewPagePropertiesLaterRelationSixConditionsBesideACaptionedPart).
+        let sorted_parts_plain = sorted_wide && self.coded_extra_parts(st, PropertyKinds::Plain)?;
         let has_view = engine.object_facts[object].has_source_table_view;
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
@@ -274,15 +261,15 @@ impl Session {
                             // SourceTableView: ListNewLineExtraCodeCodedSortedViewRelation.al:1175-:1252 (corpus pull request
                             // 1679) measures the sorted view with the exact relation only (review of al-runner PR 9739,
                             // 2026-12-01 19:22Z; the neighbor NewLine_LaterSetValueRelationThreeFieldThreeConstWithSortedView).
-                            // On the sorted page with the page properties also the counts of `SORTED_WIDE_RELATION_COUNTS`
-                            // (al-runner issue 10022), on the page of their cells only: the page properties and the later
-                            // control's set, every other control and part plain (`sorted_relation_page_plain`).
+                            // On the sorted page with the page properties also `SORTED_WIDE_RELATION` (al-runner issue 10022),
+                            // on the page of its cells only: the page properties and the later control's set, every other
+                            // control and every part plain (`sorted_relation_page_plain`, `sorted_parts_plain`).
                             || (Self::later_relation_counts(&engine, c, &table).is_some_and(|counts| {
                                 counts == KEY_LINK_RELATION
                                     || !(wide || has_view)
-                                    || (sorted_wide
-                                        && sorted_relation_page_plain
-                                        && SORTED_WIDE_RELATION_COUNTS.contains(&counts))
+                                    || (sorted_parts_plain
+                                        && Self::sorted_relation_page_plain(&engine, object, page, c)
+                                        && counts == SORTED_WIDE_RELATION)
                             }) && related_wide(RELATED_WIDE.1)))
                 }
                 ir::ControlKind::Action => props(&["applicationarea"], Place::HostAction) && triggers("onaction"),
@@ -1438,12 +1425,12 @@ const MEASURED_RELATION_COUNTS: [RelationCounts; 8] = [
 /// The counts of the relation of corpus pull request 1681, the one measured with the page properties and with the sorted view.
 const KEY_LINK_RELATION: RelationCounts = RelationCounts::new(2, 1);
 
-/// The counts measured beyond `KEY_LINK_RELATION` on the sorted page with the page properties: 3/3 of
+/// The count measured beyond `KEY_LINK_RELATION` on the sorted page with the page properties: 3/3 of
 /// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request 1845, open, al-runner issue 10022), the
 /// later-relation page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al with the relation of
 /// ListNewLineExtraCodeCodedLaterRelationSixConditions.al :313, six value classes :458-:535. 3/1 there is the neighbor
 /// NewLine_SortedViewPagePropertiesLaterRelationThreeFieldOneConst.
-const SORTED_WIDE_RELATION_COUNTS: [RelationCounts; 1] = [RelationCounts::new(3, 3)];
+const SORTED_WIDE_RELATION: RelationCounts = RelationCounts::new(3, 3);
 
 /// The numbers of `field` and `const` conditions of the TableRelation of a later control (`Session::later_relation_counts`).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1543,6 +1530,26 @@ impl Session {
             "extensible" => value.trim().eq_ignore_ascii_case("false"),
             _ => false,
         }
+    }
+
+    /// Whether every control of page `page` of object `object` but the later control `later` is as plain as on the page of
+    /// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request 1845, :296-:435): a repeater, a
+    /// field bound to no array element, an action that is no promoted actionref, or a part, with no property but
+    /// ApplicationArea, a SubPageLink and Editable = false (:353), so no other control with a TableRelation (review of al-runner
+    /// PR 10037, 2026-12-03; the neighbors NewLine_SortedViewPagePropertiesLaterRelationSixConditionsBesideAStrongStyle,
+    /// ...BesideAnActionGroup, ...BesideAPromotedAction and ...BesideAnArrayElementControl, which BC 29.1 shows and saves, 3
+    /// runs of 3).
+    fn sorted_relation_page_plain(engine: &crate::Engine, object: usize, page: &ir::Page, later: &ir::Control) -> bool {
+        page.controls.iter().filter(|o| !std::ptr::eq(*o, later)).all(|o| {
+            matches!(
+                o.kind,
+                ir::ControlKind::Repeater | ir::ControlKind::Field | ir::ControlKind::Action | ir::ControlKind::Part
+            ) && o.action_ref.is_none()
+                && !Self::coded_array_element_binding(engine, object, o)
+                && o.props.iter().all(|(k, v)| {
+                    matches!(k.as_str(), "applicationarea" | "subpagelink" | "editable") && Self::plain_prop(k, v)
+                })
+        })
     }
 
     /// Whether part page property `(name, value)` is one the parts of the repro of 9602 declare (:1360): PageType and
