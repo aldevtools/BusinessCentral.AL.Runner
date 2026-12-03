@@ -313,6 +313,29 @@ impl<'a> Compiler<'a> {
         self.emit(Op::Aux { s, d, a });
     }
 
+    /// `Expr::EnumImpl`: the enum value, then the cast to the codeunit of its ordinal (`Session::enum_implementation`).
+    fn enum_impl(
+        &mut self,
+        value: &'a ir::Expr,
+        by_ordinal: &[(i32, usize)],
+        unknown: Option<usize>,
+        cast_index: Option<u32>,
+        d: u16,
+    ) -> R<()> {
+        let a = self.expr_any(value)?;
+        let by_ordinal = by_ordinal.to_vec();
+        self.aux(
+            AuxSite::EnumImpl {
+                by_ordinal,
+                unknown,
+                cast_index,
+            },
+            d,
+            a,
+        );
+        Ok(())
+    }
+
     fn typed_binary(&mut self, op: ir::BinOp, l: &'a ir::Expr, r: &'a ir::Expr, d: u16) -> R<bool> {
         use ir::BinOp as B;
         let (Some(tl), Some(tr)) = (self.tys.expr_ty(l), self.tys.expr_ty(r)) else {
@@ -784,17 +807,8 @@ impl<'a> Compiler<'a> {
                 value,
                 by_ordinal,
                 unknown,
-            } => {
-                let a = self.expr_any(value)?;
-                self.aux(
-                    AuxSite::EnumImpl {
-                        by_ordinal: by_ordinal.clone(),
-                        unknown: *unknown,
-                    },
-                    d,
-                    a,
-                );
-            }
+                cast_index,
+            } => self.enum_impl(value, by_ordinal, *unknown, *cast_index, d)?,
             E::Control { page, control, runtime } => {
                 let a = self.expr_any(page)?;
                 self.aux(

@@ -2639,6 +2639,7 @@ fn lowered_bodies_stay_compact_until_read() {
 }
 
 mod do_name;
+mod enum_lists_base_and_derived;
 mod interface_multi_extends;
 mod link_not_blank;
 mod namespaced_receiver;

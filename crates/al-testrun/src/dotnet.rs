@@ -49,6 +49,9 @@ pub struct SidecarConfig {
     /// The service tier the DotNet types load from, which names the .NET major the sidecar runs on
     /// (`dotnet_runtime::ServiceRuntime`). `None`: the run has none, and `bc_major` decides.
     pub service_runtime: Option<crate::dotnet_runtime::ServiceRuntime>,
+    /// The extracted service folder of another build of the BC major, probed after `assembly_dirs` when the run's
+    /// service tier runs on the .NET major its runtime configuration names (`dotnet_runtime::probe_folders`).
+    pub other_build_dir: Option<PathBuf>,
     /// Where each process gets its working folders; default: `run/` under the helper's cache ([`work_root`]).
     pub work_root: Option<PathBuf>,
     /// Deadline of one call; on expiry the process is killed (ADR-014 section 10).
@@ -86,6 +89,7 @@ impl Default for SidecarConfig {
             allow_roll_forward: false,
             bc_major: None,
             service_runtime: None,
+            other_build_dir: None,
             work_root: None,
             timeout: Duration::from_secs(60),
             reuse: None,
@@ -103,6 +107,8 @@ pub(crate) struct Resolved {
     versions: Vec<String>,
     /// The one of them the sidecar runs on (`--fx-version`).
     pub(crate) runtime: crate::dotnet_runtime::RuntimeChoice,
+    /// The folders the sidecar probes (`dotnet_runtime::probe_folders`).
+    pub(crate) assembly_dirs: Vec<PathBuf>,
 }
 
 /// What the sidecars of one host cost, so start-up is reported apart from the calls
@@ -232,8 +238,8 @@ impl Shared {
         if simple.is_empty() || !lock(&self.fetched).insert(simple.to_ascii_lowercase()) {
             return;
         }
-        if let Err(why) = (fetch.0)(simple) {
-            eprintln!("warning: DotNet assembly {simple} was not fetched from the BC artifacts: {why}");
+        if let Some(warning) = fetch_one(&*fetch.0, simple, self.resolve().as_ref().ok(), &self.cfg.assembly_dirs) {
+            eprintln!("{warning}");
         }
     }
 
@@ -269,13 +275,18 @@ impl Shared {
 
 /// The default probe folder (ADR-014 section 3, step 2): the service-tier folder of the platform
 /// artifact in `sandbox` (`~/.bcartifacts.cache/sandbox`) for the BC `major` in use.
-/// `build` (the chosen build, when known) is tried first; else the newest build of that major.
+/// A named `build` (the chosen build) takes only its own folder: when it is not extracted, `None`, and the run fetches
+/// that build's own assemblies (alrunner-cli `service_tier`), whose runtime configuration names the .NET major the sidecar
+/// runs on. Builds of one BC major can name different .NET majors (`al_version::MEASURED_SERVICE_RUNTIMES`), so another
+/// build's folder is not the named build's default: the sidecar probes it last, only on the same .NET major
+/// (`dotnet_runtime::probe_folders`), and the report renderer never ([`renderer_probe_dirs`]). Without a build, the newest
+/// build of that major.
 /// The folder is `<build>/platform/ServiceTier/PFiles64/Microsoft Dynamics NAV/<NNN>/Service`,
 /// where `<NNN>` is derived from what is on disk (270, 280, 290), never fixed. `None` when the
 /// artifact is not extracted locally. Only the top level is searched, as BC does.
 pub fn default_probe_dir(sandbox: &Path, build: Option<&str>, major: u32) -> Option<PathBuf> {
-    if let Some(dir) = build.and_then(|b| own_build_probe_dir(sandbox, b)) {
-        return Some(dir);
+    if let Some(b) = build {
+        return own_build_probe_dir(sandbox, b);
     }
     let mut builds: Vec<(Vec<u64>, PathBuf)> = std::fs::read_dir(sandbox)
         .ok()?
@@ -290,8 +301,8 @@ pub fn default_probe_dir(sandbox: &Path, build: Option<&str>, major: u32) -> Opt
     builds.iter().rev().find_map(|(_, p)| service_folder(p))
 }
 
-/// The service-tier folder of build `build` itself in `sandbox`, when that build is extracted there (the first step of
-/// [`default_probe_dir`], without its fall back to another build of the major).
+/// The service-tier folder of build `build` itself in `sandbox`, when that build is extracted there ([`default_probe_dir`]
+/// for a named build).
 pub fn own_build_probe_dir(sandbox: &Path, build: &str) -> Option<PathBuf> {
     if build.contains(['/', '\\']) {
         return None;
@@ -316,7 +327,8 @@ fn service_folder(build_dir: &Path) -> Option<PathBuf> {
 }
 
 /// The folders the report renderer loads BC's merger and converter from (ADR-040 amendment 2026-11-15): the user's
-/// folders, then the extracted folder of the chosen `build` itself, never another build of the major. The flag says whether
+/// folders, then the extracted folder of the chosen `build` itself, never another build of the major (the rule of
+/// [`default_probe_dir`] for a named build). The flag says whether
 /// the renderer must fetch the sets of `build` (no extracted folder of it).
 pub fn renderer_probe_dirs(user: &[PathBuf], sandbox: Option<&Path>, build: Option<&str>) -> (Vec<PathBuf>, bool) {
     let own = sandbox.zip(build).and_then(|(s, b)| own_build_probe_dir(s, b));
@@ -373,6 +385,41 @@ pub fn probe_dirs(
         }
     }
     dirs
+}
+
+/// Hands `simple` to `fetch` and returns the warning for a failed fetch (`resolved`: the sidecar's runtime and probe
+/// folders, when found; else `cfg_dirs`). The fetch is made even when the runtime ships an assembly of that name: the
+/// runtime's copy can be older than BC's (BC 28.1 on .NET 8 ships `System.Text.Json` 10.0.0.0, the runtime 8.0.0.0).
+/// A failed fetch of such a name is no warning.
+fn fetch_one(fetch: &FetchFn, simple: &str, resolved: Option<&Resolved>, cfg_dirs: &[PathBuf]) -> Option<String> {
+    let why = fetch(simple).err()?;
+    if resolved.is_some_and(|r| runtime_ships(&r.dotnet, &r.runtime.version, simple)) {
+        return None;
+    }
+    fetch_warning(simple, &why, resolved.map_or(cfg_dirs, |r| &r.assembly_dirs))
+}
+
+/// The warning for an assembly `simple` the fetch could not bring (`why`), when no probe folder of `dirs` holds it
+/// either (the sidecar will then say it is missing).
+pub(crate) fn fetch_warning(simple: &str, why: &str, dirs: &[PathBuf]) -> Option<String> {
+    (!dirs.iter().any(|d| holds_assembly(d, simple)))
+        .then(|| format!("warning: DotNet assembly {simple} was not fetched from the BC artifacts: {why}"))
+}
+
+/// Whether the `Microsoft.NETCore.App` `version` next to `dotnet` (`shared/Microsoft.NETCore.App/<version>`) ships the
+/// assembly `simple` (such as `netstandard`): a failed fetch of it is then no warning, as the sidecar has the runtime's
+/// copy. That copy can be older than the one BC ships, so it never stands in for the fetch ([`fetch_one`]).
+pub(crate) fn runtime_ships(dotnet: &Path, version: &str, simple: &str) -> bool {
+    let real = std::fs::canonicalize(dotnet).unwrap_or_else(|_| dotnet.to_path_buf());
+    real.parent()
+        .is_some_and(|root| holds_assembly(&root.join("shared").join("Microsoft.NETCore.App").join(version), simple))
+}
+
+/// Whether `dir`'s top level has `<assembly>.dll` or `.exe`, as the sidecar would find it.
+pub fn holds_assembly(dir: &Path, assembly: &str) -> bool {
+    ["dll", "exe"]
+        .iter()
+        .any(|ext| dir.join(format!("{assembly}.{ext}")).is_file())
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -605,7 +652,7 @@ impl DotNetHost for SidecarHost {
             r.sidecar.display(),
             modified,
             cfg.allow_roll_forward,
-            cfg.assembly_dirs,
+            r.assembly_dirs,
         ))
     }
 
@@ -705,6 +752,7 @@ pub(crate) fn resolve(cfg: &SidecarConfig) -> Result<Resolved, String> {
         sidecar,
         versions,
         runtime,
+        assembly_dirs: crate::dotnet_runtime::probe_folders(&cfg.assembly_dirs, cfg.other_build_dir.as_deref(), &need),
     })
 }
 
@@ -1192,8 +1240,8 @@ impl SidecarSession {
             })?;
         check_hello(&hello["value"], &r, "sidecar", None)?;
         // Where assemblies other than the standard library come from (ADR-014 section 3).
-        if !self.shared.cfg.assembly_dirs.is_empty() {
-            let dirs = wire_probe_dirs(&self.shared.cfg.assembly_dirs);
+        if !r.assembly_dirs.is_empty() {
+            let dirs = wire_probe_dirs(&r.assembly_dirs);
             self.raw_request(json!({"op":"probe","dirs":dirs}))
                 .map_err(|f| f.to_string())?;
         }
@@ -1730,6 +1778,76 @@ mod tests {
         );
     }
 
+    /// Review round 3 of PR 10195: BC 28.1 (on .NET 8) ships `System.Diagnostics.DiagnosticSource` 10.0.0.0 in its
+    /// service folder, the .NET 8 runtime ships 8.0.0.0. A runtime copy of the same name can be older than BC's, so the
+    /// fetch is still made, as on main; only its warning is left out (the runtime has a copy of that name).
+    #[test]
+    fn an_assembly_the_runtime_ships_is_still_fetched_without_a_warning() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("dotnet-root");
+        let fx = root.join("shared/Microsoft.NETCore.App/8.0.32");
+        std::fs::create_dir_all(&fx).unwrap();
+        std::fs::write(fx.join("System.Diagnostics.DiagnosticSource.dll"), b"").unwrap();
+        std::fs::write(root.join("dotnet"), b"").unwrap();
+        let resolved = Resolved {
+            dotnet: root.join("dotnet"),
+            sidecar: PathBuf::new(),
+            versions: vec!["8.0.32".into()],
+            runtime: crate::dotnet_runtime::RuntimeChoice {
+                version: "8.0.32".into(),
+                needed: 8,
+                rolled_forward: false,
+            },
+            assembly_dirs: vec![t.path().join("fetched")],
+        };
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&asked);
+        let fetch = move |name: &str| -> Result<(), String> {
+            lock(&log).push(name.to_string());
+            Err("offline".into())
+        };
+        assert_eq!(
+            fetch_one(&fetch, "System.Diagnostics.DiagnosticSource", Some(&resolved), &[]),
+            None
+        );
+        let warning = fetch_one(&fetch, "Microsoft.Dynamics.Nav.OpenXml", Some(&resolved), &[]).unwrap();
+        assert!(
+            warning.contains("Microsoft.Dynamics.Nav.OpenXml was not fetched"),
+            "{warning}"
+        );
+        assert_eq!(
+            *lock(&asked),
+            ["System.Diagnostics.DiagnosticSource", "Microsoft.Dynamics.Nav.OpenXml"]
+        );
+    }
+
+    /// Review round 2 of PR 10195: the edge gate's offline bucket runs warned "DotNet assembly netstandard was not
+    /// fetched"; the runtime the sidecar runs on ships `netstandard`, so its failed fetch is no warning.
+    #[test]
+    fn runtime_ships_finds_the_runtime_folder_of_the_dotnet_host() {
+        let t = tempfile::tempdir().unwrap();
+        let real = t.path().join("dotnet-root");
+        let fx = real.join("shared/Microsoft.NETCore.App/10.0.13");
+        std::fs::create_dir_all(&fx).unwrap();
+        std::fs::write(fx.join("netstandard.dll"), b"").unwrap();
+        std::fs::write(real.join("dotnet"), b"").unwrap();
+        assert!(runtime_ships(&real.join("dotnet"), "10.0.13", "netstandard"));
+        assert!(!runtime_ships(
+            &real.join("dotnet"),
+            "10.0.13",
+            "Microsoft.Dynamics.Nav.OpenXml"
+        ));
+        assert!(!runtime_ships(&real.join("dotnet"), "8.0.32", "netstandard"));
+        // `/usr/bin/dotnet` is a link to the install folder's `dotnet`.
+        #[cfg(unix)]
+        {
+            let bin = t.path().join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            std::os::unix::fs::symlink(real.join("dotnet"), bin.join("dotnet")).unwrap();
+            assert!(runtime_ships(&bin.join("dotnet"), "10.0.13", "netstandard"));
+        }
+    }
+
     /// al-runner issue 6924: the folder al-runner fetches service-tier assemblies into comes last, after the user's
     /// folders and an extracted BcContainerHelper artifact, and is listed before it exists (the fetch fills it during
     /// the run; the sidecar looks at a folder again on each miss).
@@ -1759,14 +1877,15 @@ mod tests {
         );
     }
 
-    /// M5 of the review of draft PR 8140: the renderer never loads the merger and converter of another build of the major,
-    /// while the .NET sidecar's default folder falls back to the newest extracted build of that major.
+    /// M5 of the review of draft PR 8140: the renderer never loads the merger and converter of another build of the major.
     #[test]
     fn the_renderer_takes_only_the_chosen_builds_own_extracted_folder() {
         let t = tempfile::tempdir().unwrap();
         let other = fake_artifact(t.path(), "27.5.1.1", "270");
         let mine = PathBuf::from("/my/dlls");
-        assert_eq!(default_probe_dir(t.path(), Some("27.5.2.2"), 27), Some(other.clone()));
+        // The sidecar's folder follows the same rule (review round 1 of PR 10195).
+        assert_eq!(default_probe_dir(t.path(), Some("27.5.2.2"), 27), None);
+        assert_eq!(default_probe_dir(t.path(), None, 27), Some(other));
         assert_eq!(
             renderer_probe_dirs(std::slice::from_ref(&mine), Some(t.path()), Some("27.5.2.2")),
             (vec![mine.clone()], true)
@@ -1795,7 +1914,10 @@ mod tests {
         assert_eq!(default_probe_dir(t.path(), Some("28.0.1.1"), 28), Some(old));
         assert_eq!(default_probe_dir(t.path(), None, 29), None);
         assert_eq!(default_probe_dir(&t.path().join("none"), None, 27), None);
-        assert_eq!(default_probe_dir(t.path(), Some("../x"), 27), Some(s27));
+        // A named build that is not extracted takes no other build's folder: the run fetches its own assemblies, which
+        // name its own .NET major (a partner suite's run of 28.4, on .NET 10, with only 28.1, on .NET 8, extracted).
+        assert_eq!(default_probe_dir(t.path(), Some("28.4.54974.58353"), 28), None);
+        assert_eq!(default_probe_dir(t.path(), Some("../x"), 27), None);
     }
 
     fn sidecar_dir() -> PathBuf {
