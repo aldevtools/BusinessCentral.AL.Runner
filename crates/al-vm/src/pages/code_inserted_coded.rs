@@ -193,6 +193,7 @@ impl Session {
         // keeps main's way (NewLine_SortedViewOnTwoFieldsWithEveryPropertyKind).
         let wide_sorting = |p: &(String, String)| Self::coded_sorting_view_fields(p, base) == Some(1);
         let sorted_wide = wide && properties.iter().any(&wide_sorting);
+        let has_view = engine.object_facts[object].has_source_table_view;
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
                 wide && Self::coded_wide_control_prop(&engine, object, place, k, v)
@@ -249,7 +250,15 @@ impl Session {
                         && (!related
                             || (!wide && Self::coded_related_value_field(&engine, c, &table))
                             || (Self::coded_landing_related_field(&engine, c, &table) && related_wide(RELATED_WIDE.0))
-                            || (Self::coded_later_related_with_code(&engine, c, &table)
+                            // Under the page properties only the relation of
+                            // ListNewLineExtraCodeCodedPagePropertiesRelation.al:1164-:1241, 2/1 by key links; the other
+                            // counts are measured on the plain page only (review of al-runner PR 9739, 2026-12-01 04:45Z;
+                            // the neighbor NewLine_LaterSetValueRelationThreeFieldThreeConstWithPageProperties), with no
+                            // SourceTableView: ListNewLineExtraCodeCodedSortedViewRelation.al:1175-:1252 (corpus pull request
+                            // 1679) measures the sorted view with the exact relation only (review of al-runner PR 9739,
+                            // 2026-12-01 19:22Z; the neighbor NewLine_LaterSetValueRelationThreeFieldThreeConstWithSortedView).
+                            || (Self::later_relation_exact(&engine, c, &table)
+                                .is_some_and(|exact| exact || !(wide || has_view))
                                 && related_wide(RELATED_WIDE.1)))
                 }
                 ir::ControlKind::Action => props(&["applicationarea"], Place::HostAction) && triggers("onaction"),
@@ -611,17 +620,25 @@ impl Session {
         if landing_related.iter().any(|&idx| self.landing_field_related(st, idx)) {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLandingFieldRelation);
         }
-        // A page that has a control of `coded_later_related_with_code` is measured only as its cells open it.
-        let later_related = extra
-            && self.table(&self.page_rec(st)).is_ok_and(|table| {
+        // A page that has a control of `coded_later_related_with_code` is measured only as its cells open it; one whose relation has
+        // another count of conditions than those cells' (`later_relation_exact`) runs under its own entry too.
+        let (later_related, later_extended) = match self.table(&self.page_rec(st)) {
+            Ok(table) if extra => {
                 let engine = self.engine();
-                page_of(&engine, st)
+                let exact: Vec<bool> = page_of(&engine, st)
                     .controls
                     .iter()
-                    .any(|c| Self::coded_later_related_with_code(&engine, c, &table))
-            });
+                    .filter_map(|c| Self::later_relation_exact(&engine, c, &table))
+                    .collect();
+                (!exact.is_empty(), exact.contains(&false))
+            }
+            _ => (false, false),
+        };
         if later_related {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLaterRelationCode);
+        }
+        if later_extended {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLaterRelationConditions);
         }
         st.borrow_mut().coded_line = CodedLine::EmptyOpen;
         let before = self.store.change_counter();
@@ -1128,17 +1145,36 @@ impl Session {
             && matches!((conditions.as_slice(), c_conditions.as_slice()), ([one], [c_one]) if one.1 == "const" && same_condition(one, c_one))
     }
 
-    /// Whether a control with a TableRelation is the measured relation shape of the later SetValue over a table field with an
-    /// OnValidate of its own (ListNewLineExtraCodeCodedLaterRelationCode.al, corpus pull request 1681, merged, not pinned yet): the field shape
-    /// of `later_value_field` over a Text field whose OnValidate is its own, and exactly the cells' relation (:430-:507,
-    /// review of al-runner PR 9612, 07:42Z): a Text field of the related table's primary key, with a `where` part of two
-    /// `field` conditions, each from a field of the related table's primary key to a field of the page table's primary key,
-    /// and one `const` condition. Another relation, a table field without code (`coded_related_value_field`) and a Code
-    /// field are other shapes. The value typed is never looked up (:430 no row, :460 the row inactive, :475 another line's
-    /// row, :491 the line's row in another case, :507 a row that starts with it: BC shows and saves what was typed).
+    /// Whether a control with a TableRelation is a measured relation shape of the later SetValue over a table field with
+    /// an OnValidate of its own: the field shape of `later_value_field` over a Text field whose OnValidate is its own, and
+    /// a relation `later_relation_exact` takes, the exact one of ListNewLineExtraCodeCodedLaterRelationCode.al (corpus pull
+    /// request 1681, merged, not pinned yet, :430-:507; review of al-runner PR 9612, 07:42Z) or another count of
+    /// conditions the cells of corpus pull request 1722 measure. A table field without code (`coded_related_value_field`)
+    /// and a Code field are other shapes. The value typed is never looked up (:430 no row, :460 the row inactive, :475
+    /// another line's row, :491 the line's row in another case, :507 a row that starts with it: BC shows and saves what
+    /// was typed).
     fn coded_later_related_with_code(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> bool {
+        Self::later_relation_exact(engine, control, table).is_some()
+    }
+
+    /// For a control of `coded_later_related_with_code`, whether its relation is exactly the one of the cells of corpus
+    /// pull request 1681 (`Some(true)`: two `field` conditions from the related table's primary key to the page table's
+    /// primary key, and one `const`) or another count of conditions (`Some(false)`).
+    /// ListNewLineExtraCodeCodedLaterRelationSixConditions.al (corpus pull request 1722, merged at 18d3c489, not pinned
+    /// yet, al-runner issue 9733; the maintainer asked there for any number of `field` and `const` conditions) measures
+    /// the counts 3/3 :1428-:1475, 3/1 :1491, 2/3 :1507, none :1523, 1/1 :1539, 2/0 :1555, 2/2 :1571 and 4/3 :1587,
+    /// each `field` condition between fields of the same type in the roles below; the value typed is never looked up
+    /// (:1459 a row an extra `field` condition filters out, :1475 one an extra `const` condition filters out; and on each
+    /// page the classes of 1681 that 1722 does not measure there, ListNewLineExtraCodeCodedLaterRelationSixConditionsValues.al
+    /// :1603-:2204, corpus pull request 1854, merged at 424541c8, not pinned yet). A `filter` condition is the neighbor.
+    /// Four role checks below refuse shapes no cell measures and no neighbor reaches alone, because the cells' tables have
+    /// no field for them (not pinned; review of al-runner PR 9739, 2026-12-03): a `field` condition between fields of
+    /// different types, a further `field` condition from a field that is not Integer, a `const` on a Boolean or Option field
+    /// of the related key, and a further `field` condition into either key.
+    /// `None` for another shape.
+    fn later_relation_exact(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> Option<bool> {
         let ir::Binding::Field(f) = control.binding else {
-            return false;
+            return None;
         };
         let own_code = engine.program.objects[table.object as usize]
             .table
@@ -1147,25 +1183,85 @@ impl Session {
             .is_some_and(|d| d.on_validate.is_some());
         let text = matches!(table.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_)));
         if !(own_code && text && Self::later_value_field(engine, control, table)) {
-            return false;
+            return None;
         }
-        let Some((related, target, conditions)) = super::relation_lookup::control_relation_target(engine, control)
-        else {
-            return false;
-        };
+        let (related, target, conditions) = super::relation_lookup::control_relation_target(engine, control)?;
         let named = |def: &al_data::TableDef, n: &str| def.fields.iter().position(|d| d.name.eq_ignore_ascii_case(n));
+        // Main's relation of #9612, unchanged: two `field` conditions between key fields, in either order, and one `const`
+        // on any field, over a Text target in the related key (corpus pull request 1681, :430-:507). The neighbors
+        // NewLine_LaterSetValueRelationConstBeforeAKeyLink and NewLine_LaterSetValueRelationConstOnAnIntegerField run so, as on
+        // main.
         let in_key = |def: &al_data::TableDef, n: &str| named(def, n).is_some_and(|p| def.keys[0].contains(&p));
-        let key_link = |(field, kind, value): &super::relation_lookup::RelationCondition| {
+        let main_link = |(field, kind, value): &super::relation_lookup::RelationCondition| {
             kind == "field" && in_key(&related, field) && in_key(table, value)
         };
-        let constant = |(field, kind, _): &super::relation_lookup::RelationCondition| {
+        let main_const = |(field, kind, _): &super::relation_lookup::RelationCondition| {
             kind == "const" && named(&related, field).is_some()
         };
-        let measured = conditions.len() == 3
-            && conditions.iter().filter(|c| key_link(c)).count() == 2
-            && conditions.iter().filter(|c| constant(c)).count() == 1;
-        let target_ok = matches!(related.fields[target].ty, RtType::Text(_)) && related.keys[0].contains(&target);
-        measured && target_ok
+        if conditions.len() == 3
+            && conditions.iter().filter(|c| main_link(c)).count() == 2
+            && conditions.iter().filter(|c| main_const(c)).count() == 1
+            && matches!(related.fields[target].ty, RtType::Text(_))
+            && related.keys[0].contains(&target)
+        {
+            return Some(true);
+        }
+        // Each other relation only with each condition in the role the cells give it (review of al-runner PR 9739,
+        // 2026-12-02): the `field`
+        // conditions first, the first two linking the first and second field of the related table's primary key to those of
+        // the page table's ("Group Code" and "Line Entry No." = field("Entry No."): ListNewLineExtraCodeCodedLaterRelationCode.al:308
+        // and the relations of ListNewLineExtraCodeCodedLaterRelationSixConditions.al:313-:1307), every further one an Integer field outside both keys to the page table's field of the same name
+        // ("Slot No.", "Bin No."), and every `const` on a Boolean or Option field outside the related key (Active, Blocked,
+        // "Choice Type"); so no condition is on the target. Other roles are the neighbors (RoleNeighbors.al).
+        let link = |i: usize, (field, kind, value): &super::relation_lookup::RelationCondition| {
+            kind == "field"
+                && named(&related, field).zip(named(table, value)).is_some_and(|(a, b)| {
+                    related.fields[a].ty == table.fields[b].ty
+                        && if i < 2 {
+                            related.keys[0].get(i) == Some(&a) && table.keys[0].get(i) == Some(&b)
+                        } else {
+                            field.eq_ignore_ascii_case(value)
+                                && matches!(related.fields[a].ty, RtType::Integer)
+                                && !related.keys[0].contains(&a)
+                                && !table.keys[0].contains(&b)
+                        }
+                })
+        };
+        let constant = |(field, kind, _): &super::relation_lookup::RelationCondition| {
+            kind == "const"
+                && named(&related, field).is_some_and(|a| {
+                    !related.keys[0].contains(&a) && matches!(related.fields[a].ty, RtType::Boolean | RtType::Option(_))
+                })
+        };
+        // The target is the third and last field of a three-field related key, as in every cell (1722 and 1681: "Group
+        // Code", "Line Entry No.", Value); a target alone in its key is the neighbor NewLine_TableRelationOnValue_LaterSetValue_Refuses
+        // (tests/neighbors/8848-later-setvalue-field-code-rec-modify).
+        let target_ok = matches!(related.fields[target].ty, RtType::Text(_))
+            && related.keys[0].len() == 3
+            && related.keys[0][2] == target;
+        let links = conditions.iter().take_while(|c| c.1 == "field").count();
+        let (field_conditions, const_conditions) = conditions.split_at(links);
+        // Each related field in one condition only, over a page table with a two-field key, as in every cell; the same const
+        // twice is the neighbor NewLine_LaterSetValueRelationTheSameConstTwice.
+        let distinct = conditions
+            .iter()
+            .enumerate()
+            .all(|(i, c)| conditions[..i].iter().all(|d| !d.0.eq_ignore_ascii_case(&c.0)));
+        if !(target_ok
+            && distinct
+            && table.keys[0].len() == 2
+            && field_conditions.iter().enumerate().all(|(i, c)| link(i, c))
+            && const_conditions.iter().all(constant))
+        {
+            return None;
+        }
+        // Only the (field, const) counts the cells measure (review of al-runner PR 9739, 2026-11-30 16:28Z); other counts keep
+        // main's refusal: 1/0, 0/1, 5/3 and 3/4 are the neighbors (ReviewNeighbors.al).
+        let counts = (field_conditions.len(), const_conditions.len());
+        if !MEASURED_RELATION_COUNTS.contains(&counts) {
+            return None;
+        }
+        Some(false)
     }
 
     /// Whether a control with a TableRelation is the measured relation shape of the later SetValue: the same field shape as
@@ -1299,6 +1395,12 @@ impl Session {
         Ok((rows.len() <= 1000).then_some(rows))
     }
 }
+
+/// The (`field`, `const`) condition counts of the later control's relation that the cells of
+/// ListNewLineExtraCodeCodedLaterRelationSixConditions.al measure besides main's 2/1 of corpus pull request 1681 (which
+/// `later_relation_exact` takes first): 3/3 :1428-:1475, 3/1 :1491, 2/3 :1507, none :1523, 1/1 :1539, 2/0 :1555, 2/2 :1571
+/// and 4/3 :1587 (corpus pull request 1722).
+const MEASURED_RELATION_COUNTS: [(usize, usize); 8] = [(3, 3), (3, 1), (2, 3), (0, 0), (1, 1), (2, 0), (2, 2), (4, 3)];
 
 // The properties a page of the page-with-code shape with other code (`CodedObjects::Extra`, `code_inserted_coded.rs`) may
 // carry beyond the plain ones of its cells (al-runner issue 9602): ListNewLineExtraCodeCodedPageProperties.al (corpus pull
