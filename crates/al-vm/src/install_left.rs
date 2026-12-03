@@ -105,6 +105,7 @@ impl Session {
             tasks: _,
             install_scope: _,
             company_build: _,
+            opening_company: _,
             // Set from the run's session flags before any code runs, the same in every session of the run.
             no_client: _,
             background_session: _,
