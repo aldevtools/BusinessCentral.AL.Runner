@@ -428,8 +428,8 @@ impl Session {
             let static_lookup = s.lookup && s.lookup_kind == LookupKind::StaticRunModal && !s.statement_run;
             (static_lookup, s.lookup_page_from_table)
         };
-        let database_rec = !self.page_rec(st).borrow().temporary;
-        let measured = static_lookup && (zero && database_rec || self.empty_open_probe_list(st));
+        let measured =
+            static_lookup && (zero && !self.page_rec(st).borrow().temporary || self.empty_open_probe_list(st));
         measured.then(|| self.empty_open_left_on_cancel(st, None)).flatten()
     }
 
