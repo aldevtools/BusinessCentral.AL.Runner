@@ -449,7 +449,8 @@ impl Session {
         // NewLine_ActionVisibleJoinedBesideALandingControlWithATableRelation, which BC 29.1 shows and saves, 3 runs of 3;
         // the check takes any control with a TableRelation, the landing one of the last neighbor among them). The pages of
         // ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus pull request 1908, open) are
-        // the exception, each by equality (`coded_joined_beside`, :602-:2275 and :3090-:3245).
+        // the exception, each by equality with one shape of each fact (`coded_joined_beside`, :602-:2275 and :3090-:3245);
+        // another shape of those facts keeps this refusal (the neighbors of tests/neighbors/10169-joined-beside).
         let joined_alone = !(joined_page && (related_page || beside_unmeasured)) || joined_beside.is_some();
         drop(engine);
         Ok(split
@@ -2112,9 +2113,9 @@ const RELATED_WIDE: (&[&str], &[&str]) = (&["styleexpr", "tooltip"], &["editable
 /// the index and the array's size.
 #[derive(Clone, Copy)]
 pub(super) struct ArrayElement {
-    array: usize,
-    index: i32,
-    size: i32,
+    pub(super) array: usize,
+    pub(super) index: i32,
+    pub(super) size: i32,
 }
 
 /// The size of the array of ListNewLineExtraCodeCodedArrayElementControl.al :859, and the elements its controls show, each once.
@@ -2171,7 +2172,7 @@ fn unconverted(e: &ir::Expr) -> &ir::Expr {
 }
 
 /// Whether `value` is the literal `want`, in any case.
-fn lit(value: &ir::PropVal, want: &str) -> bool {
+pub(super) fn lit(value: &ir::PropVal, want: &str) -> bool {
     matches!(value, ir::PropVal::Lit(v) if v.trim().trim_matches('\'').eq_ignore_ascii_case(want))
 }
 
@@ -2387,15 +2388,23 @@ impl Session {
             .any(|c| Self::coded_array_element_binding(engine, object, c))
     }
 
-    /// Whether a part of host `st` enqueues its task through a procedure (`coded_enqueue_through_procedure`).
+    /// Whether a part of host `st` enqueues its task through a procedure (`coded_indirect_enqueue_procedure`).
     pub(super) fn coded_indirect_enqueue_page(engine: &crate::Engine, st: &St) -> bool {
-        st.borrow().parts.iter().any(|(_, part)| {
-            let object = part.borrow().object as usize;
-            page_of(engine, part).triggers.iter().any(|(n, r)| {
-                n == "onaftergetcurrrecord"
-                    && !Self::routine_calls(engine, object, *r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
-                    && Self::coded_enqueue_through_procedure(engine, object, *r)
-            })
+        st.borrow()
+            .parts
+            .iter()
+            .any(|(_, part)| Self::coded_indirect_enqueue_procedure(engine, part).is_some())
+    }
+
+    /// The procedure of part `part` through which its OnAfterGetCurrRecord, enqueuing no task itself, enqueues the task
+    /// (`coded_enqueue_procedure`).
+    pub(super) fn coded_indirect_enqueue_procedure(engine: &crate::Engine, part: &St) -> Option<usize> {
+        let object = part.borrow().object as usize;
+        page_of(engine, part).triggers.iter().find_map(|(n, r)| {
+            (n == "onaftergetcurrrecord"
+                && !Self::routine_calls(engine, object, *r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1]))
+            .then(|| Self::coded_enqueue_procedure(engine, object, *r))
+            .flatten()
         })
     }
 
@@ -2436,7 +2445,11 @@ impl Session {
     }
 
     /// The array element field control `control` of page `object` shows under `coded_array_element_binding`.
-    fn coded_array_element(engine: &crate::Engine, object: usize, control: &ir::Control) -> Option<ArrayElement> {
+    pub(super) fn coded_array_element(
+        engine: &crate::Engine,
+        object: usize,
+        control: &ir::Control,
+    ) -> Option<ArrayElement> {
         let ir::Binding::Expr(r) = control.binding else {
             return None;
         };
@@ -2520,8 +2533,8 @@ impl Session {
     /// alone, a field of Rec, two fields or an action in a cuegroup are the neighbors (CueNeighbors.al); a StyleExpr on a
     /// field of Rec or a Text variable, a Decimal cue, two marked fields outside a cuegroup, one next to either cuegroup
     /// layout, and a StyleExpr on the part's other field keep main's way (CueReviewNeighbors.al; review of al-runner PR 9708
-    /// in merge train 9851, 2026-12-01 06:21Z). With `joined_cue` also the Usage part of corpus pull request 1908 (below).
-    fn cue_marks_measured(engine: &crate::Engine, object: usize, page: &ir::Page, joined_cue: bool) -> bool {
+    /// in merge train 9851, 2026-12-01 06:21Z). With `joined_cue` only the Usage part of corpus pull request 1908 (below).
+    pub(super) fn cue_marks_measured(engine: &crate::Engine, object: usize, page: &ir::Page, joined_cue: bool) -> bool {
         let o = &engine.program.objects[object];
         fn names(c: &ir::Control) -> Vec<&str> {
             let mut n: Vec<&str> = c.props.iter().map(|(k, _)| k.as_str()).collect();
@@ -2626,11 +2639,12 @@ impl Session {
             _ => false,
         };
         // Beside the joined Visible of ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus
-        // pull request 1908, open; `JoinedBeside::Cue` and `Three`, `joined_cue`) also its Usage part (:349, :511): the Text
-        // control Usage outside the cuegroup with Caption, ToolTip, a StyleExpr naming a Text variable and an OnDrillDown
-        // (:363), then the captioned cuegroup Counts (:375) holding the drill-down Hits of :1038 (:378) and Total over a field
-        // of a temporary record with Caption, ToolTip and the same StyleExpr (:389). Without the joined Visible it keeps main's
-        // way (the neighbor NewLine_JoinedBesideCuePartWithoutTheJoinedVisible).
+        // pull request 1908, open; `JoinedBeside::Cue` and `Three`, `joined_cue`) only its Usage part (:349, :511), and that
+        // part nowhere else: the Text control Usage outside the cuegroup with Caption, ToolTip, a StyleExpr naming a Text
+        // variable and an OnDrillDown (:363), then the captioned cuegroup Counts (:375) holding the drill-down Hits of :1038
+        // (:378) and Total over a field of a temporary record with Caption, ToolTip and the same StyleExpr (:389). Beside the
+        // joined Visible a cue part of main's arms keeps main's way (the neighbor NewLine_JoinedBesideTheCuePartOfTheCueGroupRepro),
+        // and without it the Usage part does (NewLine_JoinedBesideCuePartWithoutTheJoinedVisible).
         let described = |c: &ir::Control| {
             names(c) == ["applicationarea", "caption", "styleexpr", "tooltip"]
                 && c.props.iter().all(|(k, v)| match (k.as_str(), v) {
@@ -2646,13 +2660,14 @@ impl Session {
         let total =
             |c: &ir::Control| temp_integer(c) && described(c) && c.triggers.iter().all(|(n, _)| n == "__sourceset");
         let field = |c: &ir::Control| c.kind == ir::ControlKind::Field;
-        let joined = joined_cue
-            && matches!(page.controls.as_slice(), [u, g, h, t]
+        if joined_cue {
+            return matches!(page.controls.as_slice(), [u, g, h, t]
                 if field(u) && !in_cue(u) && usage(u)
                     && g.kind == ir::ControlKind::CueGroup && captioned(1)
                     && field(h) && h.parent == Some(1) && drill(h)
                     && field(t) && t.parent == Some(1) && total(t));
-        (styled_in_cue && bare && grouped) || joined
+        }
+        styled_in_cue && bare && grouped
     }
 
     /// Whether a field control of part page `page` (object `object`) shows a FlowField or FlowFilter: a field of Rec, or a field
@@ -2698,12 +2713,14 @@ impl Session {
     /// neighbors NewLine_FactBoxEnqueuesItsTaskTwoProcedureCallsDeep, ReviewNeighbors.al). A host with such a part runs under
     /// `list-new-line-extra-code-coded-indirect-enqueue` from its open on.
     pub(super) fn coded_enqueue_through_procedure(engine: &crate::Engine, object: usize, routine: usize) -> bool {
-        let Some(o) = engine.program.objects.get(object) else {
-            return false;
-        };
-        let Some(r) = o.routines.get(routine) else {
-            return false;
-        };
+        Self::coded_enqueue_procedure(engine, object, routine).is_some()
+    }
+
+    /// The procedure through which routine `routine` of part `object` enqueues its task under
+    /// `coded_enqueue_through_procedure`.
+    pub(super) fn coded_enqueue_procedure(engine: &crate::Engine, object: usize, routine: usize) -> Option<usize> {
+        let o = engine.program.objects.get(object)?;
+        let r = o.routines.get(routine)?;
         let enqueuer = |e: &ir::Expr| match e {
             ir::Expr::Call {
                 object: c,
@@ -2722,10 +2739,11 @@ impl Session {
             ir::Stmt::Expr(e) => enqueuer(e),
             _ => None,
         });
-        calls == 1
-            && statement
-                .and_then(|p| o.routines.get(p))
+        (calls == 1).then_some(statement).flatten().filter(|&p| {
+            o.routines
+                .get(p)
                 .is_some_and(|callee| callee.attributes.is_empty() && callee.ret.is_none())
+        })
     }
 
     /// Whether control property `name` = `value` of object `object`, at `place`, is one the cells of 9602 carry there, in the
