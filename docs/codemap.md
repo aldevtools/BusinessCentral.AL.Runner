@@ -155,7 +155,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `contract.rs`: The conformance suite every `Store` must pass. Entry: `table`.
 - `lib.rs`: The Store trait and table definitions. Entry: `Store`.
 - `memory.rs`: In-memory store on persistent maps. Entry: `MemStore`.
-- `memory/` (10 files): In-memory store on persistent maps. Entry: `MemStore`. Files: `key.rs`, `held_cols.rs`, `alt_cache.rs`, `band.rs`, `scan.rs`, `export.rs`, `order_carry.rs`, `source_stamps.rs`, `shape.rs`, `append_watch.rs`
+- `memory/` (11 files): Parts of `MemStore`. Files: `key.rs`, `held_cols.rs`, `alt_cache.rs`, `band.rs`, `scan.rs`, `export.rs`, `order_carry.rs`, `source_stamps.rs`, `shape.rs`, `append_watch.rs`, `row_writes.rs`
 
 ### al-deps
 
@@ -386,7 +386,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
 - `dispatch.rs`: Event dispatch: publishers run their subscribers. Entry: `publish`.
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
-- `pages/` (116 files): Test client for pages (ADR-012), page state. Entry: `page_call`. Files: see the directory.
+- `pages/` (118 files): Test client for pages (ADR-012), page state. Entry: `page_call`. Files: see the directory.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (33 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`. Files: see the directory.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
@@ -446,6 +446,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `relations.rs`: TableRelation: lookups, Validate checks… Entry: `field_relation`.
 - `rename.rs`: Rename propagation to related tables. Entry: `rename_references`.
 - `rename_blank_key.rs`: A Rename of a database record in which a primary…
+- `row_writes.rs`: Rows written since a write mark. Entry: `row_written_at`.
 - `stale_rename.rs`: A Rename through a stale record.
 - `stale_own_modify.rs`: A Modify through a stale buffer, and the Modify after a failed guarded Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: A buffer's row version source, for Modify after a failed Insert. Entry: `version_after_table_write`.

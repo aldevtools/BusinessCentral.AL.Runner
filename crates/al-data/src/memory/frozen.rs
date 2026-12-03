@@ -226,13 +226,11 @@ impl FrozenStore {
         let mut tables = self.tables.clone();
         for h in &self.held {
             let mut r = al_builtins::value_codec::Reader::new(&h.bytes);
-            let table: super::Table = (0..h.rows)
-                .map(|_| {
-                    let k = al_builtins::value_codec::decode_row(&mut r).expect("bytes `freeze` wrote");
-                    let row = al_builtins::value_codec::decode_row(&mut r).expect("bytes `freeze` wrote");
-                    (super::Key::in_table(k, &h.pk_storage), row)
-                })
-                .collect();
+            let table = super::Table::of_rows((0..h.rows).map(|_| {
+                let k = al_builtins::value_codec::decode_row(&mut r).expect("bytes `freeze` wrote");
+                let row = al_builtins::value_codec::decode_row(&mut r).expect("bytes `freeze` wrote");
+                (super::Key::in_table(k, &h.pk_storage), row)
+            }));
             tables.insert(h.slot.clone(), table);
         }
         MemStore {

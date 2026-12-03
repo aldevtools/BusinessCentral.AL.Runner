@@ -40,7 +40,7 @@ impl MemStore {
         keyed.sort_by(|a, b| a.0.cmp(&b.0));
         keyed.dedup_by(|later, first| later.0 == first.0);
         let inserted = keyed.len();
-        let table: Table = keyed.into_iter().collect();
+        let table = Table::of_rows(keyed);
         self.tables.insert(sl, table);
         if inserted > 0 {
             self.touch_shape(cx, t);
