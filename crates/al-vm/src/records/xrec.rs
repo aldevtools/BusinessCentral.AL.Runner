@@ -5,9 +5,10 @@
 //!   record/TestTableEventSequenceContracts.al ModifyRenameDelete_EventsAndTrigger), after the missing fields are loaded
 //!   (record/events/AfModifyLoadFields.al:92-130).
 //! - A table procedure called on the var Rec of a running operation reads that operation's xRec, and its assignment to xRec is
-//!   what the trigger reads after (record/validate/XRecTableProcCalls.al, XRecTableProcThroughCodeunit.al "Facts"); on a
-//!   by-value copy it reads a blank xRec (XRecTableProcThroughSubscriber.al "by value ... blank xRec (0//)"), as a plain call
-//!   does (record/PWTableGlobals.al:196-260).
+//!   what the later sites read (XRecWholeTests.al Row_Mutate_TableProcInModify:10194); on a by-value copy it reads a blank
+//!   xRec, as a plain call does (record/PWTableGlobals.al:196-260).
+//! - A Validate is not an operation here: its xRec, and that of a table procedure called while a Validate of the record runs
+//!   that started inside the operation, stay on main's path (`nested_validate.rs`, `running_call_xrec.rs`).
 //! - Insert and Delete: the same one xRec in the table's trigger, every table extension trigger and the table procedures they
 //!   call (XRecWholeTests.al Row_Fresh_InsertTrue:177, Row_Fresh_DeleteTrue:284); the extension triggers' reads run through
 //!   the assumption ([`XREC_OF_OPERATION`]).
@@ -21,11 +22,10 @@
 //! Not served here, kept on main's path (one hook, `keeps_main_ext_xrec`): the measured shapes whose cells the runner cannot
 //! reproduce for another reason.
 //!
-//! Entry points: `Session::xrec_op_begin`, `Session::xrec_ops_end`, `Session::xrec_for_table_call`,
+//! Entry points: `Session::xrec_op_begin`, `Session::xrec_ops_end`, `Session::xrec_for_table_call` (by `table_proc_xrec`),
 //! `Session::xrec_note_record_method`, `Session::xrec_after_rename`, `Session::run_ext_insert_delete_trigger`.
 
 use crate::Session;
-use crate::records::nested_validate::BeforeImage;
 use crate::records::{ProcXrec, Rec};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{RecordState, Value};
@@ -46,6 +46,8 @@ pub(crate) const XREC_AFTER_RENAME_TOUCHED: &str =
 pub(crate) struct XrecOpRun {
     rec: Rec,
     xrec: Rec,
+    /// The length of `call_stack` when the operation began: a Validate of the record whose trigger runs deeper started inside it.
+    depth: usize,
 }
 
 /// The xRec a Rename left on a record variable (`Session::xrec_rest`).
@@ -61,68 +63,12 @@ impl Session {
     /// of the operation gets. It ends at `record_op_with_xrec`'s exit ([`Session::xrec_ops_end`]).
     pub(crate) fn xrec_op_begin(&mut self, rec: &Rec, fields: Vec<Value>) -> Rec {
         let xrec = Self::xrec_handle(rec, fields);
-        self.xrec_op_share(rec, xrec.clone());
+        self.xrec_ops.push(XrecOpRun {
+            rec: rec.clone(),
+            xrec: xrec.clone(),
+            depth: self.call_stack.len(),
+        });
         xrec
-    }
-
-    /// Begins an operation on `rec` whose xRec is the handle `xrec`, shared with the code that holds it.
-    fn xrec_op_share(&mut self, rec: &Rec, xrec: Rec) {
-        self.xrec_ops.push(XrecOpRun { rec: rec.clone(), xrec });
-    }
-
-    /// Begins the operation of a Validate of `rec` (a record of table `table`) and returns its xRec, which its triggers, its
-    /// validate events and the table procedures called on `rec` while it runs get:
-    /// - called on its own Rec by a field trigger, or a procedure, of the table or of one of its table extensions, whose xRec is
-    ///   the xRec of an operation running on `rec` or the blank xRec of a plain call: that xRec, shared. So a Validate nested in
-    ///   a field OnValidate hands on the outer xRec (record/TestXRecContracts.al:133; one handle across the nest,
-    ///   record/validate/XRecTableProcThroughSubscriber.al:1042-1083), one in a table procedure a trigger calls the trigger's
-    ///   (XRecTableProcThroughCodeunit.al "Facts" bullet 3, OnInsert_RecProcValidates:587), one in a plain table procedure call
-    ///   its blank xRec (types/operators-expressions/UpThisField.al:175);
-    /// - called by any other code (a test, a codeunit, a subscriber, a page, FieldRef.Validate, a table's insert, modify, delete
-    ///   or rename trigger): `before`, `validate_before_image`'s answer, as on main (record/TestXRecContracts.al:190;
-    ///   events/table-events/ValidateInValidateSubscriber.al:188-236; XRecWholeTests.al Row_Get_ValidateATwice).
-    pub(crate) fn xrec_for_validate(&mut self, rec: &Rec, table: usize, before: &BeforeImage) -> Rec {
-        match self.table_code_xrec(rec, table) {
-            Some(x) => {
-                self.xrec_op_share(rec, x.clone());
-                x
-            }
-            None => {
-                let x = Self::validate_xrec_handle(rec, before);
-                self.xrec_op_share(rec, x.clone());
-                x
-            }
-        }
-    }
-
-    /// The xRec [`Session::xrec_for_validate`] shares: the code running now is a field trigger or a procedure (no other
-    /// trigger) of table `table` or of one of its table extensions, on `rec`'s own instance (ADR-021), and its xRec is the xRec
-    /// of an operation running on `rec` or the blank xRec of the plain call running now (`plain_proc_xrec`).
-    fn table_code_xrec(&self, rec: &Rec, table: usize) -> Option<Rec> {
-        let object = *self.frames.last()?;
-        let frame = self.call_stack.last()?;
-        let routine = self.engine.program.objects[object].routines.get(frame.routine)?;
-        if !self.table_or_its_extension(object, table) || (routine.is_trigger && routine.field.is_none()) {
-            return None;
-        }
-        let inst = rec.borrow().globals.instance(object as u32)?;
-        if !std::ptr::eq(Rc::as_ptr(&inst), frame.instance) {
-            return None;
-        }
-        let slot = self.engine.program.objects[object].xrec_slot?;
-        let Value::Record(x) = &inst.borrow().globals[slot] else {
-            return None;
-        };
-        let handle = Rc::as_ptr(rec) as usize;
-        let of_op = self
-            .xrec_ops
-            .iter()
-            .any(|o| Rc::ptr_eq(&o.rec, rec) && Rc::ptr_eq(&o.xrec, x));
-        let plain = self
-            .plain_proc_xrec
-            .last()
-            .is_some_and(|(h, d, p)| *h == handle && *d == self.call_stack.len() && Rc::ptr_eq(p, x));
-        (of_op || plain).then(|| x.clone())
     }
 
     /// The xRec of a Delete of `rec`: the one the Delete arm began before it read the missing fields of a partial load
@@ -176,14 +122,23 @@ impl Session {
     }
 
     /// The xRec a table procedure called on `rec` runs with, when an operation of this module answers: the running operation's
-    /// xRec, shared (no Validate of the record started inside it), or the xRec a Rename left (marked, or refusing once touched).
-    /// `None`: main's path.
+    /// xRec, shared, or the xRec a Rename left (marked, or refusing once touched). `None`, main's path (`table_proc_xrec` in
+    /// `nested_validate.rs`), while a Validate of `rec` runs that started inside the innermost operation on `rec`, or with no
+    /// operation on `rec`: a Validate is not an operation of this module.
     pub(crate) fn xrec_for_table_call(&self, rec: &Rec) -> Option<ProcXrec> {
-        if let Some(o) = self.xrec_ops.iter().rev().find(|o| Rc::ptr_eq(&o.rec, rec)) {
+        let op = self.xrec_ops.iter().rev().find(|o| Rc::ptr_eq(&o.rec, rec));
+        let handle = Rc::as_ptr(rec) as usize;
+        let after = op.map_or(0, |o| o.depth);
+        if self
+            .validate_sites
+            .iter()
+            .any(|v| v.handle == handle && (op.is_none() || v.depth > after))
+        {
+            return None;
+        }
+        if let Some(o) = op {
             // Its assignment to xRec is what the later sites of the operation read (XRecWholeTests.al Row_Mutate_TableProcInInsert:10164,
-            // Row_Mutate_TableProcInModify:10194, Row_Mutate_TableProcInDelete:10226, Row_Mutate_TableProcInRename:10253;
-            // under a Validate: record/validate/XRecTableProcCalls.al:186-339, XRecTableProcThroughCodeunit.al
-            // `Way3_ProcAssignsXRec_TriggerReadsAfter`).
+            // Row_Mutate_TableProcInModify:10194, Row_Mutate_TableProcInDelete:10226, Row_Mutate_TableProcInRename:10253).
             return Some(ProcXrec::Shared(o.xrec.clone()));
         }
         let rest = self
@@ -200,8 +155,12 @@ impl Session {
 
     /// The xRec the table extension insert or delete triggers of an operation get: the operation's `xrec`, or `None` (main's
     /// refusing xRec, `run_ext_trigger_unmeasured_xrec`) for the shapes [`keeps_main_ext_xrec`] names.
-    pub(crate) fn ext_insert_delete_xrec(&self, xrec: &Rec, insert: bool) -> Option<Rec> {
-        (!keeps_main_ext_xrec(insert, xrec.borrow().load.partial)).then(|| xrec.clone())
+    pub(crate) fn ext_insert_delete_xrec(&self, t: &TableDef, xrec: &Rec, insert: bool) -> Option<Rec> {
+        let o = &self.engine.program.objects[t.object as usize];
+        let contact_update = o.id.is_some_and(|id| CONTACT_UPDATE_TABLES.contains(&id))
+            && self.of_base_application(o.app)
+            && self.table_trigger(t, "OnInsert").is_some();
+        (!keeps_main_ext_xrec(insert, contact_update, xrec.borrow().load.partial)).then(|| xrec.clone())
     }
 
     /// Runs the table extension triggers `name` (an insert or delete trigger) with the operation's `xrec`, marked
@@ -228,13 +187,22 @@ impl Session {
 }
 
 /// The shapes whose table extension insert or delete triggers keep main's refusing xRec, though corpus PR 1864 measures them,
-/// because the runner does not reproduce another part of the cell: a Delete of a partially loaded buffer. BC's read of an
-/// unloaded field of a copy of the xRec loads it from the row, and raises the JIT error once the row is gone; the runner's
-/// RecordRef read loads nothing (XRecWholeTests.al Row_LoadFields_DeleteTrue:4962, Cust_LoadFields_DeleteTrue:9145; runner
-/// issue 10098). Main refused this shape too (its measured call required a fully loaded record).
-pub(crate) const fn keeps_main_ext_xrec(insert: bool, partial: bool) -> bool {
-    !insert && partial
+/// because the runner does not reproduce another part of the cell:
+/// - an Insert of Base Application's Customer or Vendor ([`CONTACT_UPDATE_TABLES`], by Base Application's app id, the table's
+///   own OnInsert declared): that OnInsert runs the contact update, which inserts a Contact in BC's company and none in the
+///   runner's (XRecWholeTests.al Cust_Fresh_InsertTrue:7201, BaseApp_CustInsertTrue:10335, Cust_LoadFields_InsertTrue:9048;
+///   runner issue 10097). Main refused these cells too;
+/// - a Delete of a partially loaded buffer: BC's read of an unloaded field of a copy of the xRec loads it from the row, and
+///   raises the JIT error once the row is gone; the runner's RecordRef read loads nothing (Row_LoadFields_DeleteTrue:4962,
+///   Cust_LoadFields_DeleteTrue:9145; runner issue 10098). Main refused this shape too (its measured call required a fully
+///   loaded record).
+pub(crate) const fn keeps_main_ext_xrec(insert: bool, contact_update: bool, partial: bool) -> bool {
+    if insert { contact_update } else { partial }
 }
+
+/// The Base Application tables whose OnInsert inserts a Contact through the contact update: Customer (18) and Vendor (23)
+/// (XRecWholeTests.al BaseApp_CustInsertTrue:10335, BaseApp_VendInsertTrue:10407).
+const CONTACT_UPDATE_TABLES: [u32; 2] = [18, 23];
 
 /// A read of an xRec marked [`XREC_OF_OPERATION`]: it runs and flags the test.
 pub(crate) fn served_operation_xrec_read() {

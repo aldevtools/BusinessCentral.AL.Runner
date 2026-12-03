@@ -2,6 +2,7 @@
 //! OnValidate hands on as a `var` parameter (al-runner issue 8284). The first test is the reporter's repro, unchanged.
 
 use super::xrec_validate_event::run;
+use al_builtins::assumptions::Assumption;
 
 /// al-runner issue 8284, the reporter's app and tests as written.
 const ISSUE_8284: &str = r##"
@@ -796,7 +797,7 @@ codeunit 50207 "XS Tests"
     [Test] procedure OneXrec_Nested_TwoProcedures() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested', 'I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure OneXrec_Nested_ThreeProcedures() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested3', 'I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Nested_AfterGet() var L: Record "XS Line"; begin AfterGet(L); ValidateItem(L, 'nested', 'I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
-    // One xRec for both Validates (al-vm `records/xrec.rs`, the Validate op; record/validate/XRecTableProcThroughSubscriber.al:750).
+    // One xRec for both Validates (records/nested_validate.rs `nested_validate_xrec`, record/validate/XRecTableProcThroughSubscriber.al:750).
     [Test] procedure OneXrec_Nested_SubscriberAssigns() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-assign', 'I x=0/NEW/I1;T x=0/NEW/I1;XS x=0/NEW/I1;T after x=0/SET/I1;I after x=0/SET/I1;'); end;
     [Test] procedure OneXrec_Nested_ErrorCaughtAfterAssign() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-assign-err', 'I x=0/NEW/I1;T x=0/NEW/I1;'); end;
     // Where the inner Validate keeps its own copy (a buffer from Get, a temporary record), a change to xRec still refuses.
@@ -864,7 +865,7 @@ codeunit 50207 "XS Tests"
     [Test] procedure Sub_UnqualifiedProcInSharedProc() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-own-proc', 'T x=0/NEW/I1;U x=0/NEW/I1;'); end;
     // BC: the filter shows in both triggers (XRecTableProcThroughSubscriber.al:1078).
     [Test] procedure OneXrec_Nested_ProcedureFiltersXRec() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-filter', 'I x=0/NEW/I1;T x=0/NEW/I1;XF filters=Series: F;T filters=Series: F;I filters=Series: F;'); end;
-    // Once assumption-served (record/validate/XRecTableProcCallers.al, corpus PR 1482), now the one xRec of the operation: the Validate
+    // Assumption xrec-table-proc-callers-subscribers (record/validate/XRecTableProcCallers.al, corpus PR 1482): the Validate
     // called by other code than the test procedure, and an event with two subscribers.
     [Test] procedure Assumed_Sub_TwoSubscribers() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-two-subs', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Sub_FromCodeunitProcedure() var L: Record "XS Line"; H: Codeunit "XS Helper"; begin AfterInsert(L); Log.Set('sub'); H.ValidateMode(L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
@@ -888,16 +889,28 @@ codeunit 50207 "XS Tests"
 }
 "##;
 
-/// Every chain runs on the one xRec of the operation whose trigger raised it (al-vm `records/xrec.rs`): the measured chains
-/// pass, and the shapes no cell measured (named `Refused_`, `RefusedAssign_`, refused before that model; most log without a
-/// check) run to their end, none flagged.
+/// The refusal reason of a read of the running call's xRec in a shape no corpus cell measured.
+const XREC_REFUSED: &str = "xRec in a table procedure called through other code";
+/// The refusal reason of a change to the xRec a procedure shares under a Validate the table's own code nested: BC shows it
+/// to both triggers (record/validate/XRecTableProcThroughSubscriber.al:750, :1070), the runner keeps the outer trigger's
+/// apart.
+const ASSIGN_REFUSED: &str = "a change to xRec (an assignment, a filter or another view of it) in a table procedure called through an event subscriber";
+
 #[test]
-fn every_chain_runs_on_the_one_xrec_of_the_operation() {
+fn measured_chains_share_the_trigger_xrec_and_their_neighbors_refuse() {
     let o = run(CHAINS, "XS Tests");
     let mut wrong = Vec::new();
     for (name, outcome, hits) in &o {
-        let ok = if name.starts_with("Refused") {
-            !outcome.starts_with("NotRun") && hits.is_empty()
+        // The test's own refusal, not the distrust a refusal earlier in the codeunit puts on a later failure.
+        let ok = if name.starts_with("Refused_") {
+            outcome.starts_with(&format!("NotRun(\"{XREC_REFUSED}"))
+        } else if name.starts_with("RefusedAssign_") {
+            outcome.starts_with(&format!("NotRun(\"{ASSIGN_REFUSED}"))
+        } else if name.starts_with("OneXrec_") {
+            // The nest `nested_validate_xrec` gives one xRec (assumption xrec-one-across-nested-validate).
+            outcome == "Pass" && hits.as_slice() == [Assumption::XrecOneAcrossNestedValidate]
+        } else if name.starts_with("Assumed_") {
+            outcome == "Pass" && hits.as_slice() == [Assumption::XrecTableProcCallersSubscribers]
         } else {
             outcome == "Pass" && hits.is_empty()
         };

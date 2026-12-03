@@ -1,8 +1,9 @@
-//! Where a table procedure called on Rec from a field trigger reads the xRec of the Validate (al-vm `records/xrec.rs`, one xRec per
-//! operation). record/validate/XRecTableProcCalls.al:186-339 pins a procedure of the base table called in a `Record.Validate`
-//! that AL code calls; a table extension's procedure reads the same xRec (XRecTableProcThroughSubscriber.al:647). Every other
-//! Validate call site (a TestPage SetValue, FieldRef.Validate, a Variant value, an XmlPort field, a Validate nested in another of
-//! the record) gives the procedure the same xRec, unflagged.
+//! Where a table procedure called on Rec from a field trigger shares the trigger's xRec (review of runner PR 7800).
+//! record/validate/XRecTableProcCalls.al:186-339 pins a procedure of the base table called in a `Record.Validate(Field, Value)`
+//! that AL code calls, alone on its record. Every other Validate call site (a TestPage SetValue, FieldRef.Validate, a Variant
+//! value, an XmlPort field, a Validate nested in another of the record) is as before the pin: from the table's own OnValidate an
+//! assumption (`xrec-table-proc-from-field-validate`, a flagged pass), from a table extension's trigger the blank xRec of a plain
+//! call. A table extension's own procedure keeps the blank xRec too (not measured).
 
 use al_testrun::Outcome;
 
@@ -68,8 +69,8 @@ codeunit 50306 "Z Ext Tests"
     begin
         Row.DeleteAll(); Row."Code" := 'R1'; Row.A := 'stored'; Row.Insert(); Commit();
         Row.Get('R1'); Row.Validate(ExtA, 'v');
-        // The Validate's xRec (XRecTableProcThroughSubscriber.al:647).
-        if L.Take() <> 'X x=stored;' then Error('other');
+        // The blank xRec of a plain call, as before the pin.
+        if L.Take() <> 'X x=;' then Error('other');
     end;
 }
 codeunit 50310 "Z Sites"
@@ -109,7 +110,7 @@ codeunit 50313 "Z FieldRef Ext Field"
     [Test] procedure FieldRefExtFieldBaseProc()
     var Row: Record "Z Row"; RR: RecordRef; FR: FieldRef; S: Codeunit "Z Sites";
     begin
-        S.Seed(Row); RR.GetTable(Row); FR := RR.Field(50301); FR.Validate('v'); S.Check('P x=stored;');
+        S.Seed(Row); RR.GetTable(Row); FR := RR.Field(50301); FR.Validate('v'); S.Check('P x=;');
     end;
 }
 codeunit 50314 "Z Variant"
@@ -171,22 +172,44 @@ fn run(codeunit: &str) -> (Vec<(String, Outcome)>, Vec<al_builtins::assumptions:
 }
 
 #[test]
-fn every_validate_call_site_gives_the_procedure_the_validate_xrec() {
+fn a_testpage_setvalue_keeps_the_assumption_mark() {
+    use al_builtins::assumptions::Assumption::XrecTableProcFromFieldValidate as A;
+    let (o, hits) = run("Z Page Tests");
+    assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{o:?}");
+    assert!(hits.contains(&A), "{hits:?}");
+    let (o, hits) = run("Z Code Tests");
+    assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{o:?}");
+    assert!(!hits.contains(&A), "{hits:?}");
+}
+
+#[test]
+fn a_table_extensions_own_procedure_keeps_the_plain_xrec() {
+    let (o, _) = run("Z Ext Tests");
+    assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{o:?}");
+}
+
+/// The reviewer's scenarios of round 3: each Validate call site other than a `Record.Validate` from AL code gives what it gave
+/// before the pin (the values and the flag of the binary of main, ca0c74808).
+#[test]
+fn only_a_record_validate_from_al_code_is_a_clean_pass() {
+    use al_builtins::assumptions::Assumption::XrecTableProcFromFieldValidate as A;
     let mut wrong = Vec::new();
-    for codeunit in [
-        "Z Page Tests",
-        "Z Code Tests",
-        "Z Ext Tests",
-        "Z Code Ext Field",
-        "Z FieldRef Base",
-        "Z Variant",
-        "Z Nested",
-        "Z XmlPort",
-        "Z FieldRef Ext Field",
+    for (codeunit, flagged) in [
+        // Pinned: Record.Validate from code, from the table's field and from a table extension's field
+        // (XRecTableProcCalls.al:186, :252).
+        ("Z Code Tests", false),
+        ("Z Code Ext Field", false),
+        // Not pinned, as before: the assumption from the table's own OnValidate.
+        ("Z FieldRef Base", true),
+        ("Z Variant", true),
+        ("Z Nested", true),
+        ("Z XmlPort", true),
+        // Not pinned, as before: the blank xRec from a table extension's trigger (the test compares the value).
+        ("Z FieldRef Ext Field", false),
     ] {
         let (o, hits) = run(codeunit);
-        if !matches!(o.as_slice(), [(_, Outcome::Pass)]) || !hits.is_empty() {
-            wrong.push(format!("{codeunit}: {o:?} {hits:?}"));
+        if !matches!(o.as_slice(), [(_, Outcome::Pass)]) || hits.contains(&A) != flagged {
+            wrong.push(format!("{codeunit}: want flagged={flagged}, got {o:?} {hits:?}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

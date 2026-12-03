@@ -122,9 +122,9 @@ impl Session {
     }
 
     /// Notes that record method `method` ran on `rec` (`Session::record_op`), or a whole record or another record's filter was
-    /// written into it (`None`: `Session::replace_record_fields`, `CopyFilter` in `recmeta.rs`), to the two watches of a running
-    /// trigger, `Session::note_write_trigger_touch`; and to the
-    /// record's `codeunit_read` mark (`Session::end_codeunit_read`, codeunit_read.rs).
+    /// written into it (`None`: `Session::replace_record_fields`, `CopyFilter` in `recmeta.rs`), to the watch of a running write
+    /// trigger (`Session::note_write_trigger_touch`) and to the record's `codeunit_read` mark (`Session::end_codeunit_read`,
+    /// codeunit_read.rs).
     #[inline]
     pub(crate) fn note_record_touch(
         &mut self,

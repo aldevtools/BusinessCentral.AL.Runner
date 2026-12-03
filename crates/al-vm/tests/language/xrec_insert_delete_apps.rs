@@ -335,6 +335,17 @@ fn stand_in_table(
     deps: bool,
     main: usize,
 ) -> (Result<al_builtins::value::Value, Signal>, String) {
+    stand_in_table_with(table_id, ms, deps, main, "")
+}
+
+/// [`stand_in_table`], the table declaring `triggers`.
+fn stand_in_table_with(
+    table_id: u32,
+    ms: &str,
+    deps: bool,
+    main: usize,
+    triggers: &str,
+) -> (Result<al_builtins::value::Value, Signal>, String) {
     const D: &str = "f0000000-0000-0000-0000-000000000006";
     const C: &str = "a1000000-0000-0000-0000-000000000007";
     let table = r#"
@@ -342,6 +353,7 @@ table TABLE_ID "XO Hdr"
 {
     fields { field(1; "Entry No."; Integer) { } field(2; Name; Text[30]) { } }
     keys { key(PK; "Entry No.") { Clustered = true; } }
+    TRIGGERS
 }
 codeunit 36 "XO Log"
 {
@@ -351,7 +363,8 @@ codeunit 36 "XO Log"
     procedure Get(): Text begin exit(L); end;
 }
 "#
-    .replace("TABLE_ID", &table_id.to_string());
+    .replace("TABLE_ID", &table_id.to_string())
+    .replace("TRIGGERS", triggers);
     let ext = |id: u32, tag: &str| {
         format!(
             r#"tableextension {id} "XO Hdr {tag}" extends "XO Hdr"
@@ -448,9 +461,9 @@ fn a_table_of_a_measured_id_in_another_microsoft_app_runs_on_the_operations_xrec
     assert_eq!(log, "B=CALLER;D=CALLER;C=CALLER;M1=CALLER;");
 }
 
-/// One OnAfterInsert extension on Customer (18) or Vendor (23) of a Microsoft app: the extension trigger reads the operation's
-/// one xRec, the record at the call, as main gave it (al-vm `records/xrec.rs`; XRecWholeTests.al Cust_Fresh_InsertTrue:7201
-/// `E.BI`, `E.I`, `E.AI` read `x=XRM2/FA//NC/L0/`).
+/// One OnAfterInsert extension on Customer (18) or Vendor (23) of a Microsoft app, the table without an OnInsert of its own:
+/// the extension trigger reads the operation's one xRec, the record at the call, as main gave it (al-vm `records/xrec.rs`;
+/// XRecWholeTests.al Cust_Fresh_InsertTrue:7201 `E.BI`, `E.I`, `E.AI` read `x=XRM2/FA//NC/L0/`).
 #[test]
 fn customer_and_vendor_of_a_microsoft_app_keep_mains_answer() {
     for table in [18, 23] {
@@ -460,4 +473,23 @@ fn customer_and_vendor_of_a_microsoft_app_keep_mains_answer() {
             assert_eq!(log, "M1=CALLER;", "{table} {ms}");
         }
     }
+}
+
+/// Customer (18) or Vendor (23) with Base Application's app id and an OnInsert of its own, as Base Application's tables run the
+/// contact update there: the extension trigger keeps main's refusing xRec (al-vm `records/xrec.rs` `keeps_main_ext_xrec`;
+/// XRecWholeTests.al Cust_Fresh_InsertTrue:7201, BaseApp_CustInsertTrue:10335, BaseApp_VendInsertTrue:10407; runner issue
+/// 10097). The same table of another Microsoft app, or table 36 with an OnInsert, reads the operation's one xRec.
+#[test]
+fn base_applications_customer_and_vendor_with_an_oninsert_keep_mains_refusing_xrec() {
+    const ON_INSERT: &str = "trigger OnInsert() begin end;";
+    for table in [18, 23] {
+        let (got, log) = stand_in_table_with(table, al_ir::BASE_APPLICATION_APP_ID, false, 1, ON_INSERT);
+        assert!(matches!(got, Err(Signal::Unsupported(_))), "{table}: {got:?} {log}");
+        let (got, log) = stand_in_table_with(table, "e0000000-0000-0000-0000-000000000005", false, 1, ON_INSERT);
+        assert!(got.is_ok(), "{table} other app: {got:?} {log}");
+        assert_eq!(log, "M1=CALLER;", "{table} other app");
+    }
+    let (got, log) = stand_in_table_with(36, al_ir::BASE_APPLICATION_APP_ID, false, 1, ON_INSERT);
+    assert!(got.is_ok(), "36: {got:?} {log}");
+    assert_eq!(log, "M1=CALLER;");
 }
