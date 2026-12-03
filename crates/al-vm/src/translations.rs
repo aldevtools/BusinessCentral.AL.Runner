@@ -463,9 +463,10 @@ impl Session {
         })
     }
 
-    /// Whether the session language is [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`], the one language the `xliff-*` paths serve.
+    /// Whether the session language is [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`], the one language the field and enum caption paths
+    /// below serve.
     fn under_probe_language(&self) -> bool {
-        al_builtins::format::FormatCtx::language(self) == TRANSLATED_CAPTIONS_PROBE_LANGUAGE
+        al_builtins::format::under_probe_language(al_builtins::format::FormatCtx::language(self))
     }
 
     /// The caption of field `pos` of `t`, a field of its table's own declaration with no Caption, CaptionML or CaptionClass,

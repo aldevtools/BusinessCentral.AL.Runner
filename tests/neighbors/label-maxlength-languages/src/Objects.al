@@ -1,6 +1,6 @@
 // Translated Labels with MaxLength in languages other than Danish: a de-DE unit (corpus PR 1896 LabelMaxLengthGeneralDa.al
 // LabelGen_SecondTranslationFile measures the cut under 1031), a Label with no unit in the de-DE file, and an nl-NL unit
-// (1043, a language no probe measures).
+// (LabelGen_ThirdTranslationFile measures the cut under 1043).
 codeunit 50540 "NB LML Labels"
 {
     var

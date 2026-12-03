@@ -464,7 +464,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
                     _ => None,
                 };
                 let text = c.translated_app_text(app, what, xliff)?.map(|text| match max {
-                    Some(max) => label_within_max_length(&*c, text, max),
+                    Some(max) => label_within_max_length(text, max),
                     None => Txt::new(text),
                 });
                 return Ok(text.map_or_else(|| value.clone(), Value::Text));
@@ -719,18 +719,15 @@ pub fn registered_ids() -> Vec<&'static str> {
         .collect()
 }
 
-/// The languages with a translation unit the cut of [`label_within_max_length`] is measured in: Danish (a da-DK file) and German
-/// (a de-DE file).
-const LABEL_CUT_LANGUAGES: [i32; 2] = [1030, 1031];
-
-/// The translated `text` of a Label with MaxLength `max`: a text of more than `max` UTF-16 units reads its first `max` units,
-/// a split surrogate pair keeping its high half (ADR-068). Measured under 1030 for every declaration, maxwidth and target the
-/// probes read (assumption `xliff-label-cut-to-maxlength`: corpus PR 1862 TranslatedCaptionsDa.al LabelsWithMaxLength; corpus
-/// PR 1880 LabelMaxLengthShapesDa.al:149-307; corpus PR 1896 LabelMaxLengthGeneralDa.al:472-778), and under 1031 with a de-DE
-/// unit (corpus PR 1896 LabelMaxLengthGeneralDa.al:780-791). In another language the whole text stays (main's answer).
-pub(super) fn label_within_max_length(c: &dyn Ctx, text: String, max: usize) -> Txt {
+/// The translated `text` of a Label with MaxLength `max`, from the unit of the language in force: a text of more than `max`
+/// UTF-16 units reads its first `max` units, a split surrogate pair keeping its high half (ADR-068), whatever the language.
+/// Measured under 1030 for every declaration, maxwidth and target the probes read, under 1031 with a de-DE unit and under 1043
+/// with an nl-NL unit (assumption `xliff-label-cut-to-maxlength`: corpus PR 1862 TranslatedCaptionsDa.al LabelsWithMaxLength;
+/// corpus PR 1880 LabelMaxLengthShapesDa.al:149-307; corpus PR 1896 at 425afaf5 LabelMaxLengthGeneralDa.al:483-789 for 1030,
+/// :791-802 for 1031 and :804-819 for 1043).
+pub(super) fn label_within_max_length(text: String, max: usize) -> Txt {
     let units: Vec<u16> = text.encode_utf16().collect();
-    match LABEL_CUT_LANGUAGES.contains(&c.language()) && units.len() > max {
+    match units.len() > max {
         true => {
             crate::assumptions::assume(crate::assumptions::Assumption::XliffLabelCutToMaxLength);
             Txt::from_units(&units[..max])

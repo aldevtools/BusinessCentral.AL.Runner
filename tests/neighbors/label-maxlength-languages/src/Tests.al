@@ -1,4 +1,4 @@
-// Each test reads its cell under one GlobalLanguage and restores 1033. De_ and En_: cells corpus PR 1896 measures. Nb_: a
+// Each test reads its cell under one GlobalLanguage and restores 1033. De_, Nl_ and En_: cells corpus PR 1896 measures. Nb_: a
 // shape outside the measured rule; it keeps main's answer.
 codeunit 50541 "NB LML Tests"
 {
@@ -43,12 +43,13 @@ codeunit 50541 "NB LML Tests"
     end;
 
     [Test]
-    procedure Nb_Nl_Label_LongerByThree()
+    procedure Nl_Label_LongerByThree()
     var
         L: Codeunit "NB LML Labels";
     begin
+        // corpus PR 1896 LabelMaxLengthGeneralDa.al LabelGen_ThirdTranslationFile
         GlobalLanguage(1043);
-        Check(L.NlCut(), 'Abcdef');
+        Check(L.NlCut(), 'Abc');
         GlobalLanguage(1033);
     end;
 }

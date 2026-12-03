@@ -579,14 +579,10 @@ fn clear_of_a_with_events_timer_unassigns_only_a_timer() {
 }
 
 /// The translated Label cut (`registry::label_within_max_length`), as UTF-16 units: a text longer than MaxLength units reads
-/// its first MaxLength units under 1030 and 1031 (corpus PR 1880 LabelMaxLengthShapesDa.al:281-307, corpus PR 1896
-/// LabelMaxLengthGeneralDa.al:748-778); every other text and language keeps the whole text.
-fn label_cut(language: i32, text: &str, max: usize) -> Vec<u16> {
-    let c = TestCtx {
-        language: Some(language),
-        ..TestCtx::default()
-    };
-    super::registry::label_within_max_length(&c, text.to_string(), max).units()
+/// its first MaxLength units (corpus PR 1880 LabelMaxLengthShapesDa.al:281-307, corpus PR 1896 at 425afaf5
+/// LabelMaxLengthGeneralDa.al:759-789); a text within MaxLength stays whole.
+fn label_cut(text: &str, max: usize) -> Vec<u16> {
+    super::registry::label_within_max_length(text.to_string(), max).units()
 }
 
 fn units(s: &str) -> Vec<u16> {
@@ -595,23 +591,16 @@ fn units(s: &str) -> Vec<u16> {
 
 #[test]
 fn label_cut_reads_the_first_max_length_units() {
-    for language in [1030, 1031] {
-        assert_eq!(label_cut(language, "Abcdef", 3), units("Abc"));
-        assert_eq!(label_cut(language, "Abcdefgh", 6), units("Abcdef"));
-        // A pair split by the cut keeps its high half; a pair before the cut stays whole.
-        assert_eq!(label_cut(language, "Ab\u{1F600}cd", 3), vec![65, 98, 0xD83D]);
-        assert_eq!(label_cut(language, "Ab\u{1F600}", 3), vec![65, 98, 0xD83D]);
-        assert_eq!(label_cut(language, "\u{1F600}abcd", 3), vec![0xD83D, 0xDE00, 97]);
-    }
+    assert_eq!(label_cut("Abcdef", 3), units("Abc"));
+    assert_eq!(label_cut("Abcdefgh", 6), units("Abcdef"));
+    // A pair split by the cut keeps its high half; a pair before the cut stays whole.
+    assert_eq!(label_cut("Ab\u{1F600}cd", 3), vec![65, 98, 0xD83D]);
+    assert_eq!(label_cut("Ab\u{1F600}", 3), vec![65, 98, 0xD83D]);
+    assert_eq!(label_cut("\u{1F600}abcd", 3), vec![0xD83D, 0xDE00, 97]);
 }
 
 #[test]
-fn label_cut_keeps_a_text_within_max_length_and_other_languages() {
-    for language in [1030, 1031] {
-        assert_eq!(label_cut(language, "Abc", 3), units("Abc"));
-        assert_eq!(label_cut(language, "Ab\u{1F600}", 4), units("Ab\u{1F600}"));
-    }
-    for language in [1033, 1043] {
-        assert_eq!(label_cut(language, "Abcdef", 3), units("Abcdef"));
-    }
+fn label_cut_keeps_a_text_within_max_length() {
+    assert_eq!(label_cut("Abc", 3), units("Abc"));
+    assert_eq!(label_cut("Ab\u{1F600}", 4), units("Ab\u{1F600}"));
 }
