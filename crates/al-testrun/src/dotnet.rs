@@ -238,19 +238,8 @@ impl Shared {
         if simple.is_empty() || !lock(&self.fetched).insert(simple.to_ascii_lowercase()) {
             return;
         }
-        if let Ok(r) = self.resolve()
-            && runtime_ships(&r.dotnet, &r.runtime.version, simple)
-        {
-            return;
-        }
-        if let Err(why) = (fetch.0)(simple) {
-            let dirs = self
-                .resolve()
-                .as_ref()
-                .map_or(&self.cfg.assembly_dirs, |r| &r.assembly_dirs);
-            if let Some(warning) = fetch_warning(simple, &why, dirs) {
-                eprintln!("{warning}");
-            }
+        if let Some(warning) = fetch_one(&*fetch.0, simple, self.resolve().as_ref().ok(), &self.cfg.assembly_dirs) {
+            eprintln!("{warning}");
         }
     }
 
@@ -398,6 +387,18 @@ pub fn probe_dirs(
     dirs
 }
 
+/// Hands `simple` to `fetch` and returns the warning for a failed fetch (`resolved`: the sidecar's runtime and probe
+/// folders, when found; else `cfg_dirs`). The fetch is made even when the runtime ships an assembly of that name: the
+/// runtime's copy can be older than BC's (BC 28.1 on .NET 8 ships `System.Text.Json` 10.0.0.0, the runtime 8.0.0.0).
+/// A failed fetch of such a name is no warning.
+fn fetch_one(fetch: &FetchFn, simple: &str, resolved: Option<&Resolved>, cfg_dirs: &[PathBuf]) -> Option<String> {
+    let why = fetch(simple).err()?;
+    if resolved.is_some_and(|r| runtime_ships(&r.dotnet, &r.runtime.version, simple)) {
+        return None;
+    }
+    fetch_warning(simple, &why, resolved.map_or(cfg_dirs, |r| &r.assembly_dirs))
+}
+
 /// The warning for an assembly `simple` the fetch could not bring (`why`), when no probe folder of `dirs` holds it
 /// either (the sidecar will then say it is missing).
 pub(crate) fn fetch_warning(simple: &str, why: &str, dirs: &[PathBuf]) -> Option<String> {
@@ -406,7 +407,8 @@ pub(crate) fn fetch_warning(simple: &str, why: &str, dirs: &[PathBuf]) -> Option
 }
 
 /// Whether the `Microsoft.NETCore.App` `version` next to `dotnet` (`shared/Microsoft.NETCore.App/<version>`) ships the
-/// assembly `simple` (such as `netstandard`): the sidecar loads it from the runtime, so no BC artifact is asked for it.
+/// assembly `simple` (such as `netstandard`): a failed fetch of it is then no warning, as the sidecar has the runtime's
+/// copy. That copy can be older than the one BC ships, so it never stands in for the fetch ([`fetch_one`]).
 pub(crate) fn runtime_ships(dotnet: &Path, version: &str, simple: &str) -> bool {
     let real = std::fs::canonicalize(dotnet).unwrap_or_else(|_| dotnet.to_path_buf());
     real.parent()
@@ -1776,10 +1778,53 @@ mod tests {
         );
     }
 
-    /// Review round 2 of PR 10195: the edge gate's offline bucket runs warned "DotNet assembly netstandard was not
-    /// fetched"; the runtime the sidecar runs on ships it, so it is not fetched.
+    /// Review round 3 of PR 10195: BC 28.1 (on .NET 8) ships `System.Diagnostics.DiagnosticSource` 10.0.0.0 in its
+    /// service folder, the .NET 8 runtime ships 8.0.0.0. A runtime copy of the same name can be older than BC's, so the
+    /// fetch is still made, as on main; only its warning is left out (the runtime has a copy of that name).
     #[test]
-    fn an_assembly_the_runtime_ships_is_not_fetched() {
+    fn an_assembly_the_runtime_ships_is_still_fetched_without_a_warning() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("dotnet-root");
+        let fx = root.join("shared/Microsoft.NETCore.App/8.0.32");
+        std::fs::create_dir_all(&fx).unwrap();
+        std::fs::write(fx.join("System.Diagnostics.DiagnosticSource.dll"), b"").unwrap();
+        std::fs::write(root.join("dotnet"), b"").unwrap();
+        let resolved = Resolved {
+            dotnet: root.join("dotnet"),
+            sidecar: PathBuf::new(),
+            versions: vec!["8.0.32".into()],
+            runtime: crate::dotnet_runtime::RuntimeChoice {
+                version: "8.0.32".into(),
+                needed: 8,
+                rolled_forward: false,
+            },
+            assembly_dirs: vec![t.path().join("fetched")],
+        };
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&asked);
+        let fetch = move |name: &str| -> Result<(), String> {
+            lock(&log).push(name.to_string());
+            Err("offline".into())
+        };
+        assert_eq!(
+            fetch_one(&fetch, "System.Diagnostics.DiagnosticSource", Some(&resolved), &[]),
+            None
+        );
+        let warning = fetch_one(&fetch, "Microsoft.Dynamics.Nav.OpenXml", Some(&resolved), &[]).unwrap();
+        assert!(
+            warning.contains("Microsoft.Dynamics.Nav.OpenXml was not fetched"),
+            "{warning}"
+        );
+        assert_eq!(
+            *lock(&asked),
+            ["System.Diagnostics.DiagnosticSource", "Microsoft.Dynamics.Nav.OpenXml"]
+        );
+    }
+
+    /// Review round 2 of PR 10195: the edge gate's offline bucket runs warned "DotNet assembly netstandard was not
+    /// fetched"; the runtime the sidecar runs on ships `netstandard`, so its failed fetch is no warning.
+    #[test]
+    fn runtime_ships_finds_the_runtime_folder_of_the_dotnet_host() {
         let t = tempfile::tempdir().unwrap();
         let real = t.path().join("dotnet-root");
         let fx = real.join("shared/Microsoft.NETCore.App/10.0.13");
