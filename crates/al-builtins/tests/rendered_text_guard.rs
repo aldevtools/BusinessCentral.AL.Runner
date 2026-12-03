@@ -293,7 +293,8 @@ fn the_guard_looks_into_an_array_and_allows_only_the_array_builtins_of_the_table
         Value::Array(std::rc::Rc::new(std::cell::RefCell::new(vec![
             Value::Text(String::new().into()),
             v,
-        ])))
+        ]
+        .into())))
     };
     let known = arr(Value::Text("known".to_string().into()));
     let marked_arr = arr(marked());

@@ -1831,7 +1831,7 @@ impl Session {
                         // record/temporary/RecordTempArrayElements.al:P174_NonTempArray_SharesDatabaseTable, P174_Array_ThirdElement_SharesToo.
                     }
                 }
-                Value::Array(Rc::new(RefCell::new(cells)))
+                Value::Array(Rc::new(RefCell::new(al_builtins::array_cells::ArrayCells::shaped(cells, dims))))
             }
             other => Value::default_for(other),
         }
@@ -2306,7 +2306,7 @@ impl Session {
     /// An array passed by value is a copy: the callee's writes and Clear do not reach the caller
     /// (format-evaluate/W5Clear.al:Clear_ArrayPassedByValue). The SecurityFiltering of an array declared with the attribute is
     /// not measured there (SFSecurityFilteringFlow.al:429-459 reads its elements only directly).
-    fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>) -> Value {
+    fn array_by_value(&mut self, a: &Rc<RefCell<al_builtins::array_cells::ArrayCells>>) -> Value {
         let items: Vec<Value> = a
             .borrow()
             .iter()
@@ -2321,7 +2321,7 @@ impl Session {
                 other => other.clone(),
             })
             .collect();
-        Value::Array(Rc::new(RefCell::new(items)))
+        Value::Array(Rc::new(RefCell::new(a.borrow().with_items(items))))
     }
 
     pub(crate) fn ensure_initialized(&mut self, inst: &Rc<RefCell<Instance>>) {
@@ -2910,7 +2910,7 @@ impl Session {
 pub(crate) type AdhocTables = std::collections::HashMap<(u32, Vec<usize>), Arc<al_data::TableDef>>;
 
 /// The shared storage of an array value.
-type Cells = Rc<RefCell<Vec<Value>>>;
+type Cells = Rc<RefCell<al_builtins::array_cells::ArrayCells>>;
 
 /// The executable form a routine runs in (`Session::form`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

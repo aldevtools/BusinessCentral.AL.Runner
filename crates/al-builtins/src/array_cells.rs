@@ -1,0 +1,68 @@
+//! The cells of an array value (`Value::Array`): its elements, row-major, and the length of each of its dimensions.
+//!
+//! An array keeps the shape it was made with: a parameter declared `array[3, 4]` that the caller passed an `array[4, 3]`
+//! holds the caller's array, and `ArrayLen` of it answers the caller's shape (assumption `arraylen-runtime-dimension`,
+//! corpus PR 1881, collections/ArrayLenShapes.al ArrayLen_Param2D_Var_Transposed). Entry point: [`ArrayCells`].
+use crate::value::Value;
+
+/// The elements of an array and its dimensions. Derefs to the elements, so code that reads or writes elements does not
+/// see the shape.
+#[derive(Debug, Clone, Default)]
+pub struct ArrayCells {
+    items: Vec<Value>,
+    dims: Box<[u32]>,
+}
+
+impl ArrayCells {
+    /// An array of the shape `dims`, whose element count is the product of `dims`.
+    pub fn shaped(items: Vec<Value>, dims: &[u32]) -> Self {
+        debug_assert_eq!(items.len(), dims.iter().map(|d| *d as usize).product::<usize>());
+        ArrayCells {
+            items,
+            dims: dims.into(),
+        }
+    }
+
+    /// The length of each dimension, or `None` when the elements no longer fill the shape.
+    pub fn dims(&self) -> Option<&[u32]> {
+        let filled = self.dims.iter().map(|d| *d as usize).product::<usize>() == self.items.len();
+        filled.then_some(&*self.dims)
+    }
+
+    /// The same shape with other elements, one for each element (a copy).
+    pub fn with_items(&self, items: Vec<Value>) -> Self {
+        ArrayCells {
+            items,
+            dims: self.dims.clone(),
+        }
+    }
+}
+
+/// An array of one dimension.
+impl From<Vec<Value>> for ArrayCells {
+    fn from(items: Vec<Value>) -> Self {
+        let dims = Box::new([items.len() as u32]);
+        ArrayCells { items, dims }
+    }
+}
+
+impl std::ops::Deref for ArrayCells {
+    type Target = Vec<Value>;
+    fn deref(&self) -> &Vec<Value> {
+        &self.items
+    }
+}
+
+impl std::ops::DerefMut for ArrayCells {
+    fn deref_mut(&mut self) -> &mut Vec<Value> {
+        &mut self.items
+    }
+}
+
+impl<'a> IntoIterator for &'a ArrayCells {
+    type Item = &'a Value;
+    type IntoIter = std::slice::Iter<'a, Value>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.iter()
+    }
+}

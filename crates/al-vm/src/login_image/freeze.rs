@@ -18,7 +18,7 @@ use std::rc::Rc;
 /// A clone of a node's handle, held while the walk runs, so the strong counts can be compared at its end.
 pub(crate) enum Holder {
     Instance(Rc<RefCell<Instance>>),
-    Array(Rc<RefCell<Vec<Value>>>),
+    Array(Rc<RefCell<al_builtins::array_cells::ArrayCells>>),
     List(Rc<RefCell<ListVec>>),
     Dictionary(Rc<RefCell<Vec<(Value, Value)>>>),
     Record(Rc<RefCell<RecordState>>),
@@ -193,7 +193,10 @@ impl<'a> Walker<'a> {
             Holder::Array(a) => {
                 let a = a.clone();
                 let a = borrowed(a.try_borrow(), &path, "array")?;
-                Ok(Node::Array(self.values(&a, &path)?))
+                Ok(Node::Array {
+                    items: self.values(&a, &path)?,
+                    dims: a.dims().map(Box::from),
+                })
             }
             Holder::List(l) => {
                 let l = l.clone();

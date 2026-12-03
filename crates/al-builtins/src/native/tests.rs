@@ -590,21 +590,38 @@ fn array_len_with_the_lowest_integer_dimension_raises_out_of_range() {
     );
 }
 
-/// A Decimal value as the dimension refuses when the call runs, also a whole number inside the array: no probe measures it.
-/// `ArrayLen(A3, Abs(-3))` (ArrayLenRuntimeDim.al ArrayLen_DimForms `expr abs`) reaches the native as an Integer.
+/// A Decimal dimension that holds a whole number picks that dimension; one with a fraction raises ConversionCast with the
+/// Decimal18 text, no rounding (collections/ArrayLenShapes.al ArrayLen_DimType_Decimal `v2`, `v2.5`, `v-0.5` on corpus PR
+/// 1881); a BigInteger beyond Integer raises with the Int64 text (ArrayLen_DimType_BigInteger).
 #[test]
-fn array_len_with_a_decimal_dimension_value_refuses() {
-    // Corpus PR 1881 measures `ArrayLen(A3, Abs(-3))`, whose dimension is an Integer when the call runs (Abs keeps the type
-    // of its argument); no probe measures a Decimal value as the dimension.
-    let lens = |d: Value| vec![d, Value::Integer(2), Value::Integer(3), Value::Integer(4)];
-    for d in [
-        Value::Decimal(3.into()),
-        Value::Decimal(4.into()),
-        Value::Decimal(0.into()),
+fn array_len_takes_a_whole_decimal_dimension_and_raises_for_a_fraction_or_a_far_biginteger() {
+    let lens = |d: Value| vec![d, Value::Integer(3), Value::Integer(4)];
+    let Ok(Value::Integer(4)) = call("System.ArrayLen#1", lens(Value::Decimal(2.into()))) else {
+        panic!("a whole Decimal 2 picks dimension 2")
+    };
+    for (d, shown) in [
+        (Value::Decimal(rust_decimal::Decimal::new(25, 1)), "Microsoft.Dynamics.Nav.Runtime.Decimal18 value 2.5"),
+        (Value::Decimal(rust_decimal::Decimal::new(-5, 1)), "Microsoft.Dynamics.Nav.Runtime.Decimal18 value -0.5"),
+        (Value::BigInteger(4_294_967_298), "System.Int64 value 4294967298"),
     ] {
-        assert!(matches!(
-            call("System.ArrayLen#1", lens(d)),
-            Err(Signal::Unsupported(_))
-        ));
+        let r = call("System.ArrayLen#1", lens(d));
+        let Err(Signal::Error(e)) = r else { panic!("{r:?}") };
+        assert_eq!(e.message, format!("Overflow under conversion of {shown} to System.Int32."));
     }
+}
+
+/// A parameter that holds an array of another shape answers the array's own shape (ArrayLenShapes.al
+/// ArrayLen_Param2D_Var_Transposed `const d1`: a parameter `array[3, 4]` holding an `array[4, 3]` gives 4).
+#[test]
+fn array_len_of_a_parameter_answers_the_shape_of_the_array_it_holds() {
+    let held = array_of_shape(&[4, 3]);
+    let r = call(
+        "System.ArrayLen#1",
+        vec![Value::Integer(1), held, Value::Integer(3), Value::Integer(4)],
+    );
+    assert!(matches!(r, Ok(Value::Integer(4))), "{r:?}");
+}
+
+fn array_of_shape(dims: &[u32]) -> Value {
+    Value::default_for(&crate::value::RtType::Array(dims.to_vec(), Box::new(crate::value::RtType::Integer)))
 }

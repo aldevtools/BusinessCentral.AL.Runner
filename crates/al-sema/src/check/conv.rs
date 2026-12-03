@@ -558,6 +558,38 @@ impl<'a> Checker<'a> {
         true
     }
 
+    /// AL0133 for a local one-dimensional array of Integer passed as the one argument of a bare call of the enclosing
+    /// codeunit's own procedure to its `var` parameter declared as a two-dimensional array of Integer (must-not-compile
+    /// 3962-array-param-rank-mismatch.al:1, 10 on corpus pull request 1881; a two-dimensional array of another shape is
+    /// accepted, collections/ArrayLenShapes.al). Other ranks, element types, by-value parameters and call sites are not
+    /// measured and compile as before. True when it reported.
+    pub(crate) fn al_array_param_rank(&mut self, sc: &Scope, object: usize, arg: &SyntaxNode, ty: &Ty, param: &Ty) -> bool {
+        let (Ty::Array(from, from_el), Ty::Array(to, to_el)) = (ty, param) else {
+            return false;
+        };
+        let ([n], [a, b]) = (from.as_slice(), to.as_slice()) else {
+            return false;
+        };
+        if **from_el != Ty::Integer || **to_el != Ty::Integer || self.ws.is_dependency(sc.oi) {
+            return false;
+        }
+        let list = arg.parent().filter(|l| l.kind() == SyntaxKind::ArgList);
+        let one_arg = list.as_ref().is_some_and(|l| l.children().count() == 1);
+        let bare_call = list
+            .and_then(|l| l.parent())
+            .and_then(|call| call.children().next())
+            .is_some_and(|callee| callee.kind() == SyntaxKind::NameRef);
+        let site = object == sc.oi && super::in_codeunit_procedure_without_with(self.ws, sc, arg);
+        if !(one_arg && bare_call && site && is_local_var_ref(arg)) {
+            return false;
+        }
+        let _rests_on = al_builtins::assumptions::Assumption::ArrayLenRuntimeDimension;
+        let message =
+            format!("Argument 1: cannot convert from 'array[{n}] of Integer' to 'var array[{a}, {b}] of Integer'");
+        self.diag(sc, arg, "AL0133", message);
+        true
+    }
+
     /// Argument `i` (0-based) `arg` of type `ty` for a parameter of type `param` (compile matrix contexts arg_byvalue and
     /// arg_var).
     pub(crate) fn conv_argument(&mut self, sc: &Scope, i: usize, arg: &SyntaxNode, ty: &Ty, param: &Ty, by_var: bool) {

@@ -64,8 +64,9 @@ pub(crate) fn days_in_month(y: i32, m: u32) -> u32 {
 
 /// A whole number of any kind DMY2Date takes: an Integer, and a Byte, BigInteger, Decimal, Option or Char that holds the same
 /// number (corpus:"LT Y71 Evaluate Dashed Dates"/TryDmy, corpus:"LT Y71 Evaluate Dashed Dates"/Dmy, corpus:"LT Y71 Evaluate Dashed Dates"/DMY2Date_ArgumentKinds, all give 2026-03-01 for 3). A Decimal with a
-/// fraction and a BigInteger beyond Integer are no number it takes ([`int_overflow`]).
-fn int_of(v: Option<&Value>) -> Option<i32> {
+/// fraction and a BigInteger beyond Integer are no number it takes ([`int_overflow`]). ArrayLen's dimension takes a BigInteger
+/// and a Decimal the same way (native `strings::dimension`, its own cells).
+pub(crate) fn int_of(v: Option<&Value>) -> Option<i32> {
     use rust_decimal::prelude::ToPrimitive;
     match v? {
         Value::Integer(n) | Value::Option(n, _) => Some(*n),
@@ -79,7 +80,7 @@ fn int_of(v: Option<&Value>) -> Option<i32> {
 
 /// The ConversionCast a Decimal with a fraction or a BigInteger beyond Integer raises as a DMY2Date argument, before any range
 /// check (corpus:"LT Y81 DMY2Date"/Y81_DMY2Date_DecimalArguments, corpus:"LT Y81 DMY2Date"/Y81_DMY2Date_BigIntegerArguments Y81_DMY2Date_DecimalArguments, _BigIntegerArguments; needs corpus bump).
-fn int_overflow(v: Option<&Value>) -> Option<String> {
+pub(crate) fn int_overflow(v: Option<&Value>) -> Option<String> {
     let (shown, ty) = match v? {
         Value::Decimal(d) if !d.fract().is_zero() => {
             (d.normalize().to_string(), "Microsoft.Dynamics.Nav.Runtime.Decimal18")

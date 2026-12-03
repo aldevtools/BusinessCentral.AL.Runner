@@ -1,9 +1,10 @@
-//! `ArrayLen(Array[, Dimension])`: the shape of the array comes from its declared type, which array values do not keep
-//! (streams/TestArrayStreamContracts.al ArrayLen_*). Entry point: `array_len`.
+//! `ArrayLen(Array[, Dimension])`: the shape of a variable or a procedure result comes from its declared type; a parameter
+//! holds the caller's array, whose own shape answers (`ArrayCells` in al-builtins). Entry point: `array_len`.
 //!
-//! A one-dimensional array without a dimension is measured when the call runs; a constant dimension folds to the declared
-//! length; a dimension that is not a constant is evaluated when the call runs (`runtime_dimension`). Every call that is not
-//! folded lowers to `System.ArrayLen#1` with one of the argument shapes `native::strings::array_len` reads.
+//! A one-dimensional array without a dimension is measured when the call runs; a constant dimension of a variable or a
+//! procedure result folds to the declared length; a dimension of a parameter, and a dimension that is not a constant, are
+//! evaluated when the call runs. Every call that is not folded lowers to `System.ArrayLen#1` with one of the argument
+//! shapes `native::strings::array_len` reads.
 use super::*;
 
 impl<'a> Lowerer<'a> {
@@ -17,20 +18,25 @@ impl<'a> Lowerer<'a> {
         if dims.len() == 1 && args.len() == 1 && arg.kind() != SyntaxKind::CallExpr {
             return builtin(id, vec![ir::Arg::Ref(self.place(arg)?)]);
         }
-        let dim = match args.get(1) {
-            Some(d) => match self.expr(d)? {
-                ir::Expr::Const(ir::Const::Integer(k)) => k,
-                dim => return self.runtime_dimension(id, arg, &dims, d, dim),
-            },
-            None if dims.len() == 1 => 1,
+        let Some(d) = args.get(1) else {
             // Without a dimension the total number of elements
             // (streams/TestStreamsRuntimeContracts.al:ArrayLen_MultiDimensional_WithAndWithoutDimension).
-            None => {
-                let total: u32 = dims.iter().product();
-                return Ok(ir::Expr::Const(ir::Const::Integer(total as i32)));
-            }
+            let total: u32 = dims.iter().product();
+            return Ok(ir::Expr::Const(ir::Const::Integer(total as i32)));
         };
-        match dim
+        let dim = self.expr(d)?;
+        // A parameter holds the caller's array, and the caller's shape answers, for a constant dimension as for one that
+        // is not (collections/ArrayLenShapes.al ArrayLen_Param2D_Var_Transposed `const d1`, assumption
+        // `arraylen-runtime-dimension`; the native notes the assumption when the shapes differ).
+        if let ir::Expr::Const(ir::Const::Integer(_)) = dim
+            && let Some(place) = self.array_parameter(arg)?
+        {
+            return builtin(id, dimension_array_and_lengths(dim, ir::Arg::Ref(place), &dims));
+        }
+        let ir::Expr::Const(ir::Const::Integer(k)) = dim else {
+            return self.runtime_dimension(id, arg, &dims, d, dim);
+        };
+        match k
             .checked_sub(1)
             .and_then(|k| usize::try_from(k).ok())
             .and_then(|k| dims.get(k))
@@ -38,19 +44,27 @@ impl<'a> Lowerer<'a> {
             Some(n) => Ok(ir::Expr::Const(ir::Const::Integer(*n as i32))),
             // A dimension outside the array raises when the call runs (collections/Arrays.al:ArrayLen_Values
             // `dim 3 of 2d`, `dim 0`).
-            None => builtin(
-                id,
-                dimension_and_lengths(ir::Expr::Const(ir::Const::Integer(dim)), &dims),
-            ),
+            None => builtin(id, dimension_and_lengths(dim, &dims)),
         }
     }
 
-    /// `ArrayLen(Array, Dimension)` with a dimension that is not a constant (assumption `arraylen-runtime-dimension`, al-runner
-    /// issue 10152 and its repro; corpus PR 1881, collections/ArrayLenRuntimeDim.al): an Integer dimension, or one typed Decimal
-    /// (`Abs(-3)`, an Integer when the call runs; the native refuses a Decimal value), of an array
-    /// variable that is a local, a global, or a parameter of one dimension. A parameter of one dimension answers the length
-    /// of the caller's array, as `ArrayLen(A)` does (types/W7VarArray.al); a parameter of more dimensions is refused, as
-    /// the shape of the caller's array is not measured.
+    /// The place of `arg` when it names a parameter of the routine (`var` or by value).
+    fn array_parameter(&mut self, arg: &SyntaxNode) -> L<Option<ir::Place>> {
+        if arg.kind() != SyntaxKind::NameRef {
+            return Ok(None);
+        }
+        Ok(match self.place(arg)? {
+            place @ ir::Place::Local(i) if i < self.var_params.len() => Some(place),
+            _ => None,
+        })
+    }
+
+    /// `ArrayLen(Array, Dimension)` with a dimension that is not a constant Integer (assumption `arraylen-runtime-dimension`,
+    /// al-runner issue 10152; corpus PR 1881, collections/ArrayLenRuntimeDim.al and ArrayLenShapes.al): a dimension of type
+    /// Integer, BigInteger, Char, Option, Enum or Decimal (ArrayLenShapes.al ArrayLen_DimType_*; a constant `2.0`, `2L` or
+    /// enum value too), of an array that is a variable (a local, a global or a parameter, ArrayLen_Param2D_*,
+    /// ArrayLen_Param3D_*) or a procedure result (ArrayLen_Result1D, ArrayLen_Result2D), evaluated when the call runs.
+    /// A Boolean or a Text dimension does not compile (check/builtin_args.rs, must-not-compile 3961).
     fn runtime_dimension(
         &mut self,
         id: &str,
@@ -60,40 +74,41 @@ impl<'a> Lowerer<'a> {
         dim: ir::Expr,
     ) -> L<ir::Expr> {
         let dim_ty = self.ty_of(d);
-        if !matches!(dim_ty, Ty::Integer | Ty::Decimal) {
+        if !matches!(
+            dim_ty,
+            Ty::Integer | Ty::BigInteger | Ty::Decimal | Ty::Char | Ty::Option(_) | Ty::Enum(_)
+        ) {
             return Err(format!(
                 "ArrayLen with a dimension of type {dim_ty} that is not a constant"
             ));
         }
-        if arg.kind() != SyntaxKind::NameRef {
-            return Err("ArrayLen of an array that is not a variable, with a dimension that is not a constant".into());
-        }
-        let place = self.place(arg)?;
-        let parameter = matches!(place, ir::Place::Local(i) if i < self.var_params.len());
-        let args = match (dims, &place) {
-            ([_], ir::Place::Local(_) | ir::Place::Global(_)) => vec![ir::Arg::Value(dim), ir::Arg::Ref(place)],
-            (_, ir::Place::Local(_) | ir::Place::Global(_)) if !parameter => dimension_and_lengths(dim, dims),
-            _ => {
-                return Err(format!(
-                    "ArrayLen of `{}` with a dimension that is not a constant: a multi-dimensional parameter or an array of \
-                     another kind of variable",
-                    arg.text()
-                ));
-            }
+        let array = match arg.kind() {
+            SyntaxKind::NameRef => match self.place(arg)? {
+                place @ (ir::Place::Local(_) | ir::Place::Global(_)) => ir::Arg::Ref(place),
+                _ => return Err(format!("ArrayLen of `{}` with a dimension that is not a constant", arg.text())),
+            },
+            SyntaxKind::CallExpr => ir::Arg::Value(self.expr(arg)?),
+            _ => return Err("ArrayLen of an array that is neither a variable nor a procedure result, with a dimension that is not a constant".into()),
         };
         self.assume(al_builtins::assumptions::Assumption::ArrayLenRuntimeDimension);
-        builtin(id, args)
+        builtin(id, dimension_array_and_lengths(dim, array, dims))
     }
 }
 
 /// The arguments of a call that picks a dimension of a declared shape: the dimension, then the length of each dimension.
 fn dimension_and_lengths(dim: ir::Expr, dims: &[u32]) -> Vec<ir::Arg> {
-    std::iter::once(ir::Arg::Value(dim))
-        .chain(
-            dims.iter()
-                .map(|n| ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(*n as i32)))),
-        )
-        .collect()
+    std::iter::once(ir::Arg::Value(dim)).chain(lengths(dims)).collect()
+}
+
+/// The arguments of a call that picks a dimension of the array's own shape: the dimension, the array, then the declared
+/// length of each dimension.
+fn dimension_array_and_lengths(dim: ir::Expr, array: ir::Arg, dims: &[u32]) -> Vec<ir::Arg> {
+    [ir::Arg::Value(dim), array].into_iter().chain(lengths(dims)).collect()
+}
+
+fn lengths(dims: &[u32]) -> impl Iterator<Item = ir::Arg> + '_ {
+    dims.iter()
+        .map(|n| ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(*n as i32))))
 }
 
 fn builtin(id: &str, args: Vec<ir::Arg>) -> L<ir::Expr> {

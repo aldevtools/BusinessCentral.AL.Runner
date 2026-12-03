@@ -1660,8 +1660,9 @@ impl Session {
                     // A row of a two-dimensional array, as an argument.
                     Err(Signal::Unsupported(m)) if m.starts_with(ROW_REFUSAL) => {
                         return match self.row_range(base, idx, f)? {
-                            Some((arr, start, len)) => Ok(Value::Array(Rc::new(RefCell::new(
-                                arr.borrow()[start..start + len].to_vec(),
+                            // The row keeps the shape of the dimensions it spans.
+                            Some((arr, start, len, dims)) => Ok(Value::Array(Rc::new(RefCell::new(
+                                al_builtins::array_cells::ArrayCells::shaped(arr.borrow()[start..start + len].to_vec(), &dims),
                             )))),
                             None => Err(Signal::unsupported(m)),
                         };
@@ -2166,7 +2167,7 @@ impl Session {
                     Ok(e) => e,
                     // The row a callee wrote through a `var` array parameter goes back into the row.
                     Err(Signal::Unsupported(m)) if m.starts_with(ROW_REFUSAL) => {
-                        let (Some((arr, start, len)), Value::Array(row)) = (self.row_range(base, idx, f)?, &v) else {
+                        let (Some((arr, start, len, _)), Value::Array(row)) = (self.row_range(base, idx, f)?, &v) else {
                             return Err(Signal::unsupported(m));
                         };
                         if row.borrow().len() != len {
@@ -2380,7 +2381,7 @@ impl Session {
         base: &ir::Place,
         idx: &[ir::Expr],
         f: &mut Frame,
-    ) -> Result<Option<(Cells, usize, usize)>, Signal> {
+    ) -> Result<Option<(Cells, usize, usize, Vec<u32>)>, Signal> {
         let RtType::Array(dims, _) = self.place_type(base, f) else {
             return Ok(None);
         };
@@ -2408,7 +2409,7 @@ impl Session {
                 "a row of an array that has fewer cells than it declares (not pinned)".into(),
             ));
         }
-        Ok(Some((arr, start, len)))
+        Ok(Some((arr, start, len, dims[idx.len()..].to_vec())))
     }
 
     /// The array behind `base` and the flat position of `idx` (1-based, row-major).

@@ -2813,7 +2813,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
 
 // ------------------------------------------------------- arrays and strings
 
-fn array_of(v: &Value) -> Result<Rc<RefCell<Vec<Value>>>, Signal> {
+fn array_of(v: &Value) -> Result<Rc<RefCell<crate::array_cells::ArrayCells>>, Signal> {
     match v {
         Value::Array(a) => Ok(a.clone()),
         other => unsupported(format!("{} used as an array", other.describe())),
@@ -2839,7 +2839,7 @@ fn compress_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NR
             _ => Value::Text(String::new().into()),
         });
     }
-    *arr = kept;
+    **arr = kept;
     Ok(Value::Integer(n as i32))
 }
 
