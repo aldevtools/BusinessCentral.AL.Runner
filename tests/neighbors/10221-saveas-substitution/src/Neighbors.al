@@ -195,8 +195,16 @@ codeunit 50112 "N10221 Tests"
     begin
         if not Xml.Contains(Value) then
             Error('dataset without %1: %2', Value, CopyStr(Xml, 1, 300));
-        if N10221Log.Take() <> Expected then
-            Error('log');
+        CheckLog(Expected);
+    end;
+
+    local procedure CheckLog(Expected: Text)
+    var
+        Actual: Text;
+    begin
+        Actual := N10221Log.Take();
+        if Actual <> Expected then
+            Error('log: %1', Actual);
     end;
 
     [Test]
@@ -208,7 +216,7 @@ codeunit 50112 "N10221 Tests"
         // Measured by the probe: Sub raised for a report with no layout, Ready after the dataset.
         Start(Subs, 0, 0);
         Xml := SaveXml(Report::"N10221 NoLayout A", '');
-        Check(Xml, '>11<', 'Sub(50110,4);A-init;Ready(50110);');
+        Check(Xml, '>11<', 'Sub(50110,SaveAs);A-init;Ready(50110);');
     end;
 
     [Test]
@@ -219,7 +227,7 @@ codeunit 50112 "N10221 Tests"
     begin
         Start(Subs, Report::"N10221 NoLayout A", Report::"N10221 NoLayout B");
         Xml := SaveXml(Report::"N10221 NoLayout A", '');
-        Check(Xml, '>22<', 'Sub(50110,4);B-init;Ready(50111);');
+        Check(Xml, '>22<', 'Sub(50110,SaveAs);B-init;Ready(50111);');
     end;
 
     [Test]
@@ -230,7 +238,7 @@ codeunit 50112 "N10221 Tests"
     begin
         // Request parameters with no layout: not measured, the runtime raises nothing (as before).
         Start(Subs, 0, 0);
-        Xml := SaveXml(Report::"N10221 NoLayout A", '<?xml version="1.0" standalone="yes"?><ReportParameters></ReportParameters>');
+        Xml := SaveXml(Report::"N10221 NoLayout A", '<?xml version="1.0" standalone="yes"?><ReportParameters name="N10221 NoLayout A" id="50110"><Options></Options></ReportParameters>');
         Check(Xml, '>11<', 'A-init;');
     end;
 
@@ -248,8 +256,7 @@ codeunit 50112 "N10221 Tests"
         RecRef.GetTable(Int);
         TempBlob.CreateOutStream(OutStr);
         Report.SaveAs(Report::"N10221 NoLayout A", '', ReportFormat::Xml, OutStr, RecRef);
-        if N10221Log.Take() <> 'A-init;' then
-            Error('log');
+        CheckLog('A-init;');
     end;
 
     [Test]
@@ -263,8 +270,7 @@ codeunit 50112 "N10221 Tests"
         Start(Subs, Report::"N10221 NoLayout A", Report::"N10221 NoLayout B");
         TempBlob.CreateOutStream(OutStr);
         Rep.SaveAs('', ReportFormat::Xml, OutStr);
-        if N10221Log.Take() <> 'A-init;Ready(50110);' then
-            Error('log');
+        CheckLog('A-init;Ready(50110);');
     end;
 
     [Test]
@@ -279,8 +285,7 @@ codeunit 50112 "N10221 Tests"
         asserterror Report.SaveAs(Report::"N10221 NoLayout A", '', ReportFormat::Pdf, OutStr);
         if GetLastErrorText() <> 'Report 50111 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.' then
             Error('error %1', GetLastErrorText());
-        if N10221Log.Take() <> 'Sub(50110,4);B-init;' then
-            Error('log');
+        CheckLog('Sub(50110,SaveAs);B-init;');
     end;
 
     [Test]
@@ -292,9 +297,8 @@ codeunit 50112 "N10221 Tests"
     begin
         Start(Subs, 0, 0);
         TempBlob.CreateOutStream(OutStr);
-        asserterror Report.SaveAs(Report::"N10221 NoLayout A", '<?xml version="1.0" standalone="yes"?><ReportParameters></ReportParameters>', ReportFormat::Pdf, OutStr);
-        if N10221Log.Take() <> 'A-init;' then
-            Error('log');
+        asserterror Report.SaveAs(Report::"N10221 NoLayout A", '<?xml version="1.0" standalone="yes"?><ReportParameters name="N10221 NoLayout A" id="50110"><Options></Options></ReportParameters>', ReportFormat::Pdf, OutStr);
+        CheckLog('A-init;');
     end;
 
     [Test]
@@ -304,8 +308,7 @@ codeunit 50112 "N10221 Tests"
     begin
         Start(Subs, Report::"N10221 Print PA", Report::"N10221 Print PB");
         Report.Print(Report::"N10221 Print PA", '');
-        if N10221Log.Take() <> 'Sub(50112,3);PB-pre;' then
-            Error('log');
+        CheckLog('Sub(50112,Print);PB-pre;');
     end;
 
     [Test]
@@ -324,7 +327,6 @@ codeunit 50112 "N10221 Tests"
     begin
         Start(Subs, Report::"N10221 Print PA", Report::"N10221 Print PB");
         Report.Execute(Report::"N10221 Print PA", '');
-        if N10221Log.Take() <> 'Sub(50112,2);PB-pre;' then
-            Error('log');
+        CheckLog('Sub(50112,Execute);PB-pre;');
     end;
 }
