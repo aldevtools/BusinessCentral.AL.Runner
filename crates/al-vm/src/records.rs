@@ -50,6 +50,7 @@ mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
 mod validate_event_xrec;
+pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
 use ext_trigger_xrec::unmeasured_trigger_xrec;

@@ -209,9 +209,9 @@ The same line in every output, so an outside reporter can paste it:
 ran after refused <what> (<reason>); the missing state may cause this
 ```
 
-- JUnit: for a failure, the last line of the `failure` message; for a pass, a test-case property
+- JUnit: for a failure, the last line of the `failure` message; for a pass or a failure, a test-case property
   `ran_after_refused` with the line (the `assumptions` property also lists `ran-after-refused-step`).
-- `--output-json`: the row's `message` for a failure; a field `ranAfterRefused` (the line) for a pass.
+- `--output-json`: a field `ranAfterRefused` (the line) for a pass or a failure; a failure also keeps the line in its `message`.
 - serve: the same row fields as `--output-json` (one writer, `alrunner-cli/src/output.rs` `json_row`).
 
 ### 6. What this deletes
