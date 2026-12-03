@@ -119,15 +119,16 @@ fn issue_10040_facts_in_any_set_beside_a_relation_on_a_sorted_page_cells() {
     }
 }
 
-/// The shapes beside the six facts no cell measures (FactNeighbors.al), each the first cell of LT NT8, on which BC 29.1 shows
-/// and saves the row (3 runs of 3) and the head keeps main's refusal at the landing's refresh: on the landing page a fifth
-/// plain control with a Caption, an action group, a promoted actionref, a ToolTip on a plain control, a Caption on the landing
-/// control and a Caption on the second FactBox's page (LT QF0); a Caption on a plain control of the later-relation page
-/// (LT QG0).
+/// The shapes beside the six facts no cell measures (FactNeighbors.al), on which BC 29.1 shows and saves the row (3 runs of 3)
+/// and the head keeps main's refusal at the landing's refresh. Each test of LT QF0 is the first cell of LT NT8 on its page: a
+/// fifth plain control with a Caption, an action group, a promoted actionref, a ToolTip on a plain control, a Caption on the
+/// landing control, a Caption on the second FactBox's page, the captioned first FactBox's page beside a fifth plain control,
+/// and a Caption on a plain control beside a third action. The test of LT QG0 is the first cell of LT NT9 with a Caption on a
+/// plain control of the later-relation page.
 #[test]
 fn issue_10040_facts_off_the_measured_landing_page_keep_main() {
     let source = format!("{SETS}\n{RELATION}\n{FACTS}");
-    refused(&source, "LT QF0 Nb Tests", 6, MAIN_REFUSAL);
+    refused(&source, "LT QF0 Nb Tests", 8, MAIN_REFUSAL);
     refused(&source, "LT QG0 Nb Tests", 1, MAIN_REFUSAL);
 }
 

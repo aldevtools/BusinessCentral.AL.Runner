@@ -662,7 +662,7 @@ impl Session {
     /// TableRelation and the literal pair beside it (`sorted_bare_literal` in `coded_extra_shape_as`), carry beyond the plain
     /// properties and the literals only the six facts the cells measure, in any set (review of al-runner PR 10040,
     /// 2026-12-03), and only on the page the cells measure them on: the LT NT8 landing page of
-    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, open), its field controls slot by slot
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, open), its controls slot by slot
     /// (`LANDING_LITERAL_SLOTS`). The facts are a Caption on a plain control (Note, Mark, Shown and Status); a Caption on the
     /// first part's page; and a ToolTip on the landing control with the TableRelation. On that page every one of the 64 sets
     /// shows and saves the row with LT NT8's readings: 1901 measures none of them, each one alone (LT NM9, LT NP9, LT NQ9,
@@ -670,8 +670,8 @@ impl Session {
     /// ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) four sets (LT NK9
     /// :288, LT NL9 :1031, LT NN9 :1773, LT NO9 :2517); ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus
     /// pull request 1915, open) the other 52 (LT QB0 :2655, LT QC0 :7810, LT QD0 :13933, LT QE0 :20203). Any other
-    /// property, a fact on another page (the later-relation page LT NT9, a fifth plain control), and an action group or a
-    /// promoted actionref, which no cell has, keep main's way (tests/neighbors/10024-sorted-literal/src/FactNeighbors.al).
+    /// property, a fact on another page (the later-relation page LT NT9, a fifth plain control, a third action), and an action
+    /// group or a promoted actionref, which no cell has, keep main's way (tests/neighbors/10024-sorted-literal/src/FactNeighbors.al).
     fn sorted_bare_extras_measured(
         &self,
         st: &St,
@@ -679,45 +679,36 @@ impl Session {
         page: &ir::Page,
         table: &al_data::TableDef,
     ) -> Result<bool, Signal> {
-        let plain_control = |c: &ir::Control| {
-            c.kind == ir::ControlKind::Field
-                && matches!(c.binding, ir::Binding::Field(_))
-                && c.triggers.is_empty()
-                && c.prop("tablerelation").is_none()
-                && !Self::carries_literal(c)
-        };
-        let measured_extra = |c: &ir::Control, k: &str, v: &ir::PropVal| {
-            matches!(v, ir::PropVal::Lit(_))
-                && match k {
-                    "caption" => plain_control(c),
-                    "tooltip" => {
-                        c.prop("tablerelation").is_some() && Self::coded_landing_related_field(engine, c, table)
-                    }
-                    _ => false,
-                }
-        };
         let slot = |c: &ir::Control| match (&c.kind, &c.binding) {
-            (ir::ControlKind::Field, ir::Binding::Var(_)) => Some(LandingSlot::Variable),
-            (ir::ControlKind::Field, ir::Binding::Field(_)) => Some(if c.prop("tablerelation").is_some() {
+            (ir::ControlKind::Repeater, _) => LandingSlot::Repeater,
+            (ir::ControlKind::Part, _) => LandingSlot::Part,
+            (ir::ControlKind::Action, _) if c.action_ref.is_none() => LandingSlot::Action,
+            (ir::ControlKind::Field, ir::Binding::Var(_)) => LandingSlot::Variable,
+            (ir::ControlKind::Field, ir::Binding::Field(_)) if c.prop("tablerelation").is_some() => {
                 if Self::coded_landing_related_field(engine, c, table) {
                     LandingSlot::Relation
                 } else {
                     LandingSlot::Other
                 }
-            } else if Self::carries_literal(c) {
-                LandingSlot::Literal
-            } else if c.triggers.is_empty() {
-                LandingSlot::Plain
-            } else {
-                LandingSlot::Coded
-            }),
-            (ir::ControlKind::Field, _) => Some(LandingSlot::Other),
-            _ => None,
+            }
+            (ir::ControlKind::Field, ir::Binding::Field(_)) if Self::carries_literal(c) => LandingSlot::Literal,
+            (ir::ControlKind::Field, ir::Binding::Field(_)) if c.triggers.is_empty() => LandingSlot::Plain,
+            (ir::ControlKind::Field, ir::Binding::Field(_)) => LandingSlot::Coded,
+            _ => LandingSlot::Other,
         };
-        let landing_page = page.controls.iter().filter_map(slot).eq(LANDING_LITERAL_SLOTS);
+        let measured_extra = |c: &ir::Control, k: &str, v: &ir::PropVal| {
+            matches!(v, ir::PropVal::Lit(_))
+                && match k {
+                    "caption" => slot(c) == LandingSlot::Plain,
+                    "tooltip" => slot(c) == LandingSlot::Relation,
+                    _ => false,
+                }
+        };
+        let landing_page = page.controls.iter().map(slot).eq(LANDING_LITERAL_SLOTS);
         let mut facts = false;
         for c in &page.controls {
-            // No cell has an action group or a promoted actionref.
+            // No cell has an action group or a promoted actionref: the actions of every cell's page are two actions with
+            // an OnAction (1901 :1750-1771, LT NT8).
             if c.kind == ir::ControlKind::ActionGroup || c.action_ref.is_some() {
                 return Ok(false);
             }
@@ -1717,32 +1708,32 @@ enum PartsFit {
     RelationSix,
 }
 
-/// What a field control of a sorted bare literal page is to `sorted_bare_extras_measured`: the landing control with the
-/// TableRelation, a plain control of Rec, the literal control, a control of Rec with a trigger, a variable's control, or any
-/// other (a later control with a TableRelation among them).
+/// What a control of a sorted bare literal page is to `sorted_bare_extras_measured`: the repeater; the landing control with
+/// the TableRelation, a plain control of Rec, the literal control, a control of Rec with a trigger, a variable's control; a
+/// part; an action that is no actionref; or any other (a later control with a TableRelation and an action group among them).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LandingSlot {
+    Repeater,
     Relation,
     Plain,
     Literal,
     Coded,
     Variable,
+    Part,
+    Action,
     Other,
 }
 
-/// The field controls of the LT NT8 landing page of ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request
-/// 1901, open, :1676), slot by slot: Name, Note, Mark, Remark, Value, Shown, Status and Kind. Every page of 1909 and 1915
-/// lays them out so; the six facts are measured on it only.
-const LANDING_LITERAL_SLOTS: [LandingSlot; 8] = [
-    LandingSlot::Relation,
-    LandingSlot::Plain,
-    LandingSlot::Plain,
-    LandingSlot::Literal,
-    LandingSlot::Coded,
-    LandingSlot::Plain,
-    LandingSlot::Plain,
-    LandingSlot::Variable,
-];
+/// The controls of the LT NT8 landing page of ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request
+/// 1901, open, :1676-1771), slot by slot: the repeater (:1689), Name, Note, Mark, Remark, Value, Shown, Status and Kind, the
+/// three FactBoxes (:1732-1746) and the two actions MarkLine and ClearNote (:1754-1771). Every page of 1909 and 1915 lays
+/// them out so; the six facts are measured on it only.
+const LANDING_LITERAL_SLOTS: [LandingSlot; 14] = {
+    use LandingSlot::*;
+    [
+        Repeater, Relation, Plain, Plain, Literal, Coded, Plain, Plain, Variable, Part, Part, Part, Action, Action,
+    ]
+};
 
 /// The triggers of the cells' three FactBoxes, sorted (ListNewLineExtraCodeCodedPage.al :207-298): OnAfterGetRecord; none;
 /// OnAfterGetCurrRecord and OnPageBackgroundTaskCompleted.
