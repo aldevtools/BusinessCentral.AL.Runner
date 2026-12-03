@@ -247,6 +247,11 @@ pub(super) fn undeclared_attribute(schema: &Schema, node: usize, name: &str) -> 
     Some(attribute_not_declared(&uri_name))
 }
 
+/// Whether an attribute named `name` declares a namespace (`xmlns` or `xmlns:p`) rather than carrying a value.
+fn declares_namespace(name: &str) -> bool {
+    name == "xmlns" || name.starts_with("xmlns:")
+}
+
 /// The schema error of a row of a `Prefixed` port whose table element has only field elements below it and that carries an
 /// attribute: BC raises it before OnAfterInitRecord of that row (XpPrefixedImportWhole.al:1383
 /// RowErrors_AfterGoodRow_SubscriberCount `unknown attribute on a row` 'foo', `prefixed attribute on a row` 'urn:xp:foo', both
@@ -261,10 +266,7 @@ pub(super) fn row_attribute_error(schema: &Schema, node: usize, elem: &Elem) -> 
     if !(layout(xp) == Some(Layout::Prefixed) && table && only_elements) {
         return None;
     }
-    let (name, _) = elem
-        .attrs
-        .iter()
-        .find(|(n, _)| n != "xmlns" && !n.starts_with("xmlns:"))?;
+    let (name, _) = elem.attrs.iter().find(|(n, _)| !declares_namespace(n))?;
     if name.contains(':') {
         return undeclared_attribute(schema, node, name);
     }
@@ -475,7 +477,7 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
         };
         // An element below a field element, and an attribute of a field element, are measured on BC (:1383 `element child
         // inside a field element`, `unknown attribute on a field element`) but not served: main's answer.
-        if depth >= 3 || (depth == 2 && e.attrs.iter().any(|(n, _)| n != "xmlns" && !n.starts_with("xmlns:"))) {
+        if depth >= 3 || (depth == 2 && e.attrs.iter().any(|(n, _)| !declares_namespace(n))) {
             return None;
         }
         // A row's attribute that the table element does not declare fails before OnAfterInitRecord on BC (:1383 `unknown
