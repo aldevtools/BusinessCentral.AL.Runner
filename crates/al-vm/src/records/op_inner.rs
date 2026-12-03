@@ -923,6 +923,7 @@ impl Session {
                     return self.fail_modify_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
+                let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 let before = self.store.change_counter();
                 let store = self.store_for(rec)?;
                 store.mark_next_write(mark);
@@ -931,7 +932,7 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
                     WriteOutcome::Done => {
-                        self.note_modify(rec, &t, &pk, before, run);
+                        self.note_modify(rec, &t, &pk, before, (run, changed));
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
                         if !rec.borrow().temporary {
@@ -1913,7 +1914,9 @@ impl Session {
                 }
                 let xrec = self.xrec_for_validate(rec, t.object as usize, &before);
                 let outermost = outer.is_none().then_some(before);
-                self.while_validating(entry, outermost, |s| s.validate_hooks(&t, rec, &xrec, field, snapshot))?;
+                self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
+                    s.validate_hooks(&t, rec, &xrec, field, snapshot)
+                })?;
                 if sum_flowfield {
                     self.finish_flowfield_validate(rec, &t, pos, flowfield_error, args.get(1).cloned(), old_value)?;
                 }

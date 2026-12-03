@@ -112,6 +112,9 @@ impl Session {
             Vec::new()
         };
         self.note_event(p.object, &p.event, None);
+        if !self.validate_sites.is_empty() {
+            self.note_raise_under_validate(object, routine);
+        }
         let r = &engine.program.objects[object].routines[routine];
         let blob_publisher = crate::blob_transfer::measured_publisher(engine.program.objects[object].kind, r);
         let mut values = Vec::with_capacity(r.params);

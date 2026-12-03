@@ -46,9 +46,13 @@ pub(crate) mod ext_trigger_xrec;
 mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
+mod validate_event_xrec;
+mod xrec_route_cells;
 pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
+pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
+pub(crate) use validate_event_xrec::ValidateEvent;
 mod by_value_view;
 mod codeunit_read;
 pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, by_value_mark, primary_view};
@@ -71,6 +75,7 @@ mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
 mod write_notes;
 pub(crate) mod xrec;
+mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
 
@@ -916,7 +921,7 @@ impl Session {
             }
             e
         };
-        if let Err(e) = self.table_event(t, "onbeforevalidateevent", rec, Some(xrec), false, Some(&field.name)) {
+        if let Err(e) = self.validate_event(t, "onbeforevalidateevent", rec, xrec, field) {
             return Err(restore(rec, e, snapshot));
         }
         // The triggers table extensions attach to the field bracket its own OnValidate
@@ -950,7 +955,7 @@ impl Session {
                 return Err(restore(rec, e, snapshot));
             }
         }
-        self.table_event(t, "onaftervalidateevent", rec, Some(xrec), false, Some(&field.name))
+        self.validate_event(t, "onaftervalidateevent", rec, xrec, field)
             .map_err(|e| restore(rec, e, snapshot))
     }
 
@@ -1239,7 +1244,14 @@ impl Session {
         {
             WriteOutcome::Done => {
                 self.writes.delete();
-                self.note_write(rec, t, crate::state::TxWriteKind::Delete, &pk, before, None);
+                self.note_write(
+                    rec,
+                    t,
+                    crate::state::TxWriteKind::Delete,
+                    &pk,
+                    before,
+                    (None, Vec::new()),
+                );
                 for (i, g) in media {
                     self.release_media(&cx, t, i, g)?;
                 }
@@ -1614,9 +1626,13 @@ impl Session {
         xrec: Option<&Rec>,
     ) -> Result<(), Signal> {
         let entered = !self.dirty_frames.is_empty() && self.dirty_trigger_enter(rec, xrec);
+        let stamped = self.write_trigger_starts(object, routine, rec);
         let r = self
             .call_on_record(object, routine, rec.clone(), xrec, Vec::new())
             .map(|_| ());
+        if stamped {
+            self.write_trigger_runs.pop();
+        }
         self.dirty_trigger_exit(entered);
         r
     }
@@ -2442,7 +2458,10 @@ impl Session {
     /// (isdirty.rs).
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.appended_key_record_op(method, rec)?;
-        self.end_codeunit_read(Some(method), rec, args);
+        if !self.validate_sites.is_empty() {
+            self.note_record_op_under_validate(method, rec, args);
+        }
+        self.note_record_touch(Some(method), rec, args);
         self.probed_source_before(method, rec, args);
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);
