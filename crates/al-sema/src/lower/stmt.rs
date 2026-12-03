@@ -331,7 +331,7 @@ impl Lowerer<'_> {
     }
 
     /// [`Self::format_option_field`] with the source captions.
-    fn format_option_captions(&mut self, plain: bool, number9: bool, arg: &SyntaxNode) -> L<ir::Expr> {
+    pub(super) fn format_option_captions(&mut self, plain: bool, number9: bool, arg: &SyntaxNode) -> L<ir::Expr> {
         let value = self.expr(arg)?;
         let member = arg.kind() == SyntaxKind::ScopeExpr;
         let field_node = if member {
@@ -1832,7 +1832,7 @@ impl Lowerer<'_> {
                 .is_some_and(|b| matches!(self.ty_ref(&b), Ty::Text(_) | Ty::Code(_)));
         let value = match op_kind {
             _ if variant_into_text_field || byte_into_text_char => value,
-            Some(SyntaxKind::Assign) | None => self.converted_assigned(&target_ty, &kids[1], value)?,
+            Some(SyntaxKind::Assign) | None => self.converted_assigned(&place, &target_ty, &kids[1], value)?,
             Some(_) => self.compound_value(&place, &target_ty, value)?,
         };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);

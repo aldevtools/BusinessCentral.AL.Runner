@@ -5,13 +5,13 @@ pub type NativeFn = fn(&mut dyn Ctx, Option<&mut Value>, &mut [Value]) -> Result
 pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     // A Variant holding a captioned Option field formats with its captions (`conv::option_field_variant::format`).
     ("System.Format#1", |c, r, a| {
-        crate::conv::option_field_variant::format(c, r, a, format_1)
+        crate::conv::option_field_variant::format(c, r, a, format_1, false)
     }),
     ("System.Format#2", |c, r, a| {
-        crate::conv::option_field_variant::format(c, r, a, format_2)
+        crate::conv::option_field_variant::format(c, r, a, format_2, true)
     }),
     ("System.FormatVariant#1", |c, r, a| {
-        crate::conv::option_field_variant::format(c, r, a, format_variant)
+        crate::conv::option_field_variant::format(c, r, a, format_variant, false)
     }),
     ("TextBuilder.AppendVariant#1", crate::textfns::tb_append_variant),
     // `RecordRef.GetTable(V)` with a Variant argument (lowering picks it): the VM drops the record's company.

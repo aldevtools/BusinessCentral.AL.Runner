@@ -560,7 +560,15 @@ impl Lowerer<'_> {
                             out.push(ir::Arg::Value(value));
                             continue;
                         }
-                        out.push(ir::Arg::Value(self.converted_arg(&p.ty, a, value)?));
+                        let place = if receiver_kind == Some(ObjKind::Codeunit)
+                            && object != self.oi
+                            && !callee_has_attributes
+                        {
+                            super::option_field_variant::VariantPlace::ParameterOfCodeunitVariable
+                        } else {
+                            super::option_field_variant::VariantPlace::Other
+                        };
+                        out.push(ir::Arg::Value(self.converted_arg(place, &p.ty, a, value)?));
                     }
                 }
                 self.calls.push((object, routine));

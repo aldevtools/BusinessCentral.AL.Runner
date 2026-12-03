@@ -1,7 +1,8 @@
 //! A text given to `FieldRef.Validate` of an Option or Enum field, or to `FieldRef.Value :=` of an Enum field, in the shapes
 //! corpus PR 1861 measures (format-evaluate/OptionEnumTextConversion.al:563-860, assumption `fieldref-option-text`): a text
 //! that names a member (its name or caption, in any case, also the blank caption) raises the Evaluate error of an Option, and
-//! the text `-1` into an Option field through Validate is that ordinal. Every other text keeps main's path.
+//! the text `-1` into an Option field through Validate is that ordinal, both under language 1033, the language the probe
+//! ran in. Every other text and language keeps main's path.
 //!
 //! Entry point: `fieldref_option_text`.
 
@@ -24,7 +25,9 @@ impl Session {
     ) -> Result<Option<Result<Value, Signal>>, Signal> {
         let ty = &t.fields[pos].ty;
         let option = matches!(ty, RtType::Option(_));
-        if !(matches!(ty, RtType::Enum(_)) || (option && validate)) {
+        // The probe ran under language 1033 only (it calls no GlobalLanguage): in any other language main's path stays.
+        let measured_language = al_builtins::format::FormatCtx::language(self) == 1033;
+        if !(measured_language && (matches!(ty, RtType::Enum(_)) || (option && validate))) {
             return Ok(None);
         }
         // `-1` through Validate is the ordinal -1 (:582, :655 `negative`).

@@ -1120,7 +1120,8 @@ impl Session {
             return Ok(answer);
         }
         self.ret_used = site.ret_used;
-        let result = native(self, recv.as_mut(), &mut values);
+        let result =
+            al_builtins::conv::option_field_variant::call_on_receiver(native, self, recv.as_mut(), &mut values);
         // In the order `run_native` lets go of them: the receiver, then the operands.
         drop(recv);
         self.return_vec(values);

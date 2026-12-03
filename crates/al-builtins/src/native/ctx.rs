@@ -130,6 +130,14 @@ pub trait Ctx: FormatCtx {
         Ok(None)
     }
 
+    /// Whether the source OptionCaption of a field that table `table` declares is the text a reader sees: the language in
+    /// force is 1033 and the table's app ships no translation file of that language (`conv::option_field_variant`). A
+    /// context without a program answers `false`.
+    fn source_option_captions_in_force(&self, table: i32) -> bool {
+        let _ = table;
+        false
+    }
+
     /// `Error` with a text is about to raise: a context may refuse it where the error is not measured (al-vm, a CaptionClass
     /// run of a page). A context without pages lets it raise.
     fn error_text_raise(&self) -> Result<(), Signal> {
