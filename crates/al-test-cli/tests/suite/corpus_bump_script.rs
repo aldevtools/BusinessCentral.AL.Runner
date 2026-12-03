@@ -251,26 +251,14 @@ fn a_staging_commit_whose_merge_brought_other_master_changes_is_refused() {
     assert!(out.contains("merge origin/master into"), "{out}");
 }
 
-/// A job rerun of the bump pull request (corpus run 39303760055, attempt 2: BC 27.5 and OnPrem DotNet 29.0
-/// re-ran) leaves the first attempt's artifact next to the new one under the same name. The role of each
-/// artifact is the XML file it holds; per role the newest artifact is the one of the green attempt.
-#[test]
-fn a_rerun_job_leaves_two_artifacts_of_a_role_and_the_newest_wins() {
-    let f = fixture();
+/// A fake `gh` for a run whose artifacts each hold one named JUnit file: per leg the `(file, size, created_at)` that
+/// `roles` gives, with ids from 201 in that order. Each download serves the artifact's own zip.
+fn named_artifacts(f: &Fixture, roles: impl Fn(&str) -> Vec<(&'static str, u64, &'static str)>) -> PathBuf {
     let d = f.dir.path();
     let mut a = Vec::new();
     let mut id = 200;
     for leg in ["27.5", "28.5", "29.0"] {
-        let mut roles = vec![
-            ("junit-al-language.xml", 250_000, "2026-10-19T19:00:00Z"),
-            ("junit-al-language-onprem.xml", 6_000, "2026-10-19T18:40:00Z"),
-            ("junit-al-language-onprem-dotnet.xml", 3_000, "2026-10-19T18:41:00Z"),
-        ];
-        if leg == "27.5" {
-            // The rerun oracle: smaller than the first attempt's, created later.
-            roles.push(("junit-al-language.xml", 249_000, "2026-10-19T20:08:00Z"));
-        }
-        for (xml, size, at) in roles {
+        for (xml, size, at) in roles(leg) {
             id += 1;
             let src = d.join(format!("z{id}"));
             std::fs::create_dir_all(&src).unwrap();
@@ -300,14 +288,40 @@ fn a_rerun_job_leaves_two_artifacts_of_a_role_and_the_newest_wins() {
         ),
     )
     .unwrap();
+    gh
+}
+
+/// The three roles every leg has had since the OnPrem DotNet app runs in CI.
+fn main_roles() -> Vec<(&'static str, u64, &'static str)> {
+    vec![
+        ("junit-al-language.xml", 250_000, "2026-10-19T19:00:00Z"),
+        ("junit-al-language-onprem.xml", 6_000, "2026-10-19T18:40:00Z"),
+        ("junit-al-language-onprem-dotnet.xml", 3_000, "2026-10-19T18:41:00Z"),
+    ]
+}
+
+/// A job rerun of the bump pull request (corpus run 39303760055, attempt 2: BC 27.5 and OnPrem DotNet 29.0
+/// re-ran) leaves the first attempt's artifact next to the new one under the same name. The role of each
+/// artifact is the XML file it holds; per role the newest artifact is the one of the green attempt.
+#[test]
+fn a_rerun_job_leaves_two_artifacts_of_a_role_and_the_newest_wins() {
+    let f = fixture();
+    let gh = named_artifacts(&f, |leg| {
+        let mut roles = main_roles();
+        if leg == "27.5" {
+            // The rerun oracle: smaller than the first attempt's, created later.
+            roles.push(("junit-al-language.xml", 249_000, "2026-10-19T20:08:00Z"));
+        }
+        roles
+    });
     let (code, out) = bump(&f, &gh, &["--dry-run", "123"]);
     assert_eq!(code, 0, "{out}");
     assert!(
-        out.contains("27.5: oracle artifact 204, onprem artifact 202, dotnet artifact 203"),
+        out.contains("27.5: oracle artifact 204, onprem artifact 202, onprem-dotnet artifact 203"),
         "{out}"
     );
     assert!(
-        out.contains("28.5: oracle artifact 205, onprem artifact 206, dotnet artifact 207"),
+        out.contains("28.5: oracle artifact 205, onprem artifact 206, onprem-dotnet artifact 207"),
         "{out}"
     );
 }
@@ -316,15 +330,8 @@ fn a_rerun_job_leaves_two_artifacts_of_a_role_and_the_newest_wins() {
 #[test]
 fn the_test_libraries_artifact_of_a_leg_is_the_oracle_of_the_testlibraries_suite() {
     let f = fixture();
-    let d = f.dir.path();
-    let mut a = Vec::new();
-    let mut id = 200;
-    for leg in ["27.5", "28.5", "29.0"] {
-        let mut roles = vec![
-            ("junit-al-language.xml", 250_000, "2026-10-19T19:00:00Z"),
-            ("junit-al-language-onprem.xml", 6_000, "2026-10-19T18:40:00Z"),
-            ("junit-al-language-onprem-dotnet.xml", 3_000, "2026-10-19T18:41:00Z"),
-        ];
+    let gh = named_artifacts(&f, |_| {
+        let mut roles = main_roles();
         // The TestLibraries job (corpus tests/al-language-testlibraries) runs with Microsoft's Tests-TestLibraries
         // installed: its file is the oracle of the suite testlibraries, which runs in an environment of its own.
         roles.push(("junit-al-language-testlibraries.xml", 900, "2026-10-19T18:42:00Z"));
@@ -333,46 +340,60 @@ fn the_test_libraries_artifact_of_a_leg_is_the_oracle_of_the_testlibraries_suite
         // The TryWrites job (corpus tests/al-language-trywrite-allowed, server setting DisableWriteInsideTryFunctions=false):
         // a sixth artifact.
         roles.push(("junit-al-language-trywrite-allowed.xml", 300, "2026-10-19T18:44:00Z"));
-        for (xml, size, at) in roles {
-            id += 1;
-            let src = d.join(format!("z{id}"));
-            std::fs::create_dir_all(&src).unwrap();
-            std::fs::write(src.join(xml), "<testsuites/>").unwrap();
-            let st = Command::new("zip")
-                .current_dir(&src)
-                .args(["-q", &format!("{}/{id}.zip", d.display()), xml])
-                .status()
-                .unwrap();
-            assert!(st.success());
-            a.push(format!(
-                r#"{{"id":{id},"name":"junit-test-results-{leg}","size_in_bytes":{size},"created_at":"{at}"}}"#
-            ));
-        }
-    }
-    let gh = fake_gh(
-        d,
-        &run_json("success", &f.on_branch),
-        &format!(r#"{{"artifacts":[{}]}}"#, a.join(",")),
-    );
-    // Serve each artifact's zip: `api repos/.../actions/artifacts/ID/zip`.
-    let dd = d.display();
-    std::fs::write(
-        &gh,
-        format!(
-            "#!/bin/sh\ncase \"$*\" in\n  *\"run view\"*) cat {dd}/run.json;;\n  */zip*) id=$(echo \"$*\" | sed 's#.*/artifacts/\\([0-9]*\\)/zip.*#\\1#'); cat {dd}/$id.zip;;\n  *artifacts*) cat {dd}/artifacts.json;;\n  *) echo \"unexpected gh $*\" >&2; exit 9;;\nesac\n"
-        ),
-    )
-    .unwrap();
+        roles
+    });
     let (code, out) = bump(&f, &gh, &["--dry-run", "123"]);
     assert_eq!(code, 0, "{out}");
     assert!(
-        out.contains("27.5: oracle artifact 201, onprem artifact 202, dotnet artifact 203, testlibraries artifact 204, isolation-disabled artifact 205, trywrite-allowed artifact 206"),
+        out.contains("27.5: oracle artifact 201, onprem artifact 202, onprem-dotnet artifact 203, testlibraries artifact 204, isolation-disabled artifact 205, trywrite-allowed artifact 206"),
         "{out}"
     );
     assert!(
-        out.contains("28.5: oracle artifact 207, onprem artifact 208, dotnet artifact 209, testlibraries artifact 210, isolation-disabled artifact 211, trywrite-allowed artifact 212"),
+        out.contains("28.5: oracle artifact 207, onprem artifact 208, onprem-dotnet artifact 209, testlibraries artifact 210, isolation-disabled artifact 211, trywrite-allowed artifact 212"),
         "{out}"
     );
+}
+
+/// Since corpus PR 1704 (corpus ci.yml job test-install-session, "BC Install Session <ver>") a leg also has the file of
+/// the app tests/al-language-install-session (corpus run 46806920695 of 8ab37f6d: six artifacts per leg, no Isolation
+/// Disabled file). It is the oracle of the suite install-session (issue 9979).
+#[test]
+fn the_install_session_artifact_of_a_leg_is_the_oracle_of_the_install_session_suite() {
+    let f = fixture();
+    let gh = named_artifacts(&f, |_| {
+        let mut roles = main_roles();
+        roles.push(("junit-al-language-testlibraries.xml", 900, "2026-10-19T18:42:00Z"));
+        roles.push(("junit-al-language-trywrite-allowed.xml", 300, "2026-10-19T18:44:00Z"));
+        roles.push(("junit-al-language-install-session.xml", 600, "2026-10-19T18:45:00Z"));
+        roles
+    });
+    let (code, out) = bump(&f, &gh, &["--dry-run", "123"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("27.5: oracle artifact 201, onprem artifact 202, onprem-dotnet artifact 203, testlibraries artifact 204, trywrite-allowed artifact 205, install-session artifact 206"),
+        "{out}"
+    );
+    // What the bump hands to corpus_bump_edit.py (a_new_pin_adds_the_install_session_suite_and_moves_it_afterwards).
+    assert!(
+        out.contains("suite artifacts for oracle.toml: onprem-dotnet:27=203 testlibraries:27=204 trywrite-allowed:27=205 install-session:27=206 onprem-dotnet:28=209"),
+        "{out}"
+    );
+    assert!(out.contains("dry run: nothing changed"), "{out}");
+}
+
+/// A JUnit file no row of tools/corpus_bump_suites.py names is refused before anything changes: a new corpus CI job
+/// needs its row (and its suite) first.
+#[test]
+fn an_artifact_with_an_unknown_junit_file_is_refused() {
+    let f = fixture();
+    let gh = named_artifacts(&f, |_| {
+        let mut roles = main_roles();
+        roles.push(("junit-al-language-some-new-job.xml", 600, "2026-10-19T18:45:00Z"));
+        roles
+    });
+    let (code, out) = bump(&f, &gh, &["--dry-run", "123"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("artifact 204 of junit-test-results-27.5 holds no known JUnit file"), "{out}");
 }
 
 #[test]
@@ -389,7 +410,7 @@ fn edit_copy(sha: &str, run: &str, legs: &[[&str; 5]]) -> (tempfile::TempDir, St
     edit_copy_with(sha, run, legs, &[])
 }
 
-/// [`edit_copy`] with environment variables (`DOTNET_IDS`, `TESTLIB_IDS`).
+/// [`edit_copy`] with environment variables (`SUITE_IDS`).
 fn edit_copy_with(
     sha: &str,
     run: &str,
@@ -501,7 +522,7 @@ fn a_new_pin_moves_the_legs_and_leaves_suites_of_other_runs_alone() {
     );
 }
 
-// TESTLIB_IDS names the artifact of each leg's TestLibraries file: the suite testlibraries moves to the run with it.
+// SUITE_IDS names the artifact of each leg's TestLibraries file: the suite testlibraries moves to the run with it.
 #[test]
 fn a_new_pin_moves_the_testlibraries_suite_with_its_artifact() {
     let sha = "0123456789abcdef0123456789abcdef01234567";
@@ -510,7 +531,7 @@ fn a_new_pin_moves_the_testlibraries_suite_with_its_artifact() {
         ["28", "3", "4", "5598", "72"],
         ["29", "5", "6", "5598", "72"],
     ];
-    let (_d, toml, _) = edit_copy_with(sha, "999", &legs, &[("TESTLIB_IDS", "27=71 28=72 29=73")]);
+    let (_d, toml, _) = edit_copy_with(sha, "999", &legs, &[("SUITE_IDS", "testlibraries:27=71 testlibraries:28=72 testlibraries:29=73")]);
     let v: toml::Value = toml::from_str(&toml).unwrap();
     let mut seen = 0;
     for ver in v["version"].as_array().unwrap() {
@@ -665,7 +686,7 @@ fn the_bump_fetches_microsofts_apps_before_the_lists_and_the_golden_files() {
     assert!(script[golden..].contains("golden files generated against BC build $golden_build"));
 }
 
-// ISOL_IDS names the artifact of each leg's Isolation Disabled file. A version without the suite gets it (the suite
+// SUITE_IDS names the artifact of each leg's Isolation Disabled file. A version without the suite gets it (the suite
 // cannot be in oracle.toml before the pinned corpus holds its app); a version with it moves it to the run.
 #[test]
 fn a_new_pin_adds_the_isolation_disabled_suite_and_moves_it_afterwards() {
@@ -675,7 +696,7 @@ fn a_new_pin_adds_the_isolation_disabled_suite_and_moves_it_afterwards() {
         ["28", "3", "4", "5598", "72"],
         ["29", "5", "6", "5598", "72"],
     ];
-    let (d, toml, _) = edit_copy_with(sha, "999", &legs, &[("ISOL_IDS", "27=81 28=82 29=83")]);
+    let (d, toml, _) = edit_copy_with(sha, "999", &legs, &[("SUITE_IDS", "isolation-disabled:27=81 isolation-disabled:28=82 isolation-disabled:29=83")]);
     let v: toml::Value = toml::from_str(&toml).unwrap();
     for ver in v["version"].as_array().unwrap() {
         let major = ver["major"].as_integer().unwrap();
@@ -704,7 +725,7 @@ fn a_new_pin_adds_the_isolation_disabled_suite_and_moves_it_afterwards() {
     }
     // A second bump moves the suite instead of adding another.
     let again = Command::new("python3")
-        .env("ISOL_IDS", "27=91 28=92 29=93")
+        .env("SUITE_IDS", "isolation-disabled:27=91 isolation-disabled:28=92 isolation-disabled:29=93")
         .arg(root().join("tools/corpus_bump_edit.py"))
         .arg(d.path())
         .arg(sha)
@@ -727,7 +748,7 @@ fn a_new_pin_adds_the_isolation_disabled_suite_and_moves_it_afterwards() {
     }
 }
 
-// TRYW_IDS names the artifact of each leg's TryWrites file (corpus job "BC TryWrites", server setting
+// SUITE_IDS names the artifact of each leg's TryWrites file (corpus job "BC TryWrites", server setting
 // DisableWriteInsideTryFunctions=false). A version without the suite gets it with the job's setting; a later bump moves it.
 #[test]
 fn a_new_pin_adds_the_trywrite_allowed_suite_with_its_server_setting() {
@@ -737,7 +758,7 @@ fn a_new_pin_adds_the_trywrite_allowed_suite_with_its_server_setting() {
         ["28", "3", "4", "5598", "72"],
         ["29", "5", "6", "5598", "72"],
     ];
-    let (d, toml, _) = edit_copy_with(sha, "999", &legs, &[("TRYW_IDS", "27=61 28=62 29=63")]);
+    let (d, toml, _) = edit_copy_with(sha, "999", &legs, &[("SUITE_IDS", "trywrite-allowed:27=61 trywrite-allowed:28=62 trywrite-allowed:29=63")]);
     let v: toml::Value = toml::from_str(&toml).unwrap();
     for ver in v["version"].as_array().unwrap() {
         let major = ver["major"].as_integer().unwrap();
@@ -761,7 +782,7 @@ fn a_new_pin_adds_the_trywrite_allowed_suite_with_its_server_setting() {
         );
     }
     let again = Command::new("python3")
-        .env("TRYW_IDS", "27=71 28=72 29=73")
+        .env("SUITE_IDS", "trywrite-allowed:27=71 trywrite-allowed:28=72 trywrite-allowed:29=73")
         .arg(root().join("tools/corpus_bump_edit.py"))
         .arg(d.path())
         .arg(sha)
@@ -781,6 +802,71 @@ fn a_new_pin_adds_the_trywrite_allowed_suite_with_its_server_setting() {
             .collect();
         assert_eq!(s.len(), 1);
         assert_eq!(s[0]["workflow_run"].as_integer(), Some(1000));
+    }
+}
+
+// SUITE_IDS names the artifact of each leg's Install Session file (corpus job "BC Install Session", issue 9979). A version
+// without the suite gets it: a plain suite of the main environment (no runner, extra apps or settings: the job publishes
+// the main job's apps, then the test app); a later bump moves it.
+#[test]
+fn a_new_pin_adds_the_install_session_suite_and_moves_it_afterwards() {
+    let sha = "0123456789abcdef0123456789abcdef01234567";
+    let legs = [
+        ["27", "1", "2", "5600", "72"],
+        ["28", "3", "4", "5598", "72"],
+        ["29", "5", "6", "5598", "72"],
+    ];
+    let ids = "install-session:27=41 install-session:28=42 install-session:29=43";
+    let (d, toml, _) = edit_copy_with(sha, "999", &legs, &[("SUITE_IDS", ids)]);
+    let v: toml::Value = toml::from_str(&toml).unwrap();
+    for ver in v["version"].as_array().unwrap() {
+        let major = ver["major"].as_integer().unwrap();
+        let s: Vec<_> = ver["suite"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|s| s["name"].as_str() == Some("install-session"))
+            .collect();
+        assert_eq!(s.len(), 1, "{toml}");
+        let s = s[0].as_table().unwrap();
+        assert_eq!(s["artifact_id"].as_integer(), Some(14 + major), "{toml}");
+        assert_eq!(s["workflow_run"].as_integer(), Some(999), "{toml}");
+        assert_eq!(s["app"].as_str(), Some("corpus/tests/al-language-install-session"));
+        assert_eq!(
+            s["oracle"].as_str().map(str::to_string),
+            Some(format!("{major}/junit-install-session.xml"))
+        );
+        assert_eq!(
+            s["baseline"].as_str().map(str::to_string),
+            Some(format!("metrics/{major}/not-passing-install-session.txt"))
+        );
+        let mut keys: Vec<&str> = s.keys().map(String::as_str).collect();
+        keys.sort();
+        assert_eq!(keys, ["app", "artifact_id", "baseline", "name", "oracle", "workflow_run"], "{toml}");
+        assert!(root().join(format!("metrics/{major}/not-passing-install-session.txt")).is_file());
+    }
+    let again = Command::new("python3")
+        .env("SUITE_IDS", "install-session:27=51 install-session:28=52 install-session:29=53")
+        .arg(root().join("tools/corpus_bump_edit.py"))
+        .arg(d.path())
+        .arg(sha)
+        .arg("1000")
+        .args(legs.iter().flatten())
+        .output()
+        .unwrap();
+    assert!(again.status.success(), "{}", String::from_utf8_lossy(&again.stderr));
+    let v: toml::Value =
+        toml::from_str(&std::fs::read_to_string(d.path().join("oracle/oracle.toml")).unwrap()).unwrap();
+    for ver in v["version"].as_array().unwrap() {
+        let s: Vec<_> = ver["suite"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|s| s["name"].as_str() == Some("install-session"))
+            .collect();
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0]["workflow_run"].as_integer(), Some(1000));
+        assert_eq!(s[0]["artifact_id"].as_integer(), Some(24 + ver["major"].as_integer().unwrap()));
     }
 }
 
