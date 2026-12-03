@@ -73,8 +73,8 @@ impl Session {
     }
 
     /// The fields GetRecord hands back in that case, or `None` when the case does not apply: a Page variable (not the static
-    /// Page.RunModal) of a list page that opened, closed with LookupCancel, whose Rec is blank and whose filters are all
-    /// single values on primary key fields.
+    /// Page.RunModal) of a list page that opened, closed with LookupCancel, whose Rec is blank (or holds what a measured open
+    /// over an empty view left) and whose filters are all single values on primary key fields.
     pub(super) fn cancelled_lookup_key_fields(&mut self, st: &St, src: &Rec) -> Result<Option<Vec<Value>>, Signal> {
         {
             let s = st.borrow();
@@ -82,7 +82,15 @@ impl Session {
                 return Ok(None);
             }
         }
-        if !self.is_list_page(st) || !self.is_blank_row(src) {
+        // A measured open over an empty view stamps the Rec (`empty_view_open.rs`) where main left it blank; a Rec that still
+        // holds what that open left keeps main's answer. What BC hands back there is not measured (probe request: al-runner
+        // issue 10142).
+        let left_by_empty_open = st
+            .borrow()
+            .empty_open_fields
+            .as_deref()
+            .is_some_and(|left| Self::same_values(&src.borrow().fields, left));
+        if !self.is_list_page(st) || !(self.is_blank_row(src) || left_by_empty_open) {
             return Ok(None);
         }
         let table = src.borrow().table as usize;

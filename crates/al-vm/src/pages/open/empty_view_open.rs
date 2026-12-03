@@ -195,6 +195,8 @@ impl Session {
             st.borrow_mut().split_starts_low = stamped;
         } else {
             self.show_no_row_after_empty_open(st);
+            let left = self.page_rec(st).borrow().fields.to_vec();
+            st.borrow_mut().empty_open_fields = Some(left);
         }
         self.populate_expressions(st)
     }

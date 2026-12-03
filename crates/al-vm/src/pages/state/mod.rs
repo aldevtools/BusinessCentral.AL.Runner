@@ -602,6 +602,9 @@ pub struct PageState {
     /// The page opened for edit over an empty view and ran its new-record triggers on a blank record; it shows no row and its
     /// field controls are not editable.
     pub blank_on_open: bool,
+    /// The Rec values a measured open over an empty view left on a page that shows no row (`empty_view_open.rs`); set anew by
+    /// every open. `cancelled_lookup_key_fields` reads a Rec that still holds them as main read the blank Rec.
+    pub empty_open_fields: Option<Vec<Value>>,
     /// The part reads its rows last to first, once each, at its next fill: as it opens with its host (see
     /// `view_names_link_field`), or after its host moved back (see `sync_parts_after_move`).
     pub read_backwards: Option<ReadBackwards>,

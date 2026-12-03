@@ -4,4 +4,4 @@ NB ELK Tests::Served_RunModal0_EmptyTable	ASSUMED empty-view-open-stamps-key (co
 NB ELK Tests::Served_RunModalId_EmptyTable	ASSUMED empty-view-open-stamps-key (corpus PR 1873)
 NB ELK Tests::Served_VariableLookup_EmptyTable	ASSUMED empty-view-open-stamps-key (corpus PR 1873)
 NB ELK Tests::StatementCard_ValidateError	REFUSED an error raised by OnNewRecord or OnAfterGetCurrRecord at the open of a page over an empty view
-NB ELK GetRecord Tests::Served_VariableLookup_EmptyTable_GetRecord	REFUSED Page.GetRecord of a page that closed on no row of a table that has rows
+NB ELK GetRecord Tests::Served_VariableLookup_EmptyTable_GetRecord	ASSUMED empty-view-open-stamps-key (corpus PR 1873)
