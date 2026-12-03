@@ -133,6 +133,7 @@ mod partial;
 mod permission_bulk_no_match;
 mod permission_shadow;
 mod permission_system_flowfield;
+mod permission_system_table_reads;
 mod permission_trigger_setup;
 mod permission_triggers;
 mod permissions;
