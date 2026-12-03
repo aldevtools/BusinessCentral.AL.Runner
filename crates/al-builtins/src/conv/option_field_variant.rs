@@ -196,7 +196,7 @@ mod tests {
     fn only_the_measured_forms_read_the_captions() {
         let v = held();
         let i = Value::Integer;
-        assert!(measured_form(&[v.clone()], false));
+        assert!(measured_form(std::slice::from_ref(&v), false));
         for n in [0, 1, 2, 9] {
             assert!(measured_form(&[v.clone(), i(0), i(n)], false));
         }
