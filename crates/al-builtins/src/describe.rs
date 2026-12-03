@@ -191,7 +191,7 @@ impl Describe for LibraryValue {
             LibraryValue::ErrorInfo(_) => "ErrorInfo".into(),
             LibraryValue::Json(_) => "a JSON node".into(),
             LibraryValue::Xml(_) => "an XML node".into(),
-            LibraryValue::XmlList(_) => "XmlNodeList".into(),
+            LibraryValue::XmlList(..) => "XmlNodeList".into(),
             LibraryValue::XmlAttrs(_) => "XmlAttributeCollection".into(),
             LibraryValue::XmlNameTable => "XmlNameTable".into(),
             LibraryValue::XmlReadOptions { .. } => "XmlReadOptions".into(),

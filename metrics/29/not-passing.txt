@@ -1985,8 +1985,6 @@
 85723 Y47_SelectTokens_ArrayFilter
 85841 Item63_MediaAfterChangeCompany
 85841 Item64_OutStreamWriteInStream
-85905 Get_WithoutBoolean_EmptyList
-85905 Get_WithoutBoolean_Indexes
 85907 WriteToOutStream_EncodingNameCasing
 85907 WriteToOutStream_Iso88591_WindowsAndMSDosStreams
 85907 WriteToOutStream_LoadedIso88591Document

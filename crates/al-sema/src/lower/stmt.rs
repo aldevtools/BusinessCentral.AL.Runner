@@ -45,7 +45,7 @@ impl Lowerer<'_> {
         if matches!(ty, Ty::Variant) {
             self.local_variant_vars.insert(key.clone());
         }
-        if t.as_ref().is_some_and(label_maxlength) {
+        if t.as_ref().and_then(label_maxlength).is_some() {
             self.local_maxlength_labels.insert(key);
         }
     }
