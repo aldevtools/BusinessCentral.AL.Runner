@@ -465,6 +465,173 @@ const NEUTRAL_NAVAPP: &[&str] = &[
     "ListResources",
 ];
 
+/// Pure builtins, as `(kind, methods)`: each reads and writes only its arguments, the variable it is called on and the
+/// rows of that variable's table (which the reach's table facts carry), and no session, environment, clock, user or
+/// client state (no language, format region, WorkDate, time zone or captions), but the row's own system audit fields
+/// (the time and user of an `Insert`, `Modify`, `ModifyAll` or `Rename`, which match the test's). `SetFilter` and
+/// `SetView` are not in it: a Date filter resolves `w` and `t` from WorkDate and the clock. A closed allow-list: the reach walk notes
+/// every builtin outside it in `ReachFacts::impure_builtins` (review of PR 9925, round 5).
+const PURE: &[(&str, &[&str])] = &[
+    ("Codeunit", &["Run"]),
+    ("Date", &["Day", "DayOfWeek", "Month", "WeekNo", "Year"]),
+    (
+        "Dictionary",
+        &["Add", "ContainsKey", "Count", "Get", "Keys", "Remove", "Set", "Values"],
+    ),
+    (
+        "List",
+        &[
+            "Add",
+            "AddRange",
+            "Contains",
+            "Count",
+            "Get",
+            "GetRange",
+            "IndexOf",
+            "Insert",
+            "LastIndexOf",
+            "Remove",
+            "RemoveAt",
+            "RemoveRange",
+            "Reverse",
+            "Set",
+        ],
+    ),
+    (
+        "Record",
+        &[
+            "AddLoadFields",
+            "AreFieldsLoaded",
+            "Ascending",
+            "CalcFields",
+            "CalcSums",
+            "ClearMarks",
+            "Copy",
+            "CopyFilter",
+            "CopyFilters",
+            "Count",
+            "Delete",
+            "DeleteAll",
+            "FieldNo",
+            "FilterGroup",
+            "Find",
+            "FindFirst",
+            "FindLast",
+            "FindSet",
+            "Get",
+            "GetBySystemId",
+            "GetFilter",
+            "GetFilters",
+            "GetPosition",
+            "GetRangeMax",
+            "GetRangeMin",
+            "GetView",
+            "HasFilter",
+            "Init",
+            "Insert",
+            "IsDirty",
+            "IsEmpty",
+            "IsTemporary",
+            "LoadFields",
+            "Mark",
+            "MarkedOnly",
+            "Modify",
+            "ModifyAll",
+            "Next",
+            "RecordId",
+            "Rename",
+            "Reset",
+            "SetAscending",
+            "SetAutoCalcFields",
+            "SetCurrentKey",
+            "SetLoadFields",
+            "SetPosition",
+            "SetRange",
+            "SetRecFilter",
+            "TestField",
+            "TransferFields",
+            "Validate",
+        ],
+    ),
+    (
+        "System",
+        &[
+            "Abs",
+            "ArrayLen",
+            "Clear",
+            "ClosingDate",
+            "CompressArray",
+            "CopyArray",
+            "Date2DMY",
+            "Date2DWY",
+            "DMY2Date",
+            "DWY2Date",
+            "IsNull",
+            "IsNullGuid",
+            "NormalDate",
+            "Power",
+            "Round",
+            "Variant2Date",
+            "Variant2Time",
+        ],
+    ),
+    (
+        "Text",
+        &[
+            "Contains",
+            "ConvertStr",
+            "CopyStr",
+            "DelChr",
+            "DelStr",
+            "EndsWith",
+            "IncStr",
+            "IndexOf",
+            "IndexOfAny",
+            "InsStr",
+            "LastIndexOf",
+            "MaxStrLen",
+            "MaxStrLenOfVarParameter",
+            "PadLeft",
+            "PadRight",
+            "PadStr",
+            "Remove",
+            "Replace",
+            "SelectStr",
+            "Split",
+            "StartsWith",
+            "StrCheckSum",
+            "StrLen",
+            "StrPos",
+            "Substring",
+            "Trim",
+            "TrimEnd",
+            "TrimStart",
+        ],
+    ),
+    (
+        "TextBuilder",
+        &[
+            "Append",
+            "AppendLine",
+            "Capacity",
+            "Clear",
+            "EnsureCapacity",
+            "Insert",
+            "Length",
+            "MaxCapacity",
+            "Remove",
+            "Replace",
+            "ToText",
+        ],
+    ),
+    ("Time", &["Hour", "Millisecond", "Minute", "Second"]),
+];
+
+/// Whether builtin `kind.method` is in [`PURE`].
+pub(super) fn pure(kind: &str, method: &str) -> bool {
+    PURE.iter().any(|(k, methods)| *k == kind && methods.contains(&method))
+}
+
 /// The class of builtin `kind.method`. `has_args`: the call has arguments; `has_receiver`: it is called on a variable.
 pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool) -> Class {
     use Class::*;
@@ -603,6 +770,19 @@ mod tests {
     /// A builtin the list does not name counts as what the analysis does not follow, on every kind of the generated
     /// table and in every call form (Copilot review of PR 9591: `Text`, `Media`, `Page`, `SessionSettings` and `Blob`
     /// classed any method as neutral).
+    /// Every name of [`PURE`] is a builtin of the generated table, so a typo cannot hide a method.
+    #[test]
+    fn every_pure_builtin_exists() {
+        let ids: Vec<(&str, &str)> = al_builtins::builtin_id::BuiltinId::all()
+            .map(|id| (id.name().split('.').next().unwrap_or(""), id.method()))
+            .collect();
+        for (kind, methods) in PURE {
+            for m in *methods {
+                assert!(ids.contains(&(kind, m)), "{kind}.{m}");
+            }
+        }
+    }
+
     #[test]
     fn an_unknown_builtin_is_unlisted() {
         assert_eq!(class("NoSuchKind", "Run", false, false), Class::Unlisted);

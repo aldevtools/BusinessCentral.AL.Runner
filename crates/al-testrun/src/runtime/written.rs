@@ -150,6 +150,9 @@ pub(crate) struct ReachFacts {
     pub unknown: Option<String>,
     /// The first report reached that the runtime refuses when it runs (also part of `unknown`, which keeps the first reason of any kind).
     pub report_cannot_run: Option<String>,
+    /// The builtins a reached routine calls that are not pure (`builtin_class::pure`): they may read session,
+    /// environment, clock, user or client state, which no other fact shows.
+    pub impure_builtins: BTreeSet<al_ir::BuiltinId>,
 }
 
 impl ReachFacts {
@@ -173,6 +176,7 @@ impl ReachFacts {
         if self.report_cannot_run.is_none() {
             self.report_cannot_run.clone_from(&other.report_cannot_run);
         }
+        self.impure_builtins.extend(other.impure_builtins.iter().copied());
     }
 
     /// Whether the reach can draw from or reseed the session's `Random` sequence.
@@ -1079,6 +1083,7 @@ impl<'a> Walk<'a> {
             self.out.state_reads |= s.state_reads;
             self.out.state_writes |= s.state_writes;
             self.out.reads_any |= s.reads_any;
+            self.out.impure_builtins.extend(s.impure_builtins.iter().copied());
         }
         for step in &s.steps {
             match step {
@@ -1113,6 +1118,8 @@ pub(crate) struct Summary {
     state_reads: u16,
     state_writes: u16,
     reads_any: bool,
+    /// [`ReachFacts::impure_builtins`] of the body, sorted.
+    impure_builtins: Box<[al_ir::BuiltinId]>,
     steps: Vec<Step>,
     /// The routines [`Step::Push`] pushes, by range.
     pushes: Vec<(usize, usize)>,
@@ -1179,6 +1186,7 @@ impl Rec<'_> {
         summary.state_reads = out.state_reads;
         summary.state_writes = out.state_writes;
         summary.reads_any = out.reads_any;
+        summary.impure_builtins = out.impure_builtins.into_iter().collect();
         summary.steps.shrink_to_fit();
         summary.pushes.shrink_to_fit();
         summary
@@ -1709,6 +1717,9 @@ impl Rec<'_> {
             _ => None,
         };
         let has_args = !args.is_empty();
+        if !builtin_class::pure(kind, method) {
+            self.out.impure_builtins.insert(id);
+        }
         match builtin_class::class(kind, method, has_args, receiver.is_some()) {
             Class::Neutral => {}
             Class::State { reads, writes } => {

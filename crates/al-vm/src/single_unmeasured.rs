@@ -51,6 +51,32 @@ impl Session {
         self.mark_single(object, SingleMark::AssumedInTest(a));
     }
 
+    /// Runs `f` while a fresh single instance of codeunit `object` holds `value` in global `g`, marked by assumption `a`:
+    /// what BC's own code of that codeunit holds there while it runs what `f` stands for. Afterwards the session holds the
+    /// instance of `object` it held before, or none (al-testrun `login_init::raise`).
+    pub fn with_single_global_assumed<T>(
+        &mut self,
+        (object, g): (usize, usize),
+        value: al_builtins::value::Value,
+        a: Assumption,
+        f: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let before = self.singletons.remove(&object);
+        let inst = self.instance(object);
+        {
+            let mut i = inst.borrow_mut();
+            i.globals[g] = value;
+            i.unmeasured = Some(SingleMark::Assumed(a));
+        }
+        self.singletons.insert(object, inst);
+        let r = f(self);
+        self.singletons.remove(&object);
+        if let Some(b) = before {
+            self.singletons.insert(object, b);
+        }
+        r
+    }
+
     /// Gives the live instance of `object` the mark `mark` unless it holds one already.
     fn mark_single(&mut self, object: usize, mark: SingleMark) {
         if let Some(inst) = self.singletons.get(&object) {

@@ -588,6 +588,22 @@ impl Checker<'_> {
                 }
             }
         }
+        // An app under test that subscribes to a login event may subscribe to OnAfterInitialization, which the test session
+        // raises to the apps under test's own subscribers (al-testrun `login_init.rs`). The code that raises it in BC,
+        // codeunit 151's OnCompanyOpen subscriber, is a root: the runner reads what it writes before the raise and the
+        // global IsInProgress() returns, and its call reaches the publisher.
+        if login {
+            for (o, k) in self.ws.company_triggers_subscribers() {
+                let obj = &self.ws.objects[o];
+                if self.ws.is_dependency(o)
+                    && obj.kind == ObjKind::Codeunit
+                    && obj.id == Some(al_ir::SYSTEM_INITIALIZATION_IMPL)
+                    && obj.subscribers[k].event.eq_ignore_ascii_case("OnCompanyOpen")
+                {
+                    self.reach_subscriber(o, k);
+                }
+            }
+        }
     }
 
     /// The codeunits the test runner runs around every test method ([`TEST_RUNNER_CODEUNITS`]): their OnRun is a root

@@ -1392,17 +1392,16 @@ impl HeldReads {
 /// All of it runs with the tables of `skipped` watched (`runtime::skipped_install_tables`): code that reads or writes the
 /// rows of install code that did not run to its end refuses the codeunit (review of al-runner PR 8119, probes n15, n16).
 ///
-/// `after_refusal`: the second open of a codeunit whose first one ended with [`NotOpened::retry_own_login`]
-/// (`login::decide`).
+/// `reopen`: how an open after one that ended with a retry opens ([`Reopen`]).
 pub(crate) fn test_session_company_open(
     lowered: &Lowered,
     session: &mut Session,
     disabled: bool,
     skipped: &[al_vm::SkippedInstall],
-    after_refusal: bool,
+    reopen: Reopen,
 ) -> Result<CompanyOpenWrites, NotOpened> {
     match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Marked, |s| {
-        let opened = open_test_session_company(lowered, s, disabled, after_refusal);
+        let opened = open_test_session_company(lowered, s, disabled, reopen);
         // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
         // closes on every exit.
         let end = s.store_mut().watch_window_end();
@@ -1425,7 +1424,7 @@ fn open_test_session_company(
     lowered: &Lowered,
     session: &mut Session,
     disabled: bool,
-    after_refusal: bool,
+    reopen: Reopen,
 ) -> Result<CompanyOpenWrites, NotOpened> {
     let engine = session.engine.clone();
     let objs = &lowered.program.objects;
@@ -1436,7 +1435,7 @@ fn open_test_session_company(
     // pin does not cover (`login::decide`).
     let watched = crate::login::watched(session, disabled);
     let mut decision = session.test_object.map_or(crate::login::Login::None, |t| {
-        crate::login::decide(&engine, lowered, t, watched, after_refusal)
+        crate::login::decide(&engine, lowered, t, watched, reopen.own_login)
     });
     // Microsoft's code raises OnRegisterAssistedSetup only while the checklist is not set up (the pin measured a session
     // where it was not, the file header of corpus:"LGN Login Checklist Tests", corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw): when it is, Microsoft's code decides (review of al-runner
@@ -1466,20 +1465,28 @@ fn open_test_session_company(
         _ => (&[], None, false),
     };
     let steps = crate::partner_login::steps(lowered, &engine.events, own, &partner);
-    // The subscribers to run, (object, routine); `None` for the login raised to the apps' own subscribers.
-    let mut subs: Vec<Option<(usize, usize)>> = Vec::new();
+    // The test session's OnAfterInitialization, raised where codeunit 151's OnCompanyOpen subscriber runs (`login_init.rs`).
+    let init = (!reopen.without_init)
+        .then(|| crate::login_init::step(lowered, session))
+        .flatten();
+    // The subscribers to run, (object, routine); `Login` for the login raised to the apps' own subscribers, `Init` for
+    // OnAfterInitialization.
+    let mut subs: Vec<OpenStep> = Vec::new();
     for event in ["oncompanyopen", "oncompanyopencompleted"] {
-        let mut of_event: Vec<(u32, Option<(usize, usize)>)> = engine
+        let mut of_event: Vec<(u32, OpenStep)> = engine
             .events
             .subscribers
             .get(&(al_vm::events::COMPANY_TRIGGERS, event.to_string()))
             .into_iter()
             .flatten()
             .filter(|s| !s.manual && (!lowered.dependency[s.object] || (raise && event == "oncompanyopencompleted")))
-            .map(|s| (objs[s.object].id.unwrap_or(0), Some((s.object, s.routine))))
+            .map(|s| (objs[s.object].id.unwrap_or(0), OpenStep::Sub(s.object, s.routine)))
             .collect();
         if event == "oncompanyopencompleted" && !steps.is_empty() {
-            of_event.push((crate::login::LOGIN_RAISER, None));
+            of_event.push((crate::login::LOGIN_RAISER, OpenStep::Login));
+        }
+        if event == "oncompanyopen" && init.is_some() {
+            of_event.push((crate::login::LOGIN_RAISER, OpenStep::Init));
         }
         of_event.sort_by_key(|&(id, _)| id);
         subs.extend(of_event.into_iter().map(|(_, s)| s));
@@ -1487,9 +1494,28 @@ fn open_test_session_company(
     wrote.raised = raise;
     let mut own_wrote = BTreeSet::new();
     for step in subs {
-        let Some((o, r)) = step else {
-            (own_wrote, wrote.partner_login) = own_login(lowered, session, &steps, watched, memo_alone)?;
-            continue;
+        let (o, r) = match step {
+            OpenStep::Sub(o, r) => (o, r),
+            OpenStep::Login => {
+                (own_wrote, wrote.partner_login) = own_login(lowered, session, &steps, watched, memo_alone)?;
+                continue;
+            }
+            OpenStep::Init => {
+                let Some(init) = &init else { continue };
+                let changed = crate::login_init::raise(lowered, session, init)?;
+                if !changed.is_empty() {
+                    wrote.tables.extend(changed);
+                    // The raise runs every subscriber in one call and only the union of their writes comes back: the
+                    // reason names them all (review of PR 9925, merge train 9939).
+                    let subscribers: Vec<String> = (init.event.subscribers.iter())
+                        .map(|&(o, r)| label(lowered, o, r))
+                        .collect();
+                    wrote
+                        .who
+                        .get_or_insert_with(|| format!("{} (OnAfterInitialization)", subscribers.join(" or ")));
+                }
+                continue;
+            }
         };
         let name = label(lowered, o, r);
         let who = format!("Company Triggers OnCompanyOpen(Completed) subscriber {name}");
@@ -1532,6 +1558,17 @@ fn open_test_session_company(
     Ok(wrote)
 }
 
+/// One step of the test session's company open ([`open_test_session_company`]).
+#[derive(Clone, Copy)]
+enum OpenStep {
+    /// A Company Triggers subscriber (object, routine).
+    Sub(usize, usize),
+    /// The login raised to the apps under test's own subscribers (`own_login`).
+    Login,
+    /// "System Initialization".`OnAfterInitialization` raised to them (`login_init.rs`).
+    Init,
+}
+
 /// Why the codeunit is not run when the test session opens the company, with what `--explain` shows for each of its tests
 /// (al-runner issue 8142): the stack that the call which did not end left from (`site`), or the subscriber refused at
 /// lowering (`refused_in`, object and routine). Both are empty for every other reason.
@@ -1545,6 +1582,31 @@ pub(crate) struct NotOpened {
     /// Microsoft's login code, raised with `login::Login::Raise { fallback: true }`, refused in Microsoft's code: the
     /// codeunit runs again from a new session with the apps under test's own login (`runtime::run`).
     pub retry_own_login: bool,
+    /// OnAfterInitialization, raised to the apps under test's subscribers, failed or left state other than what the entry
+    /// names (`login_init::raise`): the codeunit runs again from a new session that does not raise it, main's result
+    /// (`runtime::run`).
+    pub retry_without_init: bool,
+}
+
+/// How the test session opens the company again, on a new session, after an open that ended with a retry
+/// ([`NotOpened::retry_own_login`], [`NotOpened::retry_without_init`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Reopen {
+    /// With the apps under test's own login: `login::decide`'s `after_refusal`.
+    pub own_login: bool,
+    /// Without OnAfterInitialization (`login_init.rs`).
+    pub without_init: bool,
+}
+
+impl Reopen {
+    /// The next open after `not`, when `not` asks for a retry this open did not make yet.
+    pub(crate) fn after(self, not: &NotOpened) -> Option<Reopen> {
+        let next = Reopen {
+            own_login: self.own_login || not.retry_own_login,
+            without_init: self.without_init || not.retry_without_init,
+        };
+        (next != self).then_some(next)
+    }
 }
 
 impl From<String> for NotOpened {
@@ -1562,6 +1624,7 @@ impl NotOpened {
             refused_in: Some((o, r)),
             refusal: true,
             retry_own_login: false,
+            retry_without_init: false,
         }
     }
 
