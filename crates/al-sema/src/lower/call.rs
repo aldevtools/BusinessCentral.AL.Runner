@@ -616,7 +616,7 @@ impl Lowerer<'_> {
                     other => Err(format!("MaxStrLen of a value of type {other}")),
                 }
             }
-            Some(Res::Builtin(id)) if id.starts_with("System.ArrayLen#") => self.array_len(&id, &args),
+            Some(Res::Builtin(id)) if id.starts_with("System.ArrayLen#") => self.array_len(&id, args),
             // Refused when it runs, so code that never reaches it still runs: Base Application's Item Picture page exports in an
             // action's trigger, which a test that only opens an Item Card never invokes. What the call writes is not pinned (the
             // corpus skips it: streams/media/P102Media.al line 5).

@@ -34,7 +34,10 @@ impl<'a> Lowerer<'a> {
             Some(n) => Ok(ir::Expr::Const(ir::Const::Integer(*n as i32))),
             // A dimension outside the array raises when the call runs (collections/Arrays.al:ArrayLen_Values
             // `dim 3 of 2d`, `dim 0`).
-            None => builtin(id, dimension_and_lengths(ir::Expr::Const(ir::Const::Integer(dim)), &dims)),
+            None => builtin(
+                id,
+                dimension_and_lengths(ir::Expr::Const(ir::Const::Integer(dim)), &dims),
+            ),
         }
     }
 
@@ -53,7 +56,9 @@ impl<'a> Lowerer<'a> {
     ) -> L<ir::Expr> {
         let dim_ty = self.ty_of(d);
         if dim_ty != Ty::Integer {
-            return Err(format!("ArrayLen with a dimension of type {dim_ty} that is not a constant"));
+            return Err(format!(
+                "ArrayLen with a dimension of type {dim_ty} that is not a constant"
+            ));
         }
         if arg.kind() != SyntaxKind::NameRef {
             return Err("ArrayLen of an array that is not a variable, with a dimension that is not a constant".into());
@@ -79,7 +84,10 @@ impl<'a> Lowerer<'a> {
 /// The arguments of a call that picks a dimension of a declared shape: the dimension, then the length of each dimension.
 fn dimension_and_lengths(dim: ir::Expr, dims: &[u32]) -> Vec<ir::Arg> {
     std::iter::once(ir::Arg::Value(dim))
-        .chain(dims.iter().map(|n| ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(*n as i32)))))
+        .chain(
+            dims.iter()
+                .map(|n| ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(*n as i32)))),
+        )
         .collect()
 }
 
