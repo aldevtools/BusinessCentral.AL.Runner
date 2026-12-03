@@ -15,8 +15,10 @@
 //! number by first sight, its globals once; an array and a List element by element with runs of equal elements once (a
 //! List with its change count); a Dictionary entry by entry as stored; a Record and a RecordRef by one rule (`record`):
 //! a temporary table by its number by first sight (its rows once), a real one by its id, and everything the variable
-//! carries (view, position, buffer, marks, load state, company, its table globals' instances; its own read as whether
-//! its counts are current); a FieldRef and a KeyRef by their record buffer and index; a RecordRef not open or closed as
+//! carries (view, position, buffer, marks, load state, company, its table globals' instances; every stamp of a session
+//! counter it holds, its own read, row origin, held version and probed source, as its relation to the same counter now,
+//! never as the number, which counts what the session did before: the runtime reads such a stamp only against that
+//! counter, runner issue 10224); a FieldRef and a KeyRef by their record buffer and index; a RecordRef not open or closed as
 //! that; JSON and XML nodes by their tree (a node reached from a variable with the node it hangs in); HTTP messages,
 //! content and headers, ErrorInfo, FilterPageBuilder and a query by their state with the values and handles they hold
 //! by these rules; text, TextBuilder, Version, Notification, ModuleInfo and the other plain library states by value;
@@ -51,6 +53,12 @@ pub(crate) fn compared(r: &RecordState) -> RecordState {
     view.temp_id = None;
     view.methods = Default::default();
     view
+}
+
+/// How far session counter `now` moved since a stamp took it as `then` (negative: the stamp is of a later value, which
+/// no reader expects, written as it is).
+fn since(now: u64, then: u64) -> i128 {
+    i128::from(now) - i128::from(then)
 }
 
 /// The renderer of one [`Session::state_lines`] call: what it numbered, and the lines it wrote for them.
@@ -322,18 +330,18 @@ impl<'a> Render<'a> {
             _ => return Err("Record whose temporary flag and table disagree".into()),
         };
         // The view leaves out what a clone does not copy (the table globals, rendered below, the own read and the probed
-        // source).
+        // source) and the stamps of the session's counters, written below as their relation to the counters now.
         let mut view = compared(&r);
-        let origin = view
-            .row_origin
-            .as_mut()
-            .map(|o| self.version_of(temp, std::mem::take(&mut o.version)));
+        view.row_origin = None;
+        view.version_entry = Default::default();
+        let origin = r.row_origin.as_ref().map(|o| self.origin(o, temp));
         let mut text = format!(
-            "{table}: {} origin version {} own read {} probed {}",
+            "{table}: {} origin version {} held version {} own read {} probed {}",
             content(&view),
             origin.unwrap_or_else(|| "none".into()),
+            self.held_version(&r, temp),
             self.own_read(&r, temp),
-            content(&r.probed_source)
+            crate::blob_transfer::probed_reading(&r, self.session.commits)
         );
         for (what, set) in [
             ("globals", r.globals.instances()),
@@ -367,6 +375,114 @@ impl<'a> Render<'a> {
         let version = m.version.map(|v| self.version_of(temp, v));
         let facts = (m.got, m.cleared, &m.system_id, version, current);
         format!("(got, cleared, SystemId, version, current) {}", content(&facts))
+    }
+
+    /// Where a buffer's row version came from (`RecordState::row_origin`): its version by `version_of`, the commit count
+    /// then as the Commits since (the stale-buffer rules read it only as equal to the count now or one less,
+    /// `stale_buffer_origin.rs`, `locking_read_cells.rs`), the write log position by `log_mark`, the rest as it is.
+    fn origin(&self, o: &al_builtins::value::RowOrigin, temp: Option<usize>) -> String {
+        let al_builtins::value::RowOrigin {
+            own_write,
+            version,
+            commits,
+            read_in_write_tx,
+            lock_only,
+            own_modified,
+            from_find,
+            read_by,
+            read_at,
+        } = *o;
+        let facts = (
+            own_write,
+            since(self.session.commits, commits),
+            read_in_write_tx,
+            lock_only,
+            own_modified,
+            from_find,
+            read_by,
+            read_at.map(|m| self.log_mark(m)),
+        );
+        format!("{} {}", self.version_of(temp, version), content(&facts))
+    }
+
+    /// A position in the open transaction's write log (`WriteLogMark`): the runtime reads it only through
+    /// `TxState::writes_since`, as no position once a transaction ended since, else the writes after it. Written as that:
+    /// "ended", "nothing since" when no write followed, else the position and the log's length (the writes after it are
+    /// the open transaction's, not the record's).
+    fn log_mark(&self, m: al_builtins::value::WriteLogMark) -> String {
+        let (ended, len) = m.parts();
+        let tx = &self.session.tx;
+        match (ended == tx.ended, len == tx.open.writes.len()) {
+            (false, _) => "ended".into(),
+            (true, true) => "nothing since".into(),
+            (true, false) => format!("at {len} of {} ended {ended}", tx.open.writes.len()),
+        }
+    }
+
+    /// The row version a buffer holds for the failed-Insert Modify and the xRec of a nested Validate
+    /// (`RecordState::version_entry`, read by `version_entry.rs` and `nested_validate.rs`). Every counter the source
+    /// stamped is read only against the same counter now (equal, one more, a difference of two such stamps): written as
+    /// the distance to the counter now. The write log position is read only while no Commit and no rollback ran since:
+    /// "ended" after one, else "nothing since" or the position and the log's length.
+    fn held_version(&self, r: &RecordState, temp: Option<usize>) -> String {
+        let Some(h) = &r.version_entry.0 else {
+            return "none".into();
+        };
+        let al_builtins::value::HeldVersion {
+            source,
+            via,
+            failed_inserts,
+            failed_insert_before_copy,
+            deleted,
+            fields_replaced,
+            carried_from,
+        } = h;
+        let al_builtins::value::VersionSource {
+            version,
+            key,
+            how,
+            table_written,
+            company,
+            tests,
+            commits,
+            rollbacks,
+            writes,
+            log,
+        } = &**source;
+        let s = self.session;
+        let counts = &s.tx.write_counts;
+        let [all, unmeasured, of_table] = counts.now(r.table, company);
+        let open = s.tx.open.writes.len();
+        let log = match (s.commits == *commits && s.rollbacks == *rollbacks, *log == open) {
+            (false, _) => "ended".to_string(),
+            (true, true) => "nothing since".to_string(),
+            (true, false) => format!("at {log} of {open} commits {commits} rollbacks {rollbacks}"),
+        };
+        let stamped = (
+            since(u64::from(s.pages.test_methods_started), u64::from(*tests)),
+            since(s.commits, *commits),
+            since(s.rollbacks, *rollbacks),
+            [
+                since(all, writes[0]),
+                since(unmeasured, writes[1]),
+                since(of_table, writes[2]),
+                since(counts.at_commit, writes[0]),
+            ],
+            log,
+        );
+        let held = (
+            via,
+            failed_inserts,
+            failed_insert_before_copy,
+            deleted,
+            fields_replaced,
+            carried_from,
+        );
+        format!(
+            "{} {}",
+            self.version_of(temp, *version),
+            content(&((key, how, table_written, company), stamped, held))
+        )
     }
 
     /// The number of temporary table `id`; on first sight its rows are written (`MemStore::export_current`).
@@ -411,12 +527,12 @@ impl<'a> Render<'a> {
         })
     }
 
-    /// A row version a buffer of temporary table `temp` (by number) holds as its origin or own read. The runtime compares
-    /// it only for equality, with row versions of the same store or the buffer's own SystemRowVersion (`stale_rule.rs`,
-    /// `assigned_audit.rs`, `stale_own_modify.rs`), and AL code never reads it: written as the row of that table that
-    /// stores it (its place among the rows written, `temp table <n> row` lines), which does not depend on how many writes
-    /// the session made before. Two equal texts still hold equal numbers, as the row's line writes its stored number. The
-    /// number where no row of the table stores it, or the buffer is of a real table.
+    /// A row version a buffer of temporary table `temp` (by number) holds as its origin, held version or own read. The
+    /// runtime compares it only for equality, with row versions of the same store or the buffer's own SystemRowVersion
+    /// (`stale_rule.rs`, `assigned_audit.rs`, `stale_own_modify.rs`), and AL code never reads it: written as the row of
+    /// that table that stores it (its place among the rows written, `temp table <n> row` lines), which does not depend
+    /// on how many writes the session made before. Two equal texts still hold equal numbers, as the row's line writes
+    /// its stored number. The number where no row of the table stores it, or the buffer is of a real table.
     fn version_of(&self, temp: Option<usize>, v: i64) -> String {
         match temp.and_then(|n| self.rows_by_version.get(&(n, v)).map(|k| (n, k))) {
             Some((n, k)) => format!("row {k} of temp table {n}"),
