@@ -1923,6 +1923,9 @@ pub struct ModuleInfoState {
     /// The module BC makes up for the null app id: only its data version is pinned
     /// (corpus:"Probe Environment Contracts"/EnvironmentInformation_Name_AndApplicationFamily, corpus:"Probe Environment Contracts"/EnvironmentInformation_CanStartSession_AndPowerPlatformEnvironment); the other properties are refused.
     pub synthesized: bool,
+    /// The assumption a read of `dependencies` rests on: the list differs without the dependencies a corpus run added
+    /// for the app's floors (al-vm `app_graph.rs`, `application-floor-implies-dependencies`). `None` for every other list.
+    pub dependencies_assume: Option<crate::assumptions::Assumption>,
 }
 
 /// The global variables of one codeunit instance.

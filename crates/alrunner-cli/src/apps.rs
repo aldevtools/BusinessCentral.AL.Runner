@@ -101,6 +101,8 @@ pub fn load(path: &Path, build: Option<&str>) -> Result<AppInput, String> {
         package_data: al_deps::load::ships_package_data(path),
         package_data_files: al_deps::load::package_data_files(path).map_err(|e| e.to_string())?,
         web_services: al_deps::load::web_services_xml(path),
+        // al-runner keeps its own rule for an app with floors and names no implied dependencies (al-runner issue 10028).
+        implied_dependencies: Vec::new(),
         translation_files: Vec::new(),
         // A package's translation files are read on demand; a folder's are read with its app.json below.
         translation_source: (path.is_file() && al_deps::load::ships_translations(path)).then(|| {

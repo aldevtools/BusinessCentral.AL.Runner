@@ -1,0 +1,3 @@
+# key	entry
+# Run by al-runner: main and head agree, clean, no id. al-runner never takes the corpus path, where the head
+# flags a test only when an answer it uses differs without the implied dependency (al-vm app_graph.rs).
