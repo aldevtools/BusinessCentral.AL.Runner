@@ -39,12 +39,12 @@ fn issue_10024_literal_on_a_related_control_of_a_sorted_page_keeps_main() {
 }
 
 /// The cells of corpus pull request 1872 pass: each literal shape on 1761's sorted pages with one property kind (LT NA2),
-/// 1847's two literal controls before the Name and before the Value control (LT NB3), and two literal controls before the
-/// Value control, before the Name control and after the last control on the sorted page with every property kind (LT NB4). A
+/// 1847's two literal controls in the other slots (LT NB3), and two literal controls in every slot of the sorted page with
+/// every property kind (LT NB4). A
 /// cell with a literal control is flagged with the literal entry; the copied base cells of 1761 are not.
 #[test]
 fn issue_10040_sorted_literal_kinds_and_slots_cells() {
-    for (codeunit, n) in [("LT NA2 Tests", 28), ("LT NB3 Tests", 3), ("LT NB4 Tests", 4)] {
+    for (codeunit, n) in [("LT NA2 Tests", 28), ("LT NB3 Tests", 5), ("LT NB4 Tests", 6)] {
         let o = super::outside_fb_8712::outcomes(KINDS, codeunit);
         assert_eq!(o.len(), n, "{codeunit}");
         for (name, r, marks) in &o {

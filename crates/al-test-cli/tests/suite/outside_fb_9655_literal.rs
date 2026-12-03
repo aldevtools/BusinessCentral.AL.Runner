@@ -203,12 +203,18 @@ const RELATION_SHAPES: &str =
     include_str!("../../../../tests/neighbors/9655-literal-properties/src/RelationShapeNeighbors.al");
 
 /// The cells of corpus pull request 1871 pass: each literal shape on 1682's pages with one property kind (LT NA1), 1692's two
-/// literal controls before the Name and before the Value control (LT NB1), and the two literal controls before the Name control
-/// and after the last control on the page with every property kind (LT NB2). A cell with a literal control is flagged with the
-/// literal entry; the copied base cells of 1682 are not.
+/// literal controls in the other slots (LT NB1), the two literal controls in the other slots of the page with every property
+/// kind (LT NB2), and the Remark pair in the other slots beside 1737's landing and later relations (LT NB5, LT NB6). A cell
+/// with a literal control is flagged with the literal entry; the copied base cells of 1682 and 1737 are not.
 #[test]
 fn issue_9666_literal_kinds_and_slots_cells() {
-    for (codeunit, n) in [("LT NA1 Tests", 28), ("LT NB1 Tests", 3), ("LT NB2 Tests", 3)] {
+    for (codeunit, n) in [
+        ("LT NA1 Tests", 28),
+        ("LT NB1 Tests", 5),
+        ("LT NB2 Tests", 5),
+        ("LT NB5 Tests", 4),
+        ("LT NB6 Tests", 4),
+    ] {
         let o = super::outside_fb_8712::outcomes(KINDS, codeunit);
         assert_eq!(o.len(), n, "{codeunit}");
         for (name, r, marks) in &o {

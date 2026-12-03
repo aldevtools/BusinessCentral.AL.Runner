@@ -313,8 +313,12 @@ impl Session {
         // true with Style = None (ListNewLineExtraCodeCodedLiteralPropertiesBesideRelation.al, corpus pull request 1857,
         // :577-:651 and :1176-:1253); and beside no array-element control and no cue-group part. Where they stand among the
         // controls is free: ListNewLineExtraCodeCodedPagePropertiesLiteralKinds.al (corpus pull request 1871, open) measures
-        // them before the landing control (:6365, :7308), before the Value control (:6379, and on each page with one property
-        // kind :1096-:1460) and after the last control (:7322), with the reads of 1692. Other compositions are the
+        // them before the landing control (:6374, :7659), right after the Value control (:6388, :7687), before it (:6416, and on
+        // each page with one property kind :1105-:1469), after the last control (:7673), split between the first and the last
+        // slot (:6402, :7701), and the Remark pair beside a TableRelation in those slots (:9213-:9243, :10253-:10281), with the
+        // reads of 1692; ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al (corpus pull request 1872, open)
+        // measures the same slots on the sorted pages (:6423-:6465, :7742-:7784, and on each sorted page with one property kind
+        // :1115-:1479). Other compositions are the
         // neighbors NewLine_TwoLiteralControlsInAnotherPairing, NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
         // NewLine_LiteralControlBesideAnArrayElementControl and NewLine_LiteralControlBesideACueGroupPart.
         let literal_controls: Vec<&ir::Control> = Self::literal_controls(page).collect();
@@ -327,14 +331,15 @@ impl Session {
                     sets,
                     [Some(EditableStyle | Editable | Style | Hidden)] | [Some(EditableStyle), Some(HiddenEditable)]
                 );
-                // Beside a control with a TableRelation 1857 measures only the Remark pair without a trigger of its own, beside
-                // 1737's relations, whose landing field has no relation of its own (the neighbors
+                // Beside a control with a TableRelation 1857 measures only the Remark pair without a trigger of its own
+                // (ListNewLineExtraCodeCodedLiteralPropertiesBesideRelation.al:305), beside 1737's relations on the control
+                // (:293), whose table field has no relation of its own (:32) (the neighbors
                 // NewLine_LiteralControlWithItsOwnOnValidateBesideALandingRelation,
                 // NewLine_LiteralControlBesideALandingFieldWithItsOwnRelation and
                 // NewLine_LiteralEditableTrueAloneBesideALandingRelation, which BC 29.1 shows and saves, 3 runs of 3). Not on a
                 // sorted page: 1857's relation cells have no view (review of al-runner PR 10040, 2026-12-03; the neighbor
                 // NewLine_SortedViewLiteralControlBesideALandingRelation, which BC 29.1 shows and saves, 3 runs of 3).
-                let beside_relation = !related_page
+                let relation_composition_measured = !related_page
                     || (!sorted_wide
                         && matches!(sets, [Some(EditableStyle)])
                         && literal_controls.iter().all(|c| c.triggers.is_empty())
@@ -342,7 +347,7 @@ impl Session {
                             c.prop("tablerelation").is_some() && Self::coded_field_has_relation(&engine, c, &table)
                         }));
                 measured
-                    && beside_relation
+                    && relation_composition_measured
                     && !Self::coded_array_element_page(&engine, st)
                     && !Self::coded_cue_part(&engine, st)
             }
@@ -1081,14 +1086,10 @@ impl Session {
             return false;
         };
         let engine = self.engine();
-        let Some(&ir::Binding::Field(f)) = page_of(&engine, st).controls.get(idx).map(|c| &c.binding) else {
-            return false;
-        };
-        engine.program.objects[table.object as usize]
-            .table
-            .as_ref()
-            .and_then(|t| t.fields.get(f))
-            .is_some_and(|d| d.relation)
+        page_of(&engine, st)
+            .controls
+            .get(idx)
+            .is_some_and(|c| Self::coded_field_has_relation(&engine, c, &table))
     }
 
     /// Whether a control with a TableRelation is the measured relation shape of the landing control
@@ -1422,10 +1423,15 @@ fn global_type<'a>(globals: &'a [ir::Slot], name: &str) -> Option<&'a RtType> {
 /// A set of the literals of `literal_prop` that a control of the cells carries (`Session::literal_set`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LiteralSet {
+    /// Editable = true and Style = None (ListNewLineExtraCodeCodedLiteralProperties.al:296).
     EditableStyle,
+    /// Visible = false and Editable = true (:297).
     HiddenEditable,
+    /// Editable = true alone (:439).
     Editable,
+    /// Style = None alone (:581).
     Style,
+    /// Visible = false alone (:723).
     Hidden,
 }
 

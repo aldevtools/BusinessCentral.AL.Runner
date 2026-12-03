@@ -4,13 +4,13 @@
 //   field's OnValidate inserts the page's new line, with a sorted SourceTableView, with no property kind, one kind or every
 //   kind of page, control, action or part property, and whose field controls carry Editable = true, Visible = false and Style =
 //   None as literals, are what is under test
-// Fixtures used: own tables 81168 to 81170, 81184 to 81186, 81361 to 81363, pages 81173 to 81175, 81177, 81180, 81182, 81189 to
-//   81191, 81193, 81196, 81198, 81200, 81366 to 81368, 81370 to 81373, 81375, 81377, 81379, 81382, 81384, 81386, 81388, 81390,
-//   81392, 81394, 81396, 81398, 81400, 81402, 81404, 81406, 81408, 81410, 81412, 81414, 81416, 81418, 81420, 81422, 81424,
-//   81426, 81428, codeunits 81171 and 81172, 81176, 81178, 81181, 81183, 81187 and 81188, 81192, 81194, 81197, 81199, 81201,
-//   81364 and 81365, 81369, 81374, 81376, 81378, 81380, 81383, 81385, 81387, 81389, 81391, 81393, 81395, 81397, 81399, 81401,
-//   81403, 81405, 81407, 81409, 81411, 81413, 81415, 81417, 81419, 81421, 81423, 81425, 81427, 81429, test codeunits 81179,
-//   81195, 81381
+// Fixtures used: own tables 81168 to 81170, 81188 to 81190, 81361 to 81363, pages 81173 to 81175, 81177, 81180, 81182, 81184,
+//   81186, 81193 to 81195, 81197, 81200, 81202, 81204, 81206, 81208, 81366 to 81368, 81370 to 81373, 81375, 81377, 81379,
+//   81382, 81384, 81386, 81388, 81390, 81392, 81394, 81396, 81398, 81400, 81402, 81404, 81406, 81408, 81410, 81412, 81414,
+//   81416, 81418, 81420, 81422, 81424, 81426, 81428, codeunits 81171 and 81172, 81176, 81178, 81181, 81183, 81185, 81187, 81191
+//   and 81192, 81196, 81198, 81201, 81203, 81205, 81207, 81209, 81364 and 81365, 81369, 81374, 81376, 81378, 81380, 81383,
+//   81385, 81387, 81389, 81391, 81393, 81395, 81397, 81399, 81401, 81403, 81405, 81407, 81409, 81411, 81413, 81415, 81417,
+//   81419, 81421, 81423, 81425, 81427, 81429, test codeunits 81179, 81199, 81381
 // Probe (coordinator review of al-runner pull request 10040, 2026-12-03): the objects and tests of
 //   ListNewLineExtraCodeCodedSortedViewPageProperties.al (pull request 1761, prefix LT NA2 here) without its page with every
 //   property kind: its four pages with one property kind each and their cells :1332, :1346, :1360 and :1374, line for line,
@@ -21,19 +21,20 @@
 //   control carrying Visible = false and Editable = true (:296-:297); the Remark and Hint fields are added to the line table
 //   and Remark is read after the Value SetValue where 1692 reads it. Then the objects of
 //   ListNewLineExtraCodeCodedSortedViewLiteralProperties.al (pull request 1847): its sorted repro (prefix LT NB3 here, the page
-//   :272 and its cell :855) with its two literal controls moved from after the last control to before the Name control and to
-//   before the Value control; and its sorted page with every property kind (prefix LT NB4 here, the page :2343 and its cell
-//   :2591, the Remark pair before the Value control) with the Hint control carrying Visible = false and Editable = true after
-//   the Remark pair, and with both before the Name control and after the last control. The readings and the expected values are
-//   those of 1761 and 1847. Measured on a local BC 29.1 OnPrem w1 container.
+//   :272 and its cell :855) with its two literal controls moved from after the last control to before the Name control, right
+//   after the Value control, before the Value control, and split with Remark before the Name control and Hint after the last
+//   control; and its sorted page with every property kind (prefix LT NB4 here, the page :2343 and its cell :2591, the Remark
+//   pair before the Value control) with the Hint control carrying Visible = false and Editable = true after the Remark pair,
+//   and with both before the Name control, after the last control, right after the Value control, and split the same way. The
+//   readings and the expected values are those of 1761 and 1847. Measured on a local BC 29.1 OnPrem w1 container.
 // Not measured: a test that reads or writes the hidden control (BC answers that the field is not found), a SetValue into a
 //   control that carries one of the literals, the literals on a control bound to a variable, other sets of literals on one
 //   control, more than two literal controls, another property on a literal control, a Style value other than None and Strong,
 //   Visible as a literal on a part's control, a literal on a control with a TableRelation, a literal control beside a control
 //   with a TableRelation, an array-element control or a cue-group part, two or three property kinds without the others, on the
-//   pages with one kind a literal control in another slot than before the Value control, on the page with every kind a literal
-//   control between the Value control and its last control; and from 1761, a descending view, a view on two fields, a view on
-//   the primary key or a secondary key written out, and a view with filters.
+//   pages with one kind a literal control in another slot than before the Value control, a literal control between two controls
+//   after the Value control; and from 1761, a descending view, a view on two fields, a view on the primary key or a secondary
+//   key written out, and a view with filters.
 // BC versions: 27, 28, 29
 // ListNewLineExtraCodeCodedSortedViewPageProperties.al without its page with every property kind (prefix LT NA2 here), with
 // its pages with one kind each copied once per literal shape.
@@ -6432,6 +6433,34 @@ codeunit 81179 "LT NB3 Tests"
     end;
 
     [Test]
+    [HandlerFunctions('AfterHandler')]
+    procedure NewLine_ControlsWithLiteralEditableVisibleAndStyleAfterTheValueControl_ShowsAndSavesTheRow()
+    var
+        Opener: Codeunit "LT NB3 After Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 remark= ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('SplitHandler')]
+    procedure NewLine_ControlsWithLiteralEditableVisibleAndStyleSplitBeforeTheNameControlAndAfterTheLastControl_ShowsAndSavesTheRow()
+    var
+        Opener: Codeunit "LT NB3 Split Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 remark= ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
     [HandlerFunctions('MiddleHandler')]
     procedure NewLine_ControlsWithLiteralEditableVisibleAndStyleBeforeTheValueControl_ShowsAndSavesTheRow()
     var
@@ -6461,6 +6490,34 @@ codeunit 81179 "LT NB3 Tests"
 
     [ModalPageHandler]
     procedure FirstHandler(var Lines: TestPage "LT NB3 First Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'remark=' + Lines.Remark.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure AfterHandler(var Lines: TestPage "LT NB3 After Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'remark=' + Lines.Remark.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure SplitHandler(var Lines: TestPage "LT NB3 Split Lines")
     begin
         Lines.New();
         Lines.Name.SetValue('A');
@@ -6684,8 +6741,296 @@ codeunit 81181 "LT NB3 First Opener"
     end;
 }
 
+// The sorted repro's page with its two literal controls right after the Value control.
+page 81182 "LT NB3 After Lines"
+{
+    PageType = List;
+    SourceTable = "LT NB3 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT NB3 Stamper";
+                        Applier: Codeunit "LT NB3 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Remark; Rec.Remark) { ApplicationArea = All; Editable = true; Style = None; }
+                field(Hint; Rec.Hint) { ApplicationArea = All; Visible = false; Editable = true; }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT NB3 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT NB3 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT NB3 Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT NB3 Line")
+    var
+        Other: Record "LT NB3 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        Kind: Text;
+}
+
+codeunit 81183 "LT NB3 After Opener"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT NB3 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT NB3 After Lines", Line);
+    end;
+}
+
+// The sorted repro's page with its Remark control before the Name control and its Hint control after the last control.
+page 81184 "LT NB3 Split Lines"
+{
+    PageType = List;
+    SourceTable = "LT NB3 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Remark; Rec.Remark) { ApplicationArea = All; Editable = true; Style = None; }
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT NB3 Stamper";
+                        Applier: Codeunit "LT NB3 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+                field(Hint; Rec.Hint) { ApplicationArea = All; Visible = false; Editable = true; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT NB3 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT NB3 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT NB3 Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT NB3 Line")
+    var
+        Other: Record "LT NB3 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        Kind: Text;
+}
+
+codeunit 81185 "LT NB3 Split Opener"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT NB3 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT NB3 Split Lines", Line);
+    end;
+}
+
 // The sorted repro's page with its two literal controls before the Value control.
-page 81182 "LT NB3 Middle Lines"
+page 81186 "LT NB3 Middle Lines"
 {
     PageType = List;
     SourceTable = "LT NB3 Line";
@@ -6817,7 +7162,7 @@ page 81182 "LT NB3 Middle Lines"
         Kind: Text;
 }
 
-codeunit 81183 "LT NB3 Middle Opener"
+codeunit 81187 "LT NB3 Middle Opener"
 {
     procedure Open(GroupCode: Code[10])
     var
@@ -6830,7 +7175,7 @@ codeunit 81183 "LT NB3 Middle Opener"
 
 // The sorted page with every property kind of ListNewLineExtraCodeCodedSortedViewLiteralProperties.al (prefix LT NB4 here)
 // with two literal controls, in its slot and in the others.
-table 81184 "LT NB4 Line"
+table 81188 "LT NB4 Line"
 {
     DataClassification = CustomerContent;
 
@@ -6897,7 +7242,7 @@ table 81184 "LT NB4 Line"
     end;
 }
 
-table 81185 "LT NB4 Detail"
+table 81189 "LT NB4 Detail"
 {
     DataClassification = CustomerContent;
 
@@ -6914,7 +7259,7 @@ table 81185 "LT NB4 Detail"
     }
 }
 
-table 81186 "LT NB4 Stamp"
+table 81190 "LT NB4 Stamp"
 {
     DataClassification = CustomerContent;
 
@@ -6932,7 +7277,7 @@ table 81186 "LT NB4 Stamp"
 }
 
 // Marks a line as applied, through the record it is given.
-codeunit 81187 "LT NB4 Applier"
+codeunit 81191 "LT NB4 Applier"
 {
     procedure Apply(var Line: Record "LT NB4 Line")
     begin
@@ -6942,7 +7287,7 @@ codeunit 81187 "LT NB4 Applier"
 }
 
 // Writes a stamp row for the line into another table.
-codeunit 81188 "LT NB4 Stamper"
+codeunit 81192 "LT NB4 Stamper"
 {
     procedure Stamp(Line: Record "LT NB4 Line")
     var
@@ -6956,7 +7301,7 @@ codeunit 81188 "LT NB4 Stamper"
 }
 
 // FactBox 1: shows the line's fields and a variable its OnAfterGetRecord sets.
-page 81189 "LT NB4 Info"
+page 81193 "LT NB4 Info"
 {
     Caption = 'Line Info';
     Editable = false;
@@ -6986,7 +7331,7 @@ page 81189 "LT NB4 Info"
 }
 
 // FactBox 2: a field and an action.
-page 81190 "LT NB4 Picture"
+page 81194 "LT NB4 Picture"
 {
     Caption = 'Line Picture';
     Editable = false;
@@ -7026,7 +7371,7 @@ page 81190 "LT NB4 Picture"
 }
 
 // FactBox 3: counts the line's detail rows in a page background task.
-page 81191 "LT NB4 Usage"
+page 81195 "LT NB4 Usage"
 {
     Caption = 'Line Usage';
     Editable = false;
@@ -7096,7 +7441,7 @@ page 81191 "LT NB4 Usage"
         TempTotal: Record "LT NB4 Detail" temporary;
 }
 
-codeunit 81192 "LT NB4 Usage Task"
+codeunit 81196 "LT NB4 Usage Task"
 {
     trigger OnRun()
     var
@@ -7118,7 +7463,7 @@ codeunit 81192 "LT NB4 Usage Task"
 // table procedure, saves the row, reads it again, writes another table, passes Rec to a codeunit that sets Status and modifies it,
 // calls a procedure of a FactBox and updates the page.
 // A Remark control carries Editable = true and Style = None as literals.
-page 81193 "LT NB4 Lines"
+page 81197 "LT NB4 Lines"
 {
     AutoSplitKey = true;
     Caption = 'Lines';
@@ -7344,7 +7689,7 @@ page 81193 "LT NB4 Lines"
         KindHeader: array[2] of Text[30];
 }
 
-codeunit 81194 "LT NB4 Opener"
+codeunit 81198 "LT NB4 Opener"
 {
     procedure Open(GroupCode: Code[10])
     var
@@ -7355,7 +7700,7 @@ codeunit 81194 "LT NB4 Opener"
     end;
 }
 
-codeunit 81195 "LT NB4 Tests"
+codeunit 81199 "LT NB4 Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -7420,6 +7765,34 @@ codeunit 81195 "LT NB4 Tests"
         Check('stamps', 'Value V;', Stamps());
     end;
 
+    [Test]
+    [HandlerFunctions('AfterHandler')]
+    procedure NewLine_PageWithEveryPropertyKindAndTwoLiteralControlsAfterTheValueControl_ShowsAndSavesTheRow()
+    var
+        Opener: Codeunit "LT NB4 After Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 remark= ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('SplitHandler')]
+    procedure NewLine_PageWithEveryPropertyKindAndTwoLiteralControlsSplitFirstAndLast_ShowsAndSavesTheRow()
+    var
+        Opener: Codeunit "LT NB4 Split Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 remark= ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
     [ModalPageHandler]
     procedure LinesHandler(var Lines: TestPage "LT NB4 Lines")
     begin
@@ -7464,6 +7837,34 @@ codeunit 81195 "LT NB4 Tests"
 
     [ModalPageHandler]
     procedure LastHandler(var Lines: TestPage "LT NB4 Last Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'remark=' + Lines.Remark.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure AfterHandler(var Lines: TestPage "LT NB4 After Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'remark=' + Lines.Remark.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure SplitHandler(var Lines: TestPage "LT NB4 Split Lines")
     begin
         Lines.New();
         Lines.Name.SetValue('A');
@@ -7531,7 +7932,7 @@ codeunit 81195 "LT NB4 Tests"
 
 // The sorted page with every property kind with the Hint control of ListNewLineExtraCodeCodedLiteralProperties.al :297 after
 // its Remark pair; the test never reads Hint.
-page 81196 "LT NB4 Two Lines"
+page 81200 "LT NB4 Two Lines"
 {
     AutoSplitKey = true;
     Caption = 'Lines';
@@ -7758,7 +8159,7 @@ page 81196 "LT NB4 Two Lines"
         KindHeader: array[2] of Text[30];
 }
 
-codeunit 81197 "LT NB4 Two Opener"
+codeunit 81201 "LT NB4 Two Opener"
 {
     procedure Open(GroupCode: Code[10])
     var
@@ -7771,7 +8172,7 @@ codeunit 81197 "LT NB4 Two Opener"
 
 // The sorted page with every property kind with its Remark pair and the Hint control before the Name control; the test never
 // reads Hint.
-page 81198 "LT NB4 First Lines"
+page 81202 "LT NB4 First Lines"
 {
     AutoSplitKey = true;
     Caption = 'Lines';
@@ -7998,7 +8399,7 @@ page 81198 "LT NB4 First Lines"
         KindHeader: array[2] of Text[30];
 }
 
-codeunit 81199 "LT NB4 First Opener"
+codeunit 81203 "LT NB4 First Opener"
 {
     procedure Open(GroupCode: Code[10])
     var
@@ -8011,7 +8412,7 @@ codeunit 81199 "LT NB4 First Opener"
 
 // The sorted page with every property kind with its Remark pair and the Hint control after its last control; the test never
 // reads Hint.
-page 81200 "LT NB4 Last Lines"
+page 81204 "LT NB4 Last Lines"
 {
     AutoSplitKey = true;
     Caption = 'Lines';
@@ -8238,7 +8639,7 @@ page 81200 "LT NB4 Last Lines"
         KindHeader: array[2] of Text[30];
 }
 
-codeunit 81201 "LT NB4 Last Opener"
+codeunit 81205 "LT NB4 Last Opener"
 {
     procedure Open(GroupCode: Code[10])
     var
@@ -8246,5 +8647,485 @@ codeunit 81201 "LT NB4 Last Opener"
     begin
         Line.SetRange("Group Code", GroupCode);
         Page.RunModal(Page::"LT NB4 Last Lines", Line);
+    end;
+}
+
+// The sorted page with every property kind with its Remark pair and the Hint control right after the Value control; the test
+// never reads Hint.
+page 81206 "LT NB4 After Lines"
+{
+    AutoSplitKey = true;
+    Caption = 'Lines';
+    Editable = true;
+    PageType = List;
+    SourceTable = "LT NB4 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    UsageCategory = None;
+    ApplicationArea = All;
+    Extensible = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                IndentationColumn = 0;
+                Caption = 'Lines';
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+                    StyleExpr = Rec."Style Text";
+                    ToolTip = 'Specifies the name.';
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Note';
+                    ToolTip = 'Specifies the note.';
+                    Visible = NoteVisible;
+                }
+                field(Mark; Rec.Mark)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Mark';
+                    Visible = (Rec.Status <> 'Hidden');
+                }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+                    Editable = ValueEditable;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT NB4 Stamper";
+                        Applier: Codeunit "LT NB4 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Remark; Rec.Remark) { ApplicationArea = All; Editable = true; Style = None; }
+                field(Hint; Rec.Hint) { ApplicationArea = All; Visible = false; Editable = true; }
+                field(Shown; Rec.Shown)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Shown';
+                    Style = Strong;
+                    DrillDown = false;
+                    Lookup = false;
+                }
+                field(Status; Rec.Status)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Status';
+                    ObsoleteState = Pending;
+                    ObsoleteTag = '1.0';
+                    ObsoleteReason = 'Kept for older layouts.';
+                }
+                field(EntryNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                    Caption = 'Entry No.';
+                    BlankZero = true;
+                    Editable = false;
+                }
+                field(Kind; Kind)
+                {
+                    ApplicationArea = All;
+                    CaptionClass = KindHeader[1];
+                    Editable = false;
+                    ToolTip = 'Specifies the kind.';
+                }
+            }
+        }
+        area(FactBoxes)
+        {
+            systempart(Notes; Notes)
+            {
+                ApplicationArea = All;
+            }
+            part(Info; "LT NB4 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+                UpdatePropagation = SubPart;
+            }
+            part(Picture; "LT NB4 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT NB4 Usage")
+            {
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            group(Process)
+            {
+                Caption = 'Process';
+
+                action(MarkLine)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Mark Line';
+                    Image = Approve;
+                    ToolTip = 'Marks the line.';
+                    Visible = NoteVisible;
+
+                    trigger OnAction()
+                    begin
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                action(ClearNote)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Clear Note';
+                    Enabled = NoteVisible;
+                    Image = Delete;
+                    ToolTip = 'Clears the note.';
+
+                    trigger OnAction()
+                    begin
+                        Rec.Note := '';
+                        CurrPage.Update(true);
+                    end;
+                }
+            }
+        }
+        area(Prompting)
+        {
+            action(Suggest)
+            {
+                ApplicationArea = All;
+                Caption = 'Suggest';
+                Image = Sparkle;
+                ToolTip = 'Suggests lines.';
+                Visible = SuggestVisible;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+        area(Promoted)
+        {
+            group(Category_Process)
+            {
+                Caption = 'Process';
+                actionref(MarkLine_Promoted; MarkLine) { }
+                actionref(ClearNote_Promoted; ClearNote) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+        NoteVisible := true;
+        SuggestVisible := false;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+        ValueEditable := true;
+        KindHeader[1] := 'Kind';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT NB4 Line")
+    var
+        Other: Record "LT NB4 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        NoteVisible: Boolean;
+        SuggestVisible: Boolean;
+        ValueEditable: Boolean;
+        Kind: Text;
+        KindHeader: array[2] of Text[30];
+}
+
+codeunit 81207 "LT NB4 After Opener"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT NB4 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT NB4 After Lines", Line);
+    end;
+}
+
+// The sorted page with every property kind with its Remark pair before the Name control and the Hint control after the last
+// control; the test never reads Hint.
+page 81208 "LT NB4 Split Lines"
+{
+    AutoSplitKey = true;
+    Caption = 'Lines';
+    Editable = true;
+    PageType = List;
+    SourceTable = "LT NB4 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    UsageCategory = None;
+    ApplicationArea = All;
+    Extensible = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                IndentationColumn = 0;
+                Caption = 'Lines';
+                field(Remark; Rec.Remark) { ApplicationArea = All; Editable = true; Style = None; }
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+                    StyleExpr = Rec."Style Text";
+                    ToolTip = 'Specifies the name.';
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Note';
+                    ToolTip = 'Specifies the note.';
+                    Visible = NoteVisible;
+                }
+                field(Mark; Rec.Mark)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Mark';
+                    Visible = (Rec.Status <> 'Hidden');
+                }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+                    Editable = ValueEditable;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT NB4 Stamper";
+                        Applier: Codeunit "LT NB4 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Shown';
+                    Style = Strong;
+                    DrillDown = false;
+                    Lookup = false;
+                }
+                field(Status; Rec.Status)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Status';
+                    ObsoleteState = Pending;
+                    ObsoleteTag = '1.0';
+                    ObsoleteReason = 'Kept for older layouts.';
+                }
+                field(EntryNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                    Caption = 'Entry No.';
+                    BlankZero = true;
+                    Editable = false;
+                }
+                field(Kind; Kind)
+                {
+                    ApplicationArea = All;
+                    CaptionClass = KindHeader[1];
+                    Editable = false;
+                    ToolTip = 'Specifies the kind.';
+                }
+                field(Hint; Rec.Hint) { ApplicationArea = All; Visible = false; Editable = true; }
+            }
+        }
+        area(FactBoxes)
+        {
+            systempart(Notes; Notes)
+            {
+                ApplicationArea = All;
+            }
+            part(Info; "LT NB4 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+                UpdatePropagation = SubPart;
+            }
+            part(Picture; "LT NB4 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT NB4 Usage")
+            {
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            group(Process)
+            {
+                Caption = 'Process';
+
+                action(MarkLine)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Mark Line';
+                    Image = Approve;
+                    ToolTip = 'Marks the line.';
+                    Visible = NoteVisible;
+
+                    trigger OnAction()
+                    begin
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                action(ClearNote)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Clear Note';
+                    Enabled = NoteVisible;
+                    Image = Delete;
+                    ToolTip = 'Clears the note.';
+
+                    trigger OnAction()
+                    begin
+                        Rec.Note := '';
+                        CurrPage.Update(true);
+                    end;
+                }
+            }
+        }
+        area(Prompting)
+        {
+            action(Suggest)
+            {
+                ApplicationArea = All;
+                Caption = 'Suggest';
+                Image = Sparkle;
+                ToolTip = 'Suggests lines.';
+                Visible = SuggestVisible;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+        area(Promoted)
+        {
+            group(Category_Process)
+            {
+                Caption = 'Process';
+                actionref(MarkLine_Promoted; MarkLine) { }
+                actionref(ClearNote_Promoted; ClearNote) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+        NoteVisible := true;
+        SuggestVisible := false;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+        ValueEditable := true;
+        KindHeader[1] := 'Kind';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT NB4 Line")
+    var
+        Other: Record "LT NB4 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        NoteVisible: Boolean;
+        SuggestVisible: Boolean;
+        ValueEditable: Boolean;
+        Kind: Text;
+        KindHeader: array[2] of Text[30];
+}
+
+codeunit 81209 "LT NB4 Split Opener"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT NB4 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT NB4 Split Lines", Line);
     end;
 }
