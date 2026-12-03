@@ -259,7 +259,7 @@ codeunit 50473 "NXP Unmeasured"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.Check(50451, '<p:Other xmlns:p=''urn:xp''/>', 'error:');
+        Helper.Check(50451, '<p:Other xmlns:p=''urn:xp''/>', 'error:Imported XML cannot validate with the schema: The ''urn:xp:Other'' element is not declared.|XmlPortInvalidXml');
     end;
 
     // a namespace the port does not declare
@@ -497,15 +497,6 @@ codeunit 50477 "NXP Fields Only Rows"
     begin
         Helper.Check(50458, '<Items xmlns:p=''urn:xp''><Item xmlns:p=''urn:other''><p:Code>Q1</p:Code><p:Name>n</p:Name></Item></Items>', 'error:Imported XML cannot validate with the schema: The element ''Item'' has invalid child element ''Code'' in namespace ''urn:other''. List of possible elements expected: ''Code'' in namespace ''urn:xp''.|XmlPortInvalidXml');
     end;
-
-    // fields only, a field element binds p to urn:other: unmeasured, main's refusal
-    [Test]
-    procedure FieldsOnly_FieldRedeclaresOtherUri_KeepsMain()
-    var
-        Helper: Codeunit "NXP Helper";
-    begin
-        Helper.Check(50458, '<Items xmlns:p=''urn:xp''><Item><p:Code xmlns:p=''urn:other''>Q1</p:Code><p:Name>n</p:Name></Item></Items>', 'error:');
-    end;
 }
 
 codeunit 50479 "NXP Attributes And Dates"
@@ -568,7 +559,7 @@ codeunit 50480 "NXP Row Attributes Before Init"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.Check(50466, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:init ran|');
+        Helper.Check(50466, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>Q1</p:Code><p:Name>n</p:Name></p:Item></p:Items>', 'error:init ran|Dialog');
     end;
 
     // a field attribute beside the unknown attribute, with OnAfterInitRecord: the order is not measured, main's answer
@@ -586,6 +577,20 @@ codeunit 50480 "NXP Row Attributes Before Init"
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.Check(50467, '<p:Items xmlns:p=''urn:xp''><p:Item Code=''Q1''><p:Name>n</p:Name></p:Item></p:Items>', 'error:init ran|');
+        Helper.Check(50467, '<p:Items xmlns:p=''urn:xp''><p:Item Code=''Q1''><p:Name>n</p:Name></p:Item></p:Items>', 'error:init ran|Dialog');
+    end;
+}
+
+codeunit 50481 "NXP Fields Only Field Decl"
+{
+    Subtype = Test;
+
+    // fields only, a field element binds p to urn:other: unmeasured, main's refusal
+    [Test]
+    procedure FieldsOnly_FieldRedeclaresOtherUri_KeepsMain()
+    var
+        Helper: Codeunit "NXP Helper";
+    begin
+        Helper.Check(50458, '<Items xmlns:p=''urn:xp''><Item><p:Code xmlns:p=''urn:other''>Q1</p:Code><p:Name>n</p:Name></Item></Items>', 'error:');
     end;
 }
