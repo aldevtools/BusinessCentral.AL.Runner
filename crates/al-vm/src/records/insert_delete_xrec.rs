@@ -375,12 +375,13 @@ impl Session {
                 }
             }
         }
-        let depends = |a: u32, b: u32| {
-            app_info(a)
-                .zip(app_info(b))
-                .is_some_and(|(a, b)| a.dependencies.iter().any(|d| d.eq_ignore_ascii_case(&b.id)))
+        // Whether the layout is measured rests on an implied dependency where it differs without them (`app_graph.rs`).
+        let layout_measured = || {
+            (self.engine.events.apps).answer(|graph| {
+                layout_measured(&layout, of_1829, |a, b| graph.depends_directly(a as usize, b as usize))
+            })
         };
-        (table_measured && placed && layout_measured(&layout, of_1829, depends)) || self.same_dep_cell(table)
+        (table_measured && placed && layout_measured()) || self.same_dep_cell(table)
     }
 
     /// The call runs in a `[Test]` method or in procedures it called: from the newest `[Test]` method frame up, every frame runs a

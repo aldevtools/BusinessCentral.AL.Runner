@@ -740,11 +740,12 @@ fn run_codeunit_inner(
     // meet the ones carried over is not pinned, except for the run's one login on the hub (`login_once_on_hub`).
     let carries = isolation == TestIsolation::Disabled && !execute;
     let held = session.login_held().is_some();
+    // Every test of the codeunit also starts with the marks of the install of its app (`app_install_marks`).
     let company_open_marks = match carried_company_open(held, scratch.hub, isolation, execute, carries, &company_open) {
         Ok(true) => company_open_marks.with(al_builtins::assumptions::Assumption::HubDisabledLoginOnce),
         Ok(false) => company_open_marks,
         Err(why) => return all(Outcome::NotRun(why.into())),
-    };
+    } | app_install_marks(engine, lowered, object, scratch.perturb.install_order);
     let changes_from = session.store_mut().change_counter();
     let row_versions_from = session.row_versions_handed_out();
     let carried_from = carries.then(|| session.capture_baseline());
@@ -2425,6 +2426,20 @@ fn mark_test_start_assumptions(
     for &a in &lowered.program.assumes {
         al_builtins::assumptions::assume(a);
     }
+}
+
+/// The assumptions the install of the app of test codeunit `object` rests on, in the install order `order`
+/// (`InstallFacts::assumed_apps`); every test of the codeunit starts with them.
+fn app_install_marks(
+    engine: &Engine,
+    lowered: &Lowered,
+    object: usize,
+    order: crate::stability::MethodOrder,
+) -> al_builtins::assumptions::HitBits {
+    let facts = crate::install::ensure_facts(engine, lowered, order);
+    let app = lowered.program.objects.get(object).map(|o| o.app);
+    let marks = app.and_then(|a| facts.assumed_apps.get(&a)).into_iter().flatten();
+    marks.fold(al_builtins::assumptions::HitBits::EMPTY, |bits, &a| bits.with(a))
 }
 
 #[cfg(test)]

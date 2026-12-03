@@ -485,6 +485,7 @@ fn run(base: &str) -> CorpusRuntime {
 /// The run with `extra` added to the test app's source.
 fn run_with(base: &str, extra: &str) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
