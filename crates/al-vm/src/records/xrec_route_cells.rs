@@ -203,7 +203,10 @@ impl Session {
             && own.touches.iter().all(validate_step)
             && own.whole_writes.iter().all(|(t, writer)| {
                 by_table_procedure(t)
-                    && matches!(writer, WholeWriter::Assignment | WholeWriter::TransferFields | WholeWriter::SetTable)
+                    && matches!(
+                        writer,
+                        WholeWriter::Assignment | WholeWriter::TransferFields | WholeWriter::SetTable
+                    )
             })
     }
 

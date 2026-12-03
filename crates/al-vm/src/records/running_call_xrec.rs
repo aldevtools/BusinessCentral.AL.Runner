@@ -666,8 +666,13 @@ impl Session {
         let publisher_kind = pub_o == table || self.measured_codeunit(pub_o);
         let raised = publisher_kind && pub_frame.event && Self::integration_event_measured(publisher);
         let bound_statically = !self.engine.object_facts[cu].manual_subscriber;
+        let manual = !bound_statically
+            && object == table
+            && self.manual_binding_measured((cu, pub_o), subscriber, table, rc, trigger)
+            && Self::rec_params_of(publisher, table)
+            && self.plain_frames_between(trigger, n - 2);
         if !(raised
-            && bound_statically
+            && (bound_statically || manual)
             && declares_publisher
             && reads_first
             && trigger < n - 2
@@ -678,7 +683,7 @@ impl Session {
         }
         let two_subscribers = self.subscribers_measured(pub_o, publisher)?;
         // The pinned cells raise the event in the trigger itself, with `pinned_event_params`; anything else is composed.
-        let composed = n - 2 != trigger + 1 || pub_o != table || !Self::pinned_event_params(publisher, table);
+        let composed = manual || n - 2 != trigger + 1 || pub_o != table || !Self::pinned_event_params(publisher, table);
         let chain = CellChain::Subscriber(match two_subscribers {
             false => Subscribers::One,
             true if self.routes_subscriber_set(handle, (pub_o, pub_frame.routine), (cu, sub_frame.routine)) => {
@@ -731,13 +736,100 @@ impl Session {
                 let on_the_record = !self.plain_proc_xrec.iter().any(|(_, depth, _)| *depth == d + 1);
                 event_frame || (!frame.event && !r.is_trigger && on_the_record)
             } else if self.measured_codeunit(o) {
-                let static_subscriber =
-                    !self.call_stack[d - 1].event || !self.engine.object_facts[o].manual_subscriber;
+                let static_subscriber = !self.call_stack[d - 1].event || !self.engine.object_facts[o].manual_subscriber;
                 event_frame
                     || (!frame.event && static_subscriber && (!r.is_trigger || r.name.eq_ignore_ascii_case("OnRun")))
             } else {
                 false
             }
+        })
+    }
+
+    /// Whether manually bound subscriber `sub` of codeunit `cu` (SingleInstance or not) runs in the layout corpus PR 1891's probe
+    /// measured keeping the Validate's xRec, as a static subscriber does (assumption `xrec-sites-composed`;
+    /// events/xrec-manual-binding/XRecManualBindTrigValTests.al:56 one instance, :108 two, XRecManualBindTrigSITests.al
+    /// SingleInstance; with `Modify(false)` XRecManualBindTrigValMTests.al:57): the table outside Microsoft's apps, in the app
+    /// under test with the subscriber's and the publisher's codeunits; the record not temporary; the one Validate AL code called on it (no nested one); every
+    /// binding of `cu` made by a `BindSubscription` of the running test codeunit, no subscriber running; and the subscriber's
+    /// record touched by procedures of the table, field writes and `Modify(false)` only.
+    fn manual_binding_measured(
+        &self,
+        (cu, pub_o): (usize, usize),
+        sub: &Routine,
+        table: usize,
+        rc: &Rec,
+        trigger: usize,
+    ) -> bool {
+        let objects = &self.engine.program.objects;
+        let app = objects[table].app;
+        let under_test = self
+            .engine
+            .program
+            .apps
+            .get(app as usize)
+            .is_some_and(|a| !a.dependency);
+        let bound_here = |b: &crate::dispatch::Binding| {
+            b.instance.upgrade().is_none_or(|i| i.borrow().object as usize != cu)
+                || (b.outside_subscriber
+                    && b.bound_in.is_some_and(|at| {
+                        self.call_stack.get(at.frame).is_some_and(|c| c.serial == at.serial)
+                            && Self::is_test_codeunit(&objects[self.frames[at.frame]])
+                    }))
+        };
+        let same_app = objects[cu].app == app && objects[pub_o].app == app;
+        (under_test, same_app, self.of_microsoft_app(app), rc.borrow().temporary) == (true, true, false, false)
+            && self.sole_validate_from_al_at(Rc::as_ptr(rc) as usize, trigger)
+            && self.events.bindings.iter().all(bound_here)
+            && Self::record_touched_as_measured(sub, table)
+    }
+
+    /// Whether routine `sub` touches its first parameter only as the subscribers of corpus PR 1891 do: calls of procedures of
+    /// table `table` on it, writes of its fields and `Modify(false)` (XRecManualBindTrigObjects.al, codeunit 78163).
+    fn record_touched_as_measured(sub: &Routine, table: usize) -> bool {
+        use al_ir::{Arg, Const, Expr};
+        let first = |p: &al_ir::Place| matches!(p, al_ir::Place::Local(0));
+        let first_arg = |a: &Arg| matches!(a, Arg::Ref(p) | Arg::Value(Expr::Load(p)) if first(p));
+        let mut measured = true;
+        al_ir::types::for_each_expr_post(sub.body.stmts(), &mut |e| match e {
+            Expr::Call {
+                object, instance, args, ..
+            } => {
+                let on_first = matches!(instance.as_deref(), Some(Expr::Load(p)) if first(p));
+                measured &= (on_first && *object == table) || !args.iter().any(first_arg);
+            }
+            Expr::Builtin { id, receiver, args, .. } if receiver.as_deref().is_some_and(first_arg) => {
+                measured &= *id == al_builtins::builtin_id::ids::RECORD_MODIFY_1
+                    && matches!(args.as_slice(), [Arg::Value(Expr::Const(Const::Boolean(false)))]);
+            }
+            Expr::Builtin { args, .. } | Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => {
+                measured &= !args.iter().any(first_arg);
+            }
+            _ => {}
+        });
+        measured
+    }
+
+    /// Whether every frame between frame `trigger` and frame `publisher` is a plain procedure call: no event frame, no
+    /// subscriber, no trigger (an `OnRun`), no TryFunction (corpus PR 1891 raised from the trigger, a table procedure, a codeunit
+    /// procedure with the record by `var`, or a table procedure calling one: XRecManualBindTrigValTests.al:282, :395, :508).
+    fn plain_frames_between(&self, trigger: usize, publisher: usize) -> bool {
+        ((trigger + 1)..publisher).all(|d| {
+            let r = self.routine_at(d).1;
+            (
+                self.call_stack[d].event,
+                self.call_stack[d - 1].event,
+                r.is_trigger,
+                Self::has_attribute(r, "TryFunction"),
+            ) == (false, false, false, false)
+        })
+    }
+
+    /// Whether event `publisher` has one or two parameters, each a record of table `table` by `var` (`(var Rec)`, or
+    /// `(var Rec, var xRec)`: XRecManualBindTrigValTests.al:169).
+    fn rec_params_of(publisher: &Routine, table: usize) -> bool {
+        (1..=2).contains(&publisher.params) && (0..publisher.params).all(|i| {
+            publisher.by_var.get(i) == Some(&true)
+                && matches!(publisher.locals.get(i).map(|s| &s.ty), Some(RtType::Record(t, _)) if *t as usize == table)
         })
     }
 

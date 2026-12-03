@@ -1,0 +1,4 @@
+# key	entry
+NXR CodeunitVar::CodeunitVar	ASSUMED xrec-sites-composed,xrec-table-proc-callers-subscribers (review r1 probe, BC 29.0 standalone; corpus PR 1885)
+NXR SecondEvent::SecondEvent	ASSUMED xrec-sites-composed,xrec-table-proc-callers-subscribers (review r1 probe, BC 29.0 standalone; corpus PR 1885)
+NXR CodeunitEvent::CodeunitEvent	ASSUMED xrec-sites-composed,xrec-table-proc-callers-subscribers (review r1 probe, BC 29.0 standalone; corpus PR 1885)

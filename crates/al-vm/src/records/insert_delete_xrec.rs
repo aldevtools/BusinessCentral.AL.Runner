@@ -352,15 +352,21 @@ impl Session {
     /// (`Session::ext_trigger_order_measured`, the one owner of that question); which table, which apps and how many
     /// extensions are no fact of the xRec: every table and placement the probes ran gave the record at the call (corpus PRs
     /// 1794, 1802, 1812, 1829, and 1885 XRecSitesPurchLineTests.al:94, :434, :764 on Purchase Line). Where the order is not
-    /// measured, main's placement answer ([`Self::placement_miss`]).
+    /// measured, and where no extension declares one of the six triggers (no extension trigger gets the served xRec; a
+    /// table without extensions, corpus PR 1891 XRecManualBindInsTests.al `Ins_*`, is main's clean answer), main's placement
+    /// answer ([`Self::placement_miss`]).
     fn ext_order_miss(&self, t: &TableDef) -> Result<(), ExtXrecMiss> {
-        if MEASURED_CROSS_APP_TRIGGERS
+        let main = self.placement_miss(t);
+        let declared = MEASURED_CROSS_APP_TRIGGERS
             .iter()
-            .all(|name| self.ext_trigger_order_measured(t, name))
-        {
-            return Ok(());
+            .any(|name| !self.ext_triggers(t, name).is_empty());
+        let ordered = MEASURED_CROSS_APP_TRIGGERS
+            .iter()
+            .all(|name| self.ext_trigger_order_measured(t, name));
+        match main {
+            Err(_) if declared && ordered => Ok(()),
+            main => main,
         }
-        self.placement_miss(t)
     }
 
     /// The table and its extensions are placed as in a measured cell: the table in a known app, outside Microsoft's apps

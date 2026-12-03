@@ -55,7 +55,12 @@ impl Session {
                 return Ok(Value::Null);
             }
             if let Some(fields) = self.cancelled_lookup_key_fields(st, &src)? {
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), crate::records::WholeWriter::Page);
+                self.replace_record_fields(
+                    dst,
+                    &mut dst.borrow_mut(),
+                    fields.into(),
+                    crate::records::WholeWriter::Page,
+                );
                 return Ok(Value::Null);
             }
             let pinned_no_row = st.borrow().cursor == Cursor::None && self.plain_list_with_rows(st);
