@@ -28,9 +28,54 @@ codeunit 79606 "NR ELK Part3 Tests"
             Error('Expected <%1>, got <%2>', Expected, Actual);
     end;
 
+    local procedure StartPlain()
+    var
+        Plain: Record "NR ELK Plain";
+    begin
+        Plain.DeleteAll();
+        Plain."Doc Type" := Plain."Doc Type"::Order;
+        Plain."No." := 'ORD-001';
+        Plain.Insert(false);
+        Log.Reset();
+        ClearLastError();
+    end;
+
     local procedure Show(R: Record "NR ELK Hdr"): Text
     begin
         exit(StrSubstNo('%1/%2/%3/%4/%5', R."Doc Type", R."No.", R."Group Code", R.Descr, R.Note));
+    end;
+
+    // Moved from NR ELK Open Tests: there they ran after main's refusals.
+    // Page.Run of a read-only List: not measured, keeps main.
+    [Test]
+    procedure PageRun_ReadOnlyList()
+    var
+        Hdr: Record "NR ELK Hdr";
+        TP: TestPage "NR ELK List";
+    begin
+        Start(false);
+        Hdr.SetRange("No.", 'ORD-X');
+        TP.Trap();
+        Page.Run(Page::"NR ELK List", Hdr);
+        Log.Add('TP(' + TP."No.".Value() + ')');
+        TP.Close();
+        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);TP()');
+    end;
+
+    // Page.Run of an editable List over a hidden row: not measured, keeps main.
+    [Test]
+    procedure PageRun_EdList_TableWithRows()
+    var
+        Hdr: Record "NR ELK Hdr";
+        TP: TestPage "NR ELK Ed List";
+    begin
+        Start(true);
+        Hdr.SetRange("No.", 'ORD-X');
+        TP.Trap();
+        Page.Run(Page::"NR ELK Ed List", Hdr);
+        Log.Add('TP(' + TP."No.".Value() + ')');
+        TP.Close();
+        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);TP(ORD-X)');
     end;
 
     // Served: corpus PR 1873 :814 RunModalTemp_RecNormal_PkFg0.
@@ -101,122 +146,23 @@ codeunit 79606 "NR ELK Part3 Tests"
         Check('Open;V(ORD-X,x=);New(ORD-X);H(,first=No)');
     end;
 
-    // Served: :1210 RunModalWs_Empty_PkFg0.
-    [Test]
-    [HandlerFunctions('WsOK')]
-    procedure LookupWs_OK()
-    var
-        Hdr: Record "NR ELK Hdr";
-    begin
-        Start(false);
-        Hdr.SetRange("No.", 'ORD-X');
-        Log.Add(Format(Page.RunModal(Page::"NR ELK Ws", Hdr)));
-        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);H(ORD-X);LookupOK');
-    end;
-
-    // Served: :1339 RunModalWs_Empty_PkFg0_Cancel.
-    [Test]
-    [HandlerFunctions('WsCancel')]
-    procedure LookupWs_Cancel()
-    var
-        Hdr: Record "NR ELK Hdr";
-    begin
-        Start(false);
-        Hdr.SetRange("No.", 'ORD-X');
-        Log.Add(Format(Page.RunModal(Page::"NR ELK Ws", Hdr)));
-        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);H(ORD-X);LookupCancel');
-    end;
-
-    // Served: :1317 RunModalWs_Empty_PkFg0_Fails.
-    [Test]
-    [HandlerFunctions('WsOK')]
-    procedure LookupWs_Fails()
-    var
-        Hdr: Record "NR ELK Hdr";
-    begin
-        Start(false);
-        Log.SetFailNo(true);
-        Hdr.SetRange("No.", 'ORD-X');
-        asserterror if Page.RunModal(Page::"NR ELK Ws", Hdr) = Action::LookupOK then;
-        Log.Add(GetLastErrorCode());
-        Check('Open;V(ORD-X,x=);ClientPageAbort:FormAbort');
-    end;
-
-    // The validation passes in the first landing and fails in the second: not measured, refused.
-    [Test]
-    [HandlerFunctions('WsOK')]
-    procedure LookupWs_FailsSecondOnly()
-    var
-        Hdr: Record "NR ELK Hdr";
-    begin
-        Start(false);
-        Log.SetFailFrom(2);
-        Hdr.SetRange("No.", 'ORD-X');
-        asserterror if Page.RunModal(Page::"NR ELK Ws", Hdr) = Action::LookupOK then;
-        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);V(ORD-X,x=)');
-    end;
-
-    // The caller's record after the OK: not measured, a read of it refuses.
-    [Test]
-    [HandlerFunctions('WsOK')]
-    procedure LookupWs_OK_ReadsRec()
-    var
-        Hdr: Record "NR ELK Hdr";
-    begin
-        Start(false);
-        Hdr.SetRange("No.", 'ORD-X');
-        if Page.RunModal(Page::"NR ELK Ws", Hdr) = Action::LookupOK then;
-        Log.Take();
-        Log.Add(Show(Hdr));
-        Check('Quote/ORD-X//V-ORD-X/N-ORD-X');
-    end;
-
-    // The table has a row the filter hides: not measured for the Worksheet, main's landing.
-    [Test]
-    [HandlerFunctions('WsOK')]
-    procedure LookupWs_RowHidden()
-    var
-        Hdr: Record "NR ELK Hdr";
-    begin
-        Start(true);
-        Hdr.SetRange("No.", 'ORD-X');
-        Log.Add(Format(Page.RunModal(Page::"NR ELK Ws", Hdr)));
-        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);H(ORD-X);LookupOK');
-    end;
-
-    // A Worksheet Page variable in lookup mode: not measured, main's landing.
-    [Test]
-    [HandlerFunctions('WsOK')]
-    procedure LookupWs_PageVariable()
-    var
-        Hdr: Record "NR ELK Hdr";
-        P: Page "NR ELK Ws";
-    begin
-        Start(false);
-        Hdr.SetRange("No.", 'ORD-X');
-        P.SetTableView(Hdr);
-        P.LookupMode(true);
-        Log.Add(Format(P.RunModal()));
-        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);H(ORD-X);LookupOK');
-    end;
-
     // Y68LookupGetRecord.al:446 shape: a silent open, Cancel, GetRecord (no flag).
     [Test]
     [HandlerFunctions('QuietCancel')]
     procedure Quiet_GetRecord()
     var
-        Hdr: Record "NR ELK Hdr";
+        Hdr: Record "NR ELK Plain";
         P: Page "NR ELK Quiet List";
     begin
-        Start(true);
+        StartPlain();
         Hdr.SetRange("No.", 'ZZ');
         P.SetTableView(Hdr);
         P.LookupMode(true);
         if P.RunModal() = Action::LookupOK then;
         Clear(Hdr);
         P.GetRecord(Hdr);
-        Log.Add(Show(Hdr));
-        Check('Quote/ZZ///');
+        Log.Add(StrSubstNo('%1/%2/%3', Hdr."Doc Type", Hdr."No.", Hdr.Descr));
+        Check('Quote/ZZ/');
     end;
 
     // The same with a FilterGroup(2) filter: the read marks.
@@ -224,10 +170,10 @@ codeunit 79606 "NR ELK Part3 Tests"
     [HandlerFunctions('QuietCancel')]
     procedure Quiet_GetRecord_Group2()
     var
-        Hdr: Record "NR ELK Hdr";
+        Hdr: Record "NR ELK Plain";
         P: Page "NR ELK Quiet List";
     begin
-        Start(true);
+        StartPlain();
         Hdr.FilterGroup(2);
         Hdr.SetRange("No.", 'ZZ');
         Hdr.FilterGroup(0);
@@ -236,8 +182,8 @@ codeunit 79606 "NR ELK Part3 Tests"
         if P.RunModal() = Action::LookupOK then;
         Clear(Hdr);
         P.GetRecord(Hdr);
-        Log.Add(Show(Hdr));
-        Check('Quote/ZZ///');
+        Log.Add(StrSubstNo('%1/%2/%3', Hdr."Doc Type", Hdr."No.", Hdr.Descr));
+        Check('Quote/ZZ/');
     end;
 
     // An OnClosePage trigger: not silent.
@@ -245,18 +191,18 @@ codeunit 79606 "NR ELK Part3 Tests"
     [HandlerFunctions('QuietCloseCancel')]
     procedure Quiet_OnClosePage_GetRecord()
     var
-        Hdr: Record "NR ELK Hdr";
+        Hdr: Record "NR ELK Plain";
         P: Page "NR ELK Quiet Close List";
     begin
-        Start(true);
+        StartPlain();
         Hdr.SetRange("No.", 'ZZ');
         P.SetTableView(Hdr);
         P.LookupMode(true);
         if P.RunModal() = Action::LookupOK then;
         Clear(Hdr);
         P.GetRecord(Hdr);
-        Log.Add(Show(Hdr));
-        Check('Quote/ZZ///');
+        Log.Add(StrSubstNo('%1/%2/%3', Hdr."Doc Type", Hdr."No.", Hdr.Descr));
+        Check('Quote/ZZ/');
     end;
 
     // A subscriber to the page's events: not silent.
@@ -264,18 +210,18 @@ codeunit 79606 "NR ELK Part3 Tests"
     [HandlerFunctions('QuietSubCancel')]
     procedure Quiet_Subscriber_GetRecord()
     var
-        Hdr: Record "NR ELK Hdr";
+        Hdr: Record "NR ELK Plain";
         P: Page "NR ELK Quiet Sub List";
     begin
-        Start(true);
+        StartPlain();
         Hdr.SetRange("No.", 'ZZ');
         P.SetTableView(Hdr);
         P.LookupMode(true);
         if P.RunModal() = Action::LookupOK then;
         Clear(Hdr);
         P.GetRecord(Hdr);
-        Log.Add(Show(Hdr));
-        Check('Quote/ZZ///');
+        Log.Add(StrSubstNo('%1/%2/%3', Hdr."Doc Type", Hdr."No.", Hdr.Descr));
+        Check('Quote/ZZ/');
     end;
 
     // An editable list: not in the allowlist, main's landing.
@@ -283,18 +229,18 @@ codeunit 79606 "NR ELK Part3 Tests"
     [HandlerFunctions('QuietEdCancel')]
     procedure Quiet_Editable_GetRecord()
     var
-        Hdr: Record "NR ELK Hdr";
+        Hdr: Record "NR ELK Plain";
         P: Page "NR ELK Quiet Ed List";
     begin
-        Start(true);
+        StartPlain();
         Hdr.SetRange("No.", 'ZZ');
         P.SetTableView(Hdr);
         P.LookupMode(true);
         if P.RunModal() = Action::LookupOK then;
         Clear(Hdr);
         P.GetRecord(Hdr);
-        Log.Add(Show(Hdr));
-        Check('Quote/ZZ///');
+        Log.Add(StrSubstNo('%1/%2/%3', Hdr."Doc Type", Hdr."No.", Hdr.Descr));
+        Check('Quote/ZZ/');
     end;
 
     // SetFilter X..X next to a SetRange X of the field in group 2: main's stamp.
@@ -390,20 +336,6 @@ codeunit 79606 "NR ELK Part3 Tests"
     end;
 
     [ModalPageHandler]
-    procedure WsOK(var P: TestPage "NR ELK Ws")
-    begin
-        Log.Add('H(' + P."No.".Value() + ')');
-        P.OK().Invoke();
-    end;
-
-    [ModalPageHandler]
-    procedure WsCancel(var P: TestPage "NR ELK Ws")
-    begin
-        Log.Add('H(' + P."No.".Value() + ')');
-        P.Cancel().Invoke();
-    end;
-
-    [ModalPageHandler]
     procedure QuietCancel(var P: TestPage "NR ELK Quiet List")
     begin
         P.Cancel().Invoke();
@@ -424,6 +356,230 @@ codeunit 79606 "NR ELK Part3 Tests"
     [ModalPageHandler]
     procedure QuietEdCancel(var P: TestPage "NR ELK Quiet Ed List")
     begin
+        P.Cancel().Invoke();
+    end;
+}
+
+codeunit 79608 "NR ELK Ws Lookup Tests"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NR ELK Log";
+
+    local procedure Start(WithRow: Boolean)
+    var
+        Hdr: Record "NR ELK Hdr";
+    begin
+        Hdr.DeleteAll();
+        if WithRow then begin
+            Hdr."Doc Type" := Hdr."Doc Type"::Order;
+            Hdr."No." := 'ORD-001';
+            Hdr.Insert(false);
+        end;
+        Log.Reset();
+        ClearLastError();
+    end;
+
+    local procedure Check(Expected: Text)
+    var
+        Actual: Text;
+    begin
+        Actual := Log.Take();
+        if Actual <> Expected then
+            Error('Expected <%1>, got <%2>', Expected, Actual);
+    end;
+
+    local procedure StartPlain()
+    var
+        Plain: Record "NR ELK Plain";
+    begin
+        Plain.DeleteAll();
+        Plain."Doc Type" := Plain."Doc Type"::Order;
+        Plain."No." := 'ORD-001';
+        Plain.Insert(false);
+        Log.Reset();
+        ClearLastError();
+    end;
+
+    local procedure Show(R: Record "NR ELK Hdr"): Text
+    begin
+        exit(StrSubstNo('%1/%2/%3/%4/%5', R."Doc Type", R."No.", R."Group Code", R.Descr, R.Note));
+    end;
+
+    // Served: :1210 RunModalWs_Empty_PkFg0.
+    [Test]
+    [HandlerFunctions('WsOK')]
+    procedure LookupWs_OK()
+    var
+        Hdr: Record "NR ELK Hdr";
+    begin
+        Start(false);
+        Hdr.SetRange("No.", 'ORD-X');
+        Log.Add(Format(Page.RunModal(Page::"NR ELK Ws", Hdr)));
+        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);H(ORD-X);LookupOK');
+    end;
+
+    // Served: :1339 RunModalWs_Empty_PkFg0_Cancel.
+    [Test]
+    [HandlerFunctions('WsCancel')]
+    procedure LookupWs_Cancel()
+    var
+        Hdr: Record "NR ELK Hdr";
+    begin
+        Start(false);
+        Hdr.SetRange("No.", 'ORD-X');
+        Log.Add(Format(Page.RunModal(Page::"NR ELK Ws", Hdr)));
+        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);H(ORD-X);LookupCancel');
+    end;
+
+    // Served: :1317 RunModalWs_Empty_PkFg0_Fails.
+    [Test]
+    [HandlerFunctions('WsOK')]
+    procedure LookupWs_Fails()
+    var
+        Hdr: Record "NR ELK Hdr";
+    begin
+        Start(false);
+        Log.SetFailNo(true);
+        Hdr.SetRange("No.", 'ORD-X');
+        asserterror if Page.RunModal(Page::"NR ELK Ws", Hdr) = Action::LookupOK then;
+        Log.Add(GetLastErrorCode());
+        Check('Open;V(ORD-X,x=);ClientPageAbort:FormAbort');
+    end;
+
+    // The table has a row the filter hides: not measured for the Worksheet, main's landing.
+    [Test]
+    [HandlerFunctions('WsOK')]
+    procedure LookupWs_RowHidden()
+    var
+        Hdr: Record "NR ELK Hdr";
+    begin
+        Start(true);
+        Hdr.SetRange("No.", 'ORD-X');
+        Log.Add(Format(Page.RunModal(Page::"NR ELK Ws", Hdr)));
+        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);H(ORD-X);LookupOK');
+    end;
+
+    // A Worksheet Page variable in lookup mode: not measured, main's landing.
+    [Test]
+    [HandlerFunctions('WsOK')]
+    procedure LookupWs_PageVariable()
+    var
+        Hdr: Record "NR ELK Hdr";
+        P: Page "NR ELK Ws";
+    begin
+        Start(false);
+        Hdr.SetRange("No.", 'ORD-X');
+        P.SetTableView(Hdr);
+        P.LookupMode(true);
+        Log.Add(Format(P.RunModal()));
+        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);H(ORD-X);LookupOK');
+    end;
+
+    [ModalPageHandler]
+    procedure WsOK(var P: TestPage "NR ELK Ws")
+    begin
+        Log.Add('H(' + P."No.".Value() + ')');
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure WsCancel(var P: TestPage "NR ELK Ws")
+    begin
+        Log.Add('H(' + P."No.".Value() + ')');
+        P.Cancel().Invoke();
+    end;
+}
+
+// Own codeunit: the head refuses these.
+codeunit 79609 "NR ELK Ws Refused Tests"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NR ELK Log";
+
+    local procedure Start(WithRow: Boolean)
+    var
+        Hdr: Record "NR ELK Hdr";
+    begin
+        Hdr.DeleteAll();
+        if WithRow then begin
+            Hdr."Doc Type" := Hdr."Doc Type"::Order;
+            Hdr."No." := 'ORD-001';
+            Hdr.Insert(false);
+        end;
+        Log.Reset();
+        ClearLastError();
+    end;
+
+    local procedure Check(Expected: Text)
+    var
+        Actual: Text;
+    begin
+        Actual := Log.Take();
+        if Actual <> Expected then
+            Error('Expected <%1>, got <%2>', Expected, Actual);
+    end;
+
+    local procedure StartPlain()
+    var
+        Plain: Record "NR ELK Plain";
+    begin
+        Plain.DeleteAll();
+        Plain."Doc Type" := Plain."Doc Type"::Order;
+        Plain."No." := 'ORD-001';
+        Plain.Insert(false);
+        Log.Reset();
+        ClearLastError();
+    end;
+
+    local procedure Show(R: Record "NR ELK Hdr"): Text
+    begin
+        exit(StrSubstNo('%1/%2/%3/%4/%5', R."Doc Type", R."No.", R."Group Code", R.Descr, R.Note));
+    end;
+
+    // The validation passes in the first landing and fails in the second: not measured, refused.
+    [Test]
+    [HandlerFunctions('WsOK')]
+    procedure LookupWs_FailsSecondOnly()
+    var
+        Hdr: Record "NR ELK Hdr";
+    begin
+        Start(false);
+        Log.SetFailFrom(2);
+        Hdr.SetRange("No.", 'ORD-X');
+        asserterror if Page.RunModal(Page::"NR ELK Ws", Hdr) = Action::LookupOK then;
+        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);V(ORD-X,x=)');
+    end;
+
+    // The caller's record after the OK: not measured, a read of it refuses.
+    [Test]
+    [HandlerFunctions('WsOK')]
+    procedure LookupWs_OK_ReadsRec()
+    var
+        Hdr: Record "NR ELK Hdr";
+    begin
+        Start(false);
+        Hdr.SetRange("No.", 'ORD-X');
+        if Page.RunModal(Page::"NR ELK Ws", Hdr) = Action::LookupOK then;
+        Log.Take();
+        Log.Add(Show(Hdr));
+        Check('Quote/ORD-X//V-ORD-X/N-ORD-X');
+    end;
+
+    [ModalPageHandler]
+    procedure WsOK(var P: TestPage "NR ELK Ws")
+    begin
+        Log.Add('H(' + P."No.".Value() + ')');
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure WsCancel(var P: TestPage "NR ELK Ws")
+    begin
+        Log.Add('H(' + P."No.".Value() + ')');
         P.Cancel().Invoke();
     end;
 }

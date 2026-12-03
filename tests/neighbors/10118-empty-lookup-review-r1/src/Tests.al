@@ -214,38 +214,6 @@ codeunit 79601 "NR ELK Open Tests"
         Check('Open;V(ORD-X,x=);TP();NR ELK No. validate ORD-X');
     end;
 
-    // Page.Run of a read-only List: not measured, keeps main.
-    [Test]
-    procedure PageRun_ReadOnlyList()
-    var
-        Hdr: Record "NR ELK Hdr";
-        TP: TestPage "NR ELK List";
-    begin
-        Start(false);
-        Hdr.SetRange("No.", 'ORD-X');
-        TP.Trap();
-        Page.Run(Page::"NR ELK List", Hdr);
-        Log.Add('TP(' + TP."No.".Value() + ')');
-        TP.Close();
-        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);TP()');
-    end;
-
-    // Page.Run of an editable List over a hidden row: not measured, keeps main.
-    [Test]
-    procedure PageRun_EdList_TableWithRows()
-    var
-        Hdr: Record "NR ELK Hdr";
-        TP: TestPage "NR ELK Ed List";
-    begin
-        Start(true);
-        Hdr.SetRange("No.", 'ORD-X');
-        TP.Trap();
-        Page.Run(Page::"NR ELK Ed List", Hdr);
-        Log.Add('TP(' + TP."No.".Value() + ')');
-        TP.Close();
-        Check('Open;V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);V(ORD-X,x=);New(ORD-X);AGCR(ORD-X);TP(ORD-X)');
-    end;
-
     // Page.RunModal(Id, Rec) and the test's Cancel: the caller's record is not measured (1882 ran Page.RunModal(0, Rec)), keeps main.
     [Test]
     [HandlerFunctions('ListCancel')]
