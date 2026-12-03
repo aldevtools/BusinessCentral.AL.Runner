@@ -232,7 +232,8 @@ codeunit 50233 "NXS Write Neighbors"
         T.B.CreateOutStream(O);
         U.Tree('ok').WriteTo(O);
         O.WriteText('z');
-        U.Expect(U.Len(T), 40);
+        // XmlWriteToStreamWriters.al:442 Element_Prefixes (corpus PR 1867) 'prefix 0' with `ok` for `xoky`: 'z' lands on the first byte, 38 stay.
+        U.Expect(U.Len(T), 38);
     end;
 
     [Test]

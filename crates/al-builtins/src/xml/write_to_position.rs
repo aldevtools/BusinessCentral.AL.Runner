@@ -70,7 +70,14 @@ pub(super) fn kept_before_value(h: &Handle, stream: &Value, bad: &Unwritable) ->
     Ok(match measured_receiver(h) {
         Some(None) if plain_attribute => Some(String::new()),
         // A document without a declaration of its own (77583 `document`, `document attr`, `document comment`, `document cdata`).
-        Some(None) | Some(Some(false)) if kind(h) != "XmlAttribute" => bad.value_start.clone(),
+        Some(None) | Some(Some(false))
+            if matches!(
+                kind(h),
+                "XmlElement" | "XmlText" | "XmlComment" | "XmlCData" | "XmlProcessingInstruction" | "XmlDocument"
+            ) =>
+        {
+            bad.value_start.clone()
+        }
         _ => None,
     })
 }
