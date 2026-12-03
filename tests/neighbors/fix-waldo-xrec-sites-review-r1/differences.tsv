@@ -11,3 +11,4 @@ NXC TransferFieldsOtherTable::TransferFieldsOtherTable	ASSUMED xrec-sites-compos
 NXC SetTableOtherKey::SetTableOtherKey	ASSUMED xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 dc18b8c41, PR 1891)
 NXR ManualTryFunctionBetween::ManualTryFunctionBetween	REFUSED xRec in a table procedure called through other code on a record whose trigger or procedure runs
 NXR ManualBound::ManualBound	REFUSED xRec in a table procedure called through other code on a record whose trigger or procedure runs
+NXC InnerModifyTrue::InnerModifyTrue	ASSUMED xrec-after-nested-write,xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 4c2b1a54a XRecValidateSteps.al:468)

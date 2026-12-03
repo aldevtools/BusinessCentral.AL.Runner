@@ -124,6 +124,13 @@ pub(crate) struct ValidateRun {
     /// The touches and whole writes of the record while no Validate of it nested in this one ran: what this Validate's own
     /// level did, each nested Validate seen only as its own touch (`Session::validated_by_codeunit_steps`, xrec_route_cells.rs).
     pub(crate) own_level: OwnLevel,
+    /// The end of the write log and the facts of the buffer's origin (`Session::origin_facts`) when the Validate started: what
+    /// the buffer was then, asked only when a table procedure reads xRec after a nested trigger wrote the row
+    /// (`Session::after_nested_write`, running_call_xrec.rs).
+    pub(crate) at_start: (
+        crate::state::WriteLogMark,
+        Option<super::running_call_xrec::OriginFacts>,
+    ),
 }
 
 /// What a running Validate's own level did to the record (`ValidateRun::own_level`), every touch kept in order.
@@ -167,6 +174,8 @@ pub(crate) struct Touch {
     pub(crate) caller: Option<(usize, usize, bool)>,
     /// For a Validate: what it validates and from where.
     pub(crate) validate: Option<ValidateCall>,
+    /// The RunTrigger argument of an Insert, Modify or Delete; false for other touches.
+    pub(crate) run_trigger: bool,
 }
 
 impl ValidateRun {
@@ -259,6 +268,7 @@ impl Session {
             version_at_start: rec.borrow().version_entry.0.as_ref().map(|h| Rc::clone(&h.source)),
             raises: Vec::new(),
             own_level: OwnLevel::default(),
+            at_start: (self.tx.write_log_mark(), Self::origin_facts(&rec.borrow())),
         });
         let r = hooks(self);
         self.validate_sites.pop();
@@ -342,7 +352,8 @@ impl Session {
                     .ok()
                     .map(|pos| (pos, site, args.get(1).is_some()))
             });
-            self.mark_validates_touched(rec, Some(method), validate.flatten());
+            let run_trigger = matches!(method, Insert | Modify | Delete) && super::arg_bool(args, 0).unwrap_or(false);
+            self.mark_validates_touched(rec, Some(method), validate.flatten(), run_trigger);
         }
     }
 
@@ -392,7 +403,7 @@ impl Session {
         if let al_ir::Place::Field(base, _) = place
             && let Value::Record(rc) = self.read(base, f)?
         {
-            self.mark_validates_touched(&rc, None, None);
+            self.mark_validates_touched(&rc, None, None, false);
         }
         Ok(())
     }
@@ -411,12 +422,21 @@ impl Session {
     /// Notes that `CalcFields` loaded a Blob field of `rec` from its stored row (`flowfields.rs` `calc_fields_asked`): a
     /// Normal field written, so each running Validate of it counts as touched (issue 9161).
     pub(crate) fn note_blob_load_under_validate(&mut self, rec: &Rec) {
-        self.mark_validates_touched(rec, None, None);
+        self.mark_validates_touched(rec, None, None, false);
     }
 
     /// Notes the touch `op` (`validate`: the Validate's field, site and value) on each running Validate of `rec`.
-    fn mark_validates_touched(&mut self, rec: &Rec, op: Option<RecordOp>, validate: Option<ValidateCall>) {
-        let touch = self.touch_here(op, validate);
+    fn mark_validates_touched(
+        &mut self,
+        rec: &Rec,
+        op: Option<RecordOp>,
+        validate: Option<ValidateCall>,
+        run_trigger: bool,
+    ) {
+        let touch = Touch {
+            run_trigger,
+            ..self.touch_here(op, validate)
+        };
         self.for_each_validate_of(rec, |v, innermost| {
             if v.touches.len() < TOUCHES_KEPT {
                 v.touches.push(touch);
@@ -450,6 +470,7 @@ impl Session {
             depth: self.call_stack.len(),
             caller,
             validate,
+            run_trigger: false,
         }
     }
 
