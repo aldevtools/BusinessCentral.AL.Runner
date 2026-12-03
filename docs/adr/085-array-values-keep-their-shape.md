@@ -35,8 +35,10 @@ Main folds `ArrayLen(M, 1)` to the declared length 3. That is a wrong result (ru
    is one-dimensional.
 3. `ArrayCells::dims()` answers `None` when the elements no longer fill the shape. A reader that needs the shape
    refuses then.
-4. Only `ArrayLen` reads the shape in this ADR. Indexing (`M[i, j]`) and rows keep reading the declared type, as on main,
-   until a probe measures indexing a reshaped parameter.
+4. `ArrayLen` and indexing read the shape. A parameter of two or three dimensions that holds an array of another shape
+   with the same number of elements is indexed by that shape, for reads and writes (`Session::caller_shape` in
+   `al-vm/src/interp.rs`; corpus PR 1900, assumption `array-param-caller-shape-index`). Rows and every other shape keep
+   reading the declared type, as on main, until a probe measures them.
 
 ### Alternatives considered
 
@@ -55,18 +57,18 @@ Main folds `ArrayLen(M, 1)` to the declared length 3. That is a wrong result (ru
 - Each array value is 16 bytes larger (a boxed dimension slice). Arrays are rare in hot paths.
 - `ArrayLen` of a parameter, a procedure result and a runtime dimension can run (corpus PR 1881: 15 cases per BC major
   move from not run to pass).
-- Indexing a reshaped parameter is not changed. If a probe shows BC indexes by the caller's shape, the reader changes in
-  one place (`row_range` / the flat index in `al-vm/src/interp.rs`), because the shape is already in the value.
+- Indexing a reshaped parameter uses the caller's shape (corpus PR 1900: 12 cases per BC major move from fail to pass).
+  CopyArray already used the array the parameter holds: a one-dimensional source copies the caller's length, and a
+  multi-dimensional source raises for every caller shape, as BC does.
 
 ## Open Questions
 
-- Indexing a reshaped parameter (M[i, j] on a transposed or reshaped var and by-value parameter) still uses the
-  declared shape; corpus probe https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/1900 measures it;
-  if BC indexes by the caller's shape, the reader in al-vm/src/interp.rs changes in a follow-up PR. The probe's local
-  runs (BC 27, 28 and 29, not yet pinned) show BC indexes by the caller's shape and bounds (al-runner issue 10215).
+- A row of a reshaped parameter (`M[i]` of a parameter of another shape) and a caller array with another number of
+  elements are not measured; both keep the declared shape.
 
 ## Conformance
 
-- Corpus `collections/ArrayLenShapes.al` and `collections/ArrayLenRuntimeDim.al` (after the bump of corpus PR 1881).
+- Corpus `collections/ArrayLenShapes.al` and `collections/ArrayLenRuntimeDim.al` (after the bump of corpus PR 1881), and
+  `collections/ArrayParamIndex1D.al`, `ArrayParamIndex2D.al` and `ArrayParamIndex3D.al` (after the bump of corpus PR 1900).
 - Unit tests in `al-builtins/src/native/tests.rs` (parameter of another shape) and the neighbor app
-  `tests/neighbors/10152-arraylen-runtime-dimension/`.
+  `tests/neighbors/10152-arraylen-runtime-dimension/` and `tests/neighbors/10152-array-param-index/`.

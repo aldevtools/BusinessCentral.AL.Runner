@@ -2318,10 +2318,7 @@ impl Value {
             RtType::Dictionary(..) => Value::Dictionary(Rc::default()),
             RtType::Array(dims, el) => {
                 let n = dims.iter().map(|d| *d as usize).product();
-                Value::Array(Rc::new(RefCell::new(crate::array_cells::ArrayCells::shaped(
-                    (0..n).map(|_| Value::default_for(el)).collect(),
-                    dims,
-                ))))
+                crate::array_cells::ArrayCells::shaped_value((0..n).map(|_| Value::default_for(el)).collect(), dims)
             }
             RtType::Codeunit(id) => Value::Codeunit(crate::instance_cycles::shared(Instance {
                 object: *id,

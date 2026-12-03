@@ -2,7 +2,8 @@
 //!
 //! An array keeps the shape it was made with: a parameter declared `array[3, 4]` that the caller passed an `array[4, 3]`
 //! holds the caller's array, and `ArrayLen` of it answers the caller's shape (assumption `arraylen-runtime-dimension`,
-//! corpus PR 1881, collections/ArrayLenShapes.al ArrayLen_Param2D_Var_Transposed). Entry point: [`ArrayCells`].
+//! corpus PR 1881, collections/ArrayLenShapes.al ArrayLen_Param2D_Var_Transposed); `M[i, j]` indexes it by that shape
+//! (al-vm `Session::caller_shape`, assumption `array-param-caller-shape-index`, corpus PR 1900). Entry point: [`ArrayCells`].
 use crate::value::Value;
 
 /// The elements of an array and its dimensions. Derefs to the elements, so code that reads or writes elements does not
@@ -21,6 +22,11 @@ impl ArrayCells {
             items,
             dims: dims.into(),
         }
+    }
+
+    /// An array value (`Value::Array`) of the shape `dims`.
+    pub fn shaped_value(items: Vec<Value>, dims: &[u32]) -> Value {
+        Value::Array(std::rc::Rc::new(std::cell::RefCell::new(Self::shaped(items, dims))))
     }
 
     /// The length of each dimension, or `None` when the elements no longer fill the shape.

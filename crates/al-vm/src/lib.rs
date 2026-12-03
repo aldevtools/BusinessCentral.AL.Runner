@@ -1832,9 +1832,7 @@ impl Session {
                         // record/temporary/RecordTempArrayElements.al:P174_NonTempArray_SharesDatabaseTable, P174_Array_ThirdElement_SharesToo.
                     }
                 }
-                Value::Array(Rc::new(RefCell::new(al_builtins::array_cells::ArrayCells::shaped(
-                    cells, dims,
-                ))))
+                al_builtins::array_cells::ArrayCells::shaped_value(cells, dims)
             }
             other => Value::default_for(other),
         }
