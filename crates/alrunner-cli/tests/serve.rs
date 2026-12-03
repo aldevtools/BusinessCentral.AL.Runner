@@ -757,6 +757,103 @@ fn a_failed_test_line_has_its_frames_with_file_line_and_column() {
     s.line();
 }
 
+/// A dependency app's procedure that raises: the `Error` is on line 5, column 9 of its `src/Dep.al`.
+const DEP_LIB: &str = "codeunit 50400 \"DepLib\"
+{
+    procedure Boom()
+    begin
+        Error('dep boom');
+    end;
+}
+";
+
+/// The absolute name of `rel` under `dir`, with forward slashes, as `coverage[].file` names a file.
+fn slashed(dir: &Path, rel: &str) -> String {
+    std::path::absolute(dir.join(rel)).unwrap().to_string_lossy().replace('\\', "/")
+}
+
+/// Issue 9985, review: a frame in a dependency app compiled from source (`--dep`) is placed in that app's file, and the
+/// call site in the app under test follows it.
+#[test]
+fn a_failed_test_line_has_the_frame_of_a_dependency_app_first() {
+    let d = tempfile::tempdir().unwrap();
+    let dep = d.path().join("dep");
+    write(
+        &dep,
+        "app.json",
+        r#"{"id":"44444444-0000-0000-0000-000000000001","name":"Dep","publisher":"Test","version":"1.0.0.0"}"#,
+    );
+    write(&dep, "src/Dep.al", DEP_LIB);
+    let a = d.path().join("app");
+    write(
+        &a,
+        "app.json",
+        r#"{"id":"44444444-0000-0000-0000-000000000002","name":"App","publisher":"Test","version":"1.0.0.0","dependencies":[{"id":"44444444-0000-0000-0000-000000000001","name":"Dep","publisher":"Test","version":"1.0.0.0"}]}"#,
+    );
+    write(&a, "src/T.al", &FRAMES_TESTS.replace("\"ProbeLib\"", "\"DepLib\""));
+    let dep_arg = dep.to_string_lossy().into_owned();
+    let mut s = Server::start(&["--no-download", "--no-test-data", "--dep", &dep_arg]);
+    assert_eq!(s.line(), json!({"ready": true}));
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!((t["status"].as_str(), t["message"].as_str()), (Some("fail"), Some("dep boom")), "{t}");
+    assert_eq!(
+        t["frames"],
+        json!([
+            {"name": "DepLib.Boom", "objectType": "CodeUnit", "objectId": 50400, "routine": "Boom",
+             "file": slashed(&dep, "src/Dep.al"), "line": 5, "column": 9},
+            {"name": "Probe Tests.Fails", "objectType": "CodeUnit", "objectId": 50301, "routine": "Fails",
+             "file": slashed(&a, "src/T.al"), "line": 10, "column": 9},
+        ]),
+        "{t}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// Issue 9985, review: `execute` with `sourcePaths` gives the frames of a dependency package compiled from source (here
+/// in the app's `.alpackages`) too: the package's file is named `<package>!/<path>`.
+#[test]
+fn execute_gives_the_frame_of_a_dependency_package_first() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = d.path().join("lib");
+    write(
+        &lib,
+        "app.json",
+        r#"{"id":"44444444-0000-0000-0000-000000000004","name":"Lib","publisher":"Test","version":"1.0.0.0","dependencies":[{"id":"44444444-0000-0000-0000-000000000003","name":"Dep","publisher":"Fixture","version":"1.0.0.0"}]}"#,
+    );
+    write(
+        &lib,
+        "src/L.al",
+        "codeunit 50200 \"Lib Cu\"\n{\n    procedure Go()\n    var\n        D: Codeunit \"DepLib\";\n    begin\n        D.Boom();\n    end;\n}\n",
+    );
+    let package = lib.join(".alpackages/Fixture_Dep_1.0.0.0.Source.zip");
+    std::fs::create_dir_all(package.parent().unwrap()).unwrap();
+    std::fs::write(&package, support::app("44444444-0000-0000-0000-000000000003", "Dep", DEP_LIB)).unwrap();
+    let mut s = started();
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "codeunit 50102 X\n{\n    trigger OnRun()\n    var\n        L: Codeunit \"Lib Cu\";\n    begin\n        L.Go();\n    end;\n}\n"
+    }));
+    let r = s.line();
+    let t = &r["tests"][0];
+    assert_eq!((t["status"].as_str(), t["message"].as_str()), (Some("fail"), Some("dep boom")), "{r}");
+    let f = t["frames"].as_array().unwrap();
+    let place = |i: usize| (f[i]["name"].as_str(), f[i]["line"].as_i64(), f[i]["column"].as_i64());
+    assert_eq!(
+        (place(0), place(1), place(2)),
+        ((Some("DepLib.Boom"), Some(5), Some(9)), (Some("Lib Cu.Go"), Some(7), Some(9)), (Some("X.OnRun"), Some(7), Some(9))),
+        "{r}"
+    );
+    let package_abs = std::path::absolute(&package).unwrap().to_string_lossy().replace('\\', "/");
+    assert_eq!(f[0]["file"].as_str(), Some(format!("{package_abs}!/src/Code.al").as_str()), "{r}");
+    assert_eq!(f[1]["file"].as_str(), Some(slashed(&lib, "src/L.al").as_str()), "{r}");
+    assert!(f[2]["file"].as_str().unwrap().ends_with("/Inline.al"), "{r}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
 /// LethAL: the `test` line carries `sleptMs`, the summed time the test's `Sleep` calls asked for, as `--output-json` does.
 #[test]
 fn a_test_line_has_the_slept_time_of_the_test() {
