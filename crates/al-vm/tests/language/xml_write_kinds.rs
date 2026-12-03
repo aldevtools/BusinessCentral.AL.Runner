@@ -113,6 +113,14 @@ codeunit 50312 Z
         exit(R.Data.Length);
     end;
 
+    procedure Latin1DocumentWithEuro(): Integer
+    var R: Record B; OutS: OutStream; D: XmlDocument;
+    begin
+        D := XmlDocument.Create(); D.SetDeclaration(XmlDeclaration.Create('1.0', 'iso-8859-1', ''));
+        D.Add(XmlElement.Create('r', '', '€')); R.Data.CreateOutStream(OutS); D.WriteTo(OutS);
+        exit(R.Data.Length);
+    end;
+
     procedure AttributeAfterText(): Integer
     var R: Record B; OutS: OutStream; A: XmlAttribute;
     begin
@@ -149,4 +157,14 @@ fn a_second_write_of_a_document_type_into_the_same_stream_is_refused() {
     // writes over the first or appends is not.
     let r = al_testkit::run_in(STREAM, "Z", "DocTypeTwice");
     assert!(matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+}
+
+#[test]
+fn an_iso_8859_1_document_with_a_character_that_encoding_has_no_byte_for_is_refused() {
+    // XmlWriteToStreamWriters.al `DeclarationLatin1_*` (corpus PR 1867) writes only characters ISO-8859-1 has a byte for.
+    let r = al_testkit::run_in(STREAM, "Z", "Latin1DocumentWithEuro");
+    assert!(
+        matches!(&r, Err(al_builtins::native::Signal::Unsupported(m)) if m.contains("iso-8859-1")),
+        "{r:?}"
+    );
 }
