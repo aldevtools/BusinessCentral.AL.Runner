@@ -11,32 +11,38 @@
 //! the primary key in ascending order and filter group 0 (Row_Fresh_InsertTrue :192, Row_Fresh_DeleteTrue :304). A Variant
 //! that keeps the xRec is a copy taken when it is kept: it reads the same values at every later site of the operation, after
 //! the operation, and during and after a later `Insert`, `Modify`, `Delete(true)` or `Rename` of another row (1876
-//! Kept_Insert_AtEBI :112 to Kept_Delete_ThenRename :1338; this runner's Variant holds a copy, `variant_copy.rs`). Served when
+//! Kept_Insert_AtEBI :157 to Kept_Delete_ThenRename :1363; this runner's Variant holds a copy, `variant_copy.rs`). Served when
 //! the xRec's view is that view ([`view_of_1864`]) and no `DeleteAll(true)` row got a served xRec in the session (neither
 //! file has a `DeleteAll(true)` cell; [`XrecOperation::note_delete_all_row_xrec`]): the RecordRef takes the xRec's fields
 //! and the mark [`XREC_OPERATION_REF`], under which only `Number`, `Field` and a FieldRef's `Value` run
 //! ([`ref_method_measured`]).
 //!
-//! (2) A procedure of the table called on a record variable after its `Rename`: its xRec holds the Rename's xRec as the
-//! Rename left it, the old key with every write made during the Rename (1864 Row_Get_Rename :660-686,
-//! Row_Mutate_TableProcInRename; 1876 RenameWrite_Row_NoWrite :1722 to RenameWrite_Tmp_ExtAfter :2406, in the eight layouts
-//! of OnRename trigger, table extension and subscribers RenameLayout_* :3249-3672). That xRec stays on the variable for every
-//! later call until the next Rename: a call in an argument, a second call, after a field assignment, other statements, an
-//! `if`, a codeunit call with the record by var, Modify, Validate, Get, Find, Init, Clear, Delete(true) and Insert(true)
-//! (RenameRest_ProcInArgument :2442 to RenameRest_Triggers_InsertTrue :3214). `:=`, `Copy` and `TransferFields` do not carry
-//! it: the other variable reads the blank xRec, as on main (RenameRest_AssignToOther :3046, RenameRest_CopyToOther :3079,
-//! RenameRest_TransferFieldsToOther :3112). Served ([`Session::rename_rest_xrec`]) when the `Rename` was a statement of a
-//! `[Test]` method on a table outside Microsoft's apps, and the call runs in the same call of that method on the same
-//! variable, with only those record methods on the variable between ([`rest_keeps`]), no record put into it
-//! (`Session::note_fields_from_other_record`, [`Session::end_rename_rest`]) and no change of the served xRec by an earlier
-//! served call ([`Session::left_rename_rest_call`]). Every other call keeps main's blank xRec.
+//! (2) The xRec a `Rename` leaves on its record variable. BC keeps the Rename's xRec (the old key with every write made during
+//! the Rename) on the record variable until its next Rename, and every procedure of the table called on that variable reads
+//! it (1864 Row_Get_Rename :660-686, Row_Mutate_TableProcInRename; 1876 RenameWrite_Row_NoWrite :1743 to
+//! RenameWrite_Tmp_ExtAfter :2427, in the eight layouts RenameLayout_* :3234-3657). Nothing else clears it: field writes,
+//! other statements, `if`, Modify, Validate, Get, Find*, Next, Init, Clear, Delete, Insert, SetRange, Reset, Count, IsEmpty,
+//! SetCurrentKey, SetLoadFields, TestField (RenameRest_* :2463-3214, RenamePlain_* :4351-5305, RenameMore_*_SetRange :5623
+//! to RenameMore_*_DeleteFalse :6833), and another record put into the variable (`R := O`, `R.Copy(O)`,
+//! `R.TransferFields(O)`, `RecordRef.SetTable(R)`: RenameMore_Row_AssignFromOther :5331 to SetTableFromOther :5448, the
+//! Tmp twins :6160-6280). It belongs to the variable, wherever the Rename ran (in an `if`, a local procedure or a codeunit
+//! that got the record by var: RenameMore_*_RenameInIf :6062, RenameInLocalProc :6095, RenameInCodeunit :6127, Tmp
+//! :6895-6960). A procedure or codeunit that gets the variable by var reads it (RenameMore_*_CodeunitByVar :5489,
+//! LocalProcByVar :5557); one that gets it by value, and another variable that took its value (`O := R`, `O.Copy(R)`,
+//! `O.TransferFields(R)`) does not: they read the blank xRec, as on main (CodeunitByValue :5523, LocalProcByValue :5590,
+//! RenamePlain_*_AssignToOther :4762, CopyToOther :4788, TransferFieldsToOther :4814). What a served procedure writes to
+//! xRec stays for the next call (RenameMore_*_ProcWritesXRec :6030, :6863). In this runner a variable is its record handle:
+//! by var shares it, by value and `:=` into another variable make another one. The slot is kept by that handle
+//! ([`RenameSlot`], a weak reference, so a dropped variable's handle never matches a new one). Served
+//! ([`Session::rename_rest_xrec`]) for a Rename called from AL code on a table outside Microsoft's apps (Base Application
+//! tables are not measured); a call on any other variable keeps main's blank xRec. A served call that changes the view of
+//! its xRec (a filter, a key) ends the slot: not measured, main's blank xRec after it.
 //!
 //! Entry points: `refs.rs` `variant_record_into_ref` ([`Session::gettable_xrec_copy`]), `records/by_value_view.rs`
 //! `by_value_ref_runs` ([`ref_method_measured`]), `insert_delete_xrec.rs` `run_insert_delete_ext_trigger`
-//! ([`XrecOperation::note_delete_all_row_xrec`]), the Rename arm of `op_inner.rs` ([`Session::renamed`]), `records.rs`
-//! `record_op` ([`Session::note_rename_rest_method`]), `nested_validate.rs` `table_proc_xrec` and
-//! `note_fields_from_other_record` ([`Session::rename_rest_xrec`], [`Session::end_rename_rest`]), `interp.rs` after a
-//! plain table procedure call ([`Session::left_rename_rest_call`]).
+//! ([`XrecOperation::note_delete_all_row_xrec`]), the Rename arm of `op_inner.rs` ([`Session::renamed`]),
+//! `nested_validate.rs` `table_proc_xrec` ([`Session::rename_rest_xrec`]), `interp.rs` after a plain table procedure call
+//! ([`Session::left_rename_rest_call`]).
 
 use super::XrecView;
 use super::insert_delete_xrec::XREC_OF_INSERT_DELETE_CALL;
@@ -45,9 +51,9 @@ use crate::records::Rec;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::record_fields::Fields;
-use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
-use std::rc::Rc;
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
 
 /// The `RecordState::unpinned_buffer` reason of a RecordRef that took a served extension trigger's xRec through a Variant
 /// (clause (1) above).
@@ -82,21 +88,26 @@ pub(crate) fn ref_method_measured(kind: &str, method: &str) -> Result<(), Signal
     )))
 }
 
-/// What a `Rename` statement left on its record variable for clause (2): the record handle, the call (serial) the `Rename`
-/// ran in, the table, the field values of the Rename's xRec as the Rename left it, and the served call that runs now (its
-/// depth, as `Session::plain_proc_xrec` notes it, and the variable's view at the call).
-pub(crate) struct RenameRest {
-    handle: usize,
-    serial: u64,
+/// The xRec a `Rename` left on a record variable (clause (2)): the variable's handle (weak: it never keeps the record alive,
+/// and while the entry lives no other record can take its address), the table, the Rename's xRec field values as the
+/// Rename and later served calls left them, and the depths of the served calls running now (`Session::plain_proc_xrec`).
+pub(crate) struct RenameSlot {
+    rec: Weak<RefCell<RecordState>>,
     table: usize,
     fields: Vec<Value>,
-    served: Option<(usize, XrecView)>,
+    served: Vec<usize>,
+}
+
+impl RenameSlot {
+    fn of(&self, rec: &Rec) -> bool {
+        std::ptr::eq(self.rec.as_ptr(), Rc::as_ptr(rec))
+    }
 }
 
 /// The state of this module in a session.
 #[derive(Default)]
 pub(crate) struct XrecOperation {
-    rename_rest: Option<RenameRest>,
+    rename_slots: Vec<RenameSlot>,
     /// A `DeleteAll(true)` row got a served xRec (clause (1) serves no GetTable from then on in the session).
     delete_all_row_xrec: bool,
 }
@@ -107,25 +118,6 @@ impl XrecOperation {
     pub(crate) fn note_delete_all_row_xrec(&mut self) {
         self.delete_all_row_xrec = true;
     }
-}
-
-/// Whether record method `method` on the variable keeps the Rename's xRec on it (clause (2)): the methods 1876 runs between
-/// the Rename and the call, RenameRest_ModifyFalse :2640, RenameRest_GetSameKey :2673, RenameRest_FindSame :2706,
-/// RenameRest_ModifyTrue :2770, RenameRest_ValidateField :2803, RenameRest_InitRec :2874, RenameRest_ClearRec :2907,
-/// RenameRest_DeleteTrue :2979, RenameRest_InsertTrueOther :3011 (Get, Find, Modify, Validate, Init, Clear, Delete, Insert).
-/// Every other method ends it: main's blank xRec after it.
-fn rest_keeps(method: RecordOp) -> bool {
-    matches!(
-        method,
-        RecordOp::Get
-            | RecordOp::Find
-            | RecordOp::Modify
-            | RecordOp::Validate
-            | RecordOp::Init
-            | RecordOp::Clear
-            | RecordOp::Delete
-            | RecordOp::Insert
-    )
 }
 
 impl Session {
@@ -148,74 +140,57 @@ impl Session {
         Some(copy)
     }
 
-    /// The end of a successful `Rename` of `rec` (the Rename arm of `op_inner.rs`): keeps the Rename's xRec on the variable
-    /// for its later table procedure calls (clause (2)) when the Rename was a statement of AL code (`statement`) of a
-    /// `[Test]` method on a table outside Microsoft's apps; else clears it. Answers what the arm returns.
-    pub(crate) fn renamed(&mut self, rec: &Rec, xrec: &Rec, table: usize, statement: bool) -> Result<Value, Signal> {
-        let objects = &self.engine.program.objects;
-        let frame = self.frames.last().zip(self.call_stack.last());
-        let test_frame = frame.filter(|&(&o, f)| !f.event && self.is_test_method(o, f.routine));
-        let own_table = !self.of_microsoft_app(objects[table].app);
-        self.xrec_operation.rename_rest = test_frame.filter(|_| statement && own_table).map(|(_, f)| RenameRest {
-            handle: Rc::as_ptr(rec) as usize,
-            serial: f.serial,
-            table,
-            fields: xrec.borrow().fields.to_vec(),
-            served: None,
-        });
+    /// The end of a successful `Rename` of `rec` (the Rename arm of `op_inner.rs`): the Rename's xRec `xrec` becomes the
+    /// variable's slot (clause (2)) when AL code called the Rename (`from_al`) on a table outside Microsoft's apps; else the
+    /// variable keeps no slot. Answers what the arm returns.
+    pub(crate) fn renamed(&mut self, rec: &Rec, xrec: &Rec, table: usize, from_al: bool) -> Result<Value, Signal> {
+        let slots = &mut self.xrec_operation.rename_slots;
+        slots.retain(|s| s.rec.strong_count() > 0 && !s.of(rec));
+        if from_al && !self.of_microsoft_app(self.engine.program.objects[table].app) {
+            self.xrec_operation.rename_slots.push(RenameSlot {
+                rec: Rc::downgrade(rec),
+                table,
+                fields: xrec.borrow().fields.to_vec(),
+                served: Vec::new(),
+            });
+        }
         Ok(Value::Boolean(true))
     }
 
-    /// Record method `method` on `rec`: a method other than those [`rest_keeps`] lists ends the Rename's xRec on the variable
-    /// (clause (2)); the `Rename` itself ends it too and [`Session::renamed`] sets the new one.
-    pub(crate) fn note_rename_rest_method(&mut self, method: RecordOp, rec: &Rec) {
-        if !rest_keeps(method) {
-            self.end_rename_rest(rec);
-        }
-    }
-
-    /// Ends the Rename's xRec on `rec`: a record method outside [`rest_keeps`], or another record's fields put into `rec`
-    /// (`:=`, TransferFields, RecordRef.SetTable, Page.GetRecord; `nested_validate.rs` `note_fields_from_other_record`).
-    /// 1876 does not measure the xRec after it: main's blank xRec.
-    pub(crate) fn end_rename_rest(&mut self, rec: &Rec) {
-        let rest = &mut self.xrec_operation.rename_rest;
-        if rest.as_ref().is_some_and(|r| r.handle == Rc::as_ptr(rec) as usize) {
-            *rest = None;
-        }
-    }
-
-    /// The field values a procedure of table `object` called on `rc` gets as its xRec under clause (2): the Rename's xRec
-    /// when the call runs in the call of the `[Test]` method (serial) that renamed `rc`. `None`: main's answer.
+    /// The field values a procedure of table `object` called on `rc` gets as its xRec under clause (2): the slot a Rename
+    /// left on `rc`. `None`: main's answer.
     pub(crate) fn rename_rest_xrec(&mut self, object: usize, rc: &Rec) -> Option<Fields> {
-        let serial = self.call_stack.last().map(|f| f.serial);
         let depth = self.call_stack.len() + 1;
-        let rest = self.xrec_operation.rename_rest.as_mut()?;
-        let ours = Some(rest.serial) == serial && rest.handle == Rc::as_ptr(rc) as usize && rest.table == object;
-        if !ours {
-            return None;
-        }
-        rest.served = Some((depth, XrecView::of(&rc.borrow())));
+        let slot = self
+            .xrec_operation
+            .rename_slots
+            .iter_mut()
+            .find(|s| s.of(rc) && s.table == object)?;
+        slot.served.push(depth);
         assume(Assumption::XrecOnePerOperation);
-        Some(rest.fields.clone().into())
+        Some(slot.fields.clone().into())
     }
 
     /// A plain table procedure call ended (`interp.rs`; `left`: the record handle, the depth and the xRec the call ran with):
-    /// when clause (2) served it and the call changed that xRec (a field or its view), the xRec after it is not measured and
-    /// the later calls keep main's blank xRec.
+    /// when clause (2) served it, what the call left in its xRec is the slot now (RenameMore_Row_ProcWritesXRec :6030); a
+    /// call that changed the view of its xRec ends the slot (not measured: main's blank xRec after it).
     pub(crate) fn left_rename_rest_call(&mut self, left: Option<(usize, usize, Rec)>) {
         let Some((handle, depth, x)) = left else {
             return;
         };
-        let rest = &mut self.xrec_operation.rename_rest;
-        let Some(r) = rest.as_mut().filter(|r| r.handle == handle) else {
+        let slots = &mut self.xrec_operation.rename_slots;
+        let Some(i) = slots.iter().position(|s| s.rec.as_ptr() as usize == handle) else {
             return;
         };
-        let changed = r
-            .served
-            .take_if(|(d, _)| *d == depth)
-            .is_some_and(|(_, view)| !super::insert_delete_xrec::holds(&x.borrow(), &r.fields, &view));
-        if changed {
-            *rest = None;
+        if slots[i].served.last() != Some(&depth) {
+            return;
+        }
+        slots[i].served.pop();
+        let x = x.borrow();
+        if XrecView::of(&x).untouched() {
+            slots[i].fields = x.fields.to_vec();
+        } else {
+            slots.remove(i);
         }
     }
 }

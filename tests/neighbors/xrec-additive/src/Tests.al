@@ -255,14 +255,15 @@ codeunit 51903 "NXA Tests"
         Check('P.X x=A/N');
     end;
 
-    // Neighbor: the Rename and the call in a procedure without the Test attribute -> main's blank xRec.
+    // The Rename and the call in a procedure without the Test attribute: the variable keeps the Rename's xRec (corpus PR 1876
+    // RenameMore_Row_RenameInLocalProc).
     [Test]
     procedure Rename_InHelper_ThenProc()
     begin
         Start();
         Seed('A');
         RenameThenRead();
-        Check('P.X x=/');
+        Check('P.X x=A/N');
     end;
 
     local procedure RenameThenRead()
@@ -397,7 +398,7 @@ codeunit 51903 "NXA Tests"
         Check('P.X x=A/N');
     end;
 
-    // Neighbor: Reset between (a record method 1876 does not run between) -> main's blank xRec.
+    // Reset between: the variable keeps the Rename's xRec (corpus PR 1876 RenameMore_Row_Reset).
     [Test]
     procedure Rename_Reset_ThenProc()
     var
@@ -409,10 +410,10 @@ codeunit 51903 "NXA Tests"
         R.Rename('K9');
         R.Reset();
         R.ReadX();
-        Check('P.X x=/');
+        Check('P.X x=A/N');
     end;
 
-    // Neighbor: another record assigned into the variable between -> main's blank xRec.
+    // Another record assigned into the variable: it keeps the Rename's xRec (corpus PR 1876 RenameMore_Row_AssignFromOther).
     [Test]
     procedure Rename_AssignInto_ThenProc()
     var
@@ -427,10 +428,10 @@ codeunit 51903 "NXA Tests"
         R.Rename('K9');
         R := O;
         R.ReadX();
-        Check('P.X x=/');
+        Check('P.X x=A/N');
     end;
 
-    // Neighbor: Copy from another record into the variable between -> main's blank xRec.
+    // Copy from another record into the variable: it keeps the Rename's xRec (corpus PR 1876 RenameMore_Row_CopyFromOther).
     [Test]
     procedure Rename_CopyInto_ThenProc()
     var
@@ -445,7 +446,7 @@ codeunit 51903 "NXA Tests"
         R.Rename('K9');
         R.Copy(O);
         R.ReadX();
-        Check('P.X x=/');
+        Check('P.X x=A/N');
     end;
 
     // Main's blank xRec, as BC: the record assigned to another variable; that variable's call (corpus PR 1876
@@ -465,7 +466,7 @@ codeunit 51903 "NXA Tests"
         Check('P.X x=/');
     end;
 
-    // Neighbor: a served call writes its xRec; the call after it -> main's blank xRec (not measured).
+    // A served call writes its xRec; the call after it reads the write (corpus PR 1876 RenameMore_Row_ProcWritesXRec).
     [Test]
     procedure Rename_ProcWritesXRec_ThenProc()
     var
@@ -477,11 +478,11 @@ codeunit 51903 "NXA Tests"
         R.Rename('K9');
         R.MutX();
         R.ReadX();
-        Check('P.X x=/');
+        Check('P.X x=A/PM');
     end;
 
-    // Neighbor: the Rename passed by var to a helper that calls the procedure (another call than the test method's) -> main's
-    // blank xRec.
+    // The renamed record passed by var to a helper that calls the procedure: the callee reads the Rename's xRec (corpus PR 1876
+    // RenameMore_Row_LocalProcByVar).
     [Test]
     procedure Rename_ThenHelperCallsProc()
     var
@@ -492,12 +493,63 @@ codeunit 51903 "NXA Tests"
         R.Get('A');
         R.Rename('K9');
         CallReadX(R);
-        Check('P.X x=/');
+        Check('P.X x=A/N');
     end;
 
     local procedure CallReadX(var R: Record "NXA Row")
     begin
         R.ReadX();
+    end;
+
+    // Neighbor: a served call sets a filter on its xRec (not measured) -> the later call gets main's blank xRec.
+    [Test]
+    procedure Rename_ProcFiltersXRec_ThenProc()
+    var
+        R: Record "NXA Row";
+    begin
+        Start();
+        Seed('A');
+        R.Get('A');
+        R.Rename('K9');
+        R.FiltX();
+        R.ReadX();
+        Check('P.X x=/');
+    end;
+
+    // Neighbor: two renamed variables: each keeps its own Rename's xRec (one slot per variable).
+    [Test]
+    procedure Rename_TwoVariables_EachProc()
+    var
+        R: Record "NXA Row";
+        O: Record "NXA Row";
+    begin
+        Start();
+        Seed('A');
+        Seed('B');
+        R.Get('A');
+        O.Get('B');
+        R.Rename('K9');
+        O.Rename('K8');
+        R.ReadX();
+        O.ReadX();
+        Check('P.X x=A/N;P.X x=B/N');
+    end;
+
+    // Neighbor: RecordRef.Rename (not a Rename of the record variable) -> main's blank xRec on the variable that took it.
+    [Test]
+    procedure Rename_RecordRef_ThenSetTableProc()
+    var
+        R: Record "NXA Row";
+        RR: RecordRef;
+    begin
+        Start();
+        Seed('A');
+        R.Get('A');
+        RR.GetTable(R);
+        RR.Rename('K9');
+        RR.SetTable(R);
+        R.ReadX();
+        Check('P.X x=/');
     end;
 
     // The tests below set the session's DeleteAll(true) flag (xrec_operation.rs): they run last.

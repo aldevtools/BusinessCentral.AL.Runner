@@ -28,6 +28,11 @@ table 51900 "NXA Row"
         xRec.Name := 'PM';
     end;
 
+    procedure FiltX()
+    begin
+        xRec.SetRange(Code, 'ZZ');
+    end;
+
     var
         Log: Codeunit "NXA Log";
 }

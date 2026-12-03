@@ -221,7 +221,7 @@ fn own_xrec_uses(program: &al_ir::Program, table: usize) -> OwnXrecUses {
 }
 
 /// Whether record `x` holds exactly `fields` (`Value::identical`, so a Blob compares too) and `view`.
-pub(super) fn holds(x: &RecordState, fields: &[Value], view: &XrecView) -> bool {
+fn holds(x: &RecordState, fields: &[Value], view: &XrecView) -> bool {
     fields_identical(&x.fields, fields) && XrecView::of(x).same(view)
 }
 

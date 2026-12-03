@@ -223,8 +223,8 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
-                // Read only by table procedure calls in the test-method call that ran the Rename, and by RecordRef.GetTable of a
-                // served xRec (`records/xrec_operation.rs`).
+                // Read only by table procedure calls on a record variable a Rename left its xRec on (kept by a weak handle),
+                // and by RecordRef.GetTable of a served xRec (`records/xrec_operation.rs`).
                 xrec_operation,
                 // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
                 walk_test_locals,

@@ -437,7 +437,6 @@ impl Session {
             h.fields_replaced = true;
         }
         d.fields_from_other = true;
-        self.end_rename_rest(rec);
     }
 
     /// The depth of the call stack the trigger of the one Validate of the record at `handle` runs at, when that Validate is a
