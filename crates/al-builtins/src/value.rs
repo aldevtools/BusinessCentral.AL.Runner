@@ -2105,8 +2105,8 @@ pub enum LibraryValue {
     Json(crate::json::JsonCell),
     /// A node behind an Xml* handle.
     Xml(crate::xml::XmlCell),
-    /// An XmlNodeList: a snapshot of nodes.
-    XmlList(Vec<crate::json::Handle>),
+    /// An XmlNodeList: a snapshot of nodes and the call that made it (`ListOrigin`).
+    XmlList(Vec<crate::json::Handle>, crate::xml::ListOrigin),
     /// An XmlAttributeCollection: a view of one element's attributes.
     XmlAttrs(crate::json::Handle),
     /// An XmlNameTable (opaque).
