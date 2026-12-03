@@ -599,14 +599,14 @@ fn label_cut_serves_the_measured_shapes() {
     for decl in [LabelDecl::CodeunitGlobal, LabelDecl::NormalCodeunitGlobal] {
         assert_eq!(label_cut(1030, "Abcdef", 3, Some(3), decl), units("Abc"));
     }
-    // PR 1880 LabelMaxLengthShapesDa.al:139-200: a Normal codeunit global with no, a smaller and a larger maxwidth.
+    // PR 1880 LabelMaxLengthShapesDa.al:149-213: a Normal codeunit global with no, a smaller and a larger maxwidth.
     for width in [None, Some(3), Some(10)] {
         assert_eq!(
             label_cut(1030, "Abcdefgh", 6, width, LabelDecl::NormalCodeunitGlobal),
             units("Abcdef")
         );
     }
-    // PR 1880 LabelMaxLengthShapesDa.al:202-263: a local, a table and a page Label with maxwidth equal to MaxLength.
+    // PR 1880 LabelMaxLengthShapesDa.al:215-279: a local, a table and a page Label with maxwidth equal to MaxLength.
     for decl in [
         LabelDecl::NormalCodeunitProcedureLocal,
         LabelDecl::NormalTableGlobal,
@@ -614,7 +614,7 @@ fn label_cut_serves_the_measured_shapes() {
     ] {
         assert_eq!(label_cut(1030, "Abcdef", 3, Some(3), decl), units("Abc"));
     }
-    // PR 1880 LabelMaxLengthShapesDa.al:265-290: cut at 3 UTF-16 units, the high half of U+1F600 kept.
+    // PR 1880 LabelMaxLengthShapesDa.al:281-307: cut at 3 UTF-16 units, the high half of U+1F600 kept.
     assert_eq!(
         label_cut(1030, "Ab\u{1F600}cd", 3, Some(3), LabelDecl::NormalCodeunitGlobal),
         vec![65, 98, 0xD83D]

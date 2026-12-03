@@ -768,10 +768,10 @@ impl LabelDecl {
 ///   `xliff-label-cut-to-maxlength`, corpus PR 1862 TranslatedCaptionsDa.al LabelsWithMaxLength: `Abcdef` with MaxLength 3
 ///   reads `Abc`, a 7-character text with MaxLength 6 its first 6).
 /// - Assumption `xliff-label-cut-shapes`, corpus PR 1880 LabelMaxLengthShapesDa.al, all with targets longer than MaxLength:
-///   a global Label of a Normal codeunit whatever its unit's maxwidth says (none, smaller, larger: lines 139-200; equal is
+///   a global Label of a Normal codeunit whatever its unit's maxwidth says (none, smaller, larger: lines 149-213; equal is
 ///   PR 1862's cell); the same Label with maxwidth equal to MaxLength and a character outside the BMP, cut at UTF-16 units,
-///   which keeps half of a surrogate pair (lines 265-290); a local, a table and a page Label with maxwidth equal to
-///   MaxLength and an ASCII target (lines 202-263).
+///   which keeps half of a surrogate pair (lines 281-307); a local, a table and a page Label with maxwidth equal to
+///   MaxLength and an ASCII target (lines 215-279).
 pub(super) fn label_within_max_length(
     c: &dyn Ctx,
     text: String,

@@ -264,7 +264,7 @@ codeunit 50505 "NB TC Tests"
     var
         L: Codeunit "NB TC Labels";
     begin
-        // corpus PR 1880 LabelMaxLengthShapesDa.al:139-158
+        // corpus PR 1880 LabelMaxLengthShapesDa.al:149-169
         GlobalLanguage(1030);
         Check(L.MissingWidth(), 'Abcdef');
         GlobalLanguage(1033);
@@ -275,7 +275,7 @@ codeunit 50505 "NB TC Tests"
     var
         L: Codeunit "NB TC Labels";
     begin
-        // corpus PR 1880 LabelMaxLengthShapesDa.al:160-179
+        // corpus PR 1880 LabelMaxLengthShapesDa.al:171-191
         GlobalLanguage(1030);
         Check(L.OtherWidth(), 'Abcdef');
         GlobalLanguage(1033);
@@ -286,7 +286,7 @@ codeunit 50505 "NB TC Tests"
     var
         L: Codeunit "NB TC Labels";
     begin
-        // corpus PR 1880 LabelMaxLengthShapesDa.al:181-200
+        // corpus PR 1880 LabelMaxLengthShapesDa.al:193-213
         GlobalLanguage(1030);
         Check(L.LargeWidth(), 'Abcdef');
         GlobalLanguage(1033);
@@ -297,7 +297,7 @@ codeunit 50505 "NB TC Tests"
     var
         L: Codeunit "NB TC Labels";
     begin
-        // corpus PR 1880 LabelMaxLengthShapesDa.al:202-221
+        // corpus PR 1880 LabelMaxLengthShapesDa.al:215-235
         GlobalLanguage(1030);
         Check(L.LocalCut(), 'Abc');
         GlobalLanguage(1033);
@@ -308,7 +308,7 @@ codeunit 50505 "NB TC Tests"
     var
         Row: Record "NB TC Row";
     begin
-        // corpus PR 1880 LabelMaxLengthShapesDa.al:223-242
+        // corpus PR 1880 LabelMaxLengthShapesDa.al:237-257
         GlobalLanguage(1030);
         Check(Row.TableCut(), 'Abc');
         GlobalLanguage(1033);
@@ -330,7 +330,7 @@ codeunit 50505 "NB TC Tests"
     var
         P: Page "NB TC Plain Page";
     begin
-        // corpus PR 1880 LabelMaxLengthShapesDa.al:244-263
+        // corpus PR 1880 LabelMaxLengthShapesDa.al:259-279
         GlobalLanguage(1030);
         Check(P.PlainPageCut(), 'Abc');
         GlobalLanguage(1033);
@@ -341,7 +341,7 @@ codeunit 50505 "NB TC Tests"
     var
         L: Codeunit "NB TC Labels";
     begin
-        // corpus PR 1880 LabelMaxLengthShapesDa.al:265-290: cut at 3 UTF-16 units, the high half of U+1F600 kept.
+        // corpus PR 1880 LabelMaxLengthShapesDa.al:281-307: cut at 3 UTF-16 units, the high half of U+1F600 kept.
         GlobalLanguage(1030);
         Check(Units(L.NonBmp()), '65,98,55357,|3');
         GlobalLanguage(1033);
