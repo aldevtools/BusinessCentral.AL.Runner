@@ -92,13 +92,21 @@ impl Session {
         Ok(())
     }
 
+    /// The table of `rec`, after marking a record op on it for al-vm `AppGraph::mark_reached` (a table of an app whose
+    /// compile used an implied dependency, or one such an app extends; temporary records too).
+    fn table_reached(&self, rec: &Rec) -> Result<std::sync::Arc<TableDef>, Signal> {
+        let t = self.table(rec)?;
+        self.engine.events.apps.mark_reached(t.object as usize);
+        Ok(t)
+    }
+
     pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.connection_check(rec)?;
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
         }
         Self::view_and_source_marks(method, rec, args)?;
-        let t = self.table(rec)?;
+        let t = self.table_reached(rec)?;
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
         if !rec.borrow().temporary {
@@ -453,7 +461,7 @@ impl Session {
             }
             RecordOp::Clear => self.clear_record(&t, rec),
             RecordOp::Insert => {
-                let of_al = self.take_write_of_al(WriteOfAl::Insert);
+                let (of_al, statement) = (self.take_write_of_al(WriteOfAl::Insert), !self.ret_used);
                 if !rec.borrow().temporary {
                     self.page_metadata_before_insert(&t, &rec.borrow().fields)?;
                 }
@@ -499,7 +507,7 @@ impl Session {
                     // The extension's triggers bracket the base table's own (tableextensiontrigger/
                     // TestTableExtensionTableTriggers_Tests.al); Insert(false) runs none of them.
                     self.run_insert_delete_ext_trigger(&t, "OnBeforeInsert", rec, call.as_ref())?;
-                    let by = ByStatement::of(call.as_ref(), of_al);
+                    let by = ByStatement::of(call.as_ref().ok(), of_al);
                     self.run_insert_delete_table_trigger(&t, "OnInsert", rec, by, at_call, insert_xrec)?;
                     self.document_service_insert(&t, rec)?;
                     self.run_insert_delete_ext_trigger(&t, "OnInsert", rec, call.as_ref())?;
@@ -529,7 +537,7 @@ impl Session {
                 }
                 // The database event follows the table's triggers and precedes the write
                 // (record/TestTriggerDispatchOrder.al:TriggerOrder_Insert_RecordPipeline_IsStable).
-                self.global_trigger(&t, GlobalOp::Insert, rec, None)?;
+                self.global_trigger_of(&t, GlobalOp::Insert, rec, None, of_al && statement && !run && !keep_id)?;
                 // The platform's own User trigger runs below the events and triggers (usertable.rs).
                 let user_row = self.is_user_row(&t, rec.borrow().temporary);
                 if user_row {
@@ -993,24 +1001,9 @@ impl Session {
                 r
             }
             RecordOp::Get => {
-                // `Get(RecordId)`: the row the RecordId names, as RecordRef.Get(RecordId) does (corpus
-                // recordref-fieldref/recordref/TestRecordRefKeys.al:48). The Record form is pinned for a row that exists
-                // (record/TestSetAutoCalcFieldsOnGet.Codeunit.al:68-79; Base Application's Item
-                // Category Management does `ItemCategory.Get(RecId)`).
-                let from_id: Option<Vec<Value>> = match args {
-                    [Value::Library(_, l)] => match &*l.borrow() {
-                        al_builtins::value::LibraryValue::RecordId { table, key, .. } if *table == t.object => {
-                            Some(key.clone())
-                        }
-                        al_builtins::value::LibraryValue::RecordId { table, .. } => {
-                            return self.get_other_tables_record_id(&t, *table as usize);
-                        }
-                        // An empty RecordId finds no row: false, no error (record/lt-record-conversion-assumptions/
-                        // GetRecordId.al: P98_Get_RecordId_Empty). With the result unused the outcome is not pinned.
-                        al_builtins::value::LibraryValue::Empty if self.ret_used => return Ok(Value::Boolean(false)),
-                        _ => None,
-                    },
-                    _ => None,
+                let from_id = match self.get_record_id_key(&t, args) {
+                    std::ops::ControlFlow::Break(answer) => return answer,
+                    std::ops::ControlFlow::Continue(key) => key,
                 };
                 let args = from_id.as_deref().unwrap_or(args);
                 // More values than the primary key has fields raise, with the result used and unused
@@ -1417,7 +1410,7 @@ impl Session {
                 Ok(Value::Null)
             }
             RecordOp::SetFilter => {
-                let from_al = std::mem::take(&mut self.setfilter_from_al);
+                let (from_al, fieldref) = self.take_setfilter_callers(args.len());
                 let pos = arg_pos(args, 0)?;
                 rec.borrow_mut().position = None;
                 let ty = t.fields[pos].ty.clone();
@@ -1459,7 +1452,7 @@ impl Session {
                     Some(p) => p,
                     None => match self.measured_language_filter(shape.as_ref(), &t, pos)? {
                         Some(expr) => Ok(expr),
-                        None => parse(&text),
+                        None => self.option_caption_parse(shape.as_ref(), fieldref, &t, pos, &text, &parse),
                     },
                 };
                 // A Date text with a piece no filter reads asks `MakeDateFilter` subscribers first.
@@ -1584,7 +1577,7 @@ impl Session {
                         return Err(self.option_negative_error(shape.as_ref(), &t, pos, &e));
                     }
                     Err(e) if e.starts_with(al_builtins::filter::OPTION_NOT_MEMBER) => {
-                        return Err(self.option_non_member_error(shape.as_ref(), &t, pos, &e));
+                        return Err(self.option_non_member_error(shape.as_ref(), fieldref, &text, &t, pos, &e));
                     }
                     Err(e) => return Err(Signal::unsupported(format!("SetFilter: {e}"))),
                 };
@@ -2162,7 +2155,7 @@ impl Session {
                         }
                         self.run_ext_trigger(&t, "OnAfterRename", rec, Some(&xrec))?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
-                        Ok(Value::Boolean(true))
+                        self.renamed(rec, &xrec, t.object as usize, from_al)
                     }
                     RenameOutcome::NotFound | RenameOutcome::AlreadyExists
                         if new_rounds

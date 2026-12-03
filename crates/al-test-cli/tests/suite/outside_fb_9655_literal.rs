@@ -265,3 +265,14 @@ fn issue_9666_literal_beside_unmeasured_factboxes_keep_main() {
         refused(PART_NEIGHBORS, codeunit, 1, MAIN_REFUSAL);
     }
 }
+
+/// A literal control beside an action whose Visible joins two comparisons (review of PR 9666, 2026-12-03 17:39Z), with BC's
+/// answer (BC 29.1): corpus pull request 1692's Editable page (cell :840) with the joined action of corpus pull request 1853.
+/// No cell combines the two, so the page keeps main's refusal at the landing's refresh.
+#[test]
+fn issue_9666_literal_beside_a_joined_visible_action_keeps_main() {
+    keeps_main_refusal(
+        include_str!("../../../../tests/neighbors/9655-literal-properties/src/LiteralJoinedVisibleNeighbors.al"),
+        "LT NK7 Nb Tests",
+    );
+}

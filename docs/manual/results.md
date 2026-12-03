@@ -142,7 +142,7 @@ Where AL Runner cannot follow that order:
   codeunit of the session runs; its passes are flagged passes and its failures
   flagged failures, with the assumption `ran-after-refused-step` (ADR-083). Each
   names the step in one line, `ran after refused <what> (<reason>); the missing
-  state may cause this`: the last line of a failure's message, and for a pass the
+  state may cause this`: the last line of a failure's message, and for a pass or a failure the
   JUnit property `ran_after_refused` and the JSON field `ranAfterRefused`.
 - **A runner 130450 codeunit next to the TestRunnerHub's writers.** Whether
   Business Central runs the codeunits of runner 130450 before or after those of

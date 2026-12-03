@@ -55,6 +55,12 @@ pub struct Program {
     /// it runs of this program.
     #[serde(default)]
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
+    /// The apps (index into `apps`, ascending) an answer of whose compile rested on a dependency only a floor implies (al-sema
+    /// `Workspace::apps_using_implied_dependencies`, assumption `application-floor-implies-dependencies`, set by al-testrun
+    /// `apply_manifests`): a test that reaches an object of one, or an object one extends, carries the id (al-vm
+    /// `app_graph.rs`).
+    #[serde(default)]
+    pub implied_compile_apps: Vec<u32>,
 }
 
 /// An event subscriber that is declared but not compiled (see [`Program::uncompiled_subscribers`]).
@@ -325,6 +331,11 @@ pub struct AppInfo {
     pub version: String,
     /// Ids of the apps it depends on.
     pub dependencies: Vec<String>,
+    /// The ids of `dependencies` a corpus run added for the app's floors (al-testrun `Dependencies::add_implied_to_folders`,
+    /// assumption `application-floor-implies-dependencies`); the runtime's `app_graph.rs` reads them. Set by the front end
+    /// on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub implied_dependencies: Vec<String>,
     /// The packaged resources (`resourceFolders` of the manifest): name relative to its folder, content.
     #[serde(default)]
     pub resources: Vec<(String, Vec<u8>)>,
@@ -380,6 +391,14 @@ pub struct AppInfo {
     /// The app's `WebServices.xml`. Set by the front end on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
     pub web_services: WebServicesXml,
+}
+
+/// Whether a manifest's publisher `publisher` counts as Microsoft's: `Microsoft` (any case), or no publisher given (then an
+/// app keeps the rules that need no partner fact). The one copy of the rule (al-testrun `install_orders.rs`, al-vm
+/// `setup_ask_cells.rs`).
+pub fn is_microsoft_publisher(publisher: &str) -> bool {
+    let p = publisher.trim();
+    p.is_empty() || p.eq_ignore_ascii_case("Microsoft")
 }
 
 impl AppInfo {
@@ -2386,11 +2405,14 @@ pub enum Expr {
     /// implements the interface for the value's ordinal. `by_ordinal` has every declared
     /// ordinal of the enum (extensions included), already resolved through the value's own
     /// `Implementation` and the enum's `DefaultImplementation`; `unknown` is the
-    /// `UnknownValueImplementation` for ordinals the enum does not declare.
+    /// `UnknownValueImplementation` for ordinals the enum does not declare. `cast_index`: an ordinal with no value and no
+    /// `unknown` raises "Unable to cast enum ... to interface at index I." with this position of the interface in the
+    /// enum's `implements` list, not "Enum does not contain value N." (al-sema `lower/enum_lists_both.rs`).
     EnumImpl {
         value: Box<Expr>,
         by_ordinal: Vec<(i32, usize)>,
         unknown: Option<usize>,
+        cast_index: Option<u32>,
     },
     /// A control of the test page `page` evaluates to (`TP.Ctl`), by index
     /// into the page's control list (ADR-012).
@@ -2626,6 +2648,7 @@ mod tests {
             apps: vec![],
             tdd_stubs: vec!["C: procedure \"P\"()".into()],
             assumes: vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency],
+            implied_compile_apps: vec![1],
             sources: vec![],
             positions: Default::default(),
             uncompiled_subscribers: vec![UncompiledSubscriber {

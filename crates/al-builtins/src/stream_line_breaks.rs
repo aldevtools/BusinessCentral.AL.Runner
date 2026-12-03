@@ -107,7 +107,8 @@ fn measured_line_break_stream(ctx: &dyn Ctx, s: &InState, out_form: bool) -> Opt
 
 /// What happened to a Blob buffer since it was made or cleared, as far as `ToBase64(InStream, true[, OutStream])` asks
 /// (corpus:"B64 LineBreaks InStream"/FillStream, corpus:"B64 LineBreaks InStream"/ObserveOutStream, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend) and the mark of an assigned copy asks
-/// ([`LineBreakHistory::one_text_write`]). A copy of the buffer starts again ([`LineBreakHistory::cleared`]),
+/// ([`LineBreakHistory::one_text_write`]), and as far as XML `WriteTo(OutStream)` asks (al-builtins
+/// `xml/write_to_position.rs` `measured_history`). A copy of the buffer starts again ([`LineBreakHistory::cleared`]),
 /// so it is not the measured buffer.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LineBreakHistory {
@@ -123,6 +124,37 @@ pub struct LineBreakHistory {
     pub in_creates: u32,
     /// Uses of an InStream that reads the buffer (`stream::with_in_core`).
     pub in_uses: u32,
+    /// `CreateOutStream` calls on the buffer when it was empty, whatever the encoding.
+    pub empty_opens: u32,
+    /// `WriteTo(OutStream)` calls of an XML node into the buffer ([`LineBreakHistory::note_xml_write_to`]).
+    pub xml_write_tos: u32,
+    /// One of them left bytes or a position other than main's write would have left, and no later one put main's position
+    /// back (al-builtins `xml/write_to_position.rs` `before_main_write`).
+    pub xml_differs_from_main: bool,
+    /// The last of them, when it wrote at the stream's position or stopped at a character and kept the bytes up to the value.
+    pub xml_last: Option<XmlLastWrite>,
+    /// The bytes main's write would have left after the last of them, when it stopped and main's write gives other bytes
+    /// (al-builtins `xml/write_to_position.rs` `main_after_stop`).
+    pub xml_main_after_stop: Option<Vec<u8>>,
+}
+
+/// One XML `WriteTo(OutStream)` that wrote at the stream's position or stopped (al-builtins `xml/write_to_position.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct XmlLastWrite {
+    /// What it wrote, as `write_to_position::Written` numbers it.
+    pub kind: u8,
+    /// It was called on an XmlNode.
+    pub node: bool,
+    /// It stopped at a character.
+    pub stopped: bool,
+    /// The buffer was empty and the position 0 before it.
+    pub fresh: bool,
+    /// Where main's write would have left the position, when main's write gives the same bytes from the same state.
+    pub main_pos: Option<u32>,
+    /// [`BlobBuf::content_edits`] right after it.
+    pub edits: u32,
+    /// `default_text_writes` right after it.
+    pub texts: u32,
 }
 
 impl LineBreakHistory {
@@ -139,6 +171,34 @@ impl LineBreakHistory {
         if (enc, empty) == (Encoding::MsDos, true) {
             self.empty_default_opens += 1;
         }
+        if empty {
+            self.empty_opens += 1;
+        }
+    }
+
+    /// One XML `WriteTo(OutStream)` into the buffer; `last`: what it wrote at the stream's position, `None` for main's write;
+    /// `differs`: it left bytes or a position other than main's write would have left; `main_after_stop`: the bytes main's
+    /// write would have left, when it stopped.
+    pub(crate) fn note_xml_write_to(
+        &mut self,
+        last: Option<XmlLastWrite>,
+        differs: bool,
+        main_after_stop: Option<Vec<u8>>,
+    ) {
+        self.xml_write_tos += 1;
+        self.xml_differs_from_main |= differs;
+        self.xml_last = last;
+        self.xml_main_after_stop = main_after_stop;
+    }
+
+    /// `CreateOutStream` calls on the buffer.
+    pub fn out_opens(&self) -> u32 {
+        self.out_opens
+    }
+
+    /// `WriteText(Text)` calls through an OutStream of the default encoding on the buffer.
+    pub fn default_text_writes(&self) -> u32 {
+        self.default_text_writes
     }
 
     pub(crate) fn note_text_write(&mut self, enc: Encoding) {
@@ -157,6 +217,11 @@ impl LineBreakHistory {
             default_text_writes,
             in_creates,
             in_uses,
+            empty_opens,
+            xml_write_tos,
+            xml_differs_from_main,
+            xml_last,
+            xml_main_after_stop,
         } = self;
         for n in [
             base_edits,
@@ -165,9 +230,32 @@ impl LineBreakHistory {
             default_text_writes,
             in_creates,
             in_uses,
+            empty_opens,
+            xml_write_tos,
         ] {
             crate::value_codec::put_u32(out, *n);
         }
+        crate::value_codec::put_u8(out, u8::from(*xml_differs_from_main));
+        let XmlLastWrite {
+            kind,
+            node,
+            stopped,
+            fresh,
+            main_pos,
+            edits,
+            texts,
+        } = xml_last.unwrap_or_default();
+        let flags = [xml_last.is_some(), node, stopped, fresh, main_pos.is_some()]
+            .iter()
+            .enumerate()
+            .fold(0u8, |f, (i, on)| f | (u8::from(*on) << i));
+        crate::value_codec::put_u8(out, flags);
+        crate::value_codec::put_u8(out, kind);
+        for n in [main_pos.unwrap_or(0), edits, texts] {
+            crate::value_codec::put_u32(out, n);
+        }
+        crate::value_codec::put_u8(out, u8::from(xml_main_after_stop.is_some()));
+        crate::value_codec::put_bytes(out, xml_main_after_stop.as_deref().unwrap_or_default());
     }
 
     /// The history [`LineBreakHistory::put`] wrote; `None` for bytes it did not write.
@@ -179,6 +267,27 @@ impl LineBreakHistory {
             default_text_writes: r.u32()?,
             in_creates: r.u32()?,
             in_uses: r.u32()?,
+            empty_opens: r.u32()?,
+            xml_write_tos: r.u32()?,
+            xml_differs_from_main: r.u8()? == 1,
+            xml_last: {
+                let (flags, kind, main_pos, edits, texts) = (r.u8()?, r.u8()?, r.u32()?, r.u32()?, r.u32()?);
+                let on = |i: u8| flags & (1 << i) != 0;
+                on(0).then_some(XmlLastWrite {
+                    kind,
+                    node: on(1),
+                    stopped: on(2),
+                    fresh: on(3),
+                    main_pos: on(4).then_some(main_pos),
+                    edits,
+                    texts,
+                })
+            },
+            xml_main_after_stop: {
+                let on = r.u8()? == 1;
+                let bytes = r.bytes()?.to_vec();
+                on.then_some(bytes)
+            },
         })
     }
 

@@ -640,6 +640,7 @@ mod copy_array;
 mod coverage_ids;
 mod dotnet;
 mod dotnet_arg;
+mod enum_lists_both;
 mod evaluate_id;
 mod expr;
 mod ext_order;
@@ -647,6 +648,7 @@ mod ext_request_page;
 mod extend;
 mod isolation_level;
 mod multi_extends;
+mod option_field_variant;
 mod setrange_written;
 
 #[cfg(test)]

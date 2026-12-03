@@ -212,6 +212,8 @@ pub(super) struct Catalog<'a> {
     /// a permission guard asks once per control of a page): a provider that reads only `objects` and `apps` (a Field row by
     /// its key) does not pay for them.
     maps: &'a std::sync::OnceLock<Maps>,
+    /// Which app depends on which (`app_graph.rs`).
+    graph: &'a crate::app_graph::AppGraph,
 }
 
 #[derive(Default)]
@@ -221,8 +223,8 @@ pub(crate) struct Maps {
     names: HashMap<(al_ir::ObjKind, String), Vec<(u32, bool)>>,
     /// The same, with the index of the app that declares each object (for [`Catalog::id_of_from`]).
     named_in: HashMap<(al_ir::ObjKind, String), Vec<u32>>,
-    /// Per app index: the app indexes it sees (itself and its dependencies, transitively).
-    sees: Vec<Vec<bool>>,
+    /// The index of the platform's own app, seen from every app (for [`Catalog::id_of_from`]).
+    platform: Option<usize>,
     /// Table id to the first table object of that id that is not declared `ObsoleteState = Moved`, else the first.
     tables: HashMap<u32, usize>,
     /// Page id to the page extensions that extend it, in program order.
@@ -239,6 +241,7 @@ impl<'a> Catalog<'a> {
             full: &program.objects,
             apps: &program.apps,
             maps: &engine.catalog_maps,
+            graph: &engine.events.apps,
         }
     }
 
@@ -280,7 +283,7 @@ impl<'a> Catalog<'a> {
                     m.own_app_extensions.entry(base).or_default().push(i);
                 }
             }
-            m.sees = sees(self.apps);
+            m.platform = (self.apps.iter()).position(|a| a.id.eq_ignore_ascii_case(al_sema_platform_app_id()));
             m
         })
     }
@@ -333,22 +336,27 @@ impl<'a> Catalog<'a> {
         let key = (kind, name.to_lowercase());
         let maps = self.maps();
         let all = maps.names.get(&key).map_or(&[][..], Vec::as_slice);
-        let seen: Vec<(u32, bool)>;
-        let found = match (from.and_then(|a| maps.sees.get(a as usize)), maps.named_in.get(&key)) {
-            (Some(sees), Some(apps)) => {
-                seen = all
-                    .iter()
-                    .zip(apps)
-                    .filter(|(_, a)| sees.get(**a as usize).copied().unwrap_or(true))
-                    .map(|(f, _)| *f)
-                    .collect();
-                // The app's code compiled, so a name it sees in none of its apps means the dependency list read here is
-                // short (an app known under another id): the name is looked up in every app, as before.
-                if seen.is_empty() { all } else { &seen[..] }
+        // The platform's own app is seen from every app.
+        let platform = maps.platform;
+        let lookup = |graph: crate::app_graph::View<'_>| {
+            match (from.filter(|&a| (a as usize) < graph.apps()), maps.named_in.get(&key)) {
+                (Some(from), Some(apps)) => {
+                    let sees = |a: usize| a == from as usize || Some(a) == platform || graph.depends(from as usize, a);
+                    let seen: Vec<(u32, bool)> = all
+                        .iter()
+                        .zip(apps)
+                        .filter(|(_, a)| (**a as usize) >= graph.apps() || sees(**a as usize))
+                        .map(|(f, _)| *f)
+                        .collect();
+                    // The app's code compiled, so a name it sees in none of its apps means the dependency list read here
+                    // is short (an app known under another id): the name is looked up in every app, as before.
+                    one_id(if seen.is_empty() { all } else { &seen[..] })
+                }
+                _ => one_id(all),
             }
-            _ => all,
         };
-        match one_id(found) {
+        // The answer rests on an implied dependency where it differs without them (`app_graph.rs`).
+        match self.graph.answer(lookup) {
             Some(Ok(id)) => Ok(id),
             None => Err(format!("no {kind} named `{name}`")),
             Some(Err(())) => Err(format!("more than one {kind} is named `{name}`")),
@@ -364,34 +372,6 @@ fn gives_way(o: &ObjectHead) -> bool {
         k.eq_ignore_ascii_case("ObsoleteState")
             && (v.trim().eq_ignore_ascii_case("Moved") || v.trim().eq_ignore_ascii_case("Removed"))
     })
-}
-
-/// Per app index: the app indexes it sees, itself and its dependencies (transitively, by app id), and the platform's own app.
-fn sees(apps: &[al_ir::AppInfo]) -> Vec<Vec<bool>> {
-    let index = |id: &str| apps.iter().position(|a| a.id.eq_ignore_ascii_case(id));
-    let platform = index(al_sema_platform_app_id());
-    (0..apps.len())
-        .map(|from| {
-            let mut seen = vec![false; apps.len()];
-            if let Some(p) = platform {
-                seen[p] = true;
-            }
-            let mut todo = vec![from];
-            while let Some(a) = todo.pop() {
-                if std::mem::replace(&mut seen[a], true) && a != from {
-                    continue;
-                }
-                todo.extend(
-                    apps[a]
-                        .dependencies
-                        .iter()
-                        .filter_map(|d| index(d))
-                        .filter(|&d| !seen[d]),
-                );
-            }
-            seen
-        })
-        .collect()
 }
 
 /// The one id the objects of a name stand for: the stubs give way to the live objects, and objects of one id are one

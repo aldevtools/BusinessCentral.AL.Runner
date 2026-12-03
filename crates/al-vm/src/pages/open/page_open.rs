@@ -310,9 +310,8 @@ impl Session {
         let mut handler = None;
         let engine = self.engine();
         let page = page_of(&engine, st);
-        for a in &page.assumes {
-            al_builtins::assumptions::assume(*a);
-        }
+        page.assumes.iter().for_each(|a| al_builtins::assumptions::assume(*a));
+        engine.events.apps.mark_reached(st.borrow().object as usize);
         self.page_instance_gated(st, (as_part, mode, test_open), page)?;
         let language = al_builtins::format::FormatCtx::language(&*self);
         {
@@ -1601,6 +1600,7 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.part_accessed = false;
     s.new_host_part_rows = false;
     s.trapped_blank_part_edit = false;
+    s.trapped_empty_part_skipped = false;
     s.host_stored_blank_key = false;
     s.part_insert_swallowed = false;
     s.blank_key_edit_reread = false;

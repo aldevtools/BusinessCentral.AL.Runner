@@ -36,7 +36,7 @@ mod state;
 pub(crate) use state::*;
 mod baseline;
 mod held_login;
-pub use held_login::{HeldLogin, HeldLogins, OwnLogin};
+pub use held_login::{HELD_LOGIN_MARKS, HeldLogin, HeldLogins, OwnLogin, ThreadFollows};
 mod hub_sequences;
 mod sequence_start;
 mod sequence_tx;
@@ -70,6 +70,7 @@ pub use profile::{
 pub use state_stamp::{LeftChange, LeftStamp, NotComparable, StateLines, StateStamp};
 pub use tasks::SCHEDULED_TASK;
 pub use test_runner_host::TestCodeunitHost;
+pub mod app_graph;
 mod assigned_audit;
 mod auto_format_writer;
 mod caller_writes;
@@ -97,6 +98,7 @@ mod ext_validate_order;
 mod faultsite;
 mod fieldref_length;
 mod fieldref_media_filter;
+mod fieldref_option_text;
 mod fieldref_validate;
 mod fieldref_value_into;
 mod filter_text_arg;
@@ -131,6 +133,7 @@ mod partial;
 mod permission_bulk_no_match;
 mod permission_shadow;
 mod permission_system_flowfield;
+mod permission_system_table_reads;
 mod permission_trigger_setup;
 mod permission_triggers;
 mod permissions;
@@ -164,6 +167,7 @@ mod report_layout_streams;
 mod report_no_layout_file;
 pub mod report_placeholder;
 mod report_render;
+mod setup_ask_cells;
 pub use report_render::WORD_HTML_NEEDS;
 pub(crate) mod missing_object;
 mod report_save;
@@ -361,6 +365,9 @@ pub struct InstallFacts {
     /// Tables of the apps under test refused in a declared company other than the session company (decision 5): see
     /// al-testrun `install::refuse_company_open_elsewhere`.
     pub company_open_elsewhere: std::collections::HashSet<usize>,
+    /// App (index in `Program::apps`) -> the assumptions every test of its test codeunits carries: the apps whose
+    /// install rests on an assumption (al-testrun `install::assume_implied_install_order`).
+    pub assumed_apps: std::collections::HashMap<u32, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
 }
 
 /// The codeunit objects with one id, first in program order.
@@ -881,6 +888,9 @@ pub struct Session {
     pub(crate) frames: Vec<usize>,
     /// How many of the test runner's steps around a test run now (`single_unmeasured.rs` `in_runner_step`).
     pub(crate) runner_steps: u32,
+    /// The state of `records/xrec_operation.rs`: the xRec each `Rename` left on its record variable, and whether a
+    /// `DeleteAll(true)` row's xRec was served.
+    pub(crate) xrec_operation: records::xrec_operation::XrecOperation,
     /// Set by `exec/run.rs` `run_iface` around an interface call, taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_interface_call: bool,
     /// Per argument of the next call, set by `exec/run.rs` `run_call`: where it comes from (`Session::by_value_arg_origins`);
@@ -1104,6 +1114,9 @@ pub struct Session {
     pub tx_model: TxModel,
     /// Whether a test codeunit is executing (a test codeunit cannot be run from one).
     pub in_test_codeunit: bool,
+    /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
+    /// (set by al-testrun `install::test_session_company_open`, cleared on every exit). Read by `setup_ask_cells.rs`.
+    pub opening_company: bool,
     /// The test codeunit runs under its RequiredTestIsolation = Function or Disabled, as BC's TestRunnerHub runs it
     /// (al-testrun `RunOptions::required_isolation`), not under a test runner codeunit's TestIsolation.
     pub isolation_from_hub: bool,
@@ -1148,6 +1161,9 @@ pub struct Session {
     pub(crate) record_calls: Vec<crate::permission_bulk_no_match::RecordCall>,
     /// Set by AL code's `Record.SetFilter` right before `record_op_from_al`, taken by the SetFilter of `record_op_inner`.
     pub(crate) setfilter_from_al: bool,
+    /// Set by `FieldRef.SetFilter` right before `record_op_from_al`, taken by the SetFilter of `record_op_inner`
+    /// (`records/option_caption_filter.rs`).
+    pub(crate) setfilter_from_fieldref: bool,
     /// True while the fields of `SetAutoCalcFields` are calculated after a read: that read is allowed (Y24PermReads.al
     /// Y24_P15_FlowFieldsNothingOnSource, `autocalc_findfirst`).
     pub(crate) permission_autocalc: bool,
@@ -1552,6 +1568,7 @@ impl Session {
             var_alias_watch: Vec::new(),
             frames: Vec::new(),
             runner_steps: 0,
+            xrec_operation: Default::default(),
             next_interface_call: false,
             next_arg_origins: Vec::new(),
             call_stack: Vec::new(),
@@ -1588,6 +1605,7 @@ impl Session {
             crm_stores: Default::default(),
             tx_model: TxModel::default(),
             in_test_codeunit: false,
+            opening_company: false,
             isolation_from_hub: false,
             iso_min: Default::default(),
             hub_disabled: false,
@@ -1605,6 +1623,7 @@ impl Session {
             permission_from_recordref: false,
             record_calls: Vec::new(),
             setfilter_from_al: false,
+            setfilter_from_fieldref: false,
             permission_autocalc: false,
             permission_page_calc: false,
             find_first_read: false,
@@ -1819,7 +1838,6 @@ impl Session {
         }
     }
 
-    /// A fresh instance of codeunit `object` with default globals.
     /// What `ModuleInfo` reports for app `index` of the program, from its manifest.
     fn module_of_app(&self, index: usize) -> Option<al_builtins::value::ModuleInfoState> {
         let app = self.engine.program.apps.get(index)?;
@@ -1830,28 +1848,18 @@ impl Session {
                 _ => None,
             }
         };
+        // The dependencies BC lists for the app; a read of them rests on an implied dependency where the list differs
+        // without them (`app_graph.rs`).
+        let list = |graph: crate::app_graph::View<'_>| graph.module_dependencies(index, !app.dependency);
+        let dependencies_assume = self.engine.events.apps.differs(list);
         Some(al_builtins::value::ModuleInfoState {
             id: ops::parse_guid(&app.id)?,
             name: app.name.clone(),
             publisher: app.publisher.clone(),
             version,
-            dependencies: {
-                let mut deps: Vec<[u8; 16]> = app.dependencies.iter().filter_map(|d| ops::parse_guid(d)).collect();
-                // The app under test also depends on the "Application" app, which its manifest states as `application`
-                // (session-system/TestProbeSessionMiscContracts.al:ModuleInfo_CurrentModule: 6 dependencies, the Application one last).
-                deps.sort();
-                if !app.dependency {
-                    if let Some(application) = ops::parse_guid(al_builtins::moduleinfo::APPLICATION_APP_ID) {
-                        if !deps.contains(&application) {
-                            deps.push(application);
-                        }
-                    }
-                }
-                // BC lists them by id.
-                deps.sort();
-                deps
-            },
+            dependencies: list(self.engine.events.apps.view_all()),
             synthesized: false,
+            dependencies_assume,
         })
     }
 
@@ -2710,6 +2718,7 @@ impl Session {
             None
         };
         self.frames.push(object);
+        engine.events.apps.mark_called(object, routine, r);
         self.call_stack.push(CallFrame {
             event: false,
             routine,

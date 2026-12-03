@@ -39,6 +39,7 @@ mod hidden_part_turns;
 mod hub_function_storage;
 mod impact_static;
 mod impact_trace;
+mod implied_compile_marks;
 mod incremental;
 mod install_dep_package_data;
 mod install_hold_back;
