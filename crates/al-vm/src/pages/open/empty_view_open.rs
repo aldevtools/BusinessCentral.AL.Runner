@@ -420,14 +420,16 @@ impl Session {
     /// the same over a hidden row; GetRecordRunModal0CloseKinds.al the `TpNoAction` and `TpOKCaught` cells). So does
     /// `Page.RunModal(Id, Rec)` with its return value used of the probe's List: `Editable = false`, no
     /// SourceTableTemporary, a database record (1882 at db4db9015, GetRecordRunModalIdCloseKinds.al RunModalId_Empty_KeyFg0_*
-    /// and RunModalId_Hidden_* `TpCancel`, `TpNoAction`, `TpOKCaught`). Every other page keeps main's answer: Rec unchanged.
+    /// and RunModalId_Hidden_* `TpCancel`, `TpNoAction`, `TpOKCaught`). Every other page, and a temporary record handed to
+    /// `Page.RunModal(0, Rec)` (1882 handed only database records), keeps main's answer: Rec unchanged.
     pub(in crate::pages) fn empty_open_hand_back(&self, st: &St) -> Option<Vec<Value>> {
         let (static_lookup, zero) = {
             let s = st.borrow();
             let static_lookup = s.lookup && s.lookup_kind == LookupKind::StaticRunModal && !s.statement_run;
             (static_lookup, s.lookup_page_from_table)
         };
-        let measured = static_lookup && (zero || self.empty_open_probe_list(st));
+        let database_rec = !self.page_rec(st).borrow().temporary;
+        let measured = static_lookup && (zero && database_rec || self.empty_open_probe_list(st));
         measured.then(|| self.empty_open_left_on_cancel(st, None)).flatten()
     }
 
@@ -436,18 +438,24 @@ impl Session {
     /// `getrecord` `Quote////`), and `Page.RunModal(0, Rec)` and `Page.RunModal(Id, Rec)` called as a statement
     /// (GetRecordRunModal0CloseKinds.al, GetRecordRunModalIdCloseKinds.al, the `TpClose` cells: the caller's record keeps its
     /// values and filters). RunModal raises the text of the pinned close and the page's Rec is blank without filters (1882
-    /// at db4db9015, every `TpClose` cell: `runmodal|code` `TestCodeUnit`).
-    pub(in crate::pages) fn empty_open_test_close_measured(&mut self, st: &St) -> bool {
+    /// at db4db9015, every `TpClose` cell: `runmodal|code` `TestCodeUnit`). The statement form is no served open, so it checks
+    /// the measured page and record facts here (`empty_view_page_measured`, `empty_view_record_measured`).
+    pub(in crate::pages) fn empty_open_test_close_measured(&mut self, st: &St) -> Result<bool, Signal> {
         let (variable_served, statement) = {
             let s = st.borrow();
             let variable_served = s.lookup && s.lookup_kind == LookupKind::Variable && s.empty_open_fields.is_some();
             (variable_served, s.statement_run && s.modal_run == ModalRun::Static)
         };
-        let measured = self.empty_open_probe_list(st) && (variable_served || statement && !self.page_view_has_rows(st));
+        let measured = self.empty_open_probe_list(st)
+            && (variable_served
+                || statement
+                    && !self.page_view_has_rows(st)
+                    && self.empty_view_page_measured(st)
+                    && self.empty_view_record_measured(st)?);
         if measured {
             Self::assume_empty_view_open();
         }
-        measured
+        Ok(measured)
     }
 
     /// The List of 1882 (GetRecordAfterEmptyLookupObjects.al pages 76590-76592): `Editable = false`, no

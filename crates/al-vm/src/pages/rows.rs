@@ -2879,7 +2879,7 @@ impl Session {
             let pinned = matches!(
                 (page_type.as_str(), st.borrow().modal_run),
                 ("standarddialog", ModalRun::Static) | ("card", ModalRun::Variable)
-            ) || self.empty_open_test_close_measured(&st);
+            ) || self.empty_open_test_close_measured(&st)?;
             if !pinned {
                 return unsupported(
                     "a TestPage.Close() in a ModalPageHandler of a page type or run other than a static RunModal of a StandardDialog or a Page variable's RunModal of a Card (not pinned)",
