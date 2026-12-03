@@ -193,6 +193,23 @@ impl Session {
         // keeps main's way (NewLine_SortedViewOnTwoFieldsWithEveryPropertyKind).
         let wide_sorting = |p: &(String, String)| Self::coded_sorting_view_fields(p, base) == Some(1);
         let sorted_wide = wide && properties.iter().any(&wide_sorting);
+        // The page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request 1845, :296-:435)
+        // carries, beside its page properties and the later control's set, only plain properties: ApplicationArea, a
+        // SubPageLink, Editable = false (:353), and plain parts (review of al-runner PR 10037, 2026-12-03; the neighbor
+        // NewLine_SortedViewPagePropertiesLaterRelationSixConditionsBesideAStrongStyle, which BC 29.1 shows and saves, 3 runs
+        // of 3).
+        let sorted_relation_page_plain = sorted_wide
+            && page_of(&engine, st)
+                .controls
+                .iter()
+                .filter(|c| c.prop("tablerelation").is_none())
+                .all(|c| {
+                    c.props.iter().all(|(k, v)| {
+                        matches!(k.as_str(), "applicationarea" | "subpagelink")
+                            || (k == "editable" && Self::plain_prop(k, v))
+                    })
+                })
+            && self.coded_extra_parts(st, PropertyKinds::Plain)?;
         let has_view = engine.object_facts[object].has_source_table_view;
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
@@ -258,11 +275,14 @@ impl Session {
                             // 1679) measures the sorted view with the exact relation only (review of al-runner PR 9739,
                             // 2026-12-01 19:22Z; the neighbor NewLine_LaterSetValueRelationThreeFieldThreeConstWithSortedView).
                             // On the sorted page with the page properties also the counts of `SORTED_WIDE_RELATION_COUNTS`
-                            // (al-runner issue 10022).
+                            // (al-runner issue 10022), on the page of their cells only: the page properties and the later
+                            // control's set, every other control and part plain (`sorted_relation_page_plain`).
                             || (Self::later_relation_counts(&engine, c, &table).is_some_and(|counts| {
                                 counts == KEY_LINK_RELATION
                                     || !(wide || has_view)
-                                    || (sorted_wide && SORTED_WIDE_RELATION_COUNTS.contains(&counts))
+                                    || (sorted_wide
+                                        && sorted_relation_page_plain
+                                        && SORTED_WIDE_RELATION_COUNTS.contains(&counts))
                             }) && related_wide(RELATED_WIDE.1)))
                 }
                 ir::ControlKind::Action => props(&["applicationarea"], Place::HostAction) && triggers("onaction"),

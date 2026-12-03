@@ -36,12 +36,12 @@ fn issue_10022_sorted_relation_six_cells() {
     }
 }
 
-/// Three field and one const conditions on the sorted page with the page properties keep main's refusal at the
-/// landing's refresh.
+/// Three field and one const conditions on the sorted page with the page properties, and the probe's 3/3 relation beside a
+/// control property its page does not carry (Style = Strong on Shown), keep main's refusal at the landing's refresh.
 #[test]
 fn issue_10022_sorted_relation_three_one_keeps_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NS3 Nb Tests");
-    assert_eq!(o.len(), 1);
+    assert_eq!(o.len(), 2);
     for (name, r, _) in &o {
         let Outcome::NotRun(why) = r else {
             panic!("{name}: {r:?}");
