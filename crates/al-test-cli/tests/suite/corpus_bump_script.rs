@@ -393,7 +393,10 @@ fn an_artifact_with_an_unknown_junit_file_is_refused() {
     });
     let (code, out) = bump(&f, &gh, &["--dry-run", "123"]);
     assert_eq!(code, 1, "{out}");
-    assert!(out.contains("artifact 204 of junit-test-results-27.5 holds no known JUnit file"), "{out}");
+    assert!(
+        out.contains("artifact 204 of junit-test-results-27.5 holds no known JUnit file"),
+        "{out}"
+    );
 }
 
 #[test]
@@ -531,7 +534,15 @@ fn a_new_pin_moves_the_testlibraries_suite_with_its_artifact() {
         ["28", "3", "4", "5598", "72"],
         ["29", "5", "6", "5598", "72"],
     ];
-    let (_d, toml, _) = edit_copy_with(sha, "999", &legs, &[("SUITE_IDS", "testlibraries:27=71 testlibraries:28=72 testlibraries:29=73")]);
+    let (_d, toml, _) = edit_copy_with(
+        sha,
+        "999",
+        &legs,
+        &[(
+            "SUITE_IDS",
+            "testlibraries:27=71 testlibraries:28=72 testlibraries:29=73",
+        )],
+    );
     let v: toml::Value = toml::from_str(&toml).unwrap();
     let mut seen = 0;
     for ver in v["version"].as_array().unwrap() {
@@ -696,7 +707,15 @@ fn a_new_pin_adds_the_isolation_disabled_suite_and_moves_it_afterwards() {
         ["28", "3", "4", "5598", "72"],
         ["29", "5", "6", "5598", "72"],
     ];
-    let (d, toml, _) = edit_copy_with(sha, "999", &legs, &[("SUITE_IDS", "isolation-disabled:27=81 isolation-disabled:28=82 isolation-disabled:29=83")]);
+    let (d, toml, _) = edit_copy_with(
+        sha,
+        "999",
+        &legs,
+        &[(
+            "SUITE_IDS",
+            "isolation-disabled:27=81 isolation-disabled:28=82 isolation-disabled:29=83",
+        )],
+    );
     let v: toml::Value = toml::from_str(&toml).unwrap();
     for ver in v["version"].as_array().unwrap() {
         let major = ver["major"].as_integer().unwrap();
@@ -725,7 +744,10 @@ fn a_new_pin_adds_the_isolation_disabled_suite_and_moves_it_afterwards() {
     }
     // A second bump moves the suite instead of adding another.
     let again = Command::new("python3")
-        .env("SUITE_IDS", "isolation-disabled:27=91 isolation-disabled:28=92 isolation-disabled:29=93")
+        .env(
+            "SUITE_IDS",
+            "isolation-disabled:27=91 isolation-disabled:28=92 isolation-disabled:29=93",
+        )
         .arg(root().join("tools/corpus_bump_edit.py"))
         .arg(d.path())
         .arg(sha)
@@ -758,7 +780,15 @@ fn a_new_pin_adds_the_trywrite_allowed_suite_with_its_server_setting() {
         ["28", "3", "4", "5598", "72"],
         ["29", "5", "6", "5598", "72"],
     ];
-    let (d, toml, _) = edit_copy_with(sha, "999", &legs, &[("SUITE_IDS", "trywrite-allowed:27=61 trywrite-allowed:28=62 trywrite-allowed:29=63")]);
+    let (d, toml, _) = edit_copy_with(
+        sha,
+        "999",
+        &legs,
+        &[(
+            "SUITE_IDS",
+            "trywrite-allowed:27=61 trywrite-allowed:28=62 trywrite-allowed:29=63",
+        )],
+    );
     let v: toml::Value = toml::from_str(&toml).unwrap();
     for ver in v["version"].as_array().unwrap() {
         let major = ver["major"].as_integer().unwrap();
@@ -782,7 +812,10 @@ fn a_new_pin_adds_the_trywrite_allowed_suite_with_its_server_setting() {
         );
     }
     let again = Command::new("python3")
-        .env("SUITE_IDS", "trywrite-allowed:27=71 trywrite-allowed:28=72 trywrite-allowed:29=73")
+        .env(
+            "SUITE_IDS",
+            "trywrite-allowed:27=71 trywrite-allowed:28=72 trywrite-allowed:29=73",
+        )
         .arg(root().join("tools/corpus_bump_edit.py"))
         .arg(d.path())
         .arg(sha)
@@ -842,11 +875,22 @@ fn a_new_pin_adds_the_install_session_suite_and_moves_it_afterwards() {
         );
         let mut keys: Vec<&str> = s.keys().map(String::as_str).collect();
         keys.sort();
-        assert_eq!(keys, ["app", "artifact_id", "baseline", "name", "oracle", "workflow_run"], "{toml}");
-        assert!(root().join(format!("metrics/{major}/not-passing-install-session.txt")).is_file());
+        assert_eq!(
+            keys,
+            ["app", "artifact_id", "baseline", "name", "oracle", "workflow_run"],
+            "{toml}"
+        );
+        assert!(
+            root()
+                .join(format!("metrics/{major}/not-passing-install-session.txt"))
+                .is_file()
+        );
     }
     let again = Command::new("python3")
-        .env("SUITE_IDS", "install-session:27=51 install-session:28=52 install-session:29=53")
+        .env(
+            "SUITE_IDS",
+            "install-session:27=51 install-session:28=52 install-session:29=53",
+        )
         .arg(root().join("tools/corpus_bump_edit.py"))
         .arg(d.path())
         .arg(sha)
@@ -866,7 +910,10 @@ fn a_new_pin_adds_the_install_session_suite_and_moves_it_afterwards() {
             .collect();
         assert_eq!(s.len(), 1);
         assert_eq!(s[0]["workflow_run"].as_integer(), Some(1000));
-        assert_eq!(s[0]["artifact_id"].as_integer(), Some(24 + ver["major"].as_integer().unwrap()));
+        assert_eq!(
+            s[0]["artifact_id"].as_integer(),
+            Some(24 + ver["major"].as_integer().unwrap())
+        );
     }
 }
 
