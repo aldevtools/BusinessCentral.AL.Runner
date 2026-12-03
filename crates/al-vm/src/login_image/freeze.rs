@@ -75,7 +75,7 @@ impl Holder {
 pub(crate) struct Walker<'a> {
     pub(crate) session: &'a Session,
     pub(crate) arena: Arena,
-    seen: HashMap<(u8, usize), NodeId>,
+    pub(crate) seen: HashMap<(u8, usize), NodeId>,
     holders: Vec<Holder>,
     found: Vec<usize>,
     paths: Vec<String>,
@@ -85,6 +85,8 @@ pub(crate) struct Walker<'a> {
     pub(crate) bindings: Vec<NodeId>,
     /// The live records of `Session::temp_blob_impl_fields`, as nodes, with their field positions.
     pub(crate) temp_blob_fields: Vec<(NodeId, usize)>,
+    /// How each JSON cell was reached (`json.rs`).
+    pub(crate) json_kinds: super::json::JsonKinds,
 }
 
 impl<'a> Walker<'a> {
@@ -100,6 +102,7 @@ impl<'a> Walker<'a> {
             singletons: Vec::new(),
             bindings: Vec::new(),
             temp_blob_fields: Vec::new(),
+            json_kinds: Default::default(),
         }
     }
 
@@ -130,6 +133,7 @@ impl<'a> Walker<'a> {
             let node = self.fill(id)?;
             self.arena.nodes[id.0 as usize] = node;
         }
+        self.json_node_kinds();
         for (i, h) in self.holders.iter().enumerate() {
             if h.owners() != self.found[i] {
                 return Err(NotImaged::HeldOutside {
@@ -400,7 +404,10 @@ impl<'a> Walker<'a> {
             Value::List(l) => node(self, Holder::List(l.clone())),
             Value::Dictionary(d) => node(self, Holder::Dictionary(d.clone())),
             Value::Record(r) => node(self, Holder::Record(r.clone())),
-            Value::Library(kind, cell) => node(self, Holder::Library(kind.clone(), cell.clone())),
+            Value::Library(kind, cell) => {
+                self.json_kind(Some(kind), cell, path)?;
+                node(self, Holder::Library(kind.clone(), cell.clone()))
+            }
             Value::Blob(b) => node(self, Holder::Blob(b.clone())),
             Value::Query(q) => node(self, Holder::Query(q.clone())),
             // The check is the one owner of which objects have an exact form (state_render.rs): one it renders as opaque is
@@ -593,8 +600,6 @@ query 50113 KQ { elements { dataitem(K; KRow) { column(Id; Id) { } } } }
 
     /// The shapes the image defers although the check renders them exactly: each its own counted reason in the `login image:` line, each a follow-up.
     const DEFERRED: &[&str] = &[
-        "JsonObject (deferred)",
-        "JsonArray (deferred)",
         "XmlDocument (deferred)",
         "XmlNodeList (deferred)",
         "HttpRequestMessage (deferred)",

@@ -240,7 +240,13 @@ macro_rules! session_fields {
                 // `--explain`: the fault sites of the login code are that session's. Set from the caller before install
                 // code runs.
                 fault_trace [image_only] => |s: &Session| !s.fault_trace,
-                isolated_set_in_test => |s: &Session| s.isolated_set_in_test.is_empty(),
+                // The keys the login set stay noted in `isolated_written_in_codeunit` (plain), and the first test method
+                // empties this set (`start_test_method`): the image takes a login that set keys (corpus PR 1869,
+                // LoginA.al:396, read by LoginSession.al:1219 "ML T WS Disabled"). Before that first test only a page
+                // background task reads it (`worker_sees`), which, without the set, refuses where the login's own
+                // session answers. Install code is held to an empty set besides.
+                isolated_set_in_test [install => |s: &Session| s.isolated_set_in_test.is_empty()]
+                    => |s: &Session| s.isolated_set_in_test.is_subset(&s.isolated_written_in_codeunit),
                 // Nothing is noted before a test codeunit's first test (`begin_codeunit_row_locks`).
                 row_locks => |s: &Session| s.row_locks.as_new(),
                 // Nothing is noted before a test codeunit's transaction begins (`sequence_tx.rs`).

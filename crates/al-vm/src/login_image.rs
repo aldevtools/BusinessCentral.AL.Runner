@@ -30,6 +30,7 @@ use crate::Session;
 mod arena;
 pub(crate) mod fields;
 mod freeze;
+mod json;
 mod library;
 mod plain;
 mod record;
