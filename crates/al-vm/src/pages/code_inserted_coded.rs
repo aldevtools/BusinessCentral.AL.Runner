@@ -313,8 +313,8 @@ impl Session {
         // true with Style = None (ListNewLineExtraCodeCodedLiteralPropertiesBesideRelation.al, corpus pull request 1857,
         // :577-:651 and :1176-:1253); and beside no array-element control and no cue-group part. Where they stand among the
         // controls is free: ListNewLineExtraCodeCodedPagePropertiesLiteralKinds.al (corpus pull request 1871, open) measures
-        // them before the landing control (:6358, :7301), before the Value control (:6372, and on each page with one property
-        // kind :1089-:1453) and after the last control (:7315), with the reads of 1692. Other compositions are the
+        // them before the landing control (:6365, :7308), before the Value control (:6379, and on each page with one property
+        // kind :1096-:1460) and after the last control (:7322), with the reads of 1692. Other compositions are the
         // neighbors NewLine_TwoLiteralControlsInAnotherPairing, NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
         // NewLine_LiteralControlBesideAnArrayElementControl and NewLine_LiteralControlBesideACueGroupPart.
         let literal_controls: Vec<&ir::Control> = Self::literal_controls(page).collect();
