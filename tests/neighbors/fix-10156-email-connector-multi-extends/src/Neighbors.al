@@ -142,8 +142,8 @@ codeunit 50051 "N10 Pinned Tests"
     end;
 }
 
-// Review round 1 (H1): the cast of a lists-both enum with no implementation of the base runs. Not measured: refused when
-// it runs (assumption enum-lists-base-and-derived-interface, probe of al-runner issue 10162). One codeunit each.
+// Review round 1 (H1): the cast of a lists-both enum with no implementation of the base runs. Corpus pull request 1886
+// (IxEnumBaseAndDerived.al:682, :719) measures "Enum does not contain value N." (ArgumentOutOfRange).
 codeunit 50053 "N10 Cast Runs Tests"
 {
     Subtype = Test;
@@ -154,15 +154,12 @@ codeunit 50053 "N10 Cast Runs Tests"
         K: Enum "N10 Lists Both";
         F: Interface "N10 Conn";
     begin
-        F := K;
-        if F.First() <> 'first' then
-            Error('first');
+        asserterror F := K;
+        if GetLastErrorText() <> 'Enum does not contain value 0.' then
+            Error('text %1', GetLastErrorText());
+        if GetLastErrorCode() <> 'ArgumentOutOfRange' then
+            Error('code %1', GetLastErrorCode());
     end;
-}
-
-codeunit 50054 "N10 FromInteger Tests"
-{
-    Subtype = Test;
 
     [Test]
     procedure ListsBoth_NoValues_FromIntegerToBase()
@@ -171,9 +168,24 @@ codeunit 50054 "N10 FromInteger Tests"
         F: Interface "N10 Conn";
     begin
         K := Enum::"N10 Lists Both".FromInteger(5);
-        F := K;
-        if F.First() <> 'first' then
-            Error('first');
+        asserterror F := K;
+        if GetLastErrorText() <> 'Enum does not contain value 5.' then
+            Error('text %1', GetLastErrorText());
+    end;
+}
+
+// Not measured by corpus pull request 1886, so refused: the enum into a List of the base. One codeunit of its own.
+codeunit 50056 "N10 List Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ListsBoth_NoValues_IntoListOfBase()
+    var
+        K: Enum "N10 Lists Both";
+        L: List of [Interface "N10 Conn"];
+    begin
+        asserterror L.Add(K);
     end;
 }
 

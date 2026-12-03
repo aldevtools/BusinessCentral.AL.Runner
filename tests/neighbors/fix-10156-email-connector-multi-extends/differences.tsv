@@ -1,6 +1,8 @@
 # key	entry
-# Main refuses the procedure for the gate of al-runner issue 10156 (the enum lists "N10 Conn" itself); head lowers it under
-# assumption enum-lists-base-and-derived-interface (probe of al-runner issue 10162, not open yet). Ordinals() of an enum
-# without values is empty, so no assignment runs (codeunits/WdInterfaceNoImplementer.al:62-72 pins the empty loop for an
-# enum that lists one interface).
-N10 Tests::ListsBoth_NoValues_AssignedToBaseInEmptyLoop	ASSUMED enum-lists-base-and-derived-interface (probe of al-runner issue 10162)
+# Main refuses these procedures for the gate of al-runner issue 10156 (the enum lists "N10 Conn" itself); head lowers them
+# under assumption enum-lists-base-and-derived-interface (corpus pull request 1886, not pinned yet). The empty loop runs no
+# assignment (codeunits/WdInterfaceNoImplementer.al:62-72, one interface); a cast that runs raises "Enum does not contain
+# value N." (1886 IxEnumBaseAndDerived.al:682, :719).
+N10 Tests::ListsBoth_NoValues_AssignedToBaseInEmptyLoop	ASSUMED enum-lists-base-and-derived-interface (corpus PR 1886)
+N10 Cast Runs Tests::ListsBoth_NoValues_AssignedToBaseRuns	ASSUMED enum-lists-base-and-derived-interface (corpus PR 1886)
+N10 Cast Runs Tests::ListsBoth_NoValues_FromIntegerToBase	ASSUMED enum-lists-base-and-derived-interface (corpus PR 1886)
