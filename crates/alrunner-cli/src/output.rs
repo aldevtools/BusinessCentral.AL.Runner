@@ -386,6 +386,7 @@ pub struct RowOf<'a> {
     pub assumptions: &'a [al_builtins::assumptions::Assumption],
     /// ADR-083 decision 5: the reporter line of a test after a refused step (written for a pass only).
     pub ran_after_refused: Option<&'a str>,
+    pub refusal: Option<&'a al_testrun::explain::TestDetail>,
 }
 
 impl<'a> From<&'a TestResult> for RowOf<'a> {
@@ -402,6 +403,7 @@ impl<'a> From<&'a TestResult> for RowOf<'a> {
             slept_ms: r.slept_ms,
             assumptions: &r.assumptions,
             ran_after_refused: r.ran_after_refused.as_deref(),
+            refusal: r.refusal.as_deref(),
         }
     }
 }
@@ -420,6 +422,7 @@ impl<'a> From<&'a al_testrun::events::TestEvent> for RowOf<'a> {
             slept_ms: e.slept_ms,
             assumptions: &e.assumptions,
             ran_after_refused: e.ran_after_refused.as_deref(),
+            refusal: e.refusal.as_deref(),
         }
     }
 }
@@ -440,7 +443,23 @@ pub fn test_row(r: RowOf) -> serde_json::Map<String, serde_json::Value> {
     if let (Outcome::Pass, Some(line)) = (r.outcome, r.ran_after_refused) {
         row.insert("ranAfterRefused".into(), serde_json::json!(line));
     }
+    if let (Outcome::NotRun(_), Some(site)) = (r.outcome, r.refusal) {
+        add_refusal_site(&mut row, site);
+    }
     row
+}
+
+/// `raisedIn` (the routines a refusal left from, innermost first) or `refusedIn` (the routine a refusal decided before the
+/// run belongs to) on the JSON row of a not-run test, the stack `--explain` prints (al-runner issue 9971). Each entry is
+/// `{"who": "codeunit 50100 \"Name\".Routine", "at": "app: path:line:col"}`. Nothing when no place was recorded.
+fn add_refusal_site(row: &mut serde_json::Map<String, serde_json::Value>, site: &al_testrun::explain::TestDetail) {
+    let line = |l: &al_testrun::explain::StackLine| serde_json::json!({"who": l.who, "at": l.at});
+    if !site.raised_in.is_empty() {
+        row.insert("raisedIn".into(), site.raised_in.iter().map(line).collect());
+    }
+    if let Some(l) = &site.refused_in {
+        row.insert("refusedIn".into(), line(l));
+    }
 }
 
 /// `sleptMs` on the JSON row of a test whose `Sleep` calls asked for time: their sum in milliseconds (`Sleep` returns at
@@ -833,6 +852,7 @@ pub(crate) mod tests {
             cells: None,
             skipped_by_option: false,
             ran_after_refused: None,
+            refusal: None,
         }
     }
 
@@ -1068,6 +1088,48 @@ pub(crate) mod tests {
         let c = Counts::of([r(1, "A", "T1", Outcome::Fail("x".into()))].iter());
         assert!(summary_line(&c, true).ends_with("(no test data: failures are mostly missing setup data and are not trusted; the not-run counts and reasons are)"));
         assert!(!summary_line(&c, false).contains("no test data"));
+    }
+
+    /// Al-runner issue 9971: a not-run row names where the refusal was raised, the routines innermost first
+    /// (`raisedIn`) or the routine a refusal decided before the run belongs to (`refusedIn`); other outcomes and a
+    /// refusal with no place recorded get neither key.
+    #[test]
+    fn a_not_run_row_carries_where_it_was_refused() {
+        use al_testrun::explain::{StackLine, TestDetail};
+        let line = |who: &str, at: &str| StackLine {
+            who: who.into(),
+            at: at.into(),
+        };
+        let mut run = r(1, "A", "T1", Outcome::NotRun("refused".into()));
+        run.refusal = Some(std::sync::Arc::new(TestDetail {
+            raised_in: vec![
+                line("codeunit 2 \"B\".Inner", "a: src/b.al:9:5"),
+                line("codeunit 1 \"A\".T1", "a: src/a.al:4:9"),
+            ],
+            ..Default::default()
+        }));
+        let row = test_row(RowOf::from(&run));
+        assert_eq!(
+            row["raisedIn"],
+            serde_json::json!([
+                {"who": "codeunit 2 \"B\".Inner", "at": "a: src/b.al:9:5"},
+                {"who": "codeunit 1 \"A\".T1", "at": "a: src/a.al:4:9"}
+            ])
+        );
+        assert!(!row.contains_key("refusedIn"));
+        run.refusal = Some(std::sync::Arc::new(TestDetail {
+            refused_in: Some(line("codeunit 1 \"A\".T1", "a: src/a.al:3:5")),
+            ..Default::default()
+        }));
+        let row = test_row(RowOf::from(&run));
+        assert_eq!(row["refusedIn"]["at"], "a: src/a.al:3:5");
+        assert!(!row.contains_key("raisedIn"));
+        run.refusal = None;
+        let row = test_row(RowOf::from(&run));
+        assert!(!row.contains_key("raisedIn") && !row.contains_key("refusedIn"));
+        let mut pass = r(1, "A", "T2", Outcome::Pass);
+        pass.refusal = Some(Default::default());
+        assert!(!test_row(RowOf::from(&pass)).contains_key("raisedIn"));
     }
 
     /// ADR-083 decision 5: a pass after a refused step carries the reporter line in the JUnit property `ran_after_refused`

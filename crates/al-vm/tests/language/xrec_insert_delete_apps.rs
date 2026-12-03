@@ -325,3 +325,137 @@ fn an_order_that_moves_only_empty_bodies_keeps_the_id_order_unflagged() {
     };
     assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::TableExtSameDependencyApp)));
 }
+
+/// Stand-in table `table_id` (36: Sales Header, 18: Customer) of the Microsoft app with app id `ms`; with `deps`, one
+/// OnAfterInsert extension in each of B, D and C (C on B and D); `main` OnAfterInsert extensions in the app under test, the
+/// lowest ids. The insert's result and the log of the extensions' triggers.
+fn stand_in_table(
+    table_id: u32,
+    ms: &str,
+    deps: bool,
+    main: usize,
+) -> (Result<al_builtins::value::Value, Signal>, String) {
+    const D: &str = "f0000000-0000-0000-0000-000000000006";
+    const C: &str = "a1000000-0000-0000-0000-000000000007";
+    let table = r#"
+table TABLE_ID "XO Hdr"
+{
+    fields { field(1; "Entry No."; Integer) { } field(2; Name; Text[30]) { } }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+}
+codeunit 36 "XO Log"
+{
+    SingleInstance = true;
+    var L: Text;
+    procedure Add(T: Text) begin L += T + ';'; end;
+    procedure Get(): Text begin exit(L); end;
+}
+"#
+    .replace("TABLE_ID", &table_id.to_string());
+    let ext = |id: u32, tag: &str| {
+        format!(
+            r#"tableextension {id} "XO Hdr {tag}" extends "XO Hdr"
+{{
+    trigger OnAfterInsert() var Log: Codeunit "XO Log"; begin Log.Add('{tag}=' + xRec.Name); end;
+}}
+"#
+        )
+    };
+    let test = r#"
+codeunit 50060 "XO Hdr Test"
+{
+    Subtype = Test;
+    [Test]
+    procedure Go()
+    var R: Record "XO Hdr";
+    begin
+        R."Entry No." := 1;
+        R.Name := 'CALLER';
+        R.Insert(true);
+    end;
+
+    procedure Read(): Text
+    var Log: Codeunit "XO Log";
+    begin
+        exit(Log.Get());
+    end;
+}
+"#;
+    let app = |id: &str, deps: &[&str], src: String| AppSource {
+        id: id.into(),
+        name: format!("App {id}"),
+        dependencies: deps.iter().map(|d| d.to_string()).collect(),
+        files: vec![(format!("{id}.al"), src)],
+    };
+    let apps = vec![
+        app(ms, &[], table),
+        app(B, &[ms], if deps { ext(60100, "B") } else { String::new() }),
+        app(D, &[ms], if deps { ext(60300, "D") } else { String::new() }),
+        app(C, &[ms, B, D], if deps { ext(60200, "C") } else { String::new() }),
+        app(
+            W,
+            &[ms, C],
+            format!(
+                "{}{test}",
+                (1..=main)
+                    .map(|i| ext(50000 + i as u32, &format!("M{i}")))
+                    .collect::<String>()
+            ),
+        ),
+    ];
+    let kinds = vec![
+        AppKind::Dependency,
+        AppKind::Dependency,
+        AppKind::Dependency,
+        AppKind::Dependency,
+        AppKind::Workspace,
+    ];
+    let (w, mut l) = al_sema::lower::compile_apps_with(apps, kinds, &Default::default(), None, Default::default());
+    assert!(w.diagnostics.is_empty(), "{:?}", w.diagnostics);
+    for a in &mut std::sync::Arc::make_mut(&mut l.program).apps {
+        a.publisher = if a.id == ms { "Microsoft" } else { "Partner" }.to_string();
+    }
+    let mut built = al_testkit::Built::new(l);
+    let got = built.run_in("XO Hdr Test", "Go");
+    let log = al_testkit::text(built.run_in("XO Hdr Test", "Read"));
+    (got, log)
+}
+
+/// No cell of corpus PR 1829 has two extensions of one app that declare the same trigger (XRecMsTablesTests.al:109-612), and
+/// `ext_validate_order.rs` `cross_app_order` gives no order there (review of PR 9995 r1, H1). Main's answer: xRec in an
+/// extension's insert trigger refuses.
+#[test]
+fn two_extensions_of_one_app_on_one_trigger_of_a_microsoft_table_keep_mains_answer() {
+    let (got, log) = stand_in_table(36, al_ir::BASE_APPLICATION_APP_ID, true, 2);
+    assert!(matches!(got, Err(Signal::Unsupported(_))), "{log}");
+}
+
+/// The measured layout (one declaring extension per app) on table 36 of Base Application's app id runs in the cells' order,
+/// app by dependency (XRecMsTablesTests.al:109-612, assumption `xrec-insert-delete-call`).
+#[test]
+fn one_declaring_extension_per_app_on_base_applications_table_runs_in_app_order() {
+    let (got, log) = stand_in_table(36, al_ir::BASE_APPLICATION_APP_ID, true, 1);
+    assert!(got.is_ok(), "{got:?} {log}");
+    assert_eq!(log, "B=CALLER;D=CALLER;C=CALLER;M1=CALLER;");
+}
+
+/// The same layout on a table 36 of another app published as "Microsoft": the cells measure Base Application's tables
+/// only, so main's answer (orchestrator note on PR 9999's review: objects by app id, not by table id and publisher).
+#[test]
+fn a_table_of_a_measured_id_in_another_microsoft_app_keeps_mains_answer() {
+    let (got, log) = stand_in_table(36, "e0000000-0000-0000-0000-000000000005", true, 1);
+    assert!(matches!(got, Err(Signal::Unsupported(_))), "{log}");
+}
+
+/// One OnAfterInsert extension in the app under test on Customer (table 18), one of `insert_delete_xrec.rs`
+/// `MEASURED_MICROSOFT_TABLES`: on the table of Base Application's app id it runs (corpus PR 1812, XRecPartialMsTests.al).
+/// A table 18 of another app published as "Microsoft" keeps main's answer, the same run (the six tables match by id and
+/// publisher as on main; runner issue 10027 tracks the app-id match).
+#[test]
+fn customer_of_another_microsoft_app_keeps_mains_answer() {
+    for ms in [al_ir::BASE_APPLICATION_APP_ID, "e0000000-0000-0000-0000-000000000005"] {
+        let (got, log) = stand_in_table(18, ms, false, 1);
+        assert!(got.is_ok(), "{ms}: {got:?} {log}");
+        assert_eq!(log, "M1=CALLER;", "{ms}");
+    }
+}

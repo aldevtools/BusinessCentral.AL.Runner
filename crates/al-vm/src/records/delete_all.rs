@@ -112,7 +112,7 @@ impl Session {
             self.store_for(rec)?
                 .delete_all(cx, t, &filters)
                 .map_err(|e| Signal::unsupported(format!("{e}")))?;
-            self.deletes += 1;
+            self.writes.delete();
             return Ok(Value::Null);
         }
         // No row, no trigger and no event.
@@ -194,7 +194,7 @@ impl Session {
             .delete_all(cx, t, &filters)
             .map_err(|e| Signal::unsupported(format!("{e}")))?;
         self.forget_install_emptied(cx, t, temporary);
-        self.deletes += 1;
+        self.writes.delete();
         Ok(Value::Null)
     }
 

@@ -4,8 +4,8 @@
 //   table field's OnValidate inserts the page's new line, with a sorted SourceTableView and page and control properties, and
 //   whose Value control's TableRelation, over a table field with an OnValidate of its own, has three field and three const
 //   conditions, is what is under test
-// Fixtures used: own tables 87160 to 87163, pages 87166 to 87168, 87170, codeunits 87164 and 87165, 87169, 87171, test
-//   codeunit 87172
+// Fixtures used: own tables 87160 to 87163, pages 87166 to 87168, 87170, codeunits 87164 and 87165, 87169, 87171, test codeunit
+//   87172
 // Probe (al-runner issue 10022): the objects and tests of the later-relation half of
 //   ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al (pull request 1761, prefix LT NS3 here: :766-:1385, the page
 //   at :1035 with the sorted view, Caption, Editable = true and Extensible = false, the Value control with Editable =
@@ -13,12 +13,12 @@
 //   the Value control's TableRelation has the three field and three const conditions of the page of
 //   ListNewLineExtraCodeCodedLaterRelationSixConditions.al (pull request 1722, :282, the relation at :313), with the fields it
 //   filters on added to the tables as there (the line's Slot No., the choice's Slot No., Blocked and Choice Type), and each
-//   choice row a cell adds is Listed, as 1722's rows are (:1767), so a row of the line can match every condition. The readings
-//   and the expected values are those of 1761. Measured on a local BC 29.1 OnPrem w1 container.
+//   choice row a cell adds is Listed, as 1722's rows are (:1767), so a row of the line can match every condition, and 1722's
+//   cells of a row in another slot (:1459) or blocked (:1475) with its helper (:1763, AddSlotChoice). The readings and the
+//   expected values are those of 1761. Measured on a local BC 29.1 OnPrem w1 container.
 // Not measured: the other condition counts of ListNewLineExtraCodeCodedLaterRelationSixConditions.al on such a page; a filter
-//   condition, a field condition to a field of another type, a Code field; the row in another slot or blocked (1722's cells
-//   :1459, :1475); the sorted view without the page properties and the page properties without the view; a view on two fields
-//   or descending.
+//   condition, a field condition to a field of another type, a Code field; the sorted view without the page properties and the
+//   page properties without the view; a view on two fields or descending.
 // BC versions: 27, 28, 29
 table 87160 "LT NS3 Line"
 {
@@ -546,6 +546,38 @@ codeunit 87172 "LT NS3 Tests"
         Check('choice', 'same', ChoiceLine());
     end;
 
+    [Test]
+    [HandlerFunctions('LinesHandler')]
+    procedure NewLine_LaterSetValueRelatedRowInOtherSlotFieldWithCode_ShowsAndSavesTheRow()
+    var
+        Opener: Codeunit "LT NS3 Opener";
+    begin
+        Initialize();
+        AddSlotChoice(0, 1, false);
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+        Check('choice', 'same', ChoiceLine());
+    end;
+
+    [Test]
+    [HandlerFunctions('LinesHandler')]
+    procedure NewLine_LaterSetValueRelatedRowBlockedFieldWithCode_ShowsAndSavesTheRow()
+    var
+        Opener: Codeunit "LT NS3 Opener";
+    begin
+        Initialize();
+        AddSlotChoice(0, 0, true);
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+        Check('choice', 'same', ChoiceLine());
+    end;
+
     [ModalPageHandler]
     procedure LinesHandler(var Lines: TestPage "LT NS3 Lines")
     begin
@@ -626,6 +658,25 @@ codeunit 87172 "LT NS3 Tests"
     end;
 
     // Whether the choice row's line is the line the page saved: same or other.
+    local procedure AddSlotChoice(Offset: Integer; Slot: Integer; Blocked: Boolean)
+    var
+        Line: Record "LT NS3 Line";
+        Choice: Record "LT NS3 Choice";
+    begin
+        Line."Group Code" := 'G0';
+        Line.Insert();
+        Choice."Group Code" := 'G1';
+        Choice."Line Entry No." := Line."Entry No." + 1 + Offset;
+        Choice.Value := 'V';
+        Choice.Active := true;
+        Choice."Slot No." := Slot;
+        Choice.Blocked := Blocked;
+        Choice."Choice Type" := Choice."Choice Type"::Listed;
+        Choice.Insert();
+        Line.Delete();
+        Commit();
+    end;
+
     local procedure ChoiceLine(): Text
     var
         Line: Record "LT NS3 Line";

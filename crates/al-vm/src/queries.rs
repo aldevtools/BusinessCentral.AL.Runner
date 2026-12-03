@@ -806,7 +806,7 @@ impl Session {
             return unsupported("the caption of a Count column without a Caption property (not pinned)");
         };
         let t = self.engine.tables[def.items[c.item].table].clone().expect("table");
-        match self.field_caption_written(&t, field)? {
+        match self.field_caption_written(&t, field, false)? {
             crate::recmeta::WrittenCaption::Text(caption) => Ok(caption),
             crate::recmeta::WrittenCaption::Class(class) => unsupported(format!(
                 "the caption of query column {} whose field's CaptionClass `{class}` the platform translates (not pinned for a query column)",

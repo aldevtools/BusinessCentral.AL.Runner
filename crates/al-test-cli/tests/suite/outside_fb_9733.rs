@@ -47,14 +47,16 @@ fn issue_9733_later_relation_neighbors() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NX5 Nb Tests");
     assert_eq!(o.len(), 1);
     for (name, r, _) in &o {
-        match r {
-            Outcome::NotRun(why) => assert!(
-                why.starts_with("CurrPage.Update on a page that shows no row"),
-                "{name}: {why}"
-            ),
-            _ => panic!("{name}: {r:?}"),
-        }
+        assert_main_refusal(name, r);
     }
+}
+
+/// `r`, the outcome of test `name`, is main's refusal at the landing's refresh.
+fn assert_main_refusal(name: &str, r: &Outcome) {
+    assert!(
+        matches!(r, Outcome::NotRun(why) if why.starts_with("CurrPage.Update on a page that shows no row")),
+        "{name}: {r:?}"
+    );
 }
 
 /// 2/1 with a field condition outside the keys, the 3/3 relation with the page properties, and the 3/3 relation with a sorted
@@ -64,27 +66,25 @@ fn issue_9739_exact_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{EXACT}"), "LT NX5 Exact Nb Tests");
     assert_eq!(o.len(), 3);
     for (name, r, _) in &o {
-        let Outcome::NotRun(why) = r else {
-            panic!("{name}: {r:?}");
-        };
-        assert!(
-            why.starts_with("CurrPage.Update on a page that shows no row"),
-            "{name}: {why}"
-        );
+        assert_main_refusal(name, r);
     }
 }
 
 /// The relations whose conditions play roles no cell measures keep main's refusal (review of PR 9739, 2026-12-02), each with
 /// BC's answer (RoleNeighbors.al, BC 29.1, 3 runs of 3): two `field` conditions between fields outside the keys, the second key
 /// link first, one `field` condition outside the keys, a `field` condition on the target, a `const` on the second key field,
-/// a third link between fields of other names and the same `const` twice. A `const` before a key link and a `const` on an
+/// a third link between fields of other names, the same `const` twice, a 2/2 relation with a `const` on an Integer field,
+/// and the 3/3 relation with a `const` before a key link. A `const` before a key link and a `const` on an
 /// Integer field are main's 2/1 relation of #9612 and run as on main, flagged with its entry only.
 #[test]
 fn issue_9739_role_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{ROLES}"), "LT NX5 Role Nb Tests");
-    assert_eq!(o.len(), 9);
+    assert_eq!(o.len(), 11);
     for (name, r, marks) in &o {
-        if name.ends_with("ConstBeforeAKeyLink") || name.ends_with("ConstOnAnIntegerField") {
+        if matches!(
+            name.as_str(),
+            "NewLine_LaterSetValueRelationConstBeforeAKeyLink" | "NewLine_LaterSetValueRelationConstOnAnIntegerField"
+        ) {
             assert_eq!(*r, Outcome::Pass, "{name}");
             assert!(
                 marks.contains(&ListNewLineExtraCodeCodedLaterRelationCode),
@@ -96,12 +96,6 @@ fn issue_9739_role_neighbors_keep_main() {
             );
             continue;
         }
-        let Outcome::NotRun(why) = r else {
-            panic!("{name}: {r:?}");
-        };
-        assert!(
-            why.starts_with("CurrPage.Update on a page that shows no row"),
-            "{name}: {why}"
-        );
+        assert_main_refusal(name, r);
     }
 }
