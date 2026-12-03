@@ -256,7 +256,7 @@ fn pinned_table_level_pair(name: &str, table_in_ext_app: bool) -> bool {
 }
 
 /// The table-level triggers whose cross-app order corpus PRs 1802 and 1812 measure.
-const MEASURED_CROSS_APP_TRIGGERS: [&str; 6] = [
+pub(crate) const MEASURED_CROSS_APP_TRIGGERS: [&str; 6] = [
     "OnBeforeInsert",
     "OnInsert",
     "OnAfterInsert",

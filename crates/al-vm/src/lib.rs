@@ -38,9 +38,10 @@ mod held_login;
 pub use held_login::{HeldLogin, HeldLogins, OwnLogin};
 mod hub_sequences;
 mod sequence_start;
+mod sequence_tx;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
-pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart, TxPoint, TxPointKind};
+pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
 pub use single_unmeasured::MarkedUses;
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
@@ -167,6 +168,7 @@ pub(crate) mod missing_object;
 mod report_save;
 mod reports;
 mod resource_reads;
+mod row_writes;
 mod run_page_link_open;
 mod session_fields;
 mod sessionops;
@@ -204,6 +206,7 @@ mod var_option;
 mod variant_copy;
 mod version_entry;
 mod view_empty;
+mod view_malformed;
 mod view_unknown;
 mod views;
 mod views_cross_enum;
@@ -954,6 +957,8 @@ pub struct Session {
     pub(crate) sequences_changed: std::collections::HashMap<(String, String), sessionops::SequenceChange>,
     /// What AL code reached of the table data and when each sequence was inserted (`sequence_start.rs`).
     access_notes: sequence_start::Notes,
+    /// The number sequences of the running test codeunit as transactional state (`sequence_tx.rs`).
+    sequence_tx: sequence_tx::SequenceTx,
     /// Why no NumberSequence call of this session can have BC's answer (`storage_checkpoint.rs`); `None`: every call runs.
     numbers_unmeasured: Option<Rc<str>>,
     /// The one instance of each `SingleInstance = true` codeunit in this session.
@@ -1006,9 +1011,9 @@ pub struct Session {
     /// How many `Randomize()` calls without a seed the session has seen.
     pub(crate) unseeded_randomizes: i32,
     pub(crate) next_row_version: i64,
-    /// How many Delete calls and DeleteAll calls that found a row have reached the store, and every Truncate call (on an empty
-    /// table too): with `next_row_version`, it tells whether code wrote.
-    pub(crate) deletes: u64,
+    /// The write clock (al-data `row_writes.rs`): every write that stamps a row, every Delete and DeleteAll call that found a
+    /// row and every Truncate call (on an empty table too) moves it; page code reads it to tell whether code wrote.
+    pub(crate) writes: al_data::memory::WriteClock,
     /// How many times the store rolled back (`rollback_transaction`): a rollback takes rows back and moves neither count above.
     pub(crate) rollbacks: u64,
     /// The highest SystemRowVersion install code gave a row (`Session::mark_install_end`): a row at or below it was
@@ -1049,6 +1054,9 @@ pub struct Session {
     /// The measured `Insert(true)` and `Delete(true)` calls still running, newest last (`records/insert_delete_xrec.rs`
     /// `CallXRec`, which drops its entry when the call ends).
     pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
+    /// The `call_stack` lengths at which a table's own `OnInsert` or `OnDelete` of a single statement runs, innermost last
+    /// (`records/insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`).
+    pub(crate) statement_table_triggers: Vec<usize>,
     /// A row of a `ModifyAll(.., true)` whose xRec gets the primary key runs now (`records/same_dep_cell.rs`
     /// `Session::same_dep_bulk_row`, `BulkServe::XRecKey`); set and restored around the row's Modify (`recmeta.rs`
     /// `modify_all_rows`).
@@ -1064,6 +1072,8 @@ pub struct Session {
     /// Each `Codeunit.Run` of a codeunit variable that runs, innermost last
     /// (`clear_shared_codeunit/uncalled_tree.rs` reads who ran the owner of a `ClearAll`).
     pub(crate) run_callers: Vec<clear_shared_codeunit::RunCaller>,
+    /// The Codeunit locals of the test codeunit's frame at the call it runs now (`clear_shared_codeunit/walk.rs`).
+    pub(crate) walk_test_locals: clear_shared_codeunit::TestLocals,
     pub(crate) cx: al_data::AccessContext,
     /// The tables that held a row when the install baseline was captured (none without one).
     pub(crate) baseline_rows: std::collections::BTreeSet<u32>,
@@ -1428,16 +1438,7 @@ impl Session {
         let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
-        let mut store = al_data::memory::MemStore::with_virtual_tables(Rc::new(platform::Providers::new(
-            &engine,
-            ident.clone(),
-            event_stats.clone(),
-            media.clone(),
-        )))
-        .as_database();
-        if let Some(td) = &engine.test_data {
-            store = store.with_backing(Rc::new(testdata::TestBacking::new(&engine, td.clone())));
-        }
+        let store = testdata::session_store(&engine, &ident, &event_stats, &media);
         let sequences = restored_sequences(&engine, &company);
         // A restored database hands out row versions after its own: every row a session writes sorts after the restored
         // rows, as on BC, where the counter is database wide (`TableProvider::last_row_version`).
@@ -1512,7 +1513,7 @@ impl Session {
             carried_draws: 0,
             unseeded_randomizes: 0,
             next_row_version: restored_row_version,
-            deletes: 0,
+            writes: al_data::memory::WriteClock::default(),
             rollbacks: 0,
             install_row_version: restored_row_version,
             restored_row_version,
@@ -1529,11 +1530,13 @@ impl Session {
             ext_xrec_triggers: 0,
             ext_before_watch: Default::default(),
             insert_delete_calls: Default::default(),
+            statement_table_triggers: Vec::new(),
             modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
             shared_proc_xrec: Vec::new(),
             iface_frames: Vec::new(),
             run_callers: Vec::new(),
+            walk_test_locals: Default::default(),
             cx: al_data::AccessContext {
                 company: company.into(),
                 user: user.into(),
@@ -1578,6 +1581,7 @@ impl Session {
             sequences,
             sequences_changed: Default::default(),
             access_notes: Default::default(),
+            sequence_tx: Default::default(),
             table_connections: Default::default(),
             default_table_connection: Default::default(),
             crm_stores: Default::default(),
@@ -1735,6 +1739,7 @@ impl Session {
         self.note_rollback_for_stale_rule();
         al_data::Store::rollback(&mut self.store);
         self.rollbacks += 1;
+        self.sequence_tx_rollback();
         self.note_tx_end(false);
         self.crm_rolled_back();
         self.sql.rolled_back();

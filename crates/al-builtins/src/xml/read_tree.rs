@@ -96,7 +96,7 @@ pub(crate) fn read_tree(text: &str) -> Result<Result<crate::xmlport::Elem, Optio
         out.self_closed = closed_in_start_tag(h);
         Ok(out)
     }
-    let doc = match parse_document_detail(text, false) {
+    let doc = match parse_document_detail(text, false, false) {
         Ok(Ok(d)) => d,
         Ok(Err(f)) => return Ok(Err(f.map(|f| f.message))),
         Err(Signal::Unsupported(why)) => return Err(why.into_reason()),
@@ -200,7 +200,7 @@ pub(crate) fn read_tree_in(
         out.self_closed = closed_in_start_tag(h);
         Ok(out)
     }
-    let doc = match parse_document_detail(text, false) {
+    let doc = match parse_document_detail(text, false, false) {
         Ok(Ok(d)) => d,
         Ok(Err(f)) => return Ok(Err(f.map(|f| f.message))),
         Err(Signal::Unsupported(why)) => return Err(why.into_reason()),

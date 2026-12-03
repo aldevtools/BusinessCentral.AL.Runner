@@ -486,7 +486,7 @@ impl Session {
     /// store between them, on a host without a filter: every cell of probe 1339 that moves the host (EmptyPartRecLinkList.al at
     /// commit 831ae544: `Host.OpenEdit()` or `Host.OpenView()`, then one `Host.GoToRecord(Head)` or `Host.Next()`, then the
     /// read).
-    fn first_host_step(&self, st: &St, host: &St, method: PageMethod) -> bool {
+    pub(super) fn first_host_step(&self, st: &St, host: &St, method: PageMethod) -> bool {
         Self::part_steps(st) == Some(vec![PartStep::Host(TestCall::Page(method))])
             && self.page_rec(host).borrow().filters.is_empty()
     }

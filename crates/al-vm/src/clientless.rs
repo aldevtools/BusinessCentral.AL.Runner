@@ -8,8 +8,9 @@
 //! The test session under `--no-client` stands for a web-service session: Microsoft's test runner called over OData. Its
 //! answers are the reporter's measurements on BC 28.4 (al-runner issues 8154, 8158 and 8028), outside the pinned corpus: the
 //! assumption `no-client-session` (each answer marks it), with the written probe in the corpus (`docs/probes-needed.md`).
-//! GuiAllowed is false (`hostvalues.rs`, on every major as before). On the measured major, and on another one that inherits
-//! its answers ([`Session::no_client_measured`], flagged `version-inherits-nearest-measured`): in a test method CurrentClientType is ODataV4 ([`Session::no_client_client_type`]); the
+//! GuiAllowed is false (`hostvalues.rs`, on every major as before). CurrentClientType is ODataV4 on 27, 28 and 29 (the probe of
+//! al-runner issue 9707, [`Session::no_client_client_type`], assumption `no-client-current-is-odata`). On the measured major, and on another one that inherits
+//! its answers ([`Session::no_client_measured`], flagged `version-inherits-nearest-measured`): the
 //! test framework calls the bound handlers of Confirm, StrMenu, Message, Notification.Send and Hyperlink, and an unhandled
 //! Message or Hyperlink fails with "Unhandled UI" ([`Session::no_client_dialog`]); the measured report skips its request page
 //! ([`Session::clientless_report`]). With no BC version these are refused. BC fails a TestPage open and a read of the Session
@@ -27,7 +28,7 @@
 //! worker, `no_client_test_session_guard` in the test session; `no_client_dialog` (called from
 //! `ui.rs` with a `NoClientDialog`) sends Confirm, StrMenu, Message, Hyperlink and Notification.Send
 //! to the test's handlers and refuses the unmeasured unhandled ones; `no_client_client_type` (from
-//! `hostvalues.rs`) answers CurrentClientType in a test method; `clientless_page_guard`
+//! `hostvalues.rs` and `geturl/no_client.rs`) answers the session's client type, ODataV4; `clientless_page_guard`
 //! (`pages/pageops.rs`) and `clientless_page_ui_guard` (`pages/rows.rs`) Page.Run and RunModal and
 //! every TestPage call; `clientless_report` (`reports.rs`, the static runs: CallbackNotAllowed in the
 //! worker; in the test session the skipped request page of `measured_skip_report`, the source shape
@@ -168,19 +169,18 @@ impl Session {
         Ok(())
     }
 
-    /// `CurrentClientType` in the test session under `--no-client`: ODataV4 in a test method on the measured major or one that
-    /// inherits it (al-runner issue 8028, the reporter's measurement; where in the test the reporter read it is not stated),
-    /// marking `no-client-session`. Outside a test method (login code, a test codeunit's OnRun, before the first test) and with
-    /// no BC version it is not measured: refused.
-    pub(crate) fn no_client_client_type(&self) -> Result<(), Signal> {
-        if !self.no_client_measured() {
-            return Err(Self::no_client_no_version("CurrentClientType"));
+    /// The client type of the test session under `--no-client`, read by CurrentClientType (`hostvalues.rs`) and by GetUrl with
+    /// ClientType::Current (`geturl/no_client.rs`): ODataV4 in a test method, in a test codeunit's OnRun and in login code, on
+    /// 27, 28 and 29 (a newer major inherits, flagged by `inherited_in`). Marks `no-client-current-is-odata`; in a test method
+    /// on the major the reporter measured it also marks `no-client-session` (al-runner issue 8028).
+    pub(crate) fn no_client_client_type(&self) -> &'static str {
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::inherited_in(target, al_version::web_service_client_type_measured(target));
+        if self.no_client_measured() && self.ui_state.scope.is_some() {
+            assume(Assumption::NoClientSession);
         }
-        if self.ui_state.scope.is_none() {
-            return Err(self.no_client_refusal("CurrentClientType outside a test method"));
-        }
-        assume(Assumption::NoClientSession);
-        Ok(())
+        assume(Assumption::NoClientCurrentIsOData);
+        "ODataV4"
     }
 
     /// The refusal of `what`, a dialog or call shape no probe covers in a session without a client.

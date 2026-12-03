@@ -295,8 +295,8 @@ fn note_global_label_facts(lw: &mut Lowerer<'_>, v: &ast::VarDecl, n: &str, labe
     if v.type_ref().as_ref().is_some_and(plain_text_constant) {
         lw.global_plain_text_constants.insert(key.clone());
     }
-    if v.type_ref().as_ref().is_some_and(label_maxlength) {
-        lw.global_maxlength_labels.insert(key);
+    if let Some(max) = v.type_ref().as_ref().and_then(label_maxlength) {
+        lw.global_maxlength_labels.insert(key, max);
     }
 }
 
@@ -1256,16 +1256,17 @@ pub(crate) fn label_locked(t: &ast::TypeRef) -> bool {
     })
 }
 
-/// Whether a Label declaration sets `MaxLength`.
-pub(crate) fn label_maxlength(t: &ast::TypeRef) -> bool {
+/// The `MaxLength` a Label declaration sets, if any.
+pub(crate) fn label_maxlength(t: &ast::TypeRef) -> Option<u32> {
     let toks: Vec<_> = t
         .syntax()
         .descendants_with_tokens()
         .filter_map(|e| e.into_token())
         .filter(|k| !k.kind().is_trivia())
         .collect();
-    toks.windows(2)
-        .any(|w| w[0].text().eq_ignore_ascii_case("maxlength") && w[1].kind() == SyntaxKind::Eq)
+    toks.windows(3)
+        .find(|w| w[0].text().eq_ignore_ascii_case("maxlength") && w[1].kind() == SyntaxKind::Eq)
+        .and_then(|w| w[2].text().parse().ok())
 }
 
 /// Whether a declaration is a Label with a text that is not empty and no property (`Label 'text'`) or a TextConst with one

@@ -335,6 +335,8 @@ mod go_to_key_read_up;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
 mod list_card_action;
+mod no_row_part_cells;
+mod no_row_part_served;
 mod other_record_no_row;
 mod page_get_record;
 mod page_var_modeless_temp;
@@ -443,9 +445,9 @@ impl Session {
         (r, origin)
     }
 
-    /// A mark that changes with every insert, modify and delete the store takes (SystemRowVersion and the delete count).
+    /// A mark that changes with every write that stamps a row and every delete (the write clock, al-data `row_writes.rs`).
     fn write_mark(&self) -> (i64, u64) {
-        (self.next_row_version, self.deletes)
+        self.writes.mark()
     }
 
     /// Whether the page is of type Card.
