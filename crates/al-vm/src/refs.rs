@@ -187,13 +187,15 @@ impl Session {
         t: &TableDef,
         args: &[Value],
     ) -> Result<Value, Signal> {
-        // RecordRef.LockTable(true, true) raises the Wait = FALSE error (recordref-fieldref/recordref/RfTViews.al:314-322).
-        if matches!(args, [Value::Boolean(true), Value::Boolean(true)]) {
-            return Err(crate::recmeta::lock_table_bad_parm(t));
-        }
+        let (temporary, read_isolation) = {
+            let r = rec.borrow();
+            (r.temporary, r.read_isolation)
+        };
+        let via = crate::lock_table_wait::LockVia::RecordRef { read_isolation };
+        self.lock_table_wait_check(t, temporary, args, via)?;
         // What a RecordRef's LockTable does to its ReadIsolation is not pinned (only Record's is,
         // record/CvReadIsolationState.al:47-48).
-        if rec.borrow().read_isolation != 0 && !matches!(args.first(), Some(Value::Boolean(false))) {
+        if read_isolation != 0 {
             return unsupported("RecordRef.LockTable after a ReadIsolation was set (not pinned)");
         }
         let mut a: Vec<Value> = args.iter().take(1).cloned().collect();
