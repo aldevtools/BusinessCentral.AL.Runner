@@ -1018,6 +1018,25 @@ impl LoginReplay {
     }
 }
 
+/// The runs of a scratch run (`TestArgs::execute`), each running the `OnRun` of one codeunit of its app: one for every
+/// app, for the inline app only, or none (`TestArgs::scratch_runs`).
+fn scratch_suites(a: &TestArgs, inputs: &[AppInput]) -> Vec<SuiteRun> {
+    use crate::args::ScratchRuns;
+    (inputs.iter().enumerate())
+        .filter(|(_, input)| match &a.scratch_runs {
+            ScratchRuns::EveryApp => true,
+            ScratchRuns::Only(app) => *app == input.path,
+            ScratchRuns::Nothing => false,
+        })
+        .map(|(i, input)| SuiteRun {
+            name: input.source.name.clone(),
+            app: Some(i),
+            runner: None,
+            driver: None,
+        })
+        .collect()
+}
+
 fn test_inner(
     a: &TestArgs,
     mut warm: Option<&mut WarmCtx>,
@@ -1738,18 +1757,8 @@ fn test_inner(
     }
     laps.lap(Part::Entries);
     let setup = laps.finish();
-    // A scratch run has a run of its own for every app; a test run has one for all of them.
     let suites: Vec<SuiteRun> = if a.execute {
-        inputs
-            .iter()
-            .enumerate()
-            .map(|(i, input)| SuiteRun {
-                name: input.source.name.clone(),
-                app: Some(i),
-                runner: None,
-                driver: None,
-            })
-            .collect()
+        scratch_suites(a, &inputs)
     } else {
         vec![SuiteRun::everything()]
     };
