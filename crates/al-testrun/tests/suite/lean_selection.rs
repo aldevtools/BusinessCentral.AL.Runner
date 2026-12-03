@@ -100,6 +100,7 @@ fn run(main: &str, only: &[u32], cache: Option<&std::path::Path>) -> CorpusRunti
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,

@@ -4,8 +4,6 @@ use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::page_op::PageMethod;
 
-const BASE_APPLICATION_APP_ID: &str = "437dbf0e-84ff-417a-965d-ed2bb9650972";
-
 impl Session {
     /// The value a CaptionClass expression gave (a page control's, `populate_expressions`, `control_caption`,
     /// `refresh_caption_classes`; a table field's, `recmeta::field_caption_class_value`): rendered content refuses. A class text
@@ -359,12 +357,7 @@ impl Session {
     /// whenever its text is unknown (runner issue 6794; earlier measurements in 4920 and 5376).
     pub(super) fn foreign_caption_class_subscriber(&self) -> bool {
         let program = &self.engine.program;
-        let base = |object: usize| {
-            program
-                .apps
-                .get(program.objects[object].app as usize)
-                .is_some_and(|a| a.id.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID))
-        };
+        let base = |object: usize| self.of_base_application(program.objects[object].app);
         self.engine
             .events
             .subscribers_of(crate::events::CAPTION_CLASS)

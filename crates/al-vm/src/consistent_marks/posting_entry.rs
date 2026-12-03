@@ -132,12 +132,7 @@ impl Session {
         let program = &self.engine.program;
         // Every object of an entry belongs to Microsoft's Base Application, by app id (the dependency of the corpus apps,
         // corpus/tests/al-language-onprem/app.json:29-31).
-        let in_base_application = |object: &al_ir::Object| {
-            program
-                .apps
-                .get(object.app as usize)
-                .is_some_and(|app| app.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID))
-        };
+        let in_base_application = |object: &al_ir::Object| self.of_base_application(object.app);
         let objects = &program.objects;
         let frame = move |depth: usize| -> Option<(u32, &'s str, &'s str, bool)> {
             let at = start.caller_frame.checked_sub(depth)?;

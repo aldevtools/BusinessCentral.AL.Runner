@@ -31,8 +31,14 @@ const RELATION: &str =
 /// Every cell passes, flagged with the new entry: both controls of the repro, and each literal alone.
 #[test]
 fn issue_9655_literal_property_cells() {
-    let o = super::outside_fb_8712::outcomes(PROBE, "LT NZ6 Tests");
-    assert_eq!(o.len(), 4);
+    passes_flagged(PROBE, "LT NZ6 Tests", 4);
+}
+
+/// Each of the `n` tests of codeunit `codeunit` in `source` passes, flagged with the literal entry and the entries of the
+/// page with code.
+pub(super) fn passes_flagged(source: &str, codeunit: &str, n: usize) {
+    let o = super::outside_fb_8712::outcomes(source, codeunit);
+    assert_eq!(o.len(), n, "{codeunit}");
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
         for id in [
@@ -89,17 +95,7 @@ fn issue_9666_validate_cells() {
 /// three literal controls are no cell's).
 #[test]
 fn issue_9666_review_neighbors() {
-    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{REVIEW}"), "LT NZ6 Review Nb Tests");
-    assert_eq!(o.len(), 3);
-    for (name, r, _) in &o {
-        let Outcome::NotRun(why) = r else {
-            panic!("{name}: {r:?}");
-        };
-        assert!(
-            why.starts_with("CurrPage.Update on a page that shows no row"),
-            "{name}: {why}"
-        );
-    }
+    refused(&format!("{PROBE}\n{REVIEW}"), "LT NZ6 Review Nb Tests", 3, MAIN_REFUSAL);
 }
 
 /// The literal Editable = true on the related later control of corpus pull request 1737, in place of its Editable expression,
@@ -110,18 +106,20 @@ fn issue_9666_literal_on_a_related_control_keeps_main() {
     keeps_main_refusal(RELATION, "LT NT3 Nb Tests");
 }
 
+/// Main's refusal at the landing's refresh.
+const MAIN_REFUSAL: &str = "CurrPage.Update on a page that shows no row";
+
 /// The one test of codeunit `codeunit` in `source` keeps main's refusal at the landing's refresh.
-fn keeps_main_refusal(source: &str, codeunit: &str) {
+pub(super) fn keeps_main_refusal(source: &str, codeunit: &str) {
+    refused(source, codeunit, 1, MAIN_REFUSAL);
+}
+
+/// Each of the `n` tests of codeunit `codeunit` in `source` is refused with a reason that starts with `why`.
+fn refused(source: &str, codeunit: &str, n: usize, why: &str) {
     let o = super::outside_fb_8712::outcomes(source, codeunit);
-    assert_eq!(o.len(), 1);
+    assert_eq!(o.len(), n, "{codeunit}");
     for (name, r, _) in &o {
-        match r {
-            Outcome::NotRun(why) => assert!(
-                why.starts_with("CurrPage.Update on a page that shows no row"),
-                "{name}: {why}"
-            ),
-            _ => panic!("{name}: {r:?}"),
-        }
+        assert!(matches!(r, Outcome::NotRun(w) if w.starts_with(why)), "{name}: {r:?}");
     }
 }
 
@@ -188,16 +186,62 @@ fn issue_9666_literal_set_neighbors_keep_main() {
         ("LT NK3 Nb Tests", 1),
         ("LT NK4 Nb Tests", 1),
     ] {
-        let o = super::outside_fb_8712::outcomes(SET_NEIGHBORS, codeunit);
+        refused(SET_NEIGHBORS, codeunit, n, MAIN_REFUSAL);
+    }
+}
+
+/// The probe of corpus pull request 1871 (open), whole: the literal shapes on the pages with one property kind, and the
+/// literal controls before the landing control and before the Value control.
+const KINDS: &str = include_str!("../../../../tests/neighbors/9655-literal-properties/src/ProbeLiteralKinds.al");
+
+/// A SetValue into a control that carries a literal (review of PR 9666, 2026-12-03), with BC's answer (BC 29.1).
+const WRITE_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-literal-properties/src/WriteNeighbors.al");
+
+/// A literal control beside a control with a TableRelation in shapes no cell measures (review of PR 9666, 2026-12-03), with
+/// BC's answer (BC 29.1).
+const RELATION_SHAPES: &str =
+    include_str!("../../../../tests/neighbors/9655-literal-properties/src/RelationShapeNeighbors.al");
+
+/// The cells of corpus pull request 1871 pass: each literal shape on 1682's pages with one property kind (LT NA1), 1692's two
+/// literal controls before the Name and before the Value control (LT NB1), and the two literal controls before the Name control
+/// and after the last control on the page with every property kind (LT NB2). A cell with a literal control is flagged with the
+/// literal entry; the copied base cells of 1682 are not.
+#[test]
+fn issue_9666_literal_kinds_and_slots_cells() {
+    for (codeunit, n) in [("LT NA1 Tests", 28), ("LT NB1 Tests", 3), ("LT NB2 Tests", 3)] {
+        let o = super::outside_fb_8712::outcomes(KINDS, codeunit);
         assert_eq!(o.len(), n, "{codeunit}");
-        for (name, r, _) in &o {
-            match r {
-                Outcome::NotRun(why) => assert!(
-                    why.starts_with("CurrPage.Update on a page that shows no row"),
-                    "{name}: {why}"
-                ),
-                _ => panic!("{name}: {r:?}"),
-            }
+        for (name, r, marks) in &o {
+            assert_eq!(*r, Outcome::Pass, "{name}");
+            assert_eq!(
+                marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+                name.contains("Literal"),
+                "{name}: {marks:?}"
+            );
         }
+    }
+}
+
+/// A SetValue into the landing control with the literal Editable = true, and into the later control with the literal Style =
+/// None, which BC takes, is refused at the SetValue: no cell writes a literal control.
+#[test]
+fn issue_9666_literal_write_neighbors_refused() {
+    for codeunit in ["LT NH1 Nb Tests", "LT NH2 Nb Tests"] {
+        refused(
+            &format!("{PROBE}\n{WRITE_NEIGHBORS}"),
+            codeunit,
+            1,
+            "a SetValue into a control of a List page of the shape of the page with code that carries",
+        );
+    }
+}
+
+/// Beside a control with a TableRelation, a literal control with an OnValidate of its own, a landing control whose table field
+/// has its own relation, and the literal Editable = true alone keep main's refusal at the landing's refresh: 1857 measures
+/// only the Remark pair without a trigger beside the relations of 1737.
+#[test]
+fn issue_9666_literal_beside_unmeasured_relations_keep_main() {
+    for codeunit in ["LT NH3 Nb Tests", "LT NH4 Nb Tests", "LT NH5 Nb Tests"] {
+        keeps_main_refusal(&format!("{BESIDE_RELATION}\n{RELATION_SHAPES}"), codeunit);
     }
 }

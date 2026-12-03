@@ -1175,20 +1175,20 @@ fn the_size_counts_nodes_per_kind() {
 }
 
 // A count read only as a difference around one call (`counter` class: `calls_made`,
-// `caught_errors`, `deletes`, `rollbacks`) is not imaged: the thaw keeps the target's own, and no state line renders it.
+// `caught_errors`, `writes`, `rollbacks`) is not imaged: the thaw keeps the target's own, and no state line renders it.
 #[test]
 fn a_difference_only_counter_is_kept_from_the_target_and_not_rendered() {
     let mut f = fx();
     f.session.calls_made = 9;
-    f.session.deletes = 7;
+    f.session.writes.delete();
     let image = image(&mut f.session);
     let mut target = new_session(&f.session);
     target.calls_made = 5;
-    target.deletes = 2;
+    target.writes.write();
     target.thaw_login_image(&image).expect("a new session takes the image");
-    assert_eq!((target.calls_made, target.deletes), (5, 2));
+    assert_eq!((target.calls_made, target.writes.mark()), (5, (1, 0)));
     let lines = target.state_lines().lines;
-    for name in ["calls_made", "caught_errors", "deletes", "rollbacks"] {
+    for name in ["calls_made", "caught_errors", "writes", "rollbacks"] {
         assert!(
             !lines.iter().any(|l| l.starts_with(&format!("field.{name} "))),
             "{name}"
