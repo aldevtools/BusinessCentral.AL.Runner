@@ -629,7 +629,7 @@ impl Session {
         let (later_related, later_extended) = match self.table(&self.page_rec(st)) {
             Ok(table) if extra => {
                 let engine = self.engine();
-                let counts: Vec<(usize, usize)> = page_of(&engine, st)
+                let counts: Vec<RelationCounts> = page_of(&engine, st)
                     .controls
                     .iter()
                     .filter_map(|c| Self::later_relation_counts(&engine, c, &table))
@@ -1176,7 +1176,7 @@ impl Session {
         engine: &crate::Engine,
         control: &ir::Control,
         table: &al_data::TableDef,
-    ) -> Option<(usize, usize)> {
+    ) -> Option<RelationCounts> {
         let ir::Binding::Field(f) = control.binding else {
             return None;
         };
@@ -1261,7 +1261,7 @@ impl Session {
         }
         // Only the (field, const) counts the cells measure (review of al-runner PR 9739, 2026-11-30 16:28Z); other counts keep
         // main's refusal: 1/0, 0/1, 5/3 and 3/4 are the neighbors (ReviewNeighbors.al).
-        let counts = (field_conditions.len(), const_conditions.len());
+        let counts = RelationCounts::new(field_conditions.len(), const_conditions.len());
         if !MEASURED_RELATION_COUNTS.contains(&counts) {
             return None;
         }
@@ -1404,17 +1404,39 @@ impl Session {
 /// ListNewLineExtraCodeCodedLaterRelationSixConditions.al measure besides main's 2/1 of corpus pull request 1681 (which
 /// `later_relation_counts` takes first): 3/3 :1428-:1475, 3/1 :1491, 2/3 :1507, none :1523, 1/1 :1539, 2/0 :1555, 2/2 :1571
 /// and 4/3 :1587 (corpus pull request 1722).
-const MEASURED_RELATION_COUNTS: [(usize, usize); 8] = [(3, 3), (3, 1), (2, 3), (0, 0), (1, 1), (2, 0), (2, 2), (4, 3)];
+const MEASURED_RELATION_COUNTS: [RelationCounts; 8] = [
+    RelationCounts::new(3, 3),
+    RelationCounts::new(3, 1),
+    RelationCounts::new(2, 3),
+    RelationCounts::new(0, 0),
+    RelationCounts::new(1, 1),
+    RelationCounts::new(2, 0),
+    RelationCounts::new(2, 2),
+    RelationCounts::new(4, 3),
+];
 
 /// The counts of the relation of corpus pull request 1681, the one measured with the page properties and with the sorted view.
-const KEY_LINK_RELATION: (usize, usize) = (2, 1);
+const KEY_LINK_RELATION: RelationCounts = RelationCounts::new(2, 1);
 
 /// The counts measured beyond `KEY_LINK_RELATION` on the sorted page with the page properties: 3/3 of
 /// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request 1845, open, al-runner issue 10022), the
 /// later-relation page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al with the relation of
 /// ListNewLineExtraCodeCodedLaterRelationSixConditions.al :313, six value classes :458-:535. 3/1 there is the neighbor
 /// NewLine_SortedViewPagePropertiesLaterRelationThreeFieldOneConst.
-const SORTED_WIDE_RELATION_COUNTS: [(usize, usize); 1] = [(3, 3)];
+const SORTED_WIDE_RELATION_COUNTS: [RelationCounts; 1] = [RelationCounts::new(3, 3)];
+
+/// The numbers of `field` and `const` conditions of the TableRelation of a later control (`Session::later_relation_counts`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct RelationCounts {
+    field: usize,
+    constant: usize,
+}
+
+impl RelationCounts {
+    const fn new(field: usize, constant: usize) -> Self {
+        Self { field, constant }
+    }
+}
 
 // The properties a page of the page-with-code shape with other code (`CodedObjects::Extra`, `code_inserted_coded.rs`) may
 // carry beyond the plain ones of its cells (al-runner issue 9602): ListNewLineExtraCodeCodedPageProperties.al (corpus pull
