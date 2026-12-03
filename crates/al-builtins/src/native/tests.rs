@@ -590,8 +590,8 @@ fn array_len_with_the_lowest_integer_dimension_raises_out_of_range() {
     );
 }
 
-/// A Decimal dimension (`ArrayLen(A3, Abs(-3))`, ArrayLenRuntimeDim.al ArrayLen_DimForms `expr abs`) that is a whole number
-/// inside the array answers its length; any other Decimal dimension is not measured and refuses.
+/// A Decimal value as the dimension refuses when the call runs, also a whole number inside the array: no probe measures it.
+/// `ArrayLen(A3, Abs(-3))` (ArrayLenRuntimeDim.al ArrayLen_DimForms `expr abs`) reaches the native as an Integer.
 #[test]
 fn array_len_with_a_decimal_dimension_value_refuses() {
     // Corpus PR 1881 measures `ArrayLen(A3, Abs(-3))`, whose dimension is an Integer when the call runs (Abs keeps the type
