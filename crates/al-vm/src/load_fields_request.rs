@@ -11,7 +11,7 @@ use crate::Session;
 use crate::records::Rec;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{RtType, Value};
+use al_builtins::value::Value;
 use al_data::TableDef;
 
 /// The field ids of the system fields (SystemId and the four audit fields), which every load holds.
@@ -103,14 +103,13 @@ impl Session {
         let mut current: Vec<usize> = match &rec.borrow().load.request {
             Some(req) => req.iter().copied().filter(|&p| counted(p)).collect(),
             None => {
-                let media = |p: usize| matches!(&t.fields[p].ty, RtType::Library(n) if n.eq_ignore_ascii_case("Blob") || n.eq_ignore_ascii_case("Media") || n.eq_ignore_ascii_case("MediaSet"));
                 let full: Vec<usize> = (0..t.fields.len())
-                    .filter(|&p| t.fields[p].stored && counted(p) && !media(p))
+                    .filter(|&p| t.fields[p].stored && counted(p) && !crate::partial::blob_or_media(t, p))
                     .collect();
                 // Whether the full load counts a Blob or Media field is not pinned: a list that names every other stored field
                 // could be the full load or not. A list that leaves out another stored field differs either way.
                 let names_every_other = full.iter().all(|p| new.contains(p));
-                if names_every_other && (0..t.fields.len()).any(|p| t.fields[p].stored && counted(p) && media(p)) {
+                if names_every_other && (0..t.fields.len()).any(|p| t.fields[p].stored && counted(p) && crate::partial::blob_or_media(t, p)) {
                     return unsupported(
                         "the result of SetLoadFields without a request of every stored field of a table with a Blob or Media field (whether the full load counts it is not pinned)",
                     );

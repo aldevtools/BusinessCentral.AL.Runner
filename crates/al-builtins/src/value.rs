@@ -1558,8 +1558,8 @@ pub struct RowCacheHolder(pub Option<(std::rc::Weak<RefCell<RecordState>>, RowCa
 pub enum RowCacheRequest {
     /// A list the corpus pins: SystemId, (SystemCreatedAt, SystemModifiedAt) or (SystemCreatedBy, SystemModifiedBy).
     SystemFields,
-    /// One field of the table's own (an id below 2000000000).
-    OneOwnField,
+    /// Any other list of measured field classes (assumption `load-fields-full-get-row`).
+    Assumed,
 }
 
 impl RowCacheHolder {

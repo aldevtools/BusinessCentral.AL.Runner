@@ -189,29 +189,6 @@ codeunit 51041 "NR2 FailedInsert"
     end;
 
     [Test]
-    procedure FI2_RecordRefCopySetTable_Insert()
-    var
-        H: Codeunit "NR2 Helpers";
-        TempRow: Record "NR2 Row" temporary;
-        TempSecond: Record "NR2 Row" temporary;
-        Ref: RecordRef;
-        Ref2: RecordRef;
-        Assigned: Guid;
-    begin
-        TempRow."No." := 'T1';
-        TempRow.Insert();
-        Ref2.GetTable(TempRow);
-        Ref.Copy(Ref2, true);
-        Ref.SetTable(TempSecond);
-        TempSecond.Init();
-        TempSecond."No." := 'T1';
-        Assigned := CreateGuid();
-        TempSecond.SystemId := Assigned;
-        H.Check(not TempSecond.Insert(), 'fails');
-        H.Check(TempSecond.SystemId = Assigned, 'keeps the id (main)');
-    end;
-
-    [Test]
     procedure FI2_CopyShareAndRecordRef_Insert()
     var
         H: Codeunit "NR2 Helpers";

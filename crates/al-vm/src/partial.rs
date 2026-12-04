@@ -71,6 +71,26 @@ pub(crate) fn row_id(t: &TableDef, row: &[Value]) -> String {
     format!("{:?}", t.primary_key(row))
 }
 
+/// A Blob, Media or MediaSet field.
+pub(crate) fn blob_or_media(t: &TableDef, p: usize) -> bool {
+    matches!(&t.fields[p].ty, al_builtins::value::RtType::Library(n)
+        if n.eq_ignore_ascii_case("Blob") || n.eq_ignore_ascii_case("Media") || n.eq_ignore_ascii_case("MediaSet"))
+}
+
+/// A field class whose row-cache answer is measured, in a SetLoadFields list and as the field AreFieldsLoaded reads, after a
+/// full Get of the row through another variable (assumption `load-fields-full-get-row`, al-runner issue 10301: every
+/// field reads loaded on BC 27.5, 28.5 and 29.0): a stored field the table object declares itself (the primary key field,
+/// a Normal field, Blob, Media, MediaSet); a Normal field (not Blob, Media or MediaSet) of a table extension, of the
+/// table's app or of another app; SystemId, SystemCreatedAt, SystemCreatedBy, SystemModifiedAt, SystemModifiedBy.
+fn row_cache_field_measured(t: &TableDef, schema: Option<&al_ir::Table>, p: usize) -> bool {
+    match schema.and_then(|s| s.fields.get(p)).map(|f| f.declared_in) {
+        Some(Some(o)) if o == t.object => true,
+        Some(Some(_)) => !blob_or_media(t, p),
+        Some(None) => (2_000_000_000..=2_000_000_004).contains(&t.fields[p].id),
+        None => false,
+    }
+}
+
 impl Session {
     /// A `Get` (`by_get`) of a database row into `rec`, whose buffer was `fresh` (nothing fetched before): a full one notes
     /// the row, and one under SetLoadFields of a row a full `Get` through another variable read answers whether the row
@@ -78,9 +98,10 @@ impl Session {
     /// no write of the row (each write stamps a new SystemRowVersion), no Commit and no rollback between the two Gets, both
     /// in one test. Pinned for these lists of system fields (record/load-fields/P81LoadFields.al:451-481
     /// LoadFields_SystemId_Only, :485-519 LoadFields_SystemTimestamps_Only, :521-555 LoadFields_SystemCreatedBy_Only: every
-    /// field loaded, Blob, Media, FlowField and FlowFilter too); a list of one field of the table's own (an id below
-    /// 2000000000) is assumption `load-fields-full-get-row`, taken where `AreFieldsLoaded` answers. Every other shape, every
-    /// other list among them, keeps the partial buffer's answer.
+    /// field loaded, Blob, Media, FlowField and FlowFilter too). Any other list whose every field is
+    /// [`row_cache_field_measured`] is assumption `load-fields-full-get-row`, taken where `AreFieldsLoaded` answers. A list
+    /// with another field, and a list of FlowFields and FlowFilters only (its request is empty, as after
+    /// RecordRef.SetLoadFields(0)), keep the partial buffer's answer.
     pub(crate) fn row_cache_get(
         &mut self,
         rec: &Rec,
@@ -111,14 +132,13 @@ impl Session {
         let mut ids: Vec<u32> = request.iter().map(|&p| t.fields[p].id).collect();
         ids.sort_unstable();
         ids.dedup();
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
         match ids.as_slice() {
             // SetLoadFields(SystemId), (SystemCreatedAt, SystemModifiedAt), (SystemCreatedBy, SystemModifiedBy).
             [2_000_000_000] | [2_000_000_001, 2_000_000_003] | [2_000_000_002, 2_000_000_004] => {
                 Some(RowCacheRequest::SystemFields)
             }
-            // One field of the table's own (an id below the system range), as corpus PR 1638's SetLoadFields(Amount).
-            [id] if *id < 2_000_000_000 => Some(RowCacheRequest::OneOwnField),
-            // Any other list: no cell measures it.
+            [_, ..] if request.iter().all(|&p| row_cache_field_measured(t, schema, p)) => Some(RowCacheRequest::Assumed),
             _ => None,
         }
     }
@@ -481,11 +501,18 @@ impl Session {
                 let in_hand = |p: usize| b.have.contains(p) || (partial && blob(p));
                 // The row came fully loaded (`Session::row_cache_get`, which serves only the primary key: no field is
                 // unsure), and nothing changed the buffer since that Get.
-                let cached = b.row_cache.held_by(rec);
-                if cached.is_some() && !b.init && b.assigned.is_empty() && !b.missing_loaded {
-                    if cached == Some(RowCacheRequest::OneOwnField) {
-                        assume(Assumption::LoadFieldsFullGetRow);
-                    }
+                let cached = b.row_cache.held_by(rec).filter(|_| !b.init && b.assigned.is_empty() && !b.missing_loaded);
+                // P81's pinned lists read fields the table object declares and system fields (always in hand); a field of a
+                // table extension is a measured class of the assumption.
+                let own = |p: usize| {
+                    let by = schema.and_then(|s| s.fields.get(p)).map(|f| f.declared_in);
+                    by == Some(Some(t.object)) || by == Some(None)
+                };
+                if cached == Some(RowCacheRequest::SystemFields) && wanted.iter().all(|&p| own(p)) {
+                    return Ok(Value::Boolean(true));
+                }
+                if cached.is_some() && wanted.iter().all(|&p| row_cache_field_measured(t, schema, p)) {
+                    assume(Assumption::LoadFieldsFullGetRow);
                     return Ok(Value::Boolean(true));
                 }
                 let mut all = true;
