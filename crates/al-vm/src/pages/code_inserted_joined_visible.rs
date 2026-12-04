@@ -132,8 +132,9 @@ impl Session {
     ///
     /// On 1908's pages of `JoinedBeside::true_measured` the joined Visible may also be true, the same at every call:
     /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedTrue.al (the corpus follow-up of pull request
-    /// 1908, corpus pull request 1936, open; al-runner issue 10169, review of corpus pull request 1908, 2026-12-04 05:56Z) copies those pages
-    /// with each true form of 1720 (:581, :595) and every cell of 1908 onto them (:1967-:2065, :2576-:2811), and BC 29.1 shows
+    /// 1908, corpus pull request 1936, merged at 38bbc90dd, not pinned yet; al-runner issue 10169, review of corpus pull
+    /// request 1908, 2026-12-04 05:56Z) copies those pages
+    /// with each true form of 1720 (:581, :595) and every cell of 1908 onto them (:1961-:2059, :2570-:2804), and BC 29.1 shows
     /// and saves the rows as 1908 does and reads the action's Visible() Yes after each SetValue, 3 runs of 3. A value that
     /// changes between two calls there, and an `or` true only by its second comparison, are its "Not measured" (:22-:24) and
     /// are refused (`PageState::coded_joined_visible`; the neighbors

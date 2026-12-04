@@ -65,7 +65,8 @@ fn issue_10169_joined_visible_beside_shapes() {
     }
 }
 
-/// The true-form follow-up of pull request 1908 (corpus pull request 1936, open), whole, as the neighbor app holds it:
+/// The true-form follow-up of pull request 1908 (corpus pull request 1936, merged at 38bbc90dd, not pinned yet), whole,
+/// as the neighbor app holds it:
 /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedTrue.al, every And and Or page of 1908 with
 /// MarkLine's Visible true on the new line (1720 :581, :595), LT NV4 Tests (8 cells), LT NV5 Tests (16) and LT NV6 Tests
 /// (16) green on BC 29.1 OnPrem in 3 runs of 3, each reading the action's Visible() Yes.
@@ -111,6 +112,28 @@ fn issue_10169_joined_visible_beside_unmeasured_refused() {
         match name.as_str() {
             "NewLine_FailingBackgroundTaskBesideActionVisibleJoinedWithAnd" => assert!(
                 matches!(r, Outcome::NotRun(why) if why.starts_with("a page background task that failed on a List page")),
+                "{name}: {r:?}"
+            ),
+            _ => super::outside_fb_8712::assert_main_refusal(name, r),
+        }
+    }
+}
+
+/// The other shapes the change names as refused, run on BC 29.1 (3 runs of 3, each shows and saves the row) but not
+/// measured in the corpus: main's plain cue part, the follow-up's cue part on the page of all three, main's thirty-element
+/// array and the joined Visible on the second action of the relation page keep main's refusal; ClearNote's Visible() read
+/// on the Cue Or page, which BC reads Yes, keeps the refusal of a read off the measured steps.
+#[test]
+fn issue_10169_joined_visible_beside_claims_refused() {
+    const CLAIMS: &str =
+        include_str!("../../../../tests/neighbors/10169-joined-beside/src/NeighborsJoinedBesideClaims.al");
+    let src = format!("{PROBE}\n{SHAPES}\n{CLAIMS}");
+    let o = super::outside_fb_8712::outcomes(&src, "LT NW9 Claim Neighbor Tests");
+    assert_eq!(o.len(), 5);
+    for (name, r, _) in &o {
+        match name.as_str() {
+            "NewLine_OtherActionVisibleReadOnCuePageBesideActionVisibleJoinedWithOr" => assert!(
+                matches!(r, Outcome::NotRun(m) if m.starts_with("a call on a List page with a CardPart FactBox, on the row")),
                 "{name}: {r:?}"
             ),
             _ => super::outside_fb_8712::assert_main_refusal(name, r),

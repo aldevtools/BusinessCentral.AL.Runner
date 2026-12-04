@@ -2436,15 +2436,16 @@ impl Session {
         // Beside the joined Visible of ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus
         // pull request 1908, merged at 497b2294a, not pinned yet; `JoinedBeside::Cue` and `Three`, `JoinedCue::Usage`) only its Usage part (:349, :511), and
         // that part nowhere else: the Text control Usage outside the cuegroup with Caption, ToolTip, a StyleExpr naming a Text
-        // variable and an OnDrillDown (:363), then the captioned cuegroup Counts (:375) holding the drill-down Hits of :1038
-        // (:378) and Total over a field of a temporary record with Caption, ToolTip and the same StyleExpr (:389). The
+        // variable and an OnDrillDown (:363), then the captioned cuegroup Counts (:375) holding the drill-down Hits (:378)
+        // of the captioned cuegroup cell of ListNewLineExtraCodeCodedCueGroupPart.al :1038, and Total over a field of a
+        // temporary record with Caption, ToolTip and the same StyleExpr (:389). The
         // corpus follow-up of 1908 (corpus pull request 1935, merged at e577c0578, not pinned yet),
         // ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al, measures that part on the page
         // with no Visible on an action (`JoinedBeside::CueUnjoined`, :38, :2721), and beside either joined form the part of
         // ListNewLineExtraCodeCodedCueGroupPart.al :197-:211 (`JoinedCue::Layout`, :832-:849, :2805, :2819): the Usage
-        // control over
-        // a Text variable with ApplicationArea alone, then a cuegroup with no property holding the drill-down Hits alone.
-        // Beside the joined Visible another cue part of main's arms keeps main's way.
+        // control over a Text variable with ApplicationArea alone, then a cuegroup with no property holding the drill-down
+        // Hits alone. Beside the joined Visible another cue part of main's arms keeps main's way (the neighbor
+        // NewLine_PlainCueGroupPartBesideActionVisibleJoinedWithAnd, the plain Hits of CueGroupPart.al :1010).
         let described = |c: &ir::Control| {
             names(c) == ["applicationarea", "caption", "styleexpr", "tooltip"]
                 && c.props.iter().all(|(k, v)| match (k.as_str(), v) {

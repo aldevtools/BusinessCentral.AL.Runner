@@ -1,26 +1,29 @@
-//! An action Visible that joins two comparisons (`joined_visible`) beside a fact its first cells left out (al-runner issue
-//! 10169): ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus pull request 1908, merged
-//! at 497b2294a, not pinned yet) measures it on the sorted page with every property kind (1853) beside one shape of each fact: the read-only control of
-//! element 1 of an array of two Text[30] elements with the CaptionClass of the same element of a second such array (:691),
-//! the cue-group Usage FactBox (:349), a FactBox enqueuing through a local procedure (:434, :483) and the three at once
-//! (:511) (LT NW4, the pages :602-:2275), and on the six-condition relation page (1845) with each joined form on MarkLine
-//! (LT NW5, :3090, :3245). BC 29.1 shows and saves the rows and answers MarkLine's Visible() No after each SetValue
-//! (:2639-:2748, :3663-:3682), 3 runs of 3. Its follow-up,
-//! ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al (the corpus follow-up of pull request
-//! 1908, corpus pull request 1935, merged at e577c0578, not pinned yet; LT NW9, the cells :2721-:2875 and :3128-:3142), moves one fact of an `and` page and of an `or` page
-//! each, and BC 29.1 shows and saves the rows with the readings of 1908, 3 runs of 3: the Usage FactBox with no Visible
-//! joined on the page (:38), ClearNote's Visible() read on 1908's Array And, Array Or and Cue And pages (:2909-:2943), the
-//! third FactBox with the error trigger of ListNewLineExtraCodeCodedTaskError.al :165-:169 (:276, :333), the cuegroup part
-//! of ListNewLineExtraCodeCodedCueGroupPart.al :197-:211 (:832), Kind and KindHeader of Text with no length (:1593,
-//! :1832), StartCount not local (:1898), and a Caption on ClearNote of the relation page (:2502, :2657). `coded_joined_beside`
-//! names those pages; the page-with-code gate takes them (`coded_extra_shape_as`), they run under
-//! `list-new-line-extra-code-coded-joined-visible-beside` from their open on, and the joined action's Visible() read, and
-//! on those three pages ClearNote's, is let through after the landing and after the Value SetValue
+//! An action Visible that joins two comparisons (`joined_visible`) beside a fact its first cells left out (al-runner
+//! issue 10169): ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus pull request
+//! 1908, merged at 497b2294a, not pinned yet) measures it on the sorted page with every property kind (1853) beside one
+//! shape of each fact: the read-only control of element 1 of an array of two Text[30] elements with the CaptionClass of
+//! the same element of a second such array (:691), the cue-group Usage FactBox (:349), a FactBox enqueuing through a
+//! local procedure (:434, :483) and the three at once (:511) (LT NW4, the pages :602-:2275), and on the six-condition
+//! relation page (1845) with each joined form on MarkLine (LT NW5, :3090, :3245). BC 29.1 shows and saves the rows and
+//! answers MarkLine's Visible() No after each SetValue (:2639-:2748, :3663-:3682), 3 runs of 3. Its follow-up,
+//! ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al (the corpus follow-up of pull
+//! request 1908, corpus pull request 1935, merged at e577c0578, not pinned yet; LT NW9, the cells :2721-:2875 and
+//! :3128-:3142), moves one fact of an `and` page and of an `or` page each, and BC 29.1 shows and saves the rows with
+//! the readings of 1908, 3 runs of 3: the Usage FactBox with no Visible joined on the page (:38), ClearNote's Visible()
+//! read on 1908's Array And, Array Or and Cue And pages (:2909-:2943), the third FactBox with the error trigger of
+//! ListNewLineExtraCodeCodedTaskError.al :165-:169 (:276, :333), the cuegroup part of
+//! ListNewLineExtraCodeCodedCueGroupPart.al :197-:211 (:832), Kind and KindHeader of Text with no length (:1593,
+//! :1832), StartCount not local (:1898), and a Caption on ClearNote of the relation page (:2502, :2657).
+//! `coded_joined_beside` names those pages; the page-with-code gate takes them (`coded_extra_shape_as`), they run under
+//! `list-new-line-extra-code-coded-joined-visible-beside` from their open on, and the joined action's Visible() read,
+//! and on those three pages ClearNote's, is let through after the landing and after the Value SetValue
 //! (`joined_beside_visible_read`). Every other composition keeps the earlier behavior, main's refusal: another shape of
-//! main's array, cue-group, indirect-enqueue or task-error entries beside the joined Visible, two follow-up facts at once
-//! and other array lengths or element types (the follow-up's "Not measured", :27-:31, and the neighbors of
-//! tests/neighbors/10169-joined-beside), and the full combination of LT NW6 (:4160, :4545). A background task that fails
-//! on those pages is refused when it fails (`Session::coded_extra_error`).
+//! main's array, cue-group, indirect-enqueue or task-error entries beside the joined Visible, two follow-up facts at
+//! once and other array lengths or element types (the follow-up's "Not measured", :27-:31, and the neighbors of
+//! tests/neighbors/10169-joined-beside; NeighborsJoinedBesideClaims.al runs main's plain cue part, the follow-up's cue
+//! layout on the Three page, main's thirty-element array, ClearNote's Visible() read on the Cue Or page and the joined
+//! action second on the relation page, which BC 29.1 shows and saves, 3 runs of 3), and the full combination of LT NW6
+//! (:4160, :4545). A background task that fails on those pages is refused when it fails (`Session::coded_extra_error`).
 
 use super::code_inserted_coded::{LaterRelation, SORTED_WIDE_PAGE, field_validates, lit, text_field, text_global};
 use super::code_inserted_joined_visible::JoinedForm;
@@ -32,7 +35,8 @@ use al_builtins::page_op::PageMethod;
 
 /// A page of corpus pull request 1908 or of its follow-up whose composition the page-with-code steps take
 /// (`Session::coded_joined_beside`). The follow-up's lines are those of
-/// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al (corpus pull request 1935, merged at e577c0578, not pinned yet).
+/// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al (corpus pull request 1935,
+/// merged at e577c0578, not pinned yet).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum JoinedBeside {
     /// Beside the read-only control of `Kind[1]` (:691, `joined_beside_array_control`), the pages :602 and :841.
@@ -270,8 +274,8 @@ impl Session {
     /// - 1908: the Kind control (`ArrayText::Sized`), the Usage part as the third FactBox (`JoinedCue::Usage`) or the third
     ///   FactBox enqueuing through a local procedure, alone or all three; or none of them, on the page of
     ///   `relation_six_page` with the joined action first;
-    /// - the follow-up, each fact alone, on an `and` and an `or` page of 1908 each: the Usage part with no Visible joined (:38,
-    ///   :2721); the Kind control beside a third FactBox with the error trigger of TaskError.al :165-:169
+    /// - the follow-up, each fact alone, on an `and` and an `or` page of 1908 each: the Usage part with no Visible joined
+    ///   (:38, :2721); the Kind control beside a third FactBox with the error trigger of TaskError.al :165-:169
     ///   (`joined_beside_task_error`, :354, :592, :2777, :2791), the cuegroup part of CueGroupPart.al :197-:211
     ///   (`JoinedCue::Layout`, :895, :1133, :2805, :2819), the Kind control over arrays of Text with no length
     ///   (`ArrayText::Unsized`, :1372, :1611, :2833, :2847), the third FactBox enqueuing through a procedure that is not local
@@ -611,18 +615,19 @@ impl Session {
         element.filter(|_| shaped)
     }
 
-    /// Whether the test's `call` on control `control` of page `st` is a read of the joined action's Visible() on a page of
-    /// `coded_joined_beside`, right after the landing or after the Value SetValue (`FactboxStep::Coded` with no or one
-    /// SetValue since): the reads of :2639 and :2643 (each NW4 handler alike, to :2748) and of :3663, :3667, :3678 and :3682,
-    /// which BC answers No; and on 1908's Array And and Array Or pages (:602, :841, `JoinedBeside::Array`) and its Cue And
-    /// page (:1080, `JoinedBeside::Cue` with the `and` form) the same reads of an action with no Visible property,
-    /// ClearNote's of the follow-up's :2909, :2913, :2924, :2928, :2939 and :2943, which BC answers Yes, only while the joined
-    /// Visible was false at the test's last call (`PageState::coded_joined_visible`; a change at this call is refused after,
-    /// `refuse_joined_visible_true`): the follow-up's pages have 1908's false forms, and the true forms of
-    /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedTrue.al read no other action (the neighbor
-    /// NewLine_OtherActionVisibleReadBesideActionVisibleJoinedTrueWithAnd, which BC reads Yes, 3 runs of 3). Another call,
-    /// another control, another page (Cue Or, Indirect, Three and the follow-up's own pages) or another step keeps main's
-    /// refusal (`refuse_off_factbox_row`, `coded_expressions_true`).
+    /// Whether the test's `call` on control `control` of page `st` is a read of the joined action's Visible() on a page
+    /// of `coded_joined_beside`, right after the landing or after the Value SetValue (`FactboxStep::Coded` with no or
+    /// one SetValue since): the reads of :2639 and :2643 (each NW4 handler alike, to :2748) and of :3663, :3667, :3678
+    /// and :3682, which BC answers No; and on 1908's Array And and Array Or pages (:602, :841, `JoinedBeside::Array`)
+    /// and its Cue And page (:1080, `JoinedBeside::Cue` with the `and` form) the same reads of an action with no
+    /// Visible property, ClearNote's of the follow-up's :2909, :2913, :2924, :2928, :2939 and :2943, which BC answers
+    /// Yes, only while the joined Visible was false at the test's last call (`PageState::coded_joined_visible`; a
+    /// change at this call is refused after, `refuse_joined_visible_true`): the follow-up's pages have 1908's false
+    /// forms, and the true forms of ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedTrue.al read no
+    /// other action (the neighbor NewLine_OtherActionVisibleReadBesideActionVisibleJoinedTrueWithAnd, which BC reads
+    /// Yes, 3 runs of 3). Another call, another control, another page (Cue Or, the neighbor
+    /// NewLine_OtherActionVisibleReadOnCuePageBesideActionVisibleJoinedWithOr; Indirect, Three and the follow-up's own
+    /// pages) or another step keeps main's refusal (`refuse_off_factbox_row`, `coded_expressions_true`).
     pub(super) fn joined_beside_visible_read(
         &self,
         st: &St,
