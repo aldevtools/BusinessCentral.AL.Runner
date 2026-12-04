@@ -322,7 +322,7 @@ const TYPED_PART_CALLEES: &[&str] = &[
 
 /// The Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al, corpus PR 1918, open): a Card host whose
 /// OnAfterGetRecord and whose action call the part's `Refill`, which resets the part's Rec, deletes its rows, inserts two through
-/// `AddLine`, filters Rec on the host's item and ends with `CurrPage.Update(false)`. :156 "LT PFU Card" and the reporter's
+/// `AddLine`, filters Rec on the host's item and ends with `CurrPage.Update(false)`. :160 "LT PFU Card" and the reporter's
 /// repro `Repro Filter Upd Card` read the same.
 const CARD_HOST: &[&str] = &[
     "PageType = Card",
@@ -338,7 +338,7 @@ const CARD_HOST: &[&str] = &[
     "trigger onaftergetrecord: begin CurrPage.Lines.Refill(Rec.\"No.\"); end",
 ];
 
-/// :255 "LT PFU Round Card": OnAfterGetRecord counts its calls and refills with that count, the action with 100.
+/// :259 "LT PFU Round Card": OnAfterGetRecord counts its calls and refills with that count, the action with 100.
 const ROUND_CARD_HOST: &[&str] = &[
     "PageType = Card",
     "SourceTable = \"«T»\"",
@@ -353,7 +353,7 @@ const ROUND_CARD_HOST: &[&str] = &[
     "trigger onaftergetrecord: begin Reads := (Reads + 1); CurrPage.Lines.Refill(Rec.\"No.\", Reads); end",
 ];
 
-/// :344 "LT PFU Select Lines": the Round part with its three controls not editable and an editable Selected.
+/// :348 "LT PFU Select Lines": the Round part with its three controls not editable and an editable Selected.
 const SELECT_CARD_PART: &[&str] = &[
     "PageType = ListPart",
     "SourceTable = \"«L»\"",
@@ -367,7 +367,7 @@ const SELECT_CARD_PART: &[&str] = &[
     "field Selected in Rows = Selected {applicationarea=All}",
 ];
 
-/// :110 "LT PFU Lines" and the repro's `Repro Filter Upd Lines`.
+/// :114 "LT PFU Lines" and the repro's `Repro Filter Upd Lines`.
 const CARD_PART: &[&str] = &[
     "PageType = ListPart",
     "SourceTable = \"«L»\"",
@@ -379,7 +379,7 @@ const CARD_PART: &[&str] = &[
     "field Component No. in Rows = Component No. {applicationarea=All}",
 ];
 
-/// :204 "LT PFU Round Lines": a Round control more.
+/// :208 "LT PFU Round Lines": a Round control more.
 const ROUND_CARD_PART: &[&str] = &[
     "PageType = ListPart",
     "SourceTable = \"«L»\"",
@@ -392,7 +392,7 @@ const ROUND_CARD_PART: &[&str] = &[
     "field Round in Rows = Round {applicationarea=All}",
 ];
 
-/// :27 "LT PFU Host", :48 "LT PFU Line", :77 "LT PFU Round Line", and the repro's
+/// :31 "LT PFU Host", :52 "LT PFU Line", :81 "LT PFU Round Line", and the repro's
 /// `Repro Filter Upd Host` and `Repro Filter Upd Line`.
 const CARD_HOST_TABLE: &[&str] = &[
     "DataClassification = CustomerContent",
@@ -422,7 +422,7 @@ const CARD_CALLEES: &[&str] = &[
     "\"«P»\".AddLine: begin Rec.Init(); Rec.\"Item No.\" := ItemNo; Rec.\"Line No.\" := LineNo; Rec.\"Component No.\" := \
      ComponentNo; Rec.Insert(); end",
 ];
-/// :307 "LT PFU Select Line": the Round table with a Selected field.
+/// :311 "LT PFU Select Line": the Round table with a Selected field.
 const SELECT_LINE_TABLE: &[&str] = &[
     "DataClassification = CustomerContent",
     "field 1 \"Item No.\": Code[20]",
@@ -432,7 +432,7 @@ const SELECT_LINE_TABLE: &[&str] = &[
     "field 5 \"Selected\": Boolean",
     "key \"Item No.\", \"Line No.\" {Clustered=true}",
 ];
-/// The Round Card's and the Select Card's: :402 "LT PFU Select Card" reads as the Round Card (`ROUND_CARD_HOST`).
+/// The Round Card's and the Select Card's: :406 "LT PFU Select Card" reads as the Round Card (`ROUND_CARD_HOST`).
 const ROUND_CARD_CALLEES: &[&str] = &[
     "\"«P»\".Refill: begin Rec.Reset(); Rec.DeleteAll(); AddLine(ItemNo, 10000, 'WHEEL', NewRound); AddLine(ItemNo, 20000, \
      'SADDLE', NewRound); Rec.SetRange(field#0, ItemNo); CurrPage.Update(false); end",
@@ -596,7 +596,7 @@ const CELLS: &[Cell] = &[
         read_without_move: false,
         writes: &[None],
     },
-    // Corpus PR 1918 (al-runner issue 10256): the Card host opened with OpenEdit (:484) and OpenView (:507), and the
+    // Corpus PR 1918 (al-runner issue 10256): the Card host opened with OpenEdit (:488) and OpenView (:511), and the
     // reporter's repro: a Value read of Component No. after First; also when the filtered row is the first of the refilled
     // view (:761), and after the test's SetValue on the held row before the action (:784, :809).
     Cell {
@@ -617,8 +617,8 @@ const CELLS: &[Cell] = &[
         read_without_move: false,
         writes: &[None, Some(MeasuredWrite::OutOfTestFilter("Component No."))],
     },
-    // Corpus PR 1918: the Round Card opened with OpenEdit (:550) and OpenView (:573): Value reads of Component No. and
-    // Round after First, also when the filtered row is the first of the refilled view (:640).
+    // Corpus PR 1918: the Round Card opened with OpenEdit (:554) and OpenView (:577): Value reads of Component No. and
+    // Round after First, also when the filtered row is the first of the refilled view (:644).
     Cell {
         host: ROUND_CARD_HOST,
         host_table: CARD_HOST_TABLE,
@@ -638,7 +638,7 @@ const CELLS: &[Cell] = &[
         writes: &[None],
     },
     // Corpus PR 1918: the Select Card (the Round Card's host over a part with an editable Selected that the test sets on the
-    // held row before the action), opened with OpenEdit (:709) and OpenView (:734): Value reads of Component No., Round and Selected after
+    // held row before the action), opened with OpenEdit (:713) and OpenView (:738): Value reads of Component No., Round and Selected after
     // First.
     Cell {
         host: ROUND_CARD_HOST,
