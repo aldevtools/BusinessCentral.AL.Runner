@@ -12,6 +12,7 @@ mod date_formula_language;
 mod format_boolean;
 pub mod instance_cycles;
 pub mod library_kind;
+pub mod metadata_not_found;
 pub mod recordref_closed;
 pub mod signature;
 pub mod stream;
