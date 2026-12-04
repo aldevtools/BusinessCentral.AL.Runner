@@ -58,7 +58,12 @@ impl Session {
                 return Ok(Value::Null);
             }
             if let Some(fields) = self.empty_open_get_record(st, &src)? {
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into());
+                self.replace_record_fields(
+                    dst,
+                    &mut dst.borrow_mut(),
+                    fields.into(),
+                    crate::records::WholeWriter::Page,
+                );
                 return Ok(Value::Null);
             }
             if let Some(fields) = self.cancelled_lookup_key_fields(st, &src)? {
