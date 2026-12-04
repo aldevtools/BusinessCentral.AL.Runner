@@ -325,6 +325,7 @@ mod subpagelink_field_filter;
 mod system_flowfield_permission;
 mod system_table_permission_answer;
 mod system_table_read_denial;
+mod tablefilter_no_blank_enum;
 mod temp_list_key_open;
 mod tenant_permission_set_delete;
 mod test_framework_refusals;
