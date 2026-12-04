@@ -324,10 +324,12 @@ codeunit 50590 "NB ETO Tests"
     end;
 
 
-    // The tests whose xRec read stays refused run last, so no other test runs after a refused one.
-    // The same with two extensions of XApp B declaring OnInsert, whose order no cell measures: the xRec read stays refused.
+    // The same with two extensions of XApp B declaring OnInsert, reading xRec. OnInsert of two extensions of one app runs in id order
+    // (corpus PR 1739 SaoOrderTests.al, assumption same-app-table-ext-order-by-id), the other triggers in the cross-app order (probe of
+    // PR 10249, XOnePerAppOnInsert :586), so every insert trigger's order is served and the xRec read is the caller's record (assumption
+    // xrec-insert-delete-call, part 1: any table and apps once the order of the six triggers is served).
     [Test]
-    procedure XRecUnservedOrder_StaysRefused()
+    procedure XRecSameAppOnInsert()
     var
         R: Record "NB ETO XRecOnIns";
     begin
@@ -339,7 +341,9 @@ codeunit 50590 "NB ETO Tests"
     end;
 
 
-    // Two extensions in each of XApp B, D and the test app, a placement no cell has, reading xRec. No cell measures this placement: the xRec read keeps main's refusal; the expected log is the app order of the other cells.
+    // Two extensions in each of XApp B, D and the test app, reading xRec. The test app depends on B and D, which do not depend on each
+    // other: the fork of ThreeApps :83 (probe of PR 10249). Here id order equals app order, so the order is main's; the xRec read is the
+    // caller's record (assumption xrec-insert-delete-call, part 1).
     [Test]
     procedure XBDMain()
     var
@@ -355,7 +359,9 @@ codeunit 50590 "NB ETO Tests"
     end;
 
 
-    // Three extensions in each of XApp D and C (six in two apps, no cell), reading xRec. No cell measures this placement: the xRec read keeps main's refusal; the expected log is the app order of the other cells.
+    // Three extensions in each of XApp D and C, reading xRec: the order of TwoApps :40 (two apps, x= observed per line) with three per
+    // app (ManyPerApp :345 runs four per app), probe of PR 10249; the xRec read is the caller's record (assumption
+    // xrec-insert-delete-call, part 1).
     [Test]
     procedure XTwoApps()
     var
