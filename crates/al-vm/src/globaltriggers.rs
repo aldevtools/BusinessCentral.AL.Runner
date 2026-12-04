@@ -20,7 +20,8 @@
 //! and session (AL Runner reads that in BC's `GetTriggersOnTable`); that `Insert(false)` and the
 //! other `RunTrigger = false` writes raise the database events too.
 //!
-//! Entry points: `global_setup`, `global_enabled`, `global_trigger`, `end_install_session_setups`.
+//! Entry points: `global_setup`, `global_enabled`, `global_trigger`, `end_install_session_setups`,
+//! `write_raises_no_global_event`.
 
 use crate::Session;
 use crate::dispatch::EventCall;
@@ -225,6 +226,31 @@ impl Session {
             GlobalOp::Modify => s.modify,
             GlobalOp::Delete => s.delete,
             GlobalOp::Rename => s.rename || s.global_rename,
+        })
+    }
+
+    /// Whether a write of table object `object` raises no `Global Triggers` event in this session: no app subscribes, or
+    /// the setup ([`Session::global_setup`], asked the first time) has every database event and the Rename bit off, and
+    /// the ask read and wrote no global of a marked single instance and wrote none of an object that is not
+    /// SingleInstance ([`GlobalSetup::uses`]). `false` for an object
+    /// without a schema and for a failed ask. Only for a scratch session that is dropped after the ask: the runner's
+    /// count of what a codeunit that was not run as a whole can leave (al-testrun `not_run_link.rs`).
+    pub fn write_raises_no_global_event(&mut self, object: u32) -> bool {
+        if !self.engine.events.has_global_triggers {
+            return true;
+        }
+        let Some(t) = self.engine.tables.get(object as usize).and_then(Option::clone) else {
+            return false;
+        };
+        // The answer is the pinned one: a database event is raised when the setup enabled it
+        // (record/TestTriggerDispatchOrder.al:125-165) and not when it did not (events/W4GlobalTriggers.al:322-349: the
+        // nested Insert(true) while the table is not enabled logs no dI). A global the ask writes of an unmarked
+        // SingleInstance codeunit is accepted: Base App's SingleInstance caches ("Change Log Management", "Server
+        // Setting Impl.") fill there in a session that is dropped, and the first real write fills them from the same
+        // tables, so no value of them reaches an output. A global of any other instance (`MarkedUses::wrote_not_single`)
+        // is not.
+        self.global_setup(&t).is_ok_and(|s| {
+            s.answer() == [false; 5] && s.uses.read.is_empty() && s.uses.wrote.is_empty() && !s.uses.wrote_not_single
         })
     }
 

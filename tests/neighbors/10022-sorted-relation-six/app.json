@@ -7,10 +7,9 @@
   "runtime": "16.0",
   "target": "OnPrem",
   "idRanges": [
-    { "from": 82903, "to": 82913 },
-    { "from": 82916, "to": 82990 },
-    { "from": 87160, "to": 87172 },
-    { "from": 87300, "to": 87302 }
+    { "from": 63500, "to": 63952 },
+    { "from": 65600, "to": 65911 },
+    { "from": 87160, "to": 87172 }
   ],
   "dependencies": []
 }

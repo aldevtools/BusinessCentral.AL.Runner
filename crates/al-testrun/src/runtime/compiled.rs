@@ -926,6 +926,8 @@ impl Warm {
                     reusable = true;
                 } else if std::env::var_os("ALRUNNER_NO_INCREMENTAL").is_none() {
                     // (ALRUNNER_NO_INCREMENTAL=1 compiles all of it when a text changed, to measure what the update saves.)
+                    opts.hooks
+                        .phase_starts(true, crate::events::Phase::Compile { incremental: true });
                     match slot.compiled.update_files(&changed) {
                         Ok(()) => {
                             slot.files = hashes.clone();

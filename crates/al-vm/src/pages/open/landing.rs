@@ -347,6 +347,9 @@ impl Session {
                 self.is_list(st) && (!handed || first_key.as_ref().is_some_and(|k| Self::same_key(k, &landed)));
             st.borrow_mut().window_from_start = from_start;
             Ok(())
+        } else if let Some(cell) = self.empty_view_open_cell(st)? {
+            // A measured open over an empty view (`empty_view_open.rs`, al-runner issue 10118).
+            self.open_empty_view_cell(st, cell)
         } else if st.borrow().new_line {
             if st.borrow().host.is_some() {
                 self.land_on_part_open_line(st)?;
@@ -495,7 +498,13 @@ impl Session {
     /// over an empty table, and the open succeeded on BC 29.1. What becomes of the error is not pinned (no corpus case raises
     /// one there), so it is refused, on every page type, also when a filter emptied the view after the open.
     fn land_on_new_line_over_empty_view(&mut self, st: &St) -> Result<(), Signal> {
-        match self.land_on_new_line(st) {
+        let landed = self.land_on_new_line(st);
+        Self::refuse_empty_view_landing_error(landed)
+    }
+
+    /// The refusal of `land_on_new_line_over_empty_view` for an error its landing raised.
+    pub(super) fn refuse_empty_view_landing_error(landed: Result<(), Signal>) -> Result<(), Signal> {
+        match landed {
             Err(Signal::Error(_)) => unsupported(
                 "an error raised by OnNewRecord or OnAfterGetCurrRecord at the open of a page over an empty view, or at a read of it after a filter emptied it (what BC does with the error is not pinned)",
             ),
@@ -504,6 +513,20 @@ impl Session {
     }
 
     pub(in crate::pages) fn land_on_new_line(&mut self, st: &St) -> Result<(), Signal> {
+        match self.land_on_new_line_as(st, false)? {
+            Some(e) => Err(Signal::Error(e)),
+            None => Ok(()),
+        }
+    }
+
+    /// `land_on_new_line`; `empty_view_cell`: a top-level page validates its stamped key values with a blank xRec, in primary
+    /// key order (only the cells of `empty_view_open.rs` ask it). An error of that validation comes back as `Some`, before
+    /// OnNewRecord runs.
+    pub(super) fn land_on_new_line_as(
+        &mut self,
+        st: &St,
+        empty_view_cell: bool,
+    ) -> Result<Option<Box<al_builtins::native::AlError>>, Signal> {
         // A repeater whose Editable is false or true by its value is pinned (`repeater_line`; New() on a repeater that says
         // false lands on a blank row and raises nothing, pages/readonly-repeater/Y65ReadOnlyRepeater.al:255 `new=ok:`).
         // Another expression is not pinned: Tests-ERM 139846 ShouldOpenJobQueueEntriesForCreatedJobQueuesIfOptionSelected walks
@@ -543,9 +566,17 @@ impl Session {
         // 258-273 TopLevelList_BlankLine_RunsOnNewRecord, Part_BlankLine_RunsOnNewRecord).
         // A part whose host record is not saved yet links to a blank value, which is validated like any other
         // (pages/parts/PartLineBeforeHostKey.al:398, :400; see `sync_part`).
-        match blank_held {
-            Some(before) => self.stamp_from_filters_seen_as(st, before)?,
-            None => self.stamp_from_filters(st, true)?,
+        let stamped = match blank_held {
+            None if empty_view_cell => {
+                let blank = self.initial_fields(table).into_vec();
+                self.stamp_from_filters_seen_as_in(st, blank, super::part_links::StampOrder::PrimaryKey)
+            }
+            Some(before) => self.stamp_from_filters_seen_as(st, before),
+            None => self.stamp_from_filters(st, true),
+        };
+        match stamped {
+            Err(Signal::Error(e)) => return Ok(Some(e)),
+            other => other?,
         }
         self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
         self.page_event(st, "onnewrecordevent", None, Some(true))?;
@@ -554,7 +585,7 @@ impl Session {
         self.set_xrec(st);
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
-        Ok(())
+        Ok(None)
     }
 }
 
