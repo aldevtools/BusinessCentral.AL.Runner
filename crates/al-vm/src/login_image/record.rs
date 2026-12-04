@@ -113,6 +113,7 @@ enum DirtyNode {
 #[derive(Debug)]
 struct LoadNode {
     request: Option<Vec<usize>>,
+    flow_only: bool,
     buffer: Option<BufferNode>,
     partial: bool,
 }
@@ -364,6 +365,7 @@ impl Walker<'_> {
     fn load(&mut self, l: &LoadState, path: &str) -> Result<LoadNode, NotImaged> {
         let LoadState {
             request,
+            flow_only,
             buffer,
             partial,
         } = l;
@@ -399,6 +401,7 @@ impl Walker<'_> {
         });
         Ok(LoadNode {
             request: request.clone(),
+            flow_only: *flow_only,
             buffer,
             partial: *partial,
         })
@@ -596,6 +599,7 @@ impl Maker<'_> {
     fn load(&self, l: &LoadNode) -> LoadState {
         LoadState {
             request: l.request.clone(),
+            flow_only: l.flow_only,
             buffer: l.buffer.as_ref().map(|b| Buffer {
                 have: b.have.clone(),
                 unsure: b.unsure.clone(),

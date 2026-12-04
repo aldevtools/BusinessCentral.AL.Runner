@@ -1596,6 +1596,9 @@ impl Eq for FetchedRow {}
 pub struct LoadState {
     /// `SetLoadFields`: the field positions requested; `None` is the table's default (all).
     pub request: Option<Vec<usize>>,
+    /// The last `SetLoadFields` named fields and none of them is stored (FlowFields and FlowFilters only). `request` is
+    /// then empty, as after `RecordRef.SetLoadFields(0)`, which clears this flag; read only with an empty request.
+    pub flow_only: bool,
     /// What the buffer holds; `None` until a row was fetched into it (and after `Clear`).
     pub buffer: Option<Buffer>,
     /// The buffer is partial: a read of an omitted field loads it, so reads and writes of

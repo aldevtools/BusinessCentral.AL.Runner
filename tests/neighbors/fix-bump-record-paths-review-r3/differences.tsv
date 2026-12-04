@@ -5,6 +5,7 @@ NR3 RowCache::RC3_BlobOnly_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR
 NR3 RowCache::RC3_CreatedAtOnly_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
 NR3 RowCache::RC3_ExtFieldOnly_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
 NR3 RowCache::RC3_FlowFieldAndExt_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_FlowFieldOnly_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
 NR3 RowCache::RC3_KeyFieldOnly_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
 NR3 RowCache::RC3_MediaOnly_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
 NR3 RowCache::RC3_MediaSetOnly_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)

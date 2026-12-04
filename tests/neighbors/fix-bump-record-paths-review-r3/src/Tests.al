@@ -41,7 +41,7 @@ tableextension 51113 "NR3 Other Item Ext" extends "NR3 Other Item"
 
 // Row cache after a full Get, by SetLoadFields list and by the field AreFieldsLoaded reads. Measured lists and reads are
 // load-fields-full-get-row (corpus PR 1638, corpus PR 1951: every field loaded on BC 27.5, 28.5, 29.0); the three system
-// lists of P81LoadFields.al:451-555 are pinned; a table extension Blob and a FlowField-only list keep main's answer.
+// lists of P81LoadFields.al:451-555 are pinned; a FlowField-only list is load-fields-full-get-row too; a table extension Blob keeps main's answer.
 codeunit 51120 "NR3 RowCache"
 {
     Subtype = Test;
@@ -246,7 +246,7 @@ codeunit 51120 "NR3 RowCache"
     end;
 
     [Test]
-    procedure RC3_FlowFieldOnly_ReadsKind_KeepsMain()
+    procedure RC3_FlowFieldOnly_ReadsKind()
     var
         Full: Record "NR3 Item";
         Item: Record "NR3 Item";

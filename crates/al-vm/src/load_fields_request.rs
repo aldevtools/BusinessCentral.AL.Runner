@@ -32,6 +32,8 @@ impl Session {
         let no_args = wanted.is_empty();
         let flow = wanted.iter().copied().find(|&p| !stored(p));
         if method == RecordOp::AddLoadFields {
+            // After a list of FlowFields and FlowFilters only, what AddLoadFields leaves for the row cache is not measured.
+            rec.borrow_mut().load.flow_only = false;
             // The function form never raises. `AddLoadFields()` answers Yes in every state and drops the request; with a FlowField or a FlowFilter among
             // the fields, wherever it stands, it answers No and adds nothing (Name+Cnt+Qty after SetLoadFields(Name) leaves Qty
             // unloaded); without a request it answers No for any field; with one, Yes when it adds a field the request lacks
@@ -86,7 +88,9 @@ impl Session {
         } else {
             None
         };
-        rec.borrow_mut().load.request = if no_args { None } else { Some(new) };
+        let mut r = rec.borrow_mut();
+        r.load.flow_only = !no_args && new.is_empty();
+        r.load.request = if no_args { None } else { Some(new) };
         Ok(answer.map_or(Value::Null, Value::Boolean))
     }
 

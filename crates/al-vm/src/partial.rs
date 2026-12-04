@@ -109,9 +109,9 @@ impl Session {
     /// in one test. Pinned for these lists of system fields (record/load-fields/P81LoadFields.al:451-481
     /// LoadFields_SystemId_Only, :485-519 LoadFields_SystemTimestamps_Only, :521-555 LoadFields_SystemCreatedBy_Only: every
     /// field loaded, Blob, Media, FlowField and FlowFilter too). Any other list whose every field is
-    /// [`row_cache_field_measured`] is assumption `load-fields-full-get-row`, taken where `AreFieldsLoaded` answers. A list
-    /// with another field, and a list of FlowFields and FlowFilters only (its request is empty, as after
-    /// RecordRef.SetLoadFields(0)), keep the partial buffer's answer.
+    /// [`row_cache_field_measured`], and a list of FlowFields and FlowFilters only, is assumption `load-fields-full-get-row`,
+    /// taken where `AreFieldsLoaded` answers. A list with another field, RecordRef.SetLoadFields(0) and a list that
+    /// AddLoadFields changed keep the partial buffer's answer.
     pub(crate) fn row_cache_get(
         &mut self,
         rec: &Rec,
@@ -151,6 +151,9 @@ impl Session {
             [_, ..] if request.iter().all(|&p| row_cache_field_measured(t, schema, p)) => {
                 Some(RowCacheRequest::Assumed)
             }
+            // SetLoadFields of FlowFields or FlowFilters only (corpus PR 1951 List_FlowFieldOnly :197-210,
+            // List_FlowFilterOnly :213-226), not RecordRef.SetLoadFields(0).
+            [] if r.load.flow_only => Some(RowCacheRequest::Assumed),
             _ => None,
         }
     }
@@ -511,8 +514,12 @@ impl Session {
                     );
                 }
                 let in_hand = |p: usize| b.have.contains(p) || (partial && blob(p));
-                // The row came fully loaded (`Session::row_cache_get`, which serves only the primary key: no field is
-                // unsure), and nothing changed the buffer since that Get.
+                // Fields in hand read loaded without the row cache (and without its assumption id).
+                if wanted.iter().all(|&p| in_hand(p)) {
+                    return Ok(Value::Boolean(true));
+                }
+                // The row came fully loaded (`Session::row_cache_get`, which serves only the primary key as the current
+                // key: no field is unsure), and nothing changed the buffer since that Get.
                 let cached = b
                     .row_cache
                     .held_by(rec)
@@ -527,19 +534,12 @@ impl Session {
                     assume(Assumption::LoadFieldsFullGetRow);
                     return Ok(Value::Boolean(true));
                 }
-                let mut all = true;
-                for &p in &wanted {
-                    if in_hand(p) {
-                        continue;
-                    }
-                    if b.unsure.contains(p) {
-                        return unsupported(format!(
-                            "AreFieldsLoaded of a field whose state the corpus does not pin (position {p})"
-                        ));
-                    }
-                    all = false;
+                if let Some(p) = wanted.iter().copied().find(|&p| !in_hand(p) && b.unsure.contains(p)) {
+                    return unsupported(format!(
+                        "AreFieldsLoaded of a field whose state the corpus does not pin (position {p})"
+                    ));
                 }
-                Ok(Value::Boolean(all))
+                Ok(Value::Boolean(false))
             }
             _ => unreachable!(),
         }
