@@ -212,3 +212,54 @@ fn neighbors_of_the_two_shapes_keep_mains_open_new() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// A page of the kind the probe measured that is not one of its pages (OpenNewTempOnOpenPageRow.al at corpus 4623dffc,
+/// :363 NavTempLogged_OpenNew_SetValue_Close): other names, a constant set in OnOpenPage, other log texts and a log that
+/// keeps two variables. It opens on the inserted row: no OnNewRecord, OnAfterGetCurrRecord once, then OnModifyRecord and
+/// OnClosePage with one row.
+const MEASURED_KIND: &str = r#"
+table 50350 "K Row"
+{
+    DataClassification = CustomerContent;
+    fields { field(1; Code; Code[10]) { } field(2; Name; Text[50]) { } }
+    keys { key(PK; Code) { Clustered = true; } }
+}
+codeunit 50351 "K Trail"
+{
+    SingleInstance = true;
+    var Seen: Text; Calls: Integer;
+    procedure Note(What: Text) begin Seen := Seen + What + '|'; Calls := Calls + 1; end;
+    procedure Take(): Text var T: Text; begin T := Seen; Seen := ''; exit(T); end;
+}
+page 50352 "K Wizard"
+{
+    PageType = NavigatePage; SourceTable = "K Row"; SourceTableTemporary = true;
+    layout { area(Content) { field(Name; Rec.Name) { ApplicationArea = All; } } }
+    trigger OnOpenPage() begin Rec.Init(); Rec.Code := 'A'; Rec.Insert(); end;
+    trigger OnNewRecord(BelowxRec: Boolean) begin Trail.Note('new'); end;
+    trigger OnAfterGetCurrRecord() begin Trail.Note('cur ' + Rec.Code); end;
+    trigger OnModifyRecord(): Boolean begin Trail.Note('mod ' + Rec.Name); exit(true); end;
+    trigger OnClosePage() begin Trail.Note('close ' + Format(Rec.Count())); end;
+    var Trail: Codeunit "K Trail";
+}
+codeunit 50353 "K Tests"
+{
+    Subtype = Test;
+    var Trail: Codeunit "K Trail";
+    [Test] procedure KindOpenNew()
+    var P: TestPage "K Wizard";
+    begin
+        P.OpenNew(); P.Name.SetValue('Draft'); P.Close();
+        Error('OBS %1', Trail.Take());
+    end;
+}
+"#;
+
+#[test]
+fn a_page_of_the_measured_kind_that_is_not_the_probes_edits_the_inserted_row() {
+    let o = al_testkit::outcomes_in(MEASURED_KIND, "K Tests");
+    match outcome(&o, "KindOpenNew") {
+        Outcome::Fail(why) => assert!(why.contains("OBS cur A|mod Draft|close 1|"), "{why}"),
+        other => panic!("{other:?}"),
+    }
+}

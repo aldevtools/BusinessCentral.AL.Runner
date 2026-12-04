@@ -607,6 +607,147 @@ page 74879 "N Nav Temp Two Wide"
     end;
 }
 
+// The measured kind, not a copy of a probe page: other table, names, OnOpenPage constant and log texts
+table 74856 "N Kind Row"
+{
+    DataClassification = CustomerContent;
+
+    fields
+    {
+        field(1; Code; Code[10]) { DataClassification = CustomerContent; }
+        field(2; Name; Text[50]) { DataClassification = CustomerContent; }
+    }
+
+    keys { key(PK; Code) { Clustered = true; } }
+}
+
+// one condition missed: the table has an OnModify trigger
+table 74855 "N Kind Row Trigger"
+{
+    DataClassification = CustomerContent;
+
+    fields
+    {
+        field(1; Code; Code[10]) { DataClassification = CustomerContent; }
+        field(2; Name; Text[50]) { DataClassification = CustomerContent; }
+    }
+
+    keys { key(PK; Code) { Clustered = true; } }
+
+    trigger OnModify()
+    begin
+    end;
+}
+
+page 74880 "N Kind"
+{
+    PageType = NavigatePage;
+    SourceTable = "N Kind Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Name; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec.Code := 'A';
+        Rec.Insert();
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('new');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('cur ' + Rec.Code);
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Log.Add('mod ' + Rec.Name);
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    begin
+        Log.Add('close ' + Format(Rec.Count()));
+    end;
+
+    var
+        Log: Codeunit "N Log";
+}
+
+// one condition missed: OnClosePage writes a field of Rec
+page 74881 "N Kind Close Writes"
+{
+    PageType = NavigatePage;
+    SourceTable = "N Kind Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Name; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec.Code := 'A';
+        Rec.Insert();
+    end;
+
+    trigger OnClosePage()
+    begin
+        Rec.Name := 'closed';
+        Log.Add('close ' + Rec.Name);
+    end;
+
+    var
+        Log: Codeunit "N Log";
+}
+
+// one condition missed: the source table has an OnModify trigger
+page 74882 "N Kind Table Trigger"
+{
+    PageType = NavigatePage;
+    SourceTable = "N Kind Row Trigger";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Name; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec.Code := 'A';
+        Rec.Insert();
+    end;
+
+    trigger OnClosePage()
+    begin
+        Log.Add('close ' + Format(Rec.Count()));
+    end;
+
+    var
+        Log: Codeunit "N Log";
+}
+
 codeunit 74869 "N OpenNew Tests"
 {
     Subtype = Test;
@@ -1095,5 +1236,86 @@ codeunit 74869 "N OpenNew Tests"
         R += ' shown=' + P.Label.Value();
         if TryCloseNavDb(P) then R += ' close=ok' else R += ' close=' + GetLastErrorCode() + ':' + GetLastErrorText();
         Error('%1 log=%2 rows=%3', R, Log.Take(), Rows());
+    end;
+
+    [TryFunction]
+    local procedure TrySetKind(var P: TestPage "N Kind")
+    begin
+        P.Name.SetValue('Draft');
+    end;
+
+    [TryFunction]
+    local procedure TryCloseKind(var P: TestPage "N Kind")
+    begin
+        P.Close();
+    end;
+
+    [Test]
+    procedure Kind_OpenNew()
+    var
+        P: TestPage "N Kind";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        R := 'open=' + P.Name.Value();
+        if TrySetKind(P) then R += ' set=ok' else R += ' set=' + GetLastErrorText();
+        R += ' shown=' + P.Name.Value();
+        if TryCloseKind(P) then R += ' close=ok' else R += ' close=' + GetLastErrorCode() + ':' + GetLastErrorText();
+        Error('%1 log=%2', R, Log.Take());
+    end;
+
+    [TryFunction]
+    local procedure TrySetKindCloseWrites(var P: TestPage "N Kind Close Writes")
+    begin
+        P.Name.SetValue('Draft');
+    end;
+
+    [TryFunction]
+    local procedure TryCloseKindCloseWrites(var P: TestPage "N Kind Close Writes")
+    begin
+        P.Close();
+    end;
+
+    [Test]
+    procedure KindCloseWrites_OpenNew()
+    var
+        P: TestPage "N Kind Close Writes";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        R := 'open=' + P.Name.Value();
+        if TrySetKindCloseWrites(P) then R += ' set=ok' else R += ' set=' + GetLastErrorText();
+        R += ' shown=' + P.Name.Value();
+        if TryCloseKindCloseWrites(P) then R += ' close=ok' else R += ' close=' + GetLastErrorCode() + ':' + GetLastErrorText();
+        Error('%1 log=%2', R, Log.Take());
+    end;
+
+    [TryFunction]
+    local procedure TrySetKindTableTrigger(var P: TestPage "N Kind Table Trigger")
+    begin
+        P.Name.SetValue('Draft');
+    end;
+
+    [TryFunction]
+    local procedure TryCloseKindTableTrigger(var P: TestPage "N Kind Table Trigger")
+    begin
+        P.Close();
+    end;
+
+    [Test]
+    procedure KindTableTrigger_OpenNew()
+    var
+        P: TestPage "N Kind Table Trigger";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        R := 'open=' + P.Name.Value();
+        if TrySetKindTableTrigger(P) then R += ' set=ok' else R += ' set=' + GetLastErrorText();
+        R += ' shown=' + P.Name.Value();
+        if TryCloseKindTableTrigger(P) then R += ' close=ok' else R += ' close=' + GetLastErrorCode() + ':' + GetLastErrorText();
+        Error('%1 log=%2', R, Log.Take());
     end;
 }
