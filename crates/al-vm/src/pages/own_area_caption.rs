@@ -85,8 +85,8 @@ impl Session {
     /// `Caption()` of a control over a field whose literal CaptionClass the open resolved (`LiteralClassesAtOpen::Resolved`):
     /// the session's translation of `class`, raising nothing (CaptionClassOwnArea.al:623-626, :629). `None` on any other page.
     /// Refused unless every test call since the open is one of the pinned sequence (`LITERAL_CARD_CALLS`) and succeeded, and
-    /// the session still has the open's caption context (language, bindings: `caption_context_revision`), no bound
-    /// subscription, language 1033 and the translation (SelectLatestVersion drops it).
+    /// the session still has the open's caption context (language, bindings: `caption_context_revision`), only the
+    /// login's bindings, language 1033 and the translation (SelectLatestVersion drops it).
     pub(super) fn literal_field_caption_after_open(&self, st: &St, class: &str) -> Option<Result<String, Signal>> {
         let LiteralClassesAtOpen::Resolved { revision } = st.borrow().literal_classes_at_open.clone() else {
             return None;
@@ -116,7 +116,7 @@ impl Session {
     /// - the source table has no trigger, procedure, table extension or subscriber (table 62402 at :144-156);
     /// - every field of the table declares nothing or a literal CaptionClass alone (:150-152): a normal, enabled field that is not
     ///   obsolete; each text has an area that is not a number, not empty and not 3, before a comma (:151-152); at least one;
-    /// - the session: no bound subscription and language 1033 (`own_area_session_pinned`);
+    /// - the session: only the login's bindings and language 1033 (`own_area_session_pinned`);
     /// - no text would refuse its translation (`caption_class_translate_refuses_now`): the open then keeps main's path instead of
     ///   carrying that refusal to a test that reads no caption.
     fn literal_field_classes_open_pin(&mut self, st: &St) -> Result<Option<Vec<String>>, Signal> {
@@ -270,10 +270,11 @@ impl Session {
             .flatten())
     }
 
-    /// The session facts of every CaptionClassOwnArea.al pin: its one subscriber is static (:65), so no subscription is bound, and
-    /// the session language is the default one (`s` at :622), 1033.
+    /// The session facts of every CaptionClassOwnArea.al pin: its one subscriber is static (:65), so the test binds nothing and
+    /// the live bindings are the ones its login left (`only_login_bindings`), and the session language is the default one (`s`
+    /// at :622), 1033.
     fn own_area_session_pinned(&self) -> bool {
-        self.global_language() == 1033 && self.bound_subscriptions().is_empty()
+        self.global_language() == 1033 && self.only_login_bindings()
     }
 
     /// Whether the test calls on page `st` since it opened, the running one last, are a prefix of `pinned` and every one before

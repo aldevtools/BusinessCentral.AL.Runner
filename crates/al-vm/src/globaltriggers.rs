@@ -76,7 +76,7 @@ impl Session {
     /// the raise watch, when one runs (raise_watch.rs).
     fn raise_global(&mut self, call: &EventCall, args: &mut [Value]) -> Result<(), Signal> {
         self.raise_watch_boundary(Some(call.event));
-        let m = self.sql.mute_begin(self.calls_made);
+        let m = (self.sql).mute_begin(self.calls_made, call.event == "getdatabasetabletriggersetup");
         let r = self.raise(call, args);
         self.sql.mute_end(m, self.calls_made);
         self.raise_watch_boundary(None);

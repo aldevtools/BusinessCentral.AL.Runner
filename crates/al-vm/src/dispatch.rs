@@ -777,6 +777,21 @@ impl Session {
             .collect()
     }
 
+    /// The test session's login ended (al-testrun `open_company`, on every path: run, replayed or taken from a held image):
+    /// the manual bindings live now are the ones the login left ([`Session::only_login_bindings`]).
+    pub fn note_login_end(&mut self) {
+        self.events.login_bindings = self.bound_subscriptions();
+    }
+
+    /// Whether the live manual bindings are none, or exactly the ones the test session's login left
+    /// ([`Session::note_login_end`]). BC's test session always runs the login (LgnLoginChecklistTests.al:13, :140), where
+    /// Base Application's "API - Upd. Ref. Fields Binder" binds "API - Update Referenced Fields" while API services are on
+    /// (TestServerSettingContracts.al:34); the runtime runs that code only when it raises the login (al-testrun `login.rs`).
+    pub(crate) fn only_login_bindings(&self) -> bool {
+        let bound = self.bound_subscriptions();
+        bound.is_empty() || bound == self.events.login_bindings
+    }
+
     /// `BindSubscription(Codeunit)` (`bind`) and `UnbindSubscription(Codeunit)`; `new_declared_local`: see
     /// [`BoundIn::new_declared_local`].
     pub(crate) fn subscription(

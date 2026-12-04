@@ -231,6 +231,8 @@ pub(crate) struct SqlCounters {
     muted_bad: u64,
     /// Record methods running when the outermost muted event started.
     mute_open: u32,
+    /// The outermost muted event is the trigger setup ask, `GetDatabaseTableTriggerSetup` ([`SqlCounters::mute_begin`]).
+    mute_setup_ask: bool,
     /// Database tables an Insert into was logged for: a later Insert into one is not the session's first write to it.
     inserted: std::collections::HashSet<u32>,
     /// Database tables written by a logged record method since the last logged read of them.
@@ -349,13 +351,15 @@ impl SqlCounters {
     /// logged: what it does is part of the record method's cost. The buffer rule pins that cost for the code
     /// SkSqlBudget.al:396-449 ran: Base Application's GlobalTriggerManagement, which reads setup tables, and the test's
     /// subscribers, which read only the RecordRef. So the event stays clean only while its code reads records in
-    /// dependency apps alone and touches the store no other way.
-    pub(crate) fn mute_begin(&mut self, calls: u64) -> Option<Muted> {
+    /// dependency apps alone and touches the store no other way, or, in the trigger setup ask (`setup_ask`), calls
+    /// `ReadPermission` ([`SqlCounters::free_in_setup_ask`]).
+    pub(crate) fn mute_begin(&mut self, calls: u64, setup_ask: bool) -> Option<Muted> {
         if !self.active {
             return None;
         }
         if self.mute == 0 {
             self.mute_open = self.open;
+            self.mute_setup_ask = setup_ask;
         }
         self.mute += 1;
         Some(Muted {
@@ -371,12 +375,21 @@ impl SqlCounters {
         let Some(m) = m else { return };
         self.mute -= 1;
         if self.mute == 0 {
+            self.mute_setup_ask = false;
             self.muted_calls += calls - m.calls;
             let ops = al_data::memory::store_ops() - m.ops;
             if ops != self.muted_rec_ops - m.rec_ops || self.muted_bad != m.bad {
                 self.muted_dirty += 1;
             }
         }
+    }
+
+    /// Whether record method `m`, run by the AL code of the muted event, keeps it clean although an app under test runs it:
+    /// `ReadPermission` in the trigger setup ask (assumption `sql-setup-ask-read-permission`, corpus PR 1571 not pinned yet:
+    /// SkSqlBudget.al:439 "plain first" is 1 with XApp A's setup ask subscribers, which call `ReadPermission` on a database
+    /// record of their own app, tests/al-language-xapp-a/LmXaLoginCaches.al:312, :399).
+    fn free_in_setup_ask(&self, m: RecordOp) -> bool {
+        self.mute_setup_ask && m == RecordOp::ReadPermission
     }
 
     /// A record method ended.
@@ -411,7 +424,10 @@ impl SqlCounters {
                         | RecordOp::CopyLinks
                 );
             if !temp && (writes || !info.dependency_code) {
-                self.muted_bad += 1;
+                match self.free_in_setup_ask(m) {
+                    true => al_builtins::assumptions::assume(Assumption::SqlSetupAskReadPermission),
+                    false => self.muted_bad += 1,
+                }
             }
             if self.open == self.mute_open {
                 self.muted_rec_ops += al_data::memory::store_ops() - e.ops;
@@ -787,6 +803,7 @@ impl SqlCounters {
             muted_rec_ops,
             muted_bad,
             mute_open,
+            mute_setup_ask,
             inserted,
             written_since_read,
             reads_since_write,
@@ -814,6 +831,7 @@ impl SqlCounters {
             && *muted_rec_ops == 0
             && *muted_bad == 0
             && *mute_open == 0
+            && !*mute_setup_ask
             && inserted.is_empty()
             && written_since_read.is_empty()
             && reads_since_write.is_empty()
