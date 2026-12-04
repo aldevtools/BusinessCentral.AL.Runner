@@ -15,9 +15,9 @@
 //   1846's cell of the line's row (:465, :1090); 1846's 3/3 page also the row in another slot and blocked (pull request 1845,
 //   :551, :567). Last, from :8727, on a copy of the tables of pull request 1897 (prefix LT NV7): each part and kind alone at the
 //   other relation counts, and the other value forms at every count, as the comment there says. Readings are 1846's, or BC's
-//   error where Editable reads a record variable's field. Measured on a local BC 29.1 OnPrem w1 container (29.1.57326.57497,
-//   3 runs of 3). No cell, as they do not compile: BlankZero on Text (AL0844), ObsoleteTag or ObsoleteReason without
-//   ObsoleteState (AL0223), a compared CaptionClass (AL0207), Editable or Visible on an array element (AL0322).
+//   error where Editable (before BC 29 also Visible) reads a record variable's field. Measured on a local BC 29.1 OnPrem w1
+//   container (29.1.57326.57497, 3 runs of 3). No cell, as they do not compile: BlankZero on Text (AL0844), ObsoleteTag or
+//   ObsoleteReason without ObsoleteState (AL0223), a compared CaptionClass (AL0207), Editable or Visible on arrays (AL0322).
 // Not measured: the other value classes with any of these sets (1846 and 1897 measure them per count); two kinds without the
 //   set, but the three Obsolete ones and every kind together; the landing control with a part of its set; other views.
 // BC versions: 27, 28, 29
@@ -8733,7 +8733,8 @@ codeunit 66157 "LT NU9 Kind Tests"
 // :7454, :7547, :7640, :7749, :7858, :7967; for 2/1 and 3/3 this file's :1407, :3184). Editable on a field of a record
 // variable of the page, temporary or not, compared or not, fails in the test page before its first reading: those
 // cells pin BC's error, and on the three field and three const page also with that Editable on the Shown control, which
-// has no TableRelation. Editable or Visible on an element of an array variable does not compile (AL0322). The
+// has no TableRelation. Visible on such a field shows and saves the row on Business Central 29 and fails the same way on
+// 27 and 28 (#if BC29PLUS). Editable or Visible on an element of an array variable does not compile (AL0322). The
 // comparisons are measured with Boolean and Text variables and Boolean, Text and Integer fields of Rec, and StyleExpr on
 // Text and Boolean variables and fields of Rec.
 table 61840 "LT NV7 Line"
@@ -15492,34 +15493,48 @@ codeunit 61894 "LT NV7 c00 Tests"
 
     [Test]
     [HandlerFunctions('c00VisRecCmpHandler')]
-    procedure NewLine_LaterSetValueNoConditionsWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueNoConditionsWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c00 VisRecCmp Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c00 VisRecCmp Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
     [HandlerFunctions('c00VisTempVarHandler')]
-    procedure NewLine_LaterSetValueNoConditionsWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueNoConditionsWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c00 VisTempVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c00 VisTempVar Lines");
+        Check('error', 'The identifier ''TempChoice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -15684,18 +15699,25 @@ codeunit 61894 "LT NV7 c00 Tests"
 
     [Test]
     [HandlerFunctions('c00VisRecVarHandler')]
-    procedure NewLine_LaterSetValueNoConditionsWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueNoConditionsWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c00 VisRecVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c00 VisRecVar Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -22867,34 +22889,48 @@ codeunit 61938 "LT NV7 c11 Tests"
 
     [Test]
     [HandlerFunctions('c11VisRecCmpHandler')]
-    procedure NewLine_LaterSetValueOneFieldOneConstWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueOneFieldOneConstWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c11 VisRecCmp Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c11 VisRecCmp Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
     [HandlerFunctions('c11VisTempVarHandler')]
-    procedure NewLine_LaterSetValueOneFieldOneConstWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueOneFieldOneConstWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c11 VisTempVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c11 VisTempVar Lines");
+        Check('error', 'The identifier ''TempChoice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -23059,18 +23095,25 @@ codeunit 61938 "LT NV7 c11 Tests"
 
     [Test]
     [HandlerFunctions('c11VisRecVarHandler')]
-    procedure NewLine_LaterSetValueOneFieldOneConstWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueOneFieldOneConstWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c11 VisRecVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c11 VisRecVar Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -30231,34 +30274,48 @@ codeunit 61982 "LT NV7 c20 Tests"
 
     [Test]
     [HandlerFunctions('c20VisRecCmpHandler')]
-    procedure NewLine_LaterSetValueTwoFieldNoConstWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueTwoFieldNoConstWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c20 VisRecCmp Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c20 VisRecCmp Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
     [HandlerFunctions('c20VisTempVarHandler')]
-    procedure NewLine_LaterSetValueTwoFieldNoConstWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueTwoFieldNoConstWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c20 VisTempVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c20 VisTempVar Lines");
+        Check('error', 'The identifier ''TempChoice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -30423,18 +30480,25 @@ codeunit 61982 "LT NV7 c20 Tests"
 
     [Test]
     [HandlerFunctions('c20VisRecVarHandler')]
-    procedure NewLine_LaterSetValueTwoFieldNoConstWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueTwoFieldNoConstWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c20 VisRecVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c20 VisRecVar Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -37606,34 +37670,48 @@ codeunit 62026 "LT NV7 c22 Tests"
 
     [Test]
     [HandlerFunctions('c22VisRecCmpHandler')]
-    procedure NewLine_LaterSetValueTwoFieldTwoConstWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueTwoFieldTwoConstWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c22 VisRecCmp Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c22 VisRecCmp Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
     [HandlerFunctions('c22VisTempVarHandler')]
-    procedure NewLine_LaterSetValueTwoFieldTwoConstWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueTwoFieldTwoConstWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c22 VisTempVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c22 VisTempVar Lines");
+        Check('error', 'The identifier ''TempChoice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -37798,18 +37876,25 @@ codeunit 62026 "LT NV7 c22 Tests"
 
     [Test]
     [HandlerFunctions('c22VisRecVarHandler')]
-    procedure NewLine_LaterSetValueTwoFieldTwoConstWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueTwoFieldTwoConstWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c22 VisRecVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c22 VisRecVar Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -44981,34 +45066,48 @@ codeunit 62070 "LT NV7 c23 Tests"
 
     [Test]
     [HandlerFunctions('c23VisRecCmpHandler')]
-    procedure NewLine_LaterSetValueTwoFieldThreeConstWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueTwoFieldThreeConstWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c23 VisRecCmp Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c23 VisRecCmp Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
     [HandlerFunctions('c23VisTempVarHandler')]
-    procedure NewLine_LaterSetValueTwoFieldThreeConstWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueTwoFieldThreeConstWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c23 VisTempVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c23 VisTempVar Lines");
+        Check('error', 'The identifier ''TempChoice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -45173,18 +45272,25 @@ codeunit 62070 "LT NV7 c23 Tests"
 
     [Test]
     [HandlerFunctions('c23VisRecVarHandler')]
-    procedure NewLine_LaterSetValueTwoFieldThreeConstWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueTwoFieldThreeConstWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c23 VisRecVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c23 VisRecVar Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -52356,34 +52462,48 @@ codeunit 62114 "LT NV7 c31 Tests"
 
     [Test]
     [HandlerFunctions('c31VisRecCmpHandler')]
-    procedure NewLine_LaterSetValueThreeFieldOneConstWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueThreeFieldOneConstWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c31 VisRecCmp Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c31 VisRecCmp Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
     [HandlerFunctions('c31VisTempVarHandler')]
-    procedure NewLine_LaterSetValueThreeFieldOneConstWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueThreeFieldOneConstWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c31 VisTempVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c31 VisTempVar Lines");
+        Check('error', 'The identifier ''TempChoice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -52548,18 +52668,25 @@ codeunit 62114 "LT NV7 c31 Tests"
 
     [Test]
     [HandlerFunctions('c31VisRecVarHandler')]
-    procedure NewLine_LaterSetValueThreeFieldOneConstWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueThreeFieldOneConstWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c31 VisRecVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c31 VisRecVar Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -59731,34 +59858,48 @@ codeunit 62158 "LT NV7 c43 Tests"
 
     [Test]
     [HandlerFunctions('c43VisRecCmpHandler')]
-    procedure NewLine_LaterSetValueFourFieldThreeConstWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueFourFieldThreeConstWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c43 VisRecCmp Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c43 VisRecCmp Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
     [HandlerFunctions('c43VisTempVarHandler')]
-    procedure NewLine_LaterSetValueFourFieldThreeConstWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueFourFieldThreeConstWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c43 VisTempVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c43 VisTempVar Lines");
+        Check('error', 'The identifier ''TempChoice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -59923,18 +60064,25 @@ codeunit 62158 "LT NV7 c43 Tests"
 
     [Test]
     [HandlerFunctions('c43VisRecVarHandler')]
-    procedure NewLine_LaterSetValueFourFieldThreeConstWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueFourFieldThreeConstWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c43 VisRecVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c43 VisRecVar Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -63662,34 +63810,48 @@ codeunit 62180 "LT NV7 c21 Tests"
 
     [Test]
     [HandlerFunctions('c21VisRecCmpHandler')]
-    procedure NewLine_LaterSetValueTwoFieldOneConstWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueTwoFieldOneConstWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c21 VisRecCmp Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c21 VisRecCmp Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
     [HandlerFunctions('c21VisTempVarHandler')]
-    procedure NewLine_LaterSetValueTwoFieldOneConstWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueTwoFieldOneConstWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c21 VisTempVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c21 VisTempVar Lines");
+        Check('error', 'The identifier ''TempChoice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -63854,18 +64016,25 @@ codeunit 62180 "LT NV7 c21 Tests"
 
     [Test]
     [HandlerFunctions('c21VisRecVarHandler')]
-    procedure NewLine_LaterSetValueTwoFieldOneConstWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueTwoFieldOneConstWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c21 VisRecVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c21 VisRecVar Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -67587,34 +67756,48 @@ codeunit 62204 "LT NV7 c33 Tests"
 
     [Test]
     [HandlerFunctions('c33VisRecCmpHandler')]
-    procedure NewLine_LaterSetValueSixConditionsWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueSixConditionsWithVisibleComparingARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c33 VisRecCmp Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c33 VisRecCmp Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
     [HandlerFunctions('c33VisTempVarHandler')]
-    procedure NewLine_LaterSetValueSixConditionsWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueSixConditionsWithVisibleOnATemporaryRecordFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c33 VisTempVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c33 VisTempVar Lines");
+        Check('error', 'The identifier ''TempChoice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]
@@ -67807,18 +67990,25 @@ codeunit 62204 "LT NV7 c33 Tests"
 
     [Test]
     [HandlerFunctions('c33VisRecVarHandler')]
-    procedure NewLine_LaterSetValueSixConditionsWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_LaterSetValueSixConditionsWithVisibleOnARecordVariableFieldRowOfTheLine_ShowsAndSavesTheRowFromBC29()
     var
         Opener: Codeunit "LT NV7 Opener";
     begin
         Initialize();
         AddChoice(0, true, 'V');
+#if BC29PLUS  // Business Central 29 shows and saves the row; 27 and 28 fail before the first reading.
         Opener.Open('G1', Page::"LT NV7 c33 VisRecVar Lines");
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+#else
+        asserterror Opener.Open('G1', Page::"LT NV7 c33 VisRecVar Lines");
+        Check('error', 'The identifier ''Choice.Active'' could not be found.', GetLastErrorText());
+        Check('shown', '', Shown);
+        Check('rows', '', Rows());
+#endif
     end;
 
     [Test]

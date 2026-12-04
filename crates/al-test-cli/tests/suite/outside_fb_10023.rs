@@ -70,8 +70,8 @@ fn issue_10023_sorted_relation_sets_cells() {
 /// The cells of corpus pull request 1898 on the copy of corpus pull request 1897's tables: each part and kind alone at
 /// the other counts and the other value forms at every count pass, flagged; Editable or Visible on a field of a record
 /// variable, temporary or not, is refused where the page evaluates it (BC fails the Editable ones before the first
-/// reading, and shows and saves the row with the Visible ones), and a comparison with a negated constant keeps main's
-/// refusal.
+/// reading, and shows and saves the row with the Visible ones from BC 29 on, failing them on 27 and 28), and a
+/// comparison with a negated constant keeps main's refusal.
 #[test]
 fn issue_10023_sorted_relation_counts_cells() {
     for (codeunit, count) in [

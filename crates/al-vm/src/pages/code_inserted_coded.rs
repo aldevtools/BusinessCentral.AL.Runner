@@ -293,11 +293,12 @@ impl Session {
                             // and every kind with the set (:5619-:5827, :8236-:8444), the line's row in another slot
                             // and blocked with the Editable variable alone (:3248, :3264), and on a copy of the tables
                             // of corpus pull request 1897 each part and kind alone at every other count and every other
-                            // value form at every count (:15055-:67842); Editable and Visible on a field of a record
+                            // value form at every count (:15056-:68032); Editable and Visible on a field of a record
                             // variable are refused where the page evaluates them (a member access in the dynamic
                             // control expression), and BC fails the Editable ones (the cells
-                            // ..._FailsBeforeTheFirstReading). The other value classes are taken as 1845's, 1846's and
-                            // 1897's cells show them per count (review of al-runner PR 10037, 2026-12-03 12:36Z).
+                            // ..._FailsBeforeTheFirstReading), and the Visible ones before BC 29. The other value
+                            // classes are taken as 1845's, 1846's and 1897's cells show them per count (review of
+                            // al-runner PR 10037, 2026-12-03 12:36Z).
                                 && (sorted_wide || related_wide(RELATED_WIDE.1))))
                 }
                 ir::ControlKind::Action => props(&["applicationarea"], Place::HostAction) && triggers("onaction"),
