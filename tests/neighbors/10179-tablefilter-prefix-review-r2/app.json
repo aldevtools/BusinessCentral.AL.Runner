@@ -1,0 +1,5 @@
+{ "id": "10179d00-0000-4000-8000-0000000000a3", "name": "NR2 TableFilter Number Texts", "publisher": "Neighbor 10179", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "16.0", "idRanges": [ { "from": 50430, "to": 50439 } ],
+  "dependencies": [
+    { "id": "10179d00-0000-4000-8000-0000000000d1", "name": "NR2 Twin A", "publisher": "Neighbor 10179", "version": "1.0.0.0" },
+    { "id": "10179d00-0000-4000-8000-0000000000d2", "name": "NR2 Twin B", "publisher": "Neighbor 10179", "version": "1.0.0.0" } ] }
