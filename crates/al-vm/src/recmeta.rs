@@ -1018,6 +1018,7 @@ impl Session {
                 for &p in pk {
                     let v = r.fields[p].clone();
                     r.filters.push(al_builtins::filter::FieldFilter {
+                        typed_equal_ends: false,
                         lang: al_builtins::filter::filter_language(),
                         field: p,
                         expr: al_builtins::filter::FilterExpr::Range(Some(v.clone()), Some(v)),
@@ -2207,6 +2208,7 @@ impl Session {
         expr: al_builtins::filter::FilterExpr,
     ) -> Result<Option<al_data::Row>, Signal> {
         let filters = [al_builtins::filter::FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field,
             expr,

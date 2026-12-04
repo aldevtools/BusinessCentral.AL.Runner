@@ -108,6 +108,7 @@ fn a_filter_value_no_key_order_places_bounds_no_scan() {
         s.insert(&c, &t, row(n, 1, 1)).unwrap();
     }
     let f = [FieldFilter {
+        typed_equal_ends: false,
         lang: al_builtins::filter::filter_language(),
         field: 0,
         expr: al_builtins::filter::FilterExpr::Ge(marked()),

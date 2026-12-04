@@ -31,10 +31,8 @@
 //! after (`journal_part_after_host_move`); the measured pairs of host type and part source
 //! (`MEASURED_PAIRS`).
 
-use super::hidden_part_journal_code::{Calls, host_bodies_are, part_procedure_is};
-use super::pinned_shape::{
-    NextEnd, PinnedCode, PinnedEnd, Reads, TestCall, boolean_variable_prop, code_stmts, codeunit_var_call,
-};
+use super::hidden_part_journal_code::{Calls, host_bodies_are, part_procedure_is, visible_variable};
+use super::pinned_shape::{NextEnd, PinnedCode, PinnedEnd, Reads, TestCall, code_stmts, codeunit_var_call};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
@@ -305,7 +303,7 @@ impl Session {
         };
         let control_props = control.props.len() == PART_CONTROL_PROPS.len() + 1
             && PART_CONTROL_PROPS.iter().all(|(name, want)| literal(name, *want))
-            && boolean_variable_prop(&engine.program, host, control, "visible").is_some();
+            && visible_variable(&engine.program, host, control).is_some();
         let object = child.borrow().object as usize;
         let page = page_of(&engine, child);
         let list_part =

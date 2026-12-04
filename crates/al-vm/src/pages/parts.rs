@@ -1365,6 +1365,7 @@ impl Session {
                         };
                         let value = ops::convert(value, &ty)?;
                         fresh.push(FieldFilter {
+                            typed_equal_ends: false,
                             lang: al_builtins::filter::filter_language(),
                             field: *pf,
                             expr: FilterExpr::Range(Some(value.clone()), Some(value)),
@@ -1389,6 +1390,7 @@ impl Session {
                         let src_rec = self.page_rec(src_page);
                         if let Some(expr) = self.link_filter_of_host_field(&src_rec, *hf, &ty)? {
                             fresh.push(FieldFilter {
+                                typed_equal_ends: false,
                                 lang: al_builtins::filter::filter_language(),
                                 field: *pf,
                                 expr,
@@ -1412,6 +1414,7 @@ impl Session {
                                 .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
                         };
                         fresh.push(FieldFilter {
+                            typed_equal_ends: false,
                             lang: al_builtins::filter::filter_language(),
                             field: *pf,
                             expr,
