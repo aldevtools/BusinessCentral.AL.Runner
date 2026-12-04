@@ -1533,28 +1533,6 @@ fn option_field(name: &str, text: &str) -> String {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::action_id;
-
-    // reports/TestReportRequestPageAction.al:31-33
-    #[test]
-    fn action_ids_are_the_ones_the_corpus_pins() {
-        assert_eq!(action_id(60398, "StampText"), 727_081_671);
-        assert_eq!(action_id(60398, "AppendText"), 622_821_794);
-        assert_eq!(action_id(60398, "RefuseAction"), 1_188_892_507);
-    }
-
-    // testpage/parts/TestTestPart.al:233 and pages/application-area/TestPageApplicationAreaPrecompiledControlRemoval.al:57,92,124
-    #[test]
-    fn control_ids_are_the_ones_the_corpus_pins() {
-        assert_eq!(action_id(60344, "Hidden"), 1_318_487_454);
-        assert_eq!(action_id(329, "Name"), 301_776_846);
-        assert_eq!(action_id(5361, "User Defined"), 104_384_132);
-        assert_eq!(action_id(6478, "Ignore Status on Service Docs."), 1_790_009_997);
-    }
-}
-
 /// For a mirror-marked control `c` of a reportextension on a variable of the base report (al-sema `ext_mirror`) that no control of
 /// the base shows: `Some(true)` when it is dead because a control of an extension with a lower id writes the variable (assumption
 /// `ext-request-control-unshown-base-variable`, corpus PR 1927 ReportExtRequestPageSharedVariable.al:839, :930), `Some(false)` when
@@ -1583,4 +1561,26 @@ fn dead_ext_control_named(page: &ir::Page, name: &str) -> bool {
     page.controls
         .iter()
         .any(|c| c.kind == ir::ControlKind::Field && c.name == name && unshown_mirror(page, c) == Some(true))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::action_id;
+
+    // reports/TestReportRequestPageAction.al:31-33
+    #[test]
+    fn action_ids_are_the_ones_the_corpus_pins() {
+        assert_eq!(action_id(60398, "StampText"), 727_081_671);
+        assert_eq!(action_id(60398, "AppendText"), 622_821_794);
+        assert_eq!(action_id(60398, "RefuseAction"), 1_188_892_507);
+    }
+
+    // testpage/parts/TestTestPart.al:233 and pages/application-area/TestPageApplicationAreaPrecompiledControlRemoval.al:57,92,124
+    #[test]
+    fn control_ids_are_the_ones_the_corpus_pins() {
+        assert_eq!(action_id(60344, "Hidden"), 1_318_487_454);
+        assert_eq!(action_id(329, "Name"), 301_776_846);
+        assert_eq!(action_id(5361, "User Defined"), 104_384_132);
+        assert_eq!(action_id(6478, "Ignore Status on Service Docs."), 1_790_009_997);
+    }
 }
