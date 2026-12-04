@@ -349,26 +349,14 @@ impl Session {
         if let Some(v) = self.error_collection_op(id, args) {
             return v;
         }
-        let isolated = match id {
-            ids::ISOLATEDSTORAGE_CONTAINS_1 => Some(("Contains", 1)),
-            ids::ISOLATEDSTORAGE_CONTAINS_2 => Some(("Contains", 2)),
-            ids::ISOLATEDSTORAGE_DELETE_1 => Some(("Delete", 1)),
-            ids::ISOLATEDSTORAGE_GET_1 => Some(("Get", 1)),
-            ids::ISOLATEDSTORAGE_GET_2 => Some(("Get", 2)),
-            ids::ISOLATEDSTORAGE_GET_3 => Some(("Get", 3)),
-            ids::ISOLATEDSTORAGE_GET_4 => Some(("Get", 4)),
-            ids::ISOLATEDSTORAGE_SET_1 => Some(("Set", 1)),
-            ids::ISOLATEDSTORAGE_SET_2 => Some(("Set", 2)),
-            ids::ISOLATEDSTORAGE_SETENCRYPTED_1 => Some(("SetEncrypted", 1)),
-            ids::ISOLATEDSTORAGE_SETENCRYPTED_2 => Some(("SetEncrypted", 2)),
-            _ => None,
-        };
-        if let Some((method, n)) = isolated {
+        if let Some((method, n)) = isolated_storage_method(id) {
+            self.note_storage_call();
             return self.isolated_storage_op(method, n, args);
         }
         let Some(method) = number_sequence_method(id) else {
             return unsupported(format!("builtin {id}"));
         };
+        self.note_storage_call();
         // The position of the optional CompanySpecific argument per overload.
         let scope = match id {
             ids::NUMBERSEQUENCE_INSERT_1 | ids::NUMBERSEQUENCE_RANGE_2 => 3,
@@ -925,6 +913,24 @@ impl Session {
             }
             _ => return None,
         })
+    }
+}
+
+/// The IsolatedStorage method of session builtin `id` and its overload number; `None`: another builtin.
+fn isolated_storage_method(id: al_ir::BuiltinId) -> Option<(&'static str, u32)> {
+    match id {
+        ids::ISOLATEDSTORAGE_CONTAINS_1 => Some(("Contains", 1)),
+        ids::ISOLATEDSTORAGE_CONTAINS_2 => Some(("Contains", 2)),
+        ids::ISOLATEDSTORAGE_DELETE_1 => Some(("Delete", 1)),
+        ids::ISOLATEDSTORAGE_GET_1 => Some(("Get", 1)),
+        ids::ISOLATEDSTORAGE_GET_2 => Some(("Get", 2)),
+        ids::ISOLATEDSTORAGE_GET_3 => Some(("Get", 3)),
+        ids::ISOLATEDSTORAGE_GET_4 => Some(("Get", 4)),
+        ids::ISOLATEDSTORAGE_SET_1 => Some(("Set", 1)),
+        ids::ISOLATEDSTORAGE_SET_2 => Some(("Set", 2)),
+        ids::ISOLATEDSTORAGE_SETENCRYPTED_1 => Some(("SetEncrypted", 1)),
+        ids::ISOLATEDSTORAGE_SETENCRYPTED_2 => Some(("SetEncrypted", 2)),
+        _ => None,
     }
 }
 

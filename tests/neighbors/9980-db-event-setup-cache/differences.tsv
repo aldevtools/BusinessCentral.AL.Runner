@@ -1,0 +1,2 @@
+# key	entry
+DS Reader After Quiet::R1_ReadsTheLogAfterACachingQuietWriter	PINNED corpus:"W4 GT Tests"/SetupSubscriberWritesTheAskedTable (with corpus:"Test Trigger Dispatch Order"/TriggerOrder_GlobalTriggerDispatch_MatchesObservedRuntime for the enabled half) the setup answers off; the SingleInstance cache it fills while asked is in the dropped scratch session
