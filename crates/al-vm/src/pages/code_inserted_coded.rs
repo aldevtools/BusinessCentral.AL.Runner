@@ -219,6 +219,8 @@ impl Session {
             && page.controls.iter().any(Self::carries_literal)
             && self.sorted_bare_extras_measured(st, &engine, object, page, &table)?;
         let has_view = engine.object_facts[object].has_source_table_view;
+        // The sorted page with the page properties, whose later relation takes every measured count.
+        let sorted_paged = sorted_wide && !sorted_bare_literal;
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
                 wide && Self::coded_wide_control_prop(&engine, object, place, k, v)
@@ -314,9 +316,12 @@ impl Session {
                             // (:7347-:8062), and every count in 36 other page shapes with the line's row (:8078-:8638,
                             // :9320-:9880, :10364-:13804); the other value classes there are taken as 1845's page shape
                             // shows them, as the maintainer asked (al-runner issue 10022; review of al-runner PR 10037,
-                            // 2026-12-03 12:36Z).
+                            // 2026-12-03 12:36Z). The sorted page without the page properties (`sorted_bare_literal`)
+                            // takes the exact relation only, as 1901 measures it (LT NT9); another count there keeps
+                            // main's way (the neighbor
+                            // NewLine_SortedLiteralRelationLaterRelationOfTwoKeyLinksWithoutAConst_KeepsMainsWay).
                             || (Self::later_relation_exact(&engine, c, &table)
-                                .is_some_and(|r| r == LaterRelation::KeyLinks || !(wide || has_view) || sorted_wide)
+                                .is_some_and(|r| r == LaterRelation::KeyLinks || !(wide || has_view) || sorted_paged)
                             // On the sorted page with the page properties the later control takes each property as any
                             // field of the shape takes it (the `props` check above), in the combinations the cells of
                             // corpus pull requests 1845, 1846, 1897 and 1898 measure (`later_props_measured`; al-runner
@@ -326,7 +331,7 @@ impl Session {
                             // expression): BC fails the Editable ones (the cells ..._FailsBeforeTheFirstReading), and
                             // the Visible ones before BC 29. The other value classes are taken as 1845's, 1846's and
                             // 1897's cells show them per count (review of al-runner PR 10037, 2026-12-03 12:36Z).
-                                && if sorted_wide {
+                                && if sorted_paged {
                                     Self::later_props_measured(&engine, object, c)
                                 } else {
                                     related_wide(RELATED_WIDE.1)
