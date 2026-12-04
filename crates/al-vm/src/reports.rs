@@ -1463,7 +1463,7 @@ impl Session {
                     // A world that is entered commits its own writes when the run returns
                     // (record/TestTxModelReportRun.al:177-196, Test07). That `RunRequestPage` does
                     // the same is docs/probes-needed.md.
-                    self.commit_transaction();
+                    self.commit_world();
                 }
                 self.settle_saved_row(false)?;
                 Ok(v)

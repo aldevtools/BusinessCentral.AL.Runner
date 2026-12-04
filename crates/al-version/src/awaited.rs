@@ -75,6 +75,21 @@ pub fn runner_function_no_commit_measured(target: Option<&Target>) -> Option<Res
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
+/// Whether the NumberSequence.Next chains of open corpus PR 1884 (tests/al-language/codeunits/run-onrun/SeqCompanyChain.al,
+/// al-runner issue 10157) are measured on the target's major: a Next on a sequence there before the codeunit is never undone
+/// by the end of a test, the same on BC 27.5, 28.5 and 29.0 (the probe's file header). With a commit in the test, under a
+/// copy of runner 61300 (TestIsolation = Function): tests/al-language-isolation-probe/src/SqCommitKindFunction.al, seven
+/// commit kinds after the Next (positions A, B) and before the first Next (P), identical on 27.5, 28.5 and 29.0 (cells
+/// "LT SQK <kind> <C|F> <A|B|P>" :202-2116, file header). Measured on 27, 28 and 29; another
+/// major inherits the nearest one ([`measured_on`]); no target is `None` (assumption `runner-function-next-kept`, al-vm
+/// `storage_checkpoint/runner_rollback.rs`).
+pub fn runner_function_next_kept_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(
+        &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())],
+        target,
+    )
+}
+
 /// The measured versions of the client type of the test session under `al-runner test --no-client`: the probe of al-runner issue
 /// 9707 (corpus PR 1718, tests/al-language-webservice-geturl/src/WsGetUrlCurrentTests.al) read CurrentClientType and
 /// GetUrl(ClientType::Current, ...) in a web-service action on local 27.5, 28.5 and 29.0, the same cells on each. Measured on 27,
@@ -309,6 +324,18 @@ mod tests {
         assert_eq!(at("26.0"), (true, true));
         let none = app_logo_jpeg_sizes_measured(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
+    }
+
+    #[test]
+    fn the_next_chains_are_measured_on_27_28_and_29_and_others_inherit() {
+        let at = |v: &str| is(runner_function_next_kept_measured(Some(&target(v))));
+        for v in ["27.0", "27.5", "28.5", "29.0", "29.1"] {
+            assert_eq!(at(v), Some(false), "{v}");
+        }
+        for v in ["26.5", "30.0"] {
+            assert_eq!(at(v), Some(true), "{v}");
+        }
+        assert_eq!(is(runner_function_next_kept_measured(None)), None);
     }
 
     #[test]
