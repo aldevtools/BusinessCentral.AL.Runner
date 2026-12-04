@@ -134,7 +134,8 @@ impl FollowedView {
 struct HandedXrec {
     x: Weak<RefCell<RecordState>>,
     /// The view last taken into it from Rec: an xRec whose own code set its filters or filter group (they differ from this
-    /// copy) keeps them, as on main.
+    /// copy) keeps them apart from Rec's. That is main's answer; BC shares one view both ways (corpus PR 1938
+    /// XRecCallShapesLayoutTests.al `Plain_Xw_*`, `Quiet_Xw_*`; runner issue 10324).
     synced: FollowedView,
     /// Its view when it was handed out (main's answer): a read of its view is flagged once it differs from this.
     own: FollowedView,
@@ -554,7 +555,7 @@ impl Session {
     /// measured shape (XRecRecMethodsSTests.al header "Only the filters follow Rec"; corpus PR 1938 XRecCallShapesTests.al
     /// header "xRec's filters are Rec's filters at the moment of the read", `Flt_*`, and for the filter group
     /// `Flt_TabI_GetFilters_FilterGroup2`, `Flt_TabD_*`, `Flt_ExtBI_*`, `Flt_ExtBD_*`: `G2 x=2 r=2`), unless code set the
-    /// xRec's own since the last read ([`HandedXrec::pull`]).
+    /// xRec's own since the last read ([`HandedXrec::pull`], main's answer for that shape).
     pub(crate) fn pull_xrec_view(&self, x: &Rec) {
         for call in self.write_calls.borrow().iter() {
             let Some(rec) = call.rec.upgrade() else {

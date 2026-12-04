@@ -226,4 +226,103 @@ codeunit 52938 "RV4 Tests"
         if Got <> 'F1=V: a ; F2=V: b ; R2=V: b ; G2 x=2 r=2 ; F0=V: a ; R0=V: a ; G0 x=0 r=0 ; X=OLD/buf ; P=OLD/buf V: a' then
             Error('%1', Got);
     end;
+
+    // Insert(true) of NEW (Pos 'T.I'), Modify(true) (Pos 'T.M', "RV4 Plain" only) or Delete(true) of OLD (Pos 'T.D') in mode 'xw':
+    // the trigger sets xRec's own filter and MarkedOnly (corpus PR 1938 XRecCallShapesLayoutTests.al RunXw); then the caller's view.
+    // BC shares one view both ways; this PR keeps main's answer (xRec's own view apart), so main and head fail alike (runner issue 10324).
+    local procedure RunXw(Quiet: Boolean; Pos: Text): Text
+    var
+        P: Record "RV4 Plain";
+        Q: Record "RV4 Quiet";
+    begin
+        Start();
+        Log.Reset('xw', Pos, 0);
+        if Quiet then begin
+            if Pos = 'T.I' then begin
+                Q.Init();
+                Q.K := 'NEW';
+                Q.V := 'buf';
+                Q.Insert(true);
+            end else begin
+                Q.Get('OLD');
+                Q.V := 'buf';
+                Q.Delete(true);
+            end;
+            Log.Add('C=' + Q.GetFilters() + ' CM=' + Format(Q.MarkedOnly()));
+        end else begin
+            case Pos of
+                'T.I':
+                    begin
+                        P.Init();
+                        P.K := 'NEW';
+                        P.V := 'buf';
+                        P.Insert(true);
+                    end;
+                'T.M':
+                    begin
+                        P.Get('OLD');
+                        P.V := 'buf';
+                        P.Modify(true);
+                    end;
+                'T.D':
+                    begin
+                        P.Get('OLD');
+                        P.V := 'buf';
+                        P.Delete(true);
+                    end;
+            end;
+            Log.Add('C=' + P.GetFilters() + ' CM=' + Format(P.MarkedOnly()));
+        end;
+        exit(Log.Dump());
+    end;
+
+    [Test]
+    procedure Plain_Xw_TabI()
+    var
+        Got: Text;
+    begin
+        Got := RunXw(false, 'T.I');
+        if Got <> 'W x=V: x r=V: x ; B x=V: b r=V: b ; M x=Yes r=Yes ; C=Marked: Yes, V: b CM=Yes' then
+            Error('%1', Got);
+    end;
+
+    [Test]
+    procedure Plain_Xw_TabM()
+    var
+        Got: Text;
+    begin
+        Got := RunXw(false, 'T.M');
+        if Got <> 'W x=V: x r=V: x ; B x=V: b r=V: b ; M x=Yes r=Yes ; C=Marked: Yes, V: b CM=Yes' then
+            Error('%1', Got);
+    end;
+
+    [Test]
+    procedure Plain_Xw_TabD()
+    var
+        Got: Text;
+    begin
+        Got := RunXw(false, 'T.D');
+        if Got <> 'W x=V: x r=V: x ; B x=V: b r=V: b ; M x=Yes r=Yes ; C=Marked: Yes, V: b CM=Yes' then
+            Error('%1', Got);
+    end;
+
+    [Test]
+    procedure Quiet_Xw_TabI()
+    var
+        Got: Text;
+    begin
+        Got := RunXw(true, 'T.I');
+        if Got <> 'W x=V: x r=V: x ; B x=V: b r=V: b ; M x=Yes r=Yes ; C=Marked: Yes, V: b CM=Yes' then
+            Error('%1', Got);
+    end;
+
+    [Test]
+    procedure Quiet_Xw_TabD()
+    var
+        Got: Text;
+    begin
+        Got := RunXw(true, 'T.D');
+        if Got <> 'W x=V: x r=V: x ; B x=V: b r=V: b ; M x=Yes r=Yes ; C=Marked: Yes, V: b CM=Yes' then
+            Error('%1', Got);
+    end;
 }

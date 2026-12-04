@@ -23,6 +23,14 @@ table 52930 "RV4 Plain"
 
     trigger OnInsert()
     begin
+        if Log.XwAt('T.I') then begin
+            xRec.SetRange(V, 'x');
+            Log.Add('W x=' + xRec.GetFilters() + ' r=' + Rec.GetFilters());
+            Rec.SetRange(V, 'b');
+            Log.Add('B x=' + xRec.GetFilters() + ' r=' + Rec.GetFilters());
+            xRec.MarkedOnly(true);
+            Log.Add('M x=' + Format(xRec.MarkedOnly()) + ' r=' + Format(Rec.MarkedOnly()));
+        end;
         if Log.FltAt('T.I') then begin
             Rec.SetRange(V, 'a');
             Log.Add('F1=' + xRec.GetFilters());
@@ -49,6 +57,14 @@ table 52930 "RV4 Plain"
 
     trigger OnModify()
     begin
+        if Log.XwAt('T.M') then begin
+            xRec.SetRange(V, 'x');
+            Log.Add('W x=' + xRec.GetFilters() + ' r=' + Rec.GetFilters());
+            Rec.SetRange(V, 'b');
+            Log.Add('B x=' + xRec.GetFilters() + ' r=' + Rec.GetFilters());
+            xRec.MarkedOnly(true);
+            Log.Add('M x=' + Format(xRec.MarkedOnly()) + ' r=' + Format(Rec.MarkedOnly()));
+        end;
         if Log.FgAt('T.M') then begin
             if Log.Act() in [1, 2, 3] then begin
                 Rec.SetRange(V, 'a');
@@ -69,6 +85,14 @@ table 52930 "RV4 Plain"
 
     trigger OnDelete()
     begin
+        if Log.XwAt('T.D') then begin
+            xRec.SetRange(V, 'x');
+            Log.Add('W x=' + xRec.GetFilters() + ' r=' + Rec.GetFilters());
+            Rec.SetRange(V, 'b');
+            Log.Add('B x=' + xRec.GetFilters() + ' r=' + Rec.GetFilters());
+            xRec.MarkedOnly(true);
+            Log.Add('M x=' + Format(xRec.MarkedOnly()) + ' r=' + Format(Rec.MarkedOnly()));
+        end;
         if Log.FltAt('T.D') then begin
             Rec.SetRange(V, 'a');
             Log.Add('F1=' + xRec.GetFilters());
@@ -120,6 +144,14 @@ table 52931 "RV4 Quiet"
 
     trigger OnInsert()
     begin
+        if Log.XwAt('T.I') then begin
+            xRec.SetRange(V, 'x');
+            Log.Add('W x=' + xRec.GetFilters() + ' r=' + Rec.GetFilters());
+            Rec.SetRange(V, 'b');
+            Log.Add('B x=' + xRec.GetFilters() + ' r=' + Rec.GetFilters());
+            xRec.MarkedOnly(true);
+            Log.Add('M x=' + Format(xRec.MarkedOnly()) + ' r=' + Format(Rec.MarkedOnly()));
+        end;
         if Log.FltAt('T.I') then begin
             Rec.SetRange(V, 'a');
             Log.Add('F1=' + xRec.GetFilters());
@@ -146,6 +178,14 @@ table 52931 "RV4 Quiet"
 
     trigger OnDelete()
     begin
+        if Log.XwAt('T.D') then begin
+            xRec.SetRange(V, 'x');
+            Log.Add('W x=' + xRec.GetFilters() + ' r=' + Rec.GetFilters());
+            Rec.SetRange(V, 'b');
+            Log.Add('B x=' + xRec.GetFilters() + ' r=' + Rec.GetFilters());
+            xRec.MarkedOnly(true);
+            Log.Add('M x=' + Format(xRec.MarkedOnly()) + ' r=' + Format(Rec.MarkedOnly()));
+        end;
         if Log.FltAt('T.D') then begin
             Rec.SetRange(V, 'a');
             Log.Add('F1=' + xRec.GetFilters());
@@ -254,6 +294,11 @@ codeunit 52937 "RV4 Log"
     procedure FgAt(Where: Text): Boolean
     begin
         exit((M = 'fg') and (P = Where));
+    end;
+
+    procedure XwAt(Where: Text): Boolean
+    begin
+        exit((M = 'xw') and (P = Where));
     end;
 
     procedure Act(): Integer
