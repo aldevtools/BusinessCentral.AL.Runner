@@ -2,7 +2,7 @@
 //! Application when the manifest sets `application`, in ascending app id. Never a dependency a floor implies, never a
 //! dependency's own dependencies.
 //!
-//! Pinned for an app with a `platform` and an `application` floor and declared dependencies
+//! Pinned for the app under test with a `platform` and an `application` floor and declared dependencies
 //! (session-system/TestProbeSessionMiscContracts.al:507-517 ModuleInfo_CurrentModule: the eight declared apps and
 //! Application). The other cells with a `platform` floor run under assumption `module-dependencies-declared-and-application`
 //! (corpus PR 1947, tests/al-language-implied-app/ImpliedAppTests.al:101 both floors and nothing declared, :373 `platform`
@@ -33,7 +33,8 @@ pub(crate) fn module_dependencies(
     }
     ids.sort();
     ids.dedup();
-    let pinned = listed.application && !listed.declared.is_empty();
+    // The pin reads GetCurrentModuleInfo of the app under test; a dependency package is not measured there.
+    let pinned = listed.application && !listed.declared.is_empty() && !app.dependency;
     (
         ids,
         (!pinned).then_some(Assumption::ModuleDependenciesDeclaredAndApplication),
@@ -70,6 +71,16 @@ mod tests {
         let (ids, mark) = run(app(&[SYS_APP], true, true));
         assert_eq!(ids, [g(SYS_APP), g(al_builtins::moduleinfo::APPLICATION_APP_ID)]);
         assert_eq!(mark, None);
+    }
+
+    #[test]
+    fn a_dependency_package_with_both_floors_and_a_declared_dependency_carries_the_assumption() {
+        let (ids, mark) = run(al_ir::AppInfo {
+            dependency: true,
+            ..app(&[SYS_APP], true, true)
+        });
+        assert_eq!(ids.len(), 2, "the declared app and Application");
+        assert_eq!(mark, Some(Assumption::ModuleDependenciesDeclaredAndApplication));
     }
 
     #[test]

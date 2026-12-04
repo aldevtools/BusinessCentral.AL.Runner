@@ -36,8 +36,7 @@ pub(crate) fn member_filter(members: &[(i32, String, String)], v: &str) -> Optio
         if t.is_empty() || !t.chars().all(|ch| ch.is_ascii_alphabetic()) {
             return None;
         }
-        let list = members.iter().map(|m| m.2.as_str()).collect::<Vec<_>>().join(",");
-        Some(Err(format!("'{t}' is not an option. The existing options are: {list}")))
+        Some(Err(not_an_option(t, members)))
     };
     if v.contains('|') {
         let mut captions = Vec::new();
@@ -61,14 +60,23 @@ pub(crate) fn member_filter(members: &[(i32, String, String)], v: &str) -> Optio
     }
 }
 
+/// The error text after `can't be evaluated into type TableFilter.` for the value `t` that names no member of `members`
+/// (ordinal, name, caption): `'<t>' is not an option. The existing options are: <captions joined by ,>`.
+pub(crate) fn not_an_option(t: &str, members: &[(i32, String, String)]) -> String {
+    let list = members.iter().map(|m| m.2.as_str()).collect::<Vec<_>>().join(",");
+    format!("'{t}' is not an option. The existing options are: {list}")
+}
+
 /// What `Evaluate` does with the condition value `''` on an Option or Enum field, for the member lists corpus PR 1947 measured
 /// (format-evaluate/tablefilter-neutral/TableFilterBlankAndQuoted.al:82-84, assumption tablefilter-quoted-blank-kept).
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum QuotedBlank {
     /// The first member is `(0, " ", " ")`: the stored filter is `' '` (an Enum and an Option, :82 and :84).
     BlankMember,
-    /// An Enum none of whose members has a blank name or caption: Evaluate gives false (:83, on an empty field).
-    NoBlankEnum,
+    /// An Enum none of whose members has a blank name or caption: the value is rejected with this error text after
+    /// `can't be evaluated into type TableFilter.` (:83 with the result used; the last error, a field that holds a filter and
+    /// Evaluate as a statement: corpus PR 1947 TableFilter_QuotedBlank_NoBlankEnum_Reads).
+    NoBlankEnum(String),
 }
 
 /// The measured [`QuotedBlank`] cell of the value `''` (exactly) on an Option or Enum field `f`, `None` for every other value
@@ -94,7 +102,7 @@ fn quoted_blank(members: &[(i32, String, String)], is_enum: bool) -> Option<Quot
         return Some(QuotedBlank::BlankMember);
     }
     let blank = |m: &(i32, String, String)| m.1.trim().is_empty() || m.2.trim().is_empty();
-    (is_enum && !members.iter().any(blank)).then_some(QuotedBlank::NoBlankEnum)
+    (is_enum && !members.iter().any(blank)).then(|| QuotedBlank::NoBlankEnum(not_an_option("", members)))
 }
 
 #[cfg(test)]
@@ -131,7 +139,12 @@ mod tests {
         let blank_first = list(&[(0, " ", " "), (1, "Alpha", "Alpha")]);
         assert_eq!(quoted_blank(&blank_first, true), Some(QuotedBlank::BlankMember));
         assert_eq!(quoted_blank(&blank_first, false), Some(QuotedBlank::BlankMember));
-        assert_eq!(quoted_blank(&members(), true), Some(QuotedBlank::NoBlankEnum));
+        assert_eq!(
+            quoted_blank(&members(), true),
+            Some(QuotedBlank::NoBlankEnum(
+                "'' is not an option. The existing options are: Labor Cap,Setting Cap,Travel Cap".into()
+            ))
+        );
         assert_eq!(
             quoted_blank(&members(), false),
             None,

@@ -1902,13 +1902,14 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
                     conditions.push((f.number, format!("{caption}=' '")));
                     continue;
                 }
-                // The error text of Evaluate as a statement is not measured.
-                crate::evaluate_table_filter_member::QuotedBlank::NoBlankEnum if ret_used => {
+                // Rejected like any other text: false and the last error, or the error; the field keeps its filter.
+                // Measured under GlobalLanguage 1033 only.
+                crate::evaluate_table_filter_member::QuotedBlank::NoBlankEnum(more) if language == 1033 => {
                     assume();
-                    return Ok(Value::Boolean(false));
+                    return reject(c, &format!(" {more}"), "Evaluate:InvalidFilterExpression");
                 }
-                crate::evaluate_table_filter_member::QuotedBlank::NoBlankEnum => {
-                    return refuse("`''` on an Enum without a blank member, Evaluate as a statement");
+                crate::evaluate_table_filter_member::QuotedBlank::NoBlankEnum(_) => {
+                    return refuse("`''` on an Enum without a blank member under another language than 1033");
                 }
             }
         }

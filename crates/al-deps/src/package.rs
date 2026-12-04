@@ -34,11 +34,21 @@ pub struct Manifest {
 impl Manifest {
     /// The declared dependencies and floors, as `ModuleInfo.Dependencies` reads them (`al_ir::ListedDependencies`).
     pub fn listed_dependencies(&self) -> al_ir::ListedDependencies {
-        al_ir::ListedDependencies {
-            declared: self.dependencies.iter().map(|d| d.id.clone()).collect(),
-            platform: self.platform.is_some(),
-            application: self.application.is_some(),
-        }
+        listed_dependencies(&self.dependencies, self.platform.is_some(), self.application.is_some())
+    }
+}
+
+/// The declared dependency ids and which floors are set, the one reading of a package manifest and of an `app.json`
+/// ([`Manifest::listed_dependencies`], [`crate::load::AppJson::listed_dependencies`]).
+pub(crate) fn listed_dependencies(
+    dependencies: &[crate::select::DepDecl],
+    platform: bool,
+    application: bool,
+) -> al_ir::ListedDependencies {
+    al_ir::ListedDependencies {
+        declared: dependencies.iter().map(|d| d.id.clone()).collect(),
+        platform,
+        application,
     }
 }
 
