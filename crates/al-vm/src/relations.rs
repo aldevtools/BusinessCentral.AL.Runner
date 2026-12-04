@@ -210,6 +210,42 @@ impl Session {
         }
     }
 
+    /// `Record.Relation`: the table of the matched arm. A field without a TableRelation and a conditional relation no arm matches
+    /// raise NoRelationship (metadata/platform-tables/FieldRelationFieldNoReaders.al:462-472, :476-495; the record only assigned
+    /// or read back from a temporary table). The pinned fields and table have no caption, so the text names a field or table whose
+    /// caption is its name; any other one, and a system field, refuses.
+    pub(crate) fn record_relation(&self, rec: &Rec, t: &TableDef, pos: usize) -> Result<i32, Signal> {
+        let declared = self.engine.program.objects[t.object as usize]
+            .table
+            .as_ref()
+            .is_some_and(|s| s.fields[pos].relation);
+        let arm = if declared {
+            self.relation_arm(rec, t, pos)?
+        } else {
+            None
+        };
+        if arm.is_some() {
+            return self.field_relation(rec, t, pos);
+        }
+        let field = &t.fields[pos];
+        let named = field.id < 2_000_000_000 && self.field_caption(t, pos) == field.name && self.caption(t) == t.name;
+        if !named {
+            return unsupported(format!(
+                "Record.Relation of {}.{} without a relation: the error text is pinned only for a field and table without a caption",
+                t.name, field.name
+            ));
+        }
+        Err(Signal::Error(Box::new(AlError {
+            message: format!(
+                "No relationship has been associated with the field {} in {}.",
+                field.name, t.name
+            ),
+            code: "NoRelationship".into(),
+            call_stack: String::new(),
+            ..Default::default()
+        })))
+    }
+
     /// Before `Validate` assigns `value`: the related table must hold it, unless the field says
     /// `ValidateTableRelation = false` or the value is blank. A refused value is never stored
     /// (corpus record/TestCalcFormulaSystemFieldsTests.Codeunit.al:253-259).

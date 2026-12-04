@@ -1912,7 +1912,8 @@ impl Session {
         let via_find = std::mem::take(&mut self.find_load);
         // A temporary record loads every field whatever SetLoadFields asked for (record/load-fields/
         // AreFieldsLoadedUnfetched.al:174-221, partial_name and partial_qty after FindFirst and Get).
-        if rec.borrow().load.request.is_some() && !rec.borrow().temporary {
+        let cached = self.full_get_row(rec, &t, &row, via_get && !via_sysid && !via_find);
+        if rec.borrow().load.request.is_some() && !rec.borrow().temporary && !cached {
             self.note_partial_fetch(rec, &row, via_get)?;
         } else {
             let mut r = rec.borrow_mut();

@@ -777,18 +777,9 @@ impl Session {
                     _ => unsupported(format!("{method} of a filter that is not a single range")),
                 }
             }
-            // corpus record/TestRecordExtended.al:15-40: Record.Relation on a field without a TableRelation
-            // raises an error whose text is not pinned (FieldRef.Relation answers 0 instead).
             RecordOp::Relation => {
                 let pos = arg_pos(args, 0)?;
-                let has = self.engine.program.objects[t.object as usize]
-                    .table
-                    .as_ref()
-                    .is_some_and(|s| s.fields[pos].relation);
-                if !has {
-                    return unsupported("Relation of a field without a TableRelation (error text not pinned)");
-                }
-                self.field_relation(rec, t, pos).map(Value::Integer)
+                self.record_relation(rec, t, pos).map(Value::Integer)
             }
             // Locking and permissions are not observable in one session: only the answers the corpus pins.
             RecordOp::LockTable => {

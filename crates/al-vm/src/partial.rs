@@ -67,6 +67,28 @@ pub(crate) fn row_id(t: &TableDef, row: &[Value]) -> String {
 }
 
 impl Session {
+    /// A `Get` (`by_get`) of a database row: a full one notes the row and its version; one under SetLoadFields of a row a full
+    /// `Get` read at this version answers true, and the row comes back fully loaded (record/filters/ByValueOwnTableViewFacts.al:
+    /// 1022-1036 LoadFields_GetAfterEarlierFullGet, :758 Table_SetLoadFieldsBeforeRead). A row inserted but not read
+    /// (:991-1003), a FindFirst (:1040-1062) and a row written since its full Get (a new version) keep the partial load.
+    pub(crate) fn full_get_row(&mut self, rec: &Rec, t: &TableDef, row: &[Value], by_get: bool) -> bool {
+        let r = rec.borrow();
+        if !by_get || r.temporary {
+            return false;
+        }
+        let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
+        let Some(&Value::BigInteger(version @ 1..)) = version else {
+            return false;
+        };
+        let key = (t.object, r.company.clone(), version);
+        if r.load.request.is_none() {
+            drop(r);
+            self.full_get_rows.insert(key);
+            return false;
+        }
+        self.full_get_rows.contains(&key)
+    }
+
     /// A row is about to be read into a record whose request is partial.
     pub(crate) fn note_partial_fetch(&mut self, rec: &Rec, row: &[Value], via_get: bool) -> Result<(), Signal> {
         let t = self.table(rec)?;
