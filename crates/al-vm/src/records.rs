@@ -650,19 +650,6 @@ impl Session {
         facts.unknown.get(&(object as usize)).map(String::as_str)
     }
 
-    /// Marks the assumption the install rows of table `object` rely on (`InstallFacts::assumed`), outside install code.
-    pub(crate) fn install_assumed(&self, object: u32) {
-        if self.install_scope {
-            return;
-        }
-        let Some(facts) = self.engine.install_facts.get() else {
-            return;
-        };
-        for &a in facts.assumed.get(&(object as usize)).into_iter().flatten() {
-            al_builtins::assumptions::assume(a);
-        }
-    }
-
     /// The refusal of a read of field `pos` of a row of table `table` (`fields`, the record's values) when that field is
     /// `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt`, the row was written by install code, and the order of
     /// the install routines that write the table is not known (ADR-046 amendment 1, A2 item d; the row version orders

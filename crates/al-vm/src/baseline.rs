@@ -39,6 +39,8 @@ pub struct Baseline {
     /// (company, table, why): per-company tables whose rows in a company other than the session company are not known,
     /// because install code stopped there (ADR-046 decision 6, `--companies`). Sorted.
     pub company_unknown: Vec<(String, u32, String)>,
+    /// Table object -> the assumptions the install code that wrote its rows hit (`Session::install_hits`).
+    pub install_hits: std::collections::BTreeMap<u32, al_builtins::assumptions::HitBits>,
     /// The companies `Database.CopyCompany` made from the session company (`Session::full_copies`). Sorted.
     pub full_copies: Vec<String>,
     /// The rows whose SystemRowVersion is the Insert's, not BC's (`Session::restamped_rows`).
@@ -86,7 +88,7 @@ fn new_origin() -> u64 {
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
 /// Layout 12: the tables marked as written (`MemStore::written_tables`) follow the deleted companies (al-runner issue 8981).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0c";
+const MAGIC: &[u8; 8] = b"ALBASE\0\x0d";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -207,6 +209,15 @@ impl Baseline {
             put_u32(&mut out, *table);
             put_str(&mut out, why);
         }
+        put_u32(&mut out, self.install_hits.len() as u32);
+        for (table, hits) in &self.install_hits {
+            put_u32(&mut out, *table);
+            let ids: Vec<_> = hits.assumptions().collect();
+            put_u32(&mut out, ids.len() as u32);
+            for a in ids {
+                put_str(&mut out, a.info().id);
+            }
+        }
         put_u32(&mut out, self.full_copies.len() as u32);
         for company in &self.full_copies {
             put_str(&mut out, company);
@@ -311,6 +322,15 @@ impl Baseline {
             let table = r.u32()?;
             company_unknown.push((company, table, r.str()?));
         }
+        let mut install_hits = std::collections::BTreeMap::new();
+        for _ in 0..r.u32()? {
+            let table = r.u32()?;
+            let mut hits = al_builtins::assumptions::HitBits::EMPTY;
+            for _ in 0..r.u32()? {
+                hits = hits.with(al_builtins::assumptions::by_id(&r.str()?)?);
+            }
+            install_hits.insert(table, hits);
+        }
         let mut full_copies = Vec::new();
         for _ in 0..r.u32()? {
             full_copies.push(r.str()?);
@@ -345,6 +365,7 @@ impl Baseline {
             held_logins: Default::default(),
             codeunit_left: false,
             company_unknown,
+            install_hits,
             full_copies,
             restamped_rows,
             install_rows: None,
@@ -439,6 +460,7 @@ impl Session {
                 v.sort();
                 v
             },
+            install_hits: self.install_hits.iter().map(|(t, h)| (*t, *h)).collect(),
             full_copies: self.full_copies.iter().cloned().collect(),
             restamped_rows: self.restamped_rows.clone(),
             install_rows: Some(self.baseline_rows.clone()),
@@ -505,6 +527,11 @@ impl Session {
             && self.last_stamp == start.last_stamp
             && !start.company_built
             && unknown == start_unknown
+            && self.install_hits.len() == start.install_hits.len()
+            && start
+                .install_hits
+                .iter()
+                .all(|(t, h)| self.install_hits.get(t) == Some(h))
             && self.full_copies.iter().eq(start.full_copies.iter())
             && self.restamped_rows == start.restamped_rows
     }
@@ -595,6 +622,7 @@ impl Session {
             .iter()
             .map(|(c, t, why)| ((c.clone(), *t), why.clone()))
             .collect();
+        self.install_hits = b.install_hits.iter().map(|(t, h)| (*t, *h)).collect();
         self.full_copies = b.full_copies.iter().cloned().collect();
         self.restamped_rows = b.restamped_rows.clone();
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
@@ -670,6 +698,12 @@ mod tests {
             held_logins: Default::default(),
             codeunit_left: false,
             company_unknown: vec![("My Company".into(), 311, "why".into())],
+            install_hits: [(
+                50000_u32,
+                al_builtins::assumptions::HitBits::EMPTY.with(al_builtins::assumptions::Assumption::ALL[0]),
+            )]
+            .into_iter()
+            .collect(),
             full_copies: vec!["Copy".into()],
             restamped_rows: vec![crate::state::RestampedRows {
                 table: 50000,
@@ -686,7 +720,7 @@ mod tests {
     fn summary(b: &Baseline) -> String {
         let rows = b.store.export_committed().expect("no backing");
         format!(
-            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?}",
+            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?} {:?}",
             b.store.committed_emptied(),
             b.next_guid,
             b.next_row_version,
@@ -697,6 +731,7 @@ mod tests {
             b.last_stamp,
             b.workspace_installs,
             b.company_unknown,
+            b.install_hits,
             b.full_copies,
             b.restamped_rows
         )

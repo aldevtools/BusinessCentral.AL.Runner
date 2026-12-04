@@ -1201,7 +1201,9 @@ pub(crate) fn company_open(
     if all.is_empty() {
         return Ok(());
     }
-    watching_skipped(lowered, session, skipped, &all, |s| run_subscribers(lowered, s, &all))
+    watching_skipped(lowered, session, skipped, &all, |s| {
+        s.carrying_install_hits(|s| run_subscribers(lowered, s, &all))
+    })
 }
 
 /// The Company Triggers subscribers [`company_open`] runs: those of the installed apps, without the dependency apps' when
@@ -2188,7 +2190,9 @@ fn run_watched(
 ) -> Result<Option<String>, Stopped> {
     let mark = session.store_mut().change_counter();
     let (ran, hit) =
-        crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Refused, run);
+        crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Refused, |s| {
+            s.carrying_install_hits(run)
+        });
     ran.map_err(|stopped| Stopped { mark, ..stopped })?;
     let leaves = hit
         .as_ref()

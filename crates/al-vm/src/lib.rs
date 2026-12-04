@@ -111,6 +111,7 @@ pub mod group1_sessions;
 mod hostvalues;
 mod http;
 pub mod impact;
+mod install_hits;
 mod install_left;
 mod login_image;
 mod page_held_bindings;
@@ -1276,6 +1277,8 @@ pub struct Session {
     /// (company, table) -> why the rows of a per-company table in a company other than the session company are not known
     /// (ADR-046 decision 6, `Session::mark_company_unknown`).
     pub(crate) company_unknown: std::collections::HashMap<(String, u32), String>,
+    /// Table object -> the assumptions the install code that wrote its rows hit (`install_hits.rs`).
+    pub(crate) install_hits: std::collections::HashMap<u32, al_builtins::assumptions::HitBits>,
     /// The companies made by `Database.CopyCompany` from the session company (or from another such company): they hold
     /// the session company's rows as they were, so the rows install code wrote there are known
     /// (`Session::copy_company`, `Session::cx_for`).
@@ -1481,6 +1484,7 @@ impl Session {
             companies,
             backed_companies,
             company_unknown: Default::default(),
+            install_hits: Default::default(),
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
             run_trigger_unknown: None,
@@ -1902,14 +1906,6 @@ impl Session {
         al_builtins::value::TempId::new_by_value_copy(self.next_temp, self.temp_release.clone(), source)
     }
 
-    /// The runner marks the time install codeunits run: `DataTransfer` is usable in it. Changes
-    /// install code makes to rows the restored company holds are allowed and written down
-    /// (ADR-020 amendment).
-    pub fn set_install_scope(&mut self, on: bool) {
-        self.install_scope = on;
-        self.store.record_restored_changes(on);
-    }
-
     /// The session runs on a server of kind `environment` from now on (`Environment Information` and the tenant helper
     /// answer for it). The install baseline runs a company data codeunit on the server kind its recipe names
     /// (`al-testrun/src/company_data.rs`); the tests keep the run's own `--environment`.
@@ -2036,11 +2032,6 @@ impl Session {
             && !self.ui_state.clientless
             && self.host.identity.gui_allowed()
             && self.host.identity.current_client_type() != al_host::ClientType::Background
-    }
-
-    /// Whether an install routine runs (`set_install_scope`).
-    pub fn in_install_scope(&self) -> bool {
-        self.install_scope
     }
 
     /// Install code has ended: every row whose SystemRowVersion is at or below the current one was written by it, or

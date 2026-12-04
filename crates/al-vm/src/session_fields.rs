@@ -152,6 +152,7 @@ macro_rules! session_fields {
                 blob_sources: crate::blob_transfer::Sources,
                 application_areas: String,
                 company_unknown: HashMap<(String, u32), String>,
+                install_hits: HashMap<u32, al_builtins::assumptions::HitBits>,
                 full_copies: BTreeSet<String>,
                 // Kept until the session's data is replaced (`crate::state::RestampedRows`).
                 restamped_rows: Vec<crate::state::RestampedRows>,

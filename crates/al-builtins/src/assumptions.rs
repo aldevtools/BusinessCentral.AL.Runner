@@ -151,6 +151,11 @@ impl HitBits {
         self.0[i / 64] & (1u64 << (i % 64)) != 0
     }
 
+    /// The assumptions whose marks are set, in registry order.
+    pub fn assumptions(self) -> impl Iterator<Item = Assumption> {
+        Assumption::ALL.iter().copied().filter(move |a| self.has(*a))
+    }
+
     /// The bit set with the marks of `o` taken out.
     #[inline]
     pub fn without(self, o: HitBits) -> HitBits {
@@ -205,8 +210,7 @@ pub fn add_hit_bits(bits: HitBits) {
 
 /// The marks of this thread since the last [`clear_hits`] or `take_hits`, in registry order; clears them.
 pub fn take_hits() -> Vec<Assumption> {
-    let bits = HITS.with(|h| h.replace(HitBits::EMPTY));
-    Assumption::ALL.iter().copied().filter(|a| bits.has(*a)).collect()
+    take_hit_bits().assumptions().collect()
 }
 
 pub use crate::inherited::{inherited_in, inherited_noted, inherited_summary, measured_in};

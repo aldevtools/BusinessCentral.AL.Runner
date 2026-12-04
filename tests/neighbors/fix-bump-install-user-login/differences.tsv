@@ -1,8 +1,11 @@
 # key	entry
-# OPEN (hand-off): the UL Tests::Install_* rows (Install_InThirdCompany_Direct included) and TestSession_UserLogin_SessionCompany have no valid entry yet.
-# The Install_* passes read rows install code wrote after a read served by install-user-login-other-company, but the id
-# reaches only the baseline, not the test (no per-test propagation of install-time assumption hits exists).
 <baseline>	ASSUMED install-user-login-other-company (corpus PR 1639)
 UL Tests::TestSession_UserLogin_MyCompany	ASSUMED install-user-login-other-company (corpus PR 1639, TestSession_Control_UserLoginRows)
 UL Tests::TestSession_UserLogin_MyCompany_OwnWrite	ASSUMED install-user-login-other-company (the test reads back the row it wrote; it errors with the value on purpose)
 UL Refused Tests::TestSession_UserLogin_ThirdCompany	ASSUMED install-user-login-other-company (another company than the session company, owner decision 2026-12-04)
+UL Tests::Install_InMyCompany_Direct	ASSUMED install-user-login-other-company (install code in My Company read User Login; the test reads the row it wrote: install_hits.rs)
+UL Tests::Install_InMyCompany_ChangeCompanyToMyCompany	ASSUMED install-user-login-other-company (as Install_InMyCompany_Direct, through ChangeCompany)
+UL Tests::Install_InThirdCompany_Direct	ASSUMED install-user-login-other-company (a third company, corpus PR 1639)
+UL Tests::Install_InSessionCompany_ChangeCompanyToMyCompany	ASSUMED install-user-login-other-company (session-company install code reads My Company through ChangeCompany)
+UL Tests::Install_InSessionCompany_Direct	ASSUMED install-user-login-other-company (the value 'no row' is main's: issue "login Own mode skips System Application login writes"; the id comes from the Log rows the other companies' runs wrote)
+UL Refused Tests::TestSession_OtherSystemTable_MyCompany	REFUSED Retention Policy Setup in company My Company
