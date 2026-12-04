@@ -414,7 +414,7 @@ impl Session {
         }
         if extensions.iter().any(|e| same_app(e)) {
             // corpus PR 1929, localization/app-xliff/enum-ext-same-app/EnumExtSameApp.al:214-:269 (Format), :298-:398
-            // (Evaluate), 27.5, 28.5 and 29.0.
+            // (Evaluate), majors 27, 28 and 29.
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffEnumExtSameAppMergedUnit);
         }
         Some(
