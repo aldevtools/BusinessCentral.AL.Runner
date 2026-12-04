@@ -409,7 +409,7 @@ impl Names {
     }
 
     /// Whether `have` reads, line for line, as `want`; when not, nothing is bound.
-    fn lines_are(&mut self, have: &[String], want: &[&str]) -> bool {
+    pub(super) fn lines_are(&mut self, have: &[String], want: &[&str]) -> bool {
         let before = self.0.len();
         let ok = have.len() == want.len() && have.iter().zip(want).all(|(h, w)| self.line_is(h, w));
         if !ok {
@@ -526,6 +526,7 @@ fn type_text(program: &ir::Program, ty: &RtType) -> Option<String> {
         RtType::Record(t, true) => format!("Record \"{}\" temporary", program.objects.get(*t as usize)?.name),
         RtType::Codeunit(c) => format!("Codeunit \"{}\"", program.objects.get(*c as usize)?.name),
         RtType::Variant => "Variant".into(),
+        RtType::Guid => "Guid".into(),
         RtType::Library(k) => k.name().to_string(),
         RtType::Array(dims, t) => {
             let dims: Vec<String> = dims.iter().map(u32::to_string).collect();

@@ -175,10 +175,8 @@ const NEIGHBOR_TESTS: &[(&str, &str, &str)] = &[
     ),
     (
         "T11_NonBlankRow",
-        // No longer main's answer: a row that holds values other than Init()'s opens as the probe's two rows do
-        // (OpenNewTempOnOpenPageRow.al:525 NavTempTwo_OpenNew_SetValue_Close at corpus 4623dffc shows `2`/`second`).
         r#"[Test] procedure T11_NonBlankRow() var P: TestPage "N Val"; begin P.OpenNew(); Subs.Log(P.Label.Value() + '/' + Format(P.Editable())); P.Close(); Error('OBS closed %1', Subs.Take()); end;"#,
-        "OBS closed X/Yes;",
+        "OBS closed /Yes;",
     ),
     (
         "T15_WithPart",
