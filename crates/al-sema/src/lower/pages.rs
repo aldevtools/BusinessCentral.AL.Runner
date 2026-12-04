@@ -497,10 +497,27 @@ impl Lowerer<'_> {
             // An action that declares both RunObject and OnAction runs only the RunObject
             // (testpage/TestPageRunObjectContracts.al:371-390).
             let run_object = self.run_object(oi, file, sec);
-            // A control of a reportextension that changes the run, bound to a variable of the base report: it shows the
-            // variable but a value set through it is dropped (reports/extensions/W3RpExtRequestPage.al:359-364
-            // Bind_ExtControlOnBaseVariable_SetAlone, :381-383 and :402-404 for the two orders with the base's own control).
-            if matches!(binding, ir::Binding::BaseVar(_)) && self.in_run_changing_report_ext(raw.owner) {
+            // A control of a reportextension that changes the run, bound to a variable of the base report that a control of the
+            // base shows too: it shows the variable but a value set through it is dropped (reports/extensions/
+            // W3RpExtRequestPage.al:359-364 Bind_ExtControlOnBaseVariable_SetAlone, :381-383 and :402-404 for the two orders with
+            // the base's own control). With no base control on the variable the value reaches the run (W3RpExtRequestPage.al:850
+            // Run_NoBaseControl_ReachesTheRun `noCtl=4 noCtlText=abc`, :250 `hidden=abc`).
+            let shown_by_base = || {
+                let var = sec.args_raw().get(1).and_then(|a| crate::pages::plain_name(a));
+                layout.controls.iter().any(|b| {
+                    b.owner.is_none()
+                        && b.kind == ir::ControlKind::Field
+                        && b.section
+                            .args_raw()
+                            .get(1)
+                            .and_then(|a| crate::pages::plain_name(a))
+                            .is_some_and(|n| var.as_deref().is_some_and(|v| v.eq_ignore_ascii_case(&n)))
+                })
+            };
+            if matches!(binding, ir::Binding::BaseVar(_))
+                && self.in_run_changing_report_ext(raw.owner)
+                && shown_by_base()
+            {
                 props.push((ir::EXT_MIRROR_PROPERTY.to_string(), ir::PropVal::Lit("true".into())));
             }
             // Not measured: a field of a record variable, an array element, a call (`[` or `(` in the source as written).

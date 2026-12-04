@@ -514,6 +514,9 @@ impl Session {
                 }
                 let schema = self.report_schema(&inst)?;
                 let window = self.clientless_request_page_guard(Self::report_shows_page(&inst, &schema)?, &schema)?;
+                if window {
+                    self.request_ext_triggers_call(schema.object, true)?;
+                }
                 let result = if quit {
                     Ok(())
                 } else {

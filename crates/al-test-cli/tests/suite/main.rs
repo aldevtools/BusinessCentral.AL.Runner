@@ -284,6 +284,7 @@ mod reportext_independent_request_page;
 mod reportext_own_record_controls;
 mod reportext_request_page_procs;
 mod reportext_request_page_run;
+mod reportext_request_triggers;
 mod reportext_xapp_order;
 mod request_caption_on_init;
 mod request_close_table_code_refused;

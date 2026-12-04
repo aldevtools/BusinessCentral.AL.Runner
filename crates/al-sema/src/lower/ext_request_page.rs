@@ -9,8 +9,8 @@
 //! field bound to anything else. SaveValues: the SaveAsXml and Cancel closes are pinned (al-language-onprem/reports/
 //! layouts-saveas/Y60ReportExtSaveAsXml.al); the VM refuses the other closes (`refuse_ext_save_values_close`).
 //!
-//! Triggers on the extension's request page are pinned for one shape only (`pinned_request_page`); every other one stays
-//! refused.
+//! Triggers on the extension's request page are pinned for two independent apps (`pinned_request_page`) and for extensions
+//! of the report's own app (`ext_request_triggers::admitted`); every other shape stays refused.
 //!
 //! The request page of a report whose reportextensions change the run: why the client cannot drive it
 //! (`reasons`) and the one shape with OnOpenPage and OnClosePage on the base's and the extensions'
@@ -205,16 +205,10 @@ fn calls_single_instance_codeunit(ws: &Workspace, e: usize, ext: &ast::Object, r
     else {
         return false;
     };
-    if !ty.type_name().eq_ignore_ascii_case("codeunit") {
-        return false;
-    }
-    let Resolution::Found(cu) = ws.resolve_ref(ws.objects[e].file, ObjKind::Codeunit, &ty.object_name_parts()) else {
+    let Some(cu) = single_instance_codeunit(ws, e, &ty) else {
         return false;
     };
     let codeunit = ws.object_ast(cu);
-    let single_instance = codeunit
-        .properties()
-        .any(|p| p.name().eq_ignore_ascii_case("SingleInstance") && p.value_text().trim().eq_ignore_ascii_case("true"));
     let procedure = al_syntax::ast::unquote_ident(member.text().to_string().trim());
     let mut named = codeunit
         .routines()
@@ -225,11 +219,25 @@ fn calls_single_instance_codeunit(ws: &Workspace, e: usize, ext: &ast::Object, r
     let params: Vec<ast::Param> = callee.params().collect();
     let text_by_value = matches!(params.as_slice(), [p] if !p.is_var()
         && p.type_ref().is_some_and(|t| t.text().eq_ignore_ascii_case("Text")));
-    single_instance && callee.attributes().next().is_none() && text_by_value
+    callee.attributes().next().is_none() && text_by_value
+}
+
+/// The codeunit (object index) that `ty`, a type written in object `e`, names when it states `SingleInstance = true`.
+pub(super) fn single_instance_codeunit(ws: &Workspace, e: usize, ty: &ast::TypeRef) -> Option<usize> {
+    if !ty.type_name().eq_ignore_ascii_case("codeunit") {
+        return None;
+    }
+    let Resolution::Found(cu) = ws.resolve_ref(ws.objects[e].file, ObjKind::Codeunit, &ty.object_name_parts()) else {
+        return None;
+    };
+    ws.object_ast(cu)
+        .properties()
+        .any(|p| p.name().eq_ignore_ascii_case("SingleInstance") && p.value_text().trim().eq_ignore_ascii_case("true"))
+        .then_some(cu)
 }
 
 /// The request page `section` states `SaveValues = true`.
-fn save_values(section: Option<&ast::Section>) -> bool {
+pub(super) fn save_values(section: Option<&ast::Section>) -> bool {
     section.is_some_and(|s| {
         s.properties()
             .any(|p| p.name().eq_ignore_ascii_case("SaveValues") && p.value_text().trim().eq_ignore_ascii_case("true"))
@@ -237,8 +245,8 @@ fn save_values(section: Option<&ast::Section>) -> bool {
 }
 
 /// Why the test client cannot drive the request page of `base` (its `request` layout and `request_section`) for each
-/// extension of `exts` that is one of the run-changing extensions `changing`. `pinned`: `pinned_request_page` admitted it,
-/// and the triggers on the extensions' request pages are no reason.
+/// extension of `exts` that is one of the run-changing extensions `changing`. `pinned`: `pinned_request_page` or
+/// `ext_request_triggers::admitted` admitted it, and the triggers on the extensions' request pages are no reason.
 pub(crate) fn reasons(
     ws: &Workspace,
     (request, request_section): (&crate::pages::Layout, Option<&ast::Section>),

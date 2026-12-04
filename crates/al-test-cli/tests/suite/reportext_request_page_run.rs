@@ -1,14 +1,14 @@
 //! A reportextension that changes the run (a modified data item trigger) and adds a field to the request page (al-runner issue
 //! 6302): the value a request page handler sets reaches the extension's trigger. Mirrors corpus reports/
-//! WdReportExtRequestPage.al. SaveValues, a field bound to a report variable and a trigger on the extension's request page are
-//! not pinned with such an extension and stay refused.
+//! WdReportExtRequestPage.al. SaveValues, a field bound to a report variable and a trigger on the extension's request page that
+//! writes a variable are not pinned with such an extension and stay refused.
 
 use al_test_cli::report::Outcome;
 
 fn objects(save_values: bool, ext_trigger: bool) -> String {
     let save = if save_values { "SaveValues = true;" } else { "" };
     let trigger = if ext_trigger {
-        "trigger OnOpenPage() begin end;"
+        "trigger OnOpenPage() begin NoteText := 'x'; end;"
     } else {
         ""
     };

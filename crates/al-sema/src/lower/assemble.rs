@@ -641,13 +641,16 @@ pub(crate) fn build_shared<'a>(
                     && p.value_text().trim().eq_ignore_ascii_case("true")
             })
         });
+        // Triggers on the run-changing extensions' request pages in a shape pinned for one app (`ext_request_triggers`).
+        let ext_triggers = pinned.is_none()
+            && super::ext_request_triggers::admitted(ws, oi, &obj, request_section.as_ref(), &exts, &changing_here);
         page_reasons[oi].extend(super::ext_request_page::reasons(
             ws,
             (&request, request_section.as_ref()),
             (&obj, &l.items),
             &exts,
             &changing_here,
-            pinned.is_some(),
+            pinned.is_some() || ext_triggers,
         ));
         layouts[oi] = Some(request);
         let (exts, extension_reasons, extension_assumes) =
@@ -672,6 +675,7 @@ pub(crate) fn build_shared<'a>(
             extension_assumes,
             extensions: exts.clone(),
             request_page_ok_only: pinned.is_some(),
+            request_page_ext_triggers: ext_triggers,
         };
         let mut over = super::shared::over_max_length_of(ws, oi);
         for &e in &exts {

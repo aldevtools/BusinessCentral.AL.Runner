@@ -1,0 +1,281 @@
+//! Triggers on the request pages of reportextensions that change the run, in the shapes the corpus pins for one app
+//! (`admitted`, al-runner issue 6924). Every other shape keeps the refusal of `ext_request_page::reasons`.
+//!
+//! The pins: reports/extensions/Y64LocalProcNames.al:194-249 (one extension: request page OnOpenPage, `modify(MyField)`
+//! OnAfterValidate, request page local procedures; order at :475) and reports/extensions/W3RpExtRequestPage.al:95-200 (two
+//! extensions: OnOpenPage and OnClosePage reading the extension's own variable and a base variable; order and values at
+//! :250 after OK and :271 after Cancel). What runs between the page and the run is measured only through controls and reads:
+//! a trigger body that writes a variable, raises, or calls anything but the pinned kinds keeps the refusal, and so do a call on
+//! a report variable and an error raised while the page is open (al-vm `pages/request_ext_triggers.rs`, marked by
+//! `ir::Report::request_page_ext_triggers`). Entry point: `admitted`.
+
+use crate::workspace::Workspace;
+use al_syntax::ast;
+use al_syntax::{SyntaxKind, SyntaxNode};
+use std::collections::HashSet;
+
+/// Whether the triggers on the request pages of report `oi` (`base`, its `requestpage` section `request_section`) and of its
+/// request page extensions `exts` are a pinned shape and at least one of the run-changing extensions `changing` has one. Each
+/// fact is required by equality:
+/// - the request page extensions are the run-changing ones (Y64LocalProcNames.al:194, W3RpExtRequestPage.al:95, :149: each
+///   declares OnPreReport), all of the report's own app;
+/// - the report's request page states no SaveValues and declares no variable; its triggers are OnOpenPage, OnClosePage and
+///   OnValidate of a field (Y64LocalProcNames.al:156, :165; W3RpExtRequestPage.al:66, :71);
+/// - each extension's request page declares no variable; its triggers are OnOpenPage and OnClosePage of the page
+///   (Y64LocalProcNames.al:221; W3RpExtRequestPage.al:128, :133, :182, :187) and OnAfterValidate in a `modify` of a field of
+///   the report's request page (Y64LocalProcNames.al:213); the bodies are of the pinned kinds (`pinned_body`).
+pub(crate) fn admitted(
+    ws: &Workspace,
+    oi: usize,
+    base: &ast::Object,
+    request_section: Option<&ast::Section>,
+    exts: &[(usize, ast::Object)],
+    changing: &[usize],
+) -> bool {
+    let Some(rp) = request_section else {
+        return false;
+    };
+    let mut ids: Vec<usize> = exts.iter().map(|(e, _)| *e).collect();
+    let mut runs: Vec<usize> = changing.to_vec();
+    ids.sort_unstable();
+    runs.sort_unstable();
+    if ids.is_empty() || ids != runs || !exts.iter().all(|(e, _)| ws.objects[*e].app == ws.objects[oi].app) {
+        return false;
+    }
+    if super::ext_request_page::save_values(Some(rp)) || rp.var_decls().next().is_some() || !base_triggers_pinned(rp) {
+        return false;
+    }
+    let base_fields = field_names(rp);
+    let globals: HashSet<String> = base
+        .var_decls()
+        .chain(exts.iter().flat_map(|(_, x)| x.var_decls().collect::<Vec<_>>()))
+        .flat_map(|v| v.names())
+        .map(|n| n.to_lowercase())
+        .collect();
+    let mut any = false;
+    for (e, ext) in exts {
+        for page in ext.sections().filter(|s| s.name().eq_ignore_ascii_case("requestpage")) {
+            let Some(triggers) = extension_triggers(&page, &base_fields) else {
+                return false;
+            };
+            let cx = Body {
+                ws,
+                e: *e,
+                ext,
+                procs: page.triggers().filter(|r| !r.is_trigger()).collect(),
+                globals: &globals,
+            };
+            let mut seen = HashSet::new();
+            if page.var_decls().next().is_some() || !triggers.iter().all(|t| cx.routine(t, &mut seen)) {
+                return false;
+            }
+            any |= !triggers.is_empty();
+        }
+    }
+    any
+}
+
+/// The report's request page `rp` has the triggers OnOpenPage and OnClosePage of the page and OnValidate of its fields, and no
+/// other trigger anywhere.
+fn base_triggers_pinned(rp: &ast::Section) -> bool {
+    fn fields_only(s: &ast::Section) -> bool {
+        s.triggers()
+            .filter(|r| r.is_trigger())
+            .all(|t| s.name().eq_ignore_ascii_case("field") && t.name().eq_ignore_ascii_case("OnValidate"))
+            && s.sections().all(|c| fields_only(&c))
+    }
+    rp.triggers()
+        .filter(|r| r.is_trigger())
+        .all(|t| ["onopenpage", "onclosepage"].contains(&t.name().to_lowercase().as_str()))
+        && rp.sections().all(|s| fields_only(&s))
+}
+
+/// The names (lower case) of the field controls of the report's request page `rp`.
+fn field_names(rp: &ast::Section) -> HashSet<String> {
+    fn walk(s: &ast::Section, out: &mut HashSet<String>) {
+        if s.name().eq_ignore_ascii_case("field") {
+            if let Some(n) = s.args().first() {
+                out.insert(n.to_lowercase());
+            }
+        }
+        s.sections().for_each(|c| walk(&c, out));
+    }
+    let mut out = HashSet::new();
+    rp.sections().for_each(|s| walk(&s, &mut out));
+    out
+}
+
+/// The triggers of an extension's request page `page` when each is OnOpenPage or OnClosePage of the page, or OnAfterValidate
+/// of a `modify` in its `layout` whose target is a field of the report's request page (`base_fields`); `None` for any other.
+fn extension_triggers(page: &ast::Section, base_fields: &HashSet<String>) -> Option<Vec<ast::Routine>> {
+    let mut out: Vec<ast::Routine> = Vec::new();
+    for t in page.triggers().filter(|r| r.is_trigger()) {
+        if !["onopenpage", "onclosepage"].contains(&t.name().to_lowercase().as_str()) {
+            return None;
+        }
+        out.push(t);
+    }
+    fn none_below(s: &ast::Section) -> bool {
+        s.triggers().all(|r| !r.is_trigger()) && s.sections().all(|c| none_below(&c))
+    }
+    for s in page.sections() {
+        if !s.name().eq_ignore_ascii_case("layout") {
+            none_below(&s).then_some(())?;
+            continue;
+        }
+        s.triggers().all(|r| !r.is_trigger()).then_some(())?;
+        for m in s.sections() {
+            let modify_of_base = m.name().eq_ignore_ascii_case("modify")
+                && m.args()
+                    .first()
+                    .is_some_and(|n| base_fields.contains(&n.to_lowercase()));
+            if !modify_of_base {
+                none_below(&m).then_some(())?;
+                continue;
+            }
+            m.sections().all(|c| none_below(&c)).then_some(())?;
+            for t in m.triggers().filter(|r| r.is_trigger()) {
+                t.name().eq_ignore_ascii_case("OnAfterValidate").then_some(())?;
+                out.push(t);
+            }
+        }
+    }
+    Some(out)
+}
+
+/// What a trigger of an extension's request page may run: the kinds of Y64LocalProcNames.al:213-238 and
+/// W3RpExtRequestPage.al:128-136. Each statement calls a procedure of the request page (`procs`), or a procedure of a
+/// SingleInstance codeunit variable (a global of the extension or a local of the routine); the arguments are text literals,
+/// by-value parameters, `+` of those, and `Format` of a parameter or of a variable of the report or the extension
+/// (`globals`). No statement writes a variable, so the page hands the run only what its controls set.
+struct Body<'a> {
+    ws: &'a Workspace,
+    e: usize,
+    ext: &'a ast::Object,
+    procs: Vec<ast::Routine>,
+    globals: &'a HashSet<String>,
+}
+
+impl Body<'_> {
+    /// Routine `r` has no attribute and only by-value parameters, its locals are SingleInstance codeunit variables, and each
+    /// statement of its body is a pinned call; `seen` holds the request page procedures already checked.
+    fn routine(&self, r: &ast::Routine, seen: &mut HashSet<String>) -> bool {
+        if r.attributes().next().is_some() || r.params().any(|p| p.is_var()) {
+            return false;
+        }
+        let locals: HashSet<String> = r
+            .local_var_decls()
+            .filter(|v| v.type_ref().is_some_and(|t| self.single_instance(&t)))
+            .flat_map(|v| v.names())
+            .map(|n| n.to_lowercase())
+            .collect();
+        if r.local_var_decls().flat_map(|v| v.names()).count() != locals.len() {
+            return false;
+        }
+        let params: HashSet<String> = r.params().map(|p| p.name().to_lowercase()).collect();
+        let Some(body) = r.body() else {
+            return false;
+        };
+        body.children().all(|stmt| {
+            let call: Vec<SyntaxNode> = stmt.children().collect();
+            stmt.kind() == SyntaxKind::ExprStmt
+                && matches!(call.as_slice(), [c] if self.call(c, &params, &locals, seen))
+        })
+    }
+
+    /// `n` is a call of a request page procedure (checked in turn), of a procedure of a SingleInstance codeunit variable, or
+    /// of `Format` with one pinned argument.
+    fn call(
+        &self,
+        n: &SyntaxNode,
+        params: &HashSet<String>,
+        locals: &HashSet<String>,
+        seen: &mut HashSet<String>,
+    ) -> bool {
+        let parts: Vec<SyntaxNode> = n.children().collect();
+        let [callee, args] = parts.as_slice() else {
+            return false;
+        };
+        if n.kind() != SyntaxKind::CallExpr || args.kind() != SyntaxKind::ArgList {
+            return false;
+        }
+        let args: Vec<SyntaxNode> = args.children().collect();
+        match callee.kind() {
+            SyntaxKind::NameRef => {
+                let name = name_of(callee);
+                if name == "format" {
+                    return matches!(args.as_slice(), [a] if self.expr(a, params, locals, true, seen));
+                }
+                let mut named = self.procs.iter().filter(|p| p.name().eq_ignore_ascii_case(&name));
+                let (Some(proc), None) = (named.next(), named.next()) else {
+                    return false;
+                };
+                let arity = proc.params().count() == args.len();
+                arity
+                    && args.iter().all(|a| self.expr(a, params, locals, false, seen))
+                    && (!seen.insert(name) || self.routine(proc, seen))
+            }
+            SyntaxKind::MemberExpr => {
+                let receiver = callee.children().next();
+                let codeunit = receiver.as_ref().is_some_and(|r| {
+                    r.kind() == SyntaxKind::NameRef && {
+                        let name = name_of(r);
+                        locals.contains(&name) || (!params.contains(&name) && self.codeunit_global(&name))
+                    }
+                });
+                codeunit && args.iter().all(|a| self.expr(a, params, locals, false, seen))
+            }
+            _ => false,
+        }
+    }
+
+    /// `n` is a text literal, a parameter, `+` of pinned operands, a pinned call, or (`in_format`: the argument of `Format`)
+    /// a variable of the report or the extension.
+    fn expr(
+        &self,
+        n: &SyntaxNode,
+        params: &HashSet<String>,
+        locals: &HashSet<String>,
+        in_format: bool,
+        seen: &mut HashSet<String>,
+    ) -> bool {
+        match n.kind() {
+            SyntaxKind::Literal => {
+                ast::first_significant_green_token(n).is_some_and(|t| t.kind() == SyntaxKind::StringLit)
+            }
+            SyntaxKind::NameRef => {
+                let name = name_of(n);
+                params.contains(&name) || (in_format && !locals.contains(&name) && self.globals.contains(&name))
+            }
+            SyntaxKind::BinExpr => {
+                let plus_only = n
+                    .children_with_tokens()
+                    .filter_map(|t| t.into_token())
+                    .filter(|t| !t.kind().is_trivia())
+                    .all(|t| t.text() == "+");
+                plus_only && n.children().all(|c| self.expr(&c, params, locals, false, seen))
+            }
+            SyntaxKind::CallExpr => self.call(n, params, locals, seen),
+            _ => false,
+        }
+    }
+
+    /// `name` is a global variable of the extension whose type is a SingleInstance codeunit.
+    fn codeunit_global(&self, name: &str) -> bool {
+        self.ext
+            .var_decls()
+            .find(|v| v.names().iter().any(|n| n.eq_ignore_ascii_case(name)))
+            .and_then(|v| v.type_ref())
+            .is_some_and(|t| self.single_instance(&t))
+    }
+
+    /// `ty` names a codeunit that states `SingleInstance = true`.
+    fn single_instance(&self, ty: &ast::TypeRef) -> bool {
+        super::ext_request_page::single_instance_codeunit(self.ws, self.e, ty).is_some()
+    }
+}
+
+/// The name (lower case, unquoted) a `NameRef` node holds.
+fn name_of(n: &SyntaxNode) -> String {
+    ast::unquote_ident(n.text().to_string().trim()).to_lowercase()
+}

@@ -746,6 +746,11 @@ pub struct Report {
     /// everything else on it (al-vm `pages/request_ok_only.rs`).
     #[serde(default)]
     pub request_page_ok_only: bool,
+    /// The request page has triggers on the request pages of run-changing reportextensions that al-sema
+    /// `lower/ext_request_triggers.rs` admits: the VM refuses it after a call that gave an extension state and on an error
+    /// raised while it is open (al-vm `pages/request_ext_triggers.rs`).
+    #[serde(default)]
+    pub request_page_ext_triggers: bool,
     /// The source is, member for member, `ProcessingOnly = true;`, a `dataset` of one `dataitem` with nothing in it, and
     /// `requestpage { layout { area(Content) { } } }`, and nothing else (al-sema `reports::bare_processing_report`): the report
     /// of the `--no-client` measurement (al-vm `clientless.rs`).

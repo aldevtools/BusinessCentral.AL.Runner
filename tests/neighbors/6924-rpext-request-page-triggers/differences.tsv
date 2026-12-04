@@ -1,0 +1,6 @@
+# key	entry
+NRX Pinned Neighbors::One_StaticRunModal_PinnedOrder	PINNED corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals
+NRX Pinned Neighbors::Two_Cancel_PinnedOrder	PINNED corpus:"W3 RpExt Probe"/Run_Cancel_OnlyTheRequestPageTriggersRun
+NRX Pinned Neighbors::Two_OK_PinnedOrder	PINNED corpus:"W3 RpExt Probe"/Run_ExtensionControls_ReachTheVariablesAndTheRunIsUnchanged
+NRX Pinned Neighbors::NoBaseControl_ReachesTheRun	PINNED corpus:"LT W9 RpExt Controls"/Run_NoBaseControl_ReachesTheRun
+NRX Pinned Neighbors::NoBaseControl_RunRequestPage_ParametersText	PINNED corpus:"LT W9 RpExt Controls"/RunRequestPage_NoBaseControl_IntegerSet
