@@ -336,6 +336,46 @@ impl Session {
         }
     }
 
+    /// The OnValidate of the control at `idx` raised an error, the test's first write on page `st`: on the untouched new-row
+    /// line of the cells' pages over an empty view, the TestPage shows blank controls from now on, Next answers No, and only
+    /// the refresh of a `CurrPage.Update` reads the view again (`PageState::failed_step_blank`), through assumption
+    /// `new-line-failed-step-blank` (corpus pull request 1470, StaleUpdateNewLine.al:16-20 and :514-1420 `after boom` `/:`,
+    /// `current` `//:`, `next` `No//:`; with Update(true) or Update(false) as without the earlier step). Every fact by
+    /// equality: PageType Worksheet or List with the probe's code line for line (`found_row_code_is`), over a database table,
+    /// opened with OpenEdit, no part; the control bound to a page variable; the calls before it value reads, none failed.
+    pub(super) fn mark_failed_step_blank(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        let object = st.borrow().object as usize;
+        let worksheet = match self.engine.object_facts[object].page_type {
+            Some(al_ir::PageType::Worksheet) => true,
+            Some(al_ir::PageType::List) => false,
+            _ => return Ok(()),
+        };
+        let shape = {
+            let s = st.borrow();
+            s.cursor == Cursor::NewLine
+                && s.placeholder_line
+                && !s.dirty
+                && s.host.is_none()
+                && s.test_open_edit()
+                && s.parts.is_empty()
+                && s.hidden_parts.is_empty()
+        };
+        let calls: Option<Vec<TestCall>> = Self::test_calls_all_succeeded(st)
+            .map(|calls| calls.into_iter().filter(|c| *c != TestCall::Read).collect());
+        let first_write = matches!(calls.as_deref(), Some([TestCall::Write(i)]) if *i == idx)
+            && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Var(_));
+        let rec = self.page_rec(st);
+        if !(shape && first_write && self.found_row_code_is(st, worksheet) && !rec.borrow().temporary) {
+            return Ok(());
+        }
+        if !self.view_rows(&rec, 1)?.is_empty() {
+            return Ok(());
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewLineFailedStepBlank);
+        st.borrow_mut().failed_step_blank = true;
+        Ok(())
+    }
+
     /// Page code called record method `method` on `rec` (`Session::record_op_from_al`): when `rec` is the Rec of a page whose
     /// control OnValidate runs and the method is one of `POSITIONING`, that OnValidate records the call
     /// (`ControlOnValidate::positioned`, read by `found_row_cell`).

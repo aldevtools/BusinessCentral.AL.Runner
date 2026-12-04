@@ -1144,6 +1144,7 @@ impl Session {
                 if from_page_trigger.get() && self.is_list(st) {
                     note_refusal(st, idx, e.message.clone())?;
                     st.borrow_mut().trigger_errors.push((idx, e.message.clone()));
+                    self.mark_failed_step_blank(st, idx)?;
                     return Err(error_code(
                         format!(
                             "Validation error for Field: {},  Message = '{}'",

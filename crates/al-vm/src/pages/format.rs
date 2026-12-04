@@ -173,11 +173,11 @@ impl Session {
     }
 
     /// A control bound to the page's record reads blank when the page shows no row: whatever its
-    /// type, and on a field with an InitValue too (corpus testpage/parts/BnrBlankPart.al:1-30).
+    /// type, and on a field with an InitValue too (corpus testpage/parts/BnrBlankPart.al:1-30); also after a failed step on the
+    /// new-row line (`PageState::failed_step_blank`, StaleUpdateNewLine.al:522 `after boom` `/:`).
     pub(super) fn shows_no_row(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
-        st.borrow().cursor == Cursor::None
-            && !st.borrow().gone_blank_shows_line
+        (st.borrow().failed_step_blank || st.borrow().cursor == Cursor::None && !st.borrow().gone_blank_shows_line)
             && matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Field(_))
     }
 

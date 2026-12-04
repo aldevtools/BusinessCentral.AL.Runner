@@ -330,6 +330,20 @@ impl Session {
                 )),
             };
         }
+        if call.is_some() && st.borrow().failed_step_blank {
+            // After a failed step on the new-row line the test's Next answers No and its Close closes (StaleUpdateNewLine.al:526-528
+            // `next` `No//:`, `close log` empty); no other TestPage method is measured there (`mark_failed_step_blank`). Page
+            // code's CurrPage calls run as without the failed step (:618 Update(true)).
+            match name {
+                PageMethod::Next => return Ok(Value::Boolean(false)),
+                PageMethod::Close => {}
+                _ => {
+                    return unsupported(format!(
+                        "TestPage.{name} after a failed OnValidate on the new-row line (not measured)"
+                    ));
+                }
+            }
+        }
         // New() on a part of a host opened with OpenNew whose row a SetValue already inserted: the host's edit is saved first (Y45SaveBeforeAction.al:1684
         // Doc_New_HeadThenLine_Action `set line` `pM nn/ db=/0;eBM nn t=Yes db=/0;tM nn/ db=/0;eAM db=nn/0;lpN;lC 0;vDesc nl/`).
         if name == PageMethod::New && !Rc::ptr_eq(&top, st) {

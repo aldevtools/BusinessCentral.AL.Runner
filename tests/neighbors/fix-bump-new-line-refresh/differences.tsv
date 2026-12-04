@@ -1,0 +1,3 @@
+# key	entry
+NL FS Neighbor Tests::Cell_LineNoBlank	ASSUMED new-line-failed-step-blank (corpus PR 1470)
+NL FS Neighbor Tests::Refused_First	REFUSED TestPage.First after a failed OnValidate on the new-row line
