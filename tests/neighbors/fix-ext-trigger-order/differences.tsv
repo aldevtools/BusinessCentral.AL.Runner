@@ -4,4 +4,5 @@ NB ETO Tests::Many_Delete_AppOrder	ASSUMED cross-app-table-ext-trigger-order (co
 NB ETO Tests::TwoApps_AppOrder	ASSUMED cross-app-table-ext-trigger-order (corpus PR 1829)
 NB ETO Tests::Mixed_AppOrder	ASSUMED cross-app-table-ext-trigger-order (corpus PR 1829)
 NB ETO Tests::XRec_AppOrder	ASSUMED cross-app-table-ext-trigger-order,xrec-insert-delete-call (corpus PR 1829)
-NB ETO Tests::XRecUnservedOrder_StaysRefused	REFUSED xRec in a table extension's insert or delete trigger
+NB ETO Tests::XRecUnservedOrder_StaysRefused	ASSUMED cross-app-table-ext-trigger-order,same-app-table-ext-order-by-id,xrec-insert-delete-call xRec of an Insert(true) is the copy at the call in every layout (corpus PR 1912 sets O1-O3); the order of B1, B2 is the same-app order and the OnAfterInsert order the cross-app order this branch serves, each flagged
+NB ETO Tests::SameOrder_IdOrderIsAppOrder	PINNED corpus:"LT Y20 Cross App Validate"/Y20_CrossApp_ValidateOrder app B before app D, here also the id order; no longer runs after a refused test

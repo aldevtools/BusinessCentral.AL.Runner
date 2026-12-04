@@ -443,6 +443,11 @@ impl Session {
             Err(miss) => return self.run_ext_trigger_unmeasured_xrec(t, name, rec, *miss),
         };
         let live = &call.live;
+        // Main refused xRec of these triggers outside its placements; the run then rests on the order of those that hold
+        // code too (review of PR 10203 r3, H1). Without code naming xRec the run is main's.
+        if live.xrec_named {
+            self.note_same_app_code_order(t, name);
+        }
         for (o, r) in self.ext_triggers_in_order(t, name) {
             let miss = Self::call_miss_now(live, rec);
             let measured = miss.is_ok();

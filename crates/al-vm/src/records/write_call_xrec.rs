@@ -273,17 +273,13 @@ impl Session {
             t -= 1;
         }
         let (_, r) = self.routine_at(t);
-        let op = match call.kind {
-            CallKind::Insert => "Insert",
-            CallKind::Delete => "Delete",
-            CallKind::Modify => "Modify",
-            CallKind::Rename => "Rename",
+        let names = match call.kind {
+            CallKind::Insert => ["OnBeforeInsert", "OnInsert", "OnAfterInsert"],
+            CallKind::Delete => ["OnBeforeDelete", "OnDelete", "OnAfterDelete"],
+            CallKind::Modify => ["OnBeforeModify", "OnModify", "OnAfterModify"],
+            CallKind::Rename => ["OnBeforeRename", "OnRename", "OnAfterRename"],
         };
-        let of_kind = ["OnBefore", "On", "OnAfter"].iter().any(|p| {
-            r.name.len() == p.len() + op.len()
-                && r.name[..p.len()].eq_ignore_ascii_case(p)
-                && r.name[p.len()..].eq_ignore_ascii_case(op)
-        });
+        let of_kind = names.iter().any(|n| r.name.eq_ignore_ascii_case(n));
         if !(r.is_trigger && r.field.is_none() && of_kind) {
             return false;
         }

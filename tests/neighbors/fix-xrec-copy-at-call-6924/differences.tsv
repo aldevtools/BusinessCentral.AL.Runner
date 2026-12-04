@@ -7,8 +7,10 @@ NXC Tests::Insert_ModifyInOnInsert_StoredSystemId	ASSUMED xrec-copy-at-call,xrec
 NXC Tests::Insert_SetRangeBefore_Normal	ASSUMED xrec-copy-at-call,xrec-insert-delete-call xRec filters follow Rec on a normal record (corpus PR 1912 open)
 NXC Tests::Insert_SetRangeBefore_Temporary	ASSUMED xrec-copy-at-call,xrec-insert-delete-call a temporary record keeps xRec's own filters (1912 set M) (corpus PR 1912 open)
 NXC Tests::Insert_SetCurrentKeyThenProc	REFUSED xRec in a table extension's insert or delete trigger
-NXC Tests::Insert_SubscriberFieldCaption	REFUSED xRec in a table extension's insert or delete trigger
-NXC Tests::Insert_SubscriberValidate	ASSUMED xrec-copy-at-call,xrec-insert-delete-call Validate in an OnBeforeInsertEvent subscriber (corpus PR 1914 open)
-NXC Tests::Insert_TransferFieldsThenProc	ASSUMED xrec-copy-at-call,xrec-insert-delete-call TransferFields(Src, false) on Rec keeps the call measured (corpus PR 1912 open)
+NXC Tests::Insert_SubscriberValidate	ASSUMED ran-after-refused-step,xrec-copy-at-call,xrec-insert-delete-call Validate in an OnBeforeInsertEvent subscriber (corpus PR 1914 open)
+NXC Tests::Insert_TransferFieldsThenProc	ASSUMED ran-after-refused-step,xrec-copy-at-call,xrec-insert-delete-call TransferFields(Src, false) on Rec keeps the call measured (corpus PR 1912 open)
 NXC Tests::Modify_AssignThenValidateW	ASSUMED xrec-copy-at-call OnValidate in a Modify(true) trigger gets the call's copy (corpus PR 1912 open)
 NXC Tests::Rename_SetRangeThenAfterRename	ASSUMED xrec-copy-at-call wrong value on main and head: BC drops Rec's and xRec's filters in OnAfterRename after a SetRange in an earlier rename trigger; probe wanted (1912 S_Ren_*_SetRange fail on both)
+NXC Tests::Insert_TriggerRecProc	ASSUMED ran-after-refused-step,xrec-copy-at-call,xrec-insert-delete-call table procedure on Rec straight from the trigger gets the copy at the call (corpus PR 1912 open); main gave the blank xRec
+NXC Tests::Insert_TriggerValidateW	ASSUMED ran-after-refused-step,xrec-copy-at-call,xrec-insert-delete-call OnValidate of a Validate straight from the trigger gets the call's copy (corpus PR 1912 open); main gave Rec before the Validate
+NXC Tests::Insert_RecProcFromTriggerProcedure	ASSUMED ran-after-refused-step,xrec-copy-at-call,xrec-insert-delete-call table procedure on Rec from a procedure the trigger called unqualified gets the copy at the call (corpus PR 1912 open; chain as record/validate/XRecTableProcThroughCodeunit.al:577); main gave the blank xRec

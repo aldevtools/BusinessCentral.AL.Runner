@@ -285,7 +285,8 @@ codeunit 51754 "NXC Tests"
         Check('E.BI x=buf| ; VW x=buf ; E.AI x=buf|');
     end;
 
-    // Rec.Proc() from a procedure the trigger called: no cell; main's answer.
+    // Rec.Proc() from a procedure the trigger called unqualified: the copy at the call, as in the pinned chain
+    // record/validate/XRecTableProcThroughCodeunit.al:104-119 (OnInsert_RecProc :577).
     [Test]
     procedure Insert_RecProcFromTriggerProcedure()
     var

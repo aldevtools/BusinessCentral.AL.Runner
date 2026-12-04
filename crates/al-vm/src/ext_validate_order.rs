@@ -222,6 +222,22 @@ impl Session {
         Some((sorted, assumption))
     }
 
+    /// The extensions among `triggers` whose trigger holds a statement ([`Self::order_of_code`]), when there are two or
+    /// more and all are of one app, with what [`same_app_order`] knows of their order: the set
+    /// [`Self::note_same_app_code_order`] flags.
+    fn same_app_code_order(&self, triggers: &[(usize, usize)]) -> Option<(Vec<usize>, SameAppOrder)> {
+        self.one_app_order(self.order_of_code(triggers).iter().map(|&(e, _)| e).collect())
+    }
+
+    /// Notes the assumption where trigger `name` of the table extensions of `t` runs in the id order of two or three
+    /// extensions of one app whose trigger holds code ([`Self::same_app_code_order`]), outside the pinned pair: the
+    /// extension triggers of an insert or delete call whose table code names xRec (`records/insert_delete_xrec.rs`
+    /// `run_insert_delete_ext_trigger`; review of PR 10203 r3, H1). Every other run is flagged from main's declaring set
+    /// ([`Self::note_same_app_ext_order`]).
+    pub(crate) fn note_same_app_code_order(&self, t: &TableDef, name: &str) {
+        self.note_one_app_order(t, name, self.same_app_code_order(&self.ext_triggers(t, name)));
+    }
+
     /// `exts` with what [`same_app_order`] knows of their order, when there are two or more and all are of one app.
     fn one_app_order(&self, exts: Vec<usize>) -> Option<(Vec<usize>, SameAppOrder)> {
         let objects = &self.engine.program.objects;

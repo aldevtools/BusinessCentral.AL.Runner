@@ -75,9 +75,6 @@ macro_rules! ext_trigger_mark {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ExtXrecMiss {
     NotAlStatement,
-    TableNotMeasured,
-    ExtensionApp,
-    ExtensionLayout,
     InTryFunction,
     NoTestMethod,
     TriggerFrame,
@@ -99,11 +96,8 @@ pub(crate) enum ExtXrecMiss {
 }
 
 impl ExtXrecMiss {
-    const ALL: [Self; 21] = [
+    const ALL: [Self; 18] = [
         Self::NotAlStatement,
-        Self::TableNotMeasured,
-        Self::ExtensionApp,
-        Self::ExtensionLayout,
         Self::InTryFunction,
         Self::NoTestMethod,
         Self::TriggerFrame,
@@ -130,13 +124,6 @@ impl ExtXrecMiss {
                 ext_trigger_mark!(
                     "not a statement of AL code on a Record variable: RecordRef, a page, a report or an XmlPort"
                 )
-            }
-            Self::TableNotMeasured => ext_trigger_mark!("the table is not one the corpus measures"),
-            Self::ExtensionApp => {
-                ext_trigger_mark!("an extension of the table is in an app the corpus does not measure")
-            }
-            Self::ExtensionLayout => {
-                ext_trigger_mark!("the count or placement of the table's extensions is not measured")
             }
             Self::InTryFunction => ext_trigger_mark!("the call runs in a TryFunction"),
             Self::NoTestMethod => ext_trigger_mark!("no [Test] method runs below the call"),
