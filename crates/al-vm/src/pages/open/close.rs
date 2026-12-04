@@ -210,6 +210,9 @@ impl Session {
     ) -> Result<Value, Signal> {
         let test_close = std::mem::take(&mut self.pages.test_close);
         self.require_open(st)?;
+        // The close triggers read Rec and the row goes back to the caller: not while the row the page opened on is not pinned
+        // (`opening_row.rs`).
+        self.refuse_unmeasured_opening_row(st)?;
         self.code_inserted_row_at_close(st)?;
         st.borrow_mut().close.close_started();
         self.note_relation_close(st, action, test_close, via_action);
