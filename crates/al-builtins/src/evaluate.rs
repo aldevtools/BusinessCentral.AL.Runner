@@ -1893,6 +1893,24 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
             }
             (Err(why), None) => return unsupported(why.clone()),
         };
+        if let Some(blank) = quoted_blank_member(f, value) {
+            let assume = || crate::assumptions::assume(crate::assumptions::Assumption::TablefilterQuotedBlankKept);
+            match blank {
+                crate::evaluate_table_filter_member::QuotedBlank::BlankMember => {
+                    assume();
+                    conditions.push((f.number, format!("{caption}=' '")));
+                    continue;
+                }
+                // The error text of Evaluate as a statement is not measured.
+                crate::evaluate_table_filter_member::QuotedBlank::NoBlankEnum if ret_used => {
+                    assume();
+                    return Ok(Value::Boolean(false));
+                }
+                crate::evaluate_table_filter_member::QuotedBlank::NoBlankEnum => {
+                    return refuse("`''` on an Enum without a blank member, Evaluate as a statement");
+                }
+            }
+        }
         match table_filter_value(f, value)? {
             Ok(v) => conditions.push((f.number, format!("{caption}={v}"))),
             Err(more) => return reject(c, &format!(" {more}"), "Evaluate:InvalidFilterExpression"),
@@ -1901,6 +1919,24 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
     conditions.sort_by_key(|(n, _)| *n);
     let joined = conditions.into_iter().map(|(_, s)| s).collect::<Vec<_>>().join(",");
     Ok(store_table_filter(a, &format!("{}: {joined}", def.name)))
+}
+
+/// The measured cell of the value `''` (exactly) on an Option or Enum field `f`
+/// ([`crate::evaluate_table_filter_member::quoted_blank`]), `None` for every other value and field.
+fn quoted_blank_member(
+    f: &crate::native::TableFilterField,
+    value: &str,
+) -> Option<crate::evaluate_table_filter_member::QuotedBlank> {
+    use crate::value::RtType;
+    let is_enum = match f.ty {
+        RtType::Enum(_) => true,
+        RtType::Option(_) => false,
+        _ => return None,
+    };
+    match (&f.options, value) {
+        (Ok(Some(members)), "''") => crate::evaluate_table_filter_member::quoted_blank(members, is_enum),
+        _ => None,
+    }
 }
 
 /// The filter `value` of a TableFilter condition on field `f` as the stored text gives it back, `Ok(Err(text))` with the error
@@ -2021,6 +2057,15 @@ fn table_filter_value(f: &crate::native::TableFilterField, value: &str) -> Resul
             refuse()
         }
         // Words joined by `|` are kept as written too (xmlports/shapes-properties/Y67XpTableFilter.al:52 `Note=a|b`).
+        // A word in double quotes is stored without them (corpus PR 1947, TableFilterBlankAndQuoted.al:117 `"A"` gives `A`).
+        RtType::Text(len)
+            if v.strip_prefix('"').and_then(|w| w.strip_suffix('"')).is_some_and(|w| {
+                words(w) && !w.contains(' ') && len.is_none_or(|n| w.chars().count() <= n as usize)
+            }) && v == value =>
+        {
+            crate::assumptions::assume(crate::assumptions::Assumption::TablefilterQuotedCommaTextKept);
+            Ok(Ok(v[1..v.len() - 1].to_string()))
+        }
         RtType::Text(len)
             if (words(v) || (v.contains('|') && v.split('|').all(words)))
                 && v == value
@@ -2035,6 +2080,13 @@ fn table_filter_value(f: &crate::native::TableFilterField, value: &str) -> Resul
             };
             let range = |s: &str| int(s) || s.split_once("..").is_some_and(|(x, y)| int(x) && int(y));
             if v.strip_prefix("<>").is_some_and(int) || v.split('|').all(range) {
+                return Ok(Ok(v.to_string()));
+            }
+            // `>=40` and `>=1` are kept as written (corpus PR 1947, TableFilterBlankAndQuoted.al:134 and :137-138).
+            if v.strip_prefix(">=")
+                .is_some_and(|d| !d.starts_with('0') && d.chars().all(|ch| ch.is_ascii_digit()) && int(d))
+            {
+                crate::assumptions::assume(crate::assumptions::Assumption::TablefilterDecimalAtLeastKept);
                 return Ok(Ok(v.to_string()));
             }
             // A number in quotes is stored without them (corpus:"LT Y67 TF Tests"/TableFilterField_Evaluate_Forms `Id='1'` gives `Id=1`).
@@ -2067,9 +2119,13 @@ fn table_filter_value(f: &crate::native::TableFilterField, value: &str) -> Resul
         // TableFilter_Evaluate_CaptionClassFieldName_SelectsPricedRow, pinned by corpus pull request 1157: `Nominal Price=>=40`
         // selects 42.5, not 17.5, through page Table Filter). Kept as written; that stored form is an assumption. Every other
         // Decimal filter is not pinned.
+        // `>=40.5`, a number with a fraction in the form BC stores it, is kept as written too (corpus PR 1947,
+        // format-evaluate/tablefilter-neutral/TableFilterBlankAndQuoted.al:103).
         RtType::Decimal
-            if v.strip_prefix(">=")
-                .is_some_and(|d| !d.is_empty() && d.len() <= 9 && d.chars().all(|ch| ch.is_ascii_digit())) =>
+            if v.strip_prefix(">=").is_some_and(|d| {
+                (!d.is_empty() && d.len() <= 9 && d.chars().all(|ch| ch.is_ascii_digit()))
+                    || (d.contains('.') && table_filter_decimal(d).as_deref() == Some(d))
+            }) =>
         {
             crate::assumptions::assume(crate::assumptions::Assumption::TablefilterDecimalAtLeastKept);
             Ok(Ok(v.to_string()))
@@ -2077,6 +2133,21 @@ fn table_filter_value(f: &crate::native::TableFilterField, value: &str) -> Resul
         // Decimal values the probe measured (corpus PR 1890, format-evaluate/tablefilter-neutral/TableFilterNameResolveR1.al:864
         // Decimal_Digits and :903 Decimal_Digits_Format9; TableFilterNameResolve.al:348 FieldName_Caption_Forms `Amount=5`), under
         // the assumption tablefilter-name-forms ([`table_filter_decimal`]).
+        // `40..50`, two whole numbers of two digits, is kept as written (corpus PR 1947, TableFilterBlankAndQuoted.al:104).
+        RtType::Decimal
+            if v.split_once("..").is_some_and(|(l, r)| {
+                let two = |d: &str| d.len() == 2 && !d.starts_with('0') && d.bytes().all(|b| b.is_ascii_digit());
+                two(l) && two(r)
+            }) =>
+        {
+            crate::assumptions::assume(crate::assumptions::Assumption::TablefilterDecimalAtLeastKept);
+            Ok(Ok(v.to_string()))
+        }
+        // A whole number in quotes is stored without them (corpus PR 1947, TableFilterBlankAndQuoted.al:105 `'40'` gives `40`).
+        RtType::Decimal if quoted_whole_number(v).is_some() => {
+            crate::assumptions::assume(crate::assumptions::Assumption::TablefilterDecimalAtLeastKept);
+            Ok(Ok(quoted_whole_number(v).unwrap_or_default().to_string()))
+        }
         RtType::Decimal if table_filter_decimal(v).is_some() => {
             crate::assumptions::assume(crate::assumptions::Assumption::TablefilterNameForms);
             Ok(Ok(table_filter_decimal(v).unwrap_or_default()))
@@ -2131,6 +2202,13 @@ fn table_filter_decimal(v: &str) -> Option<String> {
         .ok()
         .filter(|d| !(d.is_zero() && v.starts_with('-')))
         .map(|d| d.normalize().to_string())
+}
+
+/// The number of `'40'`: one or two digits in single quotes, no leading zero (corpus PR 1947, TableFilterBlankAndQuoted.al:105).
+fn quoted_whole_number(v: &str) -> Option<&str> {
+    v.strip_prefix('\'').and_then(|w| w.strip_suffix('\'')).filter(|w| {
+        (1..=2).contains(&w.len()) && !(w.len() == 2 && w.starts_with('0')) && w.bytes().all(|b| b.is_ascii_digit())
+    })
 }
 
 /// The TableFilter field `a[0]` holds `text`; Evaluate answers true.
