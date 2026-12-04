@@ -449,7 +449,7 @@ fn a_temporary_table_keeps_its_rows_and_a_record_its_view() {
     assert_eq!(ours.ascending, theirs.ascending);
 }
 
-fn ref_array(v: Value) -> Rc<RefCell<Vec<Value>>> {
+fn ref_array(v: Value) -> Rc<RefCell<al_builtins::array_cells::ArrayCells>> {
     match v {
         Value::Array(a) => a,
         other => panic!("not an array: {other:?}"),

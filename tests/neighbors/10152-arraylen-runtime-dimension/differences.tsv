@@ -1,0 +1,15 @@
+# key	entry
+NAL Repro InRange::InRange	ASSUMED arraylen-runtime-dimension (corpus PR 1881; issue 10152: BC 28.4 fails with V:[4])
+NAL Repro DimMissing::DimMissing	ASSUMED arraylen-runtime-dimension (corpus PR 1881; issue 10152: BC raises, the test fails with V:[err])
+NAL Repro DimZero::DimZero	ASSUMED arraylen-runtime-dimension (corpus PR 1881; issue 10152)
+NAL Repro OneDim::OneDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881; issue 10152)
+NAL Neighbors::ThreeDim_Text_EveryDimension	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_LocalDim_Text)
+NAL Neighbors::TwoDim_DimMinusOne_ErrorText	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_LocalDim_Integer i2 d-1 text and code)
+NAL Neighbors::OneDim_DimTwo_ErrorText	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_DimForms 1d d2)
+NAL Neighbors::Record_DimAsParameter	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_DimForms param, ArrayLen_LocalDim_Record)
+NAL Neighbors::Code_DimAsExpression	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_DimForms expr)
+NAL Neighbors::Global_RuntimeDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_GlobalDim)
+NAL Neighbors::OneDimVarParam_SmallerArgument_RuntimeDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_OneDimParam_SmallerArgument)
+NAL Neighbors::DecimalDim_AbsWhole	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_DimForms expr abs)
+NAL Neighbors::DecimalDim_AbsOutside	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_DimForms expr abs and expr d+2; Abs keeps the type of its argument)
+NAL Neighbors::ConstDim_OutOfRange_Unchanged	PINNED corpus:"LT SyT Arrays"/ArrayLen_Values the constant dimension folds as on main; main flagged it only because refused tests ran earlier in the same codeunit

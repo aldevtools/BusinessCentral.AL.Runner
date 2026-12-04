@@ -147,6 +147,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `instance_cycles.rs`: Frees the object instances only a reference cycle…
 - `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
 - `value.rs`: Runtime values (ADR-010). Entry: `Value`.
+- `array_cells.rs`: An array value's cells and shape (ADR-085). Entry: `ArrayCells`.
 - `version.rs`: The Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
 - `xml/mod.rs`: XmlDocument, XmlElement, XmlAttribute, XmlText. Entry: `native_for`.

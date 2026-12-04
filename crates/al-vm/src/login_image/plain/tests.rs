@@ -67,14 +67,18 @@ fn every_plain_value_reads_back_identical() {
 #[test]
 fn a_handle_has_no_plain_form() {
     let handles = [
-        Value::Array(Rc::new(RefCell::new(vec![Value::Integer(1)]))),
+        Value::Array(Rc::new(RefCell::new(vec![Value::Integer(1)].into()))),
         Value::Dictionary(Rc::new(RefCell::new(Vec::new()))),
     ];
     for v in handles {
         assert!(Plain::of(&v).is_none(), "{v:?} holds a handle");
     }
     // A filter with a handle in a value has none either.
-    let with_handle = FieldFilter::new(1, FilterExpr::Eq(Value::Array(Rc::new(RefCell::new(Vec::new())))), 0);
+    let with_handle = FieldFilter::new(
+        1,
+        FilterExpr::Eq(Value::Array(Rc::new(RefCell::new(Vec::new().into())))),
+        0,
+    );
     assert!(PlainFilter::of(&with_handle).is_none());
     let nested = FieldFilter::new(
         1,

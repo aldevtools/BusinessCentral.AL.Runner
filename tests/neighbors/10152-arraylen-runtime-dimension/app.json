@@ -1,0 +1,10 @@
+{
+  "id": "3f6b1c2d-4e5a-4b8c-9d10-101520000001",
+  "name": "Neighbors ArrayLen Runtime Dimension",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 68150, "to": 68159 }]
+}

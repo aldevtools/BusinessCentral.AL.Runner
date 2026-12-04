@@ -276,16 +276,79 @@ pub(super) fn lowercase(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Va
 /// `ArrayLen(Array)` of a one-dimensional array: the length of the array the variable holds. A `var` or value
 /// parameter takes the caller's array whatever size it was declared with (corpus:"W7 Var Array": a parameter declared
 /// `array[3]` called with `array[2]` and `array[5]` sees 2 and 5, BC 27.5 and 29.0).
+///
+/// With a dimension (al-sema `lower/array_len.rs`), the dimension comes first, then either the declared length of each
+/// dimension (a variable or a procedure result, whose shape is its declaration), or the array and the declared length of
+/// each dimension of the parameter that holds it. A parameter holds the caller's array, and the array's own shape answers
+/// (collections/ArrayLenShapes.al ArrayLen_Param2D_Var_Transposed, _Reshaped, ArrayLen_Param3D_Var_Reshaped: assumption
+/// `arraylen-runtime-dimension`). A dimension from 1 to the number of dimensions answers its length; any other raises
+/// (collections/Arrays.al:ArrayLen_Values `dim 3 of 2d`, `dim 0`; ArrayLenShapes.al ArrayLen_Result1D `rt d2`).
 pub(super) fn array_len(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
-    match args {
-        // The lowering passes the dimension asked for and the number of dimensions when the dimension is outside the array.
-        [Value::Integer(dim), Value::Integer(n)] => raise(
+    let (dim, lengths) = match &*args {
+        [Value::Array(_)] | [] => return array_len_of(args),
+        [dim, Value::Array(a), declared @ ..] => (dim, own_shape(&a.borrow(), &declared_lengths(declared)?)?),
+        [dim, declared @ ..] => (dim, declared_lengths(declared)?),
+    };
+    let dim = dimension(dim)?;
+    match dim
+        .checked_sub(1)
+        .and_then(|k| usize::try_from(k).ok())
+        .and_then(|k| lengths.get(k))
+    {
+        Some(n) => Ok(Value::Integer(*n as i32)),
+        None => raise(
             format!(
-                "The value of ARRAYLEN parameter 2 is outside of the permitted range. The current value is: {dim}. The permitted range is: from 1 to {n}."
+                "The value of ARRAYLEN parameter 2 is outside of the permitted range. The current value is: {dim}. The permitted range is: from 1 to {}.",
+                lengths.len()
             ),
             "OutsidePermittedRange",
         ),
-        _ => array_len_of(args),
+    }
+}
+
+/// The shape of the array a parameter holds. A shape other than the parameter's declared one answers through the
+/// assumption `arraylen-runtime-dimension`; an array of another number of dimensions does not compile in the measured
+/// shape (must-not-compile 3962 on corpus PR 1881) and is refused in every other.
+fn own_shape(cells: &crate::array_cells::ArrayCells, declared: &[u32]) -> Result<Vec<u32>, Signal> {
+    let Some(dims) = cells.dims() else {
+        return unsupported("ArrayLen of an array whose elements no longer fill its shape");
+    };
+    if dims.len() != declared.len() {
+        return unsupported("ArrayLen of an array held by a parameter of another number of dimensions");
+    }
+    if dims != declared {
+        crate::assumptions::assume(crate::assumptions::Assumption::ArrayLenRuntimeDimension);
+    }
+    Ok(dims.to_vec())
+}
+
+/// The declared length of each dimension, as the lowering passes them.
+fn declared_lengths(declared: &[Value]) -> Result<Vec<u32>, Signal> {
+    declared
+        .iter()
+        .map(|v| match v {
+            Value::Integer(n) => u32::try_from(*n).or_else(|_| unsupported("ArrayLen of a negative declared length")),
+            other => unsupported(format!("ArrayLen with a declared length of {}", other.describe())),
+        })
+        .collect()
+}
+
+/// The dimension argument: an Integer, or a BigInteger, Char, Option, Enum or Decimal of a whole number in the Integer
+/// range, taken as that number; a BigInteger beyond Integer and a Decimal with a fraction raise ConversionCast, with no
+/// rounding (collections/ArrayLenShapes.al ArrayLen_DimType_BigInteger, _Char, _Option, _Enum, _Decimal on corpus PR 1881,
+/// assumption `arraylen-runtime-dimension`). A whole Decimal beyond Integer is not measured.
+fn dimension(v: &Value) -> Result<i32, Signal> {
+    match v {
+        Value::Integer(n) | Value::Option(n, _) | Value::Enum(_, n) => Ok(*n),
+        Value::Char(c) => Ok(i32::from(*c)),
+        Value::BigInteger(_) | Value::Decimal(_) => {
+            match (crate::datefns::int_of(Some(v)), crate::datefns::int_overflow(Some(v))) {
+                (Some(n), _) => Ok(n),
+                (None, Some(text)) => raise(text, "ConversionCast"),
+                (None, None) => unsupported("ArrayLen with a whole Decimal dimension beyond Integer (not measured)"),
+            }
+        }
+        other => unsupported(format!("ArrayLen with a dimension of {}", other.describe())),
     }
 }
 

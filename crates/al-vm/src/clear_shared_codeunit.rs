@@ -197,7 +197,7 @@ impl Session {
         &mut self,
         owner: usize,
         slot: usize,
-        items: &Rc<RefCell<Vec<Value>>>,
+        items: &Rc<RefCell<al_builtins::array_cells::ArrayCells>>,
     ) -> Result<(), Signal> {
         let ty = &self.engine.program.objects[owner].globals[slot].ty;
         let holds: Vec<TempHold> = items.borrow().iter().map(|e| self.temp_hold(e)).collect();
