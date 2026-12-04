@@ -748,6 +748,10 @@ pub struct RecordState {
     /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks it. Clones of the state
     /// keep it; `Reset`, `SetView` and `Clear` end it.
     pub view_assumption: Option<crate::assumptions::Assumption>,
+    /// A failed guarded Insert nulled the SystemId on assumption `failed-insert-system-id-temp-and-with-id` (al-vm
+    /// `records/op_inner.rs` `null_system_id_after_failed_insert`): a read of the SystemId marks it. Clones of the state, `:=`
+    /// and `Copy` keep it; a fetch, `Init`, `Clear`, an Insert and a write of the SystemId end it.
+    pub failed_insert_id: bool,
     /// A by-value copy that did not take its caller's SetAutoCalcFields (al-vm `records/by_value_view.rs`
     /// `measured_auto_calc`): a row read of it that calculates no field marks `by-value-record-no-auto-calc`
     /// (al-vm `flowfields.rs` `auto_calculate`). Clones of the state keep it.
@@ -1523,12 +1527,30 @@ pub struct Buffer {
     /// `Init` ran since the fetch: the fields that were not loaded hold their initial values, and neither a read nor a write
     /// loads them from the row (corpus:"LT R7000 Init After LoadFields", corpus branch al-runtime-rs-staging-r6961).
     pub init: bool,
-    /// A Get under SetLoadFields of the row a full Get through another variable read at this version (`Session::full_get_row`
-    /// in al-vm): the row is fully loaded, so `AreFieldsLoaded` answers true for a field outside `have` (assumption
-    /// `load-fields-full-get-row`). Every other reader keeps the partial buffer's answer. A copy of the buffer keeps it (a
-    /// fetch of the same row that keeps the buffer, a record assignment); a buffer built anew drops it.
-    pub row_cache: bool,
+    /// The record variable whose own Get filled this buffer with a row a full Get had read (al-vm `partial.rs`
+    /// `RowCacheGets`): `AreFieldsLoaded` of that variable answers true. A copy of the buffer into another variable holds
+    /// another variable's handle, and every fetch sets it anew.
+    pub row_cache: RowCacheHolder,
 }
+
+/// [`Buffer::row_cache`]: the variable that holds the row cache's answer. Buffers compare equal whatever it holds.
+#[derive(Debug, Clone, Default)]
+pub struct RowCacheHolder(pub Option<std::rc::Weak<RefCell<RecordState>>>);
+
+impl RowCacheHolder {
+    /// Whether `rec` is the variable that set it. The weak handle keeps the address from being reused.
+    pub fn held_by(&self, rec: &Rc<RefCell<RecordState>>) -> bool {
+        self.0.as_ref().is_some_and(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
+    }
+}
+
+impl PartialEq for RowCacheHolder {
+    fn eq(&self, _: &RowCacheHolder) -> bool {
+        true
+    }
+}
+
+impl Eq for RowCacheHolder {}
 
 /// The fields of a row as it was fetched into a partial buffer (`Buffer::fetched`). Buffers compare equal whatever it holds.
 #[derive(Debug, Clone, Default)]

@@ -278,7 +278,8 @@ codeunit 50976 "NRP LoadFields"
         Commit();
         Item.SetLoadFields(Amount);
         Item.Get('K16');
-        H.Check(Item.AreFieldsLoaded(Kind), 'Kind loaded');
+        // A Commit between the Gets is not measured: main's answer.
+        H.Check(not Item.AreFieldsLoaded(Kind), 'Kind not loaded');
     end;
 
     [Test]

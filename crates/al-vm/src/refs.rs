@@ -1679,6 +1679,7 @@ impl Session {
                     }
                     let order = {
                         let r = rec.borrow();
+                        self.failed_insert_id_read(&r, pos);
                         self.install_row_order(r.table, r.temporary, pos, &r.fields)
                             .or_else(|| self.restamped_read(&r, pos))
                     };

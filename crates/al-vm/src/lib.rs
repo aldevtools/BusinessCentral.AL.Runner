@@ -1325,7 +1325,7 @@ pub struct Session {
     /// What `CaptionClassTranslate` translated in this session: (class text, GlobalLanguage then, caption). Cleared by
     /// `SelectLatestVersion` (types/PSCaptionClass.al:94-115).
     pub(crate) caption_translations: Vec<(String, i32, String)>,
-    /// The rows a full `Get` read in this session (`partial::FullGetRows`).
+    /// The rows a full `Get` read in the running test (`partial::FullGetRows`).
     pub(crate) full_get_rows: partial::FullGetRows,
     /// The (class text, GlobalLanguage) pairs the `CaptionClassTranslate` statement raised the UI Helper event for.
     pub(crate) ui_caption_translated: Vec<(String, i32)>,
@@ -1690,6 +1690,8 @@ impl Session {
     /// tests that write setup rows put the demo values back afterwards (record/QkSetupRows.al), which leaves the
     /// runtime with the install-code row (record/captions/QdCaptionClassAreas.al:798 QF_GLSetup_CorpusRow).
     pub fn start_test_method(&mut self) {
+        // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
+        self.full_get_rows.clear();
         // A test method starts with no permission set of its own assigned: the runner's mock step (131006 OnRun) and
         // its set step clear the assignment first; a test whose lowering was refused leaves none behind. The runner's
         // sets, which its set step assigned just before, stay (`runner_permission_sets`; the test runner calls this

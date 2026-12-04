@@ -1910,14 +1910,16 @@ impl Session {
         let via_get = std::mem::take(&mut self.get_load);
         let via_sysid = std::mem::take(&mut self.sysid_load);
         let via_find = std::mem::take(&mut self.find_load);
+        // The row replaces the SystemId a failed Insert nulled (`failed_insert_id_read`).
+        rec.borrow_mut().failed_insert_id = false;
+        let fresh = rec.borrow().load.buffer.is_none();
+        let cached = self.row_cache_get(rec, &t, &row, via_get && !via_sysid && !via_find, fresh);
         // A temporary record loads every field whatever SetLoadFields asked for (record/load-fields/
         // AreFieldsLoadedUnfetched.al:174-221, partial_name and partial_qty after FindFirst and Get).
-        let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
-        let cached = self.full_get_row(rec, &t, &row, version, via_get && !via_sysid && !via_find);
         if rec.borrow().load.request.is_some() && !rec.borrow().temporary {
             self.note_partial_fetch(rec, &row, via_get)?;
-            if cached && let Some(b) = &mut rec.borrow_mut().load.buffer {
-                b.row_cache = true;
+            if let Some(b) = &mut rec.borrow_mut().load.buffer {
+                b.row_cache.0 = cached.then(|| Rc::downgrade(rec));
             }
         } else {
             let mut r = rec.borrow_mut();
@@ -1930,7 +1932,7 @@ impl Session {
                 missing_loaded: false,
                 fetched: Default::default(),
                 init: false,
-                row_cache: false,
+                row_cache: Default::default(),
             });
             r.load.partial = false;
         }
@@ -1939,6 +1941,7 @@ impl Session {
         // (record/TestFindSetSortKeyModify.al:OwnFilter_ModifiedOutOfIt_FindStillFindsTheRow against misc/lt-probes-needed-3/
         // PnC02Filters.al:FindEqual_OutsideFilter and record/crud/RcAMisc.al:MarkedOnly_With_Find_Get_And_Order).
         let passes = self.row_passes(rec, &t, &row)?;
+        let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
         let entry = self.load_version_entry(&t, rec, version, [via_get, via_sysid, via_find], &pk);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);

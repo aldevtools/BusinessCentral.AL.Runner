@@ -127,7 +127,6 @@ struct BufferNode {
     missing_loaded: bool,
     fetched: Option<NodeId>,
     init: bool,
-    row_cache: bool,
 }
 
 /// `HeldVersion` (al-vm `version_entry.rs`): its shared `VersionSource` with the key frozen, and the copy's own part.
@@ -222,6 +221,7 @@ impl Walker<'_> {
             globals,
             unpinned_buffer,
             view_assumption,
+            failed_insert_id,
             run_page_link,
             page_view,
             rolled_read,
@@ -236,6 +236,9 @@ impl Walker<'_> {
         };
         if *crm {
             return Err(refuse("Record of a CRM table"));
+        }
+        if *failed_insert_id {
+            return Err(refuse("Record whose SystemId a failed Insert nulled on an assumption"));
         }
         if run_page_link.is_some() {
             return Err(refuse("Record with a page link"));
@@ -364,6 +367,12 @@ impl Walker<'_> {
             buffer,
             partial,
         } = l;
+        if buffer.as_ref().is_some_and(|b| b.row_cache.0.is_some()) {
+            return Err(NotImaged::Value {
+                path: path.to_string(),
+                what: "Record holding a row a full Get read (partial.rs `RowCacheGets`)".to_string(),
+            });
+        }
         let buffer = buffer.as_ref().map(|b| {
             let Buffer {
                 have,
@@ -374,7 +383,7 @@ impl Walker<'_> {
                 missing_loaded,
                 fetched,
                 init,
-                row_cache,
+                row_cache: _,
             } = b;
             BufferNode {
                 have: have.clone(),
@@ -386,7 +395,6 @@ impl Walker<'_> {
                 fetched: (fetched.0.as_ref())
                     .map(|r| self.handle(Holder::Row(r.clone()), 1, format!("{path} fetched row"))),
                 init: *init,
-                row_cache: *row_cache,
             }
         });
         Ok(LoadNode {
@@ -578,6 +586,7 @@ impl Maker<'_> {
             page_view: Default::default(),
             codeunit_read: Default::default(),
             rolled_read: Default::default(),
+            failed_insert_id: false,
             auto_calc_dropped: *auto_calc_dropped,
             methods: *methods,
             temp_id,
@@ -596,7 +605,7 @@ impl Maker<'_> {
                 missing_loaded: b.missing_loaded,
                 fetched: FetchedRow(b.fetched.map(|r| self.row(r))),
                 init: b.init,
-                row_cache: b.row_cache,
+                row_cache: Default::default(),
             }),
             partial: l.partial,
         }
