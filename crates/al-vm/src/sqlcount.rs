@@ -735,6 +735,12 @@ impl SqlCounters {
         let assumed = loops(seg)?;
         let (mut sum, mut bound) = (0, false);
         for e in seg {
+            // Corpus PR 1942 (SkSqlPermAsk.al:106, :180, :254, :324) measures SqlStatementsExecuted across a setup ask that
+            // calls ReadPermission; SqlRowsRead across it keeps the dirty segment's answer (assumption
+            // `sql-setup-ask-read-permission`).
+            if counter == SqlCounter::RowsRead && e.assume.contains(&Assumption::SqlSetupAskReadPermission) {
+                return None;
+            }
             sum += match (e.cost, counter) {
                 (Cost::Exact(s, _), SqlCounter::Statements) | (Cost::Statements(s), SqlCounter::Statements) => s,
                 (Cost::Exact(_, r), SqlCounter::RowsRead) => r,

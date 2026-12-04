@@ -282,9 +282,12 @@ impl Session {
 
     /// The bindings of every CaptionClassOwnArea.al pin: its one subscriber is static (:65), so the test binds nothing and the
     /// live bindings are the ones its login left (`only_login_bindings`): Base Application's binder, whose subscribers are of
-    /// table events, so none is an OnResolveCaptionClass subscriber.
+    /// table events, so none is a subscriber of a caption class event the runtime raises (`al_ir::RAISED_CAPTION_CLASS_EVENTS`).
     fn own_area_bindings_pinned(&self) -> bool {
-        self.only_login_bindings() && !self.caption_event_bound("onresolvecaptionclass")
+        self.only_login_bindings()
+            && al_ir::RAISED_CAPTION_CLASS_EVENTS
+                .iter()
+                .all(|event| !self.caption_event_bound(&event.to_ascii_lowercase()))
     }
 
     /// The session facts of the literal Card (CaptionClassOwnArea.al:587-633): language 1033 (`s` at :622), and bindings the pin
