@@ -18,6 +18,7 @@
 mod after_go_to_key;
 mod close;
 mod control_onvalidate;
+mod kept_view;
 mod list_view;
 mod lookup_left;
 mod mode_actions;
@@ -26,6 +27,7 @@ mod stages;
 pub use after_go_to_key::AfterGoToKey;
 pub use close::CloseOutcome;
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
+pub use kept_view::{KeptView, View as KeptPartView};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
 pub use mode_actions::{EarlierOpen, ModeActions};
@@ -741,6 +743,9 @@ pub struct PageState {
     pub marked_refill_in_key: Option<Vec<Value>>,
     /// What a GoToKey that moved a list without OnAfterGetCurrRecord left for the next calls (`after_go_to_key.rs`).
     pub after_goto: AfterGoToKey,
+    /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
+    /// (`kept_view.rs`, `part_kept_view.rs`).
+    pub kept_view: KeptView,
     /// A list opened for edit over an empty view went back to its new-row line after an action stored one row through another
     /// variable: First then reads that row as the list reads it on open (testpage/PnGShowRow.al:223).
     pub empty_list_row_behind: bool,
@@ -1363,6 +1368,7 @@ impl PageState {
         self.factbox_line = Default::default();
         self.factbox_blank_landing = false;
         self.left_view_test_filter = Default::default();
+        self.kept_view = Default::default();
         self.typed_key_dropped = false;
         self.pinned_end = None;
         self.validate_view = Default::default();
