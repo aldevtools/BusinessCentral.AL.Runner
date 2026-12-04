@@ -439,20 +439,20 @@ fn one_declaring_extension_per_app_on_base_applications_table_runs_in_app_order(
     assert_eq!(log, "B=CALLER;D=CALLER;C=CALLER;M1=CALLER;");
 }
 
-/// The same layout on a table 36 of another app published as "Microsoft": the cells measure Base Application's tables
-/// only, so main's answer (orchestrator note on PR 9999's review: objects by app id, not by table id and publisher).
+/// The same layout on a table 36 of another app published as "Microsoft" runs the same way: which table and which apps are
+/// no fact of the xRec (`insert_delete_xrec.rs` `ext_order_miss`; every table the probes ran gave the record at the call,
+/// corpus PR 1885 XRecSitesPurchLineTests.al:94 on Purchase Line, assumption `xrec-insert-delete-call`).
 #[test]
-fn a_table_of_a_measured_id_in_another_microsoft_app_keeps_mains_answer() {
+fn a_table_of_a_measured_id_in_another_microsoft_app_runs_in_app_order() {
     let (got, log) = stand_in_table(36, "e0000000-0000-0000-0000-000000000005", true, 1);
-    assert!(matches!(got, Err(Signal::Unsupported(_))), "{log}");
+    assert!(got.is_ok(), "{got:?} {log}");
+    assert_eq!(log, "B=CALLER;D=CALLER;C=CALLER;M1=CALLER;");
 }
 
-/// One OnAfterInsert extension in the app under test on Customer (table 18), one of `insert_delete_xrec.rs`
-/// `MEASURED_MICROSOFT_TABLES`: on the table of Base Application's app id it runs (corpus PR 1812, XRecPartialMsTests.al).
-/// A table 18 of another app published as "Microsoft" keeps main's answer, the same run (the six tables match by id and
-/// publisher as on main; runner issue 10027 tracks the app-id match).
+/// One OnAfterInsert extension in the app under test on Customer (table 18): on the table of Base Application's app id it
+/// runs (corpus PR 1812, XRecPartialMsTests.al), and on a table 18 of another app published as "Microsoft" the same.
 #[test]
-fn customer_of_another_microsoft_app_keeps_mains_answer() {
+fn customer_of_any_microsoft_app_runs() {
     for ms in [al_ir::BASE_APPLICATION_APP_ID, "e0000000-0000-0000-0000-000000000005"] {
         let (got, log) = stand_in_table(18, ms, false, 1);
         assert!(got.is_ok(), "{ms}: {got:?} {log}");

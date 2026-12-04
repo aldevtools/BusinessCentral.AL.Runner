@@ -123,6 +123,31 @@ pub(crate) struct ValidateRun {
     /// The event publishers (object, routine) AL code raised since the Validate started, each with how often
     /// (`Session::note_raise_under_validate`); read by `routes_subscriber_set` (xrec_route_cells.rs).
     pub(crate) raises: Vec<(usize, usize, u32)>,
+    /// The touches and whole writes of the record while no Validate of it nested in this one ran: what this Validate's own
+    /// level did, each nested Validate seen only as its own touch (`Session::validated_by_codeunit_steps`, xrec_route_cells.rs).
+    pub(crate) own_level: OwnLevel,
+}
+
+/// What a running Validate's own level did to the record (`ValidateRun::own_level`), every touch kept in order.
+#[derive(Default)]
+pub(crate) struct OwnLevel {
+    pub(crate) touches: Vec<Touch>,
+    /// Where another record's fields replaced the record's own (`Session::note_fields_from_other_record`): each a `Touch`
+    /// without a record method, with its writer.
+    pub(crate) whole_writes: Vec<(Touch, WholeWriter)>,
+}
+
+/// The writer of a whole record into a record variable (`Session::note_fields_from_other_record`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum WholeWriter {
+    /// An assignment or a write-back (`interp.rs` `write_as_general`).
+    Assignment,
+    /// `Record.TransferFields` (`recmeta.rs`).
+    TransferFields,
+    /// `RecordRef.SetTable` (`refs.rs`).
+    SetTable,
+    /// `Page.GetRecord` (`page_get_record.rs`) and `Page.SetSelectionFilter` (`pageops.rs`).
+    Page,
 }
 
 /// How many touches a `ValidateRun` keeps: one more than the longest sequence a cell measured (`xrec_route_cells.rs`
@@ -235,6 +260,7 @@ impl Session {
             whole_write: false,
             version_at_start: rec.borrow().version_entry.0.as_ref().map(|h| Rc::clone(&h.source)),
             raises: Vec::new(),
+            own_level: OwnLevel::default(),
         });
         let r = hooks(self);
         self.validate_sites.pop();
@@ -393,23 +419,40 @@ impl Session {
 
     /// Notes the touch `op` (`validate`: the Validate's field, site and value) on each running Validate of `rec`.
     fn mark_validates_touched(&mut self, rec: &Rec, op: Option<RecordOp>, validate: Option<ValidateCall>) {
+        let touch = self.touch_here(op, validate);
+        self.for_each_validate_of(rec, |v, innermost| {
+            if v.touches.len() < TOUCHES_KEPT {
+                v.touches.push(touch);
+            }
+            if innermost {
+                v.own_level.touches.push(touch);
+            }
+        });
+    }
+
+    /// Runs `note` on each running Validate of `rec`, telling it whether it is the innermost one (`ValidateRun::own_level`).
+    fn for_each_validate_of(&mut self, rec: &Rec, mut note: impl FnMut(&mut ValidateRun, bool)) {
         let handle = Rc::as_ptr(rec) as usize;
-        let depth = self.call_stack.len();
+        let innermost = self.validate_sites.iter().rposition(|v| v.handle == handle);
+        for (i, v) in self.validate_sites.iter_mut().enumerate() {
+            if v.handle == handle {
+                note(v, Some(i) == innermost);
+            }
+        }
+    }
+
+    /// The touch `op` (`validate`: the Validate's field, site and value) called by the innermost frame.
+    fn touch_here(&self, op: Option<RecordOp>, validate: Option<ValidateCall>) -> Touch {
         let caller = self
             .frames
             .last()
             .zip(self.call_stack.last())
             .map(|(&o, f)| (o, f.routine, f.event));
-        let touch = Touch {
+        Touch {
             op,
-            depth,
+            depth: self.call_stack.len(),
             caller,
             validate,
-        };
-        for v in self.validate_sites.iter_mut().filter(|v| v.handle == handle) {
-            if v.touches.len() < TOUCHES_KEPT {
-                v.touches.push(touch);
-            }
         }
     }
 
@@ -420,8 +463,14 @@ impl Session {
     /// `Page.SetSelectionFilter` (`pageops.rs`). It also notes the write on a running `Insert(true)` or `Delete(true)` of `rec`
     /// (`Session::note_ext_before_touch`). An assignment then puts its source's version in place of the marked one. Returns
     /// the fields it replaced.
-    pub(crate) fn replace_record_fields(&mut self, rec: &Rec, d: &mut RecordState, fields: Fields) -> Fields {
-        self.note_fields_from_other_record(rec, d);
+    pub(crate) fn replace_record_fields(
+        &mut self,
+        rec: &Rec,
+        d: &mut RecordState,
+        fields: Fields,
+        writer: WholeWriter,
+    ) -> Fields {
+        self.note_fields_from_other_record(rec, d, writer);
         self.end_codeunit_read_in(None, d);
         self.note_record_touch(None, rec, &[]);
         std::mem::replace(&mut d.fields, fields)
@@ -431,11 +480,14 @@ impl Session {
     /// on every running Validate of `rec` (`ValidateRun::whole_write`), on the buffer's row version
     /// (`HeldVersion::fields_replaced`) and on the buffer (`RecordState::fields_from_other`, until a `Clear`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
     /// (`recmeta.rs`), which keeps the version unless it takes the key from a record of the same table.
-    pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState) {
-        let handle = Rc::as_ptr(rec) as usize;
-        for v in self.validate_sites.iter_mut().filter(|v| v.handle == handle) {
+    pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState, writer: WholeWriter) {
+        let write = self.touch_here(None, None);
+        self.for_each_validate_of(rec, |v, innermost| {
             v.whole_write = true;
-        }
+            if innermost {
+                v.own_level.whole_writes.push((write, writer));
+            }
+        });
         if let Some(h) = d.version_entry.0.as_mut() {
             h.fields_replaced = true;
         }
