@@ -94,6 +94,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption: which member it names. Entry: `blank_text`.
 - `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid local or `var` parameter of the hex-group text .NET's `Guid.ToString("X")` writes… Entry: `read`, `NUMBERS`.
 - `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: which field a condition names, and the MetadataNotFound and FieldNotFound texts. Entries: `field`, `unknown_table`, `field_not_found`.
+- `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: one condition's filter value as stored, by field type, or BC's error text. Entry: `table_filter_value`.
 - `evaluate/translated_caption.rs`: `Evaluate` into an Option field whose OptionCaption a translation file changes: the text read (`translated_member_text`) and the da-DK probe shapes read against the translated captions (`field`).
 - `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
