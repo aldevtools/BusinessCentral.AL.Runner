@@ -1479,10 +1479,17 @@ pub const EXT_MIRROR_DROP: &str = "true";
 /// with a lower object id has a control on the variable that writes it.
 pub const EXT_MIRROR_DEAD: &str = "dead";
 
-/// The property that marks a control of a reportextension that changes the run and writes a variable of the base report, the
-/// only extension with a control on it (al-sema `ext_mirror`): a SaveValues close stores the variable with the base's variables
-/// (al-vm `var_slots`).
+/// The property that marks a control of a reportextension on a variable of the base report that a SaveValues close stores with
+/// the base's variables (al-sema `ext_mirror`; al-vm `var_slots`). Its value names the closes that are measured:
+/// `EXT_MIRROR_SAVED_AS_XML` or `EXT_MIRROR_SAVED_OK`.
 pub const EXT_MIRROR_SAVED_PROPERTY: &str = "__ext_mirror_saved";
+
+/// `EXT_MIRROR_SAVED_PROPERTY` of a control whose store is measured for the SaveAsXml close only.
+pub const EXT_MIRROR_SAVED_AS_XML: &str = "SaveAsXml";
+
+/// `EXT_MIRROR_SAVED_PROPERTY` of a control whose store is measured for the SaveAsXml and the OK close (al-vm
+/// `refuse_ext_save_values_close` serves the OK close of a page whose run-changing controls all have it).
+pub const EXT_MIRROR_SAVED_OK: &str = "OK";
 
 /// The property under which a report's `properties` keep its request page's own `Caption` as written (the report's `Caption`,
 /// when it declares one, wins under `Caption`). `RequestOptionsPage.Caption` reads it (al-vm `reports.rs`).

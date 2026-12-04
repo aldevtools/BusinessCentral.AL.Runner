@@ -1144,8 +1144,8 @@ impl Session {
                             .is_some_and(|g| g.name == name)
                     })
             }) else {
-                // Looked up after the variables: a control named like its variable is seeded by that name (main's answer,
-                // al-sema `ext_mirror`).
+                // Looked up after the variables: a control named like its variable is seeded by that name, both controls
+                // show it (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1254-:1711; al-sema `ext_mirror`).
                 if dead_ext_control_named(page, &name) {
                     continue;
                 }
