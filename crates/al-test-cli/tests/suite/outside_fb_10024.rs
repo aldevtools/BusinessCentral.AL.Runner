@@ -12,7 +12,9 @@
 //! - corpus pull request 1909, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al, 1901's landing page without
 //!   the page properties with those facts together, 24 of 24 green on BC 29.1 in 3 runs;
 //! - corpus pull request 1915, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al, the same page with the other 52
-//!   sets of the six facts, 312 of 312 green on BC 29.1 in 3 runs.
+//!   sets of the six facts, 312 of 312 green on BC 29.1 in 3 runs;
+//! - corpus pull request 1923, merged at 8a836467, not pinned yet: ListNewLineExtraCodeCodedSortedViewLiteralRelationShapes.al, the shapes beside the
+//!   literal pair and a relation on the sorted pages, 119 of 119 green on BC 29.1 in 3 runs and on BC 27.5, 28.5 and 29.0.
 //!
 //! The probes and the neighbor files (Neighbors.al, FactNeighbors.al) are read from the neighbor app. Delete this file
 //! when the pins are in the corpus.
@@ -121,49 +123,42 @@ fn issue_10040_facts_in_any_set_beside_a_relation_on_a_sorted_page_cells() {
     }
 }
 
-/// The shapes beside the six facts no cell measures (FactNeighbors.al): not measured this round; BC 29.1 shows and saves the
-/// row in each (3 runs of 3), and the head keeps main's refusal at the landing's refresh. Each test of LT QF0 is the first
-/// cell of LT NT8 on its page: a fifth plain control with a Caption, an action group, a promoted actionref, a ToolTip on a
-/// plain control, a Caption on the landing control, a Caption on the second FactBox's page, the captioned first FactBox's
-/// page beside a fifth plain control, a Caption on a plain control beside a third action, a Caption on a plain control beside
-/// an action without its OnAction, a Caption on a plain control with Editable = false, a Caption on a plain control without
-/// its ApplicationArea, a Caption on a plain control beside the variable's control without Editable = false, a Caption on a
-/// plain control beside the Status control bound to an Integer field and beside the Mark control bound to a field with its own
-/// OnValidate (both with the readings BC gives) and beside the variable declared as Text[10], and the literal pair
-/// before the landing control (right after the repeater, and after the Note control), before a second control with an
-/// OnValidate of its own ahead of the Value control, right after the Value control and after the last control, the Note
-/// control before the landing control, the Note control after the Status control (only Mark between the landing control
-/// and the pair), the Shown control with an OnValidate of its own after the Value control, a second control of the Note
-/// field after the Status control, an OnValidate on the Kind control, the Kind control without Editable = false, and the
-/// Kind control right after the Value control, and with no fact: the Status control bound to an Integer field, the Mark
-/// control bound to a field with its own OnValidate or to the Note field (each with the reading BC gives), the variable
-/// declared as Text[10], a second control of the variable after the Kind control, the Note control with Editable = false,
-/// the Shown control and the Kind control without ApplicationArea, the Note and Shown controls swapped, the Remark control
-/// over Note, over Sort No. or without ApplicationArea, the Value control over Mark (with the readings BC gives), and the
-/// landing control or the Value control without ApplicationArea. The tests of LT QG0 are the first cell of LT NT9 with a Caption on a plain control of the later-relation page,
-/// and with the Note control and the literal pair right before its landing control. The tests of LT QM0 are the first cell
-/// of LT NH7 on its page with the page properties with a ToolTip on a plain control, a Caption on an action, a promoted
-/// actionref, a Caption on the first FactBox's page, or the landing control's StyleExpr on a page variable; the tests of
-/// LT QN0 the first cell of LT NH8 on its page with the page properties with the Value control's Editable variable alone
-/// (without Lookup and its ToolTip) or its Editable a comparison of a field of Rec. LT QH0 to LT QK0 copy the fixtures of LT QA0 and
-/// the bare landing page with one table field changed, each with the first cell of LT NT8: the Remark field a Code, the
-/// Remark field with an OnValidate of its own, the Value field a Code, and the Value field with an OnValidate of its own;
-/// LT QL0 copies the fixtures and the page of LT NT9 with the Name field a Code, with the first cell of LT NT9. The test of
-/// LT QP0 is the first cell of LT NT9 on its page with the relation of two key links and no const (2/0), a count 1722
-/// measures without the literal pair only.
+/// The probe of corpus pull request 1923 (merged at 8a836467, not pinned yet), whole: the shapes beside the literal pair and a relation on the sorted pages.
+const SHAPES: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationShapes.al");
+
+/// The cells of corpus pull request 1923 pass, flagged with the literal entry: 1901's landing page without the page
+/// properties with one change each (LT RF0), its later-relation page with one change each (LT RG0), the Remark or Value field
+/// a Code or with an OnValidate of its own (LT RH0 to LT RK0), the Name field a Code beside the later relation (LT RL0), and
+/// 1901's pages with the page properties with one change each (LT RM0 beside the landing relation, LT RN0 beside the later
+/// one).
 #[test]
-fn issue_10040_facts_off_the_measured_landing_page_keep_main() {
-    let source = format!("{SETS}\n{RELATION}\n{FACTS}");
-    refused(&source, "LT QF0 Nb Tests", 42, MAIN_REFUSAL);
-    refused(&source, "LT QG0 Nb Tests", 2, MAIN_REFUSAL);
-    refused(&source, "LT QM0 Tests", 5, MAIN_REFUSAL);
-    refused(&source, "LT QN0 Tests", 2, MAIN_REFUSAL);
-    refused(&source, "LT QP0 Tests", 1, MAIN_REFUSAL);
-    for prefix in ["QH0", "QI0", "QJ0", "QK0", "QL0"] {
-        refused(&source, &format!("LT {prefix} Tests"), 1, MAIN_REFUSAL);
+fn issue_10040_shapes_beside_a_literal_and_a_relation_on_a_sorted_page_cells() {
+    for (prefix, count) in [
+        ("RF0", 61),
+        ("RG0", 19),
+        ("RH0", 1),
+        ("RI0", 1),
+        ("RJ0", 1),
+        ("RK0", 6),
+        ("RL0", 6),
+        ("RM0", 12),
+        ("RN0", 12),
+    ] {
+        passes_flagged(SHAPES, &format!("LT {prefix} Tests"), count);
     }
 }
 
-/// The neighbors of the six facts, with BC's answer (BC 29.1); they use the fixtures of 1915 (LT QA0) and of 1901 (LT NH7, LT
-/// NT9).
+/// The neighbors that no cell measures (FactNeighbors.al), with BC's answer (BC 29.1, 3 runs of 3); the head keeps main's
+/// refusal at the landing's refresh. The test of LT QP0 is the first cell of LT NT9 on its page with the relation of two key
+/// links and no const (2/0), a count 1722 measures without the literal pair only; the test of LT QQ0 is the same cell on
+/// LT NT9's own page with Style = Strong on the Note control, a literal property 1923 does not measure beside the relation.
+#[test]
+fn issue_10040_shapes_off_the_measured_pages_keep_main() {
+    let source = format!("{RELATION}\n{FACTS}");
+    refused(&source, "LT QP0 Tests", 1, MAIN_REFUSAL);
+    refused(&source, "LT QQ0 Tests", 1, MAIN_REFUSAL);
+}
+
+/// The neighbors of the shapes, with BC's answer (BC 29.1); they use the fixtures of 1901 (LT NT9).
 const FACTS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/FactNeighbors.al");
