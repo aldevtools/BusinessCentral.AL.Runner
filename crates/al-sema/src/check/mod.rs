@@ -1328,9 +1328,7 @@ pub(crate) fn one_char_literal(node: &SyntaxNode) -> bool {
     let Some(tok) = al_syntax::ast::significant_green_tokens(node).find(|t| t.kind() == SyntaxKind::StringLit) else {
         return false;
     };
-    let text = tok.text();
-    text.get(1..text.len().saturating_sub(1))
-        .is_some_and(|inner| inner.replace("''", "'").chars().count() == 1)
+    al_syntax::ast::string_lit_text(tok.text()).chars().count() == 1
 }
 
 /// The `for` loops over a Char or an Integer variable whose bounds are one-character literals, the shapes language/ForCharBounds.al

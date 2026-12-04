@@ -67,6 +67,11 @@ question, choose the better long-term solution over the quicker one.
      real BC, or an outside reporter's own repro (cite it; the probe is still written). Partner test
      suites never count.
    - The assumption covers only the shapes its evidence measures. Every other shape refuses.
+   - A shape is one source, transfer or boundary applied to one value type and state (owner,
+     2026-12-03). A chain of measured shapes is measured: it cites its steps' pins and carries all
+     their assumption ids. An unmeasured step still refuses. Depth and hop count are never shapes, and neither is the app of
+     the code a value passes through. Where the app decides a step's own result (extension order, an
+     object of another app), that step is its own shape.
    - When a corpus bump pins the probe, delete the assumption and cite the pin. If the probe
      disagrees, fix the code. The probe always wins.
    - No probe written: refuse. Never run a behavior that has neither a pin nor an assumption id.
