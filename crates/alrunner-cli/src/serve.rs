@@ -86,13 +86,14 @@ const LIST_TESTS_FIELDS: &[&str] = &["command", "sourcePaths", "packagePaths"];
 /// The wire format, as v2's (`protocolVersion` of a `runTests` summary and of `capabilities`).
 const PROTOCOL_VERSION: u32 = 2;
 /// What `capabilities` names (al-runner issue 10243): the protocol additions a client may check before it uses one, in
-/// the order they were added. A name stays as long as its addition does. `testLineMessages`: `messages` on the `test`
-/// lines of `runTests` (al-runner issue 9984); `executeCodeWithSourcePaths`: `execute` with `code` and `sourcePaths`
-/// (issue 9987); `announcePhases`: the `runTests` field (issue 10244); `listTests`: the command (issue 10245);
+/// the order they were added. A name stays as long as its addition does (ADR-028, amendment 2026-12-04).
+/// `testLineMessages`: `messages` on the `test` lines of `runTests` (al-runner issue 9984); `executeCodeWithSourcePaths`:
+/// `execute` with `code` and `sourcePaths` (issue 9987); `announcePhases`: the `runTests` field (issue 10244); `listTests`: the command (issue 10245);
 /// `cancelStopsRunningTest`: `cancel` stops the running test of a `runTests` (issue 10247); `testsExact`: the
 /// `runTests` field (issue 10248); `executeCompilationErrors`: `compilationErrors` on `execute` (issue 10250);
 /// `absoluteCompilationErrorFiles`: `file` in `compilationErrors` is absolute (issue 10251);
-/// `compileErrorsBeforeNoTest`: exit 3 wins over exit 6 (issue 10252).
+/// `compileErrorsBeforeNoTest`: exit 6 is decided after the setup and the compile, so a setup error or exit 3 wins over it
+/// (issue 10252).
 const CAPABILITIES: &[&str] = &[
     "testLineMessages",
     "executeCodeWithSourcePaths",

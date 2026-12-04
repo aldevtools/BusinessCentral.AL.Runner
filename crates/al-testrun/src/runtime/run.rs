@@ -1329,10 +1329,6 @@ fn run_codeunit_inner(
                             }
                             // A refused test did not run: what it wrote before the refusal must not
                             // reach the next test of the codeunit, nor the session language or WorkDate it set.
-                            Err(Signal::Unsupported(_)) if crate::events::cancelled() => {
-                                crate::stopped_state::roll_back_refused_test(session, carried);
-                                Outcome::NotRun("cancelled".into())
-                            }
                             Err(Signal::Unsupported(r)) => {
                                 crate::stopped_state::roll_back_refused_test(session, carried);
                                 Outcome::NotRun(not_run_reason(r))
@@ -2136,10 +2132,13 @@ fn watched_stops(execute: bool) -> Vec<Arc<std::sync::atomic::AtomicBool>> {
     crate::events::cancel_flag().into_iter().chain(halt).collect()
 }
 
-/// The reason of a test refused with `r`: the run's memory limit when the run stopped there and stopped this test.
+/// The reason of a test refused with `r`. When the runner stopped this test (`al_vm::STOPPED`): the run's memory limit
+/// when the run stopped there, else "cancelled" when the run was cancelled (al-runner issue 10247). Any other refusal,
+/// a runtime panic among them, keeps its own reason.
 fn not_run_reason(r: Refusal) -> String {
     match crate::events::halted() {
         Some(why) if r == al_vm::STOPPED => why,
+        _ if r == al_vm::STOPPED && crate::events::cancelled() => "cancelled".into(),
         _ => r.into_reason(),
     }
 }
@@ -2492,8 +2491,24 @@ fn app_install_marks(
 
 #[cfg(test)]
 mod tests {
-    use super::{Stopped, WATCHDOG_POLL, Watchdog, stop_by};
+    use super::{Stopped, WATCHDOG_POLL, Watchdog, not_run_reason, stop_by};
     use std::sync::Arc;
+
+    /// A cancel names only the test it stopped (al-runner issue 10247): once `cancel` is set, a test the runner stopped
+    /// reads "cancelled", and a test refused for its own reason, a runtime panic among them, keeps that reason.
+    #[test]
+    fn a_cancel_names_the_test_it_stopped_and_keeps_every_other_reason() {
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        crate::events::install(crate::events::Hooks {
+            cancel: Some(cancel),
+            ..Default::default()
+        });
+        let stopped = not_run_reason(al_vm::STOPPED.into());
+        let panicked = not_run_reason("runtime panic (bug): boom".into());
+        crate::events::uninstall();
+        assert_eq!(stopped, "cancelled");
+        assert_eq!(panicked, "runtime panic (bug): boom");
+    }
 
     /// The limit counts the CPU time of the test thread: a thread that waits is not stopped at the
     /// limit (the machine's load must not decide an outcome), one that computes is.
