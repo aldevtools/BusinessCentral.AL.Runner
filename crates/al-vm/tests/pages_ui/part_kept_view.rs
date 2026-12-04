@@ -358,6 +358,28 @@ fn the_probe_card_shows_no_row_after_the_move() {
     assert_eq!(text(run_in(SRC, "C", "Measured")), "no row");
 }
 
+/// The reporter's repro of al-runner issue 10255: the probe's card and part over tables classified as CustomerContent.
+#[test]
+fn the_reporters_tables_show_no_row_after_the_move() {
+    let src = SRC.replace(
+        "DataClassification = SystemMetadata;",
+        "DataClassification = CustomerContent;",
+    );
+    assert_eq!(text(run_in(&src, "C", "Measured")), "no row");
+}
+
+/// A card with one more field whose part refills with CurrPage.Update(true): two facts flipped at once, a shape the probe
+/// does not measure.
+#[test]
+fn a_wide_card_over_a_part_that_saves_is_refused() {
+    let (head, tail) = SRC.split_at(SRC.find("page 69974").unwrap());
+    let src = format!(
+        "{head}{}",
+        tail.replacen("part(Lines; \"KV Lines\")", "part(Lines; \"KV Save Lines\")", 1)
+    );
+    refused_in(&src, "WideCard");
+}
+
 /// PartRefillCurrRec.al GoToRecord_WideCard_RefillOnI1_PartFindsNoRow: the card with one more field bound to Rec.
 #[test]
 fn a_card_with_one_more_field_shows_no_row_after_the_move() {

@@ -90,9 +90,19 @@ const REFILL: &str = "\"«P»\".Refill: begin Rec.Reset(); Rec.SetRange(field#0,
      true; Rec.\"Hide Line by Filter\" := false; Rec.Insert(); Rec.SetRange(field#2, true); Rec.SetRange(field#3, true); \
      Rec.SetRange(field#4, false); ";
 
-/// The end of `REFILL` in page 91143 "PG PRC Lines" and in page 91160 "PG PRC Save Lines" (the save card, page 91161, is
-/// `CARD` over it).
-const REFILL_ENDS: [&str; 2] = ["CurrPage.Update(false); end", "CurrPage.Update(true); end"];
+/// The end of `REFILL` in page 91143 "PG PRC Lines".
+const UPDATE_FALSE: &str = "CurrPage.Update(false); end";
+
+/// The end of `REFILL` in page 91160 "PG PRC Save Lines" (the save card, page 91161, is `CARD` over it).
+const UPDATE_TRUE: &str = "CurrPage.Update(true); end";
+
+/// The reporter's tables "Repro Refill Host" and "Repro Refill Row" of al-runner issue 10255 read as the probe's, classified
+/// as CustomerContent.
+const REPORTER_CLASS: &str = "DataClassification = CustomerContent";
+
+/// A measured cell's pages: the host's lines, the part's lines, the end of the part's `REFILL`, and the host's and the
+/// part's table lines.
+type Shape<'a> = (&'a [&'a str], &'a [&'a str], &'a str, (&'a [&'a str], &'a [&'a str]));
 
 impl Session {
     /// Whether `host` and its part `child` (control `idx`) are the pages of a cell over its tables, compared line for line
@@ -111,23 +121,32 @@ impl Session {
         let mut wide_card = CARD.to_vec();
         wide_card.insert(7, WIDE_FIELD);
         let stored_part: Vec<&str> = TEMPORARY_PART.into_iter().filter(|l| *l != TEMPORARY_PART[2]).collect();
-        let shapes: [(&[&str], &[&str]); 5] = [
-            (&CARD, &TEMPORARY_PART),
-            (&CARD, &stored_part),
-            (&quiet_card, &TEMPORARY_PART),
-            (&wide_card, &TEMPORARY_PART),
-            (&ACTION_CARD, &TEMPORARY_PART),
+        let mut reporter_host = HOST_TABLE;
+        reporter_host[0] = REPORTER_CLASS;
+        let mut reporter_row = ROW_TABLE;
+        reporter_row[0] = REPORTER_CLASS;
+        let probe_tables = (&HOST_TABLE[..], &ROW_TABLE[..]);
+        // One row per measured page pair, each with its refill's end and its tables.
+        let shapes: [Shape; 7] = [
+            (&CARD, &TEMPORARY_PART, UPDATE_FALSE, probe_tables),
+            (&CARD, &stored_part, UPDATE_FALSE, probe_tables),
+            (&quiet_card, &TEMPORARY_PART, UPDATE_FALSE, probe_tables),
+            (&wide_card, &TEMPORARY_PART, UPDATE_FALSE, probe_tables),
+            (&ACTION_CARD, &TEMPORARY_PART, UPDATE_FALSE, probe_tables),
+            (&CARD, &TEMPORARY_PART, UPDATE_TRUE, probe_tables),
+            (&CARD, &TEMPORARY_PART, UPDATE_FALSE, (&reporter_host, &reporter_row)),
         ];
-        let refills = REFILL_ENDS.map(|end| format!("{REFILL}{end}"));
-        let refills = refills.each_ref().map(String::as_str);
-        shapes.iter().any(|(host_lines, part_lines)| {
-            let mut names = Names::default();
-            let mut callees: Callees = Vec::new();
-            page_is(&engine, host_object, host_lines, &mut callees, &mut names)
-                && page_is(&engine, part_object, part_lines, &mut Vec::new(), &mut names)
-                && table_is(&engine, host_table, &HOST_TABLE, &mut Vec::new(), &mut names)
-                && table_is(&engine, part_table, &ROW_TABLE, &mut Vec::new(), &mut names)
-                && callees_with_calls_are(&engine, &callees, &refills, &mut names)
-        })
+        shapes.iter().any(
+            |&(host_lines, part_lines, update, (host_table_lines, part_table_lines))| {
+                let refill = format!("{REFILL}{update}");
+                let mut names = Names::default();
+                let mut callees: Callees = Vec::new();
+                page_is(&engine, host_object, host_lines, &mut callees, &mut names)
+                    && page_is(&engine, part_object, part_lines, &mut Vec::new(), &mut names)
+                    && table_is(&engine, host_table, host_table_lines, &mut Vec::new(), &mut names)
+                    && table_is(&engine, part_table, part_table_lines, &mut Vec::new(), &mut names)
+                    && callees_with_calls_are(&engine, &callees, &[refill.as_str()], &mut names)
+            },
+        )
     }
 }
