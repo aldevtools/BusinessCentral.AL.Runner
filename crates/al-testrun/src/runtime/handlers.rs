@@ -53,7 +53,7 @@ pub(crate) fn test_roots(lowered: &Lowered, oi: usize, routine: usize) -> Vec<(u
 
 /// The routines test codeunit `oi` starts AL code from: its `[Test]` methods, its `OnRun` trigger with `onrun`, and the
 /// handler functions its tests name ([`test_roots`]). With `test_roots`, the one root list of a test codeunit's static
-/// reach (`chain.rs`, `corpus.rs` `reaches_session_storage`, `strict_taint.rs`, `not_run_link.rs`; the per-test walks of
+/// reach (`chain.rs`, `strict_taint.rs`, `not_run_link.rs`; the per-test walks of
 /// `run.rs` take [`test_roots`]).
 pub(crate) fn unit_roots(lowered: &Lowered, oi: usize, onrun: bool) -> Vec<(usize, usize)> {
     let o = &lowered.program.objects[oi];
