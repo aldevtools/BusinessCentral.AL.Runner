@@ -49,10 +49,10 @@ impl Session {
         let page_run = self.page_run_close(st, action, false, true)?;
         let format_procedures = self.format_procedures_close_saves(st)?;
         let (r, origin) = self.traced(st, |s| s.close_with(st, action, false, false));
-        let r = self.open_new_card_close_code(st, r);
-        if let Some(r) = self.after_failed_close_save(st, &r) {
-            return r;
-        }
+        let r = match self.after_failed_close_save(st, r) {
+            std::ops::ControlFlow::Break(r) => return r,
+            std::ops::ControlFlow::Continue(r) => r,
+        };
         // A refused TestPage.Close() leaves the variable not open all the same (corpus
         // testpage/TestPageCloseVeto_Tests.al: PlainVeto_SecondCloseRaisesNotOpen), and so does an error of OnQueryClosePage
         // shown as an unhandled message (testpage/CcPageLeads.al:611-621 TriggerError_OnQueryClosePage).

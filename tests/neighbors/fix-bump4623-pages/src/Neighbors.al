@@ -401,8 +401,8 @@ page 74872 "N Nav Temp Three"
         Log: Codeunit "N Log";
 }
 
-// Rec on the first of two rows
-page 74873 "N Nav Temp Two First"
+// two rows inserted in descending key order: Rec on the first row of the view, not the last
+page 74873 "N Nav Temp Two Desc"
 {
     PageType = NavigatePage;
     SourceTable = "N Numbered";
@@ -420,14 +420,13 @@ page 74873 "N Nav Temp Two First"
     trigger OnOpenPage()
     begin
         Rec.Init();
-        Rec.No := 1;
-        Rec.Label := 'first';
-        Rec.Insert();
-        Rec.Init();
         Rec.No := 2;
         Rec.Label := 'second';
         Rec.Insert();
-        Rec.FindFirst();
+        Rec.Init();
+        Rec.No := 1;
+        Rec.Label := 'first';
+        Rec.Insert();
     end;
 
     trigger OnClosePage()
@@ -439,8 +438,8 @@ page 74873 "N Nav Temp Two First"
         Log: Codeunit "N Log";
 }
 
-// Rec filtered
-page 74874 "N Nav Temp Filtered"
+// OnOpenPage holds a SetRange after the insert
+page 74874 "N Nav Temp Open SetRange"
 {
     PageType = NavigatePage;
     SourceTable = "N Setting";
@@ -748,6 +747,126 @@ page 74882 "N Kind Table Trigger"
         Log: Codeunit "N Log";
 }
 
+codeunit 74854 "N Log Publisher"
+{
+    [IntegrationEvent(false, false)]
+    procedure OnLogged(Entry: Text)
+    begin
+    end;
+}
+
+codeunit 74853 "N Log Publisher Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"N Log Publisher", 'OnLogged', '', false, false)]
+    local procedure LogIt(Entry: Text)
+    var
+        L: Codeunit "N Log";
+    begin
+        L.Add('sub:' + Entry);
+    end;
+}
+
+// copy of probe page 64864 whose OnAfterGetCurrRecord also calls a page procedure that assigns Rec
+page 74883 "N Nav Temp Call Sets Rec"
+{
+    PageType = NavigatePage;
+    SourceTable = "N Setting";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Label; Rec.Label) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec.Insert();
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C:' + Rec.Label);
+        SetIt();
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Log.Add('M:' + Rec.Label);
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    begin
+        Log.Add('X:' + Format(Rec.Count()) + ':' + Rec.Label);
+    end;
+
+    procedure SetIt()
+    begin
+        Rec := Other;
+    end;
+
+    var
+        Log: Codeunit "N Log";
+        Other: Record "N Setting";
+}
+
+// copy of probe page 64864 whose OnAfterGetCurrRecord also calls an event publisher
+page 74884 "N Nav Temp Calls Publisher"
+{
+    PageType = NavigatePage;
+    SourceTable = "N Setting";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Label; Rec.Label) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec.Insert();
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C:' + Rec.Label);
+        Pub.OnLogged('C:' + Rec.Label);
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Log.Add('M:' + Rec.Label);
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    begin
+        Log.Add('X:' + Format(Rec.Count()) + ':' + Rec.Label);
+    end;
+
+    var
+        Log: Codeunit "N Log";
+        Pub: Codeunit "N Log Publisher";
+}
+
 codeunit 74869 "N OpenNew Tests"
 {
     Subtype = Test;
@@ -1023,58 +1142,58 @@ codeunit 74869 "N OpenNew Tests"
     end;
 
     [TryFunction]
-    local procedure TrySetNavTempTwoFirst(var P: TestPage "N Nav Temp Two First")
+    local procedure TrySetNavTempTwoDesc(var P: TestPage "N Nav Temp Two Desc")
     begin
         P.Label.SetValue('Draft');
     end;
 
     [TryFunction]
-    local procedure TryCloseNavTempTwoFirst(var P: TestPage "N Nav Temp Two First")
+    local procedure TryCloseNavTempTwoDesc(var P: TestPage "N Nav Temp Two Desc")
     begin
         P.Close();
     end;
 
-    // Rec on the first of two rows
+    // two rows inserted in descending key order: Rec on the first row of the view, not the last
     [Test]
-    procedure NavTempTwoFirst_OpenNew()
+    procedure NavTempTwoDesc_OpenNew()
     var
-        P: TestPage "N Nav Temp Two First";
+        P: TestPage "N Nav Temp Two Desc";
         R: Text;
     begin
         Initialize();
         P.OpenNew();
         R := 'open=' + P.Label.Value();
-        if TrySetNavTempTwoFirst(P) then R += ' set=ok' else R += ' set=' + GetLastErrorText();
+        if TrySetNavTempTwoDesc(P) then R += ' set=ok' else R += ' set=' + GetLastErrorText();
         R += ' shown=' + P.Label.Value();
-        if TryCloseNavTempTwoFirst(P) then R += ' close=ok' else R += ' close=' + GetLastErrorCode() + ':' + GetLastErrorText();
+        if TryCloseNavTempTwoDesc(P) then R += ' close=ok' else R += ' close=' + GetLastErrorCode() + ':' + GetLastErrorText();
         Error('%1 log=%2 rows=%3', R, Log.Take(), Rows());
     end;
 
     [TryFunction]
-    local procedure TrySetNavTempFiltered(var P: TestPage "N Nav Temp Filtered")
+    local procedure TrySetNavTempOpenSetRange(var P: TestPage "N Nav Temp Open SetRange")
     begin
         P.Label.SetValue('Draft');
     end;
 
     [TryFunction]
-    local procedure TryCloseNavTempFiltered(var P: TestPage "N Nav Temp Filtered")
+    local procedure TryCloseNavTempOpenSetRange(var P: TestPage "N Nav Temp Open SetRange")
     begin
         P.Close();
     end;
 
-    // Rec filtered
+    // OnOpenPage holds a SetRange after the insert
     [Test]
-    procedure NavTempFiltered_OpenNew()
+    procedure NavTempOpenSetRange_OpenNew()
     var
-        P: TestPage "N Nav Temp Filtered";
+        P: TestPage "N Nav Temp Open SetRange";
         R: Text;
     begin
         Initialize();
         P.OpenNew();
         R := 'open=' + P.Label.Value();
-        if TrySetNavTempFiltered(P) then R += ' set=ok' else R += ' set=' + GetLastErrorText();
+        if TrySetNavTempOpenSetRange(P) then R += ' set=ok' else R += ' set=' + GetLastErrorText();
         R += ' shown=' + P.Label.Value();
-        if TryCloseNavTempFiltered(P) then R += ' close=ok' else R += ' close=' + GetLastErrorCode() + ':' + GetLastErrorText();
+        if TryCloseNavTempOpenSetRange(P) then R += ' close=ok' else R += ' close=' + GetLastErrorCode() + ':' + GetLastErrorText();
         Error('%1 log=%2 rows=%3', R, Log.Take(), Rows());
     end;
 
@@ -1317,5 +1436,61 @@ codeunit 74869 "N OpenNew Tests"
         R += ' shown=' + P.Name.Value();
         if TryCloseKindTableTrigger(P) then R += ' close=ok' else R += ' close=' + GetLastErrorCode() + ':' + GetLastErrorText();
         Error('%1 log=%2', R, Log.Take());
+    end;
+
+    [TryFunction]
+    local procedure TrySetNavTempCallSetsRec(var P: TestPage "N Nav Temp Call Sets Rec")
+    begin
+        P.Label.SetValue('Draft');
+    end;
+
+    [TryFunction]
+    local procedure TryCloseNavTempCallSetsRec(var P: TestPage "N Nav Temp Call Sets Rec")
+    begin
+        P.Close();
+    end;
+
+    // a trigger calls a page procedure that assigns Rec
+    [Test]
+    procedure NavTempCallSetsRec_OpenNew()
+    var
+        P: TestPage "N Nav Temp Call Sets Rec";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        R := 'open=' + P.Label.Value();
+        if TrySetNavTempCallSetsRec(P) then R += ' set=ok' else R += ' set=' + GetLastErrorText();
+        R += ' shown=' + P.Label.Value();
+        if TryCloseNavTempCallSetsRec(P) then R += ' close=ok' else R += ' close=' + GetLastErrorCode() + ':' + GetLastErrorText();
+        Error('%1 log=%2 rows=%3', R, Log.Take(), Rows());
+    end;
+
+    [TryFunction]
+    local procedure TrySetNavTempCallsPublisher(var P: TestPage "N Nav Temp Calls Publisher")
+    begin
+        P.Label.SetValue('Draft');
+    end;
+
+    [TryFunction]
+    local procedure TryCloseNavTempCallsPublisher(var P: TestPage "N Nav Temp Calls Publisher")
+    begin
+        P.Close();
+    end;
+
+    // a trigger calls an event publisher, whose subscriber logs
+    [Test]
+    procedure NavTempCallsPublisher_OpenNew()
+    var
+        P: TestPage "N Nav Temp Calls Publisher";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        R := 'open=' + P.Label.Value();
+        if TrySetNavTempCallsPublisher(P) then R += ' set=ok' else R += ' set=' + GetLastErrorText();
+        R += ' shown=' + P.Label.Value();
+        if TryCloseNavTempCallsPublisher(P) then R += ' close=ok' else R += ' close=' + GetLastErrorCode() + ':' + GetLastErrorText();
+        Error('%1 log=%2 rows=%3', R, Log.Take(), Rows());
     end;
 }

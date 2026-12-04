@@ -5,7 +5,7 @@
 //! type, which page and table triggers exist and what each does to Rec, the source table). Runs
 //! under assumption `open-new-temp-navigate-page-edits-inserted-row` until the corpus bump pins
 //! OpenNewTempOnOpenPageRow.al (corpus 4623dffc). Entry points: `open_new_on_onopenpage_row` (by `load_first_row`),
-//! `open_new_card_close_code` (by the TestPage Close).
+//! `measured_open_new_card` (by `after_failed_close_save`, which owns the Close's error code).
 
 use super::*;
 use al_builtins::builtin_id::ids;
@@ -144,19 +144,12 @@ impl Session {
 }
 
 impl Session {
-    /// The Close's result of a Card the test opened with OpenNew whose OnOpenPage inserted a row: when the insert of the new row
-    /// fails because that row holds the same key, the error keeps its text and gets the code TestWrapped
-    /// (OpenNewTempOnOpenPageRow.al:407 CardTemp_OpenNew_SetValue_Close, :446 CardTempLogged_OpenNew_SetValue_Close at corpus
-    /// 4623dffc). Only a Card of the measured kind (`open_new_measured_page`) over a temporary source (both Cards of the probe), a
-    /// top-level page that is not modal, not in
-    /// lookup mode and not run by a handler; every other result stays.
-    pub(super) fn open_new_card_close_code(&mut self, st: &St, r: Result<Value, Signal>) -> Result<Value, Signal> {
-        let Err(Signal::Error(mut e)) = r else { return r };
-        let saved = self
-            .pages
-            .close_save_error
-            .as_ref()
-            .is_some_and(|s| s.code == e.code && s.message == e.message);
+    /// Whether page `st`, whose Close failed to insert its new row on the row OnOpenPage inserted (`after_failed_close_save`),
+    /// is a Card of the kind the probe measured (OpenNewTempOnOpenPageRow.al:407 CardTemp_OpenNew_SetValue_Close, :446
+    /// CardTempLogged_OpenNew_SetValue_Close at corpus 4623dffc): of the measured kind (`open_new_measured_page`) over a
+    /// temporary source (both Cards of the probe), opened by the test's OpenNew, top-level, without part, not modal, not in
+    /// lookup mode and not run by a handler.
+    pub(in crate::pages) fn measured_open_new_card(&mut self, st: &St) -> Result<bool, Signal> {
         let opened = {
             let s = st.borrow();
             s.opened_by_test
@@ -167,19 +160,10 @@ impl Session {
                 && !s.lookup
                 && s.set_record.is_none()
         };
-        if saved
-            && opened
-            && e.code == "DB:RecordExists"
+        Ok(opened
             && self.ui_state.page_handler_depth == 0
             && self.page_rec(st).borrow().temporary
-            && self.open_new_measured_page(st, al_ir::PageType::Card)?
-        {
-            al_builtins::assumptions::assume(
-                al_builtins::assumptions::Assumption::OpenNewTempNavigatePageEditsInsertedRow,
-            );
-            e.code = "TestWrapped".into();
-        }
-        Err(Signal::Error(e))
+            && self.open_new_measured_page(st, al_ir::PageType::Card)?)
     }
 }
 
@@ -289,7 +273,8 @@ fn inserts_rows(stmts: &[&ir::Stmt], rec: usize) -> bool {
 }
 
 /// The logging triggers of pages 64864, 64867 and 64868 (`Log.Add('C:' + Rec.Label)`): each statement a call of a procedure
-/// whose statements only assign to its own variables (the log's Add, :56), every argument and the instance read only.
+/// without attributes (so no event publisher) whose statements only assign to its own variables (`own_variable`; the log's
+/// Add, :56), every argument and the instance read only.
 fn only_calls(program: &ir::Program, stmts: &[&ir::Stmt]) -> bool {
     stmts.iter().all(|s| match s {
         ir::Stmt::Expr(ir::Expr::Call {
@@ -304,15 +289,26 @@ fn only_calls(program: &ir::Program, stmts: &[&ir::Stmt]) -> bool {
                 && program
                     .objects
                     .get(*object)
-                    .and_then(|o| o.routines.get(*routine))
-                    .is_some_and(|r| {
-                        code(r.body.stmts()).iter().all(|s| {
-                        matches!(s, ir::Stmt::Assign(ir::Place::Local(_) | ir::Place::Global(_), e) if reads(e))
-                    })
+                    .and_then(|o| Some((o, o.routines.get(*routine)?)))
+                    .is_some_and(|(o, r)| {
+                        r.attributes.is_empty()
+                            && code(r.body.stmts())
+                                .iter()
+                                .all(|s| matches!(s, ir::Stmt::Assign(p, e) if own_variable(o, p) && reads(e)))
                     })
         }
         _ => false,
     })
+}
+
+/// A variable a procedure of object `o` owns: its own local, or a global of a compiled codeunit (the log's `Entries`, :56).
+/// Never a global of the page, so never Rec or xRec.
+fn own_variable(o: &ir::Object, p: &ir::Place) -> bool {
+    match p {
+        ir::Place::Local(_) => true,
+        ir::Place::Global(_) => o.kind == ir::ObjKind::Codeunit && !o.uncompiled,
+        _ => false,
+    }
 }
 
 /// An expression that only reads: constants, variables and fields, operators, `Format(x)` and `Rec.Count()` (the
