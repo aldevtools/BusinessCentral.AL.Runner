@@ -21,9 +21,12 @@
 //! main's array, cue-group, indirect-enqueue or task-error entries beside the joined Visible, two follow-up facts at
 //! once and other array lengths or element types (the follow-up's "Not measured", :27-:31, and the neighbors of
 //! tests/neighbors/10169-joined-beside; NeighborsJoinedBesideClaims.al runs main's plain cue part, the follow-up's cue
-//! layout on the Three page, main's thirty-element array, ClearNote's Visible() read on the Cue Or page and the joined
-//! action second on the relation page, which BC 29.1 shows and saves, 3 runs of 3), and the full combination of LT NW6
+//! layout on the Three page, main's thirty-element array, ClearNote's Visible() read on the Cue Or page, the joined
+//! action second on the relation page and the line's row in the related table of the captioned relation page, which BC
+//! 29.1 shows and saves, 3 runs of 3), and the full combination of LT NW6
 //! (:4160, :4545). A background task that fails on those pages is refused when it fails (`Session::coded_extra_error`).
+//! On the captioned relation page the follow-up measures only the cells with no row in the related table (:3128, :3142),
+//! so a later SetValue there while it holds a row is refused (`Session::refuse_captioned_relation_row`).
 
 use super::code_inserted_coded::{LaterRelation, field_validates, lit, text_field, text_global};
 use super::code_inserted_joined_visible::JoinedForm;
@@ -63,7 +66,7 @@ pub(super) enum JoinedBeside {
     /// The follow-up's pages beside the FactBox enqueuing through StartCount not local, :1849, :1898, :1927 and :2165.
     GlobalIndirect,
     /// The follow-up's pages of `RelationSix` with a Caption on ClearNote (`RelationSixSlot::CaptionedAction`), :2404 and
-    /// :2559.
+    /// :2559, measured only while the related table holds no row (`refuse_captioned_relation_row`).
     RelationSixCaptioned,
 }
 
@@ -449,6 +452,34 @@ impl Session {
                 let links = conditions.iter().filter(|c| c.1 == "field").count();
                 (links, conditions.len() - links) == (3, 3)
             })
+    }
+
+    /// Refuses the later SetValue into control `idx` of host `st` on the relation page with a Caption on ClearNote
+    /// (`JoinedBeside::RelationSixCaptioned`) while the related table holds a row. The follow-up measures there only the
+    /// cells with no row (:3128, :3142, the cells of 1908 :3408 and :3533) and names the other relation cells beside a
+    /// captioned ClearNote as not measured (:31). BC 29.1 shows and saves the row with the line's choice row too (the
+    /// neighbor NewLine_ActionVisibleJoinedWithAndBesideLaterSetValueRelatedRowOfTheLineAndCaptionedOtherAction, 3 runs
+    /// of 3), but no cell measures it.
+    pub(super) fn refuse_captioned_relation_row(&self, st: &St, idx: usize) -> Result<(), Signal> {
+        if self.coded_joined_beside(st)? != Some(JoinedBeside::RelationSixCaptioned) {
+            return Ok(());
+        }
+        let related = {
+            let engine = self.engine();
+            page_of(&engine, st)
+                .controls
+                .get(idx)
+                .and_then(|c| super::relation_lookup::control_relation_target(&engine, c))
+                .map(|(def, ..)| def)
+        };
+        if related.is_none_or(|def| self.store.stored_rows(&self.cx, &def).is_empty()) {
+            return Ok(());
+        }
+        st.borrow_mut().forget_code_inserted_line();
+        unsupported(
+            "a SetValue into the related control of the relation page with a Caption on its other action, beside the \
+             joined Visible, while the related table holds a row (not measured)",
+        )
     }
 
     /// Whether page `page` of object `object`, over table `table`, has the controls of 1845's page slot by slot

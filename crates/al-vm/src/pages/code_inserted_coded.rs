@@ -1329,6 +1329,7 @@ impl Session {
         let measured = match relation {
             None => true,
             Some(ir::PropVal::Lit(_)) if with_code => {
+                self.refuse_captioned_relation_row(&root, idx)?;
                 assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLaterRelationCode);
                 true
             }

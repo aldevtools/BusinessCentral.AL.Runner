@@ -1,7 +1,8 @@
 // Neighbors of al-runner issue 10169 for the refusals the runner change names beyond NeighborsJoinedBesideRefused.al:
 // another cue part of main's entry beside the joined Visible, the cue layout of the follow-up on the page of all three
-// facts, main's thirty-element array, ClearNote's Visible() read on the Cue Or page, and the joined Visible on the second
-// action of the relation page. Each changes one thing of a page of ProbeJoinedBeside.al or ProbeJoinedBesideShapes.al
+// facts, main's thirty-element array, ClearNote's Visible() read on the Cue Or page, the joined Visible on the second
+// action of the relation page, and the line's choice row on the relation page with the captioned ClearNote, whose
+// follow-up measures only the no-row cells. Each changes one thing of a page of ProbeJoinedBeside.al or ProbeJoinedBesideShapes.al
 // and was run on a local BC 29.1 OnPrem w1 container, 3 runs of 3; BC shows and saves the row in each, with the readings
 // below. The runner keeps main's refusal for each: the corpus does not measure these shapes, and the assumption
 // list-new-line-extra-code-coded-joined-visible-beside covers only the shapes the corpus measures.
@@ -1195,6 +1196,37 @@ codeunit 50160 "LT NW9 Claim Neighbor Tests"
         Check('stamps', 'Value V;', Stamps());
     end;
 
+    [Test]
+    [HandlerFunctions('CaptionedRelationHandler')]
+    procedure NewLine_ActionVisibleJoinedWithAndBesideLaterSetValueRelatedRowOfTheLineAndCaptionedOtherAction()
+    var
+        Opener: Codeunit "LT NW9 Relation And Opener";
+    begin
+        Initialize();
+        AddChoice(0, true, 'V');
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A visible=No value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 visible=No ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows5());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+        Check('choice', 'same', ChoiceLine());
+    end;
+
+    [ModalPageHandler]
+    procedure CaptionedRelationHandler(var Lines: TestPage "LT NW9 Relation And Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Shown += 'visible=' + Format(Lines.MarkLine.Visible()) + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Checked.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'visible=' + Format(Lines.MarkLine.Visible()) + ' ';
+        Lines.OK().Invoke();
+    end;
+
     [ModalPageHandler]
     procedure PlainCueHandler(var Lines: TestPage "LT NW9 Plain Cue Lines")
     begin
@@ -1312,6 +1344,38 @@ codeunit 50160 "LT NW9 Claim Neighbor Tests"
             repeat
                 Result += Line.Name + '/' + Line.Note + '/' + Line.Mark + '/' + Line.Value + '/' + Line.Shown + '/' + Line.Status + '/' + Line.Checked + ';';
             until Line.Next() = 0;
+    end;
+
+    // The choice row of ProbeJoinedBeside.al's AddChoice: Value for group G1 and the line the next new line becomes plus
+    // Offset, active or not.
+    local procedure AddChoice(Offset: Integer; Active: Boolean; Value: Text[30])
+    var
+        Line: Record "LT NW5 Line";
+        Choice: Record "LT NW5 Choice";
+    begin
+        Line."Group Code" := 'G0';
+        Line.Insert();
+        Choice."Group Code" := 'G1';
+        Choice."Line Entry No." := Line."Entry No." + 1 + Offset;
+        Choice.Value := Value;
+        Choice.Active := Active;
+        Choice."Choice Type" := Choice."Choice Type"::Listed;
+        Choice.Insert();
+        Line.Delete();
+        Commit();
+    end;
+
+    local procedure ChoiceLine(): Text
+    var
+        Line: Record "LT NW5 Line";
+        Choice: Record "LT NW5 Choice";
+    begin
+        Line.SetRange("Group Code", 'G1');
+        if not (Line.FindFirst() and Choice.FindFirst()) then
+            exit('none');
+        if Choice."Line Entry No." = Line."Entry No." then
+            exit('same');
+        exit('other');
     end;
 
     // The detail rows of either probe's table: each test fills one of them.
