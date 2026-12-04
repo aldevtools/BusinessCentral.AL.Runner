@@ -55,8 +55,9 @@ pub(crate) enum ProcXrec {
     /// `write_trigger_own_call_xrec` and `through_write_trigger`): a read gets the trigger's values; an assignment or a filter
     /// stays in the procedure, as on a plain call.
     PlainWith(Fields),
-    /// The xRec of a plain call filled with the copy of a running call of `write_call_xrec.rs`, following Rec's filters.
-    OfWriteCall(Rc<super::write_call_xrec::WriteCall>),
+    /// The xRec of a plain call filled with the copy of a running call of `write_call_xrec.rs` (`WriteCall::fill`), by where
+    /// the caller stands in the call.
+    OfWriteCall(Rc<super::write_call_xrec::WriteCall>, super::write_call_xrec::CopyPlace),
     /// The blank xRec of a plain call, marked with this `RecordState::unpinned_buffer` reason ([`XREC_OF_RUNNING_CALL`], or
     /// an `ext_trigger_xrec.rs` `ExtXrecMiss` mark).
     PlainUnpinned(&'static str),

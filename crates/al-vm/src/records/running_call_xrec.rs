@@ -191,9 +191,10 @@ impl Session {
         {
             return ProcXrec::PlainWith(x.borrow().fields.clone());
         }
-        // Called from a trigger of a measured Insert, Delete, Modify or Rename call on the record (`write_call_xrec.rs`).
-        if let Some(call) = self.write_call_proc_xrec(rc) {
-            return ProcXrec::OfWriteCall(call);
+        // Called from a trigger of a measured Insert, Delete, Modify or Rename call on the record, or from the subscriber chain
+        // of an Insert or Delete (`write_call_xrec.rs`).
+        if let Some((call, place)) = self.write_call_proc_xrec(object, rc, f) {
+            return ProcXrec::OfWriteCall(call, place);
         }
         // A table extension's insert or delete trigger runs on the record: its xRec is not measured, nor is the procedure's.
         if let Some(mark) = ext_trigger {

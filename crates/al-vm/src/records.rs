@@ -2500,9 +2500,6 @@ impl Session {
         if !reads_table_metadata(method) {
             note_buffer_read(rec);
         }
-        if !self.write_calls.borrow().is_empty() {
-            self.follow_rec_filters(rec);
-        }
         if !self.validate_sites.is_empty() {
             self.note_record_op_under_validate(method, rec, args);
         }
@@ -2524,6 +2521,9 @@ impl Session {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
         }
         self.own_read_after(method, rec, inserted, matches!(r, Ok(Value::Boolean(true))));
+        if method == RecordOp::SetRange && r.is_ok() && !self.write_calls.borrow().is_empty() {
+            self.push_rec_filters(rec);
+        }
         self.end_record_op_for_query_cache();
         r
     }

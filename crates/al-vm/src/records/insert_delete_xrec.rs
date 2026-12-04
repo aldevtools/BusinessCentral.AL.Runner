@@ -165,12 +165,14 @@ impl CallXRec {
         self.write.call().writes();
     }
 
-    /// A new xRec of the call for `rec` ([`LiveCall::xrec`]); for a single statement it follows Rec's filters
-    /// (`write_call_xrec.rs`), for a row of a `DeleteAll` it keeps the caller's.
+    /// A new xRec of the call for `rec` ([`LiveCall::xrec`]), handed out by the call of `write_call_xrec.rs`: for a single
+    /// statement it follows Rec's filters, for a row of a `DeleteAll` it keeps the caller's.
     fn xrec(&self, rec: &Rec) -> Rec {
         let x = self.live.xrec(rec);
         if self.live.statement {
             self.write.call().hand_out(&x);
+        } else {
+            self.write.call().hand_out_keeping_filters(&x);
         }
         x
     }
@@ -318,6 +320,13 @@ impl Session {
         let table = t.object as usize;
         let caller = delete_all.unwrap_or(rec);
         self.write_call_miss(kind, of_al, table, caller, delete_all.is_some())?;
+        // Where no extension declares one of the six triggers, no extension trigger gets the served xRec: outside main's
+        // placements the call keeps main's clean answer, also in the table's own trigger and the subscribers (a table without
+        // extensions, corpus PR 1891 XRecManualBindInsTests.al `Ins_*`, e.g. `Ins_ST` :46-65; merged, not pinned).
+        let declared = (MEASURED_CROSS_APP_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
+        if !declared && !self.placement_pinned(t) {
+            return Err(ExtXrecMiss::NoExtensionTrigger);
+        }
         let xrec_named = self.table_code_names_xrec(table);
         let placement_pinned = xrec_named && self.placement_pinned(t);
         let touched = Rc::new(Cell::new(false));
@@ -349,7 +358,7 @@ impl Session {
             placement_pinned,
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
-        let write = self.push_write_call(kind, rec, live.fields.clone());
+        let write = self.push_write_call(kind, rec, live.fields.clone(), Some(live.clone()));
         Ok(CallXRec {
             write,
             live,
@@ -596,6 +605,30 @@ impl Session {
             served_xrec_read();
         }
         self.record_op_unflagged(method, rec, args)
+    }
+
+    /// The facts of `live` that main's subscriber chain read (`write_call_xrec.rs` `Session::subscriber_of_call_at`): the
+    /// table outside Microsoft's apps, the call still in its measured shape, and for a subscriber that calls the procedure
+    /// itself (`direct`) Rec's fields but the system fields still those at the call (the cells read before any write to Rec,
+    /// XRecMsMultiAppsObjects.al `S4BI` .. `S4AD`).
+    pub(super) fn subscriber_chain_measured(&self, live: &LiveCall, rc: &Rec, direct: bool) -> bool {
+        live.own_table && Self::call_measured_now(live, rc) && (!direct || self.user_fields_as_at_call(live, rc))
+    }
+
+    /// Whether `rc`'s fields below the system fields (ids from 2,000,000,000: SystemId and the audit fields, which the insert
+    /// sets) hold the values at the call.
+    fn user_fields_as_at_call(&self, live: &LiveCall, rc: &Rec) -> bool {
+        let Some(def) = self.engine.program.objects[live.table]
+            .id
+            .and_then(|id| self.table_def(id))
+        else {
+            return false;
+        };
+        let r = rc.borrow();
+        def.fields.iter().enumerate().all(|(i, f)| {
+            f.id >= 2_000_000_000
+                || matches!((r.fields.get(i), live.fields.get(i)), (Some(a), Some(b)) if a.identical(b))
+        })
     }
 
     /// [`own_xrec_uses`] of table object `table`, worked out once per table.
