@@ -5,16 +5,13 @@
 //! NoRec_CallerMarksTemp_Ends :3453, RecZTwo_CallerMarks_Fails :1944, RecZTwo_CallerMarks_Ends :1959,
 //! RecZ_CallerMarksReleasedByB_Fails :2052, RecZ_CallerMarksReleasedByB_Ends :2067, RecZ_CallerMarksTemp_Fails :2082,
 //! RecZ_CallerMarksTemp_Ends :2097, RecZ_CallerMarksReleasedByB_StartX_Ends :3513, RecZ_CallerMarksTemp_StartX_Fails :3528).
-//! The file is corpus PR 1658 (merged, not pinned yet): every such start runs through assumption
-//! `guarded-run-consistent-arg`, clause (6), until the corpus bump to 4623dffc pins it. Every other start keeps the end check
-//! of `guarded_run_end_marks`.
+//! Every other start keeps main's answer: the end check of `guarded_run_end_marks`.
 //!
 //! Entry point: `Session::caller_mark_raises_at_run_start` (by `codeunit_run`).
 
 use super::page_args::ArgFields;
 use super::{ConsistentMark, MarkState};
 use crate::Session;
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, Value};
 
@@ -53,7 +50,9 @@ impl Session {
     pub(crate) fn caller_mark_raises_at_run_start(&self, record_arg: Option<&Value>) -> Option<Signal> {
         // Every measured run is top level: nested runs are not measured (:86).
         let top_level = self.tx.guarded_runs.is_empty();
-        let [mark] = self.tx.open.inconsistent.as_slice() else { return None };
+        let [mark] = self.tx.open.inconsistent.as_slice() else {
+            return None;
+        };
         let arg = match record_arg {
             None => true,
             Some(Value::Record(r)) => {
@@ -66,7 +65,6 @@ impl Session {
         if !(top_level && measured_caller_mark(mark) && arg) {
             return None;
         }
-        assume(Assumption::GuardedRunConsistentArg);
         Some(self.inconsistent_error(mark.table as usize))
     }
 }
