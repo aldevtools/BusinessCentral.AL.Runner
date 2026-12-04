@@ -243,20 +243,3 @@ fn unsupported_bracketed_filter(q: &str) -> Result<Vec<usize>, Signal> {
         "SetFilter on a RecordId field of the bracketed name `[{q}]` (not pinned for a filter)"
     )))
 }
-
-/// Whether `parts`, the values of a key text Evaluated into a RecordId variable, are a shape assumption
-/// `evaluate-record-id-variable-key-shapes` serves (corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumberReaders.al,
-/// table 97412 of EvaluateRecordIdTableNumber.al:18, a key of a Code[20] and an Integer field): the key is a Code field and
-/// an Integer field, the text has two values, neither is quoted and one or both are empty (`A,` :547, `,5` :548, `,` :549,
-/// by name :577). Every other text takes the path of any other place.
-pub(crate) fn measured_empty_values(t: &al_data::TableDef, parts: &[(String, bool)]) -> bool {
-    use al_builtins::value::RtType;
-    matches!(t.keys[0].as_slice(), [c, i] if matches!((&t.fields[*c].ty, &t.fields[*i].ty), (RtType::Code(_), RtType::Integer)))
-        && matches!(parts, [(a, false), (b, false)] if a.is_empty() || b.is_empty())
-}
-
-/// The key value of the empty value at `index` of a shape of `measured_empty_values`: the empty Code first (:556, :562),
-/// none for the Integer, which is dropped (:550, :562, :580).
-pub(crate) fn measured_empty_value(index: usize) -> Option<al_builtins::value::Value> {
-    (index == 0).then(|| al_builtins::value::Value::Code("".into()))
-}
