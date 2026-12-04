@@ -411,20 +411,6 @@ codeunit 75660 "LLM Neighbor Tests"
         Check('lookup;M R1 DENY;validate R2', Log.Take());
     end;
 
-    // The probe's host, the table's OnModify raises: refused.
-    [Test]
-    [HandlerFunctions('PickSecond')]
-    procedure ProbeHost_SaveFails()
-    var
-        Host: TestPage "LLM Probe Host";
-    begin
-        Setup();
-        Host.OpenEdit();
-        Host.Name.SetValue('FAILMOD');
-        Log.Take();
-        asserterror Host.ResourceNo.Lookup();
-    end;
-
     // The probe's host, no typed row: nothing to save.
     [Test]
     [HandlerFunctions('PickSecond')]
@@ -482,6 +468,60 @@ codeunit 75660 "LLM Neighbor Tests"
         Log.Take();
         Host.ResourceNo.Lookup();
         Check('lookup;validate R2', Log.Take());
+    end;
+
+    [ModalPageHandler]
+    procedure PickSecond(var ResourceList: TestPage "LLM Resource List")
+    begin
+        ResourceList.GoToKey('R2');
+        ResourceList.OK().Invoke();
+    end;
+}
+
+// The refused shape in a codeunit of its own, so that no other test runs after it.
+codeunit 75661 "LLM Neighbor Refused Tests"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "LLM Log";
+
+    local procedure Setup()
+    var
+        Setting: Record "LLM Setting";
+        Resource: Record "LLM Resource";
+    begin
+        Log.Take();
+        Setting.DeleteAll();
+        Resource.DeleteAll();
+        AddResource('R1', 'G1');
+        AddResource('R2', 'G1');
+        AddResource('R3', 'G2');
+        Commit();
+    end;
+
+    local procedure AddResource(No: Code[20]; GroupCode: Code[20])
+    var
+        Resource: Record "LLM Resource";
+    begin
+        Resource."No." := No;
+        Resource."Group Code" := GroupCode;
+        Resource.Name := LowerCase(No);
+        Resource.Insert();
+    end;
+
+    // The probe's host, the table's OnModify raises: refused.
+    [Test]
+    [HandlerFunctions('PickSecond')]
+    procedure ProbeHost_SaveFails()
+    var
+        Host: TestPage "LLM Probe Host";
+    begin
+        Setup();
+        Host.OpenEdit();
+        Host.Name.SetValue('FAILMOD');
+        Log.Take();
+        asserterror Host.ResourceNo.Lookup();
     end;
 
     [ModalPageHandler]
