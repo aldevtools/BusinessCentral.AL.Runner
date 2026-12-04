@@ -1636,7 +1636,7 @@ impl CorpusRuntime {
                 let before = at.map(|i| &carried[i]);
                 let after = before.map(|(_, _, leg, c)| (After::new(&engine, lowered, c, units[k].oi, *leg), c));
                 if let Some((after, c)) = after.filter(|(a, _)| a.read(&r)) {
-                    let storage = after.reaches_storage();
+                    let storage = after.read_storage(&r);
                     let refused = after.outside_refusal(&r).cloned();
                     match refused {
                         Some(why) => {
@@ -2486,19 +2486,6 @@ fn check_baseline_rule(lowered: &Lowered, units: &mut [Unit]) {
         units.iter().filter(|u| u.without_baseline).count(),
         units.len()
     );
-}
-
-/// Whether the static reach of test codeunit `oi` (its tests, their handler functions and its `OnRun`) can read or change isolated storage or a
-/// number sequence, or is not fully known. Only such a codeunit can see what an earlier Disabled codeunit left there
-/// (`Carried::everything`); one that cannot reach them does not depend on it.
-pub(super) fn reaches_session_storage(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> bool {
-    use super::written::{ReachIndex, state, union_reach_has};
-    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    let bits = state::ISOLATED_STORAGE | state::NUMBER_SEQUENCE | state::MAY_LEAVE;
-    let roots = super::handlers::unit_roots(lowered, oi, true);
-    union_reach_has(&engine.events, lowered, &index, &roots, &|f| {
-        f.unknown.is_some() || (f.state_reads | f.state_writes) & bits != 0
-    })
 }
 
 /// Every outcome of a codeunit becomes not run, for `why`.

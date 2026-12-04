@@ -220,9 +220,6 @@
 98795 HttpContentCodeunit_CreateSecret_StatementRead_Unwrapped
 98890 Y76_Patch_Delete_RelativePaths
 98890 Y76_Post_Put_RelativePaths
-98981 Evaluate_Dutch
-98981 Format_Belgian
-98981 Format_Dutch
 98990 BG_IsPathTemporary_OutsideTemporaryFolder
 98991 BG_File_DownloadFromStream_ReturnAndToFile
 98991 BG_File_Download_ReturnAndToFile
