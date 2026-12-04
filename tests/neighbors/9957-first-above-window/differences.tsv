@@ -45,7 +45,8 @@ NB9957 Tests::Table_PageVarTrap_TwentyOneNext	ASSUMED list-next-onto-last-held-r
 NB9957 Handler Tests::Part_RunModal_TwentyOneNext	ASSUMED list-next-onto-last-held-row-reads-on,list-open-full-window-rows-before (corpus PR 1911 WD_DayHost_RunModal_PartNextStepByStep)
 NB9957 Handler Tests::Table_PageRun_TwentyOneNext	ASSUMED list-next-onto-last-held-row-reads-on (corpus PR 1911 PageRun_RecordOnThirtiethOfSixty_NextStepByStep)
 # A read-on of exactly 20 rows up to the last day, and an open whose first window ends there: the next Next onto that day reads on
-# once more and reads no row, then Next answers No (corpus PR 1911). Main refused the Next past the window.
+# once more and reads no row, then Next answers No (corpus PR 1916). Main read nothing on the Next onto the last row held and
+# refused the Next after it (not run).
 NB9957 Tests::List_FortyOneNextOfSixtyNine_ReadOnOfExactlyTwentyRows	ASSUMED list-next-onto-last-held-row-reads-on (corpus PR 1916 WD_DayList_OfSixtyNine_ReadOnOfExactlyTwentyRowsToTheLastDay)
 NB9957 Tests::List_TwentyNextOfFortyNine_FirstWindowEndsOnTheLastDay	ASSUMED list-next-onto-last-held-row-reads-on (corpus PR 1916 WD_DayList_OfFortyNine_NextOntoTheLastDayHeld)
 NB9957 Tests::Part_Trap_FortyOneNextOfSixtyNine_ReadOnOfExactlyTwentyRows	ASSUMED list-next-onto-last-held-row-reads-on,list-open-full-window-rows-before (corpus PR 1916 WD_DayHost_Trap_PartOfSixtyNine_ReadOnOfExactlyTwentyRowsToTheLastDay)
