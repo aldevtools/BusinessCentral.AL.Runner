@@ -399,7 +399,8 @@ impl Session {
         }
         let enum_units = format!("{} - ", al_ir::xliff_part("Enum", &o.name));
         let same_app = |e: &al_ir::Object| e.app == o.app;
-        let measured = extensions_of(p, o).all(|e| {
+        let extensions: Vec<&al_ir::Object> = extensions_of(p, o).collect();
+        let measured = extensions.iter().all(|e| {
             same_app(e)
                 || p.apps.get(e.app as usize).is_some_and(|a| {
                     !translates_into(a, language)
@@ -411,13 +412,13 @@ impl Session {
         if !measured {
             return None;
         }
-        if extensions_of(p, o).any(same_app) {
+        if extensions.iter().any(|e| same_app(e)) {
             // corpus PR 1929, localization/app-xliff/enum-ext-same-app/EnumExtSameApp.al:214-:269 (Format), :298-:398
             // (Evaluate), 27.5, 28.5 and 29.0.
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffEnumExtSameAppMergedUnit);
         }
         Some(
-            match extensions_of(p, o).find(|e| e.enum_values.iter().any(|(v, _)| *v == ordinal)) {
+            match extensions.iter().find(|e| e.enum_values.iter().any(|(v, _)| *v == ordinal)) {
                 Some(e) if same_app(e) => (o.app as usize, enum_value_unit("Enum", &o.name, name)),
                 Some(e) => (e.app as usize, enum_value_unit("EnumExtension", &e.name, name)),
                 None => (o.app as usize, enum_value_unit("Enum", &o.name, name)),
