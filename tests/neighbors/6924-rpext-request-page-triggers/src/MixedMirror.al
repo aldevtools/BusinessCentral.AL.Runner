@@ -335,7 +335,7 @@ codeunit 71205 "NRX Mixed Mirror Neighbors"
 }
 
 // Its own codeunit: on main the mixed shapes above refuse, and a test run after a refusal is flagged.
-codeunit 71206 "NRX Mixed Mirror Time Neighbors"
+codeunit 71206 "NRX Mixed Time Neighbors"
 {
     Subtype = Test;
     TestPermissions = Disabled;
