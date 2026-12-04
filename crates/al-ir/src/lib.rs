@@ -2204,7 +2204,8 @@ pub(crate) fn shift_stmts(stmts: &mut [Stmt], by: u32) {
 pub struct Attribute {
     pub name: String,
     pub args: Vec<Const>,
-    /// The attribute as written (`[EventSubscriber(ObjectType::Table, ...)]`).
+    /// The attribute as written (`[EventSubscriber(ObjectType::Table, ...)]`), a multiline text literal `@'...'` written as its plain
+    /// counterpart (al-syntax `ast::plain_literals`).
     pub text: String,
     /// For an `EventSubscriber` attribute: the object its publisher name names, as the compile resolved it in the subscriber's
     /// file (al-sema `Workspace::subscriber_publisher`). [`PublisherRef::NotSubscriber`] for every other attribute.
