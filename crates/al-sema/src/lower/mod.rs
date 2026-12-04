@@ -288,9 +288,9 @@ pub(crate) struct Lowerer<'a> {
     global_locked_labels: std::collections::HashSet<String>,
     local_locked_labels: std::collections::HashSet<String>,
     /// The Label variables declared with `MaxLength`, by lowercase name (a conditional expression pairs them only where pinned),
-    /// with the MaxLength of a global one.
+    /// with their MaxLength.
     global_maxlength_labels: std::collections::HashMap<String, u32>,
-    local_maxlength_labels: std::collections::HashSet<String>,
+    local_maxlength_labels: std::collections::HashMap<String, u32>,
     /// Attributes of variables the lowering reads (`shared::var_attribute_names`), by lowercase name.
     global_var_attrs: HashMap<String, Vec<String>>,
     local_var_attrs: HashMap<String, Vec<String>>,

@@ -1,0 +1,18 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-10023000a001",
+  "name": "Neighbors 10023 a later related control with only an Editable expression on the sorted page with page properties",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 87213, "to": 87238 },
+    { "from": 87340, "to": 87352 },
+    { "from": 87360, "to": 87372 },
+    { "from": 87390, "to": 87402 },
+    { "from": 87410, "to": 87422 },
+    { "from": 87430, "to": 87442 }
+  ],
+  "dependencies": []
+}
