@@ -46,6 +46,7 @@
 use super::part_refill_pins::Cell;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::FilterExpr;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 /// The calls the test made on a part since its own `Filter.SetFilter` read the part's rows again while the refresh of
@@ -195,6 +196,10 @@ impl Session {
     ///   a single value (`Eq`) on the field `refill_cell` names (the part's own `Rec.Reset()` took any other);
     /// - exactly one row in that view: every cell had one there.
     ///
+    /// The Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al, corpus PR «PR», open) differ in one fact: the
+    /// part's own `Refill` ends with `Rec.SetRange` on one value of the host's item after its `Rec.Reset()`, so their view holds
+    /// that filter too (`Cell::code_filter`), a single value (`A..A`) in group 0 on another field than the test's, and no other.
+    ///
     /// The cell, which the steps keep (`TestFilterReread::On`), when all of them hold.
     fn measured_reread(&mut self, st: &St) -> Result<Option<&'static Cell>, Signal> {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
@@ -213,12 +218,24 @@ impl Session {
             let s = st.borrow();
             let r = rec.borrow();
             let eq = matches!(s.test_filters.as_slice(), [t] if t.field == field
-                && matches!(t.expr, al_builtins::filter::FilterExpr::Eq(_)));
+                && matches!(t.expr, FilterExpr::Eq(_)));
+            // The part's own code filter, when the cell's code sets one: the one other filter, its `SetRange` on one value
+            // (`A..A`) in group 0.
+            let code_filtered = cell.code_filter.is_none_or(|code| {
+                code != field
+                    && r.filters.iter().any(|f| {
+                        f.field == code
+                            && f.group == 0
+                            && matches!(&f.expr, FilterExpr::Range(Some(a), Some(b))
+                                if Self::same_key(std::slice::from_ref(a), std::slice::from_ref(b)))
+                    })
+            });
             eq && s.test_typed_filter(&r, field).is_some()
                 && r.key == 0
                 && r.ascending
                 && !r.marked_only
-                && r.filters.len() == 1
+                && code_filtered
+                && r.filters.len() == 1 + usize::from(cell.code_filter.is_some())
         };
         if !filtered {
             return Ok(None);
