@@ -1135,19 +1135,19 @@ fn run_unit(
     .map_err(|p| panic_text(&*p));
     let result = result.map(|done| accounted::accounted(lowered, u, done));
     // Tests the loop did not report as they finished (a codeunit refused as a whole, a panic) are reported now. They
-    // carry no call stack: the loop keeps a test's stack (`keep_stack`) in the same iteration that reports it.
+    // carry no call stack, time or coverage: the loop keeps those of a test in the same iteration that reports it.
     if crate::events::wants_events() {
         let have = crate::events::reported();
         let name = lowered.program.objects[u.oi].name.clone();
-        let event = |test: &str, outcome: Outcome, time, coverage, assumptions| crate::events::TestEvent {
+        let event = |test: &str, outcome: Outcome, assumptions| crate::events::TestEvent {
             codeunit: u.id,
             codeunit_name: name.clone(),
             test: test.to_string(),
             outcome,
             call_stack: String::new(),
             frames: Vec::new(),
-            time,
-            coverage,
+            time: std::time::Duration::ZERO,
+            coverage: Vec::new(),
             captured: None,
             stubs: Vec::new(),
             ui_answered: Vec::new(),
@@ -1158,25 +1158,17 @@ fn run_unit(
             refusal: None,
         };
         match &result {
-            Ok((done, _, times, hits, covs, _)) => {
+            Ok((done, _, _, hits, _, _)) => {
                 for (test, outcome) in done.iter().filter(|(t, _)| !have.contains(t)) {
-                    let time = times
-                        .iter()
-                        .find(|(n, _)| n == test)
-                        .map_or(std::time::Duration::ZERO, |(_, d)| *d);
-                    let cov = covs
-                        .iter()
-                        .find(|(n, _)| n == test)
-                        .map(|(_, c)| c.clone())
-                        .unwrap_or_default();
+                    // A method the runner's OnBeforeTestRun skipped keeps its marks on its Skipped row (`keep_skip_marks`).
                     let marks = hits.iter().find(|(n, _)| n == test).map(|(_, h)| h.clone());
-                    crate::events::report(event(test, outcome.clone(), time, cov, marks.unwrap_or_default()));
+                    crate::events::report(event(test, outcome.clone(), marks.unwrap_or_default()));
                 }
             }
             Err(msg) => {
                 for r in test_routines(&lowered.program.objects[u.oi]).filter(|r| !have.contains(&r.name)) {
                     let why = Outcome::NotRun(format!("runtime panic (bug): {msg}"));
-                    crate::events::report(event(&r.name, why, std::time::Duration::ZERO, Vec::new(), Vec::new()));
+                    crate::events::report(event(&r.name, why, Vec::new()));
                 }
             }
         }
