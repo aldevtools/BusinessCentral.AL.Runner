@@ -573,7 +573,48 @@ pub fn test_collect(a: &TestArgs, into: &mut Collected) -> Result<u8, String> {
     code
 }
 
-/// What the server hears for each test as it finishes: the event, and its capture as JSON.
+/// The fields a streamed `test` line gets from the run, which has the apps' paths at hand: the test's capture
+/// (`capture::json`; its loop ids from `next_loop` on, so the ids of a request do not repeat) and its frames
+/// ([`with_frames`]). `None` when it has neither.
+fn line_extras(
+    e: &al_testrun::events::TestEvent,
+    cfg: al_vm::CaptureConfig,
+    next_loop: &std::sync::atomic::AtomicU32,
+    files: &coverage::AppFiles,
+) -> Option<serde_json::Value> {
+    let json = e.captured.as_ref().map(|c| {
+        let base = next_loop.fetch_add(c.captured.loops.len() as u32, std::sync::atomic::Ordering::SeqCst);
+        capture::json(c, cfg, base, &|app, file| files.absolute(app, file))
+    });
+    with_frames(json, &e.frames, files)
+}
+
+/// `json` with `frames` (`output::frames_json`) added when the test has any (issue 9985).
+fn with_frames(
+    json: Option<serde_json::Value>,
+    frames: &[al_testrun::events::FrameAt],
+    files: &coverage::AppFiles,
+) -> Option<serde_json::Value> {
+    if frames.is_empty() {
+        return json;
+    }
+    let mut json = json.unwrap_or_else(|| serde_json::json!({}));
+    json["frames"] = output::frames_json(frames, &|app, file| files.absolute(app, file));
+    Some(json)
+}
+
+/// The files of the run's apps by the index a capture or a frame carries ([`coverage::AppFiles`]): the apps under test,
+/// then the dependency apps, as [`build_apps`] hands them to the compiler.
+fn app_files(inputs: &[AppInput], dependencies: &deps::Dependencies) -> coverage::AppFiles {
+    let names = dependencies.apps.iter().map(|app| app.name.clone());
+    coverage::AppFiles::new(
+        inputs.iter().map(|i| i.path.clone()),
+        dependencies.paths.iter().cloned().zip(names),
+    )
+}
+
+/// What the server hears for each test as it finishes: the event, and the fields the run adds to its line
+/// ([`line_extras`]).
 pub type OnTest = Arc<dyn Fn(al_testrun::events::TestEvent, Option<serde_json::Value>) + Send + Sync>;
 
 /// What `al-runner serve` keeps between requests, and how it hears about a request's run (ADR-028).
@@ -581,7 +622,7 @@ pub type OnTest = Arc<dyn Fn(al_testrun::events::TestEvent, Option<serde_json::V
 pub struct WarmCtx {
     pub runtime: al_testrun::runtime::Warm,
     /// Called for each selected test as it finishes.
-    /// With a capture asked for, the second argument is its JSON for that test (`capture::json`).
+    /// The second argument is what [`line_extras`] gives for that test.
     pub on_test: Option<OnTest>,
     /// Called just before each selected test starts to run.
     pub on_start: Option<al_testrun::events::OnStart>,
@@ -667,7 +708,8 @@ pub struct Report {
     pub messages: Vec<Vec<String>>,
     /// Per test of `doc["tests"]`: the name of its codeunit.
     pub object_names: Vec<String>,
-    /// Per test of `doc["tests"]`: its capture as JSON (`capture::json`), when one was asked for.
+    /// Per test of `doc["tests"]`: its capture as JSON (`capture::json`), when one was asked for, and its frames
+    /// ([`with_frames`]).
     pub captured: Vec<Option<serde_json::Value>>,
     /// Why the run came to its exit code when no test could tell (a selection that matches no test).
     pub warnings: Vec<String>,
@@ -930,11 +972,10 @@ fn entry_runs(
     entry_selections: &[Selection],
     found: &[Found],
     inputs: &[AppInput],
+    files: &coverage::AppFiles,
     request_hooks: &al_testrun::events::Hooks,
 ) -> Vec<al_testrun::runtime::EntryRun> {
     let cfg = a.capture;
-    let paths: Vec<PathBuf> = inputs.iter().map(|i| i.path.clone()).collect();
-    let cwd = std::env::current_dir().unwrap_or_default();
     let next_loop = Arc::new(std::sync::atomic::AtomicU32::new(0));
     w.entries
         .iter()
@@ -966,7 +1007,7 @@ fn entry_runs(
             );
             let pick = sel.clone();
             let forward = w.on_test.clone();
-            let (paths, cwd, next_loop) = (paths.clone(), cwd.clone(), next_loop.clone());
+            let (files, next_loop) = (files.clone(), next_loop.clone());
             al_testrun::runtime::EntryRun {
                 only: Some(units),
                 run_only,
@@ -976,13 +1017,7 @@ fn entry_runs(
                         Arc::new(move |mut e: al_testrun::events::TestEvent| {
                             if pick.picks(e.codeunit, &e.test) {
                                 e.entry = Some(k);
-                                let json = e.captured.as_ref().map(|c| {
-                                    let base = next_loop
-                                        .fetch_add(c.captured.loops.len() as u32, std::sync::atomic::Ordering::SeqCst);
-                                    capture::json(c, cfg, base, &|app: usize, file: &str| {
-                                        coverage::label(&paths[app], file, &cwd)
-                                    })
-                                });
+                                let json = line_extras(&e, cfg, &next_loop, &files);
                                 f(e, json)
                             }
                         }) as Arc<dyn Fn(al_testrun::events::TestEvent) + Send + Sync>
@@ -1650,21 +1685,14 @@ fn test_inner(
             let pick = selection.clone();
             let forward = w.on_test.clone();
             let cfg = a.capture;
-            let paths: Vec<PathBuf> = inputs.iter().map(|i| i.path.clone()).collect();
-            let cwd = std::env::current_dir().unwrap_or_default();
+            let files = app_files(&inputs, &dependencies);
             // Loop ids are not repeated within a request, whatever test they come from.
             let next_loop = Arc::new(std::sync::atomic::AtomicU32::new(0));
             al_testrun::events::Hooks {
                 on_test: forward.map(|f| {
                     Arc::new(move |e: al_testrun::events::TestEvent| {
                         if pick.picks(e.codeunit, &e.test) {
-                            let json = e.captured.as_ref().map(|c| {
-                                let base = next_loop
-                                    .fetch_add(c.captured.loops.len() as u32, std::sync::atomic::Ordering::SeqCst);
-                                capture::json(c, cfg, base, &|app: usize, file: &str| {
-                                    coverage::label(&paths[app], file, &cwd)
-                                })
-                            });
+                            let json = line_extras(&e, cfg, &next_loop, &files);
                             f(e, json)
                         }
                     }) as Arc<dyn Fn(al_testrun::events::TestEvent) + Send + Sync>
@@ -1773,7 +1801,8 @@ fn test_inner(
     login_replay.apply(&mut opts);
     laps.lap(Part::Prepare);
     if let Some(w) = warm.as_deref() {
-        opts.entries = entry_runs(a, w, &entry_selections, &found, &inputs, &opts.hooks);
+        let files = app_files(&inputs, &dependencies);
+        opts.entries = entry_runs(a, w, &entry_selections, &found, &inputs, &files, &opts.hooks);
     }
     laps.lap(Part::Entries);
     let setup = laps.finish();
@@ -2437,18 +2466,17 @@ fn test_inner(
             messages: results.iter().map(|r| r.messages.clone()).collect(),
             object_names: results.iter().map(|r| r.codeunit_name.clone()).collect(),
             captured: {
-                let cwd = std::env::current_dir().unwrap_or_default();
+                let files = app_files(&inputs, &dependencies);
                 let mut base = 0u32;
                 results
                     .iter()
                     .map(|r| {
-                        r.captured.as_ref().map(|c| {
-                            let json = capture::json(c, a.capture, base, &|app: usize, file: &str| {
-                                coverage::label(&inputs[app].path, file, &cwd)
-                            });
+                        let json = r.captured.as_ref().map(|c| {
+                            let json = capture::json(c, a.capture, base, &|app, file| files.absolute(app, file));
                             base += c.captured.loops.len() as u32;
                             json
-                        })
+                        });
+                        with_frames(json, &r.frames, &files)
                     })
                     .collect()
             },
