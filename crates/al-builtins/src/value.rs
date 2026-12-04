@@ -1540,7 +1540,9 @@ pub struct RowCacheHolder(pub Option<std::rc::Weak<RefCell<RecordState>>>);
 impl RowCacheHolder {
     /// Whether `rec` is the variable that set it. The weak handle keeps the address from being reused.
     pub fn held_by(&self, rec: &Rc<RefCell<RecordState>>) -> bool {
-        self.0.as_ref().is_some_and(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
+        self.0
+            .as_ref()
+            .is_some_and(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
     }
 }
 

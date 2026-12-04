@@ -253,7 +253,12 @@ impl Session {
     fn relation_text_measured(&self, t: &TableDef, pos: usize) -> bool {
         let object = &self.engine.program.objects[t.object as usize];
         let field = &t.fields[pos];
-        let own = object.table.as_ref().and_then(|s| s.fields.get(pos)).map(|f| f.declared_in) == Some(Some(t.object));
+        let own = object
+            .table
+            .as_ref()
+            .and_then(|s| s.fields.get(pos))
+            .map(|f| f.declared_in)
+            == Some(Some(t.object));
         own && object.namespace.is_none()
             && field.id < 2_000_000_000
             && self.field_caption(t, pos) == field.name
