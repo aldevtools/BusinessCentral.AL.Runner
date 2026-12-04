@@ -486,11 +486,7 @@ impl Session {
                 let keep_id = args.get(1).map(ops::truthy).transpose()?.unwrap_or(false);
                 // xRec in the insert triggers is the buffer as it was before the SystemId is given: the SystemId an
                 // earlier insert left in the variable, else the null Guid (Insert_Events_TriggerFalseAndTrue).
-                let before_id = t
-                    .fields
-                    .iter()
-                    .position(|f| f.id == 2_000_000_000)
-                    .map(|i| rec.borrow().fields[i].clone());
+                let before_ins = before_insert(&t, rec);
                 let at_call = self.rec_at_ext_before_call(&t, run, "OnBeforeInsert", "OnInsert", false, rec);
                 let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec, None);
                 self.assign_system_id(&t, rec, keep_id);
@@ -502,7 +498,7 @@ impl Session {
                 // (record/TestXRecStampFields.al:38-52).
                 let insert_xrec = id_slot.map(|i| {
                     let mut copy = rec.borrow().clone();
-                    copy.fields[i] = before_id.clone().unwrap_or(Value::Guid([0; 16]));
+                    copy.fields[i] = before_ins.0.clone().unwrap_or(Value::Guid([0; 16]));
                     Rc::new(RefCell::new(copy))
                 });
                 if run {
@@ -736,7 +732,7 @@ impl Session {
                             return Ok(Value::Boolean(true));
                         }
                         if self.ret_used {
-                            self.null_system_id_after_failed_insert(rec, id_slot, before_id.as_ref(), [run, keep_id]);
+                            self.null_system_id_after_failed_insert(rec, id_slot, &before_ins, [run, keep_id]);
                         }
                         let r = self.fail(&t, &row, true);
                         self.note_failed_insert(&t, rec, &r);
@@ -2187,7 +2183,8 @@ impl Session {
     }
 
     /// A guarded Insert whose result is used failed on an existing key: the SystemId the variable holds becomes null where a
-    /// pin or a probe measures it, given the id the variable held before the call (`before`) and the Insert's arguments.
+    /// pin or a probe measures it, given the id the variable held before the call and whether it shared its temporary table
+    /// then (`before_insert`), and the Insert's arguments.
     /// - A database record's Insert() and Insert(true), with and without an id set before: pinned
     ///   (events/table-events/UfFailedInsertSystemId.al:52-60, :124-132; al-runner issue 6153).
     /// - On assumption `failed-insert-system-id-temp-and-with-id` (corpus PR 1313 record/crud/RecordPathsUnpinned.al:376-430):
@@ -2200,17 +2197,16 @@ impl Session {
         &self,
         rec: &Rec,
         id_slot: Option<usize>,
-        before: Option<&Value>,
+        before: &(Option<Value>, bool),
         args: [bool; 2],
     ) {
         let Some(i) = id_slot else { return };
-        let [run, keep_id] = args;
+        let ([run, keep_id], (before, shared)) = (args, (before.0.as_ref(), before.1));
         let held = match before {
             Some(Value::Guid(g)) => *g != [0; 16],
             _ => false,
         };
         let mut r = rec.borrow_mut();
-        let shared = r.temp_id.as_ref().is_some_and(|t| t.sharers() > 1);
         let pinned = (r.temporary, keep_id) == (false, false);
         let assumed = match (self.through_recordref, run, r.temporary, keep_id) {
             (false, false, true, false) => shared,
@@ -2219,8 +2215,11 @@ impl Session {
             _ => false,
         };
         if pinned || assumed {
+            // Marked only where the null replaces an id: a variable that held the null Guid holds what main gives.
+            if !matches!(r.fields[i], Value::Guid(g) if g == [0; 16]) {
+                r.failed_insert_id = assumed;
+            }
             r.fields[i] = Value::Guid([0; 16]);
-            r.failed_insert_id = assumed;
         }
     }
 
@@ -2408,4 +2407,16 @@ impl Session {
             rec.borrow_mut().fields[i] = old[i].clone();
         }
     }
+}
+
+/// The SystemId `rec` holds before an Insert (none on a table without one), and whether it shares its temporary table
+/// (`Copy(x, true)`): read before the Insert clones the record state for xRec, which a share count would include.
+fn before_insert(t: &TableDef, rec: &Rec) -> (Option<Value>, bool) {
+    let r = rec.borrow();
+    let id = t
+        .fields
+        .iter()
+        .position(|f| f.id == 2_000_000_000)
+        .map(|i| r.fields[i].clone());
+    (id, r.temp_id.as_ref().is_some_and(|t| t.sharers() > 1))
 }
