@@ -113,10 +113,14 @@ impl Workspace {
             u.sort_unstable();
         }
         let _ = writeln!(out, "unreached {unreached:?}");
+        let propagate: Vec<String> = propagate_dependencies
+            .iter()
+            .map(|(id, p)| format!("{id}={p}"))
+            .collect();
+        let _ = writeln!(out, "propagate_dependencies {}", propagate.join(","));
         let _ = writeln!(
             out,
-            "user_name_fields {user_name_fields} internals_granted {internals_granted:?} propagate_dependencies \
-             {propagate_dependencies:?} implied {:?}",
+            "user_name_fields {user_name_fields} internals_granted {internals_granted:?} implied {:?}",
             implied.dependencies()
         );
         out

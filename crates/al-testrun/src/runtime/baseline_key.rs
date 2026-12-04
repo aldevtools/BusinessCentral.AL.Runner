@@ -83,7 +83,9 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
     put("implied_dependencies", implied_dependencies.join(",").as_bytes());
     put(
         "propagate_dependencies",
-        format!("{propagate_dependencies:?}").as_bytes(),
+        propagate_dependencies
+            .map_or("unknown", |p| if p { "true" } else { "false" })
+            .as_bytes(),
     );
     put("logo", format!("{logo:?}").as_bytes());
     put("description", format!("{description:?}").as_bytes());
