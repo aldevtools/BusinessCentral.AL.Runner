@@ -1,0 +1,11 @@
+# key	entry
+# Editable() or Visible() of a control bound to a page variable before the SetValue (corpus PR 1917,
+# pages/extensions/ModifyVariableControlPageTypes.al, ModifyVariableControl_AfterReads_*): refused on main, served on the head through the new assumption
+# and the page-type one of corpus PR 1822. The other reads (N10254 R Tests) stay refused; N10254 Same Tests do not differ.
+N10254 Served Tests::ListPlus_EditableOfOther_ThenSet	ASSUMED ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 1917, open)
+N10254 Served Tests::ListPlus_VisibleOfOther_ThenSet	ASSUMED ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 1917, open)
+N10254 Served Tests::ListPlus_EditableAndVisibleOfSame_ThenSet	ASSUMED ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 1917, open)
+N10254 Served Tests::ListPlus_ReadsBetweenSets	ASSUMED ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 1917, open)
+N10254 Served Tests::ListPlus_ReadsThenTextSet	ASSUMED ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 1917, open)
+N10254 Served Tests::List_ReadsThenSet	ASSUMED ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 1917, open)
+N10254 Served Tests::ListPlus_ModalHandlerRunModalWithRecord_ReadsThenSet	ASSUMED ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 1917, open)
