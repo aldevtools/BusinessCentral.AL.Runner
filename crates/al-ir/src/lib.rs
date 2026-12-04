@@ -321,6 +321,18 @@ impl PartialEq for LayoutSourceRef {
     }
 }
 
+/// An app's manifest as `ModuleInfo.Dependencies` reads it: the dependencies it declares and its floors, before a runner
+/// adds the dependencies a floor implies.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ListedDependencies {
+    /// The ids of the declared dependencies, in manifest order.
+    pub declared: Vec<String>,
+    /// The manifest sets `platform`.
+    pub platform: bool,
+    /// The manifest sets `application`.
+    pub application: bool,
+}
+
 /// What `NavApp.GetCurrentModuleInfo` reports about an app.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AppInfo {
@@ -336,6 +348,10 @@ pub struct AppInfo {
     /// on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
     pub implied_dependencies: Vec<String>,
+    /// What the app's manifest says that `ModuleInfo.Dependencies` lists (al-vm `module_dependencies.rs`); `None` when no
+    /// manifest was read. Set by the front end on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub listed_dependencies: Option<ListedDependencies>,
     /// The packaged resources (`resourceFolders` of the manifest): name relative to its folder, content.
     #[serde(default)]
     pub resources: Vec<(String, Vec<u8>)>,
@@ -738,6 +754,15 @@ pub struct Report {
     /// everything else on it (al-vm `pages/request_ok_only.rs`).
     #[serde(default)]
     pub request_page_ok_only: bool,
+    /// The request page has triggers on the request pages of run-changing reportextensions that al-sema
+    /// `lower/ext_request_triggers.rs` admits: the VM refuses it after a call that gave an extension state and on an error
+    /// raised while it is open (al-vm `pages/request_ext_triggers.rs`).
+    #[serde(default)]
+    pub request_page_ext_triggers: bool,
+    /// The unprobed assumptions the triggers of that request page rest on (their order across extensions: al-sema
+    /// `ext_request_triggers::order_assumption`); the VM marks them when the page opens.
+    #[serde(default)]
+    pub request_page_assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The source is, member for member, `ProcessingOnly = true;`, a `dataset` of one `dataitem` with nothing in it, and
     /// `requestpage { layout { area(Content) { } } }`, and nothing else (al-sema `reports::bare_processing_report`): the report
     /// of the `--no-client` measurement (al-vm `clientless.rs`).
@@ -1459,9 +1484,36 @@ impl Binding {
     }
 }
 
-/// The property that marks a control of a reportextension that changes the run, bound to a variable of the base report: a
-/// value set through the control is dropped.
+/// The property that marks a control of a reportextension bound to a variable of the base report: a value set through the
+/// control is dropped. Its value says why (al-sema `ext_mirror`): `EXT_MIRROR_DROP` or `EXT_MIRROR_DEAD`.
 pub const EXT_MIRROR_PROPERTY: &str = "__ext_mirror";
+
+/// `EXT_MIRROR_PROPERTY` of a control of a reportextension that changes the run.
+pub const EXT_MIRROR_DROP: &str = "true";
+
+/// `EXT_MIRROR_PROPERTY` of a control on a variable of the base that no control of the base shows, dead because an extension
+/// with a lower object id has a control on the variable that writes it.
+pub const EXT_MIRROR_DEAD: &str = "dead";
+
+/// The property that marks a control of a reportextension on a variable of the base report that a SaveValues close stores with
+/// the base's variables (al-sema `ext_mirror`; al-vm `var_slots`). Its value names the closes that are measured:
+/// `EXT_MIRROR_SAVED_AS_XML` or `EXT_MIRROR_SAVED_OK`.
+pub const EXT_MIRROR_SAVED_PROPERTY: &str = "__ext_mirror_saved";
+
+/// `EXT_MIRROR_SAVED_PROPERTY` of a control whose store is measured for the SaveAsXml close only.
+pub const EXT_MIRROR_SAVED_AS_XML: &str = "SaveAsXml";
+
+/// `EXT_MIRROR_SAVED_PROPERTY` of a control whose store is measured for the SaveAsXml and the OK close (al-vm
+/// `refuse_ext_save_values_close` serves the OK close of a page whose run-changing controls all have it).
+pub const EXT_MIRROR_SAVED_OK: &str = "OK";
+
+/// The property that marks a dead control (`EXT_MIRROR_DEAD`) of a pair with a run-changing extension whose parameters text
+/// seeds are not measured (al-sema `ext_mirror`, `seed_pair`): a parameters text keeps main's answer there (al-vm
+/// pages/request.rs). Its one value is `EXT_MIRROR_SEED_MAIN`.
+pub const EXT_MIRROR_SEED_PROPERTY: &str = "__ext_mirror_seed";
+
+/// `EXT_MIRROR_SEED_PROPERTY` of a dead control whose pair keeps main's answer for a parameters text.
+pub const EXT_MIRROR_SEED_MAIN: &str = "main";
 
 /// The property under which a report's `properties` keep its request page's own `Caption` as written (the report's `Caption`,
 /// when it declares one, wins under `Caption`). `RequestOptionsPage.Caption` reads it (al-vm `reports.rs`).

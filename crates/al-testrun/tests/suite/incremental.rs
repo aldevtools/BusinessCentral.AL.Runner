@@ -167,6 +167,7 @@ fn manifests() -> Vec<Manifest> {
         .map(|(p, v)| Manifest {
             implied_dependencies: Vec::new(),
             propagate_dependencies: None,
+            listed_dependencies: None,
             publisher: p.to_string(),
             version: v.into(),
             resources: vec![],

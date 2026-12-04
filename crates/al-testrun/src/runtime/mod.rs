@@ -100,6 +100,9 @@ pub struct Manifest {
     /// `propagateDependencies` of the app's own app.json (absent is `false`); `None` for a dependency package, whose
     /// manifest's value is not read (al-sema `Workspace::set_propagate_dependencies`).
     pub propagate_dependencies: Option<bool>,
+    /// The declared dependencies and floors of the manifest, for `ModuleInfo.Dependencies` (`al_ir::AppInfo::listed_dependencies`);
+    /// `None` when not read.
+    pub listed_dependencies: Option<al_ir::ListedDependencies>,
 }
 
 /// The components of `path` made absolute, with `.` and `..` resolved without touching the file system.
@@ -199,8 +202,9 @@ pub fn load_manifest(dir: &std::path::Path) -> Result<Manifest, String> {
 pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std::path::PathBuf>), String> {
     let mut outside = Vec::new();
     let is_outside = |p: &std::path::Path| !lexical(p).starts_with(&lexical(dir));
-    let manifest: serde_json::Value = serde_json::from_str(&al_deps::load::read_text(&dir.join("app.json"))?)
-        .map_err(|e| format!("{}/app.json: {e}", dir.display()))?;
+    let text = al_deps::load::read_text(&dir.join("app.json"))?;
+    let manifest: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{}/app.json: {e}", dir.display()))?;
     let s = |k: &str| manifest[k].as_str().unwrap_or_default().to_string();
     let mut resources = Vec::new();
     for folder in manifest["resourceFolders"]
@@ -246,6 +250,10 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         // Set by the corpus run (`Manifest::set_implied_dependencies`, al-test-cli `run_version_inner`).
         implied_dependencies: Vec::new(),
         propagate_dependencies: Some(manifest["propagateDependencies"].as_bool().unwrap_or(false)),
+        // The one app.json reader of al-deps; a manifest it cannot read keeps the graph list (al-vm module_dependencies.rs).
+        listed_dependencies: al_deps::load::parse_app_json(&text)
+            .ok()
+            .map(|j| j.listed_dependencies()),
         translation_files: translation_files(dir),
         translation_source: None,
         id_ranges: manifest["idRanges"]
@@ -393,6 +401,8 @@ pub struct TestResult {
     /// For a failure with an AL error: the call stack of the error, innermost frame first, one per
     /// line (`GetLastErrorCallStack` form). Empty otherwise.
     pub call_stack: String,
+    /// The frames of `call_stack`, each with its file, line and column where the program has its source (issue 9985).
+    pub frames: Vec<crate::events::FrameAt>,
     /// The unprobed assumptions the test ran through (`al_builtins::assumptions`), in registry order. A test
     /// that passed with a non-empty list is a flagged pass.
     pub assumptions: Vec<Assumption>,
@@ -458,6 +468,7 @@ impl TestResult {
             test,
             outcome,
             call_stack: String::new(),
+            frames: Vec::new(),
             assumptions: Vec::new(),
             time: std::time::Duration::ZERO,
             slept_ms: 0,
@@ -805,6 +816,8 @@ pub(crate) struct Scratch {
     messages: Vec<(String, Vec<String>)>,
     /// What the capture saw.
     captured: Vec<(String, crate::events::CapturedAt)>,
+    /// The frames of the call stack of each test that failed (`TestResult::frames`).
+    frames: Vec<(String, Vec<crate::events::FrameAt>)>,
     /// The clock of the codeunit's sessions: the run's (`RunOptions::run_clock`), or where `RunOptions::clock_starts`
     /// starts this codeunit.
     clock: crate::host::RunClock,
@@ -942,6 +955,7 @@ impl Scratch {
             order: Default::default(),
             messages: Default::default(),
             captured: Default::default(),
+            frames: Default::default(),
             trace: Default::default(),
             traces: Default::default(),
             stubbed: Default::default(),
@@ -1143,6 +1157,7 @@ fn run_unit(
                 test: test.to_string(),
                 outcome,
                 call_stack,
+                frames: Vec::new(),
                 time,
                 coverage,
                 captured: None,
@@ -1437,6 +1452,8 @@ mod numbers_taken;
 mod order_hint;
 #[cfg(test)]
 mod partner_login_tests;
+#[cfg(test)]
+mod record_ref_get_caller_tests;
 mod refusal_sites;
 mod run;
 #[cfg(test)]

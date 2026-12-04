@@ -75,6 +75,7 @@ fn run_full(
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -390,6 +391,7 @@ codeunit 60103 ResourceTests
         let manifest = |p: &str, resources: Vec<(String, Vec<u8>)>| Manifest {
             implied_dependencies: Vec::new(),
             propagate_dependencies: None,
+            listed_dependencies: None,
             publisher: p.into(),
             version: "1.0.0.0".into(),
             resources,
@@ -479,6 +481,7 @@ fn login_run(cache: &Path) -> Outcome {
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -583,6 +586,7 @@ fn run_apps(
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -971,6 +975,7 @@ codeunit 60101 DataTests { Subtype = Test;
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],

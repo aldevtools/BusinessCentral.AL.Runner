@@ -19,6 +19,7 @@ fn manifest(publisher: &str, implied: &[&str]) -> Manifest {
     Manifest {
         implied_dependencies: implied.iter().map(|d| d.to_string()).collect(),
         propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: publisher.into(),
         version: "1.0.0.0".into(),
         resources: Vec::new(),

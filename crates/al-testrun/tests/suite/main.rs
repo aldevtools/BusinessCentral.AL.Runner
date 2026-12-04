@@ -189,3 +189,4 @@ fn no_module_of_the_suite_changes_a_setting_of_the_process() {
 }
 mod enum_caption_ml_readers;
 mod layout_files_legacy;
+mod manifest_listed_dependencies;

@@ -1701,13 +1701,8 @@ impl CorpusRuntime {
                             messages: Vec<String>,
                             captured: Option<crate::events::CapturedAt>,
                             impact: Vec<u32>| {
+                    let (app, name) = (order[o.app as usize], o.name.clone());
                     list.push(TestResult {
-                        suite: r.si,
-                        app: order[o.app as usize],
-                        codeunit: r.id,
-                        codeunit_name: o.name.clone(),
-                        test: test.to_string(),
-                        outcome: outcome.clone(),
                         call_stack,
                         assumptions,
                         time,
@@ -1715,16 +1710,7 @@ impl CorpusRuntime {
                         messages,
                         captured,
                         impact,
-                        stubs: Vec::new(),
-                        ui_answered: Vec::new(),
-                        slept_ms: 0,
-                        entered: Vec::new(),
-                        dotnet: false,
-                        order_hint: None,
-                        cells: None,
-                        skipped_by_option: false,
-                        ran_after_refused: None,
-                        refusal: None,
+                        ..TestResult::bare(r.si, app, r.id, name, test.to_string(), outcome.clone())
                     })
                 };
                 match r.result {

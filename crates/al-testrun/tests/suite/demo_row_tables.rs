@@ -60,6 +60,7 @@ fn a_count_of_an_empty_corpus_demo_table_is_refused() {
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],

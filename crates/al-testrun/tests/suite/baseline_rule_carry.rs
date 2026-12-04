@@ -61,6 +61,7 @@ fn run(check_baseline_rule: bool, required_isolation: bool) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],

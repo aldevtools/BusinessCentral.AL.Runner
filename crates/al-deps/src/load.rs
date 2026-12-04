@@ -28,6 +28,13 @@ pub struct AppJson {
     pub dependencies: Vec<DepDecl>,
 }
 
+impl AppJson {
+    /// The declared dependencies and floors, as `ModuleInfo.Dependencies` reads them (`al_ir::ListedDependencies`).
+    pub fn listed_dependencies(&self) -> al_ir::ListedDependencies {
+        crate::package::listed_dependencies(&self.dependencies, self.platform.is_some(), self.application.is_some())
+    }
+}
+
 /// The text of a source or manifest file as the AL compiler reads it: UTF-16 little or big endian when it starts with
 /// that byte-order mark, else UTF-8, with a leading UTF-8 byte-order mark dropped. alc 17.0 accepts all of these for
 /// `app.json` and `.al` files (checked on Linux, 2026-10-30; see `an_app_folder_with_byte_order_marks_and_utf16_sources`).
@@ -122,6 +129,18 @@ pub fn parse_app_json(text: &str) -> Result<AppJson, String> {
         application: ver(&v, "application")?,
         dependencies,
     })
+}
+
+/// The name a dependency app's file at `path` (inside its package or folder) has in the workspace: `<app>/<path>`, with
+/// `app` the app's name, so the files of two dependency apps never share a name.
+pub fn dependency_file_name(app: &str, path: &str) -> String {
+    format!("{app}/{path}")
+}
+
+/// The path inside its package or folder of the dependency app `app`'s file named `name` ([`dependency_file_name`]);
+/// `None` for a name that is not one of that app's.
+pub fn dependency_file_path<'a>(app: &str, name: &'a str) -> Option<&'a str> {
+    name.strip_prefix(app)?.strip_prefix('/')
 }
 
 /// A package file found in a search directory.
@@ -307,6 +326,8 @@ pub struct DependencyApp {
     pub version: Version,
     pub path: PathBuf,
     pub role: Role,
+    /// The manifest's declared dependencies and floors, before the implied ones are added (`ModuleInfo.Dependencies`).
+    pub listed_dependencies: al_ir::ListedDependencies,
     /// With `Request::lazy_sources`, a package read lazily: `app.files` holds the paths and empty
     /// texts, and this reads a file and hashes the package (ADR-022, "pure tests").
     pub lazy: Option<al_sema::LazySource>,
@@ -890,12 +911,12 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
                     (Some(l), _) => l
                         .names
                         .iter()
-                        .map(|p| (format!("{}/{p}", manifest.name), String::new()))
+                        .map(|p| (dependency_file_name(&manifest.name, p), String::new()))
                         .collect(),
                     (None, sources) => sources
                         .unwrap_or_default()
                         .into_iter()
-                        .map(|(p, text)| (format!("{}/{p}", manifest.name), text))
+                        .map(|(p, text)| (dependency_file_name(&manifest.name, &p), text))
                         .collect(),
                 },
             },
@@ -903,6 +924,7 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
             version: manifest.version,
             path,
             role,
+            listed_dependencies: manifest.listed_dependencies(),
             lazy: lazy.map(|l| l.source),
             preprocessor_symbols: manifest.preprocessor_symbols.clone(),
             resources: extras.resources,

@@ -70,6 +70,7 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
         web_services,
         implied_dependencies,
         propagate_dependencies,
+        listed_dependencies,
     } = m;
     let mut h = Sha256::new();
     let mut put = |name: &str, value: &[u8]| {
@@ -87,6 +88,10 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
             .map_or("unknown", |p| if p { "true" } else { "false" })
             .as_bytes(),
     );
+    if let Some(l) = listed_dependencies {
+        put("listed_dependencies", l.declared.join(",").as_bytes());
+        put("listed_floors", &[u8::from(l.platform), u8::from(l.application)]);
+    }
     put("logo", format!("{logo:?}").as_bytes());
     put("description", format!("{description:?}").as_bytes());
     put("symbols", format!("{symbols:?}").as_bytes());
@@ -285,7 +290,7 @@ mod tests {
     #[test]
     fn every_manifest_field_but_the_resources_changes_the_digest() {
         type Change = fn(&mut Manifest);
-        let changes: [(&str, Change); 16] = [
+        let changes: [(&str, Change); 17] = [
             ("publisher", |m| m.publisher = "Other".into()),
             ("version", |m| m.version = "2.0.0.0".into()),
             ("include_source", |m| m.include_source = true),
@@ -305,6 +310,9 @@ mod tests {
             }),
             ("runtime", |m| m.runtime = Some((16, 0))),
             ("app_json_keys", |m| m.app_json_keys = vec!["id".into()]),
+            ("listed_dependencies", |m| {
+                m.listed_dependencies = Some(al_ir::ListedDependencies::default())
+            }),
             ("web_services", |m| {
                 m.web_services = al_ir::WebServicesXml::Unread(String::new())
             }),

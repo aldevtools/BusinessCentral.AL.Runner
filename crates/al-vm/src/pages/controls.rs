@@ -331,7 +331,8 @@ impl Session {
         self.save_parts_before_host_edit(st)?;
         self.save_host_before_part_edit(st)?;
         // OnBefore/AfterValidate of `modify` wrap the control's OnValidate on a field-bound control (pageextensiontrigger/TestModified
-        // ControlValidateTriggers_Tests.al); on a variable-bound request page control OnAfterValidate alone (6651, Y64LocalProcNames.al:445);
+        // ControlValidateTriggers_Tests.al); on a variable-bound request page control OnAfterValidate (6651, Y64LocalProcNames.al:445), and OnBeforeValidate too on the
+        // request page `unpinned_ext_validate` names;
         // on a variable-bound control of the page types and routes `ext_validate_on_variable_served` names both.
         let ext_validate = |name: &str| -> Vec<(usize, usize)> {
             ctl.ext_triggers
@@ -342,7 +343,7 @@ impl Session {
         };
         let (ext_before, ext_after) = (ext_validate("onbeforevalidate"), ext_validate("onaftervalidate"));
         if !rec_bound
-            && unpinned_ext_validate(&ext_before, &ext_after, self.is_request_page(st))
+            && self.unpinned_ext_validate(st, &ext_before, &ext_after)
             && !self.ext_validate_on_variable_served(st, idx, &ty)
         {
             return unsupported("OnBeforeValidate/OnAfterValidate on a control bound to a variable (not pinned)");
@@ -1891,15 +1892,18 @@ pub(super) fn note_refusal(st: &St, idx: usize, text: String) -> Result<(), Sign
     Ok(())
 }
 
-/// Whether the `modify` triggers `before` (OnBeforeValidate) and `after` (OnAfterValidate) of a control bound to a variable are a
-/// shape nothing pins: any OnBeforeValidate, and OnAfterValidate outside a request page (al-runner issue 6651; corpus branch
-/// al-runtime-rs-staging-y64 85d86e7b, reports/extensions/Y64LocalProcNames.al:445 `ext rp MyProc<-ext aftervalidate`
-/// after `base MyProc<-base validate`).
-fn unpinned_ext_validate(before: &[(usize, usize)], after: &[(usize, usize)], request_page: bool) -> bool {
-    !before.is_empty() || (!after.is_empty() && !request_page)
-}
-
 impl Session {
+    /// Whether the `modify` triggers `before` (OnBeforeValidate) and `after` (OnAfterValidate) of a control bound to a variable
+    /// on the TestPage `st` are a shape nothing pins: OnBeforeValidate outside the request page
+    /// `ir::Report::request_page_ext_triggers` marks (its trigger order is assumption `ext-request-trigger-order`, marked when
+    /// the page opens), and OnAfterValidate outside a request page (al-runner issue 6651; corpus branch
+    /// al-runtime-rs-staging-y64 85d86e7b, reports/extensions/Y64LocalProcNames.al:445 `ext rp MyProc<-ext aftervalidate`
+    /// after `base MyProc<-base validate`).
+    fn unpinned_ext_validate(&self, st: &St, before: &[(usize, usize)], after: &[(usize, usize)]) -> bool {
+        let ext_triggers_page = self.request_ext_triggers(st.borrow().object as usize);
+        (!before.is_empty() && !ext_triggers_page) || (!after.is_empty() && !self.is_request_page(st))
+    }
+
     /// The validate site of a control written on the TestPage `st`.
     fn test_page_control_site(&self, st: &St) -> ValidateSite {
         ValidateSite::TestPageControl {

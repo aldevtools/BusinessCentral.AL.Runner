@@ -21,6 +21,7 @@ fn manifest() -> Manifest {
     Manifest {
         implied_dependencies: Vec::new(),
         propagate_dependencies: Some(false),
+        listed_dependencies: None,
         publisher: "Me".into(),
         version: "1.0.0.0".into(),
         resources: Vec::new(),

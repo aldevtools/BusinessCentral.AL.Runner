@@ -184,7 +184,7 @@ impl Session {
         //   its own relation.
         // A host page there carries `SORTED_WIDE_PAGE` whole (:1318, :1332 and every relation page) or none of it
         // (:1346, :1360, :1374), and the landing control carries its whole `RELATED_WIDE.0` set on a page with the
-        // whole `SORTED_WIDE_PAGE`, and the later control its properties one by one (`sorted_wide` in the
+        // whole `SORTED_WIDE_PAGE`, and the later control its properties one by one (`sorted_with_page_props` in the
         // later-relation arm, al-runner issue 10023); any other part of the landing set keeps main's way (the neighbors
         // NewLine_SortedViewPagePropertiesLandingRelationWithOnlyAToolTip and
         // NewLine_SortedViewLandingRelationPageWithOnlyACaption). The control, action and part properties of a control
@@ -194,7 +194,33 @@ impl Session {
         // fields keeps main's way (NewLine_SortedViewOnTwoFieldsWithEveryPropertyKind).
         let wide_sorting = |p: &(String, String)| Self::coded_sorting_view_fields(p, base) == Some(1);
         let sorted_wide = wide && properties.iter().any(&wide_sorting);
+        let page_set: Vec<String> = {
+            let mut set: Vec<String> = properties
+                .iter()
+                .filter(|p| Self::coded_wide_page_property(p))
+                .map(|(n, _)| n.to_ascii_lowercase())
+                .collect();
+            set.sort_unstable();
+            set
+        };
+        let related_page = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
+        // The sorted page without the page properties, with a control with a TableRelation and the literal pair beside it:
+        // ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not
+        // pinned yet, LT NT8 and LT NT9) measures
+        // 1679's landing and later relation pages so, every other property plain and the parts the cells' (review of al-runner
+        // PR 10040, 2026-12-03 12:36Z), and its landing page with its six facts in any set, as its other sections,
+        // ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) and
+        // ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, open) measure them
+        // (`sorted_bare_extras_measured`). Any
+        // other wide property there keeps main's way.
+        let sorted_bare_literal = sorted_wide
+            && page_set.is_empty()
+            && related_page
+            && page.controls.iter().any(Self::carries_literal)
+            && self.sorted_bare_extras_measured(st, &engine, object, page, &table)?;
         let has_view = engine.object_facts[object].has_source_table_view;
+        // The sorted page with the page properties, whose later relation takes every measured count.
+        let sorted_with_page_props = sorted_wide && page_set == SORTED_WIDE_PAGE;
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
                 wide && Self::coded_wide_control_prop(&engine, object, place, k, v)
@@ -228,7 +254,9 @@ impl Session {
                 !wide
                     || (c.props.iter().all(|(k, _)| {
                         matches!(k.as_str(), "applicationarea" | "tablerelation") || measured.contains(&k.as_str())
-                    }) && (!sorted_wide || measured.iter().all(|m| c.prop(m).is_some())))
+                    }) && (!sorted_wide
+                        || measured.iter().all(|m| c.prop(m).is_some())
+                        || sorted_bare_literal))
             };
             own && match c.kind {
                 ir::ControlKind::Repeater => props(&[], Place::HostRepeater) && c.triggers.is_empty(),
@@ -260,15 +288,15 @@ impl Session {
                         // (ListNewLineExtraCodeCodedLiteralPropertiesValidate.al:294, :871-:913, corpus pull request 1754, merged at 00ce4f82; review of
                         // al-runner PR 9666, 2026-11-30 09:17Z): a variable's control keeps main's way, and so does a control
                         // with a TableRelation, which no cell gives a literal (LiteralRelationNeighbors.al; review of al-runner
-                        // PR 9666, 2026-12-01 04:39Z). Nor on a page with a sorted view: no cell gives a literal there (review
-                        // of al-runner PR 9666, 2026-12-02 00:21Z; the neighbor
-                        // NewLine_SortedViewPagePropertiesLiteralEditableTrue). Each control only in a set the cells give one
-                        // control (`measured_literal_set`).
+                        // PR 9666, 2026-12-01 04:39Z). On a page with a sorted view too:
+                        // ListNewLineExtraCodeCodedSortedViewLiteralProperties.al (corpus pull request 1847, merged at 53be43f8,
+                        // not pinned yet, al-runner issue 10024) measures each literal shape of the two files with the view
+                        // (:855-:897, :1891-:1933) and on the view's page with the page properties (:2591-:2647); a related
+                        // control with a literal there is the
+                        // neighbor NewLine_SortedViewPagePropertiesLaterRelationWithLiteralEditableTrueNotWritten. Each control
+                        // only in a set the cells give one control (`measured_literal_set`).
                         && (!Self::carries_literal(c)
-                            || (matches!(c.binding, ir::Binding::Field(_))
-                                && !related
-                                && !sorted_wide
-                                && Self::measured_literal_set(c)))
+                            || (matches!(c.binding, ir::Binding::Field(_)) && !related && Self::measured_literal_set(c)))
                         && (!related
                             || (!wide && Self::coded_related_value_field(&engine, c, &table))
                             || (Self::coded_landing_related_field(&engine, c, &table) && related_wide(RELATED_WIDE.0))
@@ -279,7 +307,7 @@ impl Session {
                             // SourceTableView: ListNewLineExtraCodeCodedSortedViewRelation.al:1175-:1252 (corpus pull request
                             // 1679) measures the sorted view with the exact relation only (review of al-runner PR 9739,
                             // 2026-12-01 19:22Z; the neighbor NewLine_LaterSetValueRelationThreeFieldThreeConstWithSortedView).
-                            // On the sorted page with the page properties (`sorted_wide`) every measured count, in
+                            // On the sorted page with the page properties (`sorted_with_page_props`) every measured count, in
                             // every page shape that page takes:
                             // ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request
                             // 1845, merged at 1361918c, not pinned yet, :458-:567) measures 3/3 with every value class,
@@ -288,9 +316,14 @@ impl Session {
                             // (:7347-:8062), and every count in 36 other page shapes with the line's row (:8078-:8638,
                             // :9320-:9880, :10364-:13804); the other value classes there are taken as 1845's page shape
                             // shows them, as the maintainer asked (al-runner issue 10022; review of al-runner PR 10037,
-                            // 2026-12-03 12:36Z).
-                            || (Self::later_relation_exact(&engine, c, &table)
-                                .is_some_and(|r| r == LaterRelation::KeyLinks || !(wide || has_view) || sorted_wide)
+                            // 2026-12-03 12:36Z). The sorted page without the page properties (`sorted_bare_literal`)
+                            // takes the exact relation only, as 1901 measures it (LT NT9); another count there keeps
+                            // main's way (the neighbor
+                            // NewLine_SortedLiteralRelationLaterRelationOfTwoKeyLinksWithoutAConst_KeepsMainsWay,
+                            // tests/neighbors/10024-sorted-literal/src/FactNeighbors.al:12045).
+                            || (Self::later_relation_exact(&engine, c, &table).is_some_and(|r| {
+                                r == LaterRelation::KeyLinks || !(wide || has_view) || sorted_with_page_props
+                            })
                             // On the sorted page with the page properties the later control takes each property as any
                             // field of the shape takes it (the `props` check above), in the combinations the cells of
                             // corpus pull requests 1845, 1846, 1897 and 1898 measure (`later_props_measured`; al-runner
@@ -300,7 +333,7 @@ impl Session {
                             // expression): BC fails the Editable ones (the cells ..._FailsBeforeTheFirstReading), and
                             // the Visible ones before BC 29. The other value classes are taken as 1845's, 1846's and
                             // 1897's cells show them per count (review of al-runner PR 10037, 2026-12-03 12:36Z).
-                                && if sorted_wide {
+                                && if sorted_with_page_props {
                                     Self::later_props_measured(&engine, object, c)
                                 } else {
                                     related_wide(RELATED_WIDE.1)
@@ -338,16 +371,9 @@ impl Session {
                 || (kinds == PropertyKinds::Plain && Self::coded_sorting_view(p, base))
                 || (wide && (Self::coded_wide_page_property(p) || wide_sorting(p)))
         });
-        let related_page = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
-        let sorted_wide_sets = !sorted_wide || {
-            let mut page_set: Vec<String> = properties
-                .iter()
-                .filter(|p| Self::coded_wide_page_property(p))
-                .map(|(n, _)| n.to_ascii_lowercase())
-                .collect();
-            page_set.sort_unstable();
-            page_set == SORTED_WIDE_PAGE || (page_set.is_empty() && !related_page)
-        };
+        let sorted_wide_sets = !sorted_wide
+            || page_set == SORTED_WIDE_PAGE
+            || (page_set.is_empty() && (!related_page || sorted_bare_literal));
         // The literal controls (`carries_literal`) only in the compositions their cells measure (review of al-runner PR 9666,
         // 2026-12-02): one such control with Editable = true, Style = None, both, or Visible = false alone (:840, :854, :868,
         // and 1852 :559-:615), or the two of ListNewLineExtraCodeCodedLiteralProperties.al :826 (Editable = true with Style =
@@ -362,7 +388,10 @@ impl Session {
         // them before the landing control (:6374, :7659), right after the Value control (:6388, :7687), before it (:6416, and on
         // each page with one property kind :1105-:1469), after the last control (:7673), split between the first and the last
         // slot (:6402, :7701), and the Remark pair beside a TableRelation in those slots (:9213-:9243, :10253-:10281), with the
-        // reads of 1692. Other compositions are the
+        // reads of 1692; ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al (corpus pull request 1872, merged at
+        // cb79aaaf, not pinned yet)
+        // measures the same slots on the sorted pages (:6423-:6465, :7728-:7784, and on each sorted page with one property kind
+        // :1115-:1479). Other compositions are the
         // neighbors NewLine_TwoLiteralControlsInAnotherPairing, NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
         // NewLine_LiteralControlBesideAnArrayElementControl, NewLine_LiteralControlBesideACueGroupPart,
         // NewLine_LiteralControlBesideAFactBoxEnqueuingThroughAProcedure, NewLine_LiteralControlBesideAFactBoxWithATaskErrorTrigger
@@ -384,10 +413,26 @@ impl Session {
                 // (:293), whose table field has no relation of its own (:32) (the neighbors
                 // NewLine_LiteralControlWithItsOwnOnValidateBesideALandingRelation,
                 // NewLine_LiteralControlBesideALandingFieldWithItsOwnRelation and
-                // NewLine_LiteralEditableTrueAloneBesideALandingRelation, which BC 29.1 shows and saves, 3 runs of 3).
+                // NewLine_LiteralEditableTrueAloneBesideALandingRelation, which BC 29.1 shows and saves, 3 runs of 3). On the
+                // sorted page, with the page properties or without, ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus
+                // pull request 1901, merged at b1b2cfab, not pinned yet) measures the same pair beside 1761's and
+                // 1679's landing and later relations (review of
+                // al-runner PR 10040, 2026-12-03 12:36Z), always with the controls before and after it as there, right after
+                // Note and Mark after the landing control and right before the Value control (`sorted_literal_slot_measured`),
+                // with the page properties only with the controls, actions and parts its pages carry
+                // (`sorted_wide_literal_extras_measured`); in another slot or layout beside a TableRelation on the sorted page
+                // it keeps main's way.
+                let sorted_extras = !(related_page && has_view)
+                    || page_set.is_empty()
+                    || self.sorted_wide_literal_extras_measured(st, &engine, object, page)?;
                 let relation_composition_measured = !related_page
                     || (matches!(sets, [Some(EditableStyle)])
                         && literal_controls.iter().all(|c| c.triggers.is_empty())
+                        && (!has_view
+                            || literal_controls.iter().all(|c| {
+                                Self::sorted_literal_slot_measured(&engine, object, &page.controls, &table, c)
+                            }))
+                        && sorted_extras
                         && !page.controls.iter().any(|c| {
                             c.prop("tablerelation").is_some() && Self::coded_field_has_relation(&engine, c, &table)
                         }));
@@ -415,7 +460,7 @@ impl Session {
             && host_triggers
             && controls
             && array_whole
-            && self.coded_extra_parts(st, kinds)?)
+            && self.coded_extra_parts(st, kinds, PartsFit::Cells)?)
     }
 
     /// Whether page property `(name, value)` of a host of the page-with-code shape is a SourceTableView that only
@@ -493,7 +538,10 @@ impl Session {
     /// actions with no property but ApplicationArea and no trigger but OnAction; the first part's only trigger
     /// OnAfterGetRecord, the second none, the third OnAfterGetCurrRecord, which enqueues a page background task, and
     /// OnPageBackgroundTaskCompleted, and OnPageBackgroundTaskError as well (ListNewLineExtraCodeCodedTaskError.al:135-192).
-    fn coded_extra_parts(&self, st: &St, kinds: PropertyKinds) -> Result<bool, Signal> {
+    ///
+    /// Under `PartsFit::InfoCaption` the parts are the cells', and the first part's page may declare a Caption too
+    /// (`sorted_bare_literal` in `coded_extra_shape_as`).
+    fn coded_extra_parts(&self, st: &St, kinds: PropertyKinds, fit: PartsFit) -> Result<bool, Signal> {
         let wide = kinds == PropertyKinds::Wide;
         let host_object = st.borrow().object as usize;
         let key = self.table(&self.page_rec(st))?.keys[0].clone();
@@ -559,6 +607,7 @@ impl Session {
             let properties = engine.program.objects[part_object].properties.iter().all(|p| {
                 matches!(p.0.to_ascii_lowercase().as_str(), "pagetype" | "sourcetable")
                     || (wide && Self::coded_wide_part_page_property(p))
+                    || (fit == PartsFit::InfoCaption && want == wanted[0] && p.0.eq_ignore_ascii_case("caption"))
             });
             let enqueues = !want.contains(&"onaftergetcurrrecord")
                 || part_page
@@ -588,6 +637,154 @@ impl Session {
             }
         }
         Ok(true)
+    }
+
+    /// Whether the controls and parts of host `st`, a sorted page without the page properties with a control with a
+    /// TableRelation and the literal pair beside it (`sorted_bare_literal` in `coded_extra_shape_as`), carry beyond the plain
+    /// properties and the literals only the six facts the cells measure, in any set (review of al-runner PR 10040,
+    /// 2026-12-03), and only on the page the cells measure them on: the LT NT8 landing page of
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not pinned
+    /// yet), its controls slot by slot,
+    /// each with the plain properties and the triggers of its control there (`LANDING_LITERAL_SLOTS`,
+    /// `LandingSlot::measured_shape`). The facts are a Caption on a plain control (Note, Mark, Shown and Status); a Caption on the
+    /// first part's page; and a ToolTip on the landing control with the TableRelation. On that page every one of the 64 sets
+    /// shows and saves the row with LT NT8's readings: 1901 measures none of them, each one alone (LT NM9, LT NP9, LT NQ9,
+    /// LT NR9, LT NF9, LT NG9) and every Caption (LT NE9);
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) four sets (on the pages
+    /// LT NK9 Lines :288, LT NL9 Lines :1031, LT NN9 Lines :1773 and LT NO9 Lines :2517);
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, open) the other 52 (in the test
+    /// codeunits LT QB0 Tests :2655, LT QC0 Tests :7810, LT QD0 Tests :13933 and LT QE0 Tests :20203). The controls of Rec
+    /// other than the landing one are Text fields without an OnValidate of their own in the table, and the variable is an
+    /// unbounded Text (1901 :1433-1439, :1805). Any other property, a fact on another page (the later-relation page LT NT9, a
+    /// fifth plain control, a third action, an action without its OnAction, a plain control with Editable = false or without
+    /// ApplicationArea, the variable's control without Editable = false, a plain control bound to an Integer field or to a
+    /// field with its own OnValidate in the table, a bounded Text variable), and an action group or a promoted actionref,
+    /// which no cell has, keep main's way: not measured this round; BC 29.1 shows and saves the row in each, 3 runs of 3
+    /// (tests/neighbors/10024-sorted-literal/src/FactNeighbors.al).
+    fn sorted_bare_extras_measured(
+        &self,
+        st: &St,
+        engine: &crate::Engine,
+        object: usize,
+        page: &ir::Page,
+        table: &al_data::TableDef,
+    ) -> Result<bool, Signal> {
+        let kind = |c: &ir::Control| match (&c.kind, &c.binding) {
+            (ir::ControlKind::Repeater, _) => LandingSlot::Repeater,
+            (ir::ControlKind::Part, _) => LandingSlot::Part,
+            (ir::ControlKind::Action, _) if c.action_ref.is_none() => LandingSlot::Action,
+            (ir::ControlKind::Field, ir::Binding::Var(g)) if text_global(&engine.program, object, *g) => {
+                LandingSlot::Variable
+            }
+            (ir::ControlKind::Field, ir::Binding::Field(_)) if c.prop("tablerelation").is_some() => {
+                if Self::coded_landing_related_field(engine, c, table) {
+                    LandingSlot::Relation
+                } else {
+                    LandingSlot::Other
+                }
+            }
+            (ir::ControlKind::Field, ir::Binding::Field(f)) if !plain_text_field(&engine.program, table, *f) => {
+                LandingSlot::Other
+            }
+            (ir::ControlKind::Field, ir::Binding::Field(_)) if Self::carries_literal(c) => LandingSlot::Literal,
+            (ir::ControlKind::Field, ir::Binding::Field(_)) if c.triggers.is_empty() => LandingSlot::Plain,
+            (ir::ControlKind::Field, ir::Binding::Field(_)) => LandingSlot::Coded,
+            _ => LandingSlot::Other,
+        };
+        // A control fills its slot only with the plain properties and the triggers of its control on LT NT8.
+        let slot = |c: &ir::Control| {
+            let slot = kind(c);
+            if Self::fills_measured_shape(slot, c) {
+                slot
+            } else {
+                LandingSlot::Other
+            }
+        };
+        let measured_extra = |c: &ir::Control, k: &str, v: &ir::PropVal| {
+            matches!(v, ir::PropVal::Lit(_))
+                && match k {
+                    "caption" => slot(c) == LandingSlot::Plain,
+                    "tooltip" => slot(c) == LandingSlot::Relation,
+                    _ => false,
+                }
+        };
+        let landing_page = page.controls.iter().map(slot).eq(LANDING_LITERAL_SLOTS);
+        let mut facts = false;
+        for c in &page.controls {
+            // No cell has an action group or a promoted actionref: the actions of every cell's page are two actions with
+            // an OnAction (1901 :1750-1775, LT NT8).
+            if c.kind == ir::ControlKind::ActionGroup || c.action_ref.is_some() {
+                return Ok(false);
+            }
+            for (k, v) in &c.props {
+                if !Self::slot_or_literal_prop(k, v) {
+                    facts = true;
+                    if !measured_extra(c, k, v) {
+                        return Ok(false);
+                    }
+                }
+            }
+        }
+        if facts && !landing_page {
+            return Ok(false);
+        }
+        // On the landing page the Info part with or without the Caption on its page; the others as the cells have them.
+        let fit = if landing_page {
+            PartsFit::InfoCaption
+        } else {
+            PartsFit::Cells
+        };
+        self.coded_extra_parts(st, PropertyKinds::Plain, fit)
+    }
+
+    /// Whether the controls and parts of host `st`, a sorted page with the page properties with a control with a
+    /// TableRelation and the literal pair beside it, carry only what LT NH7 Lines (:298-433) and LT NH8 Lines (:1059-1198) of
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not pinned
+    /// yet) carry: no promoted actionref;
+    /// every control without a TableRelation with only `slot_or_literal_prop` properties, since 1901's header measures no
+    /// Caption or ToolTip there; the control with the TableRelation with ApplicationArea and the whole `RELATED_WIDE` set of
+    /// its page in their forms there, the landing control StyleExpr on a field of Rec with a literal ToolTip (NH7 :316-321)
+    /// and the later control Editable on a variable of the page (`page_variable_prop`; AL takes a Boolean only) with
+    /// Lookup = false and a literal ToolTip (NH8
+    /// :1092-1098), not the Editable variable alone of 1846, which the gate takes elsewhere, or another Editable form; and
+    /// FactBoxes whose pages carry no other property (`PropertyKinds::Plain`). Anything else keeps main's way: not measured
+    /// this round; BC 29.1 shows and saves the row, 3 runs of 3 (the tests of LT QM0 Tests and LT QN0 Tests in
+    /// tests/neighbors/10024-sorted-literal/src/FactNeighbors.al).
+    fn sorted_wide_literal_extras_measured(
+        &self,
+        st: &St,
+        engine: &crate::Engine,
+        object: usize,
+        page: &ir::Page,
+    ) -> Result<bool, Signal> {
+        let related = |c: &ir::Control| {
+            let forms = c.props.iter().all(|(k, v)| match k.as_str() {
+                "applicationarea" | "tooltip" => matches!(v, ir::PropVal::Lit(_)),
+                "tablerelation" => true,
+                "styleexpr" => {
+                    matches!(v, ir::PropVal::Lit(s) if s.trim().starts_with("Rec.") && Self::style_name(engine, object, s))
+                }
+                "editable" => Self::page_variable_prop(engine, object, v),
+                "lookup" => lit(v, "false"),
+                _ => false,
+            });
+            // ApplicationArea, the TableRelation and one whole set, nothing more.
+            let whole = |set: &[&str]| {
+                c.props.len() == set.len() + 2
+                    && c.prop("applicationarea").is_some()
+                    && set.iter().all(|m| c.prop(m).is_some())
+            };
+            forms && (whole(RELATED_WIDE.0) || whole(RELATED_WIDE.1))
+        };
+        let plain = page.controls.iter().all(|c| {
+            c.action_ref.is_none()
+                && if c.prop("tablerelation").is_some() {
+                    related(c)
+                } else {
+                    c.props.iter().all(|(k, v)| Self::slot_or_literal_prop(k, v))
+                }
+        });
+        Ok(plain && self.coded_extra_parts(st, PropertyKinds::Plain, PartsFit::Cells)?)
     }
 
     /// Whether part `part` of host `st` shows its rows as the probe's parts do: over the host's table, stored, not marked,
@@ -849,20 +1046,7 @@ impl Session {
             .find(|(n, _)| n == "onvalidate")
             .is_some_and(|&(_, r)| Self::routine_calls(&engine, object, r, &[ids::PAGE_SAVERECORD_1]));
         let table = self.page_rec(st).borrow().table as usize;
-        let inserts = engine.program.objects[table]
-            .table
-            .as_ref()
-            .and_then(|t| t.fields.get(field))
-            .and_then(|f| f.on_validate)
-            .is_some_and(|(o, r)| {
-                Self::routine_calls(
-                    &engine,
-                    o,
-                    r,
-                    &[ids::RECORD_INSERT_1, ids::RECORD_INSERT_2, ids::RECORD_INSERT_3],
-                )
-            });
-        saves && inserts
+        saves && Self::field_inserts(&engine, table, field)
     }
 
     /// Whether routine `routine` of object `object` calls one of the builtins `wanted` itself, in any statement or expression
@@ -881,6 +1065,165 @@ impl Session {
             },
         );
         found
+    }
+
+    /// Whether field `f` of the table object `table` has an OnValidate of its own that calls Insert itself (`routine_calls`),
+    /// as the landing control's table field does (ListNewLineExtraCodeCodedPage.al:31-36).
+    fn field_inserts(engine: &crate::Engine, table: usize, f: usize) -> bool {
+        engine.program.objects[table]
+            .table
+            .as_ref()
+            .and_then(|t| t.fields.get(f))
+            .and_then(|d| d.on_validate)
+            .is_some_and(|(o, r)| {
+                Self::routine_calls(
+                    engine,
+                    o,
+                    r,
+                    &[ids::RECORD_INSERT_1, ids::RECORD_INSERT_2, ids::RECORD_INSERT_3],
+                )
+            })
+    }
+
+    /// Whether literal control `c` among `controls`, of a sorted page over `table` beside a TableRelation, stands where
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not pinned
+    /// yet) measures it (:333, :482, :1091,
+    /// :1706, :1850, :2456), over the field Remark with ApplicationArea, with the controls around it there: the repeater; the
+    /// landing control, over a Text field whose OnValidate inserts (LT NT8 Line :1424-1432); the plain field controls of Note
+    /// and Mark (:1704-1705); then right before the control of Value, over a table field that does not insert; after it the
+    /// plain field controls of Shown and Status, and of Checked beside its TableRelation, the variable's control, then only
+    /// parts and actions. The TableRelation is on the landing control, beside a Value field without an OnValidate of its own
+    /// (LT NH7 Line :57, LT NT8 Line :1435), or on the Value control, beside a Value field with one (LT NH8 Line :808-815, LT
+    /// NT9 Line :2176-2183); each of the two carries an OnValidate and, of the properties the slots compare (`shape_prop`),
+    /// ApplicationArea and that TableRelation alone. Every other field
+    /// control shows the Text field of its name; a plain field control's and the literal control's field has no OnValidate
+    /// of its own, and the control no trigger and, of the properties the slots compare (`shape_prop`), ApplicationArea alone;
+    /// the variable is an unbounded Text, its control with ApplicationArea and Editable = false of those. Every other slot
+    /// keeps main's way: not measured this round; BC 29.1 shows and saves the row, 3 runs of 3
+    /// (NewLine_SortedLiteralRelationPairBeforeTheLandingControl_KeepsMainsWay,
+    /// ...PairRightBeforeTheLandingControl_KeepsMainsWay, ...PairRightBeforeTheLaterLandingControl_KeepsMainsWay,
+    /// ...PlainControlBeforeTheLandingControl_KeepsMainsWay, ...PairAfterOnePlainControl_KeepsMainsWay,
+    /// ...PairBeforeASecondCodedControl_KeepsMainsWay, ...SecondCodedControlAfterTheValueControl_KeepsMainsWay,
+    /// ...ThirdPlainControlAfterTheValueControl_KeepsMainsWay, ...VariableControlWithAnOnValidate_KeepsMainsWay,
+    /// ...VariableControlWithoutEditableFalse_KeepsMainsWay, ...VariableControlRightAfterTheValueControl_KeepsMainsWay,
+    /// ...IntegerStatusControl_KeepsMainsWay, ...MarkControlOnAValidatedField_KeepsMainsWay,
+    /// ...MarkControlOnTheNoteField_KeepsMainsWay, ...BoundedTextVariable_KeepsMainsWay,
+    /// ...SecondVariableControlAfterTheVariableControl_KeepsMainsWay, ...ReadOnlyPlainControl_KeepsMainsWay,
+    /// ...PlainControlWithoutApplicationArea_KeepsMainsWay, ...VariableControlWithoutApplicationArea_KeepsMainsWay,
+    /// ...NoteAndShownControlsSwapped_KeepsMainsWay, ...LiteralControlOnTheNoteField_KeepsMainsWay,
+    /// ...LiteralControlOnAnUnshownField_KeepsMainsWay, ...ValueControlOnTheMarkField_KeepsMainsWay,
+    /// ...LiteralControlWithoutApplicationArea_KeepsMainsWay, ...LiteralControlOnACodeField_KeepsMainsWay,
+    /// ...LiteralControlOnAValidatedField_KeepsMainsWay, ...ValueControlOnACodeField_KeepsMainsWay,
+    /// ...LaterLandingControlOnACodeField_KeepsMainsWay, ...LandingControlWithoutApplicationArea_KeepsMainsWay,
+    /// ...ValueControlWithoutApplicationArea_KeepsMainsWay, ...LandingRelationBesideAValidatedValueField_KeepsMainsWay,
+    /// ...PairAfterTheValueControl_KeepsMainsWay and ...PairAfterTheLastControl_KeepsMainsWay in
+    /// tests/neighbors/10024-sorted-literal/src/FactNeighbors.al).
+    fn sorted_literal_slot_measured(
+        engine: &crate::Engine,
+        object: usize,
+        controls: &[ir::Control],
+        table: &al_data::TableDef,
+        c: &ir::Control,
+    ) -> bool {
+        let program = &engine.program;
+        let field_of = |x: &ir::Control| match x.binding {
+            ir::Binding::Field(f) if x.kind == ir::ControlKind::Field => Some(f),
+            _ => None,
+        };
+        let text = |x: &ir::Control| field_of(x).is_some_and(|f| text_field(table, f));
+        let validates = |x: &ir::Control| field_of(x).is_some_and(|f| field_validates(program, table, f));
+        let inserts =
+            |x: &ir::Control| field_of(x).is_some_and(|f| Self::field_inserts(engine, table.object as usize, f));
+        // Every field control but the landing one shows the Text field of its name (LT NT8 Line :1433-1439, LT NH8 Line
+        // :806-821, LT NT9 Line :2174-2189), so no two of them show one field, and none the landing control's, whose
+        // OnValidate the plain and literal fields and the Value field, which does not insert, do not have. The plain field
+        // controls show Note and Mark (:1704-1705), and Shown, Status and Checked (:1114-1116, :1725-1726, :2476-2478), and
+        // the literal control Remark (:333, :482, :1091, :1706, :1850, :2456), fields without an OnValidate of their own on
+        // every page of 1901, each control with ApplicationArea alone of the properties `shape_prop` keeps, and no trigger.
+        let named = |x: &ir::Control, name: &str| {
+            field_of(x).is_some_and(|f| table.fields.get(f).is_some_and(|d| d.name.eq_ignore_ascii_case(name)))
+        };
+        let plain_in = |slot: LandingSlot, x: &ir::Control, name: &str| {
+            field_of(x).is_some_and(|f| plain_text_field(program, table, f))
+                && named(x, name)
+                && Self::fills_measured_shape(slot, x)
+        };
+        let plains = |xs: &[ir::Control], names: &[&str]| {
+            xs.len() == names.len()
+                && xs
+                    .iter()
+                    .zip(names)
+                    .all(|(x, name)| plain_in(LandingSlot::Plain, x, name))
+        };
+        // Kind, the control of an unbounded Text variable (:1805) with ApplicationArea and Editable = false (:1727).
+        let variable = |x: &ir::Control| {
+            x.kind == ir::ControlKind::Field
+                && matches!(x.binding, ir::Binding::Var(g) if text_global(program, object, g))
+                && Self::fills_measured_shape(LandingSlot::Variable, x)
+        };
+        let Some(i) = controls.iter().position(|x| std::ptr::eq(x, c)) else {
+            return false;
+        };
+        let ([repeater, landing, before @ ..], [value, after @ ..]) = (&controls[..i], &controls[i + 1..]) else {
+            return false;
+        };
+        // The TableRelation on the landing control (:1691-1703, :1835-1847, :316-330, :465-479), beside a Value field
+        // without an OnValidate of its own (LT NT8 Line :1435), or on the Value control (:1077-1088 and :1092-1113,
+        // :2442-2453 and :2457-2475), whose Value field has one (LT NT9 Line :2176-2183); a Value field without one is
+        // `coded_related_value_field`'s shape, which keeps main's way on a sorted page (`related_value_control` in
+        // `coded_open_on_empty_view`).
+        let fills = Self::fills_measured_shape;
+        let relation_measured =
+            (fills(LandingSlot::Relation, landing) && fills(LandingSlot::Coded, value) && !validates(value))
+                || (fills(LandingSlot::Coded, landing) && fills(LandingSlot::Relation, value));
+        // After the Value control: Shown and Status, and Checked beside the Value control's TableRelation, then Kind, then
+        // only parts and actions (the three FactBoxes and the two actions, :1732-1773).
+        let names: &[&str] = if value.prop("tablerelation").is_some() {
+            &["Shown", "Status", "Checked"]
+        } else {
+            &["Shown", "Status"]
+        };
+        repeater.kind == ir::ControlKind::Repeater
+            && text(landing)
+            && inserts(landing)
+            && plains(before, &["Note", "Mark"])
+            && plain_in(LandingSlot::Literal, c, "Remark")
+            && text(value)
+            && named(value, "Value")
+            && !inserts(value)
+            && relation_measured
+            && after.len() > names.len()
+            && plains(&after[..names.len()], names)
+            && variable(&after[names.len()])
+            && after[names.len() + 1..]
+                .iter()
+                .all(|x| matches!(x.kind, ir::ControlKind::Part | ir::ControlKind::Action))
+    }
+
+    /// A property the landing page's slots compare (`LandingSlot::measured_shape`): ApplicationArea, Editable,
+    /// TableRelation or SubPageLink, with the plain value of each (`plain_prop`).
+    fn shape_prop(k: &str, v: &ir::PropVal) -> bool {
+        matches!(k, "applicationarea" | "editable" | "tablerelation" | "subpagelink") && Self::plain_prop(k, v)
+    }
+
+    /// A property a cell of 1901 may give a control without a TableRelation beside the literal pair: one its slots compare
+    /// (`shape_prop`) or a literal of `literal_prop`. Any other there is a fact of `sorted_bare_extras_measured`, or on the
+    /// page with the page properties keeps main's way (`sorted_wide_literal_extras_measured`).
+    fn slot_or_literal_prop(k: &str, v: &ir::PropVal) -> bool {
+        Self::shape_prop(k, v) || literal_prop(k, v)
+    }
+
+    /// Whether control `c` carries exactly the properties (`shape_prop`) and the triggers of its control in `slot` on LT NT8.
+    fn fills_measured_shape(slot: LandingSlot, c: &ir::Control) -> bool {
+        let (props, triggers) = slot.measured_shape();
+        let mut own: Vec<&str> = c
+            .props
+            .iter()
+            .filter(|(k, v)| Self::shape_prop(k, v))
+            .map(|(k, _)| k.as_str())
+            .collect();
+        own.sort_unstable();
+        own == props && c.triggers.iter().map(|(n, _)| n.as_str()).eq(triggers.iter().copied())
     }
 
     /// Whether error `e` of the first SetValue's validation on host `st`, a page of the page-with-code shape with other code, came
@@ -1169,14 +1512,7 @@ impl Session {
         else {
             return false;
         };
-        let inserts = d.on_validate.is_some_and(|(o, r)| {
-            Self::routine_calls(
-                engine,
-                o,
-                r,
-                &[ids::RECORD_INSERT_1, ids::RECORD_INSERT_2, ids::RECORD_INSERT_3],
-            )
-        });
+        let inserts = Self::field_inserts(engine, table.object as usize, f);
         let field_ok = control.trigger("onvalidate").is_some()
             && control.ext_triggers.is_empty()
             && !table.keys[0].contains(&f)
@@ -1491,6 +1827,92 @@ impl Session {
 /// `later_relation_exact` takes first): 3/3 :1428-:1475, 3/1 :1491, 2/3 :1507, none :1523, 1/1 :1539, 2/0 :1555, 2/2 :1571
 /// and 4/3 :1587 (corpus pull request 1722).
 const MEASURED_RELATION_COUNTS: [(usize, usize); 8] = [(3, 3), (3, 1), (2, 3), (0, 0), (1, 1), (2, 0), (2, 2), (4, 3)];
+
+/// Whether `coded_extra_parts` takes the parts of the cells' pages (`Cells`), or the cells' parts with a Caption allowed on
+/// the first part's page (`InfoCaption`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PartsFit {
+    Cells,
+    InfoCaption,
+}
+
+/// What a control of a sorted bare literal page is to `sorted_bare_extras_measured`: the repeater; the landing control with
+/// the TableRelation, a plain control of Rec, the literal control, a control of Rec with a trigger, a variable's control; a
+/// part; an action that is no actionref; or any other (a later control with a TableRelation, a control of Rec that is no
+/// Text field or whose field has its own OnValidate, a variable that is no unbounded Text, and an action group among them).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LandingSlot {
+    Repeater,
+    Relation,
+    Plain,
+    Literal,
+    Coded,
+    Variable,
+    Part,
+    Action,
+    Other,
+}
+
+impl LandingSlot {
+    /// The plain properties, sorted, and the triggers of the control in this slot on LT NT8 (1901 :1689-1775): the repeater
+    /// none; the landing control ApplicationArea and the TableRelation and its OnValidate (:1691-1703); the plain controls
+    /// and the literal control ApplicationArea (:1704-1706, :1725-1726); the Value control ApplicationArea and its OnValidate
+    /// (:1707-1724); the variable's control ApplicationArea and Editable = false (:1727); each FactBox ApplicationArea and its
+    /// SubPageLink (:1732-1746); each action ApplicationArea and its OnAction (:1754-1773).
+    fn measured_shape(self) -> (&'static [&'static str], &'static [&'static str]) {
+        match self {
+            LandingSlot::Repeater | LandingSlot::Other => (&[], &[]),
+            LandingSlot::Relation => (&["applicationarea", "tablerelation"], &["onvalidate"]),
+            LandingSlot::Plain | LandingSlot::Literal => (&["applicationarea"], &[]),
+            LandingSlot::Coded => (&["applicationarea"], &["onvalidate"]),
+            LandingSlot::Variable => (&["applicationarea", "editable"], &[]),
+            LandingSlot::Part => (&["applicationarea", "subpagelink"], &[]),
+            LandingSlot::Action => (&["applicationarea"], &["onaction"]),
+        }
+    }
+}
+
+/// The controls of the LT NT8 landing page of ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request
+/// 1901, merged at b1b2cfab, not pinned yet, :1676-1806), slot by slot: the repeater (:1689), Name, Note, Mark, Remark,
+/// Value, Shown, Status and Kind, the
+/// three FactBoxes (:1732-1746) and the two actions MarkLine and ClearNote (:1754-1773, in the actions at :1750-1775). Every page of 1909 and 1915 lays
+/// them out so; the six facts are measured on it only.
+const LANDING_LITERAL_SLOTS: [LandingSlot; 14] = {
+    use LandingSlot::*;
+    [
+        Repeater, Relation, Plain, Plain, Literal, Coded, Plain, Plain, Variable, Part, Part, Part, Action, Action,
+    ]
+};
+
+/// Whether field `f` of table `table` is a Text field without an OnValidate of its own, as every field of LT NT8 Line a plain,
+/// literal or Value control of the landing page shows (1901 :1433-1439).
+fn plain_text_field(program: &ir::Program, table: &al_data::TableDef, f: usize) -> bool {
+    text_field(table, f) && !field_validates(program, table, f)
+}
+
+/// Whether field `f` of table `table` is a Text field.
+fn text_field(table: &al_data::TableDef, f: usize) -> bool {
+    matches!(table.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_)))
+}
+
+/// Whether field `f` of table `table` declares an OnValidate of its own.
+fn field_validates(program: &ir::Program, table: &al_data::TableDef, f: usize) -> bool {
+    program.objects[table.object as usize]
+        .table
+        .as_ref()
+        .and_then(|t| t.fields.get(f))
+        .is_some_and(|d| d.on_validate.is_some())
+}
+
+/// Whether global `g` of object `object` is an unbounded Text variable, as Kind (:433) and the parts' Info (:199) and Usage
+/// (:273) of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al are.
+fn text_global(program: &ir::Program, object: usize, g: usize) -> bool {
+    program
+        .objects
+        .get(object)
+        .and_then(|o| o.globals.get(g))
+        .is_some_and(|s| matches!(s.ty, RtType::Text(None)))
+}
 
 // The properties a page of the page-with-code shape with other code (`CodedObjects::Extra`, `code_inserted_coded.rs`) may
 // carry beyond the plain ones of its cells (al-runner issue 9602): ListNewLineExtraCodeCodedPageProperties.al (corpus pull
@@ -2088,8 +2510,7 @@ impl Session {
             (Place::HostField, "applicationarea" | "caption" | "tooltip" | "obsoletetag" | "obsoletereason") => text(),
             // Editable = true, Visible = false and Style = None as literals: ListNewLineExtraCodeCodedLiteralProperties.al
             // (issue 9655, `literal_prop`; `coded_extra_shape_as` takes them only on a control bound to a field of Rec without
-            // a TableRelation, on a page without a sorted view, in the sets and compositions of `measured_literal_set` and
-            // `literal_alone`).
+            // a TableRelation, in the sets and compositions of `measured_literal_set` and `literal_alone`).
             (Place::HostField, "editable") => lit(value, "false") || literal_prop(name, value) || pure(),
             (Place::HostField, "styleexpr") => named(),
             (Place::HostField, "visible") => literal_prop(name, value) || pure(),
@@ -2128,13 +2549,7 @@ impl Session {
     /// neighbor NewLine_SortedViewPagePropertiesLaterRelationWithACaptionAndAVisibleVariable,
     /// tests/neighbors/10023-sorted-relation-editable/src/Neighbors.al:446; review of al-runner PR 10253).
     fn later_props_measured(engine: &crate::Engine, object: usize, control: &ir::Control) -> bool {
-        let rec = engine.program.objects.get(object).and_then(|o| o.rec_slot);
-        let page_variable = |v: &ir::PropVal| {
-            matches!(v, ir::PropVal::Routine(r) if matches!(
-                Self::exit_expression(engine, object, *r),
-                Some(ir::Expr::Load(ir::Place::Global(g))) if Some(*g) != rec
-            ))
-        };
+        let page_variable = |v: &ir::PropVal| Self::page_variable_prop(engine, object, v);
         let compared = |v: &ir::PropVal| {
             matches!(v, ir::PropVal::Routine(r)
                 if matches!(Self::exit_expression(engine, object, *r), Some(ir::Expr::Binary(..))))
@@ -2175,6 +2590,17 @@ impl Session {
             && (kinds.is_empty()
                 || (kinds.len() == 1 && set == 0)
                 || (set == RELATED_WIDE.1.len() && kinds.iter().copied().eq(EVERY_KIND.iter().copied())))
+    }
+
+    /// Whether property value `v` of a control of object `object` is `exit` of a variable of the page other than Rec,
+    /// as the later control's Editable (`Editable = ValueEditable`,
+    /// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al:331).
+    fn page_variable_prop(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
+        let rec = engine.program.objects.get(object).and_then(|o| o.rec_slot);
+        matches!(v, ir::PropVal::Routine(r) if matches!(
+            Self::exit_expression(engine, object, *r),
+            Some(ir::Expr::Load(ir::Place::Global(g))) if Some(*g) != rec
+        ))
     }
 
     /// Whether routine `routine` of object `object` (a property expression or a read-only binding) is one of the forms the

@@ -50,6 +50,7 @@ fn apps(base: &str) -> (Vec<AppSource>, Vec<al_sema::AppKind>, Vec<Manifest>) {
             Manifest {
                 implied_dependencies: Vec::new(),
                 propagate_dependencies: None,
+                listed_dependencies: None,
                 publisher: "Me".into(),
                 version: "1.0.0.0".into(),
                 resources: vec![],
@@ -73,6 +74,7 @@ fn apps(base: &str) -> (Vec<AppSource>, Vec<al_sema::AppKind>, Vec<Manifest>) {
             Manifest {
                 implied_dependencies: Vec::new(),
                 propagate_dependencies: None,
+                listed_dependencies: None,
                 publisher: "Microsoft".into(),
                 version: "27.5.0.0".into(),
                 resources: vec![],
