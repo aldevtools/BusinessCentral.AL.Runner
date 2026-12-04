@@ -1063,15 +1063,14 @@ pub struct Session {
     /// Per record handle, the `touched` flag of an `Insert(true)` or `Delete(true)` of the measured shape whose subscribers
     /// or extension trigger may still run (`records/ext_trigger_xrec.rs` `AtCall`, which drops its entry when the call ends).
     pub(crate) ext_before_watch: crate::records::ext_trigger_xrec::ExtBeforeWatch,
-    /// The measured `Insert(true)` and `Delete(true)` calls still running, newest last (`records/insert_delete_xrec.rs`
-    /// `CallXRec`, which drops its entry when the call ends).
+    /// The measured `Insert(true)` and `Delete(true)` calls running, newest last (`insert_delete_xrec.rs` `CallXRec`).
     pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
-    /// The `call_stack` lengths at which a table's own `OnInsert` or `OnDelete` of a single statement runs, innermost last
-    /// (`records/insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`).
+    /// The running calls of `records/write_call_xrec.rs`, newest last.
+    pub(crate) write_calls: crate::records::write_call_xrec::WriteCalls,
+    /// `call_stack` lengths where a table's own `OnInsert`/`OnDelete` of one statement runs (`insert_delete_xrec.rs`).
     pub(crate) statement_table_triggers: Vec<usize>,
     /// A row of a `ModifyAll(.., true)` whose xRec gets the primary key runs now (`records/same_dep_cell.rs`
-    /// `Session::same_dep_bulk_row`, `BulkServe::XRecKey`); set and restored around the row's Modify (`recmeta.rs`
-    /// `modify_all_rows`).
+    /// `Session::same_dep_bulk_row`, `BulkServe::XRecKey`), around the row's Modify (`recmeta.rs` `modify_all_rows`).
     pub(crate) modify_all_pk_xrec: bool,
     /// Per running row of a descending DeleteAll, whether its row code read a stored row or wrote a temporary table (`records/delete_all_order.rs`).
     pub(crate) row_code_unmeasured: crate::records::delete_all_order::RowCodeUnmeasured,
@@ -1548,6 +1547,7 @@ impl Session {
             ext_xrec_triggers: 0,
             ext_before_watch: Default::default(),
             insert_delete_calls: Default::default(),
+            write_calls: Default::default(),
             statement_table_triggers: Vec::new(),
             modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
@@ -2239,7 +2239,7 @@ impl Session {
     /// The copy a parameter declared `temporary` (or of a TableType = Temporary table) gets of a record handed by value: an
     /// empty table of its own, the current values, no filters, the primary key ascending, no marks (see `call_inner`).
     fn temporary_param_copy(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let mut st = rc.borrow().copy_as_new_variable();
+        let mut st = self.copy_record_state(rc);
         records::primary_view(&mut st);
         st.temporary = true;
         st.temp_id = Some(self.new_by_value_temp_id(rc));
@@ -2250,7 +2250,7 @@ impl Session {
     /// gets an independent, empty table of its own (corpus
     /// record/TestTempTableContracts.al:TempVar_PassedByValue_CallerNotAffected).
     pub(crate) fn record_by_value(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let mut st = rc.borrow().copy_as_new_variable();
+        let mut st = self.copy_record_state(rc);
         if st.temporary {
             st.temp_id = Some(self.new_by_value_temp_id(rc));
         }
@@ -2567,7 +2567,7 @@ impl Session {
                 // Assigning the record to a Variant variable is a by-value copy
                 // (:TempRecord_AssignedToVariantVariable).
                 (Value::Record(rc), false) if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().temporary => {
-                    let st = rc.borrow().copy_as_unmeasured_variable();
+                    let st = self.copy_record_state_unmeasured(&rc);
                     Value::Record(Rc::new(RefCell::new(st)))
                 }
                 // A temporary record handed by value to a parameter that is NOT declared temporary gives the callee a record of the
@@ -2609,7 +2609,7 @@ impl Session {
                 (Value::Record(rc), false)
                     if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().run_page_link.is_some() =>
                 {
-                    let mut st = rc.borrow().copy_as_unmeasured_variable();
+                    let mut st = self.copy_record_state_unmeasured(&rc);
                     st.run_page_link = None;
                     st.unpinned_buffer = Some(crate::records::RUN_PAGE_LINK_VARIANT);
                     Value::Record(Rc::new(RefCell::new(st)))

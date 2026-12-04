@@ -105,7 +105,7 @@ impl Session {
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
         }
-        Self::view_and_source_marks(method, rec, args)?;
+        self.view_and_source_marks(method, rec, args)?;
         let t = self.table_reached(rec)?;
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
@@ -640,6 +640,7 @@ impl Session {
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
+                call.iter().for_each(|c| c.writes());
                 let store = self.store_for(rec)?;
                 store.mark_next_write(mark);
                 // A whole key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
@@ -846,12 +847,9 @@ impl Session {
                     b.have = al_builtins::value::FieldSet::All;
                     b.unsure = al_builtins::value::FieldSet::Of(Vec::new());
                 }
-                let before_image = self
-                    .pages
-                    .page_xrec
-                    .take()
-                    .unwrap_or_else(|| rec.borrow().fields.to_vec());
-                let xrec = Some(Self::xrec_handle(rec, before_image));
+                let statement = run && caller == super::sql_range::ModifyCaller::Statement;
+                let (xrec, _write_call) = self.modify_xrec(rec, statement);
+                let xrec = Some(xrec);
                 self.serve_modify_all_pk_xrec(caller, xrec.as_ref());
                 self.table_event(&t, "onbeforemodifyevent", rec, xrec.as_ref(), run, None)?;
                 if run {
@@ -917,6 +915,7 @@ impl Session {
                 }
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
+                self.modify_before_insert_write(&t, rec)?;
                 let before = self.store.change_counter();
                 let store = self.store_for(rec)?;
                 store.mark_next_write(mark);
@@ -1887,6 +1886,7 @@ impl Session {
                 }
                 let xrec = self
                     .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
+                    .or_else(|| self.write_call_validate_xrec(rec))
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
                 let outermost = outer.is_none().then_some(before);
                 self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
@@ -1995,7 +1995,7 @@ impl Session {
                 // (record/TestTableEventDispatch.al:TableEvent_OnAfterRename_Subscriber_FiresWithOldAndNewKeys).
                 let old_fields = old.clone();
                 rec.borrow_mut().fields = new.clone().into();
-                let xrec = Self::xrec_handle(rec, old.clone());
+                let (xrec, _write_call) = self.write_call_xrec(CallKind::Rename, from_al, rec, old.clone());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
                 self.run_ext_trigger(&t, "OnBeforeRename", rec, Some(&xrec))?;
@@ -2316,7 +2316,7 @@ impl Session {
     /// (`consistent_marks/page_view.rs`): the view of a by-value copy (`records/by_value_view.rs`
     /// `by_value_view_marks`); and Copy, CopyFilters, TransferFields and the like from a record `copy_refused_mark` names, which
     /// would carry its unpinned view or buffer over.
-    fn view_and_source_marks(method: RecordOp, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
+    fn view_and_source_marks(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
         Self::by_value_view_marks(method, rec, args)?;
         let ended = {
             let r = rec.borrow();
@@ -2326,7 +2326,7 @@ impl Session {
             rec.borrow_mut().page_view = Default::default();
         }
         if let Some(Value::Record(src)) = args.first() {
-            if let Some(why) = copy_refused_mark(src) {
+            if let Some(why) = copy_refused_mark(self, src) {
                 return unsupported(format!("Record.{}() from a record: {why}", method.name()));
             }
         }

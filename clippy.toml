@@ -1,3 +1,9 @@
 # A footprint row key holds the primary key values of a row; the store never changes a key value in place
 # (`al-data` `memory/footprint.rs` `RowKey`), so a set of footprint resources keeps its order.
 ignore-interior-mutability = ["al_data::memory::footprint::RowKey"]
+# A copy out of a record goes through `Session::copy_record_state` (al-vm `records/write_call_xrec.rs`), which marks the read of
+# an xRec a procedure on Rec shares; a direct copy would lose that mark.
+disallowed-methods = [
+  { path = "al_builtins::value::RecordState::copy_as_new_variable", reason = "use Session::copy_record_state (al-vm)" },
+  { path = "al_builtins::value::RecordState::copy_as_unmeasured_variable", reason = "use Session::copy_record_state_unmeasured (al-vm)" },
+]

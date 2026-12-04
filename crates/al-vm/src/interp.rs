@@ -830,6 +830,8 @@ impl Session {
                     // The caller's xRec the procedure shares (`table_proc_xrec`: the page's, the field trigger's or the running
                     // call's), else none.
                     let proc_xrec = self.table_proc_xrec(object, &rc, f);
+                    let (proc_xrec, _alias) =
+                        self.write_call_var_param_xrec(proc_xrec, (object, routine), &rc, &values);
                     let caller_xrec = match &proc_xrec {
                         crate::records::ProcXrec::Shared(x) | crate::records::ProcXrec::SharedReadOnly(x) => {
                             Some(x.clone())
@@ -852,6 +854,7 @@ impl Session {
                         _ => None,
                     };
                     let handle = Rc::as_ptr(&rc) as usize;
+                    let filled_from = matches!(proc_xrec, crate::records::ProcXrec::OfWriteCall(_)).then(|| rc.clone());
                     let (inst, saved) = self.enter_record(object, rc, caller_xrec.as_ref())?;
                     // A plain call: the procedure's xRec is the blank record `enter_record` made (`plain_proc_xrec`).
                     let plain = caller_xrec.is_none().then(|| {
@@ -867,6 +870,11 @@ impl Session {
                         }
                         (crate::records::ProcXrec::PlainWith(fields), Some(Some(x))) => {
                             x.borrow_mut().fields.clone_from(fields);
+                        }
+                        (crate::records::ProcXrec::OfWriteCall(call), Some(Some(x))) => {
+                            if let Some(rc) = &filled_from {
+                                call.fill(x, rc);
+                            }
                         }
                         _ => {}
                     }
@@ -1687,7 +1695,7 @@ impl Session {
         match record {
             Value::Record(rc) => {
                 self.connection_check(&rc)?;
-                if let Some(why) = crate::records::buffer_read_refused(&rc) {
+                if let Some(why) = crate::records::buffer_read_refused(self, &rc) {
                     if why == crate::records::RUN_PAGE_LINK_OPEN {
                         return Err(Signal::unsupported(format!("a read of a field of Rec {why}")));
                     }
@@ -1976,7 +1984,7 @@ impl Session {
                         }
                         self.note_write_after_consistent(&dst, crate::consistent_marks::BufferWrite::RecordAssign);
                         // A source whose buffer is not pinned and must not be copied (records.rs `copy_refused_mark`).
-                        if let Some(why) = crate::records::copy_refused_mark(src) {
+                        if let Some(why) = crate::records::copy_refused_mark(self, src) {
                             return Err(Signal::unsupported(format!("an assignment from a record: {why}")));
                         }
                         // A copied record holds copies of its Blobs (value semantics). The corpus
@@ -2044,6 +2052,7 @@ impl Session {
                         d.own_read = Default::default();
                         d.rolled_read = Default::default();
                         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
+                        d.buffer_assumption = None;
                         d.is_dirty_base = dirty_base;
                         // The copy holds what the source's buffer held, if that is known.
                         d.load.buffer = load.buffer;

@@ -1,0 +1,274 @@
+// Neighbors of records/write_call_xrec.rs `Session::write_call_var_param_xrec` (assumption xrec-var-param-alias): a
+// procedure called on Rec from a trigger of a Modify(true), Rename or Insert(true), with the trigger's xRec bound to a var
+// parameter, shares that xRec as its own. The route is chosen by the log's Mode. Every route adds the unqualified hop
+// `Route()` between the trigger and `Rec.P...(xRec)` (pinned step: corpus XRecTableProcThroughCodeunit.al:577).
+table 51780 "NXV Row"
+{
+    fields
+    {
+        field(1; K; Code[20]) { }
+        field(2; V; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; K) { Clustered = true; }
+    }
+
+    var
+        Log: Codeunit "NXV Log";
+
+    trigger OnInsert()
+    begin
+        Route();
+    end;
+
+    trigger OnModify()
+    begin
+        Route();
+    end;
+
+    trigger OnRename()
+    begin
+        Route();
+    end;
+
+    trigger OnDelete()
+    begin
+        Route();
+    end;
+
+    local procedure Route()
+    var
+        Cu: Codeunit "NXV Cu";
+        Other: Record "NXV Row";
+    begin
+        case Log.Mode() of
+            'var':
+                Rec.PVar(xRec);
+            'val':
+                Rec.PVal(xRec);
+            'assign':
+                Rec.PAssign(xRec);
+            'cuvalread':
+                Rec.PCopyOut(xRec);
+            'evtval':
+                Rec.PEventOut(xRec);
+            'curun':
+                Rec.PRunOut(xRec);
+            'cuvalrec':
+                Rec.PCopyRec(xRec);
+            'varnoread':
+                Rec.PVarNoRead(xRec);
+            'nested':
+                Rec.PNest();
+            'cuvarthenproc':
+                begin
+                    Cu.RunVar(xRec);
+                    Rec.PRead();
+                end;
+            'other':
+                Other.PVar(xRec);
+        end;
+        Log.Add('T! x=' + xRec.V);
+    end;
+
+    procedure PVar(var X: Record "NXV Row")
+    begin
+        X.V := 'xch';
+        Log.Add('p x=' + xRec.V);
+    end;
+
+    procedure PAssign(var X: Record "NXV Row")
+    var
+        Tmp: Record "NXV Row";
+    begin
+        Tmp := Rec;
+        Tmp.V := 'asg';
+        X := Tmp;
+        Log.Add('p x=' + xRec.V);
+    end;
+
+    procedure PCopyOut(var X: Record "NXV Row")
+    var
+        Cu: Codeunit "NXV Cu";
+    begin
+        X.V := 'xch';
+        Cu.ReadVal(xRec);
+    end;
+
+    procedure PEventOut(var X: Record "NXV Row")
+    begin
+        X.V := 'xch';
+        OnXrecOut(xRec);
+    end;
+
+    procedure PRunOut(var X: Record "NXV Row")
+    begin
+        X.V := 'xch';
+        Codeunit.Run(Codeunit::"NXV Run", xRec);
+    end;
+
+    procedure PCopyRec(var X: Record "NXV Row")
+    var
+        Cu: Codeunit "NXV Cu";
+    begin
+        Cu.ReadVal(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnXrecOut(R: Record "NXV Row")
+    begin
+    end;
+
+    procedure PVal(X: Record "NXV Row")
+    begin
+        X.V := 'xch';
+        Log.Add('p x=' + xRec.V);
+    end;
+
+    procedure PVarNoRead(var X: Record "NXV Row")
+    begin
+        X.V := 'xch';
+    end;
+
+    procedure PNest()
+    begin
+        Rec.PVar(xRec);
+        Log.Add('n x=' + xRec.V);
+    end;
+
+    procedure PRead()
+    begin
+        Log.Add('p x=' + xRec.V);
+    end;
+}
+
+codeunit 51789 "NXV Run"
+{
+    TableNo = "NXV Row";
+
+    trigger OnRun()
+    var
+        Log: Codeunit "NXV Log";
+    begin
+        Log.Add('r x=' + Rec.V);
+    end;
+}
+
+codeunit 51781 "NXV Cu"
+{
+    var
+        Log: Codeunit "NXV Log";
+
+    procedure ReadVal(R: Record "NXV Row")
+    begin
+        Log.Add('c x=' + R.V);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXV Row", 'OnXrecOut', '', false, false)]
+    local procedure SubXrecOut(R: Record "NXV Row")
+    begin
+        Log.Add('s x=' + R.V);
+    end;
+
+    procedure RunVar(var X: Record "NXV Row")
+    begin
+        X.V := 'xch';
+    end;
+}
+
+codeunit 51782 "NXV Log"
+{
+    SingleInstance = true;
+
+    var
+        Lines: Text;
+        CurMode: Text;
+
+    procedure Reset(NewMode: Text)
+    begin
+        Lines := '';
+        CurMode := NewMode;
+    end;
+
+    procedure Mode(): Text
+    begin
+        exit(CurMode);
+    end;
+
+    procedure Add(Line: Text)
+    begin
+        if Lines <> '' then
+            Lines += ' ; ';
+        Lines += Line;
+    end;
+
+    procedure Dump(): Text
+    begin
+        exit(Lines);
+    end;
+}
+
+// A table of the app with five extensions of the app, two of them with code in OnDelete: their order rests on
+// same-app-table-ext-order-by-id where code names xRec (records/insert_delete_xrec.rs `run_insert_delete_ext_trigger`). One
+// extension's OnDelete hands its xRec by var to its own procedure, which only reads xRec: the read carries the alias id
+// next to the order id.
+table 51784 "NXV Five"
+{
+    fields
+    {
+        field(1; K; Code[20]) { }
+        field(2; V; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; K) { Clustered = true; }
+    }
+
+    procedure OwnXrecV(): Text
+    begin
+        exit(xRec.V);
+    end;
+}
+
+tableextension 51784 "NXV Five A" extends "NXV Five"
+{
+    var
+        Log: Codeunit "NXV Log";
+
+    trigger OnDelete()
+    begin
+        Rec.EPRead(xRec);
+    end;
+
+    procedure EPRead(var X: Record "NXV Five")
+    begin
+        Log.Add('e x=' + xRec.V);
+    end;
+}
+
+tableextension 51785 "NXV Five B" extends "NXV Five"
+{
+    var
+        Log: Codeunit "NXV Log";
+
+    trigger OnDelete()
+    begin
+        Log.Add('b');
+    end;
+}
+
+tableextension 51786 "NXV Five C" extends "NXV Five"
+{
+    fields { field(51786; C; Integer) { } }
+}
+
+tableextension 51787 "NXV Five D" extends "NXV Five"
+{
+    fields { field(51787; D; Integer) { } }
+}
+
+tableextension 51788 "NXV Five E" extends "NXV Five"
+{
+    fields { field(51788; E; Integer) { } }
+}
