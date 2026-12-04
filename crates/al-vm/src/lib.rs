@@ -2246,11 +2246,9 @@ impl Session {
         Value::Record(Rc::new(RefCell::new(st)))
     }
 
-    /// A record passed by value is a copy (ADR-010). A temporary record's copy
-    /// gets an independent, empty table of its own (corpus
-    /// record/TestTempTableContracts.al:TempVar_PassedByValue_CallerNotAffected).
+    /// A record passed by value is a copy (ADR-010), of an xRec of a running call with Rec's view now (`pull_xrec_view`). A
+    /// temporary record's copy gets an empty table of its own (record/TestTempTableContracts.al:TempVar_PassedByValue_CallerNotAffected).
     pub(crate) fn record_by_value(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        // An xRec of a running call is copied with Rec's view of this moment (`write_call_xrec.rs`).
         self.pull_xrec_view(rc);
         let mut st = rc.borrow().copy_as_new_variable();
         if st.temporary {
