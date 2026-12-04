@@ -1,4 +1,4 @@
-// Neighbors of the part SetValue after the failed Boom (StaleUpdateNewLineFacts.al:1111 PartMethod_SetValueFieldControl).
+// Neighbors of the part SetValue after the failed Boom (StaleUpdateNewLineFacts.al:1117 PartMethod_SetValueFieldControl).
 codeunit 74590 "NL FS R2 Part SetValue Tests"
 {
     Subtype = Test;
@@ -59,7 +59,8 @@ codeunit 74590 "NL FS R2 Part SetValue Tests"
             Error('step: %1', GetLastErrorText());
     end;
 
-    // The table OnValidate raises an error on the blank part line: not measured, refused.
+    // The table OnValidate raises an error on the blank part line: TestRowNotFound after the trigger ran
+    // (StaleUpdateNewLineFacts.al PartMethod_SetValueTableError).
     [Test]
     procedure Part_SetValueNoBoomEntry()
     var
@@ -67,8 +68,10 @@ codeunit 74590 "NL FS R2 Part SetValue Tests"
     begin
         OpenBoomed(P);
         asserterror P.Lines."No.".SetValue('BOOM');
-        if GetLastErrorText() = '' then
-            Error('no error');
+        if GetLastErrorText() <> 'The row does not exist on the TestPage.' then
+            Error('step: %1', GetLastErrorText());
+        if Log.Take() <> 'L.No:BOOM' then
+            Error('log');
     end;
 }
 

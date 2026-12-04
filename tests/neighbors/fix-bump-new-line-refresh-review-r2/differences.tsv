@@ -112,6 +112,8 @@ LT FUG Failed Step Tests::PartMethod_Last	ASSUMED new-line-failed-step-blank (co
 LT FUG Failed Step Tests::PartMethod_New	ASSUMED new-line-failed-step-blank (corpus PR 1944)
 LT FUG Failed Step Tests::PartMethod_Previous	ASSUMED new-line-failed-step-blank (corpus PR 1944)
 LT FUG Failed Step Tests::PartMethod_SetValueFieldControl	ASSUMED new-line-failed-step-blank (corpus PR 1944)
+LT FUG Failed Step Tests::PartMethod_SetValueTableEmptyError	ASSUMED new-line-failed-step-blank (corpus PR 1944)
+LT FUG Failed Step Tests::PartMethod_SetValueTableError	ASSUMED new-line-failed-step-blank (corpus PR 1944)
 LT FUG Failed Step Tests::Part_EmptyBatch_Boom	ASSUMED new-line-failed-step-blank (corpus PR 1944)
 LT FUG Failed Step Tests::Plain_EmptyToEmpty_Boom	ASSUMED new-line-failed-step-blank (corpus PR 1944)
 LT FUG Failed Step Tests::Plain_RowsBack_Boom	ASSUMED new-line-failed-step-blank (corpus PR 1944)
@@ -121,5 +123,5 @@ LT FUG Failed Step Tests::Reopen_Ws_ReadNew	ASSUMED new-line-failed-step-blank (
 LT FUG Failed Step Tests::Temp_EmptyBatch_Boom	ASSUMED new-line-failed-step-blank (corpus PR 1944)
 LT FUG Failed Step Tests::Ws_EmptyBatch_Boom	ASSUMED new-line-failed-step-blank (corpus PR 1944)
 NL FS R2 Part SetValue Tests::Part_SetValueNo	ASSUMED new-line-failed-step-blank (corpus PR 1944)
-NL FS R2 Part SetValue Tests::Part_SetValueNoBoomEntry	REFUSED an error out of the table's OnValidate during SetValue on a part after the failed step
+NL FS R2 Part SetValue Tests::Part_SetValueNoBoomEntry	ASSUMED new-line-failed-step-blank (corpus PR 1944)
 NL FS R2 Part SetValue Tests::Part_SetValueNoTableTrigger	ASSUMED new-line-failed-step-blank (corpus PR 1944)

@@ -38,6 +38,8 @@ table 74573 "LT FUG Line"
                 Log.Add('L.No:' + "No.");
                 if "No." = 'BOOM' then
                     Error('LT FUG field boom');
+                if "No." = 'QUIET' then
+                    Error('');
             end;
         }
         field(4; Description; Text[30]) { }
@@ -871,6 +873,10 @@ codeunit 74580 "LT FUG Failed Step Tests"
                 Result := Format(P.Lines."No.".AsBoolean());
             17:
                 Result := Format(P.Lines."Line No.".AsDate() = 0D) + '/' + Format(P.Lines."Line No.".AsDate());
+            18:
+                P.Lines."No.".SetValue('BOOM');
+            19:
+                P.Lines."No.".SetValue('QUIET');
         end;
     end;
 
@@ -1574,6 +1580,52 @@ codeunit 74580 "LT FUG Failed Step Tests"
         Observer.Expect('after boom', '/:B:start 0;B:error');
         Observer.Expect('empty again', '/:N:B8/0 below=Yes;C:B8/0');
         Observer.Expect('next', 'No//:');
+        Observer.Verify();
+    end;
+
+    // Part: after the failed Boom, P.Lines."No.".SetValue('BOOM') (the table OnValidate of "No." errors).
+    [Test]
+    procedure PartMethod_SetValueTableError()
+    begin
+        PartMethod(18, true);
+        Observer.Expect('open', '0/:N:B3/0 below=Yes;C:B3/0;N:B3/0 below=Yes;C:B3/0;N:B3/0 below=Yes;C:B3/0');
+        Observer.Expect('boom', 'No');
+        Observer.Expect('boom error|text', 'Validation error for Field: Boom,  Message = ''LT FUG boom''');
+        Observer.Expect('boom error|code', 'TestValidation');
+        Observer.Expect('boom log', 'B:start 0;B:error');
+        Observer.Expect('after boom', '/:');
+        Observer.Expect('step', 'No');
+        Observer.Expect('step error|text', 'The row does not exist on the TestPage.');
+        Observer.Expect('step error|code', 'TestRowNotFound');
+        Observer.Expect('step log', 'L.No:BOOM');
+        Observer.Expect('after step', '//:');
+        Observer.Expect('stored after step', 'B1/10000/A/dA;B2/10000/B/dB;B2/20000/D/dD;');
+        Observer.Expect('next', 'No//:');
+        Observer.Expect('close log', '');
+        Observer.Expect('stored', 'B1/10000/A/dA;B2/10000/B/dB;B2/20000/D/dD;');
+        Observer.Verify();
+    end;
+
+    // Part: after the failed Boom, P.Lines."No.".SetValue('QUIET') (the table OnValidate of "No." raises Error('')).
+    // The empty error ends the step quietly: SetValue returns, the page stays blank, nothing is stored.
+    [Test]
+    procedure PartMethod_SetValueTableEmptyError()
+    begin
+        PartMethod(19, true);
+        Observer.Expect('open', '0/:N:B3/0 below=Yes;C:B3/0;N:B3/0 below=Yes;C:B3/0;N:B3/0 below=Yes;C:B3/0');
+        Observer.Expect('boom', 'No');
+        Observer.Expect('boom error|text', 'Validation error for Field: Boom,  Message = ''LT FUG boom''');
+        Observer.Expect('boom error|code', 'TestValidation');
+        Observer.Expect('boom log', 'B:start 0;B:error');
+        Observer.Expect('after boom', '/:');
+        Observer.Expect('step', 'Yes');
+        Observer.Expect('result', '');
+        Observer.Expect('step log', 'L.No:QUIET');
+        Observer.Expect('after step', '//:');
+        Observer.Expect('stored after step', 'B1/10000/A/dA;B2/10000/B/dB;B2/20000/D/dD;');
+        Observer.Expect('next', 'No//:');
+        Observer.Expect('close log', '');
+        Observer.Expect('stored', 'B1/10000/A/dA;B2/10000/B/dB;B2/20000/D/dD;');
         Observer.Verify();
     end;
 

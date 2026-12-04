@@ -1068,10 +1068,7 @@ impl Session {
                             "an error with an empty text out of a list control's OnValidate (what the test client does with it is not pinned)",
                         );
                     }
-                    let mut e = e;
-                    e.code = format!("NSValidateField:{}", e.code);
-                    self.hold_error(*e)?;
-                    return Ok(Value::Null);
+                    return self.end_set_value_quietly(*e);
                 }
                 // Out of the table's OnValidate (or anything else than the control's own trigger) only an error with a text is
                 // pinned (P81PageValidateEvents.al below); for `Error('')` the corpus pins the card control's trigger alone
@@ -1093,10 +1090,7 @@ impl Session {
                     }
                 };
                 if e.message.is_empty() && rec_bound && ctl.trigger("onvalidate").is_none() && pinned_shape {
-                    let mut e = e;
-                    e.code = format!("NSValidateField:{}", e.code);
-                    self.hold_error(*e)?;
-                    return Ok(Value::Null);
+                    return self.end_set_value_quietly(*e);
                 }
                 // `RequestPage.Activate` in a request page control's OnValidate aborts the page: the error reaches the test as it
                 // is, not as a validation error (reports/request-page/P105RpMembers.al:171-184).
@@ -1917,6 +1911,14 @@ impl Session {
         self.reset_table_globals(rec);
         self.pages.curr_field_no.pop();
         validated.map(drop)
+    }
+
+    /// An error with an empty text out of a validation ends the SetValue quietly: the test goes on and the last error has the
+    /// empty text and code `NSValidateField:<code>` (pages/empty-error-text/QiEmptyErrorPages.al:253, :342-414).
+    pub(super) fn end_set_value_quietly(&mut self, mut e: al_builtins::native::AlError) -> Result<Value, Signal> {
+        e.code = format!("NSValidateField:{}", e.code);
+        self.hold_error(e)?;
+        Ok(Value::Null)
     }
 
     fn test_page_control_site(&self, st: &St) -> ValidateSite {

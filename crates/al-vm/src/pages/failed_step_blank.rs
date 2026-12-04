@@ -23,16 +23,16 @@ impl Session {
     /// The OnValidate of the control at `idx` raised an error: on the untouched new-row line of an empty view the TestPage shows
     /// blank controls from now on. Every fact by equality with its cell:
     /// - PageType Worksheet or List at the top level (StaleUpdateNewLine.al:1855 Method_Ws_*, :2413 Method_List_*), or ListPart
-    ///   in a host (StaleUpdateNewLineFacts.al:719 Part_EmptyBatch_Boom, :912-1391 PartMethod_*);
+    ///   in a host (StaleUpdateNewLineFacts.al:721 Part_EmptyBatch_Boom, :918-1443 PartMethod_*);
     /// - opened by the test with OpenEdit, OpenView (StaleUpdateNewLine.al:3034, :3190) or OpenNew (:3210, a List; a Worksheet
-    ///   does not open with OpenNew, :3054); a part's host with OpenEdit (StaleUpdateNewLineFacts.al:719);
+    ///   does not open with OpenNew, :3054); a part's host with OpenEdit (StaleUpdateNewLineFacts.al:721);
     /// - the page stands on its untouched new-row line and the view has no rows (rows in the view keep the row or read it:
-    ///   :3085, :3106; StaleUpdateNewLineFacts.al:601, :619);
-    /// - the control is bound to a page variable (a field-bound control does not blank: StaleUpdateNewLineFacts.al:565, :583);
+    ///   :3085, :3106; StaleUpdateNewLineFacts.al:603, :621);
+    /// - the control is bound to a page variable (a field-bound control does not blank: StaleUpdateNewLineFacts.al:567, :585);
     /// - no earlier call of the test on the page failed (earlier successful calls: a page-variable write, First, Next,
     ///   StaleUpdateNewLine.al:2971, :2992, :3013; a second failure keeps the page blank, :1967).
     ///
-    /// Not read: the page's code (StaleUpdateNewLineFacts.al:657 Bare_EmptyBatch_Boom), a temporary source table (:687), what
+    /// Not read: the page's code (StaleUpdateNewLineFacts.al:659 Bare_EmptyBatch_Boom), a temporary source table (:689), what
     /// the OnValidate did before its error (StaleUpdateNewLine.al:16-17, :3293-3556 List modes 0, 2 and 3).
     pub(super) fn mark_failed_step_blank(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         if st.borrow().failed_step.is_some() || !self.failed_step_page(st) {
@@ -112,7 +112,7 @@ impl Session {
 
     /// The cursor arrives on the new-row line (every site that sets `Cursor::NewLine`): on a page with the failed step the line
     /// reads blank again when the view has no rows (StaleUpdateNewLine.al:4190-4264 RowsBack_* `on empty` `//:`;
-    /// StaleUpdateNewLineFacts.al:1579 Plain_RowsBack_Boom `empty again` `/:`). A new-row line below rows is not measured and
+    /// StaleUpdateNewLineFacts.al:1631 Plain_RowsBack_Boom `empty again` `/:`). A new-row line below rows is not measured and
     /// reads as main; a row the cursor moves to reads as main (`failed_step_on` reads the cursor).
     pub(super) fn failed_step_arrives_on_new_line(&mut self, st: &St) -> Result<(), Signal> {
         let blank = if st.borrow().failed_step.is_some() {
@@ -129,7 +129,7 @@ impl Session {
     /// OnNewRecord and OnAfterGetCurrRecord once on a Worksheet or a List, twice on a part (without the failed step twice,
     /// pages/triggers/FilterChangeNewLine.al:158, and three times on a part, StaleUpdateNewLineFacts.al
     /// PartMethod_FilterSetFilter_NoBoom). Measured: Filter.SetFilter (`page_first_row`; StaleUpdateNewLine.al:2166, :2724;
-    /// StaleUpdateNewLineFacts.al:1067 the part, :1622 Plain_EmptyToEmpty_Boom, :1579 Plain_RowsBack_Boom after the rows of
+    /// StaleUpdateNewLineFacts.al:1073 the part, :1674 Plain_EmptyToEmpty_Boom, :1631 Plain_RowsBack_Boom after the rows of
     /// another filter) and the refresh of a batch switch with CurrPage.Update(true) or Update(false) from rows
     /// (`refresh_after_validate_filter`; StaleUpdateNewLine.al:4190, :4210 RowsBack_Ws_* `empty`). Returns whether it does; the
     /// assumption runs only then.
@@ -144,7 +144,7 @@ impl Session {
     /// Whether control `idx` reads blank because of the failed step: a control bound to a field of Rec. Read by the readers the
     /// cells measure: Value (StaleUpdateNewLine.al:1855 `after boom` `/:`), AssertEquals (:1855 `Actual = ''`, :1878),
     /// AsInteger and AsDecimal (:1990, :2012 `0`), SetValue (:1900 TestRowNotFound) and Editable (:2277 `No/Yes/Yes`); on the part
-    /// StaleUpdateNewLineFacts.al:1134-1267.
+    /// StaleUpdateNewLineFacts.al:1140-1273.
     pub(super) fn failed_step_reads_blank(&self, st: &St, idx: usize) -> bool {
         let blank = Self::failed_step_on(st)
             && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_));
@@ -162,11 +162,13 @@ impl Session {
 
     /// SetValue of the control at `idx` of a part after the failed step, with the entry already checked: the table's OnValidate
     /// runs with the entry, then the step raises TestRowNotFound and the page stays blank with no row stored
-    /// (StaleUpdateNewLineFacts.al:1111 PartMethod_SetValueFieldControl `step log` `L.No:X`, `after step` `//:`, `stored after
+    /// (StaleUpdateNewLineFacts.al:1117 PartMethod_SetValueFieldControl `step log` `L.No:X`, `after step` `//:`, `stored after
     /// step` unchanged). Every fact by equality with the cell: a part (a host), a control bound to a field of Rec (read blank),
     /// no OnValidate of the control, no extension triggers on it and no subscriber of the page's validate events
-    /// (StaleUpdateNewLineFacts.al:100-103). An error out of the table's OnValidate there is not measured and refused. `None`
-    /// runs main's path.
+    /// (StaleUpdateNewLineFacts.al:102-105). An error with a text out of the table's OnValidate also gives TestRowNotFound after
+    /// the trigger ran (:1295 PartMethod_SetValueTableError `step log` `L.No:BOOM`); `Error('')` there ends the SetValue quietly
+    /// and the page stays blank (:1319 PartMethod_SetValueTableEmptyError `step` `Yes`, `after step` `//:`). `None` runs main's
+    /// path.
     pub(super) fn failed_step_part_set_value(
         &mut self,
         st: &St,
@@ -195,16 +197,15 @@ impl Session {
         rec.borrow_mut().fields = before;
         Some(match validated {
             Ok(()) => Err(row_not_found()),
-            Err(Signal::Error(_)) => unsupported(
-                "an error out of the table's OnValidate during SetValue on a part after the failed step (not measured)",
-            ),
+            Err(Signal::Error(e)) if e.message.is_empty() => self.end_set_value_quietly(*e),
+            Err(Signal::Error(_)) => Err(row_not_found()),
             Err(other) => Err(other),
         })
     }
 
     /// `As<type>` of control `idx` on the blank line: the type's blank value for AsInteger, AsDecimal (StaleUpdateNewLine.al:1990,
     /// :2012), AsBoolean, AsDate (:4376, :4436 `No`, `Yes/`) and AsTime (:4392, :4452 `Yes/`); on the part
-    /// StaleUpdateNewLineFacts.al:1223-1267. AsDateTime raises an exception no AL code catches (the comment above TryAsWs,
+    /// StaleUpdateNewLineFacts.al:1229-1273. AsDateTime raises an exception no AL code catches (the comment above TryAsWs,
     /// StaleUpdateNewLine.al:4266), which is refused. `None` runs main's path.
     pub(super) fn failed_step_as(&self, st: &St, idx: usize, to: &RtType) -> Option<Result<Value, Signal>> {
         if !self.failed_step_reads_blank(st, idx) {
@@ -221,9 +222,9 @@ impl Session {
     /// TestPage method `name` (`test_call`: the test calls it) on a page after the failed step. `Some` is the measured answer;
     /// `None` runs main's path.
     /// - Next, First, Last, Previous, GoToRecord and GoToKey answer No and read no rows (StaleUpdateNewLine.al:2034-2165,
-    ///   `next` `No//:`; the part StaleUpdateNewLineFacts.al:934-1045);
-    /// - New raises DB:ClientInsertDenied (:2210, :2385; the part StaleUpdateNewLineFacts.al:912);
-    /// - Expand does nothing (:2188; the part StaleUpdateNewLineFacts.al:1089).
+    ///   `next` `No//:`; the part StaleUpdateNewLineFacts.al:940-1051);
+    /// - New raises DB:ClientInsertDenied (:2210, :2385; the part StaleUpdateNewLineFacts.al:918);
+    /// - Expand does nothing (:2188; the part StaleUpdateNewLineFacts.al:1095).
     ///
     /// Page code's `CurrPage.Update` reads the view again through main's path; the page keeps the failed step (StaleUpdateNewLine.al
     /// :4190-4250 RowsBack_*). Caption, Editable, ValidationErrorCount and GetValidationError run main's path, which gives the
