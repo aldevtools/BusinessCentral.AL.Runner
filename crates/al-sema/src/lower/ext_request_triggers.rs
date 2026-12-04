@@ -169,7 +169,7 @@ fn extension_triggers(page: &ast::Section, base_fields: &HashSet<String>) -> Opt
             }
             m.sections().all(|c| none_below(&c)).then_some(())?;
             for t in m.triggers().filter(|r| r.is_trigger()) {
-                // OnBeforeValidate: `order_assumed`.
+                // OnBeforeValidate: `order_assumption`.
                 (t.name().eq_ignore_ascii_case("OnAfterValidate") || t.name().eq_ignore_ascii_case("OnBeforeValidate"))
                     .then_some(())?;
                 out.push(t);
@@ -179,12 +179,15 @@ fn extension_triggers(page: &ast::Section, base_fields: &HashSet<String>) -> Opt
     Some(out)
 }
 
-/// Whether the order of the admitted triggers of the request page extensions `exts` rests on assumption
-/// `ext-request-trigger-order`. Pinned: one extension with no OnBeforeValidate (Y64LocalProcNames.al:194-249, order at :475),
+/// Assumption `ext-request-trigger-order` when the order of the admitted triggers of the request page extensions `exts`
+/// rests on it, `None` when the corpus pins it. Pinned: one extension with no OnBeforeValidate (Y64LocalProcNames.al:194-249, order at :475),
 /// and two extensions in one file, declared in object id order, with no OnBeforeValidate or OnAfterValidate
 /// (W3RpExtRequestPage.al:95-200, order at :250 and :271). Every other count, file and declaration order, and an
 /// OnBeforeValidate, run under the assumption.
-pub(crate) fn order_assumed(ws: &Workspace, exts: &[(usize, ast::Object)]) -> bool {
+pub(crate) fn order_assumption(
+    ws: &Workspace,
+    exts: &[(usize, ast::Object)],
+) -> Option<al_builtins::assumptions::Assumption> {
     fn below(s: &ast::Section, name: &str) -> bool {
         s.triggers()
             .any(|t| t.is_trigger() && t.name().eq_ignore_ascii_case(name))
@@ -195,7 +198,7 @@ pub(crate) fn order_assumed(ws: &Workspace, exts: &[(usize, ast::Object)]) -> bo
             .filter(|s| s.name().eq_ignore_ascii_case("requestpage"))
             .any(|p| p.sections().any(|c| below(&c, name)))
     };
-    match exts {
+    let assumed = match exts {
         [(_, x)] => validates(x, "OnBeforeValidate"),
         [(a, x), (b, y)] => {
             let (oa, ob) = (&ws.objects[*a], &ws.objects[*b]);
@@ -207,7 +210,8 @@ pub(crate) fn order_assumed(ws: &Workspace, exts: &[(usize, ast::Object)]) -> bo
             !pinned
         }
         _ => true,
-    }
+    };
+    assumed.then_some(al_builtins::assumptions::Assumption::ExtRequestTriggerOrder)
 }
 
 /// What a trigger of the request page of the report or of an extension (`owner`, object `e`) may run: the kinds of

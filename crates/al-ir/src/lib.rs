@@ -744,7 +744,7 @@ pub struct Report {
     #[serde(default)]
     pub request_page_ext_triggers: bool,
     /// The unprobed assumptions the triggers of that request page rest on (their order across extensions: al-sema
-    /// `ext_request_triggers::order_assumed`); the VM marks them when the page opens.
+    /// `ext_request_triggers::order_assumption`); the VM marks them when the page opens.
     #[serde(default)]
     pub request_page_assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The source is, member for member, `ProcessingOnly = true;`, a `dataset` of one `dataitem` with nothing in it, and

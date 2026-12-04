@@ -636,10 +636,8 @@ pub(crate) fn build_shared<'a>(
         // Triggers on the run-changing extensions' request pages in a shape pinned for one app (`ext_request_triggers`).
         let ext_triggers = pinned.is_none()
             && super::ext_request_triggers::admitted(ws, oi, &obj, request_section.as_ref(), &exts, &changing_here);
-        let request_page_assumes: Vec<_> = (ext_triggers && super::ext_request_triggers::order_assumed(ws, &exts))
-            .then_some(al_builtins::assumptions::Assumption::ExtRequestTriggerOrder)
-            .into_iter()
-            .collect();
+        let request_page_assumes =
+            Vec::from_iter(super::ext_request_triggers::order_assumption(ws, &exts).filter(|_| ext_triggers));
         page_reasons[oi].extend(super::ext_request_page::reasons(
             ws,
             (&request, request_section.as_ref()),
@@ -674,10 +672,7 @@ pub(crate) fn build_shared<'a>(
             request_page_ext_triggers: ext_triggers,
             request_page_assumes,
         };
-        let mut over = super::shared::over_max_length_of(ws, oi);
-        for &e in &exts {
-            over.extend(super::shared::over_max_length_of(ws, e));
-        }
+        let over = super::shared::over_max_length_with(ws, oi, &exts);
         report_irs[oi] = Some(crate::reports::build(&cx, &obj, over));
         report_layouts[oi] = Some(l);
     }

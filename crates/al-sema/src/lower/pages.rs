@@ -75,10 +75,7 @@ impl Lowerer<'_> {
         let table = self.table_of[oi];
         let own_rec_methods = request_section.is_none() && crate::pages::rec_method::measured_page(obj);
         let extensions: Vec<usize> = self.page_extensions.get(&oi).cloned().unwrap_or_default();
-        unsupported.extend(super::shared::over_max_length_of(self.ws, oi));
-        for &e in &extensions {
-            unsupported.extend(super::shared::over_max_length_of(self.ws, e));
-        }
+        unsupported.extend(super::shared::over_max_length_with(self.ws, oi, &extensions));
         // The code a control's text names lives in its owner: the page, or the extension. Each owner is built once per
         // page and shared by its controls (built per control, the global-name set and the syntax tree of an extension
         // cost a walk of the whole object for every control).
@@ -506,9 +503,8 @@ impl Lowerer<'_> {
             if mirror {
                 props.push((ir::EXT_MIRROR_PROPERTY.to_string(), ir::PropVal::Lit("true".into())));
             }
-            if let Some(a) = assumed.filter(|a| !ext_assumes.borrow().contains(a)) {
-                ext_assumes.borrow_mut().push(a);
-            }
+            let assumed = assumed.filter(|a| !ext_assumes.borrow().contains(a));
+            ext_assumes.borrow_mut().extend(assumed);
             // Not measured: a field of a record variable, an array element, a call (`[` or `(` in the source as written).
             let other_source = var_field.is_some()
                 || array_element.is_some()

@@ -1496,6 +1496,14 @@ pub(crate) fn over_max_length_of(ws: &crate::workspace::Workspace, oi: usize) ->
     over_max_length(&ws.object_ast(oi))
 }
 
+/// [`over_max_length_of`] of object `oi`, then of each of its extensions `exts`.
+pub(crate) fn over_max_length_with(ws: &crate::workspace::Workspace, oi: usize, exts: &[usize]) -> Vec<String> {
+    std::iter::once(oi)
+        .chain(exts.iter().copied())
+        .flat_map(|x| over_max_length_of(ws, x))
+        .collect()
+}
+
 /// The text properties of `obj` (its controls, fields, columns and actions included) whose text is longer than their
 /// `MaxLength`, as refusal reasons. Only a `Caption` and a Label are pinned (they are cut: record/table-properties/
 /// UTableTextSearch.al:41-44, text/textbuilder-bigtext/TxCLabel.al:282); on any other property whether BC cuts the text is
