@@ -1849,10 +1849,12 @@ impl Session {
                 _ => None,
             }
         };
-        // The dependencies BC lists for the app; a read of them rests on an implied dependency where the list differs
-        // without them (`app_graph.rs`).
-        let list = |graph: crate::app_graph::View<'_>| graph.module_dependencies(index, !app.dependency);
-        let dependencies_assume = self.engine.events.apps.differs(list);
+        // The dependencies BC lists for the app (`app_graph.rs`). Until corpus PR 1878 is pinned, the list of a workspace
+        // app rests on it, except the main app's form (`application` set, no implied ids), which session-system pins.
+        let list = |graph: crate::app_graph::View<'_>| graph.module_dependencies(index, app);
+        let pinned = app.dependency || (app.application_floor && app.implied_dependencies.is_empty());
+        let dependencies_assume =
+            (!pinned).then_some(al_builtins::assumptions::Assumption::ApplicationFloorImpliesDependencies);
         Some(al_builtins::value::ModuleInfoState {
             id: ops::parse_guid(&app.id)?,
             name: app.name.clone(),

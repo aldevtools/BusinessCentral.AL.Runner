@@ -336,6 +336,10 @@ pub struct AppInfo {
     /// on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
     pub implied_dependencies: Vec<String>,
+    /// The app's `app.json` sets `application` (what `ModuleInfo.Dependencies` lists, al-vm `app_graph.rs`). Set by the
+    /// front end on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub application_floor: bool,
     /// The packaged resources (`resourceFolders` of the manifest): name relative to its folder, content.
     #[serde(default)]
     pub resources: Vec<(String, Vec<u8>)>,
