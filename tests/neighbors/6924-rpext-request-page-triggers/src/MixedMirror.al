@@ -122,6 +122,29 @@ reportextension 71204 "NRX MixTime Hi" extends "NRX MixTime"
     end;
 }
 
+// One extension that does not change the run, a Boolean control on a base variable no base control shows: main's answer.
+report 71207 "NRX MixSolo"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+    dataset { dataitem(Row; "NRX Row") { } }
+    requestpage { layout { area(Content) { group(G) { field(BaseCtl; BaseVal) { ApplicationArea = All; } } } } }
+    protected var
+        BaseVal: Integer;
+        Shared: Boolean;
+    var
+        L: Codeunit "NRX Log";
+    trigger OnPreReport()
+    begin
+        L.Add('pre shared=' + Format(Shared));
+    end;
+}
+
+reportextension 71208 "NRX MixSolo Ext" extends "NRX MixSolo"
+{
+    requestpage { layout { addlast(G) { field(SoloCtl; Shared) { ApplicationArea = All; } } } }
+}
+
 codeunit 71205 "NRX Mixed Mirror Neighbors"
 {
     Subtype = Test;
@@ -334,8 +357,9 @@ codeunit 71205 "NRX Mixed Mirror Neighbors"
     end;
 }
 
-// Its own codeunit: on main the mixed shapes above refuse, and a test run after a refusal is flagged.
-codeunit 71206 "NRX Mixed Time Neighbors"
+// Shapes that keep main's answer, in their own codeunit: on main the mixed shapes above refuse, and a test run after a
+// refusal is flagged.
+codeunit 71206 "NRX Mixed Kept Neighbors"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -379,6 +403,22 @@ codeunit 71206 "NRX Mixed Time Neighbors"
             4:
                 RP.LoCtl.SetValue(100000T);
         end;
+        RP.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('MixSoloHandler')]
+    procedure MixSolo_PlainOnlyExtension_WritesAsOnMain()
+    begin
+        L.Take();
+        Report.Run(Report::"NRX MixSolo");
+        Check('pre shared=Yes;', L.Take());
+    end;
+
+    [RequestPageHandler]
+    procedure MixSoloHandler(var RP: TestRequestPage "NRX MixSolo")
+    begin
+        RP.SoloCtl.SetValue(true);
         RP.OK().Invoke();
     end;
 }

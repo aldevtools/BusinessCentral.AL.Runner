@@ -967,7 +967,8 @@ impl Lowerer<'_> {
     /// - otherwise the controls of the extension with the lowest object id among every extension with a control on the
     ///   variable write it, whether or not either extension changes the run, and a control of a higher-id extension is
     ///   `ir::EXT_MIRROR_DEAD` (assumption `ext-request-control-unshown-base-variable`, corpus PR 1927
-    ///   ReportExtRequestPageSharedVariable.al:839, :930 and corpus PR 1937 ReportExtRequestPageMixedMirror.al).
+    ///   ReportExtRequestPageSharedVariable.al:839, :930 and corpus PR 1937 ReportExtRequestPageMixedMirror.al); the only
+    ///   extension with a control on the variable, one that does not change the run, writes it as on main.
     ///
     /// Written and assumed: two controls on the variable, a type other than Integer and Text, a `SaveValues` request page.
     fn ext_mirror(
@@ -1018,6 +1019,11 @@ impl Lowerer<'_> {
             .any(|b| b.owner.is_some_and(|x| id(x).zip(id(e)).is_some_and(|(a, b)| a < b)));
         if lower {
             return (Some(ir::EXT_MIRROR_DEAD), assumed);
+        }
+        // The only extension with a control on the variable, one that does not change the run: it writes, as on main.
+        let shared = others.iter().any(|b| b.owner != Some(e));
+        if !shared && main.0.is_none() {
+            return main;
         }
         if pinned_type && others.len() == 1 && !super::ext_request_page::save_values(request_section) {
             return (None, None);
