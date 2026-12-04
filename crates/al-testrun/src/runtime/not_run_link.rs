@@ -118,7 +118,10 @@ pub(super) fn writes_unbounded(engine: &Arc<al_vm::Engine>, lowered: &Lowered, o
 /// global of a SingleInstance codeunit (which could hand it an instance that codeunit holds).
 fn own_reach_known(own: &ReachFacts, lowered: &Lowered) -> bool {
     let facts = |o: usize| al_ir::ObjectFacts::of_properties(&lowered.program.objects[o].properties);
-    let held = |o: usize| facts(o).single_instance || facts(o).manual_subscriber;
+    let held = |o: usize| {
+        let f = facts(o);
+        f.single_instance || f.manual_subscriber
+    };
     let reads_single = own.globals_read.iter().any(|&(o, _)| facts(o).single_instance);
     writes_bounded(own)
         && own.globals_written.iter().all(|&(o, _)| !held(o))

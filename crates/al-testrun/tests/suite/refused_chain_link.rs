@@ -974,7 +974,16 @@ fn the_setup_asked_for_a_codeunit_stopped_in_its_on_run_is_watched_as_its_run_se
         matches!(outcome(&o, "LogAfterTheAskedWriter"), Outcome::NotRun(m) if m.contains("Asked Writer"))
     };
     assert!(!not_run("", ""), "control: the setup reads nothing");
-    assert!(not_run("OnDatabaseInsert := Login.IsEmpty();", ""), "reads the login's row");
-    assert!(not_run("Plain.Bump();", ""), "writes a global that is not SingleInstance");
-    assert!(not_run("", "H.GetBound(X); X.Enable();"), "enables the bound subscriber");
+    assert!(
+        not_run("OnDatabaseInsert := Login.IsEmpty();", ""),
+        "reads the login's row"
+    );
+    assert!(
+        not_run("Plain.Bump();", ""),
+        "writes a global that is not SingleInstance"
+    );
+    assert!(
+        not_run("", "H.GetBound(X); X.Enable();"),
+        "enables the bound subscriber"
+    );
 }

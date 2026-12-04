@@ -893,8 +893,8 @@ fn run_codeunit_inner(
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
                 }
-                // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps (`Session::in_runner_step`).
-                let ran = session.in_runner_step(|s| s.call(object, on_run, instance.clone(), Vec::new()));
+                // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps, counted as the codeunit's own.
+                let ran = session.in_counted_runner_step(|s| s.call(object, on_run, instance.clone(), Vec::new()));
                 if let Err(why) = runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran)) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
@@ -1933,7 +1933,7 @@ impl Start<'_> {
         // amendment 1, A4 item 10). What the step relied on counts for every test of the session
         // (`mark_test_start_assumptions`).
         let opened = open_company(self, session, &skipped, perturb, scratch, after_refusal)?;
-        // From here on the codeunit's own run: its OnRun, its tests and the runner's steps around them (`Scratch::storage_calls`).
+        // From here on the codeunit's own run: its OnRun, its tests and their handlers (`Scratch::storage_calls`).
         session.start_counting_storage_calls();
         Ok((skipped, opened))
     }
@@ -1959,7 +1959,8 @@ impl Start<'_> {
         let s = &self.steps;
         let mut session = session_on(s.engine, session_host(scratch), s.own_session, self.baseline, None);
         scratch.flags.apply(&mut session);
-        let (skipped, (company_open, _)) = (self.open(&mut session, scratch, perturb, self.after_refusal.get())).ok()?;
+        let (skipped, (company_open, _)) =
+            (self.open(&mut session, scratch, perturb, self.after_refusal.get())).ok()?;
         let watched = with_skipped(company_open.watched().iter(), &skipped);
         Some((session, watched))
     }

@@ -114,6 +114,8 @@ pub(crate) struct Notes {
     taken: std::collections::BTreeSet<Key>,
     /// The NumberSequence and IsolatedStorage calls since [`Session::start_counting_storage_calls`].
     storage_calls: u64,
+    /// The runner-step depth up to which a call counts ([`Session::in_counted_runner_step`]).
+    storage_counted_steps: u32,
 }
 
 /// Calls of the RecordRef methods the helper of corpus PR 1572 makes beside the measured ones ([`DataAccess::ref_loads`]).
@@ -480,17 +482,31 @@ impl Session {
         self.access_notes.storage_calls = 0;
     }
 
-    /// The NumberSequence and IsolatedStorage calls of this session, by any caller, since
-    /// [`Session::start_counting_storage_calls`]. They are the only calls that read or change what a number sequence or
-    /// isolated storage holds (`sessionops.rs` `session_op`), so a session with none saw nothing of it (al-testrun
-    /// `carry_after.rs`).
+    /// The NumberSequence and IsolatedStorage calls of this session since [`Session::start_counting_storage_calls`],
+    /// made outside the test runner's steps ([`Session::in_runner_step`]) or in [`Session::in_counted_runner_step`].
+    /// They are the only calls that read or change what a number sequence or isolated storage holds (`sessionops.rs`
+    /// `session_op`), so a session with none saw nothing of it through its tests, their handlers and the counted steps
+    /// (al-testrun `carry_after.rs`, the roots main's static reach walked).
     pub fn storage_calls(&self) -> u64 {
         self.access_notes.storage_calls
     }
 
+    /// Runs `f`, a step of the test runner ([`Session::in_runner_step`]) whose storage calls count as the test codeunit's
+    /// own ([`Session::storage_calls`]): the codeunit's OnRun (al-testrun `run.rs`), a root of main's static reach.
+    pub fn in_counted_runner_step<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.in_runner_step(|s| {
+            let counted = std::mem::replace(&mut s.access_notes.storage_counted_steps, s.runner_steps);
+            let r = f(s);
+            s.access_notes.storage_counted_steps = counted;
+            r
+        })
+    }
+
     /// A NumberSequence or IsolatedStorage call begins ([`Session::storage_calls`]).
     pub(crate) fn note_storage_call(&mut self) {
-        self.access_notes.storage_calls += 1;
+        if self.runner_steps <= self.access_notes.storage_counted_steps {
+            self.access_notes.storage_calls += 1;
+        }
     }
 
     /// The sequences (company, name) the session took numbers from since the last call, and starts the next count.

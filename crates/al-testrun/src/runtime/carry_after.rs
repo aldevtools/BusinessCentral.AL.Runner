@@ -58,9 +58,10 @@ impl<'c> After<'c> {
         }
     }
 
-    /// Whether run `r` read the storage or numbers the carry changed: it made a NumberSequence or IsolatedStorage call
-    /// (`Scratch::storage_calls`), the only calls that read what a number sequence or isolated storage holds (al-vm
-    /// `Session::storage_calls`). A run that made none saw nothing the carry left there.
+    /// Whether run `r` read the storage or numbers the carry changed: its OnRun, tests or their handlers made a
+    /// NumberSequence or IsolatedStorage call (`Scratch::storage_calls`), the only calls that read what a number sequence
+    /// or isolated storage holds (al-vm `Session::storage_calls`). The other runner steps are left out, as main's static
+    /// reach left them out.
     pub(super) fn read_storage(&self, r: &UnitResult) -> bool {
         self.storage && (self.storage_by_reach || r.result.as_ref().is_ok_and(|done| done.5.storage_calls))
     }
