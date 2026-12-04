@@ -248,8 +248,9 @@ pub enum SqlForm {
     /// is refused (`al_builtins::sqlcount`).
     Unknown,
     /// The difference of two reads of one chain across record methods whose cost an assumption gives
-    /// ([`SqlCount::assumed`] not empty): arithmetic, a comparison and `Format` read it as the plain number and mark them;
-    /// it may be stored and passed on like the rest, and every other use is refused (`al_builtins::sqlcount`).
+    /// ([`SqlCount::assumed`] not empty): arithmetic and a comparison read it as the plain number and mark them;
+    /// it may be stored, passed on and formatted to the marked text like the rest, and every other use is refused
+    /// (`al_builtins::sqlcount`).
     Exact,
 }
 

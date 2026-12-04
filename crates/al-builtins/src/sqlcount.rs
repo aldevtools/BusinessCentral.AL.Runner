@@ -29,8 +29,9 @@
 //! be stored, formatted and logged like the rest, and no arithmetic or comparison takes it (al-runner issue 6924).
 //!
 //! A value carries the assumptions [`ON_VALUE`] of the record methods it spans ([`SqlAssumed`]): a read of the counter does
-//! not mark them, a use that reads the number does (arithmetic, a comparison, `Format`). A difference of two reads of one
-//! chain across such a method stays a counter value ([`SqlForm::Exact`]) until a use reads it.
+//! not mark them, a use that reads the number does (arithmetic, a comparison: [`read_exact`]). A difference of two reads of
+//! one chain across such a method stays a counter value ([`SqlForm::Exact`]) until a use reads it; `Format` of it gives the
+//! marked text like any counter value and reads nothing, so a test that only logs it rests on none of them.
 //!
 //! Every other use (another number, the digits of the text, a record field, a key, `*`, `/`) would show the model's number,
 //! which nothing pins: it is refused.
@@ -93,7 +94,8 @@ impl SqlAssumed {
     }
 }
 
-/// `v` as the plain number when it is a [`SqlForm::Exact`] difference, whose assumptions the use that asks marks.
+/// `v` as the plain number when it is a [`SqlForm::Exact`] difference, whose assumptions the use that asks marks: the one
+/// reader of that number (`arith`, `compare`, `order`).
 pub fn read_exact(v: &Value) -> Option<Value> {
     match v {
         Value::SqlCount(c) if c.form == SqlForm::Exact => {
