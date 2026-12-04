@@ -55,9 +55,7 @@ codeunit 52962 "UL Install"
     var
         Reader: Codeunit "UL Reader";
     begin
-        // The third company's own rows are not measured (refused): its install code reads only My Company.
-        if CompanyName() <> 'UL Third Co' then
-            Reader.Log('direct', Reader.Read(9008, ''));
+        Reader.Log('direct', Reader.Read(9008, ''));
         Reader.Log('my company from here', Reader.Read(9008, 'My Company'));
     end;
 }
@@ -99,6 +97,15 @@ codeunit 52963 "UL Tests"
     begin
         if Logged('My Company', 'my company from here') <> 'no row' then
             Error('%1', Logged('My Company', 'my company from here'));
+    end;
+
+    // Per-company install code in a third declared company reads User Login there directly: another company than the
+    // session company, served as My Company.
+    [Test]
+    procedure Install_InThirdCompany_Direct()
+    begin
+        if Logged('UL Third Co', 'direct') <> 'no row' then
+            Error('%1', Logged('UL Third Co', 'direct'));
     end;
 
     // Per-company install code in the session company reads User Login directly: main's answer.
@@ -146,7 +153,7 @@ codeunit 52964 "UL Refused Tests"
 {
     Subtype = Test;
 
-    // Another declared company than My Company: not measured, main's answer.
+    // A third declared company: another company than the session company, served as My Company.
     [Test]
     procedure TestSession_UserLogin_ThirdCompany()
     var

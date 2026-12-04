@@ -192,7 +192,7 @@ impl Session {
                         user: self.cx.user.clone(),
                     });
                 }
-                if self.user_login_starts_empty_in(company, t) {
+                if self.user_login_starts_empty_in(t) {
                     al_builtins::assumptions::assume(
                         al_builtins::assumptions::Assumption::InstallUserLoginOtherCompany,
                     );
@@ -278,18 +278,16 @@ impl Session {
         }
     }
 
-    /// Whether `t` is System Application's "User Login" and `company` the corpus database's other company, in a run
-    /// without backup data (the corpus CI database as the artifact ships it): BC holds no row of it there, in the install
-    /// session (company open and per-company install code in each company, per-database install code through ChangeCompany)
-    /// and in the test session (corpus PR 1639, install-upgrade/UlInstallUserLoginTests.al:67, :83, :105, :121, :143,
-    /// :189; assumption `install-user-login-other-company` until a bump pins it). The rows the session itself writes
-    /// there are the store's.
-    fn user_login_starts_empty_in(&self, company: &str, t: &TableDef) -> bool {
+    /// Whether `t` is System Application's "User Login", in a run without backup data (the corpus CI database as the
+    /// artifact ships it). The caller has checked that `company` is a declared company other than the session company:
+    /// BC holds no row of it there, in the install session (company open and per-company install code in each company,
+    /// per-database install code through ChangeCompany) and in the test session (corpus PR 1639,
+    /// install-upgrade/UlInstallUserLoginTests.al:67, :83, :105, :121, :143, :189; assumption
+    /// `install-user-login-other-company` until a bump pins it). The fact is "another company than the session company",
+    /// not the company's name. The rows the session itself writes there are the store's.
+    fn user_login_starts_empty_in(&self, t: &TableDef) -> bool {
         let obj = &self.engine.program.objects[t.object as usize];
-        self.engine.test_data.is_none()
-            && company == CORPUS_OTHER_COMPANY
-            && self.of_system_application(obj.app)
-            && obj.id == Some(USER_LOGIN)
+        self.engine.test_data.is_none() && self.of_system_application(obj.app) && obj.id == Some(USER_LOGIN)
     }
 
     /// Whether `company` is one AL code made in this run (a Company row the run did not declare, or a copy of one; ADR-046:
