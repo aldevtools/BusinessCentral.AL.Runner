@@ -2525,9 +2525,8 @@ impl Session {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
         }
         self.own_read_after(method, rec, inserted, matches!(r, Ok(Value::Boolean(true))));
-        if method == RecordOp::SetRange && r.is_ok() && !self.write_calls.borrow().is_empty() {
-            self.push_rec_filters(rec);
-        }
+        // xRec's filters are Rec's at the moment of the read (`write_call_xrec.rs`).
+        self.push_rec_filters(rec);
         self.end_record_op_for_query_cache();
         r
     }

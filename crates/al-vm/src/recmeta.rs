@@ -1073,8 +1073,8 @@ impl Session {
                             .collect(),
                     )
                 };
-                self.note_filters_copied_in(dst);
                 Self::put_copied_filters(dst, to, to_group, copied);
+                self.note_filters_copied_in(dst);
                 Ok(Value::Null)
             }
             RecordOp::CopyFilters => Self::copy_filters(rec, args),

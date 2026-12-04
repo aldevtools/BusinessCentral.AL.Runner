@@ -1585,6 +1585,8 @@ impl Session {
                 d.temp_id = s.temp_id.clone();
             }
         }
+        // The xRecs of a call on the record take its new filters (`write_call_xrec.rs`).
+        self.push_rec_filters(dst);
         Ok(Value::Null)
     }
 
