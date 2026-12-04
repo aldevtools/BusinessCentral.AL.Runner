@@ -2724,6 +2724,7 @@ mod keyword_option_members;
 mod keyword_section_names;
 mod keyword_variable_names;
 mod scope;
+mod scope_verbatim;
 mod subscriber_var_param;
 
 // al-runner issue 7803, alc 18.0.39.10160: `::In` (the keyword `in`, unquoted) after an option field, an option variable
