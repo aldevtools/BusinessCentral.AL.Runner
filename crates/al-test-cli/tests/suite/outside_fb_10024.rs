@@ -5,7 +5,8 @@
 //!   tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewLiteralProperties.al, 13 of 13 green on BC 29.1 in 3 runs;
 //! - corpus pull request 1872, merged at cb79aaaf, not pinned yet: ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al,
 //!   the sorted pages with one property kind and every slot, 39 of 39 green on BC 29.1 in 3 runs;
-//! - corpus pull request 1901, open: ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, the literal pair beside a landing or a
+//! - corpus pull request 1901, merged at b1b2cfab, not pinned yet:
+//!   ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, the literal pair beside a landing or a
 //!   later control with a TableRelation on the sorted page with and without the page properties, and the landing page without
 //!   them with a Caption, a captioned part page or a ToolTip on the relation, 66 of 66 green on BC 29.1 in 3 runs;
 //! - corpus pull request 1909, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al, 1901's landing page without
@@ -30,7 +31,8 @@ const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-l
 /// literal controls in other slots and two of them on the sorted page with every property kind.
 const KINDS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralKinds.al");
 
-/// The probe of corpus pull request 1901 (open), whole: the literal pair beside a control with a TableRelation on the sorted
+/// The probe of corpus pull request 1901 (merged at b1b2cfab, not pinned yet), whole: the literal pair beside a control
+/// with a TableRelation on the sorted
 /// pages.
 const RELATION: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelation.al");

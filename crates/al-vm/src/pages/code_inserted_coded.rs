@@ -205,7 +205,8 @@ impl Session {
         };
         let related_page = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
         // The sorted page without the page properties, with a control with a TableRelation and the literal pair beside it:
-        // ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, open, LT NT8 and LT NT9) measures
+        // ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not
+        // pinned yet, LT NT8 and LT NT9) measures
         // 1679's landing and later relation pages so, every other property plain and the parts the cells' (review of al-runner
         // PR 10040, 2026-12-03 12:36Z), and its landing page with its six facts in any set, as its other sections,
         // ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) and
@@ -407,7 +408,8 @@ impl Session {
                 // NewLine_LiteralControlBesideALandingFieldWithItsOwnRelation and
                 // NewLine_LiteralEditableTrueAloneBesideALandingRelation, which BC 29.1 shows and saves, 3 runs of 3). On the
                 // sorted page, with the page properties or without, ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus
-                // pull request 1901, open) measures the same pair beside 1761's and 1679's landing and later relations (review of
+                // pull request 1901, merged at b1b2cfab, not pinned yet) measures the same pair beside 1761's and
+                // 1679's landing and later relations (review of
                 // al-runner PR 10040, 2026-12-03 12:36Z), always with the controls before and after it as there, right after
                 // Note and Mark after the landing control and right before the Value control (`sorted_literal_slot_measured`),
                 // with the page properties only with the controls, actions and parts its pages carry
@@ -634,7 +636,8 @@ impl Session {
     /// TableRelation and the literal pair beside it (`sorted_bare_literal` in `coded_extra_shape_as`), carry beyond the plain
     /// properties and the literals only the six facts the cells measure, in any set (review of al-runner PR 10040,
     /// 2026-12-03), and only on the page the cells measure them on: the LT NT8 landing page of
-    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, open), its controls slot by slot,
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not pinned
+    /// yet), its controls slot by slot,
     /// each with the plain properties and the triggers of its control there (`LANDING_LITERAL_SLOTS`,
     /// `LandingSlot::measured_shape`). The facts are a Caption on a plain control (Note, Mark, Shown and Status); a Caption on the
     /// first part's page; and a ToolTip on the landing control with the TableRelation. On that page every one of the 64 sets
@@ -729,7 +732,8 @@ impl Session {
 
     /// Whether the controls and parts of host `st`, a sorted page with the page properties with a control with a
     /// TableRelation and the literal pair beside it, carry only what LT NH7 Lines (:298-433) and LT NH8 Lines (:1059-1198) of
-    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, open) carry: no promoted actionref;
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not pinned
+    /// yet) carry: no promoted actionref;
     /// every control without a TableRelation with only `slot_or_literal_prop` properties, since 1901's header measures no
     /// Caption or ToolTip there; the control with the TableRelation with ApplicationArea and the whole `RELATED_WIDE` set of
     /// its page in their forms there, the landing control StyleExpr on a field of Rec with a literal ToolTip (NH7 :316-321)
@@ -1078,7 +1082,8 @@ impl Session {
     }
 
     /// Whether literal control `c` among `controls`, of a sorted page over `table` beside a TableRelation, stands where
-    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, open) measures it (:333, :482, :1091,
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not pinned
+    /// yet) measures it (:333, :482, :1091,
     /// :1706, :1850, :2456), over the field Remark with ApplicationArea, with the controls around it there: the repeater; the
     /// landing control, over a Text field whose OnValidate inserts (LT NT8 Line :1424-1432); the plain field controls of Note
     /// and Mark (:1704-1705); then right before the control of Value, over a table field that does not insert; after it the
@@ -1864,7 +1869,8 @@ impl LandingSlot {
 }
 
 /// The controls of the LT NT8 landing page of ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request
-/// 1901, open, :1676-1806), slot by slot: the repeater (:1689), Name, Note, Mark, Remark, Value, Shown, Status and Kind, the
+/// 1901, merged at b1b2cfab, not pinned yet, :1676-1806), slot by slot: the repeater (:1689), Name, Note, Mark, Remark,
+/// Value, Shown, Status and Kind, the
 /// three FactBoxes (:1732-1746) and the two actions MarkLine and ClearNote (:1754-1773, in the actions at :1750-1775). Every page of 1909 and 1915 lays
 /// them out so; the six facts are measured on it only.
 const LANDING_LITERAL_SLOTS: [LandingSlot; 14] = {
