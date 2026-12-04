@@ -543,6 +543,7 @@ pub(crate) enum AuxSite {
     EnumImpl {
         by_ordinal: Vec<(i32, usize)>,
         unknown: Option<usize>,
+        cast_index: Option<u32>,
     },
     Control {
         control: usize,

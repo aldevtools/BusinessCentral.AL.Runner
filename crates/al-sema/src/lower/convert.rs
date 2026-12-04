@@ -270,6 +270,9 @@ impl<'a> Lowerer<'a> {
     ///   attribute, called bare (VaTTextConst.al:124, :282, :288).
     ///
     /// Each pinned site is in a `[Test]` procedure of a codeunit with `Subtype = Test` (`in_text_constant_routine`).
+    /// Assumed (`verbatim-literal-positions`, corpus PR 1892): a global empty Label or TextConst of the forms
+    /// `shared::empty_text_constant` names, assigned to a local Variant.
+    ///
     /// Any other TextConst into a Variant is refused. Any other Label keeps the runtime's earlier answer, a Text.
     /// `Some(true)` for a TextConst, `Some(false)` for a Label that goes in as a TextConstant.
     pub(crate) fn text_constant_into_variant(
@@ -283,16 +286,18 @@ impl<'a> Lowerer<'a> {
         }
         // Every site that puts a value into a Variant comes here: an interface of a list family refuses.
         self.multi_extends_into_variant(target, node)?;
-        let (global, textconst, plain) = match self.res(node) {
+        let (global, textconst, plain, empty) = match self.res(node) {
             Some(Res::Local(n)) => (
                 false,
                 self.local_textconsts.contains(n),
                 self.local_plain_text_constants.contains(n),
+                false,
             ),
             Some(Res::Global(n)) => (
                 true,
                 self.global_textconsts.contains(n),
                 self.global_plain_text_constants.contains(n),
+                self.global_empty_text_constants.contains(n),
             ),
             _ => return Ok(None),
         };
@@ -303,6 +308,12 @@ impl<'a> Lowerer<'a> {
                 TextConstantSite::Other => false,
             };
         if pinned {
+            return Ok(Some(textconst));
+        }
+        // An empty Label or TextConst: measured only by corpus PR 1892 (`shared::empty_text_constant`), a global assigned to a
+        // local Variant in a test routine (VerbatimLiteralDeclarations.al:109, :144).
+        if empty && site == TextConstantSite::AssignToLocalVariant && self.in_text_constant_routine() {
+            self.assume(al_builtins::assumptions::Assumption::VerbatimLiteralPositions);
             return Ok(Some(textconst));
         }
         if textconst {
@@ -563,7 +574,10 @@ impl<'a> Lowerer<'a> {
         let (no_node, value) = no;
         let form = |lw: &Self, node: &SyntaxNode| -> (bool, bool) {
             match lw.res(node) {
-                Some(Res::Local(n)) => (lw.local_textconsts.contains(n), lw.local_maxlength_labels.contains(n)),
+                Some(Res::Local(n)) => (
+                    lw.local_textconsts.contains(n),
+                    lw.local_maxlength_labels.contains_key(n),
+                ),
                 Some(Res::Global(n)) => (
                     lw.global_textconsts.contains(n),
                     lw.global_maxlength_labels.contains_key(n),
@@ -733,34 +747,22 @@ impl<'a> Lowerer<'a> {
         self.embeds.borrow_mut().insert(e);
         self.embeds.borrow_mut().insert(iface);
         let iname = &self.ws.objects[iface].name;
-        // An enum that implements a derived interface (and not `iface` itself), assigned to a base interface: the app
+        // An enum that implements an interface that extends `iface` and not `iface` itself, assigned to `iface`: the app
         // compiles but BC cannot publish it, with one or many bases ("Failure while emitting method ... This program
-        // location is thought to be unreachable" on every major; header of IxMultiExtends.al, assumption `interface-multi-extends`).
-        let implements = |target: usize| {
-            self.members[e].enum_impls.iter().any(|im| {
-                let file = self.ws.objects[im.declared_in].file;
-                matches!(self.ws.resolve_ref(file, ObjKind::Interface, &im.interface), Resolution::Found(i) if i == target)
-            })
-        };
-        if !implements(iface)
-            && self
-                .ws
-                .interface_family(iface)
-                .into_iter()
-                .filter(|&d| d != iface)
-                .any(implements)
-        {
+        // location is thought to be unreachable" on every major; header of IxMultiExtends.al, assumption
+        // `interface-multi-extends`). An enum whose list also names `iface` follows the rule of `lower/enum_lists_both.rs`.
+        let rule = self.enum_family_cast(e, iface)?;
+        if matches!(rule, super::enum_lists_both::FamilyCast::Main) && self.enum_implements_derived_only(e, iface) {
             return Err(format!(
                 "enum \"{enum_name}\" implements an interface that extends \"{iname}\": BC cannot publish an app that assigns it to \"{iname}\" (\"This program location is thought to be unreachable\", header of IxMultiExtends.al, assumption interface-multi-extends)"
             ));
         }
         let find = |slot: &ImplSlot| -> L<Option<usize>> {
             for im in self.members[e].enum_impls.iter().filter(|i| i.slot == *slot) {
-                let file = self.ws.objects[im.declared_in].file;
-                if !matches!(self.ws.resolve_ref(file, ObjKind::Interface, &im.interface), Resolution::Found(i) if i == iface)
-                {
+                if !self.entry_names(im, iface) {
                     continue;
                 }
+                let file = self.ws.objects[im.declared_in].file;
                 return match self.ws.resolve_ref(file, ObjKind::Codeunit, &im.codeunit) {
                     Resolution::Found(c) => Ok(Some(c)),
                     _ => Err(format!("codeunit `{}` is outside the workspace", im.codeunit.join("."))),
@@ -781,6 +783,10 @@ impl<'a> Lowerer<'a> {
                 }
             }
         }
+        let cast_index = match rule {
+            super::enum_lists_both::FamilyCast::Served { cast_index } => cast_index,
+            super::enum_lists_both::FamilyCast::Main => None,
+        };
         let at = self.expansion(super::localize::Expanded::EnumImpl {
             enum_: e,
             interface: iface,
@@ -791,6 +797,7 @@ impl<'a> Lowerer<'a> {
             value: Box::new(value),
             by_ordinal: vec![(ir::walk::EXPAND_ORDINAL, at)],
             unknown: None,
+            cast_index,
         })
     }
 

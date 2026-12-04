@@ -39,14 +39,17 @@ impl Lowerer<'_> {
         if t.as_ref().is_some_and(label_locked) {
             self.local_locked_labels.insert(key.clone());
         }
+        if t.as_ref().is_some_and(verbatim_text_decl) {
+            self.local_verbatim_texts.insert(key.clone());
+        }
         if t.as_ref().is_some_and(plain_text_constant) {
             self.local_plain_text_constants.insert(key.clone());
         }
         if matches!(ty, Ty::Variant) {
             self.local_variant_vars.insert(key.clone());
         }
-        if t.as_ref().and_then(label_maxlength).is_some() {
-            self.local_maxlength_labels.insert(key);
+        if let Some(max) = t.as_ref().and_then(label_maxlength) {
+            self.local_maxlength_labels.insert(key, max);
         }
     }
 
@@ -78,6 +81,7 @@ impl Lowerer<'_> {
         self.local_variant_vars.clear();
         self.local_textconst_languages.clear();
         self.local_locked_labels.clear();
+        self.local_verbatim_texts.clear();
         self.local_maxlength_labels.clear();
         self.local_var_attrs.clear();
         self.tys.clear();
@@ -766,7 +770,7 @@ impl Lowerer<'_> {
     pub(crate) fn attributes_of(&self, r: &ast::Routine) -> Vec<ir::Attribute> {
         r.attributes()
             .map(|a| ir::Attribute {
-                text: a.syntax().text_string(),
+                text: al_syntax::ast::plain_literals(&a.syntax().text_string()).into_owned(),
                 name: a.name(),
                 args: a
                     .args()
@@ -897,11 +901,14 @@ impl Lowerer<'_> {
     /// Notes that the lowering of the statement being lowered rests on assumption `a`: the statement is
     /// preceded by `Stmt::Assume(a)`, so a test that runs it is reported as flagged.
     pub(crate) fn assume(&self, a: al_builtins::assumptions::Assumption) {
-        if let Some(frame) = self.assumed.borrow_mut().last_mut() {
-            if !frame.contains(&a) {
-                frame.push(a);
-            }
-        }
+        mark_once(self.assumed.borrow_mut().last_mut(), a);
+    }
+
+    /// Notes assumption `a` on the outermost statement of the routine that holds the statement being lowered: a test
+    /// that runs that statement is flagged even when the inner statement never runs (a foreach of no element). For a
+    /// fact the routine's compile rests on rather than the run of the inner statement.
+    pub(crate) fn assume_outermost(&self, a: al_builtins::assumptions::Assumption) {
+        mark_once(self.assumed.borrow_mut().first_mut(), a);
     }
 
     /// `--tdd` (ADR-051 decision 10): a value written to a stub Text or Code field is refused when it is longer than the
@@ -2547,5 +2554,12 @@ fn refuse_assert_error_leaves(body: &mut [ir::Stmt], in_loop: bool) {
             | Stmt::Assume(_)
             | Stmt::TddMark(_) => {}
         }
+    }
+}
+
+/// Adds assumption `a` to the marks of a statement frame, once.
+fn mark_once(frame: Option<&mut Vec<al_builtins::assumptions::Assumption>>, a: al_builtins::assumptions::Assumption) {
+    if let Some(frame) = frame.filter(|f| !f.contains(&a)) {
+        frame.push(a);
     }
 }

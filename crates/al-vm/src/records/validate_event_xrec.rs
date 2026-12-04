@@ -263,6 +263,12 @@ impl Session {
     /// started with, the field has no table extension validate trigger, every changed field is a Normal field, and the buffer
     /// holds no lock-only read. Also read by `record_since` in `xrec_route_cells.rs`.
     pub(super) fn changed_by_measured_writers(&self, run: &ValidateRun, rc: &Rec) -> bool {
+        !run.whole_write && self.fields_changed_by_assignment(run, rc)
+    }
+
+    /// [`Session::changed_by_measured_writers`] but for the writes of other records' fields (`ValidateRun::whole_write`), which
+    /// the caller checks: `record_since` in `xrec_route_cells.rs` checks them on the Validate's own level only.
+    pub(super) fn fields_changed_by_assignment(&self, run: &ValidateRun, rc: &Rec) -> bool {
         let r = rc.borrow();
         let facts = &self.engine.field_facts[r.table as usize];
         let normal_changes = r
@@ -274,8 +280,7 @@ impl Session {
                 Self::same_values(std::slice::from_ref(now), std::slice::from_ref(then))
                     || facts.get(i).is_some_and(|f| f.class == al_ir::FieldClass::Normal)
             });
-        !run.whole_write
-            && run.kept_by_before_event
+        run.kept_by_before_event
             && r.fields.len() == run.entered.len()
             && normal_changes
             && r.row_origin.is_none_or(|o| !o.lock_only)
