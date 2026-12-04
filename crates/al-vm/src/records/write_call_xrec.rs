@@ -34,7 +34,7 @@ use super::insert_delete_xrec::{CallKind, LiveCall, record_miss};
 use crate::records::{Rec, same_filters};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::filter::FieldFilter;
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value, VersionHow, VersionVia};
@@ -269,6 +269,23 @@ impl Drop for WriteCallGuard {
     }
 }
 
+/// Filters the caller set before a `Modify(true)` in filter group 2, which corpus PR 1938 measures (XRecCallShapesTests.al
+/// `RunFg` shapes 4 and 5, `Flt_TabM_CallerFilterGroup2_*` :2349-2359, `Flt_ExtBM_*`, `Flt_ExtAM_*`, `Flt_SubBM_*`,
+/// `Flt_SubAM_*` to :2609): a normal record, a `SetRange` of one value in group 0 and one in group 2, the current group 2
+/// or 0 again. Every other filter form keeps `record_miss`'s answer. The last fact of `record_miss` is the filters, so its
+/// other facts hold when this runs.
+fn caller_group_2_measured(r: &RecordState) -> bool {
+    let in_group = |g: i32| r.filters.iter().any(|f| f.group == g);
+    let form = |e: &FilterExpr| matches!(e, FilterExpr::Range(Some(lo), Some(hi)) if lo.identical(hi));
+    !r.temporary
+        && (r.filter_group == 2 || r.filter_group == 0)
+        && in_group(0)
+        && in_group(2)
+        && r.filters
+            .iter()
+            .all(|f| (f.group == 0 || f.group == 2) && form(&f.expr))
+}
+
 impl Session {
     /// The call shape corpus PR 1912 measures, or the first fact of it that does not hold: a statement of AL code on a Record
     /// variable (`of_al`), outside a TryFunction, standing where `insert_delete_cells.rs` `Session::call_site_miss` admits, on a
@@ -290,7 +307,11 @@ impl Session {
             return Err(ExtXrecMiss::InTryFunction);
         }
         self.call_site_miss(kind, table)?;
-        record_miss(&caller.borrow(), delete_all)
+        let r = caller.borrow();
+        match record_miss(&r, delete_all) {
+            Err(ExtXrecMiss::Filters) if kind == CallKind::Modify && caller_group_2_measured(&r) => Ok(()),
+            other => other,
+        }
     }
 
     /// Opens the call of `kind` on `rec`, whose xRec is a copy of `fields`, when [`Self::write_call_miss`] admits it; `None`
