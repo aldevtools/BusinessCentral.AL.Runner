@@ -67,7 +67,7 @@
 //! A page of that shape may also carry the properties a real page has (issue 9602, corpus pull request 1682,
 //! `PropertyKinds::Wide`, the section at the end of this file).
 
-use super::code_inserted_joined_beside::{JoinedBeside, JoinedCue};
+use super::code_inserted_joined_beside::JoinedBeside;
 use super::pinned_shape::TestCall;
 use super::state::{CodedLine, FactboxStep};
 use super::*;
@@ -540,7 +540,7 @@ impl Session {
         let host_object = st.borrow().object as usize;
         let key = self.table(&self.page_rec(st))?.keys[0].clone();
         let parts = st.borrow().parts.clone();
-        // The cue parts of corpus pull request 1908 and its follow-up only on their pages (`cue_marks_measured`).
+        // The cue parts of corpus pull request 1908 and its follow-ups only on their pages (`joined_cue_measured`).
         let joined_cue = match wide {
             true => self.coded_joined_beside(st)?.and_then(JoinedBeside::cue),
             false => None,
@@ -623,7 +623,10 @@ impl Session {
             let cue_ok = !Self::coded_cue_group_part(part_page)
                 || (third
                     && !Self::binds_flow_field(&engine, part_object, part_page)
-                    && Self::cue_marks_measured(&engine, part_object, part_page, joined_cue));
+                    && match joined_cue {
+                        Some(cue) => Self::joined_cue_measured(&engine, part_object, part_page, cue),
+                        None => Self::cue_marks_measured(&engine, part_object, part_page),
+                    });
             if !(control_ok
                 && Self::is_card_part(&engine, part_object)
                 && properties
@@ -2023,7 +2026,7 @@ pub(super) enum Place {
 }
 
 /// The type of the global variable named `name` among `globals`, in any case.
-pub(super) fn global_type<'a>(globals: &'a [ir::Slot], name: &str) -> Option<&'a RtType> {
+fn global_type<'a>(globals: &'a [ir::Slot], name: &str) -> Option<&'a RtType> {
     let name = name.trim();
     globals
         .iter()
@@ -2336,17 +2339,9 @@ impl Session {
     /// alone, a field of Rec, two fields or an action in a cuegroup are the neighbors (CueNeighbors.al); a StyleExpr on a
     /// field of Rec or a Text variable, a Decimal cue, two marked fields outside a cuegroup, one next to either cuegroup
     /// layout, and a StyleExpr on the part's other field keep main's way (CueReviewNeighbors.al; review of al-runner PR 9708
-    /// in merge train 9851, 2026-12-01 06:21Z). With `joined_cue` only the cue part of that page of corpus pull request 1908
-    /// or its follow-up (`joined_cue_measured`).
-    pub(super) fn cue_marks_measured(
-        engine: &crate::Engine,
-        object: usize,
-        page: &ir::Page,
-        joined_cue: Option<JoinedCue>,
-    ) -> bool {
-        if let Some(cue) = joined_cue {
-            return Self::joined_cue_measured(engine, object, page, cue);
-        }
+    /// in merge train 9851, 2026-12-01 06:21Z). The pages of corpus pull request 1908 and its follow-ups take only their
+    /// own cue part instead (`joined_cue_measured`).
+    pub(super) fn cue_marks_measured(engine: &crate::Engine, object: usize, page: &ir::Page) -> bool {
         let part = CuePart::new(engine, object, page);
         let outside: Vec<&ir::Control> = page
             .controls
@@ -2729,10 +2724,10 @@ pub(super) fn cue_prop_names(c: &ir::Control) -> Vec<&str> {
 /// (`Session::cue_marks_measured`, `Session::joined_cue_measured`).
 pub(super) struct CuePart<'a> {
     engine: &'a crate::Engine,
-    pub(super) object: usize,
-    pub(super) page: &'a ir::Page,
+    object: usize,
+    page: &'a ir::Page,
     /// The indexes of the page's cuegroups.
-    pub(super) cues: Vec<usize>,
+    cues: Vec<usize>,
 }
 
 impl<'a> CuePart<'a> {
@@ -2748,18 +2743,26 @@ impl<'a> CuePart<'a> {
         }
     }
 
-    pub(super) fn globals(&self) -> &'a [ir::Slot] {
+    fn globals(&self) -> &'a [ir::Slot] {
         &self.engine.program.objects[self.object].globals
+    }
+
+    /// Every property of control `c` a literal, a StyleExpr naming a variable of the page of type `style`.
+    pub(super) fn literal_props(&self, c: &ir::Control, style: &RtType) -> bool {
+        c.props.iter().all(|(k, v)| match (k.as_str(), v) {
+            ("styleexpr", ir::PropVal::Lit(t)) => global_type(self.globals(), t) == Some(style),
+            (_, v) => matches!(v, ir::PropVal::Lit(_)),
+        })
     }
 
     /// DrillDown = true, Style = Unfavorable, a StyleExpr naming a Boolean variable, and any other property a literal.
     fn marks(&self, c: &ir::Control) -> bool {
-        c.props.iter().all(|(k, v)| match k.as_str() {
-            "drilldown" => lit(v, "true"),
-            "style" => lit(v, "unfavorable"),
-            "styleexpr" => matches!(v, ir::PropVal::Lit(t) if global_type(self.globals(), t) == Some(&RtType::Boolean)),
-            _ => matches!(v, ir::PropVal::Lit(_)),
-        })
+        self.literal_props(c, &RtType::Boolean)
+            && c.props.iter().all(|(k, v)| match k.as_str() {
+                "drilldown" => lit(v, "true"),
+                "style" => lit(v, "unfavorable"),
+                _ => true,
+            })
     }
 
     /// An OnDrillDown trigger and no other.

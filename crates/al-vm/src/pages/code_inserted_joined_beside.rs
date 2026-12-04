@@ -29,7 +29,7 @@
 //! so a later SetValue there while it holds a row is refused (`Session::refuse_captioned_relation_row`).
 
 use super::code_inserted_coded::{
-    CuePart, LaterRelation, cue_prop_names, field_validates, global_type, lit, text_field, text_global,
+    CuePart, LaterRelation, cue_prop_names, field_validates, lit, text_field, text_global,
 };
 use super::code_inserted_joined_visible::JoinedForm;
 use super::hidden_part_journal_code::boolean_variable_prop;
@@ -72,7 +72,7 @@ pub(super) enum JoinedBeside {
     RelationSixCaptioned,
 }
 
-/// The cue part of a page of `JoinedBeside` (`Session::cue_marks_measured`).
+/// The cue part of a page of `JoinedBeside` (`Session::joined_cue_measured`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum JoinedCue {
     /// 1908's Usage part :349, beside the joined Visible (`Cue`, `Three`) or with no Visible joined (`CueUnjoined`).
@@ -359,7 +359,7 @@ impl Session {
 
     /// The facts beside the joined Visible on host `st`, each absent (`None`, `false`) or in a measured shape: the
     /// element type of the Kind control (`joined_beside_array_control`), the cue part as the third FactBox
-    /// (`cue_marks_measured`), whether the third FactBox enqueues through a local procedure (StartCount, 1908's :483 and
+    /// (`joined_cue_measured`), whether the third FactBox enqueues through a local procedure (StartCount, 1908's :483 and
     /// :571 called from :479 and :567; the follow-up's :1898 not local), and whether the third FactBox alone has the error
     /// trigger of `joined_beside_task_error`. `None` when a fact is in a shape of main's entries none of these measures,
     /// which keeps main's way.
@@ -455,10 +455,7 @@ impl Session {
         let part = CuePart::new(engine, object, page);
         let described = |c: &ir::Control| {
             cue_prop_names(c) == ["applicationarea", "caption", "styleexpr", "tooltip"]
-                && c.props.iter().all(|(k, v)| match (k.as_str(), v) {
-                    ("styleexpr", ir::PropVal::Lit(t)) => global_type(part.globals(), t) == Some(&RtType::Text(None)),
-                    (_, v) => matches!(v, ir::PropVal::Lit(_)),
-                })
+                && part.literal_props(c, &RtType::Text(None))
         };
         let text =
             |c: &ir::Control| matches!(c.binding, ir::Binding::Var(g) if text_global(&engine.program, object, g));
