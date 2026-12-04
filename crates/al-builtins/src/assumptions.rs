@@ -178,6 +178,46 @@ thread_local! {
     static HITS: Cell<HitBits> = const { Cell::new(HitBits::EMPTY) };
     /// While [`carrying`] runs: per open scope, the marks the enclosing scopes carry.
     static CARRYING: std::cell::RefCell<Vec<HitBits>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// While [`value_scope`] runs: per open scope, the marks of the marked values used in it (ADR-086 stage 1).
+    static VALUE_SCOPES: std::cell::RefCell<Vec<HitBits>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Runs `run` as a scope whose results are values that keep the marks of what it used (ADR-086 stage 1, the login
+/// slice): a marked value used inside it ([`marks_reach`]: a marked row read, a marked WorkDate or global) adds its marks
+/// to the scope, not to the thread. Gives the scope's marks; the caller puts them on the values the scope left.
+pub fn value_scope<T>(run: impl FnOnce() -> T) -> (T, HitBits) {
+    /// Closes the scope also when `run` unwinds.
+    struct Close;
+    impl Drop for Close {
+        fn drop(&mut self) {
+            VALUE_SCOPES.with(|v| v.borrow_mut().pop());
+        }
+    }
+    VALUE_SCOPES.with(|v| v.borrow_mut().push(HitBits::EMPTY));
+    let close = Close;
+    let ran = run();
+    let marks = VALUE_SCOPES.with(|v| v.borrow().last().copied().unwrap_or(HitBits::EMPTY));
+    drop(close);
+    (ran, marks)
+}
+
+/// A value that carries `bits` is used here (ADR-086): inside a [`value_scope`] its marks go to the innermost scope,
+/// outside every scope to this thread's marks (the test's).
+#[inline]
+pub fn marks_reach(bits: HitBits) {
+    if bits == HitBits::EMPTY {
+        return;
+    }
+    let scoped = VALUE_SCOPES.with(|v| match v.borrow_mut().last_mut() {
+        Some(top) => {
+            *top = *top | bits;
+            true
+        }
+        None => false,
+    });
+    if !scoped {
+        set_hits(bits);
+    }
 }
 
 /// Sets the marks `bits` on this thread.
@@ -207,15 +247,17 @@ pub fn carrying<T>(run: impl FnOnce() -> T) -> (T, HitBits) {
     (ran, hits)
 }
 
-/// The marks a row written now carries: none outside [`carrying`]; inside, the routine's hits so far and those of the
-/// routines it runs in.
+/// The marks a row written now carries: inside [`carrying`], the routine's hits so far and those of the routines it
+/// runs in; inside [`value_scope`], the marks every open scope used so far (the written values may come from them);
+/// none outside both.
 #[inline]
 pub fn carried() -> HitBits {
-    CARRYING.with(|c| {
+    let routine = CARRYING.with(|c| {
         c.borrow()
             .last()
             .map_or(HitBits::EMPTY, |&outer| outer | HITS.with(Cell::get))
-    })
+    });
+    VALUE_SCOPES.with(|v| v.borrow().iter().fold(routine, |m, &s| m | s))
 }
 
 /// A set of marks as a small number (0 is none), so a stored row can hold one: [`HitSet::of`] interns the bits for the
@@ -411,6 +453,49 @@ mod tests {
         // Current text comes back unchanged.
         assert_eq!(probes_needed_doc(&new).unwrap(), new);
         assert!(probes_needed_doc("no markers here").is_err());
+    }
+
+    // ADR-086 stage 1: a marked value used inside a value scope marks the innermost scope, not the thread; rows written
+    // inside carry every open scope's marks; outside every scope the use marks the thread. Path hits stay the thread's.
+    #[test]
+    fn a_marked_use_in_a_value_scope_marks_the_scope_and_what_it_writes() {
+        let (a, b, c) = (
+            Assumption::CodeCoverageSnapshotWhileLogging,
+            Assumption::FeatureKeyEnabledModify,
+            Assumption::ALL[2],
+        );
+        clear_hits();
+        let ((), outer) = value_scope(|| {
+            marks_reach(HitBits::EMPTY.with(a));
+            assume(c);
+            let ((), inner) = value_scope(|| {
+                marks_reach(HitBits::EMPTY.with(b));
+                assert_eq!(
+                    carried(),
+                    HitBits::EMPTY.with(a).with(b),
+                    "a write carries every open scope's marks"
+                );
+            });
+            assert_eq!(inner, HitBits::EMPTY.with(b));
+            assert_eq!(
+                carried(),
+                HitBits::EMPTY.with(a),
+                "the inner scope's marks stay with its caller"
+            );
+        });
+        assert_eq!(outer, HitBits::EMPTY.with(a));
+        assert_eq!(carried(), HitBits::EMPTY);
+        assert_eq!(
+            take_hit_bits(),
+            HitBits::EMPTY.with(c),
+            "only the path hit reached the thread"
+        );
+        marks_reach(HitBits::EMPTY.with(b));
+        assert_eq!(
+            take_hit_bits(),
+            HitBits::EMPTY.with(b),
+            "outside every scope a use marks the thread"
+        );
     }
 
     // Outside a scope nothing is carried. Inside, the marks the routine hit so far; a nested scope also carries the outer

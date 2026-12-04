@@ -36,6 +36,7 @@ mod state;
 pub(crate) use state::*;
 mod baseline;
 mod held_login;
+mod login_marks;
 pub use held_login::{HELD_LOGIN_MARKS, HeldLogin, HeldLogins, OwnLogin, ThreadFollows};
 mod hub_sequences;
 mod sequence_start;
@@ -843,6 +844,7 @@ pub(crate) enum EncryptionKey {
 pub struct CarriedState {
     language: i32,
     work_date: Option<i32>,
+    work_date_marks: al_builtins::assumptions::HitBits,
 }
 
 /// One part of a [`CarriedState`].
@@ -867,7 +869,7 @@ impl CarriedState {
     pub fn with_part(mut self, from: &CarriedState, part: CarriedPart) -> CarriedState {
         match part {
             CarriedPart::Language => self.language = from.language,
-            CarriedPart::WorkDate => self.work_date = from.work_date,
+            CarriedPart::WorkDate => (self.work_date, self.work_date_marks) = (from.work_date, from.work_date_marks),
         }
         self
     }
@@ -1321,6 +1323,8 @@ pub struct Session {
     pub(crate) clock_draws: u64,
     /// The date `WorkDate(Date)` set; today until then.
     pub(crate) work_date: Option<i32>,
+    /// The marks of the values the login left (ADR-086 stage 1, `login_marks.rs`).
+    pub(crate) login_marks: login_marks::LoginMarks,
     /// The language `GlobalLanguage(Id)` set (`session_language.rs`).
     pub(crate) global_language: session_language::SessionLanguage,
     /// What `CaptionClassTranslate` translated in this session: (class text, GlobalLanguage then, caption). Cleared by
@@ -1499,6 +1503,7 @@ impl Session {
             clock_key,
             clock_draws: 0,
             work_date: None,
+            login_marks: Default::default(),
             engine,
             last_error: AlError::default(),
             caught_errors: 0,
@@ -1970,13 +1975,14 @@ impl Session {
         CarriedState {
             language: self.global_language(),
             work_date: self.work_date,
+            work_date_marks: self.login_marks.work_date,
         }
     }
 
     /// Puts back what [`Session::carried_state`] took (al-testrun `stopped_state.rs` decides when).
     pub fn restore_carried(&mut self, state: CarriedState) {
         self.set_language(state.language);
-        self.work_date = state.work_date;
+        (self.work_date, self.login_marks.work_date) = (state.work_date, state.work_date_marks);
     }
 
     /// Sets the session's WorkDate to the day number `day`, as `WorkDate(d)` does.
@@ -1986,7 +1992,7 @@ impl Session {
 
     /// The session's WorkDate as a day number: the date set, or today.
     pub fn work_date(&self) -> i32 {
-        self.work_date_day().expect("always a date")
+        self.work_date_unmarked().expect("always a date")
     }
 
     /// The milliseconds the session's clock moved on besides the real clock (`Sleep`, and each reading by AL code):
@@ -2061,6 +2067,7 @@ impl Session {
     /// (record/BfInstallTests.al:125-140; ADR-046 amendment 1, A4 item 2).
     pub fn reset_single_instances(&mut self) {
         self.singletons.clear();
+        self.login_marks.singles.clear();
     }
 
     /// Runs one subscriber of a platform event that has no parameters (the install events of `Extension Triggers`) on

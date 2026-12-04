@@ -429,10 +429,24 @@ fn run_login(
             // Base Application's login code sets WorkDate when the session opens the company (`install::login_work_date`).
             // It runs before the workspace's own Company Triggers subscribers: the order of the two is not pinned
             // (docs/probes-needed.md, WorkDate row).
-            crate::install::login_work_date(&engine, lowered, session)?;
-            let wrote =
-                crate::install::test_session_company_open(lowered, session, disabled, skipped_installs, after_refusal)?;
-            session.commit_transaction();
+            // The marked values the login used become marks of the values it left (ADR-086 stage 1, al-vm
+            // login_marks.rs): kept with what it wrote, and handed to the session on every path (`carried_marks`).
+            let (wrote, used) = al_builtins::assumptions::value_scope(|| {
+                crate::install::login_work_date(&engine, lowered, session)?;
+                let wrote = crate::install::test_session_company_open(
+                    lowered,
+                    session,
+                    disabled,
+                    skipped_installs,
+                    after_refusal,
+                )?;
+                session.commit_transaction();
+                Ok::<_, crate::install::NotOpened>(wrote)
+            });
+            let wrote = crate::install::CompanyOpenWrites {
+                value_marks: used | session.setup_marks(),
+                ..wrote?
+            };
             let hits = al_builtins::assumptions::take_hit_bits();
             if let (Some(no_key), true) = (&no_key, wrote.raised) {
                 crate::login_start::no_key(&engine, no_key);

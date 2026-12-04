@@ -1232,6 +1232,7 @@ impl Session {
             self.marked_read(f.object);
         }
         self.single_read(&f.instance, i);
+        self.single_login_read(f.object);
         Ok(f.instance.borrow().globals[i].clone())
     }
 

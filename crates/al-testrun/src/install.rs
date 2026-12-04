@@ -1250,6 +1250,9 @@ pub(crate) struct CompanyOpenWrites {
     pub partner_login: crate::partner_login::PartnerLogin,
     /// The login was raised to every subscriber (`login::Login::Raise`): what it left is what `login_replay.rs` checks.
     pub raised: bool,
+    /// The marks of the values the login left (ADR-086 stage 1, al-vm login_marks.rs): kept with the login, so every
+    /// path a session gets it by hands them to `Session::mark_login_values` (runtime/held_login.rs `carried_marks`).
+    pub value_marks: al_builtins::assumptions::HitBits,
 }
 
 impl CompanyOpenWrites {
@@ -1834,7 +1837,9 @@ pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut 
                 inst.globals[g] = Value::Date(day, flag);
             }
         }
-        al_builtins::assumptions::add_hit_bits(run.hits);
+        // A run that is replayed left only WorkDate and Date globals: what it used are marks of those values (ADR-086
+        // stage 1, al-vm login_marks.rs), as when it ran.
+        al_builtins::assumptions::marks_reach(run.hits);
         session.set_work_date(run.day);
         return Ok(());
     }
@@ -1846,11 +1851,13 @@ pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut 
         session.last_error.clone(),
     );
     session.enable_impact_trace();
-    let called = session.call(object, routine, instance.clone(), Vec::new());
+    let (called, rows) =
+        al_builtins::assumptions::value_scope(|| session.call(object, routine, instance.clone(), Vec::new()));
     let touches = session.take_impact_trace();
     session.disable_impact_trace();
-    let hits = al_builtins::assumptions::take_hit_bits();
-    al_builtins::assumptions::add_hit_bits(hits_before | hits);
+    let path = al_builtins::assumptions::take_hit_bits();
+    let hits = path | rows;
+    al_builtins::assumptions::add_hit_bits(hits_before);
     let after = (
         session.store_mut().change_counter(),
         session.work_date(),
@@ -1868,6 +1875,15 @@ pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut 
         }
         _ => None,
     };
+    // A run kept for replay left only WorkDate and Date globals: everything it used marks those values (ADR-086 stage 1);
+    // any other run's path hits are the test's, and the marked rows it read reach the open value scope.
+    match recorded {
+        Some(_) => al_builtins::assumptions::marks_reach(hits),
+        None => {
+            al_builtins::assumptions::add_hit_bits(path);
+            al_builtins::assumptions::marks_reach(rows);
+        }
+    }
     {
         let mut state = memo.state.lock().unwrap_or_else(PoisonError::into_inner);
         match recorded {
