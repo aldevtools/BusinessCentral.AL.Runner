@@ -145,7 +145,8 @@ impl Session {
     ///   XRecMsMultiAppsTests.al:1877 and :1913, `Insert_True_XAOrder_SixApps` and `Delete_True_XAOrder_SixApps`: six
     ///   apps M, B, D, C, the test app, F; several per app: [`Self::cross_app_order`]). Flagged only where that order
     ///   differs from the id order for the
-    ///   triggers whose body holds code ([`Self::order_of_code`]); else main's id order runs.
+    ///   triggers whose body holds code ([`Self::order_of_code`]); else main's id order runs. Beyond main's insert and delete
+    ///   placement also where it equals the id order ([`Self::note_cross_app_code_order`]).
     /// - The table placed as in `records/same_dep_cell.rs`, on an insert, modify, delete or rename trigger every extension declares:
     ///   the same visit order, the table's own app first (assumption `table-ext-same-dependency-app`), flagged likewise.
     /// - Every other shape: main's id order, unflagged.
@@ -249,6 +250,20 @@ impl Session {
     /// review of PR 10203 r3, H1). Every other run is flagged from main's declaring set ([`Self::note_same_app_ext_order`]).
     pub(crate) fn note_same_app_code_order(&self, t: &TableDef, name: &str) {
         self.note_one_app_order(t, name, self.same_app_code_order(&self.ext_triggers(t, name)));
+    }
+
+    /// Notes the assumption of [`Self::cross_app_order`] where it gives the order of trigger `name` of the table extensions of
+    /// `t` and extensions of two or more apps hold code in it, also where that order equals the id order: the id order across
+    /// apps has no pin of its own. Called only where that order lets a run go beyond main's answer, as
+    /// [`Self::note_same_app_code_order`] (review of PR 10249 r4, MED 1).
+    pub(crate) fn note_cross_app_code_order(&self, t: &TableDef, name: &str) {
+        let objects = &self.engine.program.objects;
+        if let Some((order, assumption)) = self.cross_app_order(t, name, &self.ext_triggers(t, name)) {
+            let code = self.order_of_code(&order);
+            if code.windows(2).any(|w| objects[w[0].0].app != objects[w[1].0].app) {
+                assume(assumption);
+            }
+        }
     }
 
     /// `exts` with what [`same_app_order`] knows of their order, when there are two or more and all are of one app.

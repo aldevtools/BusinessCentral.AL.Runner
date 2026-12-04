@@ -41,7 +41,7 @@
 //! `Session::run_insert_delete_table_trigger`, `Session::insert_delete_proc_xrec`.
 
 use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
-use super::insert_delete_cells::{CellReads, ExtLayout, TableSet, layout_measured};
+use super::insert_delete_cells::{CellReads, ExtLayout, layout_measured};
 use super::nested_validate::ProcXrec;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
@@ -359,8 +359,9 @@ impl Session {
     /// measured, and where no extension declares one of the six triggers (no extension trigger gets the served xRec; a
     /// table without extensions, corpus PR 1891 XRecManualBindInsTests.al `Ins_*`, is main's clean answer), main's placement
     /// answer ([`Self::placement_miss`]). `Ok(true)`: main's placement refused the call and the order serves it; the
-    /// extension triggers that run in it then note the same-app order of those whose trigger holds code
-    /// ([`Self::run_insert_delete_ext_trigger`], `Session::note_same_app_code_order`), not every trigger run.
+    /// extension triggers that run in it then note the same-app and cross-app order of those whose trigger holds code
+    /// ([`Self::run_insert_delete_ext_trigger`], `Session::note_same_app_code_order`, `Session::note_cross_app_code_order`),
+    /// not every trigger run.
     fn ext_order_miss(&self, t: &TableDef) -> Result<bool, ExtXrecMiss> {
         let declared = || {
             MEASURED_CROSS_APP_TRIGGERS
@@ -429,23 +430,9 @@ impl Session {
             }
         }
         // Whether the layout is measured rests on an implied dependency where it differs without them (`app_graph.rs`).
-        let table_set = if of_1829 {
-            TableSet::Of1829
-        } else if microsoft {
-            TableSet::MeasuredMicrosoft
-        } else {
-            TableSet::OutsideMicrosoft
-        };
-        let orders_served = || {
-            MEASURED_CROSS_APP_TRIGGERS
-                .iter()
-                .all(|name| self.ext_trigger_order_measured(t, name))
-        };
         let layout_measured = || {
             (self.engine.events.apps).answer(|graph| {
-                layout_measured(&layout, table_set, orders_served, |a, b| {
-                    graph.depends_directly(a as usize, b as usize)
-                })
+                layout_measured(&layout, of_1829, |a, b| graph.depends_directly(a as usize, b as usize))
             })
         };
         let miss = if !table_measured {
@@ -562,6 +549,7 @@ impl Session {
         let live = &call.live;
         if live.beyond_placement {
             self.note_same_app_code_order(t, name);
+            self.note_cross_app_code_order(t, name);
         }
         for (o, r) in self.ext_triggers_in_order(t, name) {
             let miss = Self::call_miss_now(live, rec);

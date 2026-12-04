@@ -324,10 +324,11 @@ codeunit 50590 "NB ETO Tests"
     end;
 
 
-    // The same with two extensions of XApp B declaring OnInsert, reading xRec. OnInsert of two extensions of one app runs in id order
-    // (corpus PR 1739 SaoOrderTests.al, assumption same-app-table-ext-order-by-id), the other triggers in the cross-app order (probe of
-    // PR 10249, XOnePerAppOnInsert :586), so every insert trigger's order is served and the xRec read is the caller's record (assumption
-    // xrec-insert-delete-call, part 1: any table and apps once the order of the six triggers is served).
+    // The same with two extensions of XApp B declaring OnInsert, reading xRec. OnInsert of two extensions of one app runs in id order on
+    // this table of XApp A through the "beyond the measurement" clause of assumption same-app-table-ext-order-by-id (its cells' tables
+    // are in their extensions' app), the other triggers in the cross-app order (probe of PR 10249, XOnePerAppOnInsert :586), so every
+    // insert trigger's order is served and the xRec read is the caller's record (assumption xrec-insert-delete-call, part 1: any table
+    // and apps once the order of the six triggers is served).
     [Test]
     procedure XRecSameAppOnInsert()
     var
@@ -374,6 +375,21 @@ codeunit 50590 "NB ETO Tests"
         R.Get(1);
         R.Delete(true);
         Check('D1.BI;D2.BI;D3.BI;C1.BI;C2.BI;C3.BI;D1.AI=CALLER;D2.AI=CALLER;D3.AI=CALLER;C1.AI=CALLER;C2.AI=CALLER;C3.AI=CALLER;D1.AD=CALLER;D2.AD=CALLER;D3.AD=CALLER;C1.AD=CALLER;C2.AD=CALLER;C3.AD=CALLER;');
+    end;
+
+    // Five extensions placed as XApp B, D, C and the test app (review of PR 10249 r4, MED 2): two of XApp B hold code in OnInsert and
+    // read xRec, one each of D, C and the test app declare OnInsert with an empty body. The B pair runs in id order on this table of
+    // XApp A through the "beyond the measurement" clause of same-app-table-ext-order-by-id, and the pass carries that id.
+    [Test]
+    procedure XSameAppB()
+    var
+        R: Record "NB ETO XSameAppB";
+    begin
+        Log.Reset();
+        R."Entry No." := 1;
+        R.Validate(Name, 'CALLER');
+        R.Insert(true);
+        Check('B1.I=CALLER;B2.I=CALLER;');
     end;
 
     local procedure Check(Expected: Text)
