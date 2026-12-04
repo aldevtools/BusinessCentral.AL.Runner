@@ -807,6 +807,7 @@ impl Session {
                 match r.filters.iter().position(|f| f.field == pos && f.group == 0) {
                     Some(i) => r.filters[i].expr = expr,
                     None => r.filters.push(FieldFilter {
+                        typed_equal_ends: false,
                         lang: al_builtins::filter::filter_language(),
                         field: pos,
                         expr,
@@ -1312,6 +1313,7 @@ impl Session {
                             .parse_filter_text(text, &ty)
                             .map_err(|e| Signal::unsupported(format!("a parameter filter: {e}")))?;
                         filters.push(FieldFilter {
+                            typed_equal_ends: false,
                             lang: al_builtins::filter::filter_language(),
                             field: pos,
                             expr,

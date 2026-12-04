@@ -246,6 +246,7 @@ mod tests {
 
     fn on(field: usize, expr: FilterExpr, group: i32) -> FieldFilter {
         FieldFilter {
+            typed_equal_ends: false,
             lang: crate::filter::filter_language(),
             field,
             expr,

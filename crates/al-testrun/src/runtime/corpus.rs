@@ -6,6 +6,7 @@
 use super::carry_after::After;
 use super::narrowing::{Met, Narrowing};
 use super::*;
+use crate::events::Phase;
 
 impl CorpusRuntime {
     pub fn run(apps: Vec<al_sema::workspace::AppSource>, symbols: &BTreeSet<String>) -> CorpusRuntime {
@@ -497,7 +498,7 @@ impl CorpusRuntime {
         let baseline_wanted =
             kinds.contains(&al_sema::AppKind::Dependency) && std::env::var_os("AL_NO_BASELINE").is_none();
         let try_skip = baseline_wanted && may_skip_baseline(suites, opts);
-        let compile_started = std::time::Instant::now();
+        let compile_started = opts.hooks.phase_starts(true, Phase::Compile { incremental: false });
         // The compile cache holds the dependency apps, which come first in the program (ADR-022).
         // The caller's order is kept in `order` (program app -> caller app) for what it gets back.
         let n_apps = apps.len();
@@ -1085,7 +1086,7 @@ impl CorpusRuntime {
         let mut workers = memory.workers();
         let baseline = baseline && !memory.halted(); // A run stopped at its memory limit builds no install baseline.
         let baseline_skipped = baseline_wanted && !baseline;
-        let engine_started = std::time::Instant::now();
+        let engine_started = opts.hooks.phase_starts(true, Phase::Engine);
         let make_engine = || {
             let mut engine = Engine::with_config(
                 lowered.program.clone(),
@@ -1109,7 +1110,7 @@ impl CorpusRuntime {
         let mut engine = reused_install.unwrap_or_else(make_engine);
         let engine_time = engine_started.elapsed();
         let compile_time = *compile_phase + engine_time;
-        let started = std::time::Instant::now();
+        let started = opts.hooks.phase_starts(baseline, Phase::Baseline);
         // With several test threads the tests get a second engine once the baseline has run (below).
         // It does not depend on the baseline, so it is built beside it, on another core.
         // The baseline of an earlier run of the same program, when the compile cache is on and nothing outside the
@@ -1367,7 +1368,7 @@ impl CorpusRuntime {
                     .map(|d| format!("error {} {}: {}", d.code, d.file, d.message)),
             });
         }
-        let tests_started = std::time::Instant::now();
+        let tests_started = opts.hooks.phase_starts(true, Phase::Tests);
         let mut outcomes = std::collections::HashMap::new();
         let mut marks_by_test: std::collections::HashMap<(usize, u32, String), Vec<Assumption>> =
             std::collections::HashMap::new();

@@ -198,6 +198,7 @@ impl Session {
             };
             // The rows carrying the old value, snapshotted before any is rewritten.
             let filters = [FieldFilter {
+                typed_equal_ends: false,
                 lang: al_builtins::filter::filter_language(),
                 field: r.pos,
                 expr: FilterExpr::Eq(old_value),
