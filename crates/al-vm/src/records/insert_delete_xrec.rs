@@ -611,6 +611,13 @@ impl Session {
                 in_extension && args.is_empty()
             }
             RecordOp::Get => in_extension,
+            // Its filter group read in the extension's OnBeforeInsert and OnBeforeDelete is Rec's (corpus PR 1938
+            // XRecCallShapesTests.al `Flt_ExtBI_GetFilters_FilterGroup2`, `Flt_ExtBD_GetFilters_FilterGroup2`: `G2 x=2 r=2`,
+            // `G0 x=0 r=0`), under `xrec-copy-at-call`. In the extension's other triggers it is not measured.
+            RecordOp::FilterGroup if in_extension && args.is_empty() && self.in_ext_before_insert_or_delete() => {
+                assume(Assumption::XrecCopyAtCall);
+                true
+            }
             _ => metadata,
         };
         if !measured {
@@ -623,6 +630,15 @@ impl Session {
             served_xrec_read();
         }
         self.record_op_unflagged(method, rec, args)
+    }
+
+    /// The routine running now is a trigger `OnBeforeInsert` or `OnBeforeDelete` (of a table extension, at the caller).
+    fn in_ext_before_insert_or_delete(&self) -> bool {
+        let (Some(&o), Some(c)) = (self.frames.last(), self.call_stack.last()) else {
+            return false;
+        };
+        let name = self.engine.program.objects[o].routines[c.routine].name.as_str();
+        name.eq_ignore_ascii_case("OnBeforeInsert") || name.eq_ignore_ascii_case("OnBeforeDelete")
     }
 
     /// The facts of `live` that main's subscriber chain read (`write_call_xrec.rs` `Session::subscriber_of_call_at`): the

@@ -1197,7 +1197,6 @@ impl Session {
                     d.filters.push(al_builtins::filter::FieldFilter::new(p, expr, group));
                 }
                 drop(d);
-                self.push_rec_filters(dst);
                 // The selected row ends as the only marked row: a fresh record gets it marked
                 // (testpage/CdTestPageLeads.al:676-708, Item60_SelectionFilter_*, `marked=2,`), and the marks of
                 // other rows are gone, with or without MarkedOnly (testpage/ApTestPageTests.al:866-882,

@@ -9,24 +9,25 @@
 //!   or by value, an event and a manually bound subscriber ([`MEASURED_ACTS`]). Any other record method on Rec ends the
 //!   measured shape: from then on the call answers as main does ([`WriteCall::touched`]).
 //! - A procedure of the table called on Rec from a trigger of the call, from a procedure that trigger called unqualified, or
-//!   from a procedure called on Rec from such a place (corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2213), gets a
+//!   from a procedure called on Rec from such a place (corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2279), gets a
 //!   copy of the call's xRec ([`Session::write_call_proc_xrec`]; acts `Proc`, `TableProc`, `ProcCuNoSub`,
 //!   `ProcCuSub`). A procedure called on Rec from a subscriber of an insert or delete event gets the fields at the call, as
 //!   main's chain gave them ([`Session::subscriber_of_call_at`]).
 //! - The OnValidate of a Validate on Rec while the call runs gets a copy of the call's xRec, not Rec before the Validate
 //!   ([`Session::write_call_validate_xrec`]; acts `ValW`, `AssignValW`).
-//! - On a normal record xRec's filters are Rec's at the moment of the read: after `Rec.SetRange`, `xRec.GetFilters` shows the
-//!   filter, in the same trigger and in later ones (act `SetRange`), and so after every write of Rec's filters (`SetFilter`,
-//!   `Reset`, `SetRange` in another filter group, `CopyFilters` into Rec), also after an act outside [`MEASURED_ACTS`] such as
-//!   `SetCurrentKey` (corpus PR 1938 XRecCallShapesTests.al header, `Flt_*`: `Flt_TabM_*` from :1173 for every act in
-//!   OnModify, `Flt_TabI_GetFilters_SetCurrentKey` :2133, `Flt_TabD_*` :2143, `Flt_TabR_*` :2153, `Flt_ExtBM_*` :2163).
-//!   [`Session::push_rec_filters`] runs after every record method on Rec and every other writer of its filters. Every reader
-//!   of xRec's view sees them. On a temporary record xRec keeps its own filters (set M).
+//! - On a normal record xRec's view (its filters and current filter group) is Rec's at the moment of the read: after
+//!   `Rec.SetRange`, `xRec.GetFilters` shows the filter, in the same trigger and in later ones (act `SetRange`), and so after
+//!   every write of Rec's filters (`SetFilter`, `Reset`, `CopyFilters` into Rec), also after an act outside [`MEASURED_ACTS`]
+//!   such as `SetCurrentKey` (corpus PR 1938 XRecCallShapesTests.al header, `Flt_*`: `Flt_TabM_*` from :1179 for every act
+//!   in OnModify, `Flt_TabI_GetFilters_SetCurrentKey` :2139, `Flt_TabD_*` :2149, `Flt_TabR_*` :2159, `Flt_ExtBM_*` :2169).
+//!   After `Rec.FilterGroup(2)` and a SetRange there, `xRec.FilterGroup()` is 2 and xRec reads the filters of group 2
+//!   (`Flt_TabI_GetFilters_FilterGroup2`, `Flt_TabD_*`, `Flt_ExtBI_*`, `Flt_ExtBD_*`). Every reader of xRec's view takes it
+//!   from Rec at the read ([`Session::pull_xrec_view`]). On a temporary record xRec keeps its own filters (set M).
 //! - A `Modify(true)` in a trigger opens a call of its own, with its own copy; the outer call keeps its xRec (act
 //!   `ModifyTrue`, the newest call of a record handle answers).
 //!
 //! Entry points: `Session::open_write_call`, `Session::write_call_miss`, `Session::write_call_proc_xrec`,
-//! `Session::write_call_validate_xrec`, `Session::push_rec_filters`, `Session::note_write_call_touch`.
+//! `Session::write_call_validate_xrec`, `Session::pull_xrec_view`, `Session::note_write_call_touch`.
 
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::{CallKind, LiveCall, record_miss};
@@ -85,6 +86,8 @@ pub(crate) type WriteCalls = Rc<RefCell<Vec<Rc<WriteCall>>>>;
 pub(crate) struct WriteCall {
     /// The record handle the call runs on.
     handle: usize,
+    /// Rec, whose view its xRecs take at every read of theirs ([`Session::pull_xrec_view`]).
+    rec: Weak<RefCell<RecordState>>,
     kind: CallKind,
     /// The call's row went to the store: for an `Insert`, set before the write, after the triggers that run before it.
     written: Cell<bool>,
@@ -95,8 +98,8 @@ pub(crate) struct WriteCall {
     /// The xRecs handed out in the call ([`HandedXrec`]); entries of dropped xRecs leave at the next hand-out.
     xrecs: RefCell<Vec<HandedXrec>>,
     /// A record method outside [`MEASURED_ACTS`], or a write of a whole record, ran on Rec since the call
-    /// ([`Session::note_write_call_touch`]): the call answers as main does from then on, except for the filters of its
-    /// xRecs, which keep following Rec ([`Session::push_rec_filters`]).
+    /// ([`Session::note_write_call_touch`]): the call answers as main does from then on, except for the view of its
+    /// xRecs, which keeps following Rec ([`Session::pull_xrec_view`]).
     touched: Cell<bool>,
     /// At the call Rec held the version of its own Insert (`RecordState::version_entry`: `VersionHow::OwnInsert`, held by
     /// the variable itself), as in the cells of [`Session::modify_before_insert_write`] that raise the SystemId error.
@@ -106,28 +109,57 @@ pub(crate) struct WriteCall {
     insert_delete: Option<Rc<LiveCall>>,
 }
 
+/// The part of a record's view an xRec of a call takes from Rec: its filters and its current filter group (corpus PR 1938
+/// XRecCallShapesTests.al header: "xRec.FilterGroup() is 2 like Rec's and both read 'V: b' (the filters of group 2)").
+#[derive(Clone)]
+struct FollowedView {
+    filters: Vec<FieldFilter>,
+    group: i32,
+}
+
+impl FollowedView {
+    fn of(r: &RecordState) -> Self {
+        FollowedView {
+            filters: r.filters.clone(),
+            group: r.filter_group,
+        }
+    }
+
+    fn same(&self, other: &FollowedView) -> bool {
+        self.group == other.group && same_filters(&self.filters, &other.filters)
+    }
+}
+
 /// An xRec a [`WriteCall`] handed out.
 struct HandedXrec {
     x: Weak<RefCell<RecordState>>,
-    /// The filters last copied into it from Rec: an xRec whose own code set its filters (they differ from this copy) keeps
-    /// them, as on main.
-    synced: Vec<FieldFilter>,
-    /// Its filters when it was handed out (main's answer): a read of its view is flagged once its filters differ from them.
-    own: Vec<FieldFilter>,
-    /// It follows Rec's filters; the trigger xRec of a row of a `DeleteAll` keeps the caller's (`insert_delete_xrec.rs`).
+    /// The view last taken into it from Rec: an xRec whose own code set its filters or filter group (they differ from this
+    /// copy) keeps them, as on main.
+    synced: FollowedView,
+    /// Its view when it was handed out (main's answer): a read of its view is flagged once it differs from this.
+    own: FollowedView,
+    /// It follows Rec's view; the trigger xRec of a row of a `DeleteAll` keeps the caller's (`insert_delete_xrec.rs`).
     follows: bool,
 }
 
 impl HandedXrec {
-    /// Copies Rec's `filters` into `x`; once they differ from its own at the hand-out, every read of its view marks
-    /// `xrec-copy-at-call` (`RecordState::view_assumption`).
-    fn follow(&mut self, x: &Rec, filters: &[FieldFilter]) {
+    /// Takes Rec's view into `x`, unless code set `x`'s own since the last take; once it differs from its own at the
+    /// hand-out, every read of its view marks `xrec-copy-at-call` (`RecordState::view_assumption`).
+    fn pull(&mut self, x: &Rec, rec: &Rec) {
+        if Rc::ptr_eq(x, rec) {
+            return;
+        }
+        let now = FollowedView::of(&rec.borrow());
         let mut xs = x.borrow_mut();
-        xs.filters = filters.to_vec();
-        if !same_filters(filters, &self.own) && xs.view_assumption.is_none() {
+        if !FollowedView::of(&xs).same(&self.synced) {
+            return;
+        }
+        xs.filters = now.filters.clone();
+        xs.filter_group = now.group;
+        if !now.same(&self.own) && xs.view_assumption.is_none() {
             xs.view_assumption = Some(Assumption::XrecCopyAtCall);
         }
-        self.synced = filters.to_vec();
+        self.synced = now;
     }
 }
 
@@ -151,8 +183,8 @@ impl WriteCall {
         self.written.set(true);
     }
 
-    /// Registers `x`, the xRec of a trigger of the call on `rec`: it takes Rec's filters now and follows them from now on
-    /// ([`Session::push_rec_filters`]; a later trigger's xRec shows a filter an earlier trigger set,
+    /// Registers `x`, the xRec of a trigger of the call on `rec`: it takes Rec's view now and at every read of its view
+    /// ([`Session::pull_xrec_view`]; a later trigger's xRec shows a filter an earlier trigger set,
     /// XRecRecMethodsSTests.al:2543 `S_Mod_TM_SetRange`).
     pub(crate) fn hand_out(&self, x: &Rec, rec: &Rec) {
         self.register(x, Some(rec));
@@ -163,9 +195,9 @@ impl WriteCall {
         self.register(x, None);
     }
 
-    /// Registers `x`; with `rec` it follows Rec's filters (on a normal record, [`follows_filters`]).
+    /// Registers `x`; with `rec` it follows Rec's view (on a normal record, [`follows_filters`]).
     fn register(&self, x: &Rec, rec: Option<&Rec>) {
-        let own = x.borrow().filters.clone();
+        let own = FollowedView::of(&x.borrow());
         let mut h = HandedXrec {
             x: Rc::downgrade(x),
             synced: own.clone(),
@@ -175,7 +207,7 @@ impl WriteCall {
         if h.follows
             && let Some(rec) = rec
         {
-            h.follow(x, &rec.borrow().filters);
+            h.pull(x, rec);
         }
         let mut xrecs = self.xrecs.borrow_mut();
         xrecs.retain(|h| h.x.strong_count() > 0);
@@ -312,6 +344,7 @@ impl Session {
     ) -> WriteCallGuard {
         let call = Rc::new(WriteCall {
             handle: Rc::as_ptr(rec) as usize,
+            rec: Rc::downgrade(rec),
             kind,
             written: Cell::new(false),
             depth: self.call_stack.len(),
@@ -361,7 +394,7 @@ impl Session {
     ///   `T x=10;R x=10;`, `OnInsert_RecProcValidates` :587);
     /// - or a procedure called on Rec from such a frame, which holds the copy the call handed it ([`WriteCall::fill`]): a
     ///   trigger calls ProcA on Rec, ProcA calls ProcB on Rec, both see the trigger's xRec, qualified or not (assumption
-    ///   `xrec-copy-at-call`, corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2213, not yet pinned).
+    ///   `xrec-copy-at-call`, corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2279, not yet pinned).
     fn trigger_of_call_at(&self, call: &WriteCall, rc: &Rec, d: usize) -> Option<usize> {
         if d < call.depth {
             return None;
@@ -493,34 +526,31 @@ impl Session {
         Some(call.xrec(rec))
     }
 
-    /// After a record method on `rec` or another write of its filters (`CopyFilter` into it, `RecordRef.SetTable`,
-    /// `Page.SetSelectionFilter`): Rec's filters go into every xRec the calls on it handed out, also after the call left its
+    /// Before a read of `x`'s view (`Session::record_op` on it or with it as an argument, `by_value_view.rs`
+    /// `by_value_view_into_ref` for `RecordRef.GetTable` of it and the objects handed it, `Session::record_by_value` for a
+    /// by-value copy of it): an xRec a running call on Rec handed out takes Rec's view now, also after the call left its
     /// measured shape (XRecRecMethodsSTests.al header "Only the filters follow Rec"; corpus PR 1938 XRecCallShapesTests.al
-    /// header "xRec's filters are Rec's filters at the moment of the read", `Flt_*`), unless code set the xRec's own since
-    /// the last copy. An xRec whose filters now differ from its own at the hand-out marks `xrec-copy-at-call` on every read
-    /// of its view (`RecordState::view_assumption`: its record methods, `CopyFilters` from it, a copy of it, `GetTable`).
-    pub(crate) fn push_rec_filters(&self, rec: &Rec) {
-        let handle = Rc::as_ptr(rec) as usize;
-        let calls = self.write_calls.borrow();
-        if !calls.iter().any(|c| c.handle == handle) || !follows_filters(rec) {
-            return;
-        }
-        let filters = rec.borrow().filters.clone();
-        for call in calls.iter().filter(|c| c.handle == handle) {
-            for h in call.xrecs.borrow_mut().iter_mut().filter(|h| h.follows) {
-                let Some(x) = h.x.upgrade() else {
-                    continue;
-                };
-                if same_filters(&x.borrow().filters, &h.synced) {
-                    h.follow(&x, &filters);
-                }
+    /// header "xRec's filters are Rec's filters at the moment of the read", `Flt_*`, and for the filter group
+    /// `Flt_TabI_GetFilters_FilterGroup2`, `Flt_TabD_*`, `Flt_ExtBI_*`, `Flt_ExtBD_*`: `G2 x=2 r=2`), unless code set the
+    /// xRec's own since the last read ([`HandedXrec::pull`]).
+    pub(crate) fn pull_xrec_view(&self, x: &Rec) {
+        for call in self.write_calls.borrow().iter() {
+            let Some(rec) = call.rec.upgrade() else {
+                continue;
+            };
+            let mut xrecs = call.xrecs.borrow_mut();
+            for h in xrecs
+                .iter_mut()
+                .filter(|h| h.follows && std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)))
+            {
+                h.pull(x, &rec);
             }
         }
     }
 
     /// Notes record method `method` on `rec` (`None`: a whole record or another record's filters written into it) to the calls
-    /// running on it: one outside [`MEASURED_ACTS`] ends their measured shape ([`WriteCall::touched`]); their xRecs' filters
-    /// keep following Rec.
+    /// running on it: one outside [`MEASURED_ACTS`] ends their measured shape ([`WriteCall::touched`]); their xRecs' view
+    /// keeps following Rec.
     pub(crate) fn note_write_call_touch(&self, method: Option<RecordOp>, rec: &Rec) {
         if self.write_calls.borrow().is_empty() || measured_act(method) {
             return;

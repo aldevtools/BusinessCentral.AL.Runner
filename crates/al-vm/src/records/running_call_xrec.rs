@@ -146,12 +146,10 @@ impl Session {
     }
 
     /// Another record's filters were written into `rec` (`CopyFilter` in `recmeta.rs`, after the write): a touch for the
-    /// watches of [`Self::note_record_touch`] and for the calls of `write_call_xrec.rs` (`Session::note_write_call_touch`),
-    /// whose xRecs take Rec's new filters (`Session::push_rec_filters`).
+    /// watches of [`Self::note_record_touch`] and for the calls of `write_call_xrec.rs` (`Session::note_write_call_touch`).
     pub(crate) fn note_filters_copied_in(&mut self, rec: &Rec) {
         self.note_record_touch(None, rec, &[]);
         self.note_write_call_touch(None, rec);
-        self.push_rec_filters(rec);
     }
 
     /// Each running `WriteTriggerRun` of `rec` counts as touched (`Session::note_record_touch`). Every method counts: the

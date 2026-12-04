@@ -2500,6 +2500,13 @@ impl Session {
     /// A record method: [`Session::record_op_inner`], with what it does to the snapshot `Record.IsDirty` compares with
     /// (isdirty.rs).
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+        // An xRec of a running call reads Rec's view at this moment (`write_call_xrec.rs`).
+        self.pull_xrec_view(rec);
+        for a in args.iter() {
+            if let Value::Record(r) = a {
+                self.pull_xrec_view(r);
+            }
+        }
         self.appended_key_record_op(method, rec)?;
         if !reads_table_metadata(method) {
             note_buffer_read(rec);
@@ -2525,8 +2532,6 @@ impl Session {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
         }
         self.own_read_after(method, rec, inserted, matches!(r, Ok(Value::Boolean(true))));
-        // xRec's filters are Rec's at the moment of the read (`write_call_xrec.rs`).
-        self.push_rec_filters(rec);
         self.end_record_op_for_query_cache();
         r
     }

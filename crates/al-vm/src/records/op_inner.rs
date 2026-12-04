@@ -105,7 +105,7 @@ impl Session {
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
         }
-        Self::view_and_source_marks(method, rec, args)?;
+        self.view_and_source_marks(method, rec, args)?;
         let t = self.table_reached(rec)?;
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
@@ -2317,8 +2317,8 @@ impl Session {
     /// (`consistent_marks/page_view.rs`): the view of a by-value copy (`records/by_value_view.rs`
     /// `by_value_view_marks`); and Copy, CopyFilters, TransferFields and the like from a record `copy_refused_mark` names, which
     /// would carry its unpinned view or buffer over.
-    fn view_and_source_marks(method: RecordOp, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
-        Self::by_value_view_marks(method, rec, args)?;
+    fn view_and_source_marks(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
+        self.by_value_view_marks(method, rec, args)?;
         let ended = {
             let r = rec.borrow();
             r.page_view.0.is_some() && crate::consistent_marks::page_view_ended(method, r.filter_group)
