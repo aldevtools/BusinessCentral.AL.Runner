@@ -1392,6 +1392,34 @@ impl Lowerer<'_> {
         )
     }
 
+    /// `CurrFieldNo := FieldNo(X)` in table code sets the field number of the implicit Rec. Base Application's
+    /// `SelltoContactLookup` does it before it validates a field. The corpus pins reading CurrFieldNo
+    /// (testpage/TestPageCurrFieldNo_Tests.al); the assignment is not pinned (docs/probes-needed.md). `None`: the target
+    /// is not the implicit Rec's CurrFieldNo.
+    fn curr_field_no_assign(&mut self, n: &SyntaxNode, kids: &[SyntaxNode]) -> Option<L<ir::Stmt>> {
+        let target = kids[0].kind() == SyntaxKind::NameRef
+            && matches!(self.res(&kids[0]), Some(Res::Global(g)) if g == "currfieldno")
+            && !self.globals.contains_key("currfieldno");
+        target.then(|| self.set_curr_field_no(n, kids))
+    }
+
+    fn set_curr_field_no(&mut self, n: &SyntaxNode, kids: &[SyntaxNode]) -> L<ir::Stmt> {
+        if !sig_tokens(n).iter().any(|t| t.kind() == SyntaxKind::Assign) {
+            return Err("a compound assignment to CurrFieldNo is not lowered (not pinned)".into());
+        }
+        let rec = self
+            .rec_slot
+            .ok_or("CurrFieldNo outside code that has an implicit Rec")?;
+        let value = self.expr(&kids[1])?;
+        let value = self.convert_to(&Ty::Integer, self.ty_ref(&kids[1]), value)?;
+        Ok(ir::Stmt::Expr(ir::Expr::Builtin {
+            id: ir::BuiltinId::of("Record.SetCurrFieldNo#1").ok_or("Record.SetCurrFieldNo#1 has no builtin id")?,
+            receiver: Some(Box::new(ir::Arg::Ref(ir::Place::Global(rec)))),
+            args: vec![ir::Arg::Value(value)],
+            ret_used: false,
+        }))
+    }
+
     pub(crate) fn assign(&mut self, n: &SyntaxNode, kids: &[SyntaxNode]) -> L<ir::Stmt> {
         if self.bare_this_of_record(&kids[0]) {
             return Err("assignment to `this` of a table (not pinned)".into());
@@ -1406,27 +1434,8 @@ impl Lowerer<'_> {
             return stmt;
         }
         self.own_named_caption_target(&kids[0])?;
-        // `CurrFieldNo := FieldNo(X)` in table code sets the field number of the implicit Rec. Base Application's
-        // `SelltoContactLookup` does it before it validates a field. The corpus pins reading CurrFieldNo
-        // (testpage/TestPageCurrFieldNo_Tests.al); the assignment is not pinned (docs/probes-needed.md).
-        if kids[0].kind() == SyntaxKind::NameRef
-            && matches!(self.res(&kids[0]), Some(Res::Global(g)) if g == "currfieldno")
-            && !self.globals.contains_key("currfieldno")
-        {
-            if !sig_tokens(n).iter().any(|t| t.kind() == SyntaxKind::Assign) {
-                return Err("a compound assignment to CurrFieldNo is not lowered (not pinned)".into());
-            }
-            let rec = self
-                .rec_slot
-                .ok_or("CurrFieldNo outside code that has an implicit Rec")?;
-            let value = self.expr(&kids[1])?;
-            let value = self.convert_to(&Ty::Integer, self.ty_ref(&kids[1]), value)?;
-            return Ok(ir::Stmt::Expr(ir::Expr::Builtin {
-                id: ir::BuiltinId::of("Record.SetCurrFieldNo#1").ok_or("Record.SetCurrFieldNo#1 has no builtin id")?,
-                receiver: Some(Box::new(ir::Arg::Ref(ir::Place::Global(rec)))),
-                args: vec![ir::Arg::Value(value)],
-                ret_used: false,
-            }));
+        if let Some(stmt) = self.curr_field_no_assign(n, kids) {
+            return stmt;
         }
         // `V := rhs` on a `[RunOnClient]` variable: `V := V.Create()` or `V := V.Ctor()` raises on the right side first
         // (`dotnet_member`), a service-tier object raises in the assignment (`run_on_client_assign`).
