@@ -64,6 +64,38 @@ fn issue_10169_joined_visible_beside_shapes() {
     }
 }
 
+/// The true-form follow-up of pull request 1908 (not yet opened), whole, as the neighbor app holds it:
+/// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedTrue.al, every And and Or page of 1908 with
+/// MarkLine's Visible true on the new line (1720 :581, :595), LT NV4 Tests (8 cells), LT NV5 Tests (16) and LT NV6 Tests
+/// (16) green on BC 29.1 OnPrem in 3 runs of 3, each reading the action's Visible() Yes.
+const TRUE_FORMS: &str = include_str!("../../../../tests/neighbors/10169-joined-beside/src/ProbeJoinedTrue.al");
+
+/// The cells of LT NV4 and LT NV5 pass, flagged with the entry, with the action's Visible() Yes; LT NV6, every fact at
+/// once as LT NW6, keeps main's refusal.
+#[test]
+fn issue_10169_joined_visible_true_beside_cells() {
+    let src = format!("{PROBE}\n{TRUE_FORMS}");
+    for (codeunit, n) in [("LT NV4 Tests", 8), ("LT NV5 Tests", 16)] {
+        let o = super::outside_fb_8712::outcomes(&src, codeunit);
+        assert_eq!(o.len(), n, "{codeunit}");
+        for (name, r, marks) in &o {
+            assert_eq!(*r, Outcome::Pass, "{name}");
+            for id in [
+                ListNewLineExtraCodeCoded,
+                ListNewLineExtraCodeCodedJoinedVisible,
+                ListNewLineExtraCodeCodedJoinedVisibleBeside,
+            ] {
+                assert!(marks.contains(&id), "{name}: {marks:?}");
+            }
+        }
+    }
+    let o = super::outside_fb_8712::outcomes(&src, "LT NV6 Tests");
+    assert_eq!(o.len(), 16);
+    for (name, r, _) in &o {
+        super::outside_fb_8712::assert_main_refusal(name, r);
+    }
+}
+
 /// Beyond the follow-up, run on BC 29.1 (3 runs of 3, each shows and saves the row) but not measured in the corpus this
 /// round: two facts at once and an array of three elements keep main's refusal; a background task that fails is refused
 /// when it fails.
@@ -82,5 +114,27 @@ fn issue_10169_joined_visible_beside_unmeasured_refused() {
             ),
             _ => super::outside_fb_8712::assert_main_refusal(name, r),
         }
+    }
+}
+
+/// Beyond the true-form follow-up, run on BC 29.1 (3 runs of 3, each shows and saves the row): a joined Visible that turns
+/// false at the landing, which BC reads No after each SetValue, and an `or` true only by its second comparison, which BC
+/// reads Yes, are each refused with its own reason.
+#[test]
+fn issue_10169_joined_visible_true_unmeasured_refused() {
+    const REFUSED: &str =
+        include_str!("../../../../tests/neighbors/10169-joined-beside/src/NeighborsJoinedTrueRefused.al");
+    let src = format!("{PROBE}\n{REFUSED}");
+    let o = super::outside_fb_8712::outcomes(&src, "LT NV9 True Neighbor Tests");
+    assert_eq!(o.len(), 2);
+    for (name, r, _) in &o {
+        let why = match name.as_str() {
+            "NewLine_ActionVisibleJoinedTurnsFalseAtTheLandingBesideArrayElementControl" => "changing while a page",
+            _ => "with or true only by its second comparison",
+        };
+        assert!(
+            matches!(r, Outcome::NotRun(m) if m.starts_with("an action Visible that joins two comparisons") && m.contains(why)),
+            "{name}: {r:?}"
+        );
     }
 }
