@@ -117,6 +117,19 @@ pub(crate) fn transaction_stopped() -> Signal {
 const COMMIT_UNDER_AUTO_ROLLBACK: &str =
     "Tests cannot call the Commit function if TransactionModel property is set to AutoRollback.";
 
+/// The error of a Commit under AutoRollback: its text is pinned (record/TestTransactionModelAutoRollback.al:131), its code
+/// `TestExplicitCommitNotAllowed` is measured by corpus pull request 1955 (open, Y7407DuplicateInsertBuffer.al:514-540, BC
+/// 27.5, 28.5 and 29.0), so `GetLastErrorCode` marks assumption `autorollback-commit-error-code` (`AlError::code_read_hits`).
+fn commit_under_auto_rollback() -> Signal {
+    use al_builtins::assumptions::{Assumption, HitBits};
+    Signal::Error(Box::new(AlError {
+        message: COMMIT_UNDER_AUTO_ROLLBACK.to_string(),
+        code: "TestExplicitCommitNotAllowed".to_string(),
+        code_read_hits: HitBits::EMPTY.with(Assumption::AutorollbackCommitErrorCode),
+        ..Default::default()
+    }))
+}
+
 /// errors/TestCommitBehaviorErrorText.al:34-35: the full text, with code `DB:Ok`.
 const COMMIT_PROHIBITED: &str =
     "Commit is prohibited in the current scope. The operation cannot continue. Contact your system administrator.";
@@ -221,7 +234,7 @@ impl Session {
             return Ok(());
         }
         if self.tx_model == TxModel::AutoRollback {
-            return Err(al_error(COMMIT_UNDER_AUTO_ROLLBACK));
+            return Err(commit_under_auto_rollback());
         }
         if self.tx.commit_behavior == CommitBehavior::Error {
             return Err(al_error_code(COMMIT_PROHIBITED, "DB:Ok"));

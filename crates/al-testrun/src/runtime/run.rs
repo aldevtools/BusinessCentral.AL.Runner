@@ -1261,28 +1261,8 @@ fn run_codeunit_inner(
                         let unexecuted = session.end_ui_scope();
                         let result = refuse_unmeasured_shadowed_end(result, &unexecuted, isolation, model);
                         let result = refuse_inconsistent_end(session, result, model, unexecuted.is_empty());
-                        // A duplicate-key Insert whose error is still deferred when the test ends: the next access to the
-                        // table or a Commit raises it (corpus:"Probe Record Texts"/Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_AndSurfacesAtTheNextAccess). At the end of the
-                        // test the runner raises it: the test fails with the error, whose AL call stack has no frame of the
-                        // test, and is rolled back (corpus:"Isol Probe Fixture"/T8_EndsWithDeferredDuplicateInsert, corpus:"Isol Probe Fixture"/T9_RowOfT8IsGoneAfterItsDeferredDuplicate, corpus:"Isol Probe Fixture"/T10_EndsWithDeferredDuplicateInsertAfterCommit, corpus:"Isol Probe Fixture"/T11_CommittedRowOfT10IsGone,
-                        // T8-T11, under TestIsolation = Codeunit and Function, oracle of BC 28.5). A row committed before stays
-                        // under Codeunit; under Function the checkpoint restore removes it (T11). Measured for the default
-                        // TransactionModel only: AutoRollback is not run. TestIsolation = Disabled is refused before the run.
-                        let result = match result {
-                            Ok(_) if unexecuted.is_empty() => match session.deferred_insert_table() {
-                                Some(_) if model == al_vm::TxModel::AutoCommit => {
-                                    let mut e = session.take_deferred_insert_error().expect("checked");
-                                    e.call_stack.clear();
-                                    e.frames = Default::default();
-                                    Err(Signal::Error(Box::new(e)))
-                                }
-                                Some(t) => Err(Signal::unsupported(format!(
-                                    "the test ends while the error of a duplicate-key Insert into table {t} is deferred: whether the test runner raises it at the end of the test is measured only for the default TransactionModel"
-                                ))),
-                                None => result,
-                            },
-                            r => r,
-                        };
+                        let result =
+                            super::deferred_end::deferred_insert_at_end(session, result, model, isolation, unexecuted.is_empty());
                         let outcome = match result {
                             // AutoRollback rolls the test's work back the moment it finishes, pass
                             // or fail (record/TestTransactionModelAutoRollback.al:Test01-Test03).

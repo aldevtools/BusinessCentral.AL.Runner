@@ -42,6 +42,7 @@ pub(super) fn get_last_error_text_without_customer_content(
 pub(super) fn get_last_error_code(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let e = ctx.last_error();
     e.mark_read();
+    crate::assumptions::add_hit_bits(e.code_read_hits);
     refuse_unpinned(&e, "GetLastErrorCode")?;
     Ok(Value::Text(e.code.into()))
 }

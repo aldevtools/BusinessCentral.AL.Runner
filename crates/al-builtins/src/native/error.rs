@@ -29,6 +29,10 @@ pub struct AlError {
     /// clean. Set only for a key value Evaluate into a RecordId rejects where main rejected the text too (al-vm
     /// `recordid_key_values.rs` `measured_key_values`, `refs.rs` `evaluate_record_id_text` on the number path).
     pub read_hits: crate::assumptions::HitBits,
+    /// The assumptions whose answer is the code of this error where its text is pinned: `GetLastErrorCode` marks them, the
+    /// readers of the text do not. Set only for the Commit that AutoRollback refuses (al-vm `transactions.rs`
+    /// `commit_builtin`, assumption `autorollback-commit-error-code`).
+    pub code_read_hits: crate::assumptions::HitBits,
     /// Where each line of `call_stack` stood, in the same order: al-vm `callstack.rs` pushes a frame where it pushes a
     /// line ([`AlError::push_frame`]). AL code cannot read it; tools get each frame's file, line and column from it
     /// (issue 9985).
