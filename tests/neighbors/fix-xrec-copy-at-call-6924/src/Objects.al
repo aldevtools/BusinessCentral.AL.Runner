@@ -26,6 +26,18 @@ table 51750 "NXC Row"
 
     trigger OnInsert()
     begin
+        case Log.Mode() of
+            'trigrecproc':
+                begin
+                    Rec.V := 'asg';
+                    Log.Add('P x=' + Rec.ShowX());
+                end;
+            'trigvalw':
+                begin
+                    Rec.V := 'asg';
+                    Rec.Validate(W, 'w');
+                end;
+        end;
         Act('T.I');
     end;
 
@@ -58,6 +70,11 @@ table 51750 "NXC Row"
         case Log.Mode() of
             'proc':
                 Log.Add('P x=' + ShowX());
+            'recproc':
+                begin
+                    Rec.V := 'asg';
+                    Log.Add('P x=' + Rec.ShowX());
+                end;
             'assignproc':
                 begin
                     Rec.V := 'asg';

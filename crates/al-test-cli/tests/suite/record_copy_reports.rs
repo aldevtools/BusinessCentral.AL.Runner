@@ -938,8 +938,10 @@ pub(crate) fn check(o: &[(String, String, bool)], want: &[(&str, &str, bool)]) {
 /// The table's own OnInsert, OnModify and OnDelete call `Rec.Proc()` (Base Application's Sales Header OnInsert calls
 /// Rec.SetSellToCustomerFromFilter, which validates a field). `Insert(true)` on a record never inserted: the procedure reads the
 /// trigger's xRec, also in the trigger of a Validate it calls (record/validate/XRecTableProcThroughCodeunit.al:577 `OnInsert_RecProc`
-/// `R x=10`, :587 `OnInsert_RecProcValidates` `O x=10/0`). Modify(true) and Delete(true) on the buffer of an own Insert, which the
-/// file does not measure: a plain call, whose xRec is blank, as on main.
+/// `R x=10`, :587 `OnInsert_RecProcValidates` `O x=10/0`). Modify(true) and Delete(true) on the buffer of an own Insert, which that
+/// file does not measure: the copy of Rec at the call, Value 15 (assumption `xrec-copy-at-call`, corpus PR 1912
+/// XRecRecMethodsSTests.al:2614 `S_Mod_TM_Proc` and :1437 `S_Del_TD_Proc`, xRec holds the buffer `buf`), through the same
+/// unqualified procedure as the pinned chain.
 const XREC_OWN_TRIGGERS: &str = r##"
 table 50140 "XT Item"
 {
@@ -1029,7 +1031,7 @@ codeunit 50142 "XT Test"
 
     local procedure Expect(Seen: Integer)
     begin
-        ExpectSeen(Seen, 100);
+        ExpectSeen(Seen, 115);
     end;
 
     local procedure ExpectSeen(Seen: Integer; Want: Integer)
@@ -1112,10 +1114,10 @@ fn a_tables_own_triggers_calling_rec_proc_get_the_insert_xrec_else_the_plain_one
     let want = [
         ("OnInsert_RecProc_ReadsXRec", PASS, false),
         ("OnInsert_RecProc_Validate", PASS, false),
-        ("OnModify_RecProc_ReadsXRec", PASS, false),
-        ("OnModify_RecProc_Validate", PASS, false),
-        ("OnDelete_RecProc_ReadsXRec", PASS, false),
-        ("OnDelete_RecProc_Validate", PASS, false),
+        ("OnModify_RecProc_ReadsXRec", PASS, true),
+        ("OnModify_RecProc_Validate", PASS, true),
+        ("OnDelete_RecProc_ReadsXRec", PASS, true),
+        ("OnDelete_RecProc_Validate", PASS, true),
     ];
     check(&o, &want);
 }

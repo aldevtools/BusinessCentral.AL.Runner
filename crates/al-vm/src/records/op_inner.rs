@@ -1889,8 +1889,8 @@ impl Session {
                     rec.borrow_mut().fields[pos] = v;
                 }
                 let xrec = self
-                    .write_call_validate_xrec(rec)
-                    .or_else(|| self.nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec))
+                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
+                    .or_else(|| self.write_call_validate_xrec(rec))
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
                 let outermost = outer.is_none().then_some(before);
                 self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {

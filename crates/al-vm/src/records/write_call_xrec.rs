@@ -243,20 +243,75 @@ impl Session {
         (!call.touched.get()).then(|| call.clone())
     }
 
-    /// The xRec of a procedure of the table called on `rc` while a call runs on it: a copy of the call's xRec (acts `Proc`,
-    /// `TableProc`, `ProcCuNoSub`, `ProcCuSub`, XRecRecMethodsSTests.al header "No act on Rec changes the fields of xRec, in
-    /// the same trigger, in later triggers or in procedures called on Rec").
-    pub(super) fn write_call_proc_xrec(&self, rc: &Rec) -> Option<Rc<WriteCall>> {
+    /// The live call on `rc` when the code running in the newest frame is one of the call's triggers on `rc`, or a procedure
+    /// that trigger called unqualified ([`Self::trigger_of_call_at`]): the places the cells call a procedure on Rec or a
+    /// Validate from.
+    fn call_of_running_trigger(&self, rc: &Rec) -> Option<Rc<WriteCall>> {
         let call = self.live_write_call(rc)?;
+        let d = self.frames.len().checked_sub(1)?;
+        self.trigger_of_call_at(&call, rc, d).then_some(call)
+    }
+
+    /// Whether frame `d` runs, on an instance whose Rec is `rc` and whose xRec the call handed out:
+    /// - a table-level trigger of `call`'s kind (OnBefore, On and OnAfter of the operation) of the table of `rc` or of one of
+    ///   its table extensions: the positions `T`, `E1B`, `E1` and `E1A` of corpus PR 1912 (XRecRecMethodsSObjects.al:35-70
+    ///   `case Act` in the table's triggers, XRecRecMethodsSExt1.al:17-45 in the extension's);
+    /// - or a procedure that such a trigger called unqualified, each frame between them a procedure on the same instance:
+    ///   the table's OnInsert, OnModify and OnDelete calling `RunWriteTrigger`, which calls `Rec.ProcRead` and
+    ///   `Rec.ProcValidateOther` (record/validate/XRecTableProcThroughCodeunit.al:104-119, `OnInsert_RecProc` :577
+    ///   `T x=10;R x=10;`, `OnInsert_RecProcValidates` :587).
+    fn trigger_of_call_at(&self, call: &WriteCall, rc: &Rec, d: usize) -> bool {
+        if d < call.depth {
+            return false;
+        }
+        let instance = self.call_stack[d].instance;
+        let mut t = d;
+        while t > call.depth
+            && !self.routine_at(t).1.is_trigger
+            && std::ptr::eq(self.call_stack[t - 1].instance, instance)
+        {
+            t -= 1;
+        }
+        let (_, r) = self.routine_at(t);
+        let op = match call.kind {
+            CallKind::Insert => "Insert",
+            CallKind::Delete => "Delete",
+            CallKind::Modify => "Modify",
+            CallKind::Rename => "Rename",
+        };
+        let of_kind = ["OnBefore", "On", "OnAfter"].iter().any(|p| {
+            r.name.len() == p.len() + op.len()
+                && r.name[..p.len()].eq_ignore_ascii_case(p)
+                && r.name[p.len()..].eq_ignore_ascii_case(op)
+        });
+        if !(r.is_trigger && r.field.is_none() && of_kind) {
+            return false;
+        }
+        let table = rc.borrow().table as usize;
+        let handed = |x: &Rec| (call.xrecs.borrow().iter()).any(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(x)));
+        let running = self.running_xrecs(table, rc);
+        let instances = rc.borrow().globals.instances();
+        instances.iter().any(|(o, inst)| {
+            std::ptr::eq(Rc::as_ptr(inst), instance) && running.iter().any(|(ro, x)| *ro == *o as usize && handed(x))
+        })
+    }
+
+    /// The xRec of a procedure of the table called on `rc` from a trigger of a call running on it, or from a procedure it
+    /// called unqualified ([`Self::call_of_running_trigger`]): a copy of the call's xRec (acts `Proc`, `TableProc`, `ProcCuNoSub`, `ProcCuSub`,
+    /// XRecRecMethodsSTests.al header "No act on Rec changes the fields of xRec, in the same trigger, in later triggers or in
+    /// procedures called on Rec"). A call from other code keeps main's answer.
+    pub(super) fn write_call_proc_xrec(&self, rc: &Rec) -> Option<Rc<WriteCall>> {
+        let call = self.call_of_running_trigger(rc)?;
         assume(Assumption::XrecCopyAtCall);
         Some(call)
     }
 
-    /// The xRec of the OnValidate of a Validate on `rec` while a call runs on it, newer than every Validate running on it
-    /// (`Session::validate_sites`): a copy of the call's xRec (XRecRecMethodsSTests.al header "The OnValidate of a Validate
-    /// inside these triggers sees the same outer xRec").
+    /// The xRec of the OnValidate of a Validate on `rec` in a trigger of a call running on it, or in a procedure it called
+    /// unqualified ([`Self::call_of_running_trigger`]), newer than every Validate running on it (`Session::validate_sites`): a copy of the
+    /// call's xRec (XRecRecMethodsSTests.al header "The OnValidate of a Validate inside these triggers sees the same outer
+    /// xRec"). A Validate in other code keeps main's answer.
     pub(crate) fn write_call_validate_xrec(&self, rec: &Rec) -> Option<Rec> {
-        let call = self.live_write_call(rec)?;
+        let call = self.call_of_running_trigger(rec)?;
         let handle = Rc::as_ptr(rec) as usize;
         if (self.validate_sites.iter()).any(|v| v.handle == handle && v.depth >= call.depth) {
             return None;

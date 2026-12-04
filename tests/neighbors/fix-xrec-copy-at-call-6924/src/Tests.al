@@ -258,4 +258,43 @@ codeunit 51754 "NXC Tests"
         if Log.Dump() <> Expected then
             Error('expected [%1] but was [%2]', Expected, Log.Dump());
     end;
+
+    // The cells call a procedure on Rec and Validate straight from the trigger (corpus PR 1912 XRecRecMethodsSObjects.al:35-70):
+    // the copy at the call.
+    [Test]
+    procedure Insert_TriggerRecProc()
+    var
+        R: Record "NXC Row";
+        TmpR: Record "NXC Row" temporary;
+    begin
+        Seed(R);
+        Log.Reset('T.I', 'trigrecproc');
+        DoOp(R, 1);
+        Check('E.BI x=buf| ; P x=buf| ; E.AI x=buf|');
+    end;
+
+    [Test]
+    procedure Insert_TriggerValidateW()
+    var
+        R: Record "NXC Row";
+        TmpR: Record "NXC Row" temporary;
+    begin
+        Seed(R);
+        Log.Reset('T.I', 'trigvalw');
+        DoOp(R, 1);
+        Check('E.BI x=buf| ; VW x=buf ; E.AI x=buf|');
+    end;
+
+    // Rec.Proc() from a procedure the trigger called: no cell; main's answer.
+    [Test]
+    procedure Insert_RecProcFromTriggerProcedure()
+    var
+        R: Record "NXC Row";
+        TmpR: Record "NXC Row" temporary;
+    begin
+        Seed(R);
+        Log.Reset('T.I', 'recproc');
+        DoOp(R, 1);
+        Check('E.BI x=buf| ; P x=buf| ; E.AI x=buf|');
+    end;
 }
