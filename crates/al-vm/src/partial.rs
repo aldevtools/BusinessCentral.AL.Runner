@@ -79,7 +79,7 @@ pub(crate) fn blob_or_media(t: &TableDef, p: usize) -> bool {
 
 /// A field class whose row-cache answer is measured, in a SetLoadFields list and as the field AreFieldsLoaded reads, after a
 /// full Get of the row through another variable (assumption `load-fields-full-get-row`, al-runner issue 10301: every
-/// field reads loaded on BC 27.5, 28.5 and 29.0): a stored field the table object declares itself (the primary key field,
+/// field reads loaded on a local BC of each supported major): a stored field the table object declares itself (the primary key field,
 /// a Normal field, Blob, Media, MediaSet); a Normal field (not Blob, Media or MediaSet) of a table extension, of the
 /// table's app or of another app; SystemId, SystemCreatedAt, SystemCreatedBy, SystemModifiedAt, SystemModifiedBy.
 fn row_cache_field_measured(t: &TableDef, schema: Option<&al_ir::Table>, p: usize) -> bool {
