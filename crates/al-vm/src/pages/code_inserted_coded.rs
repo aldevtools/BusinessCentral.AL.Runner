@@ -195,15 +195,7 @@ impl Session {
         // fields keeps main's way (NewLine_SortedViewOnTwoFieldsWithEveryPropertyKind).
         let wide_sorting = |p: &(String, String)| Self::coded_sorting_view_fields(p, base) == Some(1);
         let sorted_wide = wide && properties.iter().any(&wide_sorting);
-        let page_set: Vec<String> = {
-            let mut set: Vec<String> = properties
-                .iter()
-                .filter(|p| Self::coded_wide_page_property(p))
-                .map(|(n, _)| n.to_ascii_lowercase())
-                .collect();
-            set.sort_unstable();
-            set
-        };
+        let page_set = Self::coded_wide_page_set(properties);
         let related_page = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
         // The sorted page without the page properties, with a control with a TableRelation and the literal pair beside it:
         // ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not
@@ -2085,6 +2077,18 @@ impl Session {
             "extensible" => value.trim().eq_ignore_ascii_case("false"),
             _ => false,
         }
+    }
+
+    /// The names of the host page properties of `properties` that `coded_wide_page_property` takes, lowercased and sorted,
+    /// to compare with `SORTED_WIDE_PAGE`.
+    pub(super) fn coded_wide_page_set(properties: &[(String, String)]) -> Vec<String> {
+        let mut set: Vec<String> = properties
+            .iter()
+            .filter(|p| Self::coded_wide_page_property(p))
+            .map(|(n, _)| n.to_ascii_lowercase())
+            .collect();
+        set.sort_unstable();
+        set
     }
 
     /// Whether part page property `(name, value)` is one the parts of the repro of 9602 declare (:1360): PageType and

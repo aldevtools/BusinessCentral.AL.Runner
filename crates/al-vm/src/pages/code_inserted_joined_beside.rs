@@ -211,10 +211,10 @@ impl Session {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
-        // The form of the one joined Visible, `Some(true)` for `and`; `None` with no Visible joined.
-        let and = match Self::coded_joined_actions(&engine, st).as_slice() {
-            [] => None,
-            [a] => Some(Self::joined_with_and(&engine, object, &page.controls[*a])),
+        // Whether one action has a joined Visible; two or more are no measured shape.
+        let joined = match Self::coded_joined_actions(&engine, st).as_slice() {
+            [] => false,
+            [_] => true,
             _ => return Ok(None),
         };
         let plain_visible = page.controls.iter().all(|c| {
@@ -222,8 +222,7 @@ impl Session {
                 || c.prop("visible").is_none()
                 || boolean_variable_prop(&engine.program, object, c, "visible").is_some()
         });
-        if Self::coded_literal_control_props(page)
-            || (and.is_none() && !(plain_visible && Self::coded_cue_part(&engine, st)))
+        if Self::coded_literal_control_props(page) || (!joined && !(plain_visible && Self::coded_cue_part(&engine, st)))
         {
             return Ok(None);
         }
@@ -234,16 +233,10 @@ impl Session {
             .and_then(Option::as_ref)
             .unwrap_or(&table);
         let properties = &engine.program.objects[object].properties;
-        let mut page_set: Vec<String> = properties
-            .iter()
-            .filter(|p| Self::coded_wide_page_property(p))
-            .map(|(n, _)| n.to_ascii_lowercase())
-            .collect();
-        page_set.sort_unstable();
         let sorted = properties
             .iter()
             .any(|p| Self::coded_sorting_view_fields(p, base) == Some(1));
-        if !(sorted && page_set == SORTED_WIDE_PAGE) {
+        if !(sorted && Self::coded_wide_page_set(properties) == SORTED_WIDE_PAGE) {
             return Ok(None);
         }
         let related = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
@@ -257,18 +250,18 @@ impl Session {
             }) && Self::relation_six_parts(&engine, st, &table)
         };
         let usage = Some(JoinedCue::Usage);
-        Ok(match (and, related, facts) {
-            (Some(_), false, (Some(Sized), None, None, false)) => Some(Array),
-            (Some(_), false, (None, cue, None, false)) if cue == usage => Some(Cue),
-            (Some(_), false, (None, None, Some(true), false)) => Some(Indirect),
-            (Some(_), false, (Some(Sized), cue, Some(true), false)) if cue == usage => Some(Three),
-            (Some(_), true, (None, None, None, false)) if six(RelationSix) => Some(RelationSix),
-            (None, false, (None, cue, None, false)) if cue == usage => Some(CueUnjoined),
-            (Some(_), false, (Some(Sized), None, None, true)) => Some(ArrayTaskError),
-            (Some(_), false, (None, Some(JoinedCue::Layout), None, false)) => Some(CueLayout),
-            (Some(_), false, (Some(Unsized), None, None, false)) => Some(TextArray),
-            (Some(_), false, (None, None, Some(false), false)) => Some(GlobalIndirect),
-            (Some(_), true, (None, None, None, false)) if six(RelationSixCaptioned) => Some(RelationSixCaptioned),
+        Ok(match (joined, related, facts) {
+            (true, false, (Some(Sized), None, None, false)) => Some(Array),
+            (true, false, (None, cue, None, false)) if cue == usage => Some(Cue),
+            (true, false, (None, None, Some(true), false)) => Some(Indirect),
+            (true, false, (Some(Sized), cue, Some(true), false)) if cue == usage => Some(Three),
+            (true, true, (None, None, None, false)) if six(RelationSix) => Some(RelationSix),
+            (false, false, (None, cue, None, false)) if cue == usage => Some(CueUnjoined),
+            (true, false, (Some(Sized), None, None, true)) => Some(ArrayTaskError),
+            (true, false, (None, Some(JoinedCue::Layout), None, false)) => Some(CueLayout),
+            (true, false, (Some(Unsized), None, None, false)) => Some(TextArray),
+            (true, false, (None, None, Some(false), false)) => Some(GlobalIndirect),
+            (true, true, (None, None, None, false)) if six(RelationSixCaptioned) => Some(RelationSixCaptioned),
             _ => None,
         })
     }
