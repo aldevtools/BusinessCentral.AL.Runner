@@ -280,7 +280,7 @@ mod tests {
     #[test]
     fn every_manifest_field_but_the_resources_changes_the_digest() {
         type Change = fn(&mut Manifest);
-        let changes: [(&str, Change); 16] = [
+        let changes: [(&str, Change); 17] = [
             ("publisher", |m| m.publisher = "Other".into()),
             ("version", |m| m.version = "2.0.0.0".into()),
             ("include_source", |m| m.include_source = true),
