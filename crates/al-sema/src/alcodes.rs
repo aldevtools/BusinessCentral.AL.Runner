@@ -269,6 +269,10 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
         "reported for the operand shapes and types of the implicit-conversion compile matrix (check/conv.rs, tests/conversion_matrix.rs: variables, parameters, fields, literals, enum values, option members and test page control values of the scalar, text, date, Guid, RecordId, Variant, TextBuilder, Media, enum and interface types), for a Guid into a Text or Code of length 10 or less (and a test page control's Value or a short text literal as the type of a set or conditional expression); a Text or Code between 11 and 37 is not decided.",
     ),
     (
+        "AL0797",
+        "reported only for a local Record variable of a procedure (alcodes/moved_stub_variables.rs) and `Database::` (check/infer.rs) whose name finds a Moved stub from an app that names the stub's app and not the live table's app (cases 4120 to 4122 of corpus pull request 1939, assumption `moved-table-stub-of-dependency`)",
+    ),
+    (
         "AL0185",
         "reported only for the platform table Integer named bare by a Record variable or a report data item of a file in a namespace without `using System.Utilities;` (`platform_integer_without_using`: cases 2081, 2082), for a variable of a codeunit type nobody declares (`unknown_codeunit_variables`: case 0213), for a TestRequestPage parameter typed on a name no report has (`test_request_pages_of_no_report`: case 2513), and for a procedure variable of an enum type named by a name no app declares or declared once, in a sibling namespace of the file's own app (`enum_variables`: case 0214; al-runner issue 7921, assumption `enum-plain-name-outside-namespace`); a base of an interface's `extends` list that no app declares or that is no interface (`interface_extends`: assumption `interface-multi-extends`); any other missing object is not decided.",
     ),
@@ -627,6 +631,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         platform_integer_without_using(ws, oi, &obj, &types, &mut out);
         unknown_codeunit_variables(ws, oi, &decls, &mut out);
         enum_variables::check(ws, oi, &decls, &mut out);
+        moved_stub_variables::check(ws, oi, &decls, &mut out);
         interface_extends::check(ws, oi, &obj, &mut out);
         test_request_pages_of_no_report(ws, oi, &obj, &mut out);
         ambiguous_dotnet_aliases(ws, oi, &decls, &mut out);
@@ -2633,6 +2638,7 @@ mod keyword_member_names;
 mod keyword_option_members;
 mod keyword_section_names;
 mod keyword_variable_names;
+mod moved_stub_variables;
 mod permissions_property;
 mod scope_verbatim;
 mod subscriber_var_param;

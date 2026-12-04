@@ -42,8 +42,8 @@ impl Workspace {
     /// - that app declares a table with the same id and the same name, without an `ObsoleteState` property.
     ///
     /// Microsoft's Base Application 28.4 and Business Foundation are such pairs (tables 231, 308, 309, 310, 1263).
-    /// Every other shape (another obsolete state, no `MovedTo`, a transitive dependency, a `MovedTo` app compiled from
-    /// source in the same run, a different name, a dependency table that is itself obsolete) is `None`.
+    /// Every other shape (another obsolete state, no `MovedTo`, a transitive dependency, a different name, a dependency
+    /// table that is itself obsolete) is `None`.
     pub fn moved_table_of_dependency(&self, i: usize) -> Option<usize> {
         let o = &self.objects[i];
         if !(o.kind == ObjKind::Table && self.kinds[o.app] == AppKind::Workspace) {
@@ -68,6 +68,33 @@ impl Workspace {
             let t = &self.objects[j];
             t.app == app && t.name.eq_ignore_ascii_case(&o.name) && self.object_property(j, "ObsoleteState").is_none()
         })
+    }
+
+    /// AL0797 `Table 'X' is moved. Reason: R. Tag: T.` for a reference to table `found` written in `file`, when the
+    /// name finds the Moved stub of a pair ([`Self::moved_table_of_dependency`]) from an app that names the stub's app as
+    /// a dependency and not the live table's app (assumption `moved-table-stub-of-dependency`, probe corpus PR 1939,
+    /// measured on BC 27, 28 and 29: must-not-compile 4120 and 4122 a Record variable, 4121 `Database::`; the text is
+    /// the stub's name, `ObsoleteReason` and `ObsoleteTag`). An app that names both resolves to the live table. The
+    /// runner's apps see their dependencies' dependencies, so `found` is the live table or the stub.
+    pub(crate) fn moved_stub_named_alone(&self, file: usize, found: usize) -> Option<String> {
+        let id = self.objects[found].id?;
+        let (stub, live) = self.by_id.get(&(ObjKind::Table, id))?.iter().find_map(|&i| {
+            let live = self.moved_table_of_dependency(i)?;
+            (found == i || found == live).then_some((i, live))
+        })?;
+        let from = self.files[file].app;
+        let (stub_app, live_app) = (self.objects[stub].app, self.objects[live].app);
+        let names_stub_app = self.declares_dependency(from, &self.apps[stub_app].id);
+        let names_live_app = self.declares_dependency(from, &self.apps[live_app].id);
+        if !(names_stub_app && !names_live_app && from != live_app) {
+            return None;
+        }
+        let text = |name: &str| Some(self.object_property(stub, name)?.trim_matches('\'').replace("''", "'"));
+        let (reason, tag) = (text("ObsoleteReason")?, text("ObsoleteTag")?);
+        Some(format!(
+            "Table '{}' is moved. Reason: {reason}. Tag: {tag}.",
+            self.objects[stub].name
+        ))
     }
 
     /// Whether any workspace table is the moved stub of a dependency's table ([`Self::moved_table_of_dependency`]).

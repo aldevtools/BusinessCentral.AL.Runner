@@ -749,11 +749,12 @@ impl Workspace {
         ws.usable_cache
             .extend((first_object..ws.objects.len()).map(|_| OnceLock::new()));
         ws.index_extensions_and_subscribers(first_object);
-        ws.report_duplicates(duplicates);
+        // A stored compile's diagnostics already hold the AR0001 clashes of the full load.
         if let Some(stored) = diagnostics {
             ws.diagnostics = stored;
             return;
         }
+        ws.report_duplicates(duplicates);
         ws.resolve_references(first_object);
         let mut diagnostics = std::mem::take(&mut ws.diagnostics);
         ws.file_order().sort(&mut diagnostics);

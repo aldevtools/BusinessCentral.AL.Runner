@@ -98,34 +98,154 @@ fn the_moved_stub_gives_way_to_the_dependency_table() {
 /// table live, `xb` depends on `xa` and declares the stub, `main` depends on both and names the table. `stub_first`
 /// loads `xb` before `xa`. The diagnostics of every app, with the codes of the workspace load and of the check.
 fn source_pair_codes(stub_props: &str, stub_first: bool) -> (Workspace, Vec<String>) {
+    let user = "codeunit 50101 \"Probe User\" { procedure P(): Integer var R: Record \"Probe Row\"; begin \
+                R.Get(7); exit(Database::\"Probe Row\"); end; }";
+    let kinds = [crate::workspace::AppKind::Workspace; 3];
+    let (ws, diagnostics) = moved_apps(&stub(stub_props, "Probe Row"), stub_first, &["xa", "xb"], user, kinds);
+    let mut codes: Vec<String> = diagnostics.iter().map(|d| d.code.to_string()).collect();
+    codes.sort();
+    (ws, codes)
+}
+
+/// `xa` (the live table), `xb` (depends on `xa`, holds `stub_src`) and `main` (depends on `main_deps`, holds `user`),
+/// loaded with `kinds` in that order (`xb` first when `stub_first`). The workspace and the diagnostics of the load and
+/// of the check.
+fn moved_apps(
+    stub_src: &str,
+    stub_first: bool,
+    main_deps: &[&str],
+    user: &str,
+    kinds: [crate::workspace::AppKind; 3],
+) -> (Workspace, Vec<crate::workspace::Diagnostic>) {
     let app = |id: &str, deps: &[&str], src: String| AppSource {
         id: id.into(),
         name: id.into(),
         dependencies: deps.iter().map(|d| d.to_string()).collect(),
         files: vec![(format!("{id}.al"), src)],
     };
-    let user = "codeunit 50101 \"Probe User\" { procedure P(): Integer var R: Record \"Probe Row\"; begin \
-                R.Get(7); exit(Database::\"Probe Row\"); end; }";
     let live = app("xa", &[], LIVE.to_string());
-    let stub_app = app("xb", &["xa"], stub(stub_props, "Probe Row"));
-    let mut apps = if stub_first {
-        vec![stub_app, live]
-    } else {
-        vec![live, stub_app]
-    };
-    apps.push(app("main", &["xa", "xb"], user.to_string()));
-    let kinds = vec![crate::workspace::AppKind::Workspace; 3];
+    let stub_app = app("xb", &["xa"], stub_src.to_string());
+    let (mut apps, mut kinds) = (vec![live, stub_app], kinds.to_vec());
+    if stub_first {
+        apps.swap(0, 1);
+        kinds.swap(0, 1);
+    }
+    apps.push(app("main", main_deps, user.to_string()));
     let ws = Workspace::load_apps(apps, kinds, &Default::default());
     let m = crate::members::build(&ws);
     let r = crate::check::check(&ws, &m, &Catalog::load());
-    let mut codes: Vec<String> = ws
-        .diagnostics
+    let diagnostics = ws.diagnostics.iter().chain(&r.diagnostics).cloned().collect();
+    (ws, diagnostics)
+}
+
+/// The messages (`CODE text`) of the shapes of corpus PR 1939 (MvXbShapeStubs.al, must-not-compile 4120 to 4123): the
+/// stub of `xb` with `extra` (a field or a trigger), and `main` on `main_deps` with the members `vars`, `BODY` in them
+/// replaced by `body`. `package` loads `xa` as a dependency package.
+fn moved_shape_messages(extra: &str, main_deps: &[&str], vars: &str, body: &str, package: bool) -> Vec<String> {
+    use crate::workspace::AppKind;
+    let (field, trigger) = if extra.starts_with("trigger") {
+        ("", extra)
+    } else {
+        (extra, "")
+    };
+    let stub_src = format!(
+        "table 50100 \"Probe Row\" {{ {SHAPE_MOVED} fields {{ field(1; Id; Integer) {{ }} {field} }} keys {{ key(PK; Id) {{ }} }} {trigger} }}"
+    );
+    let user = format!("codeunit 50101 \"Probe User\" {{ {vars} }}").replace("BODY", body);
+    let xa = if package {
+        AppKind::Dependency
+    } else {
+        AppKind::Workspace
+    };
+    let kinds = [xa, AppKind::Workspace, AppKind::Workspace];
+    let (_, diagnostics) = moved_apps(&stub_src, false, main_deps, &user, kinds);
+    diagnostics
         .iter()
-        .chain(&r.diagnostics)
-        .map(|d| d.code.to_string())
-        .collect();
-    codes.sort();
-    (ws, codes)
+        .map(|d| format!("{} {}", d.code, d.message))
+        .collect()
+}
+
+/// The stub properties of corpus PR 1939's fixture B (MvXbShapeStubs.al:10-13), with `xa` for fixture A's app id.
+const SHAPE_MOVED: &str =
+    "ObsoleteState = Moved; ObsoleteReason = 'Moved to AL Language XApp A'; ObsoleteTag = '1.0'; MovedTo = 'xa';";
+
+const AL0797: &str = "AL0797 Table 'Probe Row' is moved. Reason: Moved to AL Language XApp A. Tag: 1.0.";
+
+// Corpus PR 1939, measured on BC 27, 28 and 29: an app that depends on the stub's app and not on the live table's app
+// cannot name the table: a local Record variable (must-not-compile 4120), `Database::` (4121), the same for a stub with
+// its own OnInsert (4122). With the live app as a package, the same.
+#[test]
+fn al0797_for_a_moved_stub_named_from_an_app_that_sees_only_the_stub() {
+    let record = "procedure P() var R: Record \"Probe Row\"; begin BODY end;";
+    let trigger = "trigger OnInsert() begin Id := 1; end;";
+    for package in [false, true] {
+        assert_eq!(
+            moved_shape_messages("", &["xb"], record, "R.Id := 1;", package),
+            vec![AL0797]
+        );
+        let database = "procedure P(): Integer begin BODY end;";
+        let got = moved_shape_messages("", &["xb"], database, "exit(Database::\"Probe Row\");", package);
+        assert_eq!(got, vec![AL0797]);
+        assert_eq!(
+            moved_shape_messages(trigger, &["xb"], record, "R.Id := 1;", package),
+            vec![AL0797]
+        );
+    }
+}
+
+// Corpus PR 1939 (must-not-compile 4123, MvMovedStubShapes.al:42): an app on both apps names the live table, so a field
+// only the stub declares does not exist.
+#[test]
+fn al0132_for_a_field_only_the_moved_stub_declares() {
+    let record = "procedure P() var R: Record \"Probe Row\"; begin BODY end;";
+    let mut got = moved_shape_messages(
+        "field(3; Extra; Integer) { }",
+        &["xa", "xb"],
+        record,
+        "R.Extra := 1;",
+        false,
+    );
+    // The runner's own AR1002 says the same; the case judges the AL codes.
+    got.retain(|m| m.starts_with("AL"));
+    assert_eq!(
+        got,
+        vec!["AL0132 'Record \"Probe Row\"' does not contain a definition for 'Extra'".to_string()]
+    );
+}
+
+// Neighbors of the corpus PR 1939 cells that no measurement covers keep main's result (they compile): the app on both
+// apps (the pinned control), the app on the live app only, RecordRef.Open by id from the stub-only app (its BC result is
+// not in the corpus), and a global variable, a parameter, a trigger's variable, a temporary variable and an id.
+#[test]
+fn al0797_not_reported_outside_the_measured_shapes() {
+    let record = "procedure P() var R: Record \"Probe Row\"; begin BODY end;";
+    for deps in [&["xa", "xb"][..], &["xa"]] {
+        assert!(
+            moved_shape_messages("", deps, record, "R.Id := 1;", false).is_empty(),
+            "{deps:?}"
+        );
+    }
+    for (vars, body) in [
+        ("procedure P() var R: RecordRef; begin BODY end;", "R.Open(50100);"),
+        (
+            "var G: Record \"Probe Row\"; procedure P() begin BODY end;",
+            "G.Id := 1;",
+        ),
+        ("procedure P(R: Record \"Probe Row\") begin BODY end;", "R.Id := 1;"),
+        (
+            "trigger OnRun() var R: Record \"Probe Row\"; begin BODY end;",
+            "R.Id := 1;",
+        ),
+        (
+            "procedure P() var R: Record \"Probe Row\" temporary; begin BODY end;",
+            "R.Id := 1;",
+        ),
+        ("procedure P() var R: Record 50100; begin BODY end;", "R.Id := 1;"),
+        ("procedure P(): Integer begin BODY end;", "exit(Database::50100);"),
+    ] {
+        let got = moved_shape_messages("", &["xb"], vars, body, false);
+        assert!(!got.iter().any(|m| m.starts_with("AL0797")), "{vars}: {got:?}");
+    }
 }
 
 // Corpus commit 00450b0a (probe of assumption `moved-table-stub-of-dependency`, corpus PR 1363): the stub app compiles

@@ -1949,6 +1949,14 @@ impl<'a> Checker<'a> {
                         Some(i) => {
                             // `Database::"X"`, `Page::"X"`: the object's id. A codeunit named so can run.
                             self.reach_named_object(sc, node, k, i);
+                            // A Moved stub named from an app that does not name the live table's app: AL0797
+                            // (must-not-compile 4121 of corpus PR 1939, `Workspace::moved_stub_named_alone`).
+                            if k == ObjKind::Table
+                                && rhs.parse::<u32>().is_err()
+                                && let Some(message) = self.ws.moved_stub_named_alone(sc.file, i)
+                            {
+                                self.diag(sc, node, "AL0797", message);
+                            }
                             let id = self.ws.objects[i].id.unwrap_or(0) as i32;
                             self.record(sc, node, Res::ObjectId(id));
                             E::Val(Ty::Integer)
