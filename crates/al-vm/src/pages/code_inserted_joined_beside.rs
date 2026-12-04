@@ -7,7 +7,7 @@
 //! (LT NW5, :3090, :3245). BC 29.1 shows and saves the rows and answers MarkLine's Visible() No after each SetValue
 //! (:2639-:2748, :3663-:3682), 3 runs of 3. Its follow-up,
 //! ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al (the corpus follow-up of pull request
-//! 1908, corpus pull request 1935, open; LT NW9, the cells :2721-:2875 and :3128-:3142), moves one fact of an `and` page and of an `or` page
+//! 1908, corpus pull request 1935, merged at e577c0578, not pinned yet; LT NW9, the cells :2721-:2875 and :3128-:3142), moves one fact of an `and` page and of an `or` page
 //! each, and BC 29.1 shows and saves the rows with the readings of 1908, 3 runs of 3: the Usage FactBox with no Visible
 //! joined on the page (:38), ClearNote's Visible() read on 1908's Array And, Array Or and Cue And pages (:2909-:2943), the
 //! third FactBox with the error trigger of ListNewLineExtraCodeCodedTaskError.al :165-:169 (:276, :333), the cuegroup part
@@ -30,7 +30,7 @@ use al_builtins::page_op::PageMethod;
 
 /// A page of corpus pull request 1908 or of its follow-up whose composition the page-with-code steps take
 /// (`Session::coded_joined_beside`). The follow-up's lines are those of
-/// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al (corpus pull request 1935, open).
+/// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al (corpus pull request 1935, merged at e577c0578, not pinned yet).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum JoinedBeside {
     /// Beside the read-only control of `Kind[1]` (:691, `joined_beside_array_control`), the pages :602 and :841.

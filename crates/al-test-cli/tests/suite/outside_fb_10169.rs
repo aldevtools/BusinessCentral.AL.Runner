@@ -15,7 +15,7 @@ use al_test_cli::report::Outcome;
 /// The probe of corpus pull request 1908, whole, as the neighbor app holds it.
 const PROBE: &str = include_str!("../../../../tests/neighbors/10169-joined-beside/src/ProbeJoinedBeside.al");
 
-/// The corpus follow-up of pull request 1908 (corpus pull request 1935, open), whole, as the neighbor app holds it:
+/// The corpus follow-up of pull request 1908 (corpus pull request 1935, merged at e577c0578, not pinned yet), whole, as the neighbor app holds it:
 /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al, one fact changed from an And page
 /// and from an Or page of 1908 each, LT NW9 Tests :2712 (12 cells, :2721-:2875) and LT NW9 Relation Tests :3119 (2 cells,
 /// :3128 and :3142) green on BC 29.1 OnPrem in 3 runs of 3.

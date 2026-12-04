@@ -447,7 +447,7 @@ impl Session {
         // the check takes any control with a TableRelation, the landing one of the last neighbor among them). The pages of
         // ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus pull request 1908, merged at
         // 497b2294a, not pinned yet) are the exception, each by equality with one shape of each fact (`coded_joined_beside`,
-        // :602-:2275 and :3090-:3245), and the pages of its corpus follow-up (corpus pull request 1935, open), one fact moved on an `and` page and on an `or` page each
+        // :602-:2275 and :3090-:3245), and the pages of its corpus follow-up (corpus pull request 1935, merged at e577c0578, not pinned yet), one fact moved on an `and` page and on an `or` page each
         // (ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al :38-:2711); another shape of
         // those facts keeps this refusal (the neighbors of tests/neighbors/10169-joined-beside).
         let joined_alone = !(joined_page && (related_page || beside_unmeasured)) || joined_beside.is_some();
@@ -1916,7 +1916,7 @@ pub(super) enum RelationSixSlot {
     JoinedAction,
     /// An action with ApplicationArea, a Caption and an OnAction only: ClearNote of
     /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al (the corpus follow-up of pull
-    /// request 1908, corpus pull request 1935, open) :2499-:2502 and :2654-:2657, in the slot of the second action
+    /// request 1908, corpus pull request 1935, merged at e577c0578, not pinned yet) :2499-:2502 and :2654-:2657, in the slot of the second action
     /// (`JoinedBeside::RelationSixCaptioned`).
     CaptionedAction,
 }
@@ -2637,7 +2637,7 @@ impl Session {
         // that part nowhere else: the Text control Usage outside the cuegroup with Caption, ToolTip, a StyleExpr naming a Text
         // variable and an OnDrillDown (:363), then the captioned cuegroup Counts (:375) holding the drill-down Hits of :1038
         // (:378) and Total over a field of a temporary record with Caption, ToolTip and the same StyleExpr (:389). The
-        // corpus follow-up of 1908 (corpus pull request 1935, open),
+        // corpus follow-up of 1908 (corpus pull request 1935, merged at e577c0578, not pinned yet),
         // ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al, measures that part on the page
         // with no Visible on an action (`JoinedBeside::CueUnjoined`, :38, :2721), and beside either joined form the part of
         // ListNewLineExtraCodeCodedCueGroupPart.al :197-:211 (`JoinedCue::Layout`, :832-:849, :2805, :2819): the Usage
