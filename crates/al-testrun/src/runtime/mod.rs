@@ -20,9 +20,8 @@ use std::sync::Arc;
 
 /// Reads an app folder: its `app.json` manifest and every `.al` file under it.
 pub fn load_app(dir: &std::path::Path) -> Result<al_sema::workspace::AppSource, String> {
-    let text = al_deps::load::read_text(&dir.join("app.json"))?;
-    let manifest: serde_json::Value =
-        serde_json::from_str(&text).map_err(|e| format!("{}/app.json: {e}", dir.display()))?;
+    let manifest: serde_json::Value = serde_json::from_str(&al_deps::load::read_text(&dir.join("app.json"))?)
+        .map_err(|e| format!("{}/app.json: {e}", dir.display()))?;
     let mut files = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {

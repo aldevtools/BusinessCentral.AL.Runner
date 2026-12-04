@@ -1,5 +1,5 @@
 //! `''` on an Enum without a blank member, evaluated into a TableFilter field (al-builtins `evaluate.rs` `into_table_filter`,
-//! assumption `tablefilter-quoted-blank-kept`, corpus PR 1947 TableFilter_QuotedBlank_NoBlankEnum_Reads): rejected with the
+//! assumption `tablefilter-quoted-blank-kept`, corpus PR 1947 TableFilterBlankAndQuoted.al:179-193): rejected with the
 //! measured error under GlobalLanguage 1033, refused under another language. The AL is the neighbor app's
 //! (tests/neighbors/fix-sshadows-tablefilter), one copy. Delete this file when the pin is in the corpus.
 
@@ -50,6 +50,7 @@ fn an_enum_without_a_blank_member_rejects_the_quoted_blank_in_1033_and_refuses_i
         "EnumNoBlank_FilledHolder",
         "EnumNoBlank_Statement",
         "EnumNoBlank_Captions",
+        "EnumNoBlank_SecondCondition",
     ] {
         assert_eq!(*outcome(name), Outcome::Pass, "{name}");
         assert!(flags(name).contains(&Assumption::TablefilterQuotedBlankKept), "{name}");
