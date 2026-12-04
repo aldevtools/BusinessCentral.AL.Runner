@@ -35,6 +35,7 @@
 //! `end_group1_install_routine`, `end_group1_install_session`, `Group1Filters::enter_worker`,
 //! `leave_worker`, `worker_owns_group1` (the query cache's key of a worker's own group 1 filters).
 
+mod key_entry;
 mod worker;
 
 use super::*;
@@ -867,6 +868,13 @@ impl Session {
             && rr_probe_state_measured(op, &rec.borrow())
             && self.entry_pinned(rec, entry)
             && self.shared_write_runs_no_code(rec, op);
+        if !taken_back
+            && own.is_empty()
+            && let Some(use_) = self.key_entry_use(rec, entry, op, args)
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EmptyViewOpenStampsKey);
+            return Ok(use_);
+        }
         if shared {
             if matches!(op, Group1Op::RecordRef(m) if rr_probe_call(m, args.len())) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRefMetadataGlobalFilter);
