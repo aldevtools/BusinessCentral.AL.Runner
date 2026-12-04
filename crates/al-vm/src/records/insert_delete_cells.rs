@@ -2,9 +2,11 @@
 //! table-objects/extensions/xrec-insert-delete/XRecMsTablesTests.al, codeunit "LT XSM Tests") that the gate of
 //! `insert_delete_xrec.rs` reads, one predicate per fact:
 //! - [`MEASURED_1829_TABLES`] (`Session::of_1829`) and [`layout_measured`]: the tables and the layouts of their table
-//!   extensions the cells measure, with at most one declaring extension per app and insert or delete trigger on a 1829 table;
+//!   extensions the cells measure, with at most one declaring extension per app and insert or delete trigger on a 1829
+//!   table (main's placement answer, read where `ext_validate_order.rs` does not measure the trigger order:
+//!   `Session::ext_order_miss`);
 //! - [`CellReads::measured`]: the record methods on Rec that leave the call measured, by where they run: the reads of Rec's
-//!   identity that Base Application's own subscribers run on the measured tables, and the methods the table's own
+//!   identity that Base Application's own subscribers run, and the methods the table's own
 //!   `OnInsert` or `OnDelete` may run for a single `Insert(true)` or `Delete(true)`;
 //! - `Session::call_site_miss`: the routines a measured call may stand in.
 //!
@@ -156,8 +158,6 @@ fn placed_as_b_d_c_main(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct CellReads {
     pub(crate) kind: CallKind,
-    /// The call's table is one of [`MEASURED_1829_TABLES`] (`Session::of_1829`).
-    pub(crate) of_1829: bool,
     /// The table's own `OnInsert` or `OnDelete` of a single `Insert(true)` or `Delete(true)` statement runs now
     /// (`insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`); no cell measures a row of a `DeleteAll` there
     /// (review of PR 9995 r1, H2).
@@ -166,22 +166,21 @@ pub(crate) struct CellReads {
 
 impl CellReads {
     /// Whether record method `method`, run on Rec, leaves the xRec of the extensions' later triggers the caller's record:
-    /// - on a table of [`MEASURED_1829_TABLES`], anywhere in the call, `IsTemporary` and `RecordId`: the reads of Rec's
-    ///   identity that Base Application's own subscribers of those tables run (XRecMsTablesTests.al:109
-    ///   `SalesHeader_Insert_True` and the other Microsoft-table cells, :109-612, where every extension trigger after them
-    ///   still got the caller's record). Neither changes Rec.
+    /// - anywhere in the call, `IsTemporary` and `RecordId`: the reads of Rec's identity that Base Application's own subscribers
+    ///   run (XRecMsTablesTests.al:109 `SalesHeader_Insert_True` and the other Microsoft-table cells, :109-612, where every
+    ///   extension trigger after them still got the caller's record; corpus PR 1885 XRecSitesPurchLineTests.al:94 on Purchase
+    ///   Line). Neither changes Rec; which table runs them is no fact of the xRec.
     /// - in the table's own trigger ("XA XSM Own", XRecMsTablesTests.al): `Validate` (:823, :851), `TestField` (:877, :905),
     ///   `GetFilter` (:931, :961), `LockTable` (:989, :1017) and `CalcFields` (:1043, :1071) in `OnInsert` and `OnDelete`;
-    ///   `Get` of another row in `OnDelete` only (:1207; in `OnInsert` not measured); on a table of
-    ///   [`MEASURED_1829_TABLES`] also Sales Header's `FilterGroup` and `SetView` in `OnInsert` (SalesHeader_Insert_True,
-    ///   :109; the gate reads Rec's view at the extensions' triggers apart) and Item's `FieldNo` and `FieldCaption` in
-    ///   `OnDelete` (Item_Delete_True, :296).
+    ///   `Get` of another row in `OnDelete` only (:1207; in `OnInsert` not measured); `FilterGroup` and `SetView` in
+    ///   `OnInsert` (Sales Header's, SalesHeader_Insert_True, :109; the gate reads Rec's view at the extensions' triggers apart)
+    ///   and `FieldNo` and `FieldCaption` in `OnDelete` (Item_Delete_True, :296).
     ///
     /// Every other method (`Modify`, :1233, :1259, raises in `OnInsert`; `SetRange` changes Rec's view, which the gate reads
     /// apart) keeps the call unmeasured.
     pub(crate) fn measured(self, method: Option<RecordOp>) -> bool {
         let identity = matches!(method, Some(RecordOp::IsTemporary | RecordOp::RecordId));
-        (self.of_1829 && identity) || (self.own_trigger && self.own_trigger_method(method))
+        identity || (self.own_trigger && self.own_trigger_method(method))
     }
 
     fn own_trigger_method(self, method: Option<RecordOp>) -> bool {
@@ -195,8 +194,8 @@ impl CellReads {
                 | RecordOp::CalcFields,
             ) => true,
             Some(RecordOp::Get) => delete,
-            Some(RecordOp::FilterGroup | RecordOp::SetView) => self.of_1829 && insert,
-            Some(RecordOp::FieldNo | RecordOp::FieldCaption) => self.of_1829 && delete,
+            Some(RecordOp::FilterGroup | RecordOp::SetView) => insert,
+            Some(RecordOp::FieldNo | RecordOp::FieldCaption) => delete,
             _ => false,
         }
     }
@@ -256,8 +255,8 @@ impl Session {
         let subscribed = self.engine.events.subscriptions_of(o, f.routine);
         let integration_subscriber = !routine.is_trigger
             && top >= 1
-            && matches!(subscribed.as_slice(), [(p, _)] if objects[*p].kind == ObjKind::Codeunit
-                && self.frames[top - 1] == *p
+            && matches!(subscribed.as_slice(), [(p, _)] if self.frames[top - 1] == *p
+                && objects[*p].kind == ObjKind::Codeunit
                 && self.call_stack[top - 1].event
                 && Self::has_attribute(&objects[*p].routines[self.call_stack[top - 1].routine], "IntegrationEvent"));
         if integration_subscriber {

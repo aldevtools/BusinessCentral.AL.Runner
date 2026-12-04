@@ -285,6 +285,7 @@ mod variant_char_literal_argument;
 mod variant_defined_temporal;
 mod variant_from_variant_temp_record;
 mod variant_is_matrix;
+mod verbatim_label;
 mod version_gates;
 mod xml_attr_get_ns;
 mod xml_attr_replace;

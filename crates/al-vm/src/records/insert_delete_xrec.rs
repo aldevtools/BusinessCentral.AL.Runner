@@ -7,10 +7,12 @@
 //! with the caller's filters) with Rec's filters, marks and key. A write of an `OnBefore...` trigger or event subscriber to Rec
 //! does not reach it (XRecInsDelTests.al:694, :1217; XRecInsDelTwoTests.al:199; XRecPartialDepTests.al `*_SubscriberWrites`).
 //!
-//! The call shape is one allowlist predicate (`Session::insert_delete_call`), every fact by equality: among them, the table and
-//! each extension sit in apps as in a measured cell (`Session::placement_miss`: extensions in the app under test or in
-//! dependency apps outside Microsoft's other than the table's, declaring any of the six insert and delete triggers or none,
-//! or the placement of `same_dep_cell.rs`, an extension in the table's own dependency app, XRecSameDepTests.al),
+//! The call shape is one allowlist predicate (`Session::insert_delete_call`), every fact by equality: among them, the
+//! extensions run their triggers in an order `ext_validate_order.rs` measures (`Session::ext_order_miss`; which table and
+//! which apps are no fact of the xRec), or else they sit in apps as in main's measured cells (`Session::placement_miss`:
+//! extensions in the app under test or in dependency apps outside Microsoft's other than the table's, declaring any of the
+//! six insert and delete triggers or none, or the placement of `same_dep_cell.rs`, an extension in the table's own
+//! dependency app, XRecSameDepTests.al),
 //! the record had no `Record.Copy` into it, and the call stands in a test method or procedures without attributes it called
 //! (no handler), or in another table's insert or delete trigger or an integration event subscriber called from there
 //! (`Session::call_site_miss`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
@@ -113,6 +115,9 @@ pub(crate) struct LiveCall {
     changed: Cell<bool>,
     /// Some code of the table or of its extensions names xRec (`table_code_names_xrec`): only then can a served xRec be read.
     xrec_named: bool,
+    /// Main's placement refused the call and the measured order of the extensions' triggers serves it
+    /// (`Session::ext_order_miss`): each extension trigger run of it notes the order of the extensions with code.
+    beyond_placement: bool,
 }
 
 impl LiveCall {
@@ -301,7 +306,7 @@ impl Session {
         if !of_al {
             return Err(ExtXrecMiss::NotAlStatement);
         }
-        self.placement_miss(t)?;
+        let beyond_placement = self.ext_order_miss(t)?;
         if self.tx.try_depth != 0 {
             return Err(ExtXrecMiss::InTryFunction);
         }
@@ -312,7 +317,6 @@ impl Session {
         let handle = Rc::as_ptr(rec) as usize;
         let cell = CellReads {
             kind,
-            of_1829: self.of_1829(table),
             own_trigger: false,
         };
         self.ext_before_watch
@@ -338,6 +342,7 @@ impl Session {
             touched,
             changed: Cell::new(false),
             xrec_named,
+            beyond_placement,
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
         Ok(CallXRec {
@@ -345,6 +350,32 @@ impl Session {
             calls: self.insert_delete_calls.clone(),
             watch: self.ext_before_watch.clone(),
         })
+    }
+
+    /// The table's extensions run their insert and delete triggers in an order `ext_validate_order.rs` measures
+    /// (`Session::ext_trigger_order_measured`, the one owner of that question); which table, which apps and how many
+    /// extensions are no fact of the xRec: every table and placement the probes ran gave the record at the call (corpus PRs
+    /// 1794, 1802, 1812, 1829, and 1885 XRecSitesPurchLineTests.al:94, :434, :764 on Purchase Line). Where the order is not
+    /// measured, and where no extension declares one of the six triggers (no extension trigger gets the served xRec; a
+    /// table without extensions, corpus PR 1891 XRecManualBindInsTests.al `Ins_*`, is main's clean answer), main's placement
+    /// answer ([`Self::placement_miss`]). `Ok(true)`: main's placement refused the call and the order serves it; the
+    /// extension triggers that run in it then note the same-app order of those whose trigger holds code
+    /// ([`Self::run_insert_delete_ext_trigger`], `Session::note_same_app_code_order`), not every trigger run.
+    fn ext_order_miss(&self, t: &TableDef) -> Result<bool, ExtXrecMiss> {
+        let declared = || {
+            MEASURED_CROSS_APP_TRIGGERS
+                .iter()
+                .any(|name| !self.ext_triggers(t, name).is_empty())
+        };
+        let ordered = || {
+            MEASURED_CROSS_APP_TRIGGERS
+                .iter()
+                .all(|name| self.ext_trigger_order_measured(t, name))
+        };
+        match self.placement_miss(t) {
+            Err(_) if declared() && ordered() => Ok(true),
+            main => main.map(|()| false),
+        }
     }
 
     /// The table and its extensions are placed as in a measured cell: the table in a known app, outside Microsoft's apps
@@ -529,6 +560,9 @@ impl Session {
             Err(miss) => return self.run_ext_trigger_unmeasured_xrec(t, name, rec, *miss),
         };
         let live = &call.live;
+        if live.beyond_placement {
+            self.note_same_app_code_order(t, name);
+        }
         for (o, r) in self.ext_triggers_in_order(t, name) {
             let miss = Self::call_miss_now(live, rec);
             let measured = miss.is_ok();

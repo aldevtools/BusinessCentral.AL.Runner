@@ -101,12 +101,7 @@ impl<'a> Checker<'a> {
                 else {
                     return;
                 };
-                let text = tok.text();
-                let inner = text
-                    .get(1..text.len().saturating_sub(1))
-                    .unwrap_or("")
-                    .replace("''", "'");
-                if inner.chars().count() <= 1 {
+                if al_syntax::ast::string_lit_text(tok.text()).chars().count() <= 1 {
                     return;
                 }
                 format!(
@@ -281,12 +276,7 @@ impl<'a> Checker<'a> {
             return None;
         }
         let tok = al_syntax::ast::significant_green_tokens(right).find(|t| t.kind() == SyntaxKind::StringLit)?;
-        let text = tok.text();
-        let chars = text
-            .get(1..text.len().saturating_sub(1))?
-            .replace("''", "'")
-            .chars()
-            .count();
+        let chars = al_syntax::ast::string_lit_text(tok.text()).chars().count();
         match (op_token(bin).as_str(), target) {
             ("-", Ty::Text(len)) if chars == 1 => {
                 let t = len.map_or("Text".to_string(), |n| format!("Text[{n}]"));
@@ -417,14 +407,7 @@ impl<'a> Checker<'a> {
                 }
                 let chars = al_syntax::ast::significant_green_tokens(rhs)
                     .find(|t| t.kind() == SyntaxKind::StringLit)
-                    .map(|tok| {
-                        let text = tok.text();
-                        text.get(1..text.len().saturating_sub(1))
-                            .unwrap_or("")
-                            .replace("''", "'")
-                            .chars()
-                            .count()
-                    });
+                    .map(|tok| al_syntax::ast::string_lit_text(tok.text()).chars().count());
                 match (target, chars) {
                     (Ty::Enum(_), Some(1)) => Some("Char".to_string()),
                     (Ty::Boolean, Some(n)) if n > 1 => Some("Text".to_string()),

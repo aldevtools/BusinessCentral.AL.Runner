@@ -39,6 +39,9 @@ impl Lowerer<'_> {
         if t.as_ref().is_some_and(label_locked) {
             self.local_locked_labels.insert(key.clone());
         }
+        if t.as_ref().is_some_and(verbatim_text_decl) {
+            self.local_verbatim_texts.insert(key.clone());
+        }
         if t.as_ref().is_some_and(plain_text_constant) {
             self.local_plain_text_constants.insert(key.clone());
         }
@@ -78,6 +81,7 @@ impl Lowerer<'_> {
         self.local_variant_vars.clear();
         self.local_textconst_languages.clear();
         self.local_locked_labels.clear();
+        self.local_verbatim_texts.clear();
         self.local_maxlength_labels.clear();
         self.local_var_attrs.clear();
         self.tys.clear();
@@ -766,7 +770,7 @@ impl Lowerer<'_> {
     pub(crate) fn attributes_of(&self, r: &ast::Routine) -> Vec<ir::Attribute> {
         r.attributes()
             .map(|a| ir::Attribute {
-                text: a.syntax().text_string(),
+                text: al_syntax::ast::plain_literals(&a.syntax().text_string()).into_owned(),
                 name: a.name(),
                 args: a
                     .args()
