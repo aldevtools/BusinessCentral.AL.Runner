@@ -288,7 +288,8 @@ impl Session {
     /// `[RequestPageHandler]` and reports how the handler closed it. The page's `OnInit` and
     /// `OnOpenPage` run before the handler sees it, and write the report's own variables
     /// (reports/TestRequestPageOnInit.al, reports/TestReportRunRequestPage.al: `rp-open`).
-    /// The page that two reportextensions of independent apps extend with triggers opens only as `request_ok_only_open` lets it.
+    /// The page that two reportextensions of independent apps extend with triggers opens only as `request_ok_only_open` lets it,
+    /// one with triggers on its run-changing extensions' request pages only as `request_ext_triggers_open` lets it.
     pub(crate) fn run_request_page(
         &mut self,
         inst: &Inst,
@@ -298,7 +299,9 @@ impl Session {
         want_parameters: bool,
     ) -> Result<(RequestClosed, Option<String>), Signal> {
         self.request_ok_only_open(object, want_parameters, |s| {
-            s.open_request_page(inst, object, seed, run_ext, want_parameters)
+            s.request_ext_triggers_open(object, |s| {
+                s.open_request_page(inst, object, seed, run_ext, want_parameters)
+            })
         })
     }
 
@@ -406,7 +409,7 @@ impl Session {
             Some("OK") => {
                 self.refuse_ext_save_values_close(&st, "OK")?;
                 let parameters = if want_parameters {
-                    Some(self.request_parameters(inst, &exts, object)?)
+                    Some(self.request_parameters(inst, &exts, object, seed.is_some_and(|x| !x.is_empty()))?)
                 } else {
                     None
                 };
@@ -804,6 +807,7 @@ impl Session {
                 match r.filters.iter().position(|f| f.field == pos && f.group == 0) {
                     Some(i) => r.filters[i].expr = expr,
                     None => r.filters.push(FieldFilter {
+                        typed_equal_ends: false,
                         lang: al_builtins::filter::filter_language(),
                         field: pos,
                         expr,
@@ -913,11 +917,13 @@ impl Session {
 
     /// The parameters of the request page as BC returns them from `RunRequestPage`: the report's
     /// options (the controls bound to variables) and the view of every data item.
+    /// `seeded`: the page opened with a parameters text.
     pub(crate) fn request_parameters(
         &mut self,
         inst: &Inst,
         exts: &[(usize, Inst)],
         object: usize,
+        seeded: bool,
     ) -> Result<String, Signal> {
         let engine = self.engine();
         let o = &engine.program.objects[object];
@@ -933,26 +939,27 @@ impl Session {
                 .map(|e| exts.iter().position(|(o, _)| *o == e).map_or(usize::MAX, |p| p + 1))
                 .unwrap_or(0)
         });
+        let mut base_written = std::collections::HashSet::new();
         for c in ordered {
             match (&c.kind, &c.binding) {
                 // A control of a reportextension on a variable of the base report that the base's own control shows too: the
                 // variable is in the text once (W3RpExtRequestPage.al Bind_RunRequestPage_ParametersText_AllBindings). With no
-                // base control on that variable what BC writes is not pinned.
-                (ir::ControlKind::Field, ir::Binding::BaseVar(slot))
-                    if c.props.iter().any(|(n, _)| n == ir::EXT_MIRROR_PROPERTY) =>
+                // base control on the variable it carries no mirror mark and is written under the variable's name, after the
+                // base's controls (:289 `HiddenText` after `MainVal`).
+                // With no base control and no extension control that writes it, what BC writes is not pinned; nor after a
+                // parameters text on a pair marked `ir::EXT_MIRROR_SEED_MAIN` (al-sema `ext_mirror`): main's refusal.
+                (ir::ControlKind::Field, ir::Binding::BaseVar(_))
+                    if unshown_drop(page, c) || (seeded && unmeasured_seed(c)) =>
                 {
-                    let shown = page.controls.iter().any(|b| {
-                        b.owner.is_none()
-                            && b.kind == ir::ControlKind::Field
-                            && matches!(b.binding, ir::Binding::Var(s) if s == *slot)
-                    });
-                    if !shown {
-                        return unsupported(format!(
-                            "the parameters text for request page control {} of a report extension on a variable of the base report that no control of the base shows (not pinned)",
-                            c.name
-                        ));
-                    }
+                    return unsupported(format!(
+                        "the parameters text for request page control {} of a report extension on a variable of the base report that no control of the base shows (not pinned)",
+                        c.name
+                    ));
                 }
+                (ir::ControlKind::Field, ir::Binding::BaseVar(_)) if mirror_mark(c).is_some() => {}
+                // Two controls of one extension on such a variable: the variable is in the text once (assumption
+                // `ext-request-control-unshown-base-variable`).
+                (ir::ControlKind::Field, ir::Binding::BaseVar(slot)) if !base_written.insert(*slot) => {}
                 (ir::ControlKind::Field, b) if b.var_slot(c.owner).is_some() => {
                     let (slot, who) = b.var_slot(c.owner).expect("a variable binding");
                     let owner = owner_inst(inst, exts, who);
@@ -1142,6 +1149,11 @@ impl Session {
                             .is_some_and(|g| g.name == name)
                     })
             }) else {
+                // Looked up after the variables: a control named like its variable is seeded by that name, both controls
+                // show it (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1254-:1711; al-sema `ext_mirror`).
+                if dead_ext_control_named(page, &name) {
+                    continue;
+                }
                 let skip = match call.unknown_field(bare.is_some()) {
                     UnknownField::Skip => true,
                     UnknownField::SkipUnlessExtension => !names_extension_member(&engine, object, &name),
@@ -1306,6 +1318,7 @@ impl Session {
                             .parse_filter_text(text, &ty)
                             .map_err(|e| Signal::unsupported(format!("a parameter filter: {e}")))?;
                         filters.push(FieldFilter {
+                            typed_equal_ends: false,
                             lang: al_builtins::filter::filter_language(),
                             field: pos,
                             expr,
@@ -1529,6 +1542,50 @@ fn option_field(name: &str, text: &str) -> String {
     } else {
         format!("<Field name=\"{}\">{}</Field>", xml_escape(name), xml_text(text))
     }
+}
+
+/// A control of a reportextension on a variable of the base report that no control of the base shows, marked
+/// `ir::EXT_MIRROR_DROP` by al-sema `ext_mirror` (a type or apps not measured): main's drop.
+fn unshown_drop(page: &ir::Page, c: &ir::Control) -> bool {
+    let ir::Binding::BaseVar(slot) = c.binding else {
+        return false;
+    };
+    let shown = page
+        .controls
+        .iter()
+        .any(|b| b.owner.is_none() && matches!(b.binding, ir::Binding::Var(s) if s == slot));
+    !shown && mirror_mark(c) == Some(ir::EXT_MIRROR_DROP)
+}
+
+/// The `ir::EXT_MIRROR_PROPERTY` al-sema `ext_mirror` set on `c`.
+fn mirror_mark(c: &ir::Control) -> Option<&str> {
+    match c.prop(ir::EXT_MIRROR_PROPERTY) {
+        Some(ir::PropVal::Lit(v)) => Some(v.as_str()),
+        _ => None,
+    }
+}
+
+/// A control al-sema `ext_mirror` marked `ir::EXT_MIRROR_SEED_MAIN`: a parameters text on its pair keeps main's answer.
+fn unmeasured_seed(c: &ir::Control) -> bool {
+    matches!(c.prop(ir::EXT_MIRROR_SEED_PROPERTY), Some(ir::PropVal::Lit(v)) if v == ir::EXT_MIRROR_SEED_MAIN)
+}
+
+/// A field control named `name` on a variable of the base that `ext_mirror` shares between extensions (a control on it is
+/// dead), not marked `ir::EXT_MIRROR_SEED_MAIN`: a parameters text that names it sets nothing, the writing control as well as a
+/// dead one (corpus PR 1937 ReportExtRequestPageMixedMirror.al, `SeededByLoCtlName`, `SeededByHiCtlName`).
+fn dead_ext_control_named(page: &ir::Page, name: &str) -> bool {
+    let dead_on = |slot: usize| {
+        page.controls.iter().any(|d| {
+            matches!(d.binding, ir::Binding::BaseVar(s) if s == slot)
+                && mirror_mark(d) == Some(ir::EXT_MIRROR_DEAD)
+                && !unmeasured_seed(d)
+        })
+    };
+    page.controls.iter().any(|c| {
+        c.kind == ir::ControlKind::Field
+            && c.name == name
+            && matches!(c.binding, ir::Binding::BaseVar(slot) if dead_on(slot))
+    })
 }
 
 #[cfg(test)]

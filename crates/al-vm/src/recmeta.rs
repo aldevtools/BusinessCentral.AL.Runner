@@ -14,6 +14,7 @@
 use crate::Session;
 use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
+use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
@@ -1018,6 +1019,7 @@ impl Session {
                 for &p in pk {
                     let v = r.fields[p].clone();
                     r.filters.push(al_builtins::filter::FieldFilter {
+                        typed_equal_ends: false,
                         lang: al_builtins::filter::filter_language(),
                         field: p,
                         expr: al_builtins::filter::FilterExpr::Range(Some(v.clone()), Some(v)),
@@ -1684,7 +1686,7 @@ impl Session {
             r.fields[dp] = v;
         }
         // Another record's fields went into the buffer, which keeps its row version (but below).
-        self.note_fields_from_other_record(rec, &mut r);
+        self.note_fields_from_other_record(rec, &mut r, crate::records::WholeWriter::TransferFields);
         // The row version taken with the key is a copy of a field: the buffer neither read nor wrote that row, so the
         // Modify after a failed Insert keeps its raise (corpus PR 1523,
         // record/crud/TestRecordFailedInsertMovedKey.al:844 R8).
@@ -2206,6 +2208,7 @@ impl Session {
         expr: al_builtins::filter::FilterExpr,
     ) -> Result<Option<al_data::Row>, Signal> {
         let filters = [al_builtins::filter::FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field,
             expr,
@@ -2482,101 +2485,68 @@ impl Session {
     /// and Date key field is pinned (RoundTrip_CodeCode, _EnumCode, _IntCodeCode, _DateCode); another type of a composite key is
     /// refused, a one-field key of another type reads as Evaluate reads it (format-evaluate/P128EvalRecordId.al).
     ///
-    /// `into_variable`: Evaluate into a RecordId variable, by table name or number: the empty values of
-    /// `recordid_table_name::measured_empty_values` read as it says; every other text takes the path of any other place.
+    /// `reader`: Evaluate into a RecordId variable, by table name or number: a text `recordid_key_values` measures reads
+    /// as it says (`Session::measured_key_values`); every other text, and every other place, takes the path of any other place.
     pub(crate) fn evaluate_record_key(
         &mut self,
         t: &TableDef,
         k: &str,
         number: i64,
-        into_variable: bool,
+        reader: KeyReader,
+    ) -> Result<Option<Vec<Value>>, Signal> {
+        if matches!(reader, KeyReader::VariableByName | KeyReader::VariableByNumber)
+            && self.measured_key_text(t, k, number)
+        {
+            return self.measured_key_values(t, k, number, reader);
+        }
+        self.place_key_values(t, k, number)
+    }
+
+    /// The key values of the key text `k` as every place but a measured text of a RecordId variable (`evaluate_record_key`) reads
+    /// them (the rules of `evaluate_record_key`); `measured_key_values` compares its answer with this one.
+    pub(crate) fn place_key_values(
+        &mut self,
+        t: &TableDef,
+        k: &str,
+        number: i64,
     ) -> Result<Option<Vec<Value>>, Signal> {
         let fields = &t.keys[0];
-        // Each value with whether it was quoted.
-        let mut parts: Vec<(String, bool)> = Vec::new();
-        let mut rest = k;
-        loop {
-            if let Some(q) = rest.strip_prefix('"') {
-                let mut value = String::new();
-                let mut chars = q.char_indices();
-                let tail = loop {
-                    match chars.next() {
-                        Some((_, '"')) => match chars.clone().next() {
-                            Some((_, '"')) => {
-                                chars.next();
-                                value.push('"');
-                            }
-                            Some((i, _)) => break &q[i..],
-                            None => break "",
-                        },
-                        Some((_, c)) => value.push(c),
-                        None => {
-                            return unsupported(
-                                "Evaluate into a RecordId of a key text with a quote that is not closed (not pinned)",
-                            );
-                        }
-                    }
-                };
-                parts.push((value, true));
-                match tail.strip_prefix(',') {
-                    Some(more) => rest = more,
-                    None if tail.is_empty() => break,
-                    None => {
-                        return unsupported(
-                            "Evaluate into a RecordId of a key text with characters after a closing quote (not pinned)",
-                        );
-                    }
-                }
-            } else {
-                // An empty value that is not quoted is checked per field type below.
-                match rest.split_once(',') {
-                    Some((v, more)) => {
-                        parts.push((v.to_string(), false));
-                        rest = more;
-                    }
-                    None => {
-                        parts.push((rest.to_string(), false));
-                        break;
-                    }
-                }
+        let parts = match split_key_text(k) {
+            KeyText::Parts(parts) => parts,
+            KeyText::Unclosed => {
+                return unsupported(
+                    "Evaluate into a RecordId of a key text with a quote that is not closed (not pinned)",
+                );
             }
-        }
+            KeyText::AfterQuote => {
+                return unsupported(
+                    "Evaluate into a RecordId of a key text with characters after a closing quote (not pinned)",
+                );
+            }
+        };
         if parts.len() > fields.len() {
             return Ok(None);
         }
         if let Some(key) = crate::recordid_code_text::code_text_key(t, &parts) {
             return Ok(key);
         }
-        if into_variable && crate::recordid_table_name::measured_empty_values(t, &parts) {
-            // Only a key made is the assumption's; a value that fails after an empty one takes every other place's path.
-            if let Ok(Some(key)) = self.evaluate_key_values(t, &parts, number, true) {
-                assume(Assumption::EvaluateRecordIdVariableKeyShapes);
-                return Ok(Some(key));
-            }
-        }
-        self.evaluate_key_values(t, &parts, number, false)
+        self.evaluate_key_values(t, &parts, number)
     }
 
-    /// The key values of `parts` for `evaluate_record_key`. `empty_values`: the text is a shape of
-    /// `recordid_table_name::measured_empty_values`, whose empty values read as it says.
+    /// The key values of `parts` for `evaluate_record_key`.
     fn evaluate_key_values(
         &mut self,
         t: &TableDef,
         parts: &[(String, bool)],
         number: i64,
-        empty_values: bool,
     ) -> Result<Option<Vec<Value>>, Signal> {
         let fields = &t.keys[0];
         let mut key = Vec::new();
-        for (i, ((v, quoted), &p)) in parts.iter().zip(fields).enumerate() {
+        for ((v, quoted), &p) in parts.iter().zip(fields) {
             let ty = &t.fields[p].ty;
             // An Option key field of a composite key (errors/WcUnpinnedSingles.al:112-146, al-runner issue 6322).
             if let (RtType::Option(members), true) = (ty, fields.len() > 1) {
                 key.push(self.evaluate_option_key_part(t, p, members, v)?);
-                continue;
-            }
-            if empty_values && v.is_empty() {
-                key.extend(crate::recordid_table_name::measured_empty_value(i));
                 continue;
             }
             if v.is_empty() && !quoted {
@@ -2627,7 +2597,18 @@ impl Session {
     /// carries so that its text shows the captions. None for a field without one, and for one whose captions are not known here
     /// (OptionCaptionML).
     fn option_key_captions(&self, t: &TableDef, p: usize) -> Option<std::sync::Arc<[String]>> {
-        let (_, list) = self.members_of_field(t, p).ok()??;
+        self.option_key_captions_in(t, p, false)
+    }
+
+    /// `option_key_captions`, with an OptionCaptionML read in the session language when `session_language` holds
+    /// (`members_of_field_in`).
+    fn option_key_captions_in(
+        &self,
+        t: &TableDef,
+        p: usize,
+        session_language: bool,
+    ) -> Option<std::sync::Arc<[String]>> {
+        let (_, list) = self.members_of_field_in(t, p, session_language).ok()??;
         list.iter()
             .any(|(_, name, caption)| name != caption)
             .then(|| list.into_iter().map(|(_, _, caption)| caption).collect())
@@ -2645,12 +2626,28 @@ impl Session {
     ///   ordinal 0, a quoted name gives that member, `2147483647` is kept, `2147483648` and `-1` raise the error.
     ///
     /// A caption in another case, and a text that is the caption of one member and the name of another, are not pinned.
-    fn evaluate_option_key_part(
+    pub(crate) fn evaluate_option_key_part(
         &mut self,
         t: &TableDef,
         p: usize,
         members: &[String],
         v: &str,
+    ) -> Result<Value, Signal> {
+        self.option_key_part(t, p, members, v, false)
+    }
+
+    /// `evaluate_option_key_part`; `measured`: the reader of `recordid_key_values` (corpus PR 1877), which reads an
+    /// OptionCaptionML in the session language and shows its captions (format-evaluate/EvaluateRecordIdValueForms.al:1717
+    /// RecordId_ValueForms_OptionCaptionML), and reads an empty value (`v` blank) as the member whose name is blank, or else
+    /// fails with the error that names `v` as written (`'' is not an option`, `' ' is not an option`; :628-766, :1717-1808;
+    /// RecordId_ValueForms_OptionBlank :1809).
+    pub(crate) fn option_key_part(
+        &mut self,
+        t: &TableDef,
+        p: usize,
+        members: &[String],
+        v: &str,
+        measured: bool,
     ) -> Result<Value, Signal> {
         let refuse = |what: &str| {
             unsupported(format!(
@@ -2658,18 +2655,25 @@ impl Session {
                 t.name
             ))
         };
-        let captions: Vec<String> = match self.members_of_field(t, p)? {
+        let captions: Vec<String> = match self.members_of_field_in(t, p, measured)? {
             Some((_, list)) if list.len() == members.len() => list.into_iter().map(|(_, _, caption)| caption).collect(),
             Some(_) => return refuse("captions of another number than the members"),
             None => members.to_vec(),
         };
         let shown = self
-            .option_key_captions(t, p)
+            .option_key_captions_in(t, p, measured)
             .unwrap_or_else(|| std::sync::Arc::from(members));
         let value = |o: i32| Ok(Value::Option(o, shown.clone()));
+        let written = v;
         let v = v.trim();
         if v.is_empty() {
-            return value(0);
+            if !measured {
+                return value(0);
+            }
+            if let Some(blank) = members.iter().position(|m| m.trim().is_empty()) {
+                return value(blank as i32);
+            }
+            return not_an_option(written, &captions);
         }
         if v.bytes().all(|b| b.is_ascii_digit()) {
             if let Ok(n) = v.parse::<i32>() {
@@ -2688,13 +2692,7 @@ impl Session {
         if captions.iter().any(|c| c.eq_ignore_ascii_case(v)) {
             return refuse("a caption in another case");
         }
-        al_builtins::native::raise(
-            format!(
-                "'{v}' is not an option. The existing options are: {}",
-                captions.join(",")
-            ),
-            "InvalidOptionString",
-        )
+        not_an_option(v, &captions)
     }
 
     /// `FieldError(Field [, Text])`. With a text: `<caption> <text> in <table> <key>.`; without:
@@ -2987,4 +2985,16 @@ fn closed_own_enum(objects: &al_ir::Objects, e: u32, app: u32) -> bool {
     extensible.map(|(_, v)| v.trim().to_ascii_lowercase()) == Some("false".into())
         && head.app == app
         && !objects.enum_extended(e as usize)
+}
+
+/// The error of an Option key value `v` that is no member: `'<v>' is not an option. The existing options are: <captions>`
+/// with code InvalidOptionString (errors/WcUnpinnedSingles.al:112-146).
+fn not_an_option(v: &str, captions: &[String]) -> Result<Value, Signal> {
+    al_builtins::native::raise(
+        format!(
+            "'{v}' is not an option. The existing options are: {}",
+            captions.join(",")
+        ),
+        "InvalidOptionString",
+    )
 }

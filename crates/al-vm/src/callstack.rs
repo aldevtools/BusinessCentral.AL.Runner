@@ -27,7 +27,7 @@
 //! `frame_line`.
 
 use crate::{CallFrame, Session};
-use al_builtins::native::{AlError, UNTRACKED_CALL_STACK};
+use al_builtins::native::{AlError, ErrorFrame, UNTRACKED_CALL_STACK};
 use al_ir as ir;
 
 impl Session {
@@ -103,7 +103,8 @@ impl Session {
         out
     }
 
-    /// Adds the line of routine `frame` of `object` to the error's stack.
+    /// Adds the line of routine `frame` of `object` to the error's stack, and its place to the error's frames
+    /// (`AlError::frames`, one per line, for tools: issue 9985).
     pub(crate) fn add_frame(&self, e: &mut AlError, object: usize, frame: CallFrame) {
         if !e.call_stack.is_empty() {
             e.call_stack.push('\n');
@@ -112,6 +113,11 @@ impl Session {
             Some(line) => e.call_stack.push_str(&line),
             None => e.call_stack.push_str(UNTRACKED_CALL_STACK),
         }
+        e.push_frame(ErrorFrame {
+            object: object as u32,
+            routine: frame.routine as u32,
+            pos: statement_pos(&self.engine.program, object, frame),
+        });
     }
 
     /// An error leaves routine `frame` of `object`: it takes the routine's frame, and a failing page background task's error
@@ -138,6 +144,15 @@ pub(crate) fn frame_head(program: &ir::Program, object: usize, routine: usize) -
         },
     )?;
     line.find(" line ").map(|i| line[..i].to_string())
+}
+
+/// The position id a frame stands at: the statement that was running. The event frame of a publisher stands at its
+/// `end` (corpus session-system/TestSessionInformationCallstackContracts.al:187: an empty publisher is line 2).
+fn statement_pos(program: &ir::Program, object: usize, frame: CallFrame) -> u32 {
+    match program.objects[object].routines.get(frame.routine) {
+        Some(routine) if frame.event => routine.end_pos,
+        _ => frame.pos,
+    }
 }
 
 /// The text of one frame; `None` where the format is not known.
@@ -199,9 +214,7 @@ fn frame_line(program: &ir::Program, object: usize, frame: CallFrame) -> Option<
     {
         return None;
     }
-    // The event frame of a publisher stands at its `end` (corpus
-    // session-system/TestSessionInformationCallstackContracts.al:187: an empty publisher is line 2).
-    let stmt = program.pos(if frame.event { routine.end_pos } else { frame.pos })?;
+    let stmt = program.pos(statement_pos(program, object, frame))?;
     let signature = program.pos(routine.pos)?;
     let line = stmt.line.checked_sub(signature.line)?;
     let name = match (routine.field, &routine.container) {

@@ -14,22 +14,8 @@ pub fn resolve(program: &Program, order: &[usize], captured: Captured) -> Captur
         ids.extend(l.iterations.iter().flatten().copied());
     }
     ids.extend(captured.messages.iter().filter_map(|m| m.statement));
-    let mut locations = std::collections::BTreeMap::new();
-    for id in ids {
-        let Some(p) = program.pos(id) else { continue };
-        let Some(f) = program.sources.get(p.file as usize) else {
-            continue;
-        };
-        locations.insert(
-            id,
-            Loc {
-                app: order.get(f.app as usize).copied().unwrap_or(f.app as usize),
-                file: f.path.clone(),
-                line: p.line,
-                column: p.col,
-                end_line: p.end_line,
-            },
-        );
-    }
+    let locations = (ids.into_iter())
+        .filter_map(|id| Some((id, Loc::of(program, order, id)?)))
+        .collect();
     CapturedAt { captured, locations }
 }

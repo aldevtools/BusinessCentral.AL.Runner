@@ -70,6 +70,11 @@ pub const DIVIDE_BY_ZERO_EXCEPTION: &str = "System.DivideByZeroException";
 /// objects of that type.
 pub const NCL_DOTNET_INVOKE_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDotNetInvokeException";
 pub const DOTNET_INVOKE_INNER_EXCEPTION: &str = "<inner exception of NavNCLDotNetInvokeException>";
+/// The exception of `RecordRef.Get` of a RecordId of no table with the result used (`ExceptionKind::MetadataNotFound`).
+pub const METADATA_NOT_FOUND_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.NavMetadataNotFoundException";
+/// The NavALException of that Get as a statement (`ExceptionKind::MissingObject`): no real CLR type name, so that it has only
+/// the members measured for it (`Message`, `GetType`, whose FullName is [`AL_EXCEPTION`]).
+pub const MISSING_OBJECT_EXCEPTION: &str = "<NavALException of RecordRef.Get of a RecordId of no table>";
 /// The inner exception of a `NavALException`: only that it is not null is pinned, so it has no member.
 pub const AL_INNER_EXCEPTION: &str = "<inner exception of NavALException (type not pinned)>";
 /// What `GetLastErrorObject` answers when there is no last error (after `ClearLastError`): `IsNull` is true and
@@ -272,6 +277,10 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (NCL_EVALUATE_EXCEPTION, "GetType", Ret::Object),
     (NCL_EVALUATE_EXCEPTION, "InnerException", Ret::Object),
     (NCL_EVALUATE_EXCEPTION, "ToString", Ret::Text),
+    (METADATA_NOT_FOUND_EXCEPTION, "Message", Ret::Text),
+    (METADATA_NOT_FOUND_EXCEPTION, "GetType", Ret::Object),
+    (MISSING_OBJECT_EXCEPTION, "Message", Ret::Text),
+    (MISSING_OBJECT_EXCEPTION, "GetType", Ret::Object),
     (DIVIDE_BY_ZERO_EXCEPTION, "Message", Ret::Text),
     (DIVIDE_BY_ZERO_EXCEPTION, "GetType", Ret::Object),
     (NCL_DOTNET_INVOKE_EXCEPTION, "Message", Ret::Text),

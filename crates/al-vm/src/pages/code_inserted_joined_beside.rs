@@ -22,8 +22,9 @@
 //! tests/neighbors/10169-joined-beside), and the full combination of LT NW6 (:4160, :4545). A background task that fails
 //! on those pages is refused when it fails (`Session::coded_extra_error`).
 
-use super::code_inserted_coded::{RelationSixSlot, SORTED_WIDE_PAGE, SORTED_WIDE_RELATION, lit, text_global};
-use super::pinned_shape::{TestCall, boolean_variable_prop};
+use super::code_inserted_coded::{LaterRelation, SORTED_WIDE_PAGE, field_validates, lit, text_field, text_global};
+use super::hidden_part_journal_code::boolean_variable_prop;
+use super::pinned_shape::TestCall;
 use super::state::{CodedObjects, FactboxStep};
 use super::*;
 use al_builtins::page_op::PageMethod;
@@ -83,6 +84,77 @@ enum ArrayText {
 /// procedure is local, and whether the third FactBox has the error trigger.
 type BesideFacts = (Option<ArrayText>, Option<JoinedCue>, Option<bool>, bool);
 
+/// A control of the six-condition relation page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus
+/// pull request 1845, merged at 1361918c, not pinned yet, :296-:434), the page 1908's LT NW5 pages and the follow-up's
+/// relation pages copy with the joined action (`Session::relation_six_page`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RelationSixSlot {
+    Repeater,
+    /// A field bound to a Text field of Rec without an OnValidate of its own, with no property but ApplicationArea.
+    Field,
+    /// A field bound to a Text field of Rec, with no property but ApplicationArea and an OnValidate, in the slot of the
+    /// landing control (Name, :314).
+    CodedField,
+    /// The later control, its Editable a Boolean variable of the page (:331).
+    Later,
+    /// A field bound to an unbounded Text variable of the page, with ApplicationArea and Editable = false and no trigger.
+    ReadOnlyVariable,
+    Part,
+    /// An action with ApplicationArea and an OnAction only.
+    Action,
+    /// An action with ApplicationArea, a Visible that joins two comparisons (`joined_visible`) and an OnAction only: MarkLine
+    /// of 1908's relation pages :3174-:3177 and :3329-:3332, in the slot of the first action.
+    JoinedAction,
+    /// An action with ApplicationArea, a Caption and an OnAction only: ClearNote of the follow-up's :2499-:2502 and
+    /// :2654-:2657, in the slot of the second action (`JoinedBeside::RelationSixCaptioned`).
+    CaptionedAction,
+}
+
+/// The controls of 1845's page in their order (:312-:399): the repeater, Name (with code), Note, Mark, Value (the later
+/// control), Shown, Status, Checked, Kind, the three FactBoxes and the two actions, whose slots
+/// `JoinedBeside::relation_six_actions` fills from `RELATION_SIX_FIRST_ACTION` on.
+const RELATION_SIX_PAGE: [RelationSixSlot; 14] = {
+    use RelationSixSlot::*;
+    [
+        Repeater,
+        CodedField,
+        Field,
+        Field,
+        Later,
+        Field,
+        Field,
+        Field,
+        ReadOnlyVariable,
+        Part,
+        Part,
+        Part,
+        Action,
+        Action,
+    ]
+};
+
+/// The slot of the first of the two actions in `RELATION_SIX_PAGE`, the second after it.
+const RELATION_SIX_FIRST_ACTION: usize = 12;
+
+/// A control of a FactBox of 1845's page (`Session::relation_six_parts`), each with ApplicationArea only and no trigger but
+/// an action's OnAction.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RelationSixPartSlot {
+    /// A field bound to a Text field of Rec.
+    Field,
+    /// A field bound to an unbounded Text variable of the part.
+    Variable,
+    /// An action with an OnAction.
+    Action,
+}
+
+/// The controls of the three FactBoxes of 1845's page (:178-:274): on page Info the fields Note and Mark and the variable
+/// Info (:199); on page Picture the field Value and an action; on page Usage the variable Usage (:273).
+const RELATION_SIX_PARTS: [&[RelationSixPartSlot]; 3] = {
+    use RelationSixPartSlot::*;
+    [&[Field, Field, Variable], &[Field, Action], &[Variable]]
+};
+
 impl JoinedBeside {
     /// The cue part this page shows as its third FactBox, if any.
     pub(super) fn cue(self) -> Option<JoinedCue> {
@@ -93,13 +165,13 @@ impl JoinedBeside {
         }
     }
 
-    /// The two action slots of `sorted_relation_six_page` on page `beside`: 1845's two plain actions on any other page.
-    pub(super) fn relation_six_actions(beside: Option<JoinedBeside>) -> [RelationSixSlot; 2] {
+    /// The two action slots of `relation_six_page` on the relation page `self`: the joined action first, then 1845's plain
+    /// action, or the follow-up's captioned one.
+    fn relation_six_actions(self) -> [RelationSixSlot; 2] {
         use RelationSixSlot::*;
-        match beside {
-            Some(JoinedBeside::RelationSix) => [JoinedAction, Action],
-            Some(JoinedBeside::RelationSixCaptioned) => [JoinedAction, CaptionedAction],
-            _ => [Action, Action],
+        match self {
+            JoinedBeside::RelationSixCaptioned => [JoinedAction, CaptionedAction],
+            _ => [JoinedAction, Action],
         }
     }
 
@@ -121,7 +193,7 @@ impl Session {
     /// (`joined_beside_facts`), with no TableRelation but on the relation page, with either form of the joined Visible:
     /// - 1908: the Kind control (`ArrayText::Sized`), the Usage part as the third FactBox (`JoinedCue::Usage`) or the third
     ///   FactBox enqueuing through a local procedure, alone or all three; or none of them, on the page of
-    ///   `sorted_relation_six_page` with the joined action first;
+    ///   `relation_six_page` with the joined action first;
     /// - the follow-up, each fact alone, on an `and` and an `or` page of 1908 each: the Usage part with no Visible joined (:38,
     ///   :2721); the Kind control beside a third FactBox with the error trigger of TaskError.al :165-:169
     ///   (`joined_beside_task_error`, :354, :592, :2777, :2791), the cuegroup part of CueGroupPart.al :197-:211
@@ -180,16 +252,9 @@ impl Session {
         };
         let six = |beside: JoinedBeside| {
             page.controls.iter().any(|c| {
-                Self::later_relation_counts(&engine, c, &table) == Some(SORTED_WIDE_RELATION)
-                    && Self::sorted_relation_six_page(
-                        &engine,
-                        object,
-                        page,
-                        &table,
-                        c,
-                        JoinedBeside::relation_six_actions(Some(beside)),
-                    )
-            })
+                Self::relation_six_count(&engine, c, &table)
+                    && Self::relation_six_page(&engine, object, page, &table, c, beside.relation_six_actions())
+            }) && Self::relation_six_parts(&engine, st, &table)
         };
         let usage = Some(JoinedCue::Usage);
         Ok(match (and, related, facts) {
@@ -286,6 +351,138 @@ impl Session {
     fn joined_with_and(engine: &crate::Engine, object: usize, control: &ir::Control) -> bool {
         matches!(control.prop("visible"), Some(ir::PropVal::Routine(r))
             if matches!(Self::exit_expression(engine, object, *r), Some(ir::Expr::Binary(ir::BinOp::And, ..))))
+    }
+
+    /// Whether the TableRelation of later control `control` over table `table` has the 3 `field` and 3 `const` conditions
+    /// of 1845's Value (ListNewLineExtraCodeCodedLaterRelationSixConditions.al :313), each in the role
+    /// `later_relation_exact` checks. Main takes every measured count on the sorted page with the page properties; beside
+    /// the joined Visible only this one is measured.
+    fn relation_six_count(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> bool {
+        Self::later_relation_exact(engine, control, table) == Some(LaterRelation::OtherCount)
+            && super::relation_lookup::control_relation_target(engine, control).is_some_and(|(_, _, conditions)| {
+                let links = conditions.iter().filter(|c| c.1 == "field").count();
+                (links, conditions.len() - links) == (3, 3)
+            })
+    }
+
+    /// Whether page `page` of object `object`, over table `table`, has the controls of 1845's page slot by slot
+    /// (`RELATION_SIX_PAGE`), with the later control `later` in the Value slot and the two actions in `actions`' slots.
+    /// 1897 measures the relation alone in 36 other page shapes, which main takes (`sorted_with_page_props` in
+    /// `coded_extra_shape_as`); beside the joined Visible only 1845's shape is measured, so each other shape keeps the
+    /// refusal of a joined Visible beside a TableRelation. The clauses are those main held 1845's page to before 1897
+    /// (review of al-runner PR 10037, 2026-12-03): the slots' order and count, ApplicationArea on every control but the
+    /// repeater, no property on the repeater, no property but ApplicationArea on a field of Rec, a Text field of Rec without
+    /// an OnValidate of its own but in the landing's slot, the variable's slot an unbounded Text variable with no trigger
+    /// and no property but ApplicationArea and Editable = false, the later control's Editable a Boolean variable, and each
+    /// action as its slot has it.
+    fn relation_six_page(
+        engine: &crate::Engine,
+        object: usize,
+        page: &ir::Page,
+        table: &al_data::TableDef,
+        later: &ir::Control,
+        actions: [RelationSixSlot; 2],
+    ) -> bool {
+        use RelationSixSlot::*;
+        let program = &engine.program;
+        let slot = |c: &ir::Control| {
+            if c.kind != ir::ControlKind::Repeater && c.prop("applicationarea").is_none() {
+                return None;
+            }
+            if std::ptr::eq(c, later) {
+                return boolean_variable_prop(program, object, c, "editable").map(|_| Later);
+            }
+            let only = |names: &[&str]| {
+                c.props
+                    .iter()
+                    .all(|(k, v)| names.contains(&k.as_str()) && Self::plain_prop(k, v))
+            };
+            let triggers: Vec<&str> = c.triggers.iter().map(|(n, _)| n.as_str()).collect();
+            let field =
+                matches!(c.binding, ir::Binding::Field(f) if text_field(table, f)) && only(&["applicationarea"]);
+            let plain_field =
+                field && !matches!(c.binding, ir::Binding::Field(f) if field_validates(program, table, f));
+            let variable = matches!(c.binding, ir::Binding::Var(g) if text_global(program, object, g));
+            match (&c.kind, triggers.as_slice()) {
+                (ir::ControlKind::Repeater, []) if c.props.is_empty() => Some(Repeater),
+                (ir::ControlKind::Field, []) if plain_field => Some(Field),
+                (ir::ControlKind::Field, ["onvalidate"]) if field => Some(CodedField),
+                (ir::ControlKind::Field, [])
+                    if variable && only(&["applicationarea", "editable"]) && c.prop("editable").is_some() =>
+                {
+                    Some(ReadOnlyVariable)
+                }
+                (ir::ControlKind::Part, []) => Some(Part),
+                (ir::ControlKind::Action, ["onaction"]) if only(&["applicationarea"]) => Some(Action),
+                (ir::ControlKind::Action, ["onaction"])
+                    if c.prop("caption").is_some() && only(&["applicationarea", "caption"]) =>
+                {
+                    Some(CaptionedAction)
+                }
+                (ir::ControlKind::Action, ["onaction"])
+                    if c.prop("visible").is_some()
+                        && c.props.iter().all(|(k, v)| match k.as_str() {
+                            "visible" => Self::joined_visible(engine, object, v),
+                            _ => k == "applicationarea" && Self::plain_prop(k, v),
+                        }) =>
+                {
+                    Some(JoinedAction)
+                }
+                _ => None,
+            }
+        };
+        let mut want = RELATION_SIX_PAGE;
+        want[RELATION_SIX_FIRST_ACTION..].copy_from_slice(&actions);
+        page.controls.iter().map(slot).eq(want.into_iter().map(Some))
+    }
+
+    /// Whether the parts of host `st`, over table `table`, are 1845's FactBoxes slot by slot (`RELATION_SIX_PARTS`): each
+    /// part control with no property but ApplicationArea and its SubPageLink, each part page with no property but PageType
+    /// and SourceTable. The rest of the parts (their triggers, the enqueue, the link on the key) is `coded_extra_parts`'s,
+    /// and `joined_beside_facts` keeps the error trigger, the cue part and the enqueue through a procedure off these pages.
+    /// Main takes 1897's other part shapes beside the relation; beside the joined Visible they keep the refusal, as the page
+    /// shapes of `relation_six_page` do.
+    fn relation_six_parts(engine: &crate::Engine, st: &St, table: &al_data::TableDef) -> bool {
+        let host = page_of(engine, st);
+        let parts = st.borrow().parts.clone();
+        parts.len() == RELATION_SIX_PARTS.len()
+            && parts.iter().zip(RELATION_SIX_PARTS).all(|((idx, part), slots)| {
+                let control_plain = host.controls[*idx]
+                    .props
+                    .iter()
+                    .all(|(k, v)| matches!(k.as_str(), "applicationarea" | "subpagelink") && Self::plain_prop(k, v));
+                let part_object = part.borrow().object as usize;
+                let properties = engine.program.objects[part_object]
+                    .properties
+                    .iter()
+                    .all(|p| matches!(p.0.to_ascii_lowercase().as_str(), "pagetype" | "sourcetable"));
+                let slot = |c: &ir::Control| {
+                    use RelationSixPartSlot::*;
+                    let plain = c.prop("applicationarea").is_some()
+                        && c.props
+                            .iter()
+                            .all(|(k, v)| k == "applicationarea" && Self::plain_prop(k, v));
+                    let triggers: Vec<&str> = c.triggers.iter().map(|(n, _)| n.as_str()).collect();
+                    match (&c.kind, &c.binding, triggers.as_slice()) {
+                        _ if !plain => None,
+                        (ir::ControlKind::Field, ir::Binding::Field(f), []) if text_field(table, *f) => Some(Field),
+                        (ir::ControlKind::Field, ir::Binding::Var(g), [])
+                            if text_global(&engine.program, part_object, *g) =>
+                        {
+                            Some(Variable)
+                        }
+                        (ir::ControlKind::Action, _, ["onaction"]) => Some(Action),
+                        _ => None,
+                    }
+                };
+                control_plain
+                    && properties
+                    && page_of(engine, part)
+                        .controls
+                        .iter()
+                        .map(slot)
+                        .eq(slots.iter().copied().map(Some))
+            })
     }
 
     /// Whether the OnPageBackgroundTaskError trigger of part `part` is the follow-up's :333-:337, line for line

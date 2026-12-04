@@ -389,6 +389,8 @@ pub struct TestResult {
     /// For a failure with an AL error: the call stack of the error, innermost frame first, one per
     /// line (`GetLastErrorCallStack` form). Empty otherwise.
     pub call_stack: String,
+    /// The frames of `call_stack`, each with its file, line and column where the program has its source (issue 9985).
+    pub frames: Vec<crate::events::FrameAt>,
     /// The unprobed assumptions the test ran through (`al_builtins::assumptions`), in registry order. A test
     /// that passed with a non-empty list is a flagged pass.
     pub assumptions: Vec<Assumption>,
@@ -454,6 +456,7 @@ impl TestResult {
             test,
             outcome,
             call_stack: String::new(),
+            frames: Vec::new(),
             assumptions: Vec::new(),
             time: std::time::Duration::ZERO,
             slept_ms: 0,
@@ -801,6 +804,8 @@ pub(crate) struct Scratch {
     messages: Vec<(String, Vec<String>)>,
     /// What the capture saw.
     captured: Vec<(String, crate::events::CapturedAt)>,
+    /// The frames of the call stack of each test that failed (`TestResult::frames`).
+    frames: Vec<(String, Vec<crate::events::FrameAt>)>,
     /// The clock of the codeunit's sessions: the run's (`RunOptions::run_clock`), or where `RunOptions::clock_starts`
     /// starts this codeunit.
     clock: crate::host::RunClock,
@@ -836,6 +841,10 @@ pub(crate) struct Scratch {
     leak: Option<Arc<std::collections::BTreeSet<u32>>>,
     /// The tables of `leak` a test or the `OnRun` trigger read or wrote.
     leak_hits: std::collections::BTreeSet<u32>,
+    /// The codeunit's OnRun, tests or their handlers made a NumberSequence or IsolatedStorage call (al-vm
+    /// `Session::storage_calls`; `carry_after.rs` `After::read_storage`, `discovery.rs` `unpinned_reach`). The other
+    /// runner steps do not count, as main's static reach did not walk them.
+    storage_calls: bool,
     /// Runner 130450 runs the codeunit and its `OnRun` can write: what OnRun left reaches the later codeunits
     /// (`corpus.rs` `onrun_writes`; run.rs sets CARRIED).
     onrun_carry: bool,
@@ -934,6 +943,7 @@ impl Scratch {
             order: Default::default(),
             messages: Default::default(),
             captured: Default::default(),
+            frames: Default::default(),
             trace: Default::default(),
             traces: Default::default(),
             stubbed: Default::default(),
@@ -948,6 +958,7 @@ impl Scratch {
             hub_leg: Default::default(),
             leak: Default::default(),
             leak_hits: Default::default(),
+            storage_calls: false,
             onrun_carry: Default::default(),
             driver: Default::default(),
             read_tables: Default::default(),
@@ -1121,12 +1132,7 @@ fn run_unit(
         );
         (done, stacks, times, hits, crate::coverage::finish(), scratch)
     }))
-    .map_err(|p| {
-        p.downcast_ref::<String>()
-            .cloned()
-            .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
-            .unwrap_or_default()
-    });
+    .map_err(|p| panic_text(&*p));
     let result = result.map(|done| accounted::accounted(lowered, u, done));
     // Tests the loop did not report as they finished (a codeunit refused as a whole, a panic) are reported now.
     if crate::events::wants_events() {
@@ -1139,6 +1145,7 @@ fn run_unit(
                 test: test.to_string(),
                 outcome,
                 call_stack,
+                frames: Vec::new(),
                 time,
                 coverage,
                 captured: None,
@@ -1352,6 +1359,14 @@ impl<T: Send + 'static> Drop for Retiring<T> {
     }
 }
 
+/// The message of a caught panic's payload `p` (a `String` or `&str`); empty for any other payload.
+pub(crate) fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
+    p.downcast_ref::<String>()
+        .cloned()
+        .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod absent_publisher_tests;
 mod accounted;
@@ -1425,6 +1440,8 @@ mod numbers_taken;
 mod order_hint;
 #[cfg(test)]
 mod partner_login_tests;
+#[cfg(test)]
+mod record_ref_get_caller_tests;
 mod refusal_sites;
 mod run;
 #[cfg(test)]

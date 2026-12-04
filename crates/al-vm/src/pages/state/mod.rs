@@ -21,6 +21,7 @@ mod control_onvalidate;
 mod list_view;
 mod lookup_left;
 mod mode_actions;
+mod part_kept_view;
 mod refresh;
 mod stages;
 pub use after_go_to_key::AfterGoToKey;
@@ -29,8 +30,9 @@ pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
 pub use mode_actions::{EarlierOpen, ModeActions};
+pub use part_kept_view::{KeptPartView, PartKeptView};
 pub use refresh::{RefreshRequest, TakenRefresh};
-pub use stages::{ActionSaveCaptions, ChainRefill, ModalRun, ReadUpFromLast, UnreadEdges};
+pub use stages::{ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, ReadUpFromLast, UnreadEdges};
 
 use al_builtins::page_handle::{ControlHandle, PageHandle};
 use al_builtins::value::{Instance, RecordState, RunPageLinkFill, Value};
@@ -510,9 +512,8 @@ pub struct PageState {
     /// A modal list in a key other than the primary key that opened on the last row of its descending view (`stages.rs`).
     pub read_up_from_last: ReadUpFromLast,
     /// The open read of a list with OnFindRecord and OnNextRecord stepped back from a full first window over the rows above it
-    /// (assumption list-open-full-window-rows-before, al-runner issue 5887): the client holds those rows and the window, this
-    /// many in all. Next and Previous inside them read nothing; other moves are refused. Stale once the window has another length.
-    pub window_held_above: Option<usize>,
+    /// (al-runner issues 5887 and 9957; `stages.rs`): the moves on those rows are `Session::move_from_rows_held_above`.
+    pub window_held_above: Option<HeldAbove>,
     /// The page is landing on its first row as it opens (the reads of a view that ends inside the window differ there).
     pub landing_first: bool,
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts
@@ -602,6 +603,15 @@ pub struct PageState {
     /// The page opened for edit over an empty view and ran its new-record triggers on a blank record; it shows no row and its
     /// field controls are not editable.
     pub blank_on_open: bool,
+    /// The Rec values a measured open over an empty view left on a page that shows no row (`empty_view_open.rs`); set anew by
+    /// every open. `cancelled_lookup_key_fields` reads a Rec that still holds them as main read the blank Rec.
+    pub empty_open_fields: Option<Vec<Value>>,
+    /// The measured open over an empty view that left `empty_open_fields` ran no AL code and did not mark its assumption
+    /// (`empty_view_open.rs`, `silent_lookup_open`): a reader of those values marks it, unless a pin answers that read.
+    pub empty_open_silent: bool,
+    /// A measured lookup open over an empty view left a Worksheet on its new line (`EmptyOpen::LookupWorksheet`): its OK is
+    /// found (`lookup_ok_on_no_row`); set anew by every open.
+    pub empty_open_line_lookup: bool,
     /// The part reads its rows last to first, once each, at its next fill: as it opens with its host (see
     /// `view_names_link_field`), or after its host moved back (see `sync_parts_after_move`).
     pub read_backwards: Option<ReadBackwards>,
@@ -741,6 +751,9 @@ pub struct PageState {
     pub marked_refill_in_key: Option<Vec<Value>>,
     /// What a GoToKey that moved a list without OnAfterGetCurrRecord left for the next calls (`after_go_to_key.rs`).
     pub after_goto: AfterGoToKey,
+    /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
+    /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
+    pub part_kept_view: PartKeptView,
     /// A list opened for edit over an empty view went back to its new-row line after an action stored one row through another
     /// variable: First then reads that row as the list reads it on open (testpage/PnGShowRow.al:223).
     pub empty_list_row_behind: bool,
@@ -793,6 +806,8 @@ pub struct PageState {
     /// The calls the test made on this part since its own `Filter.SetFilter` read its rows again while the refresh of its own
     /// `CurrPage.Update` waits (`part_update_left_view.rs`).
     pub left_view_test_filter: crate::pages::part_update_left_view::TestFilterReread,
+    /// The test's `SetValue` calls on this part since it opened (`part_update_left_view.rs` `note_test_write_on_part`).
+    pub test_writes: Vec<crate::pages::part_update_left_view::TestWrite>,
     /// A measured step of `factbox_line` reads the part now: a part that finds no row runs OnAfterGetCurrRecord on the blank
     /// record (`list_factbox_new_line.rs`, `factbox_blank_landing`).
     pub factbox_blank_landing: bool,
@@ -1018,8 +1033,8 @@ pub struct PageState {
     pub reread_at_close: bool,
     /// `OnOpenPage` left filters in `FilterGroup(-1)`: the page dropped them from the rows it shows.
     pub or_group_dropped: bool,
-    /// The record handed to the page carried filters in `FilterGroup(-1)`, dropped before OnOpenPage.
-    pub or_group_handed: bool,
+    /// The filters in `FilterGroup(-1)` the record handed to the page carried, dropped before OnOpenPage.
+    pub or_group_handed: Vec<al_builtins::filter::FieldFilter>,
     /// Fields whose page filter reads back as a text nothing pins (a SourceTableView `const(0D)`): a TestPage Filter read refuses.
     pub unpinned_filter_fields: Vec<usize>,
     /// Fields whose SourceTableView filter (one Enum member in `filter()`, an Option `const`) reads back as the member's number
@@ -1179,6 +1194,13 @@ impl std::fmt::Debug for PageState {
 }
 
 impl PageState {
+    /// Forget what a measured open over an empty view left; every open starts from none.
+    pub fn reset_empty_open(&mut self) {
+        self.empty_open_fields = None;
+        self.empty_open_silent = false;
+        self.empty_open_line_lookup = false;
+    }
+
     /// Whether the page-with-code shape with other code is running its later SetValue's validation
     /// (`ListNewLineExtraCodeCodedSecondSetValue.al`).
     pub(crate) fn coded_typed_extra(&self) -> bool {
@@ -1206,6 +1228,14 @@ impl PageState {
     /// The same for the test's own `TestPage.OpenView`: the entry condition of a rule whose pins all open with OpenView.
     pub(crate) fn test_open_view(&self) -> bool {
         self.opened_by_test && self.mode == PageMode::View && !self.modal && self.host.is_none()
+    }
+
+    /// The page is a Page variable's `Run` after `SetTableView` and `SetRecord`, caught by `TestPage.Trap`, not modal: the
+    /// trapped route of the probes whose cards open so (`no_row_part_served.rs`, `part_kept_view.rs`).
+    pub(crate) fn trapped_run_after_view_and_record(&self) -> bool {
+        self.caught_by_trap
+            && !self.modal
+            && self.trapped_run == Some(super::page_run_close::PageRunCall::VariableAfterSetTableViewAndSetRecord)
     }
 
     /// Whether this page was opened on one of the routes the page-event and page-procedure probes measure (corpus PRs
@@ -1366,6 +1396,8 @@ impl PageState {
         self.factbox_line = Default::default();
         self.factbox_blank_landing = false;
         self.left_view_test_filter = Default::default();
+        self.part_kept_view = Default::default();
+        self.test_writes = Vec::new();
         self.typed_key_dropped = false;
         self.pinned_end = None;
         self.validate_view = Default::default();

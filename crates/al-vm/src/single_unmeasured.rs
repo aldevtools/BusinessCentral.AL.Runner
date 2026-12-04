@@ -23,13 +23,15 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// What code in a [`Session::marked_uses_in`] scope did with the globals of marked single instances: the codeunits (object
-/// index order) whose instance had one read by name, and those whose instance had one written; and whether a global of
-/// any codeunit instance, marked or not, was written.
+/// index order) whose instance had one read by name, and those whose instance had one written; whether a global of
+/// any codeunit instance, marked or not, was written; and whether one of an instance of an object that is not
+/// SingleInstance was.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MarkedUses {
     pub read: Vec<usize>,
     pub wrote: Vec<usize>,
     pub wrote_global: bool,
+    pub wrote_not_single: bool,
 }
 
 impl Session {
@@ -162,6 +164,7 @@ impl Session {
             o.read.extend_from_slice(&uses.read);
             o.wrote.extend_from_slice(&uses.wrote);
             o.wrote_global |= uses.wrote_global;
+            o.wrote_not_single |= uses.wrote_not_single;
         }
         (r, uses)
     }
@@ -186,6 +189,7 @@ impl Session {
         };
         u.wrote_global = true;
         let i = inst.borrow();
+        u.wrote_not_single |= !self.engine.object_facts[i.object as usize].single_instance;
         if i.unmeasured.is_some() {
             u.wrote.push(i.object as usize);
         }

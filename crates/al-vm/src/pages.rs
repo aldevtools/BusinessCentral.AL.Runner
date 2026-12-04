@@ -226,6 +226,7 @@ pub(crate) use page_run_close::PageRunCall;
 pub(crate) mod action_tally;
 mod blank_enum_rows;
 mod empty_list_one_row;
+mod held_above;
 mod param_read;
 mod part_tree_typed;
 mod part_unsettled;
@@ -243,6 +244,7 @@ mod text_control_value;
 use text_control_value::TextConv;
 pub(crate) mod request;
 mod request_expr_params;
+mod request_ext_triggers;
 mod request_ok_only;
 pub(crate) mod request_options;
 pub(crate) use request::{ParamsCall, RequestClosed};
@@ -349,6 +351,8 @@ mod part_filter_find;
 mod part_filter_unsaved_host;
 mod part_host_update;
 mod part_insert_swallowed;
+mod part_kept_view;
+mod part_kept_view_pins;
 mod part_refill_pins;
 mod part_refresh_find_forward;
 mod part_update_left_view;
@@ -379,9 +383,9 @@ mod walk_parts;
 pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
-    ActionSaveCaptions, ById, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, LiteralClassesAtOpen,
-    LookupKind, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards, ReadUpFromLast, UnreadEdges, WindowRow,
-    control_of, into_st, page_value, st_of, test_control, test_control_by_id,
+    ActionSaveCaptions, ById, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
+    LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards, ReadUpFromLast,
+    UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control, test_control_by_id,
 };
 
 impl Session {
@@ -474,6 +478,7 @@ impl Session {
             message: format!("Page {caption} has to close."),
             code: "FormAbort:Dialog".into(),
             call_stack: e.call_stack.clone(),
+            frames: e.frames.clone(),
             ..Default::default()
         }))
     }

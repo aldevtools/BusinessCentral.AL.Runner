@@ -52,6 +52,8 @@ impl Session {
         st.borrow_mut().factbox_line = Default::default();
         st.borrow_mut().factbox_blank_landing = false;
         st.borrow_mut().left_view_test_filter = Default::default();
+        st.borrow_mut().part_kept_view = Default::default();
+        st.borrow_mut().test_writes = Vec::new();
         st.borrow_mut().take_after_new();
         st.borrow_mut().forget_code_inserted_line();
         self.prune_page_held();
@@ -594,6 +596,10 @@ impl Session {
         for pass in [false, true] {
             for (i, child) in &parts {
                 if has_provider(*i) == pass && !child.borrow().quiet_at_close {
+                    // A part that kept its view from an Update its host asked (`part_kept_view.rs`).
+                    let kept_view_back = !opening
+                        && (self.host_move_running.is_some() || matches!(how, Sync::Move { .. }))
+                        && self.kept_view_at_host_move(st, *i, child)?;
                     // A GoToKey of a Document host onto the row it stands on reads the host again, not its parts (pages/
                     // lt-qj-part-propagation/QjPartPropagation.al:485 QJ_Both_PartModifiesHost_ThenHostSave `log-open`, :714
                     // QJ_SubformSaveRecord_StoredRow `log-open = S.AGCR(10000 r=1 x=0)`). So does a Card or ListPlus host
@@ -650,6 +656,9 @@ impl Session {
                     let r = self.sync_part(st, *i, child);
                     self.part_sync_keeps_same_link = None;
                     r?;
+                    if kept_view_back {
+                        self.kept_view_link_first(child);
+                    }
                     // A part that found no row to fill does not carry the order to a later fill.
                     child.borrow_mut().read_backwards = None;
                 }
@@ -1365,6 +1374,7 @@ impl Session {
                         };
                         let value = ops::convert(value, &ty)?;
                         fresh.push(FieldFilter {
+                            typed_equal_ends: false,
                             lang: al_builtins::filter::filter_language(),
                             field: *pf,
                             expr: FilterExpr::Range(Some(value.clone()), Some(value)),
@@ -1389,6 +1399,7 @@ impl Session {
                         let src_rec = self.page_rec(src_page);
                         if let Some(expr) = self.link_filter_of_host_field(&src_rec, *hf, &ty)? {
                             fresh.push(FieldFilter {
+                                typed_equal_ends: false,
                                 lang: al_builtins::filter::filter_language(),
                                 field: *pf,
                                 expr,
@@ -1412,6 +1423,7 @@ impl Session {
                                 .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
                         };
                         fresh.push(FieldFilter {
+                            typed_equal_ends: false,
                             lang: al_builtins::filter::filter_language(),
                             field: *pf,
                             expr,
@@ -2365,15 +2377,20 @@ impl Session {
     /// `after-part-read=` after Lines.Last, New and SetValue, the host saved at Close). A SetValue goes its own way
     /// (`save_host_before_part_edit`); any other first call, a host of another type, and a first call while another part was
     /// reached before are refused. Every test call on a part passes here (`test_page_op` with no control target, `test_control_op`
-    /// with its target), so it first asks `refuse_row_access_on_part_left_by_its_view`.
+    /// with its target and `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
+    /// (`note_test_write_on_part`).
     pub(super) fn first_part_access(
         &mut self,
         child: &St,
         m: PageMethod,
         target: Option<&ControlTarget>,
         field_read: bool,
+        args: &[Value],
     ) -> Result<(), Signal> {
         self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read)?;
+        if let (PageMethod::SetValue, Some(target)) = (m, target) {
+            self.note_test_write_on_part(child, target, args)?;
+        }
         let Some(host) = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(());
         };

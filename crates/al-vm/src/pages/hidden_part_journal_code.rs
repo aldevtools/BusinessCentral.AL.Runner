@@ -8,9 +8,9 @@
 //! codeunit variables (`log_call`), its actions codeunit variables, and the one procedure that sets
 //! the Visible variable from the part page's procedure (`host_bodies_are`), the part page's one
 //! procedure holds only the measured kinds of code (`part_procedure_is`), the Visible expression is
-//! one Boolean variable (`pinned_shape::boolean_variable_prop`).
+//! one Boolean variable (`visible_variable`).
 
-use super::pinned_shape::{boolean_variable_prop, code_stmts, codeunit_var_call, text_log_routine};
+use super::pinned_shape::{code_stmts, codeunit_var_call, text_log_routine};
 use super::*;
 use al_builtins::builtin_id::ids;
 
@@ -26,6 +26,38 @@ const FILL_RECORD_METHODS: [al_builtins::builtin_id::BuiltinId; 8] = [
     ids::RECORD_COUNT_1,
     ids::RECORD_ISEMPTY_1,
 ];
+
+/// The global of host page `host` that the Visible expression of its part `control` returns, when that expression is one
+/// Boolean variable of the page (`Visible = ShowStatus`, HiddenPartJournalShape.al:239).
+pub(super) fn visible_variable(program: &ir::Program, host: usize, control: &ir::Control) -> Option<usize> {
+    boolean_variable_prop(program, host, control, "visible")
+}
+
+/// The global of page `host` that property `name` of its control `control` returns, when that expression is one Boolean
+/// variable of the page (`visible_variable`; `Editable = ValueEditable`,
+/// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al:331, in `Session::relation_six_page`).
+pub(super) fn boolean_variable_prop(
+    program: &ir::Program,
+    host: usize,
+    control: &ir::Control,
+    name: &str,
+) -> Option<usize> {
+    let (_, value) = control.props.iter().find(|(k, _)| k.eq_ignore_ascii_case(name))?;
+    let ir::PropVal::Routine(r) = value else {
+        return None;
+    };
+    match code_stmts(program, host, *r).as_slice() {
+        [ir::Stmt::Exit(Some(ir::Expr::Load(ir::Place::Global(g))))]
+            if program.objects[host]
+                .globals
+                .get(*g)
+                .is_some_and(|s| s.ty == RtType::Boolean) =>
+        {
+            Some(*g)
+        }
+        _ => None,
+    }
+}
 
 /// Which codeunit calls the code checks let through in the host's page triggers, the part's triggers and the part's procedure.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -171,7 +203,7 @@ pub(super) fn host_bodies_are(program: &ir::Program, host: usize, page: &ir::Pag
         let rec = o.rec_slot?;
         let part_page = control.part_page?;
         let fill = part_procedure_is(program, part_page, program.objects[part_page].page.as_ref()?, calls)?;
-        let visible = boolean_variable_prop(program, host, control, "visible")?;
+        let visible = visible_variable(program, host, control)?;
         let &[refresh] = procedures(program, host, page).as_slice() else {
             return None;
         };

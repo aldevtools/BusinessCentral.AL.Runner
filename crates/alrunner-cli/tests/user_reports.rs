@@ -417,6 +417,23 @@ fn issue_7139_a_missing_dependency_under_no_download_stops_the_run() {
     assert!(t.contains("--allow-missing-dependencies"), "{t}");
 }
 
+/// al-runner issue 10252: exit 6 (nothing selected) is decided after the whole setup and the compile. A selection that
+/// matches no test, on an app whose dependency cannot be found under `--no-download`, answers the setup error (exit 2).
+#[test]
+fn issue_10252_a_setup_error_wins_over_a_selection_that_matches_no_test() {
+    let d = tempfile::tempdir().unwrap();
+    let mut args = missing_dependency_app(d.path());
+    args.extend(["--test".into(), "Nothing".into()]);
+    let all: Vec<&str> = args.iter().map(String::as_str).collect();
+    let o = alrunner(&all);
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(2), "{t}");
+    assert!(
+        t.contains("Contoso Lib") && t.contains("--allow-missing-dependencies"),
+        "{t}"
+    );
+}
+
 #[test]
 fn issue_7139_the_flag_keeps_the_warning_and_the_json_names_the_skipped_dependency() {
     let d = tempfile::tempdir().unwrap();

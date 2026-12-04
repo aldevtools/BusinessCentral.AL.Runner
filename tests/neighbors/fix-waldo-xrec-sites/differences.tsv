@@ -1,0 +1,10 @@
+# key	entry
+NWX Trigger Boolean::EventFromTrigger_BooleanParam	ASSUMED xrec-sites-composed (corpus PR 1885, var Boolean parameter)
+NWX Trigger ByValue::EventFromTrigger_ByValueIntegerParam	ASSUMED xrec-sites-composed (corpus PR 1885, by-value Integer parameter)
+NWX Own Procedure::EventFromOwnProcedure	ASSUMED xrec-sites-composed (corpus PR 1885)
+NWX Codeunit ByVar::EventFromCodeunitByVar	ASSUMED xrec-sites-composed (corpus PR 1885, record/validate/XRecFramesToRaise.al:413)
+NWX Insert Five::InsertFiveExtensionsOneDeclaring	ASSUMED xrec-insert-delete-call (corpus PR 1885 on Purchase Line, PR 1829)
+NWX Steps Inner Nests::CodeunitValidate_InnerTriggerAssignsRecAndNests	ASSUMED xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 chain C)
+NWX Steps Table Proc::CodeunitValidate_ThenTableProcValidatesAndAssigns	ASSUMED xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 chain C)
+NWX Steps No Value::CodeunitValidateWithoutValue	ASSUMED xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 chain C)
+NWX Steps Ext Proc::CodeunitValidate_ThenExtProcValidates	REFUSED xRec in a table procedure called through other code on a record whose trigger or procedure runs

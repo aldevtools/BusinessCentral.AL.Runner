@@ -33,6 +33,10 @@ use al_syntax::{SyntaxKind, SyntaxNode, ast};
 /// The AL codes this front end reports, with what each one covers.
 pub const IMPLEMENTED: &[(&str, &str)] = &[
     (
+        "AL0112",
+        "only `[Scope(@'Cloud')]` on a routine (alcodes/scope_verbatim.rs; case 4010 of corpus pull request 1892, assumption `verbatim-literal-positions`); other invalid attributes are not judged",
+    ),
+    (
         "AL0582",
         "a codeunit that `implements` an interface and declares no plain procedure of a body-less member's name and shape: the member of the interface or of an interface it extends; `local` and `TryFunction` procedures do not count (`Scope('Cloud')` does); another parameter count, `var`, `temporary` or one of six measured scalar pairs differs for certain, and for a family with a list of bases another Text or Code length (alcodes/interface_extends.rs; cases 0050, 0322, 0323, 1768, 3896-3921; assumption `interface-multi-extends` for the lists)",
     ),
@@ -293,12 +297,16 @@ pub fn not_checked_reason(code: &str) -> Option<&'static str> {
 }
 
 /// Why an expected diagnostic `code` with text `text` is not checked, if it is not: [`not_checked_reason`], and AL0301 for any
-/// list but a Label declaration's. AL0301 is decided only for a trailing comma after a Label property (must-not-compile 2330,
-/// 2331, corpus branch al-runtime-rs-staging-y12: "A list must end with a member; not a separator ,."); alc's AL0301 from its
-/// recovery elsewhere (0357: "... separator ;.") is not reproduced.
+/// list but a Label declaration's, and AL0112 for any attribute but `[Scope(@'Cloud')]` (`scope_verbatim`). AL0301 is decided
+/// only for a trailing comma after a Label property (must-not-compile 2330, 2331, corpus branch al-runtime-rs-staging-y12: "A
+/// list must end with a member; not a separator ,."); alc's AL0301 from its recovery elsewhere (0357: "... separator ;.") is
+/// not reproduced.
 pub fn not_checked_reason_for(code: &str, text: &str) -> Option<&'static str> {
     if code == "AL0301" && !text.starts_with("A list must end with a member; not a separator ,.") {
         return Some("AL0301 is decided only for a trailing comma after a property of a Label declaration");
+    }
+    if code == "AL0112" && text != scope_verbatim::SCOPE_CLOUD_VERBATIM_TEXT {
+        return Some("AL0112 is decided only for `[Scope(@'Cloud')]`");
     }
     not_checked_reason(code)
 }
@@ -615,6 +623,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         subscriber_publishers(ws, oi, &obj, &mut out);
         action_subscriber::check(ws, oi, &obj, &mut out);
         subscriber_var_param::check(ws, oi, &obj, &mut out);
+        scope_verbatim::check(ws, oi, &obj, &mut out);
         platform_integer_without_using(ws, oi, &obj, &types, &mut out);
         unknown_codeunit_variables(ws, oi, &decls, &mut out);
         enum_variables::check(ws, oi, &decls, &mut out);
@@ -2625,6 +2634,7 @@ mod keyword_option_members;
 mod keyword_section_names;
 mod keyword_variable_names;
 mod permissions_property;
+mod scope_verbatim;
 mod subscriber_var_param;
 #[cfg(test)]
 mod tests;

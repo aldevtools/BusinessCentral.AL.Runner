@@ -278,6 +278,8 @@ pub(crate) struct Lowerer<'a> {
     /// The Label and TextConst variables of the forms [`shared::plain_text_constant`] names, by lowercase name.
     global_plain_text_constants: std::collections::HashSet<String>,
     local_plain_text_constants: std::collections::HashSet<String>,
+    /// The global Label and TextConst variables of the empty forms [`shared::empty_text_constant`] names, by lowercase name.
+    global_empty_text_constants: std::collections::HashSet<String>,
     /// The Variant variables of the routine's `var` section, by lowercase name (no parameter, no named return value).
     local_variant_vars: std::collections::HashSet<String>,
     /// The TextConst variables whose text depends on the language in force, by lowercase name: their texts by language
@@ -287,10 +289,14 @@ pub(crate) struct Lowerer<'a> {
     /// The Label variables declared `Locked = true`, by lowercase name: no translation changes them (ADR-053 step 1).
     global_locked_labels: std::collections::HashSet<String>,
     local_locked_labels: std::collections::HashSet<String>,
+    /// The Label and TextConst variables declared with a multiline text literal `@'...'`, by lowercase name: a read marks
+    /// assumption `verbatim-literal-positions` ([`shared::verbatim_text_decl`]).
+    global_verbatim_texts: std::collections::HashSet<String>,
+    local_verbatim_texts: std::collections::HashSet<String>,
     /// The Label variables declared with `MaxLength`, by lowercase name (a conditional expression pairs them only where pinned),
-    /// with the MaxLength of a global one.
+    /// with their MaxLength.
     global_maxlength_labels: std::collections::HashMap<String, u32>,
-    local_maxlength_labels: std::collections::HashSet<String>,
+    local_maxlength_labels: std::collections::HashMap<String, u32>,
     /// Attributes of variables the lowering reads (`shared::var_attribute_names`), by lowercase name.
     global_var_attrs: HashMap<String, Vec<String>>,
     local_var_attrs: HashMap<String, Vec<String>>,
@@ -643,8 +649,10 @@ mod dotnet_arg;
 mod enum_lists_both;
 mod evaluate_id;
 mod expr;
+mod ext_mirror;
 mod ext_order;
 mod ext_request_page;
+mod ext_request_triggers;
 mod extend;
 mod isolation_level;
 mod multi_extends;

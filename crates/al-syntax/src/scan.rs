@@ -467,13 +467,13 @@ fn subscriber(sig: &[Tok], at: usize) -> Option<ScannedSubscriber> {
     // The event is a string, or the publisher method's name written bare (`OnAfterInsertEvent`).
     let ev = t(i + 1)?;
     let event = match ev.kind {
-        StringLit => ev.text.trim_matches('\'').replace("''", "'"),
+        StringLit => crate::ast::string_lit_text(ev.text),
         Ident | QuotedIdent => ev.ident_text(),
         _ => return None,
     };
     // , 'ElementName'
     let element = match (t(i + 2), t(i + 3)) {
-        (Some(c), Some(e)) if c.kind == Comma && e.kind == StringLit => e.text.trim_matches('\'').replace("''", "'"),
+        (Some(c), Some(e)) if c.kind == Comma && e.kind == StringLit => crate::ast::string_lit_text(e.text),
         _ => String::new(),
     };
     Some(ScannedSubscriber {

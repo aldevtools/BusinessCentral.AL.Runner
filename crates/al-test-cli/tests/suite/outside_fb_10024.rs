@@ -5,7 +5,8 @@
 //!   tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewLiteralProperties.al, 13 of 13 green on BC 29.1 in 3 runs;
 //! - corpus pull request 1872, merged at cb79aaaf, not pinned yet: ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al,
 //!   the sorted pages with one property kind and every slot, 39 of 39 green on BC 29.1 in 3 runs;
-//! - corpus pull request 1901, open: ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, the literal pair beside a landing or a
+//! - corpus pull request 1901, merged at b1b2cfab, not pinned yet:
+//!   ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, the literal pair beside a landing or a
 //!   later control with a TableRelation on the sorted page with and without the page properties, and the landing page without
 //!   them with a Caption, a captioned part page or a ToolTip on the relation, 66 of 66 green on BC 29.1 in 3 runs;
 //! - corpus pull request 1909, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al, 1901's landing page without
@@ -30,7 +31,8 @@ const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-l
 /// literal controls in other slots and two of them on the sorted page with every property kind.
 const KINDS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralKinds.al");
 
-/// The probe of corpus pull request 1901 (open), whole: the literal pair beside a control with a TableRelation on the sorted
+/// The probe of corpus pull request 1901 (merged at b1b2cfab, not pinned yet), whole: the literal pair beside a control
+/// with a TableRelation on the sorted
 /// pages.
 const RELATION: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelation.al");
@@ -146,7 +148,9 @@ fn issue_10040_facts_in_any_set_beside_a_relation_on_a_sorted_page_cells() {
 /// (without Lookup and its ToolTip) or its Editable a comparison of a field of Rec. LT QH0 to LT QK0 copy the fixtures of LT QA0 and
 /// the bare landing page with one table field changed, each with the first cell of LT NT8: the Remark field a Code, the
 /// Remark field with an OnValidate of its own, the Value field a Code, and the Value field with an OnValidate of its own;
-/// LT QL0 copies the fixtures and the page of LT NT9 with the Name field a Code, with the first cell of LT NT9.
+/// LT QL0 copies the fixtures and the page of LT NT9 with the Name field a Code, with the first cell of LT NT9. The test of
+/// LT QP0 is the first cell of LT NT9 on its page with the relation of two key links and no const (2/0), a count 1722
+/// measures without the literal pair only.
 #[test]
 fn issue_10040_facts_off_the_measured_landing_page_keep_main() {
     let source = format!("{SETS}\n{RELATION}\n{FACTS}");
@@ -154,6 +158,7 @@ fn issue_10040_facts_off_the_measured_landing_page_keep_main() {
     refused(&source, "LT QG0 Nb Tests", 2, MAIN_REFUSAL);
     refused(&source, "LT QM0 Tests", 5, MAIN_REFUSAL);
     refused(&source, "LT QN0 Tests", 2, MAIN_REFUSAL);
+    refused(&source, "LT QP0 Tests", 1, MAIN_REFUSAL);
     for prefix in ["QH0", "QI0", "QJ0", "QK0", "QL0"] {
         refused(&source, &format!("LT {prefix} Tests"), 1, MAIN_REFUSAL);
     }

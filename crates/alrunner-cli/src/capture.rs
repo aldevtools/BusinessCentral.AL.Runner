@@ -1,6 +1,5 @@
 //! `captureValues` and `iterationTracking` (ADR-030): what a test's code did, as the JSON of AL Runner v2's `execute`.
 
-use crate::coverage::Label;
 use al_testrun::events::CapturedAt;
 use al_vm::{CaptureConfig, ClosedBy, Rendered};
 use serde_json::{Map, Value, json};
@@ -32,11 +31,14 @@ fn tag(m: &mut Map<String, Value>, base: u32, loop_id: Option<u32>, iteration: O
     }
 }
 
-/// Where `statement` is: its `file` (as `labels` names it), `line` and `column`, the fields of a value, a loop and a
-/// tagged message (al-runner issue 9986). Nothing when the statement has no place in a source.
-fn place(m: &mut Map<String, Value>, c: &CapturedAt, statement: u32, labels: &dyn Fn(usize, &str) -> Label) {
-    if let Some(loc) = c.locations.get(&statement) {
-        m.insert("file".into(), json!(labels(loc.app, &loc.file).absolute));
+/// Where `statement` is: its `file` (as `files` names it), `line` and `column`, the fields of a value, a loop and a
+/// tagged message (al-runner issue 9986). Nothing when the statement has no place in a source, or its app no name.
+fn place(m: &mut Map<String, Value>, c: &CapturedAt, statement: u32, files: &dyn Fn(usize, &str) -> Option<String>) {
+    let Some(loc) = c.locations.get(&statement) else {
+        return;
+    };
+    if let Some(file) = files(loc.app, &loc.file) {
+        m.insert("file".into(), json!(file));
         m.insert("line".into(), json!(loc.line));
         m.insert("column".into(), json!(loc.column));
     }
@@ -45,8 +47,8 @@ fn place(m: &mut Map<String, Value>, c: &CapturedAt, statement: u32, labels: &dy
 /// The capture of one test as v2 puts it into a test result: `capturedValues` with `captureValues`, `loops` with
 /// `iterationTracking`, and (with `iterationTracking`) `messages`, the tagged `Message` calls. Each value and message has
 /// the place of its statement, as a loop has. Loop ids are `base` and above, so the ids of a response do not repeat.
-/// `labels` names the files.
-pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, labels: &dyn Fn(usize, &str) -> Label) -> Value {
+/// `files` names the files (`coverage::AppFiles::absolute`); `None` leaves a place out.
+pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize, &str) -> Option<String>) -> Value {
     let mut out = Map::new();
     let cap = &c.captured;
     if cap.truncated {
@@ -63,7 +65,7 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, labels: &dyn Fn(usize
                 m.insert("variableName".into(), json!(v.variable));
                 m.insert("value".into(), value);
                 m.insert("statementId".into(), json!(v.statement));
-                place(&mut m, c, v.statement, labels);
+                place(&mut m, c, v.statement, files);
                 if let Some(e) = error {
                     m.insert("captureError".into(), json!(e));
                 }
@@ -81,8 +83,8 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, labels: &dyn Fn(usize
                 let mut m = Map::new();
                 m.insert("id".into(), json!(base + l.id));
                 m.insert("scope".into(), json!(l.scope));
-                place(&mut m, c, l.statement, labels);
-                if let Some(loc) = c.locations.get(&l.statement) {
+                place(&mut m, c, l.statement, files);
+                if let (Some(loc), true) = (c.locations.get(&l.statement), m.contains_key("file")) {
                     m.insert("endLine".into(), json!(loc.end_line));
                 }
                 m.insert("iterationCount".into(), json!(l.iterations.len()));
@@ -126,7 +128,7 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, labels: &dyn Fn(usize
                 m.insert("scopeName".into(), json!(msg.scope));
                 if let Some(s) = msg.statement {
                     m.insert("statementId".into(), json!(s));
-                    place(&mut m, c, s, labels);
+                    place(&mut m, c, s, files);
                 }
                 tag(&mut m, base, msg.loop_id, msg.iteration);
                 Value::Object(m)
@@ -143,11 +145,25 @@ mod tests {
     use al_testrun::events::Loc;
     use al_vm::{Captured, LoopRecord, MessageRecord, ValueRecord};
 
-    fn labels(_: usize, f: &str) -> Label {
-        Label {
-            absolute: format!("/w/{f}"),
-            relative: f.into(),
-        }
+    fn labels(_: usize, f: &str) -> Option<String> {
+        Some(format!("/w/{f}"))
+    }
+
+    /// Issue 9985, review: a statement of an app the run cannot name has no place.
+    #[test]
+    fn a_statement_of_an_app_without_a_name_has_no_place() {
+        let both = CaptureConfig {
+            values: true,
+            loops: true,
+        };
+        let j = json(&sample(), both, 0, &|_, _| None);
+        let v = &j["capturedValues"][0];
+        assert!(
+            v.get("file").is_none() && v.get("line").is_none() && v.get("column").is_none(),
+            "{v}"
+        );
+        let l = &j["loops"][0];
+        assert!(l.get("file").is_none() && l.get("endLine").is_none(), "{l}");
     }
 
     fn sample() -> CapturedAt {

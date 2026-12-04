@@ -19,8 +19,9 @@
 use super::registry::{MemberKind, Pin, RegistryMember, RegistryType};
 use crate::Session;
 use al_builtins::dotnet_sigs::{
-    AL_EXCEPTION, AL_INNER_EXCEPTION, DIVIDE_BY_ZERO_EXCEPTION, NCL_DIALOG_EXCEPTION, NCL_EVALUATE_EXCEPTION,
-    NULL_EXCEPTION, RECORD_NOT_FOUND_EXCEPTION, RUNTIME_TYPE, TEST_FIELD_EXCEPTION,
+    AL_EXCEPTION, AL_INNER_EXCEPTION, DIVIDE_BY_ZERO_EXCEPTION, METADATA_NOT_FOUND_EXCEPTION, MISSING_OBJECT_EXCEPTION,
+    NCL_DIALOG_EXCEPTION, NCL_EVALUATE_EXCEPTION, NULL_EXCEPTION, RECORD_NOT_FOUND_EXCEPTION, RUNTIME_TYPE,
+    TEST_FIELD_EXCEPTION,
 };
 use al_builtins::native::{EXC_CALL_STACK, EXC_MESSAGE, Signal, UNTRACKED_CALL_STACK, unsupported};
 use al_builtins::value::{DotNetKind, DotNetObject, Value};
@@ -293,6 +294,39 @@ fn exception(clr_name: &str) -> RegistryType {
     }
 }
 
+/// An exception of `RecordRef.Get` of a RecordId of no table (`ExceptionKind::MetadataNotFound`, `ExceptionKind::MissingObject`):
+/// `Message` and `GetType` (corpus PR 1877, RecordRefGetNoTableErrorObject.al:77-78, :128-129; assumption
+/// `recordref-get-record-id-no-table-error`).
+fn no_table_exception(clr_name: &str, get_type: super::registry::MemberFn) -> RegistryType {
+    let pin = || {
+        Pin::Corpus(
+            "tests/al-language-onprem-dotnet/dotnet/dotnet-interop/RecordRefGetNoTableErrorObject.al:77-78".into(),
+        )
+    };
+    RegistryType {
+        clr_name: clr_name.into(),
+        members: vec![
+            RegistryMember {
+                pin: pin(),
+                ..member("Message", MemberKind::Get, message)
+            },
+            RegistryMember {
+                pin: pin(),
+                ..member("GetType", MemberKind::Call, get_type)
+            },
+        ],
+    }
+}
+
+/// `GetType()` of the NavALException of RecordRef.Get of a RecordId of no table as a statement, whose type name is no CLR
+/// name ([`MISSING_OBJECT_EXCEPTION`]): NavALException (RecordRefGetNoTableErrorObject.al:128).
+fn al_exception_type(_: &mut Session, _: Option<&Rc<DotNetObject>>, _: &[Value]) -> Result<Value, Signal> {
+    Ok(Value::DotNet(Rc::new(DotNetObject::new(DotNetKind::Internal {
+        type_name: RUNTIME_TYPE.into(),
+        state: RefCell::new(vec![Value::Text(AL_EXCEPTION.into())]),
+    }))))
+}
+
 /// A member of the "no last error" object: the error of an unassigned DotNet variable, naming the declared
 /// type System.Exception (GetLastErrorObject.al:296-299, `Message`, `GetType` and `ToString`).
 fn not_instantiated(s: &mut Session, member: &str) -> Result<Value, Signal> {
@@ -342,6 +376,9 @@ pub fn types() -> Vec<RegistryType> {
                 member("GetType", MemberKind::Call, get_type),
             ],
         },
+        // The exceptions of RecordRef.Get of a RecordId of no table: their message and class are measured, nothing else.
+        no_table_exception(METADATA_NOT_FOUND_EXCEPTION, get_type),
+        no_table_exception(MISSING_OBJECT_EXCEPTION, al_exception_type),
         // The inner exception of a NavALException: only that it exists is pinned.
         RegistryType {
             clr_name: AL_INNER_EXCEPTION.into(),
