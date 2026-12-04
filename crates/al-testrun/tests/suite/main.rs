@@ -25,6 +25,7 @@ mod demo_row_tables;
 mod dependency_platform_by_id;
 mod dev_endpoint_ui;
 mod entries;
+mod moved_stub_runtime;
 mod every_test_has_a_result;
 mod execute;
 mod existing_sequence_asserterror;

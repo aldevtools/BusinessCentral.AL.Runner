@@ -46,7 +46,39 @@ codeunit 50393 "NB Stub Field"
         Row.Init();
         Row.Id := 20;
         Row."Stub Note" := 'note';
-        Row.Name := CopyStr('mem=' + Row."Stub Note", 1, 30);
         Row.Insert();
+    end;
+}
+
+// Shapes the cells do not measure: refused when the name binds the stub.
+codeunit 50395 "NB Stub Field Read"
+{
+    trigger OnRun()
+    var
+        Row: Record NB.StubRuntime."NB Ns Row";
+    begin
+        Row.Name := CopyStr(Row."Stub Note", 1, 30);
+    end;
+}
+
+codeunit 50396 "NB Stub Modify"
+{
+    trigger OnRun()
+    var
+        Row: Record NB.StubRuntime."NB Ns Row";
+    begin
+        Row.Get(10);
+        Row.Modify();
+    end;
+}
+
+codeunit 50397 "NB Stub Insert True"
+{
+    trigger OnRun()
+    var
+        Row: Record NB.StubRuntime."NB Ns Row";
+    begin
+        Row.Id := 30;
+        Row.Insert(true);
     end;
 }
