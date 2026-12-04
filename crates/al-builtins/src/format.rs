@@ -225,11 +225,13 @@ fn format_in_region(
 }
 
 /// The one language corpus PR 1862 measures translated captions in (localization/app-xliff/TranslatedCaptionsDa.al: a da-DK
-/// file, GlobalLanguage 1030; al-runner issues 10063 to 10068). The paths that serve its cells (assumptions `xliff-*` that wait
-/// for it) compare the session language with it; every other language keeps main's answer.
+/// file, GlobalLanguage 1030; al-runner issues 10063 to 10068). The caption paths that serve only its cells compare the session
+/// language with it; every other language keeps main's answer there. The Label cut (`xliff-label-cut-to-maxlength`) serves any
+/// language and does not read it.
 pub const TRANSLATED_CAPTIONS_PROBE_LANGUAGE: i32 = 1030;
 
-/// Whether session language `language` is [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`]: the one check every `xliff-*` path makes.
+/// Whether session language `language` is [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`]: the one language check of the caption paths
+/// that serve only 1030.
 pub fn under_probe_language(language: i32) -> bool {
     language == TRANSLATED_CAPTIONS_PROBE_LANGUAGE
 }

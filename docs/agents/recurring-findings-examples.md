@@ -436,7 +436,7 @@ State the pin's lines (`pinned_body::page_lines`, `table_lines`) and require the
   statement; the entry said so, the gate did not read it. `if TrySetTo(Row.Amount, 1e16) then` was served with no cell.
   Fix: `decimal_fields_of` requires `try_call` false for a TryFunction callee.
 
-## 45. A probe that scrubs a value does not pin that value (al-runner PR 10155 round 3)
+## 46. A probe that scrubs a value does not pin that value (al-runner PR 10155 round 3)
 
 - The PR served "the statement names the test codeunit" on every version and cited `RecordRefGetNoTableForms.al`, whose
   caller column goes through `ScrubCaller`, so the caller was never measured. The unscrubbed Message of

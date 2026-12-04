@@ -785,6 +785,32 @@ pub(super) fn code_stmts(program: &ir::Program, object: usize, r: usize) -> Vec<
         })
 }
 
+/// The global of host page `host` that property `name` of its control `control` returns, when that expression is one
+/// Boolean variable of the page (`Visible = ShowStatus` on a part, HiddenPartJournalShape.al:239; `Editable = ValueEditable`,
+/// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al:331).
+pub(super) fn boolean_variable_prop(
+    program: &ir::Program,
+    host: usize,
+    control: &ir::Control,
+    name: &str,
+) -> Option<usize> {
+    let (_, value) = control.props.iter().find(|(k, _)| k.eq_ignore_ascii_case(name))?;
+    let ir::PropVal::Routine(r) = value else {
+        return None;
+    };
+    match code_stmts(program, host, *r).as_slice() {
+        [ir::Stmt::Exit(Some(ir::Expr::Load(ir::Place::Global(g))))]
+            if program.objects[host]
+                .globals
+                .get(*g)
+                .is_some_and(|s| s.ty == RtType::Boolean) =>
+        {
+            Some(*g)
+        }
+        _ => None,
+    }
+}
+
 /// The statements of the nested `body` (a branch, a loop body) without the position marks.
 pub(super) fn without_pos(body: &[ir::Stmt]) -> Vec<&ir::Stmt> {
     body.iter().filter(|s| !matches!(s, ir::Stmt::Pos(_))).collect()

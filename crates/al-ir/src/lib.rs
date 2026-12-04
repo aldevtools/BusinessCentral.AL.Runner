@@ -479,9 +479,6 @@ pub struct TranslationFile {
     /// The `state` of each unit of `units`, in the same order; empty when no unit has one.
     #[serde(default)]
     pub states: Vec<UnitState>,
-    /// The `maxwidth` attribute of each unit of `units`, in the same order; empty when no unit has one.
-    #[serde(default)]
-    pub max_widths: Vec<Option<u32>>,
 }
 
 impl TranslationFile {
@@ -495,11 +492,6 @@ impl TranslationFile {
         static ABSENT: UnitState = UnitState::Absent;
         let i = self.unit_index(id)?;
         Some((self.units[i].1.as_str(), self.states.get(i).unwrap_or(&ABSENT)))
-    }
-
-    /// The `maxwidth` of unit `id`, when the file gives a text for it and the unit has one.
-    pub fn max_width(&self, id: &str) -> Option<u32> {
-        self.max_widths.get(self.unit_index(id)?).copied().flatten()
     }
 
     /// The position of unit `id` in `units`.
@@ -2203,7 +2195,8 @@ pub(crate) fn shift_stmts(stmts: &mut [Stmt], by: u32) {
 pub struct Attribute {
     pub name: String,
     pub args: Vec<Const>,
-    /// The attribute as written (`[EventSubscriber(ObjectType::Table, ...)]`).
+    /// The attribute as written (`[EventSubscriber(ObjectType::Table, ...)]`), a multiline text literal `@'...'` written as its plain
+    /// counterpart (al-syntax `ast::plain_literals`).
     pub text: String,
     /// For an `EventSubscriber` attribute: the object its publisher name names, as the compile resolved it in the subscriber's
     /// file (al-sema `Workspace::subscriber_publisher`). [`PublisherRef::NotSubscriber`] for every other attribute.

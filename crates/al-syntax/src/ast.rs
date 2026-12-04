@@ -100,6 +100,45 @@ pub fn unquote_ident(t: &str) -> String {
     }
 }
 
+/// The text of a `StringLit` token: the text between the quotes, a doubled quote read as one quote. A multiline text
+/// literal `@'...'` (one token, see the lexer) loses its `@` first and keeps the line ends of the source
+/// (PLiteralExpressions.al:152-173 LF, BuMultilineCrlf.al:23-38 CRLF). Every reader of a string literal's value reads it
+/// here; a property value or an attribute's text is first written with plain literals ([`plain_literals`]).
+pub fn string_lit_text(token: &str) -> String {
+    let t = token.strip_prefix('@').unwrap_or(token);
+    t.get(1..t.len().saturating_sub(1)).unwrap_or("").replace("''", "'")
+}
+
+/// Whether a `StringLit` token is a multiline text literal `@'...'`.
+pub fn is_verbatim_lit(token: &str) -> bool {
+    token.starts_with("@'")
+}
+
+/// `text` (a property value, an attribute as written) with each multiline text literal `@'...'` written as the plain literal
+/// `'...'` that has the same text, so the readers of property values and attribute texts read both alike. A `@` inside a
+/// literal or a quoted name stays. Corpus pull request 1892 (assumption `verbatim-literal-positions`):
+/// text/verbatim-literals/VerbatimLiteralProperties.al:21-267, captions, option captions, InitValue, const and filter
+/// values, report columns and labels, event names and handler names read as their plain counterparts.
+pub fn plain_literals(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains("@'") {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut quote: Option<char> = None;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (None, '@') if chars.peek() == Some(&'\'') => continue,
+            (None, '\'' | '"') => quote = Some(c),
+            // A doubled quote closes and opens again: the same state.
+            (Some(q), _) if c == q => quote = None,
+            _ => {}
+        }
+        out.push(c);
+    }
+    std::borrow::Cow::Owned(out)
+}
+
 /// A token read from the green tree: its kind, its text and where it starts in the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GreenTok<'a> {
@@ -390,8 +429,13 @@ const ENUM_VALUED_PROPERTIES: &[&str] = &[
 /// A property value as the readers see it. The value of an enum-valued property written as a quoted identifier loses its
 /// quotes: a quoted identifier is the identifier (corpus record/TestCodeunitMetadataVirtualTable.al:183-208, `Subtype =
 /// "Install"` reads as `Subtype = Install`; al-runner issue 6042, `FieldClass = "FlowField"`, which alc compiles and
-/// real BC calculates as a FlowField). Text values lose their attributes ([`strip_text_attributes`]).
+/// real BC calculates as a FlowField). Text values lose their attributes ([`strip_text_attributes`]). A multiline text literal
+/// reads as its plain counterpart ([`plain_literals`]).
 pub(crate) fn property_value(property: &str, text: String) -> String {
+    let text = match plain_literals(&text) {
+        std::borrow::Cow::Owned(t) => t,
+        std::borrow::Cow::Borrowed(_) => text,
+    };
     if ENUM_VALUED_PROPERTIES.iter().any(|p| p.eq_ignore_ascii_case(property)) && is_lone_quoted_ident(&text) {
         return unquote_ident(&text);
     }
@@ -1149,6 +1193,25 @@ impl Attribute {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A verbatim literal outside a literal or a quoted name loses its `@`; a `@'` inside one stays.
+    #[test]
+    fn plain_literals_rewrites_only_verbatim_literal_tokens() {
+        assert_eq!(plain_literals("@'Tab', Locked = true"), "'Tab', Locked = true");
+        assert_eq!(plain_literals("where(Kind = const(@'X'))"), "where(Kind = const('X'))");
+        assert_eq!(plain_literals("'%1', '@' + Name"), "'%1', '@' + Name");
+        assert_eq!(plain_literals("'''@' + X"), "'''@' + X");
+        assert_eq!(plain_literals("\"a@'b\", @'it''s'"), "\"a@'b\", 'it''s'");
+        assert_eq!(plain_literals("filter(@*x*)"), "filter(@*x*)");
+    }
+
+    #[test]
+    fn string_lit_text_reads_plain_and_verbatim_tokens() {
+        assert_eq!(string_lit_text("'it''s'"), "it's");
+        assert_eq!(string_lit_text("@'it''s'"), "it's");
+        assert_eq!(string_lit_text("@''"), "");
+        assert_eq!(string_lit_text("@'a\r\nb'"), "a\r\nb");
+    }
 
     /// The green-tree search for nodes of a kind gives what `descendants().filter(kind)` gives, for every kind in a sample
     /// object and from every node, a file with parse errors (empty nodes) included.

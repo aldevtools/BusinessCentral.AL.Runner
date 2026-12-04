@@ -50,10 +50,15 @@ pub(crate) struct TestCtx {
     /// What `codeunit_procedure` answers: the procedures every codeunit declares and whether it is of the app under test;
     /// `None` as for a codeunit that was not compiled.
     pub(crate) procedures: Option<(&'static [&'static str], bool)>,
+    /// What `language` answers: `None` as before any `GlobalLanguage` (1033).
+    pub(crate) language: Option<i32>,
 }
 impl FormatCtx for TestCtx {
     fn enum_name(&self, _id: u32, o: i32) -> String {
         format!("E{o}")
+    }
+    fn language(&self) -> i32 {
+        self.language.unwrap_or(1033)
     }
 }
 impl Ctx for TestCtx {
@@ -598,4 +603,31 @@ fn clear_of_a_with_events_timer_unassigns_only_a_timer() {
         Err(Signal::Unsupported(why)) => assert!(why.contains("WithEvents Timer"), "{why}"),
         other => panic!("{other:?}"),
     }
+}
+
+/// The translated Label cut (`registry::label_within_max_length`), as UTF-16 units: a text longer than MaxLength units reads
+/// its first MaxLength units (corpus PR 1880 LabelMaxLengthShapesDa.al:281-307, corpus PR 1896 at 425afaf5
+/// LabelMaxLengthGeneralDa.al:759-789); a text within MaxLength stays whole.
+fn label_cut(text: &str, max: usize) -> Vec<u16> {
+    super::registry::label_within_max_length(text.to_string(), max).units()
+}
+
+fn units(s: &str) -> Vec<u16> {
+    s.encode_utf16().collect()
+}
+
+#[test]
+fn label_cut_reads_the_first_max_length_units() {
+    assert_eq!(label_cut("Abcdef", 3), units("Abc"));
+    assert_eq!(label_cut("Abcdefgh", 6), units("Abcdef"));
+    // A pair split by the cut keeps its high half; a pair before the cut stays whole.
+    assert_eq!(label_cut("Ab\u{1F600}cd", 3), vec![65, 98, 0xD83D]);
+    assert_eq!(label_cut("Ab\u{1F600}", 3), vec![65, 98, 0xD83D]);
+    assert_eq!(label_cut("\u{1F600}abcd", 3), vec![0xD83D, 0xDE00, 97]);
+}
+
+#[test]
+fn label_cut_keeps_a_text_within_max_length() {
+    assert_eq!(label_cut("Abc", 3), units("Abc"));
+    assert_eq!(label_cut("Ab\u{1F600}", 4), units("Ab\u{1F600}"));
 }

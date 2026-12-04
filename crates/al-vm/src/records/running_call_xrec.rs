@@ -29,7 +29,7 @@
 //! procedure the shared one calls on Rec: `shared_xrec_of_own_procedure`.
 
 use super::nested_validate::{ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
-use super::xrec_route_cells::{CellChain, Subscribers, measured_cell};
+use super::xrec_route_cells::{CellChain, CodeunitValidate, RecordSince, Subscribers, measured_cell};
 use crate::records::Rec;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{self, Assumption};
@@ -73,6 +73,9 @@ struct Chain {
     copy: bool,
     assumed: bool,
     routes: bool,
+    /// The record reached the event through more transfers than the pinned cell's single raise from the trigger: only measured
+    /// by the open probe of assumption `xrec-sites-composed`.
+    composed: bool,
 }
 
 impl Chain {
@@ -85,6 +88,7 @@ impl Chain {
             copy: false,
             assumed: false,
             routes: false,
+            composed: false,
         }
     }
 }
@@ -213,6 +217,7 @@ impl Session {
             && chain.nested.as_ref().is_none_or(|inner| Rc::ptr_eq(inner, x))
             && (!chain.assumed || assumptions::hit(Assumption::XrecTableProcCallersSubscribers))
             && (!chain.routes || assumptions::hit(Assumption::XrecTableProcRoutes))
+            && (!chain.composed || assumptions::hit(Assumption::XrecSitesComposed))
         {
             return match (chain.copy, chain.read_only) {
                 (true, _) => ProcXrec::PlainWith(x.borrow().fields.clone()),
@@ -299,28 +304,54 @@ impl Session {
             callee.by_var.get(i) == Some(&true)
                 && matches!(f.locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
         });
-        if !var_param {
+        let on_run = !var_param && self.on_run_of_record(f, rc);
+        if !var_param && !on_run {
             return None;
         }
-        // A subscriber of a table event right above the trigger (a Modify in the trigger) is not the codeunit called from it.
-        if self.through_own_procedure(object, table, rc) {
-            return Some(Chain::pinned(table));
-        }
-        if subscriber {
+        if var_param {
+            // A subscriber of a table event right above the trigger (a Modify in the trigger) is not the codeunit called from it.
+            if self.through_own_procedure(object, table, rc) {
+                return Some(Chain::pinned(table));
+            }
+            if subscriber {
+                return None;
+            }
+            if let Some(trigger_object) = self.through_write_trigger(object, table, rc) {
+                return Some(Chain {
+                    copy: true,
+                    ..Chain::pinned(trigger_object)
+                });
+            }
+        } else if subscriber {
             return None;
         }
-        if let Some(trigger_object) = self.through_write_trigger(object, table, rc) {
-            return Some(Chain {
-                copy: true,
-                ..Chain::pinned(trigger_object)
-            });
-        }
-        let (trigger_object, assumed, routes) = self.straight_from_trigger(object, table, rc)?;
+        // The pinned cells call a plain codeunit procedure or, from the test, a TryFunction with the record by `var`
+        // (record/validate/XRecTableProcThroughSubscriber.al:1176); the OnRun of `Codeunit.Run(Rec)` is a transfer corpus PR
+        // 1885 measured (`measured_transfers_between`), composed.
+        let try_function = Self::has_attribute(callee, "TryFunction");
+        let frame = (on_run, usize::from(try_function));
+        let (trigger_object, assumed, routes, composed) = self.straight_from_trigger(object, table, rc, frame)?;
         Some(Chain {
             assumed,
             routes,
+            composed,
             ..Chain::pinned(trigger_object)
         })
+    }
+
+    /// Whether frame `f` runs the `OnRun` of a codeunit that is no test codeunit, whose Rec (its TableNo record) is `rc`: the
+    /// record `Codeunit.Run(Rec)` handed it by reference (`codeunit_run` in transactions.rs). Corpus PR 1885
+    /// record/validate/XRecFramesToRaise.al:308 (`Get_CodeunitRun`), :343 (`Committed_CodeunitRunUsed`): the OnRun and the
+    /// table procedures it calls on Rec read the field trigger's xRec.
+    fn on_run_of_record(&self, f: &Frame, rc: &Rec) -> bool {
+        let ob = &self.engine.program.objects[f.object];
+        let r = &ob.routines[f.routine];
+        self.measured_codeunit(f.object)
+            && r.is_trigger
+            && r.name.eq_ignore_ascii_case("OnRun")
+            && ob.rec_slot.is_some_and(
+                |s| matches!(f.instance.borrow().globals.get(s), Some(Value::Record(own)) if Rc::ptr_eq(own, rc)),
+            )
     }
 
     /// The chain record/validate/XRecTableProcThroughCodeunit.al pins (`Way3_*` and `Way4_*`, :365-414): `object` is the table
@@ -379,8 +410,17 @@ impl Session {
     /// :764, :780). Which facts are
     /// only assumed (`cell_facts`). Or the OnValidate of a field of a table extension calls the codeunit, which calls a
     /// procedure of the table, the facts all pinned (`ExtField_Codeunit_BaseProc` :669, `ValidateExtAndObserve` :657): the
-    /// extension's xRec. The object whose trigger runs, and which facts are only assumed.
-    fn straight_from_trigger(&self, object: usize, table: usize, rc: &Rec) -> Option<(usize, bool, bool)> {
+    /// extension's xRec. `frame`: whether the codeunit frame is a composed transfer (an OnRun, from a base field only), and
+    /// how many TryFunction frames run above the trigger; a TryFunction under assumed callers is composed too (corpus PR 1885
+    /// record/validate/XRecFramesToRaise.al:369, :391: the pinned TryFunction cell :1176 runs from the test). The object whose
+    /// trigger runs, which facts are only assumed, and whether composed (`cell_facts`, or the frame).
+    fn straight_from_trigger(
+        &self,
+        object: usize,
+        table: usize,
+        rc: &Rec,
+        (frame_composed, tries_above): (bool, usize),
+    ) -> Option<(usize, bool, bool, bool)> {
         let n = self.frames.len();
         let trigger_object = self.frames[n - 2];
         let ext_field = object == table && self.ext_field_on_validate_at(table, n - 2);
@@ -392,11 +432,13 @@ impl Session {
         if !shape {
             return None;
         }
-        let (assumed, routes) = self.cell_facts(rc, self.frames[n - 1], n - 2, n - 2, CellChain::Straight)?;
-        if ext_field && (assumed || routes) {
+        let (assumed, routes, steps) =
+            self.cell_facts(rc, self.frames[n - 1], (n - 2, n - 2, tries_above), CellChain::Straight)?;
+        let composed = steps || frame_composed || (assumed && tries_above > 0);
+        if ext_field && (assumed || routes || composed) {
             return None;
         }
-        Some((trigger_object, assumed, routes))
+        Some((trigger_object, assumed, routes, composed))
     }
 
     /// Whether frame `i` runs the OnValidate trigger of a field of a table extension of table `table`, not as an event.
@@ -493,8 +535,15 @@ impl Session {
     ///   other combinations through assumption `xrec-table-proc-routes` (record/validate/XRecTableProcRoutes.al, corpus PR
     ///   1583).
     ///
-    /// Whether a fact is only assumed by `xrec-table-proc-callers-subscribers`, and whether by `xrec-table-proc-routes`.
-    fn cell_facts(&self, rc: &Rec, cu: usize, trigger: usize, caller: usize, chain: CellChain) -> Option<(bool, bool)> {
+    /// Whether a fact is only assumed by `xrec-table-proc-callers-subscribers`, whether by `xrec-table-proc-routes`, and whether
+    /// the record went through composed steps (`CodeunitValidate::Steps`, `xrec-sites-composed`).
+    fn cell_facts(
+        &self,
+        rc: &Rec,
+        cu: usize,
+        (trigger, caller, tries_above): (usize, usize, usize),
+        chain: CellChain,
+    ) -> Option<(bool, bool, bool)> {
         let handle = Rc::as_ptr(rc) as usize;
         let run = self
             .validate_sites
@@ -503,10 +552,20 @@ impl Session {
         if self.engine.object_facts[cu].single_instance || caller == 0 {
             return None;
         }
-        let since = self.record_since(run, rc, trigger, caller, chain)?;
         let table = rc.borrow().table as usize;
-        let callers = self.validate_callers(caller, matches!(chain, CellChain::Subscriber(_)), table)?;
-        measured_cell(chain, since, callers, self.outer_nest(run, caller))
+        let subscriber = matches!(chain, CellChain::Subscriber(_));
+        let callers = self.validate_callers(caller, subscriber, table, tries_above)?;
+        let nest = self.outer_nest(run, caller);
+        let steps = RecordSince::ValidatedByCodeunit(CodeunitValidate::Steps);
+        // The pinned answer first; where no cell has the record's state for these callers, the composed steps.
+        if let Some(since) = self.record_since(run, rc, trigger, caller, chain)
+            && let Some((assumed, routes)) = measured_cell(chain, since, callers, nest)
+        {
+            return Some((assumed, routes, since == steps));
+        }
+        let (assumed, routes) = (self.validated_by_codeunit_steps(run, rc, trigger, caller, chain))
+            .then(|| measured_cell(chain, steps, callers, nest))??;
+        Some((assumed, routes, true))
     }
 
     /// Whether the frames below frame `caller` (the outermost Validate's trigger) are the callers record/validate/
@@ -520,17 +579,17 @@ impl Session {
     /// codeunit's OnRun as a statement (`Sub_FromCodeunitRun`, `Nested_FromCodeunitRun`) and a report's OnAfterGetRecord that
     /// runs one, as a statement or guarded (`Sub_FromReportThroughCodeunitRun`, `Sub_FromReportThroughGuardedCodeunitRun`,
     /// `Nested_MaintainLineFromReportThroughGuardedCodeunitRun`).
-    pub(super) fn callers_assumed(&self, caller: usize, subscriber: bool) -> bool {
+    /// `tries_above`: the TryFunction frames above `caller` that the caller's chain admitted as measured transfers
+    /// (`measured_transfers_between`, `measured_chain`); the try depth counts them too.
+    pub(super) fn callers_assumed(&self, caller: usize, subscriber: bool, tries_above: usize) -> bool {
         let base = self.test_frame_base();
         if caller <= base || caller > self.frames.len() || self.call_stack.len() != self.frames.len() {
             return false;
         }
         let objects = &self.engine.program.objects;
-        let tries = (base..caller)
-            .filter(|&i| Self::has_attribute(self.routine_at(i).1, "TryFunction"))
-            .count();
+        let tries = self.try_frames(base..caller);
         Self::is_test_codeunit(&objects[self.frames[base]])
-            && self.tx.try_depth == tries
+            && self.tx.try_depth == tries + tries_above
             && (base..caller).all(|i| self.caller_frame_measured(i, base, caller, subscriber))
     }
 
@@ -605,16 +664,23 @@ impl Session {
                 .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("Test"))
     }
 
-    /// The subscriber of an integration event of the table, raised by the table's field OnValidate, calls a procedure of the
-    /// table or of one of its table extensions on the record the event hands it by `var`: the trigger's xRec
-    /// (record/validate/XRecTableProcThroughSubscriber.al:528-576, :722, :796, :886-922). Every fact by equality:
-    /// - frame `f` runs a subscriber of a codeunit that is not bound manually; below it the publisher's event frame, a procedure
-    ///   of the table marked `[IntegrationEvent(false, false)]`, whose one or two parameters are all `var`, the first being `rc`
-    ///   and the second a record of another table; below that the table's field OnValidate;
-    /// - the subscriber declares the publisher's parameters, all `var`;
-    /// - either the Validate is the one `Record.Validate` AL code called on the record, whose trigger is that frame; or
-    ///   `nested_by_own_code` nested it (record/validate/XRecTableProcThroughSubscriber.al:590-618, :663-718, :750, :813, :832,
-    ///   :1084, :1098, :1112, :1126) and `nested_xrecs_untouched` holds.
+    /// The subscriber of an event calls a procedure of the table or of one of its table extensions on a record the event hands it
+    /// by `var` while a Validate runs on that record: the Validate's xRec. Composed of measured steps, the call stack not read:
+    /// - the source, a call into a table procedure from other code on a record whose field OnValidate runs, shares that
+    ///   trigger's xRec (record/validate/XRecTableProcThroughSubscriber.al:528-576, :722, :796, :886-922);
+    /// - the transfer that brings the record to the subscriber: the raise of an `[IntegrationEvent(false, false)]` procedure of
+    ///   the table (a platform event, such as a table event of a Modify, is a source of its own), handled by a subscriber of a
+    ///   codeunit not bound manually that declares the publisher's parameters with their `var` marks, its first parameter `rc`
+    ///   by `var`. Pinned: the raise straight from the trigger with `pinned_event_params`. Composed, assumption
+    ///   `xrec-sites-composed`: a raise from a procedure the trigger calls on the record (its own table's, or a codeunit's with
+    ///   the record by `var`), or other parameters (corpus PR 1885 at 7983054f1, XRecSitesCustomerTests.al:123-377 (var Rec,
+    ///   var IsHandled) and XRecSitesVendorTests.al (var Rec, var IsHandled, CurrFieldNo by value), the event raised in
+    ///   procedure VATRegistrationValidation, which the OnValidate calls). A manually bound subscriber, composed, in the layout
+    ///   `manual_binding_measured` reads, as the one subscriber that runs (`sole_running_subscriber`);
+    /// - the Validate is the newest on the record's handle (`validate_sites`), its trigger the table's field OnValidate; either
+    ///   the one `Record.Validate` AL code called on the record, or one `nested_by_own_code` nested
+    ///   (record/validate/XRecTableProcThroughSubscriber.al:590-618, :663-718, :750, :813, :832, :1084, :1098, :1112, :1126) with
+    ///   `nested_xrecs_untouched`.
     ///
     /// Whatever the buffer: the xRec is the record before the Validate, not the stored row, on every buffer the probes tried
     /// (here: after Insert, Get, FindFirst, FindLast, FindSet, Find('='), Next, FindLast then Init with a new key, on a fresh and
@@ -624,7 +690,7 @@ impl Session {
     /// The chain, with the nested Validate's xRec in the second case.
     fn through_subscriber(&self, object: usize, table: usize, rc: &Rec, f: &Frame) -> Option<Chain> {
         let n = self.frames.len();
-        if n < 3 || !self.table_or_its_extension(object, table) {
+        if n < 2 || !self.table_or_its_extension(object, table) {
             return None;
         }
         let objects = &self.engine.program.objects;
@@ -632,25 +698,37 @@ impl Session {
         let (pub_o, pub_frame) = (self.frames[n - 2], self.call_stack[n - 2]);
         let subscriber = &objects[cu].routines[sub_frame.routine];
         let publisher = &objects[pub_o].routines[pub_frame.routine];
-        let all_var = |r: &Routine| (0..r.params).all(|i| r.by_var.get(i) == Some(&true));
-        let second_is_other_table = publisher.params < 2
-            || matches!(publisher.locals.get(1).map(|s| &s.ty), Some(RtType::Record(t, _)) if *t as usize != table);
-        let shape = pub_o == table
-            && pub_frame.event
-            && Self::integration_event_measured(publisher)
-            && (1..=2).contains(&publisher.params)
-            && all_var(publisher)
-            && second_is_other_table
-            && !self.engine.object_facts[cu].manual_subscriber
-            && subscriber.params == publisher.params
-            && all_var(subscriber)
-            && matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
-            && self.field_on_validate_at(table, n - 3);
-        if !shape {
+        let declares_publisher = subscriber.params == publisher.params
+            && (0..publisher.params).all(|i| subscriber.by_var.get(i) == publisher.by_var.get(i));
+        let reads_first = subscriber.by_var.first() == Some(&true)
+            && matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc));
+        let handle = Rc::as_ptr(rc) as usize;
+        let trigger = self.validate_sites.iter().rev().find(|v| v.handle == handle)?.depth;
+        let publisher_kind = pub_o == table || self.measured_codeunit(pub_o);
+        let raised = publisher_kind && pub_frame.event && Self::integration_event_measured(publisher);
+        let bound_statically = !self.engine.object_facts[cu].manual_subscriber;
+        let manual = !bound_statically
+            && object == table
+            && self.manual_binding_measured((cu, pub_o), subscriber, table, rc, trigger)
+            && Self::rec_params_of(publisher, table);
+        if !(raised
+            && (bound_statically || manual)
+            && declares_publisher
+            && reads_first
+            && trigger < n - 2
+            && self.field_on_validate_at(table, trigger)
+            && self.measured_transfers_between(table, trigger, n - 2))
+        {
             return None;
         }
-        let two_subscribers = self.subscribers_measured(pub_o, publisher)?;
-        let handle = Rc::as_ptr(rc) as usize;
+        // A manually bound reader: the one subscriber that runs (`sole_running_subscriber`).
+        let two_subscribers = match manual {
+            true => self.sole_running_subscriber(pub_o, publisher).then_some(false)?,
+            false => self.subscribers_measured(pub_o, publisher)?,
+        };
+        let tries_above = self.try_frames((trigger + 1)..(n - 2));
+        // The pinned cells raise the event in the trigger itself, with `pinned_event_params`; anything else is composed.
+        let composed = manual || n - 2 != trigger + 1 || pub_o != table || !Self::pinned_event_params(publisher, table);
         let chain = CellChain::Subscriber(match two_subscribers {
             false => Subscribers::One,
             true if self.routes_subscriber_set(handle, (pub_o, pub_frame.routine), (cu, sub_frame.routine)) => {
@@ -658,16 +736,17 @@ impl Session {
             }
             true => Subscribers::Two,
         });
-        if self.sole_validate_from_al_at(handle, n - 3) {
-            let (assumed, routes) = self.cell_facts(rc, cu, n - 3, n - 3, chain)?;
+        if self.sole_validate_from_al_at(handle, trigger) {
+            let (assumed, routes, _) = self.cell_facts(rc, cu, (trigger, trigger, tries_above), chain)?;
             return Some(Chain {
                 assumed: assumed || two_subscribers,
                 routes,
+                composed,
                 ..Chain::pinned(table)
             });
         }
-        let (outer, inner) = self.nested_by_own_code(table, handle, n - 3)?;
-        let (assumed, routes) = self.cell_facts(rc, cu, n - 3, outer.depth, chain)?;
+        let (outer, inner) = self.nested_by_own_code(table, handle, trigger)?;
+        let (assumed, routes, _) = self.cell_facts(rc, cu, (trigger, outer.depth, tries_above), chain)?;
         // One xRec for both Validates (`nested_validate_xrec`): shared as a non-nested one is.
         let one_xrec = Rc::ptr_eq(&outer.xrec, &inner.xrec);
         (one_xrec || self.nested_xrecs_untouched(handle, &outer.xrec, &inner.xrec)).then(|| Chain {
@@ -675,8 +754,152 @@ impl Session {
             read_only: !one_xrec,
             assumed: assumed || two_subscribers,
             routes,
+            composed,
             ..Chain::pinned(table)
         })
+    }
+
+    /// Whether every frame between frame `trigger` and frame `publisher` is a transfer of the record that corpus PR 1885's probe
+    /// of review round 1 measured keeping the trigger's xRec (assumption `xrec-sites-composed`), each read at its own frame:
+    /// - a procedure of the table or of one of its extensions that is no trigger, called on the record (`plain_proc_xrec`
+    ///   notes a call on another record), or the frame of an `[IntegrationEvent(false, false)]` publisher of the table;
+    /// - in a codeunit that is no test codeunit, not reached through an interface: a procedure with the record by `var`, a
+    ///   TryFunction with it by `var` (its result used or not), the `OnRun` of `Codeunit.Run(Rec)`, a subscriber, not bound
+    ///   manually, of an event raised on the way, or the frame of an `[IntegrationEvent(false, false)]` publisher.
+    ///
+    /// A copy of the record by value has another handle, so the raise is no longer on the Validate's record (`validate_sites`):
+    /// BC gives that copy a blank xRec, and main's answer runs. Every other frame (a page, a report, an XmlPort, another
+    /// trigger, an interface call) keeps main's answer.
+    fn measured_transfers_between(&self, table: usize, trigger: usize, publisher: usize) -> bool {
+        ((trigger + 1)..publisher).all(|d| {
+            let (o, frame) = (self.frames[d], self.call_stack[d]);
+            let r = self.routine_at(d).1;
+            let event_frame = frame.event && Self::integration_event_measured(r);
+            if self.iface_frames.contains(&d) {
+                false
+            } else if self.table_or_its_extension(o, table) {
+                let on_the_record = !self.plain_proc_xrec.iter().any(|(_, depth, _)| *depth == d + 1);
+                event_frame || (!frame.event && !r.is_trigger && on_the_record)
+            } else if self.measured_codeunit(o) {
+                let static_subscriber = !self.call_stack[d - 1].event || !self.engine.object_facts[o].manual_subscriber;
+                event_frame
+                    || (!frame.event && static_subscriber && (!r.is_trigger || r.name.eq_ignore_ascii_case("OnRun")))
+            } else {
+                false
+            }
+        })
+    }
+
+    /// Whether manually bound subscriber `sub` of codeunit `cu` (SingleInstance or not) runs in the layout corpus PR 1891's probe
+    /// measured keeping the Validate's xRec, as a static subscriber does (assumption `xrec-sites-composed`;
+    /// events/xrec-manual-binding/XRecManualBindTrigValTests.al:56 one instance, :108 two, XRecManualBindTrigSITests.al
+    /// SingleInstance; with `Modify(false)` XRecManualBindTrigValMTests.al:57): the table outside Microsoft's apps, in the app
+    /// under test with the subscriber's and the publisher's codeunits; the record not temporary; the one Validate AL code called on it (no nested one); every
+    /// binding of `cu` made by a `BindSubscription` of the running test codeunit, no subscriber running; and the subscriber's
+    /// record touched by procedures of the table, field writes and `Modify(false)` only.
+    fn manual_binding_measured(
+        &self,
+        (cu, pub_o): (usize, usize),
+        sub: &Routine,
+        table: usize,
+        rc: &Rec,
+        trigger: usize,
+    ) -> bool {
+        let objects = &self.engine.program.objects;
+        let app = objects[table].app;
+        let under_test = self
+            .engine
+            .program
+            .apps
+            .get(app as usize)
+            .is_some_and(|a| !a.dependency);
+        let bound_here = |b: &crate::dispatch::Binding| {
+            b.instance.upgrade().is_none_or(|i| i.borrow().object as usize != cu)
+                || (b.outside_subscriber
+                    && b.bound_in.is_some_and(|at| {
+                        self.call_stack.get(at.frame).is_some_and(|c| c.serial == at.serial)
+                            && Self::is_test_codeunit(&objects[self.frames[at.frame]])
+                    }))
+        };
+        let same_app = objects[cu].app == app && objects[pub_o].app == app;
+        (under_test, same_app, self.of_microsoft_app(app), rc.borrow().temporary) == (true, true, false, false)
+            && self.sole_validate_from_al_at(Rc::as_ptr(rc) as usize, trigger)
+            && self.events.bindings.iter().all(bound_here)
+            && Self::record_touched_as_measured(sub, table)
+    }
+
+    /// Whether routine `sub` touches its first parameter only as the subscribers of corpus PR 1891 do: calls of procedures of
+    /// table `table` on it, writes of its fields and `Modify(false)` (XRecManualBindTrigObjects.al, codeunit 78163).
+    fn record_touched_as_measured(sub: &Routine, table: usize) -> bool {
+        use al_ir::{Arg, Const, Expr};
+        let first = |p: &al_ir::Place| matches!(p, al_ir::Place::Local(0));
+        let first_arg = |a: &Arg| matches!(a, Arg::Ref(p) | Arg::Value(Expr::Load(p)) if first(p));
+        let mut measured = true;
+        al_ir::types::for_each_expr_post(sub.body.stmts(), &mut |e| match e {
+            Expr::Call {
+                object, instance, args, ..
+            } => {
+                let on_first = matches!(instance.as_deref(), Some(Expr::Load(p)) if first(p));
+                measured &= (on_first && *object == table) || !args.iter().any(first_arg);
+            }
+            Expr::Builtin { id, receiver, args, .. } if receiver.as_deref().is_some_and(first_arg) => {
+                measured &= *id == al_builtins::builtin_id::ids::RECORD_MODIFY_1
+                    && matches!(args.as_slice(), [Arg::Value(Expr::Const(Const::Boolean(false)))]);
+            }
+            Expr::Builtin { args, .. } | Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => {
+                measured &= !args.iter().any(first_arg);
+            }
+            _ => {}
+        });
+        measured
+    }
+
+    /// Whether event `publisher` has one or two parameters, each a record of table `table` by `var` (`(var Rec)`, or
+    /// `(var Rec, var xRec)`: XRecManualBindTrigValTests.al:169).
+    fn rec_params_of(publisher: &Routine, table: usize) -> bool {
+        (1..=2).contains(&publisher.params) && (0..publisher.params).all(|i| {
+            publisher.by_var.get(i) == Some(&true)
+                && matches!(publisher.locals.get(i).map(|s| &s.ty), Some(RtType::Record(t, _)) if *t as usize == table)
+        })
+    }
+
+    /// How many of the frames `depths` run a TryFunction.
+    fn try_frames(&self, depths: std::ops::Range<usize>) -> usize {
+        depths
+            .filter(|&d| Self::has_attribute(self.routine_at(d).1, "TryFunction"))
+            .count()
+    }
+
+    /// Whether object `o` is a codeunit that is no test codeunit: the codeunits of the transfers
+    /// `measured_transfers_between` reads (corpus PR 1885's probe ran its procedures, subscribers and publishers in a plain
+    /// codeunit).
+    fn measured_codeunit(&self, o: usize) -> bool {
+        let ob = &self.engine.program.objects[o];
+        ob.kind == ObjKind::Codeunit && !Self::is_test_codeunit(ob)
+    }
+
+    /// Whether the parameters of event `publisher` of table `table` are the ones the cells measured
+    /// (record/validate/XRecTableProcThroughSubscriber.al:528-576, :722): one or two, all `var`, the
+    /// second a record of another table.
+    fn pinned_event_params(publisher: &Routine, table: usize) -> bool {
+        let second_is_other_table = publisher.params < 2
+            || matches!(publisher.locals.get(1).map(|s| &s.ty), Some(RtType::Record(t, _)) if *t as usize != table);
+        (1..=2).contains(&publisher.params)
+            && (0..publisher.params).all(|i| publisher.by_var.get(i) == Some(&true))
+            && second_is_other_table
+    }
+
+    /// Whether one subscriber of event `publisher` of object `publisher_o` runs: the static ones and those of a manual codeunit
+    /// with a live binding (`BindSubscription`) count, a manual codeunit with no binding receives no event. Corpus PR 1891's
+    /// cells raise each event to one static and two manual subscribers of which only the reader touches the record
+    /// (events/xrec-manual-binding/XRecManualBindTrigObjects.al, codeunit 78163); one running subscriber composes from them
+    /// (assumption `xrec-sites-composed`).
+    fn sole_running_subscriber(&self, publisher_o: usize, publisher: &Routine) -> bool {
+        let runs = |s: &&crate::events::Subscriber| {
+            !self.engine.object_facts[s.object].manual_subscriber || self.is_bound_object(s.object)
+        };
+        self.subscribers_of(publisher_o, publisher)
+            .is_some_and(|subs| subs.iter().filter(runs).count() == 1)
     }
 
     /// Whether the event `publisher` of object `publisher_o` has the subscribers the cells measured: one (each event of

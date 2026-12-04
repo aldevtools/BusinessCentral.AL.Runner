@@ -14,6 +14,7 @@ mod option_blank;
 mod option_text;
 mod platform_options;
 mod short_us_date;
+mod table_filter_names;
 mod translated_caption;
 use crate::describe::Describe;
 use crate::format::day_from_civil;
@@ -1776,9 +1777,9 @@ pub fn evaluate_typed(
 /// `Evaluate(TableFilterField, Text)` (al-runner issues 5998 and 6006), pinned by corpus:"W4 Platform Tests" (writer SI:
 /// TableFilterEvaluate_AcceptedForms, _RejectedForms, _ErrorsAsStatement, _StoredValue; writer SR: TableFilterEvaluate_SeveralCodeFields,
 /// _SrMultiFieldForms, _SrSecondFieldTypes, _SrExpressionForms, _SrRejectedForms, _SrStoredSpaceValue). The text is
-/// `<table>: <field>=<filter>,<field>=<filter>`: the table by its name in any casing, quoted or by number (not by caption); `:`
-/// with or without a space; the conditions split at each comma, trimmed, a trailing comma dropped; each field by name or caption
-/// in any casing, quoted or not. The stored value names the table by its name and each field by its caption, the conditions in
+/// `<table>: <field>=<filter>,<field>=<filter>`: the table by its name in any casing, quoted or by number (not by caption), else by
+/// a prefix of its name (`Ctx::table_filter_table`); `:` with or without a space; the conditions split at each comma, trimmed, a
+/// trailing comma dropped; each field by name, caption, number or prefix, quoted or not ([`table_filter_names::field`]). The stored value names the table by its name and each field by its caption, the conditions in
 /// the order of their field numbers (a field given twice keeps both), joined by a comma alone; Format with 0 and 9 gives it
 /// back. The empty text stores the empty value. Each filter is read by [`table_filter_value`]; a form it does not know, another
 /// field type and every format number but 0 and 9 are refused.
@@ -1792,10 +1793,11 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
         return refuse("format number");
     }
     let ret_used = c.ret_used();
+    let language = c.session_locale().map_or(1033, |l| l.0);
     // A rejected text: with the result used false and the error as the last one, else the error.
-    let reject = |c: &mut dyn Ctx, more: &str, code: &str| -> Result<Value, Signal> {
+    let fail = |c: &mut dyn Ctx, message: String, code: &str| -> Result<Value, Signal> {
         let e = crate::native::AlError {
-            message: format!("The value \"{text}\" can't be evaluated into type TableFilter.{more}"),
+            message,
             code: code.into(),
             ..Default::default()
         };
@@ -1805,6 +1807,7 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
         }
         Err(Signal::Error(Box::new(e)))
     };
+    let reject = |c: &mut dyn Ctx, more: &str, code: &str| fail(c, table_filter_names::english(text, more), code);
     if text.is_empty() {
         return Ok(store_table_filter(a, ""));
     }
@@ -1817,17 +1820,22 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
         .and_then(|t| t.strip_suffix('"'))
         .unwrap_or(table);
     let def = match c.table_filter_table(table) {
-        Some(Ok(Some(def))) => def,
-        // An unknown table name: the whole text is pinned by corpus:"LT Y88 XmlPort Probes"/Y88_EvaluateTableFilter_UnqualifiedErrorText (Y88_EvaluateTableFilter_
-        // UnknownTableErrorText, 27-29), see `metadata_not_found_text`.
-        Some(Ok(None)) if table.parse::<i64>().is_err() => {
-            return reject(
+        Some(Ok(crate::native::TableFilterLookup::Table(def))) => def,
+        // A table part that names no table (table_filter_names::unknown_table).
+        Some(Ok(crate::native::TableFilterLookup::NoTable)) => {
+            return fail(
                 c,
-                &format!(" {}", crate::metadata_not_found::metadata_not_found_text(-1)),
+                table_filter_names::unknown_table(text, table_filter_names::UnknownTable::of(table), language),
                 "Evaluate:MetadataNotFound",
             );
         }
-        Some(Ok(None)) => return reject(c, "", "Evaluate:MetadataNotFound"),
+        Some(Ok(crate::native::TableFilterLookup::KeepMain)) => {
+            return fail(
+                c,
+                table_filter_names::keep_main(text, table),
+                "Evaluate:MetadataNotFound",
+            );
+        }
         Some(Err(e)) => return Err(e),
         None => return unsupported("Evaluate into TableFilter without a program"),
     };
@@ -1865,69 +1873,13 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
             .strip_prefix('"')
             .and_then(|f| f.strip_suffix('"'))
             .unwrap_or(field);
-        let mut by_name = def.fields.iter().filter(|f| f.name.eq_ignore_ascii_case(field));
-        let found = match (by_name.next(), by_name.next()) {
-            (Some(f), None) => Some(f),
-            (Some(_), Some(_)) => return refuse("a field name two fields have"),
-            (None, _) => {
-                let mut by_caption = def
-                    .fields
-                    .iter()
-                    .filter(|f| f.caption.as_ref().is_ok_and(|c| c.eq_ignore_ascii_case(field)));
-                match (by_caption.next(), by_caption.next()) {
-                    (Some(f), None) => Some(f),
-                    (Some(_), Some(_)) => return refuse("a field caption two fields have"),
-                    // The declared Caption of a field with a CaptionClass is not pinned as a field of the text.
-                    (None, _)
-                        if def
-                            .fields
-                            .iter()
-                            .any(|f| f.class_caption.as_ref().is_some_and(|c| c.eq_ignore_ascii_case(field))) =>
-                    {
-                        return refuse("the declared caption of a field with a CaptionClass");
-                    }
-                    (None, _) => None,
-                }
+        let f = match table_filter_names::field(&def, field) {
+            Ok(Some(f)) => f,
+            Ok(None) => {
+                let message = table_filter_names::field_not_found(text, field, &def, language);
+                return fail(c, message, "Evaluate:FieldNotFound");
             }
-        };
-        // A field by its number when no name or caption matches (corpus:"TableFilter Evaluate Tests"/TableFilter_Evaluate_NumericIds_NormalizesValue
-        // TableFilter_Evaluate_NumericIds_NormalizesValue: `67021: 2=1`). A number no field has is not pinned.
-        let found = match found {
-            None if !field.is_empty() && field.chars().all(|ch| ch.is_ascii_digit()) => {
-                match field
-                    .parse::<u32>()
-                    .ok()
-                    .and_then(|n| def.fields.iter().find(|f| f.number == n))
-                {
-                    Some(f) => Some(f),
-                    None => return refuse("a field number no field has"),
-                }
-            }
-            found => found,
-        };
-        let Some(f) = found else {
-            // The system fields' captions are refused; they are named as their names (SystemId, SystemCreatedAt, ...).
-            // A field with a literal CaptionClass is not found by the caption it resolves to: `Displayed Price`, which a bound
-            // OnResolveCaptionClass subscriber gives for `Nominal Price`, is an unknown field (format-evaluate/tablefilter-neutral/
-            // TableFilterEnumForms.al:551 TableFilter_Evaluate_ResolvedCaptionClass_RejectsUnknownField, pinned by corpus PR 1157).
-            if def
-                .fields
-                .iter()
-                .any(|f| f.caption.is_err() && f.class_caption.is_none() && f.number < 2_000_000_000)
-            {
-                return refuse("an unknown field of a table whose captions are refused");
-            }
-            if def.fields.iter().any(|f| f.class_caption.is_some()) {
-                crate::assumptions::assume(crate::assumptions::Assumption::TablefilterCaptionClassDeclared);
-            }
-            return reject(
-                c,
-                &format!(
-                    " The supplied field number '{field}' cannot be found in the '{}' table.",
-                    def.caption
-                ),
-                "Evaluate:FieldNotFound",
-            );
+            Err(why) => return refuse(&why),
         };
         let caption = match (&f.caption, &f.class_caption) {
             (Ok(caption), _) => caption.clone(),
@@ -2122,6 +2074,13 @@ fn table_filter_value(f: &crate::native::TableFilterField, value: &str) -> Resul
             crate::assumptions::assume(crate::assumptions::Assumption::TablefilterDecimalAtLeastKept);
             Ok(Ok(v.to_string()))
         }
+        // Decimal values the probe measured (corpus PR 1890, format-evaluate/tablefilter-neutral/TableFilterNameResolveR1.al:864
+        // Decimal_Digits and :903 Decimal_Digits_Format9; TableFilterNameResolve.al:348 FieldName_Caption_Forms `Amount=5`), under
+        // the assumption tablefilter-name-forms ([`table_filter_decimal`]).
+        RtType::Decimal if table_filter_decimal(v).is_some() => {
+            crate::assumptions::assume(crate::assumptions::Assumption::TablefilterNameForms);
+            Ok(Ok(table_filter_decimal(v).unwrap_or_default()))
+        }
         // Option and Enum members, one or in a list, `<>` or a range (crate::evaluate_table_filter_member).
         RtType::Option(_) | RtType::Enum(_) => {
             let members = match &f.options {
@@ -2146,6 +2105,32 @@ fn table_filter_value(f: &crate::native::TableFilterField, value: &str) -> Resul
         }
         _ => refuse(),
     }
+}
+
+/// A Decimal TableFilter value as BC stores it: one number of at most two digits before and two after the point, with an
+/// optional minus, normalized (`00` gives `0`, `09` gives `9`, `9.90` gives `9.9`, `-9`, `0.5`, `10`); or one digit after `<>`
+/// or `>`, or two one-digit numbers around `..` or `|`, as written (`0..9`, `<>0`, `0|9`, `>9`). Longer numbers may be grouped
+/// and other forms are not measured: `None`.
+fn table_filter_decimal(v: &str) -> Option<String> {
+    let digit = |d: &str| d.len() == 1 && d.bytes().all(|b| b.is_ascii_digit());
+    let as_written = v.strip_prefix("<>").or_else(|| v.strip_prefix('>')).is_some_and(digit)
+        || v.split_once("..")
+            .or_else(|| v.split_once('|'))
+            .is_some_and(|(l, r)| digit(l) && digit(r));
+    if as_written {
+        return Some(v.to_string());
+    }
+    let unsigned = v.strip_prefix('-').unwrap_or(v);
+    let (int, frac) = unsigned.split_once('.').unwrap_or((unsigned, ""));
+    let digits = |d: &str, min: usize| (min..=2).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit());
+    if !digits(int, 1) || !(digits(frac, 1) || !unsigned.contains('.')) {
+        return None;
+    }
+    // `-0` is not measured.
+    v.parse::<Decimal>()
+        .ok()
+        .filter(|d| !(d.is_zero() && v.starts_with('-')))
+        .map(|d| d.normalize().to_string())
 }
 
 /// The TableFilter field `a[0]` holds `text`; Evaluate answers true.

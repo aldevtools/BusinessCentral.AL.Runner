@@ -548,18 +548,18 @@ impl Lowerer<'_> {
         self.label_read_xliff(text, translatable, object, None, None)
     }
 
-    /// The XLIFF unit id of the local (or `global`) Label `name`, where it is known, and its `MaxLength` for a global Label of
-    /// a codeunit: the one shape corpus PR 1862 LabelsWithMaxLength measures (assumption `xliff-label-cut-to-maxlength`). A
-    /// local Label and a Label of another object kind pass no MaxLength and keep the whole text.
+    /// The XLIFF unit id of the local (or `global`) Label `name`, where it is known, and its `MaxLength` when it declares one
+    /// (al-builtins `label_within_max_length` cuts a longer translation to it).
     fn label_unit(&self, name: &str, global: bool) -> (Option<String>, Option<u32>) {
         match global {
             true => (
                 self.global_label_xliff.get(name).cloned(),
-                (self.ws.objects[self.oi].kind == ObjKind::Codeunit)
-                    .then(|| self.global_maxlength_labels.get(name).copied())
-                    .flatten(),
+                self.global_maxlength_labels.get(name).copied(),
             ),
-            false => (self.local_label_xliff.get(name).cloned(), None),
+            false => (
+                self.local_label_xliff.get(name).cloned(),
+                self.local_maxlength_labels.get(name).copied(),
+            ),
         }
     }
 
@@ -700,6 +700,33 @@ impl Lowerer<'_> {
         })
     }
 
+    /// The read of the Label (or TextConst with one text) variable `name` of this object (a global with `global`): its text,
+    /// translatable unless it is a TextConst or Locked.
+    fn label_var_read(&self, name: &str, global: bool) -> L<ir::Expr> {
+        self.note_verbatim_read(name, global);
+        let (labels, textconsts, locked) = if global {
+            (&self.global_labels, &self.global_textconsts, &self.global_locked_labels)
+        } else {
+            (&self.local_labels, &self.local_textconsts, &self.local_locked_labels)
+        };
+        let plain = textconsts.contains(name) || locked.contains(name);
+        let (xliff, max) = self.label_unit(name, global);
+        self.label_read_xliff(labels[name].clone(), !plain, self.oi, xliff, max)
+    }
+
+    /// Marks assumption `verbatim-literal-positions` when the Label or TextConst `name` (a global with `global`) was declared
+    /// with a multiline text literal.
+    fn note_verbatim_read(&self, name: &str, global: bool) {
+        let set = if global {
+            &self.global_verbatim_texts
+        } else {
+            &self.local_verbatim_texts
+        };
+        if set.contains(name) {
+            self.assume(al_builtins::assumptions::Assumption::VerbatimLiteralPositions);
+        }
+    }
+
     pub(crate) fn constant(&self, n: &SyntaxNode) -> L<ir::Const> {
         let t = sig_tokens(n).into_iter().next().ok_or("empty literal")?;
         let text = t.text();
@@ -710,11 +737,14 @@ impl Lowerer<'_> {
                 Err(_) => return Err(bad()),
             },
             SyntaxKind::Decimal => ir::Const::Decimal(text.to_string()),
-            // `@'...'` is a multiline text literal: the text between the quotes, line ends of the source kept
-            // (PLiteralExpressions.al:152-173 LF, BuMultilineCrlf.al:23-38 CRLF).
             SyntaxKind::StringLit => {
-                let t = text.strip_prefix('@').unwrap_or(text);
-                ir::Const::Text(t[1..t.len() - 1].replace("''", "'"))
+                let value = al_syntax::ast::string_lit_text(text);
+                // A `@'...'` of more characters is a Text (language/PLiteralExpressions.al:152-173); one of one character or
+                // none is typed as its plain counterpart only by the probe.
+                if al_syntax::ast::is_verbatim_lit(text) && value.chars().count() <= 1 {
+                    self.assume(al_builtins::assumptions::Assumption::VerbatimLiteralPositions);
+                }
+                ir::Const::Text(value)
             }
             SyntaxKind::BigIntLit => ir::Const::BigInteger(text[..text.len() - 1].parse().map_err(|_| bad())?),
             SyntaxKind::Ident if text.eq_ignore_ascii_case("true") => ir::Const::Boolean(true),
@@ -1223,23 +1253,15 @@ impl Lowerer<'_> {
                     _ => Err("`this.<variable of the base>` in this extension (what BC raises is not pinned)".into()),
                 },
                 Some(Res::Local(name)) if self.local_textconst_languages.contains_key(&name) => {
+                    self.note_verbatim_read(&name, false);
                     textconst_read(&self.local_textconst_languages[&name])
                 }
                 Some(Res::Global(name)) if self.global_textconst_languages.contains_key(&name) => {
+                    self.note_verbatim_read(&name, true);
                     textconst_read(&self.global_textconst_languages[&name])
                 }
-                Some(Res::Local(name)) if self.local_labels.contains_key(&name) => {
-                    let text = self.local_labels[&name].clone();
-                    let plain = self.local_textconsts.contains(&name) || self.local_locked_labels.contains(&name);
-                    let (xliff, max) = self.label_unit(&name, false);
-                    self.label_read_xliff(text, !plain, self.oi, xliff, max)
-                }
-                Some(Res::Global(name)) if self.global_labels.contains_key(&name) => {
-                    let text = self.global_labels[&name].clone();
-                    let plain = self.global_textconsts.contains(&name) || self.global_locked_labels.contains(&name);
-                    let (xliff, max) = self.label_unit(&name, true);
-                    self.label_read_xliff(text, !plain, self.oi, xliff, max)
-                }
+                Some(Res::Local(name)) if self.local_labels.contains_key(&name) => self.label_var_read(&name, false),
+                Some(Res::Global(name)) if self.global_labels.contains_key(&name) => self.label_var_read(&name, true),
                 // A Label of the base object is its text. Whether it is Locked is not looked up: it is read as translatable.
                 Some(Res::BaseGlobal(name)) if self.base_var(&name)?.2.is_some() => {
                     let text = self.base_var(&name)?.2.unwrap_or_default();
