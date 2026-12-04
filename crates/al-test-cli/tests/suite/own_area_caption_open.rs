@@ -51,6 +51,43 @@ fn outcome(source: &str, test: &str) -> Outcome {
         .unwrap_or_else(|| panic!("no test {test}: {results:?}"))
 }
 
+/// The outcome of `test` in codeunit T of `source`, and the assumption ids its run passed through.
+fn outcome_and_hits(source: &str, test: &str) -> (Outcome, Vec<Assumption>) {
+    let l = compile(source);
+    let engine = al_vm::Engine::new(l.program.clone(), blocked(&l));
+    let oi = l
+        .program
+        .objects
+        .iter()
+        .position(|o| o.name == "T")
+        .expect("codeunit T");
+    let mut hits = Vec::new();
+    let outcomes = al_testrun::runtime::run_codeunit_full(
+        &engine,
+        &l,
+        oi,
+        None,
+        TestIsolation::Codeunit,
+        None,
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut hits,
+        None,
+        al_testrun::host::RunClock::begin(),
+    );
+    let got = outcomes
+        .into_iter()
+        .find(|(n, _)| n == test)
+        .unwrap_or_else(|| panic!("no test {test}"))
+        .1;
+    let ids = hits
+        .into_iter()
+        .filter(|(n, _): &(String, Vec<Assumption>)| n == test)
+        .flat_map(|(_, h)| h)
+        .collect();
+    (got, ids)
+}
+
 fn assert_not_run(outcome: &Outcome, reason: &str, shape: &str) {
     assert!(
         matches!(outcome, Outcome::NotRun(why) if why.contains(reason)),
@@ -78,7 +115,7 @@ fn own_area_literal_classes_resolve_at_the_open_of_the_pinned_card() {
 }
 
 /// Neighbors of the pinned Card keep main's result: a page or table property, a field that is not a normal enabled field, a
-/// table with another row, an empty table, a page that is not the pin's, a manual subscription or another language at the open.
+/// table with another row, an empty table, a page that is not the pin's, or another language at the open.
 #[test]
 fn own_area_literal_classes_outside_the_pinned_card_keep_main_result() {
     let usage = "    UsageCategory = None;\n    layout\n    {\n        area(Content)\n        {\n            field(Id; Rec.Id) { ApplicationArea = All; }\n            field(\"Dimension 1\"";
@@ -90,15 +127,6 @@ fn own_area_literal_classes_outside_the_pinned_card_keep_main_result() {
         )
     };
     let seed = "        Row.Id := 1;\n        Row.Insert();\n        Log.Take();\n        Card.OpenEdit();";
-    let manual = "codeunit 50417 \"Own Area Manual\"\n{\n    EventSubscriberInstance = Manual;\n    [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Caption Class\", 'OnResolveCaptionClass', '', true, true)]\n    local procedure OnResolve(CaptionArea: Text; CaptionExpr: Text; Language: Integer; var Caption: Text; var Resolved: Boolean)\n    begin\n    end;\n}\n";
-    let bound = format!(
-        "{manual}{}",
-        before(FIXTURE, BEFORE_LITERAL_OPEN, "        BindSubscription(Manual);\n").replacen(
-            "        Card: TestPage \"Own Area Literal Card\";\n",
-            "        Card: TestPage \"Own Area Literal Card\";\n        Manual: Codeunit \"Own Area Manual\";\n",
-            1
-        )
-    );
     for (shape, source) in [
         (
             "Editable = false",
@@ -139,7 +167,6 @@ fn own_area_literal_classes_outside_the_pinned_card_keep_main_result() {
                 "table 50411 \"Own Area Literal Row\"\n{\n    DataClassification = SystemMetadata;\n    DataPerCompany = false;\n",
             ),
         ),
-        ("manual subscription bound before the open", bound),
         (
             "GlobalLanguage 1031 before the open",
             before(FIXTURE, BEFORE_LITERAL_OPEN, "        GlobalLanguage(1031);\n"),
@@ -151,6 +178,26 @@ fn own_area_literal_classes_outside_the_pinned_card_keep_main_result() {
             "{shape}"
         );
     }
+}
+
+/// A manual OnResolveCaptionClass subscriber that never answers, bound by the test before the open, keeps the pinned Card's
+/// result: the open raises the static subscriber once per field, the reads raise nothing (corpus PR 1942,
+/// tests/al-language/record/captions/CaptionClassOwnAreaBinding.al:379 Bind_D_TestBindsSilentCaptionSubscriber), under the
+/// assumption `own-area-caption-bound-subscriber`.
+#[test]
+fn own_area_literal_classes_with_a_silent_subscriber_bound_before_the_open_resolve_at_the_open() {
+    let manual = "codeunit 50417 \"Own Area Manual\"\n{\n    EventSubscriberInstance = Manual;\n    [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Caption Class\", 'OnResolveCaptionClass', '', true, true)]\n    local procedure OnResolve(CaptionArea: Text; CaptionExpr: Text; Language: Integer; var Caption: Text; var Resolved: Boolean)\n    begin\n    end;\n}\n";
+    let bound = format!(
+        "{manual}{}",
+        before(FIXTURE, BEFORE_LITERAL_OPEN, "        BindSubscription(Manual);\n").replacen(
+            "        Card: TestPage \"Own Area Literal Card\";\n",
+            "        Card: TestPage \"Own Area Literal Card\";\n        Manual: Codeunit \"Own Area Manual\";\n",
+            1
+        )
+    );
+    let (got, hits) = outcome_and_hits(&bound, "LiteralReads");
+    assert_eq!(got, Outcome::Fail(PINNED_LITERAL.into()));
+    assert!(hits.contains(&Assumption::OwnAreaCaptionBoundSubscriber), "{hits:?}");
 }
 
 /// OpenView as the first open of the Card raises at the open too (record/captions/WcExtFieldAfterResolve.al:391-413
@@ -340,40 +387,15 @@ fn own_area_expression_open_whose_runs_leave_nothing_is_not_flagged() {
         "        field(2; Dyn; Decimal) { Caption = 'Dyn Caption'; CaptionClass = DynCc(); }\n",
         "        field(2; Dyn; Decimal) { Caption = 'Dyn Caption'; CaptionClass = DynCc(); }\n        field(3; Dyn2; Decimal) { Caption = 'Dyn2 Caption'; CaptionClass = 'TSTZ,' + DynCc(); }\n",
     );
-    let l = compile(&source);
-    let engine = al_vm::Engine::new(l.program.clone(), blocked(&l));
-    let oi = l
-        .program
-        .objects
-        .iter()
-        .position(|o| o.name == "T")
-        .expect("codeunit T");
-    let mut hits = Vec::new();
-    let outcomes = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
-        oi,
-        None,
-        TestIsolation::Codeunit,
-        None,
-        &mut Vec::new(),
-        &mut Vec::new(),
-        &mut hits,
-        None,
-        al_testrun::host::RunClock::begin(),
-    );
-    let (_, got) = outcomes
-        .iter()
-        .find(|(n, _)| n == "ExpressionRead")
-        .expect("ExpressionRead");
+    let (got, hits) = outcome_and_hits(&source, "ExpressionRead");
     assert_eq!(
         format!("{got:?}"),
         format!("{:?}", Outcome::Fail("open=(TSTX|2,1) cap=[R[2,1]]".into()))
     );
-    let flagged = hits.iter().any(|(n, h): &(String, Vec<Assumption>)| {
-        n == "ExpressionRead" && h.contains(&Assumption::PageOpenCaptionClassEmptyRecordCount)
-    });
-    assert!(!flagged, "{hits:?}");
+    assert!(
+        !hits.contains(&Assumption::PageOpenCaptionClassEmptyRecordCount),
+        "{hits:?}"
+    );
 }
 
 /// A subscriber's caption the pinned Card filled at the open is read only after the pinned test calls: a `Next` before the read
