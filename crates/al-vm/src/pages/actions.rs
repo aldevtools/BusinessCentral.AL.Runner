@@ -3005,16 +3005,10 @@ impl Session {
                 // inserted at Close with the first Line No. of AutoSplitKey (PnGRefresh.al:672 `shown-after-action` T1/B1/0:,
                 // `log-close` P.INSR(T1/B1/10000,typed);T.INS(T1/B1/10000,typed)).
                 if filtered {
-                    {
-                        let mut s = st.borrow_mut();
-                        s.placeholder_line = true;
-                        s.split_burned = false;
-                        s.cursor = Cursor::NewLine;
-                        s.draft = true;
-                        s.typed_before_key = false;
-                        s.lower_key = None;
-                        s.split_starts_low = true;
-                    }
+                    let mut s = st.borrow_mut();
+                    (s.placeholder_line, s.split_burned, s.cursor, s.draft) = (true, false, Cursor::NewLine, true);
+                    (s.typed_before_key, s.lower_key, s.split_starts_low) = (false, None, true);
+                    drop(s);
                     self.failed_step_arrives_on_new_line(st)?;
                 }
             }
