@@ -772,7 +772,7 @@ impl Session {
                     f.locals[a as usize].describe()
                 )));
             };
-            let i = crate::int(&f.locals[b as usize])?;
+            let i = int(&f.locals[b as usize])?;
             Self::char_at(&t, i)?
         };
         release(f, a, nl);
@@ -874,7 +874,7 @@ impl Session {
         }
         let start = match from {
             Value::Date(..) => crate::interp::date_key(&from),
-            v => crate::int(&Self::for_bound(v))?,
+            v => int(&Self::for_bound(v))?,
         };
         f.locals[site.i as usize] = Value::BigInteger(start);
         self.for_set(site, f)
@@ -896,7 +896,7 @@ impl Session {
         };
         let end = match to {
             Value::Date(..) => crate::interp::date_key(&to),
-            v => crate::int(&Self::for_bound(v))?,
+            v => int(&Self::for_bound(v))?,
         };
         f.locals[site.end as usize] = Value::BigInteger(end);
         // The end bound takes the type of the counter once the counter holds the start value: a BigInteger end beyond
@@ -972,7 +972,7 @@ impl Session {
         if let Value::Date(_, closing) = back {
             return self.for_next_date(site, f, back, closing);
         }
-        let i = crate::int(&back)?;
+        let i = int(&back)?;
         f.locals[site.i as usize] = Value::BigInteger(i + if site.down { -1 } else { 1 });
         Ok(())
     }
@@ -1667,5 +1667,21 @@ impl Session {
             return Some(Ok(()));
         }
         Some(self.var_decimal_store(f, *i, *store, &f.locals[a as usize]))
+    }
+}
+
+/// A value used as an integer (an array index, a for-loop bound).
+fn int(v: &Value) -> Result<i64, Signal> {
+    match v {
+        Value::Integer(i) => Ok(i64::from(*i)),
+        Value::BigInteger(i) => Ok(*i),
+        Value::Byte(b) => Ok(i64::from(*b)),
+        Value::Char(c) => Ok(i64::from(*c)),
+        // An Option member is its ordinal where an integer is wanted (an array index, a for-loop bound).
+        Value::Option(n, _) => Ok(i64::from(*n)),
+        // A Decimal with a whole value is a for-loop bound (`for x := 1 to ServLine."Qty. to Ship"`); a fractional one is not pinned.
+        Value::Decimal(d) if d.fract() == rust_decimal::Decimal::ZERO => rust_decimal::prelude::ToPrimitive::to_i64(d)
+            .ok_or_else(|| Signal::unsupported(format!("Decimal {d} used as an integer"))),
+        other => Err(Signal::unsupported(format!("{} used as an integer", other.describe()))),
     }
 }

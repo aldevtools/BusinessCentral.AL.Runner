@@ -1325,10 +1325,8 @@ pub struct Session {
     /// What `CaptionClassTranslate` translated in this session: (class text, GlobalLanguage then, caption). Cleared by
     /// `SelectLatestVersion` (types/PSCaptionClass.al:94-115).
     pub(crate) caption_translations: Vec<(String, i32, String)>,
-    /// The rows a full `Get` of a database table read in this session: (table, company, primary key, SystemRowVersion)
-    /// (`Session::full_get_row`). A later `Get` of the row at that version under SetLoadFields comes back fully loaded. Cleared
-    /// by `SelectLatestVersion` and `restore_baseline`.
-    pub(crate) full_get_rows: std::collections::HashSet<(u32, Option<String>, String, i64)>,
+    /// The rows a full `Get` read in this session (`partial::FullGetRows`).
+    pub(crate) full_get_rows: partial::FullGetRows,
     /// The (class text, GlobalLanguage) pairs the `CaptionClassTranslate` statement raised the UI Helper event for.
     pub(crate) ui_caption_translated: Vec<(String, i32)>,
     /// The row `load` is about to read came from `Get` (partial.rs: a `Get` of the row the buffer holds keeps what is loaded).
@@ -1339,8 +1337,7 @@ pub struct Session {
     /// The row `load` is about to read came from `Find`, `FindFirst`, `FindLast` or `FindSet`: its buffer gets the origin a Get
     /// buffer gets (record/crud/Y76StaleBuffers.al Y76_Part1_FindFirst_FindLast, Y76_Part1_FindSet_Assign).
     pub(crate) find_load: bool,
-    /// The find about to start runs through a RecordRef: its flagged error text has rules of its own
-    /// (`records/empty_find_origin.rs`).
+    /// The find about to start runs through a RecordRef: its flagged error text has its own rules (`empty_find_origin.rs`).
     pub(crate) find_through_recordref: bool,
     /// A RecordRef method that forwards to the record method of its name is running: that method, and those nested in it,
     /// are not a Record variable's (`assigned_audit.rs`).
@@ -2981,21 +2978,6 @@ struct Frame {
     /// The report variables the routine declares (not its parameters), by slot, with the instance the declaration made
     /// (`reports/save_trigger_error.rs` `report_variable_fresh`). Empty for a routine that declares none.
     declared_reports: Vec<(usize, std::rc::Weak<RefCell<Instance>>)>,
-}
-
-fn int(v: &Value) -> Result<i64, Signal> {
-    match v {
-        Value::Integer(i) => Ok(i64::from(*i)),
-        Value::BigInteger(i) => Ok(*i),
-        Value::Byte(b) => Ok(i64::from(*b)),
-        Value::Char(c) => Ok(i64::from(*c)),
-        // An Option member is its ordinal where an integer is wanted (an array index, a for-loop bound).
-        Value::Option(n, _) => Ok(i64::from(*n)),
-        // A Decimal with a whole value is a for-loop bound (`for x := 1 to ServLine."Qty. to Ship"`); a fractional one is not pinned.
-        Value::Decimal(d) if d.fract() == rust_decimal::Decimal::ZERO => rust_decimal::prelude::ToPrimitive::to_i64(d)
-            .ok_or_else(|| Signal::unsupported(format!("Decimal {d} used as an integer"))),
-        other => Err(Signal::unsupported(format!("{} used as an integer", other.describe()))),
-    }
 }
 
 /// The kind of a value for a refusal reason: the variant name, never its contents.

@@ -61,6 +61,11 @@ pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
     }
 }
 
+/// The rows a full `Get` of a database table read in this session: (table, company, primary key, SystemRowVersion)
+/// (`Session::full_get_row`). A later `Get` of the row at that version under SetLoadFields comes back fully loaded. Cleared
+/// by `SelectLatestVersion` and `restore_baseline`.
+pub(crate) type FullGetRows = std::collections::HashSet<(u32, Option<String>, String, i64)>;
+
 /// The primary key of a row, as a comparable text.
 pub(crate) fn row_id(t: &TableDef, row: &[Value]) -> String {
     format!("{:?}", t.primary_key(row))
