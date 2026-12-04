@@ -246,7 +246,7 @@ codeunit 69986 C
         exit(Seen + '|first=' + FirstOfLogPlain(P) + ':' + PGPRCLog.Take());
     end;
 
-    // GoToRecord_LogCard_NoRefillOnI1_ThenSetOnI2_Logs (corpus PR 1953).
+    // GoToRecord_LogCard_NoRefillOnI1_ThenSetOnI2_LogsOpenView (corpus PR 1953).
     procedure LogCardNoRefillThenSetOnI2(): Text
     var
         P: TestPage "PG PRC Log Card";
@@ -276,7 +276,7 @@ codeunit 69986 C
         exit(Seen + '|first=' + FirstOfLogPlain(P) + ':' + PGPRCLog.Take());
     end;
 
-    // OpenEdit_LogCard_SetOnI1_Logs (corpus PR 1953).
+    // OpenEdit_LogCard_SetOnI1_LogsOpenView (corpus PR 1953).
     procedure LogCardOpenEdit(): Text
     var
         P: TestPage "PG PRC Log Card";
@@ -311,7 +311,7 @@ codeunit 69986 C
         exit(Seen + '|first=' + FirstOfLogPlain(P) + ':' + PGPRCLog.Take());
     end;
 
-    // GoToRecord_LogCard_PartSameValueFirst_RefillOnI1_Logs (corpus PR 1953).
+    // GoToRecord_LogCard_PartSameValueFirst_RefillOnI1_LogsKeptView (corpus PR 1953).
     procedure LogCardSameValueRefill(): Text
     var
         P: TestPage "PG PRC Log Card";
@@ -401,7 +401,8 @@ codeunit 69986 C
 }
 "#;
 
-/// The logs BC wrote at the open of each logging card (PartRefillCurrRec.al:1236, :1279).
+/// The logs BC wrote at the open of each logging card (`GoToRecord_LogCard_RefillOnI1_LogsKeptView`,
+/// `GoToRecord_LogPlainCard_RefillOnI1_LogsLastRefill`).
 const OPEN_CURR: &str = "open:AGR(I1);RF(I1)[g4=,g0=];reset[g4=,g0=];n=1;AGCR(I1);";
 const OPEN_PLAIN: &str = "open:AGR(I1);RF(I1)[g4=,g0=];reset[g4=,g0=];n=1;";
 
@@ -441,7 +442,7 @@ fn the_plain_logging_card_logs_the_link_again() {
     );
 }
 
-/// GoToRecord_LogCard_NoRefillOnI1_ThenSetOnI2_Logs: after GoToRecord(I2) the card with OnAfterGetCurrRecord sets the part
+/// GoToRecord_LogCard_NoRefillOnI1_ThenSetOnI2_LogsOpenView: after GoToRecord(I2) the card with OnAfterGetCurrRecord sets the part
 /// back to the view it opened with, though no Update kept one (`set:VAL(I2);RF(I2)[g4=I2,g0=]`).
 #[test]
 fn the_logging_card_sets_the_opened_view_back_at_a_move_without_a_keep() {
@@ -467,7 +468,7 @@ fn the_plain_logging_card_reads_the_link_at_the_second_refill() {
     );
 }
 
-/// OpenEdit_LogCard_SetOnI1_Logs: the opened view comes back at the open by OpenEdit too.
+/// OpenEdit_LogCard_SetOnI1_LogsOpenView: the opened view comes back at the open by OpenEdit too.
 #[test]
 fn the_logging_card_opened_by_open_edit_logs_the_opened_view() {
     assert_eq!(
@@ -489,7 +490,7 @@ fn a_part_write_before_the_first_refill_still_gets_the_link_again() {
     );
 }
 
-/// GoToRecord_LogCard_PartWriteFirst_RefillOnI1_Logs and _PartSameValueFirst_: the same log as without the write, and no
+/// GoToRecord_LogCard_PartWriteFirst_RefillOnI1_LogsKeptView and _PartSameValueFirst_: the same log as without the write, and no
 /// row after the move.
 #[test]
 fn a_part_write_before_the_first_refill_still_shows_no_row_after_the_move() {

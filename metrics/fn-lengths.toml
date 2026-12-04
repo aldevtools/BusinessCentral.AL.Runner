@@ -28,7 +28,7 @@
 "crates/al-vm/src/exec/compile.rs::expr_into" = 303
 "crates/al-vm/src/exec/run.rs::run_range" = 337
 "crates/al-vm/src/pages/actions.rs::action_invoke_body" = 438
-"crates/al-vm/src/pages/controls.rs::control_set_value_now" = 768
+"crates/al-vm/src/pages/controls.rs::control_set_value_now" = 757
 "crates/al-vm/src/pages/controls.rs::test_control_op" = 420
 "crates/al-vm/src/pages/open/page_open.rs::open_page_as_inner" = 291
 "crates/al-vm/src/pages/pageops.rs::test_page_op" = 264

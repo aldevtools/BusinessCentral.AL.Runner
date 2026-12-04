@@ -145,9 +145,9 @@ pub(super) enum PartCells {
     KeptView,
     /// The logging card with OnAfterGetCurrRecord (page 91150 over 91149): its open, which sets the part's filters back to
     /// the view it opened with (`opened_view_at_host_open`), a GoToRecord that sets back the opened or the kept view
-    /// (`kept_view_at_host_move`), and the link after its field's refill (`link_again_after_refill`).
+    /// (`kept_view_at_host_move`), and the link after its field's OnValidate (`link_again_after_host_validate`).
     LogCard,
-    /// The logging card without OnAfterGetCurrRecord (page 91153 over 91149): the link after its field's refill.
+    /// The logging card without OnAfterGetCurrRecord (page 91153 over 91149): the link after its field's OnValidate.
     LogPlainCard,
 }
 

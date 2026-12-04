@@ -77,7 +77,7 @@ codeunit 80268 "NPF Tests"
         Expect('set2:VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;', Seen);
     end;
 
-    // PartRefillCurrRec.al GoToRecord_LogCard_NoRefillOnI1_ThenSetOnI2_Logs.
+    // PartRefillCurrRec.al GoToRecord_LogCard_NoRefillOnI1_ThenSetOnI2_LogsOpenView.
     [Test]
     procedure LogCard_NoRefillOnI1_GoToRecordI2_ThenSet_Log()
     var
@@ -93,7 +93,7 @@ codeunit 80268 "NPF Tests"
         Expect('set:VAL(I2);RF(I2)[g4=I2,g0=];reset[g4=,g0=];n=1;', Seen);
     end;
 
-    // PartRefillCurrRec.al OpenEdit_LogCard_SetOnI1_Logs.
+    // PartRefillCurrRec.al OpenEdit_LogCard_SetOnI1_LogsOpenView.
     [Test]
     procedure LogCard_OpenEdit_SetOnI1_Log()
     var
@@ -157,9 +157,11 @@ codeunit 80268 "NPF Tests"
         Expect('set:VAL(I2);RF(I2)[g4=I2,g0=I2];reset[g4=,g0=];n=1;', Seen);
     end;
 
-    // A part whose refill runs no CurrPage.Update: not the probe's part, main's path at the open and after the field.
+    // A part whose refill runs no CurrPage.Update: BC's log (corpus PR 1953 SetTwice_QuietLogCard_RefillOnI1_LogsSecondRefill)
+    // drops the refill's filter at the open and after the field, and has the link back at the second refill. Not served: main's
+    // path on both binaries, which fails here (left open: al-runner issue 10328).
     [Test]
-    procedure QuietLogCard_SetTwiceOnI1_KeepsMainsPath()
+    procedure QuietLogCard_SetTwiceOnI1_Log()
     var
         Card: TestPage "NPF Quiet Log Card";
         Seen: Text;
@@ -176,7 +178,7 @@ codeunit 80268 "NPF Tests"
         Seen := 'set:' + NPFLog.Take();
         Card.RequiredQty.SetValue(6);
         Seen += '|set2:' + NPFLog.Take();
-        Expect('set:' + OpenCurrTok.Substring(6) + 'VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;|set2:VAL(I1);RF(I1)[g4=,g0=I1];reset[g4=,g0=];n=1;', Seen);
+        Expect('set:' + OpenCurrTok.Substring(6) + 'VAL(I1);RF(I1)[g4=I1,g0=];reset[g4=,g0=];n=1;|set2:VAL(I1);RF(I1)[g4=I1,g0=];reset[g4=,g0=];n=1;', Seen);
     end;
 
     // Review round 1 of PR 10320. PartRefillCurrRec.al SetTwice_LogPlainCard_PartSameValueFirst_LogsSecondRefill (corpus PR
@@ -199,7 +201,7 @@ codeunit 80268 "NPF Tests"
         Expect(OpenPlainTok + '|same:|set:VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;|set2:VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;', Seen);
     end;
 
-    // PartRefillCurrRec.al GoToRecord_LogCard_PartSameValueFirst_RefillOnI1_Logs (corpus PR 1953): the same, then GoToRecord(I2).
+    // PartRefillCurrRec.al GoToRecord_LogCard_PartSameValueFirst_RefillOnI1_LogsKeptView (corpus PR 1953): the same, then GoToRecord(I2).
     [Test]
     procedure LogCard_PartSameValueFirst_RefillOnI1_GoToRecordI2_Log()
     var
@@ -240,7 +242,7 @@ codeunit 80268 "NPF Tests"
         Expect('set:VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;|set2:VAL(I1);RF(I1)[g4=,g0=I1];reset[g4=,g0=];n=1;|set3:VAL(I1);RF(I1)[g4=,g0=I1];reset[g4=,g0=];n=1;', Seen);
     end;
 
-    // PartRefillCurrRec.al GoToRecord_LogCard_RefillOnI1_ThenGoToRecordAgain_Logs (corpus PR 1953): a GoToRecord onto the row
+    // PartRefillCurrRec.al GoToRecord_LogCard_RefillOnI1_ThenGoToRecordAgain_LogsRowTriggersAgain (corpus PR 1953): a GoToRecord onto the row
     // the card stands on reruns AGR(I1) with a refill, then AGR(I1), AGCR(I1), AGR(I2) with a refill; the runner runs none of
     // them on a stayed move, so it refuses.
     [Test]
