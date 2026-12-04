@@ -13,13 +13,13 @@
 //   1761's set (Editable = ValueEditable, Lookup = false, a ToolTip), and after the last test codeunit each other control
 //   property kind of ListNewLineExtraCodeCodedSortedViewPageProperties.al :303-:398 alone and all with the set. Each page runs
 //   1846's cell of the line's row (:465, :1090); 1846's 3/3 page also the row in another slot and blocked (pull request 1845,
-//   :551, :567). Last, from :8727, on a copy of the tables of pull request 1897 (prefix LT NV7): each part and kind alone at the
-//   other relation counts, and the other value forms at every count, as the comment there says. Readings are 1846's, or BC's
-//   error where Editable (before BC 29 also Visible) reads a record variable's field. Measured on a local BC 29.1 OnPrem w1
-//   container (29.1.57326.57497, 3 runs of 3). No cell, as they do not compile: BlankZero on Text (AL0844), ObsoleteTag or
-//   ObsoleteReason without ObsoleteState (AL0223), a compared CaptionClass (AL0207), Editable or Visible on arrays (AL0322).
-// Not measured: the other value classes with any of these sets (1846 and 1897 measure them per count); two kinds without the
-//   set, but the three Obsolete ones and every kind together; the landing control with a part of its set; other views.
+//   :551, :567). Last, from :8727, on a copy of pull request 1897's tables (LT NV7): each part and kind alone at the other
+//   relation counts and the other value forms at every count. Readings are 1846's, or BC's error where Editable (before BC 29
+//   also Visible) reads a record variable's field. Measured on a local BC 29.1 container (29.1.57326.57497, 3 runs of 3) and by
+//   the corpus CI on 27.5, 28.5 and 29.0 (the 27, 28 readings). No cell if it does not compile (AL0844, AL0223, AL0207, AL0322).
+// Not measured: other value classes with these sets (1846 and 1897 measure them per count); two kinds without the set (but the
+//   Obsolete three, every kind); Decimal, Code, Option or Date comparisons; Visible comparing a temporary record's field; the
+//   landing control with part of its set; other views.
 // BC versions: 27, 28, 29
 table 65720 "LT NU8 Line"
 {
