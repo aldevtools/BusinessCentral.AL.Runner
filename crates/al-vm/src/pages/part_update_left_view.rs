@@ -196,7 +196,7 @@ impl Session {
     ///   a single value (`Eq`) on the field `refill_cell` names (the part's own `Rec.Reset()` took any other);
     /// - exactly one row in that view: every cell had one there.
     ///
-    /// The Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al, corpus PR «PR», open) differ in one fact: the
+    /// The Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al, corpus PR 1918, open) differ in one fact: the
     /// part's own `Refill` ends with `Rec.SetRange` on one value of the host's item after its `Rec.Reset()`, so their view holds
     /// that filter too (`Cell::code_filter`), a single value (`A..A`) in group 0 on another field than the test's, and no other.
     ///

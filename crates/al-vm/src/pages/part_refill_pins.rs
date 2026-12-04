@@ -2,7 +2,7 @@
 //! 8537, `part_update_left_view.rs`), line for line as `pinned_body.rs` renders them: the probe's (pages/parts/
 //! PartRefillTestFilter.al, corpus PRs 1474 and 1475, merged, not pinned yet, and the styled part of corpus PR 1534, open) and
 //! the reporters' repros in issues 8537 and 8704; and the Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al,
-//! corpus PR «PR», open, and that reporter's repro), whose part fills itself and filters its own Rec, and whose host the test
+//! corpus PR 1918, open, and that reporter's repro), whose part fills itself and filters its own Rec, and whose host the test
 //! opened itself. Name slots: `«T»` the host's table, `«P»` the part page, `«L»` the part's table, `«C»` the
 //! codeunit that calculates the rows, `«B»` the table it reads, `«K»` the id of the background task's codeunit.
 //!
@@ -307,9 +307,9 @@ const TYPED_PART_CALLEES: &[&str] = &[
      CurrPage.Update(false); end",
 ];
 
-/// The Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al, corpus PR «PR», open): a Card host whose
+/// The Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al, corpus PR 1918, open): a Card host whose
 /// OnAfterGetRecord and whose action call the part's `Refill`, which resets the part's Rec, deletes its rows, inserts two through
-/// `AddLine`, filters Rec on the host's item and ends with `CurrPage.Update(false)`. :«L_CARD» "LT PFU Card" and the reporter's
+/// `AddLine`, filters Rec on the host's item and ends with `CurrPage.Update(false)`. :148 "LT PFU Card" and the reporter's
 /// repro `Repro Filter Upd Card` read the same.
 const CARD_HOST: &[&str] = &[
     "PageType = Card",
@@ -325,7 +325,7 @@ const CARD_HOST: &[&str] = &[
     "trigger onaftergetrecord: begin CurrPage.Lines.Refill(Rec.\"No.\"); end",
 ];
 
-/// :«L_ROUND_CARD» "LT PFU Round Card": OnAfterGetRecord counts its calls and refills with that count, the action with 100.
+/// :247 "LT PFU Round Card": OnAfterGetRecord counts its calls and refills with that count, the action with 100.
 const ROUND_CARD_HOST: &[&str] = &[
     "PageType = Card",
     "SourceTable = \"«T»\"",
@@ -340,7 +340,7 @@ const ROUND_CARD_HOST: &[&str] = &[
     "trigger onaftergetrecord: begin Reads := (Reads + 1); CurrPage.Lines.Refill(Rec.\"No.\", Reads); end",
 ];
 
-/// :«L_LINES» "LT PFU Lines" and the repro's `Repro Filter Upd Lines`.
+/// :102 "LT PFU Lines" and the repro's `Repro Filter Upd Lines`.
 const CARD_PART: &[&str] = &[
     "PageType = ListPart",
     "SourceTable = \"«L»\"",
@@ -352,7 +352,7 @@ const CARD_PART: &[&str] = &[
     "field Component No. in Rows = Component No. {applicationarea=All}",
 ];
 
-/// :«L_ROUND_LINES» "LT PFU Round Lines": a Round control more.
+/// :196 "LT PFU Round Lines": a Round control more.
 const ROUND_CARD_PART: &[&str] = &[
     "PageType = ListPart",
     "SourceTable = \"«L»\"",
@@ -365,7 +365,7 @@ const ROUND_CARD_PART: &[&str] = &[
     "field Round in Rows = Round {applicationarea=All}",
 ];
 
-/// :«L_HOST_T» "LT PFU Host", :«L_LINE_T» "LT PFU Line", :«L_ROUND_T» "LT PFU Round Line", and the repro's
+/// :19 "LT PFU Host", :40 "LT PFU Line", :69 "LT PFU Round Line", and the repro's
 /// `Repro Filter Upd Host` and `Repro Filter Upd Line`.
 const CARD_HOST_TABLE: &[&str] = &[
     "DataClassification = CustomerContent",
@@ -550,8 +550,8 @@ const CELLS: &[Cell] = &[
         fact_reads: &[("Allocated Qty.", PageMethod::AsDecimal)],
         read_without_move: false,
     },
-    // Corpus PR «PR» (al-runner issue 10256): the Card host opened with OpenEdit (:«L_T1», also without the test's filter before
-    // the action, :«L_T3») and OpenView (:«L_T2»), and the reporter's repro: a Value read of Component No. after First.
+    // Corpus PR 1918 (al-runner issue 10256): the Card host opened with OpenEdit (:327) and OpenView (:350), and the
+    // reporter's repro: a Value read of Component No. after First.
     Cell {
         host: CARD_HOST,
         host_table: CARD_HOST_TABLE,
@@ -569,7 +569,7 @@ const CELLS: &[Cell] = &[
         fact_reads: &[],
         read_without_move: false,
     },
-    // Corpus PR «PR»: the Round Card opened with OpenEdit (:«L_T4») and OpenView (:«L_T5»): Value reads of Component No. and
+    // Corpus PR 1918: the Round Card opened with OpenEdit (:393) and OpenView (:416): Value reads of Component No. and
     // Round after First.
     Cell {
         host: ROUND_CARD_HOST,

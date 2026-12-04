@@ -258,7 +258,7 @@ fn issue_8537_two_rows_left_by_the_filter_stay_refused() {
 
 /// al-runner issue 10256: a Card host's OnAfterGetRecord and its action call the part's `Refill` (Reset, DeleteAll, Insert,
 /// SetRange on the host's item, `CurrPage.Update(false)`); the test filtered the part on a non-key field before the action and
-/// sets the filter again after it. The corpus probe pages/parts/PartRefillCardAction.al (corpus pull request «PR», open), one
+/// sets the filter again after it. The corpus probe pages/parts/PartRefillCardAction.al (corpus pull request 1918, open), one
 /// copy in the neighbor app of this change, and the reporter's repro (green on Business Central 29.0).
 const CARD_PROBE: &str = include_str!("../../../../tests/neighbors/10256-part-filter-update/src/Probe.al");
 const CARD_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10256-part-filter-update/src/Neighbors.al");
