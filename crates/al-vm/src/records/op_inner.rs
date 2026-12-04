@@ -428,6 +428,7 @@ impl Session {
                 _ => {}
             }
         }
+        self.failed_insert_id_written(method, &t, rec);
         match method {
             RecordOp::Init => {
                 let fresh = self.init_fields(&t, rec);
@@ -2193,8 +2194,15 @@ impl Session {
     ///   a temporary record that shares its table (`Copy(x, true)`) by Insert(), with and without an id set before, and by
     ///   Insert(false, true) with an id set before; a database record by Insert(false, true) with an id set before. The
     ///   variable keeps the mark until a read of its SystemId marks the assumption (`failed_insert_id_read`).
+    ///
     /// Every other shape keeps what the variable holds (main).
-    fn null_system_id_after_failed_insert(&self, rec: &Rec, id_slot: Option<usize>, before: Option<&Value>, args: [bool; 2]) {
+    fn null_system_id_after_failed_insert(
+        &self,
+        rec: &Rec,
+        id_slot: Option<usize>,
+        before: Option<&Value>,
+        args: [bool; 2],
+    ) {
         let Some(i) = id_slot else { return };
         let [run, keep_id] = args;
         let held = match before {
@@ -2217,8 +2225,8 @@ impl Session {
     }
 
     /// A read of field `pos` of `r`: the SystemId a failed Insert nulled on an assumption
-    /// (`null_system_id_after_failed_insert`) marks it while it still holds that null id. Read by a Record field (`interp.rs`)
-    /// and by `FieldRef.Value` (`refs.rs`).
+    /// (`null_system_id_after_failed_insert`) marks it while it still holds that null id. Read by a Record field (`interp.rs`),
+    /// by `FieldRef.Value` (`refs.rs`) and by a write of the variable to its table (`failed_insert_id_written`).
     pub(crate) fn failed_insert_id_read(&self, r: &al_builtins::value::RecordState, pos: usize) {
         if !r.failed_insert_id || !matches!(r.fields.get(pos), Some(Value::Guid(g)) if *g == [0; 16]) {
             return;
@@ -2226,6 +2234,16 @@ impl Session {
         let t = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref());
         if t.and_then(|t| t.fields.get(pos)).map(|f| f.id) == Some(2_000_000_000) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedInsertSystemIdTempAndWithId);
+        }
+    }
+
+    /// An Insert, Modify or Rename takes the variable's SystemId into the table: a read of the id a failed Insert nulled
+    /// (`failed_insert_id_read`).
+    fn failed_insert_id_written(&self, method: RecordOp, t: &TableDef, rec: &Rec) {
+        if matches!(method, RecordOp::Insert | RecordOp::Modify | RecordOp::Rename)
+            && let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000)
+        {
+            self.failed_insert_id_read(&rec.borrow(), i);
         }
     }
 

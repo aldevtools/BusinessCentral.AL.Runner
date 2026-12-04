@@ -1635,6 +1635,56 @@ impl Session {
         r
     }
 
+    /// `FieldRef.Value` read of field `pos` of `rec` (the `None` arm of `fieldref_op`'s Value).
+    fn fieldref_value_get(&mut self, rec: &Rec, t: &al_data::TableDef, pos: usize) -> Result<Value, Signal> {
+        let field = &t.fields[pos];
+        let v = rec.borrow().fields[pos].clone();
+        // A column the platform row leaves unknown (its value nothing pins) is refused, naming the table and the field.
+        if let Value::Unknown(why) = &v {
+            return unsupported(why.to_string());
+        }
+        self.relation_field_no_fieldref_value(rec, pos)?;
+        // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
+        if !rec.borrow().temporary && self.is_coverage_test_id(t, field.id) {
+            return unsupported(al_builtins::platform::coverage_test_id_refusal(
+                "FieldRef.Value of the Test ID",
+            ));
+        }
+        let order = {
+            let r = rec.borrow();
+            self.failed_insert_id_read(&r, pos);
+            self.install_row_order(r.table, r.temporary, pos, &r.fields)
+                .or_else(|| self.restamped_read(&r, pos))
+        };
+        if let Some(why) = order {
+            return unsupported(why);
+        }
+        // A Blob of a stored row read without CalcFields: a record's own field answers HasValue true and its stream reads
+        // nothing (streams/TestInOutStream.al InOutStream_WriteText_BlobHasValue, streams/TestBlob.al
+        // Blob_Get_WithoutCalcFields_InStreamReadsEmpty), and the value FieldRef.Value hands out is an empty Blob:
+        // HasValue No, Length 0, an empty text (Format `*`), after Get + RecordRef.GetTable and after RecordRef.Open + FindFirst
+        // (recordref-fieldref/recordref/RfTValues.al:QP_Blob_GetTable_ValueWithoutCalcFields, QP_Blob_OpenFind_ValueWithoutCalcFields).
+        // Microsoft's Temp Blob Impl.FromFieldRef relies on it (it asks HasValue, then CalcField).
+        if let Value::Blob(b) = &v {
+            let unloaded = {
+                let buf = b.borrow();
+                !buf.loaded && !buf.bytes.is_empty() && !buf.temp_row
+            };
+            if unloaded {
+                return Ok(Value::Blob(al_builtins::stream::unread_content_blob()));
+            }
+        }
+        // A read loads a field the partial buffer left out (RecordRefIsDirtyEdges.al:IsDirty_SetLoadFields_ReadUnloadedThenCompare).
+        if rec.borrow().load.partial {
+            rec.borrow_mut().load.touch(pos);
+        }
+        if let (Value::Option(o, _), Ok(Some((false, members)))) = (&v, self.members_of_field(t, pos)) {
+            let captions: std::sync::Arc<[String]> = members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
+            return Ok(Value::Option(*o, captions));
+        }
+        Ok(v)
+    }
+
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
@@ -1664,54 +1714,7 @@ impl Session {
             "Value" => match args.first() {
                 // An Option field reads with its OptionCaption, which Format shows (recordref-fieldref/recordref/RfTWrite.al:Init_ClearsFields
                 // `after_opt` = Erste, recordref/lt-refs/RfTValue*.al:Value_Get_Defaults).
-                None => {
-                    let v = rec.borrow().fields[pos].clone();
-                    // A column the platform row leaves unknown (its value nothing pins) is refused, naming the table and the field.
-                    if let Value::Unknown(why) = &v {
-                        return unsupported(why.to_string());
-                    }
-                    self.relation_field_no_fieldref_value(&rec, pos)?;
-                    // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
-                    if !rec.borrow().temporary && self.is_coverage_test_id(&t, field.id) {
-                        return unsupported(al_builtins::platform::coverage_test_id_refusal(
-                            "FieldRef.Value of the Test ID",
-                        ));
-                    }
-                    let order = {
-                        let r = rec.borrow();
-                        self.failed_insert_id_read(&r, pos);
-                        self.install_row_order(r.table, r.temporary, pos, &r.fields)
-                            .or_else(|| self.restamped_read(&r, pos))
-                    };
-                    if let Some(why) = order {
-                        return unsupported(why);
-                    }
-                    // A Blob of a stored row read without CalcFields: a record's own field answers HasValue true and its stream reads
-                    // nothing (streams/TestInOutStream.al InOutStream_WriteText_BlobHasValue, streams/TestBlob.al
-                    // Blob_Get_WithoutCalcFields_InStreamReadsEmpty), and the value FieldRef.Value hands out is an empty Blob:
-                    // HasValue No, Length 0, an empty text (Format `*`), after Get + RecordRef.GetTable and after RecordRef.Open + FindFirst
-                    // (recordref-fieldref/recordref/RfTValues.al:QP_Blob_GetTable_ValueWithoutCalcFields, QP_Blob_OpenFind_ValueWithoutCalcFields).
-                    // Microsoft's Temp Blob Impl.FromFieldRef relies on it (it asks HasValue, then CalcField).
-                    if let Value::Blob(b) = &v {
-                        let unloaded = {
-                            let buf = b.borrow();
-                            !buf.loaded && !buf.bytes.is_empty() && !buf.temp_row
-                        };
-                        if unloaded {
-                            return Ok(Value::Blob(al_builtins::stream::unread_content_blob()));
-                        }
-                    }
-                    // A read loads a field the partial buffer left out (RecordRefIsDirtyEdges.al:IsDirty_SetLoadFields_ReadUnloadedThenCompare).
-                    if rec.borrow().load.partial {
-                        rec.borrow_mut().load.touch(pos);
-                    }
-                    if let (Value::Option(o, _), Ok(Some((false, members)))) = (&v, self.members_of_field(&t, pos)) {
-                        let captions: std::sync::Arc<[String]> =
-                            members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
-                        return Ok(Value::Option(*o, captions));
-                    }
-                    Ok(v)
-                }
+                None => self.fieldref_value_get(&rec, &t, pos),
                 Some(v) => {
                     // Assigning Value does not run OnValidate (that is `Validate`). An Enum value goes into a Text or Code field as its caption
                     // (Code in upper case): types/enum-option/EnumToTextFieldRef.al:FieldRefValue_EnumToTextField_PerMember,

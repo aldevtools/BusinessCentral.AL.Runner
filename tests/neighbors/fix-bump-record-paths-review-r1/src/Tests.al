@@ -321,6 +321,78 @@ codeunit 50998 "NRR FailedInsert"
     end;
 
     [Test]
+    procedure FI_Temp_ReinsertNeverRead()
+    var
+        H: Codeunit "NRR Helpers";
+        TempRow: Record "NRR Row" temporary;
+        TempSecond: Record "NRR Row" temporary;
+    begin
+        TempRow."No." := 'T1';
+        TempRow.Insert();
+        TempSecond.Copy(TempRow, true);
+        TempSecond.Init();
+        TempSecond."No." := 'T1';
+        TempSecond.SystemId := CreateGuid();
+        H.Check(not TempSecond.Insert(), 'fails');
+        TempSecond."No." := 'T2';
+        TempSecond.Insert();
+    end;
+
+    [Test]
+    procedure FI_Temp_ReinsertReadThroughOther()
+    var
+        H: Codeunit "NRR Helpers";
+        TempRow: Record "NRR Row" temporary;
+        TempSecond: Record "NRR Row" temporary;
+    begin
+        TempRow."No." := 'T1';
+        TempRow.Insert();
+        TempSecond.Copy(TempRow, true);
+        TempSecond.Init();
+        TempSecond."No." := 'T1';
+        TempSecond.SystemId := CreateGuid();
+        H.Check(not TempSecond.Insert(), 'fails');
+        TempSecond."No." := 'T2';
+        TempSecond.Insert();
+        TempRow.Get('T2');
+        H.Check(IsNullGuid(TempRow.SystemId), 'the stored id is null');
+    end;
+
+    [Test]
+    procedure FI_Temp_ModifyNeverRead()
+    var
+        H: Codeunit "NRR Helpers";
+        TempRow: Record "NRR Row" temporary;
+        TempSecond: Record "NRR Row" temporary;
+    begin
+        TempRow."No." := 'T1';
+        TempRow.Insert();
+        TempSecond.Copy(TempRow, true);
+        TempSecond.Init();
+        TempSecond."No." := 'T1';
+        TempSecond.SystemId := CreateGuid();
+        H.Check(not TempSecond.Insert(), 'fails');
+        TempSecond.Modify();
+    end;
+
+    [Test]
+    procedure FI_Temp_RenameNeverRead()
+    var
+        H: Codeunit "NRR Helpers";
+        TempRow: Record "NRR Row" temporary;
+        TempSecond: Record "NRR Row" temporary;
+    begin
+        TempRow."No." := 'T1';
+        TempRow.Insert();
+        TempSecond.Copy(TempRow, true);
+        TempSecond.Init();
+        TempSecond."No." := 'T1';
+        TempSecond.SystemId := CreateGuid();
+        H.Check(not TempSecond.Insert(), 'fails');
+        TempSecond.Rename('T3');
+    end;
+
+    [Test]
     procedure FI_Temp_RecordRef()
     var
         H: Codeunit "NRR Helpers";
