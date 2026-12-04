@@ -23,6 +23,16 @@ pub struct AlError {
     /// line ([`AlError::push_frame`]). AL code cannot read it; tools get each frame's file, line and column from it
     /// (issue 9985).
     pub frames: ErrorFrames,
+    /// BC gives the error no AL call stack: `GetLastErrorCallStack` answers `''` (every other reader keeps the frames the VM
+    /// adds). Set only at measured raise sites: `RecordRef.Get` of a RecordId of no table and of a blank RecordId
+    /// (format-evaluate/RecordRefGetNoTableLastError.al:119-355, RecordRefGetNoTableForms.al:92-1010, corpus PR 1877). Its
+    /// readers, `GetLastErrorCallStack` and `GetLastErrorText(true)`, mark assumption `recordref-get-record-id-no-table-error`.
+    pub stackless: bool,
+    /// The assumptions whose answer is the text, code or frames of this error where the rest of the call kept main's answer:
+    /// each reader of the last error marks them (`AlError::mark_read`), so a test that reads only the call's result stays
+    /// clean. Set only for a key value Evaluate into a RecordId rejects where main rejected the text too (al-vm
+    /// `recordid_key_values.rs` `measured_key_values`, `refs.rs` `evaluate_record_id_text` on the number path).
+    pub read_hits: crate::assumptions::HitBits,
 }
 
 /// The frames of an error ([`AlError::frames`]), innermost first: boxed, and nothing until the first frame, so an error
@@ -71,6 +81,12 @@ impl AlError {
         self.frames.0.get_or_insert_with(Default::default).push(frame);
     }
 
+    /// Marks the assumptions of `read_hits`: every reader of the last error (`GetLastErrorText`, `GetLastErrorCode`,
+    /// `GetLastErrorCallStack`, `GetLastErrorObject`) calls it.
+    pub fn mark_read(&self) {
+        crate::assumptions::add_hit_bits(self.read_hits);
+    }
+
     /// The last error a TestRunner's OnAfterTestRun reads for a test method that failed with this error
     /// (corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun P2): the error itself, with main's text and origin where `main_text`
     /// and `main_origin` hold them (the uncaught failure text of an Internal ErrorInfo was not measured, corpus PR 1674).
@@ -110,6 +126,14 @@ pub enum ExceptionKind {
     /// The inconsistency error a guarded run end raised for a page-view record argument (al-vm
     /// `consistent_marks/page_view.rs`): read by the test page's action error code; `GetLastErrorObject` refuses it.
     ConsistentPageViewEnd,
+    /// `RecordRef.Get` of a RecordId of no table with the result used: NavMetadataNotFoundException, its Message the text
+    /// with a line break for each backslash (al-vm `refs.rs` `rr_get_record_id_no_table`; corpus PR 1877,
+    /// RecordRefGetNoTableErrorObject.al:77, :102, :157, :182; assumption `recordref-get-record-id-no-table-error`).
+    MetadataNotFound,
+    /// The same Get as a statement, from a caller corpus PR 1906 measures (al-vm `missing_object.rs`
+    /// `missing_table_of_record_ref_get`): a NavALException whose Message is the text, on every version
+    /// (RecordRefGetCallerName.al:160-161, :2150-2151); only `Message` and `GetType` are served.
+    MissingObject,
 }
 
 /// How the text of `Error(Text, ...)` or `FieldError(Field, Text)` is written in the code: the text `GetLastErrorText(true)`
