@@ -290,8 +290,9 @@ impl Session {
     /// The call shape corpus PR 1912 measures, or the first fact of it that does not hold: a statement of AL code on a Record
     /// variable (`of_al`), outside a TryFunction, standing where `insert_delete_cells.rs` `Session::call_site_miss` admits, on a
     /// record (`caller`: for a row of a `DeleteAll`, the caller's) with the facts of `insert_delete_xrec.rs` `record_miss`.
-    /// Which table, which apps and how many extensions are no fact of the xRec (XRecRecMethodsSTests.al header: "This holds
-    /// in every app layout, for a temporary record and in the nested call").
+    /// Which table, which apps and how many extensions are no fact of the xRec: the same in the app layouts of XRecRecMethodsSTests.al
+    /// (sets S, O1-O3, M temporary, N nested), on a table without extensions and on one whose extensions declare no trigger
+    /// (corpus PR 1938 XRecCallShapesLayoutTests.al `Plain_*`, `Quiet_*`).
     pub(crate) fn write_call_miss(
         &self,
         kind: CallKind,
