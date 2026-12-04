@@ -748,12 +748,14 @@ pub struct RecordState {
     /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks it. Clones of the state
     /// keep it; `Reset`, `SetView` and `Clear` end it.
     pub view_assumption: Option<crate::assumptions::Assumption>,
-    /// An xRec a test can read only on an assumption: `xrec-copy-at-call` (the copy of Rec at the call that al-vm
-    /// `records/write_call_xrec.rs` hands a table procedure's or an OnValidate's xRec) or `same-app-table-ext-order-by-id`
+    /// The assumptions a read of the buffer marks: `xrec-copy-at-call` (the copy of Rec at the call that al-vm
+    /// `records/write_call_xrec.rs` hands a table procedure's or an OnValidate's xRec), `same-app-table-ext-order-by-id`
     /// (an extension trigger's xRec outside the placements main served, al-vm `records/insert_delete_xrec.rs`
-    /// `run_insert_delete_ext_trigger`). A read of its buffer marks it (a field read, `Format`, a record method on it, a copy
-    /// from it; al-vm `records.rs` `note_buffer_read`). Clones of the state keep it; an assignment into the record ends it.
-    pub buffer_assumption: Option<crate::assumptions::Assumption>,
+    /// `run_insert_delete_ext_trigger`) and `xrec-var-param-alias` (an xRec a procedure on Rec shares while it runs, al-vm
+    /// `records/write_call_xrec.rs` `VarParamAlias`). A read marks them (a field read, `Format`, a record method on it; al-vm
+    /// `records.rs` `note_buffer_read`). A copy marks nothing and carries them: clones of the state keep them, and an
+    /// assignment, `Copy`, `TransferFields` and a page that takes the record (al-vm `pages`) take them over.
+    pub buffer_assumptions: crate::assumptions::HitSet,
     /// A by-value copy that did not take its caller's SetAutoCalcFields (al-vm `records/by_value_view.rs`
     /// `measured_auto_calc`): a row read of it that calculates no field marks `by-value-record-no-auto-calc`
     /// (al-vm `flowfields.rs` `auto_calculate`). Clones of the state keep it.
@@ -1275,6 +1277,13 @@ impl RecordState {
         .count()
     }
 
+    /// Takes the field values of `src` into this buffer, with the marks of `src`'s buffer (`buffer_assumptions`): a page that
+    /// takes a record handed to it (al-vm `pages`).
+    pub fn copy_buffer_from(&mut self, src: &RecordState) {
+        self.fields = src.fields.clone();
+        self.buffer_assumptions = self.buffer_assumptions | src.buffer_assumptions;
+    }
+
     /// A copy of the record that is a variable of its own: a by-value parameter (also a temporary one). It reads the
     /// original's DECLARED value, not its current one, and `Clear` on it goes back to that value; the original keeps its
     /// current value (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign; al-language/reports/runtime/
@@ -1316,7 +1325,6 @@ impl RecordState {
 
     /// [`RecordState::copy_as_new_variable`] for a copy the corpus does not measure
     /// ([`RecordState::security_filtering_unmeasured_copy`]).
-    #[allow(clippy::disallowed_methods)]
     pub fn copy_as_unmeasured_variable(&self) -> RecordState {
         let mut st = self.copy_as_new_variable();
         st.security_filtering_unmeasured_copy(self);

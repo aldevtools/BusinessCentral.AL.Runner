@@ -43,7 +43,7 @@ use super::write_call_xrec::WriteCallGuard;
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
-use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::assumptions::{Assumption, HitSet, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
@@ -546,7 +546,7 @@ impl Session {
             };
             x.borrow_mut().unpinned_buffer = Some(miss.map_or_else(ExtXrecMiss::mark, |()| XREC_OF_INSERT_DELETE_CALL));
             if measured && order_on_read {
-                x.borrow_mut().buffer_assumption = Some(Assumption::SameAppTableExtOrderById);
+                x.borrow_mut().buffer_assumptions = HitSet::NONE.with(Assumption::SameAppTableExtOrderById);
             }
             if measured && !live.statement {
                 self.xrec_operation.note_delete_all_row_xrec();

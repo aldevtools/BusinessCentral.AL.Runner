@@ -169,7 +169,7 @@ impl Session {
     pub(crate) fn format_composite_value(&mut self, v: &Value) -> Option<Result<String, Signal>> {
         let (rec, only) = match v {
             // Format(Rec) reads every field of the buffer: refused on the marks a field read refuses.
-            Value::Record(r) => match crate::records::buffer_read_refused(self, r) {
+            Value::Record(r) => match crate::records::buffer_read_refused(r) {
                 Some(why) => return Some(Err(Signal::unsupported(format!("Format of a record: {why}")))),
                 None => (r.clone(), None),
             },
@@ -1137,6 +1137,9 @@ impl Session {
         // And the version's entry (corpus PR 1523, record/crud/TestRecordFailedInsertMovedKey.al:1078 S3).
         d.version_entry = s.version_entry.carried(al_builtins::value::VersionVia::Copied);
         d.copied_in = true;
+        // The marks of the source's buffer come over; the shared xRec keeps its own (`write_call_xrec.rs`
+        // `Session::kept_buffer_marks`).
+        d.buffer_assumptions = s.buffer_assumptions | self.kept_buffer_marks(rec);
         // The Blobs move as `BlobMove::RecordCopy` says.
         let table = d.table as usize;
         let how = BlobMove::RecordCopy {
@@ -1680,10 +1683,13 @@ impl Session {
                 updates.push((i, v));
             }
         }
+        let marks = src.borrow().buffer_assumptions;
         let mut r = rec.borrow_mut();
         for (dp, v) in updates {
             r.fields[dp] = v;
         }
+        // The source's fields bring the marks of its buffer along (`RecordState::buffer_assumptions`).
+        r.buffer_assumptions = r.buffer_assumptions | marks;
         // Another record's fields went into the buffer, which keeps its row version (but below).
         self.note_fields_from_other_record(rec, &mut r, crate::records::WholeWriter::TransferFields);
         // The row version taken with the key is a copy of a field: the buffer neither read nor wrote that row, so the

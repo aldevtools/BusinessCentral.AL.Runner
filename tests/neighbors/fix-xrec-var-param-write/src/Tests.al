@@ -231,6 +231,65 @@ codeunit 51783 "NXV Tests"
             Error('log: %1', Log.Dump());
     end;
 
+    [Test]
+    procedure Modify_PageSetRecordOut()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('pagesetrec');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'pg x=xch ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_PageSetTableViewOut()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('pageview');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'pt x=xch ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_PageRunOut()
+    var
+        R: Record "NXV Row";
+        B: Record "NXV Row";
+        TP: TestPage "NXV Card";
+    begin
+        Seed(R);
+        B.K := 'B';
+        B.V := 'bee';
+        B.Insert();
+        Log.Reset('pagerun');
+        R.V := 'buf';
+        TP.Trap();
+        R.Modify(true);
+        Log.Add('tp=' + TP.V.Value);
+        if Log.Dump() <> 'T! x=buf ; tp=bee' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_CopyNeverRead()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('ignore');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
     local procedure Seed(var R: Record "NXV Row")
     begin
         R.DeleteAll();

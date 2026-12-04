@@ -30,7 +30,7 @@ use super::insert_delete_xrec::{CallKind, record_miss};
 use super::nested_validate::ProcXrec;
 use crate::Session;
 use crate::records::{Rec, same_filters};
-use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::assumptions::{Assumption, HitSet, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::native::{AlError, Signal};
 use al_builtins::record_op::RecordOp;
@@ -126,10 +126,10 @@ impl WriteCall {
     }
 
     /// Registers `x`, the xRec of a procedure called on Rec or of an OnValidate, as an xRec of the call that holds the copy
-    /// of the call: a read of its buffer marks `xrec-copy-at-call` (`RecordState::buffer_assumption`); a test whose code
+    /// of the call: a read of its buffer marks `xrec-copy-at-call` (`RecordState::buffer_assumptions`); a test whose code
     /// never reads it passes as on main.
     fn hand_out_copy(&self, x: &Rec) {
-        x.borrow_mut().buffer_assumption = Some(Assumption::XrecCopyAtCall);
+        x.borrow_mut().buffer_assumptions = HitSet::NONE.with(Assumption::XrecCopyAtCall);
         self.register(x, true);
     }
 
@@ -174,15 +174,23 @@ impl WriteCall {
 }
 
 /// An xRec of a call that a procedure on Rec shares as its own xRec ([`Session::write_call_var_param_xrec`]) while the
-/// procedure runs: listed in the call's `aliases`, so every read of its buffer marks `xrec-var-param-alias`
-/// ([`Session::note_var_param_alias_read`]) next to any mark the xRec holds, also after code assigned to it or cleared it.
+/// procedure runs: listed in the call's `aliases`, and its buffer holds `xrec-var-param-alias`
+/// (`RecordState::buffer_assumptions`), so every read of it marks that id next to any mark it holds, and every copy of it
+/// carries the id to its own reads. An assignment or `Copy` into it keeps the id ([`Session::kept_buffer_marks`]). When the
+/// procedure ends, the xRec drops the id it got here; the copies keep it.
 pub(crate) struct VarParamAlias {
     call: Rc<WriteCall>,
+    /// The id was not on the xRec before the procedure shared it.
+    added: bool,
 }
 
 impl Drop for VarParamAlias {
     fn drop(&mut self) {
-        self.call.aliases.borrow_mut().pop();
+        let x = self.call.aliases.borrow_mut().pop();
+        if let (Some(x), true) = (x, self.added) {
+            let mut xs = x.borrow_mut();
+            xs.buffer_assumptions = xs.buffer_assumptions.without(Assumption::XrecVarParamAlias);
+        }
     }
 }
 
@@ -381,35 +389,25 @@ impl Session {
         let Some(x) = call.bound_xrec(by_var, values) else {
             return (proc_xrec, None);
         };
+        let added = {
+            let mut xs = x.borrow_mut();
+            let added = !xs.buffer_assumptions.has(Assumption::XrecVarParamAlias);
+            xs.buffer_assumptions = xs.buffer_assumptions.with(Assumption::XrecVarParamAlias);
+            added
+        };
         call.aliases.borrow_mut().push(x.clone());
-        (ProcXrec::Shared(x), Some(VarParamAlias { call }))
+        (ProcXrec::Shared(x), Some(VarParamAlias { call, added }))
     }
 
-    /// A read of `rec`'s buffer (`records.rs` `note_buffer_read`): marks `xrec-var-param-alias` while `rec` is an xRec a
-    /// procedure on Rec shares ([`VarParamAlias`]).
-    pub(crate) fn note_var_param_alias_read(&self, rec: &Rec) {
+    /// The marks an assignment or `Copy` into `rec` keeps of its own buffer (`RecordState::buffer_assumptions`):
+    /// `xrec-var-param-alias` while `rec` is an xRec a procedure on Rec shares ([`VarParamAlias`]), so a read after code
+    /// assigned a record to it still marks the id; none otherwise.
+    pub(crate) fn kept_buffer_marks(&self, rec: &Rec) -> HitSet {
         let calls = self.write_calls.borrow();
-        if (calls.iter()).any(|c| c.aliases.borrow().iter().any(|a| Rc::ptr_eq(a, rec))) {
-            assume(Assumption::XrecVarParamAlias);
+        match (calls.iter()).any(|c| c.aliases.borrow().iter().any(|a| Rc::ptr_eq(a, rec))) {
+            true => HitSet::NONE.with(Assumption::XrecVarParamAlias),
+            false => HitSet::NONE,
         }
-    }
-
-    /// A copy of `rc` that is a variable of its own ([`RecordState::copy_as_new_variable`]): the one constructor of a copy
-    /// out of a record in this crate (`clippy.toml` `disallowed-methods`). A copy reads the source's buffer (`records.rs`
-    /// `note_buffer_read`). The copy is a new state that no alias list holds, so the read of an xRec a procedure on Rec
-    /// shares is marked here ([`Self::note_var_param_alias_read`]). The marks the state holds
-    /// (`RecordState::buffer_assumption`) go with the copy and mark its own reads.
-    #[allow(clippy::disallowed_methods)]
-    pub(crate) fn copy_record_state(&self, rc: &Rec) -> RecordState {
-        self.note_var_param_alias_read(rc);
-        rc.borrow().copy_as_new_variable()
-    }
-
-    /// [`Self::copy_record_state`] for a copy the corpus does not measure ([`RecordState::copy_as_unmeasured_variable`]).
-    #[allow(clippy::disallowed_methods)]
-    pub(crate) fn copy_record_state_unmeasured(&self, rc: &Rec) -> RecordState {
-        self.note_var_param_alias_read(rc);
-        rc.borrow().copy_as_unmeasured_variable()
     }
 
     /// The xRec of the OnValidate of a Validate on `rec` in a trigger of a call running on it, or in a procedure it called

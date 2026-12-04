@@ -2326,7 +2326,12 @@ impl Session {
             rec.borrow_mut().page_view = Default::default();
         }
         if let Some(Value::Record(src)) = args.first() {
-            if let Some(why) = copy_refused_mark(self, src) {
+            // Copy and TransferFields copy the buffer, and the target carries its marks (`recmeta.rs` `record_copy`,
+            // `transfer_fields`); any other method reads the source now.
+            if !matches!(method, RecordOp::Copy | RecordOp::TransferFields) {
+                crate::records::note_buffer_read(src);
+            }
+            if let Some(why) = copy_refused_mark(src) {
                 return unsupported(format!("Record.{}() from a record: {why}", method.name()));
             }
         }

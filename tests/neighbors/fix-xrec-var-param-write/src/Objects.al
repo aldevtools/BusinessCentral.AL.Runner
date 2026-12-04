@@ -68,6 +68,14 @@ table 51780 "NXV Row"
                 end;
             'other':
                 Other.PVar(xRec);
+            'pagesetrec':
+                Rec.PPageOut(xRec);
+            'pageview':
+                Rec.PPageViewOut(xRec);
+            'pagerun':
+                Rec.PPageRunOut(xRec);
+            'ignore':
+                Rec.PIgnore(xRec);
         end;
         Log.Add('T! x=' + xRec.V);
     end;
@@ -141,6 +149,62 @@ table 51780 "NXV Row"
     begin
         Log.Add('p x=' + xRec.V);
     end;
+
+    procedure PPageOut(var X: Record "NXV Row")
+    var
+        P: Page "NXV Card";
+    begin
+        X.V := 'xch';
+        P.SetRecord(xRec);
+        Log.Add('pg x=' + P.GetV());
+    end;
+
+    procedure PPageViewOut(var X: Record "NXV Row")
+    var
+        P: Page "NXV Card";
+    begin
+        X.V := 'xch';
+        P.SetRecord(xRec);
+        P.SetTableView(xRec);
+        Log.Add('pt x=' + P.GetV());
+    end;
+
+    procedure PPageRunOut(var X: Record "NXV Row")
+    begin
+        X.K := 'B';
+        Page.Run(Page::"NXV Card", xRec);
+    end;
+
+    procedure PIgnore(var X: Record "NXV Row")
+    var
+        Cu: Codeunit "NXV Cu";
+    begin
+        X.V := 'xch';
+        Cu.Ignore(xRec);
+    end;
+}
+
+// The page the procedures above hand the shared xRec to (Page.SetRecord, SetTableView, Page.Run).
+page 51790 "NXV Card"
+{
+    PageType = Card;
+    SourceTable = "NXV Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(K; Rec.K) { ApplicationArea = All; }
+            field(V; Rec.V) { ApplicationArea = All; }
+        }
+    }
+
+    procedure GetV(): Text
+    begin
+        exit(Rec.V);
+    end;
 }
 
 codeunit 51789 "NXV Run"
@@ -169,6 +233,10 @@ codeunit 51781 "NXV Cu"
     local procedure SubXrecOut(R: Record "NXV Row")
     begin
         Log.Add('s x=' + R.V);
+    end;
+
+    procedure Ignore(R: Record "NXV Row")
+    begin
     end;
 
     procedure RunVar(var X: Record "NXV Row")

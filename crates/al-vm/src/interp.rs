@@ -1695,7 +1695,7 @@ impl Session {
         match record {
             Value::Record(rc) => {
                 self.connection_check(&rc)?;
-                if let Some(why) = crate::records::buffer_read_refused(self, &rc) {
+                if let Some(why) = crate::records::buffer_read_refused(&rc) {
                     if why == crate::records::RUN_PAGE_LINK_OPEN {
                         return Err(Signal::unsupported(format!("a read of a field of Rec {why}")));
                     }
@@ -1984,7 +1984,7 @@ impl Session {
                         }
                         self.note_write_after_consistent(&dst, crate::consistent_marks::BufferWrite::RecordAssign);
                         // A source whose buffer is not pinned and must not be copied (records.rs `copy_refused_mark`).
-                        if let Some(why) = crate::records::copy_refused_mark(self, src) {
+                        if let Some(why) = crate::records::copy_refused_mark(src) {
                             return Err(Signal::unsupported(format!("an assignment from a record: {why}")));
                         }
                         // A copied record holds copies of its Blobs (value semantics). The corpus
@@ -2031,6 +2031,9 @@ impl Session {
                             })
                             .collect();
                         let load = src.borrow().load.clone();
+                        // The copy carries the marks of the source's buffer, and the shared xRec keeps its own
+                        // (`write_call_xrec.rs` `Session::kept_buffer_marks`).
+                        let marks = src.borrow().buffer_assumptions | self.kept_buffer_marks(&dst);
                         // `:=` copies what Record.IsDirty compares with (record/ACRecordIsDirty.al:63-64 `copy_dirty`).
                         let dirty_base = src.borrow().is_dirty_base.copy();
                         // The row version comes over with the fields, and where it came from (record/crud/
@@ -2052,7 +2055,7 @@ impl Session {
                         d.own_read = Default::default();
                         d.rolled_read = Default::default();
                         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
-                        d.buffer_assumption = None;
+                        d.buffer_assumptions = marks;
                         d.is_dirty_base = dirty_base;
                         // The copy holds what the source's buffer held, if that is known.
                         d.load.buffer = load.buffer;
