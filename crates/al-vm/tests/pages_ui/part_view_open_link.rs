@@ -294,6 +294,58 @@ codeunit 69986 C
         exit(Seen + '|first=' + FirstOfLog(P) + ':' + PGPRCLog.Take());
     end;
 
+    // SetTwice_LogPlainCard_PartSameValueFirst_LogsSecondRefill (corpus PR 1953).
+    procedure PlainCardSameValueSetTwice(): Text
+    var
+        P: TestPage "PG PRC Log Plain Card";
+        Seen: Text;
+    begin
+        OpenLogPlainCard(P);
+        Seen := 'open:' + PGPRCLog.Take();
+        P.Lines."Line No.".SetValue(10000);
+        Seen += '|same:' + PGPRCLog.Take();
+        P.RequiredQty.SetValue(5);
+        Seen += '|set:' + PGPRCLog.Take();
+        P.RequiredQty.SetValue(6);
+        Seen += '|set2:' + PGPRCLog.Take();
+        exit(Seen + '|first=' + FirstOfLogPlain(P) + ':' + PGPRCLog.Take());
+    end;
+
+    // GoToRecord_LogCard_PartSameValueFirst_RefillOnI1_Logs (corpus PR 1953).
+    procedure LogCardSameValueRefill(): Text
+    var
+        P: TestPage "PG PRC Log Card";
+        Seen: Text;
+    begin
+        OpenLogCard(P);
+        Seen := 'open:' + PGPRCLog.Take();
+        P.Lines."Line No.".SetValue(10000);
+        Seen += '|same:' + PGPRCLog.Take();
+        P.RequiredQty.SetValue(5);
+        Seen += '|set:' + PGPRCLog.Take();
+        P.GoToRecord(Host('I2'));
+        Seen += '|goto:' + PGPRCLog.Take();
+        exit(Seen + '|first=' + FirstOfLog(P) + ':' + PGPRCLog.Take());
+    end;
+
+    // Not measured: the part filtered by the test before the field's first refill, then the field set three times.
+    procedure PlainCardFilteredSetThrice(): Text
+    var
+        P: TestPage "PG PRC Log Plain Card";
+        Seen: Text;
+    begin
+        OpenLogPlainCard(P);
+        Seen := 'open:' + PGPRCLog.Take();
+        P.Lines.Filter.SetFilter("Line No.", '10000');
+        P.RequiredQty.SetValue(5);
+        Seen += '|set:' + PGPRCLog.Take();
+        P.RequiredQty.SetValue(6);
+        Seen += '|set2:' + PGPRCLog.Take();
+        P.RequiredQty.SetValue(7);
+        Seen += '|set3:' + PGPRCLog.Take();
+        exit(Seen);
+    end;
+
     local procedure OpenLogCard(var P: TestPage "PG PRC Log Card")
     var
         H: Record "PG PRC Host";
@@ -421,5 +473,42 @@ fn the_logging_card_opened_by_open_edit_logs_the_opened_view() {
     assert_eq!(
         text(run_in(SRC, "C", "LogCardOpenEdit")),
         "open:I1:AGR(I1);RF(I1)[g4=,g0=];reset[g4=,g0=];n=1;AGCR(I1);|set:VAL(I1);RF(I1)[g4=I1,g0=];reset[g4=,g0=];n=1;|first=I1:"
+    );
+}
+
+/// SetTwice_LogPlainCard_PartWriteFirst_LogsSecondRefill and _PartSameValueFirst_: a value typed into the part before the
+/// field's first refill changes nothing, the link is back at the second refill.
+#[test]
+fn a_part_write_before_the_first_refill_still_gets_the_link_again() {
+    assert_eq!(
+        text(run_in(SRC, "C", "PlainCardSameValueSetTwice")),
+        format!(
+            "{OPEN_PLAIN}|same:|set:VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;\
+             |set2:VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;|first=I1:"
+        )
+    );
+}
+
+/// GoToRecord_LogCard_PartWriteFirst_RefillOnI1_Logs and _PartSameValueFirst_: the same log as without the write, and no
+/// row after the move.
+#[test]
+fn a_part_write_before_the_first_refill_still_shows_no_row_after_the_move() {
+    assert_eq!(
+        text(run_in(SRC, "C", "LogCardSameValueRefill")),
+        format!(
+            "{OPEN_CURR}|same:|set:VAL(I1);RF(I1)[g4=I1,g0=];reset[g4=,g0=];n=1;|goto:AGR(I1);AGCR(I1);AGR(I2);\
+             RF(I2)[g4=I1,g0=I1];reset[g4=,g0=];n=1;AGCR(I2);|first=no row:"
+        )
+    );
+}
+
+/// Not measured: a part the test filtered before the field's first refill keeps main's path at every later refill, though
+/// each refill's Update keeps a view (review round 1: the gate read "untouched since the last keep").
+#[test]
+fn a_part_filtered_before_the_first_refill_keeps_mains_link() {
+    assert_eq!(
+        text(run_in(SRC, "C", "PlainCardFilteredSetThrice")),
+        "open:AGR(I1);RF(I1)[g4=,g0=];reset[g4=,g0=];n=1;|set:VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;\
+         |set2:VAL(I1);RF(I1)[g4=,g0=I1];reset[g4=,g0=];n=1;|set3:VAL(I1);RF(I1)[g4=,g0=I1];reset[g4=,g0=];n=1;"
     );
 }

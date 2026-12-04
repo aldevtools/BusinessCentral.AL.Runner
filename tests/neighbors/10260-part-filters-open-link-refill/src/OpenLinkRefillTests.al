@@ -179,6 +179,89 @@ codeunit 80268 "NPF Tests"
         Expect('set:' + OpenCurrTok.Substring(6) + 'VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;|set2:VAL(I1);RF(I1)[g4=,g0=I1];reset[g4=,g0=];n=1;', Seen);
     end;
 
+    // Review round 1 of PR 10320. PartRefillCurrRec.al SetTwice_LogPlainCard_PartSameValueFirst_LogsSecondRefill (corpus PR
+    // 1953): the part's own value typed into it before the field's first refill; the link is still back at the second refill.
+    [Test]
+    procedure LogPlainCard_PartSameValueFirst_SetTwiceOnI1_Log()
+    var
+        Card: TestPage "NPF Log Plain Card";
+        Seen: Text;
+    begin
+        Initialize();
+        OpenLogPlainCard(Card);
+        Seen := 'open:' + NPFLog.Take();
+        Card.Lines."Line No.".SetValue(10000);
+        Seen += '|same:' + NPFLog.Take();
+        Card.RequiredQty.SetValue(5);
+        Seen += '|set:' + NPFLog.Take();
+        Card.RequiredQty.SetValue(6);
+        Seen += '|set2:' + NPFLog.Take();
+        Expect(OpenPlainTok + '|same:|set:VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;|set2:VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;', Seen);
+    end;
+
+    // PartRefillCurrRec.al GoToRecord_LogCard_PartSameValueFirst_RefillOnI1_Logs (corpus PR 1953): the same, then GoToRecord(I2).
+    [Test]
+    procedure LogCard_PartSameValueFirst_RefillOnI1_GoToRecordI2_Log()
+    var
+        Card: TestPage "NPF Log Card";
+        Seen: Text;
+    begin
+        Initialize();
+        OpenLogCard(Card);
+        Seen := 'open:' + NPFLog.Take();
+        Card.Lines."Line No.".SetValue(10000);
+        Seen += '|same:' + NPFLog.Take();
+        Card.RequiredQty.SetValue(5);
+        Seen += '|set:' + NPFLog.Take();
+        Card.GoToRecord(Host('I2'));
+        Seen += '|goto:' + NPFLog.Take();
+        Seen += '|first=' + FirstOf(Card) + ':' + NPFLog.Take();
+        Expect(OpenCurrTok + '|same:|set:VAL(I1);RF(I1)[g4=I1,g0=];reset[g4=,g0=];n=1;|goto:AGR(I1);AGCR(I1);AGR(I2);RF(I2)[g4=I1,g0=I1];reset[g4=,g0=];n=1;AGCR(I2);|first=no row:', Seen);
+    end;
+
+    // Not measured: a part the test filtered before the field's first refill. The link does not come back at any later
+    // refill, though each refill's Update keeps a view (main's path).
+    [Test]
+    procedure LogPlainCard_PartFiltered_SetThriceOnI1_KeepsMainsPath()
+    var
+        Card: TestPage "NPF Log Plain Card";
+        Seen: Text;
+    begin
+        Initialize();
+        OpenLogPlainCard(Card);
+        NPFLog.Take();
+        Card.Lines.Filter.SetFilter("Line No.", '10000');
+        Card.RequiredQty.SetValue(5);
+        Seen := 'set:' + NPFLog.Take();
+        Card.RequiredQty.SetValue(6);
+        Seen += '|set2:' + NPFLog.Take();
+        Card.RequiredQty.SetValue(7);
+        Seen += '|set3:' + NPFLog.Take();
+        Expect('set:VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;|set2:VAL(I1);RF(I1)[g4=,g0=I1];reset[g4=,g0=];n=1;|set3:VAL(I1);RF(I1)[g4=,g0=I1];reset[g4=,g0=];n=1;', Seen);
+    end;
+
+    // PartRefillCurrRec.al GoToRecord_LogCard_RefillOnI1_ThenGoToRecordAgain_Logs (corpus PR 1953): a GoToRecord onto the row
+    // the card stands on reruns AGR(I1) with a refill, then AGR(I1), AGCR(I1), AGR(I2) with a refill; the runner runs none of
+    // them on a stayed move, so it refuses.
+    [Test]
+    procedure LogCard_RefillOnI1_GoToRecordI2Twice_Log()
+    var
+        Card: TestPage "NPF Log Card";
+        Seen: Text;
+    begin
+        Initialize();
+        OpenLogCard(Card);
+        Seen := 'open:' + NPFLog.Take();
+        Card.RequiredQty.SetValue(5);
+        Seen += '|set:' + NPFLog.Take();
+        Card.GoToRecord(Host('I2'));
+        Seen += '|goto:' + NPFLog.Take();
+        Card.GoToRecord(Host('I2'));
+        Seen += '|again:' + NPFLog.Take();
+        Seen += '|first=' + FirstOf(Card) + ':' + NPFLog.Take();
+        Expect(OpenCurrTok + '|set:VAL(I1);RF(I1)[g4=I1,g0=];reset[g4=,g0=];n=1;|goto:AGR(I1);AGCR(I1);AGR(I2);RF(I2)[g4=I1,g0=I1];reset[g4=,g0=];n=1;AGCR(I2);|again:AGR(I1);RF(I1)[g4=I2,g0=I1];reset[g4=,g0=];n=1;AGR(I1);AGCR(I1);AGR(I2);RF(I2)[g4=I1,g0=I1];reset[g4=,g0=];n=1;AGCR(I2);|first=no row:', Seen);
+    end;
+
     local procedure OpenLogCard(var Card: TestPage "NPF Log Card")
     var
         NPFHost: Record "NPF Host";

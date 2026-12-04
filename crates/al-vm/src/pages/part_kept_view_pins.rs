@@ -140,10 +140,12 @@ const REPORTER_CLASS: &str = "DataClassification = CustomerContent";
 /// The pages a cell measured, by what it measured (`Session::part_cell_pages`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PartCells {
-    /// A host move that sets a kept view back (`kept_view_at_host_move`): every card with OnAfterGetCurrRecord of the probe.
+    /// A host move that sets a kept view back (`kept_view_at_host_move`): every card with OnAfterGetCurrRecord of the probe but
+    /// the logging card, whose cells measure fewer routes and moves.
     KeptView,
-    /// The open of the logging card with OnAfterGetCurrRecord (page 91150 over 91149), which sets the part's filters back to
-    /// the view it opened with (`opened_view_at_host_open`), and the link after its field's refill (`link_again_after_refill`).
+    /// The logging card with OnAfterGetCurrRecord (page 91150 over 91149): its open, which sets the part's filters back to
+    /// the view it opened with (`opened_view_at_host_open`), a GoToRecord that sets back the opened or the kept view
+    /// (`kept_view_at_host_move`), and the link after its field's refill (`link_again_after_refill`).
     LogCard,
     /// The logging card without OnAfterGetCurrRecord (page 91153 over 91149): the link after its field's refill.
     LogPlainCard,
@@ -223,8 +225,6 @@ fn cell_shapes(cells: PartCells) -> Vec<Shape> {
                 Shape::new(&ACTION_CARD, &TEMPORARY_PART, refill(UPDATE_FALSE)),
                 Shape::new(&CARD, &TEMPORARY_PART, refill(UPDATE_TRUE)),
                 reporter,
-                // GoToRecord_LogCard_RefillOnI1_LogsKeptView `first=no row`.
-                Shape::new(&LOG_CARD, &TEMPORARY_PART, logs()),
             ]
         }
         PartCells::LogCard => vec![Shape::new(&LOG_CARD, &TEMPORARY_PART, logs())],

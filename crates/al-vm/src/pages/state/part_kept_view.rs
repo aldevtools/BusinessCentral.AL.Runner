@@ -9,9 +9,23 @@ use al_builtins::filter::FieldFilter;
 pub struct PartKeptView {
     kept: Option<KeptPartView>,
     untouched: bool,
+    /// What the test did to the part since it opened; a keep does not reset it.
+    since_open: SinceOpen,
     opened: Option<KeptPartView>,
     /// No host move made the part follow the link since it opened (a GoToRecord that stayed counts as a move).
     host_unmoved: bool,
+}
+
+/// What the test did to a part since it opened, beyond moves and reads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum SinceOpen {
+    /// Nothing.
+    #[default]
+    Untouched,
+    /// It typed into the part before the part kept any view.
+    EarlyWrite,
+    /// It typed into the part after a keep, filtered it or called one of its actions.
+    Touched,
 }
 
 /// A part's view outside its link: the filters of every other filter group, its key, its direction and MarkedOnly.
@@ -34,6 +48,7 @@ impl PartKeptView {
     pub fn open(&mut self, view: KeptPartView) {
         self.opened = Some(view);
         self.untouched = true;
+        self.since_open = SinceOpen::Untouched;
         self.host_unmoved = true;
     }
 
@@ -62,13 +77,29 @@ impl PartKeptView {
         self.kept.as_ref()
     }
 
-    /// The test typed into the part, filtered it or called one of its actions since the keep or the open.
-    pub fn note_touched(&mut self) {
+    /// The test typed into the part (`write`), filtered it or called one of its actions since the keep or the open.
+    pub fn note_touched(&mut self, write: bool) {
         self.untouched = false;
+        let now = if write && self.kept.is_none() {
+            SinceOpen::EarlyWrite
+        } else {
+            SinceOpen::Touched
+        };
+        self.since_open = self.since_open.max(now);
     }
 
     /// Whether the test made no call on the part since the keep (or, before any keep, since the open) but moves and reads.
     pub fn untouched(&self) -> bool {
         self.untouched
+    }
+
+    /// Whether the test made no call on the part since it opened but moves and reads, whatever it kept since.
+    pub fn untouched_since_open(&self) -> bool {
+        self.since_open == SinceOpen::Untouched
+    }
+
+    /// Whether the test made no call on the part since it opened but moves, reads and writes before the part kept any view.
+    pub fn untouched_since_open_but_early_writes(&self) -> bool {
+        self.since_open <= SinceOpen::EarlyWrite
     }
 }
