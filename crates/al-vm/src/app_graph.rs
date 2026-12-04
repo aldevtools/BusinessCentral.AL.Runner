@@ -1,6 +1,7 @@
 //! The one owner of "app a depends on app b" at run time: built once per program from `Program::apps` (each app's
 //! `dependencies` by app id), read by the subscriber order across apps (`dispatch.rs`), the visit order of BC
-//! (`dispatch::visit_orders`, `ext_validate_order.rs`), `ModuleInfo.Dependencies` (`lib.rs`), name lookup from an app
+//! (`dispatch::visit_orders`, `ext_validate_order.rs`), `ModuleInfo.Dependencies` of an app without a `platform` floor
+//! (`module_dependencies.rs`), name lookup from an app
 //! (`platform/objects.rs`), the module lookup (`ctx.rs`), the xRec placement cells (`records/insert_delete_xrec.rs`) and
 //! the partner login replay and the install order (`al-testrun`).
 //!

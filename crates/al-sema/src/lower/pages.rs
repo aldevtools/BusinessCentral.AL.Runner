@@ -75,10 +75,7 @@ impl Lowerer<'_> {
         let table = self.table_of[oi];
         let own_rec_methods = request_section.is_none() && crate::pages::rec_method::measured_page(obj);
         let extensions: Vec<usize> = self.page_extensions.get(&oi).cloned().unwrap_or_default();
-        unsupported.extend(super::shared::over_max_length_of(self.ws, oi));
-        for &e in &extensions {
-            unsupported.extend(super::shared::over_max_length_of(self.ws, e));
-        }
+        unsupported.extend(super::shared::over_max_length_with(self.ws, oi, &extensions));
         // The code a control's text names lives in its owner: the page, or the extension. Each owner is built once per
         // page and shared by its controls (built per control, the global-name set and the syntax tree of an extension
         // cost a walk of the whole object for every control).
@@ -497,12 +494,11 @@ impl Lowerer<'_> {
             // An action that declares both RunObject and OnAction runs only the RunObject
             // (testpage/TestPageRunObjectContracts.al:371-390).
             let run_object = self.run_object(oi, file, sec);
-            // A control of a reportextension that changes the run, bound to a variable of the base report: it shows the
-            // variable but a value set through it is dropped (reports/extensions/W3RpExtRequestPage.al:359-364
-            // Bind_ExtControlOnBaseVariable_SetAlone, :381-383 and :402-404 for the two orders with the base's own control).
-            if matches!(binding, ir::Binding::BaseVar(_)) && self.in_run_changing_report_ext(raw.owner) {
-                props.push((ir::EXT_MIRROR_PROPERTY.to_string(), ir::PropVal::Lit("true".into())));
-            }
+            // Which control of a reportextension writes a variable of the base report: `ext_mirror` owns the rule.
+            let (mirror, assumed) = self.ext_mirror(&binding, raw.owner, (layout, sec), (globals, request_section));
+            props.extend(mirror);
+            let assumed = assumed.filter(|a| !ext_assumes.borrow().contains(a));
+            ext_assumes.borrow_mut().extend(assumed);
             // Not measured: a field of a record variable, an array element, a call (`[` or `(` in the source as written).
             let other_source = var_field.is_some()
                 || array_element.is_some()
@@ -952,13 +948,6 @@ impl Lowerer<'_> {
             return None;
         };
         self.field_of(t, &f)
-    }
-
-    /// Whether `owner` is a reportextension that changes the run.
-    fn in_run_changing_report_ext(&self, owner: Option<usize>) -> bool {
-        owner.is_some_and(|e| {
-            self.ws.objects[e].kind == ObjKind::ReportExtension && crate::reports::changes_a_run(&self.ws.object_ast(e))
-        })
     }
 }
 

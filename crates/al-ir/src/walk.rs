@@ -1227,6 +1227,8 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         request_flag_slot: _,
         request_rec_routines: _,
         request_page_ok_only: _,
+        request_page_ext_triggers: _,
+        request_page_assumes: _,
         bare_processing_only: _,
         output: _,
         unsupported: _,
