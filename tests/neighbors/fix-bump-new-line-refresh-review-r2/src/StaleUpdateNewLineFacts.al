@@ -1,6 +1,6 @@
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/testpage/testpage-data-type
 // Scope: in-scope
-// Fixtures used: Probe Observer (69160); own objects table 74573, pages 74574 - 74578, codeunits 74579 - 74580
+// Fixtures used: Probe Observer (69160); own objects table 74573, pages 74574 - 74578, codeunits 74581 - 74582
 // Probe: al-runner PR 10282 review. StaleUpdateNewLine.al shows that after a failed control OnValidate on the untouched new-row line
 //   of an empty view the TestPage reads blank controls and Next returns false. These cells change one fact of that shape at a time,
 //   on copies of its Worksheet (the batch to open is set by the test): which control fails, the page code, rows in the view, the page
@@ -485,8 +485,8 @@ page 74581 "LT FUG Plain List"
         Boom: Integer;
 }
 
-// The log of the LT FUG pages and the batch they open on. Used by test codeunit 74580 only.
-codeunit 74579 "LT FUG Log"
+// The log of the LT FUG pages and the batch they open on. Used by test codeunit 74582 only.
+codeunit 74581 "LT FUG Log"
 {
     SingleInstance = true;
 
@@ -518,7 +518,7 @@ codeunit 74579 "LT FUG Log"
     end;
 }
 
-codeunit 74580 "LT FUG Failed Step Tests"
+codeunit 74582 "LT FUG Failed Step Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
