@@ -1559,17 +1559,15 @@ fn unshown_drop(page: &ir::Page, c: &ir::Control) -> bool {
 
 /// The `ir::EXT_MIRROR_PROPERTY` al-sema `ext_mirror` set on `c`.
 fn mirror_mark(c: &ir::Control) -> Option<&str> {
-    c.props.iter().find_map(|(n, v)| match v {
-        ir::PropVal::Lit(v) if n == ir::EXT_MIRROR_PROPERTY => Some(v.as_str()),
+    match c.prop(ir::EXT_MIRROR_PROPERTY) {
+        Some(ir::PropVal::Lit(v)) => Some(v.as_str()),
         _ => None,
-    })
+    }
 }
 
 /// A control al-sema `ext_mirror` marked `ir::EXT_MIRROR_SEED_MAIN`: a parameters text on its pair keeps main's answer.
 fn unmeasured_seed(c: &ir::Control) -> bool {
-    c.props.iter().any(|(n, v)| {
-        n == ir::EXT_MIRROR_SEED_PROPERTY && matches!(v, ir::PropVal::Lit(v) if v == ir::EXT_MIRROR_SEED_MAIN)
-    })
+    matches!(c.prop(ir::EXT_MIRROR_SEED_PROPERTY), Some(ir::PropVal::Lit(v)) if v == ir::EXT_MIRROR_SEED_MAIN)
 }
 
 /// A field control named `name` on a variable of the base that `ext_mirror` shares between extensions (a control on it is

@@ -1,7 +1,7 @@
 // Review round 3, H1: a control named like its variable (`field(Shared; Shared)`), the lower-id or the higher-id one, on a
 // base variable that no base control shows; the parameters text names the variable. No probe cell measures this shape yet:
 // main's answer (the variable is set, both controls show it). H2: a SaveValues request page in shapes A and C, closed by OK:
-// main's answer (A refused, C stores nothing).
+// the lower-id value is stored (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al SA :1755, SC :1885).
 
 // A, the lower-id control named like the variable.
 report 71210 "NRX NamedALo"
@@ -334,7 +334,7 @@ codeunit 71234 "NRX Named Like Var Neighbors"
         Report.Run(Report::"NRX SavedC");
         Step := 0;
         Report.Run(Report::"NRX SavedC");
-        Check('open lo=[];pre shared=kept;open lo=[];pre shared=;', L.Take());
+        Check('open lo=[];pre shared=kept;open lo=[kept];pre shared=kept;', L.Take());
     end;
 
     [RequestPageHandler]
@@ -416,7 +416,7 @@ codeunit 71235 "NRX Named Refused Neighbors"
         Report.Run(Report::"NRX SavedA");
         Step := 0;
         Report.Run(Report::"NRX SavedA");
-        Check('open lo=[];pre shared=kept;open lo=[];pre shared=;', L.Take());
+        Check('open lo=[];pre shared=kept;open lo=[kept];pre shared=kept;', L.Take());
     end;
 
     [RequestPageHandler]

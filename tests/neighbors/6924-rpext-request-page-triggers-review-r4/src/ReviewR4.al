@@ -576,6 +576,12 @@ codeunit 72402 "NRY Review R4 Neighbors"
             Error('expected [%1] but was [%2]', Expected, Actual);
     end;
 
+    local procedure Seeded(Name: Text; Id: Integer; Fields: Text): Text
+    begin
+        exit('<?xml version="1.0" standalone="yes"?><ReportParameters name="' + Name + '" id="' + Format(Id) + '"><Options>' + Fields +
+            '</Options><DataItems></DataItems></ReportParameters>');
+    end;
+
     local procedure Options(Parameters: Text): Text
     begin
         exit(Parameters.Substring(Parameters.IndexOf('<Options>') + 9, Parameters.IndexOf('</Options>') - Parameters.IndexOf('<Options>') - 9));
@@ -920,9 +926,7 @@ codeunit 72402 "NRY Review R4 Neighbors"
     begin
         Start();
         Step := 4;
-        Params := Report.RunRequestPage(Report::"NRY D");
-        L.Take();
-        Params := Params.Replace('<Field name="Shared" />', '<Field name="Shared">seed</Field>');
+        Params := Seeded('NRY D', Report::"NRY D", '<Field name="Shared">seed</Field>');
         Check('<Field name="BaseVal">0</Field><Field name="Shared">seed</Field>', Options(Report.RunRequestPage(Report::"NRY D", Params)));
         Check('open: hi=[seed] lo=[seed];', L.Take());
     end;
@@ -935,39 +939,31 @@ codeunit 72402 "NRY Review R4 Neighbors"
     begin
         Start();
         Step := 4;
-        Params := Report.RunRequestPage(Report::"NRY D");
-        L.Take();
-        Params := Params.Replace('<Field name="Shared" />', '<Field name="LoCtl">seed</Field>');
+        Params := Seeded('NRY D', Report::"NRY D", '<Field name="LoCtl">seed</Field>');
         Check('<Field name="BaseVal">0</Field><Field name="Shared" />', Options(Report.RunRequestPage(Report::"NRY D", Params)));
         Check('open: hi=[] lo=[];', L.Take());
     end;
 
     [Test]
-    [HandlerFunctions('DHandler')]
     procedure D_Execute_SeededByVariableName()
     var
         Params: Text;
     begin
         Start();
         Step := 4;
-        Params := Report.RunRequestPage(Report::"NRY D");
-        L.Take();
-        Params := Params.Replace('<Field name="Shared" />', '<Field name="Shared">seed</Field>');
+        Params := Seeded('NRY D', Report::"NRY D", '<Field name="Shared">seed</Field>');
         Report.Execute(Report::"NRY D", Params);
         Check('pre shared=seed;', L.Take());
     end;
 
     [Test]
-    [HandlerFunctions('DHandler')]
     procedure D_Execute_SeededByLoCtlName()
     var
         Params: Text;
     begin
         Start();
         Step := 4;
-        Params := Report.RunRequestPage(Report::"NRY D");
-        L.Take();
-        Params := Params.Replace('<Field name="Shared" />', '<Field name="LoCtl">seed</Field>');
+        Params := Seeded('NRY D', Report::"NRY D", '<Field name="LoCtl">seed</Field>');
         Report.Execute(Report::"NRY D", Params);
         Check('pre shared=;', L.Take());
     end;
@@ -980,9 +976,7 @@ codeunit 72402 "NRY Review R4 Neighbors"
     begin
         Start();
         Step := 4;
-        Params := Report.RunRequestPage(Report::"NRY ESeed");
-        L.Take();
-        Params := Params.Replace('<Field name="Shared" />', '<Field name="Shared">seed</Field>');
+        Params := Seeded('NRY ESeed', Report::"NRY ESeed", '<Field name="Shared">seed</Field>');
         Check('<Field name="BaseVal">0</Field><Field name="Shared">seed</Field>', Options(Report.RunRequestPage(Report::"NRY ESeed", Params)));
         Check('open: hi=[seed] lo=[seed];', L.Take());
     end;
@@ -995,39 +989,31 @@ codeunit 72402 "NRY Review R4 Neighbors"
     begin
         Start();
         Step := 4;
-        Params := Report.RunRequestPage(Report::"NRY ESeed");
-        L.Take();
-        Params := Params.Replace('<Field name="Shared" />', '<Field name="LoCtl">seed</Field>');
+        Params := Seeded('NRY ESeed', Report::"NRY ESeed", '<Field name="LoCtl">seed</Field>');
         Check('<Field name="BaseVal">0</Field><Field name="Shared" />', Options(Report.RunRequestPage(Report::"NRY ESeed", Params)));
         Check('open: hi=[] lo=[];', L.Take());
     end;
 
     [Test]
-    [HandlerFunctions('ESeedHandler')]
     procedure ESeed_Execute_SeededByVariableName()
     var
         Params: Text;
     begin
         Start();
         Step := 4;
-        Params := Report.RunRequestPage(Report::"NRY ESeed");
-        L.Take();
-        Params := Params.Replace('<Field name="Shared" />', '<Field name="Shared">seed</Field>');
+        Params := Seeded('NRY ESeed', Report::"NRY ESeed", '<Field name="Shared">seed</Field>');
         Report.Execute(Report::"NRY ESeed", Params);
         Check('pre shared=seed;', L.Take());
     end;
 
     [Test]
-    [HandlerFunctions('ESeedHandler')]
     procedure ESeed_Execute_SeededByLoCtlName()
     var
         Params: Text;
     begin
         Start();
         Step := 4;
-        Params := Report.RunRequestPage(Report::"NRY ESeed");
-        L.Take();
-        Params := Params.Replace('<Field name="Shared" />', '<Field name="LoCtl">seed</Field>');
+        Params := Seeded('NRY ESeed', Report::"NRY ESeed", '<Field name="LoCtl">seed</Field>');
         Report.Execute(Report::"NRY ESeed", Params);
         Check('pre shared=;', L.Take());
     end;
@@ -1040,9 +1026,7 @@ codeunit 72402 "NRY Review R4 Neighbors"
     begin
         Start();
         Step := 4;
-        Params := Report.RunRequestPage(Report::"NRY ASeed");
-        L.Take();
-        Params := Params.Replace('<Field name="Shared" />', '<Field name="Shared">seed</Field>');
+        Params := Seeded('NRY ASeed', Report::"NRY ASeed", '<Field name="Shared">seed</Field>');
         Check('<Field name="BaseVal">0</Field><Field name="Shared">seed</Field>', Options(Report.RunRequestPage(Report::"NRY ASeed", Params)));
         Check('open: hi=[seed] lo=[seed];', L.Take());
     end;
@@ -1055,9 +1039,7 @@ codeunit 72402 "NRY Review R4 Neighbors"
     begin
         Start();
         Step := 4;
-        Params := Report.RunRequestPage(Report::"NRY ASeed");
-        L.Take();
-        Params := Params.Replace('<Field name="Shared" />', '<Field name="LoCtl">seed</Field>');
+        Params := Seeded('NRY ASeed', Report::"NRY ASeed", '<Field name="LoCtl">seed</Field>');
         Check('<Field name="BaseVal">0</Field><Field name="Shared" />', Options(Report.RunRequestPage(Report::"NRY ASeed", Params)));
         Check('open: hi=[] lo=[];', L.Take());
     end;

@@ -1,6 +1,7 @@
 // Review round 3, H2: a SaveValues request page in shapes A (the lower id has a request page only, the higher id changes the
 // run), B (the lower id changes the run) and C (both have a request page only), the lower-id control on a base variable that no base control shows, closed by
-// SaveAsXml; the next run reads the control. No probe cell measures this shape yet: main's answer.
+// SaveAsXml; the next run reads the control. Corpus PR 1937 onprem ReportExtSaveValuesMixedMirror.al measures it (XA :397,
+// XB :455, XC :513): the lower-id value is stored.
 table 71300 "NRX SV Row"
 {
     fields { field(1; Id; Integer) { } }
@@ -167,7 +168,7 @@ codeunit 71311 "NRX SV Mixed Neighbors"
         Report.Run(Report::"NRX SV SavedA");
         Step := 2;
         Report.Run(Report::"NRX SV SavedA");
-        Check('open lo=[];pre shared=kept;open lo=[];', L.Take());
+        Check('open lo=[];pre shared=kept;open lo=[kept];', L.Take());
     end;
 
     [Test]
@@ -179,7 +180,7 @@ codeunit 71311 "NRX SV Mixed Neighbors"
         Report.Run(Report::"NRX SV SavedB");
         Step := 2;
         Report.Run(Report::"NRX SV SavedB");
-        Check('open lo=[];pre shared=kept;open lo=[];', L.Take());
+        Check('open lo=[];pre shared=kept;open lo=[kept];', L.Take());
     end;
 
     [Test]
@@ -191,7 +192,7 @@ codeunit 71311 "NRX SV Mixed Neighbors"
         Report.Run(Report::"NRX SV SavedC");
         Step := 2;
         Report.Run(Report::"NRX SV SavedC");
-        Check('open lo=[];pre shared=kept;open lo=[];', L.Take());
+        Check('open lo=[];pre shared=kept;open lo=[kept];', L.Take());
     end;
 
     [RequestPageHandler]

@@ -43,9 +43,7 @@ impl Session {
                         (ir::Binding::Var(slot), Some(e)) if changing.contains(&e) => Some((Some(e), *slot)),
                         // A control of an extension on a variable of the base that al-sema `ext_mirror` says a SaveValues
                         // close stores: stored with the base's variables.
-                        (ir::Binding::BaseVar(slot), Some(_))
-                            if c.props.iter().any(|(n, _)| n == ir::EXT_MIRROR_SAVED_PROPERTY) =>
-                        {
+                        (ir::Binding::BaseVar(slot), Some(_)) if c.prop(ir::EXT_MIRROR_SAVED_PROPERTY).is_some() => {
                             Some((None, *slot))
                         }
                         _ => None,
@@ -72,10 +70,7 @@ impl Session {
         let changing = o.report.as_ref().map_or(&[][..], |r| r.extensions.as_slice());
         let ok_measured = |c: &ir::Control| {
             close == "OK"
-                && c.props.iter().any(|(n, v)| {
-                    n == ir::EXT_MIRROR_SAVED_PROPERTY
-                        && matches!(v, ir::PropVal::Lit(v) if v == ir::EXT_MIRROR_SAVED_OK)
-                })
+                && matches!(c.prop(ir::EXT_MIRROR_SAVED_PROPERTY), Some(ir::PropVal::Lit(v)) if v == ir::EXT_MIRROR_SAVED_OK)
         };
         let extended = o.page.as_ref().is_some_and(|p| {
             p.controls

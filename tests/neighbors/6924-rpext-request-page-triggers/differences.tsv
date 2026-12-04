@@ -8,7 +8,7 @@ NRX Mirror Order Neighbors::Shared_SetLowerIdControl_Written	ASSUMED ext-request
 NRX Mirror Order Neighbors::Shared_DecimalWritten	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1927)
 NRX Mirror Order Neighbors::Shared_RunRequestPage_TwoControlsListedOnce	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1927)
 NRX Mirror Order Neighbors::Shared_SeededByDeadControlName_SetsNothing	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1927)
-NRX Mirror Order Neighbors::Order3_IdOrder_BeforeBaseAfter	ASSUMED ext-request-trigger-order (corpus PR 1927)
+NRX Mirror Order Neighbors::Order3_IdOrder_BeforeBaseAfter	ASSUMED ext-request-trigger-order,ran-after-refused-step (corpus PR 1927 ReportExtRequestPageTriggerOrder.al :946, three extensions) ran after Shared_SeededByDeadControlName_SetsNothing, which keeps main's refusal
 NRX Mirror Order Neighbors::Shared_SetHigherIdControl_Dead	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1927) same value as main, now through the dead control of the higher id
 NRX Mirror Refused Neighbors::SharedSaved_OkClose_Refused	REFUSED a SaveValues request page that a reportextension changing the run extends, closed by OK
 NRX Mixed Mirror Neighbors::MixA_SetHiCtl_Dead	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
@@ -32,5 +32,5 @@ NRX Named Like Var Neighbors::NamedB_HiCtlNamedLikeVar_SeededByVarName	ASSUMED e
 NRX Named Like Var Neighbors::NamedB_LoCtlNamedLikeVar_SeededByVarName	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937) seed by the variable name: main's answer (both controls), flagged by the dead control of the page
 NRX Named Like Var Neighbors::NamedC_HiCtlNamedLikeVar_SeededByVarName	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937) same value as main; flagged by the dead control of the page
 NRX Named Like Var Neighbors::NamedC_LoCtlNamedLikeVar_SeededByVarName	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937) same value as main; flagged by the dead control of the page
-NRX Named Like Var Neighbors::SavedC_OkClose_NextRun	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937) same value as main (nothing stored); flagged by the lower-id write of 1937
-NRX Named Refused Neighbors::SavedA_OkClose_NextRun	REFUSED a SaveValues request page that a reportextension changing the run extends, closed by OK
+NRX Named Like Var Neighbors::SavedC_OkClose_NextRun	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1885) the lower-id value is stored
+NRX Named Refused Neighbors::SavedA_OkClose_NextRun	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1755) the lower-id value is stored; the OK close is served
