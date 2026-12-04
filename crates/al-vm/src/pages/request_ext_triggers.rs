@@ -11,7 +11,7 @@ use super::*;
 
 impl Session {
     /// Whether report `object`'s request page is the one `ir::Report::request_page_ext_triggers` marks.
-    fn request_ext_triggers(&self, object: usize) -> bool {
+    pub(super) fn request_ext_triggers(&self, object: usize) -> bool {
         self.engine.program.objects[object]
             .report
             .as_ref()
@@ -35,7 +35,7 @@ impl Session {
         Ok(())
     }
 
-    /// Opens report `object`'s request page through `open`, and refuses an error raised while it is open (its triggers, the
+    /// Opens report `object`'s request page through `open`, marks the assumptions its triggers rest on, and refuses an error raised while it is open (its triggers, the
     /// procedures they call, the handler).
     pub(super) fn request_ext_triggers_open(
         &mut self,
@@ -43,6 +43,11 @@ impl Session {
         open: impl FnOnce(&mut Self) -> Result<(RequestClosed, Option<String>), Signal>,
     ) -> Result<(RequestClosed, Option<String>), Signal> {
         let marked = self.request_ext_triggers(object);
+        if let Some(r) = &self.engine.program.objects[object].report {
+            r.request_page_assumes
+                .iter()
+                .for_each(|a| al_builtins::assumptions::assume(*a));
+        }
         match open(self) {
             Err(Signal::Error(_)) if marked => {
                 self.refuse_ext_triggers(object, "an error raised while the page is open")

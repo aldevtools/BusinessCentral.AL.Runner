@@ -139,8 +139,8 @@ fn field_names(rp: &ast::Section) -> HashSet<String> {
     out
 }
 
-/// The triggers of an extension's request page `page` when each is OnOpenPage or OnClosePage of the page, or OnAfterValidate
-/// of a `modify` in its `layout` whose target is a field of the report's request page (`base_fields`); `None` for any other.
+/// The triggers of an extension's request page `page` when each is OnOpenPage or OnClosePage of the page, or OnBeforeValidate or
+/// OnAfterValidate of a `modify` in its `layout` whose target is a field of the report's request page (`base_fields`); `None` for any other.
 fn extension_triggers(page: &ast::Section, base_fields: &HashSet<String>) -> Option<Vec<ast::Routine>> {
     let mut out: Vec<ast::Routine> = Vec::new();
     for t in page.triggers().filter(|r| r.is_trigger()) {
@@ -169,12 +169,45 @@ fn extension_triggers(page: &ast::Section, base_fields: &HashSet<String>) -> Opt
             }
             m.sections().all(|c| none_below(&c)).then_some(())?;
             for t in m.triggers().filter(|r| r.is_trigger()) {
-                t.name().eq_ignore_ascii_case("OnAfterValidate").then_some(())?;
+                // OnBeforeValidate: `order_assumed`.
+                (t.name().eq_ignore_ascii_case("OnAfterValidate") || t.name().eq_ignore_ascii_case("OnBeforeValidate"))
+                    .then_some(())?;
                 out.push(t);
             }
         }
     }
     Some(out)
+}
+
+/// Whether the order of the admitted triggers of the request page extensions `exts` rests on assumption
+/// `ext-request-trigger-order`. Pinned: one extension with no OnBeforeValidate (Y64LocalProcNames.al:194-249, order at :475),
+/// and two extensions in one file, declared in object id order, with no OnBeforeValidate or OnAfterValidate
+/// (W3RpExtRequestPage.al:95-200, order at :250 and :271). Every other count, file and declaration order, and an
+/// OnBeforeValidate, run under the assumption.
+pub(crate) fn order_assumed(ws: &Workspace, exts: &[(usize, ast::Object)]) -> bool {
+    fn below(s: &ast::Section, name: &str) -> bool {
+        s.triggers()
+            .any(|t| t.is_trigger() && t.name().eq_ignore_ascii_case(name))
+            || s.sections().any(|c| below(&c, name))
+    }
+    let validates = |x: &ast::Object, name: &str| {
+        x.sections()
+            .filter(|s| s.name().eq_ignore_ascii_case("requestpage"))
+            .any(|p| p.sections().any(|c| below(&c, name)))
+    };
+    match exts {
+        [(_, x)] => validates(x, "OnBeforeValidate"),
+        [(a, x), (b, y)] => {
+            let (oa, ob) = (&ws.objects[*a], &ws.objects[*b]);
+            let pinned = oa.file == ob.file
+                && (oa.id < ob.id) == (oa.offset < ob.offset)
+                && [x, y]
+                    .iter()
+                    .all(|o| !validates(o, "OnBeforeValidate") && !validates(o, "OnAfterValidate"));
+            !pinned
+        }
+        _ => true,
+    }
 }
 
 /// What a trigger of the request page of the report or of an extension (`owner`, object `e`) may run: the kinds of

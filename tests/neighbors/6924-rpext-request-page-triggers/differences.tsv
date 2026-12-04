@@ -4,3 +4,10 @@ NRX Pinned Neighbors::Two_Cancel_PinnedOrder	PINNED corpus:"W3 RpExt Probe"/Run_
 NRX Pinned Neighbors::Two_OK_PinnedOrder	PINNED corpus:"W3 RpExt Probe"/Run_ExtensionControls_ReachTheVariablesAndTheRunIsUnchanged
 NRX Pinned Neighbors::NoBaseControl_ReachesTheRun	PINNED corpus:"LT W9 RpExt Controls"/Run_NoBaseControl_ReachesTheRun
 NRX Pinned Neighbors::NoBaseControl_RunRequestPage_ParametersText	PINNED corpus:"LT W9 RpExt Controls"/RunRequestPage_NoBaseControl_IntegerSet
+NRX Mirror Order Neighbors::Shared_SetLowerIdControl_Written	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1927)
+NRX Mirror Order Neighbors::Shared_DecimalWritten	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1927)
+NRX Mirror Order Neighbors::Shared_RunRequestPage_TwoControlsListedOnce	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1927)
+NRX Mirror Order Neighbors::Shared_SeededByDeadControlName_SetsNothing	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1927)
+NRX Mirror Order Neighbors::Order3_IdOrder_BeforeBaseAfter	ASSUMED ext-request-trigger-order (corpus PR 1927)
+NRX Mirror Order Neighbors::Shared_SetHigherIdControl_Dead	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1927) same value as main, now through the dead control of the higher id
+NRX Mirror Refused Neighbors::SharedSaved_OkClose_Refused	REFUSED a SaveValues request page that a reportextension changing the run extends, closed by OK

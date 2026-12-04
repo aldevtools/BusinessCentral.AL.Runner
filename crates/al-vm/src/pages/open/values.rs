@@ -41,6 +41,13 @@ impl Session {
                     return match (&c.binding, c.owner) {
                         (ir::Binding::Var(slot), None) => Some((None, *slot)),
                         (ir::Binding::Var(slot), Some(e)) if changing.contains(&e) => Some((Some(e), *slot)),
+                        // A control of such an extension that writes a variable of the base (al-sema `ext_mirror`, assumption
+                        // `ext-request-control-unshown-base-variable`): stored with the base's variables.
+                        (ir::Binding::BaseVar(slot), Some(e))
+                            if changing.contains(&e) && !c.props.iter().any(|(n, _)| n == ir::EXT_MIRROR_PROPERTY) =>
+                        {
+                            Some((None, *slot))
+                        }
                         _ => None,
                     };
                 }

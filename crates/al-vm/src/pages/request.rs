@@ -936,14 +936,25 @@ impl Session {
                 .map(|e| exts.iter().position(|(o, _)| *o == e).map_or(usize::MAX, |p| p + 1))
                 .unwrap_or(0)
         });
+        let mut base_written = std::collections::HashSet::new();
         for c in ordered {
             match (&c.kind, &c.binding) {
                 // A control of a reportextension on a variable of the base report that the base's own control shows too: the
                 // variable is in the text once (W3RpExtRequestPage.al Bind_RunRequestPage_ParametersText_AllBindings). With no
                 // base control on the variable it carries no mirror mark and is written under the variable's name, after the
                 // base's controls (:289 `HiddenText` after `MainVal`).
+                // With no base control and no extension control that writes it, what BC writes is not pinned.
+                (ir::ControlKind::Field, ir::Binding::BaseVar(_)) if unshown_mirror(page, c) == Some(false) => {
+                    return unsupported(format!(
+                        "the parameters text for request page control {} of a report extension on a variable of the base report that no control of the base shows (not pinned)",
+                        c.name
+                    ));
+                }
                 (ir::ControlKind::Field, ir::Binding::BaseVar(_))
                     if c.props.iter().any(|(n, _)| n == ir::EXT_MIRROR_PROPERTY) => {}
+                // Two controls of one extension on such a variable: the variable is in the text once (assumption
+                // `ext-request-control-unshown-base-variable`).
+                (ir::ControlKind::Field, ir::Binding::BaseVar(slot)) if !base_written.insert(*slot) => {}
                 (ir::ControlKind::Field, b) if b.var_slot(c.owner).is_some() => {
                     let (slot, who) = b.var_slot(c.owner).expect("a variable binding");
                     let owner = owner_inst(inst, exts, who);
@@ -1121,7 +1132,7 @@ impl Session {
                 }
                 continue;
             }
-            if super::request_expr_params::ignored_extension_name(page, &name) {
+            if super::request_expr_params::ignored_extension_name(page, &name) || dead_ext_control_named(page, &name) {
                 continue;
             }
             let Some(c) = page.controls.iter().find(|c| {
@@ -1542,4 +1553,34 @@ mod tests {
         assert_eq!(action_id(5361, "User Defined"), 104_384_132);
         assert_eq!(action_id(6478, "Ignore Status on Service Docs."), 1_790_009_997);
     }
+}
+
+/// For a mirror-marked control `c` of a reportextension on a variable of the base report (al-sema `ext_mirror`) that no control of
+/// the base shows: `Some(true)` when it is dead because a control of an extension with a lower id writes the variable (assumption
+/// `ext-request-control-unshown-base-variable`, corpus PR 1927 ReportExtRequestPageSharedVariable.al:839, :930), `Some(false)` when
+/// every control on the variable keeps the drop (a type or apps not measured). `None` for any other control.
+fn unshown_mirror(page: &ir::Page, c: &ir::Control) -> Option<bool> {
+    let mirror = |x: &ir::Control| x.props.iter().any(|(n, _)| n == ir::EXT_MIRROR_PROPERTY);
+    let ir::Binding::BaseVar(slot) = c.binding else {
+        return None;
+    };
+    let shown = page
+        .controls
+        .iter()
+        .any(|b| b.owner.is_none() && matches!(b.binding, ir::Binding::Var(s) if s == slot));
+    if shown || !mirror(c) {
+        return None;
+    }
+    Some(
+        page.controls
+            .iter()
+            .any(|b| matches!(b.binding, ir::Binding::BaseVar(s) if s == slot) && !mirror(b)),
+    )
+}
+
+/// A field control named `name` that `unshown_mirror` finds dead: a parameters text that names it sets nothing.
+fn dead_ext_control_named(page: &ir::Page, name: &str) -> bool {
+    page.controls
+        .iter()
+        .any(|c| c.kind == ir::ControlKind::Field && c.name == name && unshown_mirror(page, c) == Some(true))
 }
