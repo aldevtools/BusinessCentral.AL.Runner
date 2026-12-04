@@ -180,6 +180,14 @@ thread_local! {
     static CARRYING: std::cell::RefCell<Vec<HitBits>> = const { std::cell::RefCell::new(Vec::new()) };
     /// While [`value_scope`] runs: per open scope, the marks of the marked values used in it (ADR-086 stage 1).
     static VALUE_SCOPES: std::cell::RefCell<Vec<HitBits>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The uses that marked this thread since the last [`take_marked_uses`] (ADR-086 step 2 counting diagnostic).
+    static MARKED_USES: Cell<u32> = const { Cell::new(0) };
+}
+
+/// How many uses of a marked value marked this thread ([`marks_reach`] outside every value scope) since the last call;
+/// resets the count. Read by the ADR-086 step 2 counting diagnostic (al-vm `exec/reach.rs`); it changes no mark.
+pub fn take_marked_uses() -> u32 {
+    MARKED_USES.with(|n| n.replace(0))
 }
 
 /// Runs `run` as a scope whose results are values that keep the marks of what it used (ADR-086 stage 1, the login
@@ -216,6 +224,7 @@ pub fn marks_reach(bits: HitBits) {
         None => false,
     });
     if !scoped {
+        MARKED_USES.with(|n| n.set(n.get().saturating_add(1)));
         set_hits(bits);
     }
 }

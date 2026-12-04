@@ -1488,7 +1488,7 @@ fn run_codeunit_inner(
                     .refusal_sites
                     .note(lowered, &name, session.refusal_site().unwrap_or_default(), refused_in);
             }
-            let marks = al_builtins::assumptions::take_hits();
+            let marks = take_test_hits(lowered, object, &name);
             if !marks.is_empty() {
                 hits.push((name.clone(), marks.clone()));
             }
@@ -2549,6 +2549,7 @@ fn mark_test_start_assumptions(
     on_run_shape_assumed: bool,
     company_open: al_builtins::assumptions::HitBits,
 ) {
+    super::c3_reach::start();
     al_builtins::assumptions::add_hit_bits(company_open);
     if on_run_shape_assumed {
         al_builtins::assumptions::assume(Assumption::TestCodeunitOnRunRows);
@@ -2556,6 +2557,12 @@ fn mark_test_start_assumptions(
     for &a in &lowered.program.assumes {
         al_builtins::assumptions::assume(a);
     }
+}
+
+/// The marks of test `method` of codeunit `object`, which just ended (and its ADR-086 step 2 counting line).
+fn take_test_hits(lowered: &Lowered, object: usize, method: &str) -> Vec<Assumption> {
+    super::c3_reach::end(lowered, object, method);
+    al_builtins::assumptions::take_hits()
 }
 
 /// The assumptions the install of the app of test codeunit `object` rests on, in the install order `order`

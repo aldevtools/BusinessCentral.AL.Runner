@@ -53,6 +53,7 @@ mod capture;
 mod ctx;
 mod debug;
 mod exec;
+pub use exec::reach;
 mod interp;
 mod isolated_storage_reads;
 pub use baseline::{Baseline, NotShared, SharedBaseline, SkippedInstall};
@@ -2654,7 +2655,10 @@ impl Session {
             frame
                 .locals
                 .resize_with(r.locals.len() + usize::from(chunk.temps), || Value::Null);
-            self.run_chunk(chunk, &mut frame)
+            let reach = exec::reach::on().then(|| exec::reach::enter(chunk, object, r.params, r.ret_local));
+            let ran = self.run_chunk(chunk, &mut frame);
+            reach.inspect(|()| exec::reach::leave(matches!(ran, Err(Signal::Error(_)))));
+            ran
         } else {
             // The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
             Err(Signal::unsupported(format!(

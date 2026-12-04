@@ -235,6 +235,7 @@ impl Session {
             pc < end
         } {
             let op = code[pc];
+            super::reach::step(chunk, &op);
             pc += 1;
             match op {
                 Op::Move { d, a } => {
@@ -474,16 +475,12 @@ impl Session {
                     }
                 }
                 // The ends of a range of `in [a .. z]` and of a `case`: see `ops::compare_range_end`.
-                Op::JumpLt { a, b, t } => {
-                    if ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize])? == std::cmp::Ordering::Less
-                    {
-                        pc = t as usize;
-                    }
-                }
-                Op::JumpGt { a, b, t } => {
-                    if ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize])?
-                        == std::cmp::Ordering::Greater
-                    {
+                Op::JumpLt { a, b, t } | Op::JumpGt { a, b, t } => {
+                    let jump = match op {
+                        Op::JumpLt { .. } => std::cmp::Ordering::Less,
+                        _ => std::cmp::Ordering::Greater,
+                    };
+                    if ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize])? == jump {
                         pc = t as usize;
                     }
                 }
@@ -560,6 +557,7 @@ impl Session {
             // An `exit` with a value that left the body (al-sema `refuse_assert_error_leaves` turns every other leave into a refusal).
             Ok(_) | Err(Signal::Exit(_)) => Err(Signal::unsupported(ir::ASSERT_ERROR_LEAVE)),
             Err(Signal::Error(mut e)) => {
+                super::reach::caught();
                 self.guarded_bodies_leave_pin();
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
                 // The statements the error left open are closed.

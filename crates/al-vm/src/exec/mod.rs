@@ -12,6 +12,7 @@
 //! `ExecProgram::chunk`, `captured_chunk`, `debug_chunk`, `compile`, `Session::run_chunk`.
 
 mod compile;
+pub mod reach;
 mod run;
 mod types;
 
