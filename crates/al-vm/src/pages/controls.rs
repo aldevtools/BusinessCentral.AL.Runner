@@ -789,7 +789,10 @@ impl Session {
                     && !matches!(ty, RtType::DateTime | RtType::Enum(_))
                     && !matches!(ty, RtType::Option(_))
                     && !self.is_list(st);
-                return Err(refuse_entry_parse(msg, if empty_code { "" } else { "TestValidation" }));
+                // A refused number may blank the new-row line (`failed_step_blank.rs`).
+                let refused = refuse_entry_parse(msg, if empty_code { "" } else { "TestValidation" });
+                self.mark_failed_entry(st, idx, &ty)?;
+                return Err(refused);
             }
             Err(al_builtins::pagefmt::ParseError::Unsupported) => {
                 return unsupported(format!(
@@ -800,7 +803,7 @@ impl Session {
         };
         // The entry is read before the row is looked for: a refused entry is a validation error, an acceptable one on
         // a page without a row is TestRowNotFound (pages/controls/W2ValueControls.al:Enum_RecordFieldControl_CaptionAndNames).
-        if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
+        if self.shows_no_row(st, idx) || self.failed_step_refuses_set_value(st, idx) {
             return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
         }
         if let Some(msg) = self.overlong_entry(st, idx, &ty, &parsed)? {

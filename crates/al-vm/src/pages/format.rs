@@ -146,8 +146,11 @@ impl Session {
     }
 
     pub(super) fn control_as(&mut self, st: &St, idx: usize, to: &RtType) -> Result<Value, Signal> {
-        if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
+        if self.shows_no_row(st, idx) {
             return Ok(Value::default_for(to));
+        }
+        if let Some(answer) = self.failed_step_as(st, idx, to) {
+            return answer;
         }
         let read = match to {
             RtType::Integer => rfn::ControlRead::AsInteger,

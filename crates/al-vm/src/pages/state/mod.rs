@@ -1134,13 +1134,14 @@ pub struct PageState {
     /// `CurrPage.SaveRecord()` saved the row page code found from the new-row line through assumption
     /// `new-line-saverecord-found-row` in the running test call; taken when that call ends (`refresh_new_line.rs`).
     pub found_row_save_assumed: bool,
-    /// A control's OnValidate failed on the untouched new-row line of an empty view (`failed_step_blank.rs`
-    /// `mark_failed_step_blank`): controls read blank and Next answers No until page code calls `CurrPage.Update`.
+    /// A measured step failed on the untouched new-row line of an empty view since the page opened (`failed_step_blank.rs`
+    /// `mark_failed_step_blank`): the index into the top page's `tree_calls` of that call. Cleared when the page opens
+    /// (`forget_pinned_scenario`).
+    pub failed_step: Option<usize>,
+    /// The page shows the blank controls of `failed_step` now: set with the mark and each time the cursor arrives on the new-row
+    /// line of an empty view while `failed_step` is set, cleared at every other arrival on the new-row line
+    /// (`failed_step_arrives_on_new_line`); read only while the cursor is on that line.
     pub failed_step_blank: bool,
-    /// The landing of the running `Filter.SetFilter` on a page with `failed_step_blank` shows the new-row line of the empty view
-    /// once (`Session::failed_step_filter_landing`, read through `failed_step_lands_once` by `page_first_row`); set and taken
-    /// around that landing.
-    pub failed_step_filter_landing: bool,
     /// What a control's OnValidate began with, for the refresh a `CurrPage.Update` in it asks for (`al-vm`
     /// `refresh_after_validate_filter`); taken by that refresh.
     pub filters_before_validate: Option<ValidateStart>,
@@ -1401,6 +1402,8 @@ impl PageState {
         self.temp_ws_edit = None;
         self.temp_ws_preloaded = false;
         self.journal_stayed = false;
+        self.failed_step = None;
+        self.failed_step_blank = false;
         self.forget_code_inserted_line();
     }
 

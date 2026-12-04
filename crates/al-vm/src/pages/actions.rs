@@ -2126,7 +2126,9 @@ impl Session {
                 if without_curr {
                     return Ok(false);
                 }
-                self.show_new_line_of_empty_view(st, without_parts)?;
+                // After the failed step of `failed_step_blank.rs` once (`failed_step_lands_on_new_line`).
+                let once = self.failed_step_lands_on_new_line(st);
+                self.show_new_line_of_empty_view(st, without_parts, once)?;
                 return Ok(true);
             }
             // No row left: a blank row, its key from a single-valued filter, and OnAfterGetCurrRecord on it (RZ_PlainWs_B_Empty
@@ -3003,14 +3005,17 @@ impl Session {
                 // inserted at Close with the first Line No. of AutoSplitKey (PnGRefresh.al:672 `shown-after-action` T1/B1/0:,
                 // `log-close` P.INSR(T1/B1/10000,typed);T.INS(T1/B1/10000,typed)).
                 if filtered {
-                    let mut s = st.borrow_mut();
-                    s.placeholder_line = true;
-                    s.split_burned = false;
-                    s.cursor = Cursor::NewLine;
-                    s.draft = true;
-                    s.typed_before_key = false;
-                    s.lower_key = None;
-                    s.split_starts_low = true;
+                    {
+                        let mut s = st.borrow_mut();
+                        s.placeholder_line = true;
+                        s.split_burned = false;
+                        s.cursor = Cursor::NewLine;
+                        s.draft = true;
+                        s.typed_before_key = false;
+                        s.lower_key = None;
+                        s.split_starts_low = true;
+                    }
+                    self.failed_step_arrives_on_new_line(st)?;
                 }
             }
         }

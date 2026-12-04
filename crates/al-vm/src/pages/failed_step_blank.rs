@@ -1,12 +1,18 @@
 //! The TestPage after a failed step on the new-row line of an empty view (al-runner issue 8523, corpus pull request 1944,
-//! StaleUpdateNewLine.al and StaleUpdateNewLineFacts.al, the same on the three supported majors): when the OnValidate of a control
-//! bound to a page variable raises an error on the untouched new-row line of a Worksheet, a List or a ListPart whose view has no
-//! rows, the TestPage shows blank controls (`PageState::failed_step_blank`) until page code calls `CurrPage.Update`, which reads
-//! the view again. Page code, a temporary source table, the open mode and earlier successful calls do not change it.
+//! StaleUpdateNewLine.al and StaleUpdateNewLineFacts.al, the same on the three supported majors): when a step on a control bound
+//! to a page variable fails on the untouched new-row line of a Worksheet, a List or a ListPart whose view has no rows (its
+//! OnValidate raises an error, or an Integer control refuses a text that is no number), the TestPage shows blank controls. The
+//! state lasts until the page closes: a landing on rows shows the rows, and each later landing on the new-row line of an empty
+//! view shows it blank again and one time fewer. Page code, a temporary source table, the open mode and earlier successful calls
+//! do not change it.
 //!
-//! Entry points: `mark_failed_step_blank` (the control's OnValidate failed, `controls.rs`), `failed_step_reads_blank` (the
-//! control readers whose result the cells measure) and `failed_step_page_method` (the TestPage methods after the failure,
-//! `dirty_step.rs`). The mark itself changes no result: each reader that serves a marked answer passes
+//! State: `PageState::failed_step` (the call that failed, kept until the page opens again) and `PageState::failed_step_blank`
+//! (the page shows the blank line now), both owned here. Entry points: `mark_failed_step_blank` and `mark_failed_entry` (the
+//! failing steps, `controls.rs`), `failed_step_arrives_on_new_line` (each site that puts the cursor on the new-row line),
+//! `failed_step_lands_on_new_line` (`open/landing.rs` `page_first_row`, `actions.rs` `refresh_after_validate_filter`),
+//! `failed_step_reads_blank` and `failed_step_as` (the control readers the cells measure),
+//! `failed_step_page_method` (the TestPage methods, `dirty_step.rs`) and `failed_step_call` (the found-row refresh,
+//! `refresh_new_line.rs`). The mark itself changes no result: each reader that serves a marked answer passes
 //! `Assumption::NewLineFailedStepBlank` until the probe is pinned. A reader or method the cells do not measure keeps main's path.
 
 use super::*;
@@ -17,7 +23,7 @@ impl Session {
     /// The OnValidate of the control at `idx` raised an error: on the untouched new-row line of an empty view the TestPage shows
     /// blank controls from now on. Every fact by equality with its cell:
     /// - PageType Worksheet or List at the top level (StaleUpdateNewLine.al:1855 Method_Ws_*, :2413 Method_List_*), or ListPart
-    ///   in a host (StaleUpdateNewLineFacts.al:719 Part_EmptyBatch_Boom);
+    ///   in a host (StaleUpdateNewLineFacts.al:719 Part_EmptyBatch_Boom, :912-1391 PartMethod_*);
     /// - opened by the test with OpenEdit, OpenView (StaleUpdateNewLine.al:3034, :3190) or OpenNew (:3210, a List; a Worksheet
     ///   does not open with OpenNew, :3054); a part's host with OpenEdit (StaleUpdateNewLineFacts.al:719);
     /// - the page stands on its untouched new-row line and the view has no rows (rows in the view keep the row or read it:
@@ -29,7 +35,7 @@ impl Session {
     /// Not read: the page's code (StaleUpdateNewLineFacts.al:657 Bare_EmptyBatch_Boom), a temporary source table (:687), what
     /// the OnValidate did before its error (StaleUpdateNewLine.al:16-17, :3293-3556 List modes 0, 2 and 3).
     pub(super) fn mark_failed_step_blank(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
-        if st.borrow().failed_step_blank || !self.failed_step_page(st) {
+        if st.borrow().failed_step.is_some() || !self.failed_step_page(st) {
             return Ok(());
         }
         // The new-row line a landing showed, or on a List the row OpenNew started (`draft_from_open`, :3210 Fact_List_OpenNew).
@@ -47,15 +53,33 @@ impl Session {
         }
         // No assumption here: the readers that serve a marked answer pass it (TestPagePageVarValidationError_Tests.al:59, :81
         // read only main's ValidationErrorCount and GetValidationError after such an error).
-        st.borrow_mut().failed_step_blank = true;
+        let call = Self::top_page(st).borrow().tree_calls.len() - 1;
+        let mut s = st.borrow_mut();
+        s.failed_step = Some(call);
+        s.failed_step_blank = true;
         Ok(())
     }
 
-    /// The page has the mark and still stands on the new-row line the failed step blanked. Every cell measures the page there;
-    /// a page that left it (a Filter.SetFilter whose landing found rows) keeps main's path.
+    /// SetValue of a text that is no number on the Integer control at `idx` failed at entry, before any OnValidate: the same
+    /// failed step as `mark_failed_step_blank`, on the Worksheet and the List (StaleUpdateNewLine.al:3735-3834
+    /// Entry_Ws_BoomText_*, :3840-3960 Entry_List_BoomText_*, `after entry` `//0/B3:`). Other refused entries keep main's path:
+    /// a text longer than a Code variable is measured (:3756, :3861, :3903) but its later refresh is not served.
+    pub(super) fn mark_failed_entry(&mut self, st: &St, idx: usize, ty: &RtType) -> Result<(), Signal> {
+        if matches!(ty, RtType::Integer) && st.borrow().host.is_none() {
+            self.mark_failed_step_blank(st, idx)?;
+        }
+        Ok(())
+    }
+
+    /// The page shows the blank line of the failed step and still stands on it.
     fn failed_step_on(st: &St) -> bool {
         let s = st.borrow();
         s.failed_step_blank && s.cursor == Cursor::NewLine
+    }
+
+    /// The index into the top page's `tree_calls` of the call that failed the step, if one did since the page opened.
+    pub(super) fn failed_step_call(st: &St) -> Option<usize> {
+        st.borrow().failed_step
     }
 
     /// The page kinds and opens of `mark_failed_step_blank`'s first two facts.
@@ -86,9 +110,41 @@ impl Session {
                 .is_some_and(|(_, earlier)| earlier.iter().all(|c| !c.failed))
     }
 
+    /// The cursor arrives on the new-row line (every site that sets `Cursor::NewLine`): on a page with the failed step the line
+    /// reads blank again when the view has no rows (StaleUpdateNewLine.al:4190-4264 RowsBack_* `on empty` `//:`;
+    /// StaleUpdateNewLineFacts.al:1579 Plain_RowsBack_Boom `empty again` `/:`). A new-row line below rows is not measured and
+    /// reads as main; a row the cursor moves to reads as main (`failed_step_on` reads the cursor).
+    pub(super) fn failed_step_arrives_on_new_line(&mut self, st: &St) -> Result<(), Signal> {
+        let blank = if st.borrow().failed_step.is_some() {
+            let rec = self.page_rec(st);
+            self.view_rows(&rec, 1)?.is_empty()
+        } else {
+            false
+        };
+        st.borrow_mut().failed_step_blank = blank;
+        Ok(())
+    }
+
+    /// A landing on the new-row line of an empty view on a page with the failed step shows the line one time fewer:
+    /// OnNewRecord and OnAfterGetCurrRecord once on a Worksheet or a List, twice on a part (without the failed step twice,
+    /// pages/triggers/FilterChangeNewLine.al:158, and three times on a part, StaleUpdateNewLineFacts.al
+    /// PartMethod_FilterSetFilter_NoBoom). Measured: Filter.SetFilter (`page_first_row`; StaleUpdateNewLine.al:2166, :2724;
+    /// StaleUpdateNewLineFacts.al:1067 the part, :1622 Plain_EmptyToEmpty_Boom, :1579 Plain_RowsBack_Boom after the rows of
+    /// another filter) and the refresh of a batch switch with CurrPage.Update(true) or Update(false) from rows
+    /// (`refresh_after_validate_filter`; StaleUpdateNewLine.al:4190, :4210 RowsBack_Ws_* `empty`). Returns whether it does; the
+    /// assumption runs only then.
+    pub(super) fn failed_step_lands_on_new_line(&self, st: &St) -> bool {
+        let marked = st.borrow().failed_step.is_some();
+        if marked {
+            assume(Assumption::NewLineFailedStepBlank);
+        }
+        marked
+    }
+
     /// Whether control `idx` reads blank because of the failed step: a control bound to a field of Rec. Read by the readers the
     /// cells measure: Value (StaleUpdateNewLine.al:1855 `after boom` `/:`), AssertEquals (:1855 `Actual = ''`, :1878),
-    /// AsInteger and AsDecimal (:1990, :2012 `0`), SetValue (:1900 TestRowNotFound) and Editable (:2277 `No/Yes/Yes`).
+    /// AsInteger and AsDecimal (:1990, :2012 `0`), SetValue (:1900 TestRowNotFound) and Editable (:2277 `No/Yes/Yes`); on the part
+    /// StaleUpdateNewLineFacts.al:1134-1267.
     pub(super) fn failed_step_reads_blank(&self, st: &St, idx: usize) -> bool {
         let blank = Self::failed_step_on(st)
             && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_));
@@ -98,56 +154,56 @@ impl Session {
         blank
     }
 
-    /// TestPage method `name` (`test_call`: the test calls it; otherwise page code's CurrPage call) on a page after the failed
-    /// step. `Some` is the measured answer; `None` runs main's path.
+    /// SetValue of the control at `idx` after the failed step raises TestRowNotFound before its validation, on the Worksheet and
+    /// the List (StaleUpdateNewLine.al:1900 `step log` empty). On a part the table's OnValidate runs first
+    /// (StaleUpdateNewLineFacts.al:1111 `step log` `L.No:X`), which is not served: the part keeps main's path.
+    pub(super) fn failed_step_refuses_set_value(&self, st: &St, idx: usize) -> bool {
+        st.borrow().host.is_none() && self.failed_step_reads_blank(st, idx)
+    }
+
+    /// `As<type>` of control `idx` on the blank line: the type's blank value for AsInteger, AsDecimal (StaleUpdateNewLine.al:1990,
+    /// :2012), AsBoolean, AsDate (:4376, :4436 `No`, `Yes/`) and AsTime (:4392, :4452 `Yes/`); on the part
+    /// StaleUpdateNewLineFacts.al:1223-1267. AsDateTime raises an exception no AL code catches (the comment above TryAsWs,
+    /// StaleUpdateNewLine.al:4266), which is refused. `None` runs main's path.
+    pub(super) fn failed_step_as(&self, st: &St, idx: usize, to: &RtType) -> Option<Result<Value, Signal>> {
+        if !self.failed_step_reads_blank(st, idx) {
+            return None;
+        }
+        Some(match to {
+            RtType::DateTime => unsupported(
+                "AsDateTime on the blank TestPage line after a failed step (BC raises an exception no AL code catches)",
+            ),
+            _ => Ok(Value::default_for(to)),
+        })
+    }
+
+    /// TestPage method `name` (`test_call`: the test calls it) on a page after the failed step. `Some` is the measured answer;
+    /// `None` runs main's path.
     /// - Next, First, Last, Previous, GoToRecord and GoToKey answer No and read no rows (StaleUpdateNewLine.al:2034-2165,
-    ///   `next` `No//:`);
-    /// - New raises DB:ClientInsertDenied (:2210, :2385);
-    /// - Expand does nothing (:2188);
-    /// - page code's `CurrPage.Update` reads the view again (StaleUpdateNewLine.al:18-20; :3425 and :3491, List).
+    ///   `next` `No//:`; the part StaleUpdateNewLineFacts.al:934-1045);
+    /// - New raises DB:ClientInsertDenied (:2210, :2385; the part StaleUpdateNewLineFacts.al:912);
+    /// - Expand does nothing (:2188; the part StaleUpdateNewLineFacts.al:1089).
     ///
-    /// Caption, Editable, ValidationErrorCount and GetValidationError run main's path, which gives the measured values (:2233,
-    /// :2255, :1923, :1945). Every other method also keeps main's path.
+    /// Page code's `CurrPage.Update` reads the view again through main's path; the page keeps the failed step (StaleUpdateNewLine.al
+    /// :4190-4250 RowsBack_*). Caption, Editable, ValidationErrorCount and GetValidationError run main's path, which gives the
+    /// measured values (:2233, :2255, :1923, :1945). Every other method also keeps main's path.
     pub(super) fn failed_step_page_method(
         &mut self,
         st: &St,
         test_call: bool,
         name: PageMethod,
     ) -> Option<Result<Value, Signal>> {
-        if !Self::failed_step_on(st) {
+        if !test_call || !Self::failed_step_on(st) {
             return None;
         }
-        use PageMethod::{Expand, First, GoToKey, GoToRecord, Last, New, Next, Previous, Update};
-        let answer = match (test_call, name) {
-            (true, Next | First | Last | Previous | GoToRecord | GoToKey) => Ok(Value::Boolean(false)),
-            (true, New) => self.new_denied_error(st).and_then(Err),
-            (true, Expand) => Ok(Value::Null),
-            (false, Update) => {
-                st.borrow_mut().failed_step_blank = false;
-                return None;
-            }
+        use PageMethod::{Expand, First, GoToKey, GoToRecord, Last, New, Next, Previous};
+        let answer = match name {
+            Next | First | Last | Previous | GoToRecord | GoToKey => Ok(Value::Boolean(false)),
+            New => self.new_denied_error(st).and_then(Err),
+            Expand => Ok(Value::Null),
             _ => return None,
         };
         assume(Assumption::NewLineFailedStepBlank);
         Some(answer)
-    }
-
-    /// The test's `Filter.SetFilter` with a filter text on a page after the failed step, whose view is left without rows: the page
-    /// shows its new-row line once, OnNewRecord and OnAfterGetCurrRecord one time (StaleUpdateNewLine.al:2166 Worksheet, :2724
-    /// List, `N:/0 below=Yes;C:/0`; without the failed step it is twice, pages/triggers/FilterChangeNewLine.al:158), and stays
-    /// blank. Sets `PageState::failed_step_filter_landing` for that landing; `failed_step_lands_once` reads it.
-    pub(super) fn failed_step_filter_landing(&self, st: &St) {
-        let on = Self::failed_step_on(st);
-        st.borrow_mut().failed_step_filter_landing = on;
-    }
-
-    /// Whether the landing of the empty view (`page_first_row`) shows the new-row line once because of
-    /// `failed_step_filter_landing`; the assumption runs only when it does.
-    pub(super) fn failed_step_lands_once(&self, st: &St) -> bool {
-        let once = st.borrow().failed_step_filter_landing;
-        if once {
-            assume(Assumption::NewLineFailedStepBlank);
-        }
-        once
     }
 }

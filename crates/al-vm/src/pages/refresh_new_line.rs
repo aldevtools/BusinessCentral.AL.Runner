@@ -175,15 +175,20 @@ impl Session {
         {
             return Ok(false);
         }
-        self.show_new_line_of_empty_view(st, without_parts)?;
+        self.show_new_line_of_empty_view(st, without_parts, false)?;
         Ok(true)
     }
 
     /// The refresh of a page that offers the new-row line, on a view without rows: it shows that line, OnNewRecord and
     /// OnAfterGetCurrRecord run twice, the key from the filters, nothing is inserted (corpus master 97c29f86,
     /// pages/journal-batch-switch/Y17JournalBatchSwitch.al:485 UpdWs_BatchSwitch_ToEmptyBatch `V:done 20000;N:B3/0 below=Yes;
-    /// C:B3/0;N:B3/0 below=Yes;C:B3/0`, :560 without the Find in code).
-    pub(super) fn show_new_line_of_empty_view(&mut self, st: &St, without_parts: bool) -> Result<(), Signal> {
+    /// C:B3/0;N:B3/0 below=Yes;C:B3/0`, :560 without the Find in code); with `once` one time (`failed_step_lands_on_new_line`).
+    pub(super) fn show_new_line_of_empty_view(
+        &mut self,
+        st: &St,
+        without_parts: bool,
+        once: bool,
+    ) -> Result<(), Signal> {
         {
             let mut s = st.borrow_mut();
             s.window = Vec::new();
@@ -192,6 +197,9 @@ impl Session {
         }
         let r = (|| {
             self.land_on_new_line(st)?;
+            if once {
+                return Ok(());
+            }
             self.land_on_new_line(st)
         })();
         self.torn_down_on_error(st, r)?;
@@ -456,7 +464,7 @@ impl Session {
 
     /// The test's calls on page `st` since the open are value reads and one SetValue of a control bound to a page variable, the
     /// running one, and none of them failed; with `after_one_failed`, one earlier SetValue of a control bound to a page variable
-    /// failed too (the failed step of `failed_step_blank.rs`).
+    /// failed too, and it is the call that marked the failed step of `failed_step_blank.rs` (`failed_step_call`).
     fn only_var_control_written(&self, st: &St, after_one_failed: bool) -> bool {
         let engine = self.engine();
         let var_write = |call: TestCall| matches!(call, TestCall::Write(i) if matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)));
@@ -471,10 +479,15 @@ impl Session {
             .iter()
             .filter(|c| !c.failed)
             .all(|c| c.call == TestCall::Read && !c.no);
-        let failed: Vec<TestCall> = earlier.iter().filter(|c| c.failed).map(|c| c.call).collect();
+        let failed: Vec<(usize, TestCall)> = earlier
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.failed)
+            .map(|(i, c)| (i, c.call))
+            .collect();
         let failed_ok = match (after_one_failed, failed.as_slice()) {
             (false, []) => true,
-            (true, [f]) => var_write(*f),
+            (true, [(i, f)]) => var_write(*f) && Self::failed_step_call(st) == Some(*i),
             _ => false,
         };
         reads && failed_ok && var_write(running.call)
@@ -521,7 +534,7 @@ impl Session {
                 "a function control in a shown group of a list on its new-row line, at the refresh after CurrPage.Update in a control's OnValidate that changed a single-value filter on a page that does not declare OnAfterGetRecord (BC runs it there; this refresh does not)",
             );
         }
-        self.show_new_line_of_empty_view(st, without_parts)?;
+        self.show_new_line_of_empty_view(st, without_parts, false)?;
         // BC evaluates a function control's group after each OnAfterGetCurrRecord run (corpus pull request 1593,
         // NewLineFilterRefreshWithoutGetRecord.al:2756 `Fn C;Curr C//;Fn C;Fn C;Curr C//;Fn C;`), so a trigger that shows the
         // group makes BC run the control, and this refresh runs none.
