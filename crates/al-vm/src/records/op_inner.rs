@@ -733,24 +733,8 @@ impl Session {
                             self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                             return Ok(Value::Boolean(true));
                         }
-                        // A guarded Insert that fails on an existing key leaves the variable's SystemId null: the id it was given
-                        // and one the code set before are both dropped (events/table-events/UfFailedInsertSystemId.al:
-                        // 52-60 `entry sysid null after failed insert` Yes, :124-132 Insert(true) and an explicit SystemId; al-runner
-                        // issue 6153); so does a temporary record's, with and without a SystemId assigned, and Insert(false, true)'s on
-                        // a temporary and a database record (assumption `failed-insert-system-id-temp-and-with-id`, corpus PR 1313
-                        // record/crud/RecordPathsUnpinned.al:376-430 FailedGuardedInsert_SystemIdAfter). Insert(true, true) is not pinned and keeps what it held.
                         if self.ret_used && (!keep_id || !run) {
-                            if let Some(i) = id_slot {
-                                // Only an id the variable held changes; a null one stays null either way.
-                                let held =
-                                    matches!(&rec.borrow().fields[i], Value::Guid(g) if g.iter().any(|b| *b != 0));
-                                if held && (rec.borrow().temporary || keep_id) {
-                                    al_builtins::assumptions::assume(
-                                        al_builtins::assumptions::Assumption::FailedInsertSystemIdTempAndWithId,
-                                    );
-                                }
-                                rec.borrow_mut().fields[i] = Value::Guid([0; 16]);
-                            }
+                            Self::null_system_id_after_failed_insert(rec, id_slot, keep_id);
                         }
                         let r = self.fail(&t, &row, true);
                         self.note_failed_insert(&t, rec, &r);
@@ -2202,6 +2186,21 @@ impl Session {
 
     /// The fields `Init` gives `rec`: the initial values, except that Init of a temporary record keeps the SQLTimestamp fields
     /// and SystemRowVersion (record/temporary/QrTempTimestamp.al:221-226, `shared copy insert`).
+    /// Failed guarded Insert: the variable's SystemId becomes null.
+    /// A failed guarded Insert leaves the SystemId null (events/table-events/UfFailedInsertSystemId.al:52-60,
+    /// :124-132; al-runner issue 6153); so does a temporary record's and Insert(false, true)'s (assumption
+    /// `failed-insert-system-id-temp-and-with-id`, corpus PR 1313 record/crud/RecordPathsUnpinned.al:376-430).
+    /// Insert(true, true) is not pinned and keeps what it held.
+    fn null_system_id_after_failed_insert(rec: &Rec, id_slot: Option<usize>, keep_id: bool) {
+        let Some(i) = id_slot else { return };
+        // Only an id the variable held changes; a null one stays null either way.
+        let held = matches!(&rec.borrow().fields[i], Value::Guid(g) if g.iter().any(|b| *b != 0));
+        if held && (rec.borrow().temporary || keep_id) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedInsertSystemIdTempAndWithId);
+        }
+        rec.borrow_mut().fields[i] = Value::Guid([0; 16]);
+    }
+
     fn init_fields(&mut self, t: &TableDef, rec: &Rec) -> al_builtins::record_fields::Fields {
         let mut fresh = self.initial_fields(t.object as usize);
         if self.temp_never_stamps(t, rec) {

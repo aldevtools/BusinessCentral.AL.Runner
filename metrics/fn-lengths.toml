@@ -12,9 +12,9 @@
 "crates/al-sema/src/check/infer.rs::infer" = 472
 "crates/al-sema/src/check/mod.rs::check_inner" = 257
 "crates/al-sema/src/lower/assemble.rs::build_shared" = 562
-"crates/al-sema/src/lower/assemble.rs::lower_core" = 513
-"crates/al-sema/src/lower/call.rs::call" = 615
-"crates/al-sema/src/lower/expr.rs::expr_raw" = 397
+"crates/al-sema/src/lower/assemble.rs::lower_core" = 509
+"crates/al-sema/src/lower/call.rs::call" = 612
+"crates/al-sema/src/lower/expr.rs::expr_raw" = 389
 "crates/al-sema/src/lower/pages.rs::page" = 472
 "crates/al-sema/src/lower/shared.rs::lower_object" = 449
 "crates/al-sema/src/lower/stmt.rs::assign" = 406
@@ -30,10 +30,10 @@
 "crates/al-vm/src/pages/actions.rs::action_invoke_body" = 438
 "crates/al-vm/src/pages/controls.rs::control_set_value_now" = 768
 "crates/al-vm/src/pages/controls.rs::test_control_op" = 420
-"crates/al-vm/src/pages/open/page_open.rs::open_page_as_inner" = 291
-"crates/al-vm/src/pages/pageops.rs::test_page_op" = 264
+"crates/al-vm/src/pages/open/page_open.rs::open_page_as_inner" = 290
+"crates/al-vm/src/pages/pageops.rs::test_page_op" = 257
 "crates/al-vm/src/pages/pageops.rs::test_page_op_inner" = 526
-"crates/al-vm/src/recmeta.rs::record_meta_op" = 401
+"crates/al-vm/src/recmeta.rs::record_meta_op" = 390
 "crates/al-vm/src/records/op_inner.rs::record_op_inner" = 1728
 "crates/al-vm/src/refs.rs::recordref_op_inner" = 321
 "crates/al-vm/src/reports.rs::report_builtin" = 464
