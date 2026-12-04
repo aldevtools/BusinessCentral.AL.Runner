@@ -289,11 +289,6 @@ page 79807 "NKV Action Card"
             group(General)
             {
                 field("No."; Rec."No.") { ApplicationArea = All; }
-                field(RequiredQty; RequiredQty)
-                {
-                    ApplicationArea = All;
-                    Caption = 'Required Quantity';
-                }
             }
             part(Lines; "NKV Lines")
             {
@@ -312,6 +307,7 @@ page 79807 "NKV Action Card"
             action(RefillLines)
             {
                 ApplicationArea = All;
+                Caption = 'Refill Lines';
 
                 trigger OnAction()
                 begin
@@ -334,7 +330,6 @@ page 79807 "NKV Action Card"
     end;
 
     var
-        RequiredQty: Decimal;
         RefilledItemNo: Code[20];
 }
 
@@ -450,7 +445,7 @@ codeunit 79809 "NKV Tests"
     end;
 
     [Test]
-    procedure Card_RefillOnI2_Previous()
+    procedure Card_RefillOnI2_Previous_NoRow()
     var
         NKVCard: TestPage "NKV Card";
     begin
@@ -459,11 +454,11 @@ codeunit 79809 "NKV Tests"
         NKVCard.GoToRecord(Host('I2'));
         NKVCard.RequiredQty.SetValue(5);
         NKVCard.Previous();
-        Expect('I1', FirstOf(NKVCard));
+        Expect(NoRowTok, FirstOf(NKVCard));
     end;
 
     [Test]
-    procedure Card_RefillOnI1_GoToRecordI2_PartNext()
+    procedure Card_RefillOnI1_GoToRecordI2_PartNextFalse()
     var
         NKVCard: TestPage "NKV Card";
     begin
@@ -471,11 +466,12 @@ codeunit 79809 "NKV Tests"
         NKVCard.OpenEdit();
         NKVCard.RequiredQty.SetValue(5);
         NKVCard.GoToRecord(Host('I2'));
-        NKVCard.Lines.Next();
+        if NKVCard.Lines.Next() then
+            Error('Expected the part''s Next to find no row');
     end;
 
     [Test]
-    procedure WideCard_RefillOnI1_GoToRecordI2()
+    procedure WideCard_RefillOnI1_GoToRecordI2_NoRow()
     var
         NKVWideCard: TestPage "NKV Wide Card";
     begin
@@ -483,14 +479,12 @@ codeunit 79809 "NKV Tests"
         NKVWideCard.OpenEdit();
         NKVWideCard.RequiredQty.SetValue(5);
         NKVWideCard.GoToRecord(Host('I2'));
-        if not NKVWideCard.Lines.First() then
-            Expect('I2', NoRowTok)
-        else
-            Expect('I2', NKVWideCard.Lines."Item No.".Value());
+        if NKVWideCard.Lines.First() then
+            Expect(NoRowTok, NKVWideCard.Lines."Item No.".Value());
     end;
 
     [Test]
-    procedure ActionCard_RefillOnI1_GoToRecordI2()
+    procedure ActionCard_RefillOnI1_GoToRecordI2_NoRow()
     var
         NKVActionCard: TestPage "NKV Action Card";
     begin
@@ -498,14 +492,12 @@ codeunit 79809 "NKV Tests"
         NKVActionCard.OpenEdit();
         NKVActionCard.RefillLines.Invoke();
         NKVActionCard.GoToRecord(Host('I2'));
-        if not NKVActionCard.Lines.First() then
-            Expect('I2', NoRowTok)
-        else
-            Expect('I2', NKVActionCard.Lines."Item No.".Value());
+        if NKVActionCard.Lines.First() then
+            Expect(NoRowTok, NKVActionCard.Lines."Item No.".Value());
     end;
 
     [Test]
-    procedure SaveCard_RefillOnI1_GoToRecordI2()
+    procedure SaveCard_RefillOnI1_GoToRecordI2_NoRow()
     var
         NKVSaveCard: TestPage "NKV Save Card";
     begin
@@ -513,10 +505,8 @@ codeunit 79809 "NKV Tests"
         NKVSaveCard.OpenEdit();
         NKVSaveCard.RequiredQty.SetValue(5);
         NKVSaveCard.GoToRecord(Host('I2'));
-        if not NKVSaveCard.Lines.First() then
-            Expect('I2', NoRowTok)
-        else
-            Expect('I2', NKVSaveCard.Lines."Item No.".Value());
+        if NKVSaveCard.Lines.First() then
+            Expect(NoRowTok, NKVSaveCard.Lines."Item No.".Value());
     end;
 
     local procedure FirstOf(var NKVCard: TestPage "NKV Card"): Text

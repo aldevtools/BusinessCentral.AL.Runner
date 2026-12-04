@@ -1,15 +1,14 @@
 //! The view a part kept from its own `CurrPage.Update` that a control's OnValidate or an action of its top-level host asked
-//! for, and whether a host move set the part's view back to it (`PartKeptView`). The rule that reads it is
+//! for, and whether the test changed the part since (`PartKeptView`). The rule that reads it is
 //! `pages/part_kept_view.rs`. Entry points: `PartKeptView`, field `PageState::part_kept_view` (on the part).
 
 use al_builtins::filter::FieldFilter;
 
-/// What a part kept and whether a host move set it back.
+/// What a part kept, and whether the test left the part as the keep found it.
 #[derive(Debug, Clone, Default)]
 pub struct PartKeptView {
     kept: Option<KeptPartView>,
-    update_false: bool,
-    restored: bool,
+    untouched: bool,
 }
 
 /// A part's view outside its link: the filters of every other filter group, its key, its direction and MarkedOnly.
@@ -22,10 +21,10 @@ pub struct KeptPartView {
 }
 
 impl PartKeptView {
-    /// The part's Update (`Update(false)` when `update_false`) kept `view`; a later Update keeps its own.
-    pub fn keep(&mut self, view: KeptPartView, update_false: bool) {
+    /// The part's Update kept `view`; a later Update keeps its own.
+    pub fn keep(&mut self, view: KeptPartView) {
         self.kept = Some(view);
-        self.update_false = update_false;
+        self.untouched = true;
     }
 
     /// The view the part kept, if any.
@@ -33,18 +32,13 @@ impl PartKeptView {
         self.kept.as_ref()
     }
 
-    /// Whether the Update that kept the view was `Update(false)`.
-    pub fn update_false(&self) -> bool {
-        self.update_false
+    /// The test typed into the part, filtered it or called one of its actions since the keep.
+    pub fn note_touched(&mut self) {
+        self.untouched = false;
     }
 
-    /// A host move set the part's view back to the kept one.
-    pub fn note_restored(&mut self) {
-        self.restored = true;
-    }
-
-    /// Whether a host move set the part's view back since the page opened.
-    pub fn restored(&self) -> bool {
-        self.restored
+    /// Whether the test made no call on the part since the keep but moves and reads.
+    pub fn untouched(&self) -> bool {
+        self.untouched
     }
 }

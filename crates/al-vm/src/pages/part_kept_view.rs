@@ -1,28 +1,32 @@
-//! A part's view kept from its own `CurrPage.Update(false)` that a control's OnValidate of its top-level host asked for, set
-//! back when the host, which declares OnAfterGetCurrRecord, moves (al-runner issue 10255; corpus PR 1924,
+//! A part's view kept from its own `CurrPage.Update` that a control's OnValidate or an action of its top-level host asked
+//! for, set back when the host, which declares OnAfterGetCurrRecord, moves (al-runner issue 10255; corpus PR 1924,
 //! pages/parts/PartRefillCurrRec.al, open, measured on BC 27.5, 28.5 and 29.0).
 //!
 //! On BC the part takes the filters its Rec holds when such an Update runs as its view. When the host moves, the host's
 //! OnAfterGetRecord and OnAfterGetCurrRecord run (they may set the part's filters again), and then the part's filters
 //! outside the link are those of the kept view, under the link of the new row: a refill that filtered the part on the old
 //! row's item hides the new row's lines (`GoToRecord_CurrRecCard_RefillOnI1_PartFindsNoRow`, the logging card's
-//! `RF(I2)[g4=I1,g0=I1]`). A part whose refill ran no Update keeps nothing (`GoToRecord_QuietLinesCard_RefillOnI1_PartFindsI2`),
+//! `RF(I2)[g4=I1,g0=I1]`), after `Update(true)` as after `Update(false)` (`GoToRecord_SaveCard_RefillOnI1_PartFindsNoRow`),
+//! and on a host Previous (`Previous_CurrRecCard_RefillOnI2_PartFindsNoRow`). A part whose refill ran no Update keeps nothing (`GoToRecord_QuietLinesCard_RefillOnI1_PartFindsI2`),
 //! a refill whose view names no row (`GoToRecord_OpenLinesCard_RefillOnI1_PartFindsI2`) shows the new row, and a host without
 //! OnAfterGetCurrRecord shows the new row (`GoToRecord_PlainCard_RefillOnI1_PartFindsI2`), as main does.
 //!
 //! The runner kept the filters the move's own refill set, so it showed the new row's lines. Now:
-//! - the part keeps its view at such an Update (`keep_part_view`, by `pageops.rs` `ask_update_refresh`);
+//! - the part keeps its view at such an Update, asked from a host control's OnValidate or a host action (`keep_part_view`, by
+//!   `pageops.rs` `ask_update_refresh`);
+//! - a test call that types into the part, filters it or runs its action marks what it kept as touched; the part's own moves
+//!   and reads leave it untouched (`note_kept_view_touch`, by `dirty_step.rs`);
 //! - at a move of a host that declares OnAfterGetCurrRecord, a linked part whose view outside the link differs from the kept one
 //!   gets the kept one back before it follows the link (`kept_view_at_host_move`, by `parts.rs` `sync_parts_with`), under
-//!   assumption `part-view-kept-at-host-move`, only on the probe's pages line for line (`part_kept_view_pins.rs`), on the
-//!   routes, steps and moves its cells take; every other such part is refused there;
-//! - after that, only the test calls the cells make go on (`refuse_after_kept_view`, by `dirty_step.rs`).
+//!   assumption `part-view-kept-at-host-move`: only an untouched part, on the probe's pages and tables line for line
+//!   (`part_kept_view_pins.rs`), on a measured route and move. Every other such part is refused there. What runs after the
+//!   move runs as on main.
 //!
 //! A part whose view still equals the kept one at the move, and every part on a host without OnAfterGetCurrRecord, keeps
 //! main's path.
 
 use super::parts::LINK_GROUP;
-use super::pinned_shape::{PartStep, TestCall};
+use super::pinned_shape::TestCall;
 use super::state::KeptPartView;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -36,14 +40,10 @@ const REFUSAL: &str = "a host with OnAfterGetCurrRecord moved while its part's v
      its own CurrPage.Update in a host control's OnValidate or action (BC sets the kept view back; measured only on the \
      probe's pages)";
 
-/// The refusal of a later call the cells do not make.
-const AFTER_REFUSAL: &str = "a test call after a host move set a part's kept view back that the probe's cells do not make \
-     (not pinned)";
-
 impl Session {
     /// Part `st` asked for `CurrPage.Update(save)`: inside a control's OnValidate or an action of its top-level host, and
     /// outside a host move and the open, the part keeps the view its Rec holds now (see the module).
-    pub(super) fn keep_part_view(&mut self, st: &St, save: bool) {
+    pub(super) fn keep_part_view(&mut self, st: &St) {
         if self.host_move_running.is_some() || self.part_open_running {
             return;
         }
@@ -57,7 +57,7 @@ impl Session {
         };
         if asked_by_host {
             let view = Self::view_outside_link(&self.page_rec(st).borrow());
-            st.borrow_mut().part_kept_view.keep(view, !save);
+            st.borrow_mut().part_kept_view.keep(view);
         }
     }
 
@@ -69,7 +69,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(child);
-        let (kept, update_false) = {
+        let kept = {
             let c = child.borrow();
             let Some(kept) = c.part_kept_view.kept() else {
                 return Ok(false);
@@ -77,9 +77,9 @@ impl Session {
             if Self::same_view_outside_link(&Self::view_outside_link(&rec.borrow()), kept) {
                 return Ok(false);
             }
-            (kept.filters.clone(), c.part_kept_view.update_false())
+            kept.filters.clone()
         };
-        if !(update_false && self.kept_view_in_cell(host, idx, child)) {
+        if !self.kept_view_in_cell(host, idx, child) {
             return unsupported(REFUSAL);
         }
         assume(ENTRY);
@@ -88,7 +88,6 @@ impl Session {
             r.filters.retain(|f| f.group == LINK_GROUP);
             r.filters.extend(kept);
         }
-        child.borrow_mut().part_kept_view.note_restored();
         Ok(true)
     }
 
@@ -104,49 +103,38 @@ impl Session {
         r.filters = link;
     }
 
-    /// After a host move set a part's kept view back, the test calls the probe's cells make on the host and that part go on;
-    /// every other call is refused.
-    pub(super) fn refuse_after_kept_view(&self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
+    /// A test call `call` on page `st`: a call that types into a part, filters it or runs one of its actions ends what the
+    /// part kept being untouched (only moves and reads keep it).
+    pub(super) fn note_kept_view_touch(st: &St, call: Option<TestCall>) {
         let Some(call) = call else {
-            return Ok(());
+            return;
         };
-        let (root, part) = Self::tree_root(st);
-        let restored = {
-            let r = root.borrow();
-            r.parts.iter().any(|(_, c)| c.borrow().part_kept_view.restored())
-        };
-        if !restored {
-            return Ok(());
+        if st.borrow().host.is_none() || st.borrow().part_kept_view.kept().is_none() {
+            return;
         }
-        let let_through = match (part, call) {
-            (_, TestCall::Read) => true,
-            (None, TestCall::Write(_)) => true,
-            (
-                None,
-                TestCall::Page(
-                    PageMethod::GoToRecord
-                    | PageMethod::GoToKey
+        let keeps = match call {
+            TestCall::Read => true,
+            TestCall::Page(m) => matches!(
+                m,
+                PageMethod::First
+                    | PageMethod::Last
                     | PageMethod::Next
                     | PageMethod::Previous
-                    | PageMethod::Close,
-                ),
-            ) => true,
-            (
-                Some(_),
-                TestCall::Page(PageMethod::First | PageMethod::Last | PageMethod::GoToKey | PageMethod::Filter),
-            ) => true,
-            (Some(_), TestCall::Other(m)) => m == PageMethod::GetFilter || Self::field_read(m),
-            _ => false,
+                    | PageMethod::GoToKey
+                    | PageMethod::GoToRecord
+                    | PageMethod::Filter
+            ),
+            TestCall::Other(m) => m == PageMethod::GetFilter || Self::field_read(m),
+            TestCall::Write(_) => false,
         };
-        if let_through {
-            Ok(())
-        } else {
-            unsupported(AFTER_REFUSAL)
+        if !keeps {
+            st.borrow_mut().part_kept_view.note_touched();
         }
     }
 
-    /// Whether the move is one the probe's cells measure: the host opened on a measured route, the test's calls since the
-    /// open, the move last, are those of a cell, and the host and the part are the probe's pages line for line.
+    /// Whether the move is one the probe's cells measure: the host opened on a measured route and still shows that view, the
+    /// move is a measured one, the part is untouched since it kept its view, and the host and the part are the probe's pages
+    /// and tables line for line.
     fn kept_view_in_cell(&self, host: &St, idx: usize, child: &St) -> bool {
         let route = {
             let h = host.borrow();
@@ -155,16 +143,18 @@ impl Session {
                 && !h.draft
                 && (h.test_open_edit() || h.trapped_run_after_view_and_record())
         };
+        // GoToRecord_CurrRecCard_RefillOnI1_PartFindsNoRow, Next_ and GoToKey_CurrRecCard_RefillOnI1_PartFindsNoRow and
+        // Previous_CurrRecCard_RefillOnI2_PartFindsNoRow. A GoToRecord onto the row the host stands on refuses: BC shows no
+        // row (GoToRecord_CurrRecCard_RefillOnI1_ThenGoToRecordAgain_PartFindsNoRow), but which triggers it runs on the host
+        // and whether its part reads the link again are not measured, and here a Card host's part reads nothing then.
         let move_measured = matches!(
             self.host_move_running,
             Some(m) if m == HostMove::moved(PageMethod::GoToRecord)
                 || m == HostMove::moved(PageMethod::GoToKey)
                 || m == HostMove::moved(PageMethod::Next)
+                || m == HostMove::moved(PageMethod::Previous)
         );
-        route
-            && move_measured
-            && Self::part_steps(child).is_some_and(|s| steps_measured(&s))
-            && self.kept_view_pages(host, idx, child)
+        route && move_measured && child.borrow().part_kept_view.untouched() && self.kept_view_pages(host, idx, child)
     }
 
     /// The view of `rec` outside the link's filter group.
@@ -182,28 +172,5 @@ impl Session {
             && a.key == b.key
             && a.ascending == b.ascending
             && a.marked_only == b.marked_only
-    }
-}
-
-/// The test's calls on the host and the part since the open, the running move last, as the cells make them (the host's value
-/// reads left out): the field's SetValue on the first row, then GoToRecord (`GoToRecord_CurrRecCard_RefillOnI1_PartFindsNoRow`
-/// and every cell that starts so), Next (`Next_CurrRecCard_RefillOnI1_PartFindsNoRow`) or GoToKey
-/// (`GoToKey_CurrRecCard_RefillOnI1_PartFindsNoRow`); with the part's First between them
-/// (`GoToRecord_CurrRecCard_RefillOnI1_PartReadBeforeMove_PartFindsNoRow`); and a second GoToRecord to a third row
-/// (`GoToRecord_CurrRecCard_RefillOnI1_ThenThirdItem_PartFindsNoRow`).
-fn steps_measured(steps: &[PartStep]) -> bool {
-    use PartStep::{Host, Own};
-    let steps: Vec<PartStep> = steps.iter().copied().filter(|s| *s != Host(TestCall::Read)).collect();
-    let goto = Host(TestCall::Page(PageMethod::GoToRecord));
-    match steps.as_slice() {
-        [Host(TestCall::Write(_)), m] => {
-            *m == goto
-                || *m == Host(TestCall::Page(PageMethod::Next))
-                || *m == Host(TestCall::Page(PageMethod::GoToKey))
-        }
-        [Host(TestCall::Write(_)), first, m] => {
-            (*first == Own(TestCall::Page(PageMethod::First)) || *first == goto) && *m == goto
-        }
-        _ => false,
     }
 }

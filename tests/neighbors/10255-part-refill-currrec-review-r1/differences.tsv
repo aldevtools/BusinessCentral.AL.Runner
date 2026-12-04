@@ -1,0 +1,8 @@
+# key	entry
+NKV R1 Tests::Card_RefillOnI1_PartValueReadBeforeMove_GoToRecordI2_NoRow	ASSUMED part-view-kept-at-host-move (corpus PR 1924, open: PartRefillCurrRec.al GoToRecord_CurrRecCard_RefillOnI1_PartValueReadBeforeMove_PartFindsNoRow)
+NKV R1 Tests::Card_RefillOnI1_PartLastBeforeMove_GoToRecordI2_NoRow	ASSUMED part-view-kept-at-host-move (corpus PR 1924, open: PartRefillCurrRec.al GoToRecord_CurrRecCard_RefillOnI1_PartLastBeforeMove_PartFindsNoRow)
+NKV R1 Tests::Card_RefillTwiceOnI1_GoToRecordI2_NoRow	ASSUMED part-view-kept-at-host-move (corpus PR 1924, open: PartRefillCurrRec.al GoToRecord_CurrRecCard_RefillTwiceOnI1_PartFindsNoRow)
+NKV R1 Tests::Card_RefillOnI1_GoToRecordI2Twice_NoRow	REFUSED a host with OnAfterGetCurrRecord moved while its part's view differs from the one the part kept
+NKV R1 Tests::Card_RefillOnI1_PartWriteBeforeMove_GoToRecordI2	REFUSED a host with OnAfterGetCurrRecord moved while its part's view differs from the one the part kept
+NKV R1 Tests::Card_RefillOnI1_PartFilterBeforeMove_GoToRecordI2	REFUSED a host with OnAfterGetCurrRecord moved while its part's view differs from the one the part kept
+NKV R1 Tests::WatchedCard_RefillOnI1_GoToRecordI2	REFUSED a host with OnAfterGetCurrRecord moved while its part's view differs from the one the part kept
