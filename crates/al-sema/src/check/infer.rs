@@ -2190,7 +2190,9 @@ impl<'a> Checker<'a> {
 
     /// `Database::"X"`, `Database::Ns."X"`, `Page::"X"`: [`Self::reach_named_object`], and for a table named by name that
     /// is a Moved stub named from an app that does not see the live table's app, AL0797 (must-not-compile 4121, 4130 and
-    /// 4131 of corpus PR 1939, `Workspace::moved_stub_named_alone`). `Database::<id>` is not measured: no AL0797.
+    /// 4131 of corpus PR 1939, `Workspace::moved_stub_named_alone`). `Database::<id>` is a syntax error on
+    /// BC (must-not-compile 4146 and 4147 of corpus PR 1939), which the runner does not report (al-runner issue
+    /// 10318): no AL0797.
     fn use_named_object(&mut self, sc: &Scope, node: &SyntaxNode, k: ObjKind, name: &str, i: usize) {
         self.reach_named_object(sc, node, k, i);
         if k == ObjKind::Table
