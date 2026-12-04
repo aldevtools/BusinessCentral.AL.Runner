@@ -23,7 +23,20 @@ impl Server {
     }
 
     fn start_with_stderr(extra: &[&str], env: &[(&str, &str)], stderr: Stdio) -> Server {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_al-runner"))
+        Server::spawn(extra, env, stderr, None)
+    }
+
+    /// [`Server::start`] with `cwd` as the working folder of the server.
+    fn start_in(cwd: &Path, extra: &[&str]) -> Server {
+        Server::spawn(extra, &[], Stdio::null(), Some(cwd))
+    }
+
+    fn spawn(extra: &[&str], env: &[(&str, &str)], stderr: Stdio, cwd: Option<&Path>) -> Server {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_al-runner"));
+        if let Some(dir) = cwd {
+            command.current_dir(dir);
+        }
+        let mut child = command
             .arg("serve")
             .args(extra)
             .env_remove("ALRUNNER_SEED")
@@ -242,51 +255,6 @@ codeunit 50200 "Slow Tests"
     end;
 }
 "#;
-
-#[test]
-fn cancel_stops_the_run_after_the_current_test_and_reports_what_ran() {
-    let d = tempfile::tempdir().unwrap();
-    let a = app(d.path(), "slow", SLOW);
-    // The CPU limit ends the first test after 2 s; the second never starts.
-    let mut s = Server::start(&["--no-download", "--no-test-data", "--test-timeout", "2"]);
-    s.line();
-    s.send(json!({"command": "runTests", "sourcePaths": [a], "announceStart": true}));
-    // A cancel that arrives while the app still compiles ends the run with no test at all (also correct, but not what
-    // this test is about), so wait until the first test starts.
-    let started = s.line();
-    assert_eq!(started["type"], "started", "{started}");
-    s.send(json!({"command": "cancel"}));
-    assert_eq!(s.line(), json!({"type": "ack", "command": "cancel", "noop": false}));
-    let lines = s.until_summary();
-    let tests: Vec<&Value> = lines.iter().filter(|l| l["type"] == "test").collect();
-    assert_eq!(
-        tests.len(),
-        1,
-        "the test that was running finished, the next did not start: {lines:?}"
-    );
-    assert_eq!(tests[0]["name"], "Codeunit50200.Spins");
-    assert!(
-        tests[0]["message"]
-            .as_str()
-            .unwrap()
-            .starts_with("Test exceeded 2s timeout"),
-        "{}",
-        tests[0]
-    );
-    let summary = lines.last().unwrap();
-    assert_eq!(
-        (summary["cancelled"].as_bool(), summary["total"].as_u64()),
-        (Some(true), Some(1)),
-        "{summary}"
-    );
-    // ADR-028 item 7: a cancelled run's summary has exit code 130, as in v2, whatever the tests that ran came to.
-    assert_eq!(summary["exitCode"], 130, "{summary}");
-    // The server still answers, and the next run is not cancelled.
-    s.send(json!({"command": "cancel"}));
-    assert_eq!(s.line()["noop"], true);
-    s.send(json!({"command": "shutdown"}));
-    assert_eq!(s.line(), json!({"status": "shutting down"}));
-}
 
 const WRITES: &str = r#"
 table 50300 "Serve Row" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
@@ -3052,7 +3020,7 @@ fn an_entry_a_cancel_stopped_before_its_tests_has_the_hash_of_its_texts() {
 [Test] procedure Spins() var i: Integer; begin for i := 1 to 2000000000 do; end;
 [Test] procedure Passes() begin end; }",
     );
-    // The CPU limit ends the spinning test after 2 s; the cancel stops the run after it.
+    // The cancel stops the spinning test (the CPU limit would after 2 s) and the run.
     let mut s = Server::start(&["--no-download", "--no-test-data", "--test-timeout", "2"]);
     s.line();
     s.send(
@@ -5568,8 +5536,9 @@ fn capabilities_names_the_protocol_additions_and_the_build() {
         .arg("--version")
         .output()
         .unwrap();
+    // The first line: a second one may name another al-runner found on PATH.
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout).trim(),
+        String::from_utf8_lossy(&out.stdout).lines().next().unwrap(),
         format!("al-runner {version} ({commit})")
     );
     let names: Vec<&str> = c["capabilities"]
@@ -5580,7 +5549,17 @@ fn capabilities_names_the_protocol_additions_and_the_build() {
         .collect();
     assert_eq!(
         names,
-        ["testLineMessages", "executeCodeWithSourcePaths", "announcePhases", "listTests"]
+        [
+            "testLineMessages",
+            "executeCodeWithSourcePaths",
+            "announcePhases",
+            "listTests",
+            "cancelStopsRunningTest",
+            "testsExact",
+            "executeCompilationErrors",
+            "absoluteCompilationErrorFiles",
+            "compileErrorsBeforeNoTest",
+        ]
     );
     s.send(json!({"command": "capabilities", "extra": 1}));
     assert_eq!(s.line(), json!({"error": "unknown field `extra` for capabilities"}));
@@ -5603,12 +5582,16 @@ fn phases(lines: &[Value]) -> Vec<String> {
 }
 
 /// Al-runner issue 10244: with `announcePhases` a `runTests` writes one line as each phase starts, the phases of the
-/// summary's `timings`. A reused compile has no `compile` line, an update of some routines is `incremental`, and a run
-/// with coverage has a `coverage` line. Without the field there are none.
+/// summary's `timings`. A reused compile has no `compile` line, an update of some routines is `incremental` (followed
+/// by a complete `compile` when the update is given up), and a run with coverage has a `coverage` line. Without the
+/// field there are none.
 #[test]
 fn announce_phases_writes_a_line_as_each_phase_of_the_request_starts() {
     let d = tempfile::tempdir().unwrap();
     let a = app(d.path(), "mixed", MIXED);
+    // A codeunit that is not a test: a change of its code is tried as an update of some routines.
+    let helper = "codeunit 50101 \"Phase Helper\" { procedure One(): Integer begin exit(1); end; }\n";
+    write(&a, "src/H.al", helper);
     let mut s = started();
     let run = |s: &mut Server, extra: Value| {
         let mut r = json!({"command": "runTests", "sourcePaths": [a], "announcePhases": true});
@@ -5622,19 +5605,18 @@ fn announce_phases_writes_a_line_as_each_phase_of_the_request_starts() {
         lines
     };
     // No dependency app: no install baseline.
-    assert_eq!(
-        phases(&run(&mut s, json!({}))),
-        ["setup", "compile", "engine", "tests"]
-    );
+    assert_eq!(phases(&run(&mut s, json!({}))), ["setup", "compile", "engine", "tests"]);
     let lines = run(&mut s, json!({"coverage": true}));
     assert_eq!(lines.last().unwrap()["cached"], true);
     assert_eq!(phases(&lines), ["setup", "engine", "tests", "coverage"]);
-    write(&a, "src/T.al", &MIXED.replace("boom %1', 5", "boom %1', 6"));
+    write(&a, "src/H.al", &helper.replace("exit(1)", "exit(2)"));
+    // Without a dependency app the update of some routines is tried and given up (it needs the dependency cache): the
+    // complete compile follows it, with a line of its own.
     let lines = run(&mut s, json!({}));
-    assert_eq!(lines.last().unwrap()["incremental"], true, "{lines:?}");
+    assert_eq!(lines.last().unwrap()["incremental"], Value::Null, "{lines:?}");
     assert_eq!(
         phases(&lines),
-        ["setup", "compile+incremental", "engine", "tests"]
+        ["setup", "compile+incremental", "compile", "engine", "tests"]
     );
     s.send(json!({"command": "runTests", "sourcePaths": [a]}));
     let lines = s.until_summary();
@@ -5713,7 +5695,10 @@ fn list_tests_answers_the_tests_of_the_apps_with_their_positions_without_running
         .map(|l| l["name"].as_str().unwrap().to_string())
         .collect();
     names.sort();
-    assert_eq!(names, ["Codeunit50300.FarFromItsAttribute", "Codeunit50300.Quoted Name"]);
+    assert_eq!(
+        names,
+        ["Codeunit50300.FarFromItsAttribute", "Codeunit50300.Quoted Name"]
+    );
     let broken = app(d.path(), "broken", &LISTED.replace("Reply := true;", "Reply := ;"));
     s.send(json!({"command": "listTests", "sourcePaths": [broken], "packagePaths": []}));
     assert_eq!(s.line()["tests"].as_array().unwrap().len(), 2);
@@ -5721,10 +5706,280 @@ fn list_tests_answers_the_tests_of_the_apps_with_their_positions_without_running
     s.send(json!({"command": "listTests", "sourcePaths": [none]}));
     assert_eq!(s.line(), json!({"type": "tests", "tests": []}));
     s.send(json!({"command": "listTests"}));
-    assert_eq!(s.line(), json!({"error": "`sourcePaths` needs at least one app folder"}));
+    assert_eq!(
+        s.line(),
+        json!({"error": "`sourcePaths` needs at least one app folder"})
+    );
     s.send(json!({"command": "listTests", "sourcePaths": [a], "test": "X"}));
     assert_eq!(s.line(), json!({"error": "unknown field `test` for listTests"}));
     s.send(json!({"command": "shutdown"}));
     assert_eq!(s.line(), json!({"status": "shutting down"}));
     assert!(s.child.wait().unwrap().success());
+}
+
+const SPIN: &str = r#"
+codeunit 50900 "Cancel Probe Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure A_Slow()
+    var
+        i: Integer;
+    begin
+        for i := 1 to 2000000000 do;
+    end;
+
+    [Test]
+    procedure B_Quick()
+    begin
+    end;
+}
+"#;
+
+/// Al-runner issue 10247: `cancel` stops the running test of a `runTests`, as it stops an `execute`, also a test with
+/// no time limit. The stopped test is a not-run `test` line, the next test does not start, the summary is the
+/// cancelled one, and the server keeps its compile.
+#[test]
+fn cancel_stops_the_running_test_of_a_run_and_keeps_the_compile() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "spin", SPIN);
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "announceStart": true, "testTimeoutSecs": 0}));
+    let started = s.line();
+    assert_eq!(started["type"], "started", "{started}");
+    let at = std::time::Instant::now();
+    s.send(json!({"command": "cancel"}));
+    assert_eq!(s.line(), json!({"type": "ack", "command": "cancel", "noop": false}));
+    let lines = s.until_summary();
+    assert!(at.elapsed() < std::time::Duration::from_secs(5), "{:?}", at.elapsed());
+    let tests: Vec<&Value> = lines.iter().filter(|l| l["type"] == "test").collect();
+    assert_eq!(tests.len(), 1, "{lines:?}");
+    assert_eq!(
+        (
+            &tests[0]["name"],
+            &tests[0]["status"],
+            &tests[0]["notRun"],
+            &tests[0]["message"]
+        ),
+        (
+            &json!("Codeunit50900.A_Slow"),
+            &json!("error"),
+            &json!(true),
+            &json!("NotRun: out-of-scope: cancelled")
+        ),
+        "{lines:?}"
+    );
+    let summary = lines.last().unwrap();
+    assert_eq!(
+        (
+            &summary["cancelled"],
+            &summary["exitCode"],
+            &summary["total"],
+            &summary["notRun"]
+        ),
+        (&json!(true), &json!(130), &json!(1), &json!(1)),
+        "{summary}"
+    );
+    // The next request is not cancelled, and reuses the compile.
+    s.send(json!({"command": "cancel"}));
+    assert_eq!(s.line()["noop"], true);
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "test": "B_Quick"}));
+    let next = s.until_summary();
+    let summary = next.last().unwrap();
+    assert_eq!(
+        (&summary["cached"], &summary["passed"]),
+        (&json!(true), &json!(1)),
+        "{summary}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
+const EXACT: &str = r#"
+codeunit 50310 "Exact Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Write()
+    begin
+    end;
+
+    [Test]
+    procedure WriteTwice()
+    begin
+    end;
+
+    [Test]
+    procedure Other()
+    begin
+    end;
+}
+"#;
+
+/// The names of the `test` lines of `lines`, in order.
+fn test_names(lines: &[Value]) -> Vec<String> {
+    lines
+        .iter()
+        .filter(|l| l["type"] == "test")
+        .map(|l| l["name"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// Al-runner issue 10248: `testsExact` selects tests by exact name, as `--test-exact` (the method or
+/// `Codeunit<ID>.<Method>`, any case), with coverage, together with `test`, and on an entry.
+#[test]
+fn tests_exact_selects_tests_by_exact_name() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "exact", EXACT);
+    let mut s = started();
+    let run = |s: &mut Server, extra: Value| {
+        let mut r = json!({"command": "runTests", "sourcePaths": [a]});
+        r.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        s.send(r);
+        s.until_summary()
+    };
+    let lines = run(
+        &mut s,
+        json!({"testsExact": ["codeunit50310.write", "Other"], "coverage": true}),
+    );
+    assert_eq!(
+        test_names(&lines),
+        ["Codeunit50310.Write", "Codeunit50310.Other"],
+        "{lines:?}"
+    );
+    assert!(lines.last().unwrap().get("coverage").is_some(), "{lines:?}");
+    // With `test` too, a test matches both.
+    let lines = run(&mut s, json!({"testsExact": ["Write", "Other"], "test": "Write"}));
+    assert_eq!(test_names(&lines), ["Codeunit50310.Write"], "{lines:?}");
+    // The exclusions still win.
+    let lines = run(
+        &mut s,
+        json!({"testsExact": ["Write", "Other"], "excludeTestsExact": ["Other"]}),
+    );
+    assert_eq!(test_names(&lines), ["Codeunit50310.Write"], "{lines:?}");
+    let lines = run(&mut s, json!({"testsExact": ["Wri"]}));
+    let summary = lines.last().unwrap();
+    assert_eq!(summary["exitCode"], 6, "{summary}");
+    assert_eq!(
+        summary["warnings"],
+        json!(["the selection matches no test"]),
+        "{summary}"
+    );
+    let lines = run(&mut s, json!({"entries": [{"id": "e", "testsExact": ["WriteTwice"]}]}));
+    assert_eq!(test_names(&lines), ["Codeunit50310.WriteTwice"], "{lines:?}");
+    let lines = run(&mut s, json!({"testsExact": "Write"}));
+    assert!(lines[0]["error"].as_str().unwrap().contains("testsExact"), "{lines:?}");
+    let lines = run(&mut s, json!({"testsExact": ["Write"], "entries": [{"id": "e"}]}));
+    assert!(lines[0]["error"].as_str().unwrap().contains("testsExact"), "{lines:?}");
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
+const BROKEN: &str = "codeunit 50000 Scratch\n{\n    trigger OnRun()\n    begin\n        Message(;\n    end;\n}\n";
+
+/// The one `compilationErrors` entry of `answer`: its `file` and its first error.
+fn compile_error(answer: &Value) -> (String, String) {
+    let groups = answer["compilationErrors"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{answer}"));
+    assert_eq!(groups.len(), 1, "{answer}");
+    (
+        groups[0]["file"].as_str().unwrap().to_string(),
+        groups[0]["errors"][0].as_str().unwrap().to_string(),
+    )
+}
+
+/// Al-runner issue 10250: an `execute` whose code does not compile answers exit 3 with the `compilationErrors` of a
+/// `runTests` summary and its warning, not the one of an app with no `OnRun`.
+#[test]
+fn execute_of_code_that_does_not_compile_answers_its_compilation_errors() {
+    let mut s = started();
+    s.send(json!({"command": "execute", "code": BROKEN}));
+    let r = s.line();
+    assert_eq!(r["exitCode"], 3, "{r}");
+    let (file, error) = compile_error(&r);
+    assert!(file.ends_with("/Inline.al") && Path::new(&file).is_absolute(), "{r}");
+    assert_eq!(
+        error,
+        format!("{file}(5,17): error: expected an expression, found `;`"),
+        "{r}"
+    );
+    assert_eq!(
+        r["warnings"],
+        json!(["the APPs do not compile: 2 error(s); no test ran (exit 3)"]),
+        "{r}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
+/// Al-runner issue 10251: `file` in `compilationErrors` is absolute with forward slashes, as every other position of the
+/// protocol, whatever the working folder of the server is; so is the file in front of each error.
+#[test]
+fn compilation_errors_name_the_file_by_its_absolute_path() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "bad", BROKEN);
+    write(
+        &a,
+        "src/Tests.al",
+        "codeunit 50001 \"Bad Tests\" { Subtype = Test; [Test] procedure Passes() begin end; }\n",
+    );
+    let mut s = Server::start_in(d.path(), &["--no-download", "--no-test-data"]);
+    assert_eq!(s.line(), json!({"ready": true}));
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let summary = s.until_summary().pop().unwrap();
+    assert_eq!(summary["exitCode"], 3, "{summary}");
+    let (file, error) = compile_error(&summary);
+    let expected = std::path::absolute(a.join("src/T.al"))
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/");
+    assert_eq!(file, expected, "{summary}");
+    assert!(error.starts_with(&format!("{expected}(5,17): error: ")), "{summary}");
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
+/// Al-runner issue 10252: an app that does not compile answers its compile errors (exit 3) also when it has no test
+/// codeunit, or the selection matches no test; exit 6 is for apps that compile.
+#[test]
+fn compile_errors_win_over_no_test() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "notest", BROKEN);
+    let mut s = started();
+    for extra in [json!({}), json!({"test": "Nothing"})] {
+        let mut r = json!({"command": "runTests", "sourcePaths": [a]});
+        r.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        s.send(r);
+        let summary = s.until_summary().pop().unwrap();
+        assert_eq!(summary["exitCode"], 3, "{summary}");
+        assert!(
+            compile_error(&summary)
+                .1
+                .contains("(5,17): error: expected an expression"),
+            "{summary}"
+        );
+        assert_eq!(
+            summary["warnings"],
+            json!(["the APPs do not compile: 2 error(s); no test ran (exit 3)"]),
+            "{summary}"
+        );
+    }
+    // A test codeunit that does not compile, and a selection that matches none of its tests.
+    let t = app(
+        d.path(),
+        "badtest",
+        "codeunit 50002 \"Bad T\" { Subtype = Test; [Test] procedure A() begin Message(; end; }\n",
+    );
+    s.send(json!({"command": "runTests", "sourcePaths": [t], "test": "Nothing"}));
+    let summary = s.until_summary().pop().unwrap();
+    assert_eq!(summary["exitCode"], 3, "{summary}");
+    write(&a, "src/T.al", &BROKEN.replace("Message(;", "Message('x');"));
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let summary = s.until_summary().pop().unwrap();
+    assert_eq!(summary["exitCode"], 6, "{summary}");
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
 }

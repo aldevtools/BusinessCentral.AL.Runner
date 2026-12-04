@@ -458,7 +458,8 @@ pub(super) fn run_pass(
             Some(why) => Some(why),
             None => {
                 session.clear_stop();
-                let watchdog = limit.map(|l| super::run::Watchdog::start_paused(session.stop_flag(), l, None, None));
+                let watchdog =
+                    limit.map(|l| super::run::Watchdog::start_paused(session.stop_flag(), l, Vec::new(), None));
                 session.start_sleep_budget(limit);
                 al_builtins::assumptions::clear_hits();
                 let instance = session.codeunit_instance(oi);

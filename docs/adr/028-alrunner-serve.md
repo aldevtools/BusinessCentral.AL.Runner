@@ -36,7 +36,8 @@ The owner chose the warm design.
 6. **Streaming.** `al-testrun` has an event hook (`events::Hooks`): one `TestEvent` per test as it finishes.
    The server writes one `test` line per event, then the summary.
 7. **`cancel`** is answered at once from a reader thread (`{"type":"ack","command":"cancel","noop":bool}`).
-   During a run it sets a flag; the run stops after the current test, and the summary has `cancelled:true`,
+   During a run it sets a flag; the run stops after the current test (since al-runner issue 10247, 2026-12-04: the
+   running test is stopped too, as an `execute` is), and the summary has `cancelled:true`,
    `exitCode` 130, with the tests that ran already streamed. A request that arrives during a run is queued.
 8. **Daemon options** and **request fields** are as in the first draft: daemon options are the request-independent
    `alrunner test` options; request fields are `sourcePaths` (required), `packagePaths`, `coverage`,

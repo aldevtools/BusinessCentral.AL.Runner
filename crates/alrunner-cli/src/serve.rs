@@ -1,6 +1,6 @@
 //! `al-runner serve` (ADR-028): the v2 server protocol on stdin and stdout, in this process. The compile of the
-//! last request is kept (`WarmCtx`), a test line is written as each test finishes, and `cancel` stops the run after the
-//! current test.
+//! last request is kept (`WarmCtx`), a test line is written as each test finishes, and `cancel` stops the running test
+//! and the run.
 
 use crate::args::{Command, TestArgs};
 use crate::run::{self, WarmCtx};
@@ -21,6 +21,7 @@ const RUN_TESTS_FIELDS: &[&str] = &[
     "coverage",
     "perTestCoverage",
     "test",
+    "testsExact",
     "excludeTests",
     "excludeTestsExact",
     "testIsolation",
@@ -59,6 +60,7 @@ const ENTRY_FIELDS: &[&str] = &[
     "id",
     "resources",
     "test",
+    "testsExact",
     "excludeTests",
     "excludeTestsExact",
     "testTimeoutSecs",
@@ -86,8 +88,22 @@ const PROTOCOL_VERSION: u32 = 2;
 /// What `capabilities` names (al-runner issue 10243): the protocol additions a client may check before it uses one, in
 /// the order they were added. A name stays as long as its addition does. `testLineMessages`: `messages` on the `test`
 /// lines of `runTests` (al-runner issue 9984); `executeCodeWithSourcePaths`: `execute` with `code` and `sourcePaths`
-/// (issue 9987); `announcePhases`: the `runTests` field (issue 10244); `listTests`: the command (issue 10245).
-const CAPABILITIES: &[&str] = &["testLineMessages", "executeCodeWithSourcePaths", "announcePhases", "listTests"];
+/// (issue 9987); `announcePhases`: the `runTests` field (issue 10244); `listTests`: the command (issue 10245);
+/// `cancelStopsRunningTest`: `cancel` stops the running test of a `runTests` (issue 10247); `testsExact`: the
+/// `runTests` field (issue 10248); `executeCompilationErrors`: `compilationErrors` on `execute` (issue 10250);
+/// `absoluteCompilationErrorFiles`: `file` in `compilationErrors` is absolute (issue 10251);
+/// `compileErrorsBeforeNoTest`: exit 3 wins over exit 6 (issue 10252).
+const CAPABILITIES: &[&str] = &[
+    "testLineMessages",
+    "executeCodeWithSourcePaths",
+    "announcePhases",
+    "listTests",
+    "cancelStopsRunningTest",
+    "testsExact",
+    "executeCompilationErrors",
+    "absoluteCompilationErrorFiles",
+    "compileErrorsBeforeNoTest",
+];
 
 fn out(v: &Value) {
     let mut o = std::io::stdout().lock();
@@ -104,7 +120,7 @@ enum Input {
     Eof,
 }
 
-/// A run is in progress, and a `cancel` or the end of input asks it to stop after the current test.
+/// A run is in progress, and a `cancel` or the end of input asks it to stop (the running test too).
 #[derive(Default)]
 struct Flags {
     running: AtomicBool,
@@ -358,6 +374,8 @@ fn request_args(base: &TestArgs, fields: &Map<String, Value>) -> Result<(TestArg
     if let Some(t) = test_filter(fields)? {
         a.filters.push(t);
     }
+    // Al-runner issue 10248: `testsExact` is `--test-exact` for one request.
+    a.exact.extend(string_list(fields, "testsExact")?);
     a.excludes.extend(string_list(fields, "excludeTests")?);
     a.excludes_exact.extend(string_list(fields, "excludeTestsExact")?);
     if let Some(i) = fields.get("testIsolation").and_then(Value::as_str) {
@@ -491,6 +509,7 @@ fn request_args(base: &TestArgs, fields: &Map<String, Value>) -> Result<(TestArg
     if a.affected {
         for (set, field) in [
             (!a.filters.is_empty(), "test"),
+            (!a.exact.is_empty(), "testsExact"),
             (!a.excludes.is_empty(), "excludeTests"),
             (!a.excludes_exact.is_empty(), "excludeTestsExact"),
         ] {
@@ -539,6 +558,7 @@ fn entries_of(fields: &Map<String, Value>) -> Result<(Vec<run::Entry>, Vec<Value
     let list = v.as_array().ok_or("`entries` is a list of objects")?;
     for (field, why) in [
         ("test", "each entry has its own `test`"),
+        ("testsExact", "each entry has its own `testsExact`"),
         ("excludeTests", "each entry has its own `excludeTests`"),
         ("excludeTestsExact", "each entry has its own `excludeTestsExact`"),
         ("affectedOnly", "it is not supported with entries"),
@@ -588,6 +608,7 @@ fn entries_of(fields: &Map<String, Value>) -> Result<(Vec<run::Entry>, Vec<Value
         }
         entries.push(run::Entry {
             filters: test_filter(e)?.into_iter().collect(),
+            exact: string_list(e, "testsExact")?,
             excludes: string_list(e, "excludeTests")?,
             excludes_exact: string_list(e, "excludeTestsExact")?,
             resources,
@@ -833,7 +854,10 @@ fn list_tests(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx) {
         for (file, text) in &input.source.files {
             for t in al_testrun::discover::test_procedures(text) {
                 let mut line = crate::output::test_identity(t.codeunit, &t.codeunit_name, &t.name);
-                line.insert("file".into(), json!(crate::coverage::label(&input.path, file, &cwd).absolute));
+                line.insert(
+                    "file".into(),
+                    json!(crate::coverage::label(&input.path, file, &cwd).absolute),
+                );
                 line.insert("line".into(), json!(t.line));
                 line.insert("column".into(), json!(t.column));
                 tests.push(Value::Object(line));
@@ -1198,10 +1222,17 @@ fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flag
                 }
                 tests.push(Value::Object(line));
             }
-            if tests.is_empty() {
+            // Code that does not compile: the errors and the warning of a `runTests` summary (al-runner issue 10250).
+            let compile_errors = report.doc.get("compilationErrors");
+            if compile_errors.is_some() {
+                warnings.extend(report.warnings.iter().cloned());
+            } else if tests.is_empty() {
                 warnings.push("no codeunit with an OnRun trigger in the app".into());
             }
             let mut response = json!({ "exitCode": code_, "tests": tests });
+            if let Some(errors) = compile_errors {
+                response["compilationErrors"] = errors.clone();
+            }
             if cancelled {
                 response["cancelled"] = json!(true);
             }
