@@ -333,7 +333,7 @@ impl Session {
         // placements the table's own trigger gets main's fields in its xRec and the subscribers main's answer (a table without
         // extensions, corpus PR 1891 XRecManualBindInsTests.al `Ins_*`, e.g. `Ins_ST` :46-65; merged, not pinned). The call of
         // `write_call_xrec.rs` still runs and the table's trigger hands it that xRec (`ByStatement::plain`): its filters follow
-        // Rec's (`Session::push_rec_filters`, corpus PR 1938 `Flt_TabI_*`, `Flt_TabD_*`), and a procedure of the table called
+        // Rec's (`Session::pull_xrec_view`, corpus PR 1938 `Flt_TabI_*`, `Flt_TabD_*`), and a procedure of the table called
         // on Rec there and the OnValidate of a Validate there get the copy at the call, as after a `Modify(true)`
         // (`Session::write_call_miss`: the extensions are no fact; corpus PR 1912 XRecRecMethodsSTests.al:1448
         // `S_Del_TD_ProcUnq`, :1316 `S_Del_TD_ValW`). A row of a `DeleteAll` keeps main's xRec.
