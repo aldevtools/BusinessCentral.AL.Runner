@@ -114,13 +114,6 @@ codeunit 52963 "UL Tests"
             Error('%1', Logged('UL Third Co', 'direct'));
     end;
 
-    // Per-company install code in the session company reads User Login directly: main's answer.
-    [Test]
-    procedure Install_InSessionCompany_Direct()
-    begin
-        Error('%1', Logged('', 'direct'));
-    end;
-
     // The test session reads User Login in My Company through ChangeCompany.
     [Test]
     procedure TestSession_UserLogin_MyCompany()
@@ -129,15 +122,6 @@ codeunit 52963 "UL Tests"
     begin
         if Reader.Read(9008, 'My Company') <> 'no row' then
             Error('%1', Reader.Read(9008, 'My Company'));
-    end;
-
-    // The session company: unchanged.
-    [Test]
-    procedure TestSession_UserLogin_SessionCompany()
-    var
-        Reader: Codeunit "UL Reader";
-    begin
-        Error('%1', Reader.Read(9008, ''));
     end;
 
     // A row the test session writes into User Login in My Company, then reads back.
