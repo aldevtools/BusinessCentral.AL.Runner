@@ -1,9 +1,11 @@
 // The shapes beside the six facts of corpus pull requests 1901, 1909 and 1915 on the sorted landing page without the page
 // properties, with the TableRelation on the landing control and the literal pair beside it (al-runner pull request 10040):
 // each is that page, the LT QB0 page of ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al with no fact, over its
-// shared fixtures (prefix LT QA0), with one change no cell measures beside a measured set of them; and the later-relation
-// page of 1901 (LT NT9) with a Caption on its Note control. Main and the head keep main's way on each; each test of LT QF0
-// is the first cell of LT NT8, and the test of LT QG0 the first cell of LT NT9.
+// shared fixtures (prefix LT QA0), with one change no cell measures beside a measured set of them, or with the literal pair
+// in a slot no cell measures it in beside a TableRelation; and the later-relation page of 1901 (LT NT9) with a Caption on
+// its Note control. Main and the head keep main's way on each: not measured this round; BC 29.1 shows and saves the row
+// in each, 3 runs of 3. Each test of LT QF0 is the first cell of LT NT8, with the readings BC 29.1 gives where the change
+// changes them, and the test of LT QG0 the first cell of LT NT9.
 
 // FactBox 2 with a Caption on its page.
 page 87340 "LT QF0 Picture Captioned"
@@ -1780,6 +1782,1014 @@ codeunit 87374 "LT QF0 Opener KE"
     end;
 }
 
+// The landing page with a Caption on the Note control and the Status control bound to the Integer field Sort No..
+page 87303 "LT QF0 Lines IT"
+{
+    PageType = List;
+    SourceTable = "LT QA0 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+                    TableRelation = "LT QA0 Tag".Name where(Blocked = const(false));
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; Caption = 'Caption of Note'; }
+                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Remark; Rec.Remark) { ApplicationArea = All; Editable = true; Style = None; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT QA0 Stamper";
+                        Applier: Codeunit "LT QA0 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec."Sort No.") { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT QA0 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT QA0 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT QA0 Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT QA0 Line")
+    var
+        Other: Record "LT QA0 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        Kind: Text;
+}
+
+codeunit 87304 "LT QF0 Opener IT"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT QA0 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT QF0 Lines IT", Line);
+    end;
+}
+
+// The landing page with a Caption on the Note control and the Mark control bound to Name, whose table field has its own OnValidate.
+page 87305 "LT QF0 Lines TV"
+{
+    PageType = List;
+    SourceTable = "LT QA0 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+                    TableRelation = "LT QA0 Tag".Name where(Blocked = const(false));
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; Caption = 'Caption of Note'; }
+                field(Mark; Rec.Name) { ApplicationArea = All; }
+                field(Remark; Rec.Remark) { ApplicationArea = All; Editable = true; Style = None; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT QA0 Stamper";
+                        Applier: Codeunit "LT QA0 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT QA0 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT QA0 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT QA0 Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT QA0 Line")
+    var
+        Other: Record "LT QA0 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        Kind: Text;
+}
+
+codeunit 87306 "LT QF0 Opener TV"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT QA0 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT QF0 Lines TV", Line);
+    end;
+}
+
+// The landing page with a Caption on the Note control and the variable Kind declared as Text[10].
+page 87307 "LT QF0 Lines KB"
+{
+    PageType = List;
+    SourceTable = "LT QA0 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+                    TableRelation = "LT QA0 Tag".Name where(Blocked = const(false));
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; Caption = 'Caption of Note'; }
+                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Remark; Rec.Remark) { ApplicationArea = All; Editable = true; Style = None; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT QA0 Stamper";
+                        Applier: Codeunit "LT QA0 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT QA0 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT QA0 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT QA0 Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT QA0 Line")
+    var
+        Other: Record "LT QA0 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        Kind: Text[10];
+}
+
+codeunit 87308 "LT QF0 Opener KB"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT QA0 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT QF0 Lines KB", Line);
+    end;
+}
+
+// The landing page with the literal pair (Remark) before the landing control, no fact.
+page 87309 "LT QF0 Lines PN"
+{
+    PageType = List;
+    SourceTable = "LT QA0 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Remark; Rec.Remark) { ApplicationArea = All; Editable = true; Style = None; }
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+                    TableRelation = "LT QA0 Tag".Name where(Blocked = const(false));
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT QA0 Stamper";
+                        Applier: Codeunit "LT QA0 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT QA0 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT QA0 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT QA0 Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT QA0 Line")
+    var
+        Other: Record "LT QA0 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        Kind: Text;
+}
+
+codeunit 87310 "LT QF0 Opener PN"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT QA0 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT QF0 Lines PN", Line);
+    end;
+}
+
+// The landing page with the Note control and the literal pair (Remark) before the landing control, in that order, no fact.
+page 87311 "LT QF0 Lines PR"
+{
+    PageType = List;
+    SourceTable = "LT QA0 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Remark; Rec.Remark) { ApplicationArea = All; Editable = true; Style = None; }
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+                    TableRelation = "LT QA0 Tag".Name where(Blocked = const(false));
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT QA0 Stamper";
+                        Applier: Codeunit "LT QA0 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT QA0 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT QA0 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT QA0 Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT QA0 Line")
+    var
+        Other: Record "LT QA0 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        Kind: Text;
+}
+
+codeunit 87312 "LT QF0 Opener PR"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT QA0 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT QF0 Lines PR", Line);
+    end;
+}
+
+// The landing page with the literal pair (Remark) right after the Value control, no fact.
+page 87313 "LT QF0 Lines PV"
+{
+    PageType = List;
+    SourceTable = "LT QA0 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+                    TableRelation = "LT QA0 Tag".Name where(Blocked = const(false));
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT QA0 Stamper";
+                        Applier: Codeunit "LT QA0 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Remark; Rec.Remark) { ApplicationArea = All; Editable = true; Style = None; }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT QA0 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT QA0 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT QA0 Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT QA0 Line")
+    var
+        Other: Record "LT QA0 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        Kind: Text;
+}
+
+codeunit 87314 "LT QF0 Opener PV"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT QA0 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT QF0 Lines PV", Line);
+    end;
+}
+
+// The landing page with the literal pair (Remark) after the last control, Kind, no fact.
+page 87315 "LT QF0 Lines PL"
+{
+    PageType = List;
+    SourceTable = "LT QA0 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+                    TableRelation = "LT QA0 Tag".Name where(Blocked = const(false));
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT QA0 Stamper";
+                        Applier: Codeunit "LT QA0 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+                field(Remark; Rec.Remark) { ApplicationArea = All; Editable = true; Style = None; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT QA0 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT QA0 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT QA0 Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT QA0 Line")
+    var
+        Other: Record "LT QA0 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        Kind: Text;
+}
+
+codeunit 87316 "LT QF0 Opener PL"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT QA0 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT QF0 Lines PL", Line);
+    end;
+}
+
 codeunit 87353 "LT QF0 Nb Tests"
 {
     Subtype = Test;
@@ -1969,6 +2979,111 @@ codeunit 87353 "LT QF0 Nb Tests"
         Check('stamps', 'Value V;', Stamps());
     end;
 
+    [Test]
+    [HandlerFunctions('LinesHandlerIT')]
+    procedure NewLine_SortedLiteralRelationCaptionOnAPlainControlBesideAnIntegerStatusControl_KeepsMainsWay()
+    var
+        Opener: Codeunit "LT QF0 Opener IT";
+    begin
+        Initialize();
+        AddTag(1, 'A', false);
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/0/Noted part=Resolved/Stamped/A usage=2 remark= ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('LinesHandlerTV')]
+    procedure NewLine_SortedLiteralRelationCaptionOnAPlainControlBesideAMarkControlOnAValidatedField_KeepsMainsWay()
+    var
+        Opener: Codeunit "LT QF0 Opener TV";
+    begin
+        Initialize();
+        AddTag(1, 'A', false);
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/A//Noted part=Resolved/Stamped/A value=A/Resolved/A/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 remark= ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('LinesHandlerKB')]
+    procedure NewLine_SortedLiteralRelationCaptionOnAPlainControlBesideABoundedTextVariable_KeepsMainsWay()
+    var
+        Opener: Codeunit "LT QF0 Opener KB";
+    begin
+        Initialize();
+        AddTag(1, 'A', false);
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 remark= ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('LinesHandlerPN')]
+    procedure NewLine_SortedLiteralRelationPairBeforeTheLandingControl_KeepsMainsWay()
+    var
+        Opener: Codeunit "LT QF0 Opener PN";
+    begin
+        Initialize();
+        AddTag(1, 'A', false);
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 remark= ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('LinesHandlerPR')]
+    procedure NewLine_SortedLiteralRelationPairRightBeforeTheLandingControl_KeepsMainsWay()
+    var
+        Opener: Codeunit "LT QF0 Opener PR";
+    begin
+        Initialize();
+        AddTag(1, 'A', false);
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 remark= ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('LinesHandlerPV')]
+    procedure NewLine_SortedLiteralRelationPairAfterTheValueControl_KeepsMainsWay()
+    var
+        Opener: Codeunit "LT QF0 Opener PV";
+    begin
+        Initialize();
+        AddTag(1, 'A', false);
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 remark= ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('LinesHandlerPL')]
+    procedure NewLine_SortedLiteralRelationPairAfterTheLastControl_KeepsMainsWay()
+    var
+        Opener: Codeunit "LT QF0 Opener PL";
+    begin
+        Initialize();
+        AddTag(1, 'A', false);
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 remark= ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
     [ModalPageHandler]
     procedure LinesHandlerFP(var Lines: TestPage "LT QF0 Lines FP")
     begin
@@ -2125,6 +3240,104 @@ codeunit 87353 "LT QF0 Nb Tests"
 
     [ModalPageHandler]
     procedure LinesHandlerKE(var Lines: TestPage "LT QF0 Lines KE")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'remark=' + Lines.Remark.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure LinesHandlerIT(var Lines: TestPage "LT QF0 Lines IT")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'remark=' + Lines.Remark.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure LinesHandlerTV(var Lines: TestPage "LT QF0 Lines TV")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'remark=' + Lines.Remark.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure LinesHandlerKB(var Lines: TestPage "LT QF0 Lines KB")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'remark=' + Lines.Remark.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure LinesHandlerPN(var Lines: TestPage "LT QF0 Lines PN")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'remark=' + Lines.Remark.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure LinesHandlerPR(var Lines: TestPage "LT QF0 Lines PR")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'remark=' + Lines.Remark.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure LinesHandlerPV(var Lines: TestPage "LT QF0 Lines PV")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'remark=' + Lines.Remark.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure LinesHandlerPL(var Lines: TestPage "LT QF0 Lines PL")
     begin
         Lines.New();
         Lines.Name.SetValue('A');

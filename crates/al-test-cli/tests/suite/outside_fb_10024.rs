@@ -119,18 +119,22 @@ fn issue_10040_facts_in_any_set_beside_a_relation_on_a_sorted_page_cells() {
     }
 }
 
-/// The shapes beside the six facts no cell measures (FactNeighbors.al), on which BC 29.1 shows and saves the row (3 runs of 3)
-/// and the head keeps main's refusal at the landing's refresh. Each test of LT QF0 is the first cell of LT NT8 on its page: a
-/// fifth plain control with a Caption, an action group, a promoted actionref, a ToolTip on a plain control, a Caption on the
-/// landing control, a Caption on the second FactBox's page, the captioned first FactBox's page beside a fifth plain control,
-/// a Caption on a plain control beside a third action, a Caption on a plain control beside an action without its OnAction,
-/// a Caption on a plain control with Editable = false, a Caption on a plain control without its ApplicationArea, and a
-/// Caption on a plain control beside the variable's control without Editable = false. The test of LT QG0 is the first cell of
-/// LT NT9 with a Caption on a plain control of the later-relation page.
+/// The shapes beside the six facts no cell measures (FactNeighbors.al): not measured this round; BC 29.1 shows and saves the
+/// row in each (3 runs of 3), and the head keeps main's refusal at the landing's refresh. Each test of LT QF0 is the first
+/// cell of LT NT8 on its page: a fifth plain control with a Caption, an action group, a promoted actionref, a ToolTip on a
+/// plain control, a Caption on the landing control, a Caption on the second FactBox's page, the captioned first FactBox's
+/// page beside a fifth plain control, a Caption on a plain control beside a third action, a Caption on a plain control beside
+/// an action without its OnAction, a Caption on a plain control with Editable = false, a Caption on a plain control without
+/// its ApplicationArea, a Caption on a plain control beside the variable's control without Editable = false, a Caption on a
+/// plain control beside the Status control bound to an Integer field and beside the Mark control bound to a field with its own
+/// OnValidate (both with the readings BC gives) and beside the variable declared as Text[10], and the literal pair
+/// before the landing control (right after the repeater, and after the Note control), right after the Value control and after
+/// the last control. The test of LT QG0 is the first
+/// cell of LT NT9 with a Caption on a plain control of the later-relation page.
 #[test]
 fn issue_10040_facts_off_the_measured_landing_page_keep_main() {
     let source = format!("{SETS}\n{RELATION}\n{FACTS}");
-    refused(&source, "LT QF0 Nb Tests", 12, MAIN_REFUSAL);
+    refused(&source, "LT QF0 Nb Tests", 19, MAIN_REFUSAL);
     refused(&source, "LT QG0 Nb Tests", 1, MAIN_REFUSAL);
 }
 
