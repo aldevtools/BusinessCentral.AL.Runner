@@ -24,7 +24,6 @@
 //! `Session::mark_served_part`, `Session::clear_served_part`, `Session::served_part_read` (by `dirty_step.rs`).
 
 use super::no_row_part_cells::{PartForm, measured_cell};
-use super::page_run_close::PageRunCall;
 use super::parts::LINK_GROUP;
 use super::*;
 use al_builtins::assumptions::Assumption;
@@ -173,10 +172,11 @@ impl Session {
     fn landing_as_measured(&self, st: &St, host: &St, form: PartForm) -> bool {
         let (view, edit, trapped) = {
             let h = host.borrow();
-            let trapped = h.caught_by_trap
-                && !h.modal
-                && h.trapped_run == Some(PageRunCall::VariableAfterSetTableViewAndSetRecord);
-            (h.test_open_view(), h.test_open_edit(), trapped)
+            (
+                h.test_open_view(),
+                h.test_open_edit(),
+                h.trapped_run_after_view_and_record(),
+            )
         };
         match form {
             PartForm::Probe if self.part_open_running => view || edit,

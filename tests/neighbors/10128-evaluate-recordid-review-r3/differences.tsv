@@ -1,0 +1,18 @@
+# key	entry
+NB10128R3 Caller::InTest_Open_TextCaller	ASSUMED recordref-get-record-id-no-table-error,missing-object-emit-version-from-artifact (runner 130450 names Test Runner - Mgt, corpus PR 1906 RecordRefGetCallerName.al:2111)
+NB10128R3 Caller::InTest_Unopened_TextCaller	ASSUMED recordref-get-record-id-no-table-error,missing-object-emit-version-from-artifact (runner 130450 names Test Runner - Mgt, corpus PR 1906 RecordRefGetCallerName.al:2111)
+NB10128R3 Caller::InTest_Blank_TextCaller	ASSUMED recordref-get-record-id-no-table-error,missing-object-emit-version-from-artifact (blank RecordId, runner 130450, corpus PR 1906 RecordRefGetCallerName.al:2349)
+NB10128R3 Caller::InProc_Open_TextCaller	ASSUMED recordref-get-record-id-no-table-error,missing-object-emit-version-from-artifact (local procedure names the test codeunit, corpus PR 1906 RecordRefGetCallerName.al:2454-2809)
+NB10128R3 Caller::OtherCu_Open_TextCaller	ASSUMED recordref-get-record-id-no-table-error,missing-object-emit-version-from-artifact (procedure of another codeunit names the test codeunit, corpus PR 1906 RecordRefGetCallerName.al:2811-3184)
+NB10128R3 Caller::CodeunitRun_Open_TextCaller	ASSUMED recordref-get-record-id-no-table-error,missing-object-emit-version-from-artifact (OnRun of a codeunit names the test codeunit, corpus PR 1906 RecordRefGetCallerName.al:3186-3595)
+NB10128R3 Caller::TryFunction_Open_TextCaller	ASSUMED recordref-get-record-id-no-table-error,missing-object-emit-version-from-artifact (a try function names the test codeunit, corpus PR 1877 RecordRefGetNoTableLastError.al:97-115, :141-142)
+NB10128R3 Caller::InTest_Open_ErrorObject	ASSUMED recordref-get-record-id-no-table-error,missing-object-emit-version-from-artifact,ran-after-refused-step,evaluate-record-id-unknown-table-number (NavALException, Message = text, corpus PR 1906 RecordRefGetCallerName.al:2150-2151)
+NB10128R3 Caller::InTest_Blank_ErrorObject	ASSUMED recordref-get-record-id-no-table-error,missing-object-emit-version-from-artifact,ran-after-refused-step (NavALException, blank RecordId, corpus PR 1906 RecordRefGetCallerName.al:2388-2389)
+NB10128R3 Caller::InTest_Format_ErrorObject	REFUSED Format of a runtime-provided <NavALException of RecordRef.Get of a RecordId of no table>
+NB10128R3 Caller::Subscriber_Open_TextCaller	REFUSED RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref
+NB10128R3 Caller::Subscriber_Unopened_TextCaller	ASSUMED recordref-get-record-id-no-table-error (main's answer, the test codeunit; the flag marks every run of a table number no table has)
+NB10128R3 MethodPerm::InTest_Open_TextCaller	REFUSED RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref
+NB10128R3 Restr::InTest_Open_TextCaller	REFUSED RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref
+NB10128R3 Restr::OtherCu_Open_TextCaller	REFUSED RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref
+NB10128R3 Restr::InTest_Unopened_ErrorObject	REFUSED GetLastErrorObject after an error of code 'AL:MetadataNotFound'
+NB10128R3 Restr::InTest_Unopened_TextCaller	ASSUMED recordref-get-record-id-no-table-error (main's answer, the test codeunit, fails as on main; the flag marks every run of a table number no table has)

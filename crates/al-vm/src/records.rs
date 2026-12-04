@@ -2001,7 +2001,7 @@ impl Session {
                 crate::decimal_column::store(t, schema, row, write, self.is_al_record_call(op, rec))?;
                 Ok(None)
             }
-            crate::sqltime::Stored::Bad(bad) => Ok(Some(bad)),
+            crate::sqltime::Stored::Bad(bad) => Ok(Some(*bad)),
         }
     }
 

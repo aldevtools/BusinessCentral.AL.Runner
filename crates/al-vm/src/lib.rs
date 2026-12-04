@@ -20,6 +20,7 @@ mod bg_readisolation_lock;
 mod bgsession;
 mod blob_copy;
 mod blob_transfer;
+mod by_value;
 mod clientless;
 mod consistent_marks;
 mod decimal_column;
@@ -150,6 +151,7 @@ mod read_only_tables;
 mod recmeta;
 mod recordid_bookmark;
 mod recordid_code_text;
+mod recordid_key_values;
 mod recordid_table_name;
 mod recordref_copy;
 mod recordref_load_fields;
@@ -1063,14 +1065,17 @@ pub struct Session {
     /// Per record handle, the `touched` flag of an `Insert(true)` or `Delete(true)` of the measured shape whose subscribers
     /// or extension trigger may still run (`records/ext_trigger_xrec.rs` `AtCall`, which drops its entry when the call ends).
     pub(crate) ext_before_watch: crate::records::ext_trigger_xrec::ExtBeforeWatch,
-    /// The measured `Insert(true)` and `Delete(true)` calls running, newest last (`insert_delete_xrec.rs` `CallXRec`).
+    /// The measured `Insert(true)` and `Delete(true)` calls still running, newest last (`records/insert_delete_xrec.rs`
+    /// `CallXRec`, which drops its entry when the call ends).
     pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
     /// The running calls of `records/write_call_xrec.rs`, newest last.
     pub(crate) write_calls: crate::records::write_call_xrec::WriteCalls,
-    /// `call_stack` lengths where a table's own `OnInsert`/`OnDelete` of one statement runs (`insert_delete_xrec.rs`).
+    /// The `call_stack` lengths at which a table's own `OnInsert` or `OnDelete` of a single statement runs, innermost last
+    /// (`records/insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`).
     pub(crate) statement_table_triggers: Vec<usize>,
     /// A row of a `ModifyAll(.., true)` whose xRec gets the primary key runs now (`records/same_dep_cell.rs`
-    /// `Session::same_dep_bulk_row`, `BulkServe::XRecKey`), around the row's Modify (`recmeta.rs` `modify_all_rows`).
+    /// `Session::same_dep_bulk_row`, `BulkServe::XRecKey`); set and restored around the row's Modify (`recmeta.rs`
+    /// `modify_all_rows`).
     pub(crate) modify_all_pk_xrec: bool,
     /// Per running row of a descending DeleteAll, whether its row code read a stored row or wrote a temporary table (`records/delete_all_order.rs`).
     pub(crate) row_code_unmeasured: crate::records::delete_all_order::RowCodeUnmeasured,
@@ -2234,96 +2239,6 @@ impl Session {
             return false;
         }
         true
-    }
-
-    /// The copy a parameter declared `temporary` (or of a TableType = Temporary table) gets of a record handed by value: an
-    /// empty table of its own, the current values, no filters, the primary key ascending, no marks (see `call_inner`).
-    fn temporary_param_copy(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let mut st = rc.borrow().copy_as_new_variable();
-        records::primary_view(&mut st);
-        st.temporary = true;
-        st.temp_id = Some(self.new_by_value_temp_id(rc));
-        Value::Record(Rc::new(RefCell::new(st)))
-    }
-
-    /// A record passed by value is a copy (ADR-010), of an xRec of a running call with Rec's view now (`pull_xrec_view`). A
-    /// temporary record's copy gets an empty table of its own (record/TestTempTableContracts.al:TempVar_PassedByValue_CallerNotAffected).
-    pub(crate) fn record_by_value(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        self.pull_xrec_view(rc);
-        let mut st = rc.borrow().copy_as_new_variable();
-        if st.temporary {
-            st.temp_id = Some(self.new_by_value_temp_id(rc));
-        }
-        // A by-value copy of a record with a key on a Media field answers the primary key as its key (record/W4SortKeys.al:471);
-        // the rest stays refused (`records::MEDIA_KEY`).
-        if st.unpinned_buffer == Some(crate::records::MEDIA_KEY) {
-            st.key = 0;
-            st.adhoc = None;
-            st.field_descending = 0;
-        }
-        // A copy of Rec of a page an action opened through `RunPageLink` holds Rec's fields and not the link's filters
-        // (testpage/TestActionRunPageLinkFilterGroup.al:292-369, `filters=` in OnOpenPage and OnAfterGetCurrRecord); what else it
-        // answers is not pinned (`records::RUN_PAGE_LINK_COPY`). Filters Rec's own code added stay and refuse GetFilters.
-        if let Some(link) = st.run_page_link.take() {
-            if crate::records::same_filters(&st.filters, &link) {
-                st.filters.clear();
-            }
-            if st
-                .unpinned_buffer
-                .is_none_or(|w| w == crate::records::RUN_PAGE_LINK_OPEN_FILLED)
-            {
-                st.unpinned_buffer = Some(if self.pages.run_page_link_opening > 0 {
-                    crate::records::RUN_PAGE_LINK_OPEN_COPY
-                } else {
-                    crate::records::RUN_PAGE_LINK_COPY
-                });
-            }
-        }
-        Value::Record(Rc::new(RefCell::new(st)))
-    }
-
-    /// [`Session::record_by_value`] for a copy whose SecurityFiltering the corpus does not measure: an event argument, a
-    /// record handed to StartSession, a Variant's record, an array element passed by value
-    /// (`RecordState::security_filtering_unmeasured_copy`).
-    pub(crate) fn record_by_value_unmeasured(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let v = self.record_by_value(rc);
-        if let Value::Record(copy) = &v {
-            copy.borrow_mut().security_filtering_unmeasured_copy(&rc.borrow());
-        }
-        v
-    }
-
-    /// The by-value copy of `rc` for a parameter of type `param`: a Variant parameter's copy is one whose SecurityFiltering
-    /// the corpus does not measure ([`Session::record_by_value_unmeasured`]).
-    fn record_by_value_into(&mut self, rc: &Rc<RefCell<RecordState>>, param: &RtType) -> Value {
-        if matches!(param, RtType::Variant) {
-            let copy = self.record_by_value_unmeasured(rc);
-            crate::consistent_marks::page_view_into_variant(rc, &copy);
-            copy
-        } else {
-            self.record_by_value(rc)
-        }
-    }
-
-    /// An array passed by value is a copy: the callee's writes and Clear do not reach the caller
-    /// (format-evaluate/W5Clear.al:Clear_ArrayPassedByValue). The SecurityFiltering of an array declared with the attribute is
-    /// not measured there (SFSecurityFilteringFlow.al:429-459 reads its elements only directly).
-    fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>) -> Value {
-        let items: Vec<Value> = a
-            .borrow()
-            .iter()
-            .map(|v| match v {
-                Value::Record(rc) => {
-                    let copy = self.record_by_value_unmeasured(rc);
-                    if let (Value::Record(c), true) = (&copy, rc.borrow().security_filtering_array) {
-                        c.borrow_mut().security_filtering_not_measured();
-                    }
-                    copy
-                }
-                other => other.clone(),
-            })
-            .collect();
-        Value::Array(Rc::new(RefCell::new(items)))
     }
 
     pub(crate) fn ensure_initialized(&mut self, inst: &Rc<RefCell<Instance>>) {
