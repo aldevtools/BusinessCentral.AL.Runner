@@ -648,7 +648,7 @@ codeunit 50184 "HV Test"
     end;
 
     [Test]
-    procedure A_TestFieldFromTestCodeunit_Refused()
+    procedure A_TestFieldFromTestCodeunit_Flagged()
     var
         R: Record "HV Row";
     begin
@@ -753,9 +753,10 @@ codeunit 50184 "HV Test"
         ExpectLogged('');
     end;
 
-    // Init after the read: no cell has one between the read and the hand-on (review of PR 9775, round 2).
+    // Init after the read: served by assumption by-value-validate-from-codeunit (local probe, a read and Init before
+    // Validate); no cell of PR 9775 has one.
     [Test]
-    procedure A_InitAfterRead_Validate_Refused()
+    procedure A_InitAfterRead_Validate_Flagged()
     var
         R: Record "HV Row";
     begin
@@ -764,7 +765,7 @@ codeunit 50184 "HV Test"
         R.Get(1);
         R.Init();
         R.Validate(Code, 'X');
-        ExpectLogged('');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
     [Test]
@@ -784,7 +785,7 @@ codeunit 50184 "HV Test"
     // An event subscriber reads the row, or runs the Validate or the procedure that hands Rec on: in every cell the test
     // codeunit's own method does both.
     [Test]
-    procedure A_ReadInSubscriber_Validate_Refused()
+    procedure A_ReadInSubscriber_Validate_Flagged()
     var
         R: Record "HV Row";
         Pub: Codeunit "HV Publisher";
@@ -793,7 +794,7 @@ codeunit 50184 "HV Test"
         R.SetRange(Status, 0);
         Pub.OnRead(R);
         R.Validate(Code, 'X');
-        ExpectLogged('');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
     [Test]
@@ -847,13 +848,13 @@ codeunit 50184 "HV Test"
     end;
 
     [Test]
-    procedure A_ValidateInOtherCodeunit_Refused()
+    procedure A_ValidateInOtherCodeunit_Flagged()
     var
         Other: Codeunit "HV Other";
     begin
         Seed();
         Other.ReadAndValidate();
-        ExpectLogged('');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
     [Test]
@@ -892,7 +893,7 @@ codeunit 50184 "HV Test"
 
     // A whole record written into the variable after its read: no cell has one.
     [Test]
-    procedure A_AssignAfterRead_Validate_Refused()
+    procedure A_AssignAfterRead_Validate_Flagged()
     var
         R: Record "HV Row";
         Other: Record "HV Row";
@@ -903,7 +904,7 @@ codeunit 50184 "HV Test"
         Other.Get(2);
         R := Other;
         R.Validate(Code, 'X');
-        ExpectLogged('');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
     // A list page opened by Page.Run(Id, Rec) and trapped, a new line validated from a TestPage field (SCM 137413 drilldown
@@ -1039,7 +1040,7 @@ codeunit 50184 "HV Test"
 
     // TestField of another field than the one validated: the cell tests the validated field.
     [Test]
-    procedure A_TestFieldOtherFieldInTrigger_Refused()
+    procedure A_TestFieldOtherFieldInTrigger_Flagged()
     var
         R: Record "HV Row";
     begin
@@ -1273,7 +1274,7 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
         ("A_HandlerAndScope_Flagged", PASS, true),
         ("A_TwoHandlers_Refused", NOT_RUN_HANDLERS, false),
         ("A_OtherTestAttribute_Refused", VIEW_REFUSED, false),
-        ("A_TestFieldFromTestCodeunit_Refused", VIEW_REFUSED, false),
+        ("A_TestFieldFromTestCodeunit_Flagged", PASS, true),
         ("A_TryFunctionCaller_Refused", VIEW_REFUSED, false),
         ("A_TryFunctionCallee_Refused", VIEW_REFUSED, false),
         ("E_TryFunctionCaller_Refused", VIEW_REFUSED, false),
@@ -1283,7 +1284,7 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
         ("A_LocalHelperFromTrigger_Refused", VIEW_REFUSED, false),
         ("A_Validate_Group0FindFirst_Flagged", PASS, true),
         ("A_Insert_Group0FindFirst_Flagged", PASS, true),
-        ("A_InitAfterRead_Validate_Refused", VIEW_REFUSED, false),
+        ("A_InitAfterRead_Validate_Flagged", PASS, true),
         ("A_InitAfterRead_Insert_Refused", VIEW_REFUSED, false),
         ("A_PageNewLine_SetValue_Flagged", PASS, true),
         ("A_PageNewLine_InsertUnrelatedBetween_Flagged", PASS, true),
@@ -1294,13 +1295,13 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
         ("A_PageNewLine_AttributeIdNotFirstKeyField_Refused", VIEW_REFUSED, false),
         ("A_XRecFromOnModify_Refused", VIEW_REFUSED, false),
         ("A_XRecFromProcedure_Refused", VIEW_REFUSED, false),
-        ("A_TestFieldOtherFieldInTrigger_Refused", VIEW_REFUSED, false),
+        ("A_TestFieldOtherFieldInTrigger_Flagged", PASS, true),
         ("A_PageNewLine_TwoInsertsBetween_Refused", VIEW_REFUSED, true),
         ("A_PageNewLine_ModifyBetween_Refused", VIEW_REFUSED, true),
         ("A_PageNewLine_ModifySameTableBetween_Refused", VIEW_REFUSED, true),
         ("A_PageNewLine_DeleteBetween_Refused", VIEW_REFUSED, true),
         ("A_PageNewLine_InsertThenModifyBetween_Refused", VIEW_REFUSED, true),
-        ("A_ReadInSubscriber_Validate_Refused", VIEW_REFUSED, false),
+        ("A_ReadInSubscriber_Validate_Flagged", PASS, true),
         ("A_ValidateInSubscriber_Refused", VIEW_REFUSED, false),
         ("A_CallOwnInSubscriber_Refused", VIEW_REFUSED, false),
         ("A_ValidateInTableEventSubscriber_Refused", VIEW_REFUSED, false),
@@ -1309,9 +1310,9 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
             VIEW_REFUSED,
             false,
         ),
-        ("A_ValidateInOtherCodeunit_Refused", VIEW_REFUSED, false),
+        ("A_ValidateInOtherCodeunit_Flagged", PASS, true),
         ("A_ValidateInModalPageHandler_Refused", VIEW_REFUSED, false),
-        ("A_AssignAfterRead_Validate_Refused", VIEW_REFUSED, false),
+        ("A_AssignAfterRead_Validate_Flagged", PASS, true),
         ("A_TestFieldInTrigger_Flagged", PASS, true),
         ("A_MarkedOnly_Refused", VIEW_REFUSED, false),
         ("E_Table_Group0_Flagged", PASS, true),

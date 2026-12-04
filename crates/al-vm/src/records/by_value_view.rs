@@ -150,6 +150,9 @@ enum RowOrigin {
     CodeunitRead,
     /// The line of a TestPage list a control's write validates (`ValidateSite::TestPageControl::trapped_static_list_line`).
     ListLine,
+    /// A `Record.Validate` statement of a codeunit's procedure started the field's OnValidate, Rec holding no row a read of
+    /// the test codeunit left (assumption `by-value-validate-from-codeunit`).
+    ValidateFromCodeunit,
 }
 
 /// How the procedure a record is handed to by value is reached.
@@ -959,7 +962,10 @@ impl Session {
                         .own_rec_hand_on(call, source)
                         .is_some_and(|origin| self.hand_on_view(&source.borrow(), HandOn::OwnRec(origin))) =>
             {
-                Some(Evidence::Assumed(Assumption::ByValueHandOnView))
+                Some(Evidence::Assumed(match self.own_rec_hand_on(call, source) {
+                    Some(RowOrigin::ValidateFromCodeunit) => Assumption::ByValueValidateFromCodeunit,
+                    _ => Assumption::ByValueHandOnView,
+                }))
             }
             // Group E of corpus PRs 1604 and 1729: a plain local of another table handed within the same object.
             (Dispatch::Direct, kind @ (ObjKind::Table | ObjKind::TableExtension))

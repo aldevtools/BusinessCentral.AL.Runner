@@ -104,7 +104,6 @@ impl Session {
         // `Page_*_Full`): from OnInsert, OnModify or a global procedure it keeps main's answer (review of PR 9888, round 1).
         let xrec_slot = callee.xrec_slot.filter(|_| on_validate);
         let holds_rec = o == call.callee
-            && from_test_code
             && !f.event
             && std::ptr::eq(f.instance, Rc::as_ptr(call.instance))
             && measured_routine
@@ -114,12 +113,59 @@ impl Session {
         if !holds_rec {
             return None;
         }
-        if r.is_trigger && r.field.is_some() && list_line() {
+        if from_test_code && r.is_trigger && r.field.is_some() && list_line() {
             return Some(RowOrigin::ListLine);
         }
         // The row is the one the instance's Rec holds (`source` may be its xRec).
-        let read = matches!(call.instance.borrow().globals.get(callee.rec_slot?), Some(Value::Record(rec)) if rec.borrow().codeunit_read.0);
-        read.then_some(RowOrigin::CodeunitRead)
+        let rec = match call.instance.borrow().globals.get(callee.rec_slot?) {
+            Some(Value::Record(rec)) => rec.clone(),
+            _ => return None,
+        };
+        if from_test_code && rec.borrow().codeunit_read.0 {
+            return Some(RowOrigin::CodeunitRead);
+        }
+        // Rec itself (not xRec), its OnValidate started by a Validate statement of plain codeunit code: the local probe of
+        // assumption `by-value-validate-from-codeunit`.
+        (on_validate && al_validate() && self.plain_codeunit_code_below_trigger() && Rc::ptr_eq(&rec, source))
+            .then_some(RowOrigin::ValidateFromCodeunit)
+    }
+
+    /// Whether the frames below the running trigger are a `[Test]` method of a test codeunit, with no attribute but
+    /// `[HandlerFunctions]`, and above it only procedures of codeunits without attributes, no trigger and no event frame:
+    /// the stacks of the local probe of assumption `by-value-validate-from-codeunit` (the test method, or the test method
+    /// and a helper codeunit's procedure, then `Validate`).
+    fn plain_codeunit_code_below_trigger(&self) -> bool {
+        let base = self.test_frame_base();
+        let end = self.frames.len().saturating_sub(1);
+        if end <= base || self.call_stack.len() != self.frames.len() {
+            return false;
+        }
+        let objects = &self.engine.program.objects;
+        let test_method = |r: &ir::Routine| {
+            r.attributes
+                .iter()
+                .filter(|a| a.name.eq_ignore_ascii_case("Test"))
+                .count()
+                == 1
+                && r.attributes.iter().all(|a| {
+                    (a.name.eq_ignore_ascii_case("Test") && a.args.is_empty())
+                        || a.name.eq_ignore_ascii_case("HandlerFunctions")
+                })
+        };
+        Self::is_test_codeunit(&objects[self.frames[base]])
+            && (base..end).all(|i| {
+                let (o, f) = (&objects[self.frames[i]], &self.call_stack[i]);
+                o.kind == ObjKind::Codeunit
+                    && !f.event
+                    && o.routines.get(f.routine).is_some_and(|r| {
+                        !r.is_trigger
+                            && if i == base {
+                                test_method(r)
+                            } else {
+                                r.attributes.is_empty()
+                            }
+                    })
+            })
     }
 
     /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on of `shape` [`Session::measured_callee`]
@@ -147,6 +193,8 @@ impl Session {
             HandOn::OtherRec(ObjKind::TableExtension) | HandOn::OwnRec(RowOrigin::ListLine) => {
                 (s.key, s.ascending) == (0, true)
             }
+            // The primary key or a declared secondary key, ascending (SetCurrentKey(Name) in the probe).
+            HandOn::OwnRec(RowOrigin::ValidateFromCodeunit) => s.ascending,
             _ => matches!((s.key, s.ascending), (0, true) | (1.., false)),
         };
         let groups = match shape {
@@ -155,6 +203,9 @@ impl Session {
             }
             HandOn::OwnRec(RowOrigin::ListLine) => {
                 s.filters.iter().all(|f| matches!(f.group, 0 | 2)) && s.filter_group == 0 && !s.codeunit_read.0
+            }
+            HandOn::OwnRec(RowOrigin::ValidateFromCodeunit) => {
+                s.filters.iter().all(|f| f.group == 0) && s.filter_group == 0
             }
             HandOn::OtherRec(ObjKind::Table) => {
                 s.filters.iter().all(|f| matches!(f.group, 0 | 2)) && s.filter_group == 0
