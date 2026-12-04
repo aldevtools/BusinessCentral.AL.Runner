@@ -222,6 +222,21 @@ impl Holder {
     }
 }
 
+/// What the rules of this module can still read of record state `r`'s probed source, with `commits` the session's commit
+/// count now: the state comparisons write this, not the commit count the fact was set at (al-vm `state_render.rs`,
+/// runner issue 10224). [`Holder::of`] and [`measured_variable`] read the number only as equal to the commit count now,
+/// which only grows, and a [`MEASURED`] or [`TABLE_COPY`] fact set before the last Commit is read as no fact (it never
+/// becomes one again: [`after`] keeps it at most, and [`publisher_copy`] copies it as it is).
+pub(crate) fn probed_reading(r: &RecordState, commits: u64) -> &'static str {
+    match r.probed_source {
+        ProbedSource(FRESH, at) if at == commits => "fresh, no Commit since",
+        ProbedSource(FRESH, _) => "fresh, a Commit since",
+        ProbedSource(MEASURED, at) if at == commits => "measured",
+        ProbedSource(TABLE_COPY, at) if at == commits => "table copy",
+        _ => "none",
+    }
+}
+
 /// Whether record state `r` may become or stay [`MEASURED`], with `commits` the session's commit count now: a [`FRESH`] or
 /// [`MEASURED`] variable on which no Commit ran since it was made. Every Insert, Modify, Get, CalcFields, FindFirst, record
 /// assignment and SetTable the probes ran on a source ran with no Commit before it in the test (PR 1387
