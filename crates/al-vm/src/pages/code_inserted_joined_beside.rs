@@ -22,11 +22,11 @@
 //! once and other array lengths or element types (the follow-up's "Not measured", :27-:31, and the neighbors of
 //! tests/neighbors/10169-joined-beside; NeighborsJoinedBesideClaims.al runs main's plain cue part, the follow-up's cue
 //! layout on the Three page, main's thirty-element array, ClearNote's Visible() read on the Cue Or page, the joined
-//! action second on the relation page and the line's row in the related table of the captioned relation page, which BC
-//! 29.1 shows and saves, 3 runs of 3), and the full combination of LT NW6
+//! action second on the relation page and the line's row or another line's in the related table of the captioned
+//! relation page, which BC 29.1 shows and saves, 3 runs of 3), and the full combination of LT NW6
 //! (:4160, :4545). A background task that fails on those pages is refused when it fails (`Session::coded_extra_error`).
 //! On the captioned relation page the follow-up measures only the cells with no row in the related table (:3128, :3142),
-//! so a later SetValue there while it holds a row is refused (`Session::refuse_captioned_relation_row`).
+//! so a later SetValue there while it holds any row is refused (`Session::refuse_captioned_relation_row`).
 
 use super::code_inserted_coded::{
     CuePart, LaterRelation, cue_prop_names, field_validates, lit, text_field, text_global,
@@ -490,11 +490,11 @@ impl Session {
     }
 
     /// Refuses the later SetValue into control `idx` of host `st` on the relation page with a Caption on ClearNote
-    /// (`JoinedBeside::RelationSixCaptioned`) while the related table holds a row. The follow-up measures there only the
+    /// (`JoinedBeside::RelationSixCaptioned`) while the related table holds any row. The follow-up measures there only the
     /// cells with no row (:3128, :3142, the cells of 1908 :3408 and :3533) and names the other relation cells beside a
-    /// captioned ClearNote as not measured (:31). BC 29.1 shows and saves the row with the line's choice row too (the
-    /// neighbor NewLine_ActionVisibleJoinedWithAndBesideLaterSetValueRelatedRowOfTheLineAndCaptionedOtherAction, 3 runs
-    /// of 3), but no cell measures it.
+    /// captioned ClearNote as not measured (:31). BC 29.1 shows and saves the row with the line's choice row and with
+    /// another line's only (the neighbors NewLine_ActionVisibleJoinedWithAndBesideLaterSetValueRelatedRowOfTheLine... and
+    /// ...RowOfOtherLineAndCaptionedOtherAction, 3 runs of 3), but no cell measures them.
     pub(super) fn refuse_captioned_relation_row(&self, st: &St, idx: usize) -> Result<(), Signal> {
         if self.coded_joined_beside(st)? != Some(JoinedBeside::RelationSixCaptioned) {
             return Ok(());
