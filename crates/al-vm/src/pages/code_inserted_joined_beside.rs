@@ -493,8 +493,10 @@ impl Session {
     /// (`JoinedBeside::RelationSixCaptioned`) while the related table holds any row. The follow-up measures there only the
     /// cells with no row (:3128, :3142, the cells of 1908 :3408 and :3533) and names the other relation cells beside a
     /// captioned ClearNote as not measured (:31). BC 29.1 shows and saves the row with the line's choice row and with
-    /// another line's only (the neighbors NewLine_ActionVisibleJoinedWithAndBesideLaterSetValueRelatedRowOfTheLine... and
-    /// ...RowOfOtherLineAndCaptionedOtherAction, 3 runs of 3), but no cell measures them.
+    /// another line's only (the neighbors
+    /// NewLine_ActionVisibleJoinedWithAndBesideLaterSetValueRelatedRowOfTheLineAndCaptionedOtherAction and
+    /// NewLine_ActionVisibleJoinedWithAndBesideLaterSetValueRelatedRowOfOtherLineAndCaptionedOtherAction, 3 runs of 3),
+    /// but no cell measures them.
     pub(super) fn refuse_captioned_relation_row(&self, st: &St, idx: usize) -> Result<(), Signal> {
         if self.coded_joined_beside(st)? != Some(JoinedBeside::RelationSixCaptioned) {
             return Ok(());

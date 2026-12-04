@@ -1212,8 +1212,9 @@ codeunit 50160 "LT NW9 Claim Neighbor Tests"
         Check('choice', 'same', ChoiceLine());
     end;
 
-    // The related table holds a row of another line only (1908's :3453 on the captioned page): the refusal reaches any
-    // row of the related table, not only one the relation matches.
+    // The related table holds a row of another line only (ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al
+    // :3453, corpus pull request 1908, on the captioned page): the refusal reaches any row of the related table, not only
+    // one the relation matches.
     [Test]
     [HandlerFunctions('CaptionedRelationHandler')]
     procedure NewLine_ActionVisibleJoinedWithAndBesideLaterSetValueRelatedRowOfOtherLineAndCaptionedOtherAction()
