@@ -220,11 +220,14 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         local_textconsts: Default::default(),
         global_plain_text_constants: Default::default(),
         local_plain_text_constants: Default::default(),
+        global_empty_text_constants: Default::default(),
         local_variant_vars: Default::default(),
         global_textconst_languages: HashMap::default(),
         local_textconst_languages: HashMap::default(),
         global_locked_labels: Default::default(),
         local_locked_labels: Default::default(),
+        global_verbatim_texts: Default::default(),
+        local_verbatim_texts: Default::default(),
         global_maxlength_labels: Default::default(),
         local_maxlength_labels: Default::default(),
         global_var_attrs: HashMap::default(),
@@ -292,8 +295,14 @@ fn note_global_label_facts(lw: &mut Lowerer<'_>, v: &ast::VarDecl, n: &str, labe
     if v.type_ref().as_ref().is_some_and(label_locked) {
         lw.global_locked_labels.insert(key.clone());
     }
+    if v.type_ref().as_ref().is_some_and(verbatim_text_decl) {
+        lw.global_verbatim_texts.insert(key.clone());
+    }
     if v.type_ref().as_ref().is_some_and(plain_text_constant) {
         lw.global_plain_text_constants.insert(key.clone());
+    }
+    if v.type_ref().as_ref().is_some_and(empty_text_constant) {
+        lw.global_empty_text_constants.insert(key.clone());
     }
     if let Some(max) = v.type_ref().as_ref().and_then(label_maxlength) {
         lw.global_maxlength_labels.insert(key, max);
@@ -1171,11 +1180,11 @@ pub(crate) fn time_literal(text: &str) -> Option<i64> {
     Some(((h * 60 + m) * 60 + s) * 1000 + ms + 1)
 }
 
-/// The text of a `Label '...'` declaration, quotes undoubled; of a `TextConst ENU = '...', DEU = '...'` declaration, the
-/// text of the language `ENU` (types/variant/VaTTextConst.al:TextConst_To_Text_Basics: `multi` with DEU, ENU and FRA reads
-/// as the ENU text), else its first text.
+/// The text of a `Label '...'` declaration, read as the same literal in an expression ([`ast::string_lit_text`], so
+/// `Label @'...'` too); of a `TextConst ENU = '...', DEU = '...'` declaration, the text of the language `ENU`
+/// (types/variant/VaTTextConst.al:TextConst_To_Text_Basics: `multi` with DEU, ENU and FRA reads as the ENU text), else
+/// its first text.
 pub(crate) fn label_text(t: &ast::TypeRef) -> Option<String> {
-    let unquote = |text: &str| text[1..text.len() - 1].replace("''", "'");
     let kind = t.type_name();
     if kind.eq_ignore_ascii_case("label") {
         let tok = t
@@ -1183,7 +1192,7 @@ pub(crate) fn label_text(t: &ast::TypeRef) -> Option<String> {
             .descendants_with_tokens()
             .filter_map(|e| e.into_token())
             .find(|k| k.kind() == SyntaxKind::StringLit)?;
-        let text = unquote(tok.text());
+        let text = ast::string_lit_text(tok.text());
         // `MaxLength = n` cuts the text to n characters (text/textbuilder-bigtext/TxCLabel.al:Label_MaxLength).
         let toks: Vec<_> = t
             .syntax()
@@ -1213,7 +1222,6 @@ pub(crate) fn label_text(t: &ast::TypeRef) -> Option<String> {
 
 /// The language codes (uppercase) and texts of a `TextConst` declaration, in declaration order.
 fn textconst_entries(t: &ast::TypeRef) -> Vec<(String, String)> {
-    let unquote = |text: &str| text[1..text.len() - 1].replace("''", "'");
     let toks: Vec<_> = t
         .syntax()
         .descendants_with_tokens()
@@ -1224,7 +1232,7 @@ fn textconst_entries(t: &ast::TypeRef) -> Vec<(String, String)> {
         .filter(|w| {
             w[0].kind() == SyntaxKind::Ident && w[1].kind() == SyntaxKind::Eq && w[2].kind() == SyntaxKind::StringLit
         })
-        .map(|w| (w[0].text().to_ascii_uppercase(), unquote(w[2].text())))
+        .map(|w| (w[0].text().to_ascii_uppercase(), ast::string_lit_text(w[2].text())))
         .collect()
 }
 
@@ -1285,6 +1293,32 @@ pub(crate) fn plain_text_constant(t: &ast::TypeRef) -> bool {
     }
 }
 
+/// Whether a declaration is an empty Label or TextConst of a form corpus PR 1892 puts into a Variant as a TextConstant
+/// (assumption `verbatim-literal-positions`; tests/al-language/text/verbatim-literals/VerbatimLiteralDeclarations.al:21-22
+/// with :119-123, :32-33 with :160-163): `Label ''`, `Label @'', MaxLength = 5`, `TextConst ENU = ''` and
+/// `TextConst ENU = @''`, with either quote form of the empty text (the assumption reads `@''` as `''`).
+pub(crate) fn empty_text_constant(t: &ast::TypeRef) -> bool {
+    let empty = |text: &al_syntax::SyntaxToken| text.kind() == SyntaxKind::StringLit && !text_not_empty(text);
+    match type_tokens(t).as_slice() {
+        [kw, text] => kw.text().eq_ignore_ascii_case("label") && empty(text),
+        [kw, text, comma, max, eq, n] => {
+            kw.text().eq_ignore_ascii_case("label")
+                && empty(text)
+                && comma.kind() == SyntaxKind::Comma
+                && max.text().eq_ignore_ascii_case("maxlength")
+                && eq.kind() == SyntaxKind::Eq
+                && n.text() == "5"
+        }
+        [kw, lang, eq, text] => {
+            kw.text().eq_ignore_ascii_case("textconst")
+                && lang.text().eq_ignore_ascii_case("enu")
+                && eq.kind() == SyntaxKind::Eq
+                && empty(text)
+        }
+        _ => false,
+    }
+}
+
 /// Whether a declaration is `Label 'text'` with a text that is not empty and no property (no `Locked`, `Comment` or
 /// `MaxLength`).
 pub(crate) fn plain_label(t: &ast::TypeRef) -> bool {
@@ -1326,7 +1360,14 @@ fn type_tokens(t: &ast::TypeRef) -> Vec<al_syntax::SyntaxToken> {
 
 /// A string literal with at least one character between its quotes (every pinned text has one, `Simple` of VaTTextConst.al:13 among them; the empty text of :16 never goes into a Variant).
 fn text_not_empty(t: &al_syntax::SyntaxToken) -> bool {
-    t.kind() == SyntaxKind::StringLit && t.text().len() >= 3
+    t.kind() == SyntaxKind::StringLit && !ast::string_lit_text(t.text()).is_empty()
+}
+
+/// Whether a Label or TextConst declaration holds a multiline text literal `@'...'` (assumption `verbatim-literal-positions`).
+pub(crate) fn verbatim_text_decl(t: &ast::TypeRef) -> bool {
+    type_tokens(t)
+        .iter()
+        .any(|k| k.kind() == SyntaxKind::StringLit && ast::is_verbatim_lit(k.text()))
 }
 
 /// Whether a declaration is of type `TextConst`.
