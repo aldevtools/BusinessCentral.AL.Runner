@@ -19,8 +19,9 @@
 //! - at a move of a host that declares OnAfterGetCurrRecord, a linked part whose view outside the link differs from the kept one
 //!   gets the kept one back before it follows the link (`kept_view_at_host_move`, by `parts.rs` `sync_parts_with`), under
 //!   assumption `part-view-kept-at-host-move`: only an untouched part, on the probe's pages and tables line for line
-//!   (`part_kept_view_pins.rs`), on a measured route and move. Every other such part is refused there. What runs after the
-//!   move runs as on main.
+//!   (`part_kept_view_pins.rs`), on a measured route and move. A GoToRecord onto the row the host stands on, in such a cell,
+//!   is refused: BC shows no row there, which main's path does not. Every other such part keeps main's path. What runs
+//!   after the move runs as on main.
 //!
 //! A part whose view still equals the kept one at the move, and every part on a host without OnAfterGetCurrRecord, keeps
 //! main's path.
@@ -35,10 +36,22 @@ use al_builtins::page_op::PageMethod;
 
 const ENTRY: Assumption = Assumption::PartViewKeptAtHostMove;
 
-/// The refusal at a host move whose part kept another view outside the measured cells.
-const REFUSAL: &str = "a host with OnAfterGetCurrRecord moved while its part's view differs from the one the part kept from \
-     its own CurrPage.Update in a host control's OnValidate or action (BC sets the kept view back; measured only on the \
-     probe's pages)";
+/// The refusal of a GoToRecord onto the row the host stands on, in a measured cell: BC shows no row
+/// (`GoToRecord_CurrRecCard_RefillOnI1_ThenGoToRecordAgain_PartFindsNoRow`), but which triggers that move runs on the host
+/// and whether the part reads the link again are not measured, and here a Card host's part reads nothing then.
+const REFUSAL: &str = "a GoToRecord onto the row a host with OnAfterGetCurrRecord stands on, while its part's view differs \
+     from the one the part kept from its own CurrPage.Update (BC sets the kept view back; the triggers of this move are not \
+     measured)";
+
+/// What a host move does to a part whose kept view differs (`kept_view_in_cell`).
+enum CellMove {
+    /// A measured cell: the kept view comes back.
+    Served,
+    /// The stayed GoToRecord of a measured cell (`REFUSAL`).
+    Refused,
+    /// Not measured: main's path.
+    Unmeasured,
+}
 
 impl Session {
     /// Part `st` asked for `CurrPage.Update(save)`: inside a control's OnValidate or an action of its top-level host, and
@@ -63,7 +76,8 @@ impl Session {
 
     /// A move of `host` makes part `child` (control `idx`) follow the link. When `host` declares OnAfterGetCurrRecord and the
     /// part's view outside the link differs from the one it kept, the kept view comes back, in the measured cells only;
-    /// elsewhere the move is refused. Whether it came back: the caller then puts the link first (`kept_view_link_first`).
+    /// elsewhere the move keeps main's path. Whether it came back: the caller then puts the link first
+    /// (`kept_view_link_first`).
     pub(super) fn kept_view_at_host_move(&mut self, host: &St, idx: usize, child: &St) -> Result<bool, Signal> {
         if child.borrow().part_kept_view.kept().is_none() || !self.declares(host, "onaftergetcurrrecord") {
             return Ok(false);
@@ -79,8 +93,10 @@ impl Session {
             }
             kept.filters.clone()
         };
-        if !self.kept_view_in_cell(host, idx, child) {
-            return unsupported(REFUSAL);
+        match self.kept_view_in_cell(host, idx, child) {
+            CellMove::Served => {}
+            CellMove::Refused => return unsupported(REFUSAL),
+            CellMove::Unmeasured => return Ok(false),
         }
         assume(ENTRY);
         {
@@ -135,7 +151,7 @@ impl Session {
     /// Whether the move is one the probe's cells measure: the host opened on a measured route and still shows that view, the
     /// move is a measured one, the part is untouched since it kept its view, and the host and the part are the probe's pages
     /// and tables line for line.
-    fn kept_view_in_cell(&self, host: &St, idx: usize, child: &St) -> bool {
+    fn kept_view_in_cell(&self, host: &St, idx: usize, child: &St) -> CellMove {
         let route = {
             let h = host.borrow();
             h.still_as_opened()
@@ -144,9 +160,7 @@ impl Session {
                 && (h.test_open_edit() || h.trapped_run_after_view_and_record())
         };
         // GoToRecord_CurrRecCard_RefillOnI1_PartFindsNoRow, Next_ and GoToKey_CurrRecCard_RefillOnI1_PartFindsNoRow and
-        // Previous_CurrRecCard_RefillOnI2_PartFindsNoRow. A GoToRecord onto the row the host stands on refuses: BC shows no
-        // row (GoToRecord_CurrRecCard_RefillOnI1_ThenGoToRecordAgain_PartFindsNoRow), but which triggers it runs on the host
-        // and whether its part reads the link again are not measured, and here a Card host's part reads nothing then.
+        // Previous_CurrRecCard_RefillOnI2_PartFindsNoRow.
         let move_measured = matches!(
             self.host_move_running,
             Some(m) if m == HostMove::moved(PageMethod::GoToRecord)
@@ -154,7 +168,13 @@ impl Session {
                 || m == HostMove::moved(PageMethod::Next)
                 || m == HostMove::moved(PageMethod::Previous)
         );
-        route && move_measured && child.borrow().part_kept_view.untouched() && self.kept_view_pages(host, idx, child)
+        let stayed = self.host_move_running == Some(HostMove::stayed(PageMethod::GoToRecord));
+        let cell = || route && child.borrow().part_kept_view.untouched() && self.kept_view_pages(host, idx, child);
+        match (move_measured, stayed) {
+            (true, _) if cell() => CellMove::Served,
+            (_, true) if cell() => CellMove::Refused,
+            _ => CellMove::Unmeasured,
+        }
     }
 
     /// The view of `rec` outside the link's filter group.

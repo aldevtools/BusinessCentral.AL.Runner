@@ -1,8 +1,9 @@
-//! A part's view kept from its own `CurrPage.Update(false)` in a host field's OnValidate, set back when the host, which
+//! A part's view kept from its own `CurrPage.Update` in a host field's OnValidate or action, set back when the host, which
 //! declares OnAfterGetCurrRecord, moves (al-runner issue 10255, `pages::part_kept_view`, assumption
 //! `part-view-kept-at-host-move`; corpus probe pages/parts/PartRefillCurrRec.al). The probe's cards and part serve the
 //! measured cells, and the part's own moves and reads after the move run as on main. A part the test typed into before the
-//! move, a part table that something subscribes to and a GoToRecord onto the row the host stands on are refused.
+//! move and a part table that something subscribes to keep main's path; a GoToRecord onto the row the host stands on, which
+//! BC measured but the runner cannot yet serve, is refused.
 
 use al_testkit::{run_in, text};
 
@@ -340,8 +341,8 @@ codeunit 69976 "KV Row Subscriber"
 }
 "#;
 
-/// The move's refusal (`part_kept_view.rs` REFUSAL).
-const AT_MOVE: &str = "a host with OnAfterGetCurrRecord moved while its part's view differs";
+/// The refusal of a GoToRecord onto the row the host stands on (`part_kept_view.rs` REFUSAL).
+const AT_MOVE: &str = "a GoToRecord onto the row a host with OnAfterGetCurrRecord stands on";
 
 fn refused_in(src: &str, routine: &str) {
     let r = run_in(src, "C", routine);
@@ -369,15 +370,15 @@ fn the_reporters_tables_show_no_row_after_the_move() {
 }
 
 /// A card with one more field whose part refills with CurrPage.Update(true): two facts flipped at once, a shape the probe
-/// does not measure.
+/// does not measure, keeps main's path (the move's own refill under the new link).
 #[test]
-fn a_wide_card_over_a_part_that_saves_is_refused() {
+fn a_wide_card_over_a_part_that_saves_keeps_mains_path() {
     let (head, tail) = SRC.split_at(SRC.find("page 69974").unwrap());
     let src = format!(
         "{head}{}",
         tail.replacen("part(Lines; \"KV Lines\")", "part(Lines; \"KV Save Lines\")", 1)
     );
-    refused_in(&src, "WideCard");
+    assert_eq!(text(run_in(&src, "C", "WideCard")), "I2");
 }
 
 /// PartRefillCurrRec.al GoToRecord_WideCard_RefillOnI1_PartFindsNoRow: the card with one more field bound to Rec.
@@ -392,14 +393,16 @@ fn the_part_next_after_the_move_finds_no_row() {
     assert_eq!(text(run_in(SRC, "C", "PartNextAfterMove")), "No");
 }
 
+/// A part the test typed into before the move: not measured, main's path.
 #[test]
-fn a_part_typed_into_before_the_move_is_refused_at_the_move() {
-    refused_in(SRC, "PartWriteBeforeMove");
+fn a_part_typed_into_before_the_move_keeps_mains_path() {
+    assert_eq!(text(run_in(SRC, "C", "PartWriteBeforeMove")), "I2");
 }
 
+/// A part table with a subscriber: not the probe's table, main's path.
 #[test]
-fn a_part_table_with_a_subscriber_is_refused_at_the_move() {
-    refused_in(&format!("{SRC}{ROW_SUBSCRIBER}"), "Measured");
+fn a_part_table_with_a_subscriber_keeps_mains_path() {
+    assert_eq!(text(run_in(&format!("{SRC}{ROW_SUBSCRIBER}"), "C", "Measured")), "I2");
 }
 
 /// PartRefillCurrRec.al GoToRecord_CurrRecCard_RefillOnI1_ThenGoToRecordAgain_PartFindsNoRow: BC shows no row after

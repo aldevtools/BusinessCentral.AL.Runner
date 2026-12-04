@@ -1,7 +1,7 @@
 // Review round 1 neighbors of al-runner issue 10255 (runner PR 10275): the probe's card and part (corpus
 // pages/parts/PartRefillCurrRec.al), with one fact of the test's steps or of the part table varied per test. A test whose
-// shape BC measured asserts BC's value; a test whose shape BC did not measure asserts nothing and shows where the head
-// refuses.
+// shape BC measured asserts BC's value; a test whose shape BC did not measure asserts nothing and guards that the head keeps
+// main's path there.
 table 79850 "NKV R1 Host"
 {
     DataClassification = SystemMetadata;
@@ -342,7 +342,7 @@ codeunit 79858 "NKV R1 Tests"
     end;
 
     // GoToRecord(I2) twice: BC shows no row (PartRefillCurrRec.al GoToRecord_CurrRecCard_RefillOnI1_ThenGoToRecordAgain_PartFindsNoRow);
-    // the second GoToRecord stays on the row, a move the probe's logs do not measure.
+    // the second GoToRecord stays on the row, a move whose triggers the probe does not measure: the head refuses it.
     [Test]
     procedure Card_RefillOnI1_GoToRecordI2Twice_NoRow()
     var

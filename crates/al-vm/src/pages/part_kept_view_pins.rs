@@ -10,7 +10,7 @@ const PART_CONTROL: &str = "part Lines in - page «P» link Item No. = field(No.
      Component Line = const(true) {applicationarea=All; subpagelink=\"Item No.\" = field(\"No.\"),\n                              \
      \"Show Line\" = const(true),\n                              \"Show Component Line\" = const(true)}";
 
-/// Page 91144 "PG PRC Card" (PartRefillCurrRec.al:88) over page 91143 and page 91158 "PG PRC Stored Lines Card" over page
+/// Page 91144 "PG PRC Card" (PartRefillCurrRec.al:117) over page 91143 and page 91158 "PG PRC Stored Lines Card" over page
 /// 91157 (the reporter's page 51043 "Repro Refill Card" reads the same).
 const CARD: [&str; 12] = [
     "PageType = Card",
@@ -73,7 +73,7 @@ const ROW_TABLE: [&str; 7] = [
     "key \"Item No.\", \"Line No.\" {Clustered=true}",
 ];
 
-/// The part over a temporary table: page 91143 "PG PRC Lines" (PartRefillCurrRec.al:48). Without its
+/// The part over a temporary table: page 91143 "PG PRC Lines" (PartRefillCurrRec.al:77). Without its
 /// `SourceTableTemporary` line, page 91157 "PG PRC Stored Lines" over the stored table.
 const TEMPORARY_PART: [&str; 6] = [
     "PageType = ListPart",
