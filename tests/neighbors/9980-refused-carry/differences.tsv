@@ -1,0 +1,6 @@
+# key	entry
+RC Clean Writer::C_RunsAfterItsOnRun	ASSUMED test-codeunit-onrun-rows (same id as main) it writes only its own table, which the refused writer cannot leave rows in
+RC Reader Fails Early::R10_FailsBeforeItsStorageCall	PINNED corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences what an OnRun left in number sequences is read only through a NumberSequence call; this run fails before it makes one
+RC Reader Known Row::R14_SeesTheKnownRow	PINNED corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees the earlier codeunit's OnRun row carries; the refused writer's reach does not write that table
+RC Reader No Call::R1_NamesTheSequenceAndNeverCallsIt	PINNED corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences what an OnRun left in number sequences is read only through a NumberSequence call; this run makes none
+RC Reader Plain::R2_ReachesNoStorage	PINNED corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences it makes no NumberSequence or IsolatedStorage call and reads no table the refused writer can leave rows in

@@ -186,7 +186,10 @@ fn a_text_constant_goes_into_a_variant_only_at_the_pinned_sites() {
     ] {
         assert_eq!(run(decl, "V := Simple; Error(Shape(V));"), "T:abc", "{decl}");
     }
-    assert_eq!(run("Label ''", "V := Simple; Error(Shape(V));"), "T:");
+    // An empty global Label is a TextConstant too: assumption `verbatim-literal-positions` (corpus PR 1892,
+    // VerbatimLiteralDeclarations.al:109).
+    assert_eq!(run("Label ''", "V := Simple; Error(Shape(V));"), "TC:");
+    assert_eq!(run("TextConst ENU = ''", "V := Simple; Error(Shape(V));"), "TC:");
     // The routine is not a [Test] procedure of a test codeunit: a Label stays a Text, a TextConst is refused.
     for (subtype, attrs) in [("", ""), ("Subtype = Test;", ""), ("", "[TryFunction]")] {
         let r = sites(subtype, attrs, LABEL, "V := Simple; Error(Shape(V));");
@@ -205,7 +208,6 @@ fn a_text_constant_goes_into_a_variant_only_at_the_pinned_sites() {
         (TEXTCONST, "G := Simple; Error(Shape(G));"),
         ("TextConst ENU = 'abc', DEU = 'Hallo'", "V := Simple; Error(Shape(V));"),
         ("TextConst ENU = 'abc', Comment = 'c'", "V := Simple; Error(Shape(V));"),
-        ("TextConst ENU = ''", "V := Simple; Error(Shape(V));"),
     ] {
         let r = run(decl, body);
         assert!(

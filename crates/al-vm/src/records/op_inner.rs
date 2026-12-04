@@ -1590,12 +1590,8 @@ impl Session {
                 if group == al_builtins::filter::OR_GROUP && or_flowfield {
                     return Ok(Value::Null);
                 }
-                let filter = FieldFilter {
-                    lang: al_builtins::filter::filter_language(),
-                    field: pos,
-                    expr,
-                    group,
-                };
+                let mut filter = FieldFilter::new(pos, expr, group);
+                filter.typed_equal_ends = equal_range_ends(args.len(), &filter.expr);
                 self.mark_decimal_cut_filter(rec, &mut r, &t, (RecordOp::SetFilter, &filter), Some(text.trim()), args);
                 r.filters.push(filter);
                 Ok(Value::Null)
@@ -2352,4 +2348,13 @@ impl Session {
             rec.borrow_mut().fields[i] = old[i].clone();
         }
     }
+}
+
+/// A text range with two equal ends keeps that it was one: a page over an empty view does not stamp it, where it
+/// stamps `SetRange(F, X, X)` (corpus PR 1873 EmptyLookupValidate.al:1789 RunModal0_Empty_PkSetFilterEqualRange,
+/// :1770 _PkSetRangeEqualEnds).
+fn equal_range_ends(arg_count: usize, expr: &al_builtins::filter::FilterExpr) -> bool {
+    arg_count == 2
+        && matches!(expr, al_builtins::filter::FilterExpr::Range(Some(a), Some(b))
+            if al_builtins::ops::compare(a, b).is_ok_and(|o| o.is_eq()))
 }

@@ -167,6 +167,9 @@ impl ChainWalk<'_> {
                 Link::Refused(oi, _) => Some(*oi),
                 _ => None,
             };
+            // A run link that ran to a result and read nothing a link before it left unknown (`After::refusal`): what it
+            // wrote is known (`Carried::unknown`).
+            let mut known_run = false;
             let mut left = match link {
                 Link::Run(k) => {
                     let start = match before {
@@ -186,9 +189,11 @@ impl ChainWalk<'_> {
                     // a thread. The walk's thread never ends for memory.
                     let running = (!self.sequential).then(|| self.pool.enter());
                     let held = self.sequential && super::strict_walk::singles_held();
+                    super::not_run_link::STOPPED.with(|s| *s.borrow_mut() = Some(None));
                     let mut r = run_unit(engine, lowered, start, &u, trace, self.limit);
                     drop(running);
                     let mut left = super::run::CARRIED.with(|c| c.borrow_mut().take());
+                    let stopped = super::not_run_link::STOPPED.with(|s| s.borrow_mut().take()).flatten();
                     let plain = self.sequential && super::strict_walk::leaves_nothing(&units[k]);
                     if self.sequential {
                         let dropped = held && !super::strict_walk::singles_held();
@@ -236,7 +241,9 @@ impl ChainWalk<'_> {
                         // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
                         let unpinned = (self.unpinned.and_then(|u| u.get(&id)))
                             .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, &r));
-                        match after.refusal(&r).cloned().or(unpinned) {
+                        let why = after.refusal(&r).cloned().or(unpinned);
+                        known_run = r.result.is_ok() && why.is_none();
+                        match why {
                             Some(why) => {
                                 if let Ok(done) = &mut r.result {
                                     refuse_all(&mut done.0, &why);
@@ -256,6 +263,7 @@ impl ChainWalk<'_> {
                             units[k].oi,
                             units[k].isolation != TestIsolation::Disabled,
                             "it was not run as a whole".into(),
+                            stopped.as_ref(),
                         )
                     })
                 }
@@ -272,7 +280,7 @@ impl ChainWalk<'_> {
                         took: std::time::Duration::ZERO,
                         left: true,
                     });
-                    not_run_link(engine, lowered, oi, false, why)
+                    not_run_link(engine, lowered, oi, false, why, None)
                 }
             };
             if let (Some(oi), Some(_)) = (hub_oi, self.unpinned) {
@@ -285,14 +293,7 @@ impl ChainWalk<'_> {
                 left.baseline = self.baseline.cloned();
             }
             if let Some((_, _, _, b)) = before {
-                left.tables.extend(b.tables.iter().copied());
-                left.unfinished = left.unfinished.or_else(|| b.unfinished.clone());
-                left.after_refused = left.after_refused.or_else(|| b.after_refused.clone());
-                left.storage_why = left.storage_why.or_else(|| b.storage_why.clone());
-                left.everything |= b.everything;
-                if left.baseline.is_none() {
-                    left.baseline = b.baseline.clone();
-                }
+                super::carry_after::follow(&mut left, b, known_run);
             }
             carried.push((si, id, leg, left));
             // The sequential walk needs only the last: each carries the tables and flags of the ones before it.

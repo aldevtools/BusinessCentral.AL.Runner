@@ -46,6 +46,9 @@ pub struct TreeCall {
     /// The control index of the part the call was made on; `None` for the page itself.
     pub part: Option<usize>,
     pub call: TestCall,
+    /// The control the call was made on, by index into the control list of the page the call was made on (the part's page
+    /// when `part` is set); `None` for a method of the page, a built-in action or the filter.
+    pub control: Option<usize>,
     /// The call answered No (a move that did not move, `GoToKey` that found nothing).
     pub no: bool,
     /// The call raised an error (a SetValue whose validation or save failed).
@@ -299,7 +302,11 @@ impl Session {
             (Some(ControlTarget::Control(i)), PageMethod::Value | PageMethod::SetValue) => TestCall::Write(*i),
             (Some(_), _) => TestCall::Other(m),
         };
-        self.note_tree_call(st, call);
+        let on = match control {
+            Some(ControlTarget::Control(i)) => Some(*i),
+            _ => None,
+        };
+        self.note_tree_call(st, call, on);
         let mut s = st.borrow_mut();
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);
@@ -324,7 +331,7 @@ impl Session {
 
     /// `call` on `st` joins the calls of its page tree. A write to the store since the call before it ended was made by the
     /// test between two calls: no pin does that, so the calls no longer tell what the page shows.
-    fn note_tree_call(&self, st: &St, call: TestCall) {
+    fn note_tree_call(&self, st: &St, call: TestCall, control: Option<usize>) {
         let (root, part) = Self::tree_root(st);
         let nested = root.borrow().host.is_some();
         let mark = self.write_mark();
@@ -344,6 +351,7 @@ impl Session {
             r.tree_calls.push(TreeCall {
                 part,
                 call,
+                control,
                 no: false,
                 failed: false,
             });
@@ -783,32 +791,6 @@ pub(super) fn code_stmts(program: &ir::Program, object: usize, r: usize) -> Vec<
                 .filter(|s| !matches!(s, ir::Stmt::Pos(_) | ir::Stmt::Assume(_) | ir::Stmt::TddMark(_)))
                 .collect()
         })
-}
-
-/// The global of host page `host` that property `name` of its control `control` returns, when that expression is one
-/// Boolean variable of the page (`Visible = ShowStatus` on a part, HiddenPartJournalShape.al:239; `Editable = ValueEditable`,
-/// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al:331).
-pub(super) fn boolean_variable_prop(
-    program: &ir::Program,
-    host: usize,
-    control: &ir::Control,
-    name: &str,
-) -> Option<usize> {
-    let (_, value) = control.props.iter().find(|(k, _)| k.eq_ignore_ascii_case(name))?;
-    let ir::PropVal::Routine(r) = value else {
-        return None;
-    };
-    match code_stmts(program, host, *r).as_slice() {
-        [ir::Stmt::Exit(Some(ir::Expr::Load(ir::Place::Global(g))))]
-            if program.objects[host]
-                .globals
-                .get(*g)
-                .is_some_and(|s| s.ty == RtType::Boolean) =>
-        {
-            Some(*g)
-        }
-        _ => None,
-    }
 }
 
 /// The statements of the nested `body` (a branch, a loop body) without the position marks.
