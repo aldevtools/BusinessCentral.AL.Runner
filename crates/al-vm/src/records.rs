@@ -992,6 +992,7 @@ impl Session {
         }
         let held = |s: &mut Self, table: &TableDef, field: usize| -> Result<bool, Signal> {
             let filters = [FieldFilter {
+                typed_equal_ends: false,
                 lang: al_builtins::filter::filter_language(),
                 field,
                 expr: FilterExpr::Eq(Value::Guid(id)),
@@ -1073,6 +1074,7 @@ impl Session {
         set: [u8; 16],
     ) -> Result<(), Signal> {
         let filters = [FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: pos,
             expr: FilterExpr::Eq(Value::Guid(set)),
@@ -1365,6 +1367,7 @@ impl Session {
             let filters: Vec<FieldFilter> = t.keys[k]
                 .iter()
                 .map(|&f| FieldFilter {
+                    typed_equal_ends: false,
                     lang: al_builtins::filter::filter_language(),
                     field: f,
                     expr: FilterExpr::Eq(row[f].clone()),
@@ -1822,6 +1825,7 @@ impl Session {
         };
         let id = rec.borrow().fields[i].clone();
         let filters = [FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: i,
             expr: FilterExpr::Eq(id),
