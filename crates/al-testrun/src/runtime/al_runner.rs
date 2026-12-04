@@ -58,10 +58,7 @@ impl Steps {
                 runner,
                 instance,
                 rows_from: std::cell::Cell::new(session.row_versions_handed_out()),
-                rows: match super::suite_rows::reads_rows(&engine.program, runner) {
-                    true => super::suite_rows::tables(&engine.program),
-                    false => Default::default(),
-                },
+                rows: super::suite_rows::tables_of_runner(&engine.program, Some(runner)),
                 on_run_error: Default::default(),
                 served: served.to_vec(),
             },

@@ -460,7 +460,11 @@ impl Session {
         // the same filters is answered (`group1_sessions.rs` `group1_use`).
         if self.global_group1.has_tables() {
             let table = rec.borrow().table;
-            self.group1_use(&rec, table, crate::group1_sessions::Group1Op::Page, &[])?;
+            if self.key_entry_page_over_empty(&rec, table) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EmptyViewOpenStampsKey);
+            } else {
+                self.group1_use(&rec, table, crate::group1_sessions::Group1Op::Page, &[])?;
+            }
         }
         let start = self.row_key(&rec)?;
         let mut keys = Vec::new();
@@ -588,7 +592,7 @@ impl Session {
             let reread = with_current;
             if !with_current && stepped_back {
                 // A full window and rows before its first one ends the same way, no OnFindRecord('=') and no read of the first
-                // row again (AiListOrderTests.al:1090 PageRun_RecordOnTenthOfForty_Nav, :1127 OpenOnRow_TenthOfForty_Pos:
+                // row again (AiListOrderTests.al:1132 PageRun_RecordOnTenthOfForty_Nav, :1169 OpenOnRow_TenthOfForty_Pos:
                 // `...;R:R1029;R:R1010;N:-1=-1;R:R1009;...;R:R1001;N:-1=0`).
                 let full = keys.len() >= Self::WINDOW;
                 return self.read_rows_before_the_first(st, keys, full);
@@ -990,13 +994,12 @@ impl Session {
     /// `current` R1004, `first_log` empty). `forward` holds the rows read from the cursor on. Pinned for a page of its own with 6
     /// rows; a part, and more rows than a window in all, are refused.
     ///
-    /// `full`: the first window was full. A page of its own steps back the same way over the rows above it (AiListOrderTests.al:
-    /// 1090 PageRun_RecordOnTenthOfForty_Nav, :1127 OpenOnRow_TenthOfForty_Pos: 20 rows from R1010, 9 rows above). Not pinned
-    /// (assumption list-open-full-window-rows-before): a part does the same (al-runner issue 5887, the reporter's real-BC repro:
-    /// a ListPart opened on day 10 of 40), and a step back that reaches a window of rows above stops there and asks no more, as
-    /// the step back of a descending find list does (PnF06FindListMoves.al RK_DescKind_FindNext_21Rows). The stop keeps the
-    /// baseline case testpage/TestPageActionRunObjectKindsPrecompiled_Tests.al:101 (page 159's period part, which ran under this
-    /// assumption before with another end).
+    /// `full`: the first window was full. A page of its own and a part step back the same way over the rows above it
+    /// (AiListOrderTests.al:1132 PageRun_RecordOnTenthOfForty_Nav, :1169 OpenOnRow_TenthOfForty_Pos: 20 rows from R1010, 9 rows
+    /// above; testpage/PnF06FindListMoves.al:1968 SF_DayHost_RunWithFilter_OpensPart). A step back that reaches a window of rows
+    /// above stops there and asks no more: pinned for a page of its own (AiListOrderTests.al:1197 PageRun_RecordOnThirtiethOfSixty_Nav,
+    /// `open` ends `N:-1=-1;R:R1010`), not for a part (assumption list-open-full-window-rows-before, corpus PR 1823
+    /// WD_DayHost_RunModal_PartOpensOnDayThirty_StepsBackTwentyRows). Moves on the rows it then holds: `held_above.rs`.
     fn read_rows_before_the_first(
         &mut self,
         st: &St,
@@ -1012,11 +1015,8 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let mut before = Vec::new();
+        let mut stopped = false;
         loop {
-            if full && before.len() == Self::WINDOW {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListOpenFullWindowRowsBefore);
-                break;
-            }
             if !full && before.len() + forward.len() >= Self::WINDOW {
                 return unsupported(
                     "the open read of a list that steps back over more rows than a window holds (not pinned)",
@@ -1030,6 +1030,15 @@ impl Session {
                 stored,
                 shown: rec.borrow().fields.to_vec(),
             });
+            if full && before.len() == Self::WINDOW {
+                if st.borrow().host.is_some() {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::ListOpenFullWindowRowsBefore,
+                    );
+                }
+                stopped = true;
+                break;
+            }
             if !self.nav_next(st, -1)? {
                 break;
             }
@@ -1040,7 +1049,12 @@ impl Session {
         self.set_xrec_fields(st, first.stored);
         before.extend(forward);
         let mut s = st.borrow_mut();
-        s.window_held_above = full.then_some(before.len());
+        s.window_held_above = full.then_some(HeldAbove {
+            rows: before.len(),
+            stopped,
+            stepped_up: false,
+            at_end: false,
+        });
         s.window = before;
         Ok(())
     }
@@ -1487,27 +1501,10 @@ impl Session {
         {
             return Ok(None);
         }
-        let held_above = {
-            let s = st.borrow();
-            s.window_held_above.is_some_and(|n| n == s.window.len())
-        };
-        if held_above {
-            // See `PageState::window_held_above`: Next inside the rows held reads nothing (AiListOrderTests.al:1090, :1127
-            // `next_log` empty), Previous too (testpage/PnF06FindListMoves.al:1947
-            // SF_DayList_OpensOnDayTen_Next_Previous `previous` `10|`); other moves are not pinned.
-            let rec = self.page_rec(st);
-            let key = self.row_key(&rec)?;
-            let s = st.borrow();
-            let at = s.window.iter().position(|w| Self::same_key(&w.key, &key));
-            let inside = match (how, at) {
-                (PageMethod::Next, Some(at)) => at + 1 < s.window.len(),
-                (PageMethod::Previous, Some(at)) => at > 0,
-                _ => false,
-            };
-            if !inside {
-                return unsupported(format!(
-                    "{how}() on a list whose open read stepped back from a full first window over the rows above it (not pinned)"
-                ));
+        let held_above = (st.borrow().window_held_above).filter(|h| h.rows == st.borrow().window.len());
+        if let Some(held) = held_above {
+            if let Some(moved) = self.move_from_rows_held_above(st, how, held)? {
+                return Ok(Some(moved));
             }
         } else if self.window_past_first_block_unpinned(st, how)? {
             return Ok(None);
@@ -2146,7 +2143,7 @@ impl Session {
         if st
             .borrow()
             .window_held_above
-            .is_some_and(|n| n == st.borrow().window.len())
+            .is_some_and(|h| h.rows == st.borrow().window.len())
         {
             return unsupported(
                 "GoToKey on a list whose open read stepped back from a full first window over the rows above it (not pinned)",
@@ -2517,43 +2514,6 @@ impl Session {
         )
     }
 
-    /// `Page.RunModal(Id, Rec)` leaves the row the lookup was closed on in `Rec` (Gen. Journal Management's template
-    /// selection reads it). Pinned by pages/run-modal/PageRunModalRecAfterClose.al:P174_NonTemp_StartA_HandlerGoToKeyCThenOk and siblings.
-    fn hand_back_selection(&mut self, st: &St, handed: &Option<Rec>, answer: &Value) {
-        let statement = st.borrow().statement_run;
-        let closed_on_row = matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK" || a == "LookupCancel"
-            || (statement && (a == "OK" || a == "Cancel"))));
-        let picked = st.borrow_mut().selection.take();
-        // LookupOK from a page that shows no row (an empty view of a list without a new-row line,
-        // ui-handlers/TestPageModalNewRowLine_Tests.al:164 NotEditable_RunModalById_HasNoNewRowLine): what Rec holds then is not
-        // pinned (only GetRecord of a page variable after OK on an empty table is, testpage/P129PageMisc.al:633
-        // `id=0`), so a later use of Rec refuses. A partner test reached it.
-        let lookup_ok = matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK" || statement && a == "OK"));
-        if let (true, false, Some(r), None) = (lookup_ok, statement, handed, picked.as_ref()) {
-            if self.has_source(st) && !self.page_view_has_rows(st) {
-                r.borrow_mut().unpinned_buffer = Some(
-                    "Rec after Page.RunModal(Id, Rec) answered LookupOK on a page that shows no row (what Rec holds then is not pinned)",
-                );
-                return;
-            }
-        }
-        if let (true, Some(r), Some(fields)) = (closed_on_row, handed, picked) {
-            if r.borrow().fields.len() == fields.len() {
-                // Called as a statement, Rec keeps its values after OK (ui-handlers/Y41RunModalStatementRec.al:195, :283,
-                // :298); after Cancel on another row that is not pinned, a later use of Rec refuses (docs/probes-needed.md:679).
-                if statement {
-                    if !lookup_ok && !Self::same_values(&r.borrow().fields, &fields) {
-                        r.borrow_mut().unpinned_buffer = Some(
-                            "Rec after Page.RunModal(Id, Rec) called as a statement, closed on another row (whether Rec takes that row is not pinned)",
-                        );
-                    }
-                    return;
-                }
-                r.borrow_mut().fields = fields.into();
-            }
-        }
-    }
-
     /// [`run_page_ui`](Self::run_page_ui); `field`: the call had a field argument (`Page.RunModal(Id, Rec, Rec.Field)`).
     /// With no handler for the page the field changes nothing: the unhandled-UI error is the same as without it
     /// (corpus errors/last-error/P70_06RunModalField.al), and with a TestPage handler neither (P106RunStatic.al).
@@ -2902,7 +2862,8 @@ impl Session {
         // A plain `TestPage.Close()` in the handler of a modal page: RunModal raises; the static RunModal of a Dialog page, with
         // and without a record (ui-handlers/CbHandlerTests.al:181 ModalHandler_CallsClose_RunModalOutcome), and a Page
         // variable's RunModal of a Card given SetRecord, whose Rec is the blank record without filters afterwards
-        // (pages/currpage/UnopenedCurrPage.al:273 Update_Then_RunModal_Card_HandlerCloses `rec-after-close`).
+        // (pages/currpage/UnopenedCurrPage.al:273 Update_Then_RunModal_Card_HandlerCloses `rec-after-close`), and a lookup List
+        // after an open over an empty view (`empty_open_test_close_measured`).
         let closed_in_handler = st.borrow_mut().close.take_test_closed_in_handler();
         if modal && closed_in_handler && !self.relation_closed_in_handler(&st) {
             let page_type = self.engine.object_facts[st.borrow().object as usize]
@@ -2911,7 +2872,7 @@ impl Session {
             let pinned = matches!(
                 (page_type.as_str(), st.borrow().modal_run),
                 ("standarddialog", ModalRun::Static) | ("card", ModalRun::Variable)
-            );
+            ) || self.empty_open_test_close_measured(&st)?;
             if !pinned {
                 return unsupported(
                     "a TestPage.Close() in a ModalPageHandler of a page type or run other than a static RunModal of a StandardDialog or a Page variable's RunModal of a Card (not pinned)",

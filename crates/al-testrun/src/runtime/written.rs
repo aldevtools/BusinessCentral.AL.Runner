@@ -2003,7 +2003,7 @@ mod tests {
     }
 
     // One walk of several roots gives what a walk of each root gives, joined: the questions asked of the tests of a
-    // codeunit together (`corpus.rs` `tests_take_numbers`, `reaches_session_storage`) get the answer of asking each.
+    // codeunit together (`corpus.rs` `tests_take_numbers`) get the answer of asking each.
     #[test]
     fn the_union_walk_joins_the_facts_of_each_root() {
         let src = "
