@@ -17,7 +17,7 @@ use super::insert_delete_xrec::CallKind;
 use crate::Session;
 use al_builtins::record_op::RecordOp;
 use al_ir::ObjKind;
-use std::ops::RangeInclusive;
+use std::ops::RangeBounds;
 
 /// The Microsoft tables of the cells, by id: Sales Header (36), Sales Line (37), Item (27), Location (14), Purchase Header (38),
 /// Vendor (23) and Sales Invoice Header (112) (XRecMsTablesTests.al:109-612). Each cell ran the table with the table extensions
@@ -65,13 +65,16 @@ impl ExtLayout {
 ///   or four on Item, as the corpus app set holds them).
 ///
 /// On a table of [`MEASURED_1829_TABLES`] both only with one declaring extension per app and insert or delete trigger: in
-/// the cells one main-app extension declares them (54210-54216), and `ext_validate_order.rs` `cross_app_order` gives the
-/// cells' order (app by dependency) only for one per app; with two, main's id order runs (review of PR 9995 r1, H1).
+/// the cells one main-app extension declares them (54210-54216), and no cell on those tables has two declaring extensions
+/// in one app (review of PR 9995 r1, H1), so such a layout stays outside every layout here.
 ///
-/// - On another table, four apps placed as XApp B, D, C and the main app, one to three extensions in each, where
-///   `ext_validate_order.rs` serves the order of every insert and delete trigger of the table's extensions (`orders_served`,
-///   `Session::ext_trigger_order_measured`): "XA XSM Many8" and "XA XSM Many10" (:637-738, two extensions in each app, and
-///   three in XApp B and the main app, every one declaring OnBeforeInsert, OnAfterInsert and OnAfterDelete).
+/// - On another table, three or four apps placed as in the cells ([`placed_as_cells`]), any number of extensions in each,
+///   where `ext_validate_order.rs` serves the order of every insert and delete trigger of the table's extensions
+///   (`orders_served`, `Session::ext_trigger_order_measured`): "XA XSM Many8" and "XA XSM Many10" (:637-738), and the cells
+///   of the probe of al-runner PR 10249 (XRecExtOrderTests.al, every extension declaring OnBeforeInsert, OnAfterInsert and
+///   OnAfterDelete :40-:517, one extension declaring OnAfterInsert and OnAfterDelete :545-:564, one per app also declaring
+///   OnInsert and OnDelete :586-:624): xRec in every extension trigger is the caller's record on an insert, also after the
+///   table's OnInsert set a field of Rec, and the record as read on a delete.
 ///
 /// Every other layout keeps main's answer.
 pub(super) fn layout_measured(
@@ -83,18 +86,38 @@ pub(super) fn layout_measured(
     let apps = &layout.exts;
     let up_to_four = (1..=4).contains(&layout.extensions());
     if !microsoft_1829 {
-        return up_to_four || orders_served && placed_as_b_d_c_main(apps, 1..=3, 1..=3, depends);
+        return up_to_four || orders_served && placed_as_cells(apps, depends);
     }
     let one_declaring_per_app = layout.declaring.iter().all(|&(_, n)| n == 1);
     one_declaring_per_app && (up_to_four || placed_as_b_d_c_main(apps, 1..=1, 1..=4, depends))
+}
+
+/// Three or four apps placed as in the cells of more than four extensions on a table outside the 1829 tables, any number of
+/// extensions in each: XApp B, D, C and the main app ([`placed_as_b_d_c_main`]), or three of them, B, D and C (C depends
+/// on both, which do not depend on each other) or D, C and the main app (the main app depends on C, C on D). The probe of
+/// al-runner PR 10249, corpus branch probe-10249-ext-order-shapes, XRecExtOrderTests.al: ThreeApps :83, ThreeAppsMain
+/// :126, Mixed :169, OneInMain :212, ManyPerApp :345, XOneEach :431, XMixed :485; B and D are alike for the dependencies.
+fn placed_as_cells(apps: &[(u32, usize)], depends: impl Fn(u32, u32) -> bool) -> bool {
+    let dep = |x: usize, y: usize| depends(apps[x].0, apps[y].0);
+    match apps.len() {
+        4 => placed_as_b_d_c_main(apps, 1.., 1.., &depends),
+        3 => [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+            .iter()
+            .any(|&[x, y, z]| {
+                let b_d_c = dep(z, x) && dep(z, y) && !dep(x, y) && !dep(y, x);
+                let d_c_main = dep(z, y) && dep(y, x);
+                b_d_c || d_c_main
+            }),
+        _ => false,
+    }
 }
 
 /// Four apps placed as XApp B, D, C and the main app of [`layout_measured`], `dependency` extensions in each of B, D and C,
 /// `main` in the main app.
 fn placed_as_b_d_c_main(
     apps: &[(u32, usize)],
-    dependency: RangeInclusive<usize>,
-    main: RangeInclusive<usize>,
+    dependency: impl RangeBounds<usize>,
+    main: impl RangeBounds<usize>,
     depends: impl Fn(u32, u32) -> bool,
 ) -> bool {
     if apps.len() != 4 {
@@ -268,9 +291,21 @@ mod tests {
         assert!(!layout_measured(&layout([3, 2, 2, 3]), false, false, cell_apps));
         assert!(layout_measured(&layout([2, 2, 2, 2]), false, true, cell_apps));
         assert!(layout_measured(&layout([3, 2, 2, 3]), false, true, cell_apps));
-        assert!(!layout_measured(&layout([4, 2, 2, 2]), false, true, cell_apps));
-        assert!(!layout_measured(&layout([2, 2, 2, 4]), false, true, cell_apps));
+        // The probe of al-runner PR 10249 (XRecExtOrderTests.al): one extension next to several (XOneEach :431, XMixed
+        // :485, Mixed :169, OneInMain :212), four per app (ManyPerApp :345), three apps B, D, C (ThreeApps :83) and D, C,
+        // the main app (ThreeAppsMain :126).
+        assert!(layout_measured(&layout([1, 1, 1, 2]), false, true, cell_apps));
+        assert!(layout_measured(&layout([1, 2, 1, 3]), false, true, cell_apps));
+        assert!(layout_measured(&layout([1, 2, 1, 2]), false, true, cell_apps));
+        assert!(layout_measured(&layout([2, 2, 2, 1]), false, true, cell_apps));
+        assert!(layout_measured(&layout([4, 4, 4, 4]), false, true, cell_apps));
+        assert!(layout_measured(&layout([2, 2, 2, 0]), false, true, cell_apps));
+        assert!(layout_measured(&layout([0, 2, 2, 2]), false, true, cell_apps));
+        assert!(layout_measured(&layout([2, 0, 2, 2]), false, true, cell_apps));
+        assert!(!layout_measured(&layout([0, 2, 2, 2]), false, false, cell_apps));
+        // Apps no cell places so: B, D and the main app; two apps with more than four.
         assert!(!layout_measured(&layout([3, 3, 0, 3]), false, true, cell_apps));
+        assert!(!layout_measured(&layout([0, 3, 3, 0]), false, true, cell_apps));
         assert!(!layout_measured(&layout([2, 2, 2, 2]), false, true, |a, b| a == 3 && b < 3));
         // On a 1829 table the served order does not widen the layouts.
         assert!(!layout_measured(&layout([2, 2, 2, 2]), true, true, cell_apps));

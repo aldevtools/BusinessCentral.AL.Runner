@@ -169,3 +169,393 @@ tableextension 50312 "NB C XRecOnIns C2" extends "NB ETO XRecOnIns"
     end;
 
 }
+
+tableextension 50313 "NB C ThreeApps C1" extends "NB ETO ThreeApps"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.BI');
+    end;
+}
+
+tableextension 50314 "NB C ThreeApps C2" extends "NB ETO ThreeApps"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.BI');
+    end;
+}
+
+tableextension 50315 "NB C ThreeAppsMain C1" extends "NB ETO ThreeAppsMain"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.BI');
+    end;
+}
+
+tableextension 50316 "NB C ThreeAppsMain C2" extends "NB ETO ThreeAppsMain"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.BI');
+    end;
+}
+
+tableextension 50317 "NB C OneInMain C1" extends "NB ETO OneInMain"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.BI');
+    end;
+}
+
+tableextension 50318 "NB C OneInMain C2" extends "NB ETO OneInMain"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.BI');
+    end;
+}
+
+tableextension 50319 "NB C Interleaved C1" extends "NB ETO Interleaved"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.BI');
+    end;
+}
+
+tableextension 50320 "NB C Interleaved C2" extends "NB ETO Interleaved"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.BI');
+    end;
+}
+
+tableextension 50321 "NB C XOneEach C1" extends "NB ETO XOneEach"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.BI');
+    end;
+
+    trigger OnAfterInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.AI=' + xRec.Name);
+    end;
+
+    trigger OnAfterDelete()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.AD=' + xRec.Name);
+    end;
+}
+
+tableextension 50322 "NB C XMixed C1" extends "NB ETO XMixed"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.BI');
+    end;
+
+    trigger OnAfterInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.AI=' + xRec.Name);
+    end;
+
+    trigger OnAfterDelete()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.AD=' + xRec.Name);
+    end;
+}
+
+tableextension 50323 "NB C XOneDeclares C1" extends "NB ETO XOneDeclares"
+{
+}
+
+tableextension 50324 "NB C XOneDeclares C2" extends "NB ETO XOneDeclares"
+{
+}
+
+tableextension 50325 "NB C XOnePerAppOnIns C1" extends "NB ETO XOnePerAppOnIns"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.BI');
+    end;
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.I');
+    end;
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.D');
+    end;
+
+    trigger OnAfterInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.AI=' + xRec.Name);
+    end;
+
+    trigger OnAfterDelete()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.AD=' + xRec.Name);
+    end;
+}
+
+tableextension 50326 "NB C XOnePerAppOnIns C2" extends "NB ETO XOnePerAppOnIns"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.BI');
+    end;
+
+    trigger OnAfterInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.AI=' + xRec.Name);
+    end;
+
+    trigger OnAfterDelete()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.AD=' + xRec.Name);
+    end;
+}
+
+tableextension 50327 "NB C XThreeApps C1" extends "NB ETO XThreeApps"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.BI');
+    end;
+
+    trigger OnAfterInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.AI=' + xRec.Name);
+    end;
+
+    trigger OnAfterDelete()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.AD=' + xRec.Name);
+    end;
+}
+
+tableextension 50328 "NB C XThreeApps C2" extends "NB ETO XThreeApps"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.BI');
+    end;
+
+    trigger OnAfterInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.AI=' + xRec.Name);
+    end;
+
+    trigger OnAfterDelete()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.AD=' + xRec.Name);
+    end;
+}
+
+tableextension 50329 "NB C XThreeAppsMain C1" extends "NB ETO XThreeAppsMain"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.BI');
+    end;
+
+    trigger OnAfterInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.AI=' + xRec.Name);
+    end;
+
+    trigger OnAfterDelete()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.AD=' + xRec.Name);
+    end;
+}
+
+tableextension 50330 "NB C XThreeAppsMain C2" extends "NB ETO XThreeAppsMain"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.BI');
+    end;
+
+    trigger OnAfterInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.AI=' + xRec.Name);
+    end;
+
+    trigger OnAfterDelete()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.AD=' + xRec.Name);
+    end;
+}
+
+tableextension 50331 "NB C XFourInMain C1" extends "NB ETO XFourInMain"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.BI');
+    end;
+
+    trigger OnAfterInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.AI=' + xRec.Name);
+    end;
+
+    trigger OnAfterDelete()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.AD=' + xRec.Name);
+    end;
+}
+
+tableextension 50332 "NB C XTwoApps C1" extends "NB ETO XTwoApps"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.BI');
+    end;
+
+    trigger OnAfterInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.AI=' + xRec.Name);
+    end;
+
+    trigger OnAfterDelete()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C1.AD=' + xRec.Name);
+    end;
+}
+
+tableextension 50333 "NB C XTwoApps C2" extends "NB ETO XTwoApps"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.BI');
+    end;
+
+    trigger OnAfterInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.AI=' + xRec.Name);
+    end;
+
+    trigger OnAfterDelete()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C2.AD=' + xRec.Name);
+    end;
+}
+
+tableextension 50334 "NB C XTwoApps C3" extends "NB ETO XTwoApps"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C3.BI');
+    end;
+
+    trigger OnAfterInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C3.AI=' + xRec.Name);
+    end;
+
+    trigger OnAfterDelete()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('C3.AD=' + xRec.Name);
+    end;
+}
