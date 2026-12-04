@@ -1168,7 +1168,7 @@ impl Session {
         d.failed_insert_id = s.failed_insert_id;
         // SetLoadFields comes over with Copy (record/crud/RcAMisc.al:SetLoadFields_Copy_And_Assignment).
         d.load.request = s.load.request;
-        d.load.flow_only = s.load.flow_only;
+        d.load.empty_served = s.load.empty_served;
         d.load.buffer = s.load.buffer;
         d.load.partial = s.load.partial;
         if share && s.temporary {

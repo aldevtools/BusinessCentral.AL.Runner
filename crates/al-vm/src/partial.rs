@@ -152,8 +152,9 @@ impl Session {
                 Some(RowCacheRequest::Assumed)
             }
             // SetLoadFields of FlowFields or FlowFilters only (corpus PR 1951 List_FlowFieldOnly :197-210,
-            // List_FlowFilterOnly :213-226), not RecordRef.SetLoadFields(0).
-            [] if r.load.flow_only => Some(RowCacheRequest::Assumed),
+            // List_FlowFilterOnly :213-226), or an empty list RecordRef.SetTable handed on (SetTable_AfterFullGet_ItemNet_RecRefClear
+            // :430-447, _ItemAmount_RecRefClear :489-506); not the RecordRef's own SetLoadFields(0).
+            [] if r.load.empty_served => Some(RowCacheRequest::Assumed),
             _ => None,
         }
     }

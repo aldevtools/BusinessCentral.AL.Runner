@@ -28,7 +28,8 @@ table 51171 "NR4 Entry"
 // Row cache after a full Get through another variable, for a SetLoadFields list of only FlowFields or only FlowFilters:
 // every field reads loaded on BC 27, 28 and 29 (corpus PR 1951 List_FlowFieldOnly :197-210, List_FlowFilterOnly :213-226),
 // served on load-fields-full-get-row. RecordRef.SetLoadFields(0) and an AddLoadFields after the list keep main's answer;
-// RecordRef.SetTable leaves the target its own list (main's model of SetTable, not measured for any list).
+// RecordRef.SetTable hands the target the RecordRef's list; an empty one it hands on reads loaded after the full Get
+// (corpus PR 1951 SetTable_AfterFullGet_ItemNet_RecRefClear; the row's name is from round 4).
 // A read that main answers Yes from the fields in hand stays clean.
 codeunit 51172 "NR4 RowCache"
 {

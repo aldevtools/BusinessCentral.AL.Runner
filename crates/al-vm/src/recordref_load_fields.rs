@@ -108,7 +108,7 @@ impl Session {
                 if zero && positions.is_empty() && method == "SetLoadFields" {
                     let mut r = rec.borrow_mut();
                     r.load.request = Some(Vec::new());
-                    r.load.flow_only = false;
+                    r.load.empty_served = false;
                     return Ok(Value::Null);
                 }
                 // AddLoadFields(0) adds nothing; it is not the call without fields, which goes back to the full load
