@@ -1,7 +1,8 @@
-//! The pages of the cells of `part_kept_view.rs`, line for line as `pinned_body.rs` renders them (corpus PR 1924,
-//! pages/parts/PartRefillCurrRec.al, open; the reporter's repro of al-runner issue 10255 reads as the probe's card and part
-//! under other names). Name slots: `«T»` the host's table, `«P»` the part page, `«L»` the part's table, `«V»` the name of the
-//! Refill parameter. Entry point: `Session::kept_view_pages`.
+//! The pages of the cells of `part_kept_view.rs`, line for line as `pinned_body.rs` renders them, by what the cells measured
+//! (`PartCells`; corpus PR 1924 and corpus PR 1953, pages/parts/PartRefillCurrRec.al; the reporter's repro of al-runner
+//! issue 10255 reads as the probe's card and part under other names). Name slots: `«T»` the host's table, `«P»` the part page,
+//! `«L»` the part's table, `«V»` the name of the Refill parameter, `«G»` the logging codeunit. Entry point:
+//! `Session::part_cell_pages`.
 
 use super::pinned_body::{Callees, Names, callees_with_calls_are, page_is, table_is};
 use super::*;
@@ -54,6 +55,42 @@ const ACTION_CARD: [&str; 13] = [
     CARD[11],
 ];
 
+/// Page 91150 "PG PRC Log Card" (PartRefillCurrRec.al:436) over page 91149 "PG PRC Log Lines": the card logs its row triggers
+/// and the field's OnValidate through codeunit 91151 "PG PRC Log" (slot `«G»`). Without its last line, page 91153 "PG PRC Log
+/// Plain Card" (:521), the logging card without OnAfterGetCurrRecord.
+const LOG_CARD: [&str; 12] = [
+    CARD[0],
+    CARD[1],
+    CARD[2],
+    CARD[3],
+    CARD[4],
+    CARD[5],
+    CARD[6],
+    CARD[7],
+    "  trigger onvalidate: var PGPRCLog: Codeunit \"«G»\"; begin PGPRCLog.Add((('VAL(' + Rec.\"No.\") + ')')); \
+     CurrPage.Lines.Refill(Rec); end",
+    PART_CONTROL,
+    "trigger onaftergetrecord: var PGPRCLog: Codeunit \"«G»\"; begin PGPRCLog.Add((('AGR(' + Rec.\"No.\") + ')')); if \
+     (Rec.\"No.\" <> RefilledItemNo) then begin RefilledItemNo := Rec.\"No.\"; CurrPage.Lines.Refill(Rec); end; end",
+    "trigger onaftergetcurrrecord: var PGPRCLog: Codeunit \"«G»\"; begin PGPRCLog.Add((('AGCR(' + Rec.\"No.\") + ')')); end",
+];
+
+/// The Refill of page 91149 "PG PRC Log Lines": `REFILL` with the part's filter groups 4 and 0 logged before and after its
+/// Reset, and its row count before its `CurrPage.Update(false)`.
+const LOG_REFILL: &str = "\"«P»\".Refill: var PGPRCLog: Codeunit \"«G»\"; begin PGPRCLog.Add(((('RF(' + «V».\"No.\") + ')') + \
+     LinkFilters())); Rec.Reset(); PGPRCLog.Add(('reset' + LinkFilters())); Rec.SetRange(field#0, «V».\"No.\"); \
+     Rec.DeleteAll(); Rec.Init(); Rec.\"Item No.\" := «V».\"No.\"; Rec.\"Line No.\" := 10000; Rec.\"Show Line\" := true; \
+     Rec.\"Show Component Line\" := true; Rec.\"Hide Line by Filter\" := false; Rec.Insert(); Rec.SetRange(field#2, true); \
+     Rec.SetRange(field#3, true); Rec.SetRange(field#4, false); PGPRCLog.Add(('n=' + Format(Rec.Count()))); \
+     CurrPage.Update(false); end";
+
+/// The log part's LinkFilters, which reads the filter of groups 4 and 0 on "Item No.", and the log codeunit's Add.
+const LOG_CALLEES: [&str; 2] = [
+    "\"«P»\".LinkFilters: var Group4: Text; Group0: Text; begin Rec.FilterGroup(4); Group4 := Rec.GetFilter(field#0); \
+     Rec.FilterGroup(0); Group0 := Rec.GetFilter(field#0); exit((((('[g4=' + Group4) + ',g0=') + Group0) + ']')); end",
+    "\"«G»\".Add: begin Entries := (Entries + (Entry + ';')); end",
+];
+
 /// Table 91141 "PG PRC Host", the hosts' table.
 const HOST_TABLE: [&str; 4] = [
     "DataClassification = SystemMetadata",
@@ -100,53 +137,97 @@ const UPDATE_TRUE: &str = "CurrPage.Update(true); end";
 /// as CustomerContent.
 const REPORTER_CLASS: &str = "DataClassification = CustomerContent";
 
-/// A measured cell's pages: the host's lines, the part's lines, the end of the part's `REFILL`, and the host's and the
-/// part's table lines.
-type Shape<'a> = (&'a [&'a str], &'a [&'a str], &'a str, (&'a [&'a str], &'a [&'a str]));
+/// The pages a cell measured, by what it measured (`Session::part_cell_pages`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PartCells {
+    /// A host move that sets a kept view back (`kept_view_at_host_move`): every card with OnAfterGetCurrRecord of the probe.
+    KeptView,
+    /// The open of the logging card with OnAfterGetCurrRecord (page 91150 over 91149), which sets the part's filters back to
+    /// the view it opened with (`opened_view_at_host_open`), and the link after its field's refill (`link_again_after_refill`).
+    LogCard,
+    /// The logging card without OnAfterGetCurrRecord (page 91153 over 91149): the link after its field's refill.
+    LogPlainCard,
+}
+
+/// A measured cell's pages: the host's lines, the part's lines, the lines of the part procedures the host calls (with what
+/// they call), and the host's and the part's table lines.
+struct Shape {
+    host: Vec<&'static str>,
+    part: Vec<&'static str>,
+    procedures: Vec<String>,
+    tables: (Vec<&'static str>, Vec<&'static str>),
+}
+
+impl Shape {
+    fn new(host: &[&'static str], part: &[&'static str], procedures: Vec<String>) -> Self {
+        Shape {
+            host: host.to_vec(),
+            part: part.to_vec(),
+            procedures,
+            tables: (HOST_TABLE.to_vec(), ROW_TABLE.to_vec()),
+        }
+    }
+}
 
 impl Session {
-    /// Whether `host` and its part `child` (control `idx`) are the pages of a cell over its tables, compared line for line
-    /// with the part procedure the host calls.
-    pub(super) fn kept_view_pages(&self, host: &St, idx: usize, child: &St) -> bool {
+    /// Whether `host` and its part `child` (control `idx`) are the pages of a cell of kind `cells` over its tables, compared
+    /// line for line with the part procedures the host calls.
+    pub(super) fn part_cell_pages(&self, host: &St, idx: usize, child: &St, cells: PartCells) -> bool {
         let engine = self.engine();
         let host_object = host.borrow().object as usize;
         let part_object = child.borrow().object as usize;
-        if page_of(&engine, host).controls[idx].part_page != Some(part_object) {
+        if page_of(&engine, host).controls[idx].part_page != Some(part_object)
+            || !self.has_source(host)
+            || !self.has_source(child)
+        {
             return false;
         }
         let host_table = self.page_rec(host).borrow().table as usize;
         let part_table = self.page_rec(child).borrow().table as usize;
-        let mut quiet_card = CARD.to_vec();
-        quiet_card.splice(9..9, QUIET_FIELD);
-        let mut wide_card = CARD.to_vec();
-        wide_card.insert(7, WIDE_FIELD);
-        let stored_part: Vec<&str> = TEMPORARY_PART.into_iter().filter(|l| *l != TEMPORARY_PART[2]).collect();
-        let mut reporter_host = HOST_TABLE;
-        reporter_host[0] = REPORTER_CLASS;
-        let mut reporter_row = ROW_TABLE;
-        reporter_row[0] = REPORTER_CLASS;
-        let probe_tables = (&HOST_TABLE[..], &ROW_TABLE[..]);
-        // One row per measured page pair, each with its refill's end and its tables.
-        let shapes: [Shape; 7] = [
-            (&CARD, &TEMPORARY_PART, UPDATE_FALSE, probe_tables),
-            (&CARD, &stored_part, UPDATE_FALSE, probe_tables),
-            (&quiet_card, &TEMPORARY_PART, UPDATE_FALSE, probe_tables),
-            (&wide_card, &TEMPORARY_PART, UPDATE_FALSE, probe_tables),
-            (&ACTION_CARD, &TEMPORARY_PART, UPDATE_FALSE, probe_tables),
-            (&CARD, &TEMPORARY_PART, UPDATE_TRUE, probe_tables),
-            (&CARD, &TEMPORARY_PART, UPDATE_FALSE, (&reporter_host, &reporter_row)),
-        ];
-        shapes.iter().any(
-            |&(host_lines, part_lines, update, (host_table_lines, part_table_lines))| {
-                let refill = format!("{REFILL}{update}");
-                let mut names = Names::default();
-                let mut callees: Callees = Vec::new();
-                page_is(&engine, host_object, host_lines, &mut callees, &mut names)
-                    && page_is(&engine, part_object, part_lines, &mut Vec::new(), &mut names)
-                    && table_is(&engine, host_table, host_table_lines, &mut Vec::new(), &mut names)
-                    && table_is(&engine, part_table, part_table_lines, &mut Vec::new(), &mut names)
-                    && callees_with_calls_are(&engine, &callees, &[refill.as_str()], &mut names)
-            },
-        )
+        cell_shapes(cells).iter().any(|shape| {
+            let want: Vec<&str> = shape.procedures.iter().map(String::as_str).collect();
+            let mut names = Names::default();
+            let mut callees: Callees = Vec::new();
+            page_is(&engine, host_object, &shape.host, &mut callees, &mut names)
+                && page_is(&engine, part_object, &shape.part, &mut Vec::new(), &mut names)
+                && table_is(&engine, host_table, &shape.tables.0, &mut Vec::new(), &mut names)
+                && table_is(&engine, part_table, &shape.tables.1, &mut Vec::new(), &mut names)
+                && callees_with_calls_are(&engine, &callees, &want, &mut names)
+        })
+    }
+}
+
+/// One row per measured page pair of `cells`, each with its part procedures and its tables.
+fn cell_shapes(cells: PartCells) -> Vec<Shape> {
+    let refill = |update: &str| vec![format!("{REFILL}{update}")];
+    let logs = || {
+        let mut v = vec![LOG_REFILL.to_string()];
+        v.extend(LOG_CALLEES.iter().map(|l| l.to_string()));
+        v
+    };
+    match cells {
+        PartCells::KeptView => {
+            let mut quiet_card = CARD.to_vec();
+            quiet_card.splice(9..9, QUIET_FIELD);
+            let mut wide_card = CARD.to_vec();
+            wide_card.insert(7, WIDE_FIELD);
+            let stored_part: Vec<&str> = TEMPORARY_PART.into_iter().filter(|l| *l != TEMPORARY_PART[2]).collect();
+            let mut reporter = Shape::new(&CARD, &TEMPORARY_PART, refill(UPDATE_FALSE));
+            reporter.tables.0[0] = REPORTER_CLASS;
+            reporter.tables.1[0] = REPORTER_CLASS;
+            vec![
+                Shape::new(&CARD, &TEMPORARY_PART, refill(UPDATE_FALSE)),
+                Shape::new(&CARD, &stored_part, refill(UPDATE_FALSE)),
+                Shape::new(&quiet_card, &TEMPORARY_PART, refill(UPDATE_FALSE)),
+                Shape::new(&wide_card, &TEMPORARY_PART, refill(UPDATE_FALSE)),
+                Shape::new(&ACTION_CARD, &TEMPORARY_PART, refill(UPDATE_FALSE)),
+                Shape::new(&CARD, &TEMPORARY_PART, refill(UPDATE_TRUE)),
+                reporter,
+                // GoToRecord_LogCard_RefillOnI1_LogsKeptView `first=no row`.
+                Shape::new(&LOG_CARD, &TEMPORARY_PART, logs()),
+            ]
+        }
+        PartCells::LogCard => vec![Shape::new(&LOG_CARD, &TEMPORARY_PART, logs())],
+        PartCells::LogPlainCard => vec![Shape::new(&LOG_CARD[..11], &TEMPORARY_PART, logs())],
     }
 }
