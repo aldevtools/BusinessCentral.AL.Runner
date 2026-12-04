@@ -38,9 +38,10 @@
 //! `Session::run_insert_delete_table_trigger`.
 
 use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
-use super::insert_delete_cells::CellReads;
+use super::insert_delete_cells::{CellReads, ExtLayout, TableSet, layout_measured};
 use super::write_call_xrec::WriteCallGuard;
 use crate::Session;
+use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -53,6 +54,15 @@ use std::rc::Rc;
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger of a measured call.
 pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's insert or delete trigger: only its fields, Format, GetFilters, MarkedOnly, CurrentKey, Count, Get and an assignment of Rec into it are measured";
+
+/// The Microsoft tables whose extensions' insert and delete triggers the probes measure, by id and publisher "Microsoft" (main's
+/// match; that a table of these ids in another Microsoft-published app also matches is runner issue 10027): Customer
+/// (18), Payment Terms (3) and Payment Method (289) (corpus PR 1812, XRecPartialMsTests.al), Standard Text (7), Warehouse
+/// Class (7304) and Special Equipment (7305) (corpus PR 1802, XRecMsMultiCustTests.al and XRecMsMultiAppsTests.al). The
+/// list names the measured tables only: every table gave the caller's record, whatever its own `OnInsert` and `OnDelete`
+/// do to Rec, but no cell measures another table's body. The tables of corpus PR 1829 are in `insert_delete_cells.rs`
+/// (`MEASURED_1829_TABLES`), matched by Base Application's app id.
+const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
 
 /// The measured calls still running (`Session::insert_delete_calls`), newest last. A [`CallXRec`] removes its own entry when
 /// it is dropped.
@@ -90,6 +100,9 @@ pub(crate) struct LiveCall {
     changed: Cell<bool>,
     /// Some code of the table or of its extensions names xRec (`table_code_names_xrec`): only then can a served xRec be read.
     xrec_named: bool,
+    /// The table and its extensions are placed as in a cell main served (`Session::placement_pinned`); read only while
+    /// `xrec_named`.
+    placement_pinned: bool,
 }
 
 impl LiveCall {
@@ -306,6 +319,7 @@ impl Session {
         let caller = delete_all.unwrap_or(rec);
         self.write_call_miss(kind, of_al, table, caller, delete_all.is_some())?;
         let xrec_named = self.table_code_names_xrec(table);
+        let placement_pinned = xrec_named && self.placement_pinned(t);
         let touched = Rc::new(Cell::new(false));
         let handle = Rc::as_ptr(rec) as usize;
         let cell = CellReads {
@@ -332,6 +346,7 @@ impl Session {
             touched,
             changed: Cell::new(false),
             xrec_named,
+            placement_pinned,
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
         let write = self.push_write_call(kind, rec, live.fields.clone());
@@ -341,6 +356,80 @@ impl Session {
             calls: self.insert_delete_calls.clone(),
             watch: self.ext_before_watch.clone(),
         })
+    }
+
+    /// The table and its extensions are placed as in a measured cell: the table in a known app, outside Microsoft's apps
+    /// (XApp A or the app under test: XRecInsDelObjects.al, XRecPartialObjects.al, XrwXaObjects.al) or one of
+    /// [`MEASURED_MICROSOFT_TABLES`] and `insert_delete_cells.rs` `MEASURED_1829_TABLES`; its extensions (on the latter tables
+    /// apart from the ones the table's own app ships) in a layout of `insert_delete_cells.rs` `layout_measured`, each in the app
+    /// under test (XRecInsDelObjects.al 76381 and 76384, `LT XRW M *`, `LT XRM Three`) or in a known dependency app outside
+    /// Microsoft's that is not the table's app (XApp B, C and D, XRecPartialDepTests.al; XApp A, which holds the tables,
+    /// declares no extension), or the placement of a table and an extension in one dependency app (`Session::same_dep_cell`,
+    /// XRecSameDepTests.al). Each extension may declare any of the six insert and delete triggers or none
+    /// (XRecPartialDepTests.al header: one, none, some or all six give the same xRec). Main served the xRec of these
+    /// placements; outside them the extensions' order rests on `same-app-table-ext-order-by-id` where code names xRec
+    /// ([`Self::run_insert_delete_ext_trigger`]).
+    fn placement_pinned(&self, t: &TableDef) -> bool {
+        let table = t.object as usize;
+        let objects = &self.engine.program.objects;
+        let app_info = |app: u32| self.engine.program.apps.get(app as usize);
+        let under_test = |app: u32| app_info(app).is_some_and(|a| !a.dependency);
+        let o = &objects[table];
+        let microsoft = self.of_microsoft_app(o.app);
+        let of_1829 = self.of_1829(table);
+        let table_measured = (app_info(o.app).is_some() && !microsoft)
+            || of_1829
+            || (microsoft && o.id.is_some_and(|id| MEASURED_MICROSOFT_TABLES.contains(&id)));
+        let ext_measured = |e: usize| {
+            let app = objects[e].app;
+            let other_dependency =
+                app_info(app).is_some_and(|a| a.dependency) && !self.of_microsoft_app(app) && app != o.app;
+            under_test(app) || other_dependency
+        };
+        let exts = o.table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
+        let mut layout = ExtLayout::default();
+        let mut placed = true;
+        for &e in exts {
+            let app = objects[e].app;
+            if of_1829 && app == o.app {
+                // The table's own app's extensions (Base Application's "Mfg. Location", "Asm. Item", ...): every 1829 cell
+                // on that table ran with them.
+                continue;
+            }
+            placed &= ext_measured(e);
+            layout.add(app);
+        }
+        if of_1829 {
+            for name in MEASURED_CROSS_APP_TRIGGERS {
+                for (e, _) in self.ext_triggers(t, name) {
+                    let app = objects[e].app;
+                    if app != o.app {
+                        layout.declares(app, name);
+                    }
+                }
+            }
+        }
+        // Whether the layout is measured rests on an implied dependency where it differs without them (`app_graph.rs`).
+        let table_set = if of_1829 {
+            TableSet::Of1829
+        } else if microsoft {
+            TableSet::MeasuredMicrosoft
+        } else {
+            TableSet::OutsideMicrosoft
+        };
+        let orders_served = || {
+            MEASURED_CROSS_APP_TRIGGERS
+                .iter()
+                .all(|name| self.ext_trigger_order_measured(t, name))
+        };
+        let layout_measured = || {
+            (self.engine.events.apps).answer(|graph| {
+                layout_measured(&layout, table_set, orders_served, |a, b| {
+                    graph.depends_directly(a as usize, b as usize)
+                })
+            })
+        };
+        table_measured && placed && layout_measured() || self.same_dep_cell(table)
     }
 
     /// The call runs in a `[Test]` method or in procedures it called: from the newest `[Test]` method frame up, every frame runs a
@@ -443,11 +532,10 @@ impl Session {
             Err(miss) => return self.run_ext_trigger_unmeasured_xrec(t, name, rec, *miss),
         };
         let live = &call.live;
-        // Main refused xRec of these triggers outside its placements; the run then rests on the order of those that hold
-        // code too (review of PR 10203 r3, H1). Without code naming xRec the run is main's.
-        if live.xrec_named {
-            self.note_same_app_code_order(t, name);
-        }
+        // Outside the placements main served, main refused a read of these triggers' xRec; a test that reads one rests on
+        // the order of the triggers that hold code (review of PR 10203 r3, H1), so the read marks it. A test that reads none
+        // runs as on main.
+        let order_on_read = live.xrec_named && !live.placement_pinned && self.same_app_code_order_assumed(t, name);
         for (o, r) in self.ext_triggers_in_order(t, name) {
             let miss = Self::call_miss_now(live, rec);
             let measured = miss.is_ok();
@@ -457,6 +545,9 @@ impl Session {
                 Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec())
             };
             x.borrow_mut().unpinned_buffer = Some(miss.map_or_else(ExtXrecMiss::mark, |()| XREC_OF_INSERT_DELETE_CALL));
+            if measured && order_on_read {
+                x.borrow_mut().buffer_assumption = Some(Assumption::SameAppTableExtOrderById);
+            }
             if measured && !live.statement {
                 self.xrec_operation.note_delete_all_row_xrec();
             }

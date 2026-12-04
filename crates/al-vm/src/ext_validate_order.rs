@@ -160,6 +160,14 @@ impl Session {
         triggers
     }
 
+    /// Whether table-level trigger `name` of the extensions of `t` runs in an order a cell measures across apps
+    /// ([`Self::cross_app_order`]), or at most one extension declares it: the question the placement of
+    /// `records/insert_delete_xrec.rs` (`Session::placement_pinned`) asks for more than four extensions.
+    pub(crate) fn ext_trigger_order_measured(&self, t: &TableDef, name: &str) -> bool {
+        let triggers = self.ext_triggers(t, name);
+        triggers.len() <= 1 || self.cross_app_order(t, name, &triggers).is_some()
+    }
+
     /// `triggers` in the measured cross-app order of [`Self::ext_triggers_in_order`] with the assumption it runs through, or
     /// `None` (main's id order). Two kinds of order cell:
     /// - every app known, outside Microsoft's apps and not the table's app (XApp B, C, D and the test app; XApp A, which
@@ -168,9 +176,9 @@ impl Session {
     ///   [`MANY_PER_APP_TRIGGERS`] that every extension of the table declares, two to [`MOST_CROSS_APPS`] apps, more than
     ///   one in some app: app by app, in object id order within an app, whatever the names, the id ranges of the apps and
     ///   the table's app (corpus PR 1829 XRecMsTablesTests.al cells `Many8_*` and `Many10_*`; the probe of al-runner PR
-    ///   10249, corpus branch probe-10249-ext-order-shapes, XRecExtOrderTests.al: two apps :40, three :83 and :126, one
-    ///   extension next to several :169 and :212, Territory :255, interleaved ids :302, four per app :345, names against
-    ///   ids :388, one each in B, D and C :431 and :485);
+    ///   10249, corpus PR 1928, XRecExtOrderTests.al: two apps :40, three :83 and :126, one extension next to several
+    ///   :169 and :212, Territory :255, interleaved ids :302, four per app :345, names against ids :388, one each in B, D
+    ///   and C :431 and :485);
     /// - the table placed as in `records/same_dep_cell.rs` (an extension in the table's own dependency app, XApp A), every
     ///   extension of the table declaring the trigger, on an insert, modify, delete or rename trigger (corpus PR 1812
     ///   XRecSameDepTests.al header "Order": XApp A, XApp B, the test app; cells `SameAB*`, `SameABM*`;
@@ -218,13 +226,13 @@ impl Session {
         self.one_app_order(self.order_of_code(triggers).iter().map(|&(e, _)| e).collect())
     }
 
-    /// Notes the assumption where trigger `name` of the table extensions of `t` runs in the id order of two or three
-    /// extensions of one app whose trigger holds code ([`Self::same_app_code_order`]), outside the pinned pair: the
-    /// extension triggers of an insert or delete call whose table code names xRec (`records/insert_delete_xrec.rs`
-    /// `run_insert_delete_ext_trigger`; review of PR 10203 r3, H1). Every other run is flagged from main's declaring set
-    /// ([`Self::note_same_app_ext_order`]).
-    pub(crate) fn note_same_app_code_order(&self, t: &TableDef, name: &str) {
-        self.note_one_app_order(t, name, self.same_app_code_order(&self.ext_triggers(t, name)));
+    /// Whether trigger `name` of the table extensions of `t` runs in the id order of two or three extensions of one app
+    /// whose trigger holds code ([`Self::same_app_code_order`]) on the assumption, outside the pinned pair: asked for the
+    /// extension triggers of an insert or delete call outside the placements main served, whose xRec main refused to read
+    /// (`records/insert_delete_xrec.rs` `run_insert_delete_ext_trigger`; review of PR 10203 r3, H1). Every other run is
+    /// flagged from main's declaring set ([`Self::note_same_app_ext_order`]).
+    pub(crate) fn same_app_code_order_assumed(&self, t: &TableDef, name: &str) -> bool {
+        self.one_app_order_assumed(t, name, self.same_app_code_order(&self.ext_triggers(t, name)))
     }
 
     /// `exts` with what [`same_app_order`] knows of their order, when there are two or more and all are of one app.
@@ -275,20 +283,24 @@ impl Session {
         self.note_one_app_order(t, name, self.one_app_order(triggers.iter().map(|&(e, _)| e).collect()));
     }
 
-    /// Notes the assumption when the id order of `set` (two or more extensions of one app of table `t`, trigger `name`,
-    /// with what [`same_app_order`] knows of their order: [`Self::one_app_order`]) runs through it: assumed, or pinned
-    /// outside [`pinned_table_level_pair`].
+    /// Notes the assumption when the id order of `set` runs through it ([`Self::one_app_order_assumed`]).
     fn note_one_app_order(&self, t: &TableDef, name: &str, set: Option<(Vec<usize>, SameAppOrder)>) {
-        let Some((exts, order)) = set else { return };
+        if self.one_app_order_assumed(t, name, set) {
+            assume(Assumption::SameAppTableExtOrderById);
+        }
+    }
+
+    /// Whether the id order of `set` (two or more extensions of one app of table `t`, trigger `name`, with what
+    /// [`same_app_order`] knows of their order: [`Self::one_app_order`]) runs through the assumption: assumed, or pinned
+    /// outside [`pinned_table_level_pair`].
+    fn one_app_order_assumed(&self, t: &TableDef, name: &str, set: Option<(Vec<usize>, SameAppOrder)>) -> bool {
+        let Some((exts, order)) = set else { return false };
         let objects = &self.engine.program.objects;
         let table_in_ext_app = objects[t.object as usize].app == objects[exts[0]].app;
-        let assumed = match order {
+        match order {
             SameAppOrder::Pinned => !pinned_table_level_pair(name, table_in_ext_app),
             SameAppOrder::Assumed => true,
             SameAppOrder::Unknown => false,
-        };
-        if assumed {
-            assume(Assumption::SameAppTableExtOrderById);
         }
     }
 }

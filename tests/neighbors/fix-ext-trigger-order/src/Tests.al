@@ -2,7 +2,7 @@
 // ext_validate_order.rs, cross_app_order). App ids order XApp B before XApp D; XApp C depends on B and D; this app on A, B
 // and C. Object ids order B (502xx) before C (503xx) before D (504xx) before this app (505xx), so the visit order B, D, C,
 // this app differs from the id order. Each expected log is what BC gives in the cell named in the test's comment: corpus PR
-// 1829 XRecMsTablesTests.al, or the probe of PR 10249 (corpus branch probe-10249-ext-order-shapes, XRecExtOrderTests.al,
+// 1829 XRecMsTablesTests.al, or the probe of PR 10249 (corpus PR 1928, XRecExtOrderTests.al,
 // identical on BC 27.5, 28.5 and 29.0). A test without a cell keeps main's answer.
 codeunit 50590 "NB ETO Tests"
 {

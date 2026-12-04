@@ -113,7 +113,16 @@ impl WriteCall {
         self.xrecs.borrow_mut().push((Rc::downgrade(x), filters));
     }
 
-    /// Fills the blank xRec `x` of a procedure called on `rec` with the copy of the call and Rec's filters; registered.
+    /// Registers `x`, the xRec of a procedure called on Rec or of an OnValidate, as an xRec of the call that holds the copy
+    /// of the call: a read of its buffer marks `xrec-copy-at-call` (`RecordState::buffer_assumption`); a test whose code
+    /// never reads it passes as on main.
+    fn hand_out_copy(&self, x: &Rec) {
+        x.borrow_mut().buffer_assumption = Some(Assumption::XrecCopyAtCall);
+        self.hand_out(x);
+    }
+
+    /// Fills the blank xRec `x` of a procedure called on `rec` with the copy of the call and Rec's filters; registered
+    /// ([`Self::hand_out_copy`]).
     pub(crate) fn fill(&self, x: &Rec, rec: &Rec) {
         {
             let mut xs = x.borrow_mut();
@@ -122,13 +131,14 @@ impl WriteCall {
                 xs.filters = rec.borrow().filters.clone();
             }
         }
-        self.hand_out(x);
+        self.hand_out_copy(x);
     }
 
-    /// A new xRec of the call for `rec`: the copy of the call, Rec's filters and its other state; registered.
+    /// A new xRec of the call for the OnValidate of a Validate on `rec`: the copy of the call, Rec's filters and its other
+    /// state; registered ([`Self::hand_out_copy`]).
     pub(crate) fn xrec(&self, rec: &Rec) -> Rec {
         let x = Session::xrec_handle(rec, self.fields.clone());
-        self.hand_out(&x);
+        self.hand_out_copy(&x);
         x
     }
 }
@@ -297,9 +307,7 @@ impl Session {
     /// XRecRecMethodsSTests.al header "No act on Rec changes the fields of xRec, in the same trigger, in later triggers or in
     /// procedures called on Rec"). A call from other code keeps main's answer.
     pub(super) fn write_call_proc_xrec(&self, rc: &Rec) -> Option<Rc<WriteCall>> {
-        let call = self.call_of_running_trigger(rc)?;
-        assume(Assumption::XrecCopyAtCall);
-        Some(call)
+        self.call_of_running_trigger(rc)
     }
 
     /// The xRec of the OnValidate of a Validate on `rec` in a trigger of a call running on it, or in a procedure it called
@@ -312,7 +320,6 @@ impl Session {
         if (self.validate_sites.iter()).any(|v| v.handle == handle && v.depth >= call.depth) {
             return None;
         }
-        assume(Assumption::XrecCopyAtCall);
         Some(call.xrec(rec))
     }
 

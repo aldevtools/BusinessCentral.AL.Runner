@@ -58,6 +58,7 @@ pub(crate) struct RecordNode {
     globals: Option<NodeId>,
     unpinned_buffer: Option<&'static str>,
     view_assumption: Option<al_builtins::assumptions::Assumption>,
+    buffer_assumption: Option<al_builtins::assumptions::Assumption>,
     auto_calc_dropped: bool,
     methods: al_builtins::record_op::MethodTrail,
 }
@@ -221,6 +222,7 @@ impl Walker<'_> {
             globals,
             unpinned_buffer,
             view_assumption,
+            buffer_assumption,
             run_page_link,
             page_view,
             rolled_read,
@@ -331,6 +333,7 @@ impl Walker<'_> {
             globals,
             unpinned_buffer: *unpinned_buffer,
             view_assumption: *view_assumption,
+            buffer_assumption: *buffer_assumption,
             auto_calc_dropped: *auto_calc_dropped,
             methods: *methods,
         })
@@ -509,6 +512,7 @@ impl Maker<'_> {
             globals,
             unpinned_buffer,
             view_assumption,
+            buffer_assumption,
             auto_calc_dropped,
             methods,
         } = n;
@@ -571,6 +575,7 @@ impl Maker<'_> {
             globals: globals.map_or_else(TableGlobals::default, |g| self.globals(g).share()),
             unpinned_buffer: *unpinned_buffer,
             view_assumption: *view_assumption,
+            buffer_assumption: *buffer_assumption,
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
