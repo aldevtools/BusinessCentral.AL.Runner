@@ -394,6 +394,24 @@ impl Session {
         }
     }
 
+    /// A copy of `rc` that is a variable of its own ([`RecordState::copy_as_new_variable`]): the one constructor of a copy
+    /// out of a record in this crate (`clippy.toml` `disallowed-methods`). A copy reads the source's buffer (`records.rs`
+    /// `note_buffer_read`). The copy is a new state that no alias list holds, so the read of an xRec a procedure on Rec
+    /// shares is marked here ([`Self::note_var_param_alias_read`]). The marks the state holds
+    /// (`RecordState::buffer_assumption`) go with the copy and mark its own reads.
+    #[allow(clippy::disallowed_methods)]
+    pub(crate) fn copy_record_state(&self, rc: &Rec) -> RecordState {
+        self.note_var_param_alias_read(rc);
+        rc.borrow().copy_as_new_variable()
+    }
+
+    /// [`Self::copy_record_state`] for a copy the corpus does not measure ([`RecordState::copy_as_unmeasured_variable`]).
+    #[allow(clippy::disallowed_methods)]
+    pub(crate) fn copy_record_state_unmeasured(&self, rc: &Rec) -> RecordState {
+        self.note_var_param_alias_read(rc);
+        rc.borrow().copy_as_unmeasured_variable()
+    }
+
     /// The xRec of the OnValidate of a Validate on `rec` in a trigger of a call running on it, or in a procedure it called
     /// unqualified ([`Self::call_of_running_trigger`]), newer than every Validate running on it (`Session::validate_sites`): a copy of the
     /// call's xRec (XRecRecMethodsSTests.al header "The OnValidate of a Validate inside these triggers sees the same outer

@@ -2239,7 +2239,7 @@ impl Session {
     /// The copy a parameter declared `temporary` (or of a TableType = Temporary table) gets of a record handed by value: an
     /// empty table of its own, the current values, no filters, the primary key ascending, no marks (see `call_inner`).
     fn temporary_param_copy(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let mut st = rc.borrow().copy_as_new_variable();
+        let mut st = self.copy_record_state(rc);
         records::primary_view(&mut st);
         st.temporary = true;
         st.temp_id = Some(self.new_by_value_temp_id(rc));
@@ -2250,7 +2250,7 @@ impl Session {
     /// gets an independent, empty table of its own (corpus
     /// record/TestTempTableContracts.al:TempVar_PassedByValue_CallerNotAffected).
     pub(crate) fn record_by_value(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let mut st = rc.borrow().copy_as_new_variable();
+        let mut st = self.copy_record_state(rc);
         if st.temporary {
             st.temp_id = Some(self.new_by_value_temp_id(rc));
         }
@@ -2567,7 +2567,7 @@ impl Session {
                 // Assigning the record to a Variant variable is a by-value copy
                 // (:TempRecord_AssignedToVariantVariable).
                 (Value::Record(rc), false) if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().temporary => {
-                    let st = rc.borrow().copy_as_unmeasured_variable();
+                    let st = self.copy_record_state_unmeasured(&rc);
                     Value::Record(Rc::new(RefCell::new(st)))
                 }
                 // A temporary record handed by value to a parameter that is NOT declared temporary gives the callee a record of the
@@ -2609,7 +2609,7 @@ impl Session {
                 (Value::Record(rc), false)
                     if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().run_page_link.is_some() =>
                 {
-                    let mut st = rc.borrow().copy_as_unmeasured_variable();
+                    let mut st = self.copy_record_state_unmeasured(&rc);
                     st.run_page_link = None;
                     st.unpinned_buffer = Some(crate::records::RUN_PAGE_LINK_VARIANT);
                     Value::Record(Rc::new(RefCell::new(st)))

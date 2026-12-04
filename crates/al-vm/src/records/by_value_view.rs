@@ -1491,7 +1491,7 @@ impl Session {
     /// marked [`BY_VALUE_VIEW`]. A copy with the facts [`Session::temporary_adhoc_key_cell`] names gets the view of a fresh
     /// record, marked `by-value-temporary-adhoc-key`. Every other copy keeps the caller's view (main; not pinned).
     pub(crate) fn temporary_into_stored_param(&self, rc: &Rec, call: &ByValueCall, index: usize) -> Value {
-        let mut st = rc.borrow().copy_as_new_variable();
+        let mut st = self.copy_record_state(rc);
         st.temporary = false;
         st.temp_id = None;
         let unmarked = st.unpinned_buffer.is_none();

@@ -1316,6 +1316,7 @@ impl RecordState {
 
     /// [`RecordState::copy_as_new_variable`] for a copy the corpus does not measure
     /// ([`RecordState::security_filtering_unmeasured_copy`]).
+    #[allow(clippy::disallowed_methods)]
     pub fn copy_as_unmeasured_variable(&self) -> RecordState {
         let mut st = self.copy_as_new_variable();
         st.security_filtering_unmeasured_copy(self);

@@ -183,7 +183,7 @@ impl Session {
         if self.measured(site, lone, &rc.borrow(), f) {
             // The probe's cells: the new Variant holds a record over the source's temporary table, a copy as a Variant
             // parameter's is (`call_inner`); a write through either holder shows through the other (C6).
-            let shared = Value::Record(Rc::new(RefCell::new(rc.borrow().copy_as_unmeasured_variable())));
+            let shared = Value::Record(Rc::new(RefCell::new(self.copy_record_state_unmeasured(&rc))));
             return match site.place {
                 ir::Place::Local(i) => {
                     f.locals[i] = shared;

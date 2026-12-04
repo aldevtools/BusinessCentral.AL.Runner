@@ -19,6 +19,58 @@ codeunit 51783 "NXV Tests"
     end;
 
     [Test]
+    procedure Modify_CopyOutRead()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('cuvalread');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'c x=xch ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_EventOutRead()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('evtval');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 's x=xch ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_CodeunitRunOut()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('curun');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'r x=xch ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_CopyRecNotAlias()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('cuvalrec');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'c x=buf ; T! x=buf' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
     procedure Rename_TPVar()
     var
         R: Record "NXV Row";

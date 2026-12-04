@@ -49,6 +49,14 @@ table 51780 "NXV Row"
                 Rec.PVal(xRec);
             'assign':
                 Rec.PAssign(xRec);
+            'cuvalread':
+                Rec.PCopyOut(xRec);
+            'evtval':
+                Rec.PEventOut(xRec);
+            'curun':
+                Rec.PRunOut(xRec);
+            'cuvalrec':
+                Rec.PCopyRec(xRec);
             'varnoread':
                 Rec.PVarNoRead(xRec);
             'nested':
@@ -80,6 +88,38 @@ table 51780 "NXV Row"
         Log.Add('p x=' + xRec.V);
     end;
 
+    procedure PCopyOut(var X: Record "NXV Row")
+    var
+        Cu: Codeunit "NXV Cu";
+    begin
+        X.V := 'xch';
+        Cu.ReadVal(xRec);
+    end;
+
+    procedure PEventOut(var X: Record "NXV Row")
+    begin
+        X.V := 'xch';
+        OnXrecOut(xRec);
+    end;
+
+    procedure PRunOut(var X: Record "NXV Row")
+    begin
+        X.V := 'xch';
+        Codeunit.Run(Codeunit::"NXV Run", xRec);
+    end;
+
+    procedure PCopyRec(var X: Record "NXV Row")
+    var
+        Cu: Codeunit "NXV Cu";
+    begin
+        Cu.ReadVal(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnXrecOut(R: Record "NXV Row")
+    begin
+    end;
+
     procedure PVal(X: Record "NXV Row")
     begin
         X.V := 'xch';
@@ -103,8 +143,34 @@ table 51780 "NXV Row"
     end;
 }
 
+codeunit 51789 "NXV Run"
+{
+    TableNo = "NXV Row";
+
+    trigger OnRun()
+    var
+        Log: Codeunit "NXV Log";
+    begin
+        Log.Add('r x=' + Rec.V);
+    end;
+}
+
 codeunit 51781 "NXV Cu"
 {
+    var
+        Log: Codeunit "NXV Log";
+
+    procedure ReadVal(R: Record "NXV Row")
+    begin
+        Log.Add('c x=' + R.V);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXV Row", 'OnXrecOut', '', false, false)]
+    local procedure SubXrecOut(R: Record "NXV Row")
+    begin
+        Log.Add('s x=' + R.V);
+    end;
+
     procedure RunVar(var X: Record "NXV Row")
     begin
         X.V := 'xch';
