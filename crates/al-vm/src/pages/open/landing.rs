@@ -361,8 +361,8 @@ impl Session {
             // PnGNewRecord.al:HandedRecordKeyFieldFilter `OnNewRecord;AGCR(FILTERED,FILTERED)` twice).
             // xRec is blank again at the second OnNewRecord (testpage/PnGRefresh.al:792 QL_Jnl_SheetFG2_OpenOnNoRow
             // `P.NEW(T1/B1/0 x=//0 below=Yes);P.AGCR(T1/B1/0 x=T1/B1/0)` twice).
-            // After the failed step of `failed_step_blank.rs` a Filter.SetFilter shows it once (`failed_step_filter_landing`).
-            if self.is_list(st) && st.borrow().host.is_none() && !st.borrow().failed_step_filter_landing {
+            // After the failed step of `failed_step_blank.rs` a Filter.SetFilter shows it once (`failed_step_lands_once`).
+            if self.is_list(st) && st.borrow().host.is_none() && !self.failed_step_lands_once(st) {
                 let table = self.page_rec(st).borrow().table as usize;
                 let blank = self.initial_fields(table);
                 self.set_xrec_fields(st, blank.to_vec());

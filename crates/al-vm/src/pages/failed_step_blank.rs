@@ -128,13 +128,19 @@ impl Session {
     /// The test's `Filter.SetFilter` with a filter text on a page after the failed step, whose view is left without rows: the page
     /// shows its new-row line once, OnNewRecord and OnAfterGetCurrRecord one time (StaleUpdateNewLine.al:2166 Worksheet, :2724
     /// List, `N:/0 below=Yes;C:/0`; without the failed step it is twice, pages/triggers/FilterChangeNewLine.al:158), and stays
-    /// blank. Sets `PageState::failed_step_filter_landing` for that landing (`page_first_row`).
-    pub(super) fn failed_step_filter_landing(&self, st: &St) -> bool {
+    /// blank. Sets `PageState::failed_step_filter_landing` for that landing; `failed_step_lands_once` reads it.
+    pub(super) fn failed_step_filter_landing(&self, st: &St) {
         let on = st.borrow().failed_step_blank;
-        if on {
+        st.borrow_mut().failed_step_filter_landing = on;
+    }
+
+    /// Whether the landing of the empty view (`page_first_row`) shows the new-row line once because of
+    /// `failed_step_filter_landing`; the assumption runs only when it does.
+    pub(super) fn failed_step_lands_once(&self, st: &St) -> bool {
+        let once = st.borrow().failed_step_filter_landing;
+        if once {
             assume(Assumption::NewLineFailedStepBlank);
         }
-        st.borrow_mut().failed_step_filter_landing = on;
-        on
+        once
     }
 }

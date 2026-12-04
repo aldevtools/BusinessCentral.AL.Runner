@@ -1138,7 +1138,8 @@ pub struct PageState {
     /// `mark_failed_step_blank`): controls read blank and Next answers No until page code calls `CurrPage.Update`.
     pub failed_step_blank: bool,
     /// The landing of the running `Filter.SetFilter` on a page with `failed_step_blank` shows the new-row line of the empty view
-    /// once (`Session::failed_step_filter_landing`, read by `page_first_row`); set and taken around that landing.
+    /// once (`Session::failed_step_filter_landing`, read through `failed_step_lands_once` by `page_first_row`); set and taken
+    /// around that landing.
     pub failed_step_filter_landing: bool,
     /// What a control's OnValidate began with, for the refresh a `CurrPage.Update` in it asks for (`al-vm`
     /// `refresh_after_validate_filter`); taken by that refresh.
