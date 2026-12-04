@@ -1721,7 +1721,8 @@ impl<'a> Checker<'a> {
                                     let id = f.id;
                                     // `--tdd`: `CalcFields` of a stub field is refused (ADR-051 decision 10).
                                     if !self.tdd_calcfields_stub(sc, a, &kids[0], ti, id) {
-                                        self.record(sc, a, Res::Field { table: ti, id });
+                                        let r = self.table_field(ti, id);
+                                        self.record(sc, a, r);
                                     }
                                 }
                             }

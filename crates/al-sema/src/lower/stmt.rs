@@ -1402,6 +1402,9 @@ impl Lowerer<'_> {
         if let Some(stmt) = self.memberless_option_array_assign(n, kids) {
             return stmt;
         }
+        if let Some(stmt) = self.moved_stub_field_assign(n, &kids[0], &kids[1]) {
+            return stmt;
+        }
         self.own_named_caption_target(&kids[0])?;
         // `CurrFieldNo := FieldNo(X)` in table code sets the field number of the implicit Rec. Base Application's
         // `SelltoContactLookup` does it before it validates a field. The corpus pins reading CurrFieldNo
@@ -2069,6 +2072,7 @@ impl Lowerer<'_> {
                 Ok(ir::Place::Index(Box::new(base), idx))
             }
             _ => match self.res(n) {
+                Some(Res::MovedStubField { stub, id }) => Err(moved_stub::moved_stub_field_refusal(self.ws, *stub, *id)),
                 Some(Res::TddStub(site)) if site.kind != crate::check::tdd::TddKind::Proc => {
                     Err(crate::check::tdd_decl::site_reason(site))
                 }

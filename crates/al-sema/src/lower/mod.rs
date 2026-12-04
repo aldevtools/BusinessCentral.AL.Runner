@@ -653,6 +653,7 @@ mod ext_order;
 mod ext_request_page;
 mod extend;
 mod isolation_level;
+mod moved_stub;
 mod multi_extends;
 mod option_field_variant;
 mod setrange_written;
