@@ -69,4 +69,5 @@ LT NV9 True Neighbor Tests::NewLine_ActionVisibleJoinedTurnsFalseAtTheLandingBes
 LT NV9 True Neighbor Tests::NewLine_ActionVisibleOrTrueOnlyByItsSecondComparisonBesideArrayElementControl	REFUSED an action Visible that joins two comparisons with or true only by its second comparison on a page
 LT NV9 True Neighbor Tests::NewLine_OtherActionVisibleReadBesideActionVisibleJoinedTrueWithAnd	REFUSED a call on a List page with a CardPart FactBox, on the row its new line became, other than control
 LT NW9 Claim Neighbor Tests::NewLine_OtherActionVisibleReadOnCuePageBesideActionVisibleJoinedWithOr	REFUSED a call on a List page with a CardPart FactBox, on the row its new line became, other than control
+LT NW9 Claim Neighbor Tests::NewLine_ActionVisibleJoinedWithAndBesideLaterSetValueRelatedRowOfTheLineAndCaptionedOtherAction	REFUSED a SetValue into the related control of the relation page with a Caption on its other action
 LT NW9 Refusal Neighbor Tests::NewLine_FailingBackgroundTaskBesideActionVisibleJoinedWithAnd	REFUSED a page background task that failed on a List page of corpus pull request 1908 or its follow-up,
