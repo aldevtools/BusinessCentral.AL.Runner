@@ -548,18 +548,18 @@ impl Lowerer<'_> {
         self.label_read_xliff(text, translatable, object, None, None)
     }
 
-    /// The XLIFF unit id of the local (or `global`) Label `name`, where it is known, and its `MaxLength` for a global Label of
-    /// a codeunit: the one shape corpus PR 1862 LabelsWithMaxLength measures (assumption `xliff-label-cut-to-maxlength`). A
-    /// local Label and a Label of another object kind pass no MaxLength and keep the whole text.
+    /// The XLIFF unit id of the local (or `global`) Label `name`, where it is known, and its `MaxLength` when it declares one
+    /// (al-builtins `label_within_max_length` cuts a longer translation to it).
     fn label_unit(&self, name: &str, global: bool) -> (Option<String>, Option<u32>) {
         match global {
             true => (
                 self.global_label_xliff.get(name).cloned(),
-                (self.ws.objects[self.oi].kind == ObjKind::Codeunit)
-                    .then(|| self.global_maxlength_labels.get(name).copied())
-                    .flatten(),
+                self.global_maxlength_labels.get(name).copied(),
             ),
-            false => (self.local_label_xliff.get(name).cloned(), None),
+            false => (
+                self.local_label_xliff.get(name).cloned(),
+                self.local_maxlength_labels.get(name).copied(),
+            ),
         }
     }
 
