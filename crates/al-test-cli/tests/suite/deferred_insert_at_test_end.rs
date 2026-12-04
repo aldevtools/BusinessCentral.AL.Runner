@@ -170,7 +170,11 @@ fn an_autorollback_test_that_ends_with_a_deferred_duplicate_passes_flagged() {
         let (out, _, hits) = run("R", isolation);
         assert_eq!(of(&out, "EndsDeferredUnderAutoRollback"), Outcome::Pass);
         let ids: Vec<_> = hits.iter().flat_map(|(_, a)| a.iter().copied()).collect();
-        assert_eq!(ids, [al_testrun::assumptions::Assumption::AutorollbackEndDropsDeferredDuplicate], "{hits:?}");
+        assert_eq!(
+            ids,
+            [al_testrun::assumptions::Assumption::AutorollbackEndDropsDeferredDuplicate],
+            "{hits:?}"
+        );
     }
 }
 

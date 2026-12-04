@@ -2,7 +2,7 @@
 //! test runner does with it, per TransactionModel. Entry point: `deferred_insert_at_end`, from `run.rs`.
 
 use crate::isolation::TestIsolation;
-use al_builtins::assumptions::{assume, Assumption};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_vm::{Session, TxModel};
 

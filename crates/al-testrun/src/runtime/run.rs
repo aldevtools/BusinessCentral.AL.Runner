@@ -1261,8 +1261,13 @@ fn run_codeunit_inner(
                         let unexecuted = session.end_ui_scope();
                         let result = refuse_unmeasured_shadowed_end(result, &unexecuted, isolation, model);
                         let result = refuse_inconsistent_end(session, result, model, unexecuted.is_empty());
-                        let result =
-                            super::deferred_end::deferred_insert_at_end(session, result, model, isolation, unexecuted.is_empty());
+                        let result = super::deferred_end::deferred_insert_at_end(
+                            session,
+                            result,
+                            model,
+                            isolation,
+                            unexecuted.is_empty(),
+                        );
                         let outcome = match result {
                             // AutoRollback rolls the test's work back the moment it finishes, pass
                             // or fail (record/TestTransactionModelAutoRollback.al:Test01-Test03).

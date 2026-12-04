@@ -1,1 +1,7 @@
 # key	entry
+NDD Tests::A1_AutoRollback_RecordDupAtEnd	ASSUMED autorollback-end-drops-deferred-duplicate (corpus PR 1955)
+NDD Tests::A3_AutoRollback_RecordRefDupAtEnd	ASSUMED autorollback-end-drops-deferred-duplicate (corpus PR 1955)
+NDD Tests::A4_AutoRollback_HelperDupAtEnd	ASSUMED autorollback-end-drops-deferred-duplicate (corpus PR 1955)
+NDD Tests::A5_AutoRollback_DupThenIgnoredCommitAtEnd	ASSUMED autorollback-end-drops-deferred-duplicate (corpus PR 1955)
+NDD Tests::A2_NextTestFindsNoRowOfA1	PINNED corpus:"Test TxModel AutoRollback"/Test02_PriorAutoRollbackRowDidNotSurvive_ThenWritesItsOwnDefaultRow
+NDD Tests::B2_AutoRollback_DupThenCommit_Code	ASSUMED autorollback-commit-error-code (corpus PR 1955)

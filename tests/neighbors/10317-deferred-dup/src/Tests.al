@@ -1,3 +1,4 @@
+// The served shapes and the readers of their marks.
 codeunit 50631 "NDD Tests"
 {
     Subtype = Test;
@@ -63,6 +64,33 @@ codeunit 50631 "NDD Tests"
         CommitIgnored();
     end;
 
+    // The code of the Commit error after a deferred duplicate (served).
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure B2_AutoRollback_DupThenCommit_Code()
+    var
+        R: Record "NDD Row";
+    begin
+        R.Code := 'B2';
+        R.Insert();
+        R.Insert();
+        asserterror Commit();
+        if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
+            Error('code %1', GetLastErrorCode());
+    end;
+
+    [CommitBehavior(CommitBehavior::Ignore)]
+    local procedure CommitIgnored()
+    begin
+        Commit();
+    end;
+}
+
+// Shapes that keep main's result; an own codeunit, so no refused test of another codeunit flags them.
+codeunit 50633 "NDD Main Tests"
+{
+    Subtype = Test;
+
     // The test fails with its own error while the duplicate is deferred: main's failure path.
     [Test]
     [TransactionModel(TransactionModel::AutoRollback)]
@@ -74,18 +102,6 @@ codeunit 50631 "NDD Tests"
         R.Insert();
         R.Insert();
         Error('own error A6');
-    end;
-
-    // The other deferred kind: a Date its SQL column cannot hold (refused, as on main).
-    [Test]
-    [TransactionModel(TransactionModel::AutoRollback)]
-    procedure A7_AutoRollback_SqlRangeDateAtEnd()
-    var
-        R: Record "NDD Row";
-    begin
-        R.Code := 'A7';
-        R.Day := DMY2Date(1, 1, 1700);
-        R.Insert();
     end;
 
     // A declared handler that never runs: main's failure path.
@@ -122,21 +138,6 @@ codeunit 50631 "NDD Tests"
         R.Code := 'B1';
         R.Insert();
         R.Insert();
-    end;
-
-    // The code of the Commit error after a deferred duplicate (served).
-    [Test]
-    [TransactionModel(TransactionModel::AutoRollback)]
-    procedure B2_AutoRollback_DupThenCommit_Code()
-    var
-        R: Record "NDD Row";
-    begin
-        R.Code := 'B2';
-        R.Insert();
-        R.Insert();
-        asserterror Commit();
-        if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
-            Error('code %1', GetLastErrorCode());
     end;
 
     // Gate fact deferred duplicate: none pending (main's code).
@@ -223,25 +224,37 @@ codeunit 50631 "NDD Tests"
         Commit();
     end;
 
-    [CommitBehavior(CommitBehavior::Ignore)]
-    local procedure CommitIgnored()
-    begin
-        Commit();
-    end;
-
     [MessageHandler]
     procedure NeverMessage(Msg: Text[1024])
     begin
     end;
 }
 
-codeunit 50632 "NDD Helper"
+// The refusal that stays, alone in its codeunit.
+codeunit 50634 "NDD Refused Tests"
 {
-    procedure InsertTwice(Key: Code[20])
+    Subtype = Test;
+
+    // The other deferred kind: a Date its SQL column cannot hold (refused, as on main).
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure A7_AutoRollback_SqlRangeDateAtEnd()
     var
         R: Record "NDD Row";
     begin
-        R.Code := Key;
+        R.Code := 'A7';
+        R.Day := DMY2Date(1, 1, 1700);
+        R.Insert();
+    end;
+}
+
+codeunit 50632 "NDD Helper"
+{
+    procedure InsertTwice(RowKey: Code[20])
+    var
+        R: Record "NDD Row";
+    begin
+        R.Code := RowKey;
         R.Insert();
         R.Insert();
     end;
