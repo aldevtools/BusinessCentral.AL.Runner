@@ -599,6 +599,16 @@ impl Session {
         }
     }
 
+    /// The filters of `rec`'s current filter group on field `from` (`CopyFilter`).
+    fn group_filters_of_field(rec: &Rec, from: usize) -> Vec<al_builtins::filter::FieldFilter> {
+        let r = rec.borrow();
+        let g = r.filter_group;
+        (r.filters.iter())
+            .filter(|f| f.field == from && f.group == g)
+            .cloned()
+            .collect()
+    }
+
     pub(crate) fn record_meta_op(
         &mut self,
         method: RecordOp,
@@ -1061,18 +1071,7 @@ impl Session {
                 }
                 // The filters of the source's current group go to the target's current group; a field the source
                 // does not filter in that group clears the target's (same file, :386-393).
-                let (to_group, copied): (i32, Vec<_>) = {
-                    let r = rec.borrow();
-                    let g = r.filter_group;
-                    (
-                        dst.borrow().filter_group,
-                        r.filters
-                            .iter()
-                            .filter(|f| f.field == from && f.group == g)
-                            .cloned()
-                            .collect(),
-                    )
-                };
+                let (to_group, copied) = (dst.borrow().filter_group, Self::group_filters_of_field(rec, from));
                 self.note_record_touch(None, dst, &[]);
                 self.note_write_call_touch(None, dst);
                 Self::put_copied_filters(dst, to, to_group, copied);
