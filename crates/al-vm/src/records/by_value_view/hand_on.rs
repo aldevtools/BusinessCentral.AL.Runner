@@ -131,9 +131,10 @@ impl Session {
     }
 
     /// Whether the frames below the running trigger are a `[Test]` method of a test codeunit, with no attribute but
-    /// `[HandlerFunctions]`, and above it only procedures of codeunits without attributes, no trigger and no event frame:
-    /// the stacks of the local probe of assumption `by-value-validate-from-codeunit` (the test method, or the test method
-    /// and a helper codeunit's procedure, then `Validate`).
+    /// `[HandlerFunctions]`, and above it only procedures of codeunits without attributes and no trigger, or a
+    /// subscriber to a table's OnAfterInsertEvent: the stacks of the local probe of assumption
+    /// `by-value-validate-from-codeunit` (the test method, a helper codeunit's procedure, an Insert(true) whose
+    /// subscriber calls the helper, then `Validate`).
     fn plain_codeunit_code_below_trigger(&self) -> bool {
         let base = self.test_frame_base();
         let end = self.frames.len().saturating_sub(1);
@@ -152,6 +153,16 @@ impl Session {
                         || a.name.eq_ignore_ascii_case("HandlerFunctions")
                 })
         };
+        // `[EventSubscriber(ObjectType::Table, ..., OnAfterInsertEvent, ...)]` alone (BS1-BS3 of the probe); a
+        // platform event's subscriber runs on no event frame.
+        let after_insert_subscriber = |r: &ir::Routine| {
+            matches!(r.attributes.as_slice(), [a] if a.name.eq_ignore_ascii_case("EventSubscriber") && {
+                let args = crate::events::split_args(&a.text);
+                matches!(args.as_slice(), [kind, _, event, ..]
+                    if kind.eq_ignore_ascii_case("ObjectType::Table")
+                        && crate::events::unquote(event).eq_ignore_ascii_case("OnAfterInsertEvent"))
+            })
+        };
         Self::is_test_codeunit(&objects[self.frames[base]])
             && (base..end).all(|i| {
                 let (o, f) = (&objects[self.frames[i]], &self.call_stack[i]);
@@ -162,7 +173,7 @@ impl Session {
                             && if i == base {
                                 test_method(r)
                             } else {
-                                r.attributes.is_empty()
+                                r.attributes.is_empty() || after_insert_subscriber(r)
                             }
                     })
             })

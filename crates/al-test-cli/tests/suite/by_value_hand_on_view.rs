@@ -826,7 +826,7 @@ codeunit 50184 "HV Test"
     // Code that is not the test codeunit's own procedures (review of PR 9775, round 3): in every cell the test method, with
     // the one attribute [Test], and its local procedures read and validate.
     [Test]
-    procedure A_ValidateInTableEventSubscriber_Refused()
+    procedure A_ValidateInTableEventSubscriber_Flagged()
     var
         Ev: Record "HV Ev";
     begin
@@ -834,7 +834,7 @@ codeunit 50184 "HV Test"
         Ev.DeleteAll();
         Ev.Id := 1;
         Ev.Insert(true);
-        ExpectLogged('');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
     [Test]
@@ -1304,7 +1304,7 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
         ("A_ReadInSubscriber_Validate_Flagged", PASS, true),
         ("A_ValidateInSubscriber_Refused", VIEW_REFUSED, false),
         ("A_CallOwnInSubscriber_Refused", VIEW_REFUSED, false),
-        ("A_ValidateInTableEventSubscriber_Refused", VIEW_REFUSED, false),
+        ("A_ValidateInTableEventSubscriber_Flagged", PASS, true),
         (
             "A_ValidateInOnAfterValidateEventSubscriber_Refused",
             VIEW_REFUSED,
