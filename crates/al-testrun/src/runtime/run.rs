@@ -1273,6 +1273,7 @@ fn run_codeunit_inner(
                                 Some(_) if model == al_vm::TxModel::AutoCommit => {
                                     let mut e = session.take_deferred_insert_error().expect("checked");
                                     e.call_stack.clear();
+                                    e.frames = Default::default();
                                     Err(Signal::Error(Box::new(e)))
                                 }
                                 Some(t) => Err(Signal::unsupported(format!(
@@ -1466,9 +1467,7 @@ fn run_codeunit_inner(
                 &routine.name,
             );
             if let (Outcome::Fail(_), Some(e)) = (&outcome, &failure) {
-                if !e.call_stack.is_empty() {
-                    stacks.push((name.clone(), e.call_stack.clone()));
-                }
+                scratch.keep_stack(&name, e, &lowered.program, stacks);
             }
             if matches!(outcome, Outcome::NotRun(_)) {
                 scratch
@@ -1511,6 +1510,7 @@ fn run_codeunit_inner(
                     test: name.clone(),
                     outcome: outcome.clone(),
                     call_stack: last_stack(stacks, &name),
+                    frames: scratch.frames_of(&name),
                     time: took,
                     slept_ms,
                     coverage: cov.clone(),
@@ -1627,7 +1627,7 @@ fn discover(
 }
 
 /// The call stack recorded last for test `name` (empty when none was).
-fn last_stack(stacks: &[(String, String)], name: &str) -> String {
+pub(super) fn last_stack(stacks: &[(String, String)], name: &str) -> String {
     stacks
         .iter()
         .rev()
@@ -1653,6 +1653,7 @@ fn not_run_after_panic(
                 test: name.clone(),
                 outcome: outcome.clone(),
                 call_stack: String::new(),
+                frames: Vec::new(),
                 time: std::time::Duration::ZERO,
                 slept_ms: 0,
                 coverage: Vec::new(),

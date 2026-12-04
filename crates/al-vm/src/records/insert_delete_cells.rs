@@ -1,4 +1,4 @@
-//! The facts of corpus PR 1829 (al-runner issue 6924, open, not yet merged or pinned: assumption `xrec-insert-delete-call`,
+//! The facts of corpus PR 1829 (merged, not pinned; al-runner issue 6924; assumption `xrec-insert-delete-call`,
 //! table-objects/extensions/xrec-insert-delete/XRecMsTablesTests.al, codeunit "LT XSM Tests") that the gate of
 //! `insert_delete_xrec.rs` reads, one predicate per fact:
 //! - [`MEASURED_1829_TABLES`] (`Session::of_1829`) and [`layout_measured`]: the tables and the layouts of their table
@@ -60,11 +60,13 @@ impl ExtLayout {
 ///   or four on Item, as the corpus app set holds them).
 ///
 /// On a table of [`MEASURED_1829_TABLES`] both only with one declaring extension per app and insert or delete trigger: in
-/// the cells one main-app extension declares them (54210-54216), and `ext_validate_order.rs` `cross_app_order` gives the
-/// cells' order (app by dependency) only for one per app; with two, main's id order runs (review of PR 9995 r1, H1).
+/// the cells one main-app extension declares them (54210-54216), and no cell on those tables has two declaring extensions
+/// in one app (review of PR 9995 r1, H1).
 ///
-/// Every other layout keeps main's answer: "XA XSM Many8" and "XA XSM Many10" (:637-738, two and three extensions per app
-/// that declare the same triggers) expect the app order, and the runner runs those in id order.
+/// Every other layout is refused here. `insert_delete_xrec.rs` `Session::ext_order_miss`, the one owner of the wider
+/// layouts, serves such a call where `ext_validate_order.rs` measures the order of every insert and delete trigger:
+/// "XA XSM Many8" and "XA XSM Many10" (:637-738) on a table outside Microsoft's apps, and more than four extensions on a
+/// Microsoft table (corpus PR 1928, XRecExtOrderTests.al Territory :255, two in each of four apps).
 pub(super) fn layout_measured(layout: &ExtLayout, microsoft_1829: bool, depends: impl Fn(u32, u32) -> bool) -> bool {
     let apps = &layout.exts;
     let up_to_four = (1..=4).contains(&apps.iter().map(|(_, n)| n).sum::<usize>());
@@ -240,7 +242,8 @@ mod tests {
         }
         assert!(!layout_measured(&layout([1, 1, 1, 5]), true, cell_apps));
         assert!(!layout_measured(&layout([2, 1, 1, 1]), true, cell_apps));
-        // Many8 and Many10: more than four extensions on a table outside the 1829 tables.
+        // Many8 and Many10: more than four extensions on a table outside the 1829 tables, outside these layouts
+        // (`Session::ext_order_miss` serves them where the order is measured).
         assert!(!layout_measured(&layout([2, 2, 2, 2]), false, cell_apps));
         assert!(!layout_measured(&layout([3, 2, 2, 3]), false, cell_apps));
         // Two extensions of one app declare the same trigger (review of PR 9995 r1, H1): on a 1829 table in no layout; on
