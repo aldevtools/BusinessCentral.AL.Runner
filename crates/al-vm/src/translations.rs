@@ -252,17 +252,6 @@ impl Session {
         xliff: &str,
         what: &dyn Fn() -> String,
     ) -> Result<Option<String>, String> {
-        Ok(self.app_translation_unit(app, xliff, what)?.map(|(text, _)| text))
-    }
-
-    /// [`Self::app_translation`] with the `maxwidth` of the unit when the culture's own file gives it (`None` from a file of
-    /// another culture).
-    fn app_translation_unit(
-        &self,
-        app: usize,
-        xliff: &str,
-        what: &dyn Fn() -> String,
-    ) -> Result<Option<(String, Option<u32>)>, String> {
         let language = al_builtins::format::FormatCtx::language(self);
         if language == 1033 {
             return Ok(None);
@@ -335,10 +324,10 @@ impl Session {
                         al_builtins::assumptions::Assumption::XliffExactCultureOverSibling,
                     );
                 }
-                Ok(unit_text(unit)?.map(|text| (text, file.max_width(xliff))))
+                unit_text(unit)
             }
             ([], []) => Ok(None),
-            ([], [unit]) if fallback => Ok(unit_text(Some(*unit))?.map(|text| (text, None))),
+            ([], [unit]) if fallback => unit_text(Some(*unit)),
             ([], _) => refuse(&format!(
                 "the app ships a translation file of the same language for another culture than {culture} with this unit"
             )),
@@ -507,9 +496,10 @@ impl Session {
         })
     }
 
-    /// Whether the session language is [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`], the one language the `xliff-*` paths serve.
+    /// Whether the session language is [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`], the one language the field and enum caption paths
+    /// below serve.
     fn under_probe_language(&self) -> bool {
-        al_builtins::format::FormatCtx::language(self) == TRANSLATED_CAPTIONS_PROBE_LANGUAGE
+        al_builtins::format::under_probe_language(al_builtins::format::FormatCtx::language(self))
     }
 
     /// The caption of field `pos` of `t`, a field of its table's own declaration with no Caption, CaptionML or CaptionClass,
@@ -850,16 +840,6 @@ impl Session {
 
     /// A Label of app `app` whose XLIFF unit is `xliff`, in the language in force (`System.TranslatedText#1` with an id).
     pub(crate) fn translated_app_text(&self, app: &str, what: &str, xliff: &str) -> Result<Option<String>, Signal> {
-        Ok(self.translated_label_unit(app, what, xliff)?.map(|(text, _)| text))
-    }
-
-    /// [`Self::translated_app_text`] with the unit's `maxwidth` when the culture's own file gives it.
-    pub(crate) fn translated_label_unit(
-        &self,
-        app: &str,
-        what: &str,
-        xliff: &str,
-    ) -> Result<Option<(String, Option<u32>)>, Signal> {
         let Some(index) = self
             .engine
             .program
@@ -869,7 +849,7 @@ impl Session {
         else {
             return Ok(None);
         };
-        self.app_translation_unit(index, xliff, &|| what.to_string())
+        self.app_translation(index, xliff, &|| what.to_string())
             .map_err(Signal::unsupported)
     }
 }
