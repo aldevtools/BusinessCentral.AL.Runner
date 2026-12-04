@@ -26,6 +26,9 @@ pub(crate) const COMPANY_TABLE: u32 = 2_000_000_006;
 /// The company of the corpus CI database other than the session company (record/BfInstallTests.al:47-64).
 const CORPUS_OTHER_COMPANY: &str = "My Company";
 
+/// System Application's "User Login" table.
+const USER_LOGIN: u32 = 9008;
+
 /// Base Application's Company Information table.
 const COMPANY_INFORMATION: u32 = 79;
 
@@ -189,6 +192,15 @@ impl Session {
                         user: self.cx.user.clone(),
                     });
                 }
+                if self.user_login_starts_empty_in(company, t) {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::InstallUserLoginOtherCompany,
+                    );
+                    return Ok(AccessContext {
+                        company: company.into(),
+                        user: self.cx.user.clone(),
+                    });
+                }
                 return unsupported(format!(
                     "{} in company {company}: what the dependency apps and the platform hold in a company other than the session company is not known; under --companies only the tables of the apps under test are answered there (ADR-046 decision 5)",
                     t.name
@@ -264,6 +276,20 @@ impl Session {
                     && obj.id.is_some_and(|id| EMPTY_IN_CORPUS_OTHER_COMPANY.contains(&id))
             }
         }
+    }
+
+    /// Whether `t` is System Application's "User Login" and `company` the corpus database's other company, in a run
+    /// without backup data (the corpus CI database as the artifact ships it): BC holds no row of it there, in the install
+    /// session (company open and per-company install code in each company, per-database install code through ChangeCompany)
+    /// and in the test session (corpus PR 1639, install-upgrade/UlInstallUserLoginTests.al:67, :83, :105, :121, :143,
+    /// :189; assumption `install-user-login-other-company` until a bump pins it). The rows the session itself writes
+    /// there are the store's.
+    fn user_login_starts_empty_in(&self, company: &str, t: &TableDef) -> bool {
+        let obj = &self.engine.program.objects[t.object as usize];
+        self.engine.test_data.is_none()
+            && company == CORPUS_OTHER_COMPANY
+            && self.of_system_application(obj.app)
+            && obj.id == Some(USER_LOGIN)
     }
 
     /// Whether `company` is one AL code made in this run (a Company row the run did not declare, or a copy of one; ADR-046:

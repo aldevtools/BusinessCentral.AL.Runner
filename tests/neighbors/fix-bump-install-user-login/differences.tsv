@@ -1,0 +1,7 @@
+# key	entry
+# OPEN (hand-off): the four UL Tests::Install_* rows and TestSession_UserLogin_SessionCompany have no valid entry yet.
+# The Install_* passes read rows install code wrote after a read served by install-user-login-other-company, but the id
+# reaches only the baseline, not the test (no per-test propagation of install-time assumption hits exists).
+<baseline>	ASSUMED install-user-login-other-company (corpus PR 1639)
+UL Tests::TestSession_UserLogin_MyCompany	ASSUMED install-user-login-other-company (corpus PR 1639, TestSession_Control_UserLoginRows)
+UL Tests::TestSession_UserLogin_MyCompany_OwnWrite	ASSUMED install-user-login-other-company (the test reads back the row it wrote; it errors with the value on purpose)

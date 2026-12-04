@@ -1,0 +1,168 @@
+table 52960 "UL Log"
+{
+    fields
+    {
+        field(1; K; Text[100]) { }
+        field(2; V; Text[250]) { }
+    }
+    keys
+    {
+        key(PK; K) { Clustered = true; }
+    }
+}
+
+codeunit 52961 "UL Reader"
+{
+    // 'row' / 'no row' for table No in company Company (blank = the current company), or the error text.
+    procedure Read(No: Integer; Company: Text): Text
+    var
+        Found: Boolean;
+    begin
+        ClearLastError();
+        if not TryRead(No, Company, Found) then
+            exit('error: ' + GetLastErrorText());
+        if Found then
+            exit('row');
+        exit('no row');
+    end;
+
+    [TryFunction]
+    local procedure TryRead(No: Integer; Company: Text; var Found: Boolean)
+    var
+        RecRef: RecordRef;
+    begin
+        RecRef.Open(No);
+        if Company <> '' then
+            RecRef.ChangeCompany(Company);
+        Found := not RecRef.IsEmpty();
+    end;
+
+    procedure Log(K: Text; V: Text)
+    var
+        L: Record "UL Log";
+    begin
+        L.K := CopyStr(K, 1, MaxStrLen(L.K));
+        L.V := CopyStr(V, 1, MaxStrLen(L.V));
+        if L.Insert() then;
+    end;
+}
+
+codeunit 52962 "UL Install"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        Reader: Codeunit "UL Reader";
+    begin
+        // The third company's own rows are not measured (refused): its install code reads only My Company.
+        if CompanyName() <> 'UL Third Co' then
+            Reader.Log('direct', Reader.Read(9008, ''));
+        Reader.Log('my company from here', Reader.Read(9008, 'My Company'));
+    end;
+}
+
+codeunit 52963 "UL Tests"
+{
+    Subtype = Test;
+
+    // What the per-company install code logged under K in company Company.
+    local procedure Logged(Company: Text; K: Text): Text
+    var
+        L: Record "UL Log";
+    begin
+        if Company <> '' then
+            L.ChangeCompany(Company);
+        L.Get(K);
+        exit(L.V);
+    end;
+
+    // Per-company install code in the session company reads User Login in My Company through ChangeCompany.
+    [Test]
+    procedure Install_InSessionCompany_ChangeCompanyToMyCompany()
+    begin
+        if Logged('', 'my company from here') <> 'no row' then
+            Error('%1', Logged('', 'my company from here'));
+    end;
+
+    // Per-company install code in My Company reads User Login there directly.
+    [Test]
+    procedure Install_InMyCompany_Direct()
+    begin
+        if Logged('My Company', 'direct') <> 'no row' then
+            Error('%1', Logged('My Company', 'direct'));
+    end;
+
+    // Per-company install code in My Company reads User Login there through ChangeCompany.
+    [Test]
+    procedure Install_InMyCompany_ChangeCompanyToMyCompany()
+    begin
+        if Logged('My Company', 'my company from here') <> 'no row' then
+            Error('%1', Logged('My Company', 'my company from here'));
+    end;
+
+    // Per-company install code in the session company reads User Login directly: main's answer.
+    [Test]
+    procedure Install_InSessionCompany_Direct()
+    begin
+        Error('%1', Logged('', 'direct'));
+    end;
+
+    // The test session reads User Login in My Company through ChangeCompany.
+    [Test]
+    procedure TestSession_UserLogin_MyCompany()
+    var
+        Reader: Codeunit "UL Reader";
+    begin
+        if Reader.Read(9008, 'My Company') <> 'no row' then
+            Error('%1', Reader.Read(9008, 'My Company'));
+    end;
+
+    // The session company: unchanged.
+    [Test]
+    procedure TestSession_UserLogin_SessionCompany()
+    var
+        Reader: Codeunit "UL Reader";
+    begin
+        Error('%1', Reader.Read(9008, ''));
+    end;
+
+    // A row the test session writes into User Login in My Company, then reads back.
+    [Test]
+    procedure TestSession_UserLogin_MyCompany_OwnWrite()
+    var
+        RecRef: RecordRef;
+        Reader: Codeunit "UL Reader";
+    begin
+        RecRef.Open(9008);
+        RecRef.ChangeCompany('My Company');
+        RecRef.Field(1).Value := CreateGuid();
+        RecRef.Insert();
+        Error('%1', Reader.Read(9008, 'My Company'));
+    end;
+}
+
+codeunit 52964 "UL Refused Tests"
+{
+    Subtype = Test;
+
+    // Another declared company than My Company: not measured, main's answer.
+    [Test]
+    procedure TestSession_UserLogin_ThirdCompany()
+    var
+        Reader: Codeunit "UL Reader";
+    begin
+        if Reader.Read(9008, 'UL Third Co') <> 'no row' then
+            Error('%1', Reader.Read(9008, 'UL Third Co'));
+    end;
+
+    // Another System Application per-company table in My Company ("User Login" is the only one measured): main's answer.
+    [Test]
+    procedure TestSession_OtherSystemTable_MyCompany()
+    var
+        Reader: Codeunit "UL Reader";
+    begin
+        if Reader.Read(3901, 'My Company') <> 'no row' then
+            Error('%1', Reader.Read(3901, 'My Company'));
+    end;
+}
