@@ -2505,10 +2505,6 @@ impl Session {
         else {
             return Ok(());
         };
-        // The refresh of a CurrPage.Update reads the view again after a failed step (StaleUpdateNewLine.al:18-20, :618).
-        if by_update {
-            st.borrow_mut().failed_step_blank = false;
-        }
         if self.code_inserted_refresh_due(st, code_inserted_line, by_update)? {
             return self.code_inserted_refresh(st, without_curr, without_parts);
         }

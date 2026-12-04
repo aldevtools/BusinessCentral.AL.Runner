@@ -1125,7 +1125,7 @@ pub struct PageState {
     /// `new-line-saverecord-found-row` in the running test call; taken when that call ends (`refresh_new_line.rs`).
     pub found_row_save_assumed: bool,
     /// A control's OnValidate failed on the untouched new-row line of the found-row cells (`refresh_new_line.rs`
-    /// `mark_failed_step_blank`): controls read blank and Next answers No until the refresh of a `CurrPage.Update` (`run_refresh`).
+    /// `mark_failed_step_blank`): controls read blank and Next answers No until page code calls `CurrPage.Update` (`dirty_step.rs`).
     pub failed_step_blank: bool,
     /// What a control's OnValidate began with, for the refresh a `CurrPage.Update` in it asks for (`al-vm`
     /// `refresh_after_validate_filter`); taken by that refresh.

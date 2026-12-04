@@ -330,14 +330,16 @@ impl Session {
                 )),
             };
         }
-        if call.is_some() && st.borrow().failed_step_blank {
+        if st.borrow().failed_step_blank {
             // After a failed step on the new-row line the test's Next answers No and its Close closes (StaleUpdateNewLine.al:526-528
             // `next` `No//:`, `close log` empty); no other TestPage method is measured there (`mark_failed_step_blank`). Page
-            // code's CurrPage calls run as without the failed step (:618 Update(true)).
-            match name {
-                PageMethod::Next => return Ok(Value::Boolean(false)),
-                PageMethod::Close => {}
-                _ => {
+            // code's CurrPage calls run as without the failed step, and the refresh of its CurrPage.Update reads the view again
+            // (:18-20, :618 Update(true), :722 Update(false)).
+            match (call.is_some(), name) {
+                (true, PageMethod::Next) => return Ok(Value::Boolean(false)),
+                (false, PageMethod::Update) => st.borrow_mut().failed_step_blank = false,
+                (true, PageMethod::Close) | (false, _) => {}
+                (true, _) => {
                     return unsupported(format!(
                         "TestPage.{name} after a failed OnValidate on the new-row line (not measured)"
                     ));

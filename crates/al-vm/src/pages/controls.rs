@@ -1142,9 +1142,7 @@ impl Session {
                 // (testpage/TestPageErrTeardown_Tests.al, codeunit 60836). Whether the list or something else in that page decides is
                 // not probed (docs/probes-needed.md).
                 if from_page_trigger.get() && self.is_list(st) {
-                    note_refusal(st, idx, e.message.clone())?;
-                    st.borrow_mut().trigger_errors.push((idx, e.message.clone()));
-                    self.mark_failed_step_blank(st, idx)?;
+                    self.note_list_trigger_error(st, idx, &e.message)?;
                     return Err(error_code(
                         format!(
                             "Validation error for Field: {},  Message = '{}'",
@@ -1165,6 +1163,14 @@ impl Session {
             }
             Err(other) => Err(other),
         }
+    }
+
+    /// A control's own OnValidate on a list raised `message`: the page notes it as the control's error, and the failed step
+    /// may blank the new-row line (`mark_failed_step_blank`).
+    fn note_list_trigger_error(&mut self, st: &St, idx: usize, message: &str) -> Result<(), Signal> {
+        note_refusal(st, idx, message.to_string())?;
+        st.borrow_mut().trigger_errors.push((idx, message.to_string()));
+        self.mark_failed_step_blank(st, idx)
     }
 
     fn entry_validation_facts(
