@@ -76,6 +76,7 @@ codeunit {id} "Release Tests {i}"
 fn manifest() -> Manifest {
     Manifest {
         implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
         publisher: "Me".into(),
         version: "1.0.0.0".into(),
         resources: vec![],

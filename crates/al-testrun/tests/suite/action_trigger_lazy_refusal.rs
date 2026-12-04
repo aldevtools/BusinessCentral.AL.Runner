@@ -433,6 +433,7 @@ fn cached_local_outcomes() -> Vec<(String, Outcome)> {
     let (dep, main) = (&LOCAL[..split], &LOCAL[split..]);
     let manifest = |publisher: &str, version: &str| Manifest {
         implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
         publisher: publisher.into(),
         version: version.into(),
         resources: vec![],

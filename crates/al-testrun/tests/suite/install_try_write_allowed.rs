@@ -79,6 +79,7 @@ codeunit 50150 "Repro Try Install Test"
 fn manifest() -> Manifest {
     Manifest {
         implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
         publisher: "Me".into(),
         version: "1.0.0.0".into(),
         resources: vec![("thumb.png".into(), b"\x89PNG\r\n\x1a\n".to_vec())],

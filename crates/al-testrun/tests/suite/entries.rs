@@ -16,6 +16,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 fn manifest(publisher: &str, resources: Vec<(String, Vec<u8>)>) -> Manifest {
     Manifest {
         implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
         publisher: publisher.into(),
         version: "1.0.0.0".into(),
         resources,
