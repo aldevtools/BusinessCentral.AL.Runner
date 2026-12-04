@@ -230,7 +230,8 @@ pub(super) fn table_filter_value(
             };
             // `''` on an Enum with a blank member: that member (TableFilterEnumForms.al:468
             // TableFilter_Evaluate_QuotedBlankEnum_SelectsBlankMember, pinned by corpus pull request 1152). Kept as written; that
-            // stored form is an assumption. An Option, or an Enum without a blank member, is not pinned.
+            // stored form is an assumption. An Option, or an Enum without a blank member, is not pinned. The first member
+            // (0, " ", " ") stores `' '` before this point (`evaluate_table_filter_member::quoted_blank_of`, corpus PR 1947).
             if v == "''" && matches!(f.ty, RtType::Enum(_)) && members.iter().any(|m| m.1.trim().is_empty()) {
                 crate::assumptions::assume(crate::assumptions::Assumption::TablefilterQuotedBlankKept);
                 return Ok(Ok(v.to_string()));
