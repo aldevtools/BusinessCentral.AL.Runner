@@ -28,7 +28,12 @@ pub(super) fn end(lowered: &Lowered, object: usize, method: &str) {
         return;
     }
     let r = al_vm::reach::take_test();
-    let id = lowered.program.objects.get(object).and_then(|o| o.id).unwrap_or_default();
+    let id = lowered
+        .program
+        .objects
+        .get(object)
+        .and_then(|o| o.id)
+        .unwrap_or_default();
     eprintln!(
         "C3REACH\tCodeunit {id}::{method}\t{}\t{}\t{}\t{}\t{}",
         r.uses, r.outside, r.branch, r.check, r.raise

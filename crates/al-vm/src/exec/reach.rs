@@ -204,11 +204,12 @@ impl Reach {
             // A user call's result is its callee's returned value, not its arguments.
             v = uses > 0 || returned.as_ref().is_some_and(|r| r.0);
         }
-        for &(root, replace) in &f.targets {
+        let (targets, by_ref) = (std::mem::take(&mut f.targets), std::mem::take(&mut f.by_ref));
+        for &(root, replace) in &targets {
             set(f, &mut self.globals, root, v, replace);
         }
         if let Some((_, params)) = &returned {
-            for &(k, root) in &f.by_ref {
+            for &(k, root) in &by_ref {
                 let b = params.get(k).copied().unwrap_or(false) || uses > 0;
                 set(f, &mut self.globals, root, b, false);
             }
@@ -216,7 +217,6 @@ impl Reach {
         if f.builtin_check && f.operands {
             self.test.check += 1;
         }
-        (f.targets.clear(), f.by_ref.clear());
         (f.operands, f.call, f.builtin_check) = (false, false, false);
     }
 

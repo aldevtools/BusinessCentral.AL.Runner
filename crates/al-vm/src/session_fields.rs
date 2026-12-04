@@ -54,6 +54,9 @@
 //!   (`LoginState::of`); a login that is not run again must raise them again.
 //! - `crates/al-builtins/src/assumptions.rs` `static CARRYING`, `static VALUE_SCOPES`: transient, set and taken within
 //!   one install routine (`carrying`) or one value scope (`value_scope`). `static HIT_SETS`: run, the interned mark sets.
+//!   `static MARKED_USES`: transient, the ADR-086 step 2 counting diagnostic's use count, taken per instruction.
+//! - `crates/al-vm/src/exec/reach.rs` `static ON`, `static STATE`: the ADR-086 step 2 counting diagnostic (off unless
+//!   `AL_C3_REACH`); `STATE` is transient, reset at every test start (`take_test`), and changes no value or mark.
 //! - `crates/al-builtins/src/filter.rs` `static FILTER_LANGUAGE`, `crates/al-builtins/src/ops.rs` `static TURKIC_CODE`:
 //!   follows, `Session::restore_carried`.
 //! - `crates/al-builtins/src/value.rs` `static BORN_RESTRICTED`: follows, each instance's `born`.
