@@ -177,9 +177,9 @@ pub(crate) struct Group1Filters {
     /// The tables whose group 1 filter a page background task's worker set or took back, ended with the worker
     /// (`leave_worker`).
     worker_ended: Vec<u32>,
-    /// A worker runs and the test session held no group 1 entry when it started (`enter_worker`): what is in group 1 now is
-    /// the worker's.
-    worker_alone: bool,
+    /// While a worker runs: the tables the test session held a group 1 entry on when it started (`enter_worker`). What is in
+    /// group 1 now on any other table is the worker's.
+    worker_parked: Option<Vec<u32>>,
     /// A record reads with group 1 filters another record set (`Session::with_group1`), not its own.
     sharing: bool,
 }
@@ -201,7 +201,7 @@ impl Group1Filters {
             worker_kept_aside,
             worker_filtered,
             worker_ended,
-            worker_alone,
+            worker_parked,
             sharing,
         } = self;
         filters.by_table.is_empty()
@@ -209,7 +209,7 @@ impl Group1Filters {
             && worker_kept_aside.is_empty()
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
-            && !worker_alone
+            && worker_parked.is_none()
             && !sharing
     }
 
@@ -223,14 +223,14 @@ impl Group1Filters {
             worker_kept_aside,
             worker_filtered,
             worker_ended,
-            worker_alone,
+            worker_parked,
             sharing,
         } = self;
         let alone = matches!(shape, Group1InstallShape::Off)
             && worker_kept_aside.is_empty()
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
-            && !worker_alone
+            && worker_parked.is_none()
             && !sharing;
         if !alone {
             return None;
@@ -290,7 +290,7 @@ impl Group1Filters {
     /// record took back holds none, and the worker runs there as on a table with no entry, as main does.
     pub(crate) fn enter_worker(&mut self) -> Filters {
         let parked = std::mem::take(&mut self.filters);
-        self.worker_alone = parked.by_table.is_empty();
+        self.worker_parked = Some(parked.by_table.keys().copied().collect());
         self.worker_kept_aside = (parked.by_table.iter())
             .filter(|(_, e)| !e.signature.is_empty())
             .map(|(&t, e)| (t, e.worker))
@@ -302,7 +302,7 @@ impl Group1Filters {
     /// were (:489, :521), also where the worker took them back in its session (tests/neighbors/8670-bg-worker-filter-group1,
     /// "G1N Worker Clears", Business Central 29.1). Later calls on those tables run through the assumption.
     pub(crate) fn leave_worker(&mut self, parked: Filters) {
-        self.worker_alone = false;
+        self.worker_parked = None;
         self.worker_kept_aside.clear();
         let worker = std::mem::replace(&mut self.filters, parked);
         let filtered = std::mem::take(&mut self.worker_filtered);
@@ -313,11 +313,14 @@ impl Group1Filters {
         }
     }
 
-    /// The read running is a worker's, on a record whose group 1 filters it set itself while the test session held no group 1
-    /// entry: the shape BgTaskQueryCache.al:3391 measures (open corpus PR 1495). Not a record that reads another record's
-    /// filters.
-    pub(crate) fn worker_owns_group1(&self) -> bool {
-        self.worker_alone && !self.sharing
+    /// The read running is a worker's, on a record of table `table` whose group 1 filters it set itself while the test session
+    /// held no group 1 entry of that table: the shape BgTaskQueryCache.al:3391 measures (corpus PR 1495, merged, pinned by
+    /// the corpus bump to 4623dffc), also with filter group 1 among other groups (:4188 7710 filters, :4205 26214, :4226 and
+    /// :4771 the key or a FlowField in group 1). In those runs the test session holds the entry an OnAfterLogin subscriber
+    /// set on another table (tests/al-language-xapp-a/G1sXaInstall.al:116-124), which the worker starts without
+    /// (BgTaskWorkerFilterGroup1.al:322-:471). Not a record that reads another record's filters.
+    pub(crate) fn worker_owns_group1(&self, table: u32) -> bool {
+        matches!(&self.worker_parked, Some(parked) if !parked.contains(&table)) && !self.sharing
     }
 
     /// What the worker may do on table `table`, when the worker runs without the test session's entry of it.
