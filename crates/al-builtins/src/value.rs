@@ -1523,6 +1523,11 @@ pub struct Buffer {
     /// `Init` ran since the fetch: the fields that were not loaded hold their initial values, and neither a read nor a write
     /// loads them from the row (corpus:"LT R7000 Init After LoadFields", corpus branch al-runtime-rs-staging-r6961).
     pub init: bool,
+    /// A Get under SetLoadFields of the row a full Get through another variable read at this version (`Session::full_get_row`
+    /// in al-vm): the row is fully loaded, so `AreFieldsLoaded` answers true for a field outside `have` (assumption
+    /// `load-fields-full-get-row`). Every other reader keeps the partial buffer's answer. A copy of the buffer keeps it (a
+    /// fetch of the same row that keeps the buffer, a record assignment); a buffer built anew drops it.
+    pub row_cache: bool,
 }
 
 /// The fields of a row as it was fetched into a partial buffer (`Buffer::fetched`). Buffers compare equal whatever it holds.

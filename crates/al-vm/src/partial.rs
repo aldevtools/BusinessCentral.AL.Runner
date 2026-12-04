@@ -67,20 +67,30 @@ pub(crate) fn row_id(t: &TableDef, row: &[Value]) -> String {
 }
 
 impl Session {
-    /// A `Get` (`by_get`) of a database row: a full one notes the row and its version; one under SetLoadFields of a row a full
-    /// `Get` read at this version answers true, and the row comes back fully loaded (record/filters/ByValueOwnTableViewFacts.al:
-    /// 1022-1036 LoadFields_GetAfterEarlierFullGet, :758 Table_SetLoadFieldsBeforeRead). A row inserted but not read
-    /// (:991-1003), a FindFirst (:1040-1062) and a row written since its full Get (a new version) keep the partial load.
-    pub(crate) fn full_get_row(&mut self, rec: &Rec, t: &TableDef, row: &[Value], by_get: bool) -> bool {
+    /// A `Get` (`by_get`) of a database row: a full one notes the row (its primary key) and its version; one under SetLoadFields
+    /// of the row a full `Get` read at this version answers true, and the row comes back fully loaded: the partial buffer gets
+    /// `Buffer::row_cache`, which `AreFieldsLoaded` reads (assumption
+    /// `load-fields-full-get-row`, corpus PR 1638 record/filters/ByValueOwnTableViewFacts.al:1022-1036
+    /// LoadFields_GetAfterEarlierFullGet, :758 Table_SetLoadFieldsBeforeRead). A row inserted but not read (:991-1003), a
+    /// FindFirst (:1040-1062) and a row written since its full Get (each write stamps a new version, `bump_row_version`) keep the
+    /// partial load. The key holds the primary key as well: a restore of the session's data (`restore_baseline`, which also
+    /// clears the set) puts the version counter back, so a version alone does not name one row.
+    pub(crate) fn full_get_row(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        row: &[Value],
+        version: Option<&Value>,
+        by_get: bool,
+    ) -> bool {
         let r = rec.borrow();
         if !by_get || r.temporary {
             return false;
         }
-        let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let Some(&Value::BigInteger(version @ 1..)) = version else {
             return false;
         };
-        let key = (t.object, r.company.clone(), version);
+        let key = (t.object, r.company.clone(), row_id(t, row), version);
         if r.load.request.is_none() {
             drop(r);
             self.full_get_rows.insert(key);
@@ -119,6 +129,7 @@ impl Session {
                 missing_loaded: false,
                 fetched: Default::default(),
                 init: false,
+                row_cache: false,
             },
             // After a Clear only a whole fetched row stays in hand for a Get of the same row (session/
             // TestProbeSessionMiscContracts.al:PartialRecords_AreFieldsLoaded). A partial buffer does not: after FindSet and
@@ -137,6 +148,7 @@ impl Session {
                     missing_loaded: false,
                     fetched: Default::default(),
                     init: false,
+                    row_cache: false,
                 }
             }
             Some(old) => {
@@ -442,9 +454,15 @@ impl Session {
                         "AreFieldsLoaded after Clear of a fetched record and a write to it (not pinned)",
                     );
                 }
+                let in_hand = |p: usize| b.have.contains(p) || (partial && blob(p));
+                if b.row_cache && wanted.iter().any(|&p| !in_hand(p)) {
+                    // The row came fully loaded (`Session::full_get_row`).
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LoadFieldsFullGetRow);
+                    return Ok(Value::Boolean(true));
+                }
                 let mut all = true;
                 for &p in &wanted {
-                    if b.have.contains(p) || (partial && blob(p)) {
+                    if in_hand(p) {
                         continue;
                     }
                     if b.unsure.contains(p) {

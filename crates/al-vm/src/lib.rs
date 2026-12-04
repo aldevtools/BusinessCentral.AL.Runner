@@ -1325,10 +1325,10 @@ pub struct Session {
     /// What `CaptionClassTranslate` translated in this session: (class text, GlobalLanguage then, caption). Cleared by
     /// `SelectLatestVersion` (types/PSCaptionClass.al:94-115).
     pub(crate) caption_translations: Vec<(String, i32, String)>,
-    /// The rows a full `Get` of a database table read in this session: (table, company, SystemRowVersion); a version names one
-    /// row of a table (`Session::full_get_row`). A later `Get` of the row at that version under SetLoadFields comes back fully loaded. Cleared
-    /// by `SelectLatestVersion`.
-    pub(crate) full_get_rows: std::collections::HashSet<(u32, Option<String>, i64)>,
+    /// The rows a full `Get` of a database table read in this session: (table, company, primary key, SystemRowVersion)
+    /// (`Session::full_get_row`). A later `Get` of the row at that version under SetLoadFields comes back fully loaded. Cleared
+    /// by `SelectLatestVersion` and `restore_baseline`.
+    pub(crate) full_get_rows: std::collections::HashSet<(u32, Option<String>, String, i64)>,
     /// The (class text, GlobalLanguage) pairs the `CaptionClassTranslate` statement raised the UI Helper event for.
     pub(crate) ui_caption_translated: Vec<(String, i32)>,
     /// The row `load` is about to read came from `Get` (partial.rs: a `Get` of the row the buffer holds keeps what is loaded).

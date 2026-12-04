@@ -556,23 +556,12 @@ impl Session {
         Ok(())
     }
 
-    /// A temporary record never stamps: with an SQLTimestamp field, the field and SystemRowVersion keep what the buffer holds
-    /// through Insert, Modify and Rename (0 for a new row, the database row's values for a copy of one, a value code assigned to
-    /// the field), and Init keeps them (record/temporary/QrTempTimestamp.al:76-85, :111-115, :160-170, :221-226); without one,
-    /// SystemRowVersion of a new row (version 0) stays 0 after Insert, Modify and Get (record/crud/RecordPathsUnpinned.al:496-518
-    /// Temporary_SystemRowVersion). A copy of a database row into a temporary table without one is not pinned and keeps its own
-    /// row versions.
+    /// A temporary record of a table with an SQLTimestamp field never stamps: the field and SystemRowVersion keep what the buffer
+    /// holds through Insert, Modify and Rename (0 for a new row, the database row's values for a copy of one, a value code assigned
+    /// to the field), and Init keeps them (record/temporary/QrTempTimestamp.al:76-85, :111-115, :160-170, :221-226).
+    /// A temporary record of a table without one is not pinned and keeps its own row versions.
     pub(super) fn temp_never_stamps(&self, t: &TableDef, rec: &Rec) -> bool {
-        let r = rec.borrow();
-        if !r.temporary {
-            return false;
-        }
-        let new_row = t
-            .fields
-            .iter()
-            .position(|f| f.id == 2_000_000_005)
-            .is_some_and(|i| matches!(r.fields[i], Value::BigInteger(0)));
-        new_row || !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty()
+        rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty()
     }
 
     /// The SQLTimestamp fields take the row version the write gives the row (see `sql_timestamp_before`).

@@ -127,6 +127,7 @@ struct BufferNode {
     missing_loaded: bool,
     fetched: Option<NodeId>,
     init: bool,
+    row_cache: bool,
 }
 
 /// `HeldVersion` (al-vm `version_entry.rs`): its shared `VersionSource` with the key frozen, and the copy's own part.
@@ -373,6 +374,7 @@ impl Walker<'_> {
                 missing_loaded,
                 fetched,
                 init,
+                row_cache,
             } = b;
             BufferNode {
                 have: have.clone(),
@@ -384,6 +386,7 @@ impl Walker<'_> {
                 fetched: (fetched.0.as_ref())
                     .map(|r| self.handle(Holder::Row(r.clone()), 1, format!("{path} fetched row"))),
                 init: *init,
+                row_cache: *row_cache,
             }
         });
         Ok(LoadNode {
@@ -593,6 +596,7 @@ impl Maker<'_> {
                 missing_loaded: b.missing_loaded,
                 fetched: FetchedRow(b.fetched.map(|r| self.row(r))),
                 init: b.init,
+                row_cache: b.row_cache,
             }),
             partial: l.partial,
         }

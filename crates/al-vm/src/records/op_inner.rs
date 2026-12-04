@@ -737,9 +737,18 @@ impl Session {
                         // and one the code set before are both dropped (events/table-events/UfFailedInsertSystemId.al:
                         // 52-60 `entry sysid null after failed insert` Yes, :124-132 Insert(true) and an explicit SystemId; al-runner
                         // issue 6153); so does a temporary record's, with and without a SystemId assigned, and Insert(false, true)'s on
-                        // a temporary and a database record (record/crud/RecordPathsUnpinned.al:376-430 FailedGuardedInsert_SystemIdAfter). Insert(true, true) is not pinned and keeps what it held.
+                        // a temporary and a database record (assumption `failed-insert-system-id-temp-and-with-id`, corpus PR 1313
+                        // record/crud/RecordPathsUnpinned.al:376-430 FailedGuardedInsert_SystemIdAfter). Insert(true, true) is not pinned and keeps what it held.
                         if self.ret_used && (!keep_id || !run) {
                             if let Some(i) = id_slot {
+                                // Only an id the variable held changes; a null one stays null either way.
+                                let held =
+                                    matches!(&rec.borrow().fields[i], Value::Guid(g) if g.iter().any(|b| *b != 0));
+                                if held && (rec.borrow().temporary || keep_id) {
+                                    al_builtins::assumptions::assume(
+                                        al_builtins::assumptions::Assumption::FailedInsertSystemIdTempAndWithId,
+                                    );
+                                }
                                 rec.borrow_mut().fields[i] = Value::Guid([0; 16]);
                             }
                         }

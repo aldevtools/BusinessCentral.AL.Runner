@@ -211,39 +211,39 @@ impl Session {
     }
 
     /// `Record.Relation`: the table of the matched arm. A field without a TableRelation and a conditional relation no arm matches
-    /// raise NoRelationship (metadata/platform-tables/FieldRelationFieldNoReaders.al:462-472, :476-495; the record only assigned
-    /// or read back from a temporary table). The pinned fields and table have no caption, so the text names a field or table whose
-    /// caption is its name; any other one, and a system field, refuses.
+    /// raise NoRelationship (assumption `record-relation-no-relationship`, corpus PR 1477
+    /// metadata/platform-tables/FieldRelationFieldNoReaders.al:462-472, :476-495). The pinned fields and table have no caption, so the text names a field or table whose
+    /// caption is its name; any other field without a TableRelation, and a system field, refuses, and a conditional relation of
+    /// any other one keeps the arm lookup's answer.
     pub(crate) fn record_relation(&self, rec: &Rec, t: &TableDef, pos: usize) -> Result<i32, Signal> {
         let declared = self.engine.program.objects[t.object as usize]
             .table
             .as_ref()
             .is_some_and(|s| s.fields[pos].relation);
-        let arm = if declared {
-            self.relation_arm(rec, t, pos)?
-        } else {
-            None
-        };
-        if arm.is_some() {
+        if declared && self.relation_arm(rec, t, pos)?.is_some() {
             return self.field_relation(rec, t, pos);
         }
         let field = &t.fields[pos];
         let named = field.id < 2_000_000_000 && self.field_caption(t, pos) == field.name && self.caption(t) == t.name;
         if !named {
+            if declared {
+                // A conditional relation of a captioned field or table that no arm matches keeps main's answer until a probe
+                // measures which names the text uses.
+                return self.field_relation(rec, t, pos);
+            }
             return unsupported(format!(
                 "Record.Relation of {}.{} without a relation: the error text is pinned only for a field and table without a caption",
                 t.name, field.name
             ));
         }
-        Err(Signal::Error(Box::new(AlError {
-            message: format!(
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRelationNoRelationship);
+        Err(crate::transactions::al_error_code(
+            &format!(
                 "No relationship has been associated with the field {} in {}.",
                 field.name, t.name
             ),
-            code: "NoRelationship".into(),
-            call_stack: String::new(),
-            ..Default::default()
-        })))
+            "NoRelationship",
+        ))
     }
 
     /// Before `Validate` assigns `value`: the related table must hold it, unless the field says
