@@ -974,6 +974,7 @@ impl Session {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLaterRelationConditions);
         }
         st.borrow_mut().coded_line = CodedLine::EmptyOpen;
+        st.borrow_mut().coded_joined_visible = None;
         let before = self.store.change_counter();
         self.with_blank_landing(st, |s| s.sync_parts_at_open(st))?;
         if extra && self.store.change_counter() != before {

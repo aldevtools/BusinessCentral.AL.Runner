@@ -1089,6 +1089,9 @@ pub struct PageState {
     pub code_inserted_extra: bool,
     /// Where the page with code stands before its new line lands on a row (`code_inserted_coded.rs`).
     pub coded_line: CodedLine,
+    /// The value of the joined action Visible at the last call of the test while the steps of the page with code run, on a
+    /// page where it may be true (`code_inserted_joined_visible.rs` `refuse_joined_visible_true`).
+    pub coded_joined_visible: Option<bool>,
     /// Whose objects the page with code is, noted at its open (`coded_open_on_empty_view`).
     pub coded_objects: CodedObjects,
     /// The store's change counter when the page began to open (`open_page`): `coded_open_on_empty_view` tells by it whether

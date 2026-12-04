@@ -5,9 +5,18 @@
 //! `code_inserted_joined_beside.rs`.
 
 use super::code_inserted_coded::{PropertyKinds, unconverted};
+use super::code_inserted_joined_beside::JoinedBeside;
 use super::pinned_shape::TestCall;
 use super::state::CodedLine;
 use super::*;
+
+/// The form of a Visible of `joined_visible`.
+enum JoinedForm {
+    /// `(Rec.<enum field> = <value>) and (Rec.<Integer field> <> <number>)`.
+    And,
+    /// `(Rec.<enum field> = <value>) or (Rec.<the same field> = <value>)`: the field's position and the first value.
+    Or { field: usize, first: ir::Const },
+}
 
 impl Session {
     /// Whether host `st` has an action whose Visible joins two comparisons (`joined_visible`).
@@ -44,20 +53,22 @@ impl Session {
     /// ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al (corpus pull request 1853, open), :570, :584, :1721,
     /// :1735 and :2864-:2906; beside an array-element control, a cue-group part, a FactBox enqueuing its task through a procedure
     /// or a control with a TableRelation it keeps main's way (`coded_extra_shape_as`). Off 1720's page without a view it runs
-    /// only false at every call (`refuse_joined_visible_true`). Three comparisons, an `or` of an enum and an Integer comparison,
-    /// an `and` of two enum comparisons, an Integer field compared with an enum value and a variable operand keep main's way
+    /// only false at every call, and on 1908's pages also true at every call (`refuse_joined_visible_true`). Three
+    /// comparisons, an `or` of an enum and an Integer comparison, an `and` of two enum comparisons, an Integer field
+    /// compared with an enum value and a variable operand keep main's way
     /// (the neighbors, reviews of al-runner PR 9735, 2026-11-30 and 2026-12-01 16:28Z). A page with such an action runs under
     /// `list-new-line-extra-code-coded-joined-visible` from its open on.
     pub(super) fn joined_visible(engine: &crate::Engine, object: usize, value: &ir::PropVal) -> bool {
+        Self::joined_form(engine, object, value).is_some()
+    }
+
+    /// The form of `joined_visible` that Visible `value` of object `object` has.
+    fn joined_form(engine: &crate::Engine, object: usize, value: &ir::PropVal) -> Option<JoinedForm> {
         let ir::PropVal::Routine(r) = value else {
-            return false;
+            return None;
         };
-        let Some(o) = engine.program.objects.get(object) else {
-            return false;
-        };
-        let Some(rec) = o.rec_slot else {
-            return false;
-        };
+        let o = engine.program.objects.get(object)?;
+        let rec = o.rec_slot?;
         let table = match o.globals.get(rec).map(|g| &g.ty) {
             Some(RtType::Record(t, _)) => engine.tables.get(*t as usize).and_then(Option::as_ref),
             _ => None,
@@ -92,11 +103,14 @@ impl Session {
                 .filter(|(f, c)| matches!((c, field_ty(*f)), (ir::Const::Integer(_), Some(RtType::Integer))))
         };
         match Self::exit_expression(engine, object, *r) {
-            Some(ir::Expr::Binary(ir::BinOp::And, a, b)) => enum_eq(a).is_some() && integer_ne(b).is_some(),
-            Some(ir::Expr::Binary(ir::BinOp::Or, a, b)) => {
-                matches!((enum_eq(a), enum_eq(b)), (Some((x, _)), Some((y, _))) if x == y)
+            Some(ir::Expr::Binary(ir::BinOp::And, a, b)) => {
+                (enum_eq(a).is_some() && integer_ne(b).is_some()).then_some(JoinedForm::And)
             }
-            _ => false,
+            Some(ir::Expr::Binary(ir::BinOp::Or, a, b)) => match (enum_eq(a), enum_eq(b)) {
+                (Some((field, first)), Some((y, _))) if field == y => Some(JoinedForm::Or { field, first }),
+                _ => None,
+            },
+            _ => None,
         }
     }
 
@@ -113,6 +127,17 @@ impl Session {
     /// calls the action; a call on it ends the steps before the landing and is refused after it (`refuse_off_factbox_row`; the
     /// neighbor NewLine_ActionVisibleJoinedTrueReadAfterTheLanding, which BC reads as Yes, 3 runs of 3). Page code's own calls
     /// (`call` None) are no step of the test.
+    ///
+    /// On 1908's pages of `JoinedBeside::true_measured` the joined Visible may also be true, the same at every call:
+    /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedTrue.al (the corpus follow-up of pull request
+    /// 1908, not yet opened; al-runner issue 10169, review of corpus pull request 1908, 2026-12-04 05:56Z) copies those pages
+    /// with each true form of 1720 (:581, :595) and every cell of 1908 onto them (:1967-:2065, :2576-:2811), and BC 29.1 shows
+    /// and saves the rows as 1908 does and reads the action's Visible() Yes after each SetValue, 3 runs of 3. A value that
+    /// changes between two calls there, and an `or` true only by its second comparison, are its "Not measured" (:22-:24) and
+    /// are refused (`PageState::coded_joined_visible`; the neighbors
+    /// NewLine_ActionVisibleJoinedTurnsFalseAtTheLandingBesideArrayElementControl, which BC reads No after each SetValue, and
+    /// NewLine_ActionVisibleOrTrueOnlyByItsSecondComparisonBesideArrayElementControl, which BC reads Yes; BC shows and saves
+    /// the row in both, 3 runs of 3).
     pub(super) fn refuse_joined_visible_true(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
         if call.is_none() {
             return Ok(());
@@ -133,14 +158,55 @@ impl Session {
         if joined.is_empty() || self.coded_extra_shape_as(&root, PropertyKinds::PlainJoined)? {
             return Ok(());
         }
+        let true_measured = self
+            .coded_joined_beside(&root)?
+            .is_some_and(JoinedBeside::true_measured);
         for idx in joined {
-            if self.prop_bool_now(&root, idx, "visible", true)? {
+            let now = self.prop_bool_now(&root, idx, "visible", true)?;
+            if !true_measured {
+                if now {
+                    return unsupported(
+                        "an action Visible that joins two comparisons true at a call on a List page of the shape of the page \
+                         with code other than the page of ListNewLineExtraCodeCodedActionVisibleJoined.al without a view (not \
+                         measured)",
+                    );
+                }
+                continue;
+            }
+            let was = root.borrow_mut().coded_joined_visible.replace(now);
+            if was.is_some_and(|was| was != now) {
                 return unsupported(
-                    "an action Visible that joins two comparisons true at a call on a List page of the shape of the page with \
-                     code other than the page of ListNewLineExtraCodeCodedActionVisibleJoined.al without a view (not measured)",
+                    "an action Visible that joins two comparisons changing while a page of the shape of corpus pull request \
+                     1908 is open (not measured)",
+                );
+            }
+            if now && self.joined_or_by_second(&root, idx)? {
+                return unsupported(
+                    "an action Visible that joins two comparisons with or true only by its second comparison on a page of the \
+                     shape of corpus pull request 1908 (not measured)",
                 );
             }
         }
         Ok(())
+    }
+
+    /// Whether the joined Visible of action `idx` of host `st` is an `or` whose first comparison is false for Rec now.
+    fn joined_or_by_second(&self, st: &St, idx: usize) -> Result<bool, Signal> {
+        let form = {
+            let engine = self.engine();
+            let object = st.borrow().object as usize;
+            let visible = page_of(&engine, st).controls[idx].prop("visible").cloned();
+            visible.and_then(|v| Self::joined_form(&engine, object, &v))
+        };
+        let Some(JoinedForm::Or {
+            field,
+            first: ir::Const::Enum(e, ordinal),
+        }) = form
+        else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(st);
+        let r = rec.borrow();
+        Ok(!matches!(r.fields.get(field), Some(Value::Enum(x, o)) if *x == e && *o == ordinal))
     }
 }

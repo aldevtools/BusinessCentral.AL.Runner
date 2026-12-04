@@ -102,6 +102,15 @@ impl JoinedBeside {
             _ => [Action, Action],
         }
     }
+
+    /// Whether 1908's page `self` is measured with the joined Visible true too (`refuse_joined_visible_true`): its LT NW4 and
+    /// LT NW5 pages, copied with the true forms in
+    /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedTrue.al (LT NV4 :39-:1712, LT NV5 :2250, :2405).
+    /// The follow-up's pages are measured false only.
+    pub(super) fn true_measured(self) -> bool {
+        use JoinedBeside::*;
+        matches!(self, Array | Cue | Indirect | Three | RelationSix)
+    }
 }
 
 impl Session {
