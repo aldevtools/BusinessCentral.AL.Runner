@@ -48,4 +48,12 @@ codeunit 52981 "NRR Tests"
         Row.Insert(true);
         Error('rows %1 stmts %2', SessionInformation.SqlRowsRead() - Rows + 100, SessionInformation.SqlStatementsExecuted() - Stmts + 100);
     end;
+
+    // Control that passes on both binaries, so the tool compares the app: a read is never negative (Counters_NotNegative).
+    [Test]
+    procedure T_RowsReadNotNegative()
+    begin
+        if SessionInformation.SqlRowsRead() < 0 then
+            Error('negative');
+    end;
 }
