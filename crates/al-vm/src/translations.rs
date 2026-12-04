@@ -418,7 +418,10 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffEnumExtSameAppMergedUnit);
         }
         Some(
-            match extensions.iter().find(|e| e.enum_values.iter().any(|(v, _)| *v == ordinal)) {
+            match extensions
+                .iter()
+                .find(|e| e.enum_values.iter().any(|(v, _)| *v == ordinal))
+            {
                 Some(e) if same_app(e) => (o.app as usize, enum_value_unit("Enum", &o.name, name)),
                 Some(e) => (e.app as usize, enum_value_unit("EnumExtension", &e.name, name)),
                 None => (o.app as usize, enum_value_unit("Enum", &o.name, name)),
