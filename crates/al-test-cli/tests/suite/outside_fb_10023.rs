@@ -129,3 +129,14 @@ fn issue_10023_importance_keeps_main() {
         super::outside_fb_8712::assert_main_refusal(name, r);
     }
 }
+
+/// A Caption and Visible = Opened on the later control, two kinds without the set, keep main's refusal at the landing's
+/// refresh (`later_props_measured`), though BC 29.1 shows and saves the row (3 runs of 3).
+#[test]
+fn issue_10023_two_kinds_keep_main() {
+    let o = super::outside_fb_8712::outcomes(&format!("{SETS}\n{NEIGHBORS}"), "LT NR9 Nb Tests");
+    assert_eq!(o.len(), 1);
+    for (name, r, _) in &o {
+        super::outside_fb_8712::assert_main_refusal(name, r);
+    }
+}
