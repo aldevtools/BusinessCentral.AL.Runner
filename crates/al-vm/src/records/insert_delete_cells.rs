@@ -110,7 +110,7 @@ pub(super) fn layout_measured(
 /// Three or four apps placed as in the cells of more than four extensions on a table outside the 1829 tables, any number of
 /// extensions in each: XApp B, D, C and the main app ([`placed_as_b_d_c_main`]), or three of them, B, D and C (C depends
 /// on both, which do not depend on each other) or D, C and the main app (the main app depends on C, C on D). The probe of
-/// al-runner PR 10249, corpus branch probe-10249-ext-order-shapes, XRecExtOrderTests.al: ThreeApps :83, ThreeAppsMain
+/// al-runner PR 10249, corpus PR 1928, XRecExtOrderTests.al: ThreeApps :83, ThreeAppsMain
 /// :126, Mixed :169, OneInMain :212, ManyPerApp :345, XOneEach :431, XMixed :485; B and D are alike for the dependencies.
 fn placed_as_cells(apps: &[(u32, usize)], depends: impl Fn(u32, u32) -> bool) -> bool {
     let dep = |x: usize, y: usize| depends(apps[x].0, apps[y].0);

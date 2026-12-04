@@ -173,7 +173,7 @@ impl Session {
     ///   on an insert or delete trigger with one extension per app, or on a trigger of [`MANY_PER_APP_TRIGGERS`] that every
     ///   extension of the table declares, more than one in some app: app by app, in object id order within an app, whatever
     ///   the names, the id ranges of the apps and the table's app (corpus PR 1829 XRecMsTablesTests.al cells `Many8_*` and
-    ///   `Many10_*`; the probe of al-runner PR 10249, corpus branch probe-10249-ext-order-shapes, XRecExtOrderTests.al:
+    ///   `Many10_*`; the probe of al-runner PR 10249, corpus PR 1928, XRecExtOrderTests.al:
     ///   two apps :40, three :83 and :126, one extension next to several :169 and :212, Territory :255, interleaved ids
     ///   :302, four per app :345, names against ids :388, one each in B, D and C :431 and :485);
     /// - the table placed as in `records/same_dep_cell.rs` (an extension in the table's own dependency app, XApp A), every
