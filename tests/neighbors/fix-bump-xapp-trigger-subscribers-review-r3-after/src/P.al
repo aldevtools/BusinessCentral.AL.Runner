@@ -118,4 +118,10 @@ codeunit 80932 "PAF Tests"
         Card.Close();
         Error('binder %1 caption [%2] log %3', Binder.State(), Got, Log.Take());
     end;
+
+    // Control that passes on both binaries, so the tool compares the app.
+    [Test]
+    procedure Ctl_Passes()
+    begin
+    end;
 }
