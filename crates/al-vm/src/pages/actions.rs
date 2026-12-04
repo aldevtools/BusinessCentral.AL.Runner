@@ -1174,7 +1174,7 @@ impl Session {
                 self.land_empty_tree_part_after_action(st)?;
                 return Ok(Value::Null);
             }
-            if empty_view && self.update_on_empty_list_view(st)? {
+            if empty_view && self.update_on_empty_list_view(st, EmptyViewMove::Action)? {
                 return Ok(Value::Null);
             }
             if self.update_on_untouched_draft_row(st)? || self.read_refilled_temp_list(st)? {

@@ -931,6 +931,8 @@ impl Session {
         let rec = if rec_bound { Some(self.page_rec(st)) } else { None };
         let before = rec.as_ref().map(|r| r.borrow().fields.clone());
         let was_dirty = st.borrow().dirty;
+        // A list that shows no row before the OnValidate of a control bound to a variable (`update_on_empty_list_view`).
+        let empty_view = !rec_bound && self.empty_list_view(st)?;
         // CurrPage.SaveRecord() inside the control's OnValidate must see the edit (corpus
         // testpage/TestPageSaveRecordInOnValidate_Tests.al:SaveRecordInOnValidatePersistsBeforeThePageCloses).
         // A control bound to a page variable does not edit the row: nothing for SaveRecord to write (Planning Worksheet's batch
@@ -1026,7 +1028,8 @@ impl Session {
                 if update_asked && st.borrow().lookup_setting_value {
                     self.defer_lookup_refresh(st);
                 }
-                if !(update_asked && self.host_after_part_update(st)?) {
+                let filled = empty_view && self.update_on_empty_list_view(st, EmptyViewMove::ControlValidate(idx))?;
+                if !filled && !(update_asked && self.host_after_part_update(st)?) {
                     self.run_refresh(st)?;
                 }
                 if saved && !update_asked && rec_bound {
