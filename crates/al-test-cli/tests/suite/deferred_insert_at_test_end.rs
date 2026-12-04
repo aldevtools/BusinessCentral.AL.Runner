@@ -164,8 +164,19 @@ fn a_deferred_duplicate_insert_raised_inside_the_test_is_unchanged() {
 }
 
 #[test]
-fn an_unmeasured_shape_that_ends_deferred_is_not_run() {
-    let (out, _, _) = run("R", TestIsolation::Codeunit);
+fn an_autorollback_test_that_ends_with_a_deferred_duplicate_passes_flagged() {
+    // Corpus pull request 1955 (open): Y7407DuplicateInsertBuffer.al:456-484 TxAutoRollback_DupAtEnd_TestPasses.
+    for isolation in [TestIsolation::Codeunit, TestIsolation::Function] {
+        let (out, _, hits) = run("R", isolation);
+        assert_eq!(of(&out, "EndsDeferredUnderAutoRollback"), Outcome::Pass);
+        let ids: Vec<_> = hits.iter().flat_map(|(_, a)| a.iter().copied()).collect();
+        assert_eq!(ids, [al_testrun::assumptions::Assumption::AutorollbackEndDropsDeferredDuplicate], "{hits:?}");
+    }
+}
+
+#[test]
+fn an_unmeasured_isolation_that_ends_deferred_is_not_run() {
+    let (out, _, _) = run("R", TestIsolation::Disabled);
     match of(&out, "EndsDeferredUnderAutoRollback") {
         Outcome::NotRun(r) => assert!(r.contains("deferred"), "{r}"),
         other => panic!("{other:?}"),
