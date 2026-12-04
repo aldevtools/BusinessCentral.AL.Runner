@@ -482,6 +482,55 @@ fn the_old_lines_field_sets_breakpoints_too() {
     assert_eq!(c.finish(), 0);
 }
 
+/// Al-runner issue 10246: until conditions, hit counts and log points are built (ADR-057 section 5), the adapter says it
+/// does not support them: `initialize` names the three capabilities false, and a breakpoint that carries one is not
+/// verified and does not stop.
+#[test]
+fn a_breakpoint_with_a_condition_hit_count_or_log_message_is_not_verified_and_does_not_stop() {
+    let mut c = Client::tcp(&fixture("breakpoint"), &[]);
+    let r = c.request("initialize", json!({}));
+    for capability in [
+        "supportsConditionalBreakpoints",
+        "supportsHitConditionalBreakpoints",
+        "supportsLogPoints",
+    ] {
+        assert_eq!(r["body"][capability], false, "{capability}: {r}");
+    }
+    c.event("initialized");
+    assert_eq!(c.request("launch", json!({}))["success"], true);
+    let file = fixture_file("breakpoint", BREAKPOINT_FILE);
+    let r = c.request(
+        "setBreakpoints",
+        json!({"source": {"path": file}, "breakpoints": [
+            {"line": 11, "condition": "Counter = 3"},
+            {"line": 12, "hitCondition": "2"},
+            {"line": 13, "logMessage": "counter is {Counter}"},
+            {"line": 14, "condition": ""},
+        ]}),
+    );
+    let bps = r["body"]["breakpoints"].as_array().unwrap();
+    let answers: Vec<(bool, Option<&str>)> = bps
+        .iter()
+        .map(|b| (b["verified"].as_bool().unwrap(), b["message"].as_str()))
+        .collect();
+    assert_eq!(
+        answers,
+        [
+            (false, Some("conditional breakpoints are not supported yet")),
+            (false, Some("hit counts are not supported yet")),
+            (false, Some("log points are not supported yet")),
+            // An empty condition is no condition (what a client sends when the user clears it).
+            (true, None),
+        ],
+        "{r}"
+    );
+    assert!(bps[..3].iter().all(|b| b.get("column").is_none()), "{r}");
+    c.request("configurationDone", json!({}));
+    assert_eq!(c.stopped()["line"], 14, "only the plain breakpoint stops");
+    c.request("continue", json!({"threadId": 1}));
+    assert_eq!(c.finish(), 0);
+}
+
 #[test]
 fn breakpoints_sent_before_launch_are_answered_once_the_app_is_compiled() {
     let mut c = Client::tcp(&fixture("breakpoint"), &[]);
