@@ -11,7 +11,7 @@ use super::state::CodedLine;
 use super::*;
 
 /// The form of a Visible of `joined_visible`.
-enum JoinedForm {
+pub(super) enum JoinedForm {
     /// `(Rec.<enum field> = <value>) and (Rec.<Integer field> <> <number>)`.
     And,
     /// `(Rec.<enum field> = <value>) or (Rec.<the same field> = <value>)`: the field's position and the first value.
@@ -65,7 +65,7 @@ impl Session {
     }
 
     /// The form of `joined_visible` that Visible `value` of object `object` has.
-    fn joined_form(engine: &crate::Engine, object: usize, value: &ir::PropVal) -> Option<JoinedForm> {
+    pub(super) fn joined_form(engine: &crate::Engine, object: usize, value: &ir::PropVal) -> Option<JoinedForm> {
         let ir::PropVal::Routine(r) = value else {
             return None;
         };

@@ -23,6 +23,7 @@
 //! on those pages is refused when it fails (`Session::coded_extra_error`).
 
 use super::code_inserted_coded::{LaterRelation, SORTED_WIDE_PAGE, field_validates, lit, text_field, text_global};
+use super::code_inserted_joined_visible::JoinedForm;
 use super::hidden_part_journal_code::boolean_variable_prop;
 use super::pinned_shape::TestCall;
 use super::state::{CodedObjects, FactboxStep};
@@ -80,9 +81,84 @@ enum ArrayText {
     Unsized,
 }
 
-/// The facts of `Session::joined_beside_facts`: the Kind control's element type, the cue part, whether the enqueuing
-/// procedure is local, and whether the third FactBox has the error trigger.
-type BesideFacts = (Option<ArrayText>, Option<JoinedCue>, Option<bool>, bool);
+/// Where the third FactBox's enqueuing procedure is declared (`Session::joined_beside_facts`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Enqueue {
+    /// A local procedure, 1908's StartCount :483 and :571.
+    Local,
+    /// A procedure that is not local, the follow-up's :1898.
+    Global,
+}
+
+/// The facts beside the joined Visible on a page (`Session::joined_beside_facts`), each `None` (`false`) when absent.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct BesideFacts {
+    /// The element type of the arrays of the Kind control.
+    array: Option<ArrayText>,
+    /// The cue part shown as the third FactBox.
+    cue: Option<JoinedCue>,
+    /// The third FactBox's procedure that enqueues its task.
+    enqueue: Option<Enqueue>,
+    /// Whether the third FactBox has the error trigger of `joined_beside_task_error`.
+    task_error: bool,
+}
+
+/// No fact beside the joined Visible.
+const NONE: BesideFacts = BesideFacts {
+    array: None,
+    cue: None,
+    enqueue: None,
+    task_error: false,
+};
+
+/// The pages of `JoinedBeside` off the relation page: whether one action's Visible is joined, and the facts beside it.
+const BESIDE_PAGES: [(bool, BesideFacts, JoinedBeside); 9] = {
+    use JoinedBeside::*;
+    const ARRAY: BesideFacts = BesideFacts {
+        array: Some(ArrayText::Sized),
+        ..NONE
+    };
+    const CUE: BesideFacts = BesideFacts {
+        cue: Some(JoinedCue::Usage),
+        ..NONE
+    };
+    const INDIRECT: BesideFacts = BesideFacts {
+        enqueue: Some(Enqueue::Local),
+        ..NONE
+    };
+    const THREE: BesideFacts = BesideFacts {
+        cue: CUE.cue,
+        enqueue: INDIRECT.enqueue,
+        ..ARRAY
+    };
+    const TASK_ERROR: BesideFacts = BesideFacts {
+        task_error: true,
+        ..ARRAY
+    };
+    const LAYOUT: BesideFacts = BesideFacts {
+        cue: Some(JoinedCue::Layout),
+        ..NONE
+    };
+    const UNSIZED: BesideFacts = BesideFacts {
+        array: Some(ArrayText::Unsized),
+        ..NONE
+    };
+    const GLOBAL: BesideFacts = BesideFacts {
+        enqueue: Some(Enqueue::Global),
+        ..NONE
+    };
+    [
+        (true, ARRAY, Array),
+        (true, CUE, Cue),
+        (true, INDIRECT, Indirect),
+        (true, THREE, Three),
+        (false, CUE, CueUnjoined),
+        (true, TASK_ERROR, ArrayTaskError),
+        (true, LAYOUT, CueLayout),
+        (true, UNSIZED, TextArray),
+        (true, GLOBAL, GlobalIndirect),
+    ]
+};
 
 /// A control of the six-condition relation page of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus
 /// pull request 1845, merged at 1361918c, not pinned yet, :296-:434), the page 1908's LT NW5 pages and the follow-up's
@@ -206,8 +282,7 @@ impl Session {
     /// indirect-enqueue or task-error entries, a follow-up fact beside another one or on 1908's Three pages (the follow-up's
     /// "Not measured", :27-:31), and LT NW6 (:4160 and :4545 join all four with literal controls).
     pub(super) fn coded_joined_beside(&self, st: &St) -> Result<Option<JoinedBeside>, Signal> {
-        use ArrayText::{Sized, Unsized};
-        use JoinedBeside::*;
+        use JoinedBeside::{RelationSix, RelationSixCaptioned};
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
@@ -249,21 +324,15 @@ impl Session {
                     && Self::relation_six_page(&engine, object, page, &table, c, beside.relation_six_actions())
             }) && Self::relation_six_parts(&engine, st, &table)
         };
-        let usage = Some(JoinedCue::Usage);
-        Ok(match (joined, related, facts) {
-            (true, false, (Some(Sized), None, None, false)) => Some(Array),
-            (true, false, (None, cue, None, false)) if cue == usage => Some(Cue),
-            (true, false, (None, None, Some(true), false)) => Some(Indirect),
-            (true, false, (Some(Sized), cue, Some(true), false)) if cue == usage => Some(Three),
-            (true, true, (None, None, None, false)) if six(RelationSix) => Some(RelationSix),
-            (false, false, (None, cue, None, false)) if cue == usage => Some(CueUnjoined),
-            (true, false, (Some(Sized), None, None, true)) => Some(ArrayTaskError),
-            (true, false, (None, Some(JoinedCue::Layout), None, false)) => Some(CueLayout),
-            (true, false, (Some(Unsized), None, None, false)) => Some(TextArray),
-            (true, false, (None, None, Some(false), false)) => Some(GlobalIndirect),
-            (true, true, (None, None, None, false)) if six(RelationSixCaptioned) => Some(RelationSixCaptioned),
-            _ => None,
-        })
+        if related {
+            return Ok((joined && facts == NONE)
+                .then(|| [RelationSix, RelationSixCaptioned].into_iter().find(|b| six(*b)))
+                .flatten());
+        }
+        Ok(BESIDE_PAGES
+            .iter()
+            .find(|(j, f, _)| (*j, *f) == (joined, facts))
+            .map(|(_, _, beside)| *beside))
     }
 
     /// The facts beside the joined Visible on host `st`, each absent (`None`, `false`) or in a measured shape: the
@@ -312,10 +381,14 @@ impl Session {
                 Self::coded_indirect_enqueue_procedure(engine, part).map(|r| (i, part.borrow().object as usize, r))
             })
             .collect();
-        let indirect = measured(
+        let enqueue = measured(
             !enqueuers.is_empty(),
             match enqueuers.as_slice() {
-                [(i, o, r)] if Some(*i) == last => Some(engine.program.objects[*o].routines[*r].local),
+                [(i, o, r)] if Some(*i) == last => Some(if engine.program.objects[*o].routines[*r].local {
+                    Enqueue::Local
+                } else {
+                    Enqueue::Global
+                }),
                 _ => None,
             },
         )?;
@@ -337,13 +410,12 @@ impl Session {
                 _ => None,
             },
         )?;
-        Some((array, cue, indirect, task_error.is_some()))
-    }
-
-    /// Whether the joined Visible of action `control` of page `object` is the `and` form of `joined_visible`.
-    fn joined_with_and(engine: &crate::Engine, object: usize, control: &ir::Control) -> bool {
-        matches!(control.prop("visible"), Some(ir::PropVal::Routine(r))
-            if matches!(Self::exit_expression(engine, object, *r), Some(ir::Expr::Binary(ir::BinOp::And, ..))))
+        Some(BesideFacts {
+            array,
+            cue,
+            enqueue,
+            task_error: task_error.is_some(),
+        })
     }
 
     /// Whether the TableRelation of later control `control` over table `table` has the 3 `field` and 3 `const` conditions
@@ -579,7 +651,10 @@ impl Session {
         Ok(match Self::coded_joined_actions(&engine, st).as_slice() {
             [a] if *a == idx => beside.is_some(),
             [a] => {
-                let and = Self::joined_with_and(&engine, object, &page.controls[*a]);
+                let and = page.controls[*a]
+                    .prop("visible")
+                    .and_then(|v| Self::joined_form(&engine, object, v))
+                    .is_some_and(|f| matches!(f, JoinedForm::And));
                 let was_false = st.borrow().coded_joined_visible == Some(false);
                 was_false
                     && (beside == Some(JoinedBeside::Array) || (beside == Some(JoinedBeside::Cue) && and))
