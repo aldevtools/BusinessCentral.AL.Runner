@@ -1,4 +1,4 @@
-// Neighbors of the failed-step mark (new-line-failed-step-blank): the pinned cell, its readers, the refusal, and the facts
+// Neighbors of the failed-step mark (new-line-failed-step-blank): the pinned cell, its readers, and the facts
 // the mark does not read (a view with rows, another page code, a write before the failing one).
 codeunit 73690 "NL FS Neighbor Tests"
 {
@@ -97,10 +97,10 @@ codeunit 73690 "NL FS Neighbor Tests"
         P.OpenEdit();
         if TryBoom(P) then;
         Log.Take();
-        if P."Line No.".Value() = '' then;
+        Check('after boom', '10000', P."Line No.".Value());
     end;
 
-    // Neighbor: another page code (one more line in OnOpenPage): main's result.
+    // Neighbor: another page code (one more line in OnOpenPage): blank, page code is not read (StaleUpdateNewLineFacts.al:657).
     [Test]
     procedure Neighbor_OtherPageCode()
     var
@@ -109,10 +109,10 @@ codeunit 73690 "NL FS Neighbor Tests"
         Seed(false, 0);
         P.OpenEdit();
         if TryBoomOther(P) then;
-        if P."Line No.".Value() = '' then;
+        Check('after boom', '', P."Line No.".Value());
     end;
 
-    // Neighbor: a write before the failing one (not the test's first write): main's result.
+    // Neighbor: a successful write before the failing one: blank (StaleUpdateNewLine.al:2971 Fact_Ws_EarlierBatchWrite).
     [Test]
     procedure Neighbor_EarlierWrite()
     var
@@ -122,19 +122,18 @@ codeunit 73690 "NL FS Neighbor Tests"
         P.OpenEdit();
         P.CurrentBatch.SetValue('B3');
         if TryBoom(P) then;
-        if P."Line No.".Value() = '' then;
+        Check('after boom', '', P."Line No.".Value());
     end;
 
-    // Last, so no other test runs after its refusal.
-    // Refusal: First() after the failed step is not measured.
+    // Reader: First() answers No after the failed step (StaleUpdateNewLine.al:2034 Method_Ws_First).
     [Test]
-    procedure Refused_First()
+    procedure Reader_First()
     var
         P: TestPage "LT FU Worksheet";
     begin
         Seed(false, 0);
         P.OpenEdit();
         if TryBoom(P) then;
-        P.First();
+        Check('first', 'No', Format(P.First()));
     end;
 }

@@ -252,7 +252,7 @@ impl Session {
     }
 
     /// The page the client saves for: the page itself, or the host of a part.
-    fn top_page(st: &St) -> St {
+    pub(super) fn top_page(st: &St) -> St {
         st.borrow()
             .host
             .as_ref()
@@ -330,21 +330,8 @@ impl Session {
                 )),
             };
         }
-        if st.borrow().failed_step_blank {
-            // After a failed step on the new-row line the test's Next answers No and its Close closes (StaleUpdateNewLine.al:526-528
-            // `next` `No//:`, `close log` empty); no other TestPage method is measured there (`mark_failed_step_blank`). Page
-            // code's CurrPage calls run as without the failed step, and the refresh of its CurrPage.Update reads the view again
-            // (:18-20, :618 Update(true), :722 Update(false)).
-            match (call.is_some(), name) {
-                (true, PageMethod::Next) => return Ok(Value::Boolean(false)),
-                (false, PageMethod::Update) => st.borrow_mut().failed_step_blank = false,
-                (true, PageMethod::Close) | (false, _) => {}
-                (true, _) => {
-                    return unsupported(format!(
-                        "TestPage.{name} after a failed OnValidate on the new-row line (not measured)"
-                    ));
-                }
-            }
+        if let Some(answer) = self.failed_step_page_method(st, call.is_some(), name) {
+            return answer;
         }
         // New() on a part of a host opened with OpenNew whose row a SetValue already inserted: the host's edit is saved first (Y45SaveBeforeAction.al:1684
         // Doc_New_HeadThenLine_Action `set line` `pM nn/ db=/0;eBM nn t=Yes db=/0;tM nn/ db=/0;eAM db=nn/0;lpN;lC 0;vDesc nl/`).

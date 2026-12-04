@@ -336,46 +336,6 @@ impl Session {
         }
     }
 
-    /// The OnValidate of the control at `idx` raised an error, the test's first write on page `st`: on the untouched new-row
-    /// line of the cells' pages over an empty view, the TestPage shows blank controls from now on, Next answers No, and only
-    /// the refresh of a `CurrPage.Update` reads the view again (`PageState::failed_step_blank`), through assumption
-    /// `new-line-failed-step-blank` (corpus pull request 1470, StaleUpdateNewLine.al:16-20 and :514-1420 `after boom` `/:`,
-    /// `current` `//:`, `next` `No//:`; with Update(true) or Update(false) as without the earlier step). Every fact by
-    /// equality: PageType Worksheet or List with the probe's code line for line (`found_row_code_is`), over a database table,
-    /// opened with OpenEdit, no part; the control bound to a page variable; the calls before it value reads, none failed.
-    pub(super) fn mark_failed_step_blank(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
-        let object = st.borrow().object as usize;
-        let worksheet = match self.engine.object_facts[object].page_type {
-            Some(al_ir::PageType::Worksheet) => true,
-            Some(al_ir::PageType::List) => false,
-            _ => return Ok(()),
-        };
-        let shape = {
-            let s = st.borrow();
-            s.cursor == Cursor::NewLine
-                && s.placeholder_line
-                && !s.dirty
-                && s.host.is_none()
-                && s.test_open_edit()
-                && s.parts.is_empty()
-                && s.hidden_parts.is_empty()
-        };
-        let calls: Option<Vec<TestCall>> = Self::test_calls_all_succeeded(st)
-            .map(|calls| calls.into_iter().filter(|c| *c != TestCall::Read).collect());
-        let first_write = matches!(calls.as_deref(), Some([TestCall::Write(i)]) if *i == idx)
-            && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Var(_));
-        let rec = self.page_rec(st);
-        if !(shape && first_write && self.found_row_code_is(st, worksheet) && !rec.borrow().temporary) {
-            return Ok(());
-        }
-        if !self.view_rows(&rec, 1)?.is_empty() {
-            return Ok(());
-        }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewLineFailedStepBlank);
-        st.borrow_mut().failed_step_blank = true;
-        Ok(())
-    }
-
     /// Page code called record method `method` on `rec` (`Session::record_op_from_al`): when `rec` is the Rec of a page whose
     /// control OnValidate runs and the method is one of `POSITIONING`, that OnValidate records the call
     /// (`ControlOnValidate::positioned`, read by `found_row_cell`).
@@ -438,7 +398,7 @@ impl Session {
     /// - the page: PageType Worksheet (page 73682, :54) or List (page 73683, :182), the probe's code line for line
     ///   (`found_row_code_is`), over a database table, opened by the test with OpenEdit, no part shown;
     /// - the test's calls since the open are value reads and the running SetValue of a control bound to a page variable, none of
-    ///   them failed (a failed earlier step changes the refresh: :514-580, not run here);
+    ///   them failed; on the List for Update(true) also after one failed SetValue of such a control (`only_var_control_written`);
     /// - the CurrPage calls of that OnValidate, this one last (`ControlOnValidate::saves`): on the Worksheet SaveRecord alone
     ///   (:914) or after a first SaveRecord (:498, :1318); on the List SaveRecord (:1242) or Update(true) (:1280) after a first
     ///   SaveRecord; nothing written to the store since the OnValidate began;
@@ -463,7 +423,11 @@ impl Session {
         let Some(onvalidate) = onvalidate.filter(|_| page_ok && opened) else {
             return Ok(false);
         };
-        let calls_ok = self.only_var_control_written(st);
+        // On the List the refresh of Update(true) after a first SaveRecord is the same after a failed step (StaleUpdateNewLine.al:1296
+        // List_Save_UpdateTrue_AfterFailedUpdateTrue, :3425, :3447, :3469 Boom modes 0, 2 and 3), through
+        // assumption `new-line-failed-step-blank`.
+        let after_failed = !worksheet && call == FoundRowSave::UpdateTrue && self.only_var_control_written(st, true);
+        let calls_ok = self.only_var_control_written(st, false) || after_failed;
         let first_save = matches!(onvalidate.saves.as_slice(), [Save, _]);
         let saves_ok = matches!(
             (worksheet, call, onvalidate.saves.as_slice()),
@@ -477,20 +441,41 @@ impl Session {
                 op: RecordOp::Find,
                 which: Some("-".to_string()),
             });
-        Ok(calls_ok
+        let cell = calls_ok
             && saves_ok
             && find_first_row
             && self.store.change_counter() == onvalidate.changes
-            && self.found_row_first_of_view(st, touch)?)
+            && self.found_row_first_of_view(st, touch)?;
+        if cell && !self.only_var_control_written(st, false) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewLineFailedStepBlank);
+        }
+        Ok(cell)
     }
 
     /// The test's calls on page `st` since the open are value reads and one SetValue of a control bound to a page variable, the
-    /// running one, and none of them failed.
-    fn only_var_control_written(&self, st: &St) -> bool {
-        let calls: Option<Vec<TestCall>> = Self::test_calls_all_succeeded(st)
-            .map(|calls| calls.into_iter().filter(|c| *c != TestCall::Read).collect());
-        matches!(calls.as_deref(), Some([TestCall::Write(i)])
-            if matches!(page_of(&self.engine(), st).controls[*i].binding, ir::Binding::Var(_)))
+    /// running one, and none of them failed; with `after_one_failed`, one earlier SetValue of a control bound to a page variable
+    /// failed too (the failed step of `failed_step_blank.rs`).
+    fn only_var_control_written(&self, st: &St, after_one_failed: bool) -> bool {
+        let engine = self.engine();
+        let var_write = |call: TestCall| matches!(call, TestCall::Write(i) if matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)));
+        let s = st.borrow();
+        if s.host.is_some() || s.tree_calls_unknown || s.tree_calls.iter().any(|c| c.part.is_some()) {
+            return false;
+        }
+        let Some((running, earlier)) = s.tree_calls.split_last() else {
+            return false;
+        };
+        let reads = earlier
+            .iter()
+            .filter(|c| !c.failed)
+            .all(|c| c.call == TestCall::Read && !c.no);
+        let failed: Vec<TestCall> = earlier.iter().filter(|c| c.failed).map(|c| c.call).collect();
+        let failed_ok = match (after_one_failed, failed.as_slice()) {
+            (false, []) => true,
+            (true, [f]) => var_write(*f),
+            _ => false,
+        };
+        reads && failed_ok && var_write(running.call)
     }
 
     /// `CurrPage.Update` in a control's OnValidate that changed the filters, on the untouched new-row line of a list over an
@@ -596,7 +581,7 @@ impl Session {
             && opened
             && !rec.borrow().temporary
             && !without_curr
-            && self.only_var_control_written(st)
+            && self.only_var_control_written(st, false)
             && matches!(onvalidate.saves.as_slice(), [Save, Update(false)])
             && onvalidate.positioned.is_none()
             && rec_unchanged

@@ -283,6 +283,7 @@ mod draft;
 mod empty_after_action;
 mod empty_view_update;
 mod ext_column_visible;
+mod failed_step_blank;
 mod fn_controls;
 mod format;
 mod format_procedure;

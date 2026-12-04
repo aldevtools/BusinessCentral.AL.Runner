@@ -800,7 +800,7 @@ impl Session {
         };
         // The entry is read before the row is looked for: a refused entry is a validation error, an acceptable one on
         // a page without a row is TestRowNotFound (pages/controls/W2ValueControls.al:Enum_RecordFieldControl_CaptionAndNames).
-        if self.shows_no_row(st, idx) {
+        if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
             return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
         }
         if let Some(msg) = self.overlong_entry(st, idx, &ty, &parsed)? {

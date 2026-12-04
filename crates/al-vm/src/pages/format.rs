@@ -146,7 +146,7 @@ impl Session {
     }
 
     pub(super) fn control_as(&mut self, st: &St, idx: usize, to: &RtType) -> Result<Value, Signal> {
-        if self.shows_no_row(st, idx) {
+        if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
             return Ok(Value::default_for(to));
         }
         let read = match to {
@@ -173,11 +173,11 @@ impl Session {
     }
 
     /// A control bound to the page's record reads blank when the page shows no row: whatever its
-    /// type, and on a field with an InitValue too (corpus testpage/parts/BnrBlankPart.al:1-30); also after a failed step on the
-    /// new-row line (`PageState::failed_step_blank`, StaleUpdateNewLine.al:522 `after boom` `/:`).
+    /// type, and on a field with an InitValue too (corpus testpage/parts/BnrBlankPart.al:1-30).
     pub(super) fn shows_no_row(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
-        (st.borrow().failed_step_blank || st.borrow().cursor == Cursor::None && !st.borrow().gone_blank_shows_line)
+        st.borrow().cursor == Cursor::None
+            && !st.borrow().gone_blank_shows_line
             && matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Field(_))
     }
 
@@ -976,7 +976,7 @@ impl Session {
     /// `AssertEquals for Field: <control> Expected = '<expected>', Actual = '<actual>'`.
     pub(super) fn control_assert_equals(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         let actual = self.control_value(st, idx)?;
-        let actual_text = if self.shows_no_row(st, idx) {
+        let actual_text = if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
             String::new()
         } else {
             self.control_text(st, idx, &actual)?
@@ -1566,6 +1566,9 @@ impl Session {
     /// testpage/TestPageControlPropertyLiveness_Tests.al:73, TestPageEditable_Tests.al).
     pub(super) fn control_editable(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
         self.refuse_unpinned_lookup_editable(st)?;
+        if self.failed_step_reads_blank(st, idx) {
+            return Ok(false);
+        }
         // A control bound to a page variable stays editable on a read-only page (corpus
         // testpage/TestPageReadOnlySetValue.al:365 OpenView_PageVariableControl_StaysEditable).
         let engine = self.engine();
