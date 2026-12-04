@@ -576,7 +576,8 @@ const CELLS: &[Cell] = &[
         read_without_move: false,
     },
     // Corpus PR 1918 (al-runner issue 10256): the Card host opened with OpenEdit (:484) and OpenView (:507), and the
-    // reporter's repro: a Value read of Component No. after First.
+    // reporter's repro: a Value read of Component No. after First; also when the filtered row is the first of the refilled
+    // view (:761), and after the test's SetValue on the held row before the action (:784, :809).
     Cell {
         host: CARD_HOST,
         host_table: CARD_HOST_TABLE,

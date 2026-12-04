@@ -26,7 +26,11 @@
 //   the test's filter). A write to the held row before the action, on the Select Card (the Round Card over a part with an
 //   editable Selected): with OpenEdit Selected is editable and reads Yes, and after the action the filtered row is round 5
 //   with Selected No (the refill dropped the change); with OpenView Selected is not editable, SetValue raises no error and
-//   reads Yes, and after the action the row is again round 5 with Selected No.
+//   reads Yes, and after the action the row is again round 5 with Selected No. The same neighbors on the Card itself, with
+//   OpenEdit: the held row first (WHEEL before and after: WHEEL), another filter after the action (SADDLE, then WHEEL:
+//   WHEEL), First() without a new filter (WHEEL, GetFilter blank); and a write to the held row before the action (SetValue
+//   SEAT on Component No., with OpenEdit and with OpenView): Component No. is editable with OpenEdit and not with OpenView,
+//   SetValue raises no error on either and reads SEAT, and after the action the filtered row is SADDLE again.
 //   Measured on a local BC of each version the corpus CI requires, with that CI's builds, compiler and test runners.
 // BC versions: 27, 28, 29
 table 79070 "LT PFU Host"
@@ -647,6 +651,79 @@ codeunit 79077 "LT PFU Tests"
         Card.Close();
         Assert.AreEqual('editable=No;set=Yes;after=T:SADDLE:5:No;', Seen, 'SetValue on the part of a host opened with OpenView');
     end;
+
+    [Test]
+    procedure CardPartRefill_HeldRowFirstInViewOpenEdit_FirstFindsFilteredRow()
+    var
+        Host: Record "LT PFU Host";
+        Card: TestPage "LT PFU Card";
+        Found: Boolean;
+        Seen: Text;
+    begin
+        Initialize();
+        Host.Get('KIT');
+        Card.OpenEdit();
+        Card.GoToRecord(Host);
+        Card.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Found := Card.Lines.First();
+        Seen := Fact('before', Found, Card.Lines."Component No.".Value());
+        Card.UpdateLines.Invoke();
+        Card.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Found := Card.Lines.First();
+        Seen += Fact('after', Found, Card.Lines."Component No.".Value());
+        Card.Close();
+        Assert.AreEqual('before=T:WHEEL;after=T:WHEEL;', Seen, 'the filtered first row before and after the action');
+    end;
+
+    [Test]
+    procedure CardPartRefill_SetValueBeforeActionOpenEdit_FirstFindsFilteredRow()
+    var
+        Host: Record "LT PFU Host";
+        Card: TestPage "LT PFU Card";
+        Found: Boolean;
+        Seen: Text;
+    begin
+        Initialize();
+        Host.Get('KIT');
+        Card.OpenEdit();
+        Card.GoToRecord(Host);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Seen := 'editable=' + Format(Card.Lines."Component No.".Editable()) + ';';
+        Card.Lines."Component No.".SetValue('SEAT');
+        Seen += Fact('set', Found, Card.Lines."Component No.".Value());
+        Card.UpdateLines.Invoke();
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Seen += Fact('after', Found, Card.Lines."Component No.".Value());
+        Card.Close();
+        Assert.AreEqual('editable=Yes;set=T:SEAT;after=T:SADDLE;', Seen, 'a write to the held row before the action');
+    end;
+
+    [Test]
+    procedure CardPartRefill_SetValueBeforeActionOpenView_FirstFindsFilteredRow()
+    var
+        Host: Record "LT PFU Host";
+        Card: TestPage "LT PFU Card";
+        Found: Boolean;
+        Seen: Text;
+    begin
+        Initialize();
+        Host.Get('KIT');
+        Card.OpenView();
+        Card.GoToRecord(Host);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Seen := 'editable=' + Format(Card.Lines."Component No.".Editable()) + ';';
+        Card.Lines."Component No.".SetValue('SEAT');
+        Seen += Fact('set', Found, Card.Lines."Component No.".Value());
+        Card.UpdateLines.Invoke();
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Seen += Fact('after', Found, Card.Lines."Component No.".Value());
+        Card.Close();
+        Assert.AreEqual('editable=No;set=T:SEAT;after=T:SADDLE;', Seen, 'a write to the held row of a host opened with OpenView');
+    end;
 }
 
 codeunit 79080 "LT PFU Controls"
@@ -762,6 +839,52 @@ codeunit 79080 "LT PFU Controls"
         Seen += 'filter=' + Card.Lines.Filter.GetFilter("Component No.") + ';';
         Card.Close();
         Assert.AreEqual('before=T:SADDLE:2;after=T:WHEEL:5;filter=;', Seen, 'First after the action without a new filter');
+    end;
+
+    [Test]
+    procedure CardPartRefill_OtherFilterAfterActionOpenEdit_FirstFindsFilteredRow()
+    var
+        Host: Record "LT PFU Host";
+        Card: TestPage "LT PFU Card";
+        Found: Boolean;
+        Seen: Text;
+    begin
+        Initialize();
+        Host.Get('KIT');
+        Card.OpenEdit();
+        Card.GoToRecord(Host);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Seen := Fact('before', Found, Card.Lines."Component No.".Value());
+        Card.UpdateLines.Invoke();
+        Card.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Found := Card.Lines.First();
+        Seen += Fact('after', Found, Card.Lines."Component No.".Value());
+        Card.Close();
+        Assert.AreEqual('before=T:SADDLE;after=T:WHEEL;', Seen, 'the row before the action and the other filtered row after it');
+    end;
+
+    [Test]
+    procedure CardPartRefill_NoFilterAgainOpenEdit_FirstAfterAction()
+    var
+        Host: Record "LT PFU Host";
+        Card: TestPage "LT PFU Card";
+        Found: Boolean;
+        Seen: Text;
+    begin
+        Initialize();
+        Host.Get('KIT');
+        Card.OpenEdit();
+        Card.GoToRecord(Host);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Seen := Fact('before', Found, Card.Lines."Component No.".Value());
+        Card.UpdateLines.Invoke();
+        Found := Card.Lines.First();
+        Seen += Fact('after', Found, Card.Lines."Component No.".Value());
+        Seen += 'filter=' + Card.Lines.Filter.GetFilter("Component No.") + ';';
+        Card.Close();
+        Assert.AreEqual('before=T:SADDLE;after=T:WHEEL;filter=;', Seen, 'First after the action without a new filter');
     end;
 
     [Test]

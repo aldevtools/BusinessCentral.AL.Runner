@@ -283,7 +283,7 @@ fn issue_10256_reporters_repro_passes() {
 }
 
 /// The probe's tests that filter the part before the action meet the refusal and pass through the assumption (the held row
-/// first in the view, and a write to the held row too); the controls without that filter, or with another filter or none
+/// first in the view, and a write to the held row before the action too, on the Card and on the Select Card); the controls without that filter, or with another filter or none
 /// after the action (in the copy's codeunit "LT PFU Controls"), never meet it and pass unmarked, as on main.
 #[test]
 fn issue_10256_the_card_cells_find_the_filtered_row() {
@@ -296,6 +296,9 @@ fn issue_10256_the_card_cells_find_the_filtered_row() {
         "CardPartRefill_RoundsHeldRowFirstInView_FirstFindsRefilledRow",
         "CardPartRefill_SelectedBeforeActionOpenEdit_FirstFindsRefilledRow",
         "CardPartRefill_SelectedBeforeActionOpenView_SetValue",
+        "CardPartRefill_HeldRowFirstInViewOpenEdit_FirstFindsFilteredRow",
+        "CardPartRefill_SetValueBeforeActionOpenEdit_FirstFindsFilteredRow",
+        "CardPartRefill_SetValueBeforeActionOpenView_FirstFindsFilteredRow",
     ] {
         assert_flagged_pass(&list, name);
     }
@@ -305,6 +308,8 @@ fn issue_10256_the_card_cells_find_the_filtered_row() {
         "CardPartRefill_RoundsNoFilterBeforeActionOpenEdit_FirstFindsRefilledRow",
         "CardPartRefill_RoundsOtherFilterAfterAction_FirstFindsRefilledRow",
         "CardPartRefill_RoundsNoFilterAgain_FirstAfterAction",
+        "CardPartRefill_OtherFilterAfterActionOpenEdit_FirstFindsFilteredRow",
+        "CardPartRefill_NoFilterAgainOpenEdit_FirstAfterAction",
     ] {
         let (_, o, marks) = outcome_of(&controls, name);
         assert!(*o == Outcome::Pass && marks.is_empty(), "{name}: {o:?} {marks:?}");
