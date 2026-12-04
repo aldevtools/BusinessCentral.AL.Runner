@@ -1129,7 +1129,7 @@ fn run_codeunit_inner(
                             .watch_appends(company_open.partner_login.tables.clone());
                         session.last_error = Default::default();
                         al_builtins::assumptions::clear_hits();
-                        mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
+                        mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks, on_run_marks);
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.
@@ -2543,14 +2543,16 @@ fn start_min_row_version(session: &mut Session, isolation: TestIsolation, hub: b
 /// The marks every test of the codeunit starts with: the program's own (`ir::Program::assumes`: it compiled only through
 /// them), when the codeunit's OnRun shape is assumed `TestCodeunitOnRunRows`, and `company_open`, the marks of the login
 /// and Company Triggers step that opened the company for this session before its first test (orchestrator decision
-/// 2026-11-15, al-runner issue 8060: every test of the session runs on what that step left).
+/// 2026-11-15, al-runner issue 8060: every test of the session runs on what that step left), and `on_run`, the marks of
+/// what the codeunit's OnRun ran through (al-runner issue 8620).
 fn mark_test_start_assumptions(
     lowered: &Lowered,
     on_run_shape_assumed: bool,
     company_open: al_builtins::assumptions::HitBits,
+    on_run: al_builtins::assumptions::HitBits,
 ) {
-    super::c3_reach::start();
-    al_builtins::assumptions::add_hit_bits(company_open);
+    al_builtins::assumptions::add_hit_bits(company_open | on_run);
+    super::c3_reach::start(on_run.without(company_open));
     if on_run_shape_assumed {
         al_builtins::assumptions::assume(Assumption::TestCodeunitOnRunRows);
     }

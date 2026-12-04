@@ -15,6 +15,11 @@
 //! or a short-circuit `and`/`or`: the `if not Equal(..) then Error(..)` of every Assert codeunit is one), when it is an
 //! operand of `TestField` or `FieldError`, or when it is an operand of an instruction that raises an error (`Error`, a
 //! failing builtin, a call whose callee raised).
+//!
+//! Where it reaches, per frame ([`Site`]): in an Assert codeunit (`Assert` or `Library Assert`, and what it calls); in
+//! setup or library code (a routine named `Initialize`, a codeunit whose name starts with `Library`, and what they
+//! call); else in the test or the code under test. A raise counts where the error began (an `Error` or a failing
+//! builtin), or as an operand of a user call whose callee raised.
 
 use super::{Chunk, Op};
 use al_ir as ir;
@@ -42,8 +47,34 @@ enum Root {
     Global(usize),
 }
 
+/// Where a routine runs, from its own object and name and the routine that started it (see the module comment).
+#[derive(Clone, Copy, PartialEq)]
+enum Site {
+    Assert,
+    Setup,
+    Test,
+}
+
+impl Site {
+    fn of(caller: Option<Site>, object: &str, routine: &str) -> Site {
+        let starts = |s: &str, p: &str| s.get(..p.len()).is_some_and(|h| h.eq_ignore_ascii_case(p));
+        if caller == Some(Site::Assert)
+            || object.eq_ignore_ascii_case("Assert")
+            || object.eq_ignore_ascii_case("Library Assert")
+        {
+            Site::Assert
+        } else if caller == Some(Site::Setup) || routine.eq_ignore_ascii_case("Initialize") || starts(object, "Library")
+        {
+            Site::Setup
+        } else {
+            Site::Test
+        }
+    }
+}
+
 /// The bits of one running routine.
 struct FrameBits {
+    site: Site,
     regs: Vec<bool>,
     object: usize,
     params: usize,
@@ -67,10 +98,16 @@ pub struct TestReach {
     /// Marked uses inside a routine, and outside every routine (runner code between routines).
     pub uses: u32,
     pub outside: u32,
-    /// A marked value decided a conditional jump, was an operand of `TestField`/`FieldError`, or of a raising instruction.
-    pub branch: u32,
+    /// A marked value decided a conditional jump in an Assert codeunit, in the test or the code under test, in setup or
+    /// library code ([`Site`]).
+    pub branch_assert: u32,
+    pub branch_test: u32,
+    pub branch_setup: u32,
+    /// A marked value was an operand of `TestField`/`FieldError`, of the instruction where an error began, or of a user
+    /// call whose callee raised.
     pub check: u32,
-    pub raise: u32,
+    pub raise_origin: u32,
+    pub raise_call: u32,
 }
 
 #[derive(Default)]
@@ -88,9 +125,10 @@ thread_local! {
     static STATE: RefCell<Reach> = RefCell::new(Reach::default());
 }
 
-/// A routine of `object` starts on `chunk` with `params` parameters (`ret_local`: its named return value).
-pub(crate) fn enter(chunk: &Chunk, object: usize, params: usize, ret_local: Option<usize>) {
-    STATE.with(|s| s.borrow_mut().enter(chunk, object, params, ret_local));
+/// Routine `r` of object `object` of `program` starts on `chunk`.
+pub(crate) fn enter(chunk: &Chunk, program: &ir::Program, object: usize, r: &ir::Routine) {
+    let names = (program.objects[object].name.as_str(), r.name.as_str());
+    STATE.with(|s| s.borrow_mut().enter(chunk, object, names, r.params, r.ret_local));
 }
 
 /// The routine that [`enter`] started ended; `raised`: with an error.
@@ -137,7 +175,7 @@ fn place_root(p: &ir::Place, nlocals: u16) -> Option<Root> {
 }
 
 impl Reach {
-    fn enter(&mut self, chunk: &Chunk, object: usize, params: usize, ret_local: Option<usize>) {
+    fn enter(&mut self, chunk: &Chunk, object: usize, names: (&str, &str), params: usize, ret_local: Option<usize>) {
         // The instruction that starts the routine has not ended: its uses so far wait for its end.
         let uses = al_builtins::assumptions::take_marked_uses();
         match self.frames.last_mut() {
@@ -151,7 +189,9 @@ impl Reach {
             Some(args) => (regs.iter_mut().zip(args).take(params)).for_each(|(r, a)| *r = a),
             None => regs.iter_mut().take(params).for_each(|r| *r = ambient),
         }
+        let site = Site::of(self.frames.last().map(|f| f.site), names.0, names.1);
         self.frames.push(FrameBits {
+            site,
             regs,
             object,
             params,
@@ -185,7 +225,11 @@ impl Reach {
         if let Some(f) = self.frames.last()
             && f.operands
         {
-            self.test.raise += 1;
+            *(if f.call {
+                &mut self.test.raise_call
+            } else {
+                &mut self.test.raise_origin
+            }) += 1;
         }
     }
 
@@ -388,7 +432,11 @@ impl Reach {
         }
         f.operands = u;
         if branch && u {
-            self.test.branch += 1;
+            *match f.site {
+                Site::Assert => &mut self.test.branch_assert,
+                Site::Setup => &mut self.test.branch_setup,
+                Site::Test => &mut self.test.branch_test,
+            } += 1;
         }
     }
 }

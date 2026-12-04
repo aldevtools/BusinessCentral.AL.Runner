@@ -182,6 +182,20 @@ thread_local! {
     static VALUE_SCOPES: std::cell::RefCell<Vec<HitBits>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The uses that marked this thread since the last [`take_marked_uses`] (ADR-086 step 2 counting diagnostic).
     static MARKED_USES: Cell<u32> = const { Cell::new(0) };
+    /// The marks set on this thread since the last [`take_origin_hits`], by how: by [`assume`] or a marked use, and by
+    /// [`add_hit_bits`] or the end of a [`carrying`] scope (ADR-086 step 2 counting diagnostic).
+    static ORIGIN: Cell<(HitBits, HitBits)> = const { Cell::new((HitBits::EMPTY, HitBits::EMPTY)) };
+}
+
+/// The marks set on this thread since the last call, as (by [`assume`] or a marked use, by [`add_hit_bits`] or the end
+/// of a [`carrying`] scope); resets them. Read by the ADR-086 step 2 counting diagnostic; it changes no mark.
+pub fn take_origin_hits() -> (HitBits, HitBits) {
+    ORIGIN.with(|o| o.replace((HitBits::EMPTY, HitBits::EMPTY)))
+}
+
+/// The marks of this thread, which stay set.
+pub fn peek_hit_bits() -> HitBits {
+    HITS.with(Cell::get)
 }
 
 /// How many uses of a marked value marked this thread ([`marks_reach`] outside every value scope) since the last call;
@@ -225,14 +239,18 @@ pub fn marks_reach(bits: HitBits) {
     });
     if !scoped {
         MARKED_USES.with(|n| n.set(n.get().saturating_add(1)));
-        set_hits(bits);
+        set_hits(bits, false);
     }
 }
 
-/// Sets the marks `bits` on this thread.
+/// Sets the marks `bits` on this thread; `added`: handed back by [`add_hit_bits`] or a [`carrying`] scope, not used here.
 #[inline]
-fn set_hits(bits: HitBits) {
+fn set_hits(bits: HitBits, added: bool) {
     HITS.with(|h| h.set(h.get() | bits));
+    ORIGIN.with(|o| {
+        let (used, put) = o.get();
+        o.set(if added { (used, put | bits) } else { (used | bits, put) });
+    });
 }
 
 /// Runs `run` (one install routine) as a scope whose writes carry its hits ([`carried`]): it starts with none of its
@@ -244,7 +262,7 @@ pub fn carrying<T>(run: impl FnOnce() -> T) -> (T, HitBits) {
         fn drop(&mut self) {
             CARRYING.with(|c| c.borrow_mut().pop());
             let hits = take_hit_bits();
-            set_hits(self.0 | hits);
+            set_hits(self.0 | hits, true);
         }
     }
     let outer = carried();
@@ -335,7 +353,7 @@ impl std::ops::BitOr for HitSet {
 /// marks of each test with [`take_hits`].
 #[inline]
 pub fn assume(a: Assumption) {
-    set_hits(HitBits::EMPTY.with(a));
+    set_hits(HitBits::EMPTY.with(a), false);
 }
 
 /// [`assume`] that answers true, for a match guard that decides to take the assumed path.
@@ -358,7 +376,7 @@ pub fn take_hit_bits() -> HitBits {
 
 /// Adds the marks of the bit set `bits` (from [`take_hit_bits`]) to this thread's marks.
 pub fn add_hit_bits(bits: HitBits) {
-    set_hits(bits);
+    set_hits(bits, true);
 }
 
 /// The marks of this thread since the last [`clear_hits`] or `take_hits`, in registry order; clears them.
