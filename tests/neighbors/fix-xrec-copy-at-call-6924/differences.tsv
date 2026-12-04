@@ -1,6 +1,6 @@
 # key	entry
 NXC Tests::Insert_AssignThenValidateW	ASSUMED xrec-copy-at-call,xrec-insert-delete-call OnValidate of a Validate in a trigger gets the call's copy (corpus PR 1912 open)
-NXC Tests::Insert_ModifyInOnInsert_StoredSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call Modify in OnInsert of a variable that inserted a row and ran Init raises the SystemId error 19@1438 (corpus PR 1912 open)
+NXC Tests::Insert_ModifyInOnInsert_StoredSystemId	ASSUMED xrec-insert-delete-call Modify in OnInsert of a variable that inserted a row and ran Init raises the SystemId error 19@1438 (corpus PR 1912 open)
 NXC Tests::Insert_SetRangeBefore_Normal	ASSUMED xrec-copy-at-call,xrec-insert-delete-call xRec filters follow Rec on a normal record (corpus PR 1912 open)
 NXC Tests::Insert_SetRangeBefore_Temporary	ASSUMED xrec-insert-delete-call a temporary record keeps xRec's own filters after Rec.SetRange in the trigger (corpus PR 1912 set M, open); the trigger's own xRec, no copy handed out, so no xrec-copy-at-call
 NXC Tests::Insert_SubscriberValidate	ASSUMED ran-after-refused-step,xrec-insert-delete-call Validate in an OnBeforeInsertEvent subscriber shows in Rec of later triggers, never in xRec (corpus PR 1914 open); no code reads a handed-out copy, so no xrec-copy-at-call
