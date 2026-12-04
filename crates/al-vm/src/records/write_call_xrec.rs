@@ -89,11 +89,17 @@ pub(crate) struct WriteCall {
     fields: Vec<Value>,
     /// The xRecs handed out in the call, with the filters last copied into each from Rec: an xRec whose own code set its
     /// filters (they differ from the last copy) keeps them, as on main.
-    xrecs: RefCell<Vec<(Weak<RefCell<RecordState>>, Vec<FieldFilter>)>>,
+    xrecs: RefCell<Vec<HandedXrec>>,
     /// A record method outside [`MEASURED_ACTS`], or a write of a whole record, ran on Rec since the call
     /// ([`Session::note_write_call_touch`]): the call answers as main does from then on.
     touched: Cell<bool>,
+    /// At the call Rec's buffer came from its own write (`RecordState::row_origin` with `own_write`), as in the cells of
+    /// [`Session::modify_before_insert_write`] that raise the SystemId error.
+    after_own_write: bool,
 }
+
+/// An xRec a [`WriteCall`] handed out, with the filters last copied into it from Rec.
+type HandedXrec = (Weak<RefCell<RecordState>>, Vec<FieldFilter>);
 
 impl WriteCall {
     /// Notes that the call writes its row now (`written`).
@@ -194,6 +200,7 @@ impl Session {
             fields,
             xrecs: RefCell::new(Vec::new()),
             touched: Cell::new(false),
+            after_own_write: rec.borrow().row_origin.is_some_and(|o| o.own_write),
         });
         self.write_calls.borrow_mut().push(call.clone());
         WriteCallGuard {
@@ -272,18 +279,20 @@ impl Session {
     /// normal table: "You cannot change the value of the SystemId field." with code `19@1438`, also under `if ... then`
     /// (XRecRecMethodsSTests.al:768-793 `S_Ins_E1I_Modify`, `S_Ins_E1I_ModifyTrue`; the header: OnBeforeInsert, OnInsert and the
     /// table's OnInsert; `Modify(true)` raises it after its OnBeforeModify, the table's OnModify and the extension's
-    /// OnModify). On a temporary table it raises nothing (the header). Only where Rec holds the SystemId of a stored row
-    /// (the cells insert from the variable that inserted row 'OLD', so it carries that row's SystemId through `Init`,
-    /// XRecRecMethodsSTests.al:43-66); with the null SystemId of a fresh record main's answer runs (corpus PR 1829
-    /// XRecMsTablesTests.al:1239-1262 `Own_Modify_Insert`: `DB:RecordNotFound`).
+    /// OnModify). On a temporary table it raises nothing (the header). Only where Rec's buffer came from its own write at
+    /// the call (the cells insert from the variable that inserted row 'OLD' and then ran `Init`, XRecRecMethodsSTests.al:43-66);
+    /// on a fresh record main's answer runs (corpus PR 1829 XRecMsTablesTests.al:1239-1262 `Own_Modify_Insert`:
+    /// `DB:RecordNotFound`).
     pub(crate) fn modify_before_insert_write(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         let handle = Rc::as_ptr(rec) as usize;
-        let unwritten = self
-            .write_calls
-            .borrow()
-            .iter()
-            .any(|c| c.handle == handle && c.kind == CallKind::Insert && !c.written.get() && !c.touched.get());
-        if !unwritten || rec.borrow().temporary || !self.system_id_taken(rec, t)? {
+        let raises = (self.write_calls.borrow().iter()).any(|c| {
+            c.handle == handle
+                && c.kind == CallKind::Insert
+                && !c.written.get()
+                && !c.touched.get()
+                && c.after_own_write
+        });
+        if !raises || rec.borrow().temporary {
             return Ok(());
         }
         assume(Assumption::XrecCopyAtCall);

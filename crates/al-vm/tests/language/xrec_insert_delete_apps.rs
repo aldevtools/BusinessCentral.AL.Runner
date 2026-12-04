@@ -440,7 +440,7 @@ fn one_declaring_extension_per_app_on_base_applications_table_runs_in_app_order(
 }
 
 /// The same layout on a table 36 of another app published as "Microsoft" runs the same way: which table and which apps are
-/// no fact of the xRec (`insert_delete_xrec.rs` `ext_order_miss`; every table the probes ran gave the record at the call,
+/// no fact of the xRec (`write_call_xrec.rs` `write_call_miss` reads neither; every table the probes ran gave the record at the call,
 /// corpus PR 1885 XRecSitesPurchLineTests.al:94 on Purchase Line, assumption `xrec-insert-delete-call`).
 #[test]
 fn a_table_of_a_measured_id_in_another_microsoft_app_runs_in_app_order() {

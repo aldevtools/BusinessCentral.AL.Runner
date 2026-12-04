@@ -94,7 +94,7 @@ pub(crate) enum ExtXrecMiss {
     RecTouched,
     XrecChanged,
     ViewChanged,
-    /// A procedure called on Rec while the trigger of a measured call runs, outside the chains `insert_delete_proc_xrec` serves.
+    /// A procedure called on Rec while the trigger of a measured call runs, outside the calls `write_call_xrec.rs` `write_call_proc_xrec` serves.
     ProcOfTrigger,
 }
 
