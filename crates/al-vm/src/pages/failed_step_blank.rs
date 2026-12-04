@@ -155,10 +155,51 @@ impl Session {
     }
 
     /// SetValue of the control at `idx` after the failed step raises TestRowNotFound before its validation, on the Worksheet and
-    /// the List (StaleUpdateNewLine.al:1900 `step log` empty). On a part the table's OnValidate runs first
-    /// (StaleUpdateNewLineFacts.al:1111 `step log` `L.No:X`), which is not served: the part keeps main's path.
+    /// the List (StaleUpdateNewLine.al:1909 `step log` empty). The part: `failed_step_part_set_value`.
     pub(super) fn failed_step_refuses_set_value(&self, st: &St, idx: usize) -> bool {
         st.borrow().host.is_none() && self.failed_step_reads_blank(st, idx)
+    }
+
+    /// SetValue of the control at `idx` of a part after the failed step, with the entry already checked: the table's OnValidate
+    /// runs with the entry, then the step raises TestRowNotFound and the page stays blank with no row stored
+    /// (StaleUpdateNewLineFacts.al:1111 PartMethod_SetValueFieldControl `step log` `L.No:X`, `after step` `//:`, `stored after
+    /// step` unchanged). Every fact by equality with the cell: a part (a host), a control bound to a field of Rec (read blank),
+    /// no OnValidate of the control, no extension triggers on it and no subscriber of the page's validate events
+    /// (StaleUpdateNewLineFacts.al:100-103). An error out of the table's OnValidate there is not measured and refused. `None`
+    /// runs main's path.
+    pub(super) fn failed_step_part_set_value(
+        &mut self,
+        st: &St,
+        idx: usize,
+        entry: &Value,
+    ) -> Option<Result<Value, Signal>> {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let ctl = &page_of(&engine, st).controls[idx];
+        let ir::Binding::Field(pos) = ctl.binding else {
+            return None;
+        };
+        let measured = st.borrow().host.is_some()
+            && ctl.trigger("onvalidate").is_none()
+            && ctl.ext_triggers.is_empty()
+            && ["onbeforevalidateevent", "onaftervalidateevent"]
+                .iter()
+                .all(|event| !engine.events.is_subscribed(object, event))
+            && self.failed_step_reads_blank(st, idx);
+        if !measured {
+            return None;
+        }
+        let rec = self.page_rec(st);
+        let before = rec.borrow().fields.clone();
+        let validated = self.validate_table_field(st, &rec, pos, entry.clone());
+        rec.borrow_mut().fields = before;
+        Some(match validated {
+            Ok(()) => Err(row_not_found()),
+            Err(Signal::Error(_)) => unsupported(
+                "an error out of the table's OnValidate during SetValue on a part after the failed step (not measured)",
+            ),
+            Err(other) => Err(other),
+        })
     }
 
     /// `As<type>` of control `idx` on the blank line: the type's blank value for AsInteger, AsDecimal (StaleUpdateNewLine.al:1990,

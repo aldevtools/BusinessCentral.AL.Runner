@@ -53,6 +53,11 @@ fn names_uncompiled_page(engine: &Engine, name: &str) -> bool {
     })
 }
 
+/// The TestPage has no row for the step: `The row does not exist on the TestPage.` (TestRowNotFound).
+fn row_not_found() -> Signal {
+    error_code("The row does not exist on the TestPage.", "TestRowNotFound")
+}
+
 fn error_code(message: impl Into<String>, code: &str) -> Signal {
     Signal::Error(Box::new(AlError {
         message: message.into(),

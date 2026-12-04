@@ -804,7 +804,7 @@ impl Session {
         // The entry is read before the row is looked for: a refused entry is a validation error, an acceptable one on
         // a page without a row is TestRowNotFound (pages/controls/W2ValueControls.al:Enum_RecordFieldControl_CaptionAndNames).
         if self.shows_no_row(st, idx) || self.failed_step_refuses_set_value(st, idx) {
-            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+            return Err(row_not_found());
         }
         if let Some(msg) = self.overlong_entry(st, idx, &ty, &parsed)? {
             return Err(refuse_bound(msg));
@@ -930,6 +930,9 @@ impl Session {
         }
         // A value equal to the one held still validates: OnValidate runs again (corpus
         // testpage/TestPageRuntimeContracts.al:179-194 TestPage_SetValue_OfTheValueAlreadyHeld_StillRunsOnValidate).
+        if let Some(answer) = self.failed_step_part_set_value(st, idx, &parsed) {
+            return answer;
+        }
         let rec = if rec_bound { Some(self.page_rec(st)) } else { None };
         let before = rec.as_ref().map(|r| r.borrow().fields.clone());
         let was_dirty = st.borrow().dirty;
@@ -949,23 +952,7 @@ impl Session {
                 ir::Binding::Field(pos) => {
                     self.ret_used = false;
                     let rec = rec.clone().expect("rec-bound");
-                    // The field's OnValidate sees its own number as CurrFieldNo
-                    // (testpage/TestPageCurrFieldNo_Tests.al:36-60); the page's save later sees 0 (:105-123).
-                    let number = {
-                        let table = rec.borrow().table as usize;
-                        self.engine.tables[table]
-                            .as_ref()
-                            .map_or(0, |t| t.fields[pos].id as i32)
-                    };
-                    self.pages.curr_field_no.push((Rc::downgrade(&rec), number));
-                    // A validation through the page runs the table's OnValidate on fresh table
-                    // globals, and leaves the page's record with fresh globals (ADR-021 decision 8;
-                    // corpus probes TableGlobals_PageFieldValidate_*, TableGlobals_PageRec_ActionGlobalsAreLostAfterPageFieldValidation).
-                    self.reset_table_globals(&rec);
-                    let validated = self.platform_validate(self.test_page_control_site(st), &rec, pos, parsed.clone());
-                    self.reset_table_globals(&rec);
-                    self.pages.curr_field_no.pop();
-                    validated?;
+                    self.validate_table_field(st, &rec, pos, parsed.clone())?;
                     let before = before.as_deref().expect("rec-bound");
                     self.validate_step_begin(st, pos, before, was_dirty, &ext_after)?;
                 }
@@ -1300,7 +1287,7 @@ impl Session {
             // QjPartPropagation.al:3766 QT_ValPartSplit_Empty_Last_KeyValidateErrors `type|text = The row does not exist on the
             // TestPage.`, `type|code = TestRowNotFound`, nothing logged or stored; :3825 QT_ValPartPlain_.
             if method.method() == PageMethod::SetValue {
-                return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+                return Err(row_not_found());
             }
             return unsupported(format!(
                 "TestField.{} on a part whose link value failed its validation as the host opened (not pinned)",
@@ -1911,6 +1898,27 @@ fn unpinned_ext_validate(before: &[(usize, usize)], after: &[(usize, usize)], re
 
 impl Session {
     /// The validate site of a control written on the TestPage `st`.
+    /// The table's validation of field `pos` of the page's record `rec` with `value`, as a TestPage SetValue runs it.
+    pub(super) fn validate_table_field(&mut self, st: &St, rec: &Rec, pos: usize, value: Value) -> Result<(), Signal> {
+        // The field's OnValidate sees its own number as CurrFieldNo
+        // (testpage/TestPageCurrFieldNo_Tests.al:36-60); the page's save later sees 0 (:105-123).
+        let number = {
+            let table = rec.borrow().table as usize;
+            self.engine.tables[table]
+                .as_ref()
+                .map_or(0, |t| t.fields[pos].id as i32)
+        };
+        self.pages.curr_field_no.push((Rc::downgrade(rec), number));
+        // A validation through the page runs the table's OnValidate on fresh table
+        // globals, and leaves the page's record with fresh globals (ADR-021 decision 8;
+        // corpus probes TableGlobals_PageFieldValidate_*, TableGlobals_PageRec_ActionGlobalsAreLostAfterPageFieldValidation).
+        self.reset_table_globals(rec);
+        let validated = self.platform_validate(self.test_page_control_site(st), rec, pos, value);
+        self.reset_table_globals(rec);
+        self.pages.curr_field_no.pop();
+        validated.map(drop)
+    }
+
     fn test_page_control_site(&self, st: &St) -> ValidateSite {
         ValidateSite::TestPageControl {
             new_line_of_trapped_static_card: self.new_line_of_trapped_static_card(st),

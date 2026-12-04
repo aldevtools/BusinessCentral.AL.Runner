@@ -24,3 +24,5 @@ NL FS Review Tests::Reader_AssertEqualsZero	ASSUMED new-line-failed-step-blank (
 NL FS Review Tests::Reader_ControlState	ASSUMED new-line-failed-step-blank (corpus PR 1944)
 NL FS Review Tests::Reader_SecondBoom	ASSUMED new-line-failed-step-blank (corpus PR 1944)
 NL FS Review Tests::Reader_SetValueField	ASSUMED new-line-failed-step-blank (corpus PR 1944)
+NL FS Review Tests::Neighbor_SetCurrentKeyAfterBoom	ASSUMED new-line-failed-step-blank (corpus PR 1944)
+NL FS Review Tests::Neighbor_SetFilterEmptyAfterBoom	ASSUMED new-line-failed-step-blank (corpus PR 1944)
