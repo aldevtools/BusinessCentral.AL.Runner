@@ -885,7 +885,7 @@ fn run_codeunit_inner(
                 // with a budget of its own: its time counts toward no test method. A limit is tooling (ADR-009), not something
                 // AL code observes.
                 session.clear_stop();
-                let watchdog = limit.map(|l| Watchdog::start_paused(session.stop_flag(), l, None, None));
+                let watchdog = limit.map(|l| Watchdog::start_paused(session.stop_flag(), l, Vec::new(), None));
                 session.start_sleep_budget(limit);
                 // What OnRun runs through does not count for the first test.
                 al_builtins::assumptions::clear_hits();
@@ -1053,7 +1053,7 @@ fn run_codeunit_inner(
             }
             let last_case =
                 !matches!(queue.front(), Some(n) if n.routine == r && matches!(n.step, data_driven::Step::Case { .. }));
-            // A cancelled run starts no further test (the one running finishes), nor does one stopped at its memory limit.
+            // A cancelled run starts no further test (the one running is stopped), nor does one stopped at its memory limit.
             if crate::events::cancelled() || crate::events::halted().is_some() {
                 break;
             }
@@ -1162,14 +1162,15 @@ fn run_codeunit_inner(
                         }
                         session.tx_model = model;
                         session.clear_stop();
-                        // A scratch run is stopped by `cancel` too, and has a watchdog for that even without a limit.
-                        let cancel = watched_stop(execute);
-                        let watchdog = match (limit, &cancel) {
-                            (None, None) => None,
+                        // A test is stopped by `cancel` too (al-runner issue 10247), and has a watchdog for that even
+                        // without a limit.
+                        let also = watched_stops(execute);
+                        let watchdog = match (limit, also.is_empty()) {
+                            (None, true) => None,
                             (l, _) => Some(Watchdog::start_paused(
                                 session.stop_flag(),
                                 l.unwrap_or(std::time::Duration::from_secs(u32::MAX.into())),
-                                cancel.clone(),
+                                also,
                                 paused.clone(),
                             )),
                         };
@@ -1327,10 +1328,6 @@ fn run_codeunit_inner(
                             }
                             // A refused test did not run: what it wrote before the refusal must not
                             // reach the next test of the codeunit, nor the session language or WorkDate it set.
-                            Err(Signal::Unsupported(_)) if execute && crate::events::cancelled() => {
-                                crate::stopped_state::roll_back_refused_test(session, carried);
-                                Outcome::NotRun("cancelled".into())
-                            }
                             Err(Signal::Unsupported(r)) => {
                                 crate::stopped_state::roll_back_refused_test(session, carried);
                                 Outcome::NotRun(not_run_reason(r))
@@ -2196,20 +2193,20 @@ fn stop_by(cpu: Option<std::time::Duration>, wall: std::time::Duration, limit: s
     }
 }
 
-/// The flag the watchdog of a test also stops it for: `cancel` for a scratch run (`execute`), else the run's stop at its
-/// hard memory limit (ADR-066 amendment 10, decision 6; `Hooks::halt`).
-fn watched_stop(execute: bool) -> Option<Arc<std::sync::atomic::AtomicBool>> {
-    if execute {
-        crate::events::cancel_flag()
-    } else {
-        crate::events::halt_flag()
-    }
+/// The flags the watchdog of a test also stops it for: `cancel` (al-runner issue 10247; for a test run too), and for a
+/// test run the run's stop at its hard memory limit (ADR-066 amendment 10, decision 6; `Hooks::halt`).
+fn watched_stops(execute: bool) -> Vec<Arc<std::sync::atomic::AtomicBool>> {
+    let halt = if execute { None } else { crate::events::halt_flag() };
+    crate::events::cancel_flag().into_iter().chain(halt).collect()
 }
 
-/// The reason of a test refused with `r`: the run's memory limit when the run stopped there and stopped this test.
+/// The reason of a test refused with `r`. When the runner stopped this test (`al_vm::STOPPED`): the run's memory limit
+/// when the run stopped there, else "cancelled" when the run was cancelled (al-runner issue 10247). Any other refusal,
+/// a runtime panic among them, keeps its own reason.
 fn not_run_reason(r: Refusal) -> String {
     match crate::events::halted() {
         Some(why) if r == al_vm::STOPPED => why,
+        _ if r == al_vm::STOPPED && crate::events::cancelled() => "cancelled".into(),
         _ => r.into_reason(),
     }
 }
@@ -2234,26 +2231,16 @@ impl Watchdog {
     /// Watches the calling thread.
     #[cfg(test)]
     pub(crate) fn start(flag: Arc<std::sync::atomic::AtomicBool>, limit: std::time::Duration) -> Watchdog {
-        Watchdog::start_cancellable(flag, limit, None)
+        Watchdog::start_paused(flag, limit, Vec::new(), None)
     }
 
-    /// [`Watchdog::start`] that also stops the routine when `cancel` is set (a scratch run: `cancel` ends it at once;
-    /// a test run lets the running test finish).
-    #[cfg(test)]
-    pub(crate) fn start_cancellable(
-        flag: Arc<std::sync::atomic::AtomicBool>,
-        limit: std::time::Duration,
-        cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
-    ) -> Watchdog {
-        Watchdog::start_paused(flag, limit, cancel, None)
-    }
-
-    /// [`Watchdog::start_cancellable`] whose wall clock leaves out the time `paused` counts (the time a debugger kept the
+    /// [`Watchdog::start`] that also stops the routine when one of `also` is set (`cancel`, the memory halt), and whose
+    /// wall clock leaves out the time `paused` counts (the time a debugger kept the
     /// test stopped, ADR-048 decision 9). A stopped thread uses no CPU time, so only the wall clock needs it.
     pub(crate) fn start_paused(
         flag: Arc<std::sync::atomic::AtomicBool>,
         limit: std::time::Duration,
-        cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
+        also: Vec<Arc<std::sync::atomic::AtomicBool>>,
         paused: Option<Arc<crate::events::PauseClock>>,
     ) -> Watchdog {
         let paused_at_start = paused.as_ref().map(|p| p.total()).unwrap_or_default();
@@ -2277,10 +2264,7 @@ impl Watchdog {
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                     _ => return None,
                 }
-                if cancel
-                    .as_ref()
-                    .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
-                {
+                if also.iter().any(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
                     flag.store(true, std::sync::atomic::Ordering::Relaxed);
                     return None;
                 }
@@ -2575,8 +2559,24 @@ fn app_install_marks(
 
 #[cfg(test)]
 mod tests {
-    use super::{Stopped, WATCHDOG_POLL, Watchdog, stop_by};
+    use super::{Stopped, WATCHDOG_POLL, Watchdog, not_run_reason, stop_by};
     use std::sync::Arc;
+
+    /// A cancel names only the test it stopped (al-runner issue 10247): once `cancel` is set, a test the runner stopped
+    /// reads "cancelled", and a test refused for its own reason, a runtime panic among them, keeps that reason.
+    #[test]
+    fn a_cancel_names_the_test_it_stopped_and_keeps_every_other_reason() {
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        crate::events::install(crate::events::Hooks {
+            cancel: Some(cancel),
+            ..Default::default()
+        });
+        let stopped = not_run_reason(al_vm::STOPPED.into());
+        let panicked = not_run_reason("runtime panic (bug): boom".into());
+        crate::events::uninstall();
+        assert_eq!(stopped, "cancelled");
+        assert_eq!(panicked, "runtime panic (bug): boom");
+    }
 
     /// The limit counts the CPU time of the test thread: a thread that waits is not stopped at the
     /// limit (the machine's load must not decide an outcome), one that computes is.
