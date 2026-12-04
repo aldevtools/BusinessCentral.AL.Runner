@@ -14,6 +14,8 @@ const COMMON: &str = r#"
 table 50100 "Row" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
 codeunit 50101 "Log" { SingleInstance = true; var E: Text;
   procedure Add(X: Text) begin E += X + ';'; end;
+  procedure Put(X: Text) begin E := X; end;
+  procedure Notify() begin Message('n'); end;
   procedure Take(): Text var R: Text; begin R := E; E := ''; exit(R); end; }
 "#;
 
@@ -45,10 +47,15 @@ const PINNED_RP: &str = "layout { modify(F1) { trigger OnAfterValidate() begin P
 
 /// The test codeunit: `body` in a test with a handler that sets F1 and closes by OK.
 fn tests(body: &str) -> String {
+    tests_handled(body, "RP.F1.SetValue(true); RP.OK().Invoke();")
+}
+
+/// The test codeunit: `body` in a test with a handler whose body is `handler`.
+fn tests_handled(body: &str, handler: &str) -> String {
     format!(
         r#"codeunit 50104 "T" {{ Subtype = Test; var L: Codeunit "Log";
   [Test] [HandlerFunctions('H')] procedure Run() var Rep: Report "R"; Got: Text; begin {body} end;
-  [RequestPageHandler] procedure H(var RP: TestRequestPage "R") begin RP.F1.SetValue(true); RP.OK().Invoke(); end; }}"#
+  [RequestPageHandler] procedure H(var RP: TestRequestPage "R") begin {handler} end; }}"#
     )
 }
 
@@ -92,14 +99,19 @@ fn a_call_on_a_report_variable_refuses() {
 
 #[test]
 fn an_error_while_the_page_is_open_refuses() {
-    let o = outcome(
-        "Error('boom');",
-        "",
-        PINNED_RP,
-        "asserterror Report.RunModal(Report::\"R\", true);",
+    let src = format!(
+        "{COMMON}{}{}{}",
+        report(VALIDATE, ""),
+        extension(PINNED_RP),
+        tests_handled(
+            "asserterror Report.RunModal(Report::\"R\", true);",
+            "RP.F1.SetValue(true); Error('boom');"
+        )
     );
+    let o = outcomes(&src);
+    let [(_, o)] = &o[..] else { panic!("{o:?}") };
     refused(
-        &o,
+        o,
         "an error raised while the page is open on the request page of report \"R\"",
     );
 }
@@ -118,6 +130,10 @@ fn other_trigger_kinds_and_bodies_keep_the_refusal() {
         // Other trigger kinds.
         "trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(true); end;",
         "layout { addlast(Content) { field(X; Note) { ApplicationArea = All; trigger OnValidate() begin EL.Add('v'); end; } } }",
+        // A codeunit procedure whose body is not the pinned log append (W3RpExtRequestPage.al:14-17).
+        "trigger OnOpenPage() begin EL.Notify(); end;",
+        "trigger OnOpenPage() begin EL.Put('x'); end;",
+        "trigger OnOpenPage() begin P('x'); end; local procedure P(W: Text) var Lg: Codeunit \"Log\"; begin Lg.Put(W); end;",
         // A request page procedure with a var parameter.
         "trigger OnOpenPage() var T: Text; begin P(T); end; local procedure P(var W: Text) begin end;",
     ];
@@ -150,6 +166,44 @@ codeunit 50104 "T" {{ Subtype = Test; var L: Codeunit "Log";
     Report.Run(Report::"R"); Got := L.Take(); if Got <> 'pre noctl=4 base=0;' then Error('log %1', Got); end;
   [RequestPageHandler] procedure H(var RP: TestRequestPage "R") begin
     RP.ExtNoCtl.SetValue(4); RP.ExtBase.SetValue(6); RP.OK().Invoke(); end; }}"#
+    );
+    let o = outcomes(&src);
+    assert!(matches!(&o[..], [(_, Outcome::Pass)]), "{o:?}");
+}
+
+#[test]
+fn base_trigger_bodies_outside_the_pinned_kinds_keep_the_refusal() {
+    let base = [
+        // The base field OnValidate writes a variable of the report.
+        ("Opt := false;", ""),
+        // It calls a codeunit procedure that is not the pinned log append.
+        ("L.Notify();", ""),
+        ("L.Put('x');", ""),
+        // It calls a request page procedure that writes a variable of the report.
+        ("BP();", "local procedure BP() begin Opt := false; end;"),
+    ];
+    for (validate, rp_props) in base {
+        let o = outcome(validate, rp_props, PINNED_RP, STATIC_RUN);
+        assert!(
+            matches!(&o, Outcome::NotRun(r) if r.contains(TRIGGER_REFUSAL)),
+            "{validate}: {o:?}"
+        );
+    }
+}
+
+/// OnInitReport quits, so no request page opens and the variable call answers as on main.
+#[test]
+fn a_variable_run_after_a_quit_in_on_init_report_answers() {
+    let rp = report(VALIDATE, "").replacen(
+        "trigger OnPreReport()",
+        "trigger OnInitReport() begin CurrReport.Quit(); end; trigger OnPreReport()",
+        1,
+    );
+    let src = format!(
+        r#"{COMMON}{rp}{}
+codeunit 50104 "T" {{ Subtype = Test; var L: Codeunit "Log";
+  [Test] procedure Run() var Rep: Report "R"; begin Rep.Run(); Rep.RunModal(); end; }}"#,
+        extension(PINNED_RP)
     );
     let o = outcomes(&src);
     assert!(matches!(&o[..], [(_, Outcome::Pass)]), "{o:?}");

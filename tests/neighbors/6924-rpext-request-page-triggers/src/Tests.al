@@ -124,6 +124,72 @@ codeunit 71150 "NRX Neighbors"
         Check('base open;ext open;base pre;ext pre;', DL.Take());
     end;
 
+    [Test]
+    [HandlerFunctions('CuMessageHandler,MessageHandler')]
+    procedure Extension_OpenPageCallsCodeunitMessage()
+    begin
+        Seed();
+        Report.RunModal(Report::"NRX CuMessage", true);
+        Check('message ext open;ext pre;', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('CuPutHandler')]
+    procedure Extension_ProcedureCallsCodeunitOverwrite()
+    begin
+        Seed();
+        Report.RunModal(Report::"NRX CuPut", true);
+        Check('ext openext pre;', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('BaseWritesHandler')]
+    procedure Base_OpenPageWritesVariable()
+    begin
+        Seed();
+        Report.RunModal(Report::"NRX BaseWrites", true);
+        Check('ext open;ext pre main=5;', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('BaseProcHandler')]
+    procedure Base_OpenPageCallsProcedureThatWrites()
+    begin
+        Seed();
+        Report.RunModal(Report::"NRX BaseProc", true);
+        Check('ext open;base pre main=7;ext pre;', L.Take());
+    end;
+
+    [MessageHandler]
+    procedure MessageHandler(Msg: Text)
+    begin
+        L.Add('message ' + Msg);
+    end;
+
+    [RequestPageHandler]
+    procedure CuMessageHandler(var RP: TestRequestPage "NRX CuMessage")
+    begin
+        RP.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure CuPutHandler(var RP: TestRequestPage "NRX CuPut")
+    begin
+        RP.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure BaseWritesHandler(var RP: TestRequestPage "NRX BaseWrites")
+    begin
+        RP.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure BaseProcHandler(var RP: TestRequestPage "NRX BaseProc")
+    begin
+        RP.OK().Invoke();
+    end;
+
     [RequestPageHandler]
     procedure OneHandler(var RP: TestRequestPage "NRX One")
     begin
@@ -281,5 +347,24 @@ codeunit 71151 "NRX Pinned Neighbors"
     begin
         RP.ExtNoCtl.SetValue(4);
         RP.OK().Invoke();
+    end;
+}
+
+// OnInitReport quits before the request page would open; in its own codeunit so that no refused test runs before it.
+codeunit 71152 "NRX Quit Neighbors"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Quit_VariableRunOpensNoPage()
+    var
+        L: Codeunit "NRX Log";
+        Rep: Report "NRX Quit";
+    begin
+        L.Take();
+        Rep.Run();
+        if L.Take() <> 'base init;' then
+            Error('the log was not [base init;]');
     end;
 }

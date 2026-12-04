@@ -1,5 +1,9 @@
-//! The request page of a report whose reportextensions change the run: what the test client cannot drive yet (`reasons`),
-//! and the one shape with triggers on the extensions' request pages that the corpus pins (`pinned_request_page`).
+//! The request page of a report whose reportextensions change the run: why the test client cannot drive it (`reasons`), the
+//! one shape with OnOpenPage and OnClosePage on the base's and the extensions' request pages that the corpus pins for two
+//! independent apps (`pinned_request_page`, al-runner issue 7358; its order reaches the linked page through
+//! `DrivenCtx::request_page_order`, and it marks the report `ir::Report::request_page_ok_only` for the VM's call gate, al-vm
+//! `pages/request_ok_only.rs`), and the triggers of extensions of the report's own app (`ext_request_triggers::admitted`).
+//! Every other shape with triggers on the extensions' request pages stays refused.
 //!
 //! A field of such an extension bound to its own variable reaches the run (reports/WdReportExtRequestPage.al:98
 //! WD_ReportExt_RequestPageFieldsReachTheRun, al-runner issue 6302), as does one bound to a field of a data item or of its own
@@ -9,15 +13,7 @@
 //! field bound to anything else. SaveValues: the SaveAsXml and Cancel closes are pinned (al-language-onprem/reports/
 //! layouts-saveas/Y60ReportExtSaveAsXml.al); the VM refuses the other closes (`refuse_ext_save_values_close`).
 //!
-//! Triggers on the extension's request page are pinned for two independent apps (`pinned_request_page`) and for extensions
-//! of the report's own app (`ext_request_triggers::admitted`); every other shape stays refused.
-//!
-//! The request page of a report whose reportextensions change the run: why the client cannot drive it
-//! (`reasons`) and the one shape with OnOpenPage and OnClosePage on the base's and the extensions'
-//! request pages that the corpus pins, two independent apps (`pinned_request_page`, al-runner issue 7358);
-//! its order reaches the linked page through `DrivenCtx::request_page_order`, and it marks the
-//! report `ir::Report::request_page_ok_only` for the VM's call gate (al-vm
-//! `pages/request_ok_only.rs`). Entry points: `pinned_request_page`, `reasons`.
+//! Entry points: `pinned_request_page`, `reasons`.
 
 use crate::workspace::{ObjKind, Resolution, Workspace};
 use al_ir as ir;

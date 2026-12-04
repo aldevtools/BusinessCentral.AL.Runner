@@ -1,7 +1,8 @@
 // Neighbors of the triggers on the request pages of run-changing reportextensions (al-runner issue 6924). The pinned shapes
 // (reports/extensions/Y64LocalProcNames.al:194-249, W3RpExtRequestPage.al:95-200) and one fact flipped per report: the call
-// form, an error on the page, a trigger body that writes a variable or calls a builtin, a trigger kind, SaveValues, the app
-// of the extension. Report "NRX NoCtl" holds the extension control on a base variable that no base control shows.
+// form, an error on the page, a trigger body that writes a variable or calls a builtin, a codeunit procedure body that is not
+// the log append, a base request page trigger body that writes a variable, a quit in OnInitReport, a trigger kind, SaveValues,
+// the app of the extension. Report "NRX NoCtl" holds the extension control on a base variable that no base control shows.
 table 71100 "NRX Row"
 {
     DataClassification = SystemMetadata;
@@ -18,6 +19,16 @@ codeunit 71101 "NRX Log"
     procedure Add(Entry: Text)
     begin
         Entries += Entry + ';';
+    end;
+
+    procedure Notify(Entry: Text)
+    begin
+        Message(Entry);
+    end;
+
+    procedure Put(Entry: Text)
+    begin
+        Entries := Entry;
     end;
 
     procedure Take(): Text
@@ -422,6 +433,193 @@ reportextension 71121 "NRX NoCtl Ext" extends "NRX NoCtl"
                 field(ExtBase; BaseVal) { ApplicationArea = All; }
             }
         }
+    }
+    var
+        EL: Codeunit "NRX Log";
+    trigger OnPreReport()
+    begin
+        EL.Add('ext pre');
+    end;
+}
+
+// A trigger on the extension's request page calls a procedure of a SingleInstance codeunit whose body is not the log append
+// of the pins: Message.
+report 71122 "NRX CuMessage"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+    dataset { dataitem(Row; "NRX Row") { } }
+    requestpage { layout { area(Content) { field(F1; Opt) { ApplicationArea = All; } } } }
+    var
+        Opt: Boolean;
+}
+
+reportextension 71123 "NRX CuMessage Ext" extends "NRX CuMessage"
+{
+    requestpage
+    {
+        trigger OnOpenPage()
+        begin
+            EL.Notify('ext open');
+        end;
+    }
+    var
+        EL: Codeunit "NRX Log";
+    trigger OnPreReport()
+    begin
+        EL.Add('ext pre');
+    end;
+}
+
+// The same through a request page procedure and a local codeunit variable, with a body that overwrites the log.
+report 71124 "NRX CuPut"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+    dataset { dataitem(Row; "NRX Row") { } }
+    requestpage { layout { area(Content) { field(F1; Opt) { ApplicationArea = All; } } } }
+    var
+        Opt: Boolean;
+}
+
+reportextension 71125 "NRX CuPut Ext" extends "NRX CuPut"
+{
+    requestpage
+    {
+        trigger OnOpenPage()
+        begin
+            P('ext open');
+        end;
+
+        local procedure P(Where: Text)
+        var
+            Log: Codeunit "NRX Log";
+        begin
+            Log.Put(Where);
+        end;
+    }
+    var
+        EL: Codeunit "NRX Log";
+    trigger OnPreReport()
+    begin
+        EL.Add('ext pre');
+    end;
+}
+
+// The report's request page OnOpenPage writes a variable of the report that the extension's OnPreReport reads.
+report 71126 "NRX BaseWrites"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+    dataset { dataitem(Row; "NRX Row") { } }
+    requestpage
+    {
+        layout { area(Content) { field(F1; Opt) { ApplicationArea = All; } } }
+        trigger OnOpenPage()
+        begin
+            MainVal := 5;
+        end;
+    }
+    protected var
+        MainVal: Integer;
+    var
+        Opt: Boolean;
+}
+
+reportextension 71127 "NRX BaseWrites Ext" extends "NRX BaseWrites"
+{
+    requestpage
+    {
+        trigger OnOpenPage()
+        begin
+            EL.Add('ext open');
+        end;
+    }
+    var
+        EL: Codeunit "NRX Log";
+    trigger OnPreReport()
+    begin
+        EL.Add('ext pre main=' + Format(MainVal));
+    end;
+}
+
+// The report's request page OnOpenPage calls a procedure of the report that writes a variable the run reads.
+report 71128 "NRX BaseProc"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+    dataset { dataitem(Row; "NRX Row") { } }
+    requestpage
+    {
+        layout { area(Content) { field(F1; Opt) { ApplicationArea = All; } } }
+        trigger OnOpenPage()
+        begin
+            SetMain();
+        end;
+    }
+    trigger OnPreReport()
+    begin
+        L.Add('base pre main=' + Format(MainVal));
+    end;
+    local procedure SetMain()
+    begin
+        MainVal := 7;
+    end;
+    var
+        L: Codeunit "NRX Log";
+        MainVal: Integer;
+        Opt: Boolean;
+}
+
+reportextension 71129 "NRX BaseProc Ext" extends "NRX BaseProc"
+{
+    requestpage
+    {
+        trigger OnOpenPage()
+        begin
+            EL.Add('ext open');
+        end;
+    }
+    var
+        EL: Codeunit "NRX Log";
+    trigger OnPreReport()
+    begin
+        EL.Add('ext pre');
+    end;
+}
+
+// OnInitReport quits: a call on a report variable opens no request page.
+report 71130 "NRX Quit"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+    dataset { dataitem(Row; "NRX Row") { } }
+    requestpage
+    {
+        layout { area(Content) { field(F1; Opt) { ApplicationArea = All; } } }
+        trigger OnOpenPage()
+        begin
+            L.Add('base open');
+        end;
+    }
+    trigger OnInitReport()
+    begin
+        L.Add('base init');
+        CurrReport.Quit();
+    end;
+    var
+        L: Codeunit "NRX Log";
+        Opt: Boolean;
+}
+
+reportextension 71131 "NRX Quit Ext" extends "NRX Quit"
+{
+    requestpage
+    {
+        trigger OnOpenPage()
+        begin
+            EL.Add('ext open');
+        end;
     }
     var
         EL: Codeunit "NRX Log";

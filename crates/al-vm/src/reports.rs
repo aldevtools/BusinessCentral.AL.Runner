@@ -487,7 +487,7 @@ impl Session {
                 self.variable_run_again(id, &inst, &running)?;
                 let schema = self.report_schema(&inst)?;
                 let window = self.clientless_request_page_guard(Self::report_shows_page(&inst, &schema)?, &schema)?;
-                self.request_ext_triggers_call(schema.object, window)?;
+                self.request_ext_triggers_call(schema.object, window && !quit)?;
                 let result = if quit {
                     Ok(())
                 } else {

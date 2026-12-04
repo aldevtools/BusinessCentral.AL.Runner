@@ -5,14 +5,15 @@
 //! OnAfterValidate, request page local procedures; order at :475) and reports/extensions/W3RpExtRequestPage.al:95-200 (two
 //! extensions: OnOpenPage and OnClosePage reading the extension's own variable and a base variable; order and values at
 //! :250 after OK and :271 after Cancel). What runs between the page and the run is measured only through controls and reads:
-//! a trigger body that writes a variable, raises, or calls anything but the pinned kinds keeps the refusal, and so do a call on
+//! a trigger body of the report's or an extension's request page, or a procedure it calls (a codeunit procedure too), that
+//! writes a variable other than the log of the pins, raises, or calls anything but the pinned kinds keeps the refusal, and so do a call on
 //! a report variable and an error raised while the page is open (al-vm `pages/request_ext_triggers.rs`, marked by
 //! `ir::Report::request_page_ext_triggers`). Entry point: `admitted`.
 
 use crate::workspace::Workspace;
 use al_syntax::ast;
 use al_syntax::{SyntaxKind, SyntaxNode};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// Whether the triggers on the request pages of report `oi` (`base`, its `requestpage` section `request_section`) and of its
 /// request page extensions `exts` are a pinned shape and at least one of the run-changing extensions `changing` has one. Each
@@ -20,7 +21,8 @@ use std::collections::HashSet;
 /// - the request page extensions are the run-changing ones (Y64LocalProcNames.al:194, W3RpExtRequestPage.al:95, :149: each
 ///   declares OnPreReport), all of the report's own app;
 /// - the report's request page states no SaveValues and declares no variable; its triggers are OnOpenPage, OnClosePage and
-///   OnValidate of a field (Y64LocalProcNames.al:156, :165; W3RpExtRequestPage.al:66, :71);
+///   OnValidate of a field (Y64LocalProcNames.al:156, :165; W3RpExtRequestPage.al:66, :71), and their bodies are of the
+///   pinned kinds (`Body`; the procedures they call are the report's own: Y64LocalProcNames.al:159, :190-195);
 /// - each extension's request page declares no variable; its triggers are OnOpenPage and OnClosePage of the page
 ///   (Y64LocalProcNames.al:221; W3RpExtRequestPage.al:128, :133, :182, :187) and OnAfterValidate in a `modify` of a field of
 ///   the report's request page (Y64LocalProcNames.al:213); the bodies are of the pinned kinds (`pinned_body`).
@@ -42,7 +44,30 @@ pub(crate) fn admitted(
     if ids.is_empty() || ids != runs || !exts.iter().all(|(e, _)| ws.objects[*e].app == ws.objects[oi].app) {
         return false;
     }
-    if super::ext_request_page::save_values(Some(rp)) || rp.var_decls().next().is_some() || !base_triggers_pinned(rp) {
+    if super::ext_request_page::save_values(Some(rp)) || rp.var_decls().next().is_some() {
+        return false;
+    }
+    let Some(base_triggers) = base_triggers(rp) else {
+        return false;
+    };
+    let base_globals: HashSet<String> = base
+        .var_decls()
+        .flat_map(|v| v.names())
+        .map(|n| n.to_lowercase())
+        .collect();
+    let cx = Body {
+        ws,
+        e: oi,
+        owner: base,
+        procs: rp
+            .triggers()
+            .filter(|r| !r.is_trigger())
+            .chain(base.routines())
+            .collect(),
+        globals: &base_globals,
+    };
+    let mut seen = HashSet::new();
+    if !base_triggers.iter().all(|t| cx.routine(t, &mut seen)) {
         return false;
     }
     let base_fields = field_names(rp);
@@ -61,7 +86,7 @@ pub(crate) fn admitted(
             let cx = Body {
                 ws,
                 e: *e,
-                ext,
+                owner: ext,
                 procs: page.triggers().filter(|r| !r.is_trigger()).collect(),
                 globals: &globals,
             };
@@ -75,16 +100,23 @@ pub(crate) fn admitted(
     any
 }
 
-/// The report's request page `rp` has the triggers OnOpenPage and OnClosePage of the page and OnValidate of its fields, and no
-/// other trigger anywhere.
-fn base_triggers_pinned(rp: &ast::Section) -> bool {
-    fn fields_only(s: &ast::Section) -> bool {
-        s.triggers()
-            .filter(|r| r.is_trigger())
-            .all(|t| s.name().eq_ignore_ascii_case("field") && t.name().eq_ignore_ascii_case("OnValidate"))
-            && s.sections().all(|c| fields_only(&c))
+/// The triggers of the report's request page `rp` when each is OnOpenPage or OnClosePage of the page or OnValidate of a field;
+/// `None` for any other.
+fn base_triggers(rp: &ast::Section) -> Option<Vec<ast::Routine>> {
+    fn fields(s: &ast::Section, out: &mut Vec<ast::Routine>) -> Option<()> {
+        for t in s.triggers().filter(|r| r.is_trigger()) {
+            (s.name().eq_ignore_ascii_case("field") && t.name().eq_ignore_ascii_case("OnValidate")).then_some(())?;
+            out.push(t);
+        }
+        s.sections().try_for_each(|c| fields(&c, out))
     }
-    rp.triggers().filter(|r| r.is_trigger()).all(|t| open_or_close(&t)) && rp.sections().all(|s| fields_only(&s))
+    let mut out: Vec<ast::Routine> = Vec::new();
+    for t in rp.triggers().filter(|r| r.is_trigger()) {
+        open_or_close(&t).then_some(())?;
+        out.push(t);
+    }
+    rp.sections().try_for_each(|s| fields(&s, &mut out))?;
+    Some(out)
 }
 
 /// Trigger `t` is OnOpenPage or OnClosePage of a page.
@@ -145,15 +177,15 @@ fn extension_triggers(page: &ast::Section, base_fields: &HashSet<String>) -> Opt
     Some(out)
 }
 
-/// What a trigger of an extension's request page may run: the kinds of Y64LocalProcNames.al:213-238 and
-/// W3RpExtRequestPage.al:128-136. Each statement calls a procedure of the request page (`procs`), or a procedure of a
-/// SingleInstance codeunit variable (a global of the extension or a local of the routine); the arguments are text literals,
-/// by-value parameters, `+` of those, and `Format` of a parameter or of a variable of the report or the extension
-/// (`globals`). No statement writes a variable, so the page hands the run only what its controls set.
+/// What a trigger of the request page of the report or of an extension (`owner`, object `e`) may run: the kinds of
+/// Y64LocalProcNames.al:156-168, :213-238 and W3RpExtRequestPage.al:66-74, :128-136. Each statement calls a procedure of
+/// `procs`, or the log append (`log_append`) of a SingleInstance codeunit variable (a global of `owner` or a local of the
+/// routine); the arguments are text literals, by-value parameters, `+` of those, and `Format` of a parameter or of a variable
+/// of `globals`. No statement writes a variable but the codeunit's log, so the page hands the run only what its controls set.
 struct Body<'a> {
     ws: &'a Workspace,
     e: usize,
-    ext: &'a ast::Object,
+    owner: &'a ast::Object,
     procs: Vec<ast::Routine>,
     globals: &'a HashSet<String>,
 }
@@ -165,14 +197,12 @@ impl Body<'_> {
         if r.attributes().next().is_some() || r.params().any(|p| p.is_var()) {
             return false;
         }
-        let locals: HashSet<String> = r
-            .local_var_decls()
-            .filter(|v| v.type_ref().is_some_and(|t| self.single_instance(&t)))
-            .flat_map(|v| v.names())
-            .map(|n| n.to_lowercase())
-            .collect();
-        if r.local_var_decls().flat_map(|v| v.names()).count() != locals.len() {
-            return false;
+        let mut locals: HashMap<String, usize> = HashMap::new();
+        for v in r.local_var_decls() {
+            let Some(cu) = v.type_ref().and_then(|t| self.single_instance(&t)) else {
+                return false;
+            };
+            locals.extend(v.names().iter().map(|n| (n.to_lowercase(), cu)));
         }
         let params: HashSet<String> = r.params().map(|p| p.name().to_lowercase()).collect();
         let Some(body) = r.body() else {
@@ -185,13 +215,13 @@ impl Body<'_> {
         })
     }
 
-    /// `n` is a call of a request page procedure (checked in turn), of a procedure of a SingleInstance codeunit variable, or
+    /// `n` is a call of a procedure of `procs` (checked in turn), of the log append of a SingleInstance codeunit variable, or
     /// of `Format` with one pinned argument.
     fn call(
         &self,
         n: &SyntaxNode,
         params: &HashSet<String>,
-        locals: &HashSet<String>,
+        locals: &HashMap<String, usize>,
         seen: &mut HashSet<String>,
     ) -> bool {
         let parts: Vec<SyntaxNode> = n.children().collect();
@@ -218,14 +248,21 @@ impl Body<'_> {
                     && (!seen.insert(name) || self.routine(proc, seen))
             }
             SyntaxKind::MemberExpr => {
-                let receiver = callee.children().next();
-                let codeunit = receiver.as_ref().is_some_and(|r| {
-                    r.kind() == SyntaxKind::NameRef && {
-                        let name = name_of(r);
-                        locals.contains(&name) || (!params.contains(&name) && self.codeunit_global(&name))
-                    }
+                let parts: Vec<SyntaxNode> = callee.children().collect();
+                let [receiver, member] = parts.as_slice() else {
+                    return false;
+                };
+                let names = [receiver, member].map(|n| (n.kind() == SyntaxKind::NameRef).then(|| name_of(n)));
+                let [Some(receiver), Some(member)] = names else {
+                    return false;
+                };
+                let codeunit = locals.get(&receiver).copied().or_else(|| {
+                    (!params.contains(&receiver))
+                        .then(|| self.codeunit_global(&receiver))
+                        .flatten()
                 });
-                codeunit && args.iter().all(|a| self.expr(a, params, locals, false, seen))
+                codeunit.is_some_and(|cu| log_append(self.ws, cu, &member, args.len()))
+                    && args.iter().all(|a| self.expr(a, params, locals, false, seen))
             }
             _ => false,
         }
@@ -237,44 +274,98 @@ impl Body<'_> {
         &self,
         n: &SyntaxNode,
         params: &HashSet<String>,
-        locals: &HashSet<String>,
+        locals: &HashMap<String, usize>,
         in_format: bool,
         seen: &mut HashSet<String>,
     ) -> bool {
         match n.kind() {
-            SyntaxKind::Literal => {
-                ast::first_significant_green_token(n).is_some_and(|t| t.kind() == SyntaxKind::StringLit)
-            }
+            SyntaxKind::Literal => text_literal(n),
             SyntaxKind::NameRef => {
                 let name = name_of(n);
-                params.contains(&name) || (in_format && !locals.contains(&name) && self.globals.contains(&name))
+                params.contains(&name) || (in_format && !locals.contains_key(&name) && self.globals.contains(&name))
             }
-            SyntaxKind::BinExpr => {
-                let plus_only = n
-                    .children_with_tokens()
-                    .filter_map(|t| t.into_token())
-                    .filter(|t| !t.kind().is_trivia())
-                    .all(|t| t.text() == "+");
-                plus_only && n.children().all(|c| self.expr(&c, params, locals, false, seen))
-            }
+            SyntaxKind::BinExpr => plus_only(n) && n.children().all(|c| self.expr(&c, params, locals, false, seen)),
             SyntaxKind::CallExpr => self.call(n, params, locals, seen),
             _ => false,
         }
     }
 
-    /// `name` is a global variable of the extension whose type is a SingleInstance codeunit.
-    fn codeunit_global(&self, name: &str) -> bool {
-        self.ext
-            .var_decls()
-            .find(|v| v.names().iter().any(|n| n.eq_ignore_ascii_case(name)))
+    /// The codeunit of global variable `name` of `owner` when its type is a SingleInstance codeunit.
+    fn codeunit_global(&self, name: &str) -> Option<usize> {
+        global(self.owner, name)
             .and_then(|v| v.type_ref())
-            .is_some_and(|t| self.single_instance(&t))
+            .and_then(|t| self.single_instance(&t))
     }
 
-    /// `ty` names a codeunit that states `SingleInstance = true`.
-    fn single_instance(&self, ty: &ast::TypeRef) -> bool {
-        super::ext_request_page::single_instance_codeunit(self.ws, self.e, ty).is_some()
+    /// The codeunit `ty` names when it states `SingleInstance = true`.
+    fn single_instance(&self, ty: &ast::TypeRef) -> Option<usize> {
+        super::ext_request_page::single_instance_codeunit(self.ws, self.e, ty)
     }
+}
+
+/// Procedure `name` of codeunit `cu`, called with `arity` arguments, is the log append of W3RpExtRequestPage.al:14-17 and
+/// Y64LocalProcNames.al:37-40: the one procedure of that name, with the default access, no attribute, no return value, no
+/// local variable, `arity` by-value `Text` parameters, and a body of statements `G += ` a text literal, a parameter or `+`
+/// of those, where `G` is a `Text` global of the codeunit.
+fn log_append(ws: &Workspace, cu: usize, name: &str, arity: usize) -> bool {
+    let codeunit = ws.object_ast(cu);
+    let mut named = codeunit.routines().filter(|r| r.name().eq_ignore_ascii_case(name));
+    let (Some(p), None) = (named.next(), named.next()) else {
+        return false;
+    };
+    let text = |t: Option<ast::TypeRef>| {
+        t.is_some_and(|t| t.type_name().eq_ignore_ascii_case("Text") && t.size_args().is_empty())
+    };
+    let default_access = !(p.is_local() || p.is_internal() || p.is_protected());
+    let plain = p.attributes().next().is_none()
+        && p.return_type().is_none()
+        && p.return_name().is_none()
+        && p.local_var_decls().next().is_none();
+    let params: HashSet<String> = p.params().map(|q| q.name().to_lowercase()).collect();
+    let by_value_text = p.params().count() == arity && p.params().all(|q| !q.is_var() && text(q.type_ref()));
+    let log = |g: &SyntaxNode| {
+        g.kind() == SyntaxKind::NameRef && global(&codeunit, &name_of(g)).is_some_and(|v| text(v.type_ref()))
+    };
+    let append = |stmt: SyntaxNode| {
+        let parts: Vec<SyntaxNode> = stmt.children().collect();
+        stmt.kind() == SyntaxKind::AssignStmt
+            && ast::significant_green_tokens(&stmt).any(|t| t.kind == SyntaxKind::PlusAssign)
+            && matches!(parts.as_slice(), [g, value] if log(g) && text_expr(value, &params))
+    };
+    let Some(body) = p.body() else {
+        return false;
+    };
+    default_access && plain && by_value_text && body.children().next().is_some() && body.children().all(append)
+}
+
+/// The declaration of global variable `name` of `object`.
+fn global(object: &ast::Object, name: &str) -> Option<ast::VarDecl> {
+    object
+        .var_decls()
+        .find(|v| v.names().iter().any(|n| n.eq_ignore_ascii_case(name)))
+}
+
+/// `n` is a text literal, a name of `params`, or `+` of those.
+fn text_expr(n: &SyntaxNode, params: &HashSet<String>) -> bool {
+    match n.kind() {
+        SyntaxKind::Literal => text_literal(n),
+        SyntaxKind::NameRef => params.contains(&name_of(n)),
+        SyntaxKind::BinExpr => plus_only(n) && n.children().all(|c| text_expr(&c, params)),
+        _ => false,
+    }
+}
+
+/// `n` is a text literal.
+fn text_literal(n: &SyntaxNode) -> bool {
+    ast::first_significant_green_token(n).is_some_and(|t| t.kind() == SyntaxKind::StringLit)
+}
+
+/// The operators of binary expression `n` are all `+`.
+fn plus_only(n: &SyntaxNode) -> bool {
+    n.children_with_tokens()
+        .filter_map(|t| t.into_token())
+        .filter(|t| !t.kind().is_trivia())
+        .all(|t| t.text() == "+")
 }
 
 /// The name (lower case, unquoted) a `NameRef` node holds.
