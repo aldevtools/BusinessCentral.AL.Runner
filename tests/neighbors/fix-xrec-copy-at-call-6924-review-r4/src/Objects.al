@@ -23,6 +23,23 @@ table 52930 "RV4 Plain"
 
     trigger OnInsert()
     begin
+        if Log.XrAt('T.I') then begin
+            case Log.Act() of
+                1:
+                    begin
+                        xRec.SetRange(V, 'x');
+                        Rec.SetRange(V, 'b');
+                        xRec.SetRange(V);
+                    end;
+                2:
+                    begin
+                        xRec.FilterGroup(2);
+                        Rec.SetRange(V, 'b');
+                        xRec.FilterGroup(0);
+                    end;
+            end;
+            Log.Add('x=' + xRec.GetFilters() + ' xg=' + Format(xRec.FilterGroup()) + ' r=' + Rec.GetFilters());
+        end;
         if Log.XwAt('T.I') then begin
             xRec.SetRange(V, 'x');
             Log.Add('W x=' + xRec.GetFilters() + ' r=' + Rec.GetFilters());
@@ -57,6 +74,23 @@ table 52930 "RV4 Plain"
 
     trigger OnModify()
     begin
+        if Log.XrAt('T.M') then begin
+            case Log.Act() of
+                1:
+                    begin
+                        xRec.SetRange(V, 'x');
+                        Rec.SetRange(V, 'b');
+                        xRec.SetRange(V);
+                    end;
+                2:
+                    begin
+                        xRec.FilterGroup(2);
+                        Rec.SetRange(V, 'b');
+                        xRec.FilterGroup(0);
+                    end;
+            end;
+            Log.Add('x=' + xRec.GetFilters() + ' xg=' + Format(xRec.FilterGroup()) + ' r=' + Rec.GetFilters());
+        end;
         if Log.XwAt('T.M') then begin
             xRec.SetRange(V, 'x');
             Log.Add('W x=' + xRec.GetFilters() + ' r=' + Rec.GetFilters());
@@ -299,6 +333,11 @@ codeunit 52937 "RV4 Log"
     procedure XwAt(Where: Text): Boolean
     begin
         exit((M = 'xw') and (P = Where));
+    end;
+
+    procedure XrAt(Where: Text): Boolean
+    begin
+        exit((M = 'xr') and (P = Where));
     end;
 
     procedure Act(): Integer

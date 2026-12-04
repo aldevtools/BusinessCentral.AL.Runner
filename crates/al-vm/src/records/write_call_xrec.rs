@@ -134,18 +134,21 @@ impl FollowedView {
 struct HandedXrec {
     x: Weak<RefCell<RecordState>>,
     /// The view last taken into it from Rec: an xRec whose own code set its filters or filter group (they differ from this
-    /// copy) keeps them apart from Rec's. That is main's answer; BC shares one view both ways (corpus PR 1938
+    /// copy at a read) stops following Rec and keeps its own view for the rest of the call, also when its code later
+    /// writes it back to this copy. That is main's answer; BC shares one view both ways (corpus PR 1938
     /// XRecCallShapesLayoutTests.al `Plain_Xw_*`, `Quiet_Xw_*`; runner issue 10324).
     synced: FollowedView,
     /// Its view when it was handed out (main's answer): a read of its view is flagged once it differs from this.
     own: FollowedView,
-    /// It follows Rec's view; the trigger xRec of a row of a `DeleteAll` keeps the caller's (`insert_delete_xrec.rs`).
+    /// It follows Rec's view; the trigger xRec of a row of a `DeleteAll` keeps the caller's (`insert_delete_xrec.rs`), and
+    /// one whose code set its own view stops following ([`HandedXrec::pull`]).
     follows: bool,
 }
 
 impl HandedXrec {
-    /// Takes Rec's view into `x`, unless code set `x`'s own since the last take; once it differs from its own at the
-    /// hand-out, every read of its view marks `xrec-copy-at-call` (`RecordState::view_assumption`).
+    /// Takes Rec's view into `x`; once code set `x`'s own view since the last take, `x` stops following Rec for the rest
+    /// of the call (`follows`). Once the view taken differs from its own at the hand-out, every read of its view marks
+    /// `xrec-copy-at-call` (`RecordState::view_assumption`).
     fn pull(&mut self, x: &Rec, rec: &Rec) {
         if Rc::ptr_eq(x, rec) {
             return;
@@ -153,6 +156,7 @@ impl HandedXrec {
         let now = FollowedView::of(&rec.borrow());
         let mut xs = x.borrow_mut();
         if !FollowedView::of(&xs).same(&self.synced) {
+            self.follows = false;
             return;
         }
         xs.filters = now.filters.clone();
@@ -555,7 +559,7 @@ impl Session {
     /// measured shape (XRecRecMethodsSTests.al header "Only the filters follow Rec"; corpus PR 1938 XRecCallShapesTests.al
     /// header "xRec's filters are Rec's filters at the moment of the read", `Flt_*`, and for the filter group
     /// `Flt_TabI_GetFilters_FilterGroup2`, `Flt_TabD_*`, `Flt_ExtBI_*`, `Flt_ExtBD_*`: `G2 x=2 r=2`), unless code set the
-    /// xRec's own since the last read ([`HandedXrec::pull`], main's answer for that shape).
+    /// xRec's own view in the call ([`HandedXrec::pull`], main's answer for that shape).
     pub(crate) fn pull_xrec_view(&self, x: &Rec) {
         for call in self.write_calls.borrow().iter() {
             let Some(rec) = call.rec.upgrade() else {

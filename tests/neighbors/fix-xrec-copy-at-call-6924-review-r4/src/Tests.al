@@ -325,4 +325,57 @@ codeunit 52938 "RV4 Tests"
         if Got <> 'W x=V: x r=V: x ; B x=V: b r=V: b ; M x=Yes r=Yes ; C=Marked: Yes, V: b CM=Yes' then
             Error('%1', Got);
     end;
+
+    // Review round 5 of PR 10280: in mode 'xr' a trigger of "RV4 Plain" writes xRec's own view, then Rec's, then xRec's
+    // back to the view it had before (act 1: SetRange / SetRange / SetRange(V); act 2: FilterGroup(2) / SetRange /
+    // FilterGroup(0)). No corpus cell measures these orders; the expected text is main's answer (xRec keeps its own view
+    // once its code set it). BC shares one view both ways (runner issue 10324).
+    local procedure RunXr(Pos: Text; Act: Integer): Text
+    var
+        P: Record "RV4 Plain";
+    begin
+        Start();
+        Log.Reset('xr', Pos, Act);
+        if Pos = 'T.I' then begin
+            P.Init();
+            P.K := 'NEW';
+            P.V := 'buf';
+            P.Insert(true);
+        end else begin
+            P.Get('OLD');
+            P.V := 'buf';
+            P.Modify(true);
+        end;
+        exit(Log.Dump());
+    end;
+
+    [Test]
+    procedure Plain_Xr_TabM_SetClear()
+    var
+        Got: Text;
+    begin
+        Got := RunXr('T.M', 1);
+        if Got <> 'x= xg=0 r=V: b' then
+            Error('%1', Got);
+    end;
+
+    [Test]
+    procedure Plain_Xr_TabI_SetClear()
+    var
+        Got: Text;
+    begin
+        Got := RunXr('T.I', 1);
+        if Got <> 'x= xg=0 r=V: b' then
+            Error('%1', Got);
+    end;
+
+    [Test]
+    procedure Plain_Xr_TabM_GroupBack()
+    var
+        Got: Text;
+    begin
+        Got := RunXr('T.M', 2);
+        if Got <> 'x= xg=0 r=V: b' then
+            Error('%1', Got);
+    end;
 }
