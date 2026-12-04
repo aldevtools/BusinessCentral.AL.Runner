@@ -48,6 +48,13 @@ fn family(c: &str) -> String {
     c.split('-').next().unwrap_or(c).to_ascii_lowercase()
 }
 
+/// The extension objects (table, page, enum extensions) that extend `base`.
+fn extensions_of<'a>(p: &'a al_ir::Program, base: &'a al_ir::Object) -> impl Iterator<Item = &'a al_ir::Object> {
+    p.objects
+        .iter()
+        .filter(|o| o.kind.extended() == Some(base.kind) && o.extends_id == base.id)
+}
+
 /// Every translation file of app `a` with its units (a package's are read here).
 fn read_files(a: &al_ir::AppInfo) -> impl Iterator<Item = &al_ir::TranslationFile> {
     (0..a.translation_heads().len()).map(|i| a.translation_file(i))
@@ -90,11 +97,7 @@ impl Session {
         }
         let translated = |o: &al_ir::Object| p.apps.get(o.app as usize).is_some_and(|a| translates_into(a, language));
         let base = p.objects.get(object)?;
-        let hit = translated(base)
-            || (base.id.is_some()
-                && p.objects
-                    .iter()
-                    .any(|o| o.kind.extended() == Some(base.kind) && o.extends_id == base.id && translated(o)));
+        let hit = translated(base) || (base.id.is_some() && extensions_of(p, base).any(translated));
         hit.then(|| refusal(&what(), language))
     }
 
@@ -353,14 +356,11 @@ impl Session {
         let Some(base) = p.objects.get(object) else {
             return false;
         };
-        base.id.is_some()
-            && p.objects
-                .iter()
-                .any(|o| o.kind.extended() == Some(base.kind) && o.extends_id == base.id)
+        base.id.is_some() && extensions_of(p, base).next().is_some()
     }
 
     /// The caption of value `ordinal` of enum `id` in the language in force, when a translation file can give it: `Ok(None)`
-    /// for the source caption. A value without a declared caption, an enum an extension in a translating app extends, or
+    /// for the source caption. A value without a declared caption, an extended enum outside [`Self::extended_enum_unit`], or
     /// an enum with no XLIFF name keeps the step 1 refusal.
     pub(crate) fn enum_caption_translated(&self, id: u32, ordinal: i32) -> Result<Option<String>, String> {
         let Some(why) = self.enum_caption_refusal(id, Some(ordinal)) else {
@@ -378,18 +378,51 @@ impl Session {
         if o.kind == al_ir::ObjKind::Enum && self.only_foreign_translating_extensions_enum(id as usize) {
             return Ok(None);
         }
-        if o.kind != al_ir::ObjKind::Enum || self.extended(id as usize) {
+        if o.kind != al_ir::ObjKind::Enum {
             return Err(why);
         }
-        let xliff = format!(
-            "{} - {} - {}",
-            al_ir::xliff_part("Enum", &o.name),
-            al_ir::xliff_part("EnumValue", &name),
-            al_ir::xliff_part("Property", "Caption")
-        );
-        self.app_translation(o.app as usize, &xliff, &|| {
+        let (app, xliff) = if self.extended(id as usize) {
+            self.extended_enum_unit(o, ordinal, &name).ok_or(why)?
+        } else {
+            (o.app as usize, enum_value_unit("Enum", &o.name, &name))
+        };
+        self.app_translation(app, &xliff, &|| {
             format!("the caption of value {name} of enum {}", o.name)
         })
+    }
+
+    /// The app and XLIFF unit that give the caption of value `name` (`ordinal`) of enum `o`, which enum extensions extend:
+    /// a value the enum declares reads the enum's own app's unit, a value an extension adds reads its extension app's
+    /// `EnumExtension` unit (localization/enum-ext-xliff/RxXlStatusExtTests.al:77-101 for Format under 1043 and 2067,
+    /// :119-134 for Evaluate). Measured with the enum's app shipping a translation file of the language in force and the
+    /// extension app's file holding only its own unit; an extension app with no file of that language keeps its values'
+    /// source captions as any such app does (`translates_into`). `None` keeps the step 1 refusal: an enum app that does not
+    /// translate into the language (`only_foreign_translating_extensions_enum` decides those), an extension app whose
+    /// files cannot be listed or read, and one whose file has a unit of the extended enum itself (not measured).
+    fn extended_enum_unit(&self, o: &al_ir::Object, ordinal: i32, name: &str) -> Option<(usize, String)> {
+        let p = &self.engine.program;
+        let language = al_builtins::format::FormatCtx::language(self);
+        if !p.apps.get(o.app as usize).is_some_and(|a| translates_into(a, language)) {
+            return None;
+        }
+        let enum_units = format!("{} - ", al_ir::xliff_part("Enum", &o.name));
+        let measured = extensions_of(p, o).all(|e| {
+            p.apps.get(e.app as usize).is_some_and(|a| {
+                !translates_into(a, language)
+                    || (!a.translation_heads().is_empty()
+                        && a.translation_heads().iter().all(|f| f.error.is_none())
+                        && !read_files(a).any(|f| f.units.iter().any(|(k, _)| k.starts_with(&enum_units))))
+            })
+        });
+        if !measured {
+            return None;
+        }
+        Some(
+            match extensions_of(p, o).find(|e| e.enum_values.iter().any(|(v, _)| *v == ordinal)) {
+                Some(e) => (e.app as usize, enum_value_unit("EnumExtension", &e.name, name)),
+                None => (o.app as usize, enum_value_unit("Enum", &o.name, name)),
+            },
+        )
     }
 
     /// Every caption of enum `id` in the language in force, for Evaluate: `Ok(None)` when they are the source captions.
@@ -407,7 +440,7 @@ impl Session {
         if o.kind == al_ir::ObjKind::Enum && self.only_foreign_translating_extensions_enum(id as usize) {
             return Ok(None);
         }
-        if o.kind != al_ir::ObjKind::Enum || self.extended(id as usize) || no_files {
+        if o.kind != al_ir::ObjKind::Enum || no_files {
             return Err(why);
         }
         let mut changed = false;
@@ -551,6 +584,7 @@ impl Session {
             && o.kind == al_ir::ObjKind::Enum
             && o.enum_captions_ml.is_empty()
             && o.enum_captions.len() == o.enum_values.len()
+            && !self.extended(*id as usize)
             && self.enum_caption_refusal(*id, None).is_some();
         if !shape {
             return None;
@@ -596,21 +630,18 @@ impl Session {
         {
             return false;
         }
-        p.objects
-            .iter()
-            .filter(|o| o.kind.extended() == Some(base.kind) && o.extends_id == base.id)
-            .all(|o| {
-                let Some(a) = p.apps.get(o.app as usize) else {
-                    return false;
-                };
-                !translates_into(a, language)
-                    || (!a.translation_heads().is_empty()
-                        && a.translation_heads().iter().all(|f| {
-                            f.error.is_none()
-                                && (family(&f.target_language) != family(culture)
-                                    || f.target_language.eq_ignore_ascii_case(culture))
-                        }))
-            })
+        extensions_of(p, base).all(|o| {
+            let Some(a) = p.apps.get(o.app as usize) else {
+                return false;
+            };
+            !translates_into(a, language)
+                || (!a.translation_heads().is_empty()
+                    && a.translation_heads().iter().all(|f| {
+                        f.error.is_none()
+                            && (family(&f.target_language) != family(culture)
+                                || f.target_language.eq_ignore_ascii_case(culture))
+                    }))
+        })
     }
 
     /// [`Self::only_foreign_translating_extensions`] for an enum. Values an enum extension adds read their source caption
@@ -624,9 +655,7 @@ impl Session {
         let Some(base) = p.objects.get(id) else {
             return false;
         };
-        !p.objects
-            .iter()
-            .filter(|o| o.kind.extended() == Some(base.kind) && o.extends_id == base.id)
+        !extensions_of(p, base)
             .filter_map(|o| p.apps.get(o.app as usize))
             .flat_map(read_files)
             .any(|f| f.units.iter().any(|(k, _)| k.starts_with("EnumExtension ")))
@@ -856,6 +885,16 @@ fn unit_text(unit: Option<(&str, &al_ir::UnitState)>) -> Result<Option<String>, 
         }
         text.to_string()
     }))
+}
+
+/// The XLIFF id of the caption of value `value` that object `owner` of kind `kind` (`Enum`, `EnumExtension`) declares.
+fn enum_value_unit(kind: &str, owner: &str, value: &str) -> String {
+    format!(
+        "{} - {} - {}",
+        al_ir::xliff_part(kind, owner),
+        al_ir::xliff_part("EnumValue", value),
+        al_ir::xliff_part("Property", "Caption")
+    )
 }
 
 /// The XLIFF unit id of the caption of field `pos` of table `o` (`Table <table> - Field <field> - Property Caption`).

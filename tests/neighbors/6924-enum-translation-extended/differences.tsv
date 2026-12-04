@@ -1,0 +1,28 @@
+# key	entry
+NB EX Tests::A_Dutch_BaseUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch base value, unit in the enum app's nl-NL file
+NB EX Tests::A_Dutch_BaseNoUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch base value without a unit: source caption
+NB EX Tests::A_Dutch_ExtUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch extension value, EnumExtension unit in the extension app's own file
+NB EX Tests::A_Dutch_ExtNoUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch extension value without a unit: source caption
+NB EX Tests::A_Belgian_BaseUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_Belgian nl-NL file under 2067
+NB EX Tests::A_Belgian_ExtUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_Belgian extension app's nl-NL file under 2067
+NB EX Tests::A_Dutch_EnumVariable	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch Format of an Enum variable, same reader
+NB EX Tests::A_Dutch_RecordField	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch Format of an Enum field, same reader
+NB EX Tests::A_Dutch_StrSubstNo	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch StrSubstNo formats through the same reader
+NB EX Tests::A_Dutch_Evaluate_ExtCaption	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch the extension value's translated caption
+NB EX Tests::A_Dutch_Evaluate_BaseEnglish	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch the source caption of a translated value fails
+NB EX Tests::A_Dutch_Evaluate_ExtNoUnitEnglish	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch the source caption of an untranslated extension value
+NB EX Tests::A_Dutch_Evaluate_ExtOrdinal	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch the ordinal of an extension value
+NB EX Tests::A_Dutch_Evaluate_BaseOrdinal	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch the ordinal of a value (pin: 10); ordinal reading does not depend on which app declares the value
+NB EX Tests::G_Dutch_Evaluate_Ordinal_NotExtended	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch ordinal of a value under a translation file; the enum is not extended (the ordinal step reads no caption)
+NB EX Tests::A_English_ExtUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_English main flagged only because earlier tests of the codeunit were refused
+NB EX Tests::A_Dutch_TestField_ExtValue	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch main flagged only because earlier tests of the codeunit were refused; TestField of equal values passes on both
+NB EX Tests::G_Dutch_Evaluate_Caption_NotExtended	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch main flagged only because earlier tests of the codeunit were refused; not-extended enum, main's path
+NB EX Tests::B_Belgian_BaseUnit_ExtAppNoFile	PINNED corpus:"RX Xl Status Ext Tests"/Format_Belgian base value reads the enum app's unit; the extension app ships no file (Waldo's shape, issue 6924)
+NB EX Tests::B_Dutch_BaseUnit_ExtAppNoFile	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch base value reads the enum app's unit; the extension app ships no file
+NB EX Tests::B_Belgian_ExtValue_ExtAppNoFile	PINNED corpus:"RX Xl Status Ext Tests"/Format_Belgian extension value of an app with no translation file keeps its source caption (localization/app-xliff/TaXliff.al:230 for an app with no file of the language)
+NB EX Tests::B_Belgian_Evaluate_ExtAppNoFile	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch source caption of an untranslated extension value, extension app with no file
+NB EX Tests::C_Belgian_BaseUnit_TwoExtApps	PINNED corpus:"RX Xl Status Ext Tests"/Format_Belgian base value with two extension apps; each value reads its declaring app
+NB EX Tests::C_Dutch_BaseUnit_TwoExtApps	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch base value with two extension apps, one with an nl-BE file only
+NB EX Tests::C_Belgian_NlNlExtValue_TwoExtApps	PINNED corpus:"RX Xl Status Ext Tests"/Format_Belgian extension value from its own app's nl-NL file, second extension app present
+NB EX Tests::C_Belgian_NlBeExtValue_TwoExtApps	PINNED corpus:"RX Xl Status Ext Tests"/Format_Belgian extension value from its own app's nl-BE file (exact culture, localization/app-xliff/TaXliff.al)
+NB EX Tests::C_Belgian_Evaluate_NlBe	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch Evaluate of the nl-BE caption of an extension value
