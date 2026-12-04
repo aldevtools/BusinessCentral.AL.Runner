@@ -640,9 +640,7 @@ impl Session {
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
-                if let Ok(c) = &call {
-                    c.writes();
-                }
+                call.iter().for_each(|c| c.writes());
                 let store = self.store_for(rec)?;
                 store.mark_next_write(mark);
                 // A whole key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
@@ -849,17 +847,9 @@ impl Session {
                     b.have = al_builtins::value::FieldSet::All;
                     b.unsure = al_builtins::value::FieldSet::Of(Vec::new());
                 }
-                let page_image = self.pages.page_xrec.take();
-                let from_code = page_image.is_none() && run && caller == super::sql_range::ModifyCaller::Statement;
-                let before_image = page_image.unwrap_or_else(|| rec.borrow().fields.to_vec());
-                // A Modify(true) statement of AL code: one call of `write_call_xrec.rs`, its xRec the copy of Rec here.
-                let write_call = from_code
-                    .then(|| self.open_write_call(CallKind::Modify, true, rec, before_image.clone()))
-                    .flatten();
-                let xrec = Some(Self::xrec_handle(rec, before_image));
-                if let (Some(c), Some(x)) = (&write_call, &xrec) {
-                    c.call().hand_out(x);
-                }
+                let statement = run && caller == super::sql_range::ModifyCaller::Statement;
+                let (xrec, _write_call) = self.modify_xrec(rec, statement);
+                let xrec = Some(xrec);
                 self.serve_modify_all_pk_xrec(caller, xrec.as_ref());
                 self.table_event(&t, "onbeforemodifyevent", rec, xrec.as_ref(), run, None)?;
                 if run {
@@ -1898,16 +1888,8 @@ impl Session {
                 if let Some(v) = new_value {
                     rec.borrow_mut().fields[pos] = v;
                 }
-                // Inside a measured Insert, Delete, Modify or Rename newer than every Validate running on the record, the
-                // call's copy (`write_call_xrec.rs`).
-                let validating_since = self
-                    .validate_sites
-                    .iter()
-                    .filter(|v| v.handle == handle)
-                    .map(|v| v.depth)
-                    .max();
                 let xrec = self
-                    .write_call_validate_xrec(rec, validating_since)
+                    .write_call_validate_xrec(rec)
                     .or_else(|| self.nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec))
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
                 let outermost = outer.is_none().then_some(before);
@@ -2017,12 +1999,7 @@ impl Session {
                 // (record/TestTableEventDispatch.al:TableEvent_OnAfterRename_Subscriber_FiresWithOldAndNewKeys).
                 let old_fields = old.clone();
                 rec.borrow_mut().fields = new.clone().into();
-                let xrec = Self::xrec_handle(rec, old.clone());
-                // A Rename statement of AL code: one call of `write_call_xrec.rs`, its xRec the old row.
-                let write_call = self.open_write_call(CallKind::Rename, from_al, rec, old.clone());
-                if let Some(c) = &write_call {
-                    c.call().hand_out(&xrec);
-                }
+                let (xrec, _write_call) = self.write_call_xrec(CallKind::Rename, from_al, rec, old.clone());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
                 self.run_ext_trigger(&t, "OnBeforeRename", rec, Some(&xrec))?;

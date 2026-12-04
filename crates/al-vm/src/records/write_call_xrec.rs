@@ -189,6 +189,32 @@ impl Session {
         Some(self.push_write_call(kind, rec, fields))
     }
 
+    /// The xRec handle of a `Modify` or `Rename` of `rec` with fields `image` (the copy of Rec before a `Modify(true)`
+    /// statement of AL code, the old row of a `Rename`), and the call of `kind` it opens ([`Self::open_write_call`]).
+    pub(crate) fn write_call_xrec(
+        &mut self,
+        kind: CallKind,
+        of_al: bool,
+        rec: &Rec,
+        image: Vec<Value>,
+    ) -> (Rec, Option<WriteCallGuard>) {
+        let call = self.open_write_call(kind, of_al, rec, image.clone());
+        let xrec = Self::xrec_handle(rec, image);
+        if let Some(c) = &call {
+            c.call().hand_out(&xrec);
+        }
+        (xrec, call)
+    }
+
+    /// The xRec of a `Modify` of `rec`: the image a page left for it, else a copy of Rec; a `Modify(true)` statement of AL
+    /// code (`statement`) without a page image opens a call with it ([`Self::write_call_xrec`]).
+    pub(crate) fn modify_xrec(&mut self, rec: &Rec, statement: bool) -> (Rec, Option<WriteCallGuard>) {
+        let page_image = self.pages.page_xrec.take();
+        let of_al = page_image.is_none() && statement;
+        let image = page_image.unwrap_or_else(|| rec.borrow().fields.to_vec());
+        self.write_call_xrec(CallKind::Modify, of_al, rec, image)
+    }
+
     /// Pushes a call on `rec` with xRec `fields` whose shape the caller checked.
     pub(crate) fn push_write_call(&mut self, kind: CallKind, rec: &Rec, fields: Vec<Value>) -> WriteCallGuard {
         let call = Rc::new(WriteCall {
@@ -227,11 +253,12 @@ impl Session {
     }
 
     /// The xRec of the OnValidate of a Validate on `rec` while a call runs on it, newer than every Validate running on it
-    /// (`validate_since`: the `call_stack` depth of the innermost one, if any): a copy of the call's xRec
-    /// (XRecRecMethodsSTests.al header "The OnValidate of a Validate inside these triggers sees the same outer xRec").
-    pub(crate) fn write_call_validate_xrec(&self, rec: &Rec, validate_since: Option<usize>) -> Option<Rec> {
+    /// (`Session::validate_sites`): a copy of the call's xRec (XRecRecMethodsSTests.al header "The OnValidate of a Validate
+    /// inside these triggers sees the same outer xRec").
+    pub(crate) fn write_call_validate_xrec(&self, rec: &Rec) -> Option<Rec> {
         let call = self.live_write_call(rec)?;
-        if validate_since.is_some_and(|d| d >= call.depth) {
+        let handle = Rc::as_ptr(rec) as usize;
+        if (self.validate_sites.iter()).any(|v| v.handle == handle && v.depth >= call.depth) {
             return None;
         }
         assume(Assumption::XrecCopyAtCall);

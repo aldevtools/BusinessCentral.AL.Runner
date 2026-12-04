@@ -421,13 +421,13 @@ codeunit 50060 "XO Hdr Test"
     (got, log)
 }
 
-/// No cell of corpus PR 1829 has two extensions of one app that declare the same trigger (XRecMsTablesTests.al:109-612), and
-/// `ext_validate_order.rs` `cross_app_order` gives no order there (review of PR 9995 r1, H1). Main's answer: xRec in an
-/// extension's insert trigger refuses.
+/// Two extensions of one app that declare the same trigger: the xRec is the copy at the call in every app layout (corpus PR
+/// 1912 sets S and O1-O3 give the same xRec at every position, assumption `xrec-copy-at-call`); the trigger order stays
+/// main's (`ext_validate_order.rs` `ext_triggers_in_order`).
 #[test]
-fn two_extensions_of_one_app_on_one_trigger_of_a_microsoft_table_keep_mains_answer() {
+fn two_extensions_of_one_app_on_one_trigger_of_a_microsoft_table_get_the_copy_at_the_call() {
     let (got, log) = stand_in_table(36, al_ir::BASE_APPLICATION_APP_ID, true, 2);
-    assert!(matches!(got, Err(Signal::Unsupported(_))), "{log}");
+    assert!(got.is_ok(), "{log}");
 }
 
 /// The measured layout (one declaring extension per app) on table 36 of Base Application's app id runs in the cells' order,
