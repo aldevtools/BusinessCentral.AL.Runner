@@ -2721,7 +2721,8 @@ pub(super) fn cue_prop_names(c: &ir::Control) -> Vec<&str> {
 }
 
 /// A cue part page (object `object`) and the shapes of its controls that the cue cells build
-/// (`Session::cue_marks_measured`, `Session::joined_cue_measured`).
+/// (`Session::cue_marks_measured`, `Session::joined_cue_measured`). The bare line citations of its methods are in corpus
+/// `ListNewLineExtraCodeCodedCueGroupPart.al`, whose shapes 1908's joined cue cells reuse.
 pub(super) struct CuePart<'a> {
     engine: &'a crate::Engine,
     object: usize,
