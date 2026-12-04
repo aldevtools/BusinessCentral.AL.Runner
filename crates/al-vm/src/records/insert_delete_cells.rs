@@ -25,6 +25,17 @@ use std::ops::RangeBounds;
 /// those out.
 pub(super) const MEASURED_1829_TABLES: [u32; 7] = [36, 37, 27, 14, 38, 23, 112];
 
+/// The measured tables, as the layouts of [`layout_measured`] tell them apart.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum TableSet {
+    /// A table outside Microsoft's apps.
+    OutsideMicrosoft,
+    /// A table of `insert_delete_xrec.rs` `MEASURED_MICROSOFT_TABLES`.
+    MeasuredMicrosoft,
+    /// A table of [`MEASURED_1829_TABLES`].
+    Of1829,
+}
+
 /// How many of a table's extensions each app holds, and how many of them declare each insert and delete trigger, apart from
 /// the ones the table's own Microsoft app ships.
 #[derive(Default)]
@@ -56,8 +67,7 @@ impl ExtLayout {
     }
 }
 
-/// Whether `layout` is one a cell measures, on a Microsoft table of [`MEASURED_1829_TABLES`] (`microsoft_1829`) or another
-/// measured table. `depends(a, b)`: app `a` declares a dependency on app `b`.
+/// Whether `layout` is one a cell measures, on the measured tables of `table`. `depends(a, b)`: app `a` declares a dependency on app `b`.
 /// - One to four extensions in all (corpus PR 1802 "XA XRM Multi4", Customer with XApp B, C, D and the main app).
 /// - On a table of [`MEASURED_1829_TABLES`], four apps placed as XApp B, D, C and the main app are (C depends on B and D, which
 ///   do not depend on each other; the main app depends on C), one extension in each of B, D and C and one to four in the main
@@ -68,7 +78,7 @@ impl ExtLayout {
 /// the cells one main-app extension declares them (54210-54216), and no cell on those tables has two declaring extensions
 /// in one app (review of PR 9995 r1, H1), so such a layout stays outside every layout here.
 ///
-/// - On another table, three or four apps placed as in the cells ([`placed_as_cells`]), any number of extensions in each,
+/// - On a table outside Microsoft's apps, three or four apps placed as in the cells ([`placed_as_cells`]), any number of extensions in each,
 ///   where `ext_validate_order.rs` serves the order of every insert and delete trigger of the table's extensions
 ///   (`orders_served`, `Session::ext_trigger_order_measured`): "XA XSM Many8" and "XA XSM Many10" (:637-738), and the cells
 ///   of the probe of al-runner PR 10249 (XRecExtOrderTests.al, every extension declaring OnBeforeInsert, OnAfterInsert and
@@ -76,17 +86,22 @@ impl ExtLayout {
 ///   OnInsert and OnDelete :586-:624): xRec in every extension trigger is the caller's record on an insert, also after the
 ///   table's OnInsert set a field of Rec, and the record as read on a delete.
 ///
-/// Every other layout keeps main's answer.
+/// On a table of `MEASURED_MICROSOFT_TABLES` only the first: no cell measures more than four extensions there. Every other
+/// layout keeps main's answer.
 pub(super) fn layout_measured(
     layout: &ExtLayout,
-    microsoft_1829: bool,
-    orders_served: bool,
+    table: TableSet,
+    orders_served: impl FnOnce() -> bool,
     depends: impl Fn(u32, u32) -> bool,
 ) -> bool {
     let apps = &layout.exts;
     let up_to_four = (1..=4).contains(&layout.extensions());
-    if !microsoft_1829 {
-        return up_to_four || orders_served && placed_as_cells(apps, depends);
+    match table {
+        TableSet::OutsideMicrosoft => {
+            return up_to_four || layout.extensions() > 4 && orders_served() && placed_as_cells(apps, depends);
+        }
+        TableSet::MeasuredMicrosoft => return up_to_four,
+        TableSet::Of1829 => {}
     }
     let one_declaring_per_app = layout.declaring.iter().all(|&(_, n)| n == 1);
     one_declaring_per_app && (up_to_four || placed_as_b_d_c_main(apps, 1..=1, 1..=4, depends))
@@ -254,7 +269,7 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use super::{ExtLayout, layout_measured};
+    use super::{ExtLayout, TableSet, layout_measured};
 
     /// Apps 0 to 3 as XApp B, D, C and the main app of the cells: C depends on B and D, the main app on C.
     fn cell_apps(a: u32, b: u32) -> bool {
@@ -273,63 +288,198 @@ mod tests {
     fn only_the_measured_layouts_of_more_than_four_extensions() {
         for main in 1..=4 {
             assert!(
-                layout_measured(&layout([1, 1, 1, main]), true, false, cell_apps),
+                layout_measured(&layout([1, 1, 1, main]), TableSet::Of1829, || false, cell_apps),
                 "main app with {main}"
             );
         }
         for main in 2..=4 {
             assert!(
-                !layout_measured(&layout([1, 1, 1, main]), false, false, cell_apps),
+                !layout_measured(
+                    &layout([1, 1, 1, main]),
+                    TableSet::OutsideMicrosoft,
+                    || false,
+                    cell_apps
+                ),
                 "not a 1829 table, main app with {main}"
             );
         }
-        assert!(!layout_measured(&layout([1, 1, 1, 5]), true, false, cell_apps));
-        assert!(!layout_measured(&layout([2, 1, 1, 1]), true, false, cell_apps));
+        assert!(!layout_measured(
+            &layout([1, 1, 1, 5]),
+            TableSet::Of1829,
+            || false,
+            cell_apps
+        ));
+        assert!(!layout_measured(
+            &layout([2, 1, 1, 1]),
+            TableSet::Of1829,
+            || false,
+            cell_apps
+        ));
         // Many8 and Many10: more than four extensions on a table outside the 1829 tables, measured where
         // `ext_validate_order.rs` serves the order of every insert and delete trigger.
-        assert!(!layout_measured(&layout([2, 2, 2, 2]), false, false, cell_apps));
-        assert!(!layout_measured(&layout([3, 2, 2, 3]), false, false, cell_apps));
-        assert!(layout_measured(&layout([2, 2, 2, 2]), false, true, cell_apps));
-        assert!(layout_measured(&layout([3, 2, 2, 3]), false, true, cell_apps));
+        assert!(!layout_measured(
+            &layout([2, 2, 2, 2]),
+            TableSet::OutsideMicrosoft,
+            || false,
+            cell_apps
+        ));
+        assert!(!layout_measured(
+            &layout([3, 2, 2, 3]),
+            TableSet::OutsideMicrosoft,
+            || false,
+            cell_apps
+        ));
+        assert!(layout_measured(
+            &layout([2, 2, 2, 2]),
+            TableSet::OutsideMicrosoft,
+            || true,
+            cell_apps
+        ));
+        assert!(layout_measured(
+            &layout([3, 2, 2, 3]),
+            TableSet::OutsideMicrosoft,
+            || true,
+            cell_apps
+        ));
         // The probe of al-runner PR 10249 (XRecExtOrderTests.al): one extension next to several (XOneEach :431, XMixed
         // :485, Mixed :169, OneInMain :212), four per app (ManyPerApp :345), three apps B, D, C (ThreeApps :83) and D, C,
         // the main app (ThreeAppsMain :126).
-        assert!(layout_measured(&layout([1, 1, 1, 2]), false, true, cell_apps));
-        assert!(layout_measured(&layout([1, 2, 1, 3]), false, true, cell_apps));
-        assert!(layout_measured(&layout([1, 2, 1, 2]), false, true, cell_apps));
-        assert!(layout_measured(&layout([2, 2, 2, 1]), false, true, cell_apps));
-        assert!(layout_measured(&layout([4, 4, 4, 4]), false, true, cell_apps));
-        assert!(layout_measured(&layout([2, 2, 2, 0]), false, true, cell_apps));
-        assert!(layout_measured(&layout([0, 2, 2, 2]), false, true, cell_apps));
-        assert!(layout_measured(&layout([2, 0, 2, 2]), false, true, cell_apps));
-        assert!(!layout_measured(&layout([0, 2, 2, 2]), false, false, cell_apps));
+        assert!(layout_measured(
+            &layout([1, 1, 1, 2]),
+            TableSet::OutsideMicrosoft,
+            || true,
+            cell_apps
+        ));
+        assert!(layout_measured(
+            &layout([1, 2, 1, 3]),
+            TableSet::OutsideMicrosoft,
+            || true,
+            cell_apps
+        ));
+        assert!(layout_measured(
+            &layout([1, 2, 1, 2]),
+            TableSet::OutsideMicrosoft,
+            || true,
+            cell_apps
+        ));
+        assert!(layout_measured(
+            &layout([2, 2, 2, 1]),
+            TableSet::OutsideMicrosoft,
+            || true,
+            cell_apps
+        ));
+        assert!(layout_measured(
+            &layout([4, 4, 4, 4]),
+            TableSet::OutsideMicrosoft,
+            || true,
+            cell_apps
+        ));
+        assert!(layout_measured(
+            &layout([2, 2, 2, 0]),
+            TableSet::OutsideMicrosoft,
+            || true,
+            cell_apps
+        ));
+        assert!(layout_measured(
+            &layout([0, 2, 2, 2]),
+            TableSet::OutsideMicrosoft,
+            || true,
+            cell_apps
+        ));
+        assert!(layout_measured(
+            &layout([2, 0, 2, 2]),
+            TableSet::OutsideMicrosoft,
+            || true,
+            cell_apps
+        ));
+        assert!(!layout_measured(
+            &layout([0, 2, 2, 2]),
+            TableSet::OutsideMicrosoft,
+            || false,
+            cell_apps
+        ));
         // Apps no cell places so: B, D and the main app; two apps with more than four.
-        assert!(!layout_measured(&layout([3, 3, 0, 3]), false, true, cell_apps));
-        assert!(!layout_measured(&layout([0, 3, 3, 0]), false, true, cell_apps));
-        assert!(!layout_measured(&layout([2, 2, 2, 2]), false, true, |a, b| a == 3 && b < 3));
+        assert!(!layout_measured(
+            &layout([3, 3, 0, 3]),
+            TableSet::OutsideMicrosoft,
+            || true,
+            cell_apps
+        ));
+        assert!(!layout_measured(
+            &layout([0, 3, 3, 0]),
+            TableSet::OutsideMicrosoft,
+            || true,
+            cell_apps
+        ));
+        assert!(!layout_measured(
+            &layout([2, 2, 2, 2]),
+            TableSet::OutsideMicrosoft,
+            || true,
+            |a, b| a == 3 && b < 3
+        ));
+        // Standard Text (one of `MEASURED_MICROSOFT_TABLES`) with two extensions in each of B, D, C and the main app: no cell
+        // measures more than four extensions on a Microsoft table outside the 1829 tables, so main's answer (review of PR
+        // 10249 r2, H1).
+        assert!(!layout_measured(
+            &layout([2, 2, 2, 2]),
+            TableSet::MeasuredMicrosoft,
+            || true,
+            cell_apps
+        ));
+        assert!(layout_measured(
+            &layout([1, 1, 1, 1]),
+            TableSet::MeasuredMicrosoft,
+            || true,
+            cell_apps
+        ));
         // On a 1829 table the served order does not widen the layouts.
-        assert!(!layout_measured(&layout([2, 2, 2, 2]), true, true, cell_apps));
+        assert!(!layout_measured(
+            &layout([2, 2, 2, 2]),
+            TableSet::Of1829,
+            || true,
+            cell_apps
+        ));
         // Two extensions of one app declare the same trigger (review of PR 9995 r1, H1): on a 1829 table in no layout; on
         // another table main's answer.
         let mut two_declaring = layout([1, 1, 1, 2]);
         two_declaring.declares(3, "OnAfterInsert");
         two_declaring.declares(3, "OnAfterInsert");
-        assert!(!layout_measured(&two_declaring, true, false, cell_apps));
+        assert!(!layout_measured(&two_declaring, TableSet::Of1829, || false, cell_apps));
         let mut two_declaring = layout([0, 0, 0, 2]);
         two_declaring.declares(3, "OnAfterInsert");
         two_declaring.declares(3, "OnAfterInsert");
-        assert!(!layout_measured(&two_declaring, true, false, cell_apps));
-        assert!(layout_measured(&two_declaring, false, false, cell_apps));
+        assert!(!layout_measured(&two_declaring, TableSet::Of1829, || false, cell_apps));
+        assert!(layout_measured(
+            &two_declaring,
+            TableSet::OutsideMicrosoft,
+            || false,
+            cell_apps
+        ));
         // One declaring extension per app and trigger, two triggers in the main app.
         let mut one_each = layout([1, 1, 1, 2]);
         one_each.declares(3, "OnAfterInsert");
         one_each.declares(3, "OnBeforeInsert");
         one_each.declares(0, "OnAfterInsert");
-        assert!(layout_measured(&one_each, true, false, cell_apps));
+        assert!(layout_measured(&one_each, TableSet::Of1829, || false, cell_apps));
         // Three dependency apps that do not depend on each other.
-        assert!(!layout_measured(&layout([1, 1, 1, 2]), true, false, |a, b| a == 3 && b < 3));
+        assert!(!layout_measured(
+            &layout([1, 1, 1, 2]),
+            TableSet::Of1829,
+            || false,
+            |a, b| a == 3 && b < 3
+        ));
         // One to four in all, whatever the apps.
-        assert!(layout_measured(&layout([1, 1, 1, 1]), false, false, |_, _| false));
-        assert!(layout_measured(&layout([0, 0, 0, 4]), false, false, |_, _| false));
+        assert!(layout_measured(
+            &layout([1, 1, 1, 1]),
+            TableSet::OutsideMicrosoft,
+            || false,
+            |_, _| false
+        ));
+        assert!(layout_measured(
+            &layout([0, 0, 0, 4]),
+            TableSet::OutsideMicrosoft,
+            || false,
+            |_, _| false
+        ));
     }
 }

@@ -39,7 +39,7 @@
 //! `Session::run_insert_delete_table_trigger`, `Session::insert_delete_proc_xrec`.
 
 use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
-use super::insert_delete_cells::{CellReads, ExtLayout, layout_measured};
+use super::insert_delete_cells::{CellReads, ExtLayout, TableSet, layout_measured};
 use super::nested_validate::ProcXrec;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
@@ -398,14 +398,21 @@ impl Session {
             }
         }
         // Whether the layout is measured rests on an implied dependency where it differs without them (`app_graph.rs`).
+        let table_set = if of_1829 {
+            TableSet::Of1829
+        } else if microsoft {
+            TableSet::MeasuredMicrosoft
+        } else {
+            TableSet::OutsideMicrosoft
+        };
+        let orders_served = || {
+            MEASURED_CROSS_APP_TRIGGERS
+                .iter()
+                .all(|name| self.ext_trigger_order_measured(t, name))
+        };
         let layout_measured = || {
-            let orders_served = !of_1829
-                && layout.extensions() > 4
-                && MEASURED_CROSS_APP_TRIGGERS
-                    .iter()
-                    .all(|name| self.ext_trigger_order_measured(t, name));
             (self.engine.events.apps).answer(|graph| {
-                layout_measured(&layout, of_1829, orders_served, |a, b| {
+                layout_measured(&layout, table_set, orders_served, |a, b| {
                     graph.depends_directly(a as usize, b as usize)
                 })
             })
