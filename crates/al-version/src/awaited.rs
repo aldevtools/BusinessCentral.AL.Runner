@@ -29,6 +29,20 @@ pub fn journal_temp_part_reads_after_refresh(target: Option<&Target>) -> Resolve
     resolve_for(TABLE, target, 0)
 }
 
+/// Whether a TestPage's OpenEdit of a ReportPreview page with a source table, one group with one field, no trigger, no
+/// extension and no subscriber raises "The identifier 'ReportLayoutFormat' could not be found." before the page shows:
+/// `true` on 27 and 28, `false` on 29 (the page opens). Corpus PR 1538 (merged, not yet pinned),
+/// testpage/GetFieldByControlId.al:2643-2659 ReportPreview_GetFieldMissingId, the `#if BC27PLUS and not BC29PLUS` guard
+/// of :2648 (al-vm pages/open/report_preview.rs, assumption report-preview-openedit-layout-format-error).
+pub fn report_preview_open_edit_raises(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), true),
+        (Span::major(28), true),
+        (Span::major(29), false),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether a text that names a member, into an Option or Enum field through `FieldRef.Validate` (and `FieldRef.Value :=` of an
 /// Enum field), raises the Evaluate error `The value "<text>" can't be evaluated into type Option.` (code Evaluate:Format):
 /// `true` on 28 and 29; on 27 it raises `The type NavOption is unknown.` (code NotSupportedType). Open corpus PR 1861,
