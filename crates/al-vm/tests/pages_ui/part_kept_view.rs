@@ -228,7 +228,7 @@ fn refused(routine: &str, reason: &str) {
     );
 }
 
-/// PartRefillCurrRec.al GoToRecord_CurrRecCard_OpenEdit_RefillOnI1_PartFinds: the field refilled the part on I1, and after
+/// PartRefillCurrRec.al GoToRecord_CurrRecCard_OpenEdit_RefillOnI1_PartFindsNoRow: the field refilled the part on I1, and after
 /// GoToRecord(I2) the part finds no row.
 #[test]
 fn the_probe_card_shows_no_row_after_the_move() {

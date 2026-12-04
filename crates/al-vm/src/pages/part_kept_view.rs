@@ -6,8 +6,8 @@
 //! OnAfterGetRecord and OnAfterGetCurrRecord run (they may set the part's filters again), and then the part's filters
 //! outside the link are those of the kept view, under the link of the new row: a refill that filtered the part on the old
 //! row's item hides the new row's lines (`GoToRecord_CurrRecCard_RefillOnI1_PartFindsNoRow`, the logging card's
-//! `RF(I2)[g4=I1,g0=I1]`). A part whose refill ran no Update keeps nothing (`GoToRecord_QuietLinesCard_RefillOnI1_PartFinds`),
-//! a refill whose view names no row (`GoToRecord_OpenLinesCard_RefillOnI1_PartFinds`) shows the new row, and a host without
+//! `RF(I2)[g4=I1,g0=I1]`). A part whose refill ran no Update keeps nothing (`GoToRecord_QuietLinesCard_RefillOnI1_PartFindsI2`),
+//! a refill whose view names no row (`GoToRecord_OpenLinesCard_RefillOnI1_PartFindsI2`) shows the new row, and a host without
 //! OnAfterGetCurrRecord shows the new row (`GoToRecord_PlainCard_RefillOnI1_PartFindsI2`), as main does.
 //!
 //! The runner kept the filters the move's own refill set, so it showed the new row's lines. Now:
@@ -93,7 +93,7 @@ impl Session {
     }
 
     /// After the part follows the new link, its link filters come before the kept ones: the part's `Filter.GetFilter` on the
-    /// link field reads the new row's value (`GoToRecord_CurrRecCard_RefillOnI1_PartFilterText`).
+    /// link field reads the new row's value (`GoToRecord_CurrRecCard_RefillOnI1_PartFilterIsI2`).
     pub(super) fn kept_view_link_first(&self, child: &St) {
         let rec = self.page_rec(child);
         let mut r = rec.borrow_mut();
@@ -187,10 +187,10 @@ impl Session {
 
 /// The test's calls on the host and the part since the open, the running move last, as the cells make them (the host's value
 /// reads left out): the field's SetValue on the first row, then GoToRecord (`GoToRecord_CurrRecCard_RefillOnI1_PartFindsNoRow`
-/// and every cell that starts so), Next (`Next_CurrRecCard_RefillOnI1_PartFinds`) or GoToKey
-/// (`GoToKey_CurrRecCard_RefillOnI1_PartFinds`); with the part's First between them
-/// (`GoToRecord_CurrRecCard_RefillOnI1_PartReadBeforeMove_PartFinds`); and a second GoToRecord to a third row
-/// (`GoToRecord_CurrRecCard_RefillOnI1_ThenThirdItem_PartFinds`).
+/// and every cell that starts so), Next (`Next_CurrRecCard_RefillOnI1_PartFindsNoRow`) or GoToKey
+/// (`GoToKey_CurrRecCard_RefillOnI1_PartFindsNoRow`); with the part's First between them
+/// (`GoToRecord_CurrRecCard_RefillOnI1_PartReadBeforeMove_PartFindsNoRow`); and a second GoToRecord to a third row
+/// (`GoToRecord_CurrRecCard_RefillOnI1_ThenThirdItem_PartFindsNoRow`).
 fn steps_measured(steps: &[PartStep]) -> bool {
     use PartStep::{Host, Own};
     let steps: Vec<PartStep> = steps.iter().copied().filter(|s| *s != Host(TestCall::Read)).collect();
