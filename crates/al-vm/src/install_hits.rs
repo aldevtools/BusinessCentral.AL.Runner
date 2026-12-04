@@ -57,8 +57,8 @@ codeunit 50100 Writer
 {
     procedure Write1() var R: Record "Written Row"; begin R.Id := 1; R.Insert(); end;
     procedure Write2() var R: Record "Written Row"; begin R.Id := 2; R.Insert(); end;
-    procedure Get1() var R: Record "Written Row"; begin R.Get(1); end;
-    procedure Get2() var R: Record "Written Row"; begin R.Get(2); end;
+    procedure Get1() var R: Record "Written Row"; begin if R.Get(1) then; end;
+    procedure Get2() var R: Record "Written Row"; begin if R.Get(2) then; end;
     procedure Modify2() var R: Record "Written Row"; begin R.Get(2); R.Modify(); end;
 }
 "#;

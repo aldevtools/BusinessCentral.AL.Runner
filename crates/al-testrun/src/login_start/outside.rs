@@ -55,9 +55,6 @@
 //!   replayed login writes neither).
 //!
 //! Thread-local and process tables:
-//! - `crates/al-testrun/src/runtime/c3_reach.rs` `static ON`: untouched (whether `AL_C3_REACH` turns the ADR-086 step 2
-//!   counting diagnostic on; process-wide, read once). `static ON_RUN`: untouched (the same diagnostic's OnRun marks of
-//!   the running test, set at its start).
 //! - `crates/al-testrun/src/events.rs` `static CURRENT`: untouched (the hooks and reported names of the running test; the
 //!   login reports no test and reads only the stop flag, and the debugger attaches after the open).
 //! - `crates/al-testrun/src/runtime/run.rs` `static LANE_SINGLES`: untouched (the single instances an earlier codeunit left;

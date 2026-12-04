@@ -119,6 +119,36 @@ read it as they read the hit bits today.
 6. The flag ratchet takes the new id sets through the one-time rename map rule (owner, 2026-12-03): a pass may only lose
    ids, never gain one.
 
+### Step 3 built as the middle path (owner, 2026-12-04, through the supervisor)
+
+The counting diagnostic of step 2 (`docs/parked/c3/step2-counting-report.md`) split the tests that stage 1 turned from
+clean to flagged by what their login marks did:
+
+| BC | clean -> flagged (stage 1) | data reaches an assert | jump in the test or code under test + in setup or library | read-only | OnRun only |
+|---|---|---|---|---|---|
+| 27 | 3587 | 67 | 969 + 20 | 2347 | 184 |
+| 28 | 3583 | 66 | 966 + 20 | 2347 | 184 |
+| 29 | 3780 | 80 | 1102 + 19 | 2395 | 184 |
+
+The owner chose the middle path: step 3 with a coarse step 4.
+
+- Values carry their marks up to the sink (al-vm `exec/reach.rs`; the diagnostic became the mechanism and is gone). A
+  test is flagged with a value's marks only where the value decides a conditional jump anywhere (no exception for setup
+  or library code), is an operand of `TestField` or `FieldError` or of an instruction that raises, or is written where
+  the module does not follow it (a base or extension global). A value that is only read flags nothing.
+- Implicit flow is coarse: a routine that starts inside a marked instruction other than a user call (a trigger, a
+  subscriber, a handler) runs with those marks on every value it reads, so any jump in it flags. A row written under
+  marked operands stores them (row marks), so a later read is a use again.
+- Uses outside every routine, in install code and in value scopes, and the marks the codeunit's OnRun left, flag as in
+  stage 1. Absence marks and OnRun scoping are a later slice.
+- Expected: the read-only column leaves the flagged list (2347 / 2347 / 2395); the other columns stay flagged.
+
+Step 4 (precise implicit flow: mark only what a branch on a marked value computes, instead of flagging at the branch)
+was not built. It could release at most part of the jump column (989 / 986 / 1121), only where the jump decides nothing
+that reaches an output, and the count cannot say how much: it does not separate the test's own checks from jumps in the
+code it calls. It needs a marks stack per frame and every flow closed precisely, at the full seam cost of this ADR. The
+read-only column, the bulk of the over-flagging, leaves without it.
+
 ## Consequences
 
 - A flagged pass then means: a value that came from an assumed read reached what the test checks. The count of flagged

@@ -47,7 +47,6 @@ const NOT_COMPILE: &[(&str, &str)] = &[
         "a test of serve's shutdown: the writes of the workspace layer wait",
     ),
     ("AL_BLOCK_PATH", "a test of the run phase"),
-    ("AL_C3_REACH", "the ADR-086 step 2 counting diagnostic of the run phase"),
     (
         "AL_CHECK_BASELINE_RULE",
         "the run phase: the install baseline rule check",

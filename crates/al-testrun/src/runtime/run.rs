@@ -903,13 +903,17 @@ fn run_codeunit_inner(
                 session.start_sleep_budget(limit);
                 // What OnRun runs through does not count for the first test.
                 al_builtins::assumptions::clear_hits();
-                if let Err(why) = runner.before_on_run(session, obj) {
+                // Every use of a marked value in the OnRun step flags every test of the codeunit (ADR-086 stage 1).
+                use al_builtins::assumptions::every_use_flags as every_use;
+                if let Err(why) = every_use(|| runner.before_on_run(session, obj)) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
                 }
                 // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps, counted as the codeunit's own.
-                let ran = session.in_counted_runner_step(|s| s.call(object, on_run, instance.clone(), Vec::new()));
-                if let Err(why) = runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran)) {
+                let ran = every_use(|| {
+                    session.in_counted_runner_step(|s| s.call(object, on_run, instance.clone(), Vec::new()))
+                });
+                if let Err(why) = every_use(|| runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran))) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
                 }
@@ -1129,7 +1133,7 @@ fn run_codeunit_inner(
                             .watch_appends(company_open.partner_login.tables.clone());
                         session.last_error = Default::default();
                         al_builtins::assumptions::clear_hits();
-                        mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks, on_run_marks);
+                        mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.
@@ -1488,7 +1492,7 @@ fn run_codeunit_inner(
                     .refusal_sites
                     .note(lowered, &name, session.refusal_site().unwrap_or_default(), refused_in);
             }
-            let marks = take_test_hits(lowered, object, &name);
+            let marks = al_builtins::assumptions::take_hits();
             if !marks.is_empty() {
                 hits.push((name.clone(), marks.clone()));
             }
@@ -2543,28 +2547,21 @@ fn start_min_row_version(session: &mut Session, isolation: TestIsolation, hub: b
 /// The marks every test of the codeunit starts with: the program's own (`ir::Program::assumes`: it compiled only through
 /// them), when the codeunit's OnRun shape is assumed `TestCodeunitOnRunRows`, and `company_open`, the marks of the login
 /// and Company Triggers step that opened the company for this session before its first test (orchestrator decision
-/// 2026-11-15, al-runner issue 8060: every test of the session runs on what that step left), and `on_run`, the marks of
-/// what the codeunit's OnRun ran through (al-runner issue 8620).
+/// 2026-11-15, al-runner issue 8060: every test of the session runs on what that step left). The marks the values of
+/// earlier tests carry (al-vm `exec/reach.rs`) are dropped.
 fn mark_test_start_assumptions(
     lowered: &Lowered,
     on_run_shape_assumed: bool,
     company_open: al_builtins::assumptions::HitBits,
-    on_run: al_builtins::assumptions::HitBits,
 ) {
-    al_builtins::assumptions::add_hit_bits(company_open | on_run);
-    super::c3_reach::start(on_run.without(company_open));
+    al_builtins::assumptions::add_hit_bits(company_open);
+    al_vm::reach::start_test();
     if on_run_shape_assumed {
         al_builtins::assumptions::assume(Assumption::TestCodeunitOnRunRows);
     }
     for &a in &lowered.program.assumes {
         al_builtins::assumptions::assume(a);
     }
-}
-
-/// The marks of test `method` of codeunit `object`, which just ended (and its ADR-086 step 2 counting line).
-fn take_test_hits(lowered: &Lowered, object: usize, method: &str) -> Vec<Assumption> {
-    super::c3_reach::end(lowered, object, method);
-    al_builtins::assumptions::take_hits()
 }
 
 /// The assumptions the install of the app of test codeunit `object` rests on, in the install order `order`

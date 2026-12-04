@@ -1,134 +1,88 @@
-//! The counting diagnostic of ADR-086 step 2 (off by default; al-testrun turns it on with [`enable`] under `AL_C3_REACH`): per test, whether a value that a marked
-//! use gave (`al_builtins::assumptions::take_marked_uses`: a marked row read, the login's WorkDate, a SingleInstance
-//! global or a Global Triggers setup take) reaches an assert, or is only read. It changes no value, mark, flag or result:
-//! it only keeps one bit per register beside the frame and prints one line per test (al-testrun `reach_line`).
+//! Where a marked value reaches (ADR-086 step 3, the middle path; owner, 2026-12-04): a use of a marked value inside an
+//! AL routine (`al_builtins::assumptions::marks_reach`: a marked row read, the login's WorkDate, a SingleInstance global,
+//! a Global Triggers setup take) does not flag the test. Its marks go onto the values the running instruction writes, and
+//! travel with them. The test is flagged with a value's marks only where the value reaches a sink:
+//! 1. it decides a conditional jump, anywhere (`if`, `case`, `while`, `until`, a short-circuit `and`/`or`, the bounds of
+//!    a `for`, the collection of a `foreach`; the `if not Equal(..) then Error(..)` of every Assert codeunit is one);
+//! 2. it is an operand of `TestField` or `FieldError`;
+//! 3. it is an operand of an instruction that raises an error (`Error`, a failing builtin, a call whose callee raised,
+//!    also when `asserterror` catches it), or a use happened while that instruction ran;
+//! 4. it is written where this module does not follow it: a base or extension global (`Place::BaseGlobal`,
+//!    `Place::ExtGlobal`).
 //!
-//! The bit flows as an over-approximation. An instruction's target gets the union of its operand registers, and of the
-//! marked uses that happened while it ran. A user call hands the bit of each argument to the parameter at its position,
-//! gives back the bit of the returned value, and writes each `var` argument's place with the bit its parameter held at
-//! the return. A builtin gives the union of its receiver and arguments to its result, its receiver's place and every
-//! `var` argument's place. Frames that start inside a call or builtin (triggers, subscribers) other than the called
-//! routine start with every parameter set to the union of the call's operands. A place's bit is its root's: a record
-//! field is its record variable's, a global is per object and slot (every instance shares it).
+//! A use outside every routine (runner code between routines), and every use inside an install routine
+//! (`assumptions::carrying`) or a value scope (`assumptions::value_scope`), flags or scopes as before: the collection is
+//! al-builtins `assumptions::marks_reach`. Implicit flow is coarse (no precise step 4): a routine that starts inside an
+//! instruction other than a user call (a trigger, a subscriber, a handler) while that instruction's operands or uses are
+//! marked runs with those marks on every value it reads (its context), so any jump in it flags; what it gives back (its
+//! returned value, its parameters, its object's globals) joins the instruction's result. A row written while the running
+//! instruction's operands or its routine's context are marked stores them (`assumptions::set_write_marks`, read by
+//! `assumptions::carried`), and a later read of the row is a use again.
 //!
-//! The assert rule: a marked value reaches an assert when it decides a conditional jump (an `if`, `case`, `while`, `until`
-//! or a short-circuit `and`/`or`: the `if not Equal(..) then Error(..)` of every Assert codeunit is one), when it is an
-//! operand of `TestField` or `FieldError`, or when it is an operand of an instruction that raises an error (`Error`, a
-//! failing builtin, a call whose callee raised).
-//!
-//! Where it reaches, per frame ([`Site`]): in an Assert codeunit (`Assert` or `Library Assert`, and what it calls); in
-//! setup or library code (a routine named `Initialize`, a codeunit whose name starts with `Library`, and what they
-//! call); else in the test or the code under test. A raise counts where the error began (an `Error` or a failing
-//! builtin), or as an operand of a user call whose callee raised.
+//! The marks flow as an over-approximation. An instruction's target gets the union of its operand registers, the
+//! routine's context and the uses that happened while it ran. A user call hands each argument's marks to the parameter at
+//! its position, gives back the marks of the returned value, and writes each `var` argument's place with the marks its
+//! parameter held at the return. A builtin or .NET call gives the union of its receiver and arguments to its result, its
+//! receiver's place and every `var` argument's place. A place's marks are its root's: a record field is its record
+//! variable's, a global is per object and slot (every instance shares it). The globals' marks are dropped at each test's
+//! start ([`start_test`]), as the thread's marks are.
 
 use super::{Chunk, Op};
+use al_builtins::assumptions::{self, HitSet};
 use al_ir as ir;
 use std::cell::RefCell;
-use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, Ordering};
-
-static ON: AtomicBool = AtomicBool::new(false);
-
-/// Turns the diagnostic on for the process.
-pub fn enable() {
-    ON.store(true, Ordering::Relaxed);
-}
-
-/// Whether the diagnostic counts.
-#[inline]
-pub(crate) fn on() -> bool {
-    ON.load(Ordering::Relaxed)
-}
+use std::collections::HashMap;
 
 /// Where an instruction writes.
 #[derive(Clone, Copy)]
 enum Root {
     Reg(u16),
     Global(usize),
+    /// A place this module does not follow (a base or extension global): a marked value written there is a sink.
+    Untracked,
 }
 
-/// Where a routine runs, from its own object and name and the routine that started it (see the module comment).
-#[derive(Clone, Copy, PartialEq)]
-enum Site {
-    Assert,
-    Setup,
-    Test,
-}
-
-impl Site {
-    fn of(caller: Option<Site>, object: &str, routine: &str) -> Site {
-        let starts = |s: &str, p: &str| s.get(..p.len()).is_some_and(|h| h.eq_ignore_ascii_case(p));
-        if caller == Some(Site::Assert)
-            || object.eq_ignore_ascii_case("Assert")
-            || object.eq_ignore_ascii_case("Library Assert")
-        {
-            Site::Assert
-        } else if caller == Some(Site::Setup) || routine.eq_ignore_ascii_case("Initialize") || starts(object, "Library")
-        {
-            Site::Setup
-        } else {
-            Site::Test
-        }
-    }
-}
-
-/// The bits of one running routine.
-struct FrameBits {
-    site: Site,
-    regs: Vec<bool>,
+/// The marks of one running routine.
+struct FrameMarks {
+    regs: Vec<HitSet>,
     object: usize,
     params: usize,
     ret_local: Option<usize>,
-    /// The bit of the value of the last `exit(value)`.
-    ret: Option<bool>,
+    /// The marks every value of the routine carries: it started inside a marked instruction (see the module comment).
+    ctx: HitSet,
+    /// Started inside an instruction other than a user call: what it gives back joins that instruction's result.
+    ambient: bool,
+    /// The marks of the value of the last `exit(value)`.
+    ret: Option<HitSet>,
     /// What the instruction that ran last writes: its targets (`true` = replaces, `false` = joins), the union of its
     /// operands, and for a user call the `var` places by argument index.
     targets: Vec<(Root, bool)>,
     by_ref: Vec<(usize, Root)>,
-    operands: bool,
+    operands: HitSet,
     call: bool,
-    builtin_check: bool,
-    /// Marked uses that happened while the instruction ran, before a routine it started began.
-    early_uses: u32,
-}
-
-/// Per test: what the marked values did (see the module comment).
-#[derive(Default, Clone, Copy)]
-pub struct TestReach {
-    /// Marked uses inside a routine, and outside every routine (runner code between routines).
-    pub uses: u32,
-    pub outside: u32,
-    /// A marked value decided a conditional jump in an Assert codeunit, in the test or the code under test, in setup or
-    /// library code ([`Site`]).
-    pub branch_assert: u32,
-    pub branch_test: u32,
-    pub branch_setup: u32,
-    /// A marked value was an operand of `TestField`/`FieldError`, of the instruction where an error began, or of a user
-    /// call whose callee raised.
-    pub check: u32,
-    pub raise_origin: u32,
-    pub raise_call: u32,
+    /// The instruction is `TestField` or `FieldError`.
+    check: bool,
+    /// Uses, and what routines it started gave back, while the instruction ran.
+    inner: HitSet,
 }
 
 #[derive(Default)]
 struct Reach {
-    frames: Vec<FrameBits>,
-    globals: HashSet<(usize, usize)>,
-    /// The argument bits of the user call about to start its routine.
-    call_in: Option<Vec<bool>>,
-    /// What the routine that returned last gave back: its value's bit and its parameters' bits.
-    returned: Option<(bool, Vec<bool>)>,
-    test: TestReach,
+    frames: Vec<FrameMarks>,
+    globals: HashMap<(usize, usize), HitSet>,
+    /// The argument marks of the user call about to start its routine.
+    call_in: Option<Vec<HitSet>>,
+    /// What the routine that returned last gave back: its value's marks and its parameters' marks.
+    returned: Option<(HitSet, Vec<HitSet>)>,
 }
 
 thread_local! {
     static STATE: RefCell<Reach> = RefCell::new(Reach::default());
 }
 
-/// Routine `r` of object `object` of `program` starts on `chunk`.
-pub(crate) fn enter(chunk: &Chunk, program: &ir::Program, object: usize, r: &ir::Routine) {
-    let names = (program.objects[object].name.as_str(), r.name.as_str());
-    STATE.with(|s| s.borrow_mut().enter(chunk, object, names, r.params, r.ret_local));
+/// Routine `r` of object `object` starts on `chunk`.
+pub(crate) fn enter(chunk: &Chunk, object: usize, r: &ir::Routine) {
+    STATE.with(|s| s.borrow_mut().enter(chunk, object, r.params, r.ret_local));
 }
 
 /// The routine that [`enter`] started ended; `raised`: with an error.
@@ -137,32 +91,22 @@ pub(crate) fn leave(raised: bool) {
 }
 
 /// An `asserterror` body caught an error in the running routine.
-#[inline]
 pub(crate) fn caught() {
-    if !on() {
-        return;
-    }
     STATE.with(|s| s.borrow_mut().raised());
 }
 
 /// Instruction `op` of `chunk` is about to run.
 #[inline]
 pub(crate) fn step(chunk: &Chunk, op: &Op) {
-    if !on() {
-        return;
-    }
     STATE.with(|s| s.borrow_mut().step(chunk, op));
 }
 
-/// What the marked values did since the last call (see [`TestReach`]); resets it.
-pub fn take_test() -> TestReach {
-    STATE.with(|s| {
-        let mut s = s.borrow_mut();
-        s.finish();
-        std::mem::take(&mut s.test)
-    })
+/// A test starts: the marks the globals hold from earlier code are dropped, as the thread's are.
+pub fn start_test() {
+    STATE.with(|s| s.borrow_mut().globals.clear());
 }
 
+/// Where a write to `p` goes; `None` for a local beyond the routine's registers.
 fn place_root(p: &ir::Place, nlocals: u16) -> Option<Root> {
     match p {
         ir::Place::Local(i) => u16::try_from(*i).ok().filter(|&r| r < nlocals).map(Root::Reg),
@@ -170,40 +114,81 @@ fn place_root(p: &ir::Place, nlocals: u16) -> Option<Root> {
         ir::Place::Field(inner, _) | ir::Place::Index(inner, _) | ir::Place::RecGlobal(inner, ..) => {
             place_root(inner, nlocals)
         }
-        ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..) => None,
+        ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..) => Some(Root::Untracked),
+    }
+}
+
+/// The test is flagged with `m` (inside a value scope: the scope gets it).
+fn flag(m: HitSet) {
+    if !m.is_none() {
+        assumptions::flag(m.bits());
+    }
+}
+
+impl FrameMarks {
+    /// The marks of register `r`.
+    fn reg(&self, r: u16) -> HitSet {
+        self.regs.get(usize::from(r)).copied().unwrap_or_default() | self.ctx
+    }
+
+    /// The marks of what `root` holds.
+    fn root(&self, globals: &HashMap<(usize, usize), HitSet>, root: Option<Root>) -> HitSet {
+        match root {
+            Some(Root::Reg(r)) => self.reg(r),
+            Some(Root::Global(i)) => globals.get(&(self.object, i)).copied().unwrap_or_default() | self.ctx,
+            Some(Root::Untracked) | None => self.ctx,
+        }
+    }
+
+    fn union_of(&self, rs: &[u16]) -> HitSet {
+        rs.iter().fold(self.ctx, |m, &r| m | self.reg(r))
+    }
+
+    /// The marks a row written by the running instruction stores.
+    fn write_marks(&self) -> HitSet {
+        self.ctx | self.operands | self.inner
     }
 }
 
 impl Reach {
-    fn enter(&mut self, chunk: &Chunk, object: usize, names: (&str, &str), params: usize, ret_local: Option<usize>) {
-        // The instruction that starts the routine has not ended: its uses so far wait for its end.
-        let uses = al_builtins::assumptions::take_marked_uses();
-        match self.frames.last_mut() {
-            Some(f) => f.early_uses += uses,
-            None => self.test.outside += uses,
+    fn enter(&mut self, chunk: &Chunk, object: usize, params: usize, ret_local: Option<usize>) {
+        if self.frames.is_empty() {
+            assumptions::reach_collect(true);
         }
-        // A frame that starts inside a call or builtin other than its called routine: every parameter carries its operands.
-        let ambient = self.frames.last().is_some_and(|f| f.operands);
-        let mut regs = vec![false; usize::from(chunk.nlocals) + usize::from(chunk.temps)];
-        match self.call_in.take() {
-            Some(args) => (regs.iter_mut().zip(args).take(params)).for_each(|(r, a)| *r = a),
-            None => regs.iter_mut().take(params).for_each(|r| *r = ambient),
+        // The instruction that starts the routine has not ended: its uses so far join it.
+        let uses = HitSet::of(assumptions::take_reached());
+        let caller = self.frames.last_mut();
+        if let Some(f) = caller {
+            f.inner = f.inner | uses;
+        } else {
+            flag(uses);
         }
-        let site = Site::of(self.frames.last().map(|f| f.site), names.0, names.1);
-        self.frames.push(FrameBits {
-            site,
+        let mut regs = vec![HitSet::NONE; usize::from(chunk.nlocals) + usize::from(chunk.temps)];
+        let (ctx, ambient) = match (self.call_in.take(), self.frames.last()) {
+            (Some(args), f) => {
+                regs.iter_mut().zip(args).take(params).for_each(|(r, a)| *r = a);
+                (f.map_or(HitSet::NONE, |f| f.ctx), false)
+            }
+            // Started inside an instruction other than a user call: it runs under that instruction's marks.
+            (None, Some(f)) => (f.ctx | f.operands | f.inner, true),
+            (None, None) => (HitSet::NONE, false),
+        };
+        self.frames.push(FrameMarks {
             regs,
             object,
             params,
             ret_local,
+            ctx,
+            ambient,
             ret: None,
             targets: Vec::new(),
             by_ref: Vec::new(),
-            operands: false,
+            operands: HitSet::NONE,
             call: false,
-            builtin_check: false,
-            early_uses: 0,
+            check: false,
+            inner: HitSet::NONE,
         });
+        assumptions::set_write_marks(ctx);
     }
 
     fn leave(&mut self, raised: bool) {
@@ -214,54 +199,74 @@ impl Reach {
         if let Some(f) = self.frames.pop() {
             let ret = f
                 .ret
-                .unwrap_or_else(|| f.ret_local.is_some_and(|l| f.regs.get(l).copied().unwrap_or(false)));
-            self.returned = Some((ret, f.regs[..f.params.min(f.regs.len())].to_vec()));
+                .unwrap_or_else(|| f.ret_local.map_or(HitSet::NONE, |l| f.reg(l as u16)));
+            let params: Vec<HitSet> = (0..f.params.min(f.regs.len())).map(|p| f.reg(p as u16)).collect();
+            if f.ambient {
+                // A trigger, subscriber or handler: what it gives back joins the instruction that started it.
+                let own = self
+                    .globals
+                    .iter()
+                    .filter(|((o, _), _)| *o == f.object)
+                    .map(|(_, &m)| m);
+                let back = params.iter().copied().chain(own).fold(ret, |m, p| m | p);
+                if let Some(c) = self.frames.last_mut() {
+                    c.inner = c.inner | back;
+                }
+                self.returned = None;
+            } else {
+                self.returned = Some((ret, params));
+            }
         }
         self.call_in = None;
+        match self.frames.last() {
+            Some(f) => assumptions::set_write_marks(f.write_marks()),
+            None => {
+                assumptions::set_write_marks(HitSet::NONE);
+                assumptions::reach_collect(false);
+            }
+        }
     }
 
-    /// The instruction that ran last raised an error: its operands reach an assert when marked.
+    /// The instruction that ran last raised an error: its operands, and the uses while it ran, reach a sink.
     fn raised(&mut self) {
-        if let Some(f) = self.frames.last()
-            && f.operands
-        {
-            *(if f.call {
-                &mut self.test.raise_call
-            } else {
-                &mut self.test.raise_origin
-            }) += 1;
+        let uses = HitSet::of(assumptions::take_reached());
+        if let Some(f) = self.frames.last_mut() {
+            f.inner = f.inner | uses;
+            flag(f.operands | f.inner);
+        } else {
+            flag(uses);
         }
     }
 
     /// Applies what the instruction that ran last writes.
     fn finish(&mut self) {
-        let mut uses = al_builtins::assumptions::take_marked_uses();
+        let uses = HitSet::of(assumptions::take_reached());
         let Some(f) = self.frames.last_mut() else {
-            self.test.outside += uses;
+            flag(uses);
             return;
         };
-        uses += std::mem::take(&mut f.early_uses);
-        self.test.uses += uses;
-        let mut v = f.operands || uses > 0;
+        let inner = std::mem::take(&mut f.inner) | uses;
         let returned = if f.call { self.returned.take() } else { None };
-        if f.call {
-            // A user call's result is its callee's returned value, not its arguments.
-            v = uses > 0 || returned.as_ref().is_some_and(|r| r.0);
-        }
+        // A user call's result is its callee's returned value, not its arguments.
+        let v = match &returned {
+            Some((ret, _)) => inner | *ret,
+            None if f.call => inner,
+            None => inner | f.operands,
+        } | f.ctx;
         let (targets, by_ref) = (std::mem::take(&mut f.targets), std::mem::take(&mut f.by_ref));
         for &(root, replace) in &targets {
             set(f, &mut self.globals, root, v, replace);
         }
         if let Some((_, params)) = &returned {
             for &(k, root) in &by_ref {
-                let b = params.get(k).copied().unwrap_or(false) || uses > 0;
-                set(f, &mut self.globals, root, b, false);
+                let m = params.get(k).copied().unwrap_or_default() | inner | f.ctx;
+                set(f, &mut self.globals, root, m, false);
             }
         }
-        if f.builtin_check && f.operands {
-            self.test.check += 1;
+        if f.check {
+            flag(f.operands);
         }
-        (f.operands, f.call, f.builtin_check) = (false, false, false);
+        (f.operands, f.call, f.check) = (HitSet::NONE, false, false);
     }
 
     fn step(&mut self, chunk: &Chunk, op: &Op) {
@@ -270,14 +275,8 @@ impl Reach {
             return;
         };
         let nl = chunk.nlocals;
-        let t = |f: &FrameBits, r: u16| f.regs.get(usize::from(r)).copied().unwrap_or(false);
-        let g = |f: &FrameBits, globals: &HashSet<(usize, usize)>, root: Option<Root>| match root {
-            Some(Root::Reg(r)) => t(f, r),
-            Some(Root::Global(i)) => globals.contains(&(f.object, i)),
-            None => false,
-        };
-        let mut u = false;
-        let mut branch = false;
+        let mut u = HitSet::NONE;
+        let mut sink = false;
         match *op {
             Op::Move { d, a }
             | Op::AddIntK { d, a, .. }
@@ -288,11 +287,11 @@ impl Reach {
             | Op::DotNetCoerce { d, a, .. }
             | Op::DotNetOperand { d, a, .. }
             | Op::Aux { d, a, .. } => {
-                u = t(f, a);
+                u = f.reg(a);
                 f.targets.push((Root::Reg(d), true));
             }
             Op::StoreLocal { i, a, .. } => {
-                u = t(f, a);
+                u = f.reg(a);
                 f.targets.push((Root::Reg(i), true));
             }
             Op::Bin { d, a, b, .. }
@@ -312,7 +311,7 @@ impl Reach {
             | Op::OrBool { d, a, b }
             | Op::XorBool { d, a, b }
             | Op::CharAt { d, a, b } => {
-                u = t(f, a) || t(f, b);
+                u = f.reg(a) | f.reg(b);
                 f.targets.push((Root::Reg(d), true));
             }
             Op::Const { d, .. }
@@ -321,34 +320,31 @@ impl Reach {
             | Op::ThisInstance { d }
             | Op::BaseInstance { d }
             | Op::Clear { a: d }
-            | Op::TryArgs { d, .. }
-            | Op::DotNet { d, .. } => f.targets.push((Root::Reg(d), true)),
+            | Op::TryArgs { d, .. } => f.targets.push((Root::Reg(d), true)),
             Op::LoadGlobal { d, i } | Op::LoadGlobalUnread { d, i } => {
-                u = g(f, &self.globals, Some(Root::Global(i as usize)));
+                u = f.root(&self.globals, Some(Root::Global(i as usize)));
                 f.targets.push((Root::Reg(d), true));
             }
             Op::ReadPlace { d, p, .. } => {
-                u = g(f, &self.globals, place_root(&chunk.places[p as usize], nl));
+                u = f.root(&self.globals, place_root(&chunk.places[p as usize], nl));
                 f.targets.push((Root::Reg(d), true));
             }
             Op::StorePlace { p, a, .. } | Op::StoreVarSectionValue { p, a } => {
-                let place = &chunk.places[p as usize];
-                u = t(f, a);
-                if let Some(root) = place_root(place, nl) {
-                    let whole = matches!(place, ir::Place::Local(_) | ir::Place::Global(_));
-                    f.targets.push((root, whole));
-                }
+                u = f.reg(a);
+                store(f, &chunk.places[p as usize], nl);
+            }
+            Op::StoreVariantCopy { s, a } => {
+                u = f.reg(a);
+                store(f, &chunk.variant_copies[s as usize].place, nl);
             }
             Op::AppendText { s, old, a } => {
-                u = t(f, old) || t(f, a);
-                if let Some(root) = place_root(&chunk.appends[s as usize].place, nl) {
-                    f.targets.push((root, false));
-                }
+                u = f.reg(old) | f.reg(a);
+                store(f, &chunk.appends[s as usize].place, nl);
             }
             Op::Special { s, d } => {
                 let site = &chunk.specials[s as usize];
                 let root = site.place.as_ref().and_then(|p| place_root(p, nl));
-                u = g(f, &self.globals, root) || site.arg.is_some_and(|r| t(f, r));
+                u = f.root(&self.globals, root) | site.arg.map_or(HitSet::NONE, |r| f.reg(r));
                 f.targets.push((Root::Reg(d), true));
                 if let Some(root) = root {
                     f.targets.push((root, false));
@@ -363,57 +359,61 @@ impl Reach {
             | Op::JumpEq { a, b, .. }
             | Op::JumpLt { a, b, .. }
             | Op::JumpGt { a, b, .. } => {
-                u = t(f, a) || t(f, b);
-                branch = true;
+                u = f.reg(a) | f.reg(b);
+                sink = true;
             }
             Op::JumpIfNotBool { a, .. } | Op::JumpIfNot { a, .. } => {
-                u = t(f, a);
-                branch = true;
+                u = f.reg(a);
+                sink = true;
+            }
+            // The bounds of a `for` and the collection of a `foreach` decide the loop's jumps.
+            Op::ForStart { s } | Op::ForInit { s } => {
+                let site = &chunk.fors[s as usize];
+                u = f.reg(site.from) | f.reg(site.to);
+                sink = true;
+            }
+            Op::ForeachInit { s } => {
+                u = f.reg(chunk.foreachs[s as usize].coll);
+                sink = true;
             }
             Op::Call { s, d } => {
                 let site = &chunk.calls[s as usize];
-                let args: Vec<bool> = site.arg_regs.iter().map(|&r| t(f, r)).collect();
-                u = args.contains(&true);
+                let args: Vec<HitSet> = site.arg_regs.iter().map(|&r| f.reg(r)).collect();
+                u = args.iter().fold(HitSet::NONE, |m, &a| m | a);
                 (self.call_in, self.returned) = (Some(args), None);
                 user_call(f, &site.args, nl, d);
             }
             Op::IfaceCall { s, d } => {
                 let site = &chunk.ifaces[s as usize];
-                let args: Vec<bool> = site.arg_regs.iter().map(|&r| t(f, r)).collect();
-                u = args.contains(&true) || t(f, site.recv);
+                let args: Vec<HitSet> = site.arg_regs.iter().map(|&r| f.reg(r)).collect();
+                u = args.iter().fold(f.reg(site.recv), |m, &a| m | a);
                 (self.call_in, self.returned) = (Some(args), None);
                 user_call(f, &site.args, nl, d);
             }
             Op::Builtin { s, d } => {
                 let site = &chunk.builtins[s as usize];
-                u = site.receiver.is_some_and(|r| t(f, r)) || site.arg_regs.iter().any(|&r| t(f, r));
-                f.targets.push((Root::Reg(d), true));
-                let refs = site.receiver_arg.iter().chain(&site.args);
-                for root in refs.filter_map(|a| match a {
-                    ir::Arg::Ref(p) => place_root(p, nl),
-                    ir::Arg::Value(_) => None,
-                }) {
-                    f.targets.push((root, false));
-                }
-                f.builtin_check = matches!(site.id.method(), "TestField" | "FieldError");
+                u = site.receiver.map_or(HitSet::NONE, |r| f.reg(r)) | f.union_of(&site.arg_regs);
+                by_value_call(f, site.receiver_arg.iter().chain(&site.args), nl, d);
+                f.check = matches!(site.id.method(), "TestField" | "FieldError");
             }
-            Op::RetVal { a } => f.ret = Some(t(f, a)),
+            Op::DotNet { s, d } => {
+                let site = &chunk.dotnets[s as usize];
+                u = site.recv.map_or(HitSet::NONE, |r| f.reg(r)) | f.union_of(&site.arg_regs);
+                by_value_call(f, site.args.iter(), nl, d);
+            }
+            Op::RetVal { a } => f.ret = Some(f.reg(a)),
             Op::Ret => f.ret = None,
             Op::SingleWrite { .. }
-            | Op::StoreVariantCopy { .. }
             | Op::Jump { .. }
             | Op::CheckStop
             | Op::SavePos { .. }
             | Op::RestorePos { .. }
             | Op::Pos { .. }
-            | Op::ForStart { .. }
-            | Op::ForInit { .. }
             | Op::ForTest { .. }
             | Op::ForSet { .. }
             | Op::ForNext { .. }
             | Op::BlobFieldRead { .. }
             | Op::Assert { .. }
-            | Op::ForeachInit { .. }
             | Op::ForeachNext { .. }
             | Op::IfaceResolve { .. }
             | Op::DbgHit { .. }
@@ -430,19 +430,37 @@ impl Reach {
             | Op::RaiseBreak
             | Op::RaiseContinue => {}
         }
-        f.operands = u;
-        if branch && u {
-            *match f.site {
-                Site::Assert => &mut self.test.branch_assert,
-                Site::Setup => &mut self.test.branch_setup,
-                Site::Test => &mut self.test.branch_test,
-            } += 1;
+        f.operands = u | f.ctx;
+        if sink {
+            flag(f.operands);
+        }
+        assumptions::set_write_marks(f.write_marks());
+    }
+}
+
+/// The instruction writes `place`: a whole variable is replaced, a part of one joins.
+fn store(f: &mut FrameMarks, place: &ir::Place, nl: u16) {
+    if let Some(root) = place_root(place, nl) {
+        f.targets
+            .push((root, matches!(place, ir::Place::Local(_) | ir::Place::Global(_))));
+    }
+}
+
+/// A builtin or .NET call into register `d`: its result, its receiver's place and its `var` arguments' places take the
+/// union of its operands.
+fn by_value_call<'a>(f: &mut FrameMarks, args: impl Iterator<Item = &'a ir::Arg>, nl: u16, d: u16) {
+    f.targets.push((Root::Reg(d), true));
+    for a in args {
+        if let ir::Arg::Ref(p) = a
+            && let Some(root) = place_root(p, nl)
+        {
+            f.targets.push((root, false));
         }
     }
 }
 
 /// A user call into register `d`: its result and its `var` arguments' places take what the callee gives back.
-fn user_call(f: &mut FrameBits, args: &[ir::Arg], nl: u16, d: u16) {
+fn user_call(f: &mut FrameMarks, args: &[ir::Arg], nl: u16, d: u16) {
     f.call = true;
     f.targets.push((Root::Reg(d), true));
     for (k, a) in args.iter().enumerate() {
@@ -454,19 +472,17 @@ fn user_call(f: &mut FrameBits, args: &[ir::Arg], nl: u16, d: u16) {
     }
 }
 
-fn set(f: &mut FrameBits, globals: &mut HashSet<(usize, usize)>, root: Root, v: bool, replace: bool) {
+fn set(f: &mut FrameMarks, globals: &mut HashMap<(usize, usize), HitSet>, root: Root, m: HitSet, replace: bool) {
     match root {
         Root::Reg(r) => {
             if let Some(slot) = f.regs.get_mut(usize::from(r)) {
-                *slot = v || (!replace && *slot);
+                *slot = if replace { m } else { *slot | m };
             }
         }
         Root::Global(i) => {
-            if v {
-                globals.insert((f.object, i));
-            } else if replace {
-                globals.remove(&(f.object, i));
-            }
+            let slot = globals.entry((f.object, i)).or_default();
+            *slot = if replace { m } else { *slot | m };
         }
+        Root::Untracked => flag(m),
     }
 }

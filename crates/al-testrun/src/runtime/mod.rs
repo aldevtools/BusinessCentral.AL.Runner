@@ -1379,7 +1379,6 @@ mod app_outcomes_tests;
 mod apply_manifests;
 pub(crate) mod baseline_key;
 mod blocked;
-mod c3_reach;
 mod cache;
 mod carry_after;
 mod case_lookup;

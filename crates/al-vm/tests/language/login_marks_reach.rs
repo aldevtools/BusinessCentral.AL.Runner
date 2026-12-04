@@ -1,0 +1,55 @@
+//! ADR-086 step 3, the middle path (owner, 2026-12-04): a login mark travels with the value that carries it, and the
+//! running code is flagged with it only where a marked value decides a conditional jump, is an operand of `TestField` or
+//! `FieldError`, or of an instruction that raises. A value that is only read flags nothing (al-vm `exec/reach.rs`).
+
+use al_builtins::assumptions::{Assumption, HitBits, clear_hits, take_hits};
+
+const SRC: &str = "codeunit 50100 C {
+    procedure ReadOnly(): Integer var D: Date; begin D := WorkDate(); exit(1); end;
+    procedure Jump(): Integer var D: Date; begin D := WorkDate(); if D = 0D then exit(2); exit(1); end;
+    procedure ForBound(): Integer var D: Date; I: Integer; N: Integer; begin D := WorkDate();
+        for I := 1 to Date2DMY(D, 1) do N += 1; exit(1); end;
+    procedure Raises() begin Error('%1', WorkDate()); end;
+    procedure Callee(D: Date): Boolean begin if D = 0D then exit(true); end;
+    procedure ThroughCall(): Integer var D: Date; begin D := WorkDate(); Callee(D); exit(1); end;
+    procedure ThroughRow(): Integer var R: Record T; R2: Record T; begin
+        R.K := 1; R.D := WorkDate(); R.Insert(); R2.Get(1); if R2.D = 0D then exit(2); exit(1); end;
+    procedure RowOnly(): Integer var R: Record T; R2: Record T; begin
+        R.K := 1; R.D := WorkDate(); R.Insert(); R2.Get(1); exit(1); end;
+}
+table 50100 T { fields { field(1; K; Integer) { } field(2; D; Date) { } } keys { key(PK; K) { } } }";
+
+/// Runs `routine` with a work date that carries the mark of `a`; the marks the run flagged.
+fn marks_of(routine: &str, a: Assumption) -> (al_builtins::value::Value, Vec<Assumption>) {
+    let mut b = al_testkit::Built::from_source(SRC);
+    b.session.set_work_date(739_000);
+    b.session.mark_login_values(HitBits::EMPTY.with(a));
+    clear_hits();
+    let r = b.run_in("C", routine);
+    (r.unwrap_or(al_builtins::value::Value::Integer(-1)), take_hits())
+}
+
+#[test]
+fn a_login_value_only_read_flags_nothing() {
+    let a = Assumption::ALL[0];
+    let (v, marks) = marks_of("ReadOnly", a);
+    assert!(matches!(v, al_builtins::value::Value::Integer(1)));
+    assert_eq!(marks, Vec::<Assumption>::new());
+}
+
+#[test]
+fn a_login_value_that_decides_a_jump_flags_its_mark() {
+    let a = Assumption::ALL[0];
+    assert_eq!(marks_of("Jump", a).1, vec![a]);
+    assert_eq!(marks_of("ForBound", a).1, vec![a]);
+    assert_eq!(marks_of("Raises", a).1, vec![a]);
+    // The mark travels into the callee's parameter, whose comparison decides the callee's exit jump.
+    assert_eq!(marks_of("ThroughCall", a).1, vec![a]);
+    // The row stores the marks of the values written into it; reading it back and jumping on it flags.
+    assert_eq!(marks_of("ThroughRow", a).1, vec![a]);
+}
+
+#[test]
+fn a_marked_row_read_back_but_not_tested_flags_nothing() {
+    assert_eq!(marks_of("RowOnly", Assumption::ALL[0]).1, Vec::<Assumption>::new());
+}

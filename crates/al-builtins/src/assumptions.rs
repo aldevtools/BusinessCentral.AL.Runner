@@ -180,28 +180,65 @@ thread_local! {
     static CARRYING: std::cell::RefCell<Vec<HitBits>> = const { std::cell::RefCell::new(Vec::new()) };
     /// While [`value_scope`] runs: per open scope, the marks of the marked values used in it (ADR-086 stage 1).
     static VALUE_SCOPES: std::cell::RefCell<Vec<HitBits>> = const { std::cell::RefCell::new(Vec::new()) };
-    /// The uses that marked this thread since the last [`take_marked_uses`] (ADR-086 step 2 counting diagnostic).
-    static MARKED_USES: Cell<u32> = const { Cell::new(0) };
-    /// The marks set on this thread since the last [`take_origin_hits`], by how: by [`assume`] or a marked use, and by
-    /// [`add_hit_bits`] or the end of a [`carrying`] scope (ADR-086 step 2 counting diagnostic).
-    static ORIGIN: Cell<(HitBits, HitBits)> = const { Cell::new((HitBits::EMPTY, HitBits::EMPTY)) };
+    /// While an AL routine runs (al-vm `exec/reach.rs`): the uses of marked values are collected here for the running
+    /// instruction, not set on the thread (ADR-086 step 3, the middle path).
+    static COLLECT: Cell<bool> = const { Cell::new(false) };
+    static REACHED: Cell<HitBits> = const { Cell::new(HitBits::EMPTY) };
+    /// The marks of the running AL instruction's operands and its routine's context (al-vm `exec/reach.rs`): a row
+    /// written now stores them ([`carried`]).
+    static WRITE: Cell<HitSet> = const { Cell::new(HitSet::NONE) };
+    /// While [`every_use_flags`] runs: how many scopes are open.
+    static EVERY_USE: Cell<u32> = const { Cell::new(0) };
 }
 
-/// The marks set on this thread since the last call, as (by [`assume`] or a marked use, by [`add_hit_bits`] or the end
-/// of a [`carrying`] scope); resets them. Read by the ADR-086 step 2 counting diagnostic; it changes no mark.
-pub fn take_origin_hits() -> (HitBits, HitBits) {
-    ORIGIN.with(|o| o.replace((HitBits::EMPTY, HitBits::EMPTY)))
+/// Runs `run` with every use of a marked value flagging this thread, as in ADR-086 stage 1, also inside AL routines: the
+/// test codeunit's OnRun, whose marks every test of the codeunit gets (al-testrun `run.rs`; OnRun scoping is a later
+/// slice).
+pub fn every_use_flags<T>(run: impl FnOnce() -> T) -> T {
+    /// Closes the scope also when `run` unwinds.
+    struct Close;
+    impl Drop for Close {
+        fn drop(&mut self) {
+            EVERY_USE.with(|n| n.set(n.get() - 1));
+        }
+    }
+    EVERY_USE.with(|n| n.set(n.get() + 1));
+    let _close = Close;
+    run()
 }
 
-/// The marks of this thread, which stay set.
-pub fn peek_hit_bits() -> HitBits {
-    HITS.with(Cell::get)
+/// al-vm `exec/reach.rs` starts (`true`) or ends collecting the uses of marked values for the AL instructions it follows.
+pub fn reach_collect(on: bool) {
+    COLLECT.with(|c| c.set(on));
 }
 
-/// How many uses of a marked value marked this thread ([`marks_reach`] outside every value scope) since the last call;
-/// resets the count. Read by the ADR-086 step 2 counting diagnostic (al-vm `exec/reach.rs`); it changes no mark.
-pub fn take_marked_uses() -> u32 {
-    MARKED_USES.with(|n| n.replace(0))
+/// The marks of the uses collected since the last call ([`marks_reach`] while al-vm collects); resets them.
+#[inline]
+pub fn take_reached() -> HitBits {
+    REACHED.with(|r| r.replace(HitBits::EMPTY))
+}
+
+/// The marks a row written now stores besides those of [`carried`]'s scopes (al-vm `exec/reach.rs`).
+#[inline]
+pub fn set_write_marks(m: HitSet) {
+    WRITE.with(|w| w.set(m));
+}
+
+/// A value that carries `bits` reached a sink (al-vm `exec/reach.rs`): this thread's marks (the test's) get them, also
+/// inside a [`value_scope`] (any marked jump flags the test).
+pub fn flag(bits: HitBits) {
+    set_hits(bits);
+}
+
+/// Adds `bits` to the innermost open [`value_scope`]; false when none is open.
+fn add_to_scope(bits: HitBits) -> bool {
+    VALUE_SCOPES.with(|v| match v.borrow_mut().last_mut() {
+        Some(top) => {
+            *top = *top | bits;
+            true
+        }
+        None => false,
+    })
 }
 
 /// Runs `run` as a scope whose results are values that keep the marks of what it used (ADR-086 stage 1, the login
@@ -223,34 +260,26 @@ pub fn value_scope<T>(run: impl FnOnce() -> T) -> (T, HitBits) {
     (ran, marks)
 }
 
-/// A value that carries `bits` is used here (ADR-086): inside a [`value_scope`] its marks go to the innermost scope,
-/// outside every scope to this thread's marks (the test's).
+/// A value that carries `bits` is used here (ADR-086): inside a [`value_scope`] its marks go to the innermost scope;
+/// while al-vm follows an AL instruction outside install code ([`reach_collect`], [`carrying`]) and outside
+/// [`every_use_flags`], to that instruction,
+/// whose written values then carry them (step 3, the middle path); else to this thread's marks (the test's).
 #[inline]
 pub fn marks_reach(bits: HitBits) {
-    if bits == HitBits::EMPTY {
+    if bits == HitBits::EMPTY || add_to_scope(bits) {
         return;
     }
-    let scoped = VALUE_SCOPES.with(|v| match v.borrow_mut().last_mut() {
-        Some(top) => {
-            *top = *top | bits;
-            true
-        }
-        None => false,
-    });
-    if !scoped {
-        MARKED_USES.with(|n| n.set(n.get().saturating_add(1)));
-        set_hits(bits, false);
+    if COLLECT.with(Cell::get) && CARRYING.with(|c| c.borrow().is_empty()) && EVERY_USE.with(Cell::get) == 0 {
+        REACHED.with(|r| r.set(r.get() | bits));
+    } else {
+        set_hits(bits);
     }
 }
 
-/// Sets the marks `bits` on this thread; `added`: handed back by [`add_hit_bits`] or a [`carrying`] scope, not used here.
+/// Sets the marks `bits` on this thread.
 #[inline]
-fn set_hits(bits: HitBits, added: bool) {
+fn set_hits(bits: HitBits) {
     HITS.with(|h| h.set(h.get() | bits));
-    ORIGIN.with(|o| {
-        let (used, put) = o.get();
-        o.set(if added { (used, put | bits) } else { (used | bits, put) });
-    });
 }
 
 /// Runs `run` (one install routine) as a scope whose writes carry its hits ([`carried`]): it starts with none of its
@@ -262,7 +291,7 @@ pub fn carrying<T>(run: impl FnOnce() -> T) -> (T, HitBits) {
         fn drop(&mut self) {
             CARRYING.with(|c| c.borrow_mut().pop());
             let hits = take_hit_bits();
-            set_hits(self.0 | hits, true);
+            set_hits(self.0 | hits);
         }
     }
     let outer = carried();
@@ -275,8 +304,8 @@ pub fn carrying<T>(run: impl FnOnce() -> T) -> (T, HitBits) {
 }
 
 /// The marks a row written now carries: inside [`carrying`], the routine's hits so far and those of the routines it
-/// runs in; inside [`value_scope`], the marks every open scope used so far (the written values may come from them);
-/// none outside both.
+/// runs in; inside [`value_scope`], the marks every open scope used so far (the written values may come from them); and
+/// the marks of the running AL instruction's operands and routine context ([`set_write_marks`]).
 #[inline]
 pub fn carried() -> HitBits {
     let routine = CARRYING.with(|c| {
@@ -284,6 +313,7 @@ pub fn carried() -> HitBits {
             .last()
             .map_or(HitBits::EMPTY, |&outer| outer | HITS.with(Cell::get))
     });
+    let routine = routine | WRITE.with(Cell::get).bits();
     VALUE_SCOPES.with(|v| v.borrow().iter().fold(routine, |m, &s| m | s))
 }
 
@@ -353,7 +383,7 @@ impl std::ops::BitOr for HitSet {
 /// marks of each test with [`take_hits`].
 #[inline]
 pub fn assume(a: Assumption) {
-    set_hits(HitBits::EMPTY.with(a), false);
+    set_hits(HitBits::EMPTY.with(a));
 }
 
 /// [`assume`] that answers true, for a match guard that decides to take the assumed path.
@@ -376,7 +406,7 @@ pub fn take_hit_bits() -> HitBits {
 
 /// Adds the marks of the bit set `bits` (from [`take_hit_bits`]) to this thread's marks.
 pub fn add_hit_bits(bits: HitBits) {
-    set_hits(bits, true);
+    set_hits(bits);
 }
 
 /// The marks of this thread since the last [`clear_hits`] or `take_hits`, in registry order; clears them.
