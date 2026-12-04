@@ -173,6 +173,34 @@ page 52923 "NLB Literal Card D"
     }
 }
 
+table 52924 "NLB Literal Row E"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; "Dimension 1"; Decimal) { CaptionClass = 'CCAOCLE,2,1'; }
+        field(3; "Not Shown"; Decimal) { CaptionClass = 'CCAOCME,2,1'; }
+    }
+}
+
+page 52924 "NLB Literal Card E"
+{
+    PageType = Card;
+    SourceTable = "NLB Literal Row E";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+            field("Dimension 1"; Rec."Dimension 1") { ApplicationArea = All; }
+        }
+    }
+}
+
 // The manual subscriber the login binds: it subscribes to a table event only, as "API - Update Referenced Fields" does.
 codeunit 52901 "NLB Held Subscriber"
 {
@@ -200,6 +228,12 @@ codeunit 52902 "NLB Login Binder"
     procedure UnbindHeld()
     begin
         if UnbindSubscription(Held) then;
+    end;
+
+    procedure UnbindAndClearHeld()
+    begin
+        if UnbindSubscription(Held) then;
+        Clear(Held);
     end;
 }
 

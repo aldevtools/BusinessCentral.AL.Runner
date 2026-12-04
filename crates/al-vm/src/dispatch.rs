@@ -780,7 +780,17 @@ impl Session {
     /// The test session's login ended (al-testrun `open_company`, on every path: run, replayed or taken from a held image):
     /// the manual bindings live now are the ones the login left ([`Session::only_login_bindings`]).
     pub fn note_login_end(&mut self) {
-        self.events.login_bindings = self.bound_subscriptions();
+        self.events.login_bindings = self.live_binding_instances().cloned().collect();
+    }
+
+    /// The bound instances of the live manual bindings, as `Weak` handles: a handle keeps its allocation, so no later instance
+    /// shares its address ([`Session::only_login_bindings`]).
+    fn live_binding_instances(&self) -> impl Iterator<Item = &Weak<RefCell<Instance>>> {
+        self.events
+            .bindings
+            .iter()
+            .map(|b| &b.instance)
+            .filter(|i| i.strong_count() > 0)
     }
 
     /// Whether the live manual bindings are none, or exactly the ones the test session's login left
@@ -788,8 +798,9 @@ impl Session {
     /// Base Application's "API - Upd. Ref. Fields Binder" binds "API - Update Referenced Fields" while API services are on
     /// (TestServerSettingContracts.al:34); the runtime runs that code only when it raises the login (al-testrun `login.rs`).
     pub(crate) fn only_login_bindings(&self) -> bool {
-        let bound = self.bound_subscriptions();
-        bound.is_empty() || bound == self.events.login_bindings
+        let live: Vec<_> = self.live_binding_instances().collect();
+        let login = &self.events.login_bindings;
+        live.is_empty() || (live.len() == login.len() && live.iter().zip(login).all(|(b, l)| Weak::ptr_eq(b, l)))
     }
 
     /// `BindSubscription(Codeunit)` (`bind`) and `UnbindSubscription(Codeunit)`; `new_declared_local`: see
@@ -1123,4 +1134,37 @@ pub(crate) fn visit_orders(
             tops_by_publisher,
         ),
     ]
+}
+
+#[cfg(test)]
+mod login_binding_tests {
+    use super::*;
+
+    fn bind(s: &mut Session, inst: &Inst) {
+        s.events.bindings.push(Binding {
+            instance: Rc::downgrade(inst),
+            outside_subscriber: true,
+            bound_in: None,
+        });
+    }
+
+    // The login's bound instance is unbound and freed, then the test binds a new instance: whatever address the new one
+    // gets, it is the test's own binding, not the login's (`only_login_bindings`).
+    #[test]
+    fn a_new_instance_after_the_login_instance_is_freed_is_not_the_login_binding() {
+        let mut s = crate::session_fields::tests::session();
+        let held = Rc::new(RefCell::new(Instance::default()));
+        bind(&mut s, &held);
+        s.note_login_end();
+        assert!(s.only_login_bindings());
+        s.events.bindings.clear();
+        drop(held);
+        assert!(s.only_login_bindings());
+        for _ in 0..64 {
+            let own = Rc::new(RefCell::new(Instance::default()));
+            bind(&mut s, &own);
+            assert!(!s.only_login_bindings());
+            s.events.bindings.clear();
+        }
+    }
 }

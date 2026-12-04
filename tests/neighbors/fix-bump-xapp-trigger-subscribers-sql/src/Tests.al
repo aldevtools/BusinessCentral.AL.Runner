@@ -74,3 +74,53 @@ codeunit 52960 "NRP Setup Ask Tests"
             Error('plain first: %1', Spent());
     end;
 }
+
+// The setup ask's assumption is carried by the logged Insert: only a comparison of a segment that holds it is flagged.
+codeunit 52961 "NRP Setup Ask Later Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Stmts: BigInteger;
+
+    local procedure Mark()
+    begin
+        Stmts := SessionInformation.SqlStatementsExecuted();
+    end;
+
+    local procedure Spent(): BigInteger
+    begin
+        exit(SessionInformation.SqlStatementsExecuted() - Stmts);
+    end;
+
+    // The counter is read, then the first Insert's setup ask runs ReadPermission, then only a later segment (a Get after a
+    // Commit, 1 statement: SkSqlBudget.al:709-716) is compared: that segment does not hold the ask.
+    [Test]
+    procedure E_ReadPermissionAskBeforeComparedSegment()
+    var
+        Row: Record "NRP Later Row";
+    begin
+        Commit();
+        Mark();
+        Row.Id := 1;
+        Row.Insert();
+        Commit();
+        Mark();
+        Row.Get(1);
+        if Spent() <> 1 then
+            Error('get: %1', Spent());
+    end;
+
+    // The counter is read, then the first Insert's setup ask runs ReadPermission, and no segment is compared.
+    [Test]
+    procedure F_ReadPermissionAskNeverCompared()
+    var
+        Row: Record "NRP Unread Row";
+    begin
+        Commit();
+        Mark();
+        Row.Id := 1;
+        Row.Insert();
+    end;
+}

@@ -95,4 +95,26 @@ codeunit 52910 "NLB Login Binding Tests"
         Card.Close();
     end;
 
+    // The test unbinds the login's binding and frees its instance, then binds a new instance of the same codeunit, which may
+    // take the freed instance's address: the test's own binding, not the pin's session.
+    [Test]
+    procedure E_RebindAfterUnbindAndClear()
+    var
+        Binder: Codeunit "NLB Login Binder";
+        Other: Codeunit "NLB Held Subscriber";
+        Row: Record "NLB Literal Row E";
+        Card: TestPage "NLB Literal Card E";
+    begin
+        Binder.UnbindAndClearHeld();
+        BindSubscription(Other);
+        Row.Id := 1;
+        Row.Insert();
+        Log.Take();
+        Card.OpenEdit();
+        Expect(Log.Take(), '(CCAOCLE|2,1|s)(CCAOCME|2,1|s)', 'open');
+        Expect(Card."Dimension 1".Caption(), 'R[2,1]', 'first read');
+        Expect(Card."Dimension 1".Caption(), 'R[2,1]', 'second read');
+        Expect(Log.Take(), 'none', 'reads');
+        Card.Close();
+    end;
 }

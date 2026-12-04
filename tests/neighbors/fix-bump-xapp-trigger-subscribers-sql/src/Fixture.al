@@ -5,6 +5,8 @@ table 52950 "NRP Read Row" { DataClassification = SystemMetadata; fields { field
 table 52951 "NRP Write Row" { DataClassification = SystemMetadata; fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; Id) { Clustered = true; } } }
 table 52952 "NRP Db Event Row" { DataClassification = SystemMetadata; fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; Id) { Clustered = true; } } }
 table 52953 "NRP Read Then Count Row" { DataClassification = SystemMetadata; fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; Id) { Clustered = true; } } }
+table 52955 "NRP Later Row" { DataClassification = SystemMetadata; fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; Id) { Clustered = true; } } }
+table 52956 "NRP Unread Row" { DataClassification = SystemMetadata; fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; Id) { Clustered = true; } } }
 table 52954 "NRP Setup" { DataClassification = SystemMetadata; fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
 
 codeunit 52950 "NRP Setup Subs"
@@ -15,7 +17,7 @@ codeunit 52950 "NRP Setup Subs"
         Setup: Record "NRP Setup";
     begin
         case TableId of
-            Database::"NRP Read Row":
+            Database::"NRP Read Row", Database::"NRP Later Row", Database::"NRP Unread Row":
                 if Setup.ReadPermission() then;
             Database::"NRP Write Row":
                 if Setup.WritePermission() then;

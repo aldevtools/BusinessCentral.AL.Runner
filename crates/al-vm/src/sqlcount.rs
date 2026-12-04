@@ -62,8 +62,8 @@ struct Event {
     copy: CopyShape,
     /// What the method cost under the buffer rule ([`SqlCounters::cost`]).
     cost: Cost,
-    /// The cost rests on this assumption, not on a pin: a pass through it is flagged.
-    assume: Option<Assumption>,
+    /// The cost rests on these assumptions, not on pins: a pass through it is flagged.
+    assume: Vec<Assumption>,
 }
 
 /// The cost of one record method under the buffer rule (SkSqlBudget.al).
@@ -233,6 +233,11 @@ pub(crate) struct SqlCounters {
     mute_open: u32,
     /// The outermost muted event is the trigger setup ask, `GetDatabaseTableTriggerSetup` ([`SqlCounters::mute_begin`]).
     mute_setup_ask: bool,
+    /// The outermost muted event used [`SqlCounters::free_in_setup_ask`].
+    mute_free_used: bool,
+    /// Outermost muted events that stayed clean through [`SqlCounters::free_in_setup_ask`], all told: a logged record
+    /// method they ran inside carries its assumption ([`SqlCounters::leave`]).
+    muted_free: u64,
     /// Database tables an Insert into was logged for: a later Insert into one is not the session's first write to it.
     inserted: std::collections::HashSet<u32>,
     /// Database tables written by a logged record method since the last logged read of them.
@@ -288,6 +293,7 @@ pub(crate) struct Entry {
     outer: bool,
     muted_calls: u64,
     muted_dirty: u64,
+    muted_free: u64,
 }
 
 /// What [`SqlCounters::mute_begin`] noted.
@@ -344,6 +350,7 @@ impl SqlCounters {
             outer,
             muted_calls: self.muted_calls,
             muted_dirty: self.muted_dirty,
+            muted_free: self.muted_free,
         }
     }
 
@@ -380,7 +387,10 @@ impl SqlCounters {
             let ops = al_data::memory::store_ops() - m.ops;
             if ops != self.muted_rec_ops - m.rec_ops || self.muted_bad != m.bad {
                 self.muted_dirty += 1;
+            } else if self.mute_free_used {
+                self.muted_free += 1;
             }
+            self.mute_free_used = false;
         }
     }
 
@@ -425,7 +435,7 @@ impl SqlCounters {
                 );
             if !temp && (writes || !info.dependency_code) {
                 match self.free_in_setup_ask(m) {
-                    true => al_builtins::assumptions::assume(Assumption::SqlSetupAskReadPermission),
+                    true => self.mute_free_used = true,
                     false => self.muted_bad += 1,
                 }
             }
@@ -442,7 +452,7 @@ impl SqlCounters {
         // AL code ran inside only in Global Triggers events, and it touched no store.
         let global_only =
             e.outer && self.muted_dirty == e.muted_dirty && calls - e.calls == self.muted_calls - e.muted_calls;
-        let (cost, assume) = self.cost(
+        let (cost, pinned_on) = self.cost(
             kind,
             temp,
             table,
@@ -453,6 +463,10 @@ impl SqlCounters {
             result,
             info,
         );
+        let mut assume: Vec<Assumption> = pinned_on.into_iter().collect();
+        if self.muted_free != e.muted_free {
+            assume.push(Assumption::SqlSetupAskReadPermission);
+        }
         self.log.push(Event {
             kind,
             temp,
@@ -725,7 +739,7 @@ impl SqlCounters {
                 _ => return None,
             };
         }
-        for a in seg.iter().filter_map(|e| e.assume).chain(assumed) {
+        for a in seg.iter().flat_map(|e| e.assume.iter().copied()).chain(assumed) {
             al_builtins::assumptions::assume(a);
         }
         Some(if bound {
@@ -804,6 +818,8 @@ impl SqlCounters {
             muted_bad,
             mute_open,
             mute_setup_ask,
+            mute_free_used,
+            muted_free,
             inserted,
             written_since_read,
             reads_since_write,
@@ -832,6 +848,8 @@ impl SqlCounters {
             && *muted_bad == 0
             && *mute_open == 0
             && !*mute_setup_ask
+            && !*mute_free_used
+            && *muted_free == 0
             && inserted.is_empty()
             && written_since_read.is_empty()
             && reads_since_write.is_empty()
