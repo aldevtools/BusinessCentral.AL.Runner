@@ -506,11 +506,11 @@ impl Session {
                 if run {
                     // The extension's triggers bracket the base table's own (tableextensiontrigger/
                     // TestTableExtensionTableTriggers_Tests.al); Insert(false) runs none of them.
-                    self.run_insert_delete_ext_trigger(&t, "OnBeforeInsert", rec, call.as_ref())?;
-                    let by = ByStatement::of(call.as_ref().ok(), of_al);
+                    self.run_insert_delete_ext_trigger(&t, "OnBeforeInsert", rec, call.0.as_ref())?;
+                    let by = ByStatement::of(&call, of_al);
                     self.run_insert_delete_table_trigger(&t, "OnInsert", rec, by, at_call, insert_xrec)?;
                     self.document_service_insert(&t, rec)?;
-                    self.run_insert_delete_ext_trigger(&t, "OnInsert", rec, call.as_ref())?;
+                    self.run_insert_delete_ext_trigger(&t, "OnInsert", rec, call.0.as_ref())?;
                 }
                 // The SystemId the OnBeforeInsertEvent subscribers and the insert triggers left in the buffer.
                 let mut set_by_code = id_slot.map(|i| rec.borrow().fields[i].clone());
@@ -640,7 +640,8 @@ impl Session {
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
-                call.iter().for_each(|c| c.writes());
+                call.0.iter().for_each(|c| c.writes());
+                call.1.iter().for_each(|w| w.call().writes());
                 let store = self.store_for(rec)?;
                 store.mark_next_write(mark);
                 // A whole key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
@@ -664,7 +665,7 @@ impl Session {
                             self.user_after_insert(&t, rec)?;
                         }
                         if run {
-                            self.run_insert_delete_ext_trigger(&t, "OnAfterInsert", rec, call.as_ref())?;
+                            self.run_insert_delete_ext_trigger(&t, "OnAfterInsert", rec, call.0.as_ref())?;
                         }
                         self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                         Ok(Value::Boolean(true))
@@ -729,7 +730,7 @@ impl Session {
                             // DK_AfterEvent_InsertFalse, DK_ExtAfterTrigger_Statement, DK_AfterEvent_ReadInsideSubscriber;
                             // events/binding-senders/DbtEvents.al:347 Insert_DuplicateKey).
                             if run {
-                                self.run_insert_delete_ext_trigger(&t, "OnAfterInsert", rec, call.as_ref())?;
+                                self.run_insert_delete_ext_trigger(&t, "OnAfterInsert", rec, call.0.as_ref())?;
                             }
                             self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                             return Ok(Value::Boolean(true));

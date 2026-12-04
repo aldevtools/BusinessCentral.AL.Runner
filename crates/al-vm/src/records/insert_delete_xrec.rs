@@ -128,11 +128,18 @@ impl LiveCall {
 pub(crate) struct ByStatement<'a> {
     call: Option<&'a CallXRec>,
     statement: bool,
+    /// The call of a table where `ExtXrecMiss::NoExtensionTrigger` holds (`Session::insert_delete_call`): it hands out the
+    /// trigger's xRec, so a procedure the trigger calls on Rec gets its copy.
+    plain: Option<&'a WriteCallGuard>,
 }
 
 impl<'a> ByStatement<'a> {
-    pub(crate) fn of(call: Option<&'a CallXRec>, statement: bool) -> Self {
-        Self { call, statement }
+    pub(crate) fn of(call: &'a (Result<CallXRec, ExtXrecMiss>, Option<WriteCallGuard>), statement: bool) -> Self {
+        Self {
+            call: call.0.as_ref().ok(),
+            statement,
+            plain: call.1.as_ref(),
+        }
     }
 }
 
@@ -308,7 +315,7 @@ impl Session {
     /// :482). `of_al`: the statement of AL code on a Record variable (not RecordRef, a page, a report or an XmlPort);
     /// `delete_all`: the record of such a `DeleteAll` whose row `rec` is (per row xRec is the row as read with the caller's
     /// filters and key, XRecPartialDepTests.al `DepBI_DeleteAll_True`). xRec gets Rec's fields as they are now (for an insert,
-    /// before `assign_system_id`).
+    /// before `assign_system_id`). The second value is the call of a table where [`ExtXrecMiss::NoExtensionTrigger`] holds.
     pub(crate) fn insert_delete_call(
         &mut self,
         t: &TableDef,
@@ -316,16 +323,25 @@ impl Session {
         of_al: bool,
         rec: &Rec,
         delete_all: Option<&Rec>,
-    ) -> Result<CallXRec, ExtXrecMiss> {
+    ) -> (Result<CallXRec, ExtXrecMiss>, Option<WriteCallGuard>) {
         let table = t.object as usize;
         let caller = delete_all.unwrap_or(rec);
-        self.write_call_miss(kind, of_al, table, caller, delete_all.is_some())?;
+        if let Err(miss) = self.write_call_miss(kind, of_al, table, caller, delete_all.is_some()) {
+            return (Err(miss), None);
+        }
         // Where no extension declares one of the six triggers, no extension trigger gets the served xRec: outside main's
-        // placements the call keeps main's clean answer, also in the table's own trigger and the subscribers (a table without
-        // extensions, corpus PR 1891 XRecManualBindInsTests.al `Ins_*`, e.g. `Ins_ST` :46-65; merged, not pinned).
+        // placements the table's own trigger gets main's xRec and the subscribers main's answer (a table without extensions,
+        // corpus PR 1891 XRecManualBindInsTests.al `Ins_*`, e.g. `Ins_ST` :46-65; merged, not pinned). The call of
+        // `write_call_xrec.rs` still runs and the table's trigger hands it that xRec (`ByStatement::plain`), so a procedure of
+        // the table called on Rec there and the OnValidate of a Validate there get the copy at the call, as after a
+        // `Modify(true)` (`Session::write_call_miss`: the extensions are no fact; corpus PR 1912 XRecRecMethodsSTests.al:1448
+        // `S_Del_TD_ProcUnq`, :1316 `S_Del_TD_ValW`). A row of a `DeleteAll` keeps main's xRec.
         let declared = (MEASURED_CROSS_APP_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
         if !declared && !self.placement_pinned(t) {
-            return Err(ExtXrecMiss::NoExtensionTrigger);
+            let write = delete_all
+                .is_none()
+                .then(|| self.push_write_call(kind, rec, rec.borrow().fields.to_vec(), None));
+            return (Err(ExtXrecMiss::NoExtensionTrigger), write);
         }
         let xrec_named = self.table_code_names_xrec(table);
         let placement_pinned = xrec_named && self.placement_pinned(t);
@@ -359,12 +375,13 @@ impl Session {
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
         let write = self.push_write_call(kind, rec, live.fields.clone(), Some(live.clone()));
-        Ok(CallXRec {
+        let call = CallXRec {
             write,
             live,
             calls: self.insert_delete_calls.clone(),
             watch: self.ext_before_watch.clone(),
-        })
+        };
+        (Ok(call), None)
     }
 
     /// The table and its extensions are placed as in a measured cell: the table in a known app, outside Microsoft's apps
@@ -664,12 +681,15 @@ impl Session {
         at_call: Option<AtCall>,
         main: Option<Rec>,
     ) -> Result<(), Signal> {
-        let ByStatement { call, statement } = by;
+        let ByStatement { call, statement, plain } = by;
         let Some(tr) = self.table_trigger(t, name) else {
             return Ok(());
         };
         let x = self.insert_delete_table_xrec(call, at_call, rec, main);
         let x = x.as_ref();
+        if let (Some(p), Some(x)) = (plain, x) {
+            p.call().hand_out(x, rec);
+        }
         let before = call
             .and(x)
             .map(|x| (x.borrow().fields.to_vec(), XrecView::of(&x.borrow())));

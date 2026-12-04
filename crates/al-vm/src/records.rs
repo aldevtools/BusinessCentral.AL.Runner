@@ -1210,10 +1210,10 @@ impl Session {
         if run {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
-            self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.as_ref())?;
-            let by = ByStatement::of(call.as_ref().ok(), of_al && delete_all.is_none());
+            self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.0.as_ref())?;
+            let by = ByStatement::of(&call, of_al && delete_all.is_none());
             self.run_insert_delete_table_trigger(t, "OnDelete", rec, by, at_call, Some(x))?;
-            self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.as_ref())?;
+            self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.0.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
         let user_row = self.is_user_row(t, rec.borrow().temporary);
@@ -1308,7 +1308,7 @@ impl Session {
                     self.user_after_delete(t, rec)?;
                 }
                 if run {
-                    self.run_insert_delete_ext_trigger(t, "OnAfterDelete", rec, call.as_ref())?;
+                    self.run_insert_delete_ext_trigger(t, "OnAfterDelete", rec, call.0.as_ref())?;
                 }
                 self.table_event(t, "onafterdeleteevent", rec, None, run, None)?;
                 Ok(Value::Boolean(true))
