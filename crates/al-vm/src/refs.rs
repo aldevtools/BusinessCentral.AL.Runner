@@ -923,12 +923,12 @@ impl Session {
         self.record_id_omitted_fields(t, key.len())?;
         self.tenant_media_recordref_get_check(t, rec)?;
         let mut a = key;
-        let request = rec.borrow_mut().load.request.take();
+        let aside = rec.borrow_mut().load.list.set_aside();
         // RecordRef.Get(RecordId) of an existing row is a denied read like Record.Get (AEDependencyTableReads.al
         // `Customer_recref_get_recordid`).
         self.recordref_permission_call();
         let got = self.record_op(RecordOp::Get, rec, &mut a);
-        rec.borrow_mut().load.request = request;
+        rec.borrow_mut().load.list.restore(aside);
         if matches!(got, Ok(Value::Boolean(true))) {
             self.recordref_get_of_field_row(t, rec);
         }
@@ -1546,18 +1546,12 @@ impl Session {
     /// (assumption `load-fields-set-table-list`: corpus PR 1951 SetTable_NoFullGet_* :548-710); an empty list it hands on is
     /// one a Get after a full Get of the row serves (SetTable_AfterFullGet_*_RecRefClear :430-447, :489-506). A temporary
     /// record and SetTable(Rec, true) keep the record's own list (not measured). Where the list changes it is marked
-    /// `set_table_list`; the mark is taken by a later fetch under it (records.rs), where the list decides what is loaded.
+    /// handed on; every later read of it takes the mark (`al_builtins::load_list::LoadList::request`).
     fn set_table_load_list(s: &al_builtins::value::RecordState, d: &mut al_builtins::value::RecordState, share: bool) {
         if share || s.temporary || d.temporary {
             return;
         }
-        let empty_served = s.load.empty_served || s.load.request.as_ref().is_some_and(Vec::is_empty);
-        if (&d.load.request, d.load.empty_served) == (&s.load.request, empty_served) {
-            return;
-        }
-        d.load.request = s.load.request.clone();
-        d.load.empty_served = empty_served;
-        d.load.set_table_list = true;
+        d.load.list.hand_on(&s.load.list);
     }
 
     fn rr_set_table_into(&mut self, rec: &Rec, lib: &Lib, args: &[Value]) -> Result<Value, Signal> {

@@ -1610,7 +1610,7 @@ impl Session {
                 // Reset drops the SetLoadFields request: the next fetch loads every field, the fields in hand stay loaded until
                 // then (record/ResetClearsLoadFields.al:59-179, after AddLoadFields and with filters too; Init
                 // keeps the request, :181, and Clear drops it, :196).
-                r.load.replace_request(None);
+                r.load.list.replace(None);
                 Ok(Value::Null)
             }
             RecordOp::SetCurrentKey => {

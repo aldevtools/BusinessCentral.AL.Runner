@@ -131,7 +131,7 @@ impl Session {
             return None;
         }
         let key = (t.object, version, self.commits, self.rollbacks);
-        let Some(request) = &r.load.request else {
+        let Some(request) = r.load.list.request() else {
             drop(r);
             self.full_get_rows.insert(key);
             return None;
@@ -154,7 +154,7 @@ impl Session {
             // SetLoadFields of FlowFields or FlowFilters only (corpus PR 1951 List_FlowFieldOnly :197-210,
             // List_FlowFilterOnly :213-226), or an empty list RecordRef.SetTable handed on (SetTable_AfterFullGet_ItemNet_RecRefClear
             // :430-447, _ItemAmount_RecRefClear :489-506); not the RecordRef's own SetLoadFields(0).
-            [] if r.load.empty_served => Some(RowCacheRequest::Assumed),
+            [] if r.load.list.empty_served() => Some(RowCacheRequest::Assumed),
             _ => None,
         }
     }
@@ -163,7 +163,7 @@ impl Session {
     pub(crate) fn note_partial_fetch(&mut self, rec: &Rec, row: &[Value], via_get: bool) -> Result<(), Signal> {
         let t = self.table(rec)?;
         let r = rec.borrow();
-        let mut have = r.load.request.clone().unwrap_or_default();
+        let mut have = r.load.list.request().cloned().unwrap_or_default();
         // The current key and the filters are needed to find the row (:193-285).
         let key = &t.keys[r.key.min(t.keys.len() - 1)];
         have.extend(key.iter().copied());
@@ -424,10 +424,8 @@ impl Session {
                 }
             }
         }
-        if let (Some(p), Some(req)) = (read, &mut r.load.request) {
-            if !req.contains(&p) {
-                req.push(p);
-            }
+        if let Some(p) = read {
+            r.load.list.add([p]);
         }
         Ok(())
     }
@@ -451,17 +449,18 @@ impl Session {
                 // what the base set holds is not.
                 // After SetLoadFields(Cd), SetBaseLoadFields loads the whole row again (session/
                 // TestProbeSessionMiscContracts.al:PartialRecords_AreFieldsLoaded, `baseloadfields_txt` Yes).
-                let had = rec.borrow().load.request.is_some();
-                if had && self.ret_used {
+                // The statement form reads no list: its answer is discarded.
+                if self.ret_used && rec.borrow().load.list.request().is_some() {
                     return unsupported(
                         "the result of SetBaseLoadFields on a partial record (only the statement form is pinned)",
                     );
                 }
-                rec.borrow_mut().load.replace_request(None);
-                if had {
-                    return Ok(Value::Null);
-                }
-                Ok(Value::Boolean(false))
+                rec.borrow_mut().load.list.replace(None);
+                Ok(if self.ret_used {
+                    Value::Boolean(false)
+                } else {
+                    Value::Null
+                })
             }
             RecordOp::AreFieldsLoaded => {
                 if wanted.is_empty() {

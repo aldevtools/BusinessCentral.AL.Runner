@@ -6,6 +6,7 @@ use super::arena::{Frozen, NodeId};
 use super::freeze::{Holder, Walker};
 use super::plain::PlainFilter;
 use super::thaw::Maker;
+use al_builtins::load_list::LoadList;
 use al_builtins::value::{
     Buffer, DirtyBase, FetchedRow, FieldSet, HeldVersion, LoadState, OwnRead, OwnReadAt, ProbedSource, RecordState,
     RowOrigin, TableGlobals, Value, VersionEntry, VersionSource,
@@ -73,7 +74,7 @@ impl RecordNode {
             DirtyNode::Row { base, alt, .. } => all(base) + opt(alt),
             DirtyNode::Unknown(_) | DirtyNode::Fresh | DirtyNode::Synced => 0,
         };
-        let load = self.load.request.as_ref().map_or(0, |r| r.len() * size_of::<usize>())
+        let load = self.load.list.heap_bytes()
             + self.load.buffer.as_ref().map_or(0, |b| {
                 b.row.as_ref().map_or(0, String::len) + b.assigned.len() * size_of::<usize>()
             });
@@ -112,9 +113,7 @@ enum DirtyNode {
 /// `LoadState` with its `Buffer`, field by field; the fetched row is a node (its `Rc` may be shared).
 #[derive(Debug)]
 struct LoadNode {
-    request: Option<Vec<usize>>,
-    empty_served: bool,
-    set_table_list: bool,
+    list: LoadList,
     buffer: Option<BufferNode>,
     partial: bool,
 }
@@ -364,13 +363,7 @@ impl Walker<'_> {
     }
 
     fn load(&mut self, l: &LoadState, path: &str) -> Result<LoadNode, NotImaged> {
-        let LoadState {
-            request,
-            empty_served,
-            set_table_list,
-            buffer,
-            partial,
-        } = l;
+        let LoadState { list, buffer, partial } = l;
         if buffer.as_ref().is_some_and(|b| b.row_cache.0.is_some()) {
             return Err(NotImaged::Value {
                 path: path.to_string(),
@@ -402,9 +395,7 @@ impl Walker<'_> {
             }
         });
         Ok(LoadNode {
-            request: request.clone(),
-            empty_served: *empty_served,
-            set_table_list: *set_table_list,
+            list: list.clone(),
             buffer,
             partial: *partial,
         })
@@ -601,9 +592,7 @@ impl Maker<'_> {
 
     fn load(&self, l: &LoadNode) -> LoadState {
         LoadState {
-            request: l.request.clone(),
-            empty_served: l.empty_served,
-            set_table_list: l.set_table_list,
+            list: l.list.clone(),
             buffer: l.buffer.as_ref().map(|b| Buffer {
                 have: b.have.clone(),
                 unsure: b.unsure.clone(),

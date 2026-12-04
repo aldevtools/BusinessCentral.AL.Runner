@@ -309,7 +309,7 @@ fn plain_state(s: &RecordState) -> bool {
 /// Whether `s` holds a SetLoadFields and a buffer (`load.buffer` is set by a read and kept by `Clear`), whichever came
 /// first.
 fn load_after_read(s: &RecordState) -> bool {
-    s.load.request.is_some() && s.load.buffer.is_some()
+    s.load.list.request().is_some() && s.load.buffer.is_some()
 }
 
 /// Whether the buffer of `s` holds the row a read fetched, as the read left it: not kept by `Clear` (`Buffer::cleared`), no
@@ -350,7 +350,7 @@ fn group0_declared_view(s: &RecordState) -> bool {
 /// (record/filters/ByValueRecordView.al:967-972, `SetRange(Status, Posted)` on a fresh record) and of
 /// `ByValue_TemporaryToPlainParameter` (:984-995).
 fn group0_view(s: &RecordState) -> bool {
-    group0_declared_view(s) && s.key == 0 && s.load.request.is_none() && measured_state(s)
+    group0_declared_view(s) && s.key == 0 && s.load.list.request().is_none() && measured_state(s)
 }
 
 /// Whether `s` has the view of a fresh record ([`primary_view`]) and no SetLoadFields: a by-value copy of it has no filter,
@@ -415,7 +415,7 @@ fn item_row_view(table: Option<&ir::Table>, s: &RecordState, item_key: Option<us
         && s.field_descending == 0
         && s.marks.is_empty()
         && !s.marked_only
-        && s.load.request.is_none()
+        && s.load.list.request().is_none()
         && plain_state(s)
         && !s.temporary
 }
@@ -1212,7 +1212,7 @@ impl Session {
             && s.field_descending == 0
             && s.marks.is_empty()
             && !s.marked_only
-            && s.load.request.is_none()
+            && s.load.list.request().is_none()
             && plain_state(s)
     }
 
@@ -1245,7 +1245,7 @@ impl Session {
             && matches!(s.filter_group, 0 | 2)
             && s.field_descending == 0
             && s.marks.is_empty() != s.marked_only
-            && s.load.request.is_none()
+            && s.load.list.request().is_none()
             && plain_state(s)
     }
 
@@ -1318,7 +1318,7 @@ impl Session {
             s.filter_group == 0 && s.ascending && s.field_descending == 0 && s.marks.is_empty() && !s.marked_only;
         let no_filter = s.filters.is_empty();
         let pinned_key = s.key == 0 || s.adhoc.as_ref().is_some_and(|(k, _)| *k == s.key);
-        let load_pending = s.load.request.is_some() && s.load.buffer.is_none();
+        let load_pending = s.load.list.request().is_some() && s.load.buffer.is_none();
         // A report procedure from a caller no cell measured: its copy keeps main's view only where that is a fresh record's.
         let unmeasured_report = callee_kind == ObjKind::Report && measured.is_none();
         // The cells call from a codeunit, and `Buffer.Proc(Head)` also from a third table's OnInsert trigger
@@ -1387,13 +1387,13 @@ impl Session {
                 c.key = 0;
                 c.adhoc = None;
                 c.unpinned_buffer = None;
-                c.load.replace_request(None);
+                c.load.list.replace(None);
                 c.view_assumption = Some(Assumption::ByValueReportProcedure);
             }
             None if measured.is_some() && measured_view(&s, auto_calc_dropped || load_read, item_view) => {
                 primary_view(&mut c);
                 if load_dropped {
-                    c.load.replace_request(None);
+                    c.load.list.replace(None);
                 }
                 c.view_assumption = measured
                     .and_then(Evidence::assumption)
@@ -1452,7 +1452,7 @@ impl Session {
             && s.adhoc.is_none()
             && s.field_descending == 0
             && !s.marked_only
-            && s.load.request.is_none()
+            && s.load.list.request().is_none()
             && s.read_isolation == 0
     }
 
@@ -1576,7 +1576,7 @@ impl Session {
             && st.field_descending == 0
             && st.marks.is_empty()
             && !st.marked_only
-            && st.load.request.is_none()
+            && st.load.list.request().is_none()
             && plain_state(st)
             && st.company.is_none()
             && st.run_page_link.is_none()

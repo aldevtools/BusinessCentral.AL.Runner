@@ -33,7 +33,7 @@ impl Session {
         let flow = wanted.iter().copied().find(|&p| !stored(p));
         if method == RecordOp::AddLoadFields {
             // After a list of FlowFields and FlowFilters only, what AddLoadFields leaves for the row cache is not measured.
-            rec.borrow_mut().load.empty_served = false;
+            rec.borrow_mut().load.list.set_empty_served(false);
             // The function form never raises. `AddLoadFields()` answers Yes in every state and drops the request; with a FlowField or a FlowFilter among
             // the fields, wherever it stands, it answers No and adds nothing (Name+Cnt+Qty after SetLoadFields(Name) leaves Qty
             // unloaded); without a request it answers No for any field; with one, Yes when it adds a field the request lacks
@@ -58,27 +58,18 @@ impl Session {
             // `AddLoadFields()` with no field goes back to the full load, as `SetLoadFields()` does (Record_AfterSetName_AddStatement
             // and _AddFunction `1 none` loaded=YesYesYesYesYesYes).
             if no_args {
-                r.load.replace_request(None);
+                r.load.list.replace(None);
             }
-            let added = match &mut r.load.request {
-                // Without a request the load is already full: nothing to add.
-                None => false,
-                Some(req) => {
-                    let mut added = false;
-                    for p in wanted {
-                        if !req.contains(&p) {
-                            req.push(p);
-                            added = true;
-                        }
-                    }
-                    added
-                }
-            };
-            return Ok(if self.ret_used {
-                Value::Boolean(no_args || added)
-            } else {
-                Value::Null
+            // Without a request the load is already full: nothing to add. Only the function form reads the list.
+            let answer = self.ret_used.then(|| {
+                no_args
+                    || r.load
+                        .list
+                        .request()
+                        .is_some_and(|req| wanted.iter().any(|p| !req.contains(p)))
             });
+            r.load.list.add(wanted);
+            return Ok(answer.map_or(Value::Null, Value::Boolean));
         }
         // SetLoadFields takes a FlowField and a FlowFilter and adds nothing to the request for them (PriorityAssumptions.al:282-312,
         // P81LoadFields.al:273-304); with no field at all it goes back to the full load (TestRecordPartialLoad.al:61-99).
@@ -89,8 +80,8 @@ impl Session {
             None
         };
         let mut r = rec.borrow_mut();
-        r.load.empty_served = !no_args && new.is_empty();
-        r.load.replace_request(if no_args { None } else { Some(new) });
+        r.load.list.set_empty_served(!no_args && new.is_empty());
+        r.load.list.replace(if no_args { None } else { Some(new) });
         Ok(answer.map_or(Value::Null, Value::Boolean))
     }
 
@@ -104,7 +95,7 @@ impl Session {
         let pk = t.keys.first().cloned().unwrap_or_default();
         let counted = |p: usize| !pk.contains(&p) && t.fields.get(p).is_some_and(|f| f.id < FIRST_SYSTEM_FIELD);
         let mut new: Vec<usize> = new.iter().copied().filter(|&p| counted(p)).collect();
-        let mut current: Vec<usize> = match &rec.borrow().load.request {
+        let mut current: Vec<usize> = match rec.borrow().load.list.request() {
             Some(req) => req.iter().copied().filter(|&p| counted(p)).collect(),
             None => {
                 let full: Vec<usize> = (0..t.fields.len())

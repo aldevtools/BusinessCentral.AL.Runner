@@ -1594,17 +1594,8 @@ impl Eq for FetchedRow {}
 /// Partial-record state of a record variable. A default one is a full load that fetched nothing.
 #[derive(Debug, Clone, Default)]
 pub struct LoadState {
-    /// `SetLoadFields`: the field positions requested; `None` is the table's default (all).
-    pub request: Option<Vec<usize>>,
-    /// `request` is empty and a Get after a full Get of the row through another variable reads every field loaded
-    /// (`Session::row_cache_get`): the last `SetLoadFields` named only FlowFields and FlowFilters, or `RecordRef.SetTable`
-    /// handed on a RecordRef's empty list. `RecordRef.SetLoadFields(0)` and `AddLoadFields` clear it; read only with an
-    /// empty request.
-    pub empty_served: bool,
-    /// `request` is the list `RecordRef.SetTable` handed on in place of the record's own (`Session::set_table_load_list`); a
-    /// fetch under it takes assumption `load-fields-set-table-list`. A list the record sets itself (`replace_request`) and
-    /// `Clear` drop it; `AddLoadFields` with fields keeps it, the list still starts from the handed-on one.
-    pub set_table_list: bool,
+    /// `SetLoadFields`: the list and whether `RecordRef.SetTable` handed it on; read only through its marking accessors.
+    pub list: crate::load_list::LoadList,
     /// What the buffer holds; `None` until a row was fetched into it (and after `Clear`).
     pub buffer: Option<Buffer>,
     /// The buffer is partial: a read of an omitted field loads it, so reads and writes of
@@ -1614,13 +1605,6 @@ pub struct LoadState {
 }
 
 impl LoadState {
-    /// The record's own call replaces the whole `SetLoadFields` request (SetLoadFields, AddLoadFields(), SetBaseLoadFields,
-    /// Reset): the request no longer comes from `RecordRef.SetTable`.
-    pub fn replace_request(&mut self, request: Option<Vec<usize>>) {
-        self.request = request;
-        self.set_table_list = false;
-    }
-
     /// A field of the buffer was read: an omitted one is loaded on demand
     /// (corpus:"Test Record Partial Load"/PartialLoad_ReadOmittedField_JitLoadsRealValue, corpus:"Test Record Partial Load"/PartialLoad_CurrentKeyFields_AreForceLoaded).
     pub fn touch(&mut self, pos: usize) {

@@ -579,9 +579,7 @@ fn same_view_but_filters(a: &RecordState, b: &RecordState) -> bool {
         && a.ascending == b.ascending
         && a.field_descending == b.field_descending
         && a.auto_calc == b.auto_calc
-        && a.load.request == b.load.request
-        && a.load.empty_served == b.load.empty_served
-        && a.load.set_table_list == b.load.set_table_list
+        && a.load.list == b.load.list
         && a.load.partial == b.load.partial
         && !a.touched
         && !a.assigned

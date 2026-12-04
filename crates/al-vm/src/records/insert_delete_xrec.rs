@@ -264,7 +264,10 @@ fn record_miss(r: &RecordState, delete_all: bool) -> Result<(), ExtXrecMiss> {
         (r.unpinned_buffer.is_none(), ExtXrecMiss::RecordMarked),
         (!r.fields_from_other, ExtXrecMiss::FieldsFromOther),
         (!r.copied_in, ExtXrecMiss::CopiedIn),
-        (r.load.request.is_none() && !r.load.partial, ExtXrecMiss::LoadFields),
+        (
+            r.load.list.request().is_none() && !r.load.partial,
+            ExtXrecMiss::LoadFields,
+        ),
         (r.company.is_none(), ExtXrecMiss::OtherCompany),
         (r.marks.is_empty() == !r.marked_only, ExtXrecMiss::Marks),
         (
