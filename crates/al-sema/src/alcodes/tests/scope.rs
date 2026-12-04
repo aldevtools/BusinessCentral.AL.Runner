@@ -508,3 +508,14 @@ fn al0797_when_the_stub_app_is_seen_through_a_propagating_dependency() {
         }
     }
 }
+
+// Corpus PR 1939, must-not-compile 4139 and 4133: from an app that sees the stub's app and not the live table's app, the
+// name binds the stub, so a member only the stub declares is known: AL0797 alone for the plain name (4139), no AL0132.
+// From an app on both apps the name binds the live table (4123: AL0132).
+#[test]
+fn a_name_from_a_stub_only_app_binds_the_stub() {
+    let record = "procedure P() var R: Record \"Probe Row\"; begin BODY end;";
+    let mut got = moved_shape_messages("field(3; Extra; Integer) { }", &["xb"], record, "R.Extra := 1;", false);
+    got.retain(|m| m.starts_with("AL"));
+    assert_eq!(got, vec![AL0797.to_string()]);
+}

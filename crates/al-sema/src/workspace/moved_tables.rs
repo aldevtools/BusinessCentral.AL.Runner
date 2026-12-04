@@ -82,13 +82,11 @@ impl Workspace {
     /// neither: the text ends in the space).
     pub(crate) fn moved_stub_named_alone(&self, file: usize, found: usize) -> Option<String> {
         let id = self.objects[found].id?;
-        let (stub, live) = self.by_id.get(&(ObjKind::Table, id))?.iter().find_map(|&i| {
-            let live = self.moved_table_of_dependency(i)?;
-            (found == i || found == live).then_some((i, live))
+        let stub = self.by_id.get(&(ObjKind::Table, id))?.iter().copied().find(|&i| {
+            self.moved_table_of_dependency(i)
+                .is_some_and(|live| found == i || found == live)
         })?;
-        let from = self.files[file].app;
-        let (stub_app, live_app) = (self.objects[stub].app, self.objects[live].app);
-        if !(self.sees_on_bc(from, stub_app) == Some(true) && self.sees_on_bc(from, live_app) == Some(false)) {
+        if !self.binds_moved_stub(self.files[file].app, stub) {
             return None;
         }
         let text = |name: &str| Some(self.object_property(stub, name)?.trim_matches('\'').replace("''", "'"));
@@ -101,6 +99,19 @@ impl Workspace {
             self.objects[stub].name,
             parts.join(" ")
         ))
+    }
+
+    /// Whether a name written in app `from` that finds table `stub` binds it: `stub` is the Moved stub of a pair
+    /// ([`Self::moved_table_of_dependency`]) and BC lets `from` see the stub's app and not the live table's app
+    /// ([`Self::sees_on_bc`]; corpus PR 1939: AL0797 for a plain name, must-not-compile 4120 and 4144; the stub's own
+    /// field compiles for a namespace-qualified name, 4133). `false` when the answer is not known: main's result, the
+    /// live table.
+    pub(crate) fn binds_moved_stub(&self, from: usize, stub: usize) -> bool {
+        let Some(live) = self.moved_table_of_dependency(stub) else {
+            return false;
+        };
+        self.sees_on_bc(from, self.objects[stub].app) == Some(true)
+            && self.sees_on_bc(from, self.objects[live].app) == Some(false)
     }
 
     /// Sets `propagateDependencies` of the apps whose manifest the caller read: (app id, value).

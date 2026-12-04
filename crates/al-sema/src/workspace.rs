@@ -1584,6 +1584,7 @@ impl Workspace {
         if parts.len() == 1 {
             if let Ok(id) = name.parse::<u32>() {
                 return self.pick_real(
+                    Some(f.app),
                     self.by_id
                         .get(&(kind, id))
                         .into_iter()
@@ -1605,6 +1606,7 @@ impl Workspace {
         if parts.len() > 1 {
             let ns = Some(parts[..parts.len() - 1].join("."));
             return self.pick_real(
+                Some(f.app),
                 cands
                     .into_iter()
                     .filter(|&i| eq_ns(&self.objects[i].namespace, &ns))
@@ -1642,7 +1644,7 @@ impl Workspace {
         ];
         for tier in tiers {
             if !tier.is_empty() {
-                return self.pick_real(tier);
+                return self.pick_real(Some(f.app), tier);
             }
         }
         Resolution::Missing
@@ -1659,13 +1661,20 @@ impl Workspace {
     /// removed and a real candidate names the real one (Subscription Billing's SubContrAnalysisEntry.Table.al,
     /// no namespace and no `using`, `TableRelation = "Dimension Set Entry"`: Base Application's table and Power BI
     /// Report embeddings' removed table 36950 of that name).
-    fn pick_real(&self, tier: Vec<usize>) -> Resolution {
-        pick(self.without_moved_stubs(tier))
+    ///
+    /// From an app that BC lets see a moved stub's app and not its live table's app, the name binds the stub
+    /// ([`Self::binds_moved_stub`]).
+    fn pick_real(&self, from: Option<usize>, tier: Vec<usize>) -> Resolution {
+        pick(self.without_moved_stubs(from, tier))
     }
 
     /// The candidates of `tier` without the stubs that give way (see [`Self::pick_real`]): unchanged when it holds one candidate
     /// or only stubs.
-    fn without_moved_stubs(&self, tier: Vec<usize>) -> Vec<usize> {
+    fn without_moved_stubs(&self, from: Option<usize>, tier: Vec<usize>) -> Vec<usize> {
+        if let Some(stub) = from.and_then(|from| tier.iter().copied().find(|&i| self.binds_moved_stub(from, i))) {
+            let live = self.moved_table_of_dependency(stub);
+            return tier.into_iter().filter(|&i| Some(i) != live).collect();
+        }
         let moved = |i: &usize| {
             self.objects[*i].scanned_properties.iter().any(|(n, v)| {
                 n.eq_ignore_ascii_case("ObsoleteState")
@@ -1699,7 +1708,7 @@ impl Workspace {
         // A stub marked Moved gives way to the object it moved to (`pick_real`).
         let mut seen = hits?.iter().filter(visible).copied();
         let first = seen.next()?;
-        match self.pick_real(std::iter::once(first).chain(seen).collect()) {
+        match self.pick_real(from_app, std::iter::once(first).chain(seen).collect()) {
             Resolution::Found(i) => Some(i),
             _ => Some(first),
         }
