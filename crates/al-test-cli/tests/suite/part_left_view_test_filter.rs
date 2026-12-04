@@ -282,8 +282,9 @@ fn issue_10256_reporters_repro_passes() {
     assert!(*o == Outcome::Pass && marks.is_empty(), "{o:?} {marks:?}");
 }
 
-/// The probe's tests that filter the part before the action meet the refusal and pass through the assumption; the controls
-/// without that filter (in the copy's codeunit "LT PFU Controls") never meet it and pass unmarked, as on main.
+/// The probe's tests that filter the part before the action meet the refusal and pass through the assumption (the held row
+/// first in the view, and a write to the held row too); the controls without that filter, or with another filter or none
+/// after the action (in the copy's codeunit "LT PFU Controls"), never meet it and pass unmarked, as on main.
 #[test]
 fn issue_10256_the_card_cells_find_the_filtered_row() {
     let list = outcomes(CARD_PROBE, "LT PFU Tests");
@@ -292,6 +293,9 @@ fn issue_10256_the_card_cells_find_the_filtered_row() {
         "CardPartRefill_FilterBeforeActionOpenView_FirstFindsFilteredRow",
         "CardPartRefill_RoundsFilterBeforeActionOpenEdit_FirstFindsRefilledRow",
         "CardPartRefill_RoundsFilterBeforeActionOpenView_FirstFindsRefilledRow",
+        "CardPartRefill_RoundsHeldRowFirstInView_FirstFindsRefilledRow",
+        "CardPartRefill_SelectedBeforeActionOpenEdit_FirstFindsRefilledRow",
+        "CardPartRefill_SelectedBeforeActionOpenView_SetValue",
     ] {
         assert_flagged_pass(&list, name);
     }
@@ -299,10 +303,19 @@ fn issue_10256_the_card_cells_find_the_filtered_row() {
     for name in [
         "CardPartRefill_NoFilterBeforeActionOpenEdit_FirstFindsFilteredRow",
         "CardPartRefill_RoundsNoFilterBeforeActionOpenEdit_FirstFindsRefilledRow",
+        "CardPartRefill_RoundsOtherFilterAfterAction_FirstFindsRefilledRow",
+        "CardPartRefill_RoundsNoFilterAgain_FirstAfterAction",
     ] {
         let (_, o, marks) = outcome_of(&controls, name);
         assert!(*o == Outcome::Pass && marks.is_empty(), "{name}: {o:?} {marks:?}");
     }
+    // The probe reads the part's fields after Invoke, before the test's filter: a read no Card cell admits, refused alike
+    // on main.
+    assert_refused(
+        &controls,
+        "CardPartRefill_RoundsReadAtEachStep_RoundAfterInvokeFilterAndFirst",
+        "Value",
+    );
 }
 
 /// A call or a fact no Card cell measured keeps the refusal: a move or read the cells did not make after the filter, another
