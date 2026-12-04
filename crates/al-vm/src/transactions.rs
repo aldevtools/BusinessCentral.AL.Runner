@@ -120,7 +120,7 @@ const COMMIT_UNDER_AUTO_ROLLBACK: &str =
 /// The error of a Commit under AutoRollback, by the state the code of its error is measured in. The text is pinned
 /// (record/TestTransactionModelAutoRollback.al:131) in every state. The code `TestExplicitCommitNotAllowed` is measured
 /// only with a duplicate-key Insert error still deferred and `CommitBehavior` Allow, by corpus pull request 1955 (open,
-/// Y7407DuplicateInsertBuffer.al:514-540, BC 27.5, 28.5 and 29.0), so `GetLastErrorCode` marks assumption
+/// Y7407DuplicateInsertBuffer.al:514-540, on the three BC majors the corpus CI runs), so `GetLastErrorCode` marks assumption
 /// `autorollback-commit-error-code` (`AlError::code_read_hits`) there. Every other state keeps the error without a code.
 fn commit_under_auto_rollback(code_measured: bool) -> Signal {
     use al_builtins::assumptions::{Assumption, HitBits};
