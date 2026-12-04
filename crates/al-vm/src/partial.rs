@@ -83,12 +83,22 @@ pub(crate) fn blob_or_media(t: &TableDef, p: usize) -> bool {
 /// a Normal field, Blob, Media, MediaSet); a Normal field (not Blob, Media or MediaSet) of a table extension, of the
 /// table's app or of another app; SystemId, SystemCreatedAt, SystemCreatedBy, SystemModifiedAt, SystemModifiedBy.
 fn row_cache_field_measured(t: &TableDef, schema: Option<&al_ir::Table>, p: usize) -> bool {
-    match schema.and_then(|s| s.fields.get(p)).map(|f| f.declared_in) {
+    match declared_by(schema, p) {
         Some(Some(o)) if o == t.object => true,
         Some(Some(_)) => !blob_or_media(t, p),
-        Some(None) => (2_000_000_000..=2_000_000_004).contains(&t.fields[p].id),
+        Some(None) => system_field(t, p),
         None => false,
     }
+}
+
+/// The object that declares field `p` (`Some(None)`: a platform field), `None` without a schema entry.
+fn declared_by(schema: Option<&al_ir::Table>, p: usize) -> Option<Option<u32>> {
+    schema.and_then(|s| s.fields.get(p)).map(|f| f.declared_in)
+}
+
+/// SystemId or one of the four audit fields.
+fn system_field(t: &TableDef, p: usize) -> bool {
+    (2_000_000_000..=2_000_000_004).contains(&t.fields[p].id)
 }
 
 impl Session {
@@ -138,7 +148,9 @@ impl Session {
             [2_000_000_000] | [2_000_000_001, 2_000_000_003] | [2_000_000_002, 2_000_000_004] => {
                 Some(RowCacheRequest::SystemFields)
             }
-            [_, ..] if request.iter().all(|&p| row_cache_field_measured(t, schema, p)) => Some(RowCacheRequest::Assumed),
+            [_, ..] if request.iter().all(|&p| row_cache_field_measured(t, schema, p)) => {
+                Some(RowCacheRequest::Assumed)
+            }
             _ => None,
         }
     }
@@ -154,7 +166,7 @@ impl Session {
         have.extend(r.filters.iter().map(|f| f.field));
         // SystemId and the four audit fields are always loaded (record/load-fields/P81LoadFields.al:172-190
         // LoadFields_Name_Get_LoadedFlags `a_loaded_SystemId` to `a_loaded_SystemModifiedBy`; :1047-1120 `key_before_loaded_System*`).
-        have.extend((0..t.fields.len()).filter(|&p| (2_000_000_000..=2_000_000_004).contains(&t.fields[p].id)));
+        have.extend((0..t.fields.len()).filter(|&p| system_field(&t, p)));
         have.sort_unstable();
         have.dedup();
         // A secondary key ends in the primary key; whether that is loaded is not pinned.
@@ -501,13 +513,13 @@ impl Session {
                 let in_hand = |p: usize| b.have.contains(p) || (partial && blob(p));
                 // The row came fully loaded (`Session::row_cache_get`, which serves only the primary key: no field is
                 // unsure), and nothing changed the buffer since that Get.
-                let cached = b.row_cache.held_by(rec).filter(|_| !b.init && b.assigned.is_empty() && !b.missing_loaded);
+                let cached = b
+                    .row_cache
+                    .held_by(rec)
+                    .filter(|_| !b.init && b.assigned.is_empty() && !b.missing_loaded);
                 // P81's pinned lists read fields the table object declares and system fields (always in hand); a field of a
                 // table extension is a measured class of the assumption.
-                let own = |p: usize| {
-                    let by = schema.and_then(|s| s.fields.get(p)).map(|f| f.declared_in);
-                    by == Some(Some(t.object)) || by == Some(None)
-                };
+                let own = |p: usize| matches!(declared_by(schema, p), Some(by) if by.is_none() || by == Some(t.object));
                 if cached == Some(RowCacheRequest::SystemFields) && wanted.iter().all(|&p| own(p)) {
                     return Ok(Value::Boolean(true));
                 }
