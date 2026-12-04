@@ -30,3 +30,10 @@ local commit f42c964f55 in .worktrees/adr-value-marks (branch not pushed).
 
 ## 2026-12-04 16:00 separate-suite check (owner-ordered)
 4 install-session probes each make the whole run refuse: IS9 (corpus PR 1589, own app tests/al-language-install-session), WLI (1609), UL9 (1639), CMFK (1730, XApp A/B/D, not movable). Removing three still loses 2.8k-7.9k passes, all flagged. The install-session suite alone, with the refusal gone, gives 4 wrong values (event order; rows 2 vs 1). Worktree .worktrees/check-1730-suite (local).
+
+## Binaries (moved out of git, 2026-12-04)
+The two flag-diff binaries `c3-flagdiff/head-bin` and `c3-flagdiff/main-bin` (52 MB each) are not in this branch.
+They are kept outside git at `~/Documents/Repos/SMC/al-runtime-artifacts/c3/` (sha256 head-bin 32d766bb…23ff, main-bin 37b121c1…85f).
+
+## Stage 1 (ADR-086 accepted, staged)
+Stage 1 result: `stage1-report.md` (clean->flagged 3587/3583/3780 on BC 27/28/29, 0 lost). Waiting for the owner on step 2.
