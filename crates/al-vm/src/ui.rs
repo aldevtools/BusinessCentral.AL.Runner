@@ -19,7 +19,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 mod shadowed;
-pub use shadowed::Unexecuted;
+pub use shadowed::{End, ShadowShape, Unexecuted};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiKind {
@@ -142,8 +142,10 @@ pub(crate) struct UiScope {
     /// The kind and the error text of the last dialog no handler took (`dispatch_ui_returning`): which UI call an error with
     /// the code MissingUIHandler came from, for a rule pinned for one kind (`pages/page_run_close.rs`).
     last_unhandled: Option<(UiKind, String)>,
-    /// The kind of the test's two bound handlers of one kind, the first of which takes every call (`ui/shadowed.rs`).
-    pub(crate) shadowed: Option<UiKind>,
+    /// The list shape of the test's bound handlers that the cells of RpP9TwoHandlers.al measure (`ui/shadowed.rs`).
+    pub(crate) shape: Option<ShadowShape>,
+    /// The kinds of the dialogs a handler took, in order, for a test with a `shape`.
+    served: Vec<UiKind>,
 }
 
 impl UiScope {
@@ -305,31 +307,37 @@ impl Session {
     }
 
     /// Starts a test method: from here until `end_ui_scope`, UI calls go to
-    /// `handlers`, and any other UI call is "Unhandled UI". `shadowed`: the kind of which the test binds two handlers, the
-    /// first listed taking every call (`ui/shadowed.rs`); measured in a session with a client only, so refused with
-    /// `--no-client`.
-    pub fn begin_ui_scope(&mut self, handlers: Vec<UiHandler>, shadowed: Option<UiKind>) -> Result<(), String> {
-        if let Some(kind) = shadowed
-            && self.ui_state.clientless
-        {
-            return Err(format!(
-                "two {} handlers bound in a session without a client (--no-client): which one BC binds there is not measured",
-                kind.label()
-            ));
-        }
+    /// `handlers`, and any other UI call is "Unhandled UI". `shape`: the list shape of which the cells measure what BC does
+    /// (`ui/shadowed.rs`); measured in a session with a client only, so a list that binds several handlers of one kind is
+    /// refused with `--no-client`, and any other shape is left as main has it there.
+    pub fn begin_ui_scope(&mut self, handlers: Vec<UiHandler>, shape: Option<ShadowShape>) -> Result<(), String> {
+        let shape = if self.ui_state.clientless {
+            if let Some(kind) = shape.and_then(ShadowShape::doubled) {
+                return Err(format!(
+                    "several {} handlers bound in a session without a client (--no-client): which one BC binds there is not measured",
+                    kind.label()
+                ));
+            }
+            None
+        } else {
+            shape
+        };
         self.ui_state.scope = Some(UiScope {
             handlers,
             in_handler: false,
             last_unhandled: None,
-            shadowed,
+            shape,
+            served: Vec::new(),
         });
         Ok(())
     }
 
     /// Ends the test method; returns the declared handlers that never fired.
     pub fn end_ui_scope(&mut self) -> Unexecuted {
-        let scope = self.ui_state.scope.take();
-        let shadowed = scope.as_ref().is_some_and(|s| s.shadowed.is_some());
+        let mut scope = self.ui_state.scope.take();
+        let (shape, served) = scope
+            .as_mut()
+            .map_or((None, Vec::new()), |s| (s.shape, std::mem::take(&mut s.served)));
         let unfired: Vec<UiHandler> = scope
             .map(|s| s.handlers.into_iter().filter(|h| !h.fired).collect())
             .unwrap_or_default();
@@ -338,7 +346,7 @@ impl Session {
         if self.ui_state.clientless && unfired.iter().any(|h| h.kind == UiKind::RequestPage) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NoClientSession);
         }
-        Unexecuted::new(unfired.into_iter().map(|h| h.name).collect(), shadowed)
+        Unexecuted::new(unfired.into_iter().map(|h| h.name).collect(), shape, served)
     }
 
     /// Runs the handler of `kind` with `args`; returns the handler's final
@@ -392,6 +400,9 @@ impl Session {
         h.fired = true;
         let (object, routine, instance) = (h.object, h.routine, h.instance.clone());
         scope.in_handler = true;
+        if scope.shape.is_some() {
+            scope.served.push(kind);
+        }
         // A value too long for the handler's parameter fails before the handler runs, with the error of the conversion and no
         // prefix (handlers/... errors/error-texts/ErrorMessage.al:Message_Long `af235`).
         let bound: Result<Vec<Value>, Signal> = {

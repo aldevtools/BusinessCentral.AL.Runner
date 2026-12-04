@@ -1258,8 +1258,8 @@ fn run_codeunit_inner(
                             r => r,
                         };
                         session.tx_model = al_vm::TxModel::AutoCommit;
-                        let unexecuted = session.end_ui_scope();
-                        let result = refuse_unmeasured_shadowed_end(result, &unexecuted, isolation, model);
+                        let mut unexecuted = session.end_ui_scope();
+                        let result = settle_shadowed_end(result, &mut unexecuted, isolation, model);
                         let result = refuse_inconsistent_end(session, result, model, unexecuted.is_empty());
                         // A duplicate-key Insert whose error is still deferred when the test ends: the next access to the
                         // table or a Commit raises it (corpus:"Probe Record Texts"/Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_AndSurfacesAtTheNextAccess). At the end of the

@@ -253,11 +253,13 @@ pub(super) fn error_text_with(ctx: &mut dyn Ctx, args: &mut [Value], form: Error
         ),
         ErrorTextForm::Constant | ErrorTextForm::Other => (ErrorOrigin::Unknown, ExceptionKind::DialogComputed),
     };
+    let bare_literal = form == ErrorTextForm::Literal && args.len() == 1 && !template.contains('%');
     Err(Signal::Error(Box::new(AlError {
         message,
         code: "Dialog".into(),
         origin,
         exception,
+        bare_literal,
         ..Default::default()
     })))
 }

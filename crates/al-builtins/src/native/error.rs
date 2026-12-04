@@ -19,6 +19,8 @@ pub struct AlError {
     /// How main raised the error where `origin` is a measured one that a reader the probes did not measure must not see (the same
     /// reader as `main_text`). `None`: it is `origin`.
     pub main_origin: Option<ErrorOrigin>,
+    /// Raised by `Error` with one literal text that holds no `%`: no format argument and no placeholder (`error_text_with`).
+    pub bare_literal: bool,
 }
 
 impl AlError {

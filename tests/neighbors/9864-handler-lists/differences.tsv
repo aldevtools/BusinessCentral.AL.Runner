@@ -1,0 +1,6 @@
+# key	entry
+# Cells of corpus PR 1710 (RpP9TwoHandlers.al), served through the assumption until the pin has them.
+NHL Cells::MessageThenError	ASSUMED shadowed-ui-handler (corpus PR 1710)
+NHL Cells::MixedKinds_NoneRaised	ASSUMED shadowed-ui-handler (corpus PR 1710)
+NHL Cells::MixedKinds_OneOfEach	ASSUMED shadowed-ui-handler (corpus PR 1710)
+NHL Cells::ThreeHandlers_OneMessage	ASSUMED shadowed-ui-handler (corpus PR 1710)
