@@ -349,6 +349,7 @@ impl Session {
             s.errors = Vec::new();
             s.trigger_errors = Vec::new();
             s.blank_on_open = false;
+            s.reset_empty_open();
             s.refused = false;
             s.pending = None;
             s.result = None;
@@ -1600,6 +1601,7 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.part_accessed = false;
     s.new_host_part_rows = false;
     s.trapped_blank_part_edit = false;
+    s.trapped_empty_part_skipped = false;
     s.host_stored_blank_key = false;
     s.part_insert_swallowed = false;
     s.blank_key_edit_reread = false;

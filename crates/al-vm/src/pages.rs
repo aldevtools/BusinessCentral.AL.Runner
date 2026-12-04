@@ -226,6 +226,7 @@ pub(crate) use page_run_close::PageRunCall;
 pub(crate) mod action_tally;
 mod blank_enum_rows;
 mod empty_list_one_row;
+mod held_above;
 mod param_read;
 mod part_tree_typed;
 mod part_unsettled;
@@ -377,9 +378,9 @@ mod walk_parts;
 pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
-    ActionSaveCaptions, ById, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, LiteralClassesAtOpen,
-    LookupKind, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards, ReadUpFromLast, UnreadEdges, WindowRow,
-    control_of, into_st, page_value, st_of, test_control, test_control_by_id,
+    ActionSaveCaptions, ById, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
+    LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards, ReadUpFromLast,
+    UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control, test_control_by_id,
 };
 
 impl Session {

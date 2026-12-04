@@ -93,6 +93,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.
 - `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption: which member it names. Entry: `blank_text`.
 - `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid local or `var` parameter of the hex-group text .NET's `Guid.ToString("X")` writes… Entry: `read`, `NUMBERS`.
+- `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: which field a condition names, and the MetadataNotFound and FieldNotFound texts. Entries: `field`, `unknown_table`, `field_not_found`.
 - `evaluate/translated_caption.rs`: `Evaluate` into an Option field whose OptionCaption a translation file changes: the text read (`translated_member_text`) and the da-DK probe shapes read against the translated captions (`field`).
 - `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
@@ -391,7 +392,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
 - `dispatch.rs`: Event dispatch: publishers run their subscribers. Entry: `publish`.
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
-- `pages/` (118 files): Test client for pages (ADR-012), page state. Entry: `page_call`. Files: see the directory.
+- `pages/` (119 files): Test client for pages (ADR-012), page state. Entry: `page_call`. Files: see the directory.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (33 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`. Files: see the directory.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
@@ -402,6 +403,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `filterpage.rs`: FilterPageBuilder. Entry: `filter_page_builder_op`.
 - `flowfields.rs`: FlowFields, FlowFilters, `CalcFields`.
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
+- `group1_sessions/key_entry.rs`: What another record of the table reads of a group 1 entry on a Code key field. Entry: `Session::key_entry_use`.
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
 - `geturl.rs`: `GetUrl` for `ClientType::Web`, Default, Windows. Entry: `Session::get_url`.
 - `globaltriggers.rs`: Events of the platform codeunit `Global Triggers`. Entry: `global_setup`.
@@ -415,6 +417,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `interp.rs`: Helpers the bytecode calls: `read`, `write`, `element`.
 - `blob_transfer.rs`: Blob values on a move. Entry: `moved`.
 - `table_facts.rs`: Per-table facts, built once. Entry: `of_heads`.
+- `table_filter_captions.rs`: The CaptionML captions `Evaluate` into a TableFilter reads in the session language. Entries: `table`, `field`.
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.

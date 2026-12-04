@@ -1,0 +1,2 @@
+# key	entry
+DS Reader After Quiet::R1_ReadsTheLogAfterAQuietWriter	PINNED corpus:"W4 GT Tests"/SetupSubscriberWritesTheAskedTable (with corpus:"Test Trigger Dispatch Order"/TriggerOrder_GlobalTriggerDispatch_MatchesObservedRuntime for the enabled half) the setup asked from the writer's start enables no database event for its table, so the subscriber never wrote the log

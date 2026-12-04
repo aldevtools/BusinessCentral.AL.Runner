@@ -841,6 +841,10 @@ pub(crate) struct Scratch {
     leak: Option<Arc<std::collections::BTreeSet<u32>>>,
     /// The tables of `leak` a test or the `OnRun` trigger read or wrote.
     leak_hits: std::collections::BTreeSet<u32>,
+    /// The codeunit's OnRun, tests or their handlers made a NumberSequence or IsolatedStorage call (al-vm
+    /// `Session::storage_calls`; `carry_after.rs` `After::read_storage`, `discovery.rs` `unpinned_reach`). The other
+    /// runner steps do not count, as main's static reach did not walk them.
+    storage_calls: bool,
     /// Runner 130450 runs the codeunit and its `OnRun` can write: what OnRun left reaches the later codeunits
     /// (`corpus.rs` `onrun_writes`; run.rs sets CARRIED).
     onrun_carry: bool,
@@ -954,6 +958,7 @@ impl Scratch {
             hub_leg: Default::default(),
             leak: Default::default(),
             leak_hits: Default::default(),
+            storage_calls: false,
             onrun_carry: Default::default(),
             driver: Default::default(),
             read_tables: Default::default(),
@@ -1127,12 +1132,7 @@ fn run_unit(
         );
         (done, stacks, times, hits, crate::coverage::finish(), scratch)
     }))
-    .map_err(|p| {
-        p.downcast_ref::<String>()
-            .cloned()
-            .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
-            .unwrap_or_default()
-    });
+    .map_err(|p| panic_text(&*p));
     let result = result.map(|done| accounted::accounted(lowered, u, done));
     // Tests the loop did not report as they finished (a codeunit refused as a whole, a panic) are reported now.
     if crate::events::wants_events() {
@@ -1359,10 +1359,18 @@ impl<T: Send + 'static> Drop for Retiring<T> {
     }
 }
 
+/// The message of a caught panic's payload `p` (a `String` or `&str`); empty for any other payload.
+pub(crate) fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
+    p.downcast_ref::<String>()
+        .cloned()
+        .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod absent_publisher_tests;
 mod accounted;
-mod after_refused;
+pub(crate) mod after_refused;
 mod al_runner;
 #[cfg(test)]
 mod al_runner_tests;

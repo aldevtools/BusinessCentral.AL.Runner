@@ -55,7 +55,11 @@ success with no filters. `disconnect` and `terminate` end the session. Every oth
   `the app did not compile`, `no executable AL statement on this line in this file`,
   `the selected tests do not reach this statement` (see dependencies below) or `no source file for this app`.
 - A new `setBreakpoints` for a file replaces that file's breakpoints. The old `lines` field works too.
-- No conditions, hit counts or log points (as v2).
+- No conditions, hit counts or log points (as v2). `initialize` answers `supportsConditionalBreakpoints`,
+  `supportsHitConditionalBreakpoints` and `supportsLogPoints` false, and a breakpoint that carries a non-empty
+  `condition`, `hitCondition` or `logMessage` comes back `verified: false` with the message
+  `conditional breakpoints are not supported yet`, `hit counts are not supported yet` or
+  `log points are not supported yet`; it does not stop (al-runner issue 10246).
 
 ### Breakpoints in dependencies
 

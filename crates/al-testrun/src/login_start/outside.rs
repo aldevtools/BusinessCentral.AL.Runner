@@ -42,7 +42,8 @@
 //!   `field order_hints`, `field numbers_taken`, `field carry_from`, `field carry_at`, `field test_numbers`: after (what to capture, the
 //!   runner codeunit, the single instance watch, the carries and the leak are taken after the open; the numbers a test
 //!   took, its number and the carry places are read only by the order hint after the run; the rest chooses, limits or
-//!   reports the tests).
+//!   reports the tests). `field storage_calls`: after (counted from the end of the open, `Start::open`, and read only by
+//!   the carry walk after the run).
 //! - `crates/al-vm/src/lib.rs` (`Engine`, "Set by a run"): `field emit_version`: key (`Key::emit_version`).
 //!   `field unseeded`, `field demo_tables`: key (`Key::refused_reads`). `field resource_overrides`: key (the SHA-256
 //!   digests of the texts of the files the login read, `StartKey`). `field test_data`: key (`Key::backing`) and engine.
@@ -66,6 +67,8 @@
 //!   its next run, and a carried baseline; read before any session opens a company).
 //! - `crates/al-testrun/src/runtime/discovery.rs` `static FOUND`: untouched (what the discovery run found in test codeunits'
 //!   `OnRun`; the login is not a test codeunit).
+//! - `crates/al-testrun/src/runtime/not_run_link.rs` `static STOPPED`: untouched (what a chain codeunit that was not run as
+//!   a whole wrote, filled at its end, `Start::note_stopped`; the login neither reads nor writes it).
 //! - `crates/al-testrun/src/coverage.rs` `static SINK`: gated (coverage: `NotTaken::NotesCode`).
 //! - `crates/al-testrun/src/profiling/mod.rs` `static INTERNER`, `static ON`, `static STATE`, `static GENERATION`,
 //!   `static NEXT`, `static THREAD_ID`, `static LEGACY`: gated (the profiler: `profiling::active()` is in the gate).

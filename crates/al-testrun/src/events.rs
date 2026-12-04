@@ -132,6 +132,42 @@ type OnTest = Arc<dyn Fn(TestEvent) + Send + Sync>;
 /// What is told when a test is about to run: codeunit id and test name.
 pub type OnStart = Arc<dyn Fn(u32, &str) + Send + Sync>;
 
+/// A phase of a request as it starts (`Hooks::on_phase`, al-runner issue 10244): the parts of the `timings` of a serve
+/// summary, by the same names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// The options, the apps' sources, the dependency apps, the test data.
+    Setup,
+    /// Compiling the sources (`incremental: false`, maybe from the compile cache), or updating the routines of a kept
+    /// compile whose code changed (`true`). A kept compile that is used as it is has no compile phase.
+    Compile { incremental: bool },
+    /// Building the engine from the compiled program, or setting up a kept one.
+    Engine,
+    /// The install baseline: running the install code, or reading it. A run without one has no baseline phase.
+    Baseline,
+    /// Running the test codeunits.
+    Tests,
+    /// Building the coverage document.
+    Coverage,
+}
+
+impl Phase {
+    /// The name of the phase: the key of its time in a serve summary's `timings`, without `Ms`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Phase::Setup => "setup",
+            Phase::Compile { .. } => "compile",
+            Phase::Engine => "engine",
+            Phase::Baseline => "baseline",
+            Phase::Tests => "tests",
+            Phase::Coverage => "coverage",
+        }
+    }
+}
+
+/// What is told when a phase of a request starts.
+pub type OnPhase = Arc<dyn Fn(Phase) + Send + Sync>;
+
 /// The callbacks of a run.
 #[derive(Clone, Default)]
 pub struct Hooks {
@@ -139,6 +175,8 @@ pub struct Hooks {
     pub on_test: Option<OnTest>,
     /// Called on the worker thread just before a test starts to run (after the cancel check): codeunit id and test name.
     pub on_start: Option<OnStart>,
+    /// Called on the thread that runs the request as each phase starts (`Hooks::phase_starts`).
+    pub on_phase: Option<OnPhase>,
     /// Set from outside: no test starts after it is set; the running one finishes.
     pub cancel: Option<Arc<AtomicBool>>,
     /// `al-runner debug` (ADR-048): the debugger of each test codeunit's session, attached after the install code ran.
@@ -209,10 +247,21 @@ impl std::fmt::Debug for Hooks {
         f.debug_struct("Hooks")
             .field("on_test", &self.on_test.is_some())
             .field("on_start", &self.on_start.is_some())
+            .field("on_phase", &self.on_phase.is_some())
             .field("cancel", &self.cancel.is_some())
             .field("debugger", &self.debugger.is_some())
             .field("halt", &self.halt.is_some())
             .finish()
+    }
+}
+
+impl Hooks {
+    /// Tells `on_phase` that `phase` starts, when `starts`; the moment, which the phase's time is measured from.
+    pub fn phase_starts(&self, starts: bool, phase: Phase) -> std::time::Instant {
+        if let (true, Some(h)) = (starts, &self.on_phase) {
+            h(phase);
+        }
+        std::time::Instant::now()
     }
 }
 

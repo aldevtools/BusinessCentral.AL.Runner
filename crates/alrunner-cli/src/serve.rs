@@ -1,9 +1,10 @@
 //! `al-runner serve` (ADR-028): the v2 server protocol on stdin and stdout, in this process. The compile of the
-//! last request is kept (`WarmCtx`), a test line is written as each test finishes, and `cancel` stops the run after the
-//! current test.
+//! last request is kept (`WarmCtx`), a test line is written as each test finishes, and `cancel` stops the running test
+//! and the run.
 
 use crate::args::{Command, TestArgs};
 use crate::run::{self, WarmCtx};
+use al_testrun::events::Phase;
 use serde_json::{Map, Value, json};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -20,6 +21,7 @@ const RUN_TESTS_FIELDS: &[&str] = &[
     "coverage",
     "perTestCoverage",
     "test",
+    "testsExact",
     "excludeTests",
     "excludeTestsExact",
     "testIsolation",
@@ -28,6 +30,7 @@ const RUN_TESTS_FIELDS: &[&str] = &[
     "captureValues",
     "iterationTracking",
     "announceStart",
+    "announcePhases",
     "serverUrl",
     "license",
     "companies",
@@ -57,6 +60,7 @@ const ENTRY_FIELDS: &[&str] = &[
     "id",
     "resources",
     "test",
+    "testsExact",
     "excludeTests",
     "excludeTestsExact",
     "testTimeoutSecs",
@@ -77,6 +81,30 @@ const EXECUTE_FIELDS: &[&str] = &[
 ];
 /// Fields v2 reads for another command only: accepted, with a warning.
 const OTHER_COMMAND: &[&str] = &["code"];
+/// The request fields of `listTests` (al-runner issue 10245).
+const LIST_TESTS_FIELDS: &[&str] = &["command", "sourcePaths", "packagePaths"];
+/// The wire format, as v2's (`protocolVersion` of a `runTests` summary and of `capabilities`).
+const PROTOCOL_VERSION: u32 = 2;
+/// What `capabilities` names (al-runner issue 10243): the protocol additions a client may check before it uses one, in
+/// the order they were added. A name stays as long as its addition does (ADR-028, amendment 2026-12-04).
+/// `testLineMessages`: `messages` on the `test` lines of `runTests` (al-runner issue 9984); `executeCodeWithSourcePaths`:
+/// `execute` with `code` and `sourcePaths` (issue 9987); `announcePhases`: the `runTests` field (issue 10244); `listTests`: the command (issue 10245);
+/// `cancelStopsRunningTest`: `cancel` stops the running test of a `runTests` (issue 10247); `testsExact`: the
+/// `runTests` field (issue 10248); `executeCompilationErrors`: `compilationErrors` on `execute` (issue 10250);
+/// `absoluteCompilationErrorFiles`: `file` in `compilationErrors` is absolute (issue 10251);
+/// `compileErrorsBeforeNoTest`: exit 6 is decided after the setup and the compile, so a setup error or exit 3 wins over it
+/// (issue 10252).
+const CAPABILITIES: &[&str] = &[
+    "testLineMessages",
+    "executeCodeWithSourcePaths",
+    "announcePhases",
+    "listTests",
+    "cancelStopsRunningTest",
+    "testsExact",
+    "executeCompilationErrors",
+    "absoluteCompilationErrorFiles",
+    "compileErrorsBeforeNoTest",
+];
 
 fn out(v: &Value) {
     let mut o = std::io::stdout().lock();
@@ -93,13 +121,15 @@ enum Input {
     Eof,
 }
 
-/// A run is in progress, and a `cancel` or the end of input asks it to stop after the current test.
+/// A run is in progress, and a `cancel` or the end of input asks it to stop (the running test too).
 #[derive(Default)]
 struct Flags {
     running: AtomicBool,
     cancel: Arc<AtomicBool>,
     /// The request asked for a `started` line, and it was not written yet.
     announce: AtomicBool,
+    /// The request in progress asked for a `phase` line as each phase starts (`announcePhases`).
+    phases: AtomicBool,
     /// The ids of the entries of the request in progress (`entries`), which its `test` lines carry.
     entry_ids: std::sync::Mutex<Vec<Value>>,
 }
@@ -179,6 +209,14 @@ pub fn serve(daemon: &[String]) -> Result<(), String> {
                 }
             })
         }),
+        on_phase: Some({
+            let flags = flags.clone();
+            Arc::new(move |p: Phase| {
+                if flags.phases.load(Ordering::SeqCst) {
+                    out(&phase_line(p));
+                }
+            })
+        }),
         login_replay,
         ..WarmCtx::default()
     };
@@ -215,6 +253,8 @@ pub fn serve(daemon: &[String]) -> Result<(), String> {
             }
             "runtests" => run_tests(&base, fields, &mut ctx, &flags),
             "execute" => execute(&base, fields, &mut ctx, &flags),
+            "listtests" => list_tests(&base, fields, &mut ctx),
+            "capabilities" => capabilities(fields),
             "" => error("a request needs a `command`"),
             other => error(format!("unknown command `{other}`")),
         }
@@ -329,17 +369,15 @@ fn request_args(base: &TestArgs, fields: &Map<String, Value>) -> Result<(TestArg
             return Err(format!("unknown field `{key}` for runTests"));
         }
     }
-    let sources = string_list(fields, "sourcePaths")?;
-    if sources.is_empty() {
-        return Err("`sourcePaths` needs at least one app folder".into());
-    }
     let mut a = base.clone();
-    a.apps = sources.into_iter().map(PathBuf::from).collect();
+    a.apps = source_paths(fields)?;
     a.package_caches
         .extend(string_list(fields, "packagePaths")?.into_iter().map(PathBuf::from));
     if let Some(t) = test_filter(fields)? {
         a.filters.push(t);
     }
+    // Al-runner issue 10248: `testsExact` is `--test-exact` for one request.
+    a.exact.extend(string_list(fields, "testsExact")?);
     a.excludes.extend(string_list(fields, "excludeTests")?);
     a.excludes_exact.extend(string_list(fields, "excludeTestsExact")?);
     if let Some(i) = fields.get("testIsolation").and_then(Value::as_str) {
@@ -473,6 +511,7 @@ fn request_args(base: &TestArgs, fields: &Map<String, Value>) -> Result<(TestArg
     if a.affected {
         for (set, field) in [
             (!a.filters.is_empty(), "test"),
+            (!a.exact.is_empty(), "testsExact"),
             (!a.excludes.is_empty(), "excludeTests"),
             (!a.excludes_exact.is_empty(), "excludeTestsExact"),
         ] {
@@ -521,6 +560,7 @@ fn entries_of(fields: &Map<String, Value>) -> Result<(Vec<run::Entry>, Vec<Value
     let list = v.as_array().ok_or("`entries` is a list of objects")?;
     for (field, why) in [
         ("test", "each entry has its own `test`"),
+        ("testsExact", "each entry has its own `testsExact`"),
         ("excludeTests", "each entry has its own `excludeTests`"),
         ("excludeTestsExact", "each entry has its own `excludeTestsExact`"),
         ("affectedOnly", "it is not supported with entries"),
@@ -570,6 +610,7 @@ fn entries_of(fields: &Map<String, Value>) -> Result<(Vec<run::Entry>, Vec<Value
         }
         entries.push(run::Entry {
             filters: test_filter(e)?.into_iter().collect(),
+            exact: string_list(e, "testsExact")?,
             excludes: string_list(e, "excludeTests")?,
             excludes_exact: string_list(e, "excludeTestsExact")?,
             resources,
@@ -627,6 +668,10 @@ fn run_tests(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, fl
     if let Err(e) = stop_groups_checked(&entries, args.stop_after_first_failure, args.stop_after_timeout) {
         return error(e);
     }
+    let phases = match flag(fields, "announcePhases") {
+        Ok(p) => p,
+        Err(e) => return error(e),
+    };
     if let Ok(mut v) = flags.entry_ids.lock() {
         v.clone_from(&ids);
     }
@@ -642,8 +687,13 @@ fn run_tests(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, fl
     ctx.used = None;
     ctx.timings = None;
     let started = std::time::Instant::now();
+    flags.phases.store(phases, Ordering::SeqCst);
+    if let Some(h) = &ctx.on_phase {
+        h(Phase::Setup);
+    }
     // A panic anywhere in a request ends the request, not the server; what is kept is dropped, as it may be inconsistent.
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run::test_with(&args, Some(ctx))));
+    flags.phases.store(false, Ordering::SeqCst);
     ctx.entries.clear();
     flags.running.store(false, Ordering::SeqCst);
     let cancelled = flags.cancel.swap(false, Ordering::SeqCst);
@@ -750,6 +800,75 @@ fn run_tests(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, fl
     }
 }
 
+/// The `phase` line of a phase that starts (`announcePhases`, al-runner issue 10244).
+fn phase_line(p: Phase) -> Value {
+    let mut line = json!({ "type": "phase", "phase": p.name() });
+    if let Phase::Compile { incremental: true } = p {
+        line["incremental"] = json!(true);
+    }
+    line
+}
+
+/// `capabilities` (al-runner issue 10243): the build and the protocol additions it has ([`CAPABILITIES`]).
+fn capabilities(fields: &Map<String, Value>) {
+    if let Some(k) = fields.keys().find(|k| *k != "command") {
+        return error(format!("unknown field `{k}` for capabilities"));
+    }
+    out(&json!({
+        "type": "capabilities",
+        "version": crate::version::VERSION,
+        "commit": crate::version::COMMIT,
+        "protocolVersion": PROTOCOL_VERSION,
+        "capabilities": CAPABILITIES,
+    }));
+}
+
+/// `sourcePaths` of `runTests` and `listTests`: the apps under test, at least one.
+fn source_paths(fields: &Map<String, Value>) -> Result<Vec<PathBuf>, String> {
+    let sources = string_list(fields, "sourcePaths")?;
+    if sources.is_empty() {
+        return Err("`sourcePaths` needs at least one app folder".into());
+    }
+    Ok(sources.into_iter().map(PathBuf::from).collect())
+}
+
+/// `listTests` (al-runner issue 10245): the tests of the apps under `sourcePaths`, found as a run finds them
+/// (`AppInput::test_codeunits`, the same scan), with where each procedure name starts; nothing is compiled or run. The
+/// apps are read through the server's kept apps, as a run reads them. `packagePaths` is accepted, as `runTests` takes
+/// it: tests of dependency apps are never run (ADR-013 decision 4), so it lists nothing.
+fn list_tests(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx) {
+    if let Some(k) = fields.keys().find(|k| !LIST_TESTS_FIELDS.contains(&k.as_str())) {
+        return error(format!("unknown field `{k}` for listTests"));
+    }
+    let read = source_paths(fields).and_then(|paths| {
+        string_list(fields, "packagePaths")?;
+        let inputs = crate::kept_apps::load(&paths, base.bc_version.as_deref(), Some(&mut ctx.apps))?;
+        crate::apps::distinct_ids(&inputs)?;
+        Ok(inputs)
+    });
+    let inputs = match read {
+        Ok(i) => i,
+        Err(e) => return error(e),
+    };
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let mut tests = Vec::new();
+    for input in &inputs {
+        for (file, text) in &input.source.files {
+            for t in al_testrun::discover::test_procedures(text) {
+                let mut line = crate::output::test_identity(t.codeunit, &t.codeunit_name, &t.name);
+                line.insert(
+                    "file".into(),
+                    json!(crate::coverage::label(&input.path, file, &cwd).absolute),
+                );
+                line.insert("line".into(), json!(t.line));
+                line.insert("column".into(), json!(t.column));
+                tests.push(Value::Object(line));
+            }
+        }
+    }
+    out(&json!({ "type": "tests", "tests": tests }));
+}
+
 /// Milliseconds, to a tenth.
 fn ms(d: std::time::Duration) -> f64 {
     (d.as_secs_f64() * 10_000.0).round() / 10.0
@@ -762,7 +881,7 @@ fn summary_head(doc: &Value, code: u8) -> Value {
         "exitCode": code,
         "passed": doc["passed"], "flagged": doc["flagged"], "failed": doc["failed"], "errors": doc["errors"],
         "notRun": doc["notRun"], "total": doc["total"],
-        "protocolVersion": 2,
+        "protocolVersion": PROTOCOL_VERSION,
     })
 }
 
@@ -1105,10 +1224,17 @@ fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flag
                 }
                 tests.push(Value::Object(line));
             }
-            if tests.is_empty() {
+            // Code that does not compile: the errors and the warning of a `runTests` summary (al-runner issue 10250).
+            let compile_errors = report.doc.get("compilationErrors");
+            if compile_errors.is_some() {
+                warnings.extend(report.warnings.iter().cloned());
+            } else if tests.is_empty() {
                 warnings.push("no codeunit with an OnRun trigger in the app".into());
             }
             let mut response = json!({ "exitCode": code_, "tests": tests });
+            if let Some(errors) = compile_errors {
+                response["compilationErrors"] = errors.clone();
+            }
             if cancelled {
                 response["cancelled"] = json!(true);
             }

@@ -42,6 +42,13 @@ yet: `tools/corpus_bump.sh` adds it to `oracle.toml` with the first bump whose c
 there before, and the runner reads every suite's app). `metrics/<major>/not-passing-isolation-disabled.txt` exist and are
 empty; the bump that adds the suite lists its cases that do not pass (`--list-new-cases`). It runs in the main environment under its own runner, so it adds no compile pass.
 
+The `install-session` suite (`tests/al-language-install-session`, corpus PR 1704, job "BC Install Session <ver>";
+oracle `<major>/junit-install-session.xml`, artifact `junit-al-language-install-session.xml`) is not in the table yet
+either: the bump adds it the same way, with the first pin that holds the app (runner issue 9979). The job publishes the
+main job's apps, then this test app, so it runs in the main environment like `onprem`.
+`metrics/<major>/not-passing-install-session.txt` exist and are empty until then. Every JUnit file a corpus CI run
+uploads has one row in `tools/corpus_bump_suites.py`; the bump refuses a file without a row.
+
 The `testlibraries` suite names `extra_apps` in `oracle.toml`: Microsoft's Tests-TestLibraries and Data
 Archive, which the corpus job installs although no test app declares them (corpus `.github/workflows/ci.yml`,
 job `test-testlibraries`). They change what AL code sees (the test runner runs codeunits 130301 and 130302 of

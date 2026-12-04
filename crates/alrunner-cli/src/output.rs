@@ -508,6 +508,18 @@ pub fn tdd_block(results: &[&TestResult], all: &[String]) -> Vec<String> {
     out
 }
 
+/// How a row of `tests[]` names its test: `name`, `codeunit`, `codeunitName`, `method`; also a test of serve's
+/// `listTests` (al-runner issue 10245).
+pub fn test_identity(codeunit: u32, codeunit_name: &str, test: &str) -> serde_json::Map<String, serde_json::Value> {
+    use serde_json::json;
+    let mut t = serde_json::Map::new();
+    t.insert("name".into(), json!(crate::run::qualified(codeunit, test)));
+    t.insert("codeunit".into(), json!(codeunit));
+    t.insert("codeunitName".into(), json!(codeunit_name));
+    t.insert("method".into(), json!(test));
+    t
+}
+
 /// One row of `tests[]` of the `--output-json` document, also the body of a `test` line of `al-runner serve`.
 pub fn json_row(
     codeunit: u32,
@@ -518,11 +530,7 @@ pub fn json_row(
     time: std::time::Duration,
 ) -> serde_json::Map<String, serde_json::Value> {
     use serde_json::json;
-    let mut t = serde_json::Map::new();
-    t.insert("name".into(), json!(format!("Codeunit{codeunit}.{test}")));
-    t.insert("codeunit".into(), json!(codeunit));
-    t.insert("codeunitName".into(), json!(codeunit_name));
-    t.insert("method".into(), json!(test));
+    let mut t = test_identity(codeunit, codeunit_name, test);
     let (status, message) = match outcome {
         Outcome::Pass => ("pass", None),
         Outcome::Fail(m) => ("fail", Some(m.clone())),

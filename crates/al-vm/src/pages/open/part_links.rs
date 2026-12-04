@@ -2,6 +2,29 @@ use super::*;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
+    /// The part facts shared by the OpenEdit pin and the trapped Card probe.
+    pub(in crate::pages) fn measured_new_empty_part_shape(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        self.engine.object_facts[object].page_type_lower() == "listpart"
+            && self.unextended_unsubscribed(st)
+            && self.declares(st, "onaftergetcurrrecord")
+            && !self.declares(st, "onnewrecord")
+            && self.page_editable(st)
+            && ["AutoSplitKey", "DelayedInsert"].iter().all(|name| {
+                effective_prop(&self.engine(), object, name)
+                    .is_ok_and(|v| v.is_none_or(|v| v.trim().eq_ignore_ascii_case("false")))
+            })
+    }
+
+    pub(in crate::pages) fn measured_new_part_link(&self, host: &St, control: usize) -> bool {
+        page_of(&self.engine, host).controls[control]
+            .part_link
+            .as_ref()
+            .is_some_and(|link| {
+                link.provider.is_none() && matches!(link.entries.as_slice(), [ir::LinkEntry::Field(_, _)])
+            })
+    }
+
     /// The blank line of a part that shows no row of an editable host, as the host opens or the part is linked afresh: the
     /// client runs the part's OnNewRecord three times, the link field validated before the first and the third
     /// (pages/parts/PartLineBeforeHostKey.al:672 PYB_OpenNew_Document_LogOnly `L.OnValidate(Document No.): |
@@ -54,30 +77,24 @@ impl Session {
                     .host
                     .clone()
                     .and_then(|(host, control)| host.upgrade().map(|host| (host, control)));
-                let measured = from_row
-                    && self.engine.object_facts[object].page_type_lower() == "listpart"
-                    && self.unextended_unsubscribed(st)
-                    && self.declares(st, "onaftergetcurrrecord")
-                    && !self.declares(st, "onnewrecord")
-                    && self.page_editable(st)
-                    && ["AutoSplitKey", "DelayedInsert"].iter().all(|name| {
-                        effective_prop(&self.engine(), object, name)
-                            .is_ok_and(|v| v.is_none_or(|v| v.trim().eq_ignore_ascii_case("false")))
-                    })
-                    && host.is_some_and(|(host, control)| {
+                let measured_part = from_row
+                    && self.measured_new_empty_part_shape(st)
+                    && host.as_ref().is_some_and(|(host, control)| {
+                        self.page_editable(host)
+                            && self.unextended_unsubscribed(host)
+                            && self.measured_new_part_link(host, *control)
+                    });
+                let measured = measured_part
+                    && host.as_ref().is_some_and(|(host, _)| {
                         self.engine.object_facts[host.borrow().object as usize].page_type_lower() == "card"
                             && host.borrow().test_open_edit()
-                            && self.page_editable(&host)
-                            && self.unextended_unsubscribed(&host)
-                            && page_of(&self.engine, &host).controls[control]
-                                .part_link
-                                .as_ref()
-                                .is_some_and(|link| {
-                                    link.provider.is_none()
-                                        && matches!(link.entries.as_slice(), [ir::LinkEntry::Field(_, _)])
-                                })
                     });
-                if !measured {
+                let local_trapped =
+                    host.filter(|(host, _)| measured_part && !measured && self.trapped_card_with_linked_parts(host));
+                if let Some((host, _)) = local_trapped {
+                    host.borrow_mut().trapped_empty_part_skipped = true;
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LocalTrappedCardEmptyPart);
+                } else if !measured {
                     return unsupported(
                         "OnAfterGetCurrRecord of an empty part while its host runs New() (whether and how often BC runs it is not pinned)",
                     );
@@ -272,11 +289,19 @@ impl Session {
     /// testpage/TestPageSubpagePartFieldLink.al, TestPageSubpagePartConstFilter.al,
     /// TestPageSubpagePartNewRecordInit.al:New_StampsTheLinkedFieldAndValidatesIt).
     pub(in crate::pages) fn stamp_from_filters(&mut self, st: &St, validate: bool) -> Result<(), Signal> {
+        self.stamp_from_filters_in(st, validate, StampOrder::FieldNo)
+    }
+
+    /// `stamp_from_filters`, the values validated in `order`.
+    fn stamp_from_filters_in(&mut self, st: &St, validate: bool, order: StampOrder) -> Result<(), Signal> {
         if !self.has_source(st) {
             return Ok(());
         }
         let engine = self.engine();
-        let (populate_all, stamped) = self.filter_stamps(st)?;
+        let (populate_all, mut stamped) = match order {
+            StampOrder::PrimaryKey => self.filter_stamps_with_handed_or_group(st)?,
+            StampOrder::FieldNo => self.filter_stamps(st)?,
+        };
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         // One validated value is pinned: the link field's OnValidate and table relation see the rest of the line as it
@@ -320,6 +345,10 @@ impl Session {
                     al_builtins::assumptions::Assumption::NewLineStampsAllBeforeValidating,
                 );
             }
+        }
+        if order == StampOrder::PrimaryKey {
+            let key = &table.keys[0];
+            stamped.sort_by_key(|(pos, _)| key.iter().position(|k| k == pos).unwrap_or(usize::MAX));
         }
         for (pos, v) in &stamped {
             rec.borrow_mut().fields[*pos] = v.clone();
@@ -403,14 +432,24 @@ impl Session {
     /// QT_ValPartDelayed_, :3665 QT_ValPartPlain_; :3937 QT_ValPartSplit_Empty_New_ThenType `log-new`). Callers use it only when
     /// `before` is the table's blank record; with another held row the xRec is not pinned and the line as stamped stays.
     pub(in crate::pages) fn stamp_from_filters_seen_as(&mut self, st: &St, before: Vec<Value>) -> Result<(), Signal> {
+        self.stamp_from_filters_seen_as_in(st, before, StampOrder::FieldNo)
+    }
+
+    /// `stamp_from_filters_seen_as`, the values validated in `order`.
+    pub(in crate::pages) fn stamp_from_filters_seen_as_in(
+        &mut self,
+        st: &St,
+        before: Vec<Value>,
+        order: StampOrder,
+    ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let handle = Rc::as_ptr(&rec) as usize;
         if self.validating.iter().any(|(h, _)| *h == handle) {
-            return self.stamp_from_filters(st, true);
+            return self.stamp_from_filters_in(st, true, order);
         }
         self.validating.push((handle, (before, None)));
         self.stamp_validating.push(handle);
-        let r = self.stamp_from_filters(st, true);
+        let r = self.stamp_from_filters_in(st, true, order);
         self.stamp_validating.retain(|h| *h != handle);
         self.validating.retain(|(h, _)| *h != handle);
         r
@@ -484,6 +523,7 @@ impl Session {
                     let mut p = probe.borrow_mut();
                     for &k in &table.keys[0][..table.keys[0].len() - 1] {
                         p.filters.push(al_builtins::filter::FieldFilter {
+                            typed_equal_ends: false,
                             lang: al_builtins::filter::filter_language(),
                             field: k,
                             expr: al_builtins::filter::FilterExpr::Range(
@@ -495,6 +535,7 @@ impl Session {
                     }
                     let lv = ops::convert(Value::Decimal(l), &ty)?;
                     p.filters.push(al_builtins::filter::FieldFilter {
+                        typed_equal_ends: false,
                         lang: al_builtins::filter::filter_language(),
                         field: last,
                         expr: al_builtins::filter::FilterExpr::Gt(lv),
@@ -588,4 +629,15 @@ impl Session {
         rec.borrow_mut().fields[last] = ops::convert(Value::Decimal(number), &ty)?;
         Ok(())
     }
+}
+
+/// The order the stamped filter values are validated in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::pages) enum StampOrder {
+    /// Field number order: a part's link values (`stamp_from_filters`).
+    FieldNo,
+    /// Primary key order: the open of a top-level page over an empty view (`empty_view_open.rs`; corpus PR 1873,
+    /// EmptyLookupValidate.al:1432 RunModal0_Rev_Empty_DocTypeThenNoFg0, key "No.", "Doc Type": `T.RVNo` before `T.RVDT`;
+    /// :1539 RunModal0_Rev_Empty_Both_NoFails: a failing "No." validates no later key field).
+    PrimaryKey,
 }

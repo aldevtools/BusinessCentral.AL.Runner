@@ -479,9 +479,6 @@ pub struct TranslationFile {
     /// The `state` of each unit of `units`, in the same order; empty when no unit has one.
     #[serde(default)]
     pub states: Vec<UnitState>,
-    /// The `maxwidth` attribute of each unit of `units`, in the same order; empty when no unit has one.
-    #[serde(default)]
-    pub max_widths: Vec<Option<u32>>,
 }
 
 impl TranslationFile {
@@ -495,11 +492,6 @@ impl TranslationFile {
         static ABSENT: UnitState = UnitState::Absent;
         let i = self.unit_index(id)?;
         Some((self.units[i].1.as_str(), self.states.get(i).unwrap_or(&ABSENT)))
-    }
-
-    /// The `maxwidth` of unit `id`, when the file gives a text for it and the unit has one.
-    pub fn max_width(&self, id: &str) -> Option<u32> {
-        self.max_widths.get(self.unit_index(id)?).copied().flatten()
     }
 
     /// The position of unit `id` in `units`.
@@ -2203,7 +2195,8 @@ pub(crate) fn shift_stmts(stmts: &mut [Stmt], by: u32) {
 pub struct Attribute {
     pub name: String,
     pub args: Vec<Const>,
-    /// The attribute as written (`[EventSubscriber(ObjectType::Table, ...)]`).
+    /// The attribute as written (`[EventSubscriber(ObjectType::Table, ...)]`), a multiline text literal `@'...'` written as its plain
+    /// counterpart (al-syntax `ast::plain_literals`).
     pub text: String,
     /// For an `EventSubscriber` attribute: the object its publisher name names, as the compile resolved it in the subscriber's
     /// file (al-sema `Workspace::subscriber_publisher`). [`PublisherRef::NotSubscriber`] for every other attribute.
@@ -2405,11 +2398,14 @@ pub enum Expr {
     /// implements the interface for the value's ordinal. `by_ordinal` has every declared
     /// ordinal of the enum (extensions included), already resolved through the value's own
     /// `Implementation` and the enum's `DefaultImplementation`; `unknown` is the
-    /// `UnknownValueImplementation` for ordinals the enum does not declare.
+    /// `UnknownValueImplementation` for ordinals the enum does not declare. `cast_index`: an ordinal with no value and no
+    /// `unknown` raises "Unable to cast enum ... to interface at index I." with this position of the interface in the
+    /// enum's `implements` list, not "Enum does not contain value N." (al-sema `lower/enum_lists_both.rs`).
     EnumImpl {
         value: Box<Expr>,
         by_ordinal: Vec<(i32, usize)>,
         unknown: Option<usize>,
+        cast_index: Option<u32>,
     },
     /// A control of the test page `page` evaluates to (`TP.Ctl`), by index
     /// into the page's control list (ADR-012).
