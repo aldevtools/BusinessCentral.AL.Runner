@@ -132,6 +132,25 @@ impl Session {
                             ),
                         };
                     }
+                    // A Boolean the record handed to Page.Run filters to one value, typed or as text, reads `1` or `0`
+                    // (assumption testfilter-boolean-record-filter-number).
+                    (RtType::Boolean, Some(e @ (FilterExpr::Range(Some(_), Some(_)) | FilterExpr::Eq(_))))
+                        if first.as_ref().map(|f| f.group) == Some(0) =>
+                    {
+                        let ends = match e {
+                            FilterExpr::Range(Some(a), Some(b)) => (a, b),
+                            FilterExpr::Eq(a) => (a, a),
+                            _ => unreachable!("matched above"),
+                        };
+                        if let (Value::Boolean(a), Value::Boolean(b)) = ends {
+                            if a == b {
+                                al_builtins::assumptions::assume(
+                                    al_builtins::assumptions::Assumption::TestFilterBooleanRecordFilterNumber,
+                                );
+                                return Ok(Value::Text(if *a { "1" } else { "0" }.to_string().into()));
+                            }
+                        }
+                    }
                     (RtType::Option(_), Some(FilterExpr::Range(Some(_), Some(_)))) => {
                         return unsupported("TestFilter.GetFilter of an Option field filtered by a value (not pinned)");
                     }
