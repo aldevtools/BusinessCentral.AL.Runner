@@ -41,6 +41,7 @@
 use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
 use super::insert_delete_cells::{CellReads, ExtLayout, layout_measured};
 use super::nested_validate::ProcXrec;
+use super::xrec_operation::{OwnTriggerWrite, XREC_AFTER_OWN_TRIGGER_WRITE};
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
 use crate::{Frame, Session};
@@ -111,6 +112,9 @@ pub(crate) struct LiveCall {
     touched: Rc<Cell<bool>>,
     /// A trigger changed the xRec it got (fields or view): which xRec a later trigger sees is not measured.
     changed: Cell<bool>,
+    /// The fields the table's own trigger left in its xRec, in the shape of `xrec_operation.rs` clause (3): the extension
+    /// triggers after it get them while no extension trigger changed them.
+    own_write: RefCell<Option<Vec<Value>>>,
     /// Some code of the table or of its extensions names xRec (`table_code_names_xrec`): only then can a served xRec be read.
     xrec_named: bool,
 }
@@ -337,6 +341,7 @@ impl Session {
             depth: self.call_stack.len(),
             touched,
             changed: Cell::new(false),
+            own_write: RefCell::new(None),
             xrec_named,
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
@@ -518,12 +523,20 @@ impl Session {
         for (o, r) in self.ext_triggers_in_order(t, name) {
             let miss = Self::call_miss_now(live, rec);
             let measured = miss.is_ok();
-            let x = if measured {
-                live.xrec(rec)
-            } else {
-                Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec())
+            let written = (!measured).then(|| Self::own_write_now(live, rec)).flatten();
+            let (x, mark) = match (miss, &written) {
+                (Ok(()), _) => (live.xrec(rec), XREC_OF_INSERT_DELETE_CALL),
+                (Err(_), Some(fields)) => {
+                    let x = Self::xrec_handle(rec, fields.clone());
+                    x.borrow_mut().filters = live.xfilters.clone();
+                    (x, XREC_AFTER_OWN_TRIGGER_WRITE)
+                }
+                (Err(m), None) => (
+                    Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec()),
+                    m.mark(),
+                ),
             };
-            x.borrow_mut().unpinned_buffer = Some(miss.map_or_else(ExtXrecMiss::mark, |()| XREC_OF_INSERT_DELETE_CALL));
+            x.borrow_mut().unpinned_buffer = Some(mark);
             if measured && !live.statement {
                 self.xrec_operation.note_delete_all_row_xrec();
             }
@@ -534,8 +547,32 @@ impl Session {
             if measured && !Self::xrec_as_given(live, &x) {
                 live.changed.set(true);
             }
+            if let Some(fields) = &written
+                && !holds(&x.borrow(), fields, &live.xview)
+            {
+                live.own_write.replace(None);
+            }
         }
         Ok(())
+    }
+
+    /// Whether a table extension trigger runs now whose xRec is the write of `xrec_operation.rs` clause (3) with exactly
+    /// `fields`: a Variant copy of that xRec read now reads the values that trigger's xRec has.
+    pub(super) fn own_write_running(&self, fields: &[Value]) -> bool {
+        self.ext_xrec_triggers > 0
+            && self.insert_delete_calls.borrow().iter().any(|c| {
+                c.own_write
+                    .borrow()
+                    .as_deref()
+                    .is_some_and(|w| fields_identical(w, fields))
+            })
+    }
+
+    /// The fields of `xrec_operation.rs` clause (3) an extension trigger of `live` gets now: what the table's own trigger left
+    /// in its xRec, while no unmeasured method ran on Rec and Rec's view is the view at the call.
+    fn own_write_now(live: &LiveCall, rec: &Rec) -> Option<Vec<Value>> {
+        let view_kept = !live.touched.get() && XrecView::of(&rec.borrow()).same(&live.view);
+        view_kept.then(|| live.own_write.borrow().clone()).flatten()
     }
 
     /// A record method on an xRec marked [`XREC_OF_INSERT_DELETE_CALL`] (`records.rs` `unpinned_buffer_op`): the reads the probe
@@ -627,6 +664,7 @@ impl Session {
         let Some(tr) = self.table_trigger(t, name) else {
             return Ok(());
         };
+        let served = call.is_some_and(|c| c.live.own_table && Self::call_measured_now(&c.live, rec));
         let x = self.insert_delete_table_xrec(call, at_call, rec, main);
         let x = x.as_ref();
         let before = call
@@ -651,6 +689,19 @@ impl Session {
             && !holds(&x.borrow(), &fields, &view)
         {
             c.live.changed.set(true);
+            let write = OwnTriggerWrite {
+                table: t.object as usize,
+                trigger: tr,
+                events: c.live.kind.events(),
+                depth: c.live.depth,
+                served: served && statement,
+                got: (&fields, &view),
+                left: &x.borrow(),
+                rec: &rec.borrow(),
+            };
+            if self.own_trigger_write_served(&write) {
+                c.live.own_write.replace(Some(x.borrow().fields.to_vec()));
+            }
         }
         Ok(())
     }

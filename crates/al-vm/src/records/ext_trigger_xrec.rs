@@ -94,7 +94,8 @@ pub(crate) enum ExtXrecMiss {
     RecTouched,
     XrecChanged,
     ViewChanged,
-    /// A procedure called on Rec while the trigger of a measured call runs, outside the chains `insert_delete_proc_xrec` serves.
+    /// A procedure called on Rec while the trigger of a measured call runs, outside the chains `insert_delete_proc_xrec` serves,
+    /// or while the trigger after a write of the table's own trigger to its xRec runs (`xrec_operation.rs` clause (3)).
     ProcOfTrigger,
 }
 
@@ -180,9 +181,12 @@ impl ExtXrecMiss {
 /// `OnBeforeInsert` or `OnBeforeDelete`, in a shape corpus PR 1611 does not measure.
 pub(crate) const XREC_AFTER_EXT_BEFORE_UNMEASURED: &str = "xRec in a table's OnInsert or OnDelete after a table extension's OnBeforeInsert or OnBeforeDelete, in a shape the corpus does not measure";
 
-/// Whether `why` is a mark of this module.
+/// Whether `why` is a mark of this module, or `xrec_operation.rs` `XREC_AFTER_OWN_TRIGGER_WRITE`, which every reader but
+/// `Session::gettable_xrec_copy` treats as an [`ExtXrecMiss`] mark.
 pub(crate) fn unmeasured_trigger_xrec(why: &str) -> bool {
-    ExtXrecMiss::is_mark(why) || why == XREC_AFTER_EXT_BEFORE_UNMEASURED
+    ExtXrecMiss::is_mark(why)
+        || why == XREC_AFTER_EXT_BEFORE_UNMEASURED
+        || why == super::xrec_operation::XREC_AFTER_OWN_TRIGGER_WRITE
 }
 
 /// Rec at an `Insert(true)` or `Delete(true)` call of the shape XebXRecAfterExtBeforeTrigger.al measures (`Start`,
@@ -387,18 +391,20 @@ impl Session {
 
     /// The mark of the xRec of a procedure called on `rc` (a record of table `table`) while a table extension's insert or delete
     /// trigger runs on it (`running_call_xrec.rs`), or `None` when none runs: the trigger's [`ExtXrecMiss`] mark, or
-    /// [`ExtXrecMiss::ProcOfTrigger`] in a measured call (the trigger's xRec marked `XREC_OF_INSERT_DELETE_CALL`). A counter
-    /// (`Session::ext_xrec_triggers`) keeps the scan off the calls made while no such trigger runs.
+    /// [`ExtXrecMiss::ProcOfTrigger`] in a measured call (the trigger's xRec marked `XREC_OF_INSERT_DELETE_CALL`) or after the
+    /// table's own trigger wrote the xRec (`XREC_AFTER_OWN_TRIGGER_WRITE`). A counter (`Session::ext_xrec_triggers`) keeps the
+    /// scan off the calls made while no such trigger runs.
     pub(super) fn ext_trigger_xrec_running(&self, table: usize, rc: &Rec) -> Option<&'static str> {
         if self.ext_xrec_triggers == 0 {
             return None;
         }
         let served = super::insert_delete_xrec::XREC_OF_INSERT_DELETE_CALL;
+        let written = super::xrec_operation::XREC_AFTER_OWN_TRIGGER_WRITE;
         self.running_xrecs(table, rc)
             .iter()
             .find_map(|(_, x)| match x.borrow().unpinned_buffer {
                 Some(w) if ExtXrecMiss::is_mark(w) => Some(w),
-                Some(w) if w == served => Some(ExtXrecMiss::ProcOfTrigger.mark()),
+                Some(w) if w == served || w == written => Some(ExtXrecMiss::ProcOfTrigger.mark()),
                 _ => None,
             })
     }

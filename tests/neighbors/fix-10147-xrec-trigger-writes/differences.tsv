@@ -1,0 +1,4 @@
+# key	entry
+NXW Tests::Insert_WriteFldC	ASSUMED xrec-insert-delete-call,xrec-one-per-operation (corpus PR 1876, XRecGapsTests.al:1630 Kept_Insert_ThenTriggerWrites)
+NXW Tests::Delete_WriteFldC	ASSUMED xrec-insert-delete-call,xrec-one-per-operation (corpus PR 1876, XRecGapsTests.al:1688 Kept_Delete_ThenTriggerWrites)
+NXW Tests::Insert_NoWrite	ASSUMED xrec-insert-delete-call,xrec-one-per-operation (main also flags ran-after-refused-step, ADR-083: there it runs after the not-run Insert_WriteFldC and Delete_WriteFldC; head no longer refuses them)
