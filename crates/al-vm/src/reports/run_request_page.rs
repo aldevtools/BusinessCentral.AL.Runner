@@ -60,6 +60,7 @@ impl Session {
             (inst, schema, args.get(1), args.len() == 1 && number.is_none())
         };
         self.request_ok_only_call(schema.object, pinned_call)?;
+        self.request_ext_triggers_call(schema.object, id == ids::REPORT_RUNREQUESTPAGE_1)?;
         // Only the empty string and the text this runtime produced are understood; how BC
         // loads a parameters string into the page is pinned only by its result
         // (reports/TestReportInstanceRunReqPage.al:SeededWithParameters_StillRunsTheHandler).

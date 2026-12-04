@@ -1,0 +1,31 @@
+# key	entry
+NRY Review R4 Neighbors::ASeed_RunRequestPage_SeededByLoCtlName	ASSUMED ext-request-control-unshown-base-variable,ran-after-refused-step (corpus PR 1937 ReportExtRequestPageMixedMirror.al :601)
+NRY Review R4 Neighbors::ASeed_RunRequestPage_SeededByVariableName	ASSUMED ext-request-control-unshown-base-variable,ran-after-refused-step (corpus PR 1937 ReportExtRequestPageMixedMirror.al :585)
+NRY Review R4 Neighbors::D_RunRequestPage_SeededByLoCtlName	REFUSED a parameter for the variable LoCtl, which no control of the request page shows
+NRY Review R4 Neighbors::D_RunRequestPage_SeededByVariableName	REFUSED the parameters text for request page control
+NRY Review R4 Neighbors::D_RunRequestPage_SetHiThenLo_Chain	ASSUMED ext-request-control-unshown-base-variable,ran-after-refused-step (corpus PR 1937 ReportExtRequestPageMixedMirror.al :1081, :1095, :1109, :1124; a chain of the single sets)
+NRY Review R4 Neighbors::D_RunRequestPage_SetLoThenHi_Chain	ASSUMED ext-request-control-unshown-base-variable,ran-after-refused-step (corpus PR 1937 ReportExtRequestPageMixedMirror.al :1081, :1095, :1109, :1124; a chain of the single sets)
+NRY Review R4 Neighbors::D_Run_SetHiThenLo_Chain	ASSUMED ext-request-control-unshown-base-variable,ran-after-refused-step (corpus PR 1937 ReportExtRequestPageMixedMirror.al :1081, :1095, :1109, :1124; a chain of the single sets)
+NRY Review R4 Neighbors::D_Run_SetLoThenHi_Chain	ASSUMED ext-request-control-unshown-base-variable,ran-after-refused-step (corpus PR 1937 ReportExtRequestPageMixedMirror.al :1081, :1095, :1109, :1124; a chain of the single sets)
+NRY Review R4 Neighbors::ESeed_RunRequestPage_SeededByLoCtlName	REFUSED a parameter for the variable LoCtl, which no control of the request page shows
+NRY Review R4 Neighbors::ESeed_RunRequestPage_SeededByVariableName	REFUSED the parameters text for request page control
+NRY Review R4 Neighbors::E_RunRequestPage_SetHiCtl_ListedEmpty	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1084-:1127, the higher id declared first and changing the run)
+NRY Review R4 Neighbors::E_RunRequestPage_SetLoCtl_Listed	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1084-:1127, the higher id declared first and changing the run)
+NRY Review R4 Neighbors::E_Run_SetHiCtl_Dead	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1084-:1127, the higher id declared first and changing the run)
+NRY Review R4 Neighbors::E_Run_SetLoCtl_Written	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1084-:1127, the higher id declared first and changing the run)
+NRY Review R4 Neighbors::F_RunRequestPage_SetHiCtl_ListedEmpty	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1169-:1212, the higher id declared first with a request page only)
+NRY Review R4 Neighbors::F_RunRequestPage_SetLoCtl_Listed	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1169-:1212, the higher id declared first with a request page only)
+NRY Review R4 Neighbors::F_Run_SetHiCtl_Dead	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1169-:1212, the higher id declared first with a request page only)
+NRY Review R4 Neighbors::F_Run_SetLoCtl_Written	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1169-:1212, the higher id declared first with a request page only)
+NRY Review R4 Neighbors::SA_HandlerLeavesOpen_Refused	REFUSED a SaveValues request page that a reportextension changing the run extends
+NRY Review R4 Neighbors::SA_OkClose_LowerIdStored	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1755)
+NRY Review R4 Neighbors::SB_OkClose_LowerIdStored	ASSUMED ext-request-control-unshown-base-variable,ran-after-refused-step (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1820)
+NRY Review R4 Neighbors::SBoth_OkClose_LowerIdStored	REFUSED a SaveValues request page that a reportextension changing the run extends
+NRY Review R4 Neighbors::SCRev_OkClose_LowerIdStored	ASSUMED ext-request-control-unshown-base-variable,ran-after-refused-step (corpus PR 1927 ReportExtRequestPageSharedVariable.al: the higher-id control is dead in the run; nothing stored, as on main)
+NRY Review R4 Neighbors::SC_OkClose_LowerIdStored	ASSUMED ext-request-control-unshown-base-variable,ran-after-refused-step (corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al :1885)
+NRY Review R4 Neighbors::SD_OkClose_LowerIdStored	REFUSED a SaveValues request page that a reportextension changing the run extends
+NRY Review R4 Neighbors::SE_OkClose_LowerIdStored	REFUSED a SaveValues request page that a reportextension changing the run extends
+NRY Review R4 Neighbors::SF_OkClose_LowerIdStored	REFUSED a SaveValues request page that a reportextension changing the run extends
+NRY Review R4 Neighbors::SFiles_OkClose_LowerIdStored	ASSUMED ext-request-control-unshown-base-variable,ran-after-refused-step (corpus PR 1927 ReportExtRequestPageSharedVariable.al: the higher-id control is dead in the run; nothing stored, as on main)
+NRY Review R4 Neighbors::SInt_OkClose_LowerIdStored	ASSUMED ext-request-control-unshown-base-variable,ran-after-refused-step (corpus PR 1927 ReportExtRequestPageSharedVariable.al: the higher-id control is dead in the run; nothing stored, as on main)
+NRY Review R4 Neighbors::STwoCtl_OkClose_LowerIdStored	ASSUMED ext-request-control-unshown-base-variable,ran-after-refused-step (corpus PR 1927 ReportExtRequestPageSharedVariable.al: the higher-id control is dead in the run; nothing stored, as on main)
