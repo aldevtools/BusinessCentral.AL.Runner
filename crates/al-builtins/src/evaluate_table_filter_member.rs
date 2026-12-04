@@ -71,9 +71,24 @@ pub(crate) enum QuotedBlank {
     NoBlankEnum,
 }
 
+/// The measured [`QuotedBlank`] cell of the value `''` (exactly) on an Option or Enum field `f`, `None` for every other value
+/// and field.
+pub(crate) fn quoted_blank_of(f: &crate::native::TableFilterField, value: &str) -> Option<QuotedBlank> {
+    use crate::value::RtType;
+    let is_enum = match f.ty {
+        RtType::Enum(_) => true,
+        RtType::Option(_) => false,
+        _ => return None,
+    };
+    match (&f.options, value) {
+        (Ok(Some(members)), "''") => quoted_blank(members, is_enum),
+        _ => None,
+    }
+}
+
 /// The measured [`QuotedBlank`] cell of `members` (ordinal, name, caption) on an Enum (`is_enum`) or Option field, `None` for
 /// every other list (the caller keeps the result it had before).
-pub(crate) fn quoted_blank(members: &[(i32, String, String)], is_enum: bool) -> Option<QuotedBlank> {
+fn quoted_blank(members: &[(i32, String, String)], is_enum: bool) -> Option<QuotedBlank> {
     let first = members.first()?;
     if first.0 == 0 && first.1 == " " && first.2 == " " {
         return Some(QuotedBlank::BlankMember);

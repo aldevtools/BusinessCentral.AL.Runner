@@ -1893,7 +1893,7 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
             }
             (Err(why), None) => return unsupported(why.clone()),
         };
-        if let Some(blank) = quoted_blank_member(f, value) {
+        if let Some(blank) = crate::evaluate_table_filter_member::quoted_blank_of(f, value) {
             let assume = || crate::assumptions::assume(crate::assumptions::Assumption::TablefilterQuotedBlankKept);
             match blank {
                 crate::evaluate_table_filter_member::QuotedBlank::BlankMember => {
@@ -1919,24 +1919,6 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
     conditions.sort_by_key(|(n, _)| *n);
     let joined = conditions.into_iter().map(|(_, s)| s).collect::<Vec<_>>().join(",");
     Ok(store_table_filter(a, &format!("{}: {joined}", def.name)))
-}
-
-/// The measured cell of the value `''` (exactly) on an Option or Enum field `f`
-/// ([`crate::evaluate_table_filter_member::quoted_blank`]), `None` for every other value and field.
-fn quoted_blank_member(
-    f: &crate::native::TableFilterField,
-    value: &str,
-) -> Option<crate::evaluate_table_filter_member::QuotedBlank> {
-    use crate::value::RtType;
-    let is_enum = match f.ty {
-        RtType::Enum(_) => true,
-        RtType::Option(_) => false,
-        _ => return None,
-    };
-    match (&f.options, value) {
-        (Ok(Some(members)), "''") => crate::evaluate_table_filter_member::quoted_blank(members, is_enum),
-        _ => None,
-    }
 }
 
 /// The filter `value` of a TableFilter condition on field `f` as the stored text gives it back, `Ok(Err(text))` with the error
