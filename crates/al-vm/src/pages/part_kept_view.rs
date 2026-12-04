@@ -21,7 +21,6 @@
 //! A part whose view still equals the kept one at the move, and every part on a host without OnAfterGetCurrRecord, keeps
 //! main's path.
 
-use super::page_run_close::PageRunCall;
 use super::parts::LINK_GROUP;
 use super::pinned_shape::{PartStep, TestCall};
 use super::state::KeptPartView;
@@ -45,6 +44,9 @@ impl Session {
     /// Part `st` asked for `CurrPage.Update(save)`: inside a control's OnValidate or an action of its top-level host, and
     /// outside a host move and the open, the part keeps the view its Rec holds now (see the module).
     pub(super) fn keep_part_view(&mut self, st: &St, save: bool) {
+        if self.host_move_running.is_some() || self.part_open_running {
+            return;
+        }
         let (host, _) = Self::tree_root(st);
         if Rc::ptr_eq(&host, st) || host.borrow().host.is_some() {
             return;
@@ -53,46 +55,46 @@ impl Session {
             let h = host.borrow();
             h.open && (h.control_onvalidate.is_some() || h.in_action)
         };
-        if !asked_by_host || self.host_move_running.is_some() || self.part_open_running {
-            return;
+        if asked_by_host {
+            let view = Self::view_outside_link(&self.page_rec(st).borrow());
+            st.borrow_mut().part_kept_view.keep(view, !save);
         }
-        let view = Self::view_outside_link(&self.page_rec(st).borrow(), !save);
-        st.borrow_mut().kept_view.keep(view);
     }
 
     /// A move of `host` makes part `child` (control `idx`) follow the link. When `host` declares OnAfterGetCurrRecord and the
     /// part's view outside the link differs from the one it kept, the kept view comes back, in the measured cells only;
-    /// elsewhere the move is refused.
-    pub(super) fn kept_view_at_host_move(&mut self, host: &St, idx: usize, child: &St) -> Result<(), Signal> {
-        let Some(kept) = child.borrow().kept_view.kept().cloned() else {
-            return Ok(());
-        };
-        if !self.declares(host, "onaftergetcurrrecord") {
-            return Ok(());
+    /// elsewhere the move is refused. Whether it came back: the caller then puts the link first (`kept_view_link_first`).
+    pub(super) fn kept_view_at_host_move(&mut self, host: &St, idx: usize, child: &St) -> Result<bool, Signal> {
+        if child.borrow().part_kept_view.kept().is_none() || !self.declares(host, "onaftergetcurrrecord") {
+            return Ok(false);
         }
         let rec = self.page_rec(child);
-        if Self::same_view_outside_link(&Self::view_outside_link(&rec.borrow(), kept.update_false), &kept) {
-            return Ok(());
-        }
-        if !self.kept_view_in_cell(host, idx, child, &kept)? {
+        let (kept, update_false) = {
+            let c = child.borrow();
+            let Some(kept) = c.part_kept_view.kept() else {
+                return Ok(false);
+            };
+            if Self::same_view_outside_link(&Self::view_outside_link(&rec.borrow()), kept) {
+                return Ok(false);
+            }
+            (kept.filters.clone(), c.part_kept_view.update_false())
+        };
+        if !(update_false && self.kept_view_in_cell(host, idx, child)) {
             return unsupported(REFUSAL);
         }
         assume(ENTRY);
         {
             let mut r = rec.borrow_mut();
             r.filters.retain(|f| f.group == LINK_GROUP);
-            r.filters.extend(kept.filters.iter().cloned());
+            r.filters.extend(kept);
         }
-        child.borrow_mut().kept_view.note_restored();
-        Ok(())
+        child.borrow_mut().part_kept_view.note_restored();
+        Ok(true)
     }
 
     /// After the part follows the new link, its link filters come before the kept ones: the part's `Filter.GetFilter` on the
-    /// link field reads the new row's value (`GoToRecord_CurrRecCard_RefillOnI1_FilterText_IsI2`).
+    /// link field reads the new row's value (`GoToRecord_CurrRecCard_RefillOnI1_PartFilterText`).
     pub(super) fn kept_view_link_first(&self, child: &St) {
-        if !child.borrow_mut().kept_view.take_order_pending() {
-            return;
-        }
         let rec = self.page_rec(child);
         let mut r = rec.borrow_mut();
         let (mut link, rest): (Vec<FieldFilter>, Vec<FieldFilter>) = std::mem::take(&mut r.filters)
@@ -111,7 +113,7 @@ impl Session {
         let (root, part) = Self::tree_root(st);
         let restored = {
             let r = root.borrow();
-            r.parts.iter().any(|(_, c)| c.borrow().kept_view.restored())
+            r.parts.iter().any(|(_, c)| c.borrow().part_kept_view.restored())
         };
         if !restored {
             return Ok(());
@@ -143,21 +145,15 @@ impl Session {
         }
     }
 
-    /// Whether the move is one the probe's cells measure: the host and the part are the probe's pages line for line, the host
-    /// opened on a measured route, and the test's calls since the open, the move last, are those of a cell.
-    fn kept_view_in_cell(&mut self, host: &St, idx: usize, child: &St, kept: &KeptPartView) -> Result<bool, Signal> {
-        if !kept.update_false || !self.kept_view_pages(host, idx, child) {
-            return Ok(false);
-        }
+    /// Whether the move is one the probe's cells measure: the host opened on a measured route, the test's calls since the
+    /// open, the move last, are those of a cell, and the host and the part are the probe's pages line for line.
+    fn kept_view_in_cell(&self, host: &St, idx: usize, child: &St) -> bool {
         let route = {
             let h = host.borrow();
             h.still_as_opened()
                 && h.cursor == Cursor::Row
                 && !h.draft
-                && (h.test_open_edit()
-                    || (h.caught_by_trap
-                        && !h.modal
-                        && h.trapped_run == Some(PageRunCall::VariableAfterSetTableViewAndSetRecord)))
+                && (h.test_open_edit() || h.trapped_run_after_view_and_record())
         };
         let move_measured = matches!(
             self.host_move_running,
@@ -165,17 +161,19 @@ impl Session {
                 || m == HostMove::moved(PageMethod::GoToKey)
                 || m == HostMove::moved(PageMethod::Next)
         );
-        Ok(route && move_measured && Self::part_steps(child).is_some_and(|s| steps_measured(&s)))
+        route
+            && move_measured
+            && Self::part_steps(child).is_some_and(|s| steps_measured(&s))
+            && self.kept_view_pages(host, idx, child)
     }
 
     /// The view of `rec` outside the link's filter group.
-    fn view_outside_link(rec: &al_builtins::value::RecordState, update_false: bool) -> KeptPartView {
+    fn view_outside_link(rec: &al_builtins::value::RecordState) -> KeptPartView {
         KeptPartView {
             filters: rec.filters.iter().filter(|f| f.group != LINK_GROUP).cloned().collect(),
             key: rec.key,
             ascending: rec.ascending,
             marked_only: rec.marked_only,
-            update_false,
         }
     }
 
