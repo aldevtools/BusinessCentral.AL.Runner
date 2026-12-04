@@ -920,13 +920,14 @@ impl Session {
             return Ok(());
         }
         if mode == PageMode::New && self.open_new_on_onopenpage_row(st)? {
-            // A NavigatePage over a temporary source whose OnOpenPage inserted its one row opens on that row as OpenEdit
-            // does (al-runner issue 7811; Microsoft's SMTP Account Auth Tests on page SMTP Account Wizard; not probed).
+            // A NavigatePage whose OnOpenPage inserted its rows opens on the row Rec stands on as OpenEdit does with that
+            // record (al-runner issue 7811; OpenNewTempOnOpenPageRow.al:525 NavTempTwo_OpenNew_SetValue_Close shows the
+            // second of two rows; corpus 4623dffc, not in the runner's pin yet).
             al_builtins::assumptions::assume(
                 al_builtins::assumptions::Assumption::OpenNewTempNavigatePageEditsInsertedRow,
             );
             st.borrow_mut().mode = PageMode::Edit;
-            return self.load_first_row(st, PageMode::Edit, with_record);
+            return self.load_first_row(st, PageMode::Edit, true);
         }
         if mode == PageMode::New {
             // corpus testpage/TestPageCreateModeNewRecordArgs.al:212-239: OnOpenPage, then
