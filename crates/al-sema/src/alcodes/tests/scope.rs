@@ -438,3 +438,73 @@ fn al0185_variable_of_an_unknown_enum_type() {
     // Without the platform app loaded the name may exist there: not judged.
     assert!(codes(&[src]).is_empty());
 }
+
+/// The messages (`CODE text`) of `main`, which depends on `z` only; `z` depends on `xb` (the stub of corpus PR 1939's
+/// shapes) and holds no object; `xb` depends on `xa` (the live table). `propagate` lists the apps whose
+/// `propagateDependencies` the caller knows.
+fn messages_through_z(vars: &str, body: &str, propagate: &[(&str, bool)]) -> Vec<String> {
+    use crate::workspace::AppKind;
+    let app = |id: &str, deps: &[&str], src: String| AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: deps.iter().map(|d| d.to_string()).collect(),
+        files: vec![(format!("{id}.al"), src)],
+    };
+    let stub_src = format!(
+        "table 50100 \"Probe Row\" {{ {SHAPE_MOVED} fields {{ field(1; Id; Integer) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}"
+    );
+    let user = format!("codeunit 50101 \"Probe User\" {{ {vars} }}").replace("BODY", body);
+    let apps = vec![
+        app("xa", &[], LIVE.to_string()),
+        app("xb", &["xa"], stub_src),
+        app("z", &["xb"], String::new()),
+        app("main", &["z"], user),
+    ];
+    let mut ws = Workspace::load_apps(apps, vec![AppKind::Workspace; 4], &Default::default());
+    ws.set_propagate_dependencies(propagate.iter().map(|&(id, p)| (id.to_string(), p)).collect());
+    let m = crate::members::build(&ws);
+    let r = crate::check::check(&ws, &m, &Catalog::load());
+    ws.diagnostics
+        .iter()
+        .chain(&r.diagnostics)
+        .filter(|d| d.code.starts_with("AL"))
+        .map(|d| format!("{} {}", d.code, d.message))
+        .collect()
+}
+
+// Corpus PR 1939, must-not-compile 4144 and 4145: an app on fixture V only, where V depends on fixture B with
+// `propagateDependencies: true` and B does not propagate A, sees the stub and not the live table: AL0797 for a Record by
+// name and for `Database::` by name. When `z` does not propagate (the app does not see the stub on BC) or its manifest
+// was not read, main's result: no AL0797.
+#[test]
+fn al0797_when_the_stub_app_is_seen_through_a_propagating_dependency() {
+    let shapes = [
+        (
+            "procedure P() var R: Record \"Probe Row\"; begin BODY end;",
+            "R.Id := 1;",
+        ),
+        (
+            "procedure P(): Integer begin BODY end;",
+            "exit(Database::\"Probe Row\");",
+        ),
+    ];
+    let through_z: &[(&str, bool)] = &[("xa", false), ("xb", false), ("z", true), ("main", false)];
+    for (vars, body) in shapes {
+        assert_eq!(
+            messages_through_z(vars, body, through_z),
+            vec![AL0797.to_string()],
+            "{vars}"
+        );
+    }
+    let z_closed: &[(&str, bool)] = &[("xa", false), ("xb", false), ("z", false), ("main", false)];
+    let z_unknown: &[(&str, bool)] = &[("xa", false), ("xb", false), ("main", false)];
+    for propagate in [z_closed, z_unknown] {
+        for (vars, body) in shapes {
+            let got = messages_through_z(vars, body, propagate);
+            assert!(
+                !got.iter().any(|m| m.starts_with("AL0797")),
+                "{propagate:?} {vars}: {got:?}"
+            );
+        }
+    }
+}

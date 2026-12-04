@@ -71,11 +71,11 @@ impl Workspace {
     }
 
     /// AL0797 for a reference to table `found` written in `file`, when the reference finds the Moved stub of a pair
-    /// ([`Self::moved_table_of_dependency`]) from an app that names the stub's app as a dependency and that BC does not
-    /// let see the live table's app ([`Self::sees_on_bc`]; assumption `moved-table-stub-of-dependency`, probe corpus PR
-    /// 1939, measured on BC 27, 28 and 29). Must-not-compile 4120 to 4122 and 4124 to 4132: an app on the stub's app
-    /// only; 4140 to 4143: no AL0797 for an app that sees the live app through an app with `propagateDependencies`.
-    /// `None` when the answer depends on an app whose manifest was not read: main's result.
+    /// ([`Self::moved_table_of_dependency`]) from an app that BC lets see the stub's app and not the live table's app
+    /// ([`Self::sees_on_bc`]; assumption `moved-table-stub-of-dependency`, probe corpus PR 1939, measured on BC 27, 28
+    /// and 29). Must-not-compile 4120 to 4122 and 4124 to 4132: an app on the stub's app only; 4144 and 4145: an app on
+    /// an app that propagates the stub's app; 4140 to 4143: no AL0797 for an app that sees the live app through an app
+    /// with `propagateDependencies`. `None` when the answer depends on an app whose manifest was not read: main's result.
     ///
     /// The text is `Table 'X' is moved. ` and then `Reason: R.` and `Tag: T.` for the stub's `ObsoleteReason` and
     /// `ObsoleteTag`, each when the stub sets it, joined by a space (4120 both, 4136 no reason, 4137 no tag, 4138
@@ -88,8 +88,7 @@ impl Workspace {
         })?;
         let from = self.files[file].app;
         let (stub_app, live_app) = (self.objects[stub].app, self.objects[live].app);
-        if !(self.declares_dependency(from, &self.apps[stub_app].id) && self.sees_on_bc(from, live_app) == Some(false))
-        {
+        if !(self.sees_on_bc(from, stub_app) == Some(true) && self.sees_on_bc(from, live_app) == Some(false)) {
             return None;
         }
         let text = |name: &str| Some(self.object_property(stub, name)?.trim_matches('\'').replace("''", "'"));
