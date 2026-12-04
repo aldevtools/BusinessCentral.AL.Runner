@@ -1,4 +1,4 @@
-//! The pages of the cells of `part_kept_view.rs`, line for line as `pinned_body.rs` renders them (corpus PR <PROBE_PR>,
+//! The pages of the cells of `part_kept_view.rs`, line for line as `pinned_body.rs` renders them (corpus PR 1924,
 //! pages/parts/PartRefillCurrRec.al, open; the reporter's repro of al-runner issue 10255 reads as the probe's card and part
 //! under other names). Name slots: `«T»` the host's table, `«P»` the part page, `«L»` the part's table, `«V»` the name of the
 //! Refill parameter. Entry point: `Session::kept_view_pages`.

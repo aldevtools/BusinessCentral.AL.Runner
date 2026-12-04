@@ -1,5 +1,5 @@
 //! A part's view kept from its own `CurrPage.Update(false)` that a control's OnValidate of its top-level host asked for, set
-//! back when the host, which declares OnAfterGetCurrRecord, moves (al-runner issue 10255; corpus PR <PROBE_PR>,
+//! back when the host, which declares OnAfterGetCurrRecord, moves (al-runner issue 10255; corpus PR 1924,
 //! pages/parts/PartRefillCurrRec.al, open, measured on BC 27.5, 28.5 and 29.0).
 //!
 //! On BC the part takes the filters its Rec holds when such an Update runs as its view. When the host moves, the host's
