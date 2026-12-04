@@ -93,7 +93,8 @@ const PROTOCOL_VERSION: u32 = 2;
 /// `runTests` field (issue 10248); `executeCompilationErrors`: `compilationErrors` on `execute` (issue 10250);
 /// `absoluteCompilationErrorFiles`: `file` in `compilationErrors` is absolute (issue 10251);
 /// `compileErrorsBeforeNoTest`: exit 6 is decided after the setup and the compile, so a setup error or exit 3 wins over it
-/// (issue 10252).
+/// (issue 10252); `testLineFrames`: `frames` on the `test` line of a failed test of `runTests`, and on a failed test
+/// of `execute` (issue 9985).
 const CAPABILITIES: &[&str] = &[
     "testLineMessages",
     "executeCodeWithSourcePaths",
@@ -104,6 +105,7 @@ const CAPABILITIES: &[&str] = &[
     "executeCompilationErrors",
     "absoluteCompilationErrorFiles",
     "compileErrorsBeforeNoTest",
+    "testLineFrames",
 ];
 
 fn out(v: &Value) {

@@ -5765,6 +5765,7 @@ fn capabilities_names_the_protocol_additions_and_the_build() {
             "executeCompilationErrors",
             "absoluteCompilationErrorFiles",
             "compileErrorsBeforeNoTest",
+            "testLineFrames",
         ]
     );
     s.send(json!({"command": "capabilities", "extra": 1}));
