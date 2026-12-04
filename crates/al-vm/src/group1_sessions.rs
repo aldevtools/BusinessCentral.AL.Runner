@@ -314,8 +314,8 @@ impl Group1Filters {
     }
 
     /// The read running is a worker's, on a record of table `table` whose group 1 filters it set itself while the test session
-    /// held no group 1 entry of that table: the shape BgTaskQueryCache.al:3391 measures (corpus PR 1495, merged, pinned by
-    /// the corpus bump to 4623dffc), also with filter group 1 among other groups (:4188 7710 filters, :4205 26214, :4226 and
+    /// held no group 1 entry of that table: the shape BgTaskQueryCache.al:3391 measures (corpus PR 1495, merged, measured by
+    /// corpus 4623dffc, next bump), also with filter group 1 among other groups (:4188 7710 filters, :4205 26214, :4226 and
     /// :4771 the key or a FlowField in group 1). In those runs the test session holds the entry an OnAfterLogin subscriber
     /// set on another table (tests/al-language-xapp-a/G1sXaInstall.al:116-124), which the worker starts without
     /// (BgTaskWorkerFilterGroup1.al:322-:471). Not a record that reads another record's filters.
