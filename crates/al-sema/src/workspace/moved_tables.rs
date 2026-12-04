@@ -1,11 +1,18 @@
 //! A table an app keeps as a stub after it moved the table to one of its dependencies (`ObsoleteState = Moved`).
 //!
 //! a workspace table kept as the `ObsoleteState = Moved` stub of a direct dependency's table (al-
-//! runner issue 7914): `alcodes::duplicate_ids` lets it compile, `pick_real` resolves to the
-//! dependency's table, `lower/assemble.rs` puts the assumption on `ir::Program::assumes` (marked for
-//! every test). Entry points: `moved_table_of_dependency`.
+//! runner issue 7914): `alcodes::duplicate_ids` lets it compile, `report_duplicates` drops the AR0001
+//! clash of the pair, `pick_real` resolves to the dependency's table, `lower/assemble.rs` puts the
+//! assumption on `ir::Program::assumes` (marked for every test). Entry points: `moved_table_of_dependency`.
 
-use super::{AppKind, ObjKind, Workspace};
+use super::{AppKind, Diagnostic, ObjKind, Workspace};
+
+/// An AR0001 clash of `object` with the earlier objects `with` (`Workspace::add_object`), reported as `diagnostic`.
+pub(super) struct Duplicate {
+    pub object: usize,
+    pub with: Vec<usize>,
+    pub diagnostic: Diagnostic,
+}
 
 impl Workspace {
     /// The value of the object-level property `name` of object `i`, as written (a text keeps its quotes). An object of a
@@ -30,7 +37,8 @@ impl Workspace {
     /// `moved-table-stub-of-dependency`, probe corpus PR 1363):
     /// - `i` is a table of a workspace app with `ObsoleteState = Moved`;
     /// - its `MovedTo` is the id of an app that `i`'s app names as a dependency, and that app is loaded as a dependency
-    ///   package (`AppKind::Dependency`); a `MovedTo` app that is itself a workspace app is not the measured pair;
+    ///   package or compiled from source in the same run (the stub's app compiles against it either way: corpus commit
+    ///   00450b0a, tests/al-language-xapp-b/app.json and MvXbMovedStub.al:6-12, both fixture apps compiled from source);
     /// - that app declares a table with the same id and the same name, without an `ObsoleteState` property.
     ///
     /// Microsoft's Base Application 28.4 and Business Foundation are such pairs (tables 231, 308, 309, 310, 1263).
@@ -56,9 +64,6 @@ impl Workspace {
         if !self.declares_dependency(o.app, moved_to) {
             return None;
         }
-        if self.kinds[app] != AppKind::Dependency {
-            return None;
-        }
         same_id.iter().copied().find(|&j| {
             let t = &self.objects[j];
             t.app == app && t.name.eq_ignore_ascii_case(&o.name) && self.object_property(j, "ObsoleteState").is_none()
@@ -68,5 +73,19 @@ impl Workspace {
     /// Whether any workspace table is the moved stub of a dependency's table ([`Self::moved_table_of_dependency`]).
     pub fn has_moved_table_stub(&self) -> bool {
         (0..self.objects.len()).any(|i| self.moved_table_of_dependency(i).is_some())
+    }
+
+    /// Pushes the AR0001 clashes `add_object` found, but not one whose every earlier object forms a moved stub pair
+    /// with its object ([`Self::moved_table_of_dependency`], either way round: the load order of the two apps is free).
+    pub(super) fn report_duplicates(&mut self, duplicates: Vec<Duplicate>) {
+        for d in duplicates {
+            let pair = |j: usize| {
+                self.moved_table_of_dependency(d.object) == Some(j)
+                    || self.moved_table_of_dependency(j) == Some(d.object)
+            };
+            if !d.with.iter().all(|&j| pair(j)) {
+                self.diagnostics.push(d.diagnostic);
+            }
+        }
     }
 }

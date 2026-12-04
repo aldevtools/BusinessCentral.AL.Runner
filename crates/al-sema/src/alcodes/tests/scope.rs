@@ -93,6 +93,85 @@ fn the_moved_stub_gives_way_to_the_dependency_table() {
     ));
 }
 
+/// The corpus fixture apps of the Moved stub pair, all compiled from source in one run (corpus commit 00450b0a,
+/// tests/al-language-xapp-a/MvXaLiveTable.al:6, tests/al-language-xapp-b/MvXbMovedStub.al:6-12): `xa` declares the
+/// table live, `xb` depends on `xa` and declares the stub, `main` depends on both and names the table. `stub_first`
+/// loads `xb` before `xa`. The diagnostics of every app, with the codes of the workspace load and of the check.
+fn source_pair_codes(stub_props: &str, stub_first: bool) -> (Workspace, Vec<String>) {
+    let app = |id: &str, deps: &[&str], src: String| AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: deps.iter().map(|d| d.to_string()).collect(),
+        files: vec![(format!("{id}.al"), src)],
+    };
+    let user = "codeunit 50101 \"Probe User\" { procedure P(): Integer var R: Record \"Probe Row\"; begin \
+                R.Get(7); exit(Database::\"Probe Row\"); end; }";
+    let live = app("xa", &[], LIVE.to_string());
+    let stub_app = app("xb", &["xa"], stub(stub_props, "Probe Row"));
+    let mut apps = if stub_first {
+        vec![stub_app, live]
+    } else {
+        vec![live, stub_app]
+    };
+    apps.push(app("main", &["xa", "xb"], user.to_string()));
+    let kinds = vec![crate::workspace::AppKind::Workspace; 3];
+    let ws = Workspace::load_apps(apps, kinds, &Default::default());
+    let m = crate::members::build(&ws);
+    let r = crate::check::check(&ws, &m, &Catalog::load());
+    let mut codes: Vec<String> = ws
+        .diagnostics
+        .iter()
+        .chain(&r.diagnostics)
+        .map(|d| d.code.to_string())
+        .collect();
+    codes.sort();
+    (ws, codes)
+}
+
+// Corpus commit 00450b0a (probe of assumption `moved-table-stub-of-dependency`, corpus PR 1363): the stub app compiles
+// against the live app, so a run that compiles both from source compiles the pair, and the app that depends on both
+// names one table (tests/al-language/table-objects/moved-tables/MvMovedTableTests.al:19, :29-30).
+#[test]
+fn the_moved_stub_compiles_when_both_apps_are_compiled_from_source() {
+    let moved = MOVED.replace("'dep'", "'xa'");
+    for stub_first in [false, true] {
+        let (ws, codes) = source_pair_codes(&moved, stub_first);
+        assert!(codes.is_empty(), "stub first {stub_first}: {}", codes.join(","));
+        let live_i = ws.objects.iter().position(|o| ws.apps[o.app].id == "xa").expect("live");
+        let stub_i = ws.objects.iter().position(|o| ws.apps[o.app].id == "xb").expect("stub");
+        assert_eq!(ws.moved_table_of_dependency(stub_i), Some(live_i));
+        let user = ws
+            .objects
+            .iter()
+            .position(|o| ws.apps[o.app].id == "main")
+            .expect("user");
+        let file = ws.objects[user].file;
+        for name in ["Probe Row", "50100"] {
+            assert!(matches!(
+                ws.resolve_ref(file, ObjKind::Table, &[name.to_string()]),
+                crate::workspace::Resolution::Found(i) if i == live_i
+            ));
+        }
+    }
+}
+
+// A live duplicate in the dependent app does not compile (must-not-compile 2149-table-id-of-dependency-app.al:1); nor does
+// a stub of another obsolete state, or one whose MovedTo names no app it depends on.
+#[test]
+fn a_duplicate_compiled_from_source_that_is_not_the_moved_stub_keeps_its_errors() {
+    for props in [
+        "",
+        "ObsoleteState = Pending; MovedTo = 'xa';",
+        "ObsoleteState = Moved; MovedTo = 'main';",
+    ] {
+        for stub_first in [false, true] {
+            let (_, codes) = source_pair_codes(props, stub_first);
+            assert!(codes.contains(&"AL0264".to_string()), "{props}: {}", codes.join(","));
+            assert!(codes.contains(&"AR0001".to_string()), "{props}: {}", codes.join(","));
+        }
+    }
+}
+
 const KIND: &str =
     "namespace Acme.Kinds; enum 50100 \"Widget Kind\" { Extensible = true; value(0; A) { } value(1; B) { } }";
 
@@ -156,43 +235,4 @@ fn al0185_variable_of_an_unknown_enum_type() {
     );
     // Without the platform app loaded the name may exist there: not judged.
     assert!(codes(&[src]).is_empty());
-}
-
-// Issue 7914 neighbor: the `MovedTo` app is a second workspace app (compiled from source in the same run), not a loaded
-// dependency package. Not the measured pair: main's AL0264 stays, in either order of the apps.
-#[test]
-fn al0264_kept_when_the_moved_to_app_is_a_workspace_app() {
-    for stub_first in [true, false] {
-        let stub_app = AppSource {
-            id: "a".into(),
-            name: "a".into(),
-            dependencies: vec!["dep".into()],
-            files: vec![("f.al".into(), stub(MOVED, "Probe Row"))],
-        };
-        let live_app = AppSource {
-            id: "dep".into(),
-            name: "dep".into(),
-            dependencies: vec![],
-            files: vec![("d.al".into(), LIVE.to_string())],
-        };
-        let apps = if stub_first {
-            vec![stub_app, live_app]
-        } else {
-            vec![live_app, stub_app]
-        };
-        let kinds = vec![crate::workspace::AppKind::Workspace; 2];
-        let ws = Workspace::load_apps(apps, kinds, &Default::default());
-        let stub_i = ws.objects.iter().position(|o| ws.apps[o.app].id == "a").expect("stub");
-        assert_eq!(ws.moved_table_of_dependency(stub_i), None, "stub first: {stub_first}");
-        assert!(!ws.has_moved_table_stub(), "stub first: {stub_first}");
-        let m = crate::members::build(&ws);
-        let r = crate::check::check(&ws, &m, &Catalog::load());
-        let codes: Vec<&str> = r
-            .diagnostics
-            .iter()
-            .map(|d| d.code)
-            .filter(|c| c.starts_with("AL"))
-            .collect();
-        assert_eq!(codes, vec!["AL0264"], "stub first: {stub_first}");
-    }
 }

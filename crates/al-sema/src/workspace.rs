@@ -678,6 +678,7 @@ impl Workspace {
                 }
             })
             .collect();
+        let mut duplicates = Vec::new();
         for ((ai, file_in_app, lazy, path, _), (file, added)) in inputs.into_iter().zip(parsed) {
             for e in &file.errors {
                 ws.diagnostics.push(Diagnostic {
@@ -721,7 +722,7 @@ impl Workspace {
                 });
             }
             for (ordinal, o) in file.objects.into_iter().enumerate() {
-                ws.add_object(ObjectSym {
+                duplicates.extend(ws.add_object(ObjectSym {
                     app: ai,
                     file: fi,
                     kind: o.kind,
@@ -738,7 +739,7 @@ impl Workspace {
                     scanned_layouts: o.layouts,
                     install: o.install,
                     manual_subscribers: o.manual_subscribers,
-                });
+                }));
             }
         }
         ws.apps.extend(apps);
@@ -747,6 +748,7 @@ impl Workspace {
         ws.usable_cache
             .extend((first_object..ws.objects.len()).map(|_| OnceLock::new()));
         ws.index_extensions_and_subscribers(first_object);
+        ws.report_duplicates(duplicates);
         if let Some(stored) = diagnostics {
             ws.diagnostics = stored;
             return;
@@ -1334,41 +1336,59 @@ impl Workspace {
         })
     }
 
-    fn add_object(&mut self, o: ObjectSym) {
+    /// Adds object `o` to the indexes. Returns its AR0001 clashes, each with the earlier objects it clashes with; the
+    /// caller reports them once every object is loaded (`report_duplicates`).
+    fn add_object(&mut self, o: ObjectSym) -> Vec<moved_tables::Duplicate> {
         let oi = self.objects.len();
         let file = self.files[o.file].path.clone();
+        let mut clashes = Vec::new();
         // The AL compiler has already vetted a dependency app; its clashes are not ours to report.
         let report = self.kinds[o.app] != AppKind::Dependency;
         if let Some(id) = o.id {
             let ids = self.by_id.entry((o.kind, id)).or_default();
             if !ids.is_empty() && report {
-                self.diagnostics.push(Diagnostic {
+                let diagnostic = Diagnostic {
                     file: file.clone(),
                     app: o.app,
                     offset: o.offset,
                     code: "AR0001",
                     message: format!("duplicate {} id {id}", o.kind.label()),
+                };
+                clashes.push(moved_tables::Duplicate {
+                    object: oi,
+                    with: ids.clone(),
+                    diagnostic,
                 });
             }
             ids.push(oi);
         }
         // One object of a kind per name in a module, and per name in a namespace.
         let names = self.by_name.entry((o.kind, o.name.to_lowercase())).or_default();
-        let clash = names.iter().any(|&j| {
-            let other = &self.objects[j];
-            other.app == o.app || eq_ns(&other.namespace, &o.namespace)
-        });
-        if clash && report {
-            self.diagnostics.push(Diagnostic {
+        let with: Vec<usize> = names
+            .iter()
+            .copied()
+            .filter(|&j| {
+                let other = &self.objects[j];
+                other.app == o.app || eq_ns(&other.namespace, &o.namespace)
+            })
+            .collect();
+        if !with.is_empty() && report {
+            let diagnostic = Diagnostic {
                 file,
                 app: o.app,
                 offset: o.offset,
                 code: "AR0001",
                 message: format!("duplicate {} name `{}`", o.kind.label(), o.name),
+            };
+            clashes.push(moved_tables::Duplicate {
+                object: oi,
+                with,
+                diagnostic,
             });
         }
         names.push(oi);
         self.objects.push(o);
+        clashes
     }
 
     /// Whether `app` is a dependency app that stands on a workspace app, directly or through other dependency apps
