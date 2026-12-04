@@ -22,7 +22,9 @@ enum SinceOpen {
     /// Nothing.
     #[default]
     Untouched,
-    /// It typed into the part before the part kept any view.
+    /// It typed into the part before the part kept any view: on the logging part, its `Line No.` or its link field set to
+    /// the host row's key (`SetTwice_LogPlainCard_PartWriteFirst_LogsSecondRefill`,
+    /// `SetTwice_LogPlainCard_PartLinkValueFirst_LogsSecondRefill`); another key renames the row, whose save refuses.
     EarlyWrite,
     /// It typed into the part after a keep, filtered it or called one of its actions.
     Touched,

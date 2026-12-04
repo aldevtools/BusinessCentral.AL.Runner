@@ -328,6 +328,23 @@ codeunit 69986 C
         exit(Seen + '|first=' + FirstOfLog(P) + ':' + PGPRCLog.Take());
     end;
 
+    // Not measured: another key typed into the part's link field before the field's first refill.
+    procedure PlainCardOtherKeySetTwice(): Text
+    var
+        P: TestPage "PG PRC Log Plain Card";
+        Seen: Text;
+    begin
+        OpenLogPlainCard(P);
+        Seen := 'open:' + PGPRCLog.Take();
+        P.Lines."Item No.".SetValue('I2');
+        Seen += '|other:' + PGPRCLog.Take();
+        P.RequiredQty.SetValue(5);
+        Seen += '|set:' + PGPRCLog.Take();
+        P.RequiredQty.SetValue(6);
+        Seen += '|set2:' + PGPRCLog.Take();
+        exit(Seen);
+    end;
+
     // Not measured: the part filtered by the test before the field's first refill, then the field set three times.
     procedure PlainCardFilteredSetThrice(): Text
     var
@@ -500,6 +517,18 @@ fn a_part_write_before_the_first_refill_still_shows_no_row_after_the_move() {
             "{OPEN_CURR}|same:|set:VAL(I1);RF(I1)[g4=I1,g0=];reset[g4=,g0=];n=1;|goto:AGR(I1);AGCR(I1);AGR(I2);\
              RF(I2)[g4=I1,g0=I1];reset[g4=,g0=];n=1;AGCR(I2);|first=no row:"
         )
+    );
+}
+
+/// Not measured: another key typed into the part's link field before the field's first refill (the cells type only the host
+/// row key, SetTwice_LogPlainCard_PartLinkValueFirst_LogsSecondRefill) is refused, as on main: the part's save of the row
+/// whose key changed is not pinned.
+#[test]
+fn another_key_in_the_part_link_field_before_the_first_refill_is_refused() {
+    let r = run_in(SRC, "C", "PlainCardOtherKeySetTwice");
+    assert!(
+        matches!(&r, Err(al_builtins::native::Signal::Unsupported(m)) if m.contains("a page saves a changed row that is no longer stored")),
+        "{r:?}"
     );
 }
 

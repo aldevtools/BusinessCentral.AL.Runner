@@ -33,9 +33,12 @@
 //!   `part-link-again-after-host-refill` on the logging cards' pages and route;
 //! - a test call that types into the part, filters it or runs its action marks what it holds as touched, since the last keep
 //!   and since the open; the part's own moves and reads leave it untouched (`note_kept_view_touch`, by `dirty_step.rs`). A
-//!   value typed into the part before its first keep changes nothing on the logging cards
-//!   (`SetTwice_LogPlainCard_PartWriteFirst_LogsSecondRefill`, `GoToRecord_LogCard_PartWriteFirst_RefillOnI1_LogsKeptView`), so the
-//!   link again and the logging card's kept view ask "untouched since the open but for such writes";
+//!   value typed into the part before its first keep changes nothing on the logging cards, in either of its controls: its
+//!   `Line No.` (`SetTwice_LogPlainCard_PartWriteFirst_LogsSecondRefill`,
+//!   `GoToRecord_LogCard_PartWriteFirst_RefillOnI1_LogsKeptView`) or its link field set to the host row's key
+//!   (`SetTwice_LogPlainCard_PartLinkValueFirst_LogsSecondRefill`, `GoToRecord_LogCard_PartLinkValueFirst_RefillOnI1_LogsKeptView`;
+//!   another key renames the part row, whose save refuses as on main), so the link again and the logging card's kept view ask
+//!   "untouched since the open but for such writes";
 //! - at the open of a host that declares OnAfterGetCurrRecord, the part gets the view it opened with back
 //!   (`opened_view_at_host_open`), and at a move it gets the kept view back, or the opened one where nothing was kept
 //!   (`kept_view_at_host_move`), before it follows the link (by `parts.rs` `sync_parts_with`). The kept view runs under
@@ -109,7 +112,8 @@ impl Session {
     /// (`SetTwice_QuietLogPlainCard_RefillOnI1_LogsSecondRefill` `set2:VAL(I1);RF(I1)[g4=I1,g0=]`), and there the refresh
     /// also drops the refill's own filters, which is not served (issue 10328): those pages keep main's path. Served only on
     /// the logging cards' pages and route, the host standing on the row it opened on, the part untouched since it opened but
-    /// for values typed into it before its first keep (`SetTwice_LogPlainCard_PartWriteFirst_LogsSecondRefill`); elsewhere
+    /// for values typed into it before its first keep (`SetTwice_LogPlainCard_PartWriteFirst_LogsSecondRefill`,
+    /// `SetTwice_LogPlainCard_PartLinkValueFirst_LogsSecondRefill`); elsewhere
     /// main's path, where the link stays cleared until the host moves.
     pub(super) fn link_again_after_host_validate(&mut self, host: &St) -> Result<(), Signal> {
         if host.borrow().host.is_some() || self.host_move_running.is_some() {
@@ -300,7 +304,8 @@ impl Session {
         };
         // GoToRecord_LogCard_RefillOnI1_LogsKeptView `first=no row`: the logging card measures GoToRecord on the trapped route
         // only, with the part untouched since it opened (its link came back after the field's refill, above), or typed into
-        // before the field's first refill (GoToRecord_LogCard_PartWriteFirst_RefillOnI1_LogsKeptView, the same log).
+        // before the field's first refill (GoToRecord_LogCard_PartWriteFirst_RefillOnI1_LogsKeptView and
+        // GoToRecord_LogCard_PartLinkValueFirst_RefillOnI1_LogsKeptView, the same log).
         let goto = self.host_move_running == Some(HostMove::moved(PageMethod::GoToRecord));
         let log_cell = || {
             Self::trapped_route(host)

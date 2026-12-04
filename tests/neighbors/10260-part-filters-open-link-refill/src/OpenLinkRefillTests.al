@@ -242,6 +242,67 @@ codeunit 80268 "NPF Tests"
         Expect('set:VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;|set2:VAL(I1);RF(I1)[g4=,g0=I1];reset[g4=,g0=];n=1;|set3:VAL(I1);RF(I1)[g4=,g0=I1];reset[g4=,g0=];n=1;', Seen);
     end;
 
+    // Review round 2 of PR 10320. PartRefillCurrRec.al SetTwice_LogPlainCard_PartLinkValueFirst_LogsSecondRefill (corpus PR
+    // 1953): the host row key typed into the part's link field before the field's first refill.
+    [Test]
+    procedure LogPlainCard_PartLinkValueFirst_SetTwiceOnI1_Log()
+    var
+        Card: TestPage "NPF Log Plain Card";
+        Seen: Text;
+    begin
+        Initialize();
+        OpenLogPlainCard(Card);
+        Seen := 'open:' + NPFLog.Take();
+        Card.Lines."Item No.".SetValue('I1');
+        Seen += '|link:' + NPFLog.Take();
+        Card.RequiredQty.SetValue(5);
+        Seen += '|set:' + NPFLog.Take();
+        Card.RequiredQty.SetValue(6);
+        Seen += '|set2:' + NPFLog.Take();
+        Expect(OpenPlainTok + '|link:|set:VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;|set2:VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;', Seen);
+    end;
+
+    // PartRefillCurrRec.al SetTwice_LogCard_PartLinkValueFirst_LogsSecondRefill (corpus PR 1953): the same on the logging card.
+    [Test]
+    procedure LogCard_PartLinkValueFirst_SetTwiceOnI1_Log()
+    var
+        Card: TestPage "NPF Log Card";
+        Seen: Text;
+    begin
+        Initialize();
+        OpenLogCard(Card);
+        Seen := 'open:' + NPFLog.Take();
+        Card.Lines."Item No.".SetValue('I1');
+        Seen += '|link:' + NPFLog.Take();
+        Card.RequiredQty.SetValue(5);
+        Seen += '|set:' + NPFLog.Take();
+        Card.RequiredQty.SetValue(6);
+        Seen += '|set2:' + NPFLog.Take();
+        Expect(OpenCurrTok + '|link:|set:VAL(I1);RF(I1)[g4=I1,g0=];reset[g4=,g0=];n=1;|set2:VAL(I1);RF(I1)[g4=I1,g0=I1];reset[g4=,g0=];n=1;', Seen);
+    end;
+
+    // PartRefillCurrRec.al GoToRecord_LogCard_PartLinkValueFirst_RefillOnI1_LogsKeptView (corpus PR 1953): the same, then the
+    // field on I1 and GoToRecord(I2).
+    [Test]
+    procedure LogCard_PartLinkValueFirst_RefillOnI1_GoToRecordI2_Log()
+    var
+        Card: TestPage "NPF Log Card";
+        Seen: Text;
+    begin
+        Initialize();
+        OpenLogCard(Card);
+        Seen := 'open:' + NPFLog.Take();
+        Card.Lines."Item No.".SetValue('I1');
+        Seen += '|link:' + NPFLog.Take();
+        Card.RequiredQty.SetValue(5);
+        Seen += '|set:' + NPFLog.Take();
+        Card.GoToRecord(Host('I2'));
+        Seen += '|goto:' + NPFLog.Take();
+        Seen += '|first=' + FirstOf(Card) + ':' + NPFLog.Take();
+        Expect(OpenCurrTok + '|link:|set:VAL(I1);RF(I1)[g4=I1,g0=];reset[g4=,g0=];n=1;|goto:AGR(I1);AGCR(I1);AGR(I2);RF(I2)[g4=I1,g0=I1];reset[g4=,g0=];n=1;AGCR(I2);|first=no row:', Seen);
+    end;
+
+    // Last of the codeunit, so no later test runs after its refusal (ran-after-refused-step).
     // PartRefillCurrRec.al GoToRecord_LogCard_RefillOnI1_ThenGoToRecordAgain_LogsRowTriggersAgain (corpus PR 1953): a GoToRecord onto the row
     // the card stands on reruns AGR(I1) with a refill, then AGR(I1), AGCR(I1), AGR(I2) with a refill; the runner runs none of
     // them on a stayed move, so it refuses.
