@@ -1,0 +1,10 @@
+# key	entry
+NPF Tests::LogCard_RefillOnI1_GoToRecordI2_Log	ASSUMED part-link-again-after-host-refill,part-opened-view-at-host-open,part-view-kept-at-host-move (corpus PR 1924, PartRefillCurrRec.al GoToRecord_LogCard_RefillOnI1_LogsKeptView; corpus PR 1953, open)
+NPF Tests::LogCard_NoRefillOnI1_GoToRecordI2_Log	ASSUMED part-opened-view-at-host-open (corpus PR 1924, PartRefillCurrRec.al GoToRecord_LogCard_NoRefillOnI1_LogsOpenView)
+NPF Tests::LogCard_NoRefillOnI1_GoToRecordI2_ThenSet_Log	ASSUMED part-opened-view-at-host-open (corpus PR 1953, open: PartRefillCurrRec.al GoToRecord_LogCard_NoRefillOnI1_ThenSetOnI2_Logs)
+NPF Tests::LogCard_OpenEdit_SetOnI1_Log	ASSUMED part-opened-view-at-host-open (corpus PR 1953, open: PartRefillCurrRec.al OpenEdit_LogCard_SetOnI1_Logs)
+NPF Tests::LogPlainCard_RefillOnI1_GoToRecordI2_Log	ASSUMED part-link-again-after-host-refill (corpus PR 1924, PartRefillCurrRec.al GoToRecord_LogPlainCard_RefillOnI1_LogsLastRefill; corpus PR 1953, open)
+NPF Tests::LogPlainCard_SetTwiceOnI1_Log	ASSUMED part-link-again-after-host-refill (corpus PR 1953, open: PartRefillCurrRec.al SetTwice_LogPlainCard_RefillOnI1_LogsSecondRefill)
+# Guards: the later steps are unmeasured and keep main's path; only the open runs through the opened view.
+NPF Tests::LogCard_NoRefillOnI1_NextToI2_ThenSet_KeepsMainsPath	ASSUMED part-opened-view-at-host-open (the open only; the Next and the field keep main's path)
+NPF Tests::LogCard_PartWrite_GoToRecordI2_ThenSet_KeepsMainsPath	ASSUMED part-opened-view-at-host-open (the open only; the touched part keeps main's path)
