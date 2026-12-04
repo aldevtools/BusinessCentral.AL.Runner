@@ -633,3 +633,10 @@ tableextension 50536 "NB M XBDMain M2" extends "NB ETO XBDMain"
         Log.Add('M2.AD=' + xRec.Name);
     end;
 }
+
+tableextension 50537 "NB M XSameAppB M1" extends "NB ETO XSameAppB"
+{
+    trigger OnInsert()
+    begin
+    end;
+}

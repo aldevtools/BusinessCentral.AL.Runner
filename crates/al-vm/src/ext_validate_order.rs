@@ -18,8 +18,8 @@
 //!   subscribers across apps (`dispatch::visit_orders`); where its readings that no probe tells apart give different orders
 //!   for the apps involved, the Validate is refused. Within each app of such a Validate only the pinned pair runs.
 //! - The table-level insert and delete triggers of extensions of two or more apps, one extension per app, run in that visit
-//!   order too, and so do OnBeforeInsert, OnAfterInsert and OnAfterDelete of two to four apps with any number of
-//!   extensions per app where every extension of the table declares the trigger, in object id order within an app (assumption
+//!   order too, and so do OnBeforeInsert, OnAfterInsert and OnAfterDelete with any number of extensions per app in two to
+//!   four apps where every extension of the table declares the trigger, in object id order within an app (assumption
 //!   `cross-app-table-ext-trigger-order`, `Session::ext_triggers_in_order`), and so do the insert,
 //!   modify, delete and rename triggers of a table placed as in `records/same_dep_cell.rs` (its own app first; assumption
 //!   `table-ext-same-dependency-app`); where its readings differ, where the order moves only extensions whose trigger body
@@ -134,15 +134,15 @@ impl Session {
     /// The table-level trigger `name` of the table extensions of `t` (`ext_triggers`, id order), in the order they run: the
     /// one place both runners (`run_ext_trigger`, `run_insert_delete_ext_trigger`) take them from.
     /// - One app: id order, flagged where `note_same_app_ext_order` says.
-    /// - Several apps, on an insert or delete trigger with one extension per app (two or more apps), or on OnBeforeInsert,
-    ///   OnAfterInsert or OnAfterDelete that every extension declares, any number per app (two to four apps): app by app
-    ///   in the visit order of Validate ([`agreed_visit_order`]), where its readings agree, id order within an app
-    ///   (assumption `cross-app-table-ext-trigger-order`, corpus PR 1812 XRecPartialDepTests.al header "Extensions of
-    ///   different apps run in the order XApp B, D, C", cells `DepSame3_*`; corpus PR 1802 XRecMsMultiAppsTests.al header
-    ///   and `Multi3_*`/`Multi4_*`: B, D, C, then the test app, whose extension ids are lower than B's;
-    ///   XRecMsMultiAppsTests.al:1877 and :1913, `Insert_True_XAOrder_SixApps` and `Delete_True_XAOrder_SixApps`: six apps
-    ///   M, B, D, C, the test app, F; several per app: [`Self::cross_app_order`]). Flagged only where that order differs
-    ///   from the id order for the
+    /// - Several apps, two or more, on an insert or delete trigger with one extension per app, or on OnBeforeInsert,
+    ///   OnAfterInsert or OnAfterDelete that every extension declares in two to four apps, any number per app: app by app in the visit
+    ///   order of Validate ([`agreed_visit_order`]), where its readings agree, id order within an app (assumption
+    ///   `cross-app-table-ext-trigger-order`, corpus PR 1812 XRecPartialDepTests.al header "Extensions of different apps
+    ///   run in the order XApp B, D, C", cells `DepSame3_*`; corpus PR 1802 XRecMsMultiAppsTests.al header and
+    ///   `Multi3_*`/`Multi4_*`: B, D, C, then the test app, whose extension ids are lower than B's;
+    ///   XRecMsMultiAppsTests.al:1877 and :1913, `Insert_True_XAOrder_SixApps` and `Delete_True_XAOrder_SixApps`: six
+    ///   apps M, B, D, C, the test app, F; several per app: [`Self::cross_app_order`]). Flagged only where that order
+    ///   differs from the id order for the
     ///   triggers whose body holds code ([`Self::order_of_code`]); else main's id order runs.
     /// - The table placed as in `records/same_dep_cell.rs`, on an insert, modify, delete or rename trigger every extension declares:
     ///   the same visit order, the table's own app first (assumption `table-ext-same-dependency-app`), flagged likewise.
@@ -160,25 +160,17 @@ impl Session {
         triggers
     }
 
-    /// Whether table-level trigger `name` of the extensions of `t` runs in an order a cell measures across apps
-    /// ([`Self::cross_app_order`]), or at most one extension declares it: the question the placement of
-    /// `records/insert_delete_xrec.rs` (`Session::placement_pinned`) asks for more than four extensions.
-    pub(crate) fn ext_trigger_order_measured(&self, t: &TableDef, name: &str) -> bool {
-        let triggers = self.ext_triggers(t, name);
-        triggers.len() <= 1 || self.cross_app_order(t, name, &triggers).is_some()
-    }
-
     /// `triggers` in the measured cross-app order of [`Self::ext_triggers_in_order`] with the assumption it runs through, or
     /// `None` (main's id order). Two kinds of order cell:
     /// - every app known, outside Microsoft's apps and not the table's app (XApp B, C, D and the test app; XApp A, which
-    ///   holds the tables, declares no extension; XApp M and F in the six-app cells) (`cross-app-table-ext-trigger-order`):
-    ///   on an insert or delete trigger with one extension per app, two or more apps, or on a trigger of
-    ///   [`MANY_PER_APP_TRIGGERS`] that every extension of the table declares, two to [`MOST_CROSS_APPS`] apps, more than
-    ///   one in some app: app by app, in object id order within an app, whatever the names, the id ranges of the apps and
-    ///   the table's app (corpus PR 1829 XRecMsTablesTests.al cells `Many8_*` and `Many10_*`; the probe of al-runner PR
-    ///   10249, corpus PR 1928, XRecExtOrderTests.al: two apps :40, three :83 and :126, one extension next to several
-    ///   :169 and :212, Territory :255, interleaved ids :302, four per app :345, names against ids :388, one each in B, D
-    ///   and C :431 and :485);
+    ///   holds the tables, declares no extension; XApp M and F in the six-app cells), two or more apps
+    ///   (`cross-app-table-ext-trigger-order`):
+    ///   on an insert or delete trigger with one extension per app, or, in two to [`MOST_CROSS_APPS`] apps, on a trigger of
+    ///   [`MANY_PER_APP_TRIGGERS`] that every extension of the table declares, more than one in some app: app by app, in object id order within an app, whatever
+    ///   the names, the id ranges of the apps and the table's app (corpus PR 1829 XRecMsTablesTests.al cells `Many8_*` and
+    ///   `Many10_*`; the probe of al-runner PR 10249, corpus PR 1928, XRecExtOrderTests.al:
+    ///   two apps :40, three :83 and :126, one extension next to several :169 and :212, Territory :255, interleaved ids
+    ///   :302, four per app :345, names against ids :388, one each in B, D and C :431 and :485);
     /// - the table placed as in `records/same_dep_cell.rs` (an extension in the table's own dependency app, XApp A), every
     ///   extension of the table declaring the trigger, on an insert, modify, delete or rename trigger (corpus PR 1812
     ///   XRecSameDepTests.al header "Order": XApp A, XApp B, the test app; cells `SameAB*`, `SameABM*`;
@@ -193,10 +185,10 @@ impl Session {
         apps.dedup();
         let app_as_measured =
             |&a: &usize| program.apps.get(a).is_some() && !self.of_microsoft_app(a as u32) && a != table_app;
-        let one_per_app = apps.len() >= 2 && apps.len() == triggers.len();
-        let cross_apps = (2..=MOST_CROSS_APPS).contains(&apps.len());
+        let cross_apps = apps.len() >= 2;
+        let one_per_app = cross_apps && apps.len() == triggers.len();
         let extensions = program.objects[table].table.as_ref().map_or(0, |s| s.extensions.len());
-        let several_in_an_app = cross_apps
+        let several_in_an_app = (2..=MOST_CROSS_APPS).contains(&apps.len())
             && apps.len() < triggers.len()
             && MANY_PER_APP_TRIGGERS.contains(&name)
             && triggers.len() == extensions;
@@ -350,8 +342,8 @@ const SAME_DEP_RENAME_TRIGGERS: [&str; 3] = ["OnBeforeRename", "OnRename", "OnAf
 /// al-runner PR 10249). OnInsert and OnDelete are measured there with one extension per app only (:586, :624).
 const MANY_PER_APP_TRIGGERS: [&str; 3] = ["OnBeforeInsert", "OnAfterInsert", "OnAfterDelete"];
 
-/// The most apps whose extensions of one table the cross-app cells run: four (corpus PR 1802 "XA XRM Multi4": XApp B, C, D
-/// and the test app).
+/// The most apps whose extensions of one table the cells run with several extensions in an app: four (corpus PR 1802 "XA XRM
+/// Multi4": XApp B, C, D and the test app). One extension per app is measured up to six apps.
 const MOST_CROSS_APPS: usize = 4;
 
 /// `apps` (indexes into `apps_of_program`) in the order BC visits them (`dispatch::visit_orders`), when every reading of that

@@ -421,13 +421,16 @@ codeunit 50060 "XO Hdr Test"
     (got, log)
 }
 
-/// Two extensions of one app that declare the same trigger: the xRec is the copy at the call in every app layout (corpus PR
-/// 1912 sets S and O1-O3 give the same xRec at every position, assumption `xrec-copy-at-call`); the trigger order stays
-/// main's (`ext_validate_order.rs` `ext_triggers_in_order`).
+/// Two OnAfterInsert extensions of the app under test next to one each in B, D and C on table 36 of Base Application's app
+/// id run app by app, in id order within the app, and each reads the caller's record as xRec: the probe of al-runner PR
+/// 10249, corpus PR 1928, XRecExtOrderTests.al Territory :255 (a Base Application table, two extensions per app in four
+/// apps, `x=` the record as the caller passed it) and XOneEach :431 (one each in B, D and C, two in the main app);
+/// assumptions `cross-app-table-ext-trigger-order` and `xrec-insert-delete-call`.
 #[test]
-fn two_extensions_of_one_app_on_one_trigger_of_a_microsoft_table_get_the_copy_at_the_call() {
+fn two_extensions_of_one_app_on_one_trigger_of_a_microsoft_table_run_in_app_order() {
     let (got, log) = stand_in_table(36, al_ir::BASE_APPLICATION_APP_ID, true, 2);
-    assert!(got.is_ok(), "{log}");
+    assert!(got.is_ok(), "{got:?} {log}");
+    assert_eq!(log, "B=CALLER;D=CALLER;C=CALLER;M1=CALLER;M2=CALLER;");
 }
 
 /// The measured layout (one declaring extension per app) on table 36 of Base Application's app id runs in the cells' order,
