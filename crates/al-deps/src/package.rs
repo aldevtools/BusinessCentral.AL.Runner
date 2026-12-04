@@ -31,6 +31,17 @@ pub struct Manifest {
     pub internals_visible_to: Vec<InternalsGrant>,
 }
 
+impl Manifest {
+    /// The declared dependencies and floors, as `ModuleInfo.Dependencies` reads them (`al_ir::ListedDependencies`).
+    pub fn listed_dependencies(&self) -> al_ir::ListedDependencies {
+        al_ir::ListedDependencies {
+            declared: self.dependencies.iter().map(|d| d.id.clone()).collect(),
+            platform: self.platform.is_some(),
+            application: self.application.is_some(),
+        }
+    }
+}
+
 /// One `<Module>` of a manifest's `<InternalsVisibleTo>`: the app id (lower case) and publisher it grants access to the
 /// package's internal members. alc 18.0.39.10160 accepts a subscriber of an internal event of System.app only from an
 /// app whose id and publisher both match one (any case); the app's name is not compared (`ivt-*` probe apps, issue 7853).

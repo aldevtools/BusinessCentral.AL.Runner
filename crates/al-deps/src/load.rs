@@ -307,6 +307,8 @@ pub struct DependencyApp {
     pub version: Version,
     pub path: PathBuf,
     pub role: Role,
+    /// The manifest's declared dependencies and floors, before the implied ones are added (`ModuleInfo.Dependencies`).
+    pub listed_dependencies: al_ir::ListedDependencies,
     /// With `Request::lazy_sources`, a package read lazily: `app.files` holds the paths and empty
     /// texts, and this reads a file and hashes the package (ADR-022, "pure tests").
     pub lazy: Option<al_sema::LazySource>,
@@ -903,6 +905,7 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
             version: manifest.version,
             path,
             role,
+            listed_dependencies: manifest.listed_dependencies(),
             lazy: lazy.map(|l| l.source),
             preprocessor_symbols: manifest.preprocessor_symbols.clone(),
             resources: extras.resources,

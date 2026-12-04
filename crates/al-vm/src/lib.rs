@@ -25,6 +25,7 @@ mod consistent_marks;
 mod decimal_column;
 mod get_key_value;
 mod lock_table_wait;
+mod module_dependencies;
 mod package_data;
 mod partial_gone;
 mod placeholder_files;
@@ -1849,16 +1850,14 @@ impl Session {
                 _ => None,
             }
         };
-        // The dependencies BC lists for the app; a read of them rests on an implied dependency where the list differs
-        // without them (`app_graph.rs`).
-        let list = |graph: crate::app_graph::View<'_>| graph.module_dependencies(index, !app.dependency);
-        let dependencies_assume = self.engine.events.apps.differs(list);
+        let (dependencies, dependencies_assume) =
+            crate::module_dependencies::module_dependencies(&self.engine.program.apps, &self.engine.events.apps, index);
         Some(al_builtins::value::ModuleInfoState {
             id: ops::parse_guid(&app.id)?,
             name: app.name.clone(),
             publisher: app.publisher.clone(),
             version,
-            dependencies: list(self.engine.events.apps.view_all()),
+            dependencies,
             synthesized: false,
             dependencies_assume,
         })
