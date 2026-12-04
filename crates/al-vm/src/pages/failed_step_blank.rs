@@ -6,8 +6,8 @@
 //!
 //! Entry points: `mark_failed_step_blank` (the control's OnValidate failed, `controls.rs`), `failed_step_reads_blank` (the
 //! control readers whose result the cells measure) and `failed_step_page_method` (the TestPage methods after the failure,
-//! `dirty_step.rs`). Every run passes `Assumption::NewLineFailedStepBlank` until the probe is pinned. A reader or method the
-//! cells do not measure keeps main's path.
+//! `dirty_step.rs`). The mark itself changes no result: each reader that serves a marked answer passes
+//! `Assumption::NewLineFailedStepBlank` until the probe is pinned. A reader or method the cells do not measure keeps main's path.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -45,7 +45,8 @@ impl Session {
         if !self.view_rows(&rec, 1)?.is_empty() {
             return Ok(());
         }
-        assume(Assumption::NewLineFailedStepBlank);
+        // No assumption here: the readers that serve a marked answer pass it (TestPagePageVarValidationError_Tests.al:59, :81
+        // read only main's ValidationErrorCount and GetValidationError after such an error).
         st.borrow_mut().failed_step_blank = true;
         Ok(())
     }
@@ -82,8 +83,12 @@ impl Session {
     /// cells measure: Value (StaleUpdateNewLine.al:1855 `after boom` `/:`), AssertEquals (:1855 `Actual = ''`, :1878),
     /// AsInteger and AsDecimal (:1990, :2012 `0`), SetValue (:1900 TestRowNotFound) and Editable (:2277 `No/Yes/Yes`).
     pub(super) fn failed_step_reads_blank(&self, st: &St, idx: usize) -> bool {
-        st.borrow().failed_step_blank
-            && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_))
+        let blank = st.borrow().failed_step_blank
+            && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_));
+        if blank {
+            assume(Assumption::NewLineFailedStepBlank);
+        }
+        blank
     }
 
     /// TestPage method `name` (`test_call`: the test calls it; otherwise page code's CurrPage call) on a page after the failed
@@ -106,16 +111,18 @@ impl Session {
             return None;
         }
         use PageMethod::{Expand, First, GoToKey, GoToRecord, Last, New, Next, Previous, Update};
-        match (test_call, name) {
-            (true, Next | First | Last | Previous | GoToRecord | GoToKey) => Some(Ok(Value::Boolean(false))),
-            (true, New) => Some(self.new_denied_error(st).and_then(Err)),
-            (true, Expand) => Some(Ok(Value::Null)),
+        let answer = match (test_call, name) {
+            (true, Next | First | Last | Previous | GoToRecord | GoToKey) => Ok(Value::Boolean(false)),
+            (true, New) => self.new_denied_error(st).and_then(Err),
+            (true, Expand) => Ok(Value::Null),
             (false, Update) => {
                 st.borrow_mut().failed_step_blank = false;
-                None
+                return None;
             }
-            _ => None,
-        }
+            _ => return None,
+        };
+        assume(Assumption::NewLineFailedStepBlank);
+        Some(answer)
     }
 
     /// The test's `Filter.SetFilter` with a filter text on a page after the failed step, whose view is left without rows: the page

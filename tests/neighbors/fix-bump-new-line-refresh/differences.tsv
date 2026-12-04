@@ -4,4 +4,3 @@ NL FS Neighbor Tests::Neighbor_EarlierWrite	ASSUMED new-line-failed-step-blank (
 NL FS Neighbor Tests::Neighbor_OtherPageCode	ASSUMED new-line-failed-step-blank (corpus PR 1944)
 NL FS Neighbor Tests::Reader_First	ASSUMED new-line-failed-step-blank (corpus PR 1944)
 NL FS Neighbor Tests::Reader_Next	ASSUMED new-line-failed-step-blank (corpus PR 1944)
-NL FS Neighbor Tests::Reader_UpdateFalseRefreshes	ASSUMED new-line-failed-step-blank (corpus PR 1944)
