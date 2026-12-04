@@ -43,7 +43,7 @@
 //! `refuse_row_access_on_part_left_by_its_view` (by `first_part_access`, which every test call on a
 //! part passes), `note_part_rows_read_by_test_filter`, `end_test_filter_steps_elsewhere`.
 
-use super::part_refill_pins::Cell;
+use super::part_refill_pins::{Cell, MeasuredWrite};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
@@ -75,7 +75,75 @@ pub(crate) enum Step {
     Last,
 }
 
+/// A test `SetValue` on a control of a part (`note_test_write_on_part`), kept until the part closes or opens again: the cells
+/// measured the writes the test made before the action (`writes_measured`).
+#[derive(Debug, Clone)]
+pub(crate) struct TestWrite {
+    control: usize,
+    value: Value,
+    /// The primary key of the part's row the write went to.
+    key: Vec<Value>,
+}
+
 impl Session {
+    /// Notes the test's `SetValue(args)` on control `target` of part `st` (`first_part_access`), for `writes_measured`.
+    pub(super) fn note_test_write_on_part(
+        &mut self,
+        st: &St,
+        target: &ControlTarget,
+        args: &[Value],
+    ) -> Result<(), Signal> {
+        let ControlTarget::Control(control) = *target else {
+            return Ok(());
+        };
+        // A part without a source table never reaches the gate (`note_part_update_left_view`).
+        if st.borrow().host.is_none() || !self.has_source(st) {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        let key = self.table(&rec)?.primary_key(&rec.borrow().fields);
+        let value = args.first().cloned().unwrap_or(Value::Null);
+        st.borrow_mut().test_writes.push(TestWrite { control, value, key });
+        Ok(())
+    }
+
+    /// The test's writes on part `st` since it opened are those of one test of `cell` (`Cell::writes`): none, or the one
+    /// `SetValue` the cell measured, on the single row held when the part's own `CurrPage.Update` was asked. Any other write, on
+    /// another row, of another control or value, or a second one, keeps the refusal.
+    fn writes_measured(&self, st: &St, cell: &Cell) -> bool {
+        let engine = self.engine();
+        let s = st.borrow();
+        let fits = |m: MeasuredWrite, w: &TestWrite| {
+            let held = s
+                .refresh
+                .update_left_view()
+                .is_some_and(|held| matches!(held.as_slice(), [k] if Self::same_key(k, &w.key)));
+            let name = &page_of(&engine, st).controls[w.control].name;
+            held && match m {
+                MeasuredWrite::OutOfTestFilter(control) => {
+                    control.eq_ignore_ascii_case(name)
+                        && matches!(&w.value, Value::Text(t) | Value::Code(t) if {
+                            let t = t.as_str();
+                            !t.is_empty()
+                                && t.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+                                && matches!(s.test_filters.as_slice(), [f] if f.field == cell.filter_field
+                                    && !f.text.eq_ignore_ascii_case(t))
+                        })
+                }
+                MeasuredWrite::True(control) => {
+                    control.eq_ignore_ascii_case(name) && matches!(w.value, Value::Boolean(true))
+                }
+            }
+        };
+        cell.writes
+            .iter()
+            .any(|measured| match (measured, s.test_writes.as_slice()) {
+                (None, []) => true,
+                (Some(m), [w]) => fits(*m, w),
+                _ => false,
+            })
+    }
+
     /// Sets the refresh request's `update_left_view` of part `st` to the keys of the held rows as its own `CurrPage.Update` is asked: the client holds
     /// rows read from the start of the view, the part reads its rows from that view, and the view now starts with other rows (or
     /// with more rows, when the held rows were the whole view).
@@ -199,6 +267,8 @@ impl Session {
     /// The Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al, corpus PR 1918, open) differ in one fact: the
     /// part's own `Refill` ends with `Rec.SetRange` on one value of the host's item after its `Rec.Reset()`, so their view holds
     /// that filter too (`Cell::code_filter`), a single value (`A..A`) in group 0 on another field than the test's, and no other.
+    /// Their tests also wrote the held row before the action (`writes_measured`): a code outside the test's filter into Component
+    /// No. on the Card (:784, :809), `true` into Selected on the Select Card (:713, :738); every other cell made no write.
     ///
     /// The cell, which the steps keep (`TestFilterReread::On`), when all of them hold.
     fn measured_reread(&mut self, st: &St) -> Result<Option<&'static Cell>, Signal> {
@@ -212,6 +282,9 @@ impl Session {
         let Some(cell) = self.refill_cell(&host, st) else {
             return Ok(None);
         };
+        if !self.writes_measured(st, cell) {
+            return Ok(None);
+        }
         let field = cell.filter_field;
         let rec = self.page_rec(st);
         let filtered = {

@@ -324,7 +324,9 @@ fn issue_10256_the_card_cells_find_the_filtered_row() {
 }
 
 /// A call or a fact no Card cell measured keeps the refusal: a move or read the cells did not make after the filter, another
-/// filter, a test call on the host between the filter and First, and a host the test did not open itself.
+/// filter, a test call on the host between the filter and First, a host the test did not open itself, and a write to the part
+/// before the action other than the one its cell made (a code inside the filter or in lowercase, another control, two writes,
+/// a write on the Round Card, Selected set to false, the Select Card without its write).
 #[test]
 fn issue_10256_shapes_no_card_cell_measured_stay_refused() {
     let list = outcomes(&format!("{CARD_PROBE}\n{CARD_NEIGHBORS}"), "LT PFU Neighbors");
@@ -338,8 +340,22 @@ fn issue_10256_shapes_no_card_cell_measured_stay_refused() {
         ("TestFilterOnItemNoToo", "First"),
         ("HostReadBetweenFilterAndFirst", "First"),
         ("HostRunByPageRun", "First"),
+        ("WriteKeepsTheRowInTheFilter", "First"),
+        ("WriteOfALowercaseCode", "First"),
+        ("TwoWrites", "First"),
+        ("WriteOnTheRoundCard", "First"),
+        ("SelectedSetToFalse", "First"),
+        ("SelectCardWithoutAWrite", "First"),
     ] {
         assert_refused(&list, name, how);
+    }
+    // A write to the key moves the row: the action's save of it refuses first, as on main.
+    match &outcome_of(&list, "WriteOnLineNo").1 {
+        Outcome::NotRun(why) => assert!(
+            why.contains("a page saves a changed row that is no longer stored"),
+            "{why}"
+        ),
+        other => panic!("WriteOnLineNo: expected a refusal, got {other:?}"),
     }
 }
 

@@ -47,6 +47,19 @@ pub(crate) struct Cell {
     pub(super) fact_reads: &'static [(&'static str, PageMethod)],
     /// Those reads right after the filter, before any move.
     pub(super) read_without_move: bool,
+    /// The writes the cell's tests made on the part before the action, one entry per measured shape: `None`, no write.
+    pub(super) writes: &'static [Option<MeasuredWrite>],
+}
+
+/// A test's `SetValue` on a control of the held row, the one write a cell measured before the action (`part_update_left_view.rs`
+/// `writes_measured`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MeasuredWrite {
+    /// On the control of the test's filter field, a code (capitals and digits) other than the filter's text: the row leaves the
+    /// test's filter (corpus PR 1918 :784 and :809, `'SEAT'` on Component No. filtered to `SADDLE`).
+    OutOfTestFilter(&'static str),
+    /// `true` on the control (corpus PR 1918 :713 and :738, Selected).
+    True(&'static str),
 }
 
 /// The reads of every probe cell after each move (the `Fact` of PartRefillTestFilter.al).
@@ -447,6 +460,7 @@ const CELLS: &[Cell] = &[
         value_reads: &[],
         fact_reads: PROBE_READS,
         read_without_move: true,
+        writes: &[None],
     },
     // :671 PartRefill_ListActionThenFilterFirst_FindsRefilledRow.
     Cell {
@@ -465,6 +479,7 @@ const CELLS: &[Cell] = &[
         value_reads: &[],
         fact_reads: PROBE_READS,
         read_without_move: false,
+        writes: &[None],
     },
     // :696 PartRefill_BackgroundTaskActionThenFilterFirst_FindsRefilledRow.
     Cell {
@@ -483,6 +498,7 @@ const CELLS: &[Cell] = &[
         value_reads: &[],
         fact_reads: PROBE_READS,
         read_without_move: false,
+        writes: &[None],
     },
     // :723 PartRefill_TriggerPartActionThenFilterFirst_FindsRefilledRow: Value of QtyText and Scope after First.
     Cell {
@@ -501,6 +517,7 @@ const CELLS: &[Cell] = &[
         value_reads: &["QtyText", "Scope"],
         fact_reads: PROBE_READS,
         read_without_move: false,
+        writes: &[None],
     },
     // PR 1475 PartRefill_TypedKeyTriggerPartActionThenFilterFirst_FindsRefilledRow: the filter on the key's second field; Value of
     // QtyText and Scope after First.
@@ -520,6 +537,7 @@ const CELLS: &[Cell] = &[
         value_reads: &["QtyText", "Scope"],
         fact_reads: PROBE_READS,
         read_without_move: false,
+        writes: &[None],
     },
     // The reporter's repro (issue 8537, green on Business Central 29.1): only the AsDecimal of Allocated Qty.
     Cell {
@@ -538,6 +556,7 @@ const CELLS: &[Cell] = &[
         value_reads: &[],
         fact_reads: &[("Allocated Qty.", PageMethod::AsDecimal)],
         read_without_move: false,
+        writes: &[None],
     },
     // Corpus PR 1534 PartRefill_StyledPartActionThenFilterFirst_FindsRefilledRow (al-runner issue 8704).
     Cell {
@@ -556,6 +575,7 @@ const CELLS: &[Cell] = &[
         value_reads: &[],
         fact_reads: PROBE_READS,
         read_without_move: false,
+        writes: &[None],
     },
     // The reporter's repro of issue 8704 (green on Business Central 29.1): only the AsDecimal of Allocated Qty.
     Cell {
@@ -574,6 +594,7 @@ const CELLS: &[Cell] = &[
         value_reads: &[],
         fact_reads: &[("Allocated Qty.", PageMethod::AsDecimal)],
         read_without_move: false,
+        writes: &[None],
     },
     // Corpus PR 1918 (al-runner issue 10256): the Card host opened with OpenEdit (:484) and OpenView (:507), and the
     // reporter's repro: a Value read of Component No. after First; also when the filtered row is the first of the refilled
@@ -594,6 +615,7 @@ const CELLS: &[Cell] = &[
         value_reads: &["Component No."],
         fact_reads: &[],
         read_without_move: false,
+        writes: &[None, Some(MeasuredWrite::OutOfTestFilter("Component No."))],
     },
     // Corpus PR 1918: the Round Card opened with OpenEdit (:550) and OpenView (:573): Value reads of Component No. and
     // Round after First, also when the filtered row is the first of the refilled view (:640).
@@ -613,6 +635,7 @@ const CELLS: &[Cell] = &[
         value_reads: &["Component No.", "Round"],
         fact_reads: &[],
         read_without_move: false,
+        writes: &[None],
     },
     // Corpus PR 1918: the Select Card (the Round Card's host over a part with an editable Selected that the test sets on the
     // held row before the action), opened with OpenEdit (:709) and OpenView (:734): Value reads of Component No., Round and Selected after
@@ -633,6 +656,7 @@ const CELLS: &[Cell] = &[
         value_reads: &["Component No.", "Round", "Selected"],
         fact_reads: &[],
         read_without_move: false,
+        writes: &[Some(MeasuredWrite::True("Selected"))],
     },
 ];
 

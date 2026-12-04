@@ -1,6 +1,7 @@
 // The shapes next to the Card cells of the probe (al-runner issue 10256): each sets up the measured shape (the test filters
 // the part and calls First, the host's action refills the part, the test sets its filter again) and changes one fact the cell
-// reads. No cell measured them, so main and the head refuse them alike.
+// reads, among them a write to the held row before the action that no cell made. No cell measured them, so main and the head
+// refuse them alike.
 codeunit 79078 "LT PFU Neighbors"
 {
     Subtype = Test;
@@ -123,6 +124,124 @@ codeunit 79078 "LT PFU Neighbors"
         Host."No." := 'KIT';
         Host.Insert();
         Page.Run(Page::"LT PFU Card", Host);
+    end;
+
+    local procedure WrittenThenRefilled(var Card: TestPage "LT PFU Card"; Value: Text)
+    begin
+        Open(Card);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Card.Lines.First();
+        Card.Lines."Component No.".SetValue(Value);
+        Card.UpdateLines.Invoke();
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Card.Lines.First();
+    end;
+
+    [Test]
+    procedure WriteKeepsTheRowInTheFilter()
+    var
+        Card: TestPage "LT PFU Card";
+    begin
+        WrittenThenRefilled(Card, 'SADDLE');
+    end;
+
+    [Test]
+    procedure WriteOfALowercaseCode()
+    var
+        Card: TestPage "LT PFU Card";
+    begin
+        WrittenThenRefilled(Card, 'seat');
+    end;
+
+    [Test]
+    procedure WriteOnLineNo()
+    var
+        Card: TestPage "LT PFU Card";
+    begin
+        Open(Card);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Card.Lines.First();
+        Card.Lines."Line No.".SetValue(30000);
+        Card.UpdateLines.Invoke();
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Card.Lines.First();
+    end;
+
+    [Test]
+    procedure TwoWrites()
+    var
+        Card: TestPage "LT PFU Card";
+    begin
+        Open(Card);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Card.Lines.First();
+        Card.Lines."Component No.".SetValue('SEAT');
+        Card.Lines."Component No.".SetValue('BELL');
+        Card.UpdateLines.Invoke();
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Card.Lines.First();
+    end;
+
+    [Test]
+    procedure WriteOnTheRoundCard()
+    var
+        Host: Record "LT PFU Host";
+        RoundLine: Record "LT PFU Round Line";
+        Card: TestPage "LT PFU Round Card";
+    begin
+        Host.DeleteAll();
+        RoundLine.DeleteAll();
+        Host."No." := 'KIT';
+        Host.Insert();
+        Card.OpenEdit();
+        Card.GoToRecord(Host);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Card.Lines.First();
+        Card.Lines."Component No.".SetValue('SEAT');
+        Card.UpdateLines.Invoke();
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Card.Lines.First();
+    end;
+
+    [Test]
+    procedure SelectedSetToFalse()
+    var
+        Host: Record "LT PFU Host";
+        SelectLine: Record "LT PFU Select Line";
+        Card: TestPage "LT PFU Select Card";
+    begin
+        Host.DeleteAll();
+        SelectLine.DeleteAll();
+        Host."No." := 'KIT';
+        Host.Insert();
+        Card.OpenEdit();
+        Card.GoToRecord(Host);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Card.Lines.First();
+        Card.Lines.Selected.SetValue(false);
+        Card.UpdateLines.Invoke();
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Card.Lines.First();
+    end;
+
+    [Test]
+    procedure SelectCardWithoutAWrite()
+    var
+        Host: Record "LT PFU Host";
+        SelectLine: Record "LT PFU Select Line";
+        Card: TestPage "LT PFU Select Card";
+    begin
+        Host.DeleteAll();
+        SelectLine.DeleteAll();
+        Host."No." := 'KIT';
+        Host.Insert();
+        Card.OpenEdit();
+        Card.GoToRecord(Host);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Card.Lines.First();
+        Card.UpdateLines.Invoke();
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Card.Lines.First();
     end;
 
     [PageHandler]
