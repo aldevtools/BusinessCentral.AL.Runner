@@ -32,3 +32,16 @@ enum 50604 "NB EX G"
     value(0; Draft) { Caption = 'Draft G EN'; }
     value(1; Plain) { Caption = 'Plain G EN'; }
 }
+
+// An enum with an enum extension in its own app (merged `Enum` unit) and one in a second app (NB EX M Main).
+enum 50605 "NB EX M"
+{
+    Extensible = true;
+    value(0; Draft) { Caption = 'Draft M EN'; }
+    value(1; Plain) { Caption = 'Plain M EN'; }
+}
+
+enumextension 50606 "NB EX M Own" extends "NB EX M"
+{
+    value(10; Own) { Caption = 'Own M EN'; }
+}

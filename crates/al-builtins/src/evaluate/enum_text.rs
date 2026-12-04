@@ -39,9 +39,10 @@ pub(super) fn enum_text(
     // Under a translation file (ADR-053 step 2) a translated caption, a member name and the source caption of a value the
     // file leaves untranslated are accepted; the source caption of a translated value is not
     // (corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate: `Vrijgegeven` true|1, `Released` false|0, `Rel` true|1, `Finished` true|2
-    // under 1043; al-runner issue 5772 under 2067). The ordinal of a value reads that value
-    // (corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch: `10` true|10 under 1043); an ordinal no value has, and the error a
-    // rejected text raises, are not pinned (ADR-053 P11).
+    // under 1043; al-runner issue 5772 under 2067). The ordinal step: the ordinal of a value reads that
+    // value (corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch: `10` true|10 under 1043, an extension value); the step reads no
+    // caption and no declaring app, so a base value and an enum no extension extends compose from it. An ordinal no value
+    // has, and the error a rejected text raises, are not pinned (ADR-053 P11).
     let mut forced = None;
     let source = c.enum_source_captions(*id);
     let translated_file = source.is_some();

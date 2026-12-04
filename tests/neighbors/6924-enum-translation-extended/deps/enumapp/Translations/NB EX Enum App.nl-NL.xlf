@@ -28,6 +28,17 @@
           <target>Draft G NL</target>
           <note from="Xliff Generator" annotates="general" priority="3">Enum NB EX G - EnumValue Draft - Property Caption</note>
         </trans-unit>
+        <trans-unit id="Enum 1361652872 - EnumValue 253238575 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Draft M NL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum NB EX M - EnumValue Draft - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 1361652872 - EnumValue 2052980562 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Own M EnumNL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum NB EX M - EnumValue Own - Property Caption</note>
+        </trans-unit>
+
       </group>
     </body>
   </file>

@@ -381,13 +381,16 @@ impl Session {
     }
 
     /// The app and XLIFF unit that give the caption of value `name` (`ordinal`) of enum `o`, which enum extensions extend:
-    /// a value the enum declares reads the enum's own app's unit, a value an extension adds reads its extension app's
-    /// `EnumExtension` unit (localization/enum-ext-xliff/RxXlStatusExtTests.al:77-101 for Format under 1043 and 2067,
-    /// :119-134 for Evaluate). Measured with the enum's app shipping a translation file of the language in force and the
-    /// extension app's file holding only its own unit; an extension app with no file of that language keeps its values'
-    /// source captions as any such app does (`translates_into`). `None` keeps the step 1 refusal: an enum app that does not
-    /// translate into the language (`only_foreign_translating_extensions_enum` decides those), an extension app whose
-    /// files cannot be listed or read, and one whose file has a unit of the extended enum itself (not measured).
+    /// a value the enum declares reads the enum's own app's unit, a value an extension in a second app adds reads that
+    /// app's `EnumExtension` unit (localization/enum-ext-xliff/RxXlStatusExtTests.al:77-101 for Format under 1043 and
+    /// 2067, :119-134 for Evaluate). Measured with the enum's app shipping a translation file of the language in force and
+    /// the extension app's file holding only its own unit; an extension app with no file keeps its values' source captions
+    /// as any app without a file does (ADR-053 step 1, `translates_into`). A value an extension in the enum's own app adds
+    /// reads the merged unit `Enum <enum> - EnumValue <value>` of that app, never its `EnumExtension` unit; an enum with a
+    /// same-app extension runs through the assumption `xliff-enum-ext-same-app-merged-unit`. `None` keeps the step 1
+    /// refusal: an enum app that does not translate into the language (`only_foreign_translating_extensions_enum` decides
+    /// those), an extension app in a second app whose files cannot be listed or read, and one whose file has a unit of the
+    /// extended enum itself (not measured).
     fn extended_enum_unit(&self, o: &al_ir::Object, ordinal: i32, name: &str) -> Option<(usize, String)> {
         let p = &self.engine.program;
         let language = al_builtins::format::FormatCtx::language(self);
@@ -395,19 +398,27 @@ impl Session {
             return None;
         }
         let enum_units = format!("{} - ", al_ir::xliff_part("Enum", &o.name));
+        let same_app = |e: &al_ir::Object| e.app == o.app;
         let measured = extensions_of(p, o).all(|e| {
-            p.apps.get(e.app as usize).is_some_and(|a| {
-                !translates_into(a, language)
-                    || (!a.translation_heads().is_empty()
-                        && a.translation_heads().iter().all(|f| f.error.is_none())
-                        && !read_files(a).any(|f| f.units.iter().any(|(k, _)| k.starts_with(&enum_units))))
-            })
+            same_app(e)
+                || p.apps.get(e.app as usize).is_some_and(|a| {
+                    !translates_into(a, language)
+                        || (!a.translation_heads().is_empty()
+                            && a.translation_heads().iter().all(|f| f.error.is_none())
+                            && !read_files(a).any(|f| f.units.iter().any(|(k, _)| k.starts_with(&enum_units))))
+                })
         });
         if !measured {
             return None;
         }
+        if extensions_of(p, o).any(same_app) {
+            // corpus PR 1929, localization/app-xliff/enum-ext-same-app/EnumExtSameApp.al:214-:269 (Format), :298-:398
+            // (Evaluate), 27.5, 28.5 and 29.0.
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffEnumExtSameAppMergedUnit);
+        }
         Some(
             match extensions_of(p, o).find(|e| e.enum_values.iter().any(|(v, _)| *v == ordinal)) {
+                Some(e) if same_app(e) => (o.app as usize, enum_value_unit("Enum", &o.name, name)),
                 Some(e) => (e.app as usize, enum_value_unit("EnumExtension", &e.name, name)),
                 None => (o.app as usize, enum_value_unit("Enum", &o.name, name)),
             },
