@@ -349,6 +349,7 @@ impl Session {
             s.errors = Vec::new();
             s.trigger_errors = Vec::new();
             s.blank_on_open = false;
+            s.reset_empty_open();
             s.refused = false;
             s.pending = None;
             s.result = None;
