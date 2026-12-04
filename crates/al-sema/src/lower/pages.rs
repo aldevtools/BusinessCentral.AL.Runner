@@ -502,22 +502,7 @@ impl Lowerer<'_> {
             // W3RpExtRequestPage.al:359-364 Bind_ExtControlOnBaseVariable_SetAlone, :381-383 and :402-404 for the two orders with
             // the base's own control). With no base control on the variable the value reaches the run (W3RpExtRequestPage.al:850
             // Run_NoBaseControl_ReachesTheRun `noCtl=4 noCtlText=abc`, :250 `hidden=abc`).
-            let shown_by_base = || {
-                let var = sec.args_raw().get(1).and_then(|a| crate::pages::plain_name(a));
-                layout.controls.iter().any(|b| {
-                    b.owner.is_none()
-                        && b.kind == ir::ControlKind::Field
-                        && b.section
-                            .args_raw()
-                            .get(1)
-                            .and_then(|a| crate::pages::plain_name(a))
-                            .is_some_and(|n| var.as_deref().is_some_and(|v| v.eq_ignore_ascii_case(&n)))
-                })
-            };
-            if matches!(binding, ir::Binding::BaseVar(_))
-                && self.in_run_changing_report_ext(raw.owner)
-                && shown_by_base()
-            {
+            if self.ext_mirror(&binding, raw.owner, layout, sec) {
                 props.push((ir::EXT_MIRROR_PROPERTY.to_string(), ir::PropVal::Lit("true".into())));
             }
             // Not measured: a field of a record variable, an array element, a call (`[` or `(` in the source as written).
@@ -972,6 +957,29 @@ impl Lowerer<'_> {
     }
 
     /// Whether `owner` is a reportextension that changes the run.
+    /// A control `sec` of `owner` with `binding` gets `ir::EXT_MIRROR_PROPERTY`: a control of a reportextension that changes
+    /// the run, bound to a variable of the base report that a field control of the base in `layout` shows too.
+    fn ext_mirror(
+        &self,
+        binding: &ir::Binding,
+        owner: Option<usize>,
+        layout: &crate::pages::Layout,
+        sec: &ast::Section,
+    ) -> bool {
+        let source = |s: &ast::Section| s.args_raw().get(1).and_then(|a| crate::pages::plain_name(a));
+        let var = source(sec);
+        let base_shows = || {
+            layout.controls.iter().any(|b| {
+                b.owner.is_none()
+                    && b.kind == ir::ControlKind::Field
+                    && source(&b.section)
+                        .zip(var.as_deref())
+                        .is_some_and(|(n, v)| v.eq_ignore_ascii_case(&n))
+            })
+        };
+        matches!(binding, ir::Binding::BaseVar(_)) && self.in_run_changing_report_ext(owner) && base_shows()
+    }
+
     fn in_run_changing_report_ext(&self, owner: Option<usize>) -> bool {
         owner.is_some_and(|e| {
             self.ws.objects[e].kind == ObjKind::ReportExtension && crate::reports::changes_a_run(&self.ws.object_ast(e))

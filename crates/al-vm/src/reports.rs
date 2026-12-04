@@ -484,39 +484,10 @@ impl Session {
             ids::REPORT_RUN_1 | ids::REPORT_RUNMODAL_1 => {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::StopsTakingDeferred)?;
                 self.run_of_running_instance(id, &inst)?;
-                // An instance that already ran (one a variable gave up after its Run) cannot run again, and the attempt resets it
-                // (reports/runtime/P141ThisStored.al:P141_StoredAfterRun_RunAgain: the error, then a blank marker).
-                if id == ids::REPORT_RUN_1
-                    && self
-                        .report
-                        .report_executed
-                        .iter()
-                        .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst)))
-                {
-                    self.report_clear(&inst);
-                    return Err(running::already_run());
-                }
-                // A variable whose RunModal ran to its end cannot RunModal again: the error, and nothing runs
-                // (reports/request-page/P105TotArray.al:97-105). A Run after it is not pinned.
-                // The refused RunModal resets the instance: its globals and data item filters read as fresh
-                // (reports/layouts-saveas/TnSaveValuesBodyFilters.al:251-272, `ran=No parent=[] child=[]`).
-                if self.report_run_modal_done_on(&inst) {
-                    if id == ids::REPORT_RUNMODAL_1 {
-                        // The bare `RunModal()` in a procedure of the instance leaves it as it is: its globals read back
-                        // after the error (reports/runtime/Y40BareReportRun.al:252,
-                        // Y40_BareRunModal_SecondCallOnSameVariable, corpus master ac3499d6: `found=Yes visited=2`).
-                        if !Rc::ptr_eq(&running, &inst) {
-                            self.report_clear(&inst);
-                        }
-                        return Err(running::already_run());
-                    }
-                    return unsupported("Report.Run on a report variable after its RunModal (not pinned)");
-                }
+                self.variable_run_again(id, &inst, &running)?;
                 let schema = self.report_schema(&inst)?;
                 let window = self.clientless_request_page_guard(Self::report_shows_page(&inst, &schema)?, &schema)?;
-                if window {
-                    self.request_ext_triggers_call(schema.object, true)?;
-                }
+                self.request_ext_triggers_call(schema.object, window)?;
                 let result = if quit {
                     Ok(())
                 } else {

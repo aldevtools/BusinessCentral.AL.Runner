@@ -488,10 +488,7 @@ pub(crate) fn build_shared<'a>(
                             ws.resolve_ref(o.file, ObjKind::Table, &crate::types::property_object_parts(&t))
                         {
                             table_of[oi] = Some(t);
-                            page_temporary[oi] = rp.properties().any(|p| {
-                                p.name().eq_ignore_ascii_case("SourceTableTemporary")
-                                    && p.value_text().trim().eq_ignore_ascii_case("true")
-                            });
+                            page_temporary[oi] = source_table_temporary(&rp);
                         }
                     }
                 }
@@ -635,12 +632,7 @@ pub(crate) fn build_shared<'a>(
         }
         // `SourceTableTemporary = true` gives the request page a temporary `Rec`: empty at OnOpenPage, and what it inserts stays out
         // of the table (reports/request-page/YRequestPageTests.al:99-113).
-        page_temporary[oi] = request_section.as_ref().is_some_and(|s| {
-            s.properties().any(|p| {
-                p.name().eq_ignore_ascii_case("SourceTableTemporary")
-                    && p.value_text().trim().eq_ignore_ascii_case("true")
-            })
-        });
+        page_temporary[oi] = request_section.as_ref().is_some_and(source_table_temporary);
         // Triggers on the run-changing extensions' request pages in a shape pinned for one app (`ext_request_triggers`).
         let ext_triggers = pinned.is_none()
             && super::ext_request_triggers::admitted(ws, oi, &obj, request_section.as_ref(), &exts, &changing_here);
@@ -2659,6 +2651,13 @@ fn sorted_diagnostics(d: &[crate::workspace::Diagnostic]) -> Vec<crate::workspac
     let mut d = d.to_vec();
     d.sort_by(|a, b| (&a.file, a.app, a.offset).cmp(&(&b.file, b.app, b.offset)));
     d
+}
+
+/// The request page `s` states `SourceTableTemporary = true`.
+fn source_table_temporary(s: &ast::Section) -> bool {
+    s.properties().any(|p| {
+        p.name().eq_ignore_ascii_case("SourceTableTemporary") && p.value_text().trim().eq_ignore_ascii_case("true")
+    })
 }
 
 #[cfg(test)]

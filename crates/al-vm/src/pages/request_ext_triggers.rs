@@ -25,10 +25,10 @@ impl Session {
         ))
     }
 
-    /// A call that shows report `object`'s page: refused on a report variable (`variable`), whose extensions may hold state
-    /// from an earlier call of a procedure of theirs or an earlier run.
-    pub(crate) fn request_ext_triggers_call(&self, object: usize, variable: bool) -> Result<(), Signal> {
-        if self.request_ext_triggers(object) && variable {
+    /// A call of report `object`: refused when it is a call on a report variable that shows the page (`variable_page`), whose
+    /// extensions may hold state from an earlier call of a procedure of theirs or an earlier run.
+    pub(crate) fn request_ext_triggers_call(&self, object: usize, variable_page: bool) -> Result<(), Signal> {
+        if self.request_ext_triggers(object) && variable_page {
             return self.refuse_ext_triggers(object, "a call on a report variable");
         }
         Ok(())
