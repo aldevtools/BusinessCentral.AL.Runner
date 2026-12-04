@@ -120,16 +120,24 @@ fn issue_10169_joined_visible_beside_unmeasured_refused() {
 
 /// Beyond the true-form follow-up, run on BC 29.1 (3 runs of 3, each shows and saves the row): a joined Visible that turns
 /// false at the landing, which BC reads No after each SetValue, and an `or` true only by its second comparison, which BC
-/// reads Yes, are each refused with its own reason.
+/// reads Yes, are each refused with its own reason; a Visible() read of the other action while the joined Visible is true,
+/// which BC reads Yes, keeps the refusal of a read off the measured steps.
 #[test]
 fn issue_10169_joined_visible_true_unmeasured_refused() {
     const REFUSED: &str =
         include_str!("../../../../tests/neighbors/10169-joined-beside/src/NeighborsJoinedTrueRefused.al");
-    let src = format!("{PROBE}\n{REFUSED}");
+    let src = format!("{PROBE}\n{TRUE_FORMS}\n{REFUSED}");
     let o = super::outside_fb_8712::outcomes(&src, "LT NV9 True Neighbor Tests");
-    assert_eq!(o.len(), 2);
+    assert_eq!(o.len(), 3);
     for (name, r, _) in &o {
         let why = match name.as_str() {
+            "NewLine_OtherActionVisibleReadBesideActionVisibleJoinedTrueWithAnd" => {
+                assert!(
+                    matches!(r, Outcome::NotRun(m) if m.starts_with("a call on a List page with a CardPart FactBox, on the row")),
+                    "{name}: {r:?}"
+                );
+                continue;
+            }
             "NewLine_ActionVisibleJoinedTurnsFalseAtTheLandingBesideArrayElementControl" => "changing while a page",
             _ => "with or true only by its second comparison",
         };

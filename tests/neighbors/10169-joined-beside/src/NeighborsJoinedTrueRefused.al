@@ -1,10 +1,12 @@
 // Neighbors of al-runner issue 10169 beyond the true-form follow-up of corpus pull request 1908, one per refusal the
 // runner change names on 1908's pages with the true joined forms: the Array And page of LT NV4 whose Name OnValidate
-// also sets "Source No." to 1, so MarkLine's Visible turns false at the landing, and the Array Or page of LT NV4 with
-// the or form's two comparisons swapped, so it is true on the new line only by its second comparison. Each was run on a
-// local BC 29.1 OnPrem w1 container, 3 runs of 3, and passes there:
-// - Changing: RESULT_CHANGING
-// - Or Second: RESULT_ORSECOND
+// also sets "Source No." to 1, so MarkLine's Visible turns false at the landing; the Array Or page of LT NV4 with
+// the or form's two comparisons swapped, so it is true on the new line only by its second comparison; and the LT NV4
+// Array And page itself with ClearNote's Visible() read beside MarkLine's. Each was run on a
+// local BC 29.1 OnPrem w1 container, 3 runs of 3, and passes there, showing and saving the row:
+// - Changing: MarkLine's Visible() reads No after each SetValue.
+// - Or Second: MarkLine's Visible() reads Yes after each SetValue.
+// - Other Action: MarkLine's and ClearNote's Visible() read Yes after each SetValue.
 // The runner refuses each all the same: the corpus does not measure these shapes, and the assumption
 // list-new-line-extra-code-coded-joined-visible-beside covers only the shapes the corpus measures.
 
@@ -518,6 +520,37 @@ codeunit 50144 "LT NV9 True Neighbor Tests"
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('OtherActionHandler')]
+    procedure NewLine_OtherActionVisibleReadBesideActionVisibleJoinedTrueWithAnd()
+    var
+        Opener: Codeunit "LT NV4 Array And Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A visible=Yes clear=Yes value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 visible=Yes clear=Yes ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [ModalPageHandler]
+    procedure OtherActionHandler(var Lines: TestPage "LT NV4 Array And Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Shown += 'visible=' + Format(Lines.MarkLine.Visible()) + ' ';
+        Shown += 'clear=' + Format(Lines.ClearNote.Visible()) + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'visible=' + Format(Lines.MarkLine.Visible()) + ' ';
+        Shown += 'clear=' + Format(Lines.ClearNote.Visible()) + ' ';
+        Lines.OK().Invoke();
     end;
 
     [ModalPageHandler]
