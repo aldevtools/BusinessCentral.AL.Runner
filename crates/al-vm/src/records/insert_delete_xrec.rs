@@ -170,7 +170,7 @@ impl CallXRec {
     fn xrec(&self, rec: &Rec) -> Rec {
         let x = self.live.xrec(rec);
         if self.live.statement {
-            self.write.call().hand_out(&x);
+            self.write.call().hand_out(&x, rec);
         } else {
             self.write.call().hand_out_keeping_filters(&x);
         }

@@ -8,8 +8,9 @@
 //!   `CalcFields`, `TestField`, `Init`, `TransferFields(Src, false)`, a procedure of the table, a codeunit taking Rec by var
 //!   or by value, an event and a manually bound subscriber ([`MEASURED_ACTS`]). Any other record method on Rec ends the
 //!   measured shape: from then on the call answers as main does ([`WriteCall::touched`]).
-//! - A procedure of the table called on Rec from a trigger of the call, or from a procedure that trigger called unqualified,
-//!   gets a copy of the call's xRec ([`Session::write_call_proc_xrec`]; acts `Proc`, `TableProc`, `ProcCuNoSub`,
+//! - A procedure of the table called on Rec from a trigger of the call, from a procedure that trigger called unqualified, or
+//!   from a procedure called on Rec from such a place (corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2213), gets a
+//!   copy of the call's xRec ([`Session::write_call_proc_xrec`]; acts `Proc`, `TableProc`, `ProcCuNoSub`,
 //!   `ProcCuSub`). A procedure called on Rec from a subscriber of an insert or delete event gets the fields at the call, as
 //!   main's chain gave them ([`Session::subscriber_of_call_at`]).
 //! - The OnValidate of a Validate on Rec while the call runs gets a copy of the call's xRec, not Rec before the Validate
@@ -109,10 +110,21 @@ struct HandedXrec {
     synced: Vec<FieldFilter>,
     /// Its filters when it was handed out (main's answer), which it gets back when the call leaves its measured shape.
     own: Vec<FieldFilter>,
-    /// The xRec of a trigger of the call, not the copy of a procedure called on Rec or of an OnValidate.
-    of_trigger: bool,
     /// It follows Rec's filters; the trigger xRec of a row of a `DeleteAll` keeps the caller's (`insert_delete_xrec.rs`).
     follows: bool,
+}
+
+impl HandedXrec {
+    /// Copies Rec's `filters` into `x`; once they differ from its own at the hand-out, every read of its view marks
+    /// `xrec-copy-at-call` (`RecordState::view_assumption`).
+    fn follow(&mut self, x: &Rec, filters: &[FieldFilter]) {
+        let mut xs = x.borrow_mut();
+        xs.filters = filters.to_vec();
+        if !same_filters(filters, &self.own) && xs.view_assumption.is_none() {
+            xs.view_assumption = Some(Assumption::XrecCopyAtCall);
+        }
+        self.synced = filters.to_vec();
+    }
 }
 
 /// Where code that calls a procedure on Rec stands in a call (`ProcXrec::OfWriteCall`).
@@ -135,35 +147,43 @@ impl WriteCall {
         self.written.set(true);
     }
 
-    /// Registers `x`, the xRec of a trigger of the call: it follows Rec's filters from now on ([`Session::push_rec_filters`]).
-    pub(crate) fn hand_out(&self, x: &Rec) {
-        self.register(x, true, true);
+    /// Registers `x`, the xRec of a trigger of the call on `rec`: it takes Rec's filters now and follows them from now on
+    /// ([`Session::push_rec_filters`]; a later trigger's xRec shows a filter an earlier trigger set,
+    /// XRecRecMethodsSTests.al:2543 `S_Mod_TM_SetRange`).
+    pub(crate) fn hand_out(&self, x: &Rec, rec: &Rec) {
+        self.register(x, Some(rec));
     }
 
     /// Registers `x`, the xRec of a trigger of a row of a `DeleteAll`, which keeps the caller's filters.
     pub(crate) fn hand_out_keeping_filters(&self, x: &Rec) {
-        self.register(x, true, false);
+        self.register(x, None);
     }
 
-    fn register(&self, x: &Rec, of_trigger: bool, follows: bool) {
-        let filters = x.borrow().filters.clone();
+    /// Registers `x`; with `rec` it follows Rec's filters (on a normal record, [`follows_filters`]).
+    fn register(&self, x: &Rec, rec: Option<&Rec>) {
+        let own = x.borrow().filters.clone();
+        let mut h = HandedXrec {
+            x: Rc::downgrade(x),
+            synced: own.clone(),
+            own,
+            follows: rec.is_some_and(follows_filters),
+        };
+        if h.follows
+            && let Some(rec) = rec
+        {
+            h.follow(x, &rec.borrow().filters);
+        }
         let mut xrecs = self.xrecs.borrow_mut();
         xrecs.retain(|h| h.x.strong_count() > 0);
-        xrecs.push(HandedXrec {
-            x: Rc::downgrade(x),
-            synced: filters.clone(),
-            own: filters,
-            of_trigger,
-            follows,
-        });
+        xrecs.push(h);
     }
 
-    /// Registers `x`, the xRec of a procedure called on Rec or of an OnValidate, as an xRec of the call that holds the copy
-    /// of the call: a read of its buffer marks `xrec-copy-at-call` (`RecordState::buffer_assumption`); a test whose code
-    /// never reads it passes as on main.
-    fn hand_out_copy(&self, x: &Rec) {
+    /// Registers `x`, the xRec of a procedure called on `rec` or of an OnValidate, as an xRec of the call that holds the
+    /// copy of the call: a read of its buffer marks `xrec-copy-at-call` (`RecordState::buffer_assumption`); a test whose
+    /// code never reads it passes as on main.
+    fn hand_out_copy(&self, x: &Rec, rec: &Rec) {
         x.borrow_mut().buffer_assumption = Some(Assumption::XrecCopyAtCall);
-        self.register(x, false, true);
+        self.register(x, Some(rec));
     }
 
     /// Fills the blank xRec `x` of a procedure called on `rec` from `place` with the copy of the call.
@@ -179,11 +199,8 @@ impl WriteCall {
             xs.buffer_assumption = Some(Assumption::XRecInsertDeleteCall);
             return;
         }
-        if follows_filters(rec) {
-            xs.filters = rec.borrow().filters.clone();
-        }
         drop(xs);
-        self.hand_out_copy(x);
+        self.hand_out_copy(x, rec);
         if place == CopyPlace::ExtProcedure {
             x.borrow_mut().buffer_assumption = Some(Assumption::XRecInsertDeleteCall);
         }
@@ -193,7 +210,7 @@ impl WriteCall {
     /// state; registered ([`Self::hand_out_copy`]).
     pub(crate) fn xrec(&self, rec: &Rec) -> Rec {
         let x = Session::xrec_handle(rec, self.fields.clone());
-        self.hand_out_copy(&x);
+        self.hand_out_copy(&x, rec);
         x
     }
 }
@@ -266,7 +283,7 @@ impl Session {
         let call = self.open_write_call(kind, of_al, rec, image.clone());
         let xrec = Self::xrec_handle(rec, image);
         if let Some(c) = &call {
-            c.call().hand_out(&xrec);
+            c.call().hand_out(&xrec, rec);
         }
         (xrec, call)
     }
@@ -337,10 +354,10 @@ impl Session {
     /// - or a procedure that such a trigger called unqualified, each frame between them a procedure on the same instance:
     ///   the table's OnInsert, OnModify and OnDelete calling `RunWriteTrigger`, which calls `Rec.ProcRead` and
     ///   `Rec.ProcValidateOther` (record/validate/XRecTableProcThroughCodeunit.al:104-119, `OnInsert_RecProc` :577
-    ///   `T x=10;R x=10;`, `OnInsert_RecProcValidates` :587).
-    ///
-    /// A procedure called on Rec holds its own xRec on the instance (the copy of [`WriteCall::fill`]), so code it runs is no
-    /// such place: it keeps main's answer.
+    ///   `T x=10;R x=10;`, `OnInsert_RecProcValidates` :587);
+    /// - or a procedure called on Rec from such a frame, which holds the copy the call handed it ([`WriteCall::fill`]): a
+    ///   trigger calls ProcA on Rec, ProcA calls ProcB on Rec, both see the trigger's xRec, qualified or not (assumption
+    ///   `xrec-copy-at-call`, corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2213, not yet pinned).
     fn trigger_of_call_at(&self, call: &WriteCall, rc: &Rec, d: usize) -> Option<usize> {
         if d < call.depth {
             return None;
@@ -365,13 +382,11 @@ impl Session {
             return None;
         }
         let table = rc.borrow().table as usize;
-        let of_trigger =
-            |x: &Rec| (call.xrecs.borrow().iter()).any(|h| h.of_trigger && std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)));
+        let handed = |x: &Rec| (call.xrecs.borrow().iter()).any(|h| std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)));
         let running = self.running_xrecs(table, rc);
         let instances = rc.borrow().globals.instances();
         let holds = instances.iter().any(|(o, inst)| {
-            std::ptr::eq(Rc::as_ptr(inst), instance)
-                && running.iter().any(|(ro, x)| *ro == *o as usize && of_trigger(x))
+            std::ptr::eq(Rc::as_ptr(inst), instance) && running.iter().any(|(ro, x)| *ro == *o as usize && handed(x))
         });
         holds.then_some(t)
     }
@@ -490,15 +505,9 @@ impl Session {
                 let Some(x) = h.x.upgrade() else {
                     continue;
                 };
-                let mut xs = x.borrow_mut();
-                if !same_filters(&xs.filters, &h.synced) {
-                    continue;
+                if same_filters(&x.borrow().filters, &h.synced) {
+                    h.follow(&x, &filters);
                 }
-                xs.filters.clone_from(&filters);
-                if !same_filters(&filters, &h.own) && xs.view_assumption.is_none() {
-                    xs.view_assumption = Some(Assumption::XrecCopyAtCall);
-                }
-                h.synced.clone_from(&filters);
             }
         }
     }
