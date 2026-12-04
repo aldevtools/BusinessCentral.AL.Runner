@@ -49,6 +49,7 @@ fn files_dir() -> &'static Path {
 fn manifest(p: &str) -> Manifest {
     Manifest {
         implied_dependencies: Vec::new(),
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],

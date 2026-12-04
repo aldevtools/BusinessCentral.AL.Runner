@@ -97,6 +97,9 @@ pub struct Manifest {
     /// The dependency ids the caller added to the app's `dependencies` for its floors (al-testrun
     /// `Dependencies::add_implied_to_folders`, al-runner issue 10028); empty for every other app.
     pub implied_dependencies: Vec<String>,
+    /// The declared dependencies and floors of the manifest, for `ModuleInfo.Dependencies` (`al_ir::AppInfo::listed_dependencies`);
+    /// `None` when not read.
+    pub listed_dependencies: Option<al_ir::ListedDependencies>,
 }
 
 /// The components of `path` made absolute, with `.` and `..` resolved without touching the file system.
@@ -196,8 +199,9 @@ pub fn load_manifest(dir: &std::path::Path) -> Result<Manifest, String> {
 pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std::path::PathBuf>), String> {
     let mut outside = Vec::new();
     let is_outside = |p: &std::path::Path| !lexical(p).starts_with(&lexical(dir));
-    let manifest: serde_json::Value = serde_json::from_str(&al_deps::load::read_text(&dir.join("app.json"))?)
-        .map_err(|e| format!("{}/app.json: {e}", dir.display()))?;
+    let text = al_deps::load::read_text(&dir.join("app.json"))?;
+    let manifest: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{}/app.json: {e}", dir.display()))?;
     let s = |k: &str| manifest[k].as_str().unwrap_or_default().to_string();
     let mut resources = Vec::new();
     for folder in manifest["resourceFolders"]
@@ -242,6 +246,10 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         web_services: al_deps::load::web_services_xml(dir),
         // Set by the corpus run (`Manifest::set_implied_dependencies`, al-test-cli `run_version_inner`).
         implied_dependencies: Vec::new(),
+        // The one app.json reader of al-deps; a manifest it cannot read keeps the graph list (al-vm module_dependencies.rs).
+        listed_dependencies: al_deps::load::parse_app_json(&text)
+            .ok()
+            .map(|j| j.listed_dependencies()),
         translation_files: translation_files(dir),
         translation_source: None,
         id_ranges: manifest["idRanges"]

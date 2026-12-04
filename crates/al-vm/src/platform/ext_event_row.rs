@@ -1,9 +1,9 @@
 //! The Event Subscription row of a subscriber to an event that an extension of the publisher object declares
 //! (al-runner issue 8060). The corpus pins that such a subscriber, bound to the base object, fires
 //! (events/extension-events/TestExtensionDeclaredEvents.al:92), and its whole row in the cells of [`ROW_CELLS`]
-//! (events/extension-events/ExtensionEventSubscriptionRows.al:178-281). In the two cells only Microsoft's Tests-Misc codeunit
-//! 134299 measures ([`ACTIVE_CELLS`]), Active and Error Information rest on assumption `extension-event-subscriber-active`.
-//! Every other cell is refused.
+//! (events/extension-events/ExtensionEventSubscriptionRows.al:178-281). The whole row in the cells corpus PR 1947 measures
+//! ([`ASSUMED_ROW_CELLS`]) and Active and Error Information alone in the cell only Microsoft's Tests-Misc codeunit 134299
+//! measures ([`ACTIVE_CELLS`]) rest on assumption `extension-event-subscriber-active`. Every other cell is refused.
 
 use super::objects::prop;
 use al_ir::{ObjKind, ObjectFacts, ObjectHead, PageType};
@@ -138,24 +138,45 @@ const ROW_CELLS: &[Cell] = &[
     ),
 ];
 
-/// The cells only Microsoft's tests measure, Active Yes and a blank Error Information and nothing else (Tests-Misc codeunit
+/// The cell only Microsoft's tests measure, Active Yes and a blank Error Information and nothing else (Tests-Misc codeunit
 /// 134299 "Test Partner Integration Event", TestPartnerIntegrationEvent.Codeunit.al:157-191, TestAllSubscriptionsAreActive and
 /// TestSubscriptionTableHasNoErrors; the facts are alike in the BC 27.5, 28.5 and 29.0 sources): Base Application's "Serv.
 /// Integration Mgt".SetIsDocumentArchiveTable_OnAfterSetIsDocumentArchiveTable on System Application's "Retention Policy Setup
-/// Lines", pageextension 3997 "Reten. Pol. Setup Lines Ext."; Base Application's "Check Dimensions".OnOpenRelatedRecord on
-/// "Error Messages", pageextension 705 "Error Messages Extension", all three in Base Application. Assumption
+/// Lines", pageextension 3997 "Reten. Pol. Setup Lines Ext.". Its other Tests-Misc cell, "Check Dimensions".OnOpenRelatedRecord
+/// on "Error Messages" (pageextension 705, all in Base Application), is the first of [`ASSUMED_ROW_CELLS`]. Assumption
 /// `extension-event-subscriber-active`.
-const ACTIVE_CELLS: &[Cell] = &[
+const ACTIVE_CELLS: &[Cell] = &[(
+    Base::ListPartPage,
+    EventAttr::Integration,
+    true,
+    true,
+    false,
+    Placement::BaseInAnotherApp,
+)];
+
+/// The cells corpus PR 1947 measures as a whole row (events/extension-events/ExtensionEventSubscriptionList.al:115-119, alike on
+/// BC 27.5, 28.5 and 29.0): a List of the subscriber's app with both Skip flags false (the "Error Messages" cell of Tests-Misc
+/// and SShadowS's al-runner issue 9625) and true, a ListPart of the subscriber's app with both false. Assumption
+/// `extension-event-subscriber-active` until a corpus bump pins them.
+const ASSUMED_ROW_CELLS: &[Cell] = &[
     (
-        Base::ListPartPage,
+        Base::ListPage,
+        EventAttr::Integration,
+        false,
+        false,
+        false,
+        Placement::OneApp,
+    ),
+    (
+        Base::ListPage,
         EventAttr::Integration,
         true,
         true,
         false,
-        Placement::BaseInAnotherApp,
+        Placement::OneApp,
     ),
     (
-        Base::ListPage,
+        Base::ListPartPage,
         EventAttr::Integration,
         false,
         false,
@@ -167,8 +188,13 @@ const ACTIVE_CELLS: &[Cell] = &[
 /// What a measured cell knows of the row.
 pub(super) enum Measured<'a> {
     /// The whole row ([`ROW_CELLS`]): the routine's name as declared (the Published Function) and the Event Type's option
-    /// value (1 Business, 2 Integration, as `metadata::subscription_row` numbers a declared event).
-    Row { published: String, event_type: i32 },
+    /// value (1 Business, 2 Integration, as `metadata::subscription_row` numbers a declared event); `assumed` for a cell of
+    /// [`ASSUMED_ROW_CELLS`].
+    Row {
+        published: String,
+        event_type: i32,
+        assumed: bool,
+    },
     /// Active and Error Information only ([`ACTIVE_CELLS`]).
     ActiveOnly { extension: &'a ObjectHead },
 }
@@ -220,9 +246,14 @@ pub(super) fn measured<'a>(
         Placement::BaseInAnotherApp
     };
     let cell = (base, attr, license, permission, manual, placement);
-    if ROW_CELLS.contains(&cell) {
+    let assumed = ASSUMED_ROW_CELLS.contains(&cell);
+    if ROW_CELLS.contains(&cell) || assumed {
         let event_type = if attr == EventAttr::Business { 1 } else { 2 };
-        return Some(Measured::Row { published, event_type });
+        return Some(Measured::Row {
+            published,
+            event_type,
+            assumed,
+        });
     }
     ACTIVE_CELLS
         .contains(&cell)
