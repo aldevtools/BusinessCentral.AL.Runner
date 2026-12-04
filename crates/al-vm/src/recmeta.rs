@@ -1073,8 +1073,7 @@ impl Session {
                             .collect(),
                     )
                 };
-                self.note_record_touch(None, dst, &[]);
-                self.note_write_call_touch(None, dst);
+                self.note_filters_copied_in(dst);
                 Self::put_copied_filters(dst, to, to_group, copied);
                 Ok(Value::Null)
             }
