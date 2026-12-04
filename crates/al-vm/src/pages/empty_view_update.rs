@@ -143,7 +143,7 @@ impl Session {
     ///
     /// OpenEdit (the new line), OnAfterGetRecord alone and the other trigger sets fail the first Verify of their cells in the
     /// corpus CI and are not served: the refresh runs as before.
-    fn control_validate_measured(&self, st: &St, idx: usize, n: usize) -> bool {
+    fn control_validate_measured(&self, st: &St, idx: usize, n: i32) -> bool {
         const ROW_TRIGGERS: [&str; 5] = [
             "onaftergetrecord",
             "onaftergetcurrrecord",
