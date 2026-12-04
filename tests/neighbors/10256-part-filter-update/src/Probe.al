@@ -1,5 +1,6 @@
 // A copy of the corpus probe pages/parts/PartRefillCardAction.al (al-runner issue 10256), one copy for the neighbor check and
-// the Rust test crates/al-test-cli/tests/suite/part_left_view_test_filter.rs.
+// the Rust test crates/al-test-cli/tests/suite/part_left_view_test_filter.rs. The two controls without the test's filter before
+// the action are in a codeunit of their own at the end ("LT PFU Controls"), so no test that main refuses runs before them.
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/testfilter/testfilter-setfilter-method
 // Scope: in-scope
 // local object: the part's own refill (Reset, DeleteAll, Insert, SetRange and CurrPage.Update(false)) called from a Card host's
@@ -372,26 +373,6 @@ codeunit 79077 "LT PFU Tests"
     end;
 
     [Test]
-    procedure CardPartRefill_NoFilterBeforeActionOpenEdit_FirstFindsFilteredRow()
-    var
-        Host: Record "LT PFU Host";
-        Card: TestPage "LT PFU Card";
-        Found: Boolean;
-        Seen: Text;
-    begin
-        Initialize();
-        Host.Get('KIT');
-        Card.OpenEdit();
-        Card.GoToRecord(Host);
-        Card.UpdateLines.Invoke();
-        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
-        Found := Card.Lines.First();
-        Seen := Fact('after', Found, Card.Lines."Component No.".Value());
-        Card.Close();
-        Assert.AreEqual('after=T:SADDLE;', Seen, 'the filtered row after the action');
-    end;
-
-    [Test]
     procedure CardPartRefill_RoundsFilterBeforeActionOpenEdit_FirstFindsRefilledRow()
     var
         Host: Record "LT PFU Host";
@@ -435,6 +416,54 @@ codeunit 79077 "LT PFU Tests"
         Seen += Fact('after', Found, Card.Lines."Component No.".Value() + ':' + Card.Lines.Round.Value());
         Card.Close();
         Assert.AreEqual('before=T:SADDLE:2;after=T:SADDLE:5;', Seen, 'the filtered row before and after the action');
+    end;
+}
+
+codeunit 79080 "LT PFU Controls"
+{
+    Subtype = Test;
+
+    var
+        Assert: Codeunit Assert;
+
+    local procedure Initialize()
+    var
+        Host: Record "LT PFU Host";
+        Line: Record "LT PFU Line";
+        RoundLine: Record "LT PFU Round Line";
+    begin
+        Host.DeleteAll();
+        Line.DeleteAll();
+        RoundLine.DeleteAll();
+        Host."No." := 'KIT';
+        Host.Insert();
+    end;
+
+    local procedure Fact(Name: Text; Found: Boolean; ComponentNo: Text): Text
+    begin
+        if Found then
+            exit(Name + '=T:' + ComponentNo + ';');
+        exit(Name + '=F:' + ComponentNo + ';');
+    end;
+
+    [Test]
+    procedure CardPartRefill_NoFilterBeforeActionOpenEdit_FirstFindsFilteredRow()
+    var
+        Host: Record "LT PFU Host";
+        Card: TestPage "LT PFU Card";
+        Found: Boolean;
+        Seen: Text;
+    begin
+        Initialize();
+        Host.Get('KIT');
+        Card.OpenEdit();
+        Card.GoToRecord(Host);
+        Card.UpdateLines.Invoke();
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Seen := Fact('after', Found, Card.Lines."Component No.".Value());
+        Card.Close();
+        Assert.AreEqual('after=T:SADDLE;', Seen, 'the filtered row after the action');
     end;
 
     [Test]

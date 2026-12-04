@@ -1,0 +1,9 @@
+# key	entry
+# The Card cells of corpus PR «PR» (al-runner issue 10256): main refuses their First after the test's filter; the head answers it.
+LT PFU Tests::CardPartRefill_FilterBeforeActionOpenEdit_FirstFindsFilteredRow	ASSUMED part-left-view-test-filter (corpus PR «PR», pages/parts/PartRefillCardAction.al CardPartRefill_FilterBeforeActionOpenEdit_FirstFindsFilteredRow)
+LT PFU Tests::CardPartRefill_FilterBeforeActionOpenView_FirstFindsFilteredRow	ASSUMED part-left-view-test-filter (corpus PR «PR», pages/parts/PartRefillCardAction.al CardPartRefill_FilterBeforeActionOpenView_FirstFindsFilteredRow)
+LT PFU Tests::CardPartRefill_RoundsFilterBeforeActionOpenEdit_FirstFindsRefilledRow	ASSUMED part-left-view-test-filter (corpus PR «PR», pages/parts/PartRefillCardAction.al CardPartRefill_RoundsFilterBeforeActionOpenEdit_FirstFindsRefilledRow, before=T:SADDLE:2;after=T:SADDLE:5)
+LT PFU Tests::CardPartRefill_RoundsFilterBeforeActionOpenView_FirstFindsRefilledRow	ASSUMED part-left-view-test-filter (corpus PR «PR», pages/parts/PartRefillCardAction.al CardPartRefill_RoundsFilterBeforeActionOpenView_FirstFindsRefilledRow, before=T:SADDLE:2;after=T:SADDLE:5)
+# First is now answered (flagged), and the next call, one no Card cell made, keeps the refusal.
+LT PFU Neighbors::NextAfterFirst	REFUSED Next() on a part whose view no longer started with the rows it holds when its own CurrPage.Update was asked
+LT PFU Neighbors::ValueOfLineNoAfterFirst	REFUSED Value() on a part whose view no longer started with the rows it holds when its own CurrPage.Update was asked

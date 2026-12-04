@@ -283,7 +283,7 @@ fn issue_10256_reporters_repro_passes() {
 }
 
 /// The probe's tests that filter the part before the action meet the refusal and pass through the assumption; the controls
-/// without that filter never meet it and pass unmarked, as on main.
+/// without that filter (in the copy's codeunit "LT PFU Controls") never meet it and pass unmarked, as on main.
 #[test]
 fn issue_10256_the_card_cells_find_the_filtered_row() {
     let list = outcomes(CARD_PROBE, "LT PFU Tests");
@@ -295,11 +295,12 @@ fn issue_10256_the_card_cells_find_the_filtered_row() {
     ] {
         assert_flagged_pass(&list, name);
     }
+    let controls = outcomes(CARD_PROBE, "LT PFU Controls");
     for name in [
         "CardPartRefill_NoFilterBeforeActionOpenEdit_FirstFindsFilteredRow",
         "CardPartRefill_RoundsNoFilterBeforeActionOpenEdit_FirstFindsRefilledRow",
     ] {
-        let (_, o, marks) = outcome_of(&list, name);
+        let (_, o, marks) = outcome_of(&controls, name);
         assert!(*o == Outcome::Pass && marks.is_empty(), "{name}: {o:?} {marks:?}");
     }
 }
