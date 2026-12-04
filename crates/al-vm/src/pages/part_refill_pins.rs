@@ -1,17 +1,19 @@
 //! The objects of the cells that measured a part's calls after the test's own filter read its refilled rows (al-runner issue
 //! 8537, `part_update_left_view.rs`), line for line as `pinned_body.rs` renders them: the probe's (pages/parts/
 //! PartRefillTestFilter.al, corpus PRs 1474 and 1475, merged, not pinned yet, and the styled part of corpus PR 1534, open) and
-//! the reporters' repros in issues 8537 and 8704. Name slots: `«T»` the host's table, `«P»` the part page, `«L»` the part's table, `«C»` the
+//! the reporters' repros in issues 8537 and 8704; and the Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al,
+//! corpus PR 1918, open, and that reporter's repro), whose part fills itself and filters its own Rec, and whose host the test
+//! opened itself. Name slots: `«T»` the host's table, `«P»` the part page, `«L»` the part's table, `«C»` the
 //! codeunit that calculates the rows, `«B»` the table it reads, `«K»` the id of the background task's codeunit.
 //!
 //! A cell is one host with one part, as measured: another combination of a host and a part from different cells is no cell.
 //!
 //! The objects of the cells of `part-left-view-test-filter` (al-runner issue 8537), line for line
 //! through `pinned_body.rs`: the probe's hosts with their parts, tables, part procedures, calculation
-//! and background task, and the reporter's repro. Entry points: `refill_cell` (by
+//! and background task, and the reporter's repro; the Card cells of issue 10256. Entry points: `refill_cell` (by
 //! `part_update_left_view.rs` `measured_reread`).
 
-use super::pinned_body::{Callees, Names, callees_are, page_is, routine_text, table_is};
+use super::pinned_body::{Callees, Names, callees_with_calls_are, page_is, routine_text, table_is};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
@@ -23,11 +25,18 @@ pub(crate) struct Cell {
     host_table: &'static [&'static str],
     part: &'static [&'static str],
     part_table: &'static [&'static str],
-    booking_table: &'static [&'static str],
+    /// The table the calculation reads (`«B»`), for the cells whose host fills the part from a calculation.
+    booking_table: Option<&'static [&'static str]>,
     callees: &'static [&'static str],
     /// The `OnRun` of the background task's codeunit, for the host that fills the part from a page background task.
     task: Option<&'static str>,
     pub(super) filter_field: usize,
+    /// The field of the part's table its own code filters with `Rec.SetRange` on one value, in group 0 next to the test's filter
+    /// (the Card cells of al-runner issue 10256); `None`: the part's code leaves no filter.
+    pub(super) code_filter: Option<usize>,
+    /// The host must be open as the test's own OpenEdit or OpenView opened it (the routes the cell measured); `false` for the
+    /// cells of issue 8537, whose gate never read the route.
+    test_opens_only: bool,
     /// `Last()` right after the filter.
     pub(super) last: bool,
     /// `Next()` after `First()`, then `Previous()`.
@@ -38,6 +47,19 @@ pub(crate) struct Cell {
     pub(super) fact_reads: &'static [(&'static str, PageMethod)],
     /// Those reads right after the filter, before any move.
     pub(super) read_without_move: bool,
+    /// The writes the cell's tests made on the part before the action, one entry per measured shape: `None`, no write.
+    pub(super) writes: &'static [Option<MeasuredWrite>],
+}
+
+/// A test's `SetValue` on a control of the held row, the one write a cell measured before the action (`part_update_left_view.rs`
+/// `writes_measured`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MeasuredWrite {
+    /// On the control of the test's filter field, a code (capitals and digits) other than the filter's text: the row leaves the
+    /// test's filter (corpus PR 1918 :784 and :809, `'SEAT'` on Component No. filtered to `SADDLE`).
+    OutOfTestFilter(&'static str),
+    /// `true` on the control (corpus PR 1918 :713 and :738, Selected).
+    True(&'static str),
 }
 
 /// The reads of every probe cell after each move (the `Fact` of PartRefillTestFilter.al).
@@ -298,6 +320,126 @@ const TYPED_PART_CALLEES: &[&str] = &[
      CurrPage.Update(false); end",
 ];
 
+/// The Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al, corpus PR 1918, open): a Card host whose
+/// OnAfterGetRecord and whose action call the part's `Refill`, which resets the part's Rec, deletes its rows, inserts two through
+/// `AddLine`, filters Rec on the host's item and ends with `CurrPage.Update(false)`. :160 "LT PFU Card" and the reporter's
+/// repro `Repro Filter Upd Card` read the same.
+const CARD_HOST: &[&str] = &[
+    "PageType = Card",
+    "SourceTable = \"«T»\"",
+    "ApplicationArea = All",
+    "UsageCategory = Administration",
+    "group General in - {}",
+    "field No. in General = No. {applicationarea=All}",
+    "part Lines in - page «P» {applicationarea=All}",
+    "action UpdateLines in - {applicationarea=All; caption='Update'}",
+    "  trigger onaction: begin CurrPage.Lines.Refill(Rec.\"No.\"); end",
+    "area Processing: UpdateLines",
+    "trigger onaftergetrecord: begin CurrPage.Lines.Refill(Rec.\"No.\"); end",
+];
+
+/// :259 "LT PFU Round Card": OnAfterGetRecord counts its calls and refills with that count, the action with 100.
+const ROUND_CARD_HOST: &[&str] = &[
+    "PageType = Card",
+    "SourceTable = \"«T»\"",
+    "ApplicationArea = All",
+    "UsageCategory = Administration",
+    "group General in - {}",
+    "field No. in General = No. {applicationarea=All}",
+    "part Lines in - page «P» {applicationarea=All}",
+    "action UpdateLines in - {applicationarea=All; caption='Update'}",
+    "  trigger onaction: begin CurrPage.Lines.Refill(Rec.\"No.\", 100); end",
+    "area Processing: UpdateLines",
+    "trigger onaftergetrecord: begin Reads := (Reads + 1); CurrPage.Lines.Refill(Rec.\"No.\", Reads); end",
+];
+
+/// :348 "LT PFU Select Lines": the Round part with its three controls not editable and an editable Selected.
+const SELECT_CARD_PART: &[&str] = &[
+    "PageType = ListPart",
+    "SourceTable = \"«L»\"",
+    "SourceTableTemporary = true",
+    "InsertAllowed = false",
+    "DeleteAllowed = false",
+    "repeater Rows in - {}",
+    "field Line No. in Rows = Line No. {applicationarea=All; editable=false}",
+    "field Component No. in Rows = Component No. {applicationarea=All; editable=false}",
+    "field Round in Rows = Round {applicationarea=All; editable=false}",
+    "field Selected in Rows = Selected {applicationarea=All}",
+];
+
+/// :114 "LT PFU Lines" and the repro's `Repro Filter Upd Lines`.
+const CARD_PART: &[&str] = &[
+    "PageType = ListPart",
+    "SourceTable = \"«L»\"",
+    "SourceTableTemporary = true",
+    "InsertAllowed = false",
+    "DeleteAllowed = false",
+    "repeater Rows in - {}",
+    "field Line No. in Rows = Line No. {applicationarea=All}",
+    "field Component No. in Rows = Component No. {applicationarea=All}",
+];
+
+/// :208 "LT PFU Round Lines": a Round control more.
+const ROUND_CARD_PART: &[&str] = &[
+    "PageType = ListPart",
+    "SourceTable = \"«L»\"",
+    "SourceTableTemporary = true",
+    "InsertAllowed = false",
+    "DeleteAllowed = false",
+    "repeater Rows in - {}",
+    "field Line No. in Rows = Line No. {applicationarea=All}",
+    "field Component No. in Rows = Component No. {applicationarea=All}",
+    "field Round in Rows = Round {applicationarea=All}",
+];
+
+/// :31 "LT PFU Host", :52 "LT PFU Line", :81 "LT PFU Round Line", and the repro's
+/// `Repro Filter Upd Host` and `Repro Filter Upd Line`.
+const CARD_HOST_TABLE: &[&str] = &[
+    "DataClassification = CustomerContent",
+    "field 1 \"No.\": Code[20]",
+    "key \"No.\" {Clustered=true}",
+];
+const CARD_LINE_TABLE: &[&str] = &[
+    "DataClassification = CustomerContent",
+    "field 1 \"Item No.\": Code[20]",
+    "field 2 \"Line No.\": Integer",
+    "field 3 \"Component No.\": Code[20]",
+    "key \"Item No.\", \"Line No.\" {Clustered=true}",
+];
+const ROUND_LINE_TABLE: &[&str] = &[
+    "DataClassification = CustomerContent",
+    "field 1 \"Item No.\": Code[20]",
+    "field 2 \"Line No.\": Integer",
+    "field 3 \"Component No.\": Code[20]",
+    "field 4 \"Round\": Integer",
+    "key \"Item No.\", \"Line No.\" {Clustered=true}",
+];
+
+/// The part's `Refill` and the `AddLine` it calls.
+const CARD_CALLEES: &[&str] = &[
+    "\"«P»\".Refill: begin Rec.Reset(); Rec.DeleteAll(); AddLine(ItemNo, 10000, 'WHEEL'); AddLine(ItemNo, 20000, 'SADDLE'); \
+     Rec.SetRange(field#0, ItemNo); CurrPage.Update(false); end",
+    "\"«P»\".AddLine: begin Rec.Init(); Rec.\"Item No.\" := ItemNo; Rec.\"Line No.\" := LineNo; Rec.\"Component No.\" := \
+     ComponentNo; Rec.Insert(); end",
+];
+/// :311 "LT PFU Select Line": the Round table with a Selected field.
+const SELECT_LINE_TABLE: &[&str] = &[
+    "DataClassification = CustomerContent",
+    "field 1 \"Item No.\": Code[20]",
+    "field 2 \"Line No.\": Integer",
+    "field 3 \"Component No.\": Code[20]",
+    "field 4 \"Round\": Integer",
+    "field 5 \"Selected\": Boolean",
+    "key \"Item No.\", \"Line No.\" {Clustered=true}",
+];
+/// The Round Card's and the Select Card's: :406 "LT PFU Select Card" reads as the Round Card (`ROUND_CARD_HOST`).
+const ROUND_CARD_CALLEES: &[&str] = &[
+    "\"«P»\".Refill: begin Rec.Reset(); Rec.DeleteAll(); AddLine(ItemNo, 10000, 'WHEEL', NewRound); AddLine(ItemNo, 20000, \
+     'SADDLE', NewRound); Rec.SetRange(field#0, ItemNo); CurrPage.Update(false); end",
+    "\"«P»\".AddLine: begin Rec.Init(); Rec.\"Item No.\" := ItemNo; Rec.\"Line No.\" := LineNo; Rec.\"Component No.\" := \
+     ComponentNo; Rec.\"Round\" := NewRound; Rec.Insert(); end",
+];
+
 /// The measured cells, with the corpus lines of the tests that ran them.
 const CELLS: &[Cell] = &[
     // :512, :537 (a read right after the filter), :561 (First, Next, Previous), :590 (Last) (and :615, :643, which never
@@ -307,15 +449,18 @@ const CELLS: &[Cell] = &[
         host_table: OP_TABLE,
         part: PLAIN_PART,
         part_table: LINE_TABLE,
-        booking_table: BOOKING_TABLE,
+        booking_table: Some(BOOKING_TABLE),
         callees: PART_CALLEES,
         task: None,
         filter_field: 0,
+        code_filter: None,
+        test_opens_only: false,
         last: true,
         next_previous: true,
         value_reads: &[],
         fact_reads: PROBE_READS,
         read_without_move: true,
+        writes: &[None],
     },
     // :671 PartRefill_ListActionThenFilterFirst_FindsRefilledRow.
     Cell {
@@ -323,15 +468,18 @@ const CELLS: &[Cell] = &[
         host_table: OP_TABLE,
         part: PLAIN_PART,
         part_table: LINE_TABLE,
-        booking_table: BOOKING_TABLE,
+        booking_table: Some(BOOKING_TABLE),
         callees: PART_CALLEES,
         task: None,
         filter_field: 0,
+        code_filter: None,
+        test_opens_only: false,
         last: false,
         next_previous: false,
         value_reads: &[],
         fact_reads: PROBE_READS,
         read_without_move: false,
+        writes: &[None],
     },
     // :696 PartRefill_BackgroundTaskActionThenFilterFirst_FindsRefilledRow.
     Cell {
@@ -339,15 +487,18 @@ const CELLS: &[Cell] = &[
         host_table: OP_TABLE,
         part: PLAIN_PART,
         part_table: LINE_TABLE,
-        booking_table: BOOKING_TABLE,
+        booking_table: Some(BOOKING_TABLE),
         callees: PART_CALLEES,
         task: Some(BACKGROUND_TASK),
         filter_field: 0,
+        code_filter: None,
+        test_opens_only: false,
         last: false,
         next_previous: false,
         value_reads: &[],
         fact_reads: PROBE_READS,
         read_without_move: false,
+        writes: &[None],
     },
     // :723 PartRefill_TriggerPartActionThenFilterFirst_FindsRefilledRow: Value of QtyText and Scope after First.
     Cell {
@@ -355,15 +506,18 @@ const CELLS: &[Cell] = &[
         host_table: OP_TABLE,
         part: TRIGGER_PART,
         part_table: LINE_TABLE,
-        booking_table: BOOKING_TABLE,
+        booking_table: Some(BOOKING_TABLE),
         callees: PART_CALLEES,
         task: None,
         filter_field: 0,
+        code_filter: None,
+        test_opens_only: false,
         last: false,
         next_previous: false,
         value_reads: &["QtyText", "Scope"],
         fact_reads: PROBE_READS,
         read_without_move: false,
+        writes: &[None],
     },
     // PR 1475 PartRefill_TypedKeyTriggerPartActionThenFilterFirst_FindsRefilledRow: the filter on the key's second field; Value of
     // QtyText and Scope after First.
@@ -372,15 +526,18 @@ const CELLS: &[Cell] = &[
         host_table: OP_TABLE,
         part: TRIGGER_PART,
         part_table: TYPED_LINE_TABLE,
-        booking_table: BOOKING_TABLE,
+        booking_table: Some(BOOKING_TABLE),
         callees: TYPED_PART_CALLEES,
         task: None,
         filter_field: 1,
+        code_filter: None,
+        test_opens_only: false,
         last: false,
         next_previous: false,
         value_reads: &["QtyText", "Scope"],
         fact_reads: PROBE_READS,
         read_without_move: false,
+        writes: &[None],
     },
     // The reporter's repro (issue 8537, green on Business Central 29.1): only the AsDecimal of Allocated Qty.
     Cell {
@@ -388,15 +545,18 @@ const CELLS: &[Cell] = &[
         host_table: REPRO_OP_TABLE,
         part: REPRO_PART,
         part_table: REPRO_LINE_TABLE,
-        booking_table: REPRO_BOOKING_TABLE,
+        booking_table: Some(REPRO_BOOKING_TABLE),
         callees: PART_CALLEES,
         task: None,
         filter_field: 0,
+        code_filter: None,
+        test_opens_only: false,
         last: false,
         next_previous: false,
         value_reads: &[],
         fact_reads: &[("Allocated Qty.", PageMethod::AsDecimal)],
         read_without_move: false,
+        writes: &[None],
     },
     // Corpus PR 1534 PartRefill_StyledPartActionThenFilterFirst_FindsRefilledRow (al-runner issue 8704).
     Cell {
@@ -404,15 +564,18 @@ const CELLS: &[Cell] = &[
         host_table: OP_TABLE,
         part: STYLED_PART,
         part_table: LINE_TABLE,
-        booking_table: BOOKING_TABLE,
+        booking_table: Some(BOOKING_TABLE),
         callees: PART_CALLEES,
         task: None,
         filter_field: 0,
+        code_filter: None,
+        test_opens_only: false,
         last: false,
         next_previous: false,
         value_reads: &[],
         fact_reads: PROBE_READS,
         read_without_move: false,
+        writes: &[None],
     },
     // The reporter's repro of issue 8704 (green on Business Central 29.1): only the AsDecimal of Allocated Qty.
     Cell {
@@ -420,21 +583,87 @@ const CELLS: &[Cell] = &[
         host_table: REPRO_OP_TABLE,
         part: REPRO_STYLED_PART,
         part_table: REPRO_LINE_TABLE,
-        booking_table: REPRO_BOOKING_TABLE,
+        booking_table: Some(REPRO_BOOKING_TABLE),
         callees: PART_CALLEES,
         task: None,
         filter_field: 0,
+        code_filter: None,
+        test_opens_only: false,
         last: false,
         next_previous: false,
         value_reads: &[],
         fact_reads: &[("Allocated Qty.", PageMethod::AsDecimal)],
         read_without_move: false,
+        writes: &[None],
+    },
+    // Corpus PR 1918 (al-runner issue 10256): the Card host opened with OpenEdit (:488) and OpenView (:511), and the
+    // reporter's repro: a Value read of Component No. after First; also when the filtered row is the first of the refilled
+    // view (:761), and after the test's SetValue on the held row before the action (:784, :809).
+    Cell {
+        host: CARD_HOST,
+        host_table: CARD_HOST_TABLE,
+        part: CARD_PART,
+        part_table: CARD_LINE_TABLE,
+        booking_table: None,
+        callees: CARD_CALLEES,
+        task: None,
+        filter_field: 2,
+        code_filter: Some(0),
+        test_opens_only: true,
+        last: false,
+        next_previous: false,
+        value_reads: &["Component No."],
+        fact_reads: &[],
+        read_without_move: false,
+        writes: &[None, Some(MeasuredWrite::OutOfTestFilter("Component No."))],
+    },
+    // Corpus PR 1918: the Round Card opened with OpenEdit (:554) and OpenView (:577): Value reads of Component No. and
+    // Round after First, also when the filtered row is the first of the refilled view (:644).
+    Cell {
+        host: ROUND_CARD_HOST,
+        host_table: CARD_HOST_TABLE,
+        part: ROUND_CARD_PART,
+        part_table: ROUND_LINE_TABLE,
+        booking_table: None,
+        callees: ROUND_CARD_CALLEES,
+        task: None,
+        filter_field: 2,
+        code_filter: Some(0),
+        test_opens_only: true,
+        last: false,
+        next_previous: false,
+        value_reads: &["Component No.", "Round"],
+        fact_reads: &[],
+        read_without_move: false,
+        writes: &[None],
+    },
+    // Corpus PR 1918: the Select Card (the Round Card's host over a part with an editable Selected that the test sets on the
+    // held row before the action), opened with OpenEdit (:713) and OpenView (:738): Value reads of Component No., Round and Selected after
+    // First.
+    Cell {
+        host: ROUND_CARD_HOST,
+        host_table: CARD_HOST_TABLE,
+        part: SELECT_CARD_PART,
+        part_table: SELECT_LINE_TABLE,
+        booking_table: None,
+        callees: ROUND_CARD_CALLEES,
+        task: None,
+        filter_field: 2,
+        code_filter: Some(0),
+        test_opens_only: true,
+        last: false,
+        next_previous: false,
+        value_reads: &["Component No.", "Round", "Selected"],
+        fact_reads: &[],
+        read_without_move: false,
+        writes: &[Some(MeasuredWrite::True("Selected"))],
     },
 ];
 
 impl Session {
-    /// The cell of `CELLS` host `host`, part `part`, their tables, the table the calculation reads and every procedure their code
-    /// calls read as; `None` otherwise.
+    /// The cell of `CELLS` host `host`, part `part`, their tables, the table the calculation reads (when the cell has one) and
+    /// every procedure their code calls (and the procedures those call: the Card cells' `Refill` calls `AddLine`) read as, the
+    /// host open on a route the cell measured (`Cell::test_opens_only`); `None` otherwise.
     pub(super) fn refill_cell(&self, host: &St, part: &St) -> Option<&'static Cell> {
         let engine = self.engine();
         let host_object = host.borrow().object as usize;
@@ -448,21 +677,29 @@ impl Session {
         if !one_part {
             return None;
         }
+        let opened_by_test = {
+            let h = host.borrow();
+            (h.test_open_edit() || h.test_open_view()) && h.still_as_opened()
+        };
         CELLS.iter().find(|cell| {
             let mut callees = Callees::new();
             let names = &mut Names::default();
-            let read = page_is(&engine, host_object, cell.host, &mut callees, names)
+            let read = (opened_by_test || !cell.test_opens_only)
+                && page_is(&engine, host_object, cell.host, &mut callees, names)
                 && page_is(&engine, part_object, cell.part, &mut callees, names)
                 && names.bound('P') == Some(engine.program.objects[part_object].name.as_str())
                 && table_is(&engine, host_table, cell.host_table, &mut callees, names)
                 && table_is(&engine, part_table, cell.part_table, &mut callees, names)
                 && cell.task.is_none_or(|task| task_is(&engine, task, &mut callees, names))
-                && callees_are(&engine, &callees, cell.callees, names);
+                && callees_with_calls_are(&engine, &callees, cell.callees, names);
+            let Some(booking_table) = cell.booking_table else {
+                return read;
+            };
             // The table the calculation reads, as `CALCULATE` bound it.
             let booking = read
                 .then(|| object_named(&engine.program, names.bound('B')?, ir::ObjKind::Table))
                 .flatten();
-            booking.is_some_and(|b| table_is(&engine, b, cell.booking_table, &mut Callees::new(), names))
+            booking.is_some_and(|b| table_is(&engine, b, booking_table, &mut Callees::new(), names))
         })
     }
 }
