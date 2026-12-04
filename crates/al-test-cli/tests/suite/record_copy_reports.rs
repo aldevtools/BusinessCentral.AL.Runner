@@ -941,7 +941,8 @@ pub(crate) fn check(o: &[(String, String, bool)], want: &[(&str, &str, bool)]) {
 /// `R x=10`, :587 `OnInsert_RecProcValidates` `O x=10/0`). Modify(true) and Delete(true) on the buffer of an own Insert, which that
 /// file does not measure: the copy of Rec at the call, Value 15 (assumption `xrec-copy-at-call`, corpus PR 1912
 /// XRecRecMethodsSTests.al:2614 `S_Mod_TM_Proc` and :1437 `S_Del_TD_Proc`, xRec holds the buffer `buf`), through the same
-/// unqualified procedure as the pinned chain.
+/// unqualified procedure as the pinned chain. Only a read of that copy flags the test (`records.rs` `note_buffer_read`): a
+/// procedure or an OnValidate that never reads xRec passes clean, as on main.
 const XREC_OWN_TRIGGERS: &str = r##"
 table 50140 "XT Item"
 {
@@ -956,6 +957,13 @@ table 50140 "XT Item"
             trigger OnValidate()
             begin
                 Rec.Seen := xRec.Value + 100;
+            end;
+        }
+        field(6; Plain; Integer)
+        {
+            trigger OnValidate()
+            begin
+                Rec.Seen := 7;
             end;
         }
     }
@@ -985,6 +993,8 @@ table 50140 "XT Item"
         case Mode of
             1: Rec.ReadXRec();
             2: Rec.ValidateOther();
+            3: Rec.NoXRec();
+            4: Rec.ValidatePlain();
         end;
     end;
 
@@ -996,6 +1006,16 @@ table 50140 "XT Item"
     procedure ValidateOther()
     begin
         Rec.Validate(Other, 5);
+    end;
+
+    procedure NoXRec()
+    begin
+        Rec.Seen := 7;
+    end;
+
+    procedure ValidatePlain()
+    begin
+        Rec.Validate(Plain, 1);
     end;
 }
 
@@ -1105,6 +1125,37 @@ codeunit 50142 "XT Test"
         Item.Delete(true);
         Expect(Log.Seen());
     end;
+
+    [Test]
+    procedure OnModify_RecProc_NoXRecRead()
+    var
+        Item: Record "XT Item";
+    begin
+        Stored(Item, 3);
+        Item.Modify(true);
+        ExpectSeen(Item.Seen, 7);
+    end;
+
+    [Test]
+    procedure OnModify_RecProc_ValidateNoXRecRead()
+    var
+        Item: Record "XT Item";
+    begin
+        Stored(Item, 4);
+        Item.Modify(true);
+        ExpectSeen(Item.Seen, 7);
+    end;
+
+    [Test]
+    procedure OnDelete_RecProc_NoXRecRead()
+    var
+        Item: Record "XT Item";
+        Log: Codeunit "XT Log";
+    begin
+        Stored(Item, 3);
+        Item.Delete(true);
+        ExpectSeen(Log.Seen(), 7);
+    end;
 }
 "##;
 
@@ -1118,6 +1169,9 @@ fn a_tables_own_triggers_calling_rec_proc_get_the_insert_xrec_else_the_plain_one
         ("OnModify_RecProc_Validate", PASS, true),
         ("OnDelete_RecProc_ReadsXRec", PASS, true),
         ("OnDelete_RecProc_Validate", PASS, true),
+        ("OnModify_RecProc_NoXRecRead", PASS, false),
+        ("OnModify_RecProc_ValidateNoXRecRead", PASS, false),
+        ("OnDelete_RecProc_NoXRecRead", PASS, false),
     ];
     check(&o, &want);
 }

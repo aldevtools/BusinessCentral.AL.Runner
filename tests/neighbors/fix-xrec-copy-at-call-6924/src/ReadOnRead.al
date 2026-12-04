@@ -173,6 +173,7 @@ codeunit 51764 "NXC Read Tests"
     var
         R: Record "NXC Plain";
     begin
+        R.DeleteAll();
         R.Id := 1;
         R.Name := 'a';
         R.Insert();
