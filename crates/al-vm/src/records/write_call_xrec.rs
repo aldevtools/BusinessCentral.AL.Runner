@@ -153,12 +153,12 @@ impl HandedXrec {
         if Rc::ptr_eq(x, rec) {
             return;
         }
-        let now = FollowedView::of(&rec.borrow());
         let mut xs = x.borrow_mut();
         if !FollowedView::of(&xs).same(&self.synced) {
             self.follows = false;
             return;
         }
+        let now = FollowedView::of(&rec.borrow());
         xs.filters = now.filters.clone();
         xs.filter_group = now.group;
         if !now.same(&self.own) && xs.view_assumption.is_none() {
