@@ -547,6 +547,7 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
             value,
             by_ordinal,
             unknown,
+            ..
         } => {
             walk_expr(value, v);
             match by_ordinal.first() {

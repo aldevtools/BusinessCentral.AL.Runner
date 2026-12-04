@@ -7,13 +7,10 @@
 //! with the caller's filters) with Rec's filters, marks and key. A write of an `OnBefore...` trigger or event subscriber to Rec
 //! does not reach it (XRecInsDelTests.al:694, :1217; XRecInsDelTwoTests.al:199; XRecPartialDepTests.al `*_SubscriberWrites`).
 //!
-//! The call shape is one allowlist predicate (`Session::insert_delete_call`), every fact by equality: among them, the
-//! extensions run their triggers in an order `ext_validate_order.rs` measures (`Session::ext_order_miss`; which table and
-//! which apps are no fact of the xRec), or else they sit in apps as in main's measured cells (`Session::placement_miss`:
-//! extensions in the app under test or in dependency apps outside Microsoft's other than the table's, declaring any of the
-//! six insert and delete triggers or none, or the placement of `same_dep_cell.rs`, an extension in the table's own
-//! dependency app, XRecSameDepTests.al),
-//! the record had no `Record.Copy` into it, and the call stands in a test method or procedures without attributes it called
+//! The call shape is one allowlist predicate (`write_call_xrec.rs` `Session::write_call_miss`, which
+//! `Session::insert_delete_call` asks), every fact by equality: which table and which apps hold the extensions are no fact
+//! of the xRec (every layout of corpus PR 1912 sets S and O1-O3 gives the record at the call; the extensions run in the
+//! order of `ext_validate_order.rs` `ext_triggers_in_order`), the record had no `Record.Copy` into it, and the call stands in a test method or procedures without attributes it called
 //! (no handler), or in another table's insert or delete trigger or an integration event subscriber called from there
 //! (`Session::call_site_miss`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
 //! the extension's triggers (its mark names the first fact that does not hold, `ExtXrecMiss`), and the table's own xRec of
@@ -31,14 +28,14 @@
 //! trigger called (`LogTrigger` -> `ReadXRec`, XRecInsDelObjects.al:103-110) it shares the trigger's xRec; from a procedure of an
 //! `OnBefore/OnAfter Insert/DeleteEvent` subscriber's codeunit that the subscriber called with Rec (`RowLog` -> `Rec.ReadXRec()`,
 //! XRecInsDelObjects.al:552-562), or from the subscriber itself on its `var Rec` (`Rec.ReadXRec()`, XRecMsMultiAppsObjects.al
-//! `S4BI`), it gets the fields at the call ([`Session::insert_delete_proc_xrec`]).
+//! `S4BI`), it gets the fields at the call (`write_call_xrec.rs` `Session::write_call_proc_xrec`).
 //!
 //! An unmarked served xRec flags the test only where its code can read what differs from main's xRec ([`OwnXrecUses`]): the
 //! table trigger's xRec when its fields differ, or its view differs and the trigger can read the view; the subscriber
 //! procedure's xRec when a procedure of the table names xRec.
 //!
 //! Entry points: `Session::insert_delete_call`, `Session::run_insert_delete_ext_trigger`,
-//! `Session::run_insert_delete_table_trigger`, `Session::insert_delete_proc_xrec`.
+//! `Session::run_insert_delete_table_trigger`.
 
 use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
 use super::insert_delete_cells::CellReads;
@@ -185,7 +182,7 @@ pub(crate) fn served_xrec_read() {
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct OwnXrecUses {
     /// A procedure of the table that is no trigger names xRec: a table procedure called on Rec can read the xRec it runs with
-    /// (an unqualified call shares it). When none does, the xRec of [`Session::insert_delete_proc_xrec`] is never read.
+    /// (an unqualified call shares it). When none does, the copy of `write_call_xrec.rs` `write_call_proc_xrec` is never read.
     procedures: bool,
     /// The table's `OnInsert` or `OnDelete` names xRec other than in a field read (`xRec."Field"`), or a procedure names it:
     /// that trigger can read xRec's view (its filters, key, marks), not only its fields.
