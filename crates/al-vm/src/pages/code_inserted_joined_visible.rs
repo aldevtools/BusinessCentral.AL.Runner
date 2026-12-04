@@ -47,12 +47,14 @@ impl Session {
     /// `(Rec.<enum field> = <value>) or (Rec.<the same field> = <value>)`,
     /// false :567 and true :595. The expression may change while the page is open, through Rec or through another record, at
     /// the landing or at the later SetValue (ListNewLineExtraCodeCodedActionVisibleJoinedChanged.al, corpus pull request 1809,
-    /// open, the cells :564-800, both forms both ways at each of the four; reviews of al-runner PR 9735, 2026-12-01 16:28Z,
-    /// and of corpus pull request 1809, 2026-12-02 00:37Z). With every property kind of
+    /// merged at f99e2b21b, not pinned yet, the cells :564-800, both forms both ways at each of the four; reviews of al-runner
+    /// PR 9735, 2026-12-01 16:28Z, and of corpus pull request 1809, 2026-12-02 00:37Z). With every property kind of
     /// ListNewLineExtraCodeCodedPageProperties.al, and with the sorted view with or without them:
     /// ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al (corpus pull request 1853, merged at 8e111d5a0, not pinned yet), :570, :584, :1721,
     /// :1735 and :2864-:2906; beside an array-element control, a cue-group part, a FactBox enqueuing its task through a procedure
-    /// or a control with a TableRelation it keeps main's way (`coded_extra_shape_as`). Off 1720's page without a view it runs
+    /// or a control with a TableRelation it keeps main's way (`coded_extra_shape_as`), but on the sorted page with every
+    /// property kind it runs beside the shapes 1908 measures (`coded_joined_beside`, code_inserted_joined_beside.rs).
+    /// Off 1720's page without a view it runs
     /// only false at every call, and on 1908's pages also true at every call (`refuse_joined_visible_true`). Three
     /// comparisons, an `or` of an enum and an Integer comparison, an `and` of two enum comparisons, an Integer field
     /// compared with an enum value and a variable operand keep main's way
