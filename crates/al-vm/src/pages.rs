@@ -244,6 +244,7 @@ mod text_control_value;
 use text_control_value::TextConv;
 pub(crate) mod request;
 mod request_expr_params;
+mod request_ext_triggers;
 mod request_ok_only;
 pub(crate) mod request_options;
 pub(crate) use request::{ParamsCall, RequestClosed};
@@ -475,6 +476,7 @@ impl Session {
             message: format!("Page {caption} has to close."),
             code: "FormAbort:Dialog".into(),
             call_stack: e.call_stack.clone(),
+            frames: e.frames.clone(),
             ..Default::default()
         }))
     }
