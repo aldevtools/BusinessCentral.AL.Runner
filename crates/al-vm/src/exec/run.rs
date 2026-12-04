@@ -1,6 +1,7 @@
 //! The bytecode loop. Every instruction calls the helpers of its operation (`ops`, `Session::read`, `write`, ...).
 
 use super::*;
+use crate::interp::int;
 use crate::interp::literal_beside_literal as beside;
 use crate::temp_blob_share::SiteCheck;
 use crate::{Frame, Session};
@@ -1667,21 +1668,5 @@ impl Session {
             return Some(Ok(()));
         }
         Some(self.var_decimal_store(f, *i, *store, &f.locals[a as usize]))
-    }
-}
-
-/// A value used as an integer (an array index, a for-loop bound).
-fn int(v: &Value) -> Result<i64, Signal> {
-    match v {
-        Value::Integer(i) => Ok(i64::from(*i)),
-        Value::BigInteger(i) => Ok(*i),
-        Value::Byte(b) => Ok(i64::from(*b)),
-        Value::Char(c) => Ok(i64::from(*c)),
-        // An Option member is its ordinal where an integer is wanted (an array index, a for-loop bound).
-        Value::Option(n, _) => Ok(i64::from(*n)),
-        // A Decimal with a whole value is a for-loop bound (`for x := 1 to ServLine."Qty. to Ship"`); a fractional one is not pinned.
-        Value::Decimal(d) if d.fract() == rust_decimal::Decimal::ZERO => rust_decimal::prelude::ToPrimitive::to_i64(d)
-            .ok_or_else(|| Signal::unsupported(format!("Decimal {d} used as an integer"))),
-        other => Err(Signal::unsupported(format!("{} used as an integer", other.describe()))),
     }
 }

@@ -2753,3 +2753,19 @@ impl std::hash::Hasher for PtrHash {
         self.0 = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     }
 }
+
+/// A value used as an integer (an array index, a for-loop bound).
+pub(crate) fn int(v: &Value) -> Result<i64, Signal> {
+    match v {
+        Value::Integer(i) => Ok(i64::from(*i)),
+        Value::BigInteger(i) => Ok(*i),
+        Value::Byte(b) => Ok(i64::from(*b)),
+        Value::Char(c) => Ok(i64::from(*c)),
+        // An Option member is its ordinal where an integer is wanted (an array index, a for-loop bound).
+        Value::Option(n, _) => Ok(i64::from(*n)),
+        // A Decimal with a whole value is a for-loop bound (`for x := 1 to ServLine."Qty. to Ship"`); a fractional one is not pinned.
+        Value::Decimal(d) if d.fract() == rust_decimal::Decimal::ZERO => rust_decimal::prelude::ToPrimitive::to_i64(d)
+            .ok_or_else(|| Signal::unsupported(format!("Decimal {d} used as an integer"))),
+        other => Err(Signal::unsupported(format!("{} used as an integer", other.describe()))),
+    }
+}
