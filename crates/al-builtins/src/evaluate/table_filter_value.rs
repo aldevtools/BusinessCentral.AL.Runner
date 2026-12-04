@@ -190,7 +190,7 @@ pub(super) fn table_filter_value(
         // Decimal filter is not pinned.
         // `>=40.5`, a number with a fraction in the form BC stores it, is kept as written too (corpus PR 1947,
         // format-evaluate/tablefilter-neutral/TableFilterBlankAndQuoted.al:103), with a minus sign and with the integer part 0
-        // too (`>=-4.5`, `>=0.5`, `>=-0.5`: corpus PR 1947 TableFilter_Decimal_Forms).
+        // too (`>=-4.5`, `>=0.5`, `>=-0.5`: corpus PR 1947 TableFilterBlankAndQuoted.al:205-207).
         RtType::Decimal
             if v.strip_prefix(">=").is_some_and(|d| {
                 (!d.is_empty() && d.len() <= 9 && d.chars().all(|ch| ch.is_ascii_digit()))

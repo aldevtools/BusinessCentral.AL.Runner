@@ -75,7 +75,7 @@ pub(crate) enum QuotedBlank {
     BlankMember,
     /// An Enum none of whose members has a blank name or caption: the value is rejected with this error text after
     /// `can't be evaluated into type TableFilter.` (:83 with the result used; the last error, a field that holds a filter and
-    /// Evaluate as a statement: corpus PR 1947 TableFilter_QuotedBlank_NoBlankEnum_Reads).
+    /// Evaluate as a statement, captions, a second condition: corpus PR 1947 TableFilterBlankAndQuoted.al:179-193).
     NoBlankEnum(String),
 }
 

@@ -127,6 +127,17 @@ codeunit 50336 "NB TFQ Tests"
     end;
 
     [Test]
+    procedure EnumNoBlank_SecondCondition()
+    begin
+        ClearLastError();
+        Check('Code=A,NoBlank=''''', 'No|');
+        if GetLastErrorText() <> 'The value "NB TFQ Row: Code=A,NoBlank=''''" can''t be evaluated into type TableFilter. '''' is not an option. The existing options are: Alpha,Beta' then
+            Error('was [%1]', GetLastErrorText());
+        if GetLastErrorCode() <> 'Evaluate:InvalidFilterExpression' then
+            Error('code was [%1]', GetLastErrorCode());
+    end;
+
+    [Test]
     procedure EnumNoBlank_OtherLanguage()
     begin
         GlobalLanguage(1031);
