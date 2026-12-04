@@ -1,4 +1,4 @@
-// Neighbor app of al-runner PR 10286 round 2: corpus PR 1942 record/captions/CaptionClassOwnAreaBinding.al as measured, plus
+// Neighbor app of al-runner PR 10286 round 2: corpus PR 1942 tests/al-language/record/captions/CaptionClassOwnAreaBinding.al as measured, plus
 // Bind_F (a test-bound OnAfterCaptionClassResolve subscriber, which 1942 does not measure: main's path).
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/properties/devenv-captionclass-property
 //   and https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/session/session-bindsubscription-method

@@ -67,20 +67,16 @@ impl SqlAssumed {
 
     /// The methods of both.
     pub fn plus(self, other: SqlAssumed) -> SqlAssumed {
-        let mut sum = self;
-        for (n, m) in sum.0.iter_mut().zip(other.0) {
-            *n = n.saturating_add(m);
-        }
-        sum
+        self.per_id(other, u32::saturating_add)
     }
 
     /// The methods between two reads of one counter.
     fn between(self, other: SqlAssumed) -> SqlAssumed {
-        let mut d = self;
-        for (n, m) in d.0.iter_mut().zip(other.0) {
-            *n = n.abs_diff(m);
-        }
-        d
+        self.per_id(other, u32::abs_diff)
+    }
+
+    fn per_id(self, other: SqlAssumed, f: fn(u32, u32) -> u32) -> SqlAssumed {
+        SqlAssumed(std::array::from_fn(|i| f(self.0[i], other.0[i])))
     }
 
     fn is_empty(self) -> bool {
@@ -114,6 +110,11 @@ fn read_exact_pair(l: &Value, r: &Value) -> Option<(Value, Value)> {
         (None, None) => None,
         (a, b) => Some((a.unwrap_or_else(|| l.clone()), b.unwrap_or_else(|| r.clone()))),
     }
+}
+
+/// Whether either operand is still a counter value.
+fn either_count(l: &Value, r: &Value) -> bool {
+    matches!(l, Value::SqlCount(_)) || matches!(r, Value::SqlCount(_))
 }
 
 /// The assumptions a comparison or order of `l` and `r` reads: those between two reads, else those of each operand that is
@@ -275,7 +276,7 @@ fn certain_sum(a: i64, b: i64) -> Option<i64> {
 /// `l op r` where either side is a counter value.
 pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
     if let Some((l, r)) = read_exact_pair(l, r) {
-        return match matches!(l, Value::SqlCount(_)) || matches!(r, Value::SqlCount(_)) {
+        return match either_count(&l, &r) {
             true => arith(op, &l, &r),
             false => crate::ops::arith(op, &l, &r),
         };
@@ -355,7 +356,7 @@ fn certain_order(l: &Opnd, r: &Opnd) -> Option<Ordering> {
 /// The order of two values where either is a counter value, for a comparison that needs it whole (`=`, a `case`, a sort).
 pub fn order(l: &Value, r: &Value) -> Result<Ordering, Signal> {
     if let Some((l, r)) = read_exact_pair(l, r) {
-        return match matches!(l, Value::SqlCount(_)) || matches!(r, Value::SqlCount(_)) {
+        return match either_count(&l, &r) {
             true => order(&l, &r),
             false => crate::ops::compare(&l, &r),
         };
@@ -369,7 +370,7 @@ pub fn order(l: &Value, r: &Value) -> Result<Ordering, Signal> {
 /// which is never negative.
 pub fn compare(op: Cmp, l: &Value, r: &Value) -> Result<bool, Signal> {
     if let Some((l, r)) = read_exact_pair(l, r) {
-        if matches!(l, Value::SqlCount(_)) || matches!(r, Value::SqlCount(_)) {
+        if either_count(&l, &r) {
             return compare(op, &l, &r);
         }
         let o = crate::ops::compare_operator(&l, &r, !matches!(op, Cmp::Eq | Cmp::Ne))?;
@@ -610,17 +611,30 @@ mod tests {
         let marked = || crate::assumptions::take_hits().contains(&Assumption::SqlSetupAskReadPermission);
         crate::assumptions::clear_hits();
         let d = arith(Arith::Sub, &read_served(5, 1), &read_served(4, 0)).unwrap();
-        assert!(matches!(d, Value::SqlCount(SqlCount { form: SqlForm::Exact, n: 1, .. })));
+        assert!(matches!(
+            d,
+            Value::SqlCount(SqlCount {
+                form: SqlForm::Exact,
+                n: 1,
+                ..
+            })
+        ));
         assert!(compare(Cmp::Ge, &read_served(5, 1), &Value::Integer(0)).unwrap());
         assert!(!marked());
         assert!(compare(Cmp::Eq, &d, &Value::Integer(1)).unwrap());
         assert!(marked());
-        assert!(matches!(arith(Arith::Add, &d, &Value::Integer(1)).unwrap(), Value::BigInteger(2)));
+        assert!(matches!(
+            arith(Arith::Add, &d, &Value::Integer(1)).unwrap(),
+            Value::BigInteger(2)
+        ));
         assert!(marked());
         assert!(matches!(read_exact(&d), Some(Value::BigInteger(1))));
         assert!(marked());
         // Two reads after the served method: their difference spans none of it.
-        assert!(matches!(arith(Arith::Sub, &read_served(6, 1), &read_served(5, 1)).unwrap(), Value::BigInteger(1)));
+        assert!(matches!(
+            arith(Arith::Sub, &read_served(6, 1), &read_served(5, 1)).unwrap(),
+            Value::BigInteger(1)
+        ));
         assert!(compare(Cmp::Gt, &read_served(6, 1), &read_served(5, 1)).unwrap());
         assert!(!marked());
     }

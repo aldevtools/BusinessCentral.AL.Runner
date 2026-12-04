@@ -296,8 +296,8 @@ impl Session {
     }
 
     /// The literal Card serves a session whose bindings are not the pin's (`own_area_bindings_pinned`): corpus PR 1942
-    /// (record/captions/CaptionClassOwnAreaBinding.al Bind_B to Bind_E, tests/al-language-login-session/LoginCaptionBinding.al
-    /// LoginBind_A, LoginBind_B, LoginBind_D) measures that the open still raises OnResolveCaptionClass once per field and
+    /// (tests/al-language/record/captions/CaptionClassOwnAreaBinding.al:305, :342, :379, :416; tests/al-language-login-session/
+    /// LoginCaptionBinding.al:245, :281, :355) measures that the open still raises OnResolveCaptionClass once per field and
     /// subscriber, static subscriber first, and Caption(), Close and FieldCaption raise nothing.
     fn note_own_area_bindings(&self) {
         if !self.own_area_bindings_pinned() {
