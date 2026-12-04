@@ -1491,6 +1491,14 @@ pub const EXT_MIRROR_SAVED_AS_XML: &str = "SaveAsXml";
 /// `refuse_ext_save_values_close` serves the OK close of a page whose run-changing controls all have it).
 pub const EXT_MIRROR_SAVED_OK: &str = "OK";
 
+/// The property that marks a dead control (`EXT_MIRROR_DEAD`) of a pair with a run-changing extension whose parameters text
+/// seeds are not measured (al-sema `ext_mirror`, `seed_pair`): a parameters text keeps main's answer there (al-vm
+/// pages/request.rs). Its one value is `EXT_MIRROR_SEED_MAIN`.
+pub const EXT_MIRROR_SEED_PROPERTY: &str = "__ext_mirror_seed";
+
+/// `EXT_MIRROR_SEED_PROPERTY` of a dead control whose pair keeps main's answer for a parameters text.
+pub const EXT_MIRROR_SEED_MAIN: &str = "main";
+
 /// The property under which a report's `properties` keep its request page's own `Caption` as written (the report's `Caption`,
 /// when it declares one, wins under `Caption`). `RequestOptionsPage.Caption` reads it (al-vm `reports.rs`).
 pub const REQUEST_PAGE_CAPTION_PROPERTY: &str = "RequestPage.Caption";

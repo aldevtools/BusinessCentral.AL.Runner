@@ -1,6 +1,7 @@
 // Review round 4 of runner PR 10269: corpus PR 1937 ReportExtRequestPageMixedMirrorMore.al measures shapes E and F (the higher id
 // declared first, added with addfirst) and the SaveValues OK close of shapes A, B and C; the S* tests past SC are the neighbors
-// of that allowlist (al-sema lower/ext_mirror.rs `saved_pair`), which keep main's answer. Generated; checks expect the
+// of that allowlist (al-sema lower/ext_mirror.rs `saved_pair`), which keep main's answer. D*, ESeed* and ASeed*: the parameters
+// text seeds of `seed_pair` (D and E keep main's answer, A is measured) and D's set orders. Generated; checks expect the
 // lower-id value stored.
 table 72400 "NRY Row"
 {
@@ -452,6 +453,105 @@ reportextension 72441 "NRY SFiles Hi" extends "NRY SFiles"
     requestpage { layout { addlast(G) { field(HiCtl; Shared) { ApplicationArea = All; } } } }
 }
 
+report 72442 "NRY D"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+    dataset { dataitem(Row; "NRY Row") { } }
+    requestpage
+    {
+        layout { area(Content) { group(G) { field(BaseCtl; BaseVal) { ApplicationArea = All; } } } }
+    }
+    protected var
+        BaseVal: Integer;
+        Shared: Text[30];
+    var
+        L: Codeunit "NRY Log";
+    trigger OnPreReport()
+    begin
+        L.Add('pre shared=' + Format(Shared));
+    end;
+}
+
+reportextension 72443 "NRY D Lo" extends "NRY D"
+{
+    requestpage { layout { addlast(G) { field(LoCtl; Shared) { ApplicationArea = All; } } } }
+    procedure Touch()
+    begin
+    end;
+}
+
+reportextension 72444 "NRY D Hi" extends "NRY D"
+{
+    requestpage { layout { addlast(G) { field(HiCtl; Shared) { ApplicationArea = All; } } } }
+}
+
+report 72445 "NRY ESeed"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+    dataset { dataitem(Row; "NRY Row") { } }
+    requestpage
+    {
+        layout { area(Content) { group(G) { field(BaseCtl; BaseVal) { ApplicationArea = All; } } } }
+    }
+    protected var
+        BaseVal: Integer;
+        Shared: Text[30];
+    var
+        L: Codeunit "NRY Log";
+    trigger OnPreReport()
+    begin
+        L.Add('pre shared=' + Format(Shared));
+    end;
+}
+
+reportextension 72447 "NRY ESeed Hi" extends "NRY ESeed"
+{
+    requestpage { layout { addfirst(G) { field(HiCtl; Shared) { ApplicationArea = All; } } } }
+    trigger OnPreReport()
+    begin
+    end;
+}
+
+reportextension 72446 "NRY ESeed Lo" extends "NRY ESeed"
+{
+    requestpage { layout { addlast(G) { field(LoCtl; Shared) { ApplicationArea = All; } } } }
+}
+
+report 72448 "NRY ASeed"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+    dataset { dataitem(Row; "NRY Row") { } }
+    requestpage
+    {
+        layout { area(Content) { group(G) { field(BaseCtl; BaseVal) { ApplicationArea = All; } } } }
+    }
+    protected var
+        BaseVal: Integer;
+        Shared: Text[30];
+    var
+        L: Codeunit "NRY Log";
+    trigger OnPreReport()
+    begin
+        L.Add('pre shared=' + Format(Shared));
+    end;
+}
+
+reportextension 72449 "NRY ASeed Lo" extends "NRY ASeed"
+{
+    requestpage { layout { addlast(G) { field(LoCtl; Shared) { ApplicationArea = All; } } } }
+}
+
+reportextension 72450 "NRY ASeed Hi" extends "NRY ASeed"
+{
+    requestpage { layout { addlast(G) { field(HiCtl; Shared) { ApplicationArea = All; } } } }
+    trigger OnPreReport()
+    begin
+    end;
+}
+
 codeunit 72402 "NRY Review R4 Neighbors"
 {
     Subtype = Test;
@@ -774,6 +874,194 @@ codeunit 72402 "NRY Review R4 Neighbors"
         Check('open: hi=[] lo=[];pre shared=kept;open: hi=[kept] lo=[kept];open: hi=[kept] lo=[kept];pre shared=kept;open: hi=[kept] lo=[kept];', L.Take());
     end;
 
+    [Test]
+    [HandlerFunctions('DHandler')]
+    procedure D_Run_SetHiThenLo_Chain()
+    begin
+        Start();
+        Step := 6;
+        Report.Run(Report::"NRY D");
+        Check('open: hi=[] lo=[];set: hi=[lo] lo=[lo];pre shared=lo;', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('DHandler')]
+    procedure D_Run_SetLoThenHi_Chain()
+    begin
+        Start();
+        Step := 7;
+        Report.Run(Report::"NRY D");
+        Check('open: hi=[] lo=[];set: hi=[lo] lo=[lo];pre shared=lo;', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('DHandler')]
+    procedure D_RunRequestPage_SetHiThenLo_Chain()
+    begin
+        Start();
+        Step := 6;
+        Check('<Field name="BaseVal">0</Field><Field name="Shared">lo</Field>', Options(Report.RunRequestPage(Report::"NRY D")));
+    end;
+
+    [Test]
+    [HandlerFunctions('DHandler')]
+    procedure D_RunRequestPage_SetLoThenHi_Chain()
+    begin
+        Start();
+        Step := 7;
+        Check('<Field name="BaseVal">0</Field><Field name="Shared">lo</Field>', Options(Report.RunRequestPage(Report::"NRY D")));
+    end;
+
+    [Test]
+    [HandlerFunctions('DHandler')]
+    procedure D_RunRequestPage_SeededByVariableName()
+    var
+        Params: Text;
+    begin
+        Start();
+        Step := 4;
+        Params := Report.RunRequestPage(Report::"NRY D");
+        L.Take();
+        Params := Params.Replace('<Field name="Shared" />', '<Field name="Shared">seed</Field>');
+        Check('<Field name="BaseVal">0</Field><Field name="Shared">seed</Field>', Options(Report.RunRequestPage(Report::"NRY D", Params)));
+        Check('open: hi=[seed] lo=[seed];', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('DHandler')]
+    procedure D_RunRequestPage_SeededByLoCtlName()
+    var
+        Params: Text;
+    begin
+        Start();
+        Step := 4;
+        Params := Report.RunRequestPage(Report::"NRY D");
+        L.Take();
+        Params := Params.Replace('<Field name="Shared" />', '<Field name="LoCtl">seed</Field>');
+        Check('<Field name="BaseVal">0</Field><Field name="Shared" />', Options(Report.RunRequestPage(Report::"NRY D", Params)));
+        Check('open: hi=[] lo=[];', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('DHandler')]
+    procedure D_Execute_SeededByVariableName()
+    var
+        Params: Text;
+    begin
+        Start();
+        Step := 4;
+        Params := Report.RunRequestPage(Report::"NRY D");
+        L.Take();
+        Params := Params.Replace('<Field name="Shared" />', '<Field name="Shared">seed</Field>');
+        Report.Execute(Report::"NRY D", Params);
+        Check('pre shared=seed;', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('DHandler')]
+    procedure D_Execute_SeededByLoCtlName()
+    var
+        Params: Text;
+    begin
+        Start();
+        Step := 4;
+        Params := Report.RunRequestPage(Report::"NRY D");
+        L.Take();
+        Params := Params.Replace('<Field name="Shared" />', '<Field name="LoCtl">seed</Field>');
+        Report.Execute(Report::"NRY D", Params);
+        Check('pre shared=;', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('ESeedHandler')]
+    procedure ESeed_RunRequestPage_SeededByVariableName()
+    var
+        Params: Text;
+    begin
+        Start();
+        Step := 4;
+        Params := Report.RunRequestPage(Report::"NRY ESeed");
+        L.Take();
+        Params := Params.Replace('<Field name="Shared" />', '<Field name="Shared">seed</Field>');
+        Check('<Field name="BaseVal">0</Field><Field name="Shared">seed</Field>', Options(Report.RunRequestPage(Report::"NRY ESeed", Params)));
+        Check('open: hi=[seed] lo=[seed];', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('ESeedHandler')]
+    procedure ESeed_RunRequestPage_SeededByLoCtlName()
+    var
+        Params: Text;
+    begin
+        Start();
+        Step := 4;
+        Params := Report.RunRequestPage(Report::"NRY ESeed");
+        L.Take();
+        Params := Params.Replace('<Field name="Shared" />', '<Field name="LoCtl">seed</Field>');
+        Check('<Field name="BaseVal">0</Field><Field name="Shared" />', Options(Report.RunRequestPage(Report::"NRY ESeed", Params)));
+        Check('open: hi=[] lo=[];', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('ESeedHandler')]
+    procedure ESeed_Execute_SeededByVariableName()
+    var
+        Params: Text;
+    begin
+        Start();
+        Step := 4;
+        Params := Report.RunRequestPage(Report::"NRY ESeed");
+        L.Take();
+        Params := Params.Replace('<Field name="Shared" />', '<Field name="Shared">seed</Field>');
+        Report.Execute(Report::"NRY ESeed", Params);
+        Check('pre shared=seed;', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('ESeedHandler')]
+    procedure ESeed_Execute_SeededByLoCtlName()
+    var
+        Params: Text;
+    begin
+        Start();
+        Step := 4;
+        Params := Report.RunRequestPage(Report::"NRY ESeed");
+        L.Take();
+        Params := Params.Replace('<Field name="Shared" />', '<Field name="LoCtl">seed</Field>');
+        Report.Execute(Report::"NRY ESeed", Params);
+        Check('pre shared=;', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('ASeedHandler')]
+    procedure ASeed_RunRequestPage_SeededByVariableName()
+    var
+        Params: Text;
+    begin
+        Start();
+        Step := 4;
+        Params := Report.RunRequestPage(Report::"NRY ASeed");
+        L.Take();
+        Params := Params.Replace('<Field name="Shared" />', '<Field name="Shared">seed</Field>');
+        Check('<Field name="BaseVal">0</Field><Field name="Shared">seed</Field>', Options(Report.RunRequestPage(Report::"NRY ASeed", Params)));
+        Check('open: hi=[seed] lo=[seed];', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('ASeedHandler')]
+    procedure ASeed_RunRequestPage_SeededByLoCtlName()
+    var
+        Params: Text;
+    begin
+        Start();
+        Step := 4;
+        Params := Report.RunRequestPage(Report::"NRY ASeed");
+        L.Take();
+        Params := Params.Replace('<Field name="Shared" />', '<Field name="LoCtl">seed</Field>');
+        Check('<Field name="BaseVal">0</Field><Field name="Shared" />', Options(Report.RunRequestPage(Report::"NRY ASeed", Params)));
+        Check('open: hi=[] lo=[];', L.Take());
+    end;
+
     [RequestPageHandler]
     procedure EHandler(var RP: TestRequestPage "NRY E")
     begin
@@ -795,6 +1083,20 @@ codeunit 72402 "NRY Review R4 Neighbors"
                 RP.OK().Invoke();
             5:
                 ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
         end;
     end;
 
@@ -819,6 +1121,20 @@ codeunit 72402 "NRY Review R4 Neighbors"
                 RP.OK().Invoke();
             5:
                 ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
         end;
     end;
 
@@ -843,6 +1159,20 @@ codeunit 72402 "NRY Review R4 Neighbors"
                 RP.OK().Invoke();
             5:
                 ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
         end;
     end;
 
@@ -867,6 +1197,20 @@ codeunit 72402 "NRY Review R4 Neighbors"
                 RP.OK().Invoke();
             5:
                 ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
         end;
     end;
 
@@ -891,6 +1235,20 @@ codeunit 72402 "NRY Review R4 Neighbors"
                 RP.OK().Invoke();
             5:
                 ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
         end;
     end;
 
@@ -915,6 +1273,20 @@ codeunit 72402 "NRY Review R4 Neighbors"
                 RP.OK().Invoke();
             5:
                 ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
         end;
     end;
 
@@ -939,6 +1311,20 @@ codeunit 72402 "NRY Review R4 Neighbors"
                 RP.OK().Invoke();
             5:
                 ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
         end;
     end;
 
@@ -963,6 +1349,20 @@ codeunit 72402 "NRY Review R4 Neighbors"
                 RP.OK().Invoke();
             5:
                 ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
         end;
     end;
 
@@ -987,6 +1387,20 @@ codeunit 72402 "NRY Review R4 Neighbors"
                 RP.OK().Invoke();
             5:
                 ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
         end;
     end;
 
@@ -1011,6 +1425,20 @@ codeunit 72402 "NRY Review R4 Neighbors"
                 RP.OK().Invoke();
             5:
                 ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
         end;
     end;
 
@@ -1035,6 +1463,20 @@ codeunit 72402 "NRY Review R4 Neighbors"
                 RP.OK().Invoke();
             5:
                 ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
         end;
     end;
 
@@ -1059,6 +1501,20 @@ codeunit 72402 "NRY Review R4 Neighbors"
                 RP.OK().Invoke();
             5:
                 ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
         end;
     end;
 
@@ -1083,6 +1539,134 @@ codeunit 72402 "NRY Review R4 Neighbors"
                 RP.OK().Invoke();
             5:
                 ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure DHandler(var RP: TestRequestPage "NRY D")
+    begin
+        L.Add('open: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+        case Step of
+            1:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.OK().Invoke();
+                end;
+            2:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.OK().Invoke();
+                end;
+            3:
+                RP.Cancel().Invoke();
+            4:
+                RP.OK().Invoke();
+            5:
+                ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure ESeedHandler(var RP: TestRequestPage "NRY ESeed")
+    begin
+        L.Add('open: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+        case Step of
+            1:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.OK().Invoke();
+                end;
+            2:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.OK().Invoke();
+                end;
+            3:
+                RP.Cancel().Invoke();
+            4:
+                RP.OK().Invoke();
+            5:
+                ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure ASeedHandler(var RP: TestRequestPage "NRY ASeed")
+    begin
+        L.Add('open: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+        case Step of
+            1:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.OK().Invoke();
+                end;
+            2:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.OK().Invoke();
+                end;
+            3:
+                RP.Cancel().Invoke();
+            4:
+                RP.OK().Invoke();
+            5:
+                ;
+            6:
+                begin
+                    RP.HiCtl.SetValue(HiVal);
+                    RP.LoCtl.SetValue(LoVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
+            7:
+                begin
+                    RP.LoCtl.SetValue(LoVal);
+                    RP.HiCtl.SetValue(HiVal);
+                    L.Add('set: hi=[' + RP.HiCtl.Value() + '] lo=[' + RP.LoCtl.Value() + ']');
+                    RP.OK().Invoke();
+                end;
         end;
     end;
 }
