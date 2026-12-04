@@ -355,7 +355,8 @@ impl Session {
         // Pinned by pages/extensions/TestModifiedControlValidateTriggers_Tests.al TT_TableOnValidate_Order, TT_TableOnValidate_Order_WithEvents (was assumption `page-ext-validate-table-onvalidate`).
         let caption = self.control_caption(st, idx)?;
         let fmt = al_builtins::pagefmt::ControlFormat {
-            work_date: self.work_date_day(),
+            work_date: self.work_date_unmarked(),
+            work_date_marks: self.login_marks.work_date,
             today: Some(self.today_day_number()),
             ..self.control_format(st, idx)?
         };
