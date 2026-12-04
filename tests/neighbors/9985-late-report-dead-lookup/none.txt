@@ -1,0 +1,1 @@
+Deletes a stack lookup no run can reach (late-reported tests never had a stack kept); no AL-visible change, test lines are unchanged.
