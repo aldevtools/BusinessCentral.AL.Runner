@@ -1,12 +1,12 @@
 //! The install scope and the assumptions the rows install code left rest on. `InstallFacts::assumed` holds those the
 //! runner knows before the baseline runs (from the install plan); [`Session::carrying_install_hits`] adds those install
-//! code hit while it ran, to each table that run wrote (`Session::install_hits`, carried in the `Baseline`). A test that
+//! code hit while it ran, to each table that run wrote after the hit (`Session::install_hits`, carried in the `Baseline`). A test that
 //! touches one of those tables outside install code carries both ([`Session::install_assumed`], the one reader), so a
 //! pass that reads such rows is a flagged pass. Entry points: `Session::carrying_install_hits`,
 //! `Session::install_assumed`, `Session::set_install_scope`.
 
 use crate::Session;
-use al_builtins::assumptions::{HitBits, add_hit_bits, take_hit_bits};
+use al_builtins::assumptions::{HitBits, add_hit_bits, take_hit_bits, with_first_hit_stamps};
 
 impl Session {
     /// The runner marks the time install codeunits run: `DataTransfer` is usable in it. Changes
@@ -22,19 +22,21 @@ impl Session {
         self.install_scope
     }
 
-    /// Runs install code `run` (the runner's call of one routine, subscriber run or baseline root). When it ran to its end
-    /// and hit assumptions, every table whose rows it changed (any company, rollbacks undone: `tables_changed_since`)
-    /// rests on them. The marks it made stay this thread's marks too.
+    /// Runs install code `run` (the runner's call of one routine, subscriber or baseline root). When it ran to its end,
+    /// every table whose rows it changed after it first hit an assumption (any company, rollbacks undone:
+    /// `tables_changed_since` the store's stamp at that hit) rests on that assumption; a table it wrote only before the hit
+    /// does not. The marks it made stay this thread's marks too.
     pub fn carrying_install_hits<T, E>(&mut self, run: impl FnOnce(&mut Session) -> Result<T, E>) -> Result<T, E> {
         let before = take_hit_bits();
-        let mark = self.store.change_counter();
-        let ran = run(self);
+        let (ran, first) = with_first_hit_stamps(al_data::memory::last_stamp, || run(self));
         let hits = take_hit_bits();
         add_hit_bits(before | hits);
-        if ran.is_ok() && hits != HitBits::EMPTY {
-            for table in self.store.tables_changed_since(mark) {
-                let marks = self.install_hits.entry(table).or_insert(HitBits::EMPTY);
-                *marks = *marks | hits;
+        if ran.is_ok() {
+            for (a, at) in first.into_iter().filter(|(a, _)| hits.has(*a)) {
+                for table in self.store.tables_changed_since(at) {
+                    let marks = self.install_hits.entry(table).or_insert(HitBits::EMPTY);
+                    *marks = marks.with(a);
+                }
             }
         }
         ran
@@ -69,6 +71,7 @@ table 50101 "Other Row" { fields { field(1; Id; Integer) { } } keys { key(PK; Id
 codeunit 50100 Writer
 {
     procedure Write() var R: Record "Written Row"; begin R.Id := 1; R.Insert(); end;
+    procedure WriteOther() var R: Record "Other Row"; begin R.Id := 1; R.Insert(); end;
     procedure ReadWritten(): Integer var R: Record "Written Row"; begin exit(R.Count()); end;
     procedure ReadOther(): Integer var R: Record "Other Row"; begin exit(R.Count()); end;
 }
@@ -113,6 +116,29 @@ codeunit 50100 Writer
         assert_eq!(a::take_hits(), vec![HIT], "the install run keeps its mark");
         assert_eq!(marks_of_read(&mut s, "ReadWritten"), vec![HIT]);
         assert_eq!(marks_of_read(&mut s, "ReadOther"), Vec::<Assumption>::new());
+    }
+
+    // Install code that wrote a table before it hit an assumption: that table's rows do not rest on it, those it wrote
+    // after do. A second routine that wrote without a hit carries nothing of the first.
+    #[test]
+    fn only_tables_written_after_the_hit_carry_it() {
+        let mut s = session();
+        s.carrying_install_hits(|s| {
+            call(s, "Write")?;
+            a::assume(HIT);
+            call(s, "WriteOther")
+        })
+        .expect("runs");
+        assert_eq!(marks_of_read(&mut s, "ReadWritten"), Vec::<Assumption>::new());
+        assert_eq!(marks_of_read(&mut s, "ReadOther"), vec![HIT]);
+        let mut s = session();
+        s.carrying_install_hits(|_| {
+            a::assume(HIT);
+            Ok::<(), ()>(())
+        })
+        .expect("runs");
+        s.carrying_install_hits(|s| call(s, "Write")).expect("runs");
+        assert_eq!(marks_of_read(&mut s, "ReadWritten"), Vec::<Assumption>::new());
     }
 
     // Install code that did not run to its end leaves no mark on the tables: the caller rolls back what it wrote.

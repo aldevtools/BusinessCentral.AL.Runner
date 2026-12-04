@@ -123,14 +123,24 @@ impl RootRun<'_> {
             session.capture_messages();
             session.set_company_build(true);
         }
-        let called = session.carrying_install_hits(|session| {
-            if crate::baseline::is_install(&objs[oi]) || keep_prefix {
-                let inst = session.instance(oi);
-                session.call(oi, ri, inst, Vec::new()).map(|_| ())
-            } else {
-                session.call_parameterless_subscriber(oi, ri)
-            }
-        });
+        // The assumptions it hit reach the tables it wrote after them whenever its rows stay: it ran to its end, another
+        // signal left it, or the rows before its stop are kept (`keep_prefix`).
+        let called = session
+            .carrying_install_hits(|session| {
+                let called = if crate::baseline::is_install(&objs[oi]) || keep_prefix {
+                    let inst = session.instance(oi);
+                    session.call(oi, ri, inst, Vec::new()).map(|_| ())
+                } else {
+                    session.call_parameterless_subscriber(oi, ri)
+                };
+                let stopped = matches!(called, Err(Signal::Unsupported(_) | Signal::Error(_)));
+                if stopped && !keep_prefix {
+                    Err(called)
+                } else {
+                    Ok(called)
+                }
+            })
+            .unwrap_or_else(|called| called);
         session.set_no_client(false);
         session.set_install_without_client(false);
         session.end_group1_install_routine(called.is_ok());

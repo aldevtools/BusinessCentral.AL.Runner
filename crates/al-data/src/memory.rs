@@ -153,6 +153,11 @@ const ORDERS_PER_KEY: usize = 4;
 /// The last stamp handed out, in the whole process: a stamp names one state of one table in every store.
 static STAMPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// The last stamp handed out: every write from now on gets a larger one ([`MemStore::tables_changed_since`] it).
+pub fn last_stamp() -> u64 {
+    STAMPS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// A stamp no store has used yet.
 fn next_stamp() -> u64 {
     STAMPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1

@@ -39,7 +39,8 @@ pub struct Baseline {
     /// (company, table, why): per-company tables whose rows in a company other than the session company are not known,
     /// because install code stopped there (ADR-046 decision 6, `--companies`). Sorted.
     pub company_unknown: Vec<(String, u32, String)>,
-    /// Table object -> the assumptions the install code that wrote its rows hit (`Session::install_hits`).
+    /// Table object -> the assumptions the install routine that wrote its rows hit before it wrote them
+    /// (`Session::install_hits`).
     pub install_hits: std::collections::BTreeMap<u32, al_builtins::assumptions::HitBits>,
     /// The companies `Database.CopyCompany` made from the session company (`Session::full_copies`). Sorted.
     pub full_copies: Vec<String>,

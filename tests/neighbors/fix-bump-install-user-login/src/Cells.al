@@ -54,7 +54,11 @@ codeunit 52962 "UL Install"
     trigger OnInstallAppPerCompany()
     var
         Reader: Codeunit "UL Reader";
+        Before: Record "UL Before";
     begin
+        // Written before the read of User Login: its rows do not rest on it (install_hits.rs).
+        Before.K := 'before';
+        if Before.Insert() then;
         Reader.Log('direct', Reader.Read(9008, ''));
         Reader.Log('my company from here', Reader.Read(9008, 'My Company'));
     end;
@@ -171,5 +175,56 @@ codeunit 52964 "UL Refused Tests"
     begin
         if Reader.Read(3901, 'My Company') <> 'no row' then
             Error('%1', Reader.Read(3901, 'My Company'));
+    end;
+}
+
+table 52965 "UL Before"
+{
+    fields { field(1; K; Text[100]) { } }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+table 52967 "UL Other"
+{
+    fields { field(1; K; Text[100]) { } }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+// Another install routine: it reads nothing assumed and writes "UL Other".
+codeunit 52966 "UL Other Install"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        Other: Record "UL Other";
+    begin
+        Other.K := 'other';
+        if Other.Insert() then;
+    end;
+}
+
+codeunit 52968 "UL Order Tests"
+{
+    Subtype = Test;
+
+    // The row the install code in My Company wrote before it read User Login there.
+    [Test]
+    procedure Install_WrittenBeforeTheRead_MyCompany()
+    var
+        Before: Record "UL Before";
+    begin
+        Before.ChangeCompany('My Company');
+        Before.Get('before');
+    end;
+
+    // The row another install routine wrote in My Company, one that read nothing assumed.
+    [Test]
+    procedure Install_OtherRoutine_MyCompany()
+    var
+        Other: Record "UL Other";
+    begin
+        Other.ChangeCompany('My Company');
+        Other.Get('other');
     end;
 }

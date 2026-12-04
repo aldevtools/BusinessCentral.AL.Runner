@@ -176,13 +176,56 @@ impl std::ops::BitOr for HitBits {
 
 thread_local! {
     static HITS: Cell<HitBits> = const { Cell::new(HitBits::EMPTY) };
+    /// While [`with_first_hit_stamps`] runs: its clock, and each mark with the clock's time when it was first set.
+    static FIRST_HITS: std::cell::RefCell<Option<(fn() -> u64, Vec<(Assumption, u64)>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Sets the marks `bits` on this thread; marks it did not hold get their first stamp ([`with_first_hit_stamps`]).
+#[inline]
+fn set_hits(bits: HitBits) {
+    let old = HITS.with(|h| h.replace(h.get() | bits));
+    let new = bits.without(old);
+    if new != HitBits::EMPTY {
+        FIRST_HITS.with(|f| {
+            if let Some((now, stamps)) = f.borrow_mut().as_mut() {
+                for a in new.assumptions() {
+                    if stamps.iter().all(|(s, _)| *s != a) {
+                        stamps.push((a, now()));
+                    }
+                }
+            }
+        });
+    }
+}
+
+/// Runs `run` and gives, for each mark it set that this thread did not hold before, the time `now` gave when the mark was
+/// first set: the store's write stamp, so a caller can tell the writes made after a mark from those made before it.
+pub fn with_first_hit_stamps<T>(now: fn() -> u64, run: impl FnOnce() -> T) -> (T, Vec<(Assumption, u64)>) {
+    let outer = FIRST_HITS.with(|f| f.replace(Some((now, Vec::new()))));
+    let ran = run();
+    let stamps = FIRST_HITS
+        .with(|f| f.replace(outer))
+        .map(|(_, s)| s)
+        .unwrap_or_default();
+    // A run inside another: the outer one sees these marks first set at the same times.
+    FIRST_HITS.with(|f| {
+        if let Some((_, outer)) = f.borrow_mut().as_mut() {
+            for &(a, at) in &stamps {
+                if outer.iter().all(|(s, _)| *s != a) {
+                    outer.push((a, at));
+                }
+            }
+        }
+    });
+    (ran, stamps)
 }
 
 /// Notes that the code path of `a` ran. Cheap: one thread-local read and write. The runner collects the
 /// marks of each test with [`take_hits`].
 #[inline]
 pub fn assume(a: Assumption) {
-    HITS.with(|h| h.set(h.get().with(a)));
+    set_hits(HitBits::EMPTY.with(a));
 }
 
 /// [`assume`] that answers true, for a match guard that decides to take the assumed path.
@@ -205,7 +248,7 @@ pub fn take_hit_bits() -> HitBits {
 
 /// Adds the marks of the bit set `bits` (from [`take_hit_bits`]) to this thread's marks.
 pub fn add_hit_bits(bits: HitBits) {
-    HITS.with(|h| h.set(h.get() | bits));
+    set_hits(bits);
 }
 
 /// The marks of this thread since the last [`clear_hits`] or `take_hits`, in registry order; clears them.
@@ -309,6 +352,42 @@ mod tests {
         // Current text comes back unchanged.
         assert_eq!(probes_needed_doc(&new).unwrap(), new);
         assert!(probes_needed_doc("no markers here").is_err());
+    }
+
+    thread_local! {
+        static NOW: Cell<u64> = const { Cell::new(0) };
+    }
+
+    fn now() -> u64 {
+        NOW.with(Cell::get)
+    }
+
+    // Each mark gets the stamp of the first time it was set while `run` ran: by `assume` or by `add_hit_bits`, again
+    // after a `take_hit_bits` keeps the first. Marks set before `run` get none.
+    #[test]
+    fn first_hit_stamps_name_the_time_each_mark_was_first_set() {
+        let (a, b) = (
+            Assumption::CodeCoverageSnapshotWhileLogging,
+            Assumption::FeatureKeyEnabledModify,
+        );
+        clear_hits();
+        assume(a);
+        let before = take_hit_bits();
+        let ((), stamps) = with_first_hit_stamps(now, || {
+            NOW.with(|n| n.set(5));
+            assume(a);
+            NOW.with(|n| n.set(7));
+            assume(a);
+            let taken = take_hit_bits();
+            add_hit_bits(HitBits::EMPTY.with(b));
+            NOW.with(|n| n.set(9));
+            add_hit_bits(taken);
+        });
+        add_hit_bits(before);
+        assert_eq!(stamps, vec![(a, 5), (b, 7)]);
+        let ((), none) = with_first_hit_stamps(now, || assume(a));
+        assert_eq!(none, vec![], "a mark the thread already holds is not new");
+        clear_hits();
     }
 
     #[test]

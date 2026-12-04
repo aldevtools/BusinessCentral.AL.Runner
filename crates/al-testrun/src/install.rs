@@ -1201,9 +1201,7 @@ pub(crate) fn company_open(
     if all.is_empty() {
         return Ok(());
     }
-    watching_skipped(lowered, session, skipped, &all, |s| {
-        s.carrying_install_hits(|s| run_subscribers(lowered, s, &all))
-    })
+    watching_skipped(lowered, session, skipped, &all, |s| run_subscribers(lowered, s, &all))
 }
 
 /// The Company Triggers subscribers [`company_open`] runs: those of the installed apps, without the dependency apps' when
@@ -2190,9 +2188,7 @@ fn run_watched(
 ) -> Result<Option<String>, Stopped> {
     let mark = session.store_mut().change_counter();
     let (ran, hit) =
-        crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Refused, |s| {
-            s.carrying_install_hits(run)
-        });
+        crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Refused, run);
     ran.map_err(|stopped| Stopped { mark, ..stopped })?;
     let leaves = hit
         .as_ref()
@@ -2289,22 +2285,26 @@ fn run_install_code(
         return Err(stopped(reason, true));
     }
     session.clear_fault_site();
-    let called = if subscriber {
-        session.call_parameterless_subscriber(oi, ri)
-    } else {
-        let inst = session.instance(oi);
-        session.call(oi, ri, inst, Vec::new()).map(|_| ())
-    };
-    match called {
-        Ok(()) => Ok(true),
-        // The reason names the routine and statement the refusal left from (al-runner issue 8142).
-        Err(Signal::Unsupported(r)) => {
-            let at = crate::explain::site_suffix(&lowered.program, session.refusal_site().unwrap_or_default());
-            Err(stopped(format!("{}{at}", r.into_reason()), true))
+    // Each routine carries the assumptions it hit to the tables it wrote after them (`Session::carrying_install_hits`);
+    // those it left through another signal keep their writes too.
+    session.carrying_install_hits(|session| {
+        let called = if subscriber {
+            session.call_parameterless_subscriber(oi, ri)
+        } else {
+            let inst = session.instance(oi);
+            session.call(oi, ri, inst, Vec::new()).map(|_| ())
+        };
+        match called {
+            Ok(()) => Ok(true),
+            // The reason names the routine and statement the refusal left from (al-runner issue 8142).
+            Err(Signal::Unsupported(r)) => {
+                let at = crate::explain::site_suffix(&lowered.program, session.refusal_site().unwrap_or_default());
+                Err(stopped(format!("{}{at}", r.into_reason()), true))
+            }
+            Err(Signal::Error(e)) => Err(stopped(format!("failed (behaviour not pinned): {}", e.message), false)),
+            Err(_) => Ok(false),
         }
-        Err(Signal::Error(e)) => Err(stopped(format!("failed (behaviour not pinned): {}", e.message), false)),
-        Err(_) => Ok(false),
-    }
+    })
 }
 
 /// The tables a routine that could not run touches, with those of the event subscribers it would have set off.
