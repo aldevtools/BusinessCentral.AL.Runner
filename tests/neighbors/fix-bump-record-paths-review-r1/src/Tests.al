@@ -176,16 +176,16 @@ codeunit 50996 "NRR RowCache"
     end;
 
     [Test]
-    procedure RC_Pinned_SameShape()
+    procedure RC_OneOwnField_SameShape()
     var
         H: Codeunit "NRR Helpers";
         Full: Record "NRR Item";
         Item: Record "NRR Item";
     begin
-        H.SeedItem('A1');
-        Full.Get('A1');
+        H.SeedItem('A9');
+        Full.Get('A9');
         Item.SetLoadFields(Amount);
-        Item.Get('A1');
+        Item.Get('A9');
         H.Check(Item.AreFieldsLoaded(Kind), 'Kind loaded');
     end;
 

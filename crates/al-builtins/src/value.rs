@@ -580,6 +580,20 @@ impl TempId {
             .collect()
     }
 
+    /// Whether `target` got the table by `target.Copy(source, true)` ([`TempId::note_copy_target`]), the source still holds
+    /// it, and those two are the only record states that hold it.
+    pub fn held_by_one_copy_pair(&self, target: &Rc<RefCell<RecordState>>) -> bool {
+        let id = self.0.id;
+        self.sharers() == 2
+            && self.live_copy_targets().iter().any(|(t, source)| {
+                Rc::ptr_eq(t, target)
+                    && source.as_ref().is_some_and(|s| {
+                        s.try_borrow()
+                            .is_ok_and(|s| s.temp_id.as_ref().is_some_and(|t| t.id() == id))
+                    })
+            })
+    }
+
     /// The live records [`TempId::note_copy_target`] noted that still hold this table, each with the record it copied while
     /// that record lives.
     fn live_copy_targets(&self) -> Vec<CopyPair> {
@@ -1534,16 +1548,26 @@ pub struct Buffer {
     pub row_cache: RowCacheHolder,
 }
 
-/// [`Buffer::row_cache`]: the variable that holds the row cache's answer. Buffers compare equal whatever it holds.
+/// [`Buffer::row_cache`]: the variable that holds the row cache's answer, and what its SetLoadFields asked for at that Get.
+/// Buffers compare equal whatever it holds.
 #[derive(Debug, Clone, Default)]
-pub struct RowCacheHolder(pub Option<std::rc::Weak<RefCell<RecordState>>>);
+pub struct RowCacheHolder(pub Option<(std::rc::Weak<RefCell<RecordState>>, RowCacheRequest)>);
+
+/// The SetLoadFields list of a Get the row cache served (al-vm `partial.rs` `row_cache_get`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowCacheRequest {
+    /// A list the corpus pins: SystemId, (SystemCreatedAt, SystemModifiedAt) or (SystemCreatedBy, SystemModifiedBy).
+    SystemFields,
+    /// One field of the table's own (an id below 2000000000).
+    OneOwnField,
+}
 
 impl RowCacheHolder {
-    /// Whether `rec` is the variable that set it. The weak handle keeps the address from being reused.
-    pub fn held_by(&self, rec: &Rc<RefCell<RecordState>>) -> bool {
-        self.0
-            .as_ref()
-            .is_some_and(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
+    /// What the Get asked for, when `rec` is the variable that set it. The weak handle keeps the address from being reused.
+    pub fn held_by(&self, rec: &Rc<RefCell<RecordState>>) -> Option<RowCacheRequest> {
+        (self.0.as_ref())
+            .filter(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
+            .map(|&(_, request)| request)
     }
 }
 

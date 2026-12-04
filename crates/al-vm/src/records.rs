@@ -1923,7 +1923,7 @@ impl Session {
         if rec.borrow().load.request.is_some() && !rec.borrow().temporary {
             self.note_partial_fetch(rec, &row, via_get)?;
             if let Some(b) = &mut rec.borrow_mut().load.buffer {
-                b.row_cache.0 = cached.then(|| Rc::downgrade(rec));
+                b.row_cache.0 = cached.map(|request| (Rc::downgrade(rec), request));
             }
         } else {
             let mut r = rec.borrow_mut();

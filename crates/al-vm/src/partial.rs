@@ -23,10 +23,11 @@
 
 use crate::Session;
 use crate::records::Rec;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{Buffer, FieldSet, Value};
+use al_builtins::value::{Buffer, FieldSet, RowCacheRequest, Value};
 use al_data::{Store, TableDef};
 
 fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
@@ -73,29 +74,53 @@ pub(crate) fn row_id(t: &TableDef, row: &[Value]) -> String {
 impl Session {
     /// A `Get` (`by_get`) of a database row into `rec`, whose buffer was `fresh` (nothing fetched before): a full one notes
     /// the row, and one under SetLoadFields of a row a full `Get` through another variable read answers whether the row
-    /// comes back fully loaded. Pinned for that shape only (record/load-fields/P81LoadFields.al:451-481
+    /// comes back fully loaded, with what the SetLoadFields list asked for. The session company, the primary key current,
+    /// no write of the row (each write stamps a new SystemRowVersion), no Commit and no rollback between the two Gets, both
+    /// in one test. Pinned for these lists of system fields (record/load-fields/P81LoadFields.al:451-481
     /// LoadFields_SystemId_Only, :485-519 LoadFields_SystemTimestamps_Only, :521-555 LoadFields_SystemCreatedBy_Only: every
-    /// field loaded, Blob, Media, FlowField and FlowFilter too): the session company, the primary key current, no write of
-    /// the row (each write stamps a new SystemRowVersion), no Commit and no rollback between the two Gets, both in one
-    /// test. Every other shape keeps the partial buffer's answer.
-    pub(crate) fn row_cache_get(&mut self, rec: &Rec, t: &TableDef, row: &[Value], by_get: bool, fresh: bool) -> bool {
+    /// field loaded, Blob, Media, FlowField and FlowFilter too); a list of one field of the table's own (an id below
+    /// 2000000000) is assumption `load-fields-full-get-row`, taken where `AreFieldsLoaded` answers. Every other shape, every
+    /// other list among them, keeps the partial buffer's answer.
+    pub(crate) fn row_cache_get(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        row: &[Value],
+        by_get: bool,
+        fresh: bool,
+    ) -> Option<RowCacheRequest> {
         let r = rec.borrow();
         let session_company = r.company.is_none() && !r.change_company_called;
         let Some(&Value::BigInteger(version @ 1..)) =
             t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i])
         else {
-            return false;
+            return None;
         };
         if !(by_get && !r.temporary && session_company) {
-            return false;
+            return None;
         }
         let key = (t.object, version, self.commits, self.rollbacks);
-        if r.load.request.is_none() {
+        let Some(request) = &r.load.request else {
             drop(r);
             self.full_get_rows.insert(key);
-            return false;
+            return None;
+        };
+        if !(fresh && r.key == 0 && self.full_get_rows.contains(&key)) {
+            return None;
         }
-        fresh && r.key == 0 && self.full_get_rows.contains(&key)
+        let mut ids: Vec<u32> = request.iter().map(|&p| t.fields[p].id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        match ids.as_slice() {
+            // SetLoadFields(SystemId), (SystemCreatedAt, SystemModifiedAt), (SystemCreatedBy, SystemModifiedBy).
+            [2_000_000_000] | [2_000_000_001, 2_000_000_003] | [2_000_000_002, 2_000_000_004] => {
+                Some(RowCacheRequest::SystemFields)
+            }
+            // One field of the table's own (an id below the system range), as corpus PR 1638's SetLoadFields(Amount).
+            [id] if *id < 2_000_000_000 => Some(RowCacheRequest::OneOwnField),
+            // Any other list: no cell measures it.
+            _ => None,
+        }
     }
 
     /// A row is about to be read into a record whose request is partial.
@@ -456,7 +481,11 @@ impl Session {
                 let in_hand = |p: usize| b.have.contains(p) || (partial && blob(p));
                 // The row came fully loaded (`Session::row_cache_get`, which serves only the primary key: no field is
                 // unsure), and nothing changed the buffer since that Get.
-                if b.row_cache.held_by(rec) && !b.init && b.assigned.is_empty() && !b.missing_loaded {
+                let cached = b.row_cache.held_by(rec);
+                if cached.is_some() && !b.init && b.assigned.is_empty() && !b.missing_loaded {
+                    if cached == Some(RowCacheRequest::OneOwnField) {
+                        assume(Assumption::LoadFieldsFullGetRow);
+                    }
                     return Ok(Value::Boolean(true));
                 }
                 let mut all = true;

@@ -2184,7 +2184,7 @@ impl Session {
     /// - A database record's Insert() and Insert(true), with and without an id set before: pinned
     ///   (events/table-events/UfFailedInsertSystemId.al:52-60, :124-132; al-runner issue 6153).
     /// - On assumption `failed-insert-system-id-temp-and-with-id` (corpus PR 1313 record/crud/RecordPathsUnpinned.al:376-430):
-    ///   a temporary record that shares its table (`Copy(x, true)`) by Insert(), with and without an id set before, and by
+    ///   a temporary record that got its table by `Copy(x, true)`, held by that pair only, by Insert(), with and without an id set before, and by
     ///   Insert(false, true) with an id set before; a database record by Insert(false, true) with an id set before. The
     ///   variable keeps the mark until a read of its SystemId marks the assumption (`failed_insert_id_read`).
     ///
@@ -2408,8 +2408,10 @@ impl Session {
     }
 }
 
-/// The SystemId `rec` holds before an Insert (none on a table without one), and whether it shares its temporary table
-/// (`Copy(x, true)`): read before the Insert clones the record state for xRec, which a share count would include.
+/// The SystemId `rec` holds before an Insert (none on a table without one), and whether it shares its temporary table as
+/// the target of one `Copy(x, true)` with nothing else holding it (`TempId::held_by_one_copy_pair`): read before the
+/// Insert clones the record state for xRec, which the share count would include. A RecordRef, a page or another copy
+/// that holds the table keeps main's answer: corpus PR 1313 measures only the Copy pair.
 fn before_insert(t: &TableDef, rec: &Rec) -> (Option<Value>, bool) {
     let r = rec.borrow();
     let id = t
@@ -2417,7 +2419,7 @@ fn before_insert(t: &TableDef, rec: &Rec) -> (Option<Value>, bool) {
         .iter()
         .position(|f| f.id == 2_000_000_000)
         .map(|i| r.fields[i].clone());
-    (id, r.temp_id.as_ref().is_some_and(|t| t.sharers() > 1))
+    (id, r.temp_id.as_ref().is_some_and(|t| t.held_by_one_copy_pair(rec)))
 }
 
 /// A text range with two equal ends keeps that it was one: a page over an empty view does not stamp it, where it
