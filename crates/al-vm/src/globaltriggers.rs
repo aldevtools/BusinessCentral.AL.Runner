@@ -65,6 +65,8 @@ pub(crate) enum GlobalOp {
 /// The Rename bit of the table trigger mask. The corpus sets all four bits (15) and nothing else.
 const MASK_RENAME: i32 = 8;
 const MASK_ALL: i32 = 15;
+/// The trigger setup ask of "Global Triggers", by its lowercase event name.
+pub(crate) const SETUP_ASK: &str = "getdatabasetabletriggersetup";
 
 fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|n| n.to_string()).collect()
@@ -76,7 +78,7 @@ impl Session {
     /// the raise watch, when one runs (raise_watch.rs).
     fn raise_global(&mut self, call: &EventCall, args: &mut [Value]) -> Result<(), Signal> {
         self.raise_watch_boundary(Some(call.event));
-        let m = (self.sql).mute_begin(self.calls_made, call.event == "getdatabasetabletriggersetup");
+        let m = self.sql.mute_begin(self.calls_made, call.event == SETUP_ASK);
         let r = self.raise(call, args);
         self.sql.mute_end(m, self.calls_made);
         self.raise_watch_boundary(None);
@@ -153,7 +155,7 @@ impl Session {
             }
             setup.global_rename = low & MASK_RENAME != 0;
         }
-        if !no_company && self.engine.events.is_subscribed(key, "getdatabasetabletriggersetup") {
+        if !no_company && self.engine.events.is_subscribed(key, SETUP_ASK) {
             let mut args = [
                 Value::Integer(id),
                 Value::Boolean(false),
@@ -170,7 +172,7 @@ impl Session {
             ]);
             let call = EventCall {
                 object: key,
-                event: "getdatabasetabletriggersetup",
+                event: SETUP_ASK,
                 element: None,
                 isolated: false,
                 names: &n,
