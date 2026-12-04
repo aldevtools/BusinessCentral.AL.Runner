@@ -124,6 +124,18 @@ pub fn parse_app_json(text: &str) -> Result<AppJson, String> {
     })
 }
 
+/// The name a dependency app's file at `path` (inside its package or folder) has in the workspace: `<app>/<path>`, with
+/// `app` the app's name, so the files of two dependency apps never share a name.
+pub fn dependency_file_name(app: &str, path: &str) -> String {
+    format!("{app}/{path}")
+}
+
+/// The path inside its package or folder of the dependency app `app`'s file named `name` ([`dependency_file_name`]);
+/// `None` for a name that is not one of that app's.
+pub fn dependency_file_path<'a>(app: &str, name: &'a str) -> Option<&'a str> {
+    name.strip_prefix(app)?.strip_prefix('/')
+}
+
 /// A package file found in a search directory.
 #[derive(Debug, Clone)]
 pub struct Found {
@@ -890,12 +902,12 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
                     (Some(l), _) => l
                         .names
                         .iter()
-                        .map(|p| (format!("{}/{p}", manifest.name), String::new()))
+                        .map(|p| (dependency_file_name(&manifest.name, p), String::new()))
                         .collect(),
                     (None, sources) => sources
                         .unwrap_or_default()
                         .into_iter()
-                        .map(|(p, text)| (format!("{}/{p}", manifest.name), text))
+                        .map(|(p, text)| (dependency_file_name(&manifest.name, &p), text))
                         .collect(),
                 },
             },
