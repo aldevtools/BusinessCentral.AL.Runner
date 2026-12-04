@@ -657,6 +657,25 @@ fn the_bump_regenerates_golden_prunes_again_checks_gates_and_prints_a_todo_list(
     assert!(!script.contains("sed -i") || !script.contains("gates.rs"));
 }
 
+/// The tables the runtime derives from corpus files (`windows_language_rows.rs`, `conv/rows.rs`) are regenerated against the
+/// new pin before the build of the second list pass: a stale table gives the old pin's values (the bump to fbf82892: Windows
+/// Language 1067 failed on BC 28 because `windows_language_rows.rs` still held the older `65001`).
+#[test]
+fn the_bump_regenerates_the_tables_derived_from_the_corpus_before_the_second_list_pass() {
+    let script = std::fs::read_to_string(root().join("tools/corpus_bump.sh")).unwrap();
+    let at = |needle: &str| script.find(needle).unwrap_or_else(|| panic!("missing: {needle}"));
+    let golden = at("UPDATE_GOLDEN=1 cargo test --release -q -p al-test-cli --test corpus_resolve_deps -- --ignored");
+    let second = at("list_pass --prune-not-passing");
+    for test in [
+        "UPDATE_GOLDEN=1 cargo test --release -q -p al-test-cli --test windows_language_rows",
+        "UPDATE_GOLDEN=1 cargo test --release -q -p al-builtins --test conv_matrix_rows",
+    ] {
+        let derived = at(test);
+        assert!(golden < derived && derived < second, "{test}");
+    }
+    assert!(script.contains("windows_language_rows.rs") && script.contains("conv/rows.rs"));
+}
+
 /// The citations by name move to the new pin before the first list pass: the strict-order list
 /// (`metrics/strict-order-codeunits.txt`) holds citation tokens, and a list pass reads it.
 #[test]

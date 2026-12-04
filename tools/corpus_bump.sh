@@ -225,7 +225,12 @@ PY
   UPDATE_GOLDEN=1 cargo test --release -q -p al-test-cli --test corpus_resolve_deps -- --ignored \
     || die "regenerating the golden files failed (output above)"
   echo "golden files generated against BC build $golden_build"
-  golden="crates/al-builtins/src/pinned_columns.rs crates/al-sema/tests/expected-unresolved.txt"
+  # The tables the runtime derives from corpus files: a stale one serves the old pin's values in the list pass below.
+  UPDATE_GOLDEN=1 cargo test --release -q -p al-test-cli --test windows_language_rows \
+    || die "regenerating crates/al-vm/src/platform/windows_language_rows.rs failed (output above)"
+  UPDATE_GOLDEN=1 cargo test --release -q -p al-builtins --test conv_matrix_rows \
+    || die "regenerating crates/al-builtins/src/conv/rows.rs failed (output above)"
+  golden="crates/al-builtins/src/pinned_columns.rs crates/al-sema/tests/expected-unresolved.txt crates/al-vm/src/platform/windows_language_rows.rs crates/al-builtins/src/conv/rows.rs"
   # shellcheck disable=SC2086
   git -C "$root" diff --stat -- $golden
   echo "add to the bump commit: $golden"
