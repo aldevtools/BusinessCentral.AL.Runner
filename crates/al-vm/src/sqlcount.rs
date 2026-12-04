@@ -397,7 +397,8 @@ impl SqlCounters {
     /// Whether record method `m`, run by the AL code of the muted event, keeps it clean although an app under test runs it:
     /// `ReadPermission` in the trigger setup ask (assumption `sql-setup-ask-read-permission`, corpus PR 1571 not pinned yet:
     /// SkSqlBudget.al:439 "plain first" is 1 with XApp A's setup ask subscribers, which call `ReadPermission` on a database
-    /// record of their own app, tests/al-language-xapp-a/LmXaLoginCaches.al:312, :399).
+    /// record of their own app, tests/al-language-xapp-a/LmXaLoginCaches.al:312, :399; corpus PR 1942 measures it in every
+    /// permission state, also when ReadPermission answers No).
     fn free_in_setup_ask(&self, m: RecordOp) -> bool {
         self.mute_setup_ask && m == RecordOp::ReadPermission
     }
