@@ -822,6 +822,7 @@ impl Session {
                         };
                         filters.retain(|f| f.field != pos);
                         filters.push(FieldFilter {
+                            typed_equal_ends: false,
                             lang: al_builtins::filter::filter_language(),
                             field: pos,
                             expr,

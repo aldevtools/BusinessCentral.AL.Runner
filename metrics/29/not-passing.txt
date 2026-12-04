@@ -1571,7 +1571,6 @@
 78860 DropCurrent_NoRowsAfter_Nav
 78860 DropCurrent_NoRowsAfter_NavCurr
 78862 PageRun_RecordOnTenthOfForty_NavCurr
-78862 PageRun_RecordOnThirtiethOfSixty_Nav
 78862 Paging_UpdateOnRowTwentyOne_Nav
 78903 AfterFill_Act_OpenView
 78903 AfterFill_Shown_OpenView

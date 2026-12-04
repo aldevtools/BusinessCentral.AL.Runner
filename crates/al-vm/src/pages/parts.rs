@@ -52,6 +52,7 @@ impl Session {
         st.borrow_mut().factbox_line = Default::default();
         st.borrow_mut().factbox_blank_landing = false;
         st.borrow_mut().left_view_test_filter = Default::default();
+        st.borrow_mut().test_writes = Vec::new();
         st.borrow_mut().take_after_new();
         st.borrow_mut().forget_code_inserted_line();
         self.prune_page_held();
@@ -1365,6 +1366,7 @@ impl Session {
                         };
                         let value = ops::convert(value, &ty)?;
                         fresh.push(FieldFilter {
+                            typed_equal_ends: false,
                             lang: al_builtins::filter::filter_language(),
                             field: *pf,
                             expr: FilterExpr::Range(Some(value.clone()), Some(value)),
@@ -1389,6 +1391,7 @@ impl Session {
                         let src_rec = self.page_rec(src_page);
                         if let Some(expr) = self.link_filter_of_host_field(&src_rec, *hf, &ty)? {
                             fresh.push(FieldFilter {
+                                typed_equal_ends: false,
                                 lang: al_builtins::filter::filter_language(),
                                 field: *pf,
                                 expr,
@@ -1412,6 +1415,7 @@ impl Session {
                                 .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
                         };
                         fresh.push(FieldFilter {
+                            typed_equal_ends: false,
                             lang: al_builtins::filter::filter_language(),
                             field: *pf,
                             expr,
@@ -2365,15 +2369,20 @@ impl Session {
     /// `after-part-read=` after Lines.Last, New and SetValue, the host saved at Close). A SetValue goes its own way
     /// (`save_host_before_part_edit`); any other first call, a host of another type, and a first call while another part was
     /// reached before are refused. Every test call on a part passes here (`test_page_op` with no control target, `test_control_op`
-    /// with its target), so it first asks `refuse_row_access_on_part_left_by_its_view`.
+    /// with its target and `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
+    /// (`note_test_write_on_part`).
     pub(super) fn first_part_access(
         &mut self,
         child: &St,
         m: PageMethod,
         target: Option<&ControlTarget>,
         field_read: bool,
+        args: &[Value],
     ) -> Result<(), Signal> {
         self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read)?;
+        if let (PageMethod::SetValue, Some(target)) = (m, target) {
+            self.note_test_write_on_part(child, target, args)?;
+        }
         let Some(host) = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(());
         };

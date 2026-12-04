@@ -1,9 +1,13 @@
 //! The one version line, shared by `--version` and the run header.
 
-/// `al-runner <version> (<commit>)`. The version is the Cargo version, plus the build suffix
-/// (`+edge.YYYYMMDD`) on an edge build.
+/// The version: the Cargo version, plus the build suffix (`+edge.YYYYMMDD`) on an edge build.
+pub const VERSION: &str = env!("ALRUNNER_VERSION");
+/// The commit the binary was built from (`build/commit.rs`).
+pub const COMMIT: &str = env!("ALRUNNER_COMMIT");
+
+/// `al-runner <version> (<commit>)`.
 pub fn line() -> String {
-    format!("al-runner {} ({})", env!("ALRUNNER_VERSION"), env!("ALRUNNER_COMMIT"))
+    format!("al-runner {VERSION} ({COMMIT})")
 }
 
 /// The commit label logic of `build.rs`, compiled here too so its tests run with the crate's.
