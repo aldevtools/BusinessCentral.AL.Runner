@@ -134,6 +134,7 @@ fn handle(h: u64, ty: &str) -> DotNetValue {
 
 const DOTNET: &str = "dotnet { assembly(\"netstandard\") {
     type(\"System.Convert\"; \"Convert\") { }
+    type(\"System.Text.RegularExpressions.Regex\"; \"Regex\") { }
     type(\"System.Security.Cryptography.X509Certificates.X509Certificate2\"; \"X509Certificate2\") { }
     type(\"System.Uri\"; \"Uri\") { }
     type(\"System.Timers.Timer\"; \"Timer\") { }
@@ -4518,6 +4519,35 @@ fn argument_exception_of_the_certificate_constructor_is_an_error_whose_text_is_r
         "X := X.X509Certificate2('cert-value');",
         "",
     );
+    assert!(matches!(r.result, Err(Signal::Error(_))), "{:?}", r.result);
+}
+
+// RegexParseException of the Regex constructor: BC's text and code, caught by asserterror, and a plain call fails with it
+// (assumption dotnet-regex-parse-exception).
+#[test]
+fn regex_parse_exception_of_the_regex_constructor_is_an_al_error_with_bc_text() {
+    let host = throwing(
+        "System.Text.RegularExpressions.RegexParseException",
+        "Invalid pattern '[invalid(' at offset 9. Unterminated [] set.",
+        "constructor",
+        false,
+    );
+    hits();
+    let r = run(
+        &host,
+        "R: DotNet Regex;",
+        "asserterror R := R.Regex('[invalid('); exit(GetLastErrorText() + '|' + GetLastErrorCode());",
+        ": Text",
+    );
+    assert_eq!(
+        text(r),
+        "A call to System.Text.RegularExpressions.Regex failed with this message: Invalid pattern '[invalid(' at offset 9. Unterminated [] set.|DotNetInvoke:RegexParse"
+    );
+    assert_eq!(
+        hits(),
+        vec![al_builtins::assumptions::Assumption::DotNetRegexParseException]
+    );
+    let r = run(&host, "R: DotNet Regex;", "R := R.Regex('[invalid(');", "");
     assert!(matches!(r.result, Err(Signal::Error(_))), "{:?}", r.result);
 }
 

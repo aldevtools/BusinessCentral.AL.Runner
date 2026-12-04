@@ -58,6 +58,15 @@ pub(super) fn signal(
         {
             Some((format!("{clr_type}.Read"), "DotNetInvoke:Xml"))
         }
+        // `new Regex(pattern)` of a pattern that does not parse, as System Application's Regex.IsMatch meets it: the
+        // constructor names the type only, code `DotNetInvoke:RegexParse`; a TryFunction answers false and asserterror
+        // catches it (local probe on BC 29, assumption dotnet-regex-parse-exception).
+        (MemberKind::Construct, "System.Text.RegularExpressions.RegexParseException")
+            if clr_type.eq_ignore_ascii_case("System.Text.RegularExpressions.Regex") =>
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DotNetRegexParseException);
+            Some((clr_type.to_string(), "DotNetInvoke:RegexParse"))
+        }
         // The Position of a MemoryStream JsonObject.ReadFrom closed (corpus:"LT Y51 DotNet Builtin Args":
         // DotNetMemoryStream_JsonObjectReadFrom `pos_after_json`).
         (MemberKind::Get, "System.ObjectDisposedException")
