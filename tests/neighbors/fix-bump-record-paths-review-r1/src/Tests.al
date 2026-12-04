@@ -100,6 +100,21 @@ codeunit 50996 "NRR RowCache"
     end;
 
     [Test]
+    procedure RC_ClearBetween()
+    var
+        H: Codeunit "NRR Helpers";
+        Full: Record "NRR Item";
+        Item: Record "NRR Item";
+    begin
+        H.SeedItem('A1');
+        Full.Get('A1');
+        Item.SetLoadFields(Amount);
+        Item.Get('A1');
+        Clear(Item);
+        H.Check(not Item.AreFieldsLoaded(Kind), 'Kind not loaded (main)');
+    end;
+
+    [Test]
     procedure RC_AssignBetween()
     var
         H: Codeunit "NRR Helpers";
@@ -390,6 +405,24 @@ codeunit 50998 "NRR FailedInsert"
         TempSecond.SystemId := CreateGuid();
         H.Check(not TempSecond.Insert(), 'fails');
         TempSecond.Rename('T3');
+    end;
+
+    [Test]
+    procedure FI_Temp_ReadAfterClear()
+    var
+        H: Codeunit "NRR Helpers";
+        TempRow: Record "NRR Row" temporary;
+        TempSecond: Record "NRR Row" temporary;
+    begin
+        TempRow."No." := 'T1';
+        TempRow.Insert();
+        TempSecond.Copy(TempRow, true);
+        TempSecond.Init();
+        TempSecond."No." := 'T1';
+        TempSecond.SystemId := CreateGuid();
+        H.Check(not TempSecond.Insert(), 'fails');
+        Clear(TempSecond);
+        H.Check(IsNullGuid(TempSecond.SystemId), 'null after Clear');
     end;
 
     [Test]

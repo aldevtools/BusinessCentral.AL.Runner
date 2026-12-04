@@ -750,7 +750,8 @@ pub struct RecordState {
     pub view_assumption: Option<crate::assumptions::Assumption>,
     /// A failed guarded Insert nulled the SystemId on assumption `failed-insert-system-id-temp-and-with-id` (al-vm
     /// `records/op_inner.rs` `null_system_id_after_failed_insert`): a read of the SystemId marks it. Clones of the state, `:=`
-    /// and `Copy` keep it; a fetch, `Init`, `Clear`, an Insert and a write of the SystemId end it.
+    /// and `Copy` keep it; a fetch, `Init` and `Clear` end it, and a SystemId written into the variable is no longer the null id it
+    /// reads.
     pub failed_insert_id: bool,
     /// A by-value copy that did not take its caller's SetAutoCalcFields (al-vm `records/by_value_view.rs`
     /// `measured_auto_calc`): a row read of it that calculates no field marks `by-value-record-no-auto-calc`
@@ -1528,7 +1529,7 @@ pub struct Buffer {
     /// loads them from the row (corpus:"LT R7000 Init After LoadFields", corpus branch al-runtime-rs-staging-r6961).
     pub init: bool,
     /// The record variable whose own Get filled this buffer with a row a full Get had read (al-vm `partial.rs`
-    /// `RowCacheGets`): `AreFieldsLoaded` of that variable answers true. A copy of the buffer into another variable holds
+    /// `row_cache_get`): `AreFieldsLoaded` of that variable answers true. A copy of the buffer into another variable holds
     /// another variable's handle, and every fetch sets it anew.
     pub row_cache: RowCacheHolder,
 }

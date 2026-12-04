@@ -370,7 +370,7 @@ impl Walker<'_> {
         if buffer.as_ref().is_some_and(|b| b.row_cache.0.is_some()) {
             return Err(NotImaged::Value {
                 path: path.to_string(),
-                what: "Record holding a row a full Get read (partial.rs `RowCacheGets`)".to_string(),
+                what: "Record holding a row a full Get read (partial.rs `row_cache_get`)".to_string(),
             });
         }
         let buffer = buffer.as_ref().map(|b| {
