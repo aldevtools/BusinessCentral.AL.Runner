@@ -1,5 +1,6 @@
 //! The corpus probe of al-runner issue 10169, run here until a bump pins it: an action's Visible that joins two comparisons
-//! beside a fact its first cells left out (`al-vm` pages/code_inserted_joined_beside.rs). Corpus pull request 1908, open:
+//! beside a fact its first cells left out (`al-vm` pages/code_inserted_joined_beside.rs). Corpus pull request 1908, merged at
+//! 497b2294a, not pinned yet:
 //! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al, LT NW4
 //! Tests :2511 (8 cells, :2522-:2620) and LT NW5 Tests :3397 (16 cells, :3408-:3642) green on BC 29.1 in 3 runs of 3; LT NW6
 //! Tests :4921, every fact at once, stays refused.
@@ -14,7 +15,7 @@ use al_test_cli::report::Outcome;
 /// The probe of corpus pull request 1908, whole, as the neighbor app holds it.
 const PROBE: &str = include_str!("../../../../tests/neighbors/10169-joined-beside/src/ProbeJoinedBeside.al");
 
-/// The corpus follow-up of pull request 1908 (not yet opened), whole, as the neighbor app holds it:
+/// The corpus follow-up of pull request 1908 (corpus pull request 1935, open), whole, as the neighbor app holds it:
 /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al, one fact changed from an And page
 /// and from an Or page of 1908 each, LT NW9 Tests :2712 (12 cells, :2721-:2875) and LT NW9 Relation Tests :3119 (2 cells,
 /// :3128 and :3142) green on BC 29.1 OnPrem in 3 runs of 3.
@@ -64,7 +65,7 @@ fn issue_10169_joined_visible_beside_shapes() {
     }
 }
 
-/// The true-form follow-up of pull request 1908 (not yet opened), whole, as the neighbor app holds it:
+/// The true-form follow-up of pull request 1908 (corpus pull request 1936, open), whole, as the neighbor app holds it:
 /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedTrue.al, every And and Or page of 1908 with
 /// MarkLine's Visible true on the new line (1720 :581, :595), LT NV4 Tests (8 cells), LT NV5 Tests (16) and LT NV6 Tests
 /// (16) green on BC 29.1 OnPrem in 3 runs of 3, each reading the action's Visible() Yes.

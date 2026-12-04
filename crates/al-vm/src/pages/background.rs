@@ -524,7 +524,7 @@ impl Session {
     fn coded_extra_error(&mut self, st: &St, id: i32, e: &AlError, asked: bool, next_id: i32) -> Result<bool, Signal> {
         // No task fails in the cells of the pages beside the joined Visible: their error trigger is measured only declared
         // (ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al, the corpus follow-up of pull
-        // request 1908, not yet opened, :29-:30 "Not measured").
+        // request 1908, corpus pull request 1935, open, :29-:30 "Not measured").
         let (root, _) = Self::tree_root(st);
         if self.coded_joined_beside(&root)?.is_some() {
             return self.coded_extra_refused(

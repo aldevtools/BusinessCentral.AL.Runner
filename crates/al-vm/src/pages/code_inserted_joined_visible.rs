@@ -50,7 +50,7 @@ impl Session {
     /// open, the cells :564-800, both forms both ways at each of the four; reviews of al-runner PR 9735, 2026-12-01 16:28Z,
     /// and of corpus pull request 1809, 2026-12-02 00:37Z). With every property kind of
     /// ListNewLineExtraCodeCodedPageProperties.al, and with the sorted view with or without them:
-    /// ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al (corpus pull request 1853, open), :570, :584, :1721,
+    /// ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al (corpus pull request 1853, merged at 8e111d5a0, not pinned yet), :570, :584, :1721,
     /// :1735 and :2864-:2906; beside an array-element control, a cue-group part, a FactBox enqueuing its task through a procedure
     /// or a control with a TableRelation it keeps main's way (`coded_extra_shape_as`). Off 1720's page without a view it runs
     /// only false at every call, and on 1908's pages also true at every call (`refuse_joined_visible_true`). Three
@@ -130,7 +130,7 @@ impl Session {
     ///
     /// On 1908's pages of `JoinedBeside::true_measured` the joined Visible may also be true, the same at every call:
     /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedTrue.al (the corpus follow-up of pull request
-    /// 1908, not yet opened; al-runner issue 10169, review of corpus pull request 1908, 2026-12-04 05:56Z) copies those pages
+    /// 1908, corpus pull request 1936, open; al-runner issue 10169, review of corpus pull request 1908, 2026-12-04 05:56Z) copies those pages
     /// with each true form of 1720 (:581, :595) and every cell of 1908 onto them (:1967-:2065, :2576-:2811), and BC 29.1 shows
     /// and saves the rows as 1908 does and reads the action's Visible() Yes after each SetValue, 3 runs of 3. A value that
     /// changes between two calls there, and an `or` true only by its second comparison, are its "Not measured" (:22-:24) and

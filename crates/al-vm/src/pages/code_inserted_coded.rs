@@ -445,9 +445,9 @@ impl Session {
         // NewLine_ActionVisibleJoinedBesideAFactBoxEnqueuingThroughAProcedure and
         // NewLine_ActionVisibleJoinedBesideALandingControlWithATableRelation, which BC 29.1 shows and saves, 3 runs of 3;
         // the check takes any control with a TableRelation, the landing one of the last neighbor among them). The pages of
-        // ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus pull request 1908, open) are
-        // the exception, each by equality with one shape of each fact (`coded_joined_beside`, :602-:2275 and :3090-:3245), and
-        // the pages of its corpus follow-up (not yet opened), one fact moved on an `and` page and on an `or` page each
+        // ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus pull request 1908, merged at
+        // 497b2294a, not pinned yet) are the exception, each by equality with one shape of each fact (`coded_joined_beside`,
+        // :602-:2275 and :3090-:3245), and the pages of its corpus follow-up (corpus pull request 1935, open), one fact moved on an `and` page and on an `or` page each
         // (ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al :38-:2711); another shape of
         // those facts keeps this refusal (the neighbors of tests/neighbors/10169-joined-beside).
         let joined_alone = !(joined_page && (related_page || beside_unmeasured)) || joined_beside.is_some();
@@ -1912,11 +1912,11 @@ pub(super) enum RelationSixSlot {
     Action,
     /// An action with ApplicationArea, a Visible that joins two comparisons (`joined_visible`) and an OnAction only: MarkLine
     /// of the pages of ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus pull request
-    /// 1908, open) :3174-:3177 and :3329-:3332, in the slot of the first action (`JoinedBeside::RelationSix`).
+    /// 1908, merged at 497b2294a, not pinned yet) :3174-:3177 and :3329-:3332, in the slot of the first action (`JoinedBeside::RelationSix`).
     JoinedAction,
     /// An action with ApplicationArea, a Caption and an OnAction only: ClearNote of
     /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al (the corpus follow-up of pull
-    /// request 1908, not yet opened) :2499-:2502 and :2654-:2657, in the slot of the second action
+    /// request 1908, corpus pull request 1935, open) :2499-:2502 and :2654-:2657, in the slot of the second action
     /// (`JoinedBeside::RelationSixCaptioned`).
     CaptionedAction,
 }
@@ -2633,11 +2633,11 @@ impl Session {
             _ => false,
         };
         // Beside the joined Visible of ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus
-        // pull request 1908, open; `JoinedBeside::Cue` and `Three`, `JoinedCue::Usage`) only its Usage part (:349, :511), and
+        // pull request 1908, merged at 497b2294a, not pinned yet; `JoinedBeside::Cue` and `Three`, `JoinedCue::Usage`) only its Usage part (:349, :511), and
         // that part nowhere else: the Text control Usage outside the cuegroup with Caption, ToolTip, a StyleExpr naming a Text
         // variable and an OnDrillDown (:363), then the captioned cuegroup Counts (:375) holding the drill-down Hits of :1038
         // (:378) and Total over a field of a temporary record with Caption, ToolTip and the same StyleExpr (:389). The
-        // corpus follow-up of 1908 (not yet opened),
+        // corpus follow-up of 1908 (corpus pull request 1935, open),
         // ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al, measures that part on the page
         // with no Visible on an action (`JoinedBeside::CueUnjoined`, :38, :2721), and beside either joined form the part of
         // ListNewLineExtraCodeCodedCueGroupPart.al :197-:211 (`JoinedCue::Layout`, :832-:849, :2805, :2819): the Usage
