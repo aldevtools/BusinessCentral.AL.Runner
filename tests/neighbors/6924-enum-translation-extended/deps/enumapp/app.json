@@ -1,0 +1,16 @@
+{
+  "id": "6924e000-0000-4000-8000-000000000001",
+  "name": "NB EX Enum App",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 50600,
+      "to": 50609
+    }
+  ],
+  "dependencies": []
+}
