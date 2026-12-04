@@ -26,3 +26,7 @@ local commit f42c964f55 in .worktrees/adr-value-marks (branch not pushed).
 ## Open on the branch
 - al-test-cli outside_session_state test fails (new CARRYING / HIT_SETS thread-locals not listed).
 - Issue 10287 comment draft in fix-bump-install-user-login.md (not posted).
+- Issue 10287 comment draft in fix-bump-install-user-login.md (not posted).
+
+## 2026-12-04 16:00 separate-suite check (owner-ordered)
+4 install-session probes each make the whole run refuse: IS9 (corpus PR 1589, own app tests/al-language-install-session), WLI (1609), UL9 (1639), CMFK (1730, XApp A/B/D, not movable). Removing three still loses 2.8k-7.9k passes, all flagged. The install-session suite alone, with the refusal gone, gives 4 wrong values (event order; rows 2 vs 1). Worktree .worktrees/check-1730-suite (local).
