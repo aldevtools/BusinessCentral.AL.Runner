@@ -1948,15 +1948,7 @@ impl<'a> Checker<'a> {
                     E::ObjKeyword(k) => match self.resolve_quiet(sc.file, k, &rhs) {
                         Some(i) => {
                             // `Database::"X"`, `Page::"X"`: the object's id. A codeunit named so can run.
-                            self.reach_named_object(sc, node, k, i);
-                            // A Moved stub named from an app that does not name the live table's app: AL0797
-                            // (must-not-compile 4121 of corpus PR 1939, `Workspace::moved_stub_named_alone`).
-                            if k == ObjKind::Table
-                                && rhs.parse::<u32>().is_err()
-                                && let Some(message) = self.ws.moved_stub_named_alone(sc.file, i)
-                            {
-                                self.diag(sc, node, "AL0797", message);
-                            }
+                            self.use_named_object(sc, node, k, &rhs, i);
                             let id = self.ws.objects[i].id.unwrap_or(0) as i32;
                             self.record(sc, node, Res::ObjectId(id));
                             E::Val(Ty::Integer)
@@ -2193,6 +2185,19 @@ impl<'a> Checker<'a> {
                 self.al_unresolved_name(sc, node);
                 E::Val(Ty::Unknown)
             }
+        }
+    }
+
+    /// `Database::"X"`, `Page::"X"`: [`Self::reach_named_object`], and for a table named by name that is a Moved stub named
+    /// from an app that does not name the live table's app, AL0797 (must-not-compile 4121 of corpus PR 1939,
+    /// `Workspace::moved_stub_named_alone`).
+    fn use_named_object(&mut self, sc: &Scope, node: &SyntaxNode, k: ObjKind, name: &str, i: usize) {
+        self.reach_named_object(sc, node, k, i);
+        if k == ObjKind::Table
+            && name.parse::<u32>().is_err()
+            && let Some(message) = self.ws.moved_stub_named_alone(sc.file, i)
+        {
+            self.diag(sc, node, "AL0797", message);
         }
     }
 
