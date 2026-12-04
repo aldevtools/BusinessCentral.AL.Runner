@@ -2,8 +2,14 @@
 # The copies of the probe's pages run the rule (corpus PR 1325, OpenNewTempOnOpenPageRow.al at corpus 4623dffc). The other
 # twelve tests change one fact the rule reads (a trigger body, the row count, Rec's row or filter, the page type over a
 # database table, a subscriber, the log's body, the table) and keep main's result.
+# Pages that meet the measured conditions run the rule too (Kind, NavTempLabelSet, NavTempLoggedOtherNew, NavTempTwoWide).
+# NavTempWide meets them as well but gives main's answer: same output, so the rule's admission is not visible there.
 N OpenNew Tests::CardTempLogged_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
 N OpenNew Tests::CardTemp_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
+N OpenNew Tests::Kind_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
 N OpenNew Tests::NavDb_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
+N OpenNew Tests::NavTempLabelSet_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
+N OpenNew Tests::NavTempLoggedOtherNew_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
 N OpenNew Tests::NavTempLogged_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
+N OpenNew Tests::NavTempTwoWide_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
 N OpenNew Tests::NavTempTwo_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
