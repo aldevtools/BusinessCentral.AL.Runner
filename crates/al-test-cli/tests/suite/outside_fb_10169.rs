@@ -124,21 +124,23 @@ fn issue_10169_joined_visible_beside_unmeasured_refused() {
 /// measured in the corpus: main's plain cue part, the follow-up's cue part on the page of all three, main's thirty-element
 /// array and the joined Visible on the second action of the relation page keep main's refusal; ClearNote's Visible() read
 /// on the Cue Or page, which BC reads Yes, keeps the refusal of a read off the measured steps; the line's choice row on the
-/// relation page with the captioned ClearNote, whose follow-up measures only the no-row cells, is refused at the SetValue.
+/// relation page with the captioned ClearNote, whose follow-up measures only the no-row cells, is refused at the SetValue,
+/// and so is a choice row of another line only: the refusal reaches any row of the related table.
 #[test]
 fn issue_10169_joined_visible_beside_claims_refused() {
     const CLAIMS: &str =
         include_str!("../../../../tests/neighbors/10169-joined-beside/src/NeighborsJoinedBesideClaims.al");
     let src = format!("{PROBE}\n{SHAPES}\n{CLAIMS}");
     let o = super::outside_fb_8712::outcomes(&src, "LT NW9 Claim Neighbor Tests");
-    assert_eq!(o.len(), 6);
+    assert_eq!(o.len(), 7);
     for (name, r, _) in &o {
         match name.as_str() {
             "NewLine_OtherActionVisibleReadOnCuePageBesideActionVisibleJoinedWithOr" => assert!(
                 matches!(r, Outcome::NotRun(m) if m.starts_with("a call on a List page with a CardPart FactBox, on the row")),
                 "{name}: {r:?}"
             ),
-            "NewLine_ActionVisibleJoinedWithAndBesideLaterSetValueRelatedRowOfTheLineAndCaptionedOtherAction" => {
+            "NewLine_ActionVisibleJoinedWithAndBesideLaterSetValueRelatedRowOfTheLineAndCaptionedOtherAction"
+            | "NewLine_ActionVisibleJoinedWithAndBesideLaterSetValueRelatedRowOfOtherLineAndCaptionedOtherAction" => {
                 assert!(
                     matches!(r, Outcome::NotRun(m) if m.starts_with("a SetValue into the related control of the relation page with a Caption on its other action")),
                     "{name}: {r:?}"

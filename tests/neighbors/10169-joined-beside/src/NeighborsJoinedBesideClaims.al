@@ -1,8 +1,8 @@
 // Neighbors of al-runner issue 10169 for the refusals the runner change names beyond NeighborsJoinedBesideRefused.al:
 // another cue part of main's entry beside the joined Visible, the cue layout of the follow-up on the page of all three
 // facts, main's thirty-element array, ClearNote's Visible() read on the Cue Or page, the joined Visible on the second
-// action of the relation page, and the line's choice row on the relation page with the captioned ClearNote, whose
-// follow-up measures only the no-row cells. Each changes one thing of a page of ProbeJoinedBeside.al or ProbeJoinedBesideShapes.al
+// action of the relation page, and the line's choice row or another line's on the relation page with the captioned
+// ClearNote, whose follow-up measures only the no-row cells. Each changes one thing of a page of ProbeJoinedBeside.al or ProbeJoinedBesideShapes.al
 // and was run on a local BC 29.1 OnPrem w1 container, 3 runs of 3; BC shows and saves the row in each, with the readings
 // below. The runner keeps main's refusal for each: the corpus does not measure these shapes, and the assumption
 // list-new-line-extra-code-coded-joined-visible-beside covers only the shapes the corpus measures.
@@ -1210,6 +1210,24 @@ codeunit 50160 "LT NW9 Claim Neighbor Tests"
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
         Check('choice', 'same', ChoiceLine());
+    end;
+
+    // The related table holds a row of another line only (1908's :3453 on the captioned page): the refusal reaches any
+    // row of the related table, not only one the relation matches.
+    [Test]
+    [HandlerFunctions('CaptionedRelationHandler')]
+    procedure NewLine_ActionVisibleJoinedWithAndBesideLaterSetValueRelatedRowOfOtherLineAndCaptionedOtherAction()
+    var
+        Opener: Codeunit "LT NW9 Relation And Opener";
+    begin
+        Initialize();
+        AddChoice(1, true, 'V');
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A visible=No value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 visible=No ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows5());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+        Check('choice', 'other', ChoiceLine());
     end;
 
     [ModalPageHandler]
