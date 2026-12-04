@@ -40,8 +40,7 @@ impl Session {
         else {
             return refused();
         };
-        let no_caption = self.field_property(t, pos, "OptionCaption").is_none()
-            && self.field_property(t, pos, "OptionCaptionML").is_none();
+        let no_caption = self.option_without_captions(t, pos);
         // `words`: the word may be words of letters with one blank between them, as `Closed Cap` on the field without
         // OptionCaption whose first member is blank (corpus PR 1861, OptionEnumTextConversion.al:984, :991); elsewhere letters.
         let (shown, assumed, words) = if no_caption && members.iter().all(|m| !m.trim().is_empty()) {
@@ -121,8 +120,7 @@ impl Session {
         let measured = shape.is_some_and(|s| s.without_argument() && s.text == "-1")
             && value == "-1"
             && members.iter().all(|m| !m.trim().is_empty())
-            && self.field_property(t, pos, "OptionCaption").is_none()
-            && self.field_property(t, pos, "OptionCaptionML").is_none()
+            && self.option_without_captions(t, pos)
             && self.global_language() == 1033;
         if !measured {
             return refused();

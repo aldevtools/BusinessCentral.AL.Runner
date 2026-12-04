@@ -52,6 +52,7 @@ impl Session {
         st.borrow_mut().factbox_line = Default::default();
         st.borrow_mut().factbox_blank_landing = false;
         st.borrow_mut().left_view_test_filter = Default::default();
+        st.borrow_mut().part_kept_view = Default::default();
         st.borrow_mut().test_writes = Vec::new();
         st.borrow_mut().take_after_new();
         st.borrow_mut().forget_code_inserted_line();
@@ -595,6 +596,10 @@ impl Session {
         for pass in [false, true] {
             for (i, child) in &parts {
                 if has_provider(*i) == pass && !child.borrow().quiet_at_close {
+                    // A part that kept its view from an Update its host asked (`part_kept_view.rs`).
+                    let kept_view_back = !opening
+                        && (self.host_move_running.is_some() || matches!(how, Sync::Move { .. }))
+                        && self.kept_view_at_host_move(st, *i, child)?;
                     // A GoToKey of a Document host onto the row it stands on reads the host again, not its parts (pages/
                     // lt-qj-part-propagation/QjPartPropagation.al:485 QJ_Both_PartModifiesHost_ThenHostSave `log-open`, :714
                     // QJ_SubformSaveRecord_StoredRow `log-open = S.AGCR(10000 r=1 x=0)`). So does a Card or ListPlus host
@@ -651,6 +656,9 @@ impl Session {
                     let r = self.sync_part(st, *i, child);
                     self.part_sync_keeps_same_link = None;
                     r?;
+                    if kept_view_back {
+                        self.kept_view_link_first(child);
+                    }
                     // A part that found no row to fill does not carry the order to a later fill.
                     child.borrow_mut().read_backwards = None;
                 }
