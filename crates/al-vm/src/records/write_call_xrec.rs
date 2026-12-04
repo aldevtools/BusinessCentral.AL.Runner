@@ -15,14 +15,19 @@
 //! - On a normal record xRec's filters follow Rec: after `Rec.SetRange`, `xRec.GetFilters` shows the filter, in the same
 //!   trigger and in later ones ([`Session::follow_rec_filters`], run at every record method on a registered xRec; act
 //!   `SetRange`). On a temporary record xRec keeps its own filters (set M).
+//! - A procedure of the table or of a table extension called on Rec from such a trigger, with the trigger's xRec bound to a
+//!   `var` parameter, shares that xRec as its own: a write through the parameter shows in its xRec
+//!   ([`Session::write_call_var_param_xrec`], assumption `xrec-var-param-alias`, corpus PR 1912 XRecParam*.al, not yet pinned).
 //! - A `Modify(true)` in a trigger opens a call of its own, with its own copy; the outer call keeps its xRec (act
 //!   `ModifyTrue`, the newest call of a record handle answers).
 //!
 //! Entry points: `Session::open_write_call`, `Session::write_call_miss`, `Session::write_call_proc_xrec`,
-//! `Session::write_call_validate_xrec`, `Session::follow_rec_filters`, `Session::note_write_call_touch`.
+//! `Session::write_call_validate_xrec`, `Session::write_call_var_param_xrec`, `Session::follow_rec_filters`,
+//! `Session::note_write_call_touch`.
 
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::{CallKind, record_miss};
+use super::nested_validate::ProcXrec;
 use crate::Session;
 use crate::records::{Rec, same_filters};
 use al_builtins::assumptions::{Assumption, assume};
@@ -98,8 +103,9 @@ pub(crate) struct WriteCall {
     after_own_write: bool,
 }
 
-/// An xRec a [`WriteCall`] handed out, with the filters last copied into it from Rec.
-type HandedXrec = (Weak<RefCell<RecordState>>, Vec<FieldFilter>);
+/// An xRec a [`WriteCall`] handed out, with the filters last copied into it from Rec, and whether it is a copy of the call's
+/// xRec made for a procedure or an OnValidate ([`WriteCall::hand_out_copy`]) rather than a trigger's.
+type HandedXrec = (Weak<RefCell<RecordState>>, Vec<FieldFilter>, bool);
 
 impl WriteCall {
     /// Notes that the call writes its row now (`written`).
@@ -109,8 +115,12 @@ impl WriteCall {
 
     /// Registers `x` as an xRec of the call: it follows Rec's filters from now on.
     pub(crate) fn hand_out(&self, x: &Rec) {
+        self.register(x, false);
+    }
+
+    fn register(&self, x: &Rec, copy: bool) {
         let filters = x.borrow().filters.clone();
-        self.xrecs.borrow_mut().push((Rc::downgrade(x), filters));
+        self.xrecs.borrow_mut().push((Rc::downgrade(x), filters, copy));
     }
 
     /// Registers `x`, the xRec of a procedure called on Rec or of an OnValidate, as an xRec of the call that holds the copy
@@ -118,7 +128,7 @@ impl WriteCall {
     /// never reads it passes as on main.
     fn hand_out_copy(&self, x: &Rec) {
         x.borrow_mut().buffer_assumption = Some(Assumption::XrecCopyAtCall);
-        self.hand_out(x);
+        self.register(x, true);
     }
 
     /// Fills the blank xRec `x` of a procedure called on `rec` with the copy of the call and Rec's filters; registered
@@ -134,12 +144,46 @@ impl WriteCall {
         self.hand_out_copy(x);
     }
 
+    /// Whether the call handed out `x`, and then whether as a copy ([`Self::hand_out_copy`]).
+    fn handed(&self, x: &Rec) -> Option<bool> {
+        let xrecs = self.xrecs.borrow();
+        xrecs
+            .iter()
+            .find(|(w, _, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(x)))
+            .map(|(_, _, copy)| *copy)
+    }
+
+    /// The xRec of a trigger of the call bound to a `var` parameter of a called procedure (`by_var`: the procedure's
+    /// parameters, `values`: the arguments), if any; a copy made for a procedure or an OnValidate is none.
+    fn bound_xrec(&self, by_var: &[bool], values: &[Value]) -> Option<Rec> {
+        values.iter().zip(by_var).find_map(|(a, var)| match a {
+            Value::Record(r) if *var && self.handed(r) == Some(false) => Some(r.clone()),
+            _ => None,
+        })
+    }
+
     /// A new xRec of the call for the OnValidate of a Validate on `rec`: the copy of the call, Rec's filters and its other
     /// state; registered ([`Self::hand_out_copy`]).
     pub(crate) fn xrec(&self, rec: &Rec) -> Rec {
         let x = Session::xrec_handle(rec, self.fields.clone());
         self.hand_out_copy(&x);
         x
+    }
+}
+
+/// An xRec of a call that a procedure on Rec shares as its own xRec ([`Session::write_call_var_param_xrec`]) while the
+/// procedure runs: a read of its buffer marks `xrec-var-param-alias` until the procedure returns, unless it already holds
+/// another mark.
+pub(crate) struct VarParamAlias {
+    x: Rec,
+    marked: bool,
+}
+
+impl Drop for VarParamAlias {
+    fn drop(&mut self) {
+        if self.marked {
+            self.x.borrow_mut().buffer_assumption = None;
+        }
     }
 }
 
@@ -294,11 +338,13 @@ impl Session {
             return false;
         }
         let table = rc.borrow().table as usize;
-        let handed = |x: &Rec| (call.xrecs.borrow().iter()).any(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(x)));
         let running = self.running_xrecs(table, rc);
         let instances = rc.borrow().globals.instances();
         instances.iter().any(|(o, inst)| {
-            std::ptr::eq(Rc::as_ptr(inst), instance) && running.iter().any(|(ro, x)| *ro == *o as usize && handed(x))
+            std::ptr::eq(Rc::as_ptr(inst), instance)
+                && running
+                    .iter()
+                    .any(|(ro, x)| *ro == *o as usize && call.handed(x).is_some())
         })
     }
 
@@ -308,6 +354,38 @@ impl Session {
     /// procedures called on Rec"). A call from other code keeps main's answer.
     pub(super) fn write_call_proc_xrec(&self, rc: &Rec) -> Option<Rc<WriteCall>> {
         self.call_of_running_trigger(rc)
+    }
+
+    /// The xRec of procedure `routine` of `object` called on `rc` from a trigger of a running call
+    /// ([`Self::write_call_proc_xrec`]) with the xRec of a trigger of the call bound to one of its `var` parameters (`values`:
+    /// the arguments): that xRec itself, shared, so a write through the parameter shows in the procedure's xRec and in every
+    /// later read of the caller (corpus PR 1912 XRecParamSTests.al header "By var, the parameter is xRec itself";
+    /// XRecParamSObjects.al:105-115 `TPVar`, XRecParamSExt.al:371 `EPVar`, :395 `ChVarVar`; XRecParamSTests.al:1454-1462
+    /// `S_Mod_TM_TPVar`: `tx x=OLD,xch,4`). It replaces a copy of the call's xRec (`ProcXrec::OfWriteCall`) and the copy of
+    /// the trigger's xRec a table procedure gets from a table extension's OnBeforeModify (`ProcXrec::PlainWith`,
+    /// `running_call_xrec.rs` `write_trigger_own_call_xrec`; `S_Mod_EBM_TPVar`). Any other answer comes back unchanged.
+    pub(crate) fn write_call_var_param_xrec(
+        &self,
+        proc_xrec: ProcXrec,
+        (object, routine): (usize, usize),
+        rc: &Rec,
+        values: &[Value],
+    ) -> (ProcXrec, Option<VarParamAlias>) {
+        if !matches!(proc_xrec, ProcXrec::OfWriteCall(_) | ProcXrec::PlainWith(_)) {
+            return (proc_xrec, None);
+        }
+        let Some(call) = self.write_call_proc_xrec(rc) else {
+            return (proc_xrec, None);
+        };
+        let by_var = &self.engine.program.objects[object].routines[routine].by_var;
+        let Some(x) = call.bound_xrec(by_var, values) else {
+            return (proc_xrec, None);
+        };
+        let marked = x.borrow().buffer_assumption.is_none();
+        if marked {
+            x.borrow_mut().buffer_assumption = Some(Assumption::XrecVarParamAlias);
+        }
+        (ProcXrec::Shared(x.clone()), Some(VarParamAlias { x, marked }))
     }
 
     /// The xRec of the OnValidate of a Validate on `rec` in a trigger of a call running on it, or in a procedure it called
@@ -329,7 +407,10 @@ impl Session {
         let calls = self.write_calls.borrow();
         for call in calls.iter().rev() {
             let mut xrecs = call.xrecs.borrow_mut();
-            let Some((_, synced)) = xrecs.iter_mut().find(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(x))) else {
+            let Some((_, synced, _)) = xrecs
+                .iter_mut()
+                .find(|(w, _, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(x)))
+            else {
                 continue;
             };
             let Some(rec) = call.rec.upgrade() else {

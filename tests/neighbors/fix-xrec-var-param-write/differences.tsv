@@ -1,0 +1,7 @@
+# key	entry
+NXV Tests::Modify_TPVar	ASSUMED xrec-var-param-alias the table procedure shares the trigger's xRec bound to its var parameter (corpus PR 1912 open, S_Mod_TM_TPVar)
+NXV Tests::Rename_TPVar	ASSUMED xrec-var-param-alias the same in a rename trigger (corpus PR 1912 open, S_Ren_TR_TPVar)
+NXV Tests::Insert_TPVar	ASSUMED xrec-var-param-alias the same in an insert trigger of a table without extensions (corpus PR 1912 open measures S_Ins_TI_TPVar; the runner refuses that cell for its table extension)
+NXV Tests::Modify_TPVal	ASSUMED xrec-copy-at-call by value nothing is shared: the procedure keeps the copy of the call of stacked PR 10280 (corpus PR 1912 open, S_Mod_TM_TPVal)
+NXV Tests::Modify_NestedProcCopyByVar	ASSUMED xrec-copy-at-call a procedure's own copy bound by var is not a trigger's xRec: no sharing, the copy of the call of stacked PR 10280; whether BC shares here is not measured (follow-up probe row)
+NXV Tests::Modify_CodeunitVarThenProc	ASSUMED xrec-copy-at-call no var parameter of the procedure is bound: it keeps the copy of the call of stacked PR 10280 (fails on main and head); BC not measured for a later procedure after a codeunit wrote xRec by var (follow-up probe row)

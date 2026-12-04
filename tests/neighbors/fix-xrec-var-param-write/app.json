@@ -1,0 +1,11 @@
+{
+  "id": "6e2f0b51-3d7a-4c19-8b64-1f9a2c7e6925",
+  "name": "Neighbors xRec bound to a var parameter",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 51780, "to": 51789 }],
+  "dependencies": []
+}
