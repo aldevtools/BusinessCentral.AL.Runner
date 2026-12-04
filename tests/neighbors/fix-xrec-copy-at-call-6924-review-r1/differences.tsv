@@ -1,0 +1,7 @@
+# key	entry
+RVP Tests::Mod_CopyFiltersOfX	ASSUMED xrec-copy-at-call another record's CopyFilters(xRec) after Rec.SetRange in OnModify gets Rec's filters (corpus PR 1938 open, XRecCallShapesTests.al Flt_TabM_CopyFiltersTo_None :1303); main gave none
+RVP Tests::Mod_GetFiltersOfX	ASSUMED xrec-copy-at-call xRec.GetFilters after Rec.SetRange in OnModify shows Rec's filter (corpus PR 1938 open, Flt_TabM_GetFilters_None :1173; corpus PR 1912 set S SetRange); main gave none
+RVP Tests::Mod_ProcChain	ASSUMED xrec-copy-at-call OnModify -> Rec.ProcA -> Rec.ProcB reads the trigger's xRec copy (corpus PR 1938 open, Chain_TabM_RecA_RecB :2213); main gave the blank xRec
+RVP Tests::Mod_RecRefFiltersOfX	ASSUMED xrec-copy-at-call RecordRef.GetTable(xRec).GetFilters after Rec.SetRange in OnModify shows Rec's filter (corpus PR 1938 open, Flt_TabM_RecRef_None :1693); main gave none
+RVP Tests::SysId_ExtOnBeforeInsert_AfterOwnInsert	ASSUMED xrec-copy-at-call Modify in the extension OnBeforeInsert after the variable's own Insert and Init raises the SystemId error (corpus PR 1938 open, Sid_Ins_OwnInsert_ExtBI_Modify :374; corpus PR 1912 XRecRecMethodsSTests.al:768-793); main gave "does not exist"
+RVP Tests::SysId_TableOnInsert_AfterOwnInsert	ASSUMED xrec-copy-at-call Modify in table OnInsert after the variable's own Insert and Init raises the SystemId error (corpus PR 1938 open, Sid_Ins_OwnInsert_TabI_Modify :402); main gave "does not exist"

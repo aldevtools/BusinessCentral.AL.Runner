@@ -494,10 +494,10 @@ impl Session {
     /// the last copy. An xRec whose filters now differ from its own at the hand-out marks `xrec-copy-at-call` on every read
     /// of its view (`RecordState::view_assumption`: its record methods, `CopyFilters` from it, a copy of it, `GetTable`).
     pub(crate) fn push_rec_filters(&self, rec: &Rec) {
-        let handle = Rc::as_ptr(rec) as usize;
         if !follows_filters(rec) {
             return;
         }
+        let handle = Rc::as_ptr(rec) as usize;
         let filters = rec.borrow().filters.clone();
         let calls = self.write_calls.borrow();
         for call in calls.iter().filter(|c| c.handle == handle && !c.touched.get()) {
