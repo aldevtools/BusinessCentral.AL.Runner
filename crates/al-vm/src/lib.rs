@@ -1063,17 +1063,14 @@ pub struct Session {
     /// Per record handle, the `touched` flag of an `Insert(true)` or `Delete(true)` of the measured shape whose subscribers
     /// or extension trigger may still run (`records/ext_trigger_xrec.rs` `AtCall`, which drops its entry when the call ends).
     pub(crate) ext_before_watch: crate::records::ext_trigger_xrec::ExtBeforeWatch,
-    /// The measured `Insert(true)` and `Delete(true)` calls still running, newest last (`records/insert_delete_xrec.rs`
-    /// `CallXRec`, which drops its entry when the call ends).
+    /// The measured `Insert(true)` and `Delete(true)` calls running, newest last (`records/insert_delete_xrec.rs` `CallXRec`).
     pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
     /// The running calls of `records/write_call_xrec.rs`, newest last.
     pub(crate) write_calls: crate::records::write_call_xrec::WriteCalls,
-    /// The `call_stack` lengths at which a table's own `OnInsert` or `OnDelete` of a single statement runs, innermost last
-    /// (`records/insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`).
+    /// `call_stack` lengths where a table's own single-statement `OnInsert`/`OnDelete` runs (`run_insert_delete_table_trigger`).
     pub(crate) statement_table_triggers: Vec<usize>,
     /// A row of a `ModifyAll(.., true)` whose xRec gets the primary key runs now (`records/same_dep_cell.rs`
-    /// `Session::same_dep_bulk_row`, `BulkServe::XRecKey`); set and restored around the row's Modify (`recmeta.rs`
-    /// `modify_all_rows`).
+    /// `Session::same_dep_bulk_row`, `BulkServe::XRecKey`), around the row's Modify (`recmeta.rs` `modify_all_rows`).
     pub(crate) modify_all_pk_xrec: bool,
     /// Per running row of a descending DeleteAll, whether its row code read a stored row or wrote a temporary table (`records/delete_all_order.rs`).
     pub(crate) row_code_unmeasured: crate::records::delete_all_order::RowCodeUnmeasured,
