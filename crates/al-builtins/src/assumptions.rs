@@ -128,7 +128,7 @@ include!(concat!(env!("OUT_DIR"), "/assumption_registry.rs"));
 const HIT_WORDS: usize = Assumption::ALL.len().div_ceil(64);
 
 /// The assumption marks as a bit set: bit `a as u32` for assumption `a`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct HitBits(pub [u64; HIT_WORDS]);
 
 impl HitBits {
@@ -176,49 +176,108 @@ impl std::ops::BitOr for HitBits {
 
 thread_local! {
     static HITS: Cell<HitBits> = const { Cell::new(HitBits::EMPTY) };
-    /// While [`with_first_hit_stamps`] runs: its clock, and each mark with the clock's time when it was first set.
-    static FIRST_HITS: std::cell::RefCell<Option<(fn() -> u64, Vec<(Assumption, u64)>)>> =
-        const { std::cell::RefCell::new(None) };
+    /// While [`carrying`] runs: per open scope, the marks the enclosing scopes carry.
+    static CARRYING: std::cell::RefCell<Vec<HitBits>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Sets the marks `bits` on this thread; marks it did not hold get their first stamp ([`with_first_hit_stamps`]).
+/// Sets the marks `bits` on this thread.
 #[inline]
 fn set_hits(bits: HitBits) {
-    let old = HITS.with(|h| h.replace(h.get() | bits));
-    let new = bits.without(old);
-    if new != HitBits::EMPTY {
-        FIRST_HITS.with(|f| {
-            if let Some((now, stamps)) = f.borrow_mut().as_mut() {
-                for a in new.assumptions() {
-                    if stamps.iter().all(|(s, _)| *s != a) {
-                        stamps.push((a, now()));
-                    }
-                }
-            }
-        });
+    HITS.with(|h| h.set(h.get() | bits));
+}
+
+/// Runs `run` (one install routine) as a scope whose writes carry its hits ([`carried`]): it starts with none of its
+/// own, and on exit the thread holds the marks it held before and the routine's. Gives the routine's hits.
+pub fn carrying<T>(run: impl FnOnce() -> T) -> (T, HitBits) {
+    /// Closes the scope also when `run` unwinds.
+    struct Close(HitBits);
+    impl Drop for Close {
+        fn drop(&mut self) {
+            CARRYING.with(|c| c.borrow_mut().pop());
+            let hits = take_hit_bits();
+            set_hits(self.0 | hits);
+        }
+    }
+    let outer = carried();
+    let close = Close(take_hit_bits());
+    CARRYING.with(|c| c.borrow_mut().push(outer));
+    let ran = run();
+    let hits = HITS.with(Cell::get);
+    drop(close);
+    (ran, hits)
+}
+
+/// The marks a row written now carries: none outside [`carrying`]; inside, the routine's hits so far and those of the
+/// routines it runs in.
+#[inline]
+pub fn carried() -> HitBits {
+    CARRYING.with(|c| {
+        c.borrow()
+            .last()
+            .map_or(HitBits::EMPTY, |&outer| outer | HITS.with(Cell::get))
+    })
+}
+
+/// A set of marks as a small number (0 is none), so a stored row can hold one: [`HitSet::of`] interns the bits for the
+/// process's lifetime, [`HitSet::bits`] reads them back. `Copy + Send + Sync`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct HitSet(u32);
+
+/// The interned sets: `HitSet(i)` is `sets[i - 1]`; append-only.
+#[derive(Default)]
+struct HitSets {
+    sets: Vec<HitBits>,
+    index: std::collections::HashMap<HitBits, u32>,
+}
+
+static HIT_SETS: std::sync::LazyLock<std::sync::RwLock<HitSets>> = std::sync::LazyLock::new(Default::default);
+
+impl HitSet {
+    /// No marks.
+    pub const NONE: HitSet = HitSet(0);
+
+    /// The set of `bits`.
+    pub fn of(bits: HitBits) -> HitSet {
+        if bits == HitBits::EMPTY {
+            return HitSet::NONE;
+        }
+        if let Some(&i) = HIT_SETS.read().expect("hit sets").index.get(&bits) {
+            return HitSet(i);
+        }
+        let mut w = HIT_SETS.write().expect("hit sets");
+        if let Some(&i) = w.index.get(&bits) {
+            return HitSet(i);
+        }
+        w.sets.push(bits);
+        let i = u32::try_from(w.sets.len()).expect("fewer than 2^32 hit sets");
+        w.index.insert(bits, i);
+        HitSet(i)
+    }
+
+    /// The marks of the set.
+    pub fn bits(self) -> HitBits {
+        match self.0 {
+            0 => HitBits::EMPTY,
+            i => HIT_SETS.read().expect("hit sets").sets[i as usize - 1],
+        }
+    }
+
+    /// Whether the set holds no mark.
+    #[inline]
+    pub fn is_none(self) -> bool {
+        self.0 == 0
     }
 }
 
-/// Runs `run` and gives, for each mark it set that this thread did not hold before, the time `now` gave when the mark was
-/// first set: the store's write stamp, so a caller can tell the writes made after a mark from those made before it.
-pub fn with_first_hit_stamps<T>(now: fn() -> u64, run: impl FnOnce() -> T) -> (T, Vec<(Assumption, u64)>) {
-    let outer = FIRST_HITS.with(|f| f.replace(Some((now, Vec::new()))));
-    let ran = run();
-    let stamps = FIRST_HITS
-        .with(|f| f.replace(outer))
-        .map(|(_, s)| s)
-        .unwrap_or_default();
-    // A run inside another: the outer one sees these marks first set at the same times.
-    FIRST_HITS.with(|f| {
-        if let Some((_, outer)) = f.borrow_mut().as_mut() {
-            for &(a, at) in &stamps {
-                if outer.iter().all(|(s, _)| *s != a) {
-                    outer.push((a, at));
-                }
-            }
+impl std::ops::BitOr for HitSet {
+    type Output = HitSet;
+    fn bitor(self, o: HitSet) -> HitSet {
+        match (self, o) {
+            (a, b) if a == b || b.is_none() => a,
+            (a, b) if a.is_none() => b,
+            (a, b) => HitSet::of(a.bits() | b.bits()),
         }
-    });
-    (ran, stamps)
+    }
 }
 
 /// Notes that the code path of `a` ran. Cheap: one thread-local read and write. The runner collects the
@@ -354,40 +413,58 @@ mod tests {
         assert!(probes_needed_doc("no markers here").is_err());
     }
 
-    thread_local! {
-        static NOW: Cell<u64> = const { Cell::new(0) };
-    }
-
-    fn now() -> u64 {
-        NOW.with(Cell::get)
-    }
-
-    // Each mark gets the stamp of the first time it was set while `run` ran: by `assume` or by `add_hit_bits`, again
-    // after a `take_hit_bits` keeps the first. Marks set before `run` get none.
+    // Outside a scope nothing is carried. Inside, the marks the routine hit so far; a nested scope also carries the outer
+    // routine's; a scope after another carries none of the first one's. On exit the thread holds `before | hits`.
     #[test]
-    fn first_hit_stamps_name_the_time_each_mark_was_first_set() {
-        let (a, b) = (
+    fn carried_hits_are_the_routines_and_the_enclosing_routines() {
+        let (a, b, c) = (
             Assumption::CodeCoverageSnapshotWhileLogging,
             Assumption::FeatureKeyEnabledModify,
+            Assumption::ALL[2],
         );
         clear_hits();
-        assume(a);
-        let before = take_hit_bits();
-        let ((), stamps) = with_first_hit_stamps(now, || {
-            NOW.with(|n| n.set(5));
+        assume(c);
+        assert_eq!(carried(), HitBits::EMPTY);
+        let ((), hits) = carrying(|| {
+            assert_eq!(carried(), HitBits::EMPTY, "the routine starts with none of its own");
             assume(a);
-            NOW.with(|n| n.set(7));
-            assume(a);
-            let taken = take_hit_bits();
-            add_hit_bits(HitBits::EMPTY.with(b));
-            NOW.with(|n| n.set(9));
-            add_hit_bits(taken);
+            assert_eq!(carried(), HitBits::EMPTY.with(a));
+            let ((), inner) = carrying(|| {
+                assert_eq!(
+                    carried(),
+                    HitBits::EMPTY.with(a),
+                    "a nested routine carries the outer one's"
+                );
+                assume(b);
+                assert_eq!(carried(), HitBits::EMPTY.with(a).with(b));
+            });
+            assert_eq!(inner, HitBits::EMPTY.with(b));
+            assert_eq!(
+                carried(),
+                HitBits::EMPTY.with(a).with(b),
+                "the outer routine holds the inner one's hits"
+            );
         });
-        add_hit_bits(before);
-        assert_eq!(stamps, vec![(a, 5), (b, 7)]);
-        let ((), none) = with_first_hit_stamps(now, || assume(a));
-        assert_eq!(none, vec![], "a mark the thread already holds is not new");
-        clear_hits();
+        assert_eq!(hits, HitBits::EMPTY.with(a).with(b));
+        assert_eq!(carried(), HitBits::EMPTY);
+        let (inside, second) = carrying(carried);
+        assert_eq!(
+            (inside, second),
+            (HitBits::EMPTY, HitBits::EMPTY),
+            "a routine after another carries none of its hits"
+        );
+        assert_eq!(take_hit_bits(), HitBits::EMPTY.with(a).with(b).with(c));
+    }
+
+    #[test]
+    fn a_hit_set_reads_back_its_bits() {
+        let b = HitBits::EMPTY.with(Assumption::FeatureKeyEnabledModify);
+        assert_eq!(HitSet::of(b).bits(), b);
+        assert_eq!(HitSet::of(b), HitSet::of(b));
+        assert_eq!(HitSet::of(HitBits::EMPTY), HitSet::NONE);
+        assert_eq!(HitSet::NONE.bits(), HitBits::EMPTY);
+        let both = b.with(Assumption::CodeCoverageSnapshotWhileLogging);
+        assert_eq!((HitSet::of(b) | HitSet::of(both)).bits(), both);
     }
 
     #[test]

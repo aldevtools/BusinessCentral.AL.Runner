@@ -1277,8 +1277,6 @@ pub struct Session {
     /// (company, table) -> why the rows of a per-company table in a company other than the session company are not known
     /// (ADR-046 decision 6, `Session::mark_company_unknown`).
     pub(crate) company_unknown: std::collections::HashMap<(String, u32), String>,
-    /// Table object -> the assumptions the install code that wrote its rows hit (`install_hits.rs`).
-    pub(crate) install_hits: std::collections::HashMap<u32, al_builtins::assumptions::HitBits>,
     /// The companies made by `Database.CopyCompany` from the session company (or from another such company): they hold
     /// the session company's rows as they were, so the rows install code wrote there are known
     /// (`Session::copy_company`, `Session::cx_for`).
@@ -1484,7 +1482,6 @@ impl Session {
             companies,
             backed_companies,
             company_unknown: Default::default(),
-            install_hits: Default::default(),
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
             run_trigger_unknown: None,

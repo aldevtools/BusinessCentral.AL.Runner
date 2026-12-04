@@ -39,9 +39,6 @@ pub struct Baseline {
     /// (company, table, why): per-company tables whose rows in a company other than the session company are not known,
     /// because install code stopped there (ADR-046 decision 6, `--companies`). Sorted.
     pub company_unknown: Vec<(String, u32, String)>,
-    /// Table object -> the assumptions the install routine that wrote its rows hit before it wrote them
-    /// (`Session::install_hits`).
-    pub install_hits: std::collections::BTreeMap<u32, al_builtins::assumptions::HitBits>,
     /// The companies `Database.CopyCompany` made from the session company (`Session::full_copies`). Sorted.
     pub full_copies: Vec<String>,
     /// The rows whose SystemRowVersion is the Insert's, not BC's (`Session::restamped_rows`).
@@ -89,7 +86,7 @@ fn new_origin() -> u64 {
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
 /// Layout 12: the tables marked as written (`MemStore::written_tables`) follow the deleted companies (al-runner issue 8981).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0d";
+const MAGIC: &[u8; 8] = b"ALBASE\0\x0e";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -130,6 +127,7 @@ impl Baseline {
                     return None;
                 }
             }
+            put_assumed(&mut out, &t.assumed);
         }
         let emptied = self.store.committed_emptied();
         put_u32(&mut out, emptied.len() as u32);
@@ -210,15 +208,6 @@ impl Baseline {
             put_u32(&mut out, *table);
             put_str(&mut out, why);
         }
-        put_u32(&mut out, self.install_hits.len() as u32);
-        for (table, hits) in &self.install_hits {
-            put_u32(&mut out, *table);
-            let ids: Vec<_> = hits.assumptions().collect();
-            put_u32(&mut out, ids.len() as u32);
-            for a in ids {
-                put_str(&mut out, a.info().id);
-            }
-        }
         put_u32(&mut out, self.full_copies.len() as u32);
         for company in &self.full_copies {
             put_str(&mut out, company);
@@ -250,11 +239,13 @@ impl Baseline {
                 let row = decode_row(&mut r)?;
                 rows.push((key, row));
             }
+            let assumed = read_assumed(&mut r)?;
             tables.push(al_data::memory::ExportedTable {
                 company,
                 object,
                 pk_storage,
                 rows,
+                assumed,
             });
         }
         let mut emptied = Vec::new();
@@ -323,15 +314,6 @@ impl Baseline {
             let table = r.u32()?;
             company_unknown.push((company, table, r.str()?));
         }
-        let mut install_hits = std::collections::BTreeMap::new();
-        for _ in 0..r.u32()? {
-            let table = r.u32()?;
-            let mut hits = al_builtins::assumptions::HitBits::EMPTY;
-            for _ in 0..r.u32()? {
-                hits = hits.with(al_builtins::assumptions::by_id(&r.str()?)?);
-            }
-            install_hits.insert(table, hits);
-        }
         let mut full_copies = Vec::new();
         for _ in 0..r.u32()? {
             full_copies.push(r.str()?);
@@ -366,7 +348,6 @@ impl Baseline {
             held_logins: Default::default(),
             codeunit_left: false,
             company_unknown,
-            install_hits,
             full_copies,
             restamped_rows,
             install_rows: None,
@@ -461,7 +442,6 @@ impl Session {
                 v.sort();
                 v
             },
-            install_hits: self.install_hits.iter().map(|(t, h)| (*t, *h)).collect(),
             full_copies: self.full_copies.iter().cloned().collect(),
             restamped_rows: self.restamped_rows.clone(),
             install_rows: Some(self.baseline_rows.clone()),
@@ -528,11 +508,6 @@ impl Session {
             && self.last_stamp == start.last_stamp
             && !start.company_built
             && unknown == start_unknown
-            && self.install_hits.len() == start.install_hits.len()
-            && start
-                .install_hits
-                .iter()
-                .all(|(t, h)| self.install_hits.get(t) == Some(h))
             && self.full_copies.iter().eq(start.full_copies.iter())
             && self.restamped_rows == start.restamped_rows
     }
@@ -623,7 +598,6 @@ impl Session {
             .iter()
             .map(|(c, t, why)| ((c.clone(), *t), why.clone()))
             .collect();
-        self.install_hits = b.install_hits.iter().map(|(t, h)| (*t, *h)).collect();
         self.full_copies = b.full_copies.iter().cloned().collect();
         self.restamped_rows = b.restamped_rows.clone();
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
@@ -649,6 +623,36 @@ impl Session {
 #[cfg(test)]
 mod blob_tests;
 
+/// The rows of a table that rest on install assumptions (al-data `ExportedTable::assumed`): their count, then per row its
+/// position and its assumption ids as text (the registry's order is not stable across builds).
+fn put_assumed(out: &mut Vec<u8>, assumed: &[(u32, al_builtins::assumptions::HitSet)]) {
+    use al_builtins::value_codec::{put_str, put_u32};
+    put_u32(out, assumed.len() as u32);
+    for (at, set) in assumed {
+        put_u32(out, *at);
+        let ids: Vec<_> = set.bits().assumptions().collect();
+        put_u32(out, ids.len() as u32);
+        for a in ids {
+            put_str(out, a.info().id);
+        }
+    }
+}
+
+/// [`put_assumed`] read back; `None` for an id this build does not know (the baseline is built again).
+fn read_assumed(r: &mut al_builtins::value_codec::Reader) -> Option<Vec<(u32, al_builtins::assumptions::HitSet)>> {
+    use al_builtins::assumptions::{HitBits, HitSet, by_id};
+    let mut assumed = Vec::new();
+    for _ in 0..r.u32()? {
+        let at = r.u32()?;
+        let mut bits = HitBits::EMPTY;
+        for _ in 0..r.u32()? {
+            bits = bits.with(by_id(&r.str()?)?);
+        }
+        assumed.push((at, HitSet::of(bits)));
+    }
+    Some(assumed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -666,6 +670,7 @@ mod tests {
                     al_builtins::value::Value::Integer(7),
                 ],
             )],
+            assumed: vec![(0, marked())],
         };
         Baseline {
             store: al_data::memory::MemStore::from_exported(vec![table], &[], &[]),
@@ -699,12 +704,6 @@ mod tests {
             held_logins: Default::default(),
             codeunit_left: false,
             company_unknown: vec![("My Company".into(), 311, "why".into())],
-            install_hits: [(
-                50000_u32,
-                al_builtins::assumptions::HitBits::EMPTY.with(al_builtins::assumptions::Assumption::ALL[0]),
-            )]
-            .into_iter()
-            .collect(),
             full_copies: vec!["Copy".into()],
             restamped_rows: vec![crate::state::RestampedRows {
                 table: 50000,
@@ -717,11 +716,33 @@ mod tests {
         }
     }
 
+    /// The set of the first registry entry: the sample's row rests on it.
+    fn marked() -> al_builtins::assumptions::HitSet {
+        use al_builtins::assumptions::{Assumption, HitBits, HitSet};
+        HitSet::of(HitBits::EMPTY.with(Assumption::ALL[0]))
+    }
+
+    // A row's install assumptions travel as ids; an id this build does not know gives no baseline (it is built again).
+    #[test]
+    fn a_rows_install_assumptions_survive_the_bytes_and_an_unknown_id_gives_none() {
+        let bytes = sample().to_bytes().unwrap();
+        let back = Baseline::from_bytes(&bytes).unwrap();
+        assert_eq!(back.store.export_committed().unwrap()[0].assumed, vec![(0, marked())]);
+        let id = al_builtins::assumptions::Assumption::ALL[0].info().id.as_bytes();
+        let at = bytes
+            .windows(id.len())
+            .position(|w| w == id)
+            .expect("the id is in the bytes");
+        let mut unknown = bytes.clone();
+        unknown[at] = b'Z';
+        assert!(Baseline::from_bytes(&unknown).is_none());
+    }
+
     /// Everything a session takes from a baseline, as text.
     fn summary(b: &Baseline) -> String {
         let rows = b.store.export_committed().expect("no backing");
         format!(
-            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?} {:?}",
+            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?}",
             b.store.committed_emptied(),
             b.next_guid,
             b.next_row_version,
@@ -732,7 +753,6 @@ mod tests {
             b.last_stamp,
             b.workspace_installs,
             b.company_unknown,
-            b.install_hits,
             b.full_copies,
             b.restamped_rows
         )

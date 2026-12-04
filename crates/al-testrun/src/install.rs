@@ -2285,8 +2285,7 @@ fn run_install_code(
         return Err(stopped(reason, true));
     }
     session.clear_fault_site();
-    // Each routine carries the assumptions it hit to the tables it wrote after them (`Session::carrying_install_hits`);
-    // those it left through another signal keep their writes too.
+    // Each row the routine writes rests on the assumptions it hit before the write (`Session::carrying_install_hits`).
     session.carrying_install_hits(|session| {
         let called = if subscriber {
             session.call_parameterless_subscriber(oi, ri)

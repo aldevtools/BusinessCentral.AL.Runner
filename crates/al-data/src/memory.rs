@@ -5,6 +5,7 @@
 //! data). Entry points: `MemStore`, `with_virtual_tables`, `detached`, `attached`.
 
 use crate::*;
+use al_builtins::assumptions::HitSet;
 use al_builtins::filter::FieldFilter;
 use band::pk_band;
 pub use key::PkStorage;
@@ -16,6 +17,8 @@ mod alt_cache;
 #[cfg(test)]
 mod alt_cache_tests;
 mod append_watch;
+#[cfg(test)]
+mod assumed_tests;
 mod band;
 #[cfg(test)]
 mod collation_read_tests;
@@ -153,11 +156,6 @@ const ORDERS_PER_KEY: usize = 4;
 /// The last stamp handed out, in the whole process: a stamp names one state of one table in every store.
 static STAMPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// The last stamp handed out: every write from now on gets a larger one ([`MemStore::tables_changed_since`] it).
-pub fn last_stamp() -> u64 {
-    STAMPS.load(std::sync::atomic::Ordering::Relaxed)
-}
-
 /// A stamp no store has used yet.
 fn next_stamp() -> u64 {
     STAMPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
@@ -208,6 +206,9 @@ pub struct MemStore {
     committed_written_stamps: std::collections::BTreeMap<u32, u64>,
     /// The mark the next Insert, Modify or Rename gives the row it writes ([`MemStore::mark_next_write`]); `None` at rest.
     next_row_write: Option<RowMark>,
+    /// Whether a row of this store may rest on install assumptions (`row_writes.rs`): set by a write that carried some and
+    /// by rows read back with theirs, never cleared; reads look a row's set up only when it is set.
+    has_assumed: bool,
     /// The primary keys of a big table in the order of one of its other keys, as of a shape stamp. Shared by the clones
     /// of the store, so a session restored to a snapshot finds the orders built since the snapshot was taken (al-runner
     /// issue 5884: each test session asks for the last G/L entry by Posting Date). Safe to share because a stamp is
@@ -773,6 +774,20 @@ impl MemStore {
         self.table(cx, t)
             .map(|tb| tb.rows().cloned().collect())
             .unwrap_or_default()
+    }
+
+    /// [`MemStore::stored_rows`] for a listing that hands them to AL code (a virtual table that serves its stored rows with
+    /// its own, al-vm `platform/mod.rs`): each row's install assumptions are added to this thread's marks
+    /// ([`MemStore::note_assumed`]).
+    pub fn stored_rows_read(&self, cx: &AccessContext, t: &TableDef) -> Vec<Row> {
+        bump();
+        let Some(tb) = self.table(cx, t) else {
+            return Vec::new();
+        };
+        for k in tb.keys() {
+            self.note_assumed(&tb, k);
+        }
+        tb.rows().cloned().collect()
     }
 
     /// Whether the row of table `t` under primary key `key` has a field at position `pos` that satisfies `holds`: one lookup,
@@ -1477,12 +1492,19 @@ impl Store for MemStore {
         }
         let k = Key::of(t, t.primary_key(&row));
         let carry = self.has_orders(&slot(cx, t), t);
+        let has_assumed = self.has_assumed;
         let table = self.table_mut(cx, t);
         if table.contains_key(&k) {
+            if has_assumed {
+                row_writes::add_assumed(table, &k);
+            }
             return Ok(InsertOutcome::AlreadyExists);
         }
         let kept = carry.then(|| k.clone());
-        table.insert(k, row_writes::Stored::marked(row, mark));
+        let stored = row_writes::Stored::marked(row, mark, HitSet::NONE);
+        let set = stored.assumed;
+        table.insert(k, stored);
+        self.note_has_assumed(set);
         let from = self.stamp_of(&slot(cx, t), &self.shapes);
         self.touch_shape(cx, t);
         if let Some(k) = kept {
@@ -1497,7 +1519,11 @@ impl Store for MemStore {
         if let Some(v) = self.virtual_of(t) {
             return v.get(self, cx, t, pk);
         }
-        Ok(self.table(cx, t).and_then(|m| m.row(&Key::of(t, pk.to_vec())).cloned()))
+        let k = Key::of(t, pk.to_vec());
+        Ok(self.table(cx, t).and_then(|m| {
+            self.note_assumed(&m, &k);
+            m.row(&k).cloned()
+        }))
     }
 
     fn modify(&mut self, cx: &AccessContext, t: &TableDef, row: Row) -> Result<WriteOutcome, StoreError> {
@@ -1508,9 +1534,15 @@ impl Store for MemStore {
         if let Some(v) = self.virtual_of(t) {
             let k = Key::of(t, t.primary_key(&row));
             if v.modifies_stored_rows(t) && self.table(cx, t).is_some_and(|m| m.contains_key(&k)) {
+                let has_assumed = self.has_assumed;
                 let table = self.table_mut(cx, t);
+                if has_assumed {
+                    row_writes::add_assumed(table, &k);
+                }
                 let stored = row_writes::Stored::modified(row, mark, || table.get(&k));
+                let set = stored.assumed;
                 table.insert(k, stored);
+                self.note_has_assumed(set);
                 self.touch(cx, t);
                 return Ok(WriteOutcome::Done);
             }
@@ -1528,9 +1560,15 @@ impl Store for MemStore {
                 if let Some(old) = old.filter(|old| !differs(old, false)) {
                     if differs(&old, true) {
                         let k = Key::of(t, t.primary_key(&row));
+                        let has_assumed = self.has_assumed;
                         let table = self.table_mut(cx, t);
+                        if has_assumed {
+                            row_writes::add_assumed(table, &k);
+                        }
                         let stored = row_writes::Stored::modified(row, mark, || table.get(&k));
+                        let set = stored.assumed;
                         table.insert(k, stored);
+                        self.note_has_assumed(set);
                         self.touch(cx, t);
                         self.virtual_write_pending = true;
                         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FeatureKeyEnabledModify);
@@ -1546,9 +1584,13 @@ impl Store for MemStore {
         let carry = self.has_orders(&slot(cx, t), t);
         let watch = self.accent_cols.contains_key(&t.object);
         let before = self.stamp_of(&slot(cx, t), &self.versions);
+        let has_assumed = self.has_assumed;
         let table = self.table_mut(cx, t);
         if !table.contains_key(&k) {
             return Ok(WriteOutcome::NotFound);
+        }
+        if has_assumed {
+            row_writes::add_assumed(table, &k);
         }
         let changed = match table.get(&k) {
             Some(old) if watch => (0..row.len()).filter(|&i| key_fields_differ(&[i], old, &row)).collect(),
@@ -1570,7 +1612,9 @@ impl Store for MemStore {
         let kept = (carry && !moved.is_empty()).then(|| k.clone());
         let new_row = carry.then(|| row.clone());
         let stored = row_writes::Stored::modified(row, mark, || table.get(&k));
+        let set = stored.assumed;
         let old = table.insert(k, stored).map(|old| old.row);
+        self.note_has_assumed(set);
         let stale = match &new_row {
             Some(new) => self.stale_adhoc_orders(&sl, t, &moved, old.as_ref(), new),
             None => Vec::new(),
@@ -1605,6 +1649,9 @@ impl Store for MemStore {
         let k = Key::of(t, pk.to_vec());
         Ok(match self.table_mut(cx, t).remove(&k) {
             Some(old) => {
+                if !old.assumed.is_none() {
+                    al_builtins::assumptions::add_hit_bits(old.assumed.bits());
+                }
                 let from = self.stamp_of(&slot(cx, t), &self.shapes);
                 self.touch_shape(cx, t);
                 self.carry_orders(cx, t, &k, order_carry::Change::Delete { old: &old }, from);
@@ -1631,15 +1678,24 @@ impl Store for MemStore {
         }
         let new_k = Key::of(t, t.primary_key(&row));
         self.note_restored(cx, t, &Key::of(t, old.to_vec()), "Rename", None);
+        let has_assumed = self.has_assumed;
         let table = self.table_mut(cx, t);
-        if !table.contains_key(&Key::of(t, old.to_vec())) {
+        let old_k = Key::of(t, old.to_vec());
+        if !table.contains_key(&old_k) {
             return Ok(RenameOutcome::NotFound);
+        }
+        if has_assumed {
+            row_writes::add_assumed(table, &old_k);
+            row_writes::add_assumed(table, &new_k);
         }
         if table.contains_key(&new_k) {
             return Ok(RenameOutcome::AlreadyExists);
         }
-        table.remove(&Key::of(t, old.to_vec()));
-        table.insert(new_k, row_writes::Stored::marked(row, mark));
+        let kept = table.remove(&old_k).map_or(HitSet::NONE, |s| s.assumed);
+        let stored = row_writes::Stored::marked(row, mark, kept);
+        let set = stored.assumed;
+        table.insert(new_k, stored);
+        self.note_has_assumed(set);
         self.touch_shape(cx, t);
         Ok(RenameOutcome::Renamed)
     }
@@ -1669,7 +1725,11 @@ impl Store for MemStore {
             filters: &numbers,
             ..scan.clone()
         };
-        Ok(self.step(cx, t, scan, &table))
+        let found = self.step(cx, t, scan, &table);
+        if let Some(row) = &found {
+            self.note_assumed_row(t, &table, row);
+        }
+        Ok(found)
     }
 
     fn count(&self, cx: &AccessContext, t: &TableDef, f: &[FieldFilter]) -> Result<usize, StoreError> {
@@ -1701,7 +1761,9 @@ impl Store for MemStore {
         }
         let table = self.table_mut(cx, t);
         for k in &doomed {
-            table.remove(k);
+            if let Some(old) = table.remove(k).filter(|old| !old.assumed.is_none()) {
+                al_builtins::assumptions::add_hit_bits(old.assumed.bits());
+            }
         }
         if !doomed.is_empty() {
             self.touch_shape(cx, t);

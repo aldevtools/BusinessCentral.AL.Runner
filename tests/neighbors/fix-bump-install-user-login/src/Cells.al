@@ -59,6 +59,8 @@ codeunit 52962 "UL Install"
         // Written before the read of User Login: its rows do not rest on it (install_hits.rs).
         Before.K := 'before';
         if Before.Insert() then;
+        // A row of the log table written before the read: a reader of it carries nothing (row marks).
+        Reader.Log('a-pre', 'written before the read');
         Reader.Log('direct', Reader.Read(9008, ''));
         Reader.Log('my company from here', Reader.Read(9008, 'My Company'));
     end;
@@ -226,5 +228,130 @@ codeunit 52968 "UL Order Tests"
     begin
         Other.ChangeCompany('My Company');
         Other.Get('other');
+    end;
+}
+
+// Readers of the UL Log rows the install code in My Company wrote: 'a-pre' before its read of User Login, 'my company
+// from here' after it. Each read that returns, counts or meets the later row carries the assumption; the others do not.
+codeunit 52969 "UL Row Mark Tests"
+{
+    Subtype = Test;
+
+    local procedure Open(var L: Record "UL Log")
+    begin
+        L.ChangeCompany('My Company');
+    end;
+
+    [Test]
+    procedure RowMarks_Get_After()
+    var
+        L: Record "UL Log";
+    begin
+        Open(L);
+        L.Get('my company from here');
+    end;
+
+    [Test]
+    procedure RowMarks_Get_Before()
+    var
+        L: Record "UL Log";
+    begin
+        Open(L);
+        L.Get('a-pre');
+    end;
+
+    [Test]
+    procedure RowMarks_FindSet_After()
+    var
+        L: Record "UL Log";
+    begin
+        Open(L);
+        L.SetRange(K, 'my company from here');
+        L.FindSet();
+    end;
+
+    [Test]
+    procedure RowMarks_FindSet_Before()
+    var
+        L: Record "UL Log";
+    begin
+        Open(L);
+        L.SetRange(K, 'a-pre');
+        L.FindSet();
+    end;
+
+    [Test]
+    procedure RowMarks_Count_All()
+    var
+        L: Record "UL Log";
+    begin
+        Open(L);
+        if L.Count() = 0 then
+            Error('no rows');
+    end;
+
+    [Test]
+    procedure RowMarks_Count_FilteredOut()
+    var
+        L: Record "UL Log";
+    begin
+        Open(L);
+        L.SetRange(K, 'a-pre');
+        if L.Count() <> 1 then
+            Error('count %1', L.Count());
+    end;
+
+    [Test]
+    procedure RowMarks_IsEmpty_After()
+    var
+        L: Record "UL Log";
+    begin
+        Open(L);
+        L.SetRange(K, 'my company from here');
+        if L.IsEmpty() then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure RowMarks_InsertCollision_After()
+    var
+        L: Record "UL Log";
+    begin
+        Open(L);
+        L.K := 'my company from here';
+        if L.Insert() then
+            Error('inserted');
+    end;
+
+    [Test]
+    procedure RowMarks_Modify_After()
+    var
+        L: Record "UL Log";
+    begin
+        Open(L);
+        L.Get('my company from here');
+        L.V := 'changed';
+        L.Modify();
+    end;
+
+    [Test]
+    procedure RowMarks_DeleteAll()
+    var
+        L: Record "UL Log";
+    begin
+        Open(L);
+        L.DeleteAll();
+    end;
+
+    // A read that finds no row carries nothing under row marks: a known gap (the row a different answer would have
+    // written is not there to carry the mark).
+    [Test]
+    procedure RowMarks_Get_Absent()
+    var
+        L: Record "UL Log";
+    begin
+        Open(L);
+        if L.Get('zz absent') then
+            Error('found');
     end;
 }

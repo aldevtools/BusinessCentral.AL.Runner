@@ -287,7 +287,6 @@ impl Session {
             backed_companies: _,
             // Carried: the Baseline.
             company_unknown: _,
-            install_hits: _,
             full_copies: _,
             restamped_rows: _,
             run_trigger_unknown: _,
