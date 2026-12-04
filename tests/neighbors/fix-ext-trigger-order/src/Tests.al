@@ -324,8 +324,8 @@ codeunit 50590 "NB ETO Tests"
     end;
 
 
-    // The tests whose xRec read stays refused run last, so no other test runs after a refused one.
-    // The same with two extensions of XApp B declaring OnInsert, whose order no cell measures: the xRec read stays refused.
+    // Two extensions of XApp B declaring OnInsert, whose order no cell measures: served in main's id order, flagged
+    // same-app-table-ext-order-by-id (the name is from when the xRec read was refused).
     [Test]
     procedure XRecUnservedOrder_StaysRefused()
     var
@@ -339,7 +339,7 @@ codeunit 50590 "NB ETO Tests"
     end;
 
 
-    // Two extensions in each of XApp B, D and the test app, a placement no cell has, reading xRec. No cell measures this placement: the xRec read keeps main's refusal; the expected log is the app order of the other cells.
+    // Two extensions in each of XApp B, D and the test app, a placement no cell has, reading xRec. xRec does not depend on the placement (corpus PR 1912 sets O1-O3 equal set S); the expected log is the app order of the other cells.
     [Test]
     procedure XBDMain()
     var
@@ -355,7 +355,7 @@ codeunit 50590 "NB ETO Tests"
     end;
 
 
-    // Three extensions in each of XApp D and C (six in two apps, no cell), reading xRec. No cell measures this placement: the xRec read keeps main's refusal; the expected log is the app order of the other cells.
+    // Three extensions in each of XApp D and C (six in two apps, no cell), reading xRec. xRec does not depend on the placement (corpus PR 1912 sets O1-O3 equal set S); the expected log is the app order of the other cells.
     [Test]
     procedure XTwoApps()
     var
