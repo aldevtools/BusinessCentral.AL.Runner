@@ -551,7 +551,11 @@ impl Session {
     /// SetValue since): the reads of :2639 and :2643 (each NW4 handler alike, to :2748) and of :3663, :3667, :3678 and :3682,
     /// which BC answers No; and on 1908's Array And and Array Or pages (:602, :841, `JoinedBeside::Array`) and its Cue And
     /// page (:1080, `JoinedBeside::Cue` with the `and` form) the same reads of an action with no Visible property,
-    /// ClearNote's of the follow-up's :2909, :2913, :2924, :2928, :2939 and :2943, which BC answers Yes. Another call,
+    /// ClearNote's of the follow-up's :2909, :2913, :2924, :2928, :2939 and :2943, which BC answers Yes, only while the joined
+    /// Visible was false at the test's last call (`PageState::coded_joined_visible`; a change at this call is refused after,
+    /// `refuse_joined_visible_true`): the follow-up's pages have 1908's false forms, and the true forms of
+    /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedTrue.al read no other action (the neighbor
+    /// NewLine_OtherActionVisibleReadBesideActionVisibleJoinedTrueWithAnd, which BC reads Yes, 3 runs of 3). Another call,
     /// another control, another page (Cue Or, Indirect, Three and the follow-up's own pages) or another step keeps main's
     /// refusal (`refuse_off_factbox_row`, `coded_expressions_true`).
     pub(super) fn joined_beside_visible_read(
@@ -583,7 +587,9 @@ impl Session {
             [a] if *a == idx => beside.is_some(),
             [a] => {
                 let and = Self::joined_with_and(&engine, object, &page.controls[*a]);
-                (beside == Some(JoinedBeside::Array) || (beside == Some(JoinedBeside::Cue) && and))
+                let was_false = st.borrow().coded_joined_visible == Some(false);
+                was_false
+                    && (beside == Some(JoinedBeside::Array) || (beside == Some(JoinedBeside::Cue) && and))
                     && page
                         .controls
                         .get(idx)
