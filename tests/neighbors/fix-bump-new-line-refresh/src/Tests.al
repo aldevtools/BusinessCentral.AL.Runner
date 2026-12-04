@@ -87,18 +87,6 @@ codeunit 73690 "NL FS Neighbor Tests"
         Check('current', '10000/B', P."Line No.".Value() + '/' + P."No.".Value());
     end;
 
-    // Refusal: First() after the failed step is not measured.
-    [Test]
-    procedure Refused_First()
-    var
-        P: TestPage "LT FU Worksheet";
-    begin
-        Seed(false, 0);
-        P.OpenEdit();
-        if TryBoom(P) then;
-        P.First();
-    end;
-
     // Neighbor: the view has a row (the page stands on it, not on an untouched new-row line): main's result.
     [Test]
     procedure Neighbor_ViewWithRow()
@@ -135,5 +123,18 @@ codeunit 73690 "NL FS Neighbor Tests"
         P.CurrentBatch.SetValue('B3');
         if TryBoom(P) then;
         if P."Line No.".Value() = '' then;
+    end;
+
+    // Last, so no other test runs after its refusal.
+    // Refusal: First() after the failed step is not measured.
+    [Test]
+    procedure Refused_First()
+    var
+        P: TestPage "LT FU Worksheet";
+    begin
+        Seed(false, 0);
+        P.OpenEdit();
+        if TryBoom(P) then;
+        P.First();
     end;
 }
