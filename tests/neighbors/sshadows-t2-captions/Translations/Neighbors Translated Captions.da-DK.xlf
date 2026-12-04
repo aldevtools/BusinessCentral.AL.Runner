@@ -108,6 +108,56 @@
           <target>Lav</target>
           <note from="Xliff Generator" annotates="general" priority="3">Enum NB TC Kind - EnumValue Low - Property Caption</note>
         </trans-unit>
+        <trans-unit id="Codeunit 1972190530 - NamedType 1282146147" maxwidth="10" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Abcdefgh</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - NamedType LargeWidthLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 1972190530 - NamedType 260852743" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Ab😀cd</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - NamedType NonBmpNoWidthLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 1972190530 - NamedType 2296215212" maxwidth="3" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Ab😀</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - NamedType NonBmpShortLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 1972190530 - Method 734146390 - NamedType 992989116" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Abcdef</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - Method LocalNoWidth - NamedType LocalNoWidthLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 1972190530 - Method 892574883 - NamedType 3682482923" maxwidth="3" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Abcdef</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Labels - Method LocalProcCut - NamedType LocalProcLbl</note>
+        </trans-unit>
+        <trans-unit id="Table 113812347 - NamedType 2367655613" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Abcdef</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NB TC Row - NamedType TableNoWidthLbl</note>
+        </trans-unit>
+        <trans-unit id="Table 156557879 - NamedType 26519608" maxwidth="3" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Abcdef</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NB TC Temp Row - NamedType TempCutLbl</note>
+        </trans-unit>
+        <trans-unit id="Page 3807277758 - NamedType 1349413075" maxwidth="3" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Abcdef</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Page NB TC Plain Page - NamedType PlainPageCutLbl</note>
+        </trans-unit>
+        <trans-unit id="Page 1356567481 - NamedType 4116393536" maxwidth="3" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Abcdef</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Page NB TC Part Page - NamedType PartPageCutLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 1968679114 - NamedType 3424042717" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Abcdefgh</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit NB TC Tests - NamedType TestNoWidthLbl</note>
+        </trans-unit>
       </group>
     </body>
   </file>
