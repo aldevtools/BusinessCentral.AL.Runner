@@ -57,19 +57,13 @@ impl Lowerer<'_> {
         };
         let live = self.ws.moved_table_of_dependency(stub)?;
         let plain = sig_tokens(n).iter().any(|t| t.kind() == SyntaxKind::Assign);
-        let captioned = |t: usize| {
-            self.ws
-                .object_ast(t)
-                .properties()
-                .any(|p| p.name().eq_ignore_ascii_case("Caption") || p.name().eq_ignore_ascii_case("CaptionML"))
-        };
         let measured = plain
             && target.kind() == SyntaxKind::MemberExpr
             && value.kind() == SyntaxKind::Literal
             && matches!(self.ty_of(value), Ty::Text(_))
             && self.field_pos(live, id).is_none()
-            && !captioned(stub)
-            && !captioned(live);
+            && !self.ws.sets_caption(stub)
+            && !self.ws.sets_caption(live);
         Some(if measured {
             Ok(ir::Stmt::Expr(ir::Expr::Fail {
                 message: al_builtins::refs::field_not_found_text(&id.to_string(), &self.ws.objects[live].name),

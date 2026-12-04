@@ -1730,6 +1730,13 @@ impl Workspace {
             .expect("object node at recorded offset")
     }
 
+    /// Whether object `i` sets its own `Caption` or `CaptionML` property.
+    pub(crate) fn sets_caption(&self, i: usize) -> bool {
+        self.object_ast(i)
+            .properties()
+            .any(|p| p.name().eq_ignore_ascii_case("Caption") || p.name().eq_ignore_ascii_case("CaptionML"))
+    }
+
     /// Objects are direct children of the file's root, so look there rather than
     /// walking every node of the file.
     fn object_node(&self, o: &ObjectSym) -> Option<ast::Object> {
