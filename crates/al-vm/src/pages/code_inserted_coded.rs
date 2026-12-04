@@ -2772,18 +2772,18 @@ impl<'a> CuePart<'a> {
             && c.triggers.iter().all(|(n, _)| n == "ondrilldown" || n == "__sourceset")
     }
 
-    fn var(&self, c: &ir::Control) -> bool {
+    fn integer_var(&self, c: &ir::Control) -> bool {
         matches!(c.binding, ir::Binding::Var(g) if self.globals().get(g).is_some_and(|s| s.ty == RtType::Integer))
     }
 
     /// An Integer variable with ApplicationArea only (:1010).
     fn plain(&self, c: &ir::Control) -> bool {
-        self.var(c) && cue_prop_names(c) == ["applicationarea"] && c.triggers.is_empty()
+        self.integer_var(c) && cue_prop_names(c) == ["applicationarea"] && c.triggers.is_empty()
     }
 
     /// An Integer variable with ApplicationArea, DrillDown, Style and an OnDrillDown (:996, :1038).
     pub(super) fn drill(&self, c: &ir::Control) -> bool {
-        self.var(c)
+        self.integer_var(c)
             && cue_prop_names(c) == ["applicationarea", "drilldown", "style"]
             && self.marks(c)
             && Self::drills(c)
