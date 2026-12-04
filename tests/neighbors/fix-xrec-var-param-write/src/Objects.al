@@ -1,6 +1,7 @@
 // Neighbors of records/write_call_xrec.rs `Session::write_call_var_param_xrec` (assumption xrec-var-param-alias): a
 // procedure called on Rec from a trigger of a Modify(true), Rename or Insert(true), with the trigger's xRec bound to a var
-// parameter, shares that xRec as its own. The route is chosen by the log's Mode.
+// parameter, shares that xRec as its own. The route is chosen by the log's Mode. Every route adds the unqualified hop
+// `Route()` between the trigger and `Rec.P...(xRec)` (pinned step: corpus XRecTableProcThroughCodeunit.al:577).
 table 51780 "NXV Row"
 {
     fields
@@ -31,6 +32,11 @@ table 51780 "NXV Row"
         Route();
     end;
 
+    trigger OnDelete()
+    begin
+        Route();
+    end;
+
     local procedure Route()
     var
         Cu: Codeunit "NXV Cu";
@@ -41,6 +47,8 @@ table 51780 "NXV Row"
                 Rec.PVar(xRec);
             'val':
                 Rec.PVal(xRec);
+            'assign':
+                Rec.PAssign(xRec);
             'varnoread':
                 Rec.PVarNoRead(xRec);
             'nested':
@@ -59,6 +67,16 @@ table 51780 "NXV Row"
     procedure PVar(var X: Record "NXV Row")
     begin
         X.V := 'xch';
+        Log.Add('p x=' + xRec.V);
+    end;
+
+    procedure PAssign(var X: Record "NXV Row")
+    var
+        Tmp: Record "NXV Row";
+    begin
+        Tmp := Rec;
+        Tmp.V := 'asg';
+        X := Tmp;
         Log.Add('p x=' + xRec.V);
     end;
 
@@ -123,4 +141,68 @@ codeunit 51782 "NXV Log"
     begin
         exit(Lines);
     end;
+}
+
+// A table of the app with five extensions of the app, two of them with code in OnDelete: their order rests on
+// same-app-table-ext-order-by-id where code names xRec (records/insert_delete_xrec.rs `run_insert_delete_ext_trigger`). One
+// extension's OnDelete hands its xRec by var to its own procedure, which only reads xRec: the read carries the alias id
+// next to the order id.
+table 51784 "NXV Five"
+{
+    fields
+    {
+        field(1; K; Code[20]) { }
+        field(2; V; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; K) { Clustered = true; }
+    }
+
+    procedure OwnXrecV(): Text
+    begin
+        exit(xRec.V);
+    end;
+}
+
+tableextension 51784 "NXV Five A" extends "NXV Five"
+{
+    var
+        Log: Codeunit "NXV Log";
+
+    trigger OnDelete()
+    begin
+        Rec.EPRead(xRec);
+    end;
+
+    procedure EPRead(var X: Record "NXV Five")
+    begin
+        Log.Add('e x=' + xRec.V);
+    end;
+}
+
+tableextension 51785 "NXV Five B" extends "NXV Five"
+{
+    var
+        Log: Codeunit "NXV Log";
+
+    trigger OnDelete()
+    begin
+        Log.Add('b');
+    end;
+}
+
+tableextension 51786 "NXV Five C" extends "NXV Five"
+{
+    fields { field(51786; C; Integer) { } }
+}
+
+tableextension 51787 "NXV Five D" extends "NXV Five"
+{
+    fields { field(51787; D; Integer) { } }
+}
+
+tableextension 51788 "NXV Five E" extends "NXV Five"
+{
+    fields { field(51788; E; Integer) { } }
 }

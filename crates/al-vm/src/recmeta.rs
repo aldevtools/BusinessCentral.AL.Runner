@@ -169,7 +169,7 @@ impl Session {
     pub(crate) fn format_composite_value(&mut self, v: &Value) -> Option<Result<String, Signal>> {
         let (rec, only) = match v {
             // Format(Rec) reads every field of the buffer: refused on the marks a field read refuses.
-            Value::Record(r) => match crate::records::buffer_read_refused(r) {
+            Value::Record(r) => match crate::records::buffer_read_refused(self, r) {
                 Some(why) => return Some(Err(Signal::unsupported(format!("Format of a record: {why}")))),
                 None => (r.clone(), None),
             },

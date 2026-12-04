@@ -2340,7 +2340,7 @@ fn variant_record_into_ref(s: &Session, lib: &Lib, src: &Rc<RefCell<RecordState>
         *lib.borrow_mut() = LibraryValue::RecordRef(Rc::new(RefCell::new(copy)));
         return Ok(Value::Null);
     }
-    let mut copy = gettable_record_copy(src)?;
+    let mut copy = gettable_record_copy(s, src)?;
     // Through a Variant the row version's entry is not measured (`check_failed_insert_stale`).
     copy.version_entry.now_via(al_builtins::value::VersionVia::Cloned);
     match copy.unpinned_buffer {
@@ -2359,8 +2359,8 @@ fn variant_record_into_ref(s: &Session, lib: &Lib, src: &Rc<RefCell<RecordState>
 /// copy is made here. Refused while the source carries a mark whose buffer or view must not be copied
 /// (`records.rs` `copy_refused_mark`, the same rule as an assignment and `Copy`); the mark of a by-value copy whose view is not
 /// pinned goes with the copy (`records/by_value_view.rs` `by_value_view_into_ref`).
-pub(crate) fn gettable_record_copy(src: &Rc<RefCell<RecordState>>) -> Result<RecordState, Signal> {
-    if let Some(why) = crate::records::copy_refused_mark(src) {
+pub(crate) fn gettable_record_copy(s: &Session, src: &Rc<RefCell<RecordState>>) -> Result<RecordState, Signal> {
+    if let Some(why) = crate::records::copy_refused_mark(s, src) {
         return unsupported(format!("RecordRef.GetTable of a record: {why}"));
     }
     crate::Session::by_value_view_into_ref(src);

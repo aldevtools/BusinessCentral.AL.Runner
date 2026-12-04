@@ -1695,7 +1695,7 @@ impl Session {
         match record {
             Value::Record(rc) => {
                 self.connection_check(&rc)?;
-                if let Some(why) = crate::records::buffer_read_refused(&rc) {
+                if let Some(why) = crate::records::buffer_read_refused(self, &rc) {
                     if why == crate::records::RUN_PAGE_LINK_OPEN {
                         return Err(Signal::unsupported(format!("a read of a field of Rec {why}")));
                     }
@@ -1984,7 +1984,7 @@ impl Session {
                         }
                         self.note_write_after_consistent(&dst, crate::consistent_marks::BufferWrite::RecordAssign);
                         // A source whose buffer is not pinned and must not be copied (records.rs `copy_refused_mark`).
-                        if let Some(why) = crate::records::copy_refused_mark(src) {
+                        if let Some(why) = crate::records::copy_refused_mark(self, src) {
                             return Err(Signal::unsupported(format!("an assignment from a record: {why}")));
                         }
                         // A copied record holds copies of its Blobs (value semantics). The corpus

@@ -110,6 +110,75 @@ codeunit 51783 "NXV Tests"
             Error('log: %1', Log.Dump());
     end;
 
+    [Test]
+    procedure Delete_TPVar()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('var');
+        R.V := 'buf';
+        R.Delete(true);
+        if Log.Dump() <> 'p x=xch ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_AssignWhole()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('assign');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'p x=asg ; T! x=asg' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_TPVar_Temp()
+    var
+        R: Record "NXV Row" temporary;
+    begin
+        Seed(R);
+        Log.Reset('var');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'p x=xch ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Insert_TPVar_Temp()
+    var
+        R: Record "NXV Row" temporary;
+    begin
+        Seed(R);
+        Log.Reset('var');
+        R.K := 'NEW';
+        R.V := 'buf';
+        R.Insert(true);
+        if Log.Dump() <> 'p x=xch ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Delete_SameAppExtProcRead()
+    var
+        R: Record "NXV Five";
+    begin
+        R.DeleteAll();
+        R.K := 'OLD';
+        R.V := 'sto';
+        R.Insert();
+        Log.Reset('');
+        R.V := 'buf';
+        R.Delete(true);
+        if Log.Dump() <> 'e x=buf ; b' then
+            Error('log: %1', Log.Dump());
+    end;
+
     local procedure Seed(var R: Record "NXV Row")
     begin
         R.DeleteAll();

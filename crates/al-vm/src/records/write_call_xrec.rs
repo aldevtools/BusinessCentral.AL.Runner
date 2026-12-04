@@ -98,6 +98,8 @@ pub(crate) struct WriteCall {
     /// A record method outside [`MEASURED_ACTS`], or a write of a whole record, ran on Rec since the call
     /// ([`Session::note_write_call_touch`]): the call answers as main does from then on.
     touched: Cell<bool>,
+    /// The xRecs of the call procedures on Rec share while they run, innermost last ([`VarParamAlias`]).
+    aliases: RefCell<Vec<Rec>>,
     /// At the call Rec's buffer came from its own write (`RecordState::row_origin` with `own_write`), as in the cells of
     /// [`Session::modify_before_insert_write`] that raise the SystemId error.
     after_own_write: bool,
@@ -172,18 +174,15 @@ impl WriteCall {
 }
 
 /// An xRec of a call that a procedure on Rec shares as its own xRec ([`Session::write_call_var_param_xrec`]) while the
-/// procedure runs: a read of its buffer marks `xrec-var-param-alias` until the procedure returns, unless it already holds
-/// another mark.
+/// procedure runs: listed in the call's `aliases`, so every read of its buffer marks `xrec-var-param-alias`
+/// ([`Session::note_var_param_alias_read`]) next to any mark the xRec holds, also after code assigned to it or cleared it.
 pub(crate) struct VarParamAlias {
-    x: Rec,
-    marked: bool,
+    call: Rc<WriteCall>,
 }
 
 impl Drop for VarParamAlias {
     fn drop(&mut self) {
-        if self.marked {
-            self.x.borrow_mut().buffer_assumption = None;
-        }
+        self.call.aliases.borrow_mut().pop();
     }
 }
 
@@ -280,6 +279,7 @@ impl Session {
             fields,
             xrecs: RefCell::new(Vec::new()),
             touched: Cell::new(false),
+            aliases: RefCell::new(Vec::new()),
             after_own_write: rec.borrow().row_origin.is_some_and(|o| o.own_write),
         });
         self.write_calls.borrow_mut().push(call.clone());
@@ -381,11 +381,17 @@ impl Session {
         let Some(x) = call.bound_xrec(by_var, values) else {
             return (proc_xrec, None);
         };
-        let marked = x.borrow().buffer_assumption.is_none();
-        if marked {
-            x.borrow_mut().buffer_assumption = Some(Assumption::XrecVarParamAlias);
+        call.aliases.borrow_mut().push(x.clone());
+        (ProcXrec::Shared(x), Some(VarParamAlias { call }))
+    }
+
+    /// A read of `rec`'s buffer (`records.rs` `note_buffer_read`): marks `xrec-var-param-alias` while `rec` is an xRec a
+    /// procedure on Rec shares ([`VarParamAlias`]).
+    pub(crate) fn note_var_param_alias_read(&self, rec: &Rec) {
+        let calls = self.write_calls.borrow();
+        if (calls.iter()).any(|c| c.aliases.borrow().iter().any(|a| Rc::ptr_eq(a, rec))) {
+            assume(Assumption::XrecVarParamAlias);
         }
-        (ProcXrec::Shared(x.clone()), Some(VarParamAlias { x, marked }))
     }
 
     /// The xRec of the OnValidate of a Validate on `rec` in a trigger of a call running on it, or in a procedure it called
