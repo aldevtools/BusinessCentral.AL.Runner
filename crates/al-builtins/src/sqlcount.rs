@@ -28,6 +28,10 @@
 //! Two reads of one counter of different epochs (work no test pins ran between them) subtract to [`SqlForm::Unknown`]: it may
 //! be stored, formatted and logged like the rest, and no arithmetic or comparison takes it (al-runner issue 6924).
 //!
+//! A value carries the assumptions [`ON_VALUE`] of the record methods it spans ([`SqlAssumed`]): a read of the counter does
+//! not mark them, a use that reads the number does (arithmetic, a comparison, `Format`). A difference of two reads of one
+//! chain across such a method stays a counter value ([`SqlForm::Exact`]) until a use reads it.
+//!
 //! Every other use (another number, the digits of the text, a record field, a key, `*`, `/`) would show the model's number,
 //! which nothing pins: it is refused.
 //!
@@ -36,10 +40,106 @@
 //! chain (pinned sizes only), a lower bound (`SqlForm::AtLeast`) across a change only its bound is
 //! pinned for, the refusal for every other use. Entry points: `arith`, `compare`, `order`, `refusal`.
 
+use crate::assumptions::{Assumption, assume};
 use crate::native::Signal;
 use crate::ops::Arith;
 use crate::value::{SqlCount, SqlCounter, SqlForm, SqlType, Value};
 use std::cmp::Ordering;
+
+/// The assumptions a counter value carries instead of the read marking them (al-vm `sqlcount.rs` `buffer_rule`): a test
+/// that throws the value away or only stores it does not rest on them.
+pub const ON_VALUE: [Assumption; 1] = [Assumption::SqlSetupAskReadPermission];
+
+/// Per assumption of [`ON_VALUE`], how many logged record methods costed by it a counter value spans: a read counts those of
+/// its counter's segments since the session's first read, a difference those between its two reads, a sum those of its parts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SqlAssumed([u32; ON_VALUE.len()]);
+
+impl SqlAssumed {
+    /// Counts one method costed by `a` when a value carries `a` ([`ON_VALUE`]); false for any other assumption.
+    pub fn note(&mut self, a: Assumption) -> bool {
+        let Some(i) = ON_VALUE.iter().position(|&o| o == a) else {
+            return false;
+        };
+        self.0[i] = self.0[i].saturating_add(1);
+        true
+    }
+
+    /// The methods of both.
+    pub fn plus(self, other: SqlAssumed) -> SqlAssumed {
+        let mut sum = self;
+        for (n, m) in sum.0.iter_mut().zip(other.0) {
+            *n = n.saturating_add(m);
+        }
+        sum
+    }
+
+    /// The methods between two reads of one counter.
+    fn between(self, other: SqlAssumed) -> SqlAssumed {
+        let mut d = self;
+        for (n, m) in d.0.iter_mut().zip(other.0) {
+            *n = n.abs_diff(m);
+        }
+        d
+    }
+
+    fn is_empty(self) -> bool {
+        self.0.iter().all(|&n| n == 0)
+    }
+
+    /// A use read the number: marks each assumption it spans a method of.
+    fn mark(self) {
+        for (a, n) in ON_VALUE.iter().zip(self.0) {
+            if n != 0 {
+                assume(*a);
+            }
+        }
+    }
+}
+
+/// `v` as the plain number when it is a [`SqlForm::Exact`] difference, whose assumptions the use that asks marks.
+pub fn read_exact(v: &Value) -> Option<Value> {
+    match v {
+        Value::SqlCount(c) if c.form == SqlForm::Exact => {
+            c.assumed.mark();
+            Some(number(c.n, c.ty))
+        }
+        _ => None,
+    }
+}
+
+/// Both operands with each [`SqlForm::Exact`] one read as its plain number ([`read_exact`]); `None` when neither is one.
+fn read_exact_pair(l: &Value, r: &Value) -> Option<(Value, Value)> {
+    match (read_exact(l), read_exact(r)) {
+        (None, None) => None,
+        (a, b) => Some((a.unwrap_or_else(|| l.clone()), b.unwrap_or_else(|| r.clone()))),
+    }
+}
+
+/// The assumptions a comparison or order of `l` and `r` reads: those between two reads, else those of each operand that is
+/// not a read (a read against 0 reads only that a counter is never negative).
+fn compared(l: &Value, r: &Value) -> SqlAssumed {
+    let of = |v: &Value| match v {
+        Value::SqlCount(c) if !matches!(c.form, SqlForm::Read { .. }) => c.assumed,
+        _ => SqlAssumed::default(),
+    };
+    match (l, r) {
+        (Value::SqlCount(a), Value::SqlCount(b))
+            if matches!((a.form, b.form), (SqlForm::Read { .. }, SqlForm::Read { .. })) =>
+        {
+            a.assumed.between(b.assumed)
+        }
+        _ => of(l).plus(of(r)),
+    }
+}
+
+/// The assumptions of a counter value `v` (none for a plain number).
+fn assumed_of(v: &Value) -> SqlAssumed {
+    match v {
+        Value::SqlCount(c) => c.assumed,
+        _ => SqlAssumed::default(),
+    }
+}
 
 /// The refusal for a use the pins do not decide.
 pub fn refusal(what: &str) -> Signal {
@@ -83,8 +183,9 @@ fn opnd(v: &Value) -> Opnd {
             } => Opnd::Read(c.n, counter, epoch, chain, floor),
             SqlForm::Delta => Opnd::Delta(c.n),
             SqlForm::AtLeast => Opnd::AtLeast(c.n),
-            // Nothing is known of it: no arithmetic and no comparison takes it.
-            SqlForm::Unknown => Opnd::Other,
+            // Nothing is known of it: no arithmetic and no comparison takes it. An exact difference is read as its number
+            // before (`read_exact_pair`).
+            SqlForm::Unknown | SqlForm::Exact => Opnd::Other,
         },
         Value::Integer(0) | Value::BigInteger(0) => Opnd::Zero,
         Value::Decimal(d) if d.is_zero() => Opnd::Zero,
@@ -94,11 +195,12 @@ fn opnd(v: &Value) -> Opnd {
     }
 }
 
-fn delta(n: i64, ty: SqlType) -> Value {
+fn delta(n: i64, ty: SqlType, assumed: SqlAssumed) -> Value {
     Value::SqlCount(SqlCount {
         n,
         form: SqlForm::Delta,
         ty,
+        assumed,
     })
 }
 
@@ -172,6 +274,13 @@ fn certain_sum(a: i64, b: i64) -> Option<i64> {
 
 /// `l op r` where either side is a counter value.
 pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
+    if let Some((l, r)) = read_exact_pair(l, r) {
+        return match matches!(l, Value::SqlCount(_)) || matches!(r, Value::SqlCount(_)) {
+            true => arith(op, &l, &r),
+            false => crate::ops::arith(op, &l, &r),
+        };
+    }
+    let between = assumed_of(l).between(assumed_of(r));
     let what = match op {
         Arith::Add | Arith::Sub => "arithmetic other than the difference of two reads",
         _ => "multiplication or division",
@@ -184,11 +293,21 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             Some(retyped(l, ty))
         }
         (Arith::Add, Opnd::Zero, Opnd::Read(..) | Opnd::Delta(_) | Opnd::AtLeast(_)) => Some(retyped(r, ty)),
-        (Arith::Sub, Opnd::Zero, Opnd::Delta(b)) => Some(delta(-b, ty)),
+        (Arith::Sub, Opnd::Zero, Opnd::Delta(b)) => Some(delta(-b, ty, assumed_of(r))),
+        (Arith::Sub, Opnd::Read(a, ca, ea, ha, _), Opnd::Read(b, cb, eb, hb, _))
+            if ca == cb && ea == eb && ha == hb && between.is_empty() =>
+        {
+            Some(number(a - b, ty))
+        }
         (Arith::Sub, Opnd::Read(a, ca, ea, ha, _), Opnd::Read(b, cb, eb, hb, _))
             if ca == cb && ea == eb && ha == hb =>
         {
-            Some(number(a - b, ty))
+            Some(Value::SqlCount(SqlCount {
+                n: a - b,
+                form: SqlForm::Exact,
+                ty,
+                assumed: between,
+            }))
         }
         // Across a change whose lower bound alone is pinned: at least the model's difference.
         (Arith::Sub, Opnd::Read(a, ca, ea, _, fa), Opnd::Read(b, cb, eb, hb, _))
@@ -198,10 +317,11 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
                 n: a - b,
                 form: SqlForm::AtLeast,
                 ty,
+                assumed: between,
             }))
         }
         (Arith::Sub, Opnd::Read(a, ca, ea, ..), Opnd::Read(b, cb, eb, ..)) if ca == cb && ea == eb => {
-            Some(delta(a - b, ty))
+            Some(delta(a - b, ty, between))
         }
         // Across work whose change no test pins (another epoch): a difference of unknown size and sign, which may only be
         // stored, formatted and logged (al-runner issue 6924, a telemetry helper that logs the statements a process ran;
@@ -211,8 +331,11 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             n: a - b,
             form: SqlForm::Unknown,
             ty,
+            assumed: between,
         })),
-        (Arith::Add | Arith::Sub, Opnd::Delta(a), Opnd::Delta(b)) => certain_sum(a, neg(b)).map(|n| delta(n, ty)),
+        (Arith::Add | Arith::Sub, Opnd::Delta(a), Opnd::Delta(b)) => {
+            certain_sum(a, neg(b)).map(|n| delta(n, ty, assumed_of(l).plus(assumed_of(r))))
+        }
         _ => None,
     };
     out.ok_or_else(|| refusal(what))
@@ -231,12 +354,34 @@ fn certain_order(l: &Opnd, r: &Opnd) -> Option<Ordering> {
 
 /// The order of two values where either is a counter value, for a comparison that needs it whole (`=`, a `case`, a sort).
 pub fn order(l: &Value, r: &Value) -> Result<Ordering, Signal> {
-    certain_order(&opnd(l), &opnd(r)).ok_or_else(|| refusal("a comparison"))
+    if let Some((l, r)) = read_exact_pair(l, r) {
+        return match matches!(l, Value::SqlCount(_)) || matches!(r, Value::SqlCount(_)) {
+            true => order(&l, &r),
+            false => crate::ops::compare(&l, &r),
+        };
+    }
+    let o = certain_order(&opnd(l), &opnd(r)).ok_or_else(|| refusal("a comparison"))?;
+    compared(l, r).mark();
+    Ok(o)
 }
 
 /// The comparison operators on two values where either is a counter value. `>=` and `<` also answer for a read against 0,
 /// which is never negative.
 pub fn compare(op: Cmp, l: &Value, r: &Value) -> Result<bool, Signal> {
+    if let Some((l, r)) = read_exact_pair(l, r) {
+        if matches!(l, Value::SqlCount(_)) || matches!(r, Value::SqlCount(_)) {
+            return compare(op, &l, &r);
+        }
+        let o = crate::ops::compare_operator(&l, &r, !matches!(op, Cmp::Eq | Cmp::Ne))?;
+        return Ok(op.holds(o));
+    }
+    let answer = compare_counts(op, l, r)?;
+    compared(l, r).mark();
+    Ok(answer)
+}
+
+/// [`compare`] where neither side is an exact difference.
+fn compare_counts(op: Cmp, l: &Value, r: &Value) -> Result<bool, Signal> {
     let (a, b) = (opnd(l), opnd(r));
     if let Some(o) = certain_order(&a, &b) {
         return Ok(op.holds(o));
@@ -321,6 +466,7 @@ mod tests {
                 floor: 0,
             },
             ty: SqlType::BigInteger,
+            assumed: Default::default(),
         })
     }
 
@@ -366,6 +512,7 @@ mod tests {
                 floor: 0,
             },
             ty: SqlType::BigInteger,
+            assumed: Default::default(),
         });
         assert!(arith(Arith::Sub, &read(3, 2), &other).is_err());
     }
@@ -415,6 +562,7 @@ mod tests {
                     floor,
                 },
                 ty: SqlType::BigInteger,
+                assumed: Default::default(),
             })
         };
         let d = arith(Arith::Sub, &floor(7, 9, 4), &read_in(5, 1, 4)).unwrap();
@@ -434,5 +582,46 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    /// A read of chain 7 whose counter spans `served` methods costed by [`ON_VALUE`]'s assumption.
+    fn read_served(n: i64, served: u32) -> Value {
+        let mut assumed = SqlAssumed::default();
+        for _ in 0..served {
+            assumed.note(Assumption::SqlSetupAskReadPermission);
+        }
+        Value::SqlCount(SqlCount {
+            n,
+            form: SqlForm::Read {
+                counter: SqlCounter::Statements,
+                epoch: 1,
+                chain: 7,
+                floor: 0,
+            },
+            ty: SqlType::BigInteger,
+            assumed,
+        })
+    }
+
+    // The difference across a served method stays a counter value: taking and storing it marks nothing, a use that reads it
+    // marks the assumption (al-runner PR 10286 review round 2, HIGH 1).
+    #[test]
+    fn a_difference_across_a_served_method_marks_only_where_it_is_read() {
+        let marked = || crate::assumptions::take_hits().contains(&Assumption::SqlSetupAskReadPermission);
+        crate::assumptions::clear_hits();
+        let d = arith(Arith::Sub, &read_served(5, 1), &read_served(4, 0)).unwrap();
+        assert!(matches!(d, Value::SqlCount(SqlCount { form: SqlForm::Exact, n: 1, .. })));
+        assert!(compare(Cmp::Ge, &read_served(5, 1), &Value::Integer(0)).unwrap());
+        assert!(!marked());
+        assert!(compare(Cmp::Eq, &d, &Value::Integer(1)).unwrap());
+        assert!(marked());
+        assert!(matches!(arith(Arith::Add, &d, &Value::Integer(1)).unwrap(), Value::BigInteger(2)));
+        assert!(marked());
+        assert!(matches!(read_exact(&d), Some(Value::BigInteger(1))));
+        assert!(marked());
+        // Two reads after the served method: their difference spans none of it.
+        assert!(matches!(arith(Arith::Sub, &read_served(6, 1), &read_served(5, 1)).unwrap(), Value::BigInteger(1)));
+        assert!(compare(Cmp::Gt, &read_served(6, 1), &read_served(5, 1)).unwrap());
+        assert!(!marked());
     }
 }

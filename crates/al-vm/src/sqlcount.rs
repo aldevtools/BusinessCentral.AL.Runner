@@ -39,6 +39,7 @@
 
 use al_builtins::assumptions::Assumption;
 use al_builtins::record_op::RecordOp;
+use al_builtins::sqlcount::SqlAssumed;
 use al_builtins::value::{SqlCount, SqlCounter, SqlForm, Value};
 
 /// A record method that ran while the counters were active.
@@ -189,6 +190,9 @@ struct Cursor {
     flushed: bool,
     /// The chain this one started from across a change whose lower bound alone is pinned (0: none).
     floor: u32,
+    /// The assumptions of the segments served since the first read that the value carries, not the read
+    /// (`al_builtins::sqlcount::ON_VALUE`).
+    assumed: al_builtins::sqlcount::SqlAssumed,
 }
 
 /// The session's counter state.
@@ -721,8 +725,9 @@ impl SqlCounters {
         self.prev_db = Some((kind, table, ok, key.cloned()));
     }
 
-    /// The size of the segment `from..to` under the buffer rule, where every method in it has a cost.
-    fn buffer_rule(&self, counter: SqlCounter, from: usize, to: usize) -> Option<Change> {
+    /// The size of the segment `from..to` under the buffer rule, where every method in it has a cost, and the methods of the
+    /// assumptions the value carries (`al_builtins::sqlcount::ON_VALUE`); the other assumptions are marked here.
+    fn buffer_rule(&self, counter: SqlCounter, from: usize, to: usize) -> Option<(Change, SqlAssumed)> {
         let seg = self.events(from, to);
         if seg.iter().filter(|e| !e.temp && e.kind == Kind::Insert).count() > BUFFER_RULE_MAX_INSERTS {
             return None;
@@ -740,14 +745,18 @@ impl SqlCounters {
                 _ => return None,
             };
         }
+        let mut on_value = SqlAssumed::default();
         for a in seg.iter().flat_map(|e| e.assume.iter().copied()).chain(assumed) {
-            al_builtins::assumptions::assume(a);
+            if !on_value.note(a) {
+                al_builtins::assumptions::assume(a);
+            }
         }
-        Some(if bound {
+        let change = if bound {
             Change::AtLeast(sum)
         } else {
             Change::Exact(sum)
-        })
+        };
+        Some((change, on_value))
     }
 
     /// Forgets the log: reads before this no longer compare with reads after it.
@@ -941,12 +950,14 @@ impl SqlCounters {
             SqlCounter::Statements => &self.stmt,
             SqlCounter::RowsRead => &self.rows,
         };
+        let mut served = SqlAssumed::default();
         let change = if !(cur.read && cur.commits == commits && cur.resets == self.resets && cur.outside == outside) {
             None
         } else if cur.at == now {
             // Nothing between the reads (SqlCounters.al:105-119).
             Some(Change::Exact(0))
-        } else if let Some(change) = self.buffer_rule(counter, cur.at, now) {
+        } else if let Some((change, on_value)) = self.buffer_rule(counter, cur.at, now) {
+            served = on_value;
             Some(change)
         } else if let Some(size) = cur.clean.then(|| sized(self.events(cur.at, now))).flatten() {
             Some(Change::Exact(pick(counter, size)))
@@ -985,6 +996,7 @@ impl SqlCounters {
                 cur.floor = 0;
             }
         }
+        cur.assumed = cur.assumed.plus(served);
         cur.clean = clean;
         cur.flushed = flushed;
         cur.read = true;
@@ -1001,6 +1013,7 @@ impl SqlCounters {
                 floor: cur.floor,
             },
             ty: al_builtins::value::SqlType::BigInteger,
+            assumed: cur.assumed,
         });
         self.trim();
         v

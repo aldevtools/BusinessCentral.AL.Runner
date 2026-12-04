@@ -1,0 +1,3 @@
+# key	entry
+NRV Setup Ask Value Tests::I_DifferenceFormatted	ASSUMED sql-setup-ask-read-permission (corpus PR 1571, merged, not pinned)
+NRV Setup Ask Value Tests::J_DifferenceComparedAfterArithmetic	ASSUMED sql-setup-ask-read-permission (corpus PR 1571, merged, not pinned)

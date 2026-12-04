@@ -494,6 +494,10 @@ pub(crate) fn region_in_force(ctx: &dyn FormatCtx) -> Option<String> {
 
 /// `Format(Value, Length, Standard)` with BC's own errors kept apart from refusals.
 pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
+    // A counter difference across record methods an assumption costs formats as its number (`sqlcount::read_exact`).
+    if let Some(n) = crate::sqlcount::read_exact(v) {
+        return format_value(&n, length, standard, ctx);
+    }
     if let Some(r) = format_unread(v, length, standard) {
         return r;
     }

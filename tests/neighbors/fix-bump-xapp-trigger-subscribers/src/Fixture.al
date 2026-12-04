@@ -1,5 +1,6 @@
-// Neighbors of al-vm `Session::only_login_bindings` (the session fact of the own-area caption pins, CaptionClassOwnArea.al):
-// the live manual bindings are none or exactly the ones the test session's login left. The binder has the shape of Base
+// Neighbors of al-vm `own_area_bindings_pinned` (the bindings of the own-area caption pins, CaptionClassOwnArea.al): the live
+// manual bindings are none or exactly the ones the test session's login left; any other binding on the literal Card is served
+// under `own-area-caption-bound-subscriber` (corpus PR 1942). The binder has the shape of Base
 // Application's "API - Upd. Ref. Fields Binder": a SingleInstance codeunit that binds a manual subscriber held in its global
 // at login. One table and page per test (BC resolves a class text once per session). The pages, tables and resolver are those of CaptionClassOwnArea.al:25-93, :144-156, :210-224.
 codeunit 52900 "NLB Own Log"
