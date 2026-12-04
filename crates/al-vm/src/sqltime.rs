@@ -187,7 +187,7 @@ pub(crate) enum Stored {
     /// Every value fits; the row now holds them as the columns do.
     Fits,
     /// A value the column cannot hold, with the error the platform raises for it.
-    Bad(BadValue),
+    Bad(Box<BadValue>),
 }
 
 /// A value the column cannot hold: the platform's error, the field, and which kind of value it is (the write gates of
@@ -444,7 +444,7 @@ pub(crate) fn store(
                     ));
                 }
             }
-            return Ok(Stored::Bad(bad));
+            return Ok(Stored::Bad(Box::new(bad)));
         }
         // A primary key field the rounding changes is stored rounded like any other field: the row stands under the
         // rounded key while the record keeps its own value (P130DateFilters.al:527-735, al-runner issue 5689). The system

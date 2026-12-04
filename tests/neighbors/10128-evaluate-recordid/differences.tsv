@@ -1,0 +1,14 @@
+# key	entry
+NB10128 Tests::Var_CodeInteger_TrailingEmptyDropped	ASSUMED evaluate-record-id-key-values (corpus PR 1877; was evaluate-record-id-variable-key-shapes, merged into it)
+NB10128 Tests::Number_OneInteger_RejectedValue_LastError	ASSUMED evaluate-record-id-table-number (the rejected value's error is the last error, corpus PR 1877 EvaluateRecordIdKeyErrors.al:71-535)
+NB10128 Tests::RecRefGet_NoTable_Used_LastErrorText	ASSUMED recordref-get-record-id-no-table-error (corpus PR 1877 RecordRefGetNoTableLastError.al)
+NB10128 Tests::RecRefGet_NoTable_Used_CallStack	ASSUMED recordref-get-record-id-no-table-error (corpus PR 1877)
+NB10128 Tests::RecRefGet_BlankRecordId_Stmt_CallStack	ASSUMED recordref-get-record-id-no-table-error (corpus PR 1877 RecordRefGetNoTableLastError.al:343)
+NB10128 Refused 0::Var_UnclosedQuote_Used	ASSUMED evaluate-record-id-key-values (corpus PR 1877 EvaluateRecordIdKeyErrors.al:551-679)
+NB10128 Refused 1::Var_IntegerCode_UnquotedEmptyInteger_Used	ASSUMED evaluate-record-id-key-values (corpus PR 1877 EvaluateRecordIdEmptyKeyValues.al:1313-1761)
+NB10128 Refused 2::Var_IntegerCode_UnquotedEmptyInteger_Stmt	ASSUMED evaluate-record-id-key-values (BC raises the Integer error of the empty value, corpus PR 1877 EvaluateRecordIdValueForms.al codeunit 92062)
+NB10128 Refused 3::RecRefGet_NoTable_Stmt_OpenRef	REFUSED RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref
+NB10128 Refused 4::RecRefGet_NoTable_Used_LastErrorObject	ASSUMED recordref-get-record-id-no-table-error (NavMetadataNotFoundException; main read a stale last error, corpus PR 1877 RecordRefGetNoTableErrorObject.al:77)
+NB10128 Refused 5::RecRefGet_NoTable_Used_LastErrorTextTrue	ASSUMED recordref-get-record-id-no-table-error (GetLastErrorText(true) equals the text, corpus PR 1877 RecordRefGetNoTableForms.al:92-215)
+NB10128 Refused 6::Var_CodeOption_QuotedEmptyOption_Stmt	ASSUMED evaluate-record-id-key-values (BC raises InvalidOptionString, corpus PR 1877 EvaluateRecordIdValueForms.al codeunit 92062)
+NB10128 Refused 7::Var_CodeOption_QuotedEmptyOption_Used	ASSUMED evaluate-record-id-key-values (BC fails Evaluate of an empty Option value, corpus PR 1877 EvaluateRecordIdEmptyKeyValues.al:860-1272)
