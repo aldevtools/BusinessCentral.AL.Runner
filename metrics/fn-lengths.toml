@@ -11,7 +11,7 @@
 "crates/alrunner-cli/src/run.rs::test_inner" = 1288
 "crates/al-sema/src/check/infer.rs::infer" = 472
 "crates/al-sema/src/check/mod.rs::check_inner" = 257
-"crates/al-sema/src/lower/assemble.rs::build_shared" = 562
+"crates/al-sema/src/lower/assemble.rs::build_shared" = 557
 "crates/al-sema/src/lower/assemble.rs::lower_core" = 513
 "crates/al-sema/src/lower/call.rs::call" = 615
 "crates/al-sema/src/lower/expr.rs::expr_raw" = 397
@@ -36,5 +36,5 @@
 "crates/al-vm/src/recmeta.rs::record_meta_op" = 398
 "crates/al-vm/src/records/op_inner.rs::record_op_inner" = 1728
 "crates/al-vm/src/refs.rs::recordref_op_inner" = 321
-"crates/al-vm/src/reports.rs::report_builtin" = 464
+"crates/al-vm/src/reports.rs::report_builtin" = 447
 "crates/al-vm/src/reports.rs::report_save_core" = 254

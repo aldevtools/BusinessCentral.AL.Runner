@@ -1,8 +1,42 @@
-//! A Run or RunModal of a report instance that is running now.
+//! A Run or RunModal of a report instance that is running now, or of a report variable that already ran.
 
 use super::*;
 
 impl Session {
+    /// A Run or RunModal (`id`) of report variable `inst` from the routine of instance `running`, refused when the variable
+    /// already ran.
+    pub(super) fn variable_run_again(&mut self, id: BuiltinId, inst: &Inst, running: &Inst) -> Result<(), Signal> {
+        // An instance that already ran (one a variable gave up after its Run) cannot run again, and the attempt resets it
+        // (reports/runtime/P141ThisStored.al:P141_StoredAfterRun_RunAgain: the error, then a blank marker).
+        if id == ids::REPORT_RUN_1
+            && self
+                .report
+                .report_executed
+                .iter()
+                .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
+        {
+            self.report_clear(inst);
+            return Err(already_run());
+        }
+        // A variable whose RunModal ran to its end cannot RunModal again: the error, and nothing runs
+        // (reports/request-page/P105TotArray.al:97-105). A Run after it is not pinned.
+        // The refused RunModal resets the instance: its globals and data item filters read as fresh
+        // (reports/layouts-saveas/TnSaveValuesBodyFilters.al:251-272, `ran=No parent=[] child=[]`).
+        if self.report_run_modal_done_on(inst) {
+            if id == ids::REPORT_RUNMODAL_1 {
+                // The bare `RunModal()` in a procedure of the instance leaves it as it is: its globals read back
+                // after the error (reports/runtime/Y40BareReportRun.al:252,
+                // Y40_BareRunModal_SecondCallOnSameVariable, corpus master ac3499d6: `found=Yes visited=2`).
+                if !Rc::ptr_eq(running, inst) {
+                    self.report_clear(inst);
+                }
+                return Err(already_run());
+            }
+            return unsupported("Report.Run on a report variable after its RunModal (not pinned)");
+        }
+        Ok(())
+    }
+
     /// A RunModal of the instance that is running now (the bare `RunModal()` in a procedure its OnPreReport calls) raises the
     /// error and runs nothing; the run goes on (reports/runtime/Y40BareReportRun.al:362,
     /// Y40_BareRunModal_InsidePreReport, corpus master ac3499d6). A Run there is not pinned.

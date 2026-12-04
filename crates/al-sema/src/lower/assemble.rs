@@ -488,10 +488,7 @@ pub(crate) fn build_shared<'a>(
                             ws.resolve_ref(o.file, ObjKind::Table, &crate::types::property_object_parts(&t))
                         {
                             table_of[oi] = Some(t);
-                            page_temporary[oi] = rp.properties().any(|p| {
-                                p.name().eq_ignore_ascii_case("SourceTableTemporary")
-                                    && p.value_text().trim().eq_ignore_ascii_case("true")
-                            });
+                            page_temporary[oi] = source_table_temporary(&rp);
                         }
                     }
                 }
@@ -635,19 +632,19 @@ pub(crate) fn build_shared<'a>(
         }
         // `SourceTableTemporary = true` gives the request page a temporary `Rec`: empty at OnOpenPage, and what it inserts stays out
         // of the table (reports/request-page/YRequestPageTests.al:99-113).
-        page_temporary[oi] = request_section.as_ref().is_some_and(|s| {
-            s.properties().any(|p| {
-                p.name().eq_ignore_ascii_case("SourceTableTemporary")
-                    && p.value_text().trim().eq_ignore_ascii_case("true")
-            })
-        });
+        page_temporary[oi] = request_section.as_ref().is_some_and(source_table_temporary);
+        // Triggers on the run-changing extensions' request pages in a shape pinned for one app (`ext_request_triggers`).
+        let ext_triggers = pinned.is_none()
+            && super::ext_request_triggers::admitted(ws, oi, &obj, request_section.as_ref(), &exts, &changing_here);
+        let request_page_assumes =
+            Vec::from_iter(super::ext_request_triggers::order_assumption(ws, &exts).filter(|_| ext_triggers));
         page_reasons[oi].extend(super::ext_request_page::reasons(
             ws,
             (&request, request_section.as_ref()),
             (&obj, &l.items),
             &exts,
             &changing_here,
-            pinned.is_some(),
+            pinned.is_some() || ext_triggers,
         ));
         layouts[oi] = Some(request);
         let (exts, extension_reasons, extension_assumes) =
@@ -672,11 +669,10 @@ pub(crate) fn build_shared<'a>(
             extension_assumes,
             extensions: exts.clone(),
             request_page_ok_only: pinned.is_some(),
+            request_page_ext_triggers: ext_triggers,
+            request_page_assumes,
         };
-        let mut over = super::shared::over_max_length_of(ws, oi);
-        for &e in &exts {
-            over.extend(super::shared::over_max_length_of(ws, e));
-        }
+        let over = super::shared::over_max_length_with(ws, oi, &exts);
         report_irs[oi] = Some(crate::reports::build(&cx, &obj, over));
         report_layouts[oi] = Some(l);
     }
@@ -2666,6 +2662,13 @@ fn sorted_diagnostics(d: &[crate::workspace::Diagnostic]) -> Vec<crate::workspac
     let mut d = d.to_vec();
     d.sort_by(|a, b| (&a.file, a.app, a.offset).cmp(&(&b.file, b.app, b.offset)));
     d
+}
+
+/// The request page `s` states `SourceTableTemporary = true`.
+fn source_table_temporary(s: &ast::Section) -> bool {
+    s.properties().any(|p| {
+        p.name().eq_ignore_ascii_case("SourceTableTemporary") && p.value_text().trim().eq_ignore_ascii_case("true")
+    })
 }
 
 #[cfg(test)]
