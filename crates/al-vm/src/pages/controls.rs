@@ -2108,25 +2108,30 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let var_control = |i: usize| matches!(page.controls[i].binding, ir::Binding::Var(_));
-        // `Editable()` or `Visible()` of the page's own control bound to a page variable, outside a repeater, that declares
-        // neither property (corpus PR 1917: ModifyVariableControl_AfterReads_* read such controls, never a control
-        // of Rec, of an extension, of a part or an action).
+        // `Editable()` or `Visible()` of the page's own control bound to a page variable, outside a repeater (corpus PR 1917:
+        // ModifyVariableControl_AfterReads_* read such controls, never a control of Rec, of an extension, of a part or an action).
+        // The read control may declare Editable or Visible in every form AL allows there (a literal, a variable, an expression;
+        // a procedure call does not compile): the Props cells measure a literal and a variable on the page, and a literal, an
+        // expression and a variable of the extension from its modify(), each answering false and running no trigger. The one
+        // read that raises is measured too: `Visible()` of the control the page declares `Visible = false`, which is not on the
+        // TestPage (TestFieldNotFound, ModifyVariableControl_AfterReads_Props_VisibleFalseOnPage); every other failed call
+        // refuses.
         let property_read = |c: &super::pinned_shape::TreeCall| {
             matches!(c.call, TestCall::Other(PageMethod::Editable | PageMethod::Visible))
-                && c.control.is_some_and(|i| {
-                    let read = &page.controls[i];
-                    var_control(i)
-                        && read.owner.is_none()
-                        && read.prop("editable").is_none()
-                        && read.prop("visible").is_none()
-                        && !self.in_repeater(st, i)
-                })
+                && c.control
+                    .is_some_and(|i| var_control(i) && page.controls[i].owner.is_none() && !self.in_repeater(st, i))
+        };
+        let failed_as_measured = |c: &super::pinned_shape::TreeCall| {
+            c.call == TestCall::Other(PageMethod::Visible) && c.control.is_some_and(|i| {
+                matches!(page.controls[i].prop("visible"), Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("false"))
+                    && !page.controls[i].ext_replaced.iter().any(|p| p == "visible")
+            })
         };
         let s = st.borrow();
         let calls_measured = super::pinned_shape::tree_calls_all_kept(&s)
             && s.tree_calls.iter().all(|c| {
                 c.part.is_none()
-                    && !c.failed
+                    && (!c.failed || property_read(c) && failed_as_measured(c))
                     && match c.call {
                         TestCall::Read => true,
                         TestCall::Write(i) => var_control(i),

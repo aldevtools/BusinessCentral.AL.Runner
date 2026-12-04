@@ -1,6 +1,6 @@
 // The pages of the neighbor shapes of al-runner issue 10254: a ListPlus page with a source table, two controls bound to
 // protected page variables (an Enum one with its own OnValidate, a Text one without), a control of Rec and an action; a
-// control with a Visible expression; a pageextension of this app that gives both variable controls OnBeforeValidate and OnAfterValidate through modify() and adds a
+// control with a Visible variable, one with Editable = false and one with Visible = false; a pageextension of this app that gives both variable controls OnBeforeValidate and OnAfterValidate through modify() and adds a
 // control of its own bound to a variable of the extension; a List page with the same Enum control.
 table 51000 "N10254 Row"
 {
@@ -67,6 +67,8 @@ page 51003 "N10254 ListPlus"
                 }
                 field(Note; NoteText) { }
                 field(Shown; ShownText) { Visible = ShowIt; }
+                field(Locked; LockedText) { Editable = false; }
+                field(Hidden; HiddenText) { Visible = false; }
             }
         }
     }
@@ -93,6 +95,8 @@ page 51003 "N10254 ListPlus"
         NoteText: Text;
         ShownText: Text;
         ShowIt: Boolean;
+        LockedText: Text;
+        HiddenText: Text;
 }
 
 pageextension 51004 "N10254 ListPlus Ext" extends "N10254 ListPlus"

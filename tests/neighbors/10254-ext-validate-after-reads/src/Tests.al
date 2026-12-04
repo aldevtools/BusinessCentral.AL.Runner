@@ -153,6 +153,58 @@ codeunit 51010 "N10254 Served Tests"
         P.ViewBy.SetValue(Enum::"N10254 Period"::Month);
         CheckMonth(P.ViewBy.Value());
     end;
+
+    [Test]
+    procedure ListPlus_VisibleOfControlWithVisibleVariable_ThenSet()
+    var
+        Row: Record "N10254 Row";
+        P: TestPage "N10254 ListPlus";
+    begin
+        Init(Row, true);
+        P.OpenEdit();
+        Log.Take();
+        if P.Shown.Visible() then Error('Shown');
+        P.ViewBy.SetValue(Enum::"N10254 Period"::Month);
+        Log.Expect('ext.before.ViewBy(Month);page.ViewBy(Month);ext.after.ViewBy(Month);');
+        CheckMonth(P.ViewBy.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure ListPlus_EditableOfLockedControl_ThenSet()
+    var
+        Row: Record "N10254 Row";
+        P: TestPage "N10254 ListPlus";
+    begin
+        Init(Row, true);
+        P.OpenEdit();
+        Log.Take();
+        if P.Locked.Editable() then Error('Locked is editable');
+        P.ViewBy.SetValue(Enum::"N10254 Period"::Month);
+        Log.Expect('ext.before.ViewBy(Month);page.ViewBy(Month);ext.after.ViewBy(Month);');
+        CheckMonth(P.ViewBy.Value());
+        P.Close();
+    end;
+
+    // Visible = false on the page: the control is not on the TestPage (TestFieldNotFound).
+    [Test]
+    procedure ListPlus_VisibleOfHiddenControl_ThenSet()
+    var
+        Row: Record "N10254 Row";
+        P: TestPage "N10254 ListPlus";
+        Answer: Boolean;
+    begin
+        Init(Row, true);
+        P.OpenEdit();
+        Log.Take();
+        asserterror Answer := P.Hidden.Visible();
+        if GetLastErrorCode() <> 'TestFieldNotFound' then
+            Error('The read failed with %1', GetLastErrorCode());
+        P.ViewBy.SetValue(Enum::"N10254 Period"::Month);
+        Log.Expect('ext.before.ViewBy(Month);page.ViewBy(Month);ext.after.ViewBy(Month);');
+        CheckMonth(P.ViewBy.Value());
+        P.Close();
+    end;
 }
 
 // The reads the probe does not measure before the SetValue: refused on main and on the head.
@@ -298,16 +350,19 @@ codeunit 51011 "N10254 R Tests"
         P.Close();
     end;
 
+    // Visible() of a control whose Visible is set fails as BC measures (corpus PR 1917:
+    // ModifyVariableControl_AfterReads_Props_VisibleFalseOnPage); Editable() of it is not measured.
     [Test]
-    procedure ListPlus_VisibleOfControlWithVisibleExpression_ThenSet()
+    procedure ListPlus_EditableOfHiddenControl_ThenSet()
     var
         Row: Record "N10254 Row";
         P: TestPage "N10254 ListPlus";
+        Answer: Boolean;
     begin
         Init(Row, true);
         P.OpenEdit();
         Log.Take();
-        if P.Shown.Visible() then Error('Shown');
+        asserterror Answer := P.Hidden.Editable();
         P.ViewBy.SetValue(Enum::"N10254 Period"::Month);
         Log.Expect('ext.before.ViewBy(Month);page.ViewBy(Month);ext.after.ViewBy(Month);');
         CheckMonth(P.ViewBy.Value());

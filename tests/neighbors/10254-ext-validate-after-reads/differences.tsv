@@ -9,3 +9,6 @@ N10254 Served Tests::ListPlus_ReadsBetweenSets	ASSUMED ext-validate-variable-con
 N10254 Served Tests::ListPlus_ReadsThenTextSet	ASSUMED ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 1917, open)
 N10254 Served Tests::List_ReadsThenSet	ASSUMED ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 1917, open)
 N10254 Served Tests::ListPlus_ModalHandlerRunModalWithRecord_ReadsThenSet	ASSUMED ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 1917, open)
+N10254 Served Tests::ListPlus_VisibleOfControlWithVisibleVariable_ThenSet	ASSUMED ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 1917, open)
+N10254 Served Tests::ListPlus_EditableOfLockedControl_ThenSet	ASSUMED ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 1917, open)
+N10254 Served Tests::ListPlus_VisibleOfHiddenControl_ThenSet	ASSUMED ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 1917, open)

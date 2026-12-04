@@ -44,11 +44,13 @@ page 50803 "EVV ListPlus"
             group(Options)
             {
                 field(ViewBy; ViewBy) { trigger OnValidate() begin Log.Add('page.ViewBy(' + Format(ViewBy) + ')'); end; }
+                field(Locked; LockedText) { Editable = false; }
+                field(Hidden; HiddenText) { Visible = false; }
             }
         }
     }
     var Log: Codeunit "EVV Log";
-    protected var ViewBy: Enum "EVV Period";
+    protected var ViewBy: Enum "EVV Period"; LockedText: Text; HiddenText: Text;
 }
 
 pageextension 50804 "EVV ListPlus Low" extends "EVV ListPlus"
@@ -251,6 +253,39 @@ codeunit 50814 C
         exit(Log.Take() + P.ViewBy.Value());
     end;
 
+    procedure ListPlusLockedEditableThenSet(): Text
+    var P: TestPage "EVV ListPlus";
+    begin
+        Row();
+        P.OpenEdit();
+        Log.Take();
+        if P.Locked.Editable() then exit('editable');
+        P.ViewBy.SetValue(Enum::"EVV Period"::Month);
+        exit(Log.Take() + P.ViewBy.Value());
+    end;
+
+    procedure ListPlusHiddenVisibleThenSet(): Text
+    var P: TestPage "EVV ListPlus"; Answer: Boolean;
+    begin
+        Row();
+        P.OpenEdit();
+        Log.Take();
+        asserterror Answer := P.Hidden.Visible();
+        if GetLastErrorCode() <> 'TestFieldNotFound' then exit(GetLastErrorCode());
+        P.ViewBy.SetValue(Enum::"EVV Period"::Month);
+        exit(Log.Take() + P.ViewBy.Value());
+    end;
+
+    procedure ListPlusHiddenEditableThenSet(): Text
+    var P: TestPage "EVV ListPlus"; Answer: Boolean;
+    begin
+        Row();
+        P.OpenEdit();
+        asserterror Answer := P.Hidden.Editable();
+        P.ViewBy.SetValue(Enum::"EVV Period"::Month);
+        exit(Log.Take());
+    end;
+
     procedure ListVisibleBetweenSets(): Text
     var P: TestPage "EVV List";
     begin
@@ -385,14 +420,23 @@ fn unmeasured_routes_and_page_shapes_are_still_refused() {
     refused("BareListPlusOpenEdit");
 }
 
-/// ModifyVariableControlPageTypes.al ModifyVariableControl_AfterReads_* (corpus PR 1917, al-runner issue 10254): `Editable()` or `Visible()` of a control
-/// bound to a page variable, before the SetValue or between two, runs no trigger; the SetValue runs the triggers it runs without
-/// the read. The pass carries both marks.
+/// ModifyVariableControlPageTypes.al ModifyVariableControl_AfterReads_* (corpus PR 1917, al-runner issue 10254): `Editable()` or
+/// `Visible()` of a control bound to a page variable, before the SetValue or between two, runs no trigger; the SetValue runs the
+/// triggers it runs without the read. That holds for a control declaring `Editable = false` (..._Props_EditableFalseOnPage) and
+/// after the failed `Visible()` of one declaring `Visible = false` (..._Props_VisibleFalseOnPage). The pass carries both marks.
 #[test]
 fn editable_or_visible_of_a_variable_control_before_the_set_value_changes_nothing() {
     for (routine, order) in [
         (
             "ListPlusEditableThenSet",
+            "low.before.ViewBy(Month);page.ViewBy(Month);low.after.ViewBy(Month);high.after.ViewBy(Month);Month",
+        ),
+        (
+            "ListPlusLockedEditableThenSet",
+            "low.before.ViewBy(Month);page.ViewBy(Month);low.after.ViewBy(Month);high.after.ViewBy(Month);Month",
+        ),
+        (
+            "ListPlusHiddenVisibleThenSet",
             "low.before.ViewBy(Month);page.ViewBy(Month);low.after.ViewBy(Month);high.after.ViewBy(Month);Month",
         ),
         (
@@ -414,10 +458,12 @@ fn a_value_read_alone_does_not_mark_the_read_assumption() {
 }
 
 /// The probe reads only `Editable()` and `Visible()` of controls bound to a page variable: `Enabled()`, the page's own
-/// `Editable()` and a read of a control bound to a field of Rec stay refused, as on main.
+/// `Editable()` and a read of a control bound to a field of Rec stay refused, as on main. Of the reads that raise it measures
+/// only `Visible()` of a control declared `Visible = false`: the failed `Editable()` of that control stays refused.
 #[test]
 fn other_property_reads_before_the_set_value_are_still_refused() {
     refused("ListPlusEnabledThenSet");
+    refused("ListPlusHiddenEditableThenSet");
     refused("ListPlusPageEditableThenSet");
     refused("ListRecFieldEditableThenSet");
 }
