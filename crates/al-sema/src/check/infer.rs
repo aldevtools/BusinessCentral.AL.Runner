@@ -1847,7 +1847,7 @@ impl<'a> Checker<'a> {
                             E::TypeName(Ty::Enum(qualified.into()))
                         }
                         Resolution::Found(i) => {
-                            self.reach_named_object(sc, node, k, i);
+                            self.use_named_object(sc, node, k, parts.last().map_or("", String::as_str), i);
                             let id = self.ws.objects[i].id.unwrap_or(0) as i32;
                             self.record(sc, node, Res::ObjectId(id));
                             E::Val(Ty::Integer)
@@ -2188,9 +2188,9 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `Database::"X"`, `Page::"X"`: [`Self::reach_named_object`], and for a table named by name that is a Moved stub named
-    /// from an app that does not name the live table's app, AL0797 (must-not-compile 4121 of corpus PR 1939,
-    /// `Workspace::moved_stub_named_alone`).
+    /// `Database::"X"`, `Database::Ns."X"`, `Page::"X"`: [`Self::reach_named_object`], and for a table named by name that
+    /// is a Moved stub named from an app that does not see the live table's app, AL0797 (must-not-compile 4121, 4130 and
+    /// 4131 of corpus PR 1939, `Workspace::moved_stub_named_alone`). `Database::<id>` is not measured: no AL0797.
     fn use_named_object(&mut self, sc: &Scope, node: &SyntaxNode, k: ObjKind, name: &str, i: usize) {
         self.reach_named_object(sc, node, k, i);
         if k == ObjKind::Table

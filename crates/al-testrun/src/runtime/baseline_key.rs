@@ -69,6 +69,7 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
         platform_internals_visible_to,
         web_services,
         implied_dependencies,
+        propagate_dependencies,
     } = m;
     let mut h = Sha256::new();
     let mut put = |name: &str, value: &[u8]| {
@@ -80,6 +81,10 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
     put("include_source", &[u8::from(*include_source)]);
     put("target", target.as_bytes());
     put("implied_dependencies", implied_dependencies.join(",").as_bytes());
+    put(
+        "propagate_dependencies",
+        format!("{propagate_dependencies:?}").as_bytes(),
+    );
     put("logo", format!("{logo:?}").as_bytes());
     put("description", format!("{description:?}").as_bytes());
     put("symbols", format!("{symbols:?}").as_bytes());

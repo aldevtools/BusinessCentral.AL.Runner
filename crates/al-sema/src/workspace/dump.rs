@@ -46,6 +46,7 @@ impl Workspace {
             loaded_files: _,
             user_name_fields,
             internals_granted,
+            propagate_dependencies,
             implied,
         } = self;
         let mut out = String::new();
@@ -114,7 +115,8 @@ impl Workspace {
         let _ = writeln!(out, "unreached {unreached:?}");
         let _ = writeln!(
             out,
-            "user_name_fields {user_name_fields} internals_granted {internals_granted:?} implied {:?}",
+            "user_name_fields {user_name_fields} internals_granted {internals_granted:?} propagate_dependencies \
+             {propagate_dependencies:?} implied {:?}",
             implied.dependencies()
         );
         out

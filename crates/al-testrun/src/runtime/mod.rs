@@ -97,6 +97,9 @@ pub struct Manifest {
     /// The dependency ids the caller added to the app's `dependencies` for its floors (al-testrun
     /// `Dependencies::add_implied_to_folders`, al-runner issue 10028); empty for every other app.
     pub implied_dependencies: Vec<String>,
+    /// `propagateDependencies` of the app's own app.json (absent is `false`); `None` for a dependency package, whose
+    /// manifest's value is not read (al-sema `Workspace::set_propagate_dependencies`).
+    pub propagate_dependencies: Option<bool>,
 }
 
 /// The components of `path` made absolute, with `.` and `..` resolved without touching the file system.
@@ -242,6 +245,7 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         web_services: al_deps::load::web_services_xml(dir),
         // Set by the corpus run (`Manifest::set_implied_dependencies`, al-test-cli `run_version_inner`).
         implied_dependencies: Vec::new(),
+        propagate_dependencies: Some(manifest["propagateDependencies"].as_bool().unwrap_or(false)),
         translation_files: translation_files(dir),
         translation_source: None,
         id_ranges: manifest["idRanges"]

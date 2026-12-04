@@ -298,6 +298,9 @@ pub struct Workspace {
     /// The ids (lower case) of the apps the platform package's `InternalsVisibleTo` grants access to its internal
     /// members, matched by id and publisher by the caller ([`Workspace::set_internals_granted`]).
     internals_granted: Vec<String>,
+    /// The ids (lower case) of the apps whose manifest the caller read, with its `propagateDependencies`
+    /// ([`Workspace::set_propagate_dependencies`]); an app not listed is not known (`moved_tables.rs`).
+    propagate_dependencies: Vec<(String, bool)>,
     /// The dependencies the caller added for the apps' floors, and whether the compile used one (`implied_use.rs`).
     implied: implied_use::ImpliedUse,
 }
@@ -471,6 +474,7 @@ impl Workspace {
             loaded_files: 0,
             user_name_fields: symbols.contains(&format!("BC{}PLUS", USER_NAME_FIELDS_GATE.since_bc())),
             internals_granted: Vec::new(),
+            propagate_dependencies: Vec::new(),
             implied: Default::default(),
         };
         let all: Vec<&AppSource> = apps.iter().collect();

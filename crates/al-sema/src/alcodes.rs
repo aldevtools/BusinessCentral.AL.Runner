@@ -270,7 +270,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0797",
-        "reported only for a local Record variable of a procedure (alcodes/moved_stub_variables.rs) and `Database::` (check/infer.rs) whose name finds a Moved stub from an app that names the stub's app and not the live table's app (cases 4120 to 4122 of corpus pull request 1939, assumption `moved-table-stub-of-dependency`)",
+        "reported only for a Record variable, parameter or return value by plain name or id (alcodes/moved_stub_variables.rs) and `Database::` by name (check/infer.rs) that finds a Moved stub from an app that names the stub's app and does not see the live table's app (cases 4120 to 4132 and 4136 to 4138 of corpus pull request 1939, assumption `moved-table-stub-of-dependency`); a member of the stub only (4139) is checked against the live table",
     ),
     (
         "AL0185",
@@ -631,7 +631,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         platform_integer_without_using(ws, oi, &obj, &types, &mut out);
         unknown_codeunit_variables(ws, oi, &decls, &mut out);
         enum_variables::check(ws, oi, &decls, &mut out);
-        moved_stub_variables::check(ws, oi, &decls, &mut out);
+        moved_stub_variables::check(ws, oi, &decls, &types, &mut out);
         interface_extends::check(ws, oi, &obj, &mut out);
         test_request_pages_of_no_report(ws, oi, &obj, &mut out);
         ambiguous_dotnet_aliases(ws, oi, &decls, &mut out);

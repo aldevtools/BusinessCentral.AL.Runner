@@ -70,12 +70,16 @@ impl Workspace {
         })
     }
 
-    /// AL0797 `Table 'X' is moved. Reason: R. Tag: T.` for a reference to table `found` written in `file`, when the
-    /// name finds the Moved stub of a pair ([`Self::moved_table_of_dependency`]) from an app that names the stub's app as
-    /// a dependency and not the live table's app (assumption `moved-table-stub-of-dependency`, probe corpus PR 1939,
-    /// measured on BC 27, 28 and 29: must-not-compile 4120 and 4122 a Record variable, 4121 `Database::`; the text is
-    /// the stub's name, `ObsoleteReason` and `ObsoleteTag`). An app that names both resolves to the live table. The
-    /// runner's apps see their dependencies' dependencies, so `found` is the live table or the stub.
+    /// AL0797 for a reference to table `found` written in `file`, when the reference finds the Moved stub of a pair
+    /// ([`Self::moved_table_of_dependency`]) from an app that names the stub's app as a dependency and that BC does not
+    /// let see the live table's app ([`Self::sees_on_bc`]; assumption `moved-table-stub-of-dependency`, probe corpus PR
+    /// 1939, measured on BC 27, 28 and 29). Must-not-compile 4120 to 4122 and 4124 to 4132: an app on the stub's app
+    /// only; 4140 to 4143: no AL0797 for an app that sees the live app through an app with `propagateDependencies`.
+    /// `None` when the answer depends on an app whose manifest was not read: main's result.
+    ///
+    /// The text is `Table 'X' is moved. ` and then `Reason: R.` and `Tag: T.` for the stub's `ObsoleteReason` and
+    /// `ObsoleteTag`, each when the stub sets it, joined by a space (4120 both, 4136 no reason, 4137 no tag, 4138
+    /// neither: the text ends in the space).
     pub(crate) fn moved_stub_named_alone(&self, file: usize, found: usize) -> Option<String> {
         let id = self.objects[found].id?;
         let (stub, live) = self.by_id.get(&(ObjKind::Table, id))?.iter().find_map(|&i| {
@@ -84,17 +88,58 @@ impl Workspace {
         })?;
         let from = self.files[file].app;
         let (stub_app, live_app) = (self.objects[stub].app, self.objects[live].app);
-        let names_stub_app = self.declares_dependency(from, &self.apps[stub_app].id);
-        let names_live_app = self.declares_dependency(from, &self.apps[live_app].id);
-        if !(names_stub_app && !names_live_app && from != live_app) {
+        if !(self.declares_dependency(from, &self.apps[stub_app].id) && self.sees_on_bc(from, live_app) == Some(false))
+        {
             return None;
         }
         let text = |name: &str| Some(self.object_property(stub, name)?.trim_matches('\'').replace("''", "'"));
-        let (reason, tag) = (text("ObsoleteReason")?, text("ObsoleteTag")?);
+        let parts: Vec<String> = [("Reason", "ObsoleteReason"), ("Tag", "ObsoleteTag")]
+            .into_iter()
+            .filter_map(|(label, property)| Some(format!("{label}: {}.", text(property)?)))
+            .collect();
         Some(format!(
-            "Table '{}' is moved. Reason: {reason}. Tag: {tag}.",
-            self.objects[stub].name
+            "Table '{}' is moved. {}",
+            self.objects[stub].name,
+            parts.join(" ")
         ))
+    }
+
+    /// Sets `propagateDependencies` of the apps whose manifest the caller read: (app id, value).
+    pub fn set_propagate_dependencies(&mut self, apps: Vec<(String, bool)>) {
+        self.propagate_dependencies = apps;
+    }
+
+    /// Whether BC lets app `from` see app `target`: `from` itself, an app it names as a dependency, or an app named by
+    /// an app it sees through a dependency with `propagateDependencies: true` (corpus PR 1939: must-not-compile 4140
+    /// and 4141 an app on fixture U, which propagates fixture A; 4142 and 4143 an app on fixtures B and U; 4120 an app
+    /// on fixture B, which does not propagate, does not see A). The runner's own visibility (`sees`) follows every
+    /// dependency. `None` when an app on the way whose manifest was not read sees `target`.
+    fn sees_on_bc(&self, from: usize, target: usize) -> Option<bool> {
+        let target_id = &self.apps[target].id;
+        if from == target || self.declares_dependency(from, target_id) {
+            return Some(true);
+        }
+        let index = |id: &String| self.apps.iter().position(|a| a.id.eq_ignore_ascii_case(id));
+        let mut stack: Vec<usize> = self.apps[from].dependencies.iter().filter_map(index).collect();
+        let (mut seen, mut unknown) = (Vec::new(), false);
+        while let Some(d) = stack.pop() {
+            if seen.contains(&d) {
+                continue;
+            }
+            seen.push(d);
+            let propagates = self
+                .propagate_dependencies
+                .iter()
+                .find(|(id, _)| id.eq_ignore_ascii_case(&self.apps[d].id))
+                .map(|&(_, p)| p);
+            match propagates {
+                Some(true) if self.declares_dependency(d, target_id) => return Some(true),
+                Some(true) => stack.extend(self.apps[d].dependencies.iter().filter_map(index)),
+                Some(false) => {}
+                None => unknown |= self.visible[d].contains(&target),
+            }
+        }
+        (!unknown).then_some(false)
     }
 
     /// Whether any workspace table is the moved stub of a dependency's table ([`Self::moved_table_of_dependency`]).
