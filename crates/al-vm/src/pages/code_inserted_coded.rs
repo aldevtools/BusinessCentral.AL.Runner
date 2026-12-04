@@ -2752,7 +2752,8 @@ impl Session {
     /// right after the open, main's answer holds: a read there,
     /// and a first SetValue on another control, which ends the steps (review of 16:28Z; the neighbors
     /// NewLine_VisibleExpressionFalseReadRightAfterTheOpen and NewLine_EditableExpressionFalseFirstSetValueOnValue). The
-    /// joined action's Visible() read on a page of corpus pull request 1908 is measured false (`joined_beside_visible_read`).
+    /// joined action's Visible() read on a page of corpus pull request 1908 or of its follow-ups is let through where
+    /// `joined_beside_visible_read` takes it: 1908 and 1935 measure it false, 1936 true.
     pub(super) fn coded_expressions_true(
         &mut self,
         st: &St,

@@ -5,7 +5,8 @@
 //! Tests :2511 (8 cells, :2522-:2620) and LT NW5 Tests :3397 (16 cells, :3408-:3642) green on BC 29.1 in 3 runs of 3; LT NW6
 //! Tests :4921, every fact at once, stays refused.
 //!
-//! The probe and the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
+//! The probe and the neighbors are read from the neighbor app. Delete this file only when the pins of corpus pull requests
+//! 1908, 1935 and 1936 are all in the corpus.
 
 use al_builtins::assumptions::Assumption::{
     ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedJoinedVisible, ListNewLineExtraCodeCodedJoinedVisibleBeside,

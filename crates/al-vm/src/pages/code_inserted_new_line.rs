@@ -1317,8 +1317,9 @@ impl Session {
     /// host's and the part's controls, then one SetValue of a host control without code (`control_without_code`, :404), then
     /// `Previous()` (:411, `previous_on_code_inserted_row`), `Close()` or `OK()` and its `Invoke` (`code_inserted_row_at_close`); after
     /// a `Previous()` that answered false, reads and `Next()` (:683). Every other call is refused. Calls of page code (`None`) go
-    /// on. The joined action's Visible() read on a page of corpus pull request 1908 is let through right after the landing and
-    /// after the Value SetValue (`joined_beside_visible_read`, the `control` of the call).
+    /// on. The joined action's Visible() read on a page of corpus pull request 1908, and ClearNote's on the Array And, Array
+    /// Or and Cue And pages of its follow-up 1935 while the joined Visible is false, are let through right after the landing
+    /// and after the Value SetValue (`joined_beside_visible_read`, the `control` of the call).
     pub(super) fn refuse_off_factbox_row(
         &self,
         st: &St,
