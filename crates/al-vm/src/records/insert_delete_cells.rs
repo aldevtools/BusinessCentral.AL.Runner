@@ -98,7 +98,7 @@ pub(super) fn layout_measured(
     let up_to_four = (1..=4).contains(&layout.extensions());
     match table {
         TableSet::OutsideMicrosoft => {
-            return up_to_four || layout.extensions() > 4 && orders_served() && placed_as_cells(apps, depends);
+            return up_to_four || placed_as_cells(apps, depends) && orders_served();
         }
         TableSet::MeasuredMicrosoft => return up_to_four,
         TableSet::Of1829 => {}
