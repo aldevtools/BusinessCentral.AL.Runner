@@ -79,10 +79,8 @@ impl Workspace {
     /// with its object ([`Self::moved_table_of_dependency`], either way round: the load order of the two apps is free).
     pub(super) fn report_duplicates(&mut self, duplicates: Vec<Duplicate>) {
         for d in duplicates {
-            let pair = |j: usize| {
-                self.moved_table_of_dependency(d.object) == Some(j)
-                    || self.moved_table_of_dependency(j) == Some(d.object)
-            };
+            let stub_of = self.moved_table_of_dependency(d.object);
+            let pair = |j: usize| stub_of == Some(j) || self.moved_table_of_dependency(j) == Some(d.object);
             if !d.with.iter().all(|&j| pair(j)) {
                 self.diagnostics.push(d.diagnostic);
             }
