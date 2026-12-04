@@ -51,6 +51,13 @@ impl Session {
         Ok(())
     }
 
+    /// The page has the mark and still stands on the new-row line the failed step blanked. Every cell measures the page there;
+    /// a page that left it (a Filter.SetFilter whose landing found rows) keeps main's path.
+    fn failed_step_on(st: &St) -> bool {
+        let s = st.borrow();
+        s.failed_step_blank && s.cursor == Cursor::NewLine
+    }
+
     /// The page kinds and opens of `mark_failed_step_blank`'s first two facts.
     fn failed_step_page(&self, st: &St) -> bool {
         use al_ir::PageType::{List, Other, Worksheet};
@@ -83,7 +90,7 @@ impl Session {
     /// cells measure: Value (StaleUpdateNewLine.al:1855 `after boom` `/:`), AssertEquals (:1855 `Actual = ''`, :1878),
     /// AsInteger and AsDecimal (:1990, :2012 `0`), SetValue (:1900 TestRowNotFound) and Editable (:2277 `No/Yes/Yes`).
     pub(super) fn failed_step_reads_blank(&self, st: &St, idx: usize) -> bool {
-        let blank = st.borrow().failed_step_blank
+        let blank = Self::failed_step_on(st)
             && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_));
         if blank {
             assume(Assumption::NewLineFailedStepBlank);
@@ -107,7 +114,7 @@ impl Session {
         test_call: bool,
         name: PageMethod,
     ) -> Option<Result<Value, Signal>> {
-        if !st.borrow().failed_step_blank {
+        if !Self::failed_step_on(st) {
             return None;
         }
         use PageMethod::{Expand, First, GoToKey, GoToRecord, Last, New, Next, Previous, Update};
@@ -130,7 +137,7 @@ impl Session {
     /// List, `N:/0 below=Yes;C:/0`; without the failed step it is twice, pages/triggers/FilterChangeNewLine.al:158), and stays
     /// blank. Sets `PageState::failed_step_filter_landing` for that landing; `failed_step_lands_once` reads it.
     pub(super) fn failed_step_filter_landing(&self, st: &St) {
-        let on = st.borrow().failed_step_blank;
+        let on = Self::failed_step_on(st);
         st.borrow_mut().failed_step_filter_landing = on;
     }
 

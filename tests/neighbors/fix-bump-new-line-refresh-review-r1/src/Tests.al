@@ -445,6 +445,27 @@ codeunit 73691 "NL FS Review Tests"
         Log.Take();
     end;
 
+    // Neighbor: a Filter.SetFilter after the failed step brings rows back into the view (not measured). The page left the
+    // new-row line, so the readers keep main's path.
+    [Test]
+    procedure Neighbor_FilterBringsRowsBack()
+    var
+        P: TestPage "LT FU Plain List";
+    begin
+        Seed(false, 0);
+        P.OpenEdit();
+        P.Filter.SetFilter("Batch Name", 'B9');
+        Check('boom', 'No', Format(TryBoomPlain(P)));
+        P.Filter.SetFilter("Batch Name", 'B2');
+        Check('row', '10000/B', P."Line No.".Value + '/' + P."No.".Value);
+    end;
+
+    [TryFunction]
+    local procedure TryBoomPlain(var P: TestPage "LT FU Plain List")
+    begin
+        P.Boom.SetValue(1);
+    end;
+
     // List_FilterSetFilter (StaleUpdateNewLine.al:2724): the List shows the new-row line once too.
     [Test]
     procedure List_FilterSetFilter()
