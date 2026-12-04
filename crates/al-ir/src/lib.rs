@@ -479,9 +479,6 @@ pub struct TranslationFile {
     /// The `state` of each unit of `units`, in the same order; empty when no unit has one.
     #[serde(default)]
     pub states: Vec<UnitState>,
-    /// The `maxwidth` attribute of each unit of `units`, in the same order; empty when no unit has one.
-    #[serde(default)]
-    pub max_widths: Vec<Option<u32>>,
 }
 
 impl TranslationFile {
@@ -495,11 +492,6 @@ impl TranslationFile {
         static ABSENT: UnitState = UnitState::Absent;
         let i = self.unit_index(id)?;
         Some((self.units[i].1.as_str(), self.states.get(i).unwrap_or(&ABSENT)))
-    }
-
-    /// The `maxwidth` of unit `id`, when the file gives a text for it and the unit has one.
-    pub fn max_width(&self, id: &str) -> Option<u32> {
-        self.max_widths.get(self.unit_index(id)?).copied().flatten()
     }
 
     /// The position of unit `id` in `units`.
