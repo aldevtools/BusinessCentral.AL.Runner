@@ -35,6 +35,9 @@ pub enum RelationOrigin {
     Card,
     /// A field of a ListPart on a Document the test opened (corpus:"CEM Lookup Tests" `Doc.Lines.RefCode.Lookup()`, page CEM Doc).
     DocumentListPart,
+    /// A field of a List the test opened with OpenEdit, whose lookup page is a List with `Editable = false` (assumption
+    /// relation-lookup-close-list).
+    List,
 }
 
 /// What closed the relation's list page.
@@ -88,7 +91,12 @@ impl Session {
             return Ok(None);
         }
         let origin = match host {
-            None => (page_type(st) == Some(ir::PageType::Card) && opened_edit(st)).then_some(RelationOrigin::Card),
+            None if !opened_edit(st) => None,
+            None => match page_type(st) {
+                Some(ir::PageType::Card) => Some(RelationOrigin::Card),
+                Some(ir::PageType::List) => Some(RelationOrigin::List),
+                _ => None,
+            },
             Some((h, _)) => h.upgrade().and_then(|h| {
                 (opened_edit(&h)
                     && plain_page(&h)
@@ -125,6 +133,14 @@ impl Session {
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("Editable"))
             .is_some_and(|(_, v)| v.trim().eq_ignore_ascii_case("false"));
+        // From a List the measured lookup pages had actions and code of their own: only their type and Editable count.
+        if origin == RelationOrigin::List {
+            let pinned = field_ok && page_type(related) == Some(ir::PageType::List) && editable_false;
+            if pinned {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RelationLookupCloseList);
+            }
+            return Ok(pinned.then_some(origin));
+        }
         let lookup_page = page_type(related) == Some(ir::PageType::List)
             && editable_false
             && self.page_code_is(
@@ -225,7 +241,7 @@ impl Session {
             closed
                 && match origin {
                     RelationOrigin::Card => how != RelationClose::Cancel,
-                    RelationOrigin::DocumentListPart => how == RelationClose::Ok,
+                    RelationOrigin::DocumentListPart | RelationOrigin::List => how == RelationClose::Ok,
                 },
         )
     }

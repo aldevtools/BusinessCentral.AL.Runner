@@ -1,0 +1,6 @@
+RelationLookupCloseList => {
+    id: "relation-lookup-close-list",
+    assumed: "A TableRelation lookup from a field of a List page the test opened with OpenEdit (no page extension or subscriber, a field of Rec without triggers, its table field without OnValidate or OnLookup) whose lookup page is a List with `Editable = false`: a `TestPage.Close()` in the ModalPageHandler, also after GoToRecord, returns from the lookup without an error and writes nothing into the field. So do a handler that returns and a Cancel; only OK writes the row the lookup page stands on. The lookup page may have actions and code of its own.",
+    tests: "No corpus test. A local probe on a DE container of the newest supported major, 2026-12-04: a List with editable fields over a table with two TableRelation fields, opened with OpenEdit on no row and on an existing row; lookup pages a List with `Editable = false` and actions, and Base Application's Customer Lookup. Close, GoToRecord then Close, a handler that returns, and Cancel came back without an error and left the field as it was; OK wrote the row.",
+    probe: "A corpus test with the shapes of CemLookupTests.al from a List origin, and with lookup pages that have actions and an OnOpenPage, on the three supported majors.",
+}
