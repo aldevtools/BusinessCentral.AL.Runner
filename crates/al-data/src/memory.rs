@@ -784,9 +784,7 @@ impl MemStore {
         let Some(tb) = self.table(cx, t) else {
             return Vec::new();
         };
-        for k in tb.keys() {
-            self.note_assumed(&tb, k);
-        }
+        self.note_all_assumed(&tb);
         tb.rows().cloned().collect()
     }
 
@@ -1649,9 +1647,7 @@ impl Store for MemStore {
         let k = Key::of(t, pk.to_vec());
         Ok(match self.table_mut(cx, t).remove(&k) {
             Some(old) => {
-                if !old.assumed.is_none() {
-                    al_builtins::assumptions::add_hit_bits(old.assumed.bits());
-                }
+                old.add_assumed();
                 let from = self.stamp_of(&slot(cx, t), &self.shapes);
                 self.touch_shape(cx, t);
                 self.carry_orders(cx, t, &k, order_carry::Change::Delete { old: &old }, from);
@@ -1761,8 +1757,8 @@ impl Store for MemStore {
         }
         let table = self.table_mut(cx, t);
         for k in &doomed {
-            if let Some(old) = table.remove(k).filter(|old| !old.assumed.is_none()) {
-                al_builtins::assumptions::add_hit_bits(old.assumed.bits());
+            if let Some(old) = table.remove(k) {
+                old.add_assumed();
             }
         }
         if !doomed.is_empty() {

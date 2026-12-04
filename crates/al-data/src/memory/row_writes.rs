@@ -84,8 +84,17 @@ impl Stored {
 /// Adds the install assumptions of the row of `table` on key `k`, if any, to this thread's marks
 /// ([`MemStore::note_assumed`]; a write that holds the table mutably checks the store's flag first).
 pub(super) fn add_assumed(table: &Table, k: &Key) {
-    if let Some(s) = table.get(k).filter(|s| !s.assumed.is_none()) {
-        al_builtins::assumptions::add_hit_bits(s.assumed.bits());
+    if let Some(s) = table.get(k) {
+        s.add_assumed();
+    }
+}
+
+impl Stored {
+    /// Adds this row's install assumptions, if any, to this thread's marks.
+    pub(super) fn add_assumed(&self) {
+        if !self.assumed.is_none() {
+            al_builtins::assumptions::add_hit_bits(self.assumed.bits());
+        }
     }
 }
 
@@ -226,6 +235,13 @@ impl MemStore {
     pub(super) fn note_assumed(&self, table: &Table, k: &Key) {
         if self.has_assumed {
             add_assumed(table, k);
+        }
+    }
+
+    /// [`MemStore::note_assumed`] for every row of `table` (a read that hands back or meets them all).
+    pub(super) fn note_all_assumed(&self, table: &Table) {
+        if self.has_assumed {
+            table.values().for_each(Stored::add_assumed);
         }
     }
 

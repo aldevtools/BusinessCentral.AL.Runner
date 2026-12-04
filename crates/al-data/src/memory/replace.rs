@@ -25,9 +25,7 @@ impl MemStore {
         Self::code_storage_read(t, &[], &[])?;
         let had = self.table(cx, t).is_some_and(|m| {
             // The DeleteAll meets every row (`delete_all` adds their install assumptions).
-            for k in m.keys() {
-                self.note_assumed(&m, k);
-            }
+            self.note_all_assumed(&m);
             !m.is_empty()
         });
         let sl = slot(cx, t);
