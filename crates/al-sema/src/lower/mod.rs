@@ -649,6 +649,7 @@ mod dotnet_arg;
 mod enum_lists_both;
 mod evaluate_id;
 mod expr;
+mod ext_mirror;
 mod ext_order;
 mod ext_request_page;
 mod ext_request_triggers;

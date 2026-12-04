@@ -1,0 +1,4 @@
+# key	entry
+NRX SV Mixed Neighbors::SavedA_SaveAsXmlClose_NextRun	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937) same value as main (nothing stored); flagged by the lower-id write of 1937
+NRX SV Mixed Neighbors::SavedB_SaveAsXmlClose_NextRun	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937) the lower id writes (1937 B); the close stores nothing, as on main
+NRX SV Mixed Neighbors::SavedC_SaveAsXmlClose_NextRun	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937) same value as main (nothing stored); flagged by the lower-id write of 1937

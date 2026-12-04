@@ -1479,6 +1479,11 @@ pub const EXT_MIRROR_DROP: &str = "true";
 /// with a lower object id has a control on the variable that writes it.
 pub const EXT_MIRROR_DEAD: &str = "dead";
 
+/// The property that marks a control of a reportextension that changes the run and writes a variable of the base report, the
+/// only extension with a control on it (al-sema `ext_mirror`): a SaveValues close stores the variable with the base's variables
+/// (al-vm `var_slots`).
+pub const EXT_MIRROR_SAVED_PROPERTY: &str = "__ext_mirror_saved";
+
 /// The property under which a report's `properties` keep its request page's own `Caption` as written (the report's `Caption`,
 /// when it declares one, wins under `Caption`). `RequestOptionsPage.Caption` reads it (al-vm `reports.rs`).
 pub const REQUEST_PAGE_CAPTION_PROPERTY: &str = "RequestPage.Caption";

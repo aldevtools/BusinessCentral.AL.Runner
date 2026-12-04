@@ -26,3 +26,11 @@ NRX Mixed Mirror Neighbors::MixC_SetLoCtl_Written	ASSUMED ext-request-control-un
 NRX Mixed Mirror Neighbors::MixC_RunRequestPage_SetHiCtl_ListedEmpty	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
 NRX Mixed Mirror Neighbors::MixC_SeededByLoCtlName_SetsNothing	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
 NRX Mixed Mirror Neighbors::MixC_SeededByHiCtlName_SetsNothing	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Named Like Var Neighbors::NamedA_HiCtlNamedLikeVar_SeededByVarName	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937) seed by the variable name: main's answer (both controls), flagged by the dead control of the page
+NRX Named Like Var Neighbors::NamedA_LoCtlNamedLikeVar_SeededByVarName	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937) seed by the variable name: main's answer (both controls), flagged by the dead control of the page
+NRX Named Like Var Neighbors::NamedB_HiCtlNamedLikeVar_SeededByVarName	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937) seed by the variable name: main's answer (both controls), flagged by the dead control of the page
+NRX Named Like Var Neighbors::NamedB_LoCtlNamedLikeVar_SeededByVarName	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937) seed by the variable name: main's answer (both controls), flagged by the dead control of the page
+NRX Named Like Var Neighbors::NamedC_HiCtlNamedLikeVar_SeededByVarName	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937) same value as main; flagged by the dead control of the page
+NRX Named Like Var Neighbors::NamedC_LoCtlNamedLikeVar_SeededByVarName	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937) same value as main; flagged by the dead control of the page
+NRX Named Like Var Neighbors::SavedC_OkClose_NextRun	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937) same value as main (nothing stored); flagged by the lower-id write of 1937
+NRX Named Refused Neighbors::SavedA_OkClose_NextRun	REFUSED a SaveValues request page that a reportextension changing the run extends, closed by OK
