@@ -541,6 +541,14 @@ impl Session {
         if self.page_view_has_rows(st) {
             return Ok(false);
         }
+        // A Worksheet a measured open over an empty view left on its new line offers OK (empty_view_open.rs, corpus PR 1873
+        // EmptyLookupValidate.al:1210 RunModalWs_Empty_PkFg0 `action` = `LookupOK`).
+        {
+            let s = st.borrow();
+            if s.empty_open_line_lookup && s.cursor == Cursor::NewLine {
+                return Ok(false);
+            }
+        }
         // A Card that the static Page.RunModal(Id, Rec) opened on a record filtered to no row is the same (pages/lt-y61-page-probes/
         // Y61StoredRecToTempCard.al:499 G617b_RecordFilteredToNoRow: OK is not found, the answer is LookupCancel), and so is a
         // Card page variable with LookupMode(true) over a view filtered to no row (pages/run-modal/
@@ -582,19 +590,72 @@ impl Session {
         };
         // The view (the filters of SetTableView) shows no row; a typed handler's page whose view has rows is another case
         // (pages/run-modal/PageTypedHandlerRec.al:214-270, not pinned here).
-        if declares_editable || self.page_view_has_rows(st) {
-            return false;
+        !declares_editable && !self.page_view_has_rows(st) && self.page_table_has_rows(st) == Some(true)
+    }
+
+    /// `Page.RunModal(Id, Rec)` leaves the row the lookup was closed on in `Rec` (Gen. Journal Management's template
+    /// selection reads it). Pinned by pages/run-modal/PageRunModalRecAfterClose.al:P174_NonTemp_StartA_HandlerGoToKeyCThenOk and siblings.
+    pub(in crate::pages) fn hand_back_selection(&mut self, st: &St, handed: &Option<Rec>, answer: &Value) {
+        let statement = st.borrow().statement_run;
+        let closed_on_row = matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK" || a == "LookupCancel"
+            || (statement && (a == "OK" || a == "Cancel"))));
+        let picked = st.borrow_mut().selection.take();
+        // The test's Cancel of `Page.RunModal(0, Rec)` over a served empty view hands back the page's Rec (`empty_view_open.rs`).
+        let picked = picked.or_else(|| self.empty_open_hand_back(st));
+        // LookupOK from a page that shows no row (an empty view of a list without a new-row line,
+        // ui-handlers/TestPageModalNewRowLine_Tests.al:164 NotEditable_RunModalById_HasNoNewRowLine): what Rec holds then is not
+        // pinned (only GetRecord of a page variable after OK on an empty table is, testpage/P129PageMisc.al:633
+        // `id=0`), so a later use of Rec refuses. A partner test reached it.
+        let lookup_ok = matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK" || statement && a == "OK"));
+        if closed_on_row && !statement && Self::empty_open_line_rec_unpinned(st, handed) {
+            return;
         }
-        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
-        self.ret_used = true;
-        if self.record_op(RecordOp::Reset, &probe, &mut []).is_err() {
-            return false;
+        if let (true, false, Some(r), None) = (lookup_ok, statement, handed, picked.as_ref()) {
+            if self.has_source(st) && !self.page_view_has_rows(st) {
+                r.borrow_mut().unpinned_buffer = Some(
+                    "Rec after Page.RunModal(Id, Rec) answered LookupOK on a page that shows no row (what Rec holds then is not pinned)",
+                );
+                return;
+            }
         }
+        if let (true, Some(r), Some(fields)) = (closed_on_row, handed, picked) {
+            if r.borrow().fields.len() == fields.len() {
+                // Called as a statement, Rec keeps its values after OK (ui-handlers/Y41RunModalStatementRec.al:195, :283,
+                // :298); after Cancel on another row that is not pinned, a later use of Rec refuses (docs/probes-needed.md:679).
+                if statement {
+                    if !lookup_ok && !Self::same_values(&r.borrow().fields, &fields) {
+                        r.borrow_mut().unpinned_buffer = Some(
+                            "Rec after Page.RunModal(Id, Rec) called as a statement, closed on another row (whether Rec takes that row is not pinned)",
+                        );
+                    }
+                    return;
+                }
+                r.borrow_mut().fields = fields.into();
+            }
+        }
+    }
+
+    /// Whether the table (or the temporary store) of the page's Rec holds a row, whatever its filters; `None` when the
+    /// read raised.
+    pub(in crate::pages) fn page_table_has_rows(&mut self, st: &St) -> Option<bool> {
+        self.page_table_has_rows_in(st, false)
+    }
+
+    /// `page_table_has_rows`, of the database table when `stored` (whatever the page's Rec holds).
+    pub(in crate::pages) fn page_table_has_rows_in(&mut self, st: &St, stored: bool) -> Option<bool> {
+        let mut rec = self.page_rec(st).borrow().clone();
+        if stored {
+            rec.temporary = false;
+            rec.temp_id = None;
+        }
+        let probe = Rc::new(RefCell::new(rec));
         self.ret_used = true;
-        matches!(
-            self.record_op(RecordOp::FindFirst, &probe, &mut []),
-            Ok(Value::Boolean(true))
-        )
+        self.record_op(RecordOp::Reset, &probe, &mut []).ok()?;
+        self.ret_used = true;
+        match self.record_op(RecordOp::FindFirst, &probe, &mut []) {
+            Ok(Value::Boolean(found)) => Some(found),
+            _ => None,
+        }
     }
 
     pub(in crate::pages) fn builtin_offered(&self, st: &St, which: &str) -> bool {

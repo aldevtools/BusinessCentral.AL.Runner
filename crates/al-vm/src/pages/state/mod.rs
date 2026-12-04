@@ -603,6 +603,15 @@ pub struct PageState {
     /// The page opened for edit over an empty view and ran its new-record triggers on a blank record; it shows no row and its
     /// field controls are not editable.
     pub blank_on_open: bool,
+    /// The Rec values a measured open over an empty view left on a page that shows no row (`empty_view_open.rs`); set anew by
+    /// every open. `cancelled_lookup_key_fields` reads a Rec that still holds them as main read the blank Rec.
+    pub empty_open_fields: Option<Vec<Value>>,
+    /// The measured open over an empty view that left `empty_open_fields` ran no AL code and did not mark its assumption
+    /// (`empty_view_open.rs`, `silent_lookup_open`): a reader of those values marks it, unless a pin answers that read.
+    pub empty_open_silent: bool,
+    /// A measured lookup open over an empty view left a Worksheet on its new line (`EmptyOpen::LookupWorksheet`): its OK is
+    /// found (`lookup_ok_on_no_row`); set anew by every open.
+    pub empty_open_line_lookup: bool,
     /// The part reads its rows last to first, once each, at its next fill: as it opens with its host (see
     /// `view_names_link_field`), or after its host moved back (see `sync_parts_after_move`).
     pub read_backwards: Option<ReadBackwards>,
@@ -1022,8 +1031,8 @@ pub struct PageState {
     pub reread_at_close: bool,
     /// `OnOpenPage` left filters in `FilterGroup(-1)`: the page dropped them from the rows it shows.
     pub or_group_dropped: bool,
-    /// The record handed to the page carried filters in `FilterGroup(-1)`, dropped before OnOpenPage.
-    pub or_group_handed: bool,
+    /// The filters in `FilterGroup(-1)` the record handed to the page carried, dropped before OnOpenPage.
+    pub or_group_handed: Vec<al_builtins::filter::FieldFilter>,
     /// Fields whose page filter reads back as a text nothing pins (a SourceTableView `const(0D)`): a TestPage Filter read refuses.
     pub unpinned_filter_fields: Vec<usize>,
     /// Fields whose SourceTableView filter (one Enum member in `filter()`, an Option `const`) reads back as the member's number
@@ -1180,6 +1189,13 @@ impl std::fmt::Debug for PageState {
 }
 
 impl PageState {
+    /// Forget what a measured open over an empty view left; every open starts from none.
+    pub fn reset_empty_open(&mut self) {
+        self.empty_open_fields = None;
+        self.empty_open_silent = false;
+        self.empty_open_line_lookup = false;
+    }
+
     /// Whether the page-with-code shape with other code is running its later SetValue's validation
     /// (`ListNewLineExtraCodeCodedSecondSetValue.al`).
     pub(crate) fn coded_typed_extra(&self) -> bool {

@@ -988,6 +988,7 @@ mod tests {
             vec![Entry::ok(row(1, "a")), Entry::ok(row(2, "b")).assuming_in(a, vec![1])],
         );
         let name = |v: &str| FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 1,
             expr: FilterExpr::Eq(Value::Text(v.into())),
@@ -1054,6 +1055,7 @@ mod tests {
             ],
         );
         let text = |field: usize, v: &str| FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field,
             expr: FilterExpr::Eq(Value::Text(v.into())),
@@ -1096,6 +1098,7 @@ mod tests {
 
     fn id_filter(lo: i32, hi: i32) -> FieldFilter {
         FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 0,
             expr: FilterExpr::Range(Some(Value::Integer(lo)), Some(Value::Integer(hi))),
@@ -1120,6 +1123,7 @@ mod tests {
         assert_eq!(m.count(&t, &[id_filter(1, 1)]).ok(), Some(1));
         // A filter on Name would read row 2's value: refused, with the reason.
         let name_is_a = FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 1,
             expr: FilterExpr::Eq(Value::Text("a".into())),
@@ -1162,6 +1166,7 @@ mod tests {
             ],
         );
         let name_is_a = FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 1,
             expr: FilterExpr::Eq(Value::Text("a".into())),
@@ -1224,6 +1229,7 @@ mod tests {
             ],
         );
         let name_is_a = FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 1,
             expr: FilterExpr::Eq(Value::Text("a".into())),
@@ -1268,6 +1274,7 @@ mod tests {
             ],
         );
         let name = |n: &str| FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 1,
             expr: FilterExpr::Eq(Value::Text(n.into())),
@@ -1327,6 +1334,7 @@ mod tests {
     fn a_big_listing_scanned_again_with_the_same_filters_does_not_look_at_every_row_again() {
         let (t, m) = (table(), big_of(5000));
         let name3 = [FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 1,
             expr: FilterExpr::Eq(Value::Text("n3".into())),
@@ -1356,6 +1364,7 @@ mod tests {
         let f = [
             id_filter(1000, 1099),
             FieldFilter {
+                typed_equal_ends: false,
                 lang: al_builtins::filter::filter_language(),
                 field: 1,
                 expr: FilterExpr::Eq(Value::Text("n3".into())),
@@ -1378,6 +1387,7 @@ mod tests {
     fn a_step_of_a_big_listing_does_not_look_at_every_row_for_its_name_only_columns() {
         let t = table();
         let name = |v: &str| FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 1,
             expr: FilterExpr::Eq(Value::Text(v.into())),
@@ -1427,6 +1437,7 @@ mod tests {
     fn the_band_changes_no_answer_on(t: &TableDef, m: &Mat) {
         use FilterExpr as E;
         let flt = |field, expr| FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field,
             expr,

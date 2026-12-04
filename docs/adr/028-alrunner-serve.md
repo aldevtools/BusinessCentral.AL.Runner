@@ -35,9 +35,7 @@ The owner chose the warm design.
    per-test CPU limit (`--test-timeout`).
 6. **Streaming.** `al-testrun` has an event hook (`events::Hooks`): one `TestEvent` per test as it finishes.
    The server writes one `test` line per event, then the summary.
-7. **`cancel`** is answered at once from a reader thread (`{"type":"ack","command":"cancel","noop":bool}`).
-   During a run it sets a flag; the run stops after the current test, and the summary has `cancelled:true`,
-   `exitCode` 130, with the tests that ran already streamed. A request that arrives during a run is queued.
+7. **`cancel`**: replaced by the amendment of 2026-12-04 below.
 8. **Daemon options** and **request fields** are as in the first draft: daemon options are the request-independent
    `alrunner test` options; request fields are `sourcePaths` (required), `packagePaths`, `coverage`,
    `perTestCoverage`, `test`, `excludeTests`, `testIsolation`. Deferred fields (`affectedOnly`, `includeFailing`,
@@ -95,6 +93,34 @@ test app, also those of other lanes.
 | `test-microsoft --app "E-Document Core Tests"` (9 of 34 codeunits in the lane) | 5.9 s, 919 MB | 5.0 s, 921 MB |
 
 **Cost.** The first request of a server that only ever runs one codeunit pays about 17 % more CPU and 87 MB more.
+
+## Amendment 2026-12-04: answer changes inside protocolVersion 2 (al-runner issues 10243, 10247, 10251, 10252)
+
+Accepted by the owner 2026-12-04 (through the supervisor session). Replaces decision 7 and adds a compatibility rule.
+
+**Rule.** `protocolVersion` stays 2. A new command or field needs no rule: a v2 client does not send it. A changed
+answer to a request a v2 client already sends gets a name in the answer of the `capabilities` command (al-runner issue
+10243), and the name stays as long as the change does. A change that would break a v2 client that never asks for
+`capabilities` is not made for everyone: it waits for a request field the client sets.
+
+**Why not version 3.** A bump breaks every client that checks for 2 (ALchemist types the summary's `protocolVersion`
+as the constant 2, `src/execution/protocolV2Types.ts`), and a client could not opt out of the old answers either way.
+
+**Decision 7 (new).** `cancel` is answered at once from a reader thread
+(`{"type":"ack","command":"cancel","noop":bool}`). During a run it sets a flag. The running test is stopped at the next
+statement the interpreter checks, and gets a `test` line with `status: error`, `notRun: true` and the message
+`NotRun: out-of-scope: cancelled`; its writes are rolled back. Later tests do not start. The summary has
+`cancelled:true` and `exitCode` 130, with the tests that ran already streamed. `shutdown` and the end of input stop a
+run the same way. A request that arrives during a run is queued.
+
+**The three changed answers.** Checked against the two known clients: ALchemist (github.com/SShadowS/ALchemist,
+commit b71f5a3) and LethAL (github.com/SShadowS/LethAL, commit 1de96c1).
+
+| Change (`capabilities` name) | What a v2 client that ignores `capabilities` sees | Why it does not break |
+|---|---|---|
+| `cancel` stops the running test, also on `shutdown` and the end of input (`cancelStopsRunningTest`, issue 10247) | The summary comes sooner. The test that was running gets an error line marked `notRun` (message `NotRun: out-of-scope: cancelled`) instead of its own result after it ran to its end. | The line has the v2 shape. ALchemist shows any status other than `pass` and `fail` as errored (`handleStreamingEvent`, `src/testing/testController.ts`) and marks the tests with no line as skipped after a cancelled run; it does not wait for the stopped test's own result. LethAL never sends `cancel` (`packages/runner/src/al-runner-server.ts`, header). |
+| `file` in `compilationErrors` is absolute, also in `--output-json` (`absoluteCompilationErrorFiles`, issue 10251) | An absolute path with forward slashes. Up to 3.0.0-alpha.17 it was relative to the server's working folder, so it already pointed elsewhere when that folder was not the app's. | ALchemist has the field in its types and reads it nowhere. LethAL keeps it as a string and counts the entries (`compileEntriesOf`, `al-runner-server.ts`); it joins it to no folder. A client that joins it with Node's `path.join` would get a wrong path; neither known client does. |
+| Exit 6 is decided after the setup and the compile (`compileErrorsBeforeNoTest`, issue 10252) | When nothing is selected: a setup error (exit 2, for example a dependency app missing under `--no-download`) or compile errors (exit 3, with `compilationErrors`) where 6 came first. A selection that matches nothing now provisions the dependencies and compiles. | Exit 2 already ranked before 6 (tool-protocol section 5). ALchemist reads only "exit code 0 or not". LethAL checks for a missing dependency (exit 2) before it looks at 6, and reads 3 as a compile refusal (`al-runner-v3-backend.ts`); it always selects tests that exist. |
 
 ## Measurements (release, 4 threads, 2026-10-15)
 

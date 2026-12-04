@@ -1194,12 +1194,8 @@ impl Session {
                 let mut d = dst.borrow_mut();
                 for &p in &t.keys[0] {
                     let v = d.fields[p].clone();
-                    d.filters.push(al_builtins::filter::FieldFilter {
-                        lang: al_builtins::filter::filter_language(),
-                        field: p,
-                        expr: al_builtins::filter::FilterExpr::Range(Some(v.clone()), Some(v)),
-                        group,
-                    });
+                    let expr = al_builtins::filter::FilterExpr::Range(Some(v.clone()), Some(v));
+                    d.filters.push(al_builtins::filter::FieldFilter::new(p, expr, group));
                 }
                 drop(d);
                 // The selected row ends as the only marked row: a fresh record gets it marked
