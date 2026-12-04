@@ -1,6 +1,7 @@
 # ADR-086: Values carry the assumption ids of the reads they come from
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04). Staged rollout: stage 1 = the login slice (WorkDate, the SingleInstance
+  globals and the Global Triggers setup cache the login leaves); every other site keeps thread marks until its stage.
 - Date: 2026-12-04
 
 ## Context
