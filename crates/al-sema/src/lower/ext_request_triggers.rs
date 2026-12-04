@@ -84,10 +84,12 @@ fn base_triggers_pinned(rp: &ast::Section) -> bool {
             .all(|t| s.name().eq_ignore_ascii_case("field") && t.name().eq_ignore_ascii_case("OnValidate"))
             && s.sections().all(|c| fields_only(&c))
     }
-    rp.triggers()
-        .filter(|r| r.is_trigger())
-        .all(|t| ["onopenpage", "onclosepage"].contains(&t.name().to_lowercase().as_str()))
-        && rp.sections().all(|s| fields_only(&s))
+    rp.triggers().filter(|r| r.is_trigger()).all(|t| open_or_close(&t)) && rp.sections().all(|s| fields_only(&s))
+}
+
+/// Trigger `t` is OnOpenPage or OnClosePage of a page.
+fn open_or_close(t: &ast::Routine) -> bool {
+    t.name().eq_ignore_ascii_case("OnOpenPage") || t.name().eq_ignore_ascii_case("OnClosePage")
 }
 
 /// The names (lower case) of the field controls of the report's request page `rp`.
@@ -110,7 +112,7 @@ fn field_names(rp: &ast::Section) -> HashSet<String> {
 fn extension_triggers(page: &ast::Section, base_fields: &HashSet<String>) -> Option<Vec<ast::Routine>> {
     let mut out: Vec<ast::Routine> = Vec::new();
     for t in page.triggers().filter(|r| r.is_trigger()) {
-        if !["onopenpage", "onclosepage"].contains(&t.name().to_lowercase().as_str()) {
+        if !open_or_close(&t) {
             return None;
         }
         out.push(t);

@@ -956,7 +956,6 @@ impl Lowerer<'_> {
         self.field_of(t, &f)
     }
 
-    /// Whether `owner` is a reportextension that changes the run.
     /// A control `sec` of `owner` with `binding` gets `ir::EXT_MIRROR_PROPERTY`: a control of a reportextension that changes
     /// the run, bound to a variable of the base report that a field control of the base in `layout` shows too.
     fn ext_mirror(
@@ -980,6 +979,7 @@ impl Lowerer<'_> {
         matches!(binding, ir::Binding::BaseVar(_)) && self.in_run_changing_report_ext(owner) && base_shows()
     }
 
+    /// Whether `owner` is a reportextension that changes the run.
     fn in_run_changing_report_ext(&self, owner: Option<usize>) -> bool {
         owner.is_some_and(|e| {
             self.ws.objects[e].kind == ObjKind::ReportExtension && crate::reports::changes_a_run(&self.ws.object_ast(e))
