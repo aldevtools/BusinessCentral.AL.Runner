@@ -111,7 +111,7 @@ struct BesideFacts {
 }
 
 /// No fact beside the joined Visible.
-const NONE: BesideFacts = BesideFacts {
+const NO_FACTS: BesideFacts = BesideFacts {
     array: None,
     cue: None,
     enqueue: None,
@@ -133,15 +133,15 @@ const BESIDE_PAGES: [BesidePage; 9] = {
     use JoinedBeside::*;
     const ARRAY: BesideFacts = BesideFacts {
         array: Some(ArrayText::Sized),
-        ..NONE
+        ..NO_FACTS
     };
     const CUE: BesideFacts = BesideFacts {
         cue: Some(JoinedCue::Usage),
-        ..NONE
+        ..NO_FACTS
     };
     const INDIRECT: BesideFacts = BesideFacts {
         enqueue: Some(Enqueue::Local),
-        ..NONE
+        ..NO_FACTS
     };
     const THREE: BesideFacts = BesideFacts {
         cue: CUE.cue,
@@ -154,15 +154,15 @@ const BESIDE_PAGES: [BesidePage; 9] = {
     };
     const LAYOUT: BesideFacts = BesideFacts {
         cue: Some(JoinedCue::Layout),
-        ..NONE
+        ..NO_FACTS
     };
     const UNSIZED: BesideFacts = BesideFacts {
         array: Some(ArrayText::Unsized),
-        ..NONE
+        ..NO_FACTS
     };
     const GLOBAL: BesideFacts = BesideFacts {
         enqueue: Some(Enqueue::Global),
-        ..NONE
+        ..NO_FACTS
     };
     const fn joined(facts: BesideFacts, beside: JoinedBeside) -> BesidePage {
         BesidePage {
@@ -330,11 +330,7 @@ impl Session {
             return Ok(None);
         }
         let table = self.table(&self.page_rec(st))?;
-        let base = engine
-            .tables
-            .get(table.object as usize)
-            .and_then(Option::as_ref)
-            .unwrap_or(&table);
+        let base = Self::declared_table(&engine, &table);
         if !Self::coded_sorted_wide_page(&engine.program.objects[object].properties, base) {
             return Ok(None);
         }
@@ -349,7 +345,7 @@ impl Session {
             }) && Self::relation_six_parts(&engine, st, &table)
         };
         if related {
-            return Ok((joined && facts == NONE)
+            return Ok((joined && facts == NO_FACTS)
                 .then(|| [RelationSix, RelationSixCaptioned].into_iter().find(|b| six(*b)))
                 .flatten());
         }

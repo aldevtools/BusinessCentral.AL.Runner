@@ -168,12 +168,7 @@ impl Session {
         triggers.sort_unstable();
         let host_triggers = triggers == ["onaftergetrecord", "ondeleterecord", "onopenpage"];
         let table = self.table(&self.page_rec(st))?;
-        // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
-        let base = engine
-            .tables
-            .get(table.object as usize)
-            .and_then(Option::as_ref)
-            .unwrap_or(&table);
+        let base = Self::declared_table(&engine, &table);
         // Under `PropertyKinds::Wide` the sorted view only as the cells of corpus pull request 1761 (merged at 7242f67a, not
         // pinned yet, issue 9835) and 1782 (merged at 1d66db52, not pinned yet) measure it, on one field (the shape of
         // ListNewLineExtraCodeCodedSortedView.al :976):
@@ -1348,6 +1343,18 @@ impl Session {
             "a SetValue, after the landing on a List page with code and FactBoxes, into a control with a TableRelation of a value \
              no row of the related table holds as its key in the same case, or into a Code field or of a Code key (not measured)",
         )
+    }
+
+    /// Table `table` as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
+    pub(super) fn declared_table<'a>(
+        engine: &'a crate::Engine,
+        table: &'a Arc<al_data::TableDef>,
+    ) -> &'a Arc<al_data::TableDef> {
+        engine
+            .tables
+            .get(table.object as usize)
+            .and_then(Option::as_ref)
+            .unwrap_or(table)
     }
 
     /// Whether control `idx` of host `st` shows a Text field of Rec: the cell's Value control does (:859).
