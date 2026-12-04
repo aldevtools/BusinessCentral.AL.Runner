@@ -184,7 +184,7 @@ impl Session {
         //   its own relation.
         // A host page there carries `SORTED_WIDE_PAGE` whole (:1318, :1332 and every relation page) or none of it
         // (:1346, :1360, :1374), and the landing control carries its whole `RELATED_WIDE.0` set on a page with the
-        // whole `SORTED_WIDE_PAGE`, and the later control its properties one by one (`sorted_wide` in the
+        // whole `SORTED_WIDE_PAGE`, and the later control its properties one by one (`sorted_with_page_props` in the
         // later-relation arm, al-runner issue 10023); any other part of the landing set keeps main's way (the neighbors
         // NewLine_SortedViewPagePropertiesLandingRelationWithOnlyAToolTip and
         // NewLine_SortedViewLandingRelationPageWithOnlyACaption). The control, action and part properties of a control
@@ -220,7 +220,7 @@ impl Session {
             && self.sorted_bare_extras_measured(st, &engine, object, page, &table)?;
         let has_view = engine.object_facts[object].has_source_table_view;
         // The sorted page with the page properties, whose later relation takes every measured count.
-        let sorted_paged = sorted_wide && !sorted_bare_literal;
+        let sorted_with_page_props = sorted_wide && page_set == SORTED_WIDE_PAGE;
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
                 wide && Self::coded_wide_control_prop(&engine, object, place, k, v)
@@ -307,7 +307,7 @@ impl Session {
                             // SourceTableView: ListNewLineExtraCodeCodedSortedViewRelation.al:1175-:1252 (corpus pull request
                             // 1679) measures the sorted view with the exact relation only (review of al-runner PR 9739,
                             // 2026-12-01 19:22Z; the neighbor NewLine_LaterSetValueRelationThreeFieldThreeConstWithSortedView).
-                            // On the sorted page with the page properties (`sorted_wide`) every measured count, in
+                            // On the sorted page with the page properties (`sorted_with_page_props`) every measured count, in
                             // every page shape that page takes:
                             // ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al (corpus pull request
                             // 1845, merged at 1361918c, not pinned yet, :458-:567) measures 3/3 with every value class,
@@ -319,9 +319,11 @@ impl Session {
                             // 2026-12-03 12:36Z). The sorted page without the page properties (`sorted_bare_literal`)
                             // takes the exact relation only, as 1901 measures it (LT NT9); another count there keeps
                             // main's way (the neighbor
-                            // NewLine_SortedLiteralRelationLaterRelationOfTwoKeyLinksWithoutAConst_KeepsMainsWay).
-                            || (Self::later_relation_exact(&engine, c, &table)
-                                .is_some_and(|r| r == LaterRelation::KeyLinks || !(wide || has_view) || sorted_paged)
+                            // NewLine_SortedLiteralRelationLaterRelationOfTwoKeyLinksWithoutAConst_KeepsMainsWay,
+                            // tests/neighbors/10024-sorted-literal/src/FactNeighbors.al:12045).
+                            || (Self::later_relation_exact(&engine, c, &table).is_some_and(|r| {
+                                r == LaterRelation::KeyLinks || !(wide || has_view) || sorted_with_page_props
+                            })
                             // On the sorted page with the page properties the later control takes each property as any
                             // field of the shape takes it (the `props` check above), in the combinations the cells of
                             // corpus pull requests 1845, 1846, 1897 and 1898 measure (`later_props_measured`; al-runner
@@ -331,7 +333,7 @@ impl Session {
                             // expression): BC fails the Editable ones (the cells ..._FailsBeforeTheFirstReading), and
                             // the Visible ones before BC 29. The other value classes are taken as 1845's, 1846's and
                             // 1897's cells show them per count (review of al-runner PR 10037, 2026-12-03 12:36Z).
-                                && if sorted_paged {
+                                && if sorted_with_page_props {
                                     Self::later_props_measured(&engine, object, c)
                                 } else {
                                     related_wide(RELATED_WIDE.1)
@@ -742,7 +744,8 @@ impl Session {
     /// every control without a TableRelation with only `slot_or_literal_prop` properties, since 1901's header measures no
     /// Caption or ToolTip there; the control with the TableRelation with ApplicationArea and the whole `RELATED_WIDE` set of
     /// its page in their forms there, the landing control StyleExpr on a field of Rec with a literal ToolTip (NH7 :316-321)
-    /// and the later control Editable on a Boolean variable of the page with Lookup = false and a literal ToolTip (NH8
+    /// and the later control Editable on a variable of the page (`page_variable_prop`; AL takes a Boolean only) with
+    /// Lookup = false and a literal ToolTip (NH8
     /// :1092-1098), not the Editable variable alone of 1846, which the gate takes elsewhere, or another Editable form; and
     /// FactBoxes whose pages carry no other property (`PropertyKinds::Plain`). Anything else keeps main's way: not measured
     /// this round; BC 29.1 shows and saves the row, 3 runs of 3 (the tests of LT QM0 Tests and LT QN0 Tests in
