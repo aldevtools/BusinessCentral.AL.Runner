@@ -26,6 +26,7 @@ use al_host::dotnet::DotNetHost;
 use al_host::testdata::TestData;
 use al_testrun::deps::{self, Provision};
 use al_testrun::dotnet::SidecarHost;
+use al_testrun::events::Phase;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun, TestResult};
 use al_testrun::{CaseId, Outcome, target};
 use std::collections::BTreeSet;
@@ -584,6 +585,8 @@ pub struct WarmCtx {
     pub on_test: Option<OnTest>,
     /// Called just before each selected test starts to run.
     pub on_start: Option<al_testrun::events::OnStart>,
+    /// Called as each phase of the request's run starts (al-runner issue 10244).
+    pub on_phase: Option<al_testrun::events::OnPhase>,
     /// The entries of the request (`runTests` with `entries`, issue 5635): each runs its own tests with its own
     /// resource files, over one compile and one install baseline. Empty: one run, as the arguments say.
     pub entries: Vec<Entry>,
@@ -622,6 +625,8 @@ pub struct KeptDependencies {
 pub struct Entry {
     /// As `--test` and `--exclude`, for this entry.
     pub filters: Vec<String>,
+    /// As `--test-exact`, for this entry (al-runner issue 10248).
+    pub exact: Vec<String>,
     pub excludes: Vec<String>,
     /// As `--exclude-test-exact`, for this entry.
     pub excludes_exact: Vec<String>,
@@ -698,6 +703,23 @@ pub struct DebugSetup {
     pub on_test: Arc<dyn Fn(al_testrun::events::TestEvent) + Send + Sync>,
     /// Filled with the sources of the run's apps before the compile (where breakpoints bind, ADR-048 decision 6).
     pub sources: Arc<std::sync::Mutex<Option<crate::debug::breakpoints::Sources>>>,
+}
+
+/// Each compile error as (file, the error after the file), twice: the file by its path from the working folder when it is
+/// under it (stderr), and by its absolute path, as every other position of the JSON document (al-runner issue 10251).
+type Located = Vec<(String, String)>;
+fn located_compile_errors(errors: &[al_testrun::runtime::CompileError], inputs: &[AppInput]) -> (Located, Located) {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    errors
+        .iter()
+        .map(|e| {
+            let label = inputs.get(e.app).map(|i| coverage::label(&i.path, &e.file, &cwd));
+            let (relative, absolute) =
+                label.map_or_else(|| (e.file.clone(), e.file.clone()), |l| (l.relative, l.absolute));
+            let line = output::compile_error_line(e);
+            ((relative, line.clone()), (absolute, line))
+        })
+        .unzip()
 }
 
 /// `al-runner debug`: the run of `al-runner test` with a debugger. The report goes to stderr.
@@ -1176,6 +1198,7 @@ fn test_inner(
         .iter()
         .map(|e| Selection {
             filters: e.filters.clone(),
+            exact: e.exact.clone(),
             excludes: e.excludes.clone(),
             excludes_exact: e.excludes_exact.clone(),
             ..selection.clone()
@@ -1192,14 +1215,8 @@ fn test_inner(
         .iter()
         .filter(|f| f.tests.iter().any(|t| picks(f.id, t)))
         .collect();
-    if chosen_units.is_empty() && !a.execute {
-        return no_test_selected(
-            a,
-            selection.active() || !entries.is_empty(),
-            started,
-            warm.as_deref_mut(),
-        );
-    }
+    // No test chosen: exit 6, but only once the apps compile (al-runner issue 10252): a compile error answers exit 3.
+    let no_test = (chosen_units.is_empty() && !a.execute).then(|| selection.active() || !entries.is_empty());
     // Al-runner issue 5704: an entry whose own selection matches no test gets the signal a whole request gets (exit
     // code 6, the reason in `warnings`), and the request's exit code is 6 (section 5 of docs/manual/tool-protocol.md ranks
     // 6 over 1, 8 and 7). Decided from the tests found, not the results, so a cancelled entry is not counted as empty.
@@ -1583,8 +1600,10 @@ fn test_inner(
     let sidecar_host = host.clone();
     // ADR-038: the closed set of pure framework members is answered in process; ALRUNNER_NO_INPROC=1 sends all to the sidecar.
     let host = al_host::inproc::wrap(host);
-    // An impact run names the test codeunits on both sides, so that the extensions' own are not compiled as tests.
-    let opts_only = ((selection.active() || !entries.is_empty() || a.test_apps.is_some()) && !a.execute).then(|| {
+    // An impact run names the test codeunits on both sides, so that the extensions' own are not compiled as tests. A run
+    // with no test chosen names none: it only compiles.
+    let named = selection.active() || !entries.is_empty() || a.test_apps.is_some() || no_test.is_some();
+    let opts_only = (named && !a.execute).then(|| {
         let mut v: Vec<(usize, u32)> = chosen_units.iter().map(|f| (f.app, f.id)).collect();
         v.sort_unstable();
         v.dedup();
@@ -1651,6 +1670,7 @@ fn test_inner(
                     }) as Arc<dyn Fn(al_testrun::events::TestEvent) + Send + Sync>
                 }),
                 on_start: w.on_start.clone(),
+                on_phase: w.on_phase.clone(),
                 cancel: w.cancel.clone(),
                 ..Default::default()
             }
@@ -1854,16 +1874,9 @@ fn test_inner(
     // (corpus/tests/must-not-compile), and every other corpus file parses (al-syntax/tests/corpus_parse.rs). alc's
     // code for it is not known, so its line has our parser's message and no AL code. A dependency app's file the
     // parser rejects is not judged here (`compile_errors` leaves dependencies out): the tests that need it are not run.
-    let cwd = std::env::current_dir().unwrap_or_default();
-    let located = |e: &al_testrun::runtime::CompileError| {
-        let file = inputs
-            .get(e.app)
-            .map_or_else(|| e.file.clone(), |i| coverage::label(&i.path, &e.file, &cwd).relative);
-        (file, output::compile_error_line(e))
-    };
     if !rt.compile_errors().is_empty() {
-        let errors: Vec<(String, String)> = rt.compile_errors().iter().map(located).collect();
-        for (file, line) in errors.iter().take(100) {
+        let (shown, errors) = located_compile_errors(rt.compile_errors(), &inputs);
+        for (file, line) in shown.iter().take(100) {
             eprintln!("compile: {file}{line}");
         }
         if errors.len() > 100 {
@@ -1910,6 +1923,9 @@ fn test_inner(
             }
         }
         return Ok(code);
+    }
+    if let Some(selected) = no_test {
+        return no_test_selected(a, selected, started, warm);
     }
 
     // The selected tests, in a stable order: app, codeunit, then declaration order.
@@ -2159,7 +2175,9 @@ fn test_inner(
     }
 
     let mut coverage_doc: Option<serde_json::Value> = None;
-    let coverage_started = std::time::Instant::now();
+    let coverage_started = opts
+        .hooks
+        .phase_starts(a.coverage && collect.is_none(), Phase::Coverage);
     // An impact run counts statements for its own report and writes no coverage file.
     if a.coverage && collect.is_none() {
         let cwd = std::env::current_dir().unwrap_or_default();
