@@ -2,4 +2,7 @@
 NR2 FailedInsert::FI2_CopyShare_Insert	ASSUMED failed-insert-system-id-temp-and-with-id (corpus PR 1313)
 NR2 RowCache::RC2_AuditFieldsOnly	PINNED corpus:"LT P81 LoadFields"/LoadFields_SystemTimestamps_Only
 NR2 RowCache::RC2_NormalField	ASSUMED load-fields-full-get-row (corpus PR 1638)
+NR2 RowCache::RC2_OtherSystemList	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR2 RowCache::RC2_SystemAndNormalField	ASSUMED load-fields-full-get-row (corpus PR 1951)
 NR2 RowCache::RC2_SystemIdOnly	PINNED corpus:"LT P81 LoadFields"/LoadFields_SystemId_Only
+NR2 RowCache::RC2_TwoOwnFields	ASSUMED load-fields-full-get-row (corpus PR 1951)

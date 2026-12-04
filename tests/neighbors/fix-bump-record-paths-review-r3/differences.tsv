@@ -1,0 +1,17 @@
+# key	entry
+NR3 RowCache::RC3_Amount_ReadsExtField	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_Amount_ReadsMedia	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_BlobOnly_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_CreatedAtOnly_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_ExtFieldOnly_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_FlowFieldAndExt_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_KeyFieldOnly_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_MediaOnly_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_MediaSetOnly_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_OtherAppBaseField_ReadsExt	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_OtherAppExtField_ReadsBase	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_OwnAndSystemId_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_SystemIdAndCreatedAt_ReadsKind	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_SystemIdOnly_ReadsExtField	ASSUMED load-fields-full-get-row (corpus PR 1951)
+NR3 RowCache::RC3_SystemIdOnly_ReadsMedia	PINNED corpus:"LT P81 LoadFields"/LoadFields_SystemId_Only
+NR3 RowCache::RC3_TwoOwnFields_ReadsMedia	ASSUMED load-fields-full-get-row (corpus PR 1951)

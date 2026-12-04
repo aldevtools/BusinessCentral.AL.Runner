@@ -76,7 +76,8 @@ codeunit 51040 "NR2 RowCache"
         Full.Get('B4');
         Item.SetLoadFields(SystemId, Amount);
         Item.Get('B4');
-        H.Check(not Item.AreFieldsLoaded(Kind), 'Kind not loaded (main)');
+        // BC 27/28/29 (corpus PR 1951, list (Amount, SystemId)): every field reads loaded.
+        H.Check(Item.AreFieldsLoaded(Kind), 'Kind loaded');
     end;
 
     [Test]
@@ -86,12 +87,12 @@ codeunit 51040 "NR2 RowCache"
         Full: Record "NR2 Item";
         Item: Record "NR2 Item";
     begin
-        // Not measured: keeps the partial load (main).
+        // BC 27/28/29 (corpus PR 1951, list (Amount, Kind)): every field reads loaded.
         H.SeedItem('B6');
         Full.Get('B6');
         Item.SetLoadFields(Kind, Amount);
         Item.Get('B6');
-        H.Check(not Item.AreFieldsLoaded(Name2), 'Name2 not loaded');
+        H.Check(Item.AreFieldsLoaded(Name2), 'Name2 loaded');
     end;
 
     [Test]
@@ -101,12 +102,12 @@ codeunit 51040 "NR2 RowCache"
         Full: Record "NR2 Item";
         Item: Record "NR2 Item";
     begin
-        // Not measured: keeps the partial load (main).
+        // BC 27/28/29 (corpus PR 1951, list (SystemId, SystemCreatedAt)): every field reads loaded.
         H.SeedItem('B7');
         Full.Get('B7');
         Item.SetLoadFields(SystemId, SystemCreatedAt);
         Item.Get('B7');
-        H.Check(not Item.AreFieldsLoaded(Kind), 'Kind not loaded');
+        H.Check(Item.AreFieldsLoaded(Kind), 'Kind loaded');
     end;
 
     [Test]
