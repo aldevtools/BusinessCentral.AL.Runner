@@ -2896,8 +2896,7 @@ fn removed_pair_measured(
 /// A Code or Text source into a Code or Text target, any lengths and arguments: corpus probe
 /// record/TransferFieldsRemovedText.al (not yet opened), measured on a local BC.
 fn removed_text_code_source(from: &RtType, to: &RtType) -> bool {
-    use RtType::{Code, Text};
-    matches!(from, Code(_) | Text(_)) && matches!(to, Code(_) | Text(_))
+    matches!(from, RtType::Code(_) | RtType::Text(_)) && matches!(to, RtType::Code(_) | RtType::Text(_))
 }
 
 /// The cells corpus PR 1486 measured (record/TransferFieldsRemovedField.al on corpus master d66ff75b).
