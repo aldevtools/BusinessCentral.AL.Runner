@@ -761,11 +761,7 @@ impl Session {
                 "styleexpr" => {
                     matches!(v, ir::PropVal::Lit(s) if s.trim().starts_with("Rec.") && Self::style_name(engine, object, s))
                 }
-                "editable" => matches!(v, ir::PropVal::Routine(r) if matches!(
-                    Self::exit_expression(engine, object, *r),
-                    Some(ir::Expr::Load(ir::Place::Global(g)))
-                        if engine.program.objects[object].globals.get(*g).is_some_and(|s| s.ty == RtType::Boolean)
-                )),
+                "editable" => Self::page_variable_prop(engine, object, v),
                 "lookup" => lit(v, "false"),
                 _ => false,
             });
@@ -2550,13 +2546,7 @@ impl Session {
     /// neighbor NewLine_SortedViewPagePropertiesLaterRelationWithACaptionAndAVisibleVariable,
     /// tests/neighbors/10023-sorted-relation-editable/src/Neighbors.al:446; review of al-runner PR 10253).
     fn later_props_measured(engine: &crate::Engine, object: usize, control: &ir::Control) -> bool {
-        let rec = engine.program.objects.get(object).and_then(|o| o.rec_slot);
-        let page_variable = |v: &ir::PropVal| {
-            matches!(v, ir::PropVal::Routine(r) if matches!(
-                Self::exit_expression(engine, object, *r),
-                Some(ir::Expr::Load(ir::Place::Global(g))) if Some(*g) != rec
-            ))
-        };
+        let page_variable = |v: &ir::PropVal| Self::page_variable_prop(engine, object, v);
         let compared = |v: &ir::PropVal| {
             matches!(v, ir::PropVal::Routine(r)
                 if matches!(Self::exit_expression(engine, object, *r), Some(ir::Expr::Binary(..))))
@@ -2597,6 +2587,17 @@ impl Session {
             && (kinds.is_empty()
                 || (kinds.len() == 1 && set == 0)
                 || (set == RELATED_WIDE.1.len() && kinds.iter().copied().eq(EVERY_KIND.iter().copied())))
+    }
+
+    /// Whether property value `v` of a control of object `object` is `exit` of a variable of the page other than Rec,
+    /// as the later control's Editable (`Editable = ValueEditable`,
+    /// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al:331).
+    fn page_variable_prop(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
+        let rec = engine.program.objects.get(object).and_then(|o| o.rec_slot);
+        matches!(v, ir::PropVal::Routine(r) if matches!(
+            Self::exit_expression(engine, object, *r),
+            Some(ir::Expr::Load(ir::Place::Global(g))) if Some(*g) != rec
+        ))
     }
 
     /// Whether routine `routine` of object `object` (a property expression or a read-only binding) is one of the forms the
