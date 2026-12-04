@@ -60,7 +60,12 @@ impl Lowerer<'_> {
         owner: Option<usize>,
         (layout, sec): (&crate::pages::Layout, &ast::Section),
         (globals, request_section): (&[ir::Slot], Option<&ast::Section>),
-    ) -> (Option<&'static str>, Option<Assumption>, Option<&'static str>, Option<&'static str>) {
+    ) -> (
+        Option<&'static str>,
+        Option<Assumption>,
+        Option<&'static str>,
+        Option<&'static str>,
+    ) {
         let assumed = Some(Assumption::ExtRequestControlUnshownBaseVariable);
         let (ir::Binding::BaseVar(slot), Some(e)) = (binding, owner) else {
             return (None, None, None, None);
