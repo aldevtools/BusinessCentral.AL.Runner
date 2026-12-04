@@ -2023,7 +2023,7 @@ pub(super) enum Place {
 }
 
 /// The type of the global variable named `name` among `globals`, in any case.
-fn global_type<'a>(globals: &'a [ir::Slot], name: &str) -> Option<&'a RtType> {
+pub(super) fn global_type<'a>(globals: &'a [ir::Slot], name: &str) -> Option<&'a RtType> {
     let name = name.trim();
     globals
         .iter()
@@ -2337,154 +2337,53 @@ impl Session {
     /// field of Rec or a Text variable, a Decimal cue, two marked fields outside a cuegroup, one next to either cuegroup
     /// layout, and a StyleExpr on the part's other field keep main's way (CueReviewNeighbors.al; review of al-runner PR 9708
     /// in merge train 9851, 2026-12-01 06:21Z). With `joined_cue` only the cue part of that page of corpus pull request 1908
-    /// or its follow-up (below).
+    /// or its follow-up (`joined_cue_measured`).
     pub(super) fn cue_marks_measured(
         engine: &crate::Engine,
         object: usize,
         page: &ir::Page,
         joined_cue: Option<JoinedCue>,
     ) -> bool {
-        let o = &engine.program.objects[object];
-        fn names(c: &ir::Control) -> Vec<&str> {
-            let mut n: Vec<&str> = c.props.iter().map(|(k, _)| k.as_str()).collect();
-            n.sort_unstable();
-            n
+        if let Some(cue) = joined_cue {
+            return Self::joined_cue_measured(engine, object, page, cue);
         }
-        let marks = |c: &ir::Control| {
-            c.props.iter().all(|(k, v)| match k.as_str() {
-                "drilldown" => lit(v, "true"),
-                "style" => lit(v, "unfavorable"),
-                "styleexpr" => matches!(v, ir::PropVal::Lit(t) if global_type(&o.globals, t) == Some(&RtType::Boolean)),
-                _ => matches!(v, ir::PropVal::Lit(_)),
-            })
-        };
-        let drills = |c: &ir::Control| {
-            c.triggers.iter().any(|(n, _)| n == "ondrilldown")
-                && c.triggers.iter().all(|(n, _)| n == "ondrilldown" || n == "__sourceset")
-        };
-        let var = |c: &ir::Control| matches!(c.binding, ir::Binding::Var(g) if o.globals.get(g).is_some_and(|s| s.ty == RtType::Integer));
-        let plain = |c: &ir::Control| var(c) && names(c) == ["applicationarea"] && c.triggers.is_empty();
-        let drill =
-            |c: &ir::Control| var(c) && names(c) == ["applicationarea", "drilldown", "style"] && marks(c) && drills(c);
-        let temp_integer = |c: &ir::Control| {
-            let ir::Binding::Expr(r) = c.binding else {
-                return false;
-            };
-            let Some(routine) = o.routines.get(r) else {
-                return false;
-            };
-            let stmts = routine.body.stmts();
-            let [ir::Stmt::Exit(Some(e))] = stmts.as_slice() else {
-                return false;
-            };
-            let field = match e {
-                ir::Expr::Load(ir::Place::Field(base, f)) => match **base {
-                    ir::Place::Global(g) => Some((g, *f)),
-                    _ => None,
-                },
-                ir::Expr::FieldOf(x, f) => match **x {
-                    ir::Expr::Load(ir::Place::Global(g)) => Some((g, *f)),
-                    _ => None,
-                },
-                _ => None,
-            };
-            field.is_some_and(|(g, f)| match o.globals.get(g).map(|s| &s.ty) {
-                Some(RtType::Record(t, true)) => engine
-                    .tables
-                    .get(*t as usize)
-                    .and_then(Option::as_ref)
-                    .and_then(|t| t.fields.get(f))
-                    .is_some_and(|d| d.ty == RtType::Integer),
-                _ => false,
-            })
-        };
-        let counted = |c: &ir::Control| {
-            temp_integer(c) && names(c) == ["caption", "drilldown", "style", "styleexpr"] && marks(c) && drills(c)
-        };
-        let cues: Vec<usize> = (0..page.controls.len())
-            .filter(|&i| page.controls[i].kind == ir::ControlKind::CueGroup)
-            .collect();
-        let in_cue = |c: &ir::Control| c.parent.is_some_and(|p| cues.contains(&p));
-        let children = |i: usize| {
-            page.controls
-                .iter()
-                .filter(move |c| c.parent == Some(i))
-                .collect::<Vec<_>>()
-        };
-        let captioned = |i: usize| names(&page.controls[i]) == ["caption"];
+        let part = CuePart::new(engine, object, page);
         let outside: Vec<&ir::Control> = page
             .controls
             .iter()
-            .filter(|c| c.kind == ir::ControlKind::Field && !in_cue(c))
+            .filter(|c| c.kind == ir::ControlKind::Field && !part.in_cue(c))
             .filter(|c| c.props.iter().any(|(k, _)| k == "drilldown" || k == "style"))
             .collect();
         let styled_in_cue = page
             .controls
             .iter()
             .filter(|c| c.kind == ir::ControlKind::Field && c.prop("styleexpr").is_some())
-            .all(in_cue);
+            .all(|c| part.in_cue(c));
         let bare = match outside.as_slice() {
-            [] => !cues.is_empty(),
-            [c] => cues.is_empty() && drill(c),
+            [] => !part.cues.is_empty(),
+            [c] => part.cues.is_empty() && part.drill(c),
             _ => false,
         };
-        let grouped = match cues.as_slice() {
+        let grouped = match part.cues.as_slice() {
             [] => true,
             [i] => {
-                (names(&page.controls[*i]).is_empty() || captioned(*i))
-                    && matches!(children(*i).as_slice(), [c] if c.kind == ir::ControlKind::Field && (plain(c) || drill(c)))
+                (cue_prop_names(&page.controls[*i]).is_empty() || part.captioned(*i))
+                    && matches!(part.children(*i).as_slice(), [c] if c.kind == ir::ControlKind::Field && (part.plain(c) || part.drill(c)))
             }
             [a, b] => {
-                let (ka, kb) = (children(*a), children(*b));
-                captioned(*a)
-                    && captioned(*b)
+                let (ka, kb) = (part.children(*a), part.children(*b));
+                part.captioned(*a)
+                    && part.captioned(*b)
                     && ka.len() == 9
                     && kb.len() == 2
                     && ka
                         .iter()
                         .chain(&kb)
-                        .all(|c| c.kind == ir::ControlKind::Field && counted(c))
+                        .all(|c| c.kind == ir::ControlKind::Field && part.counted(c))
             }
             _ => false,
         };
-        // Beside the joined Visible of ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus
-        // pull request 1908, merged at 497b2294a, not pinned yet; `JoinedBeside::Cue` and `Three`, `JoinedCue::Usage`) only its Usage part (:349, :511), and
-        // that part nowhere else: the Text control Usage outside the cuegroup with Caption, ToolTip, a StyleExpr naming a Text
-        // variable and an OnDrillDown (:363), then the captioned cuegroup Counts (:375) holding the drill-down Hits (:378)
-        // of the captioned cuegroup cell of ListNewLineExtraCodeCodedCueGroupPart.al :1038, and Total over a field of a
-        // temporary record with Caption, ToolTip and the same StyleExpr (:389). The
-        // corpus follow-up of 1908 (corpus pull request 1935, merged at e577c0578, not pinned yet),
-        // ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al, measures that part on the page
-        // with no Visible on an action (`JoinedBeside::CueUnjoined`, :38, :2721), and beside either joined form the part of
-        // ListNewLineExtraCodeCodedCueGroupPart.al :197-:211 (`JoinedCue::Layout`, :832-:849, :2805, :2819): the Usage
-        // control over a Text variable with ApplicationArea alone, then a cuegroup with no property holding the drill-down
-        // Hits alone. Beside the joined Visible another cue part of main's arms keeps main's way (the neighbor
-        // NewLine_PlainCueGroupPartBesideActionVisibleJoinedWithAnd, the plain Hits of CueGroupPart.al :1010).
-        let described = |c: &ir::Control| {
-            names(c) == ["applicationarea", "caption", "styleexpr", "tooltip"]
-                && c.props.iter().all(|(k, v)| match (k.as_str(), v) {
-                    ("styleexpr", ir::PropVal::Lit(t)) => global_type(&o.globals, t) == Some(&RtType::Text(None)),
-                    (_, v) => matches!(v, ir::PropVal::Lit(_)),
-                })
-        };
-        let text =
-            |c: &ir::Control| matches!(c.binding, ir::Binding::Var(g) if text_global(&engine.program, object, g));
-        let usage = |c: &ir::Control| text(c) && described(c) && drills(c);
-        let total =
-            |c: &ir::Control| temp_integer(c) && described(c) && c.triggers.iter().all(|(n, _)| n == "__sourceset");
-        let field = |c: &ir::Control| c.kind == ir::ControlKind::Field;
-        match joined_cue {
-            Some(JoinedCue::Usage) => matches!(page.controls.as_slice(), [u, g, h, t]
-                if field(u) && !in_cue(u) && usage(u)
-                    && g.kind == ir::ControlKind::CueGroup && captioned(1)
-                    && field(h) && h.parent == Some(1) && drill(h)
-                    && field(t) && t.parent == Some(1) && total(t)),
-            Some(JoinedCue::Layout) => matches!(page.controls.as_slice(), [u, g, h]
-                if field(u) && !in_cue(u) && text(u) && names(u) == ["applicationarea"] && u.triggers.is_empty()
-                    && g.kind == ir::ControlKind::CueGroup && g.props.is_empty()
-                    && field(h) && h.parent == Some(1) && drill(h)),
-            None => styled_in_cue && bare && grouped,
-        }
+        styled_in_cue && bare && grouped
     }
 
     /// Whether a field control of part page `page` (object `object`) shows a FlowField or FlowFilter: a field of Rec, or a field
@@ -2816,5 +2715,130 @@ impl Session {
             );
         }
         Ok(())
+    }
+}
+
+/// The sorted property names of control `c` (`CuePart`).
+pub(super) fn cue_prop_names(c: &ir::Control) -> Vec<&str> {
+    let mut n: Vec<&str> = c.props.iter().map(|(k, _)| k.as_str()).collect();
+    n.sort_unstable();
+    n
+}
+
+/// A cue part page (object `object`) and the shapes of its controls that the cue cells build
+/// (`Session::cue_marks_measured`, `Session::joined_cue_measured`).
+pub(super) struct CuePart<'a> {
+    engine: &'a crate::Engine,
+    pub(super) object: usize,
+    pub(super) page: &'a ir::Page,
+    /// The indexes of the page's cuegroups.
+    pub(super) cues: Vec<usize>,
+}
+
+impl<'a> CuePart<'a> {
+    pub(super) fn new(engine: &'a crate::Engine, object: usize, page: &'a ir::Page) -> Self {
+        let cues = (0..page.controls.len())
+            .filter(|&i| page.controls[i].kind == ir::ControlKind::CueGroup)
+            .collect();
+        CuePart {
+            engine,
+            object,
+            page,
+            cues,
+        }
+    }
+
+    pub(super) fn globals(&self) -> &'a [ir::Slot] {
+        &self.engine.program.objects[self.object].globals
+    }
+
+    /// DrillDown = true, Style = Unfavorable, a StyleExpr naming a Boolean variable, and any other property a literal.
+    fn marks(&self, c: &ir::Control) -> bool {
+        c.props.iter().all(|(k, v)| match k.as_str() {
+            "drilldown" => lit(v, "true"),
+            "style" => lit(v, "unfavorable"),
+            "styleexpr" => matches!(v, ir::PropVal::Lit(t) if global_type(self.globals(), t) == Some(&RtType::Boolean)),
+            _ => matches!(v, ir::PropVal::Lit(_)),
+        })
+    }
+
+    /// An OnDrillDown trigger and no other.
+    pub(super) fn drills(c: &ir::Control) -> bool {
+        c.triggers.iter().any(|(n, _)| n == "ondrilldown")
+            && c.triggers.iter().all(|(n, _)| n == "ondrilldown" || n == "__sourceset")
+    }
+
+    fn var(&self, c: &ir::Control) -> bool {
+        matches!(c.binding, ir::Binding::Var(g) if self.globals().get(g).is_some_and(|s| s.ty == RtType::Integer))
+    }
+
+    /// An Integer variable with ApplicationArea only (:1010).
+    fn plain(&self, c: &ir::Control) -> bool {
+        self.var(c) && cue_prop_names(c) == ["applicationarea"] && c.triggers.is_empty()
+    }
+
+    /// An Integer variable with ApplicationArea, DrillDown, Style and an OnDrillDown (:996, :1038).
+    pub(super) fn drill(&self, c: &ir::Control) -> bool {
+        self.var(c)
+            && cue_prop_names(c) == ["applicationarea", "drilldown", "style"]
+            && self.marks(c)
+            && Self::drills(c)
+    }
+
+    /// A field bound to the Integer field of a temporary record variable of the page.
+    pub(super) fn temp_integer(&self, c: &ir::Control) -> bool {
+        let o = &self.engine.program.objects[self.object];
+        let ir::Binding::Expr(r) = c.binding else {
+            return false;
+        };
+        let Some(routine) = o.routines.get(r) else {
+            return false;
+        };
+        let stmts = routine.body.stmts();
+        let [ir::Stmt::Exit(Some(e))] = stmts.as_slice() else {
+            return false;
+        };
+        let field = match e {
+            ir::Expr::Load(ir::Place::Field(base, f)) => match **base {
+                ir::Place::Global(g) => Some((g, *f)),
+                _ => None,
+            },
+            ir::Expr::FieldOf(x, f) => match **x {
+                ir::Expr::Load(ir::Place::Global(g)) => Some((g, *f)),
+                _ => None,
+            },
+            _ => None,
+        };
+        field.is_some_and(|(g, f)| match o.globals.get(g).map(|s| &s.ty) {
+            Some(RtType::Record(t, true)) => self
+                .engine
+                .tables
+                .get(*t as usize)
+                .and_then(Option::as_ref)
+                .and_then(|t| t.fields.get(f))
+                .is_some_and(|d| d.ty == RtType::Integer),
+            _ => false,
+        })
+    }
+
+    /// The reporter's counted field (:1052).
+    fn counted(&self, c: &ir::Control) -> bool {
+        self.temp_integer(c)
+            && cue_prop_names(c) == ["caption", "drilldown", "style", "styleexpr"]
+            && self.marks(c)
+            && Self::drills(c)
+    }
+
+    pub(super) fn in_cue(&self, c: &ir::Control) -> bool {
+        c.parent.is_some_and(|p| self.cues.contains(&p))
+    }
+
+    fn children(&self, i: usize) -> Vec<&'a ir::Control> {
+        self.page.controls.iter().filter(|c| c.parent == Some(i)).collect()
+    }
+
+    /// Whether control `i` has a Caption and no other property.
+    pub(super) fn captioned(&self, i: usize) -> bool {
+        cue_prop_names(&self.page.controls[i]) == ["caption"]
     }
 }

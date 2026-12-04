@@ -28,7 +28,9 @@
 //! On the captioned relation page the follow-up measures only the cells with no row in the related table (:3128, :3142),
 //! so a later SetValue there while it holds a row is refused (`Session::refuse_captioned_relation_row`).
 
-use super::code_inserted_coded::{LaterRelation, field_validates, lit, text_field, text_global};
+use super::code_inserted_coded::{
+    CuePart, LaterRelation, cue_prop_names, field_validates, global_type, lit, text_field, text_global,
+};
 use super::code_inserted_joined_visible::JoinedForm;
 use super::hidden_part_journal_code::boolean_variable_prop;
 use super::pinned_shape::TestCall;
@@ -391,7 +393,7 @@ impl Session {
                 let (part_object, part_page) = (part.borrow().object as usize, page_of(engine, part));
                 [JoinedCue::Usage, JoinedCue::Layout]
                     .into_iter()
-                    .find(|cue| Self::cue_marks_measured(engine, part_object, part_page, Some(*cue)))
+                    .find(|cue| Self::joined_cue_measured(engine, part_object, part_page, *cue))
             }),
         )?;
         let enqueuers: Vec<(usize, usize, usize)> = parts
@@ -436,6 +438,46 @@ impl Session {
             enqueue,
             task_error: task_error.is_some(),
         })
+    }
+
+    /// Whether cue part page `page` (object `object`) is the cue part `cue`, by equality. Beside the joined Visible of
+    /// 1908 (`JoinedBeside::Cue` and `Three`, `JoinedCue::Usage`) only its Usage part (:349, :511), and that part nowhere
+    /// else: the Text control Usage outside the cuegroup with Caption, ToolTip, a StyleExpr naming a Text variable and an
+    /// OnDrillDown (:363), then the captioned cuegroup Counts (:375) holding the drill-down Hits (:378) of the captioned
+    /// cuegroup cell of ListNewLineExtraCodeCodedCueGroupPart.al :1038, and Total over a field of a temporary record with
+    /// Caption, ToolTip and the same StyleExpr (:389). The follow-up measures that part on the page with no Visible on an
+    /// action (`JoinedBeside::CueUnjoined`, :38, :2721), and beside either joined form the part of
+    /// ListNewLineExtraCodeCodedCueGroupPart.al :197-:211 (`JoinedCue::Layout`, :832-:849, :2805, :2819): the Usage control
+    /// over a Text variable with ApplicationArea alone, then a cuegroup with no property holding the drill-down Hits alone.
+    /// Beside the joined Visible another cue part of main's arms (`cue_marks_measured`) keeps main's way (the neighbor
+    /// NewLine_PlainCueGroupPartBesideActionVisibleJoinedWithAnd, the plain Hits of CueGroupPart.al :1010).
+    pub(super) fn joined_cue_measured(engine: &crate::Engine, object: usize, page: &ir::Page, cue: JoinedCue) -> bool {
+        let part = CuePart::new(engine, object, page);
+        let described = |c: &ir::Control| {
+            cue_prop_names(c) == ["applicationarea", "caption", "styleexpr", "tooltip"]
+                && c.props.iter().all(|(k, v)| match (k.as_str(), v) {
+                    ("styleexpr", ir::PropVal::Lit(t)) => global_type(part.globals(), t) == Some(&RtType::Text(None)),
+                    (_, v) => matches!(v, ir::PropVal::Lit(_)),
+                })
+        };
+        let text =
+            |c: &ir::Control| matches!(c.binding, ir::Binding::Var(g) if text_global(&engine.program, object, g));
+        let usage = |c: &ir::Control| text(c) && described(c) && CuePart::drills(c);
+        let total = |c: &ir::Control| {
+            part.temp_integer(c) && described(c) && c.triggers.iter().all(|(n, _)| n == "__sourceset")
+        };
+        let field = |c: &ir::Control| c.kind == ir::ControlKind::Field;
+        match cue {
+            JoinedCue::Usage => matches!(page.controls.as_slice(), [u, g, h, t]
+                if field(u) && !part.in_cue(u) && usage(u)
+                    && g.kind == ir::ControlKind::CueGroup && part.captioned(1)
+                    && field(h) && h.parent == Some(1) && part.drill(h)
+                    && field(t) && t.parent == Some(1) && total(t)),
+            JoinedCue::Layout => matches!(page.controls.as_slice(), [u, g, h]
+                if field(u) && !part.in_cue(u) && text(u) && cue_prop_names(u) == ["applicationarea"] && u.triggers.is_empty()
+                    && g.kind == ir::ControlKind::CueGroup && g.props.is_empty()
+                    && field(h) && h.parent == Some(1) && part.drill(h)),
+        }
     }
 
     /// Whether the TableRelation of later control `control` over table `table` has the 3 `field` and 3 `const` conditions
