@@ -81,7 +81,10 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
     put("include_source", &[u8::from(*include_source)]);
     put("target", target.as_bytes());
     put("implied_dependencies", implied_dependencies.join(",").as_bytes());
-    put("listed_dependencies", format!("{listed_dependencies:?}").as_bytes());
+    if let Some(l) = listed_dependencies {
+        put("listed_dependencies", l.declared.join(",").as_bytes());
+        put("listed_floors", &[u8::from(l.platform), u8::from(l.application)]);
+    }
     put("logo", format!("{logo:?}").as_bytes());
     put("description", format!("{description:?}").as_bytes());
     put("symbols", format!("{symbols:?}").as_bytes());
