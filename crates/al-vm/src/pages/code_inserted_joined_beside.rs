@@ -25,7 +25,7 @@
 //! action second on the relation page, which BC 29.1 shows and saves, 3 runs of 3), and the full combination of LT NW6
 //! (:4160, :4545). A background task that fails on those pages is refused when it fails (`Session::coded_extra_error`).
 
-use super::code_inserted_coded::{LaterRelation, SORTED_WIDE_PAGE, field_validates, lit, text_field, text_global};
+use super::code_inserted_coded::{LaterRelation, field_validates, lit, text_field, text_global};
 use super::code_inserted_joined_visible::JoinedForm;
 use super::hidden_part_journal_code::boolean_variable_prop;
 use super::pinned_shape::TestCall;
@@ -115,8 +115,18 @@ const NONE: BesideFacts = BesideFacts {
     task_error: false,
 };
 
-/// The pages of `JoinedBeside` off the relation page: whether one action's Visible is joined, and the facts beside it.
-const BESIDE_PAGES: [(bool, BesideFacts, JoinedBeside); 9] = {
+/// A page of `JoinedBeside` off the relation page (`BESIDE_PAGES`).
+#[derive(Clone, Copy)]
+struct BesidePage {
+    /// Whether one action's Visible is joined.
+    joined: bool,
+    /// The facts beside it.
+    facts: BesideFacts,
+    beside: JoinedBeside,
+}
+
+/// The pages of `JoinedBeside` off the relation page.
+const BESIDE_PAGES: [BesidePage; 9] = {
     use JoinedBeside::*;
     const ARRAY: BesideFacts = BesideFacts {
         array: Some(ArrayText::Sized),
@@ -151,16 +161,27 @@ const BESIDE_PAGES: [(bool, BesideFacts, JoinedBeside); 9] = {
         enqueue: Some(Enqueue::Global),
         ..NONE
     };
+    const fn joined(facts: BesideFacts, beside: JoinedBeside) -> BesidePage {
+        BesidePage {
+            joined: true,
+            facts,
+            beside,
+        }
+    }
     [
-        (true, ARRAY, Array),
-        (true, CUE, Cue),
-        (true, INDIRECT, Indirect),
-        (true, THREE, Three),
-        (false, CUE, CueUnjoined),
-        (true, TASK_ERROR, ArrayTaskError),
-        (true, LAYOUT, CueLayout),
-        (true, UNSIZED, TextArray),
-        (true, GLOBAL, GlobalIndirect),
+        joined(ARRAY, Array),
+        joined(CUE, Cue),
+        joined(INDIRECT, Indirect),
+        joined(THREE, Three),
+        BesidePage {
+            joined: false,
+            facts: CUE,
+            beside: CueUnjoined,
+        },
+        joined(TASK_ERROR, ArrayTaskError),
+        joined(LAYOUT, CueLayout),
+        joined(UNSIZED, TextArray),
+        joined(GLOBAL, GlobalIndirect),
     ]
 };
 
@@ -311,11 +332,7 @@ impl Session {
             .get(table.object as usize)
             .and_then(Option::as_ref)
             .unwrap_or(&table);
-        let properties = &engine.program.objects[object].properties;
-        let sorted = properties
-            .iter()
-            .any(|p| Self::coded_sorting_view_fields(p, base) == Some(1));
-        if !(sorted && Self::coded_wide_page_set(properties) == SORTED_WIDE_PAGE) {
+        if !Self::coded_sorted_wide_page(&engine.program.objects[object].properties, base) {
             return Ok(None);
         }
         let related = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
@@ -335,8 +352,8 @@ impl Session {
         }
         Ok(BESIDE_PAGES
             .iter()
-            .find(|(j, f, _)| (*j, *f) == (joined, facts))
-            .map(|(_, _, beside)| *beside))
+            .find(|p| p.joined == joined && p.facts == facts)
+            .map(|p| p.beside))
     }
 
     /// The facts beside the joined Visible on host `st`, each absent (`None`, `false`) or in a measured shape: the
@@ -660,8 +677,7 @@ impl Session {
                     .prop("visible")
                     .and_then(|v| Self::joined_form(&engine, object, v))
                     .is_some_and(|f| matches!(f, JoinedForm::And));
-                let was_false = st.borrow().coded_joined_visible == Some(false);
-                was_false
+                Self::joined_visible_was_false(st)
                     && (beside == Some(JoinedBeside::Array) || (beside == Some(JoinedBeside::Cue) && and))
                     && page
                         .controls

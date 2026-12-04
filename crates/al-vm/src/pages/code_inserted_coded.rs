@@ -214,7 +214,7 @@ impl Session {
         let joined_beside = if wide { self.coded_joined_beside(st)? } else { None };
         let has_view = engine.object_facts[object].has_source_table_view;
         // The sorted page with the page properties, whose later relation takes every measured count.
-        let sorted_with_page_props = sorted_wide && page_set == SORTED_WIDE_PAGE;
+        let sorted_with_page_props = wide && Self::coded_sorted_wide_page(properties, base);
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
                 wide && Self::coded_wide_control_prop(&engine, object, place, k, v)
@@ -473,10 +473,7 @@ impl Session {
     }
 
     /// The number of fields `coded_sorting_view` sorts on, when it takes `(name, value)`.
-    pub(super) fn coded_sorting_view_fields(
-        (name, value): &(String, String),
-        table: &al_data::TableDef,
-    ) -> Option<usize> {
+    fn coded_sorting_view_fields((name, value): &(String, String), table: &al_data::TableDef) -> Option<usize> {
         if !name.eq_ignore_ascii_case("SourceTableView") {
             return None;
         }
@@ -2002,7 +1999,7 @@ const THIRTY_SHOWN: std::ops::RangeInclusive<i32> = 1..=19;
 
 /// The page properties of `coded_wide_page_property`, by name in sort order: under the sorted view a host carries them all or
 /// none (`coded_extra_shape_as`).
-pub(super) const SORTED_WIDE_PAGE: &[&str] = &["caption", "editable", "extensible"];
+const SORTED_WIDE_PAGE: &[&str] = &["caption", "editable", "extensible"];
 
 /// Where a control sits, for the properties it may carry under `PropertyKinds::Wide`.
 #[derive(Clone, Copy)]
@@ -2081,7 +2078,7 @@ impl Session {
 
     /// The names of the host page properties of `properties` that `coded_wide_page_property` takes, lowercased and sorted,
     /// to compare with `SORTED_WIDE_PAGE`.
-    pub(super) fn coded_wide_page_set(properties: &[(String, String)]) -> Vec<String> {
+    fn coded_wide_page_set(properties: &[(String, String)]) -> Vec<String> {
         let mut set: Vec<String> = properties
             .iter()
             .filter(|p| Self::coded_wide_page_property(p))
@@ -2089,6 +2086,15 @@ impl Session {
             .collect();
         set.sort_unstable();
         set
+    }
+
+    /// Whether host page `properties` make 1853's sorted page with every property kind: a SourceTableView sorting on one
+    /// field of `table` and `SORTED_WIDE_PAGE` whole.
+    pub(super) fn coded_sorted_wide_page(properties: &[(String, String)], table: &al_data::TableDef) -> bool {
+        properties
+            .iter()
+            .any(|p| Self::coded_sorting_view_fields(p, table) == Some(1))
+            && Self::coded_wide_page_set(properties) == SORTED_WIDE_PAGE
     }
 
     /// Whether part page property `(name, value)` is one the parts of the repro of 9602 declare (:1360): PageType and

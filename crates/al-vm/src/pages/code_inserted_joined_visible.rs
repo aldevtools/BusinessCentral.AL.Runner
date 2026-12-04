@@ -193,6 +193,12 @@ impl Session {
         Ok(())
     }
 
+    /// Whether the joined Visible of host `st` was false at the test's last call. `refuse_joined_visible_true` records it
+    /// on the pages of `JoinedBeside::true_measured` only, so on any other page this is false.
+    pub(super) fn joined_visible_was_false(st: &St) -> bool {
+        st.borrow().coded_joined_visible == Some(false)
+    }
+
     /// Whether the joined Visible of action `idx` of host `st` is an `or` whose first comparison is false for Rec now.
     fn joined_or_by_second(&self, st: &St, idx: usize) -> Result<bool, Signal> {
         let form = {
