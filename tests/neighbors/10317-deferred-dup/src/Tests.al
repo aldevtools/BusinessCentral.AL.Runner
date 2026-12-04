@@ -139,7 +139,7 @@ codeunit 50631 "NDD Tests"
             Error('code %1', GetLastErrorCode());
     end;
 
-    // Reader of the code mark without a deferred duplicate.
+    // Gate fact deferred duplicate: none pending (main's code).
     [Test]
     [TransactionModel(TransactionModel::AutoRollback)]
     procedure B3_AutoRollback_Commit_Code()
@@ -185,6 +185,42 @@ codeunit 50631 "NDD Tests"
         asserterror R.Insert();
         if GetLastErrorCode() <> 'DB:BWTMissing' then
             Error('code %1', GetLastErrorCode());
+    end;
+
+    // Gate fact CommitBehavior: Error instead of Allow, with a deferred duplicate (main's code).
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure B7_AutoRollback_DupThenCommitUnderError_Code()
+    var
+        R: Record "NDD Row";
+    begin
+        R.Code := 'B7';
+        R.Insert();
+        R.Insert();
+        asserterror CommitUnderError();
+        if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
+            Error('code %1', GetLastErrorCode());
+    end;
+
+    // Gate fact deferred kind: a SQL-range Date instead of a duplicate key, then Commit (main's code).
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure B8_AutoRollback_SqlRangeDateThenCommit_Code()
+    var
+        R: Record "NDD Row";
+    begin
+        R.Code := 'B8';
+        R.Day := DMY2Date(1, 1, 1700);
+        R.Insert();
+        asserterror Commit();
+        if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
+            Error('code %1', GetLastErrorCode());
+    end;
+
+    [CommitBehavior(CommitBehavior::Error)]
+    local procedure CommitUnderError()
+    begin
+        Commit();
     end;
 
     [CommitBehavior(CommitBehavior::Ignore)]

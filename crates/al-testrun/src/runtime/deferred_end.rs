@@ -3,7 +3,8 @@
 
 use crate::isolation::TestIsolation;
 use al_builtins::assumptions::{assume, Assumption};
-use al_vm::{Session, Signal, TxModel};
+use al_builtins::native::Signal;
+use al_vm::{Session, TxModel};
 
 /// A duplicate-key Insert whose error is still deferred when the test ends: the next access to the table or a Commit raises
 /// it (corpus:"Probe Record Texts"/Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_AndSurfacesAtTheNextAccess).
