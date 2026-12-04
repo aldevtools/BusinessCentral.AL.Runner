@@ -833,9 +833,9 @@ codeunit 50207 "XS Tests"
     end;
 
     [Test] procedure Refused_Sub_IncludeSender() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-sender', ''); end;
-    [Test] procedure Refused_Sub_SecondParamByValue() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-byval2', ''); end;
+    [Test] procedure Composed_Sub_SecondParamByValue() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-byval2', 'T x=0/NEW/I1;XB x=0/NEW/I1;'); end;
     [Test] procedure Refused_Sub_ManualSubscriber() var L: Record "XS Line"; M: Codeunit "XS Manual Subscriber"; begin AfterInsert(L); BindSubscription(M); ValidateMode(L, 'sub-manual', ''); end;
-    [Test] procedure Refused_Sub_RaisedFromProcedure() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-fromproc', ''); end;
+    [Test] procedure Composed_Sub_RaisedFromProcedure() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-fromproc', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Refused_Nested_FourProcedures() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested4', ''); end;
     [Test] procedure Refused_Nested_ThroughCodeunit() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-cu', ''); end;
     [Test] procedure Refused_Nested_ThroughOtherRecord() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-peer', ''); end;
@@ -909,6 +909,10 @@ fn measured_chains_share_the_trigger_xrec_and_their_neighbors_refuse() {
         } else if name.starts_with("OneXrec_") {
             // The nest `nested_validate_xrec` gives one xRec (assumption xrec-one-across-nested-validate).
             outcome == "Pass" && hits.as_slice() == [Assumption::XrecOneAcrossNestedValidate]
+        } else if name.starts_with("Composed_") {
+            // The event raised by a procedure the trigger called, or with another parameter by value: shapes only the open
+            // probe of assumption xrec-sites-composed measured (corpus PR 1885).
+            outcome == "Pass" && hits.as_slice() == [Assumption::XrecSitesComposed]
         } else if name.starts_with("Assumed_") {
             outcome == "Pass" && hits.as_slice() == [Assumption::XrecTableProcCallersSubscribers]
         } else {
