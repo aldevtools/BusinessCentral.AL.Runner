@@ -398,10 +398,12 @@ impl Session {
     /// - the page: PageType Worksheet (page 73682, :54) or List (page 73683, :182), the probe's code line for line
     ///   (`found_row_code_is`), over a database table, opened by the test with OpenEdit, no part shown;
     /// - the test's calls since the open are value reads and the running SetValue of a control bound to a page variable, none of
-    ///   them failed; on the List for Update(true) also after one failed SetValue of such a control (`only_var_control_written`);
+    ///   them failed; on the List for Update(true) also after one failed SetValue of such a control (`only_var_control_written`,
+    ///   the failed step of `failed_step_blank.rs`);
     /// - the CurrPage calls of that OnValidate, this one last (`ControlOnValidate::saves`): on the Worksheet SaveRecord alone
     ///   (:914) or after a first SaveRecord (:498, :1318); on the List SaveRecord (:1242) or Update(true) (:1280) after a first
-    ///   SaveRecord; nothing written to the store since the OnValidate began;
+    ///   SaveRecord, and after the failed step Update(true) also alone (:3601); nothing written to the store since the OnValidate
+    ///   began;
     /// - the last record call of page code on Rec in that OnValidate (`ControlOnValidate::positioned`) is Find('-') (SetBatch,
     ///   :168-174; Get, FindFirst and FindSet are not measured);
     /// - the row: `found_row_first_of_view`, Rec as stored, or on the Worksheet after a first SaveRecord with one Text field
@@ -423,9 +425,9 @@ impl Session {
         let Some(onvalidate) = onvalidate.filter(|_| page_ok && opened) else {
             return Ok(false);
         };
-        // On the List the refresh of Update(true) after a first SaveRecord is the same after a failed step (StaleUpdateNewLine.al:1296
-        // List_Save_UpdateTrue_AfterFailedUpdateTrue, :3425, :3447, :3469 Boom modes 0, 2 and 3), through
-        // assumption `new-line-failed-step-blank`.
+        // On the List the refresh of Update(true) after a first SaveRecord is the same after a failed step (StaleUpdateNewLine.al:1311
+        // List_Save_UpdateTrue_AfterFailedUpdateTrue, :3425, :3447, :3469 Boom modes 0, 2 and 3), and after a failed step also
+        // without the first SaveRecord (:3601 List_NoSave_UpdateTrue_AfterErrorOnly), through assumption `new-line-failed-step-blank`.
         let after_failed = !worksheet && call == FoundRowSave::UpdateTrue && self.only_var_control_written(st, true);
         let calls_ok = self.only_var_control_written(st, false) || after_failed;
         let first_save = matches!(onvalidate.saves.as_slice(), [Save, _]);
@@ -434,7 +436,7 @@ impl Session {
             (true, FoundRowSave::SaveRecord, [Save] | [Save, Save])
                 | (false, FoundRowSave::SaveRecord, [Save, Save])
                 | (false, FoundRowSave::UpdateTrue, [Save, Update(true)])
-        );
+        ) || (after_failed && matches!(onvalidate.saves.as_slice(), [Update(true)]));
         let touch = worksheet && call == FoundRowSave::SaveRecord && first_save;
         let find_first_row = onvalidate.positioned
             == Some(RecCall {

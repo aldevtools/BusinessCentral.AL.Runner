@@ -1,5 +1,5 @@
-//! The TestPage after a failed step on the new-row line of an empty view (al-runner issue 8523, corpus pull request PROBE_PR,
-//! StaleUpdateNewLine.al and StaleUpdateNewLineFacts.al, the same on BC 27.5, 28.5 and 29.0): when the OnValidate of a control
+//! The TestPage after a failed step on the new-row line of an empty view (al-runner issue 8523, corpus pull request 1944,
+//! StaleUpdateNewLine.al and StaleUpdateNewLineFacts.al, the same on the three supported majors): when the OnValidate of a control
 //! bound to a page variable raises an error on the untouched new-row line of a Worksheet, a List or a ListPart whose view has no
 //! rows, the TestPage shows blank controls (`PageState::failed_step_blank`) until page code calls `CurrPage.Update`, which reads
 //! the view again. Page code, a temporary source table, the open mode and earlier successful calls do not change it.
@@ -32,9 +32,10 @@ impl Session {
         if st.borrow().failed_step_blank || !self.failed_step_page(st) {
             return Ok(());
         }
+        // The new-row line a landing showed, or on a List the row OpenNew started (`draft_from_open`, :3210 Fact_List_OpenNew).
         let shape = {
             let s = st.borrow();
-            s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty
+            s.cursor == Cursor::NewLine && (s.placeholder_line || s.draft_from_open) && !s.dirty
         };
         let var_bound = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Var(_));
         if !(shape && var_bound && Self::no_earlier_call_failed(st)) {
@@ -115,5 +116,18 @@ impl Session {
             }
             _ => None,
         }
+    }
+
+    /// The test's `Filter.SetFilter` with a filter text on a page after the failed step, whose view is left without rows: the page
+    /// shows its new-row line once, OnNewRecord and OnAfterGetCurrRecord one time (StaleUpdateNewLine.al:2166 Worksheet, :2724
+    /// List, `N:/0 below=Yes;C:/0`; without the failed step it is twice, pages/triggers/FilterChangeNewLine.al:158), and stays
+    /// blank. Sets `PageState::failed_step_filter_landing` for that landing (`page_first_row`).
+    pub(super) fn failed_step_filter_landing(&self, st: &St) -> bool {
+        let on = st.borrow().failed_step_blank;
+        if on {
+            assume(Assumption::NewLineFailedStepBlank);
+        }
+        st.borrow_mut().failed_step_filter_landing = on;
+        on
     }
 }

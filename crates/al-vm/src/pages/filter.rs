@@ -199,7 +199,10 @@ impl Session {
                     }
                 }
                 crate::consistent_marks::page_view_group0_follow(&rec, page_view_kept, Some(pos));
-                self.filter_changed(st, true)?;
+                self.failed_step_filter_landing(st);
+                let r = self.filter_changed(st, true);
+                st.borrow_mut().failed_step_filter_landing = false;
+                r?;
                 Ok(Value::Null)
             }
             PageMethod::CurrentKey => {

@@ -1124,9 +1124,12 @@ pub struct PageState {
     /// `CurrPage.SaveRecord()` saved the row page code found from the new-row line through assumption
     /// `new-line-saverecord-found-row` in the running test call; taken when that call ends (`refresh_new_line.rs`).
     pub found_row_save_assumed: bool,
-    /// A control's OnValidate failed on the untouched new-row line of the found-row cells (`refresh_new_line.rs`
-    /// `mark_failed_step_blank`): controls read blank and Next answers No until page code calls `CurrPage.Update` (`dirty_step.rs`).
+    /// A control's OnValidate failed on the untouched new-row line of an empty view (`failed_step_blank.rs`
+    /// `mark_failed_step_blank`): controls read blank and Next answers No until page code calls `CurrPage.Update`.
     pub failed_step_blank: bool,
+    /// The landing of the running `Filter.SetFilter` on a page with `failed_step_blank` shows the new-row line of the empty view
+    /// once (`Session::failed_step_filter_landing`, read by `page_first_row`); set and taken around that landing.
+    pub failed_step_filter_landing: bool,
     /// What a control's OnValidate began with, for the refresh a `CurrPage.Update` in it asks for (`al-vm`
     /// `refresh_after_validate_filter`); taken by that refresh.
     pub filters_before_validate: Option<ValidateStart>,

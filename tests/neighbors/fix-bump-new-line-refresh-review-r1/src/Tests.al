@@ -408,4 +408,85 @@ codeunit 73691 "NL FS Review Tests"
         asserterror P."No.".SetValue('X23456789012345678901');
         Check('after', '0', P."Line No.".Value());
     end;
+
+    // Neighbor of the filter landing: Filter.SetFilter without the failed step shows the new-row line twice
+    // (pages/triggers/FilterChangeNewLine.al:158); main's path.
+    [Test]
+    procedure Neighbor_SetFilterNoBoom()
+    var
+        P: TestPage "LT FU Worksheet";
+    begin
+        Seed(false, 0);
+        P.OpenEdit();
+        Log.Take();
+        P.Filter.SetFilter("Batch Name", 'B2');
+        Check('log', 'N:/0 below=Yes;C:/0;N:/0 below=Yes;C:/0', Log.Take());
+    end;
+
+    // Neighbor of the filter landing: an empty filter text after the failed step is not measured; main's path.
+    [Test]
+    procedure Neighbor_SetFilterEmptyAfterBoom()
+    var
+        P: TestPage "LT FU Worksheet";
+    begin
+        Boomed(P);
+        P.Filter.SetFilter("Batch Name", '');
+        Log.Take();
+    end;
+
+    // Neighbor of the filter landing: SetCurrentKey after the failed step is not measured; main's path.
+    [Test]
+    procedure Neighbor_SetCurrentKeyAfterBoom()
+    var
+        P: TestPage "LT FU Worksheet";
+    begin
+        Boomed(P);
+        P.Filter.SetCurrentKey("Batch Name", "Line No.");
+        Log.Take();
+    end;
+
+    // List_FilterSetFilter (StaleUpdateNewLine.al:2724): the List shows the new-row line once too.
+    [Test]
+    procedure List_FilterSetFilter()
+    var
+        P: TestPage "LT FU List";
+    begin
+        Seed(false, 0);
+        P.OpenEdit();
+        Check('boom', 'No', Format(TryBoomList(P)));
+        Log.Take();
+        P.Filter.SetFilter("Batch Name", 'B2');
+        Check('log', 'N:/0 below=Yes;C:/0', Log.Take());
+        Check('next', 'No', Format(P.Next()));
+    end;
+
+    // List, Update(true) without a first SaveRecord, after the failed Boom (StaleUpdateNewLine.al:3601
+    // List_NoSave_UpdateTrue_AfterErrorOnly): the row is modified and the view read from the line.
+    [Test]
+    procedure List_NoSaveUpdateTrueAfterFailed()
+    var
+        P: TestPage "LT FU List";
+    begin
+        Seed(false, 0);
+        Log.SetSteps(false, 2, false, 0);
+        P.OpenEdit();
+        Check('boom', 'No', Format(TryBoomList(P)));
+        Log.Take();
+        Check('batch', 'Yes', Format(TryBatchList(P, 'B2')));
+        Check('log', 'V:start 0;M:B2/10000/dB x=B3/0;L.OnModify:B2/10000/dB;V:done 10000;R:B2/10000;R:B2/20000;R:B2/10000;R:B2/10000;C:B2/10000', Log.Take());
+    end;
+
+    // Neighbor: the same without the failed Boom is not measured; main's path.
+    [Test]
+    procedure Neighbor_ListNoSaveUpdateTrueNoBoom()
+    var
+        P: TestPage "LT FU List";
+    begin
+        Seed(false, 0);
+        Log.SetSteps(false, 2, false, 0);
+        P.OpenEdit();
+        Log.Take();
+        Check('batch', 'Yes', Format(TryBatchList(P, 'B2')));
+        Log.Take();
+    end;
 }
