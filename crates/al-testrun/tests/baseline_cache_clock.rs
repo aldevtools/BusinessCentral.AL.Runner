@@ -45,6 +45,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 fn run(cache: &Path) -> Outcome {
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
