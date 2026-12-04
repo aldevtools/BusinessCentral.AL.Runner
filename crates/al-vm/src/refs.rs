@@ -1545,7 +1545,8 @@ impl Session {
     /// RecordRef.SetTable(Rec) of database records hands the RecordRef's SetLoadFields list to the record, no list included
     /// (assumption `load-fields-set-table-list`: corpus PR 1951 SetTable_NoFullGet_* :548-710); an empty list it hands on is
     /// one a Get after a full Get of the row serves (SetTable_AfterFullGet_*_RecRefClear :430-447, :489-506). A temporary
-    /// record and SetTable(Rec, true) keep the record's own list (not measured). The mark is taken where the list changes.
+    /// record and SetTable(Rec, true) keep the record's own list (not measured). Where the list changes it is marked
+    /// `set_table_list`; the mark is taken by a later fetch under it (records.rs), where the list decides what is loaded.
     fn set_table_load_list(s: &al_builtins::value::RecordState, d: &mut al_builtins::value::RecordState, share: bool) {
         if share || s.temporary || d.temporary {
             return;
@@ -1554,9 +1555,9 @@ impl Session {
         if (&d.load.request, d.load.empty_served) == (&s.load.request, empty_served) {
             return;
         }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LoadFieldsSetTableList);
         d.load.request = s.load.request.clone();
         d.load.empty_served = empty_served;
+        d.load.set_table_list = true;
     }
 
     fn rr_set_table_into(&mut self, rec: &Rec, lib: &Lib, args: &[Value]) -> Result<Value, Signal> {

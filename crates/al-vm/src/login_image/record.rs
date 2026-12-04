@@ -114,6 +114,7 @@ enum DirtyNode {
 struct LoadNode {
     request: Option<Vec<usize>>,
     empty_served: bool,
+    set_table_list: bool,
     buffer: Option<BufferNode>,
     partial: bool,
 }
@@ -366,6 +367,7 @@ impl Walker<'_> {
         let LoadState {
             request,
             empty_served,
+            set_table_list,
             buffer,
             partial,
         } = l;
@@ -402,6 +404,7 @@ impl Walker<'_> {
         Ok(LoadNode {
             request: request.clone(),
             empty_served: *empty_served,
+            set_table_list: *set_table_list,
             buffer,
             partial: *partial,
         })
@@ -600,6 +603,7 @@ impl Maker<'_> {
         LoadState {
             request: l.request.clone(),
             empty_served: l.empty_served,
+            set_table_list: l.set_table_list,
             buffer: l.buffer.as_ref().map(|b| Buffer {
                 have: b.have.clone(),
                 unsure: b.unsure.clone(),

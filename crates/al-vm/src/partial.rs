@@ -457,7 +457,7 @@ impl Session {
                         "the result of SetBaseLoadFields on a partial record (only the statement form is pinned)",
                     );
                 }
-                rec.borrow_mut().load.request = None;
+                rec.borrow_mut().load.replace_request(None);
                 if had {
                     return Ok(Value::Null);
                 }

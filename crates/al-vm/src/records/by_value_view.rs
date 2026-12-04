@@ -1387,13 +1387,13 @@ impl Session {
                 c.key = 0;
                 c.adhoc = None;
                 c.unpinned_buffer = None;
-                c.load.request = None;
+                c.load.replace_request(None);
                 c.view_assumption = Some(Assumption::ByValueReportProcedure);
             }
             None if measured.is_some() && measured_view(&s, auto_calc_dropped || load_read, item_view) => {
                 primary_view(&mut c);
                 if load_dropped {
-                    c.load.request = None;
+                    c.load.replace_request(None);
                 }
                 c.view_assumption = measured
                     .and_then(Evidence::assumption)

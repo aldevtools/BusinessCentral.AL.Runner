@@ -336,4 +336,93 @@ codeunit 51262 "NR5 SetTable"
         Item.Get('RCS18');
         Check(Loaded(Item), 'Kind=Yes Amount=Yes Pic=Yes');
     end;
+
+    // The mark `set_table_list`: taken by a fetch under the handed-on list, not by SetTable or a read of the copied buffer.
+    [Test]
+    procedure ST5_SetTableNoFetch_ReadsBuffer_Clean()
+    var
+        Item: Record "NR5 Item";
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+    begin
+        // The record reads the buffer SetTable copied (record/load-fields/Y67AddLoadFlow.al:1003-1030 RecordRef_NoRequest_SetFunction).
+        Seed('RCS19');
+        Item.SetLoadFields(Amount);
+        RecRef.Open(Database::"NR5 Item");
+        RecRef.SetLoadFields(2);
+        FldRef := RecRef.Field(1);
+        FldRef.SetRange('RCS19');
+        RecRef.FindFirst();
+        RecRef.SetTable(Item);
+        Check(Loaded(Item), 'Kind=Yes Amount=No Pic=Yes');
+    end;
+
+    [Test]
+    procedure ST5_SetTableThenOwnSetLoadFields_Clean()
+    var
+        Item: Record "NR5 Item";
+        RecRef: RecordRef;
+    begin
+        // The record's own SetLoadFields replaces the handed-on list.
+        Seed('RCS20');
+        Item.SetLoadFields(Net);
+        RecRef.GetTable(Item);
+        RecRef.SetLoadFields(2);
+        RecRef.SetTable(Item);
+        Item.SetLoadFields(Amount);
+        Item.Get('RCS20');
+        Check(Loaded(Item), 'Kind=No Amount=Yes Pic=Yes');
+    end;
+
+    [Test]
+    procedure ST5_SetTableThenReset_Clean()
+    var
+        Item: Record "NR5 Item";
+        RecRef: RecordRef;
+    begin
+        // Reset drops the request: the next fetch loads every field (record/ResetClearsLoadFields.al:59-179).
+        Seed('RCS21');
+        Item.SetLoadFields(Amount);
+        RecRef.GetTable(Item);
+        RecRef.SetLoadFields(2);
+        RecRef.SetTable(Item);
+        Item.Reset();
+        Item.Get('RCS21');
+        Check(Loaded(Item), 'Kind=Yes Amount=Yes Pic=Yes');
+    end;
+
+    [Test]
+    procedure ST5_SetTableThenAddLoadFields()
+    var
+        Item: Record "NR5 Item";
+        RecRef: RecordRef;
+    begin
+        // AddLoadFields adds to the handed-on list (Kind), so the fetch still depends on it.
+        Seed('RCS22');
+        Item.SetLoadFields(Net);
+        RecRef.GetTable(Item);
+        RecRef.SetLoadFields(2);
+        RecRef.SetTable(Item);
+        Item.AddLoadFields(Amount);
+        Item.Get('RCS22');
+        Check(Loaded(Item), 'Kind=Yes Amount=Yes Pic=Yes');
+    end;
+
+    [Test]
+    procedure ST5_SetTableThenCopy()
+    var
+        Item: Record "NR5 Item";
+        Item2: Record "NR5 Item";
+        RecRef: RecordRef;
+    begin
+        // Copy takes the handed-on list with the rest of the load state.
+        Seed('RCS23');
+        Item.SetLoadFields(Amount);
+        RecRef.GetTable(Item);
+        RecRef.SetLoadFields(2);
+        RecRef.SetTable(Item);
+        Item2.Copy(Item);
+        Item2.Get('RCS23');
+        Check(Loaded(Item2), 'Kind=Yes Amount=No Pic=Yes');
+    end;
 }

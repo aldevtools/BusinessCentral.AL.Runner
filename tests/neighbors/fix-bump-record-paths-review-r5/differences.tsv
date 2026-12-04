@@ -13,3 +13,5 @@ NR5 SetTable::ST5_NoFullGet_ItemAmount_RecRefOpenedNoList	ASSUMED load-fields-se
 NR5 SetTable::ST5_NoFullGet_ItemNet_RecRefKind	ASSUMED load-fields-set-table-list (corpus PR 1951 SetTable_*)
 NR5 SetTable::ST5_NoFullGet_ItemNone_RecRefKind	ASSUMED load-fields-set-table-list (corpus PR 1951 SetTable_*)
 NR5 SetTable::ST5_ShareFalse_NoFullGet_ItemAmount_RecRefKind	ASSUMED load-fields-set-table-list (corpus PR 1951 SetTable_*)
+NR5 SetTable::ST5_SetTableThenAddLoadFields	ASSUMED load-fields-set-table-list (corpus PR 1951 SetTable_*; AddLoadFields adds to the handed-on list)
+NR5 SetTable::ST5_SetTableThenCopy	ASSUMED load-fields-set-table-list (corpus PR 1951 SetTable_*; Copy keeps the handed-on list)

@@ -58,7 +58,7 @@ impl Session {
             // `AddLoadFields()` with no field goes back to the full load, as `SetLoadFields()` does (Record_AfterSetName_AddStatement
             // and _AddFunction `1 none` loaded=YesYesYesYesYesYes).
             if no_args {
-                r.load.request = None;
+                r.load.replace_request(None);
             }
             let added = match &mut r.load.request {
                 // Without a request the load is already full: nothing to add.
@@ -90,7 +90,7 @@ impl Session {
         };
         let mut r = rec.borrow_mut();
         r.load.empty_served = !no_args && new.is_empty();
-        r.load.request = if no_args { None } else { Some(new) };
+        r.load.replace_request(if no_args { None } else { Some(new) });
         Ok(answer.map_or(Value::Null, Value::Boolean))
     }
 

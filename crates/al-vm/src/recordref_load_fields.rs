@@ -107,7 +107,7 @@ impl Session {
                 }
                 if zero && positions.is_empty() && method == "SetLoadFields" {
                     let mut r = rec.borrow_mut();
-                    r.load.request = Some(Vec::new());
+                    r.load.replace_request(Some(Vec::new()));
                     r.load.empty_served = false;
                     return Ok(Value::Null);
                 }
