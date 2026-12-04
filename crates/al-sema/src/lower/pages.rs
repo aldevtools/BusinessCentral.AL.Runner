@@ -500,8 +500,8 @@ impl Lowerer<'_> {
             // the base's own control). With no base control on the variable the value reaches the run (W3RpExtRequestPage.al:850
             // Run_NoBaseControl_ReachesTheRun `noCtl=4 noCtlText=abc`, :250 `hidden=abc`). The other shapes: `ext_mirror`.
             let (mirror, assumed) = self.ext_mirror(&binding, raw.owner, (layout, sec), (globals, request_section));
-            if mirror {
-                props.push((ir::EXT_MIRROR_PROPERTY.to_string(), ir::PropVal::Lit("true".into())));
+            if let Some(mark) = mirror {
+                props.push((ir::EXT_MIRROR_PROPERTY.to_string(), ir::PropVal::Lit(mark.into())));
             }
             let assumed = assumed.filter(|a| !ext_assumes.borrow().contains(a));
             ext_assumes.borrow_mut().extend(assumed);
@@ -956,15 +956,18 @@ impl Lowerer<'_> {
         self.field_of(t, &f)
     }
 
-    /// Whether a control `sec` of `owner` with `binding` gets `ir::EXT_MIRROR_PROPERTY` (its value is dropped, it reads the
-    /// variable), and the assumption its shape runs under. Only a control of a reportextension that changes the run, bound to a
-    /// variable of the base report (`globals`, the request page `request_section`), is marked:
-    /// - a field control of the base in `layout` shows the variable too (W3RpExtRequestPage.al:359-364);
-    /// - no base control shows it: the controls of the run-changing extension with the lowest object id write it, and a control
-    ///   of a higher-id extension is marked (assumption `ext-request-control-unshown-base-variable`);
-    /// - no base control shows it and the variable's type is none of Integer and Text (W3RpExtRequestPage.al:850, :783) and
-    ///   Decimal, Date, Boolean, Option, Enum and Code (assumed as above), or an extension of another app has a control on it:
-    ///   marked, as main did.
+    /// The `ir::EXT_MIRROR_PROPERTY` value a control `sec` of `owner` with `binding` gets (none: the control writes its
+    /// variable), and the assumption its shape runs under. Only a control of a reportextension bound to a variable of the base
+    /// report (`globals`, the request page `request_section`) is marked. This one function decides which controls on such a
+    /// variable write it, for the mark and for the flag:
+    /// - a field control of the base in `layout` shows the variable too, or an extension of another app has a control on it, or
+    ///   the variable's type is none of Integer and Text (W3RpExtRequestPage.al:850, :783) and Decimal, Date, Boolean, Option,
+    ///   Enum and Code (assumed as below): main's answer, `ir::EXT_MIRROR_DROP` for an extension that changes the run
+    ///   (W3RpExtRequestPage.al:359-364), none for any other;
+    /// - otherwise the controls of the extension with the lowest object id among every extension with a control on the
+    ///   variable write it, whether or not either extension changes the run, and a control of a higher-id extension is
+    ///   `ir::EXT_MIRROR_DEAD` (assumption `ext-request-control-unshown-base-variable`, corpus PR 1927
+    ///   ReportExtRequestPageSharedVariable.al:839, :930 and corpus PR 1937 ReportExtRequestPageMixedMirror.al).
     ///
     /// Written and assumed: two controls on the variable, a type other than Integer and Text, a `SaveValues` request page.
     fn ext_mirror(
@@ -973,14 +976,15 @@ impl Lowerer<'_> {
         owner: Option<usize>,
         (layout, sec): (&crate::pages::Layout, &ast::Section),
         (globals, request_section): (&[ir::Slot], Option<&ast::Section>),
-    ) -> (bool, Option<al_builtins::assumptions::Assumption>) {
+    ) -> (Option<&'static str>, Option<al_builtins::assumptions::Assumption>) {
         let assumed = Some(al_builtins::assumptions::Assumption::ExtRequestControlUnshownBaseVariable);
         let (ir::Binding::BaseVar(slot), Some(e)) = (binding, owner) else {
-            return (false, None);
+            return (None, None);
         };
-        if !self.in_run_changing_report_ext(owner) {
-            return (false, None);
-        }
+        let main = (
+            self.in_run_changing_report_ext(owner).then_some(ir::EXT_MIRROR_DROP),
+            None,
+        );
         let source = |s: &ast::Section| s.args_raw().get(1).and_then(|a| crate::pages::plain_name(a));
         let var = source(sec);
         let on_var = |b: &&crate::pages::RawControl| {
@@ -991,18 +995,6 @@ impl Lowerer<'_> {
         };
         let others: Vec<&crate::pages::RawControl> = layout.controls.iter().filter(on_var).collect();
         let app = |x: usize| self.ws.objects[x].app;
-        if !others.iter().all(|b| b.owner.is_some_and(|x| app(x) == app(e))) {
-            return (true, None);
-        }
-        let id = |x: usize| self.ws.objects[x].id;
-        let lower = others.iter().any(|b| {
-            b.owner.is_some_and(|x| {
-                self.in_run_changing_report_ext(Some(x)) && id(x).zip(id(e)).is_some_and(|(a, b)| a < b)
-            })
-        });
-        if lower {
-            return (true, assumed);
-        }
         let ty = globals.get(*slot).map(|g| &g.ty);
         let pinned_type = matches!(ty, Some(RtType::Integer | RtType::Text(_)));
         let measured_type = matches!(
@@ -1016,11 +1008,21 @@ impl Lowerer<'_> {
                     | RtType::Code(_)
             )
         );
-        match (pinned_type, measured_type) {
-            (true, _) if others.len() == 1 && !super::ext_request_page::save_values(request_section) => (false, None),
-            (true, _) | (_, true) => (false, assumed),
-            _ => (true, None),
+        let one_app = others.iter().all(|b| b.owner.is_some_and(|x| app(x) == app(e)));
+        if !one_app || !(pinned_type || measured_type) {
+            return main;
         }
+        let id = |x: usize| self.ws.objects[x].id;
+        let lower = others
+            .iter()
+            .any(|b| b.owner.is_some_and(|x| id(x).zip(id(e)).is_some_and(|(a, b)| a < b)));
+        if lower {
+            return (Some(ir::EXT_MIRROR_DEAD), assumed);
+        }
+        if pinned_type && others.len() == 1 && !super::ext_request_page::save_values(request_section) {
+            return (None, None);
+        }
+        (None, assumed)
     }
 
     /// Whether `owner` is a reportextension that changes the run.

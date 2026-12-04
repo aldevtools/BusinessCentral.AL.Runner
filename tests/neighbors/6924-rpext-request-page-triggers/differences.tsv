@@ -11,3 +11,18 @@ NRX Mirror Order Neighbors::Shared_SeededByDeadControlName_SetsNothing	ASSUMED e
 NRX Mirror Order Neighbors::Order3_IdOrder_BeforeBaseAfter	ASSUMED ext-request-trigger-order (corpus PR 1927)
 NRX Mirror Order Neighbors::Shared_SetHigherIdControl_Dead	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1927) same value as main, now through the dead control of the higher id
 NRX Mirror Refused Neighbors::SharedSaved_OkClose_Refused	REFUSED a SaveValues request page that a reportextension changing the run extends, closed by OK
+NRX Mixed Mirror Neighbors::MixA_SetHiCtl_Dead	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Mixed Mirror Neighbors::MixA_SetLoCtl_Written	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Mixed Mirror Neighbors::MixA_RunRequestPage_SetHiCtl_ListedEmpty	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Mixed Mirror Neighbors::MixA_SeededByLoCtlName_SetsNothing	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Mixed Mirror Neighbors::MixA_SeededByHiCtlName_SetsNothing	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Mixed Mirror Neighbors::MixB_SetHiCtl_Dead	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Mixed Mirror Neighbors::MixB_SetLoCtl_Written	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Mixed Mirror Neighbors::MixB_RunRequestPage_SetHiCtl_ListedEmpty	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Mixed Mirror Neighbors::MixB_SeededByLoCtlName_SetsNothing	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Mixed Mirror Neighbors::MixB_SeededByHiCtlName_SetsNothing	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Mixed Mirror Neighbors::MixC_SetHiCtl_Dead	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Mixed Mirror Neighbors::MixC_SetLoCtl_Written	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Mixed Mirror Neighbors::MixC_RunRequestPage_SetHiCtl_ListedEmpty	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Mixed Mirror Neighbors::MixC_SeededByLoCtlName_SetsNothing	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)
+NRX Mixed Mirror Neighbors::MixC_SeededByHiCtlName_SetsNothing	ASSUMED ext-request-control-unshown-base-variable (corpus PR 1937 ReportExtRequestPageMixedMirror.al)

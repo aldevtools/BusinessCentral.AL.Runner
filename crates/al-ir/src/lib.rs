@@ -1468,9 +1468,16 @@ impl Binding {
     }
 }
 
-/// The property that marks a control of a reportextension that changes the run, bound to a variable of the base report: a
-/// value set through the control is dropped.
+/// The property that marks a control of a reportextension bound to a variable of the base report: a value set through the
+/// control is dropped. Its value says why (al-sema `ext_mirror`): `EXT_MIRROR_DROP` or `EXT_MIRROR_DEAD`.
 pub const EXT_MIRROR_PROPERTY: &str = "__ext_mirror";
+
+/// `EXT_MIRROR_PROPERTY` of a control of a reportextension that changes the run.
+pub const EXT_MIRROR_DROP: &str = "true";
+
+/// `EXT_MIRROR_PROPERTY` of a control on a variable of the base that no control of the base shows, dead because an extension
+/// with a lower object id has a control on the variable that writes it.
+pub const EXT_MIRROR_DEAD: &str = "dead";
 
 /// The property under which a report's `properties` keep its request page's own `Caption` as written (the report's `Caption`,
 /// when it declares one, wins under `Caption`). `RequestOptionsPage.Caption` reads it (al-vm `reports.rs`).

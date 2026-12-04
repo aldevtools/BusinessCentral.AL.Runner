@@ -1533,34 +1533,39 @@ fn option_field(name: &str, text: &str) -> String {
     }
 }
 
-/// For a mirror-marked control `c` of a reportextension on a variable of the base report (al-sema `ext_mirror`) that no control of
-/// the base shows: `Some(true)` when it is dead because a control of an extension with a lower id writes the variable (assumption
-/// `ext-request-control-unshown-base-variable`, corpus PR 1927 ReportExtRequestPageSharedVariable.al:839, :930), `Some(false)` when
-/// every control on the variable keeps the drop (a type or apps not measured). `None` for any other control.
+/// For a mirror-marked control `c` of a reportextension on a variable of the base report that no control of the base shows:
+/// `Some(true)` when al-sema `ext_mirror` marked it dead (`ir::EXT_MIRROR_DEAD`, assumption
+/// `ext-request-control-unshown-base-variable`), `Some(false)` when it keeps main's drop (a type or apps not measured). `None`
+/// for any other control.
 fn unshown_mirror(page: &ir::Page, c: &ir::Control) -> Option<bool> {
-    let mirror = |x: &ir::Control| x.props.iter().any(|(n, _)| n == ir::EXT_MIRROR_PROPERTY);
     let ir::Binding::BaseVar(slot) = c.binding else {
         return None;
     };
+    let (_, mark) = c.props.iter().find(|(n, _)| n == ir::EXT_MIRROR_PROPERTY)?;
     let shown = page
         .controls
         .iter()
         .any(|b| b.owner.is_none() && matches!(b.binding, ir::Binding::Var(s) if s == slot));
-    if shown || !mirror(c) {
+    if shown {
         return None;
     }
-    Some(
-        page.controls
-            .iter()
-            .any(|b| matches!(b.binding, ir::Binding::BaseVar(s) if s == slot) && !mirror(b)),
-    )
+    Some(matches!(mark, ir::PropVal::Lit(v) if v == ir::EXT_MIRROR_DEAD))
 }
 
-/// A field control named `name` that `unshown_mirror` finds dead: a parameters text that names it sets nothing.
+/// A field control named `name` on a variable of the base that `ext_mirror` shares between extensions (a control on it is
+/// dead): a parameters text that names it sets nothing, the writing control as well as a dead one (corpus PR 1937
+/// ReportExtRequestPageMixedMirror.al, `SeededByLoCtlName`, `SeededByHiCtlName`).
 fn dead_ext_control_named(page: &ir::Page, name: &str) -> bool {
-    page.controls
-        .iter()
-        .any(|c| c.kind == ir::ControlKind::Field && c.name == name && unshown_mirror(page, c) == Some(true))
+    let dead_on = |slot: usize| {
+        page.controls
+            .iter()
+            .any(|d| matches!(d.binding, ir::Binding::BaseVar(s) if s == slot) && unshown_mirror(page, d) == Some(true))
+    };
+    page.controls.iter().any(|c| {
+        c.kind == ir::ControlKind::Field
+            && c.name == name
+            && matches!(c.binding, ir::Binding::BaseVar(slot) if dead_on(slot))
+    })
 }
 
 #[cfg(test)]
