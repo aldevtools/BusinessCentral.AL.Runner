@@ -1,0 +1,10 @@
+{
+  "id": "69240000-7a11-4c5e-9b01-000000000002",
+  "name": "Neighbors RpExt SaveValues Mixed",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [{ "from": 71300, "to": 71349 }]
+}
