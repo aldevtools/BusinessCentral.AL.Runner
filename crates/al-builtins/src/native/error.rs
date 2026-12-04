@@ -29,9 +29,58 @@ pub struct AlError {
     /// clean. Set only for a key value Evaluate into a RecordId rejects where main rejected the text too (al-vm
     /// `recordid_key_values.rs` `measured_key_values`, `refs.rs` `evaluate_record_id_text` on the number path).
     pub read_hits: crate::assumptions::HitBits,
+    /// Where each line of `call_stack` stood, in the same order: al-vm `callstack.rs` pushes a frame where it pushes a
+    /// line ([`AlError::push_frame`]). AL code cannot read it; tools get each frame's file, line and column from it
+    /// (issue 9985).
+    pub frames: ErrorFrames,
+}
+
+/// The frames of an error ([`AlError::frames`]), innermost first: boxed, and nothing until the first frame, so an error
+/// that never unwinds pays one pointer. They are tooling data AL code cannot read, so they take no part in the error's
+/// equality (two errors that differ only in their frames are equal: the background-task code compares errors to decide
+/// whether a later last-error read is flagged, `pages/background.rs`), and their `Debug` shows how many there are, not
+/// the numbers: those are indexes of one compile, and an error prints the same from two compiles of the same code.
+#[derive(Clone, Default)]
+#[allow(
+    clippy::box_collection,
+    reason = "the box keeps the field one pointer wide on every AlError; a Vec alone is three"
+)]
+pub struct ErrorFrames(Option<Box<Vec<ErrorFrame>>>);
+
+impl PartialEq for ErrorFrames {
+    fn eq(&self, _: &ErrorFrames) -> bool {
+        true
+    }
+}
+
+impl Eq for ErrorFrames {}
+
+impl std::fmt::Debug for ErrorFrames {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ErrorFrames({})", self.0.as_ref().map_or(0, |v| v.len()))
+    }
+}
+
+/// One frame of an error's call stack ([`AlError::frames`]): routine `routine` of object `object` (indexes of the
+/// program's objects and of that object's routines) at statement position `pos` (the statement that was running).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ErrorFrame {
+    pub object: u32,
+    pub routine: u32,
+    pub pos: u32,
 }
 
 impl AlError {
+    /// The frames of the error's call stack ([`AlError::frames`]), innermost first.
+    pub fn frames(&self) -> &[ErrorFrame] {
+        self.frames.0.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    /// Adds the next frame, outward, of the error's call stack.
+    pub fn push_frame(&mut self, frame: ErrorFrame) {
+        self.frames.0.get_or_insert_with(Default::default).push(frame);
+    }
+
     /// Marks the assumptions of `read_hits`: every reader of the last error (`GetLastErrorText`, `GetLastErrorCode`,
     /// `GetLastErrorCallStack`, `GetLastErrorObject`) calls it.
     pub fn mark_read(&self) {
@@ -223,5 +272,39 @@ impl Signal {
     #[inline(never)]
     pub fn unsupported(what: impl Into<Refusal>) -> Signal {
         Signal::Unsupported(what.into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Issue 9985: an error's frames cost one pointer and no allocation until it unwinds, and `Signal` (what moves through
+    /// every `Result` of the VM) does not grow with `AlError`, which it boxes. Measured on 64-bit: `AlError` 176 bytes
+    /// before the field, 184 with it; `Signal` 40 both times.
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn the_frames_cost_one_pointer_and_signal_keeps_its_size() {
+        assert_eq!(std::mem::size_of::<ErrorFrames>(), 8);
+        assert_eq!(std::mem::size_of::<Signal>(), 40);
+        assert!(AlError::default().frames().is_empty());
+    }
+
+    /// Issue 9985, review: two errors that differ only in their frames are equal. AL code cannot read the frames, and
+    /// the background-task code compares two errors to decide whether a later last-error read is flagged.
+    #[test]
+    fn errors_that_differ_only_in_their_frames_are_equal() {
+        let frame = |pos| ErrorFrame {
+            object: 1,
+            routine: 0,
+            pos,
+        };
+        let (mut a, mut b) = (AlError::default(), AlError::default());
+        a.push_frame(frame(3));
+        b.push_frame(frame(7));
+        assert_eq!(a, b);
+        assert_eq!(a, AlError::default());
+        b.message = "boom".into();
+        assert_ne!(a, b);
     }
 }
