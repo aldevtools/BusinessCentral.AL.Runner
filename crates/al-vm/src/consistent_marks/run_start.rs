@@ -12,6 +12,7 @@
 use super::page_args::ArgFields;
 use super::{ConsistentMark, MarkState};
 use crate::Session;
+use al_builtins::filter::FieldFilter;
 use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, Value};
 
@@ -35,7 +36,7 @@ fn measured_arg(r: &RecordState, marked: u32, fields: &ArgFields) -> bool {
     let filters = match r.filters.as_slice() {
         [] => true,
         [a, b] => {
-            let one = |f: &al_builtins::filter::FieldFilter| f.group == 0 && fields.one_value(f);
+            let one = |f: &FieldFilter| f.group == 0 && fields.one_value(f);
             one(a) && one(b) && fields.key_field(a) && fields.other_than_key(b)
         }
         _ => false,
