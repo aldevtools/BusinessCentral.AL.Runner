@@ -1464,15 +1464,15 @@ impl Session {
         let Ok(table) = self.table(&self.page_rec(st)) else {
             return false;
         };
-        let code_ok = self.literal_relation_walk_only(st);
+        let walk_only = self.literal_relation_walk_only(st);
         let engine = self.engine();
         idx != landing
             && page_of(&engine, st).controls.get(idx).is_some_and(|c| {
-                Self::literal_relation_write_into(code_ok, &c.name)
+                Self::literal_relation_write_into(walk_only, &c.name)
                     && match c.prop("tablerelation") {
                         Some(_) => {
                             Self::coded_related_value_field(&engine, c, &table)
-                                || Self::coded_later_related_with_code(&engine, c, &table, code_ok)
+                                || Self::coded_later_related_with_code(&engine, c, &table, walk_only)
                         }
                         None => Self::later_value_field(&engine, c, &table),
                     }

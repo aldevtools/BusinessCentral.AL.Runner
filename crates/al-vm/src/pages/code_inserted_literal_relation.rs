@@ -403,8 +403,9 @@ impl Session {
 
     /// Whether a SetValue after the landing into the control named `name` is measured, `walk_only` being
     /// `literal_relation_walk_only` of its host: on such a page only a SetValue into the Value control, the one control
-    /// the cells of 1901, 1923 and 1964 to 1967 type into after Name (1901 LT NT8 :2068, LT NT9 :2680; 1923 LT RF0 :9769;
-    /// 1964 LT TF0 :10424). Typing into any other control is refused: Shown with its own OnValidate
+    /// the cells of 1901, 1923 and 1964 to 1967 type into after Name (ListNewLineExtraCodeCodedSortedViewLiteralRelation.al
+    /// LT NT8 :2068 and LT NT9 :2680, ListNewLineExtraCodeCodedSortedViewLiteralRelationShapes.al LT RF0 :9769,
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelationLaterShapes.al LT TF0 :10424). Typing into any other control is refused: Shown with its own OnValidate
     /// (MainParityNeighbors.al LT ZT1 :14974 to LT ZW1 :15409), and a control without code, Note (LT ZX1 :15541) and
     /// Remark (LT ZY1 :15673). Any other page keeps main's rules.
     pub(super) fn literal_relation_write_into(walk_only: bool, name: &str) -> bool {
