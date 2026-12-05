@@ -198,8 +198,8 @@ fn never_temporal(v: &Value) -> bool {
 /// holds it while the call runs (`Ctx::written_arg`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WrittenArg {
-    /// `FieldRef.Value(X)` or `FieldRef.Value := X`, `X` of static type Integer (`FieldRef.ValueInteger#1`,
-    /// `FieldRef.ValueIntegerAssign#1`).
+    /// `FieldRef.Value(X)` or `FieldRef.Value := X`, `X` a local variable or by-value parameter of static type Integer
+    /// (`FieldRef.ValueInteger#1`).
     FieldRefValueInteger,
     /// The same, `X` of static type Variant (`FieldRef.ValueVariant#1`).
     FieldRefValueVariant,

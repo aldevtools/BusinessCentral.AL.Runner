@@ -144,6 +144,8 @@ codeunit 50331 "FND Tests"
     var
         Lib: Codeunit "FND Lib";
         GRow: Record "FND Row";
+        GRR: RecordRef;
+        GI: Integer;
 
     // The cells' TryFunctions (FvcIntegerIntoDateRecordStates.al:39-47, FvcTemporalIntoNumberPlaces.al:694-702, :787-795).
     [TryFunction]
@@ -195,21 +197,6 @@ codeunit 50331 "FND Tests"
         FR := RR.Field(2);
         ClearLastError();
         Ok := TryInt(FR, 'assign', 1);
-        Lib.Check(Ok, Lib.DateText('1'), FR, '');
-    end;
-
-    // A literal is a typed Integer too.
-    [Test]
-    procedure Literal1_ValueCall()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        Ok: Boolean;
-    begin
-        RR.Open(Database::"FND Row");
-        FR := RR.Field(2);
-        ClearLastError();
-        Ok := TryLiteral(FR);
         Lib.Check(Ok, Lib.DateText('1'), FR, '');
     end;
 
@@ -555,16 +542,18 @@ codeunit 50331 "FND Tests"
         Lib.Expect(Lib.DateText('31'));
     end;
 
-    // The same with a literal, a typed Integer too.
+    // The same as a test of its own; Unmeasured_Int1_TestMethodCalledAsHelper calls it as a procedure.
     [Test]
-    procedure Int1_SameFrame()
+    procedure Int1_HelperTestMethod()
     var
         RR: RecordRef;
         FR: FieldRef;
+        I: Integer;
     begin
         RR.Open(Database::"FND Row");
         FR := RR.Field(2);
-        asserterror FR.Value := 1;
+        I := 1;
+        asserterror FR.Value(I);
         Lib.Expect(Lib.DateText('1'));
     end;
 
@@ -1239,6 +1228,134 @@ codeunit 50331 "FND Tests"
             Error('x');
         end;
         Lib.Expect(Lib.DateText('1'));
+    end;
+
+    // The issue's asserterror inside an asserterror block begun before the Open, the cell in a [Test] method another test
+    // calls, the write alone in a begin end block, a global RecordRef.
+    [Test]
+    procedure Unmeasured_Int1_NestedOpenInsideOuter()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        I := 1;
+        asserterror begin
+            RR.Open(Database::"FND Row");
+            FR := RR.Field(2);
+            asserterror FR.Value(I);
+            Error('outer');
+        end;
+        Lib.Expect('outer');
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_TestMethodCalledAsHelper()
+    var
+    begin
+        Int1_HelperTestMethod();
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_AssertErrorBlockOneWrite()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        I := 1;
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror begin
+            FR.Value(I);
+        end;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_GlobalRecordRef()
+    var
+        FR: FieldRef;
+        I: Integer;
+    begin
+        I := 1;
+        GRR.Open(Database::"FND Row");
+        FR := GRR.Field(2);
+        asserterror FR.Value(I);
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    // A value no cell wrote: a literal, an expression, a global, a variable holding 7 as the first write.
+    [Test]
+    procedure Unmeasured_Literal1_ValueCall()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Ok: Boolean;
+    begin
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryLiteral(FR);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_SameFrame()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := 1;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_ExpressionOperand()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        I := 1;
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value(I + 0);
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_GlobalOperand()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        GI := 1;
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := GI;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_FirstWriteVariable()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Seven: Integer;
+        Ok: Boolean;
+    begin
+        Seven := 7;
+        RR.Open(Database::"FND Row");
+        Other := RR.Field(7);
+        Other.Value := Seven;
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
     end;
 
     // Values and calls no cell measured in that state.

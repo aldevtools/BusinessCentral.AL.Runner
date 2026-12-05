@@ -894,6 +894,17 @@ impl Lowerer<'_> {
         out
     }
 
+    /// `asserterror` with its statement `body`.
+    fn assert_error_stmt(&mut self, body: Option<&SyntaxNode>) -> ir::Stmt {
+        let block = body.is_some_and(|k| k.kind() == SyntaxKind::Block);
+        let mut stmts = self.stmt_or_empty(body);
+        if block {
+            plain_fieldref_value_writes(&mut stmts);
+        }
+        refuse_assert_error_leaves(&mut stmts, false);
+        ir::Stmt::AssertError(stmts)
+    }
+
     pub(crate) fn stmt_or_empty(&mut self, n: Option<&SyntaxNode>) -> Vec<ir::Stmt> {
         n.map(|n| self.stmt(n)).unwrap_or_default()
     }
@@ -1324,11 +1335,7 @@ impl Lowerer<'_> {
             },
             BreakStmt => Ok(ir::Stmt::Break),
             ContinueStmt => self.continue_stmt(),
-            AssertErrorStmt => {
-                let mut body = self.stmt_or_empty(kids.first());
-                refuse_assert_error_leaves(&mut body, false);
-                Ok(ir::Stmt::AssertError(body))
-            }
+            AssertErrorStmt => Ok(self.assert_error_stmt(kids.first())),
             other => Err(format!("statement {other:?} is not lowered yet")),
         };
         match r {
@@ -2533,6 +2540,20 @@ fn subscriber_publisher_parts(text: &str) -> Option<Vec<String>> {
         return (is_ident && parts.iter().all(|p| !p.is_empty())).then_some(parts);
     }
     (text.bytes().all(|b| b.is_ascii_digit()) && text.parse::<u32>().is_ok()).then(|| vec![text.to_string()])
+}
+
+/// The `FieldRef.Value` writes of an `asserterror begin ... end` block run as `FieldRef.Value#1`: corpus PR 1984 measured the
+/// bare statement (`asserterror FR0.Value(X);`, FvcIntegerIntoDateAssertError.al:48), and a block lowers to the same
+/// statements, so only the id tells al-vm `fieldref_reach` the two forms apart (`Lowerer::fieldref_value_written_id`).
+fn plain_fieldref_value_writes(body: &mut [ir::Stmt]) {
+    use al_builtins::builtin_id::ids::FIELDREF_VALUE_1;
+    for s in body.iter_mut() {
+        if let ir::Stmt::Expr(ir::Expr::Builtin { id, .. }) = s
+            && id.written_base() == FIELDREF_VALUE_1
+        {
+            *id = FIELDREF_VALUE_1;
+        }
+    }
 }
 
 /// Replaces each statement of `body`, the body of an `asserterror`, that leaves it by a refusal that is raised when the

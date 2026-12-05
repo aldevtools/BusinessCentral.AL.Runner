@@ -395,17 +395,33 @@ impl Lowerer<'_> {
     }
 
     /// The id for the `FieldRef.Value#1` setter (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`, `assign`) by the static type
-    /// of `value` and the form: `FieldRef.ValueInteger#1` for an Integer by `Value(X)`, `FieldRef.ValueIntegerAssign#1` for an
-    /// Integer by `:=`, `FieldRef.ValueVariant#1` for a Variant by either form, `FieldRef.ValueDateAssign#1` for a Date by `:=`.
-    /// Each writes as `FieldRef.Value#1` does. They tell al-builtins `fieldref_variant_cells::integer_into_date_field` how the
-    /// value was written (the run-time value of a Variant holding an Integer is that Integer), and al-vm `fieldref_reach` which
-    /// form a first write took: corpus PR 1979 writes its first field by `:=` (FvcIntegerIntoDateRecordStates.al:104-115).
+    /// and the form of `value`, as the cells write it (issue 9264):
+    /// - `FieldRef.ValueInteger#1` and `FieldRef.ValueVariant#1`: an Integer or a Variant named by a local variable or a
+    ///   by-value parameter of the routine, by either form (the parameter `X` of FvcIntegerIntoDateRecordStates.al:39-47,
+    ///   the local `X` of FvcIntegerIntoDateAssertError.al:40, :48, :115). They tell al-builtins
+    ///   `fieldref_variant_cells::integer_into_date_field` how the value was written: only lowering knows that, since the
+    ///   run-time value of a Variant holding an Integer is that Integer.
+    /// - `FieldRef.ValueIntegerAssign#1` and `FieldRef.ValueDateAssign#1`: an Integer or a Date literal by `:=`, the first
+    ///   write of FvcIntegerIntoDateRecordStates.al:106-108 and :112-114; they mark that write for al-vm `fieldref_reach` and
+    ///   tell the cells nothing.
+    ///
+    /// Each writes as `FieldRef.Value#1` does; every other operand (a literal by `Value(X)`, an expression, a global, a `var`
+    /// parameter, a field, a call) keeps `FieldRef.Value#1`.
     pub(super) fn fieldref_value_written_id(&self, value: &SyntaxNode, assign: bool) -> Option<&'static str> {
-        match (self.ty_of(value), assign) {
-            (Ty::Integer, false) => Some("FieldRef.ValueInteger#1"),
-            (Ty::Integer, true) => Some("FieldRef.ValueIntegerAssign#1"),
-            (Ty::Variant, _) => Some("FieldRef.ValueVariant#1"),
-            (Ty::Date, true) => Some("FieldRef.ValueDateAssign#1"),
+        let declared = |n: &String| self.local_var_section_names.contains(n.as_str());
+        let by_value = |n: &String| {
+            self.locals
+                .get(n)
+                .is_some_and(|&l| self.var_params.get(l) == Some(&false))
+        };
+        let local = value.kind() == SyntaxKind::NameRef
+            && matches!(self.res(value), Some(Res::Local(n)) if declared(n) || by_value(n));
+        let literal = value.kind() == SyntaxKind::Literal;
+        match (self.ty_of(value), local, literal, assign) {
+            (Ty::Integer, true, _, _) => Some("FieldRef.ValueInteger#1"),
+            (Ty::Variant, true, _, _) => Some("FieldRef.ValueVariant#1"),
+            (Ty::Integer, _, true, true) => Some("FieldRef.ValueIntegerAssign#1"),
+            (Ty::Date, _, true, true) => Some("FieldRef.ValueDateAssign#1"),
             _ => None,
         }
     }

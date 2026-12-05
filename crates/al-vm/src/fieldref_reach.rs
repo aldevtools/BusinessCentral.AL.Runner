@@ -72,9 +72,10 @@ pub(crate) enum ReachOperand {
     /// The `FieldRef.Value` receiver is a parameter the routine got by `var` (`FR` of `TryInt(var FR: FieldRef; ...)`,
     /// FvcIntegerIntoDateRecordStates.al:39-47).
     VarParameter,
-    /// The operand is a declared local variable of a codeunit procedure (`blob_transfer::measured_local`): the source of a
-    /// `RecordRef.GetTable` (`Row`, `Fetched` and `V` of :60-66), the receiver of a `FieldRef.Value` (`FR0` of
-    /// FvcIntegerIntoDateAssertError.al:37, corpus PR 1984).
+    /// The operand is a declared local variable of a codeunit procedure (`blob_transfer::measured_local`): the RecordRef of
+    /// a `RecordRef.Open(Table)` (`RR` of :63, FvcTemporalIntoNumberPlaces.al:710 and :803, `RR0` of
+    /// FvcIntegerIntoDateAssertError.al:34, corpus PR 1984), the RecordRef and the source of a `RecordRef.GetTable` (`RR`,
+    /// and `Row`, `Fetched` or `V` of :60-66), the receiver of a `FieldRef.Value` (`FR0` of FvcIntegerIntoDateAssertError.al:37).
     DeclaredLocal,
 }
 
@@ -82,23 +83,25 @@ pub(crate) enum ReachOperand {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WriteCall {
     /// A TryFunction of the same object whose result its caller uses, the one call since the state was built, made from the
-    /// routine that built it, writing through the FieldRef parameter it got by `var` (FvcIntegerIntoDateRecordStates.al:39-47
+    /// routine that built it with no more `asserterror` bodies running than when it built it, writing through the FieldRef
+    /// parameter it got by `var` (FvcIntegerIntoDateRecordStates.al:39-47
     /// and :119 `Ok := TryInt(FR, Call, 1)`;
     /// FvcTemporalIntoNumberPlaces.al:694-702 and :718, :787-795 and :811).
     UsedTry,
-    /// The write is the one statement of an `asserterror` in the `[Test]` method that opened the RecordRef, no call made since,
-    /// no TryFunction call running, through a declared local FieldRef (corpus PR 1984, FvcIntegerIntoDateAssertError.al:44-48,
-    /// the writes at :48, :56, :64, :115, :123, :131, :182, :190, :198, :249, :257 and :265).
+    /// The write is the one statement of an `asserterror` in the `[Test]` method the test runner called, which opened the
+    /// RecordRef with no `asserterror` running, no call made since, no TryFunction call running, through a declared local
+    /// FieldRef (corpus PR 1984, FvcIntegerIntoDateAssertError.al:44-48, the writes at :48, :56, :64, :115, :123, :131, :182,
+    /// :190, :198, :249, :257 and :265).
     OwnAssert,
 }
 
 /// The first write of a way that writes one field before the measured write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FirstWrite {
-    /// `Other := RR.Field(2); Other.Value := 7;`: the Integer 7, statically an Integer, by `:=` into a Normal Integer field
+    /// `Other := RR.Field(2); Other.Value := 7;`: the Integer literal 7 by `:=` into a Normal Integer field
     /// outside the key (FvcIntegerIntoDateRecordStates.al:106-108 `otherfield`).
     IntegerSeven,
-    /// `Other := RR.Field(5); Other.Value := 20260115D;`: the Date 2026-01-15, statically a Date, by `:=` into the Date field
+    /// `Other := RR.Field(5); Other.Value := 20260115D;`: the Date literal 2026-01-15 by `:=` into the Date field
     /// the measured write then writes (:112-114 `samefield`).
     DateSameField,
 }
@@ -120,8 +123,9 @@ impl After {
 }
 
 /// A measured way from the Open or GetTable to the write: the builtins between, in order, by the id lowering gave each (so
-/// the first write's static type and form are part of it: `FieldRef.ValueIntegerAssign#1` is `FR.Value := X` with `X` an
-/// Integer, `FieldRef.ValueDateAssign#1` the same with a Date; `FR.Value(X)` and a Variant or any other type are other ids),
+/// the first write's operand and form are part of it: `FieldRef.ValueIntegerAssign#1` is `FR.Value := X` with `X` an Integer
+/// literal, `FieldRef.ValueDateAssign#1` the same with a Date literal; `FR.Value(X)`, a variable or any other operand are
+/// other ids, al-sema `Lowerer::fieldref_value_written_id`),
 /// the call the write runs in, the first write, and the record states the cells took it after.
 struct Way {
     steps: &'static [BuiltinId],
@@ -210,6 +214,12 @@ fn local_operand(a: &crate::ir::Arg) -> Option<usize> {
     }
 }
 
+/// `RecordRef.Open(Table)` by table number, the overload every cell calls (`RR.Open(Database::"LT FVR Row")`,
+/// FvcIntegerIntoDateRecordStates.al:70; FvcTemporalIntoNumberPlaces.al:714; FvcIntegerIntoDateAssertError.al:46).
+fn open(id: BuiltinId) -> bool {
+    id == ids::RECORDREF_OPEN_2
+}
+
 /// `RecordRef.GetTable` of a Record, or of a Variant (`RR.GetTable(V)`, FvcIntegerIntoDateRecordStates.al:74-78).
 fn gettable(id: BuiltinId) -> bool {
     matches!(id, ids::RECORDREF_GETTABLE_1 | ids::RECORDREF_GETTABLEVARIANT_1)
@@ -270,9 +280,10 @@ fn measured_table(t: &TableDef) -> bool {
 
 impl Session {
     /// For builtin `id` the frame `f` runs, which operand this module reads it has (`None`: it reads none):
-    /// - the source `first` of a `RecordRef.GetTable` is a declared local variable of a codeunit procedure, as `Row`,
-    ///   `Fetched` and `V` of FvcIntegerIntoDateRecordStates.al:60-66 are: a parameter, a global, a return value or an
-    ///   expression is [`ReachOperand::Other`];
+    /// - the `receiver` of a `RecordRef.Open(Table)` is a declared local variable of a codeunit procedure, as `RR` of
+    ///   FvcIntegerIntoDateRecordStates.al:63 is; for a `RecordRef.GetTable` the `receiver` and the source `first` both
+    ///   are, as `RR` and `Row`, `Fetched` and `V` of :60-66 are: a parameter, a global, a return value or an expression is
+    ///   [`ReachOperand::Other`];
     /// - the `receiver` of a `FieldRef.Value` call is a parameter the routine got by `var`, as `FR` of `TryInt(var FR:
     ///   FieldRef; ...)` is (:39-47), or a declared local variable of a codeunit procedure, as `FR0` of
     ///   FvcIntegerIntoDateAssertError.al:37 is: a global or a parameter passed by value is [`ReachOperand::Other`].
@@ -283,12 +294,8 @@ impl Session {
         first: Option<&crate::ir::Arg>,
         f: &crate::Frame,
     ) -> Option<ReachOperand> {
-        let (gettable, value) = (gettable(id), id.written_base() == ids::FIELDREF_VALUE_1);
-        let operand = match (gettable, value) {
-            (true, _) => first,
-            (_, true) => receiver,
-            _ => return None,
-        };
+        let (open, gettable, value) = (open(id), gettable(id), id.written_base() == ids::FIELDREF_VALUE_1);
+        (open || gettable || value).then_some(())?;
         let object = &self.engine.program.objects[f.object];
         let r = &object.routines[f.routine];
         let declared = |l: usize| {
@@ -298,18 +305,24 @@ impl Session {
             ) == (true, true)
         };
         let var_param = |l: usize| (value, l < r.params, r.by_var.get(l)) == (true, true, Some(&true));
-        Some(match operand.and_then(local_operand) {
+        let class = |a: Option<&crate::ir::Arg>| match a.and_then(local_operand) {
             Some(l) if var_param(l) => ReachOperand::VarParameter,
             Some(l) if declared(l) => ReachOperand::DeclaredLocal,
             _ => ReachOperand::Other,
+        };
+        Some(match (gettable, class(receiver)) {
+            (true, ReachOperand::DeclaredLocal) => class(first),
+            (true, _) => ReachOperand::Other,
+            (false, operand) => operand,
         })
     }
 
     /// The way RecordRef `method` on `lib` with `args` reaches its buffer, worked out before it runs (`Session::recordref_op`
     /// sets the slot if it answers Ok): `Open(Table)` on a RecordRef that is not open (FvcIntegerIntoDateRecordStates.al:70-71;
-    /// FvcTemporalIntoNumberPlaces.al:714-721 closes and opens again) and `GetTable(Row)` on one never opened (:72-103), run
-    /// by a procedure of a codeunit that is no trigger, as `Cell`, `CellsInt` and `CellsVar` are. `None` for every other
-    /// method: the trail decides what it does to the slot.
+    /// FvcTemporalIntoNumberPlaces.al:714-721 closes and opens again) and `GetTable(Row)` on one never opened (:72-103), on a
+    /// RecordRef that is a declared local ([`Session::reach_operand_measured`]) of a procedure of a codeunit that is no
+    /// trigger, as `Cell`, `CellsInt` and `CellsVar` are. `None` for every other method: the trail decides what it does to
+    /// the slot.
     pub(crate) fn recordref_reach(&mut self, method: &str, lib: &Lib, args: &[Value]) -> Option<Reach> {
         let never_opened = match &*lib.borrow() {
             LibraryValue::Empty => Some(true),
@@ -322,6 +335,7 @@ impl Session {
             ("GetTable", 1, Some(true)) => self.gettable_reach(args),
             _ => None,
         }?;
+        (self.reach_operand == ReachOperand::DeclaredLocal).then_some(())?;
         let (object, routine) = (*self.frames.last()?, self.call_stack.last()?.routine);
         let o = &self.engine.program.objects[object];
         ((o.kind, o.routines[routine].is_trigger) == (al_ir::ObjKind::Codeunit, false)).then_some(reach)
@@ -366,15 +380,14 @@ impl Session {
         }
     }
 
-    /// The way `RecordRef.GetTable(args[0])` reaches its buffer, when the source is a variable of the calling routine's `var`
-    /// section ([`Session::reach_operand_measured`]) that holds a Record in a measured state; no other source is. Through a
+    /// The way `RecordRef.GetTable(args[0])` reaches its buffer, when the source (a variable of the calling routine's `var`
+    /// section, [`Session::recordref_reach`] checks) holds a Record in a measured state; no other source is. Through a
     /// Variant only the never-used state was measured (FvcIntegerIntoDateRecordStates.al:74-78 `gettable_var`); a Variant that
     /// holds a RecordRef is no Record.
     fn gettable_reach(&mut self, args: &[Value]) -> Option<Reach> {
         let Some(Value::Record(src)) = args.first() else {
             return None;
         };
-        (self.reach_operand == ReachOperand::DeclaredLocal).then_some(())?;
         let through_variant = self.variant_refs.get_table;
         let t = self.table(src).ok().filter(|t| measured_table(t))?;
         let initial = self.initial_fields(src.borrow().table as usize);
@@ -457,21 +470,26 @@ impl Session {
         let now = (self.call_stack.len(), self.calls_made, self.frames.last().copied());
         match call {
             WriteCall::UsedTry => {
-                (now, self.in_own_used_try(), self.reach_operand)
-                    == (
-                        (slot.depth + 1, slot.calls_made + 1, Some(slot.object)),
-                        true,
-                        ReachOperand::VarParameter,
-                    )
+                (
+                    now,
+                    self.tx.assert_frames.len(),
+                    self.in_own_used_try(),
+                    self.reach_operand,
+                ) == (
+                    (slot.depth + 1, slot.calls_made + 1, Some(slot.object)),
+                    slot.asserts,
+                    true,
+                    ReachOperand::VarParameter,
+                )
             }
             WriteCall::OwnAssert => {
-                let asserts = slot.asserts + 1;
                 let test_method = self
                     .call_stack
                     .last()
                     .is_some_and(|c| self.is_test_method(slot.object, c.routine));
                 (
                     now,
+                    (slot.depth, slot.asserts),
                     (
                         self.tx.assert_frames.len(),
                         self.tx.assert_frames.last().copied(),
@@ -481,7 +499,8 @@ impl Session {
                     self.reach_operand,
                 ) == (
                     (slot.depth, slot.calls_made, Some(slot.object)),
-                    (asserts, Some(slot.depth), Some(asserts)),
+                    (self.test_frame_base() + 1, 0),
+                    (1, Some(slot.depth), Some(1)),
                     (true, true),
                     ReachOperand::DeclaredLocal,
                 )

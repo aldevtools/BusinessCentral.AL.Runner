@@ -79,7 +79,7 @@ codeunit 50771 ByValue {
 codeunit 50773 AssertT
 {
     Subtype = Test;
-    var GFR: FieldRef;
+    var GFR: FieldRef; GRR: RecordRef; GI: Integer;
     [Test]
     procedure Cell(Call: Text; X: Integer; Typed: Boolean): Text
     var Row: Record IntoDateRow; RR: RecordRef; FR: FieldRef; V: Variant;
@@ -105,6 +105,17 @@ codeunit 50773 AssertT
     local procedure WriteIn(var F: FieldRef; X: Integer)
     begin
         asserterror F.Value(X);
+    end;
+    // A cell's statements in a [Test] method another [Test] method calls as a helper.
+    [Test]
+    procedure Opener(): Text
+    var RR: RecordRef; FR: FieldRef; I: Integer;
+    begin
+        I := 1;
+        RR.Open(Database::IntoDateRow);
+        FR := RR.Field(2);
+        asserterror FR.Value(I);
+        exit(GetLastErrorText());
     end;
     // Shapes next to the cells: each keeps main's refusal.
     [Test]
@@ -174,12 +185,68 @@ codeunit 50773 AssertT
                     FR := RR.Field(2);
                     asserterror FR.Value(I);
                 end;
+            'nested_open_inside_outer':
+                asserterror begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    asserterror FR.Value(I);
+                    Error('outer');
+                end;
+            'test_method_as_helper':
+                exit(Opener());
+            'global_recordref':
+                begin
+                    GRR.Open(Database::IntoDateRow);
+                    FR := GRR.Field(2);
+                    asserterror FR.Value(I);
+                end;
+            'block_one_write':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    asserterror begin
+                        FR.Value(I);
+                    end;
+                end;
+            'literal_value', 'literal_assign', 'expression', 'global_integer', 'record_field', 'parens':
+                begin
+                    Row.N := 1;
+                    GI := 1;
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    case Shape of
+                        'literal_value': asserterror FR.Value(1);
+                        'literal_assign': asserterror FR.Value := 1;
+                        'expression': asserterror FR.Value(I + 0);
+                        'global_integer': asserterror FR.Value(GI);
+                        'record_field': asserterror FR.Value := Row.N;
+                        'parens': asserterror FR.Value((I));
+                    end;
+                end;
+            // Statements before the Open that leave nothing the fresh Open's buffer or the write reads: served.
+            'after_asserterror', 'after_commit', 'after_insert':
+                begin
+                    case Shape of
+                        'after_asserterror': asserterror Error('x');
+                        'after_commit': Commit();
+                        'after_insert':
+                            begin
+                                Row.DeleteAll();
+                                Row.K := 3;
+                                Row.Insert();
+                            end;
+                    end;
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    asserterror FR.Value(I);
+                    Row.DeleteAll();
+                end;
         end;
         exit(GetLastErrorText());
     end;
 }
 codeunit 50770 C {
-    var GRow: Record IntoDateRow; GFR: FieldRef; GSrc: FieldRef; GSrcRR: RecordRef; GV: Variant; GI: Integer;
+    var GRow: Record IntoDateRow; GFR: FieldRef; GSrc: FieldRef; GSrcRR: RecordRef; GV: Variant; GI: Integer; GRR: RecordRef;
     local procedure Outcome(Ok: Boolean): Text
     begin
         if Ok then exit('ok');
@@ -251,7 +318,7 @@ codeunit 50770 C {
     procedure RecState(State: Text; Call: Text; X: Integer; Typed: Boolean): Text
     var Row: Record IntoDateRow; Row2: Record IntoDateRow; Fetched: Record IntoDateRow; Clean: Record IntoDateRow;
         TempRow: Record IntoDateRow temporary; RR: RecordRef; RR2: RecordRef; FR: FieldRef; Other: FieldRef; KR: KeyRef;
-        V: Variant; XV: Variant; Ok: Boolean; T: Text; FieldNo: Integer; B: BigInteger;
+        V: Variant; XV: Variant; Ok: Boolean; T: Text; FieldNo: Integer; B: BigInteger; Seven: Integer;
     begin
         // Another variable empties the table: the `gettable_new` and `gettable_var` states hand GetTable a Row nothing used.
         Clean.DeleteAll();
@@ -305,13 +372,15 @@ codeunit 50770 C {
                     Other.Value := 20260115D;
                 end;
             // A first write that is not the literal 7 or 20260115D written by `:=` as the cells write it (:104-115).
-            'first_boolean', 'first_biginteger', 'first_variant', 'first_value_call', 'first_eight':
+            'first_boolean', 'first_biginteger', 'first_variant', 'first_value_call', 'first_eight', 'first_variable':
                 begin
                     RR.Open(Database::IntoDateRow);
                     Other := RR.Field(7);
                     B := 7;
                     V := 7;
+                    Seven := 7;
                     case State of
+                        'first_variable': Other.Value := Seven;
                         'first_boolean': Other.Value := true;
                         'first_biginteger': Other.Value := B;
                         'first_variant': Other.Value := V;
@@ -680,6 +749,24 @@ codeunit 50770 C {
         FR.Value := X;
     end;
     [TryFunction]
+    local procedure TryLiteral(var FR: FieldRef; Call: Text)
+    begin
+        case Call of
+            'value': FR.Value(1);
+            'assign': FR.Value := 1;
+        end;
+    end;
+    [TryFunction]
+    local procedure TryVarInteger(var FR: FieldRef; var X: Integer)
+    begin
+        FR.Value := X;
+    end;
+    [TryFunction]
+    local procedure TryGlobalInteger(var FR: FieldRef)
+    begin
+        FR.Value := GI;
+    end;
+    [TryFunction]
     local procedure TryGlobal(X: Integer)
     begin
         GFR.Value := X;
@@ -706,7 +793,7 @@ codeunit 50770 C {
     // The Integer 1 into the Date field of a fresh `RecordRef.Open`, reaching the write by `Shape`: the cells write in a
     // [TryFunction] the frame that opened and called `RR.Field` passed the FieldRef to by `var`; no other way is measured.
     procedure Reached(Shape: Text): Text
-    var RR: RecordRef; FR: FieldRef; Other: FieldRef; I: Integer; J: Integer; Ok: Boolean; T: Text;
+    var RR: RecordRef; FR: FieldRef; Other: FieldRef; I: Integer; J: Integer; Ok: Boolean; T: Text; Row: Record IntoDateRow;
     begin
         I := 1;
         case Shape of
@@ -794,6 +881,36 @@ codeunit 50770 C {
                     Ok := TryInt(FR, 'assign', I);
                     ClearLastError();
                     Ok := TryInt(FR, 'value', I);
+                end;
+            // A literal, a `var` parameter or a global as the written operand; a global RecordRef; the used TryFunction run
+            // inside an asserterror.
+            'try_literal_value', 'try_literal_assign', 'try_var_integer', 'try_global_integer', 'try_in_asserterror':
+                begin
+                    GI := 1;
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    ClearLastError();
+                    case Shape of
+                        'try_literal_value': Ok := TryLiteral(FR, 'value');
+                        'try_literal_assign': Ok := TryLiteral(FR, 'assign');
+                        'try_var_integer': Ok := TryVarInteger(FR, I);
+                        'try_global_integer': Ok := TryGlobalInteger(FR);
+                        'try_in_asserterror':
+                            asserterror begin
+                                Ok := TryInt(FR, 'assign', I);
+                                Error('outer');
+                            end;
+                    end;
+                end;
+            'global_recordref', 'gettable_global_recordref':
+                begin
+                    if Shape = 'global_recordref' then
+                        GRR.Open(Database::IntoDateRow)
+                    else
+                        GRR.GetTable(Row);
+                    FR := GRR.Field(2);
+                    ClearLastError();
+                    Ok := TryInt(FR, 'assign', I);
                 end;
             // Statements that change no record, session or error state: an assignment of a global and an `if` in the
             // TryFunction, a TryFunction with another `var` parameter, an argument expression with no call, the global
@@ -992,10 +1109,11 @@ const MEASURED_STATES: [&str; 10] = [
 ];
 
 /// Record states no cell measured (the review's list, by group): each keeps main's refusal. Among them a first write the
-/// cells do not make (a Boolean, a BigInteger, a Variant, the call form, another Integer, a Date in a Variant, another
-/// date), the first write after an Open that follows a Close, and GetTable of a global Variant.
-const UNMEASURED_STATES: [&str; 43] = [
+/// cells do not make (a Boolean, a BigInteger, a Variant, the call form, another Integer, an Integer variable, a Date in a
+/// Variant, another date), the first write after an Open that follows a Close, and GetTable of a global Variant.
+const UNMEASURED_STATES: [&str; 44] = [
     "reopen_otherfield",
+    "first_variable",
     "first_boolean",
     "first_biginteger",
     "first_variant",
@@ -1289,7 +1407,8 @@ fn a_value_written_as_another_type_or_a_shape_no_cell_measured_keeps_mains_refus
 /// The cells write in a [TryFunction] the frame that built the state passed the FieldRef to by `var`
 /// (FvcIntegerIntoDateRecordStates.al:39-47, :116-119): a write in that frame, through a FieldRef passed by value, in a callee
 /// that is no TryFunction, two calls deep, through a global or a local copy instead of the `var` parameter, after `RR.Field`
-/// or `RR.Open` ran in a callee, or a second time keeps main's refusal.
+/// or `RR.Open` ran in a callee, a second time, a literal, a `var` parameter or a global as the written value, on a global
+/// RecordRef, or with the TryFunction called inside an asserterror keeps main's refusal.
 #[test]
 fn a_write_reached_another_way_than_the_cells_keeps_mains_refusal() {
     let mut not_refused = Vec::new();
@@ -1309,6 +1428,13 @@ fn a_write_reached_another_way_than_the_cells_keeps_mains_refusal() {
         "source_value_call",
         "source_fieldref",
         "source_validate",
+        "try_literal_value",
+        "try_literal_assign",
+        "try_var_integer",
+        "try_global_integer",
+        "try_in_asserterror",
+        "global_recordref",
+        "gettable_global_recordref",
     ] {
         match al_testkit::run_with(SRC, "C", "Reached", vec![Value::Text(shape.into())]).map(|r| r.0) {
             Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("conversion of Integer 1 to Date") => {}
@@ -1430,9 +1556,11 @@ fn the_issues_asserterror_write_in_the_test_method_that_opened_raises_the_date_f
     }
 }
 
-/// Next to corpus PR 1984's cells: the write without asserterror, an asserterror block begun before the Open, a block of two
-/// statements, a global FieldRef, the write in a callee through a `var` parameter, ClearLastError between, a GetTable
-/// instead of the Open, an Open after a Close, and the Integer 2 keep main's refusal.
+/// Next to corpus PR 1984's cells: the write without asserterror, an asserterror block begun before the Open (also with the
+/// cell's asserterror nested in it), a block of two statements or of the write alone, a global FieldRef or RecordRef, the
+/// write in a callee through a `var` parameter, the cell in a [Test] method called as a helper, ClearLastError between, a
+/// GetTable instead of the Open, an Open after a Close, the Integer 2, and a literal, an expression, a global, a field or a
+/// parenthesized variable as the written value keep main's refusal.
 #[test]
 fn a_write_next_to_the_issues_asserterror_cells_keeps_mains_refusal() {
     let mut not_refused = Vec::new();
@@ -1446,6 +1574,16 @@ fn a_write_next_to_the_issues_asserterror_cells_keeps_mains_refusal() {
         "gettable",
         "reopened",
         "two",
+        "nested_open_inside_outer",
+        "test_method_as_helper",
+        "global_recordref",
+        "block_one_write",
+        "literal_value",
+        "literal_assign",
+        "expression",
+        "global_integer",
+        "record_field",
+        "parens",
     ] {
         match al_testkit::run_with(SRC, "AssertT", "Shape", vec![Value::Text(shape.into())]).map(|r| r.0) {
             Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("to Date") => {}
@@ -1485,5 +1623,22 @@ fn a_statement_that_changes_no_state_is_not_counted() {
             take_hits().contains(&Assumption::FieldRefValueIntegerIntoDate),
             "{shape}"
         );
+    }
+}
+
+/// An asserterror, a Commit or an Insert that ended before the Open changes nothing the fresh Open's buffer or the write reads
+/// (the slot is set at the Open, FvcIntegerIntoDateAssertError.al:42-48): served as corpus PR 1984's cell, flagged.
+#[test]
+fn a_statement_that_ended_before_the_open_is_not_counted_for_the_issues_asserterror_write() {
+    for shape in ["after_asserterror", "after_commit", "after_insert"] {
+        clear_hits();
+        assert_eq!(
+            al_testkit::text(
+                al_testkit::run_with(SRC, "AssertT", "Shape", vec![Value::Text(shape.into())]).map(|r| r.0)
+            ),
+            date_text("1"),
+            "{shape}"
+        );
+        assert_eq!(take_hits(), vec![Assumption::FieldRefValueIntegerIntoDate], "{shape}");
     }
 }
