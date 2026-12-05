@@ -283,7 +283,8 @@ fn a_page_variables_run_modal_on_the_reporters_pages_is_refused_with_or_without_
             "[HandlerFunctions('RowListHandler')]",
             REPORTER_MODAL_HANDLER,
         );
-        assert_refused_in(PAGES, &extra, name);
+        let (outcome, marks) = only_test_in(PAGES, &extra, name);
+        assert_refused_by_the_gate(name, &outcome, &marks, &["does not measure"]);
     }
 }
 
@@ -581,9 +582,9 @@ page 79934 "TP NSU Row List"
 "#;
 
 /// A test codeunit "NSP Probe Run" with one test that seeds row 1 and runs `steps` on the probe's Row List `Host`. With
-/// `handled`, the test names the ModalPageHandler `HostHandler` over the Row List `Host`, whose body is `handled`.
-fn probe_run(steps: &str, handled: Option<&str>) -> String {
-    let (attr, handler) = match handled {
+/// `handler_body`, the test names the ModalPageHandler `HostHandler` over the Row List `Host`, whose body it is.
+fn probe_run(steps: &str, handler_body: Option<&str>) -> String {
+    let (attr, handler) = match handler_body {
         None => (String::new(), String::new()),
         Some(body) => (
             "[HandlerFunctions('HostHandler')]".to_string(),
@@ -622,14 +623,18 @@ codeunit 79935 "NSP Probe Run"
     )
 }
 
-/// The outcome and marks of `steps` (and the ModalPageHandler body `handled`, see `probe_run`) on the probe's Row List
-/// over the stand-in "ALT Universal" (with its manual subscriber when `subscriber`).
+/// The outcome and marks of `steps` (and the ModalPageHandler body `handler_body`, see `probe_run`) on the probe's Row
+/// List over the stand-in "ALT Universal" (with its manual subscriber when `subscriber`).
 fn probe_outcome(
     subscriber: bool,
     steps: &str,
-    handled: Option<&str>,
+    handler_body: Option<&str>,
 ) -> (Outcome, Vec<al_builtins::assumptions::Assumption>) {
-    let source = format!("{}{PROBE_ROW_LIST}{}", universal(subscriber), probe_run(steps, handled));
+    let source = format!(
+        "{}{PROBE_ROW_LIST}{}",
+        universal(subscriber),
+        probe_run(steps, handler_body)
+    );
     let mut outcomes = al_testkit::outcomes_and_marks_in(&source, "NSP Probe Run");
     assert_eq!(outcomes.len(), 1, "{outcomes:?}");
     let (_, outcome, marks) = outcomes.remove(0);
@@ -664,8 +669,8 @@ fn an_action_the_cell_does_not_measure_on_the_route_is_refused() {
     }
 }
 
-/// The ShowMsg action on the host's row 1, then the part's text read as the OpenView cell (NoSrcPartOwnUpdate.al:112) and
-/// the static `Page.RunModal` cell's ModalPageHandler (:995) read it (the stand-in's row 1 has the text 'R1').
+/// The ShowMsg action on the host's row 1, then a read of the part's text, as the OpenView cell (NoSrcPartOwnUpdate.al:112)
+/// and the ModalPageHandler of the static `Page.RunModal` cell (:1012) read it; the stand-in's row 1 has the text 'R1'.
 const SHOW_ROW_1_AND_READ_THE_PART: &str = "Host.First();\n        Host.ShowMsg.Invoke();\n        \
                                  if Host.MessagePart.MsgText.Value() <> 'R1' then Error('part shows %1', Host.MessagePart.MsgText.Value());";
 
@@ -683,7 +688,8 @@ fn the_probes_row_list_on_a_static_run_modal_statement_is_served_under_the_assum
 }
 
 /// The same static `Page.RunModal` with its return value used: the platform opens the page as a lookup, a host no longer
-/// as the cell (NoSrcPartOwnUpdate.al:995) opened it, so the part's Update is refused (the `still_as_opened` check).
+/// as the cell (NoSrcPartOwnUpdate.al:995) opened it, so the part's Update is refused. The served statement-form test
+/// above runs the same handler on the same pages, so that lookup is the one difference (the `still_as_opened` check).
 #[test]
 fn the_probes_row_list_opened_as_a_lookup_by_a_used_run_modal_is_refused() {
     let (outcome, marks) = probe_outcome(
@@ -702,5 +708,5 @@ fn a_universal_table_without_the_fixtures_code_is_refused() {
         "Host.OpenView();\n        Host.First();\n        Host.ShowMsg.Invoke();",
         None,
     );
-    assert_refused_by_the_gate("universal without the fixture's code", &outcome, &marks, &[]);
+    assert_refused_by_the_gate("universal without the fixture's code", &outcome, &marks, &["no cell"]);
 }
