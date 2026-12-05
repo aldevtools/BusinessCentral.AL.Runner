@@ -2,8 +2,9 @@
 //! StaleUpdateNewLine.al and StaleUpdateNewLineFacts.al, the same on the three supported majors): when a step on a control bound
 //! to a page variable fails on the untouched new-row line of a Worksheet, a List or a ListPart whose view has no rows (its
 //! OnValidate raises an error, or an Integer control refuses a text that is no number), the TestPage shows blank controls. The
-//! state lasts until the page closes: a landing on rows shows the rows, and each later landing on the new-row line of an empty
-//! view shows it blank again and one time fewer. Page code, a temporary source table, the open mode and earlier successful calls
+//! state lasts until the page closes: a landing on rows shows the rows, and on a page opened with OpenEdit or OpenView each
+//! later landing on the new-row line of an empty view shows it blank again and one time fewer (a List opened with OpenNew keeps
+//! main's path at a later landing: no cell measures it). Page code, a temporary source table and earlier successful calls
 //! do not change it.
 //!
 //! State: `PageState::failed_step` (the call that failed, kept until the page opens again) and `PageState::failed_step_blank`
