@@ -281,7 +281,7 @@ codeunit 72991 "NB10021 Self Copy"
         Check(Holder, 'abcdefabcdef');
     end;
 
-    // Neighbor, main's result: a second copy into the same Blob.
+    // Measured (ImageHandlerSelfCopy.al OutCreated_CopyTwice): a second copy into the same Blob adds nothing.
     [Test]
     procedure CopyTwice()
     var
@@ -294,7 +294,7 @@ codeunit 72991 "NB10021 Self Copy"
         Holder.Data.CreateOutStream(OutStr);
         CopyStream(OutStr, InStr);
         CopyStream(OutStr, InStr);
-        Report(Holder);
+        Check(Holder, 'abcdefabcdef');
     end;
 
     // Measured (ImageHandlerSelfCopy.al OutCreated_InCopiedElsewhere_ThenCopy): a copy of the InStream into another Blob first.
@@ -336,7 +336,8 @@ codeunit 72991 "NB10021 Self Copy"
         Check(Holder, 'abcdefabcdef');
     end;
 
-    // Neighbor, main's result: a count past what the Blob holds after a write (position 1).
+    // Measured (ImageHandlerSelfCopy.al OutWritten_CopyCount40_MoreThanHeld): a count past what the Blob holds after a write
+    // (position 1): the copy writes the 5 bytes from 1 after the end, then errors.
     [Test]
     procedure OutWritten_CopyCountPastEnd()
     var
@@ -349,10 +350,13 @@ codeunit 72991 "NB10021 Self Copy"
         Holder.Data.CreateOutStream(OutStr);
         OutStr.WriteText('X');
         asserterror CopyStream(OutStr, InStr, 10);
-        Error('error: %1', GetLastErrorText());
+        if GetLastErrorText() <> 'An invalid length 10 was specified in stream function. 5 was expected.' then
+            Error('error: %1', GetLastErrorText());
+        Check(Holder, 'Xbcdefbcdef');
     end;
 
-    // Neighbor, main's result: an XML WriteTo, another write that puts the stream back at its start, before the copy.
+    // Measured (ImageHandlerSelfCopy.al OutXmlWriteTo_ThenCopy): an XML document WriteTo (48 bytes with its mark and
+    // declaration, over all the Blob held) leaves the shared position at 0: the copy writes the XML a second time.
     [Test]
     procedure XmlWriteTo_ThenCopy()
     var
@@ -361,13 +365,13 @@ codeunit 72991 "NB10021 Self Copy"
         InStr: InStream;
         OutStr: OutStream;
     begin
-        Fill(Holder, 'abcdefghijklmnop');
+        Fill(Holder, 'abcdef');
         Holder.Data.CreateInStream(InStr);
         Holder.Data.CreateOutStream(OutStr);
-        Doc := XmlDocument.Create();
-        Doc.Add(XmlElement.Create('a'));
+        XmlDocument.ReadFrom('<a/>', Doc);
         Doc.WriteTo(OutStr);
         CopyStream(OutStr, InStr);
-        Report(Holder);
+        if Holder.Data.Length() <> 96 then
+            Report(Holder);
     end;
 }

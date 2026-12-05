@@ -2796,12 +2796,11 @@ fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NRe
         let start = crate::stream_self_copy::shared_start(&out, s);
         let rest = s.drain();
         Ok(match start {
-            // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read.
-            // What a second copy reads is not measured: the copy ends the served run.
+            // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read,
+            // which leaves the shared position at the end (OutCreated_CopyTwice: a second copy adds nothing).
             Some(p) => {
                 let mut buf = out.borrow_mut();
                 buf.write_pos = buf.bytes.len();
-                buf.shared_pos_edits = None;
                 buf.bytes[p..].to_vec()
             }
             None => rest,
@@ -2840,14 +2839,15 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
             }
             return Ok(None);
         }
-        if shared == Some(0) && n > left {
-            // From position 0 the copy writes what the Blob holds after it, then errors (`stream_self_copy`,
-            // CopyCount40_MoreThanHeld: 40 of 33 bytes, the Blob then holds 66).
+        if let Some(p) = shared.filter(|_| n > left) {
+            // The copy writes what the Blob holds from the shared position after its end, then errors with that count
+            // (`stream_self_copy`, CopyCount40_MoreThanHeld: 40 of 33 bytes from 0, the Blob then holds 66;
+            // OutWritten_CopyCount40_MoreThanHeld: from 1, 32 expected, the Blob then holds 65).
             let held = {
                 let mut buf = out.borrow_mut();
                 buf.write_pos = buf.bytes.len();
                 buf.shared_pos_edits = None;
-                buf.bytes.clone()
+                buf.bytes[p..].to_vec()
             };
             write_bytes(&out, &held);
             return Err(invalid_stream_length(given, held.len()));
