@@ -312,6 +312,7 @@ impl Session {
             work_date: _,
             global_language: _,
             caption_translations: _,
+            full_get_rows: _,
             ui_caption_translated: _,
             get_load: _,
             sysid_load: _,
