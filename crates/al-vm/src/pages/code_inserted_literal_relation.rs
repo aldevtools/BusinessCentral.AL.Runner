@@ -28,10 +28,11 @@
 //! Two or more changes on one page are not measured (1923 :39, 1964 :30, 1965 :38, 1966 :31, 1967 :35) and are refused here
 //! (`measured_together`), except the pairs 1923 measures on LT NT8: beside a Caption on Note (LT RF0, :2286-:3298) and its
 //! Sort No. control beside the Info Caption (:2141). The single facts of 1901 on LT NT8 (a Caption on a plain control, the
-//! ToolTip on Name, the Caption on the Info part page) and their sets in
+//! Caption on the Info part page, the ToolTip on Name) and their sets in
 //! ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) and
 //! ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, open) are main's gate's
-//! (`sorted_bare_extras_measured`, code_inserted_coded.rs:666 at main d73417e6fe). The neighbor
+//! (`sorted_bare_extras_measured`, code_inserted_coded.rs:666 at main d73417e6fe). The walk takes a single Caption alone
+//! on LT NT8 too, as on the other three pages, but main's gate serves that page first. The neighbor
 //! NewLine_SortedLiteralRelationCaptionOnMarkAndStyleExprOnName_KeepsMainsWay (tests/neighbors/10024-sorted-literal) puts
 //! two measured changes on one page.
 
@@ -368,14 +369,15 @@ struct Base {
 }
 
 impl Session {
-    /// Whether host `st` is served by `sorted_literal_relation_page_served` alone, main's gate (`coded_main_served`)
+    /// Whether host `st` is served by `sorted_literal_relation_page_served` alone, main's gate (`coded_plain_or_wide_shape`)
     /// not taking it. On such a page alone the related field may be a Code field (`coded_landing_related_field_as`,
     /// `later_relation_exact_as`; 1965 LT UL0 :22561, 1967 LT WL0 :19308, 1964 LT TJ0 :12488, 1966 LT VJ0 :12927), and a
     /// SetValue after the landing is measured only into Value (`literal_relation_write_measured`). Every reader of the
     /// walk's pages asks this one question, so on a page main's gate serves each reads as on main. An error of either
     /// answers false: the gate raised it already, before a reader asks.
     pub(super) fn literal_relation_walk_only(&self, st: &St) -> bool {
-        self.sorted_literal_relation_page_served(st).unwrap_or(false) && !self.coded_main_served(st).unwrap_or(false)
+        self.sorted_literal_relation_page_served(st).unwrap_or(false)
+            && !self.coded_plain_or_wide_shape(st).unwrap_or(false)
     }
 
     /// Whether a SetValue into control `idx` of host `st` after the landing is one the cells measure, so main's rules for
