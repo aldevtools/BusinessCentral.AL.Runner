@@ -148,6 +148,9 @@ impl Session {
         if self.shows_no_row(st, idx) {
             return Ok(Value::default_for(to));
         }
+        if let Some(answer) = self.failed_step_as(st, idx, to) {
+            return answer;
+        }
         let read = match to {
             RtType::Integer => rfn::ControlRead::AsInteger,
             _ => rfn::ControlRead::Other,
@@ -975,7 +978,7 @@ impl Session {
     /// `AssertEquals for Field: <control> Expected = '<expected>', Actual = '<actual>'`.
     pub(super) fn control_assert_equals(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         let actual = self.control_value(st, idx)?;
-        let actual_text = if self.shows_no_row(st, idx) {
+        let actual_text = if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
             String::new()
         } else {
             self.control_text(st, idx, &actual)?
@@ -1565,6 +1568,9 @@ impl Session {
     /// testpage/TestPageControlPropertyLiveness_Tests.al:73, TestPageEditable_Tests.al).
     pub(super) fn control_editable(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
         self.refuse_unpinned_lookup_editable(st)?;
+        if self.failed_step_reads_blank(st, idx) {
+            return Ok(false);
+        }
         // A control bound to a page variable stays editable on a read-only page (corpus
         // testpage/TestPageReadOnlySetValue.al:365 OpenView_PageVariableControl_StaysEditable).
         let engine = self.engine();
