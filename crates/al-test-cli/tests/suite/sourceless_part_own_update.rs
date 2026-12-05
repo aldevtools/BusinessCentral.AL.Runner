@@ -259,12 +259,12 @@ fn the_probes_other_routes_on_the_reporters_pages_are_refused() {
     }
 }
 
-/// The reporter's host in lookup mode, run modally by a Page variable and answered by a ModalPageHandler: a Page
-/// variable's RunModal is a route no cell measures, so it is refused. The `still_as_opened` check itself is pinned on a
-/// measured route by `the_probes_row_list_opened_as_a_lookup_by_a_used_run_modal_is_refused`; a switch by the built-in Edit
-/// or View action, the other way out of it, is refused before it on a List with a part (corpus PR 1467).
+/// The reporter's host run modally in lookup mode by a Page variable, answered by a ModalPageHandler: a Page variable's
+/// RunModal is a route no cell measures, so it is refused whatever its lookup mode. The lookup itself (`still_as_opened`)
+/// is pinned on a measured route by `the_probes_row_list_opened_as_a_lookup_by_a_used_run_modal_is_refused`; a switch by
+/// the built-in Edit or View action, the other way out of it, is refused before it on a List with a part (corpus PR 1467).
 #[test]
-fn a_host_in_lookup_mode_is_refused() {
+fn a_page_variables_run_modal_in_lookup_mode_on_the_reporters_pages_is_refused() {
     const LOOKUP: &str = r#"
 codeunit 79921 "NSP Lookup Refused"
 {
