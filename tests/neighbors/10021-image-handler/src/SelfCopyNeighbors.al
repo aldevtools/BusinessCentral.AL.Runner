@@ -374,4 +374,5 @@ codeunit 72991 "NB10021 Self Copy"
         if Holder.Data.Length() <> 96 then
             Report(Holder);
     end;
+
 }
