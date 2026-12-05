@@ -11,7 +11,7 @@ use crate::Session;
 use crate::records::Rec;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{RtType, Value};
+use al_builtins::value::Value;
 use al_data::TableDef;
 
 /// The field ids of the system fields (SystemId and the four audit fields), which every load holds.
@@ -32,6 +32,8 @@ impl Session {
         let no_args = wanted.is_empty();
         let flow = wanted.iter().copied().find(|&p| !stored(p));
         if method == RecordOp::AddLoadFields {
+            // After a list of FlowFields and FlowFilters only, what AddLoadFields leaves for the row cache is not measured.
+            rec.borrow_mut().load.list.set_empty_served(false);
             // The function form never raises. `AddLoadFields()` answers Yes in every state and drops the request; with a FlowField or a FlowFilter among
             // the fields, wherever it stands, it answers No and adds nothing (Name+Cnt+Qty after SetLoadFields(Name) leaves Qty
             // unloaded); without a request it answers No for any field; with one, Yes when it adds a field the request lacks
@@ -56,27 +58,18 @@ impl Session {
             // `AddLoadFields()` with no field goes back to the full load, as `SetLoadFields()` does (Record_AfterSetName_AddStatement
             // and _AddFunction `1 none` loaded=YesYesYesYesYesYes).
             if no_args {
-                r.load.request = None;
+                r.load.list.replace(None);
             }
-            let added = match &mut r.load.request {
-                // Without a request the load is already full: nothing to add.
-                None => false,
-                Some(req) => {
-                    let mut added = false;
-                    for p in wanted {
-                        if !req.contains(&p) {
-                            req.push(p);
-                            added = true;
-                        }
-                    }
-                    added
-                }
-            };
-            return Ok(if self.ret_used {
-                Value::Boolean(no_args || added)
-            } else {
-                Value::Null
+            // Without a request the load is already full: nothing to add. Only the function form reads the list.
+            let answer = self.ret_used.then(|| {
+                no_args
+                    || r.load
+                        .list
+                        .request()
+                        .is_some_and(|req| wanted.iter().any(|p| !req.contains(p)))
             });
+            r.load.list.add(wanted);
+            return Ok(answer.map_or(Value::Null, Value::Boolean));
         }
         // SetLoadFields takes a FlowField and a FlowFilter and adds nothing to the request for them (corpus:"LT Priority Assumptions"/SetLoadFields_FlowFieldAndNormal,
         // corpus:"LT P81 LoadFields"/LoadFields_FlowFilterField); with no field at all it goes back to the full load (corpus:"Test Record Partial Load"/PartialLoad_SetLoadFieldsNoArgs_ResetsToFullLoad, corpus:"Test Record Partial Load"/PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse).
@@ -86,7 +79,9 @@ impl Session {
         } else {
             None
         };
-        rec.borrow_mut().load.request = if no_args { None } else { Some(new) };
+        let mut r = rec.borrow_mut();
+        r.load.list.set_empty_served(!no_args && new.is_empty());
+        r.load.list.replace(if no_args { None } else { Some(new) });
         Ok(answer.map_or(Value::Null, Value::Boolean))
     }
 
@@ -100,17 +95,19 @@ impl Session {
         let pk = t.keys.first().cloned().unwrap_or_default();
         let counted = |p: usize| !pk.contains(&p) && t.fields.get(p).is_some_and(|f| f.id < FIRST_SYSTEM_FIELD);
         let mut new: Vec<usize> = new.iter().copied().filter(|&p| counted(p)).collect();
-        let mut current: Vec<usize> = match &rec.borrow().load.request {
+        let mut current: Vec<usize> = match rec.borrow().load.list.request() {
             Some(req) => req.iter().copied().filter(|&p| counted(p)).collect(),
             None => {
-                let media = |p: usize| matches!(&t.fields[p].ty, RtType::Library(n) if n.eq_ignore_ascii_case("Blob") || n.eq_ignore_ascii_case("Media") || n.eq_ignore_ascii_case("MediaSet"));
                 let full: Vec<usize> = (0..t.fields.len())
-                    .filter(|&p| t.fields[p].stored && counted(p) && !media(p))
+                    .filter(|&p| t.fields[p].stored && counted(p) && !crate::partial::blob_or_media(t, p))
                     .collect();
                 // Whether the full load counts a Blob or Media field is not pinned: a list that names every other stored field
                 // could be the full load or not. A list that leaves out another stored field differs either way.
                 let names_every_other = full.iter().all(|p| new.contains(p));
-                if names_every_other && (0..t.fields.len()).any(|p| t.fields[p].stored && counted(p) && media(p)) {
+                if names_every_other
+                    && (0..t.fields.len())
+                        .any(|p| t.fields[p].stored && counted(p) && crate::partial::blob_or_media(t, p))
+                {
                     return unsupported(
                         "the result of SetLoadFields without a request of every stored field of a table with a Blob or Media field (whether the full load counts it is not pinned)",
                     );

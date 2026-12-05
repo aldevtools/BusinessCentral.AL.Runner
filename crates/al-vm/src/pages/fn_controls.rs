@@ -68,7 +68,7 @@ impl Session {
             if std::mem::take(&mut s.fn_skip_agr) {
                 return Ok(());
             }
-            if !s.fn_open_skipped && s.window.len() > 1 && s.fn_rows.iter().any(|(k, _)| Self::same_key(k, &key)) {
+            if !s.fn_open_skipped && s.window.len() > 1 && s.fn_rows.contains(&key) {
                 s.fn_open_skipped = true;
                 return Ok(());
             }
@@ -81,10 +81,7 @@ impl Session {
             values.push((idx, self.control_routine(st, idx, r).ok()));
         }
         let mut s = st.borrow_mut();
-        match s.fn_rows.iter_mut().find(|(k, _)| Self::same_key(k, &key)) {
-            Some((_, held)) => *held = values,
-            None => s.fn_rows.push((key, values)),
-        }
+        s.fn_rows.insert(key, values);
         Ok(())
     }
 
@@ -130,9 +127,8 @@ impl Session {
         let held = st
             .borrow()
             .fn_rows
-            .iter()
-            .find(|(k, _)| Self::same_key(k, &key))
-            .and_then(|(_, v)| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
+            .get(&key)
+            .and_then(|v| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
         match held {
             None => Ok(None),
             Some(Some(v)) => Ok(Some(v)),

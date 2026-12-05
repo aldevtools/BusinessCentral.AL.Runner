@@ -50,6 +50,7 @@ mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
 mod validate_event_xrec;
+pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
@@ -171,6 +172,7 @@ pub(crate) const XP_NESTED_ROW_AFTER_ONCE: &str =
 /// an export under `SourceTableView`, or the record of a media import from an InStream never created
 /// (`al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER`).
 pub(crate) fn copy_refused_mark(rec: &Rec) -> Option<&'static str> {
+    write_call_xrec::note_buffer_read(rec);
     rec.borrow().unpinned_buffer.filter(|w| {
         *w == XP_VIEW_AFTER_EXPORT
             || *w == XP_BUFFER_AFTER_EXPORT
@@ -223,6 +225,7 @@ pub(crate) fn media_key_marked(rec: &Rec) -> bool {
 /// (`recmeta.rs` `format_composite_value`), which reads every field. A read of an xRec marked
 /// [`XREC_OF_INSERT_DELETE_CALL`] runs and flags the test (`insert_delete_xrec::served_xrec_read`).
 pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
+    write_call_xrec::note_buffer_read(rec);
     let why = rec.borrow().unpinned_buffer;
     if why == Some(XREC_OF_INSERT_DELETE_CALL) {
         insert_delete_xrec::served_xrec_read();
@@ -1200,10 +1203,10 @@ impl Session {
         if run {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
-            self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.as_ref())?;
-            let by = ByStatement::of(call.as_ref().ok(), of_al && delete_all.is_none());
+            self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.0.as_ref())?;
+            let by = ByStatement::of(&call, of_al && delete_all.is_none());
             self.run_insert_delete_table_trigger(t, "OnDelete", rec, by, at_call, Some(x))?;
-            self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.as_ref())?;
+            self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.0.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
         let user_row = self.is_user_row(t, rec.borrow().temporary);
@@ -1298,7 +1301,7 @@ impl Session {
                     self.user_after_delete(t, rec)?;
                 }
                 if run {
-                    self.run_insert_delete_ext_trigger(t, "OnAfterDelete", rec, call.as_ref())?;
+                    self.run_insert_delete_ext_trigger(t, "OnAfterDelete", rec, call.0.as_ref())?;
                 }
                 self.table_event(t, "onafterdeleteevent", rec, None, run, None)?;
                 Ok(Value::Boolean(true))
@@ -1914,10 +1917,17 @@ impl Session {
         let via_get = std::mem::take(&mut self.get_load);
         let via_sysid = std::mem::take(&mut self.sysid_load);
         let via_find = std::mem::take(&mut self.find_load);
+        // The row replaces the SystemId a failed Insert nulled (`failed_insert_id_read`).
+        rec.borrow_mut().failed_insert_id = false;
+        let fresh = rec.borrow().load.buffer.is_none();
+        let cached = self.row_cache_get(rec, &t, &row, via_get && !via_sysid && !via_find, fresh);
         // A temporary record loads every field whatever SetLoadFields asked for (record/load-fields/
-        // corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_CopyOfPartialRecord, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_Temporary, partial_name and partial_qty after FindFirst and Get).
-        if rec.borrow().load.request.is_some() && !rec.borrow().temporary {
+        // AreFieldsLoadedUnfetched.al:174-221, partial_name and partial_qty after FindFirst and Get).
+        if rec.borrow().load.list.request().is_some() && !rec.borrow().temporary {
             self.note_partial_fetch(rec, &row, via_get)?;
+            if let Some(b) = &mut rec.borrow_mut().load.buffer {
+                b.row_cache.0 = cached.map(|request| (Rc::downgrade(rec), request));
+            }
         } else {
             let mut r = rec.borrow_mut();
             r.load.buffer = Some(al_builtins::value::Buffer {
@@ -1929,6 +1939,7 @@ impl Session {
                 missing_loaded: false,
                 fetched: Default::default(),
                 init: false,
+                row_cache: Default::default(),
             });
             r.load.partial = false;
         }
@@ -2488,11 +2499,22 @@ impl Session {
     /// A record method: [`Session::record_op_inner`], with what it does to the snapshot `Record.IsDirty` compares with
     /// (isdirty.rs).
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+        // An xRec of a running call reads Rec's view at this moment (`write_call_xrec.rs`).
+        self.pull_xrec_view(rec);
+        for a in args.iter() {
+            if let Value::Record(r) = a {
+                self.pull_xrec_view(r);
+            }
+        }
         self.appended_key_record_op(method, rec)?;
+        if !reads_table_metadata(method) {
+            write_call_xrec::note_buffer_read(rec);
+        }
         if !self.validate_sites.is_empty() {
             self.note_record_op_under_validate(method, rec, args);
         }
         self.note_record_touch(Some(method), rec, args);
+        self.note_write_call_touch(Some(method), rec);
         self.probed_source_before(method, rec, args);
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);
@@ -2719,7 +2741,7 @@ impl Session {
                 && s.adhoc.is_none()
                 && s.ascending
                 && s.field_descending == 0
-                && s.load.request.is_none()
+                && s.load.list.request().is_none()
                 && s.auto_calc.is_empty()
                 && s.run_page_link.is_none()
                 && s.unpinned_buffer.is_none();
@@ -2763,7 +2785,7 @@ impl Session {
                 && s.adhoc.is_none()
                 && s.ascending
                 && s.field_descending == 0
-                && s.load.request.is_none()
+                && s.load.list.request().is_none()
                 && s.auto_calc.is_empty()
                 && s.run_page_link.is_none()
                 && s.unpinned_buffer.is_none();
@@ -2814,7 +2836,7 @@ impl Session {
                 && s.adhoc.is_none()
                 && s.ascending
                 && s.field_descending == 0
-                && s.load.request.is_none()
+                && s.load.list.request().is_none()
                 && s.auto_calc.is_empty()
                 && s.run_page_link.is_none()
                 && s.unpinned_buffer.is_none();

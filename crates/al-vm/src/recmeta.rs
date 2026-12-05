@@ -778,18 +778,9 @@ impl Session {
                     _ => unsupported(format!("{method} of a filter that is not a single range")),
                 }
             }
-            // corpus:"Test Record Extended"/Record_Relation_NonRelatedField_Throws, corpus:"Test Record Extended"/Record_Relation_EntryNoField_Throws: Record.Relation on a field without a TableRelation
-            // raises an error whose text is not pinned (FieldRef.Relation answers 0 instead).
             RecordOp::Relation => {
                 let pos = arg_pos(args, 0)?;
-                let has = self.engine.program.objects[t.object as usize]
-                    .table
-                    .as_ref()
-                    .is_some_and(|s| s.fields[pos].relation);
-                if !has {
-                    return unsupported("Relation of a field without a TableRelation (error text not pinned)");
-                }
-                self.field_relation(rec, t, pos).map(Value::Integer)
+                self.record_relation(rec, t, pos).map(Value::Integer)
             }
             // Locking and permissions are not observable in one session: only the answers the corpus pins.
             RecordOp::LockTable => {
@@ -1074,8 +1065,8 @@ impl Session {
                             .collect(),
                     )
                 };
-                self.note_record_touch(None, dst, &[]);
                 Self::put_copied_filters(dst, to, to_group, copied);
+                self.note_filters_copied_in(dst);
                 Ok(Value::Null)
             }
             RecordOp::CopyFilters => Self::copy_filters(rec, args),
@@ -1174,8 +1165,9 @@ impl Session {
         // So does the by-value copy's lack of its caller's set (record/filters/ByValueAutoCalcFields.al
         // `ByValueAutoCalc_Codeunit_CopyOfCopy`), which marks a read of the target.
         d.auto_calc_dropped = s.auto_calc_dropped;
-        // SetLoadFields comes over with Copy (corpus:"LT RcA LoadFields"/SetLoadFields_Copy_And_Assignment).
-        d.load.request = s.load.request;
+        d.failed_insert_id = s.failed_insert_id;
+        // SetLoadFields comes over with Copy (corpus:"LT RcA LoadFields"/SetLoadFields_Copy_And_Assignment:SetLoadFields_Copy_And_Assignment).
+        d.load.list = s.load.list;
         d.load.buffer = s.load.buffer;
         d.load.partial = s.load.partial;
         if share && s.temporary {

@@ -115,12 +115,12 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 /// The record argument of `GetUrl`: a Record or an open RecordRef.
-fn record_arg(v: Option<&Value>) -> Result<Rec, Signal> {
+fn record_arg(s: &crate::Session, v: Option<&Value>) -> Result<Rec, Signal> {
     match v {
         Some(Value::Record(r)) => Ok(r.clone()),
         Some(Value::Library(_, l)) => match &*l.borrow() {
             LibraryValue::RecordRef(r) => {
-                crate::Session::by_value_view_handed(r, || "GetUrl with a RecordRef".into())?;
+                s.by_value_view_handed(r, || "GetUrl with a RecordRef".into())?;
                 Ok(r.clone())
             }
             // corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef
@@ -206,7 +206,7 @@ impl Session {
                         && member(args.get(2)).as_deref() == Some("Page")
                         && matches!(args.get(5), Some(Value::Boolean(true))) =>
                 {
-                    record_arg(args.get(4))?;
+                    record_arg(self, args.get(4))?;
                     return Ok(Value::Text("".into()));
                 }
                 other => {
@@ -220,7 +220,7 @@ impl Session {
                 (Some("Page"), 4) => url.push_str(&format!("runpage?page={id}")),
                 (Some("Report"), 4) => url.push_str(&format!("runreport?report={id}")),
                 (Some("Page"), 6) if matches!(args.get(5), Some(Value::Boolean(false))) => {
-                    let rec = record_arg(args.get(4))?;
+                    let rec = record_arg(self, args.get(4))?;
                     url.push_str(&format!("runpage?page={id}"));
                     if let Some(part) = self.url_record_part(&rec, false)? {
                         url.push('&');
@@ -233,7 +233,7 @@ impl Session {
                 // GetUrl_DefaultClientTypeFunction_PageRecord_1, _2: a Record and a RecordRef, DefaultClientType() and
                 // ClientType::Windows).
                 (Some("Page"), 6) if matches!(args.get(5), Some(Value::Boolean(true))) => {
-                    let rec = record_arg(args.get(4))?;
+                    let rec = record_arg(self, args.get(4))?;
                     url.push_str(&format!("runpage?page={id}"));
                     if let Some(part) = self.url_record_part(&rec, true)? {
                         let Some(filter) = part.strip_prefix("filter=") else {
@@ -246,7 +246,7 @@ impl Session {
                 // A report with a record has no address for Windows, UseFilters true and false (corpus:"LT P95 GetUrl Objects"
                 // GetUrl_DefaultClientTypeFunction_PageRecord_3 `fn_report_recref_true`, `_false`); not probed for Default.
                 (Some("Report"), 6) if windows && matches!(args.get(5), Some(Value::Boolean(_))) => {
-                    record_arg(args.get(4))?;
+                    record_arg(self, args.get(4))?;
                     return Ok(Value::Text("".into()));
                 }
                 (kind, n) => {
@@ -381,7 +381,7 @@ impl Session {
                 return refuse("this object type or argument list");
             }
             if args.len() > 4 {
-                record_arg(args.get(4))?;
+                record_arg(self, args.get(4))?;
             }
             return Ok(Value::Text("".into()));
         }
@@ -431,7 +431,7 @@ impl Session {
             && matches!(args.get(3), Some(Value::Integer(n)) if *n <= 0)
             && matches!(args.get(5), Some(Value::Boolean(true)))
         {
-            record_arg(args.get(4))?;
+            record_arg(self, args.get(4))?;
             return Ok(Value::Text("".into()));
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlClientHostPort);
@@ -510,7 +510,7 @@ impl Session {
                     return Ok(Value::Text("".into()));
                 }
                 Some("Codeunit") if args.len() == 6 && matches!(args.get(5), Some(Value::Boolean(false))) => {
-                    record_arg(args.get(4))?;
+                    record_arg(self, args.get(4))?;
                     return Ok(Value::Text("".into()));
                 }
                 other => {
@@ -525,9 +525,9 @@ impl Session {
                 return Ok(Value::Text("".into()));
             }
             if args.len() > 4 {
-                // A record of another object kind than a page: no address (corpus:"LT GetUrl Shape"/GetUrl_Web_ObjectTypesAndIds, corpus:"LT GetUrl Shape"/GetUrl_Web_WithRecord `table_record`;
+                // A record of another object kind than a page: no address (GetUrlShape.al:152-163 `table_record`;
                 // the report and query forms are pinned only to have no '?', corpus:"LT GUB GetUrl Bookmark Filter":`report`, `query`).
-                let rec = record_arg(args.get(4))?;
+                let rec = record_arg(self, args.get(4))?;
                 if key == "report" || key == "query" {
                     // A report or a query with a record has no address: the empty text (corpus:"LT T GetUrl Tests"/GetUrl_Web_ReportQueryCodeunitWithRecord,
                     // 389-394 GetUrl_Web_ReportQueryCodeunitWithRecord: a report with UseFilters false and true, with
@@ -599,7 +599,7 @@ impl Session {
                 "GetUrl of a service client type with a RecordRef that is not open (its error is pinned for ClientType::Web only)",
             );
         }
-        let rec = record_arg(v)?;
+        let rec = record_arg(self, v)?;
         let stored = !rec.borrow().temporary;
         let table = self.table(&rec)?.object as usize;
         let compiled = |kind: al_ir::ObjKind| id.and_then(|n| self.compiled_object(kind, n));

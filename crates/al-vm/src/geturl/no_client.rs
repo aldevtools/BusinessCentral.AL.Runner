@@ -239,7 +239,7 @@ impl Session {
             (v @ Some(Value::Library(_, l)), None | Some(Value::Boolean(_)))
                 if matches!(&*l.borrow(), LibraryValue::RecordRef(_)) =>
             {
-                record_arg(v)?
+                record_arg(self, v)?
             }
             _ => return Ok(Err("this argument list")),
         };

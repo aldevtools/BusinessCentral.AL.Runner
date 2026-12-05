@@ -1157,7 +1157,7 @@ impl Session {
         src: &Rc<RefCell<RecordState>>,
         from_record: bool,
     ) -> Result<RecordState, Signal> {
-        let mut copy = crate::refs::gettable_record_copy(src)?;
+        let mut copy = crate::refs::gettable_record_copy(self, src)?;
         let (holder, measured) = {
             let src = src.borrow();
             (self.holder(&src), measured_variable(&src, self.commits))

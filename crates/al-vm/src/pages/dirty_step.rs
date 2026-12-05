@@ -252,7 +252,7 @@ impl Session {
     }
 
     /// The page the client saves for: the page itself, or the host of a part.
-    fn top_page(st: &St) -> St {
+    pub(super) fn top_page(st: &St) -> St {
         st.borrow()
             .host
             .as_ref()
@@ -330,6 +330,9 @@ impl Session {
                     "TestPage.{name} on a page whose save before a step failed (not pinned)"
                 )),
             };
+        }
+        if let Some(answer) = self.failed_step_page_method(st, call.is_some(), name) {
+            return answer;
         }
         // New() on a part of a host opened with OpenNew whose row a SetValue already inserted: the host's edit is saved first (corpus:"LT Y45 Save Before Action"/Doc_New_HeadThenLine_Action
         // Doc_New_HeadThenLine_Action `set line` `pM nn/ db=/0;eBM nn t=Yes db=/0;tM nn/ db=/0;eAM db=nn/0;lpN;lC 0;vDesc nl/`).

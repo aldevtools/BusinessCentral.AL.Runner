@@ -639,6 +639,9 @@ pub(crate) struct PageClients {
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
     /// `pages/modal_close_save_error.rs`).
     pub(crate) close_save_error: Option<al_builtins::native::AlError>,
+    /// The error a SetValue raises once it has written its value, after its insert of the new row failed
+    /// (`Session::set_value_insert_hits_onopenpage_row`).
+    pub(crate) set_value_insert_error: Option<Signal>,
     /// The object whose routine raised `close_save_error` (`Session::error_raised_in` when the save failed).
     pub(crate) close_save_raised_in: Option<usize>,
     /// The TestPage calls running now, innermost last: the root page of the call's page tree and what the pages' own code

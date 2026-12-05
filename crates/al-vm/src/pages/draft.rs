@@ -565,6 +565,7 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let first = page.controls.iter().position(|c| c.kind == ir::ControlKind::Field);
+        Self::failed_step_starts_draft(st);
         {
             let mut s = st.borrow_mut();
             s.cursor = if page.controls.iter().any(|c| c.kind == ir::ControlKind::Repeater) {

@@ -23,10 +23,11 @@
 
 use crate::Session;
 use crate::records::Rec;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{Buffer, FieldSet, Value};
+use al_builtins::value::{Buffer, FieldSet, RowCacheRequest, Value};
 use al_data::{Store, TableDef};
 
 fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
@@ -61,24 +62,115 @@ pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
     }
 }
 
+/// The rows a full `Get` read in the running test: (table, SystemRowVersion, commits, rollbacks) at that Get
+/// (`Session::row_cache_get`). Cleared at each test method's start, by `SelectLatestVersion` and by `restore_baseline`.
+pub(crate) type FullGetRows = std::collections::HashSet<(u32, i64, u64, u64)>;
+
 /// The primary key of a row, as a comparable text.
 pub(crate) fn row_id(t: &TableDef, row: &[Value]) -> String {
     format!("{:?}", t.primary_key(row))
 }
 
+/// A Blob, Media or MediaSet field.
+pub(crate) fn blob_or_media(t: &TableDef, p: usize) -> bool {
+    matches!(&t.fields[p].ty, al_builtins::value::RtType::Library(n)
+        if n.eq_ignore_ascii_case("Blob") || n.eq_ignore_ascii_case("Media") || n.eq_ignore_ascii_case("MediaSet"))
+}
+
+/// A field class whose row-cache answer is measured, in a SetLoadFields list and as the field AreFieldsLoaded reads, after a
+/// full Get of the row through another variable (assumption `load-fields-full-get-row`, al-runner issue 10301: every
+/// field reads loaded on a local BC of each supported major): a stored field the table object declares itself (the primary key field,
+/// a Normal field, Blob, Media, MediaSet); a Normal field (not Blob, Media or MediaSet) of a table extension, of the
+/// table's app or of another app; SystemId, SystemCreatedAt, SystemCreatedBy, SystemModifiedAt, SystemModifiedBy.
+fn row_cache_field_measured(t: &TableDef, schema: Option<&al_ir::Table>, p: usize) -> bool {
+    match declared_by(schema, p) {
+        Some(Some(o)) if o == t.object => true,
+        Some(Some(_)) => !blob_or_media(t, p),
+        Some(None) => system_field(t, p),
+        None => false,
+    }
+}
+
+/// The object that declares field `p` (`Some(None)`: a platform field), `None` without a schema entry.
+fn declared_by(schema: Option<&al_ir::Table>, p: usize) -> Option<Option<u32>> {
+    schema.and_then(|s| s.fields.get(p)).map(|f| f.declared_in)
+}
+
+/// SystemId or one of the four audit fields.
+fn system_field(t: &TableDef, p: usize) -> bool {
+    (2_000_000_000..=2_000_000_004).contains(&t.fields[p].id)
+}
+
 impl Session {
+    /// A `Get` (`by_get`) of a database row into `rec`, whose buffer was `fresh` (nothing fetched before): a full one notes
+    /// the row, and one under SetLoadFields of a row a full `Get` through another variable read answers whether the row
+    /// comes back fully loaded, with what the SetLoadFields list asked for. The session company, the primary key current,
+    /// no write of the row (each write stamps a new SystemRowVersion), no Commit and no rollback between the two Gets, both
+    /// in one test. Pinned for these lists of system fields (corpus:"LT P81 LoadFields"/LoadFields_SystemId_Only
+    /// LoadFields_SystemId_Only, corpus:"LT P81 LoadFields"/LoadFields_SystemTimestamps_Only, corpus:"LT P81 LoadFields"/LoadFields_SystemCreatedBy_Only: every
+    /// field loaded, Blob, Media, FlowField and FlowFilter too). Any other list whose every field is
+    /// [`row_cache_field_measured`], and a list of FlowFields and FlowFilters only, is assumption `load-fields-full-get-row`,
+    /// taken where `AreFieldsLoaded` answers. A list with another field, RecordRef.SetLoadFields(0) and a list that
+    /// AddLoadFields changed keep the partial buffer's answer.
+    pub(crate) fn row_cache_get(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        row: &[Value],
+        by_get: bool,
+        fresh: bool,
+    ) -> Option<RowCacheRequest> {
+        let r = rec.borrow();
+        let session_company = r.company.is_none() && !r.change_company_called;
+        let Some(&Value::BigInteger(version @ 1..)) =
+            t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i])
+        else {
+            return None;
+        };
+        if !(by_get && !r.temporary && session_company) {
+            return None;
+        }
+        let key = (t.object, version, self.commits, self.rollbacks);
+        let Some(request) = r.load.list.request() else {
+            drop(r);
+            self.full_get_rows.insert(key);
+            return None;
+        };
+        if !(fresh && r.key == 0 && self.full_get_rows.contains(&key)) {
+            return None;
+        }
+        let mut ids: Vec<u32> = request.iter().map(|&p| t.fields[p].id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        match ids.as_slice() {
+            // SetLoadFields(SystemId), (SystemCreatedAt, SystemModifiedAt), (SystemCreatedBy, SystemModifiedBy).
+            [2_000_000_000] | [2_000_000_001, 2_000_000_003] | [2_000_000_002, 2_000_000_004] => {
+                Some(RowCacheRequest::SystemFields)
+            }
+            [_, ..] if request.iter().all(|&p| row_cache_field_measured(t, schema, p)) => {
+                Some(RowCacheRequest::Assumed)
+            }
+            // SetLoadFields of FlowFields or FlowFilters only (corpus PR 1951 List_FlowFieldOnly :197-210,
+            // List_FlowFilterOnly :213-226), or an empty list RecordRef.SetTable handed on (SetTable_AfterFullGet_ItemNet_RecRefClear
+            // :430-447, _ItemAmount_RecRefClear :489-506); not the RecordRef's own SetLoadFields(0).
+            [] if r.load.list.empty_served() => Some(RowCacheRequest::Assumed),
+            _ => None,
+        }
+    }
+
     /// A row is about to be read into a record whose request is partial.
     pub(crate) fn note_partial_fetch(&mut self, rec: &Rec, row: &[Value], via_get: bool) -> Result<(), Signal> {
         let t = self.table(rec)?;
         let r = rec.borrow();
-        let mut have = r.load.request.clone().unwrap_or_default();
+        let mut have = r.load.list.request().cloned().unwrap_or_default();
         // The current key and the filters are needed to find the row (:193-285).
         let key = &t.keys[r.key.min(t.keys.len() - 1)];
         have.extend(key.iter().copied());
         have.extend(r.filters.iter().map(|f| f.field));
-        // SystemId and the four audit fields are always loaded (corpus:"LT P81 LoadFields"/LoadFields_Name_Get_LoadedFlags
+        // SystemId and the four audit fields are always loaded (record/load-fields/P81LoadFields.al:172-190
         // LoadFields_Name_Get_LoadedFlags `a_loaded_SystemId` to `a_loaded_SystemModifiedBy`; corpus:"LT P81 LoadFields"/RN_JitRead_UnloadedField_LoadsWhich `key_before_loaded_System*`).
-        have.extend((0..t.fields.len()).filter(|&p| (2_000_000_000..=2_000_000_004).contains(&t.fields[p].id)));
+        have.extend((0..t.fields.len()).filter(|&p| system_field(&t, p)));
         have.sort_unstable();
         have.dedup();
         // A secondary key ends in the primary key; whether that is loaded is not pinned.
@@ -97,6 +189,7 @@ impl Session {
                 missing_loaded: false,
                 fetched: Default::default(),
                 init: false,
+                row_cache: Default::default(),
             },
             // After a Clear only a whole fetched row stays in hand for a Get of the same row (session/
             // corpus:"PA Misc Contracts"/PartialRecords_AreFieldsLoaded). A partial buffer does not: after FindSet and
@@ -115,6 +208,7 @@ impl Session {
                     missing_loaded: false,
                     fetched: Default::default(),
                     init: false,
+                    row_cache: Default::default(),
                 }
             }
             Some(old) => {
@@ -330,10 +424,8 @@ impl Session {
                 }
             }
         }
-        if let (Some(p), Some(req)) = (read, &mut r.load.request) {
-            if !req.contains(&p) {
-                req.push(p);
-            }
+        if let Some(p) = read {
+            r.load.list.add([p]);
         }
         Ok(())
     }
@@ -356,18 +448,19 @@ impl Session {
                 // Only the full-load case is pinned as callable (corpus:"Test Record Extended"/Record_SetBaseLoadFields_IsCallable);
                 // what the base set holds is not.
                 // After SetLoadFields(Cd), SetBaseLoadFields loads the whole row again (session/
-                // corpus:"PA Misc Contracts"/PartialRecords_AreFieldsLoaded, `baseloadfields_txt` Yes).
-                let had = rec.borrow().load.request.is_some();
-                if had && self.ret_used {
+                // corpus:"PA Misc Contracts"/PartialRecords_AreFieldsLoaded:PartialRecords_AreFieldsLoaded, `baseloadfields_txt` Yes).
+                // The statement form reads no list: its answer is discarded.
+                if self.ret_used && rec.borrow().load.list.request().is_some() {
                     return unsupported(
                         "the result of SetBaseLoadFields on a partial record (only the statement form is pinned)",
                     );
                 }
-                rec.borrow_mut().load.request = None;
-                if had {
-                    return Ok(Value::Null);
-                }
-                Ok(Value::Boolean(false))
+                rec.borrow_mut().load.list.replace(None);
+                Ok(if self.ret_used {
+                    Value::Boolean(false)
+                } else {
+                    Value::Null
+                })
             }
             RecordOp::AreFieldsLoaded => {
                 if wanted.is_empty() {
@@ -420,19 +513,33 @@ impl Session {
                         "AreFieldsLoaded after Clear of a fetched record and a write to it (not pinned)",
                     );
                 }
-                let mut all = true;
-                for &p in &wanted {
-                    if b.have.contains(p) || (partial && blob(p)) {
-                        continue;
-                    }
-                    if b.unsure.contains(p) {
-                        return unsupported(format!(
-                            "AreFieldsLoaded of a field whose state the corpus does not pin (position {p})"
-                        ));
-                    }
-                    all = false;
+                let in_hand = |p: usize| b.have.contains(p) || (partial && blob(p));
+                // Fields in hand read loaded without the row cache (and without its assumption id).
+                if wanted.iter().all(|&p| in_hand(p)) {
+                    return Ok(Value::Boolean(true));
                 }
-                Ok(Value::Boolean(all))
+                // The row came fully loaded (`Session::row_cache_get`, which serves only the primary key as the current
+                // key: no field is unsure), and nothing changed the buffer since that Get.
+                let cached = b
+                    .row_cache
+                    .held_by(rec)
+                    .filter(|_| !b.init && b.assigned.is_empty() && !b.missing_loaded);
+                // P81's pinned lists read fields the table object declares and system fields (always in hand); a field of a
+                // table extension is a measured class of the assumption.
+                let own = |p: usize| matches!(declared_by(schema, p), Some(by) if by.is_none() || by == Some(t.object));
+                if cached == Some(RowCacheRequest::SystemFields) && wanted.iter().all(|&p| own(p)) {
+                    return Ok(Value::Boolean(true));
+                }
+                if cached.is_some() && wanted.iter().all(|&p| row_cache_field_measured(t, schema, p)) {
+                    assume(Assumption::LoadFieldsFullGetRow);
+                    return Ok(Value::Boolean(true));
+                }
+                if let Some(p) = wanted.iter().copied().find(|&p| !in_hand(p) && b.unsure.contains(p)) {
+                    return unsupported(format!(
+                        "AreFieldsLoaded of a field whose state the corpus does not pin (position {p})"
+                    ));
+                }
+                Ok(Value::Boolean(false))
             }
             _ => unreachable!(),
         }

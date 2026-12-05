@@ -117,10 +117,16 @@ pub struct Registry {
     /// object, built at the first [`Registry::subscribers_of`]. The registry does not change once the engine holds it
     /// (ADR-001).
     by_publisher: std::sync::OnceLock<HashMap<usize, Vec<(usize, usize)>>>,
+    /// (object, routine) of a compiled subscriber -> the events (publisher, lower-case event name) it subscribes to, sorted:
+    /// `subscribers` turned around, built at the first [`Registry::subscriptions_of`].
+    by_subscriber: std::sync::OnceLock<SubscriptionIndex>,
     /// Which app of the program depends on which (`app_graph.rs`). The subscriber order across apps reads it
     /// (`dispatch.rs`).
     pub apps: crate::app_graph::AppGraph,
 }
+
+/// (object, routine) of a compiled subscriber -> the events (publisher, lower-case event name) it subscribes to.
+type SubscriptionIndex = HashMap<(usize, usize), Vec<(usize, String)>>;
 
 /// A subscriber of a platform event the runtime does not raise.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -262,6 +268,7 @@ impl Default for Registry {
             absent: Vec::new(),
             install_subscribers: Vec::new(),
             by_publisher: Default::default(),
+            by_subscriber: Default::default(),
             apps: Default::default(),
         }
     }
@@ -979,15 +986,24 @@ impl Registry {
     }
 
     /// The events (publisher, lower-case event name) routine `routine` of object `object` is a compiled subscriber to.
+    /// Write-call shape checks ask this for every frame of every write statement, so it reads an index, not all subscribers.
     pub fn subscriptions_of(&self, object: usize, routine: usize) -> Vec<(usize, &str)> {
-        let mut found: Vec<(usize, &str)> = self
-            .subscribers
-            .iter()
-            .filter(|(_, v)| v.iter().any(|s| s.object == object && s.routine == routine))
-            .map(|((p, e), _)| (*p, e.as_str()))
-            .collect();
-        found.sort_unstable();
-        found
+        let index = self.by_subscriber.get_or_init(|| {
+            let mut index = SubscriptionIndex::new();
+            for ((p, e), list) in &self.subscribers {
+                for s in list {
+                    let events = index.entry((s.object, s.routine)).or_default();
+                    if !events.iter().any(|(q, f)| q == p && f == e) {
+                        events.push((*p, e.clone()));
+                    }
+                }
+            }
+            index.values_mut().for_each(|events| events.sort_unstable());
+            index
+        });
+        index.get(&(object, routine)).map_or_else(Vec::new, |events| {
+            events.iter().map(|(p, e)| (*p, e.as_str())).collect()
+        })
     }
 
     pub fn is_subscribed(&self, object: usize, event: &str) -> bool {
@@ -1284,6 +1300,29 @@ fn object_keys(heads: &[ir::ObjectHead]) -> std::collections::HashSet<(ObjKind, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn subscriptions_of_lists_each_event_of_a_routine_once_sorted() {
+        let sub = |object, routine, element: &str| Subscriber {
+            object,
+            routine,
+            manual: false,
+            element: element.into(),
+        };
+        let mut reg = Registry::default();
+        reg.subscribers
+            .insert((9, "onafterinsertevent".into()), vec![sub(5, 1, ""), sub(6, 0, "")]);
+        reg.subscribers
+            .insert((3, "onvalidate".into()), vec![sub(5, 1, "A"), sub(5, 1, "B")]);
+        reg.subscribers
+            .insert((3, "onbeforeinsertevent".into()), vec![sub(5, 2, "")]);
+        assert_eq!(
+            reg.subscriptions_of(5, 1),
+            vec![(3, "onvalidate"), (9, "onafterinsertevent")]
+        );
+        assert_eq!(reg.subscriptions_of(6, 0), vec![(9, "onafterinsertevent")]);
+        assert_eq!(reg.subscriptions_of(5, 3), Vec::<(usize, &str)>::new());
+    }
 
     #[test]
     fn splits_at_top_level_commas_only() {

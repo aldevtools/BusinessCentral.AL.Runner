@@ -503,7 +503,7 @@ pub(crate) fn default_variable(r: &al_builtins::value::RecordState) -> bool {
     r.filters.is_empty()
         && !r.marked_only
         && r.company.is_none()
-        && r.load.request.is_none()
+        && r.load.list.request().is_none()
         && r.read_isolation == 0
         && r.filter_group == 0
         && r.marks.is_empty()

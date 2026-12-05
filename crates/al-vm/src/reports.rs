@@ -1222,7 +1222,7 @@ impl Session {
             },
             other => return unsupported(format!("a table view of {}", other.describe())),
         };
-        Self::by_value_view_handed(&view, || "a report's table view of a record".into())?;
+        self.by_value_view_handed(&view, || "a report's table view of a record".into())?;
         let table = view.borrow().table;
         let items: Vec<&ir::ReportItem> = schema
             .report()
@@ -2872,7 +2872,7 @@ impl Session {
                     ));
                 }
             };
-            Self::by_value_view_handed(&rec, || "a report's table view of a RecordRef".into())?;
+            self.by_value_view_handed(&rec, || "a report's table view of a RecordRef".into())?;
             match items.iter().position(|i| i.table == Some(rec.borrow().table as usize)) {
                 Some(at) => given.push((at, rec)),
                 None => {
