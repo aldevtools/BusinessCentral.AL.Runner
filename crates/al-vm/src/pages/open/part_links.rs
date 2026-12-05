@@ -63,6 +63,7 @@ impl Session {
             s.draft = true;
             s.typed_before_key = false;
         }
+        self.failed_step_arrives_on_new_line(st)?;
         let object = st.borrow().object as usize;
         let observes_curr = self.declares(st, "onaftergetcurrrecord")
             || self.engine().events.is_subscribed(object, "onaftergetcurrrecordevent");

@@ -151,7 +151,7 @@ impl Session {
                     }
                     ids::FILTERPAGEBUILDER_ADDRECORD_1 => match args.get(1) {
                         Some(Value::Record(r)) => {
-                            Self::by_value_view_handed(r, || "FilterPageBuilder.AddRecord of a record".into())?;
+                            self.by_value_view_handed(r, || "FilterPageBuilder.AddRecord of a record".into())?;
                             (r.borrow().table, Rc::new(RefCell::new(r.borrow().clone())))
                         }
                         other => return unsupported(format!("FilterPageBuilder.AddRecord with {}", other.describe())),
@@ -162,7 +162,7 @@ impl Session {
                             // builder's view, where AddRecord copies a Record (pages/filterpagebuilder/W3FilterPageBuilder.al:
                             // AddRecord_CopiesTheFiltersOfTheRecord, BC 27.5 and 29.0).
                             LibraryValue::RecordRef(r) => {
-                                Self::by_value_view_handed(r, || {
+                                self.by_value_view_handed(r, || {
                                     "FilterPageBuilder.AddRecordRef of a RecordRef".into()
                                 })?;
                                 (r.borrow().table, r.clone())
