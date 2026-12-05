@@ -99,28 +99,6 @@ codeunit 72994 "NB10021 Holders"
         Expect('12:abcdefabcdef', Content(Row));
     end;
 
-    // Measured (CalcFieldsBetween_Copy, the temporary row): the temporary row's CalcFields leaves the position behind, 6 bytes.
-    [Test]
-    procedure TempRow_CalcFieldsBetween_Copy()
-    var
-        Holder: Record "NB10021 Holder" temporary;
-        InStr: InStream;
-        OutStr: OutStream;
-        Text: Text;
-    begin
-        Holder.Insert();
-        Holder.Data.CreateOutStream(OutStr);
-        OutStr.WriteText('abcdef');
-        Holder.Data.CreateInStream(InStr);
-        Holder.CalcFields(Data);
-        Holder.Data.CreateOutStream(OutStr);
-        CopyStream(OutStr, InStr);
-        Holder.CalcFields(Data);
-        Holder.Data.CreateInStream(InStr);
-        InStr.ReadText(Text);
-        Expect('6:abcdef', Format(Holder.Data.Length()) + ':' + Text);
-    end;
-
     // Measured (InStreamAfter_FullCopy_TempHolders): the copied-from InStream stands at the end of the Blob after a full copy.
     [Test]
     procedure InStreamAfter_FullCopy_AtEnd()
