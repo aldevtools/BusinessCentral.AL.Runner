@@ -1,0 +1,21 @@
+# key	entry
+NXA Attr Context::Attr_Nodes_SelfNode	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Attr_Single_Parent_Pinned	PINNED corpus:"LT P97 Attr Query"/SelectSingleNode_Attached
+NXA Attr Context::Attr_Statement_Single	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Attr_Uninitialised_Nodes	PINNED corpus:"LT P97 Attr Query"/Select_Uninitialised
+NXA Attr Context::Issue_Repro	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_AsXmlNode_Nodes_Absolute	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_Detached_Nodes_Self	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_ElementWithoutDocument	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_FromList_Single_ChildOfParent	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_InvalidPath_NoLastError	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_NamespaceDeclaration	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_Nodes_Ancestor	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_PriorLastErrorKept	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_Single_Parent	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_Single_Self	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_Statement_Nodes_InvalidPath	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_Statement_Single	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_Statement_Single_WithManager	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_WithManager_Nodes_Prefixed	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_WithManager_Single_Parent	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
