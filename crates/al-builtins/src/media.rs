@@ -333,7 +333,11 @@ fn drain(v: &Value) -> Result<Vec<u8>, Signal> {
         return unsupported(format!("an InStream was expected, got {}", v.describe()));
     };
     match &mut *h.borrow_mut() {
-        LibraryValue::InStream(s) => Ok(s.drain()),
+        LibraryValue::InStream(s) => {
+            let rest = s.drain();
+            crate::stream::note_in_use(s);
+            Ok(rest)
+        }
         other => unsupported(format!("an InStream was expected, got {}", other.describe())),
     }
 }

@@ -64,8 +64,7 @@ codeunit 72991 "NB10021 Self Copy"
         Check(Holder, 'abcdefabcdef');
     end;
 
-    // Measured but kept on main's result (ImageHandlerSelfCopy.al InRead_ThenOut_Copy doubles the bytes): the runtime does not
-    // record whether the read came before the CreateOutStream.
+    // Measured (ImageHandlerSelfCopy.al InRead_ThenOut_Copy): a read before the CreateOutStream does not move the shared position.
     [Test]
     procedure InReadPartly_ThenOut_Copy()
     var
@@ -79,7 +78,7 @@ codeunit 72991 "NB10021 Self Copy"
         InStr.ReadText(Part, 2);
         Holder.Data.CreateOutStream(OutStr);
         CopyStream(OutStr, InStr);
-        Report(Holder);
+        Check(Holder, 'abcdefabcdef');
     end;
 
     // Measured (ImageHandlerSelfCopy.al OutWritten_ThenCopy): the OutStream wrote before the copy; the copy reads from there.
@@ -113,7 +112,7 @@ codeunit 72991 "NB10021 Self Copy"
         Check(Holder, 'abcabc');
     end;
 
-    // Neighbor, main's result: an empty Blob.
+    // Neighbor, main's result (the same as the shared position gives): an empty Blob.
     [Test]
     procedure EmptyBlob_Copy()
     var
@@ -182,7 +181,7 @@ codeunit 72991 "NB10021 Self Copy"
         Check(Holder, 'abcdefabcdef');
     end;
 
-    // Neighbor, main's result: a second write to the OutStream before the copy.
+    // Measured (ImageHandlerSelfCopy.al OutWrittenTwice_ThenCopy): two writes before the copy; the copy reads from where they ended.
     [Test]
     procedure OutWrittenTwice_ThenCopy()
     var
@@ -195,6 +194,105 @@ codeunit 72991 "NB10021 Self Copy"
         Holder.Data.CreateOutStream(OutStr);
         OutStr.WriteText('X');
         OutStr.WriteText('Y');
+        CopyStream(OutStr, InStr);
+        Check(Holder, 'XYcdefcdef');
+    end;
+
+    // Measured (ImageHandlerSelfCopy.al OutWritten_ThenCopyCount3): a write, then the byte-count form reads from where it ended.
+    [Test]
+    procedure OutWritten_ThenCopyCount()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        Fill(Holder, 'abcdef');
+        Holder.Data.CreateInStream(InStr);
+        Holder.Data.CreateOutStream(OutStr);
+        OutStr.WriteText('X');
+        CopyStream(OutStr, InStr, 3);
+        Check(Holder, 'Xbcdbcd');
+    end;
+
+    // Measured (ImageHandlerSelfCopy.al InRead_CopyCount3): a read before the CreateOutStream, then the byte-count form.
+    [Test]
+    procedure InReadPartly_ThenOut_CopyCount()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+        Part: Text;
+    begin
+        Fill(Holder, 'abcdef');
+        Holder.Data.CreateInStream(InStr);
+        InStr.ReadText(Part, 2);
+        Holder.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr, 3);
+        Check(Holder, 'abcabc');
+    end;
+
+    // Neighbor, main's result: the InStream created after a write to the new OutStream (measured only on position 0).
+    [Test]
+    procedure InCreatedAfterWrite_Copy()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        Fill(Holder, 'abcdef');
+        Holder.Data.CreateOutStream(OutStr);
+        OutStr.WriteText('X');
+        Holder.Data.CreateInStream(InStr);
+        CopyStream(OutStr, InStr);
+        Report(Holder);
+    end;
+
+    // Neighbor, main's result: a JSON WriteTo, a write that puts the stream back at its start, before the copy.
+    [Test]
+    procedure JsonWriteTo_ThenCopy()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        Json: JsonObject;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        Fill(Holder, 'abcdef');
+        Holder.Data.CreateInStream(InStr);
+        Holder.Data.CreateOutStream(OutStr);
+        Json.WriteTo(OutStr);
+        CopyStream(OutStr, InStr);
+        Report(Holder);
+    end;
+
+    // Neighbor, main's result: an EOS check of the InStream after the CreateOutStream, a use that does not read.
+    [Test]
+    procedure InEosAfterOut_Copy()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        Fill(Holder, 'abcdef');
+        Holder.Data.CreateInStream(InStr);
+        Holder.Data.CreateOutStream(OutStr);
+        if InStr.EOS() then
+            Error('at the end');
+        CopyStream(OutStr, InStr);
+        Report(Holder);
+    end;
+
+    // Neighbor, main's result: a second copy into the same Blob.
+    [Test]
+    procedure CopyTwice()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        Fill(Holder, 'abcdef');
+        Holder.Data.CreateInStream(InStr);
+        Holder.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr);
         CopyStream(OutStr, InStr);
         Report(Holder);
     end;
