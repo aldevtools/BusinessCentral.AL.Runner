@@ -64,7 +64,7 @@ codeunit 50631 "NDD Tests"
         CommitIgnored();
     end;
 
-    // The code of the Commit error after a deferred duplicate (served).
+    // The code of the Commit error under AutoRollback (served in every state).
     [Test]
     [TransactionModel(TransactionModel::AutoRollback)]
     procedure B2_AutoRollback_DupThenCommit_Code()
@@ -77,6 +77,113 @@ codeunit 50631 "NDD Tests"
         asserterror Commit();
         if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
             Error('code %1', GetLastErrorCode());
+    end;
+
+    // Nothing written: the same code (served).
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure B3_AutoRollback_Commit_Code()
+    begin
+        asserterror Commit();
+        if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
+            Error('code %1', GetLastErrorCode());
+    end;
+
+    // A CommitBehavior Error callee with a deferred duplicate: the same code (served).
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure B7_AutoRollback_DupThenCommitUnderError_Code()
+    var
+        R: Record "NDD Row";
+    begin
+        R.Code := 'B7';
+        R.Insert();
+        R.Insert();
+        asserterror CommitUnderError();
+        if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
+            Error('code %1', GetLastErrorCode());
+    end;
+
+    // A SQL-range Date deferred instead of a duplicate key, then Commit: the same code (served).
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure B8_AutoRollback_SqlRangeDateThenCommit_Code()
+    var
+        R: Record "NDD Row";
+    begin
+        R.Code := 'B8';
+        R.Day := DMY2Date(1, 1, 1700);
+        R.Insert();
+        asserterror Commit();
+        if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
+            Error('code %1', GetLastErrorCode());
+    end;
+
+    // A plain Insert of a new key, then Commit: the same code (served).
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure B9_AutoRollback_PlainInsertThenCommit_Code()
+    var
+        R: Record "NDD Row";
+    begin
+        R.Code := 'B9';
+        R.Insert();
+        asserterror Commit();
+        if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
+            Error('code %1', GetLastErrorCode());
+    end;
+
+    // A plain Insert, the Commit one frame down: the same code (served).
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure B10_AutoRollback_PlainInsertThenCommitInCallee_Code()
+    var
+        R: Record "NDD Row";
+    begin
+        R.Code := 'B10';
+        R.Insert();
+        asserterror CommitInCallee();
+        if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
+            Error('code %1', GetLastErrorCode());
+    end;
+
+    // A Commit in a TryFunction: the TryFunction returns false, the same code (served).
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure B11_AutoRollback_CommitInTryFunction_Code()
+    begin
+        if TryCommit() then
+            Error('TryCommit returned true');
+        if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
+            Error('code %1', GetLastErrorCode());
+    end;
+
+    // A Commit in Codeunit.Run: Run returns false, the same code (served).
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure B12_AutoRollback_CommitInCodeunitRun_Code()
+    begin
+        if Codeunit.Run(Codeunit::"NDD Committer") then
+            Error('Codeunit.Run returned true');
+        if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
+            Error('code %1', GetLastErrorCode());
+    end;
+
+    [TryFunction]
+    local procedure TryCommit()
+    begin
+        Commit();
+    end;
+
+    local procedure CommitInCallee()
+    begin
+        Commit();
+    end;
+
+    [CommitBehavior(CommitBehavior::Error)]
+    local procedure CommitUnderError()
+    begin
+        Commit();
     end;
 
     [CommitBehavior(CommitBehavior::Ignore)]
@@ -140,16 +247,6 @@ codeunit 50633 "NDD Main Tests"
         R.Insert();
     end;
 
-    // Gate fact deferred duplicate: none pending (main's code).
-    [Test]
-    [TransactionModel(TransactionModel::AutoRollback)]
-    procedure B3_AutoRollback_Commit_Code()
-    begin
-        asserterror Commit();
-        if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
-            Error('code %1', GetLastErrorCode());
-    end;
-
     // A reader of the text only: stays clean.
     [Test]
     [TransactionModel(TransactionModel::AutoRollback)]
@@ -188,42 +285,6 @@ codeunit 50633 "NDD Main Tests"
             Error('code %1', GetLastErrorCode());
     end;
 
-    // Gate fact CommitBehavior: Error instead of Allow, with a deferred duplicate (main's code).
-    [Test]
-    [TransactionModel(TransactionModel::AutoRollback)]
-    procedure B7_AutoRollback_DupThenCommitUnderError_Code()
-    var
-        R: Record "NDD Row";
-    begin
-        R.Code := 'B7';
-        R.Insert();
-        R.Insert();
-        asserterror CommitUnderError();
-        if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
-            Error('code %1', GetLastErrorCode());
-    end;
-
-    // Gate fact deferred kind: a SQL-range Date instead of a duplicate key, then Commit (main's code).
-    [Test]
-    [TransactionModel(TransactionModel::AutoRollback)]
-    procedure B8_AutoRollback_SqlRangeDateThenCommit_Code()
-    var
-        R: Record "NDD Row";
-    begin
-        R.Code := 'B8';
-        R.Day := DMY2Date(1, 1, 1700);
-        R.Insert();
-        asserterror Commit();
-        if GetLastErrorCode() <> 'TestExplicitCommitNotAllowed' then
-            Error('code %1', GetLastErrorCode());
-    end;
-
-    [CommitBehavior(CommitBehavior::Error)]
-    local procedure CommitUnderError()
-    begin
-        Commit();
-    end;
-
     [MessageHandler]
     procedure NeverMessage(Msg: Text[1024])
     begin
@@ -257,5 +318,13 @@ codeunit 50632 "NDD Helper"
         R.Code := RowKey;
         R.Insert();
         R.Insert();
+    end;
+}
+
+codeunit 50635 "NDD Committer"
+{
+    trigger OnRun()
+    begin
+        Commit();
     end;
 }

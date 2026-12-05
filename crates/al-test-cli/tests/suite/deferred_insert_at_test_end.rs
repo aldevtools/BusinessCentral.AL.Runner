@@ -165,7 +165,7 @@ fn a_deferred_duplicate_insert_raised_inside_the_test_is_unchanged() {
 
 #[test]
 fn an_autorollback_test_that_ends_with_a_deferred_duplicate_passes_flagged() {
-    // Corpus pull request 1955 (open): Y7407DuplicateInsertBuffer.al:456-484 TxAutoRollback_DupAtEnd_TestPasses.
+    // Corpus pull request 1955 (open): Y7407DuplicateInsertBuffer.al:459-486 TxAutoRollback_DupAtEnd_TestPasses.
     for isolation in [TestIsolation::Codeunit, TestIsolation::Function] {
         let (out, _, hits) = run("R", isolation);
         assert_eq!(of(&out, "EndsDeferredUnderAutoRollback"), Outcome::Pass);

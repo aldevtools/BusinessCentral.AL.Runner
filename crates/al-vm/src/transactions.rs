@@ -117,16 +117,14 @@ pub(crate) fn transaction_stopped() -> Signal {
 const COMMIT_UNDER_AUTO_ROLLBACK: &str =
     "Tests cannot call the Commit function if TransactionModel property is set to AutoRollback.";
 
-/// The error of a Commit under AutoRollback, by the state the code of its error is measured in. The text is pinned
-/// (record/TestTransactionModelAutoRollback.al:131) in every state. The code `TestExplicitCommitNotAllowed` is measured
-/// only with a duplicate-key Insert error still deferred and `CommitBehavior` Allow, by corpus pull request 1955 (open,
-/// Y7407DuplicateInsertBuffer.al:514-540, on the three BC majors the corpus CI runs), so `GetLastErrorCode` marks assumption
-/// `autorollback-commit-error-code` (`AlError::code_read_hit`) there. Every other state keeps the error without a code.
-fn commit_under_auto_rollback(code_measured: bool) -> Signal {
+/// The error of a Commit under AutoRollback. The text is pinned (record/TestTransactionModelAutoRollback.al:131). The code
+/// `TestExplicitCommitNotAllowed` is measured by corpus pull request 1955 (open, Y7407DuplicateInsertBuffer.al:517-542 with
+/// a duplicate-key Insert still deferred; :545-682 with nothing written, after a plain Insert, from a callee, from a
+/// `[CommitBehavior(Error)]` callee, with a year-1700 Date deferred, in a TryFunction and in Codeunit.Run; on the three BC
+/// majors the corpus CI runs), so `GetLastErrorCode` marks assumption `autorollback-commit-error-code`
+/// (`AlError::code_read_hit`).
+fn commit_under_auto_rollback() -> Signal {
     use al_builtins::assumptions::Assumption;
-    if !code_measured {
-        return al_error(COMMIT_UNDER_AUTO_ROLLBACK);
-    }
     Signal::Error(Box::new(AlError {
         message: COMMIT_UNDER_AUTO_ROLLBACK.to_string(),
         code: "TestExplicitCommitNotAllowed".to_string(),
@@ -154,10 +152,6 @@ fn nested_test_codeunit(id: u32, name: &str) -> Signal {
         ),
         "TestCodeUnitNestedInvocation",
     )
-}
-
-pub(crate) fn al_error(message: &str) -> Signal {
-    al_error_code(message, "")
 }
 
 /// How far the open transaction has started (`TxState::phase`).
@@ -239,9 +233,7 @@ impl Session {
             return Ok(());
         }
         if self.tx_model == TxModel::AutoRollback {
-            let code_measured =
-                self.tx.commit_behavior == CommitBehavior::Allow && self.deferred_insert_is_duplicate_key();
-            return Err(commit_under_auto_rollback(code_measured));
+            return Err(commit_under_auto_rollback());
         }
         if self.tx.commit_behavior == CommitBehavior::Error {
             return Err(al_error_code(COMMIT_PROHIBITED, "DB:Ok"));

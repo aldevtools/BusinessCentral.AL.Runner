@@ -50,7 +50,7 @@ pub(super) fn deferred_insert_at_end<T>(
 
 /// An AutoRollback test that ends while a duplicate key's error is deferred passes; the runner's rollback of the test drops
 /// the error, and the next test does not find the row. Measured under TestIsolation Codeunit and Function on the three BC majors
-/// the corpus CI runs (corpus pull request 1955, open: Y7407DuplicateInsertBuffer.al:456-484, also after an ignored Commit :572-602;
+/// the corpus CI runs (corpus pull request 1955, open: Y7407DuplicateInsertBuffer.al:459-486, also after an ignored Commit :716-744;
 /// IsolProbeFixture.Codeunit.al:190-208 T14, T15).
 fn dropped_with_rollback(session: &Session, model: TxModel, isolation: TestIsolation) -> bool {
     model == TxModel::AutoRollback
