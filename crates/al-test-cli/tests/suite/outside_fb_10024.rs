@@ -322,7 +322,8 @@ const KIND_SET_UNITS: [(&str, usize); 12] = [
 /// Code[20] (LT XG0) or a Decimal (LT XJ0), and the two shapes main serves alone, each beside a Caption on Mark
 /// (PairNeighbors.al): the Info part without ApplicationArea (LT XO0) and Remark a Text[50] (LT XP0); and the changes
 /// main checks nowhere, beside a Caption on Mark: Remark a Text[30] with an InitValue on the table field Note (LT XT0),
-/// and a second part control on the Info part (LT XU0).
+/// and an Info part page that shows Status as well (LT XU0); and on LT NT8, where main measures a Caption on Mark, the
+/// Info part without ApplicationArea beside it (LT XV0), which leaves main no landing page to take the fact on.
 #[test]
 fn issue_10040_shape_neighbors_keep_main() {
     let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{TYPE_NEIGHBORS}\n{PAIR_NEIGHBORS}");
@@ -346,6 +347,7 @@ fn issue_10040_shape_neighbors_keep_main() {
         "LT XP0 Tests",
         "LT XT0 Tests",
         "LT XU0 Tests",
+        "LT XV0 Tests",
     ];
     for (codeunit, o) in codeunits
         .iter()
@@ -401,8 +403,28 @@ fn issue_10040_editable_variable_without_a_value_call_keeps_main() {
 /// Main's refusal of the steps on a List page with a CardPart FactBox other than the measured ones.
 const CARD_PART_STEPS: &str = "a call on a List page with a CardPart FactBox, on the row its new line became";
 
-/// The Value control's Editable variable on LT NH8, with and without the Value call; they use 1901's and LT XE0's
-/// fixtures.
+/// The five forms of LT XE0 to LT XN0 on LT NT9 (EditableNeighbors.al), where the Value control's Editable variable is a
+/// change of its own and the cells measure it set true once at the top level of OnOpenPage, with BC's answer (BC 29.1,
+/// 3 runs of 3: the first cell of LT NT9; LT YB0 with Kind blank): the variable set false (LT XY0), set true and then
+/// false again (LT XZ0), set true after an exit (LT YA0), cleared by a ClearAll (LT YB0) or set false through a var
+/// parameter (LT YC0). Main takes no Editable on that Value control and refuses each at the landing's refresh; the head
+/// keeps main's way (`variable_set_true_on_open`).
+#[test]
+fn issue_10040_editable_variable_off_the_measured_form_keeps_main_on_the_later_page() {
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{EDITABLE_NEIGHBORS}");
+    for codeunit in [
+        "LT XY0 Tests",
+        "LT XZ0 Tests",
+        "LT YA0 Tests",
+        "LT YB0 Tests",
+        "LT YC0 Tests",
+    ] {
+        refused(&source, codeunit, 1, MAIN_REFUSAL);
+    }
+}
+
+/// The Value control's Editable variable on LT NH8, with and without the Value call, and on LT NT9 off the measured
+/// form; they use 1901's and LT XE0's fixtures.
 const EDITABLE_NEIGHBORS: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/EditableNeighbors.al");
 
@@ -412,15 +434,18 @@ const SHAPE_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-so
 /// Remark of another type, each with its own copy of 1901's LT NT9 fixtures.
 const TYPE_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/TypeNeighbors.al");
 
-/// LT XC0 and LT XH0 (above), each with a Caption on Mark as well; they use the fixtures of 1901 and of LT XH0.
+/// LT XC0 and LT XH0 (above), each with a Caption on Mark as well, and the changes main checks nowhere, alone and beside
+/// a Caption on Mark; they use the fixtures of 1901, of LT XH0 and of LT XT0.
 const PAIR_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/PairNeighbors.al");
 
 /// What main serves beside the literal pair and the later relation, and the head serves as main does, with BC's answer
-/// (BC 29.1, 3 runs of 3: the first cell of LT NT9): the Info part without ApplicationArea (LT XC0) and Remark a Text[50]
-/// (LT XH0).
+/// (BC 29.1, 3 runs of 3: the first cell of LT NT9): the Info part without ApplicationArea (LT XC0), Remark a Text[50]
+/// (LT XH0), an InitValue on the table field Note (LT XW0) and an Info part page that shows Status as well (LT XX0).
 #[test]
 fn issue_10040_shapes_main_serves_stay_served() {
-    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{TYPE_NEIGHBORS}");
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{TYPE_NEIGHBORS}\n{PAIR_NEIGHBORS}");
     passes_flagged(&source, "LT XC0 Tests", 1);
     passes_flagged(&source, "LT XH0 Tests", 1);
+    passes_flagged(&source, "LT XW0 Tests", 1);
+    passes_flagged(&source, "LT XX0 Tests", 1);
 }

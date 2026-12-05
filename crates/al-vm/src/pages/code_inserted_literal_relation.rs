@@ -278,7 +278,7 @@ const LAYOUTS: [(&str, &[&str]); 19] = [
 ];
 
 /// One change from a base page of 1901, measured alone on each of the four (the lines of its pages in 1923 LT RF0, 1967,
-/// 1964, 1965 and 1966, in `LAYOUTS` and the constants above, or on the variant), or one of `main_ignores`.
+/// 1964, 1965 and 1966, in `LAYOUTS` and the constants above, or on the variant), or one of `served_unmeasured`.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Change {
     /// A literal Caption on a control of `CAPTIONED`.
@@ -338,26 +338,28 @@ enum Change {
     PartCaption(usize),
     /// No ApplicationArea on the part control at this position. No cell measures it yet; BC shows the base cell's readings
     /// on the Info part, 3 runs of 3 on BC 29.1 (the neighbor app tests/neighbors/10024-sorted-literal,
-    /// NewLine_SortedLiteralRelationPartWithoutApplicationArea_ShowsAndSavesTheRow). One of `main_ignores`.
+    /// NewLine_SortedLiteralRelationPartWithoutApplicationArea_ShowsAndSavesTheRow). One of `served_unmeasured`.
     PartNoArea(usize),
     /// A Text table field of another length than 1901's (Text[30], Status and Checked Text[10]). No cell measures it yet;
     /// BC shows the base cell's readings with Remark a Text[50], 3 runs of 3 on BC 29.1 (tests/neighbors/10024-sorted-literal,
-    /// NewLine_SortedLiteralRelationRemarkAText50_ShowsAndSavesTheRow). One of `main_ignores`.
+    /// NewLine_SortedLiteralRelationRemarkAText50_ShowsAndSavesTheRow). One of `served_unmeasured`.
     TextLength(&'static str),
     /// A table field with a property its field in 1901 does not declare (`field_properties_as_base`), such as an InitValue.
-    /// No cell measures it. One of `main_ignores`.
+    /// No cell measures it. One of `served_unmeasured`.
     FieldProperty(&'static str),
     /// The page of the part at this position with other controls than 1901's (`part_controls_as_base`), such as a fourth
-    /// field or a field bound to another field of Rec. No cell measures it. One of `main_ignores`.
+    /// field or a field bound to another field of Rec. No cell measures it. One of `served_unmeasured`.
     PartControls(usize),
 }
 
-/// Whether `change` is a difference main's gate of the sorted literal relation pages does not look at
-/// (`sorted_bare_extras_measured` and `sorted_wide_literal_extras_measured` on main): main serves a page with it wherever
-/// it serves the page without it, so a page with it is served exactly there (`measured_together`), never beside a change
-/// main refuses (NewLine_SortedLiteralRelationPartWithoutApplicationAreaBesideACaptionOnMark_KeepsMainsWay,
+/// Whether `change` is a difference the gate of the sorted literal relation pages of main at 47b2601914 does not compare
+/// with 1901's pages: a Text field of any length, any property of a table field and any control of a part page. Main
+/// serves a page with one of them where it serves the page without it, except that a part without ApplicationArea takes
+/// the landing page from LT NT8 and with it the facts of 1909. A page with one is served exactly where main serves it
+/// (`measured_together`), never beside a change main refuses
+/// (NewLine_SortedLiteralRelationPartWithoutApplicationAreaBesideACaptionOnMark_KeepsMainsWay,
 /// NewLine_SortedLiteralRelationRemarkAText50BesideACaptionOnMark_KeepsMainsWay and the pair neighbors after them).
-fn main_ignores(change: &Change) -> bool {
+fn served_unmeasured(change: &Change) -> bool {
     matches!(
         change,
         Change::PartNoArea(_) | Change::TextLength(_) | Change::FieldProperty(_) | Change::PartControls(_)
@@ -498,14 +500,18 @@ fn part_controls_as_base(engine: &crate::Engine, part_object: usize, table: &al_
 /// Whether `changes` are measured on one page of `base`: none, one alone, or a set of `SETS_1909`, a pair of
 /// `BESIDE_NOTE_CAPTION` with the Caption on Note, or the Sort No. control without a Caption beside the Info Caption, all on
 /// LT NT8. Note without ApplicationArea and the Sort No. control without a Caption are measured only in their pairs. With
-/// a change of `main_ignores` the page is served where main serves it: when the other changes are none, or a set of
-/// `SETS_1909` on LT NT8 (main's `sorted_bare_extras_measured`).
+/// a change of `served_unmeasured` the page is served where main at 47b2601914 serves it: when the other changes are none, or a
+/// set of `SETS_1909` on LT NT8 with every part control declaring ApplicationArea. A part without it leaves the page no
+/// landing page to main, which then refuses every fact of 1909
+/// (NewLine_SortedLiteralRelationInfoPartWithoutApplicationAreaBesideACaptionOnMark_KeepsMainsWay).
 fn measured_together(changes: &mut Vec<Change>, base: Base) -> bool {
     changes.sort_unstable();
     let nt8 = base.landing && !base.wide;
-    if changes.iter().any(main_ignores) {
-        changes.retain(|c| !main_ignores(c));
-        return changes.is_empty() || (nt8 && changes.iter().all(|c| SETS_1909.contains(c)));
+    let in_1909 = |set: &[Change]| nt8 && set.iter().all(|c| SETS_1909.contains(c));
+    if changes.iter().any(served_unmeasured) {
+        let part_without_area = changes.iter().any(|c| matches!(c, Change::PartNoArea(_)));
+        changes.retain(|c| !served_unmeasured(c));
+        return changes.is_empty() || (!part_without_area && in_1909(changes));
     }
     match changes.as_slice() {
         [] => true,
@@ -515,7 +521,7 @@ fn measured_together(changes: &mut Vec<Change>, base: Base) -> bool {
             nt8
         }
         [Change::SortBare, Change::PartCaption(0)] => nt8,
-        set => nt8 && set.iter().all(|c| SETS_1909.contains(c)),
+        set => in_1909(set),
     }
 }
 
@@ -721,7 +727,7 @@ fn control_changes(
             "Remark" => lit(v, "true"),
             "Kind" | "KindAgain" => lit(v, "false"),
             "Note" => lit(v, "false") && push(changes, Change::NoteReadOnly),
-            // On LT NH8 any page variable, as main takes it (`sorted_wide_literal_extras_measured` on main): the runtime
+            // On LT NH8 any page variable, as main at 47b2601914 takes it: the runtime
             // refuses a call on the Value control while the variable is false (review of al-runner PR 10341,
             // 2026-12-05 07:48Z; the neighbors of LT XE0 to LT XN0 and LT XQ0 to LT XS0).
             "Value" if later_wide && Session::page_variable_of(engine, object, v).is_some() => true,
@@ -776,14 +782,13 @@ fn push(changes: &mut Vec<Change>, change: Change) -> bool {
 
 /// Whether property value `v` of a control of object `object` is `exit` of a Boolean page variable (`page_variable_of`)
 /// whose only write in the page's code is `:= true` at the top level of OnOpenPage with no `exit` before it, and that no
-/// routine of the page clears with ClearAll, as the Value control's `Editable = ValueEditable`
-/// (1901 :1095 and :1170, 1923 :13264). The variable set false there is the neighbor
-/// NewLine_SortedLiteralRelationValueEditableBooleanSetFalse_KeepsMainsWay, set true and then false again inside an if the
-/// neighbor NewLine_SortedLiteralRelationValueEditableBooleanSetTrueThenFalse_Refused, the assignment after an `exit`
-/// NewLine_SortedLiteralRelationValueEditableBooleanAfterExit_Refused, a ClearAll in another trigger
-/// NewLine_SortedLiteralRelationValueEditableBooleanClearAll_Refused and the variable passed by `var` to a procedure that
-/// sets it false NewLine_SortedLiteralRelationValueEditableBooleanSetByVar_Refused. A page extension, which could clear or
-/// write the variable, never reaches here: `coded_extra_shape_as` takes only a page without one.
+/// routine of the page clears with ClearAll or passes by `var`: the Value control's `Editable = ValueEditable` of LT NH8
+/// (1901 :1095 and :1170) as a change of its own on the other three pages (corpus pull requests 1964, LT TF0 Lines VL :6387; 1965,
+/// LT UF0 Lines VL :13587; 1967, LT WF0 Lines VL :12548; all open). On LT NT9
+/// the variable set false (LT XY0), set true and then false again inside an if (LT XZ0), set true after an `exit`
+/// (LT YA0), cleared by a ClearAll in another trigger (LT YB0) and passed by `var` to a procedure that sets it false
+/// (LT YC0) keep main's refusal (EditableNeighbors.al). A page extension, which could clear or write the variable, never
+/// reaches here: `coded_extra_shape_as` takes only a page without one.
 fn variable_set_true_on_open(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
     let Some(o) = engine.program.objects.get(object) else {
         return false;
