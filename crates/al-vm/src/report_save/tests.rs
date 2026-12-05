@@ -133,8 +133,8 @@ fn report_save_a_miss_names_the_fact_no_row_has_and_the_nearest_rows() {
     let why = miss.reason("Report.SaveAs as Pdf of report \"X\"");
     assert!(
         why.contains(
-            "Never measured: data items = another tree (measured: one; a tree whose top-level items all break as measured; \
-             a tree whose top-level items are all empty as measured; three top-level; two top-level)"
+            "Never measured: data items = another tree (measured: a tree whose top-level items all break as measured; \
+             a tree whose top-level items are all empty as measured; one; three top-level; two top-level)"
         ),
         "{why}"
     );
