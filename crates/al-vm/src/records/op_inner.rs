@@ -839,8 +839,9 @@ impl Session {
                     b.have = al_builtins::value::FieldSet::All;
                     b.unsure = al_builtins::value::FieldSet::Of(Vec::new());
                 }
-                let statement = run && caller == super::sql_range::ModifyCaller::Statement;
-                let xrec = Some(self.modify_xrec(rec, statement).0);
+                let (xrec, _write_call) =
+                    self.modify_xrec(rec, run && caller == super::sql_range::ModifyCaller::Statement);
+                let xrec = Some(xrec);
                 self.serve_modify_all_pk_xrec(caller, xrec.as_ref());
                 self.table_event(&t, "onbeforemodifyevent", rec, xrec.as_ref(), run, None)?;
                 if run {
