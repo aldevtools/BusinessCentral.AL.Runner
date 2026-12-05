@@ -282,6 +282,10 @@ pub trait Ctx: FormatCtx {
     fn record_setfilter_variant(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
         self.record(crate::record_op::RecordOp::SetFilter, rec, args)
     }
+    /// `Record.SetFilter(Field, Text, X, ...)` with every value typed (lowering picks `Record.SetFilterTyped#1`): the same.
+    fn record_setfilter_typed(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
     /// `TestPage` / `TestField` / `TestAction` methods: the VM's test client
     /// implements them (ADR-012). `method` is `Receiver.Name`.
     fn page(
