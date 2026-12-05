@@ -849,8 +849,7 @@ impl Session {
                     b.unsure = al_builtins::value::FieldSet::Of(Vec::new());
                 }
                 let statement = run && caller == super::sql_range::ModifyCaller::Statement;
-                let (xrec, _write_call) = self.modify_xrec(rec, statement);
-                let xrec = Some(xrec);
+                let xrec = Some(self.modify_xrec(rec, statement).0);
                 self.serve_modify_all_pk_xrec(caller, xrec.as_ref());
                 self.table_event(&t, "onbeforemodifyevent", rec, xrec.as_ref(), run, None)?;
                 if run {
