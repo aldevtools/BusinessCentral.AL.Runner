@@ -38,6 +38,7 @@ mod state;
 pub(crate) use state::*;
 mod baseline;
 mod held_login;
+mod login_marks;
 pub use held_login::{HELD_LOGIN_MARKS, HeldLogin, HeldLogins, OwnLogin, ThreadFollows};
 mod hub_sequences;
 mod sequence_start;
@@ -53,6 +54,7 @@ mod capture;
 mod ctx;
 mod debug;
 mod exec;
+pub use exec::reach;
 mod interp;
 mod isolated_storage_reads;
 pub use baseline::{Baseline, NotShared, SharedBaseline, SkippedInstall};
@@ -113,6 +115,7 @@ pub mod group1_sessions;
 mod hostvalues;
 mod http;
 pub mod impact;
+mod install_hits;
 mod install_left;
 mod login_image;
 mod page_held_bindings;
@@ -845,6 +848,8 @@ pub(crate) enum EncryptionKey {
 pub struct CarriedState {
     language: i32,
     work_date: Option<i32>,
+    /// Interned (`HitSet`), not `HitBits`: the state travels in install results whose size clippy caps.
+    work_date_marks: al_builtins::assumptions::HitSet,
 }
 
 /// One part of a [`CarriedState`].
@@ -869,7 +874,7 @@ impl CarriedState {
     pub fn with_part(mut self, from: &CarriedState, part: CarriedPart) -> CarriedState {
         match part {
             CarriedPart::Language => self.language = from.language,
-            CarriedPart::WorkDate => self.work_date = from.work_date,
+            CarriedPart::WorkDate => (self.work_date, self.work_date_marks) = (from.work_date, from.work_date_marks),
         }
         self
     }
@@ -1323,6 +1328,8 @@ pub struct Session {
     pub(crate) clock_draws: u64,
     /// The date `WorkDate(Date)` set; today until then.
     pub(crate) work_date: Option<i32>,
+    /// The marks of the values the login left (ADR-086 stage 1, `login_marks.rs`).
+    pub(crate) login_marks: login_marks::LoginMarks,
     /// The language `GlobalLanguage(Id)` set (`session_language.rs`).
     pub(crate) global_language: session_language::SessionLanguage,
     /// What `CaptionClassTranslate` translated in this session: (class text, GlobalLanguage then, caption). Cleared by
@@ -1503,6 +1510,7 @@ impl Session {
             clock_key,
             clock_draws: 0,
             work_date: None,
+            login_marks: Default::default(),
             engine,
             last_error: AlError::default(),
             caught_errors: 0,
@@ -1907,14 +1915,6 @@ impl Session {
         al_builtins::value::TempId::new_by_value_copy(self.next_temp, self.temp_release.clone(), source)
     }
 
-    /// The runner marks the time install codeunits run: `DataTransfer` is usable in it. Changes
-    /// install code makes to rows the restored company holds are allowed and written down
-    /// (ADR-020 amendment).
-    pub fn set_install_scope(&mut self, on: bool) {
-        self.install_scope = on;
-        self.store.record_restored_changes(on);
-    }
-
     /// The session runs on a server of kind `environment` from now on (`Environment Information` and the tenant helper
     /// answer for it). The install baseline runs a company data codeunit on the server kind its recipe names
     /// (`al-testrun/src/company_data.rs`); the tests keep the run's own `--environment`.
@@ -1982,13 +1982,14 @@ impl Session {
         CarriedState {
             language: self.global_language(),
             work_date: self.work_date,
+            work_date_marks: al_builtins::assumptions::HitSet::of(self.login_marks.work_date),
         }
     }
 
     /// Puts back what [`Session::carried_state`] took (al-testrun `stopped_state.rs` decides when).
     pub fn restore_carried(&mut self, state: CarriedState) {
         self.set_language(state.language);
-        self.work_date = state.work_date;
+        (self.work_date, self.login_marks.work_date) = (state.work_date, state.work_date_marks.bits());
     }
 
     /// Sets the session's WorkDate to the day number `day`, as `WorkDate(d)` does.
@@ -1998,7 +1999,7 @@ impl Session {
 
     /// The session's WorkDate as a day number: the date set, or today.
     pub fn work_date(&self) -> i32 {
-        self.work_date_day().expect("always a date")
+        self.work_date_unmarked().expect("always a date")
     }
 
     /// The milliseconds the session's clock moved on besides the real clock (`Sleep`, and each reading by AL code):
@@ -2043,11 +2044,6 @@ impl Session {
             && self.host.identity.current_client_type() != al_host::ClientType::Background
     }
 
-    /// Whether an install routine runs (`set_install_scope`).
-    pub fn in_install_scope(&self) -> bool {
-        self.install_scope
-    }
-
     /// Install code has ended: every row whose SystemRowVersion is at or below the current one was written by it, or
     /// before it (ADR-046 amendment 1, A2 item d).
     /// How many row versions the session has handed out so far.
@@ -2078,6 +2074,7 @@ impl Session {
     /// (record/BfInstallTests.al:125-140; ADR-046 amendment 1, A4 item 2).
     pub fn reset_single_instances(&mut self) {
         self.singletons.clear();
+        self.login_marks.singles.clear();
     }
 
     /// Runs one subscriber of a platform event that has no parameters (the install events of `Extension Triggers`) on
@@ -2364,7 +2361,9 @@ impl Session {
             if let Some(b) = facts.commit_behavior {
                 self.tx.commit_behavior = self.tx.commit_behavior.nested(b);
             }
+            let raise = exec::reach::raising();
             let r = self.publish(object, routine, instance, args);
+            drop(raise);
             self.tx.commit_behavior = saved;
             r
         } else {
@@ -2662,7 +2661,10 @@ impl Session {
             frame
                 .locals
                 .resize_with(r.locals.len() + usize::from(chunk.temps), || Value::Null);
-            self.run_chunk(chunk, &mut frame)
+            let entered = exec::reach::enter(chunk, &frame.instance, r);
+            let ran = self.run_chunk(chunk, &mut frame);
+            entered.leave(matches!(ran, Err(Signal::Error(_))));
+            ran
         } else {
             // The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
             Err(Signal::unsupported(format!(
