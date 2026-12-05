@@ -9,7 +9,8 @@ use al_data::TableDef;
 impl Session {
     /// The value `v` for the field at `pos` of type `ty`: a Variant of a kind the field does not take converts or raises as
     /// `fieldref_variant_cells` says (`variant_into_field_cells`); a text that is no number raises its Evaluate error; a value into
-    /// a Text or Code field is its Format text; anything else converts as an assignment does.
+    /// a Text or Code field is its Format text; anything else converts as an assignment does. An Integer of the cells of
+    /// `fieldref_value_temporal::integer_into_date_field` into a Date field raises their date-format error (issue 9264).
     pub(crate) fn fieldref_value_into(
         &self,
         t: &TableDef,
@@ -17,6 +18,12 @@ impl Session {
         fty: &RtType,
         v: &Value,
     ) -> Result<Value, Signal> {
+        let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
+        if let Some(e) =
+            al_builtins::fieldref_value_temporal::integer_into_date_field(v, fty, from28, self.supported_major(), self)
+        {
+            return Err(e);
+        }
         if let Some(r) = self.variant_into_field_cells(t, pos, v, false)? {
             return r;
         }
@@ -51,26 +58,9 @@ impl Session {
             // a conversion error before (TestFieldRefValue.al:282 FieldRef_Value_TextIntoBooleanDateGuidOption,
             // `Date Field := abc`); the field keeps its value.
             if letters && matches!(fty, RtType::Date) {
-                let (message, code) = if self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28) {
-                    (
-                        format!(
-                            "The format of the Date '{s}' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'."
-                        ),
-                        "Evaluate:Conversion",
-                    )
-                } else {
-                    (
-                        "Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavText to System.DateTime.".to_string(),
-                        "Conversion",
-                    )
-                };
-                return Err(al_builtins::native::Signal::Error(Box::new(
-                    al_builtins::native::AlError {
-                        message,
-                        code: code.into(),
-                        ..Default::default()
-                    },
-                )));
+                return Err(al_builtins::fieldref_variant_cells::temporal_value_error(
+                    "NavText", s, fty, from28,
+                ));
             }
             if !ty.is_empty() && (letters || s.is_empty() || ty == "Option") {
                 if s.is_empty() && !empty_pinned {

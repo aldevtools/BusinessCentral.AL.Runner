@@ -94,7 +94,7 @@ pub fn text_evaluate_error(s: &str, t: &RtType, from28: bool) -> Option<Signal> 
 /// The error of a value of the .NET type `nav` (`NavInteger`, ...) whose text is `text`, put into a Date, Time or DateTime
 /// `t`: from BC 28 (`from28`) the Evaluate error of the text, code Evaluate:Conversion; before, `Unable to convert from
 /// Microsoft.Dynamics.Nav.Runtime.<nav> to System.DateTime.`, code Conversion, for all three types
-/// (`fieldref_value_text::fieldref_value_into_temporal`, al-vm `setrange_convert`).
+/// (`fieldref_value_temporal::fieldref_value_into_temporal` and `integer_into_date_field`, al-vm `setrange_convert`).
 pub fn temporal_value_error(nav: &str, text: &str, t: &RtType, from28: bool) -> Signal {
     if !from28 {
         return error(
