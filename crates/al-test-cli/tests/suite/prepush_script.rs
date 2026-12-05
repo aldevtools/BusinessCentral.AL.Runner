@@ -37,7 +37,7 @@ const FIXED: [&str; 5] = [
     "cargo test -p al-version --test no_version_literals --test gate_completeness -q",
     "cargo test -p al-builtins --lib -q assumptions",
     "cargo test -p al-builtins --test builtin_ids_current -q",
-    "cargo test -p al-test-cli --test file_size_ratchet --test fn_length_ratchet --test os_access_ratchet -q",
+    "cargo test -p al-test-cli --test file_size_ratchet --test fn_length_ratchet --test os_access_ratchet --test old_citation_ratchet -q",
 ];
 
 #[test]
