@@ -1,9 +1,12 @@
-//! The sorted page of the page-with-code shape with a TableRelation and the literal pair beside it (`literal_page` in
-//! `coded_extra_shape_as`, al-runner issue 10024): which pages of that shape are measured, by their difference from the four
-//! base pages of ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not
-//! pinned yet): LT NT8 Lines (:1676, the landing control Name carries the TableRelation), LT NT9 Lines (:2427, the later
-//! control Value carries it), and the same two with the page properties, LT NH7 Lines (:298) and LT NH8 Lines (:1059).
-//! Entry point: `Session::sorted_literal_relation_served`.
+//! The sorted page of the page-with-code shape with a TableRelation and the literal pair beside it (`literal_relation_page`,
+//! al-runner issue 10024): which pages of that shape the cells measure, by their difference from the four base pages of
+//! ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not pinned yet): LT
+//! NT8 Lines (:1676, the landing control Name carries the TableRelation), LT NT9 Lines (:2427, the later control Value
+//! carries it), and the same two with the page properties, LT NH7 Lines (:298) and LT NH8 Lines (:1059).
+//! Entry point: `Session::sorted_literal_relation_page_served`, which `coded_extra_shape` asks after main's gate
+//! (`coded_extra_shape_as`, crates/al-vm/src/pages/code_inserted_coded.rs:140 at main d73417e6fe, unchanged): a page either
+//! takes is served, so a page main's gate serves keeps its result, and this module serves only the measured pages beyond
+//! it. Every difference it does not list is refused here, and keeps main's gate's result.
 //!
 //! The changes (`Change`) are measured one at a time on each of the four pages, in its six cells:
 //! - ListNewLineExtraCodeCodedSortedViewLiteralRelationShapes.al (corpus pull request 1923, merged at 8a836467, not pinned
@@ -22,7 +25,7 @@
 //! `list-new-line-extra-code-coded-literal-properties`. BC shows and saves each cell as its base cell of 1901; where a change
 //! binds a control to another field, the readings follow that field.
 //!
-//! Two or more changes on one page are not measured (1923 :39, 1964 :30, 1965 :38, 1966 :31, 1967 :35) and keep main's way
+//! Two or more changes on one page are not measured (1923 :39, 1964 :30, 1965 :38, 1966 :31, 1967 :35) and are refused here
 //! (`measured_together`), except the sets the cells measure on LT NT8: the facts of
 //! ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open, LT NK9 :577 to LT NO9
 //! :2806) and ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, open, LT QB0 :2655 to
@@ -31,7 +34,7 @@
 //! NewLine_SortedLiteralRelationCaptionOnMarkAndStyleExprOnName_KeepsMainsWay (tests/neighbors/10024-sorted-literal) puts
 //! two measured changes on one page.
 
-use super::code_inserted_coded::{PartsFit, PropertyKinds, global_type, lit, text_global, unconverted};
+use super::code_inserted_coded::{LaterRelation, PartsFit, PropertyKinds, global_type, lit, text_global, unconverted};
 use super::*;
 
 /// A field id from which on a table field is a system field (SystemId, SystemCreatedAt, ...).
@@ -62,7 +65,7 @@ const CAPTIONED: [&str; 9] = [
 /// The field controls whose ApplicationArea is measured missing alone: Shown (1923 :6060, 1967 :7066, 1964 :3774, 1965 :7621,
 /// 1966 :4113), Kind (:6204, :7354, :3919, :7919, :4266), Remark (:6924, :8794, :4644, :9409, :5031), Value (:7355, :9082,
 /// :4933, :10003, :5336) and Name (:7068, 1964 :4789, 1965 :9707, 1966 :5184). On Note only beside a Caption on Note (1923
-/// :2722, `measured_together`). A literal ApplicationArea other than All is not measured (1964 :30).
+/// :2722, `measured_together`). A literal ApplicationArea other than All is not measured (1964 :30) and is refused here.
 const AREA_FREE: [&str; 6] = ["Shown", "Kind", "Remark", "Value", "Name", "Note"];
 
 /// The orders of the field controls, as on the later pages; the landing pages have no Checked control. `Mark=Name` is the
@@ -260,7 +263,7 @@ const LAYOUTS: [(&str, &[&str]); 19] = [
         ],
     ),
     // The Value control on Mark: :6780, :8506, :4499, :9111, :4878 (on the later pages the related field then has no
-    // OnValidate of its own, and `later_relation_exact` keeps main's way).
+    // OnValidate of its own, `later_relation_exact_as` takes no relation, and only main's gate may serve the page).
     (
         "VM",
         &[
@@ -278,8 +281,7 @@ const LAYOUTS: [(&str, &[&str]); 19] = [
 ];
 
 /// One change from a base page of 1901, measured alone on each of the four (the lines of its pages in 1923 LT RF0, 1967,
-/// 1964, 1965 and 1966, in `LAYOUTS` and the constants above, or on the variant), or a difference no cell measures that
-/// main's gate takes (`Change::measured` false).
+/// 1964, 1965 and 1966, in `LAYOUTS` and the constants above, or on the variant).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Change {
     /// A literal Caption on a control of `CAPTIONED`.
@@ -337,127 +339,6 @@ enum Change {
     /// :12989, 1966 :6716), Picture (1923 :1997 and :12600, 1967 :1542, 1964 :1138, 1965 :1907, 1966 :1180) or Usage (1923
     /// :8552 and :12749, 1967 :11390, 1964 :5804, 1965 :12391, 1966 :6409).
     PartCaption(usize),
-    /// No ApplicationArea on the part control at this position. No cell measures it yet; BC shows the base cell's readings
-    /// on the Info part, 3 runs of 3 on BC 29.1 (the neighbor app tests/neighbors/10024-sorted-literal,
-    /// NewLine_SortedLiteralRelationPartWithoutApplicationArea_ShowsAndSavesTheRow).
-    PartNoArea(usize),
-    /// A Text table field of another length than 1901's (Text[30], Status and Checked Text[10]). No cell measures it yet;
-    /// BC shows the base cell's readings with Remark a Text[50], 3 runs of 3 on BC 29.1 (tests/neighbors/10024-sorted-literal,
-    /// NewLine_SortedLiteralRelationRemarkAText50_ShowsAndSavesTheRow).
-    TextLength(&'static str),
-    /// A table field with a property its field in 1901 does not declare (`field_properties_as_base`), such as an InitValue.
-    /// No cell measures it.
-    FieldProperty(&'static str),
-    /// The page of the part at this position with other controls than 1901's (`part_controls_as_base`), such as a fourth
-    /// field or a field bound to another field of Rec. No cell measures it.
-    PartControls(usize),
-    /// On LT NH8 the Value control's Editable a page variable other than 1901's, which is set true once at the top of
-    /// OnOpenPage (`variable_set_true_on_open`): set false, set only in OnAfterGetRecord, cleared or passed by `var`. Main
-    /// takes any page variable there, and the runtime refuses a call on the Value control while it is false (review of
-    /// al-runner PR 10341, 2026-12-05 07:48Z; the neighbors of LT XE0 to LT XN0 and LT XQ0 to LT XS0). 1966 measures every
-    /// change beside 1901's variable only (such as the Caption on Note, LT VF0 Lines NC, 1966 :7023), so beside one of them
-    /// it keeps main's refusal (LT XS0 with a Caption on Note,
-    /// NewLine_SortedLiteralRelationWideLaterVariableSetOnAfterGetRecordBesideACaptionOnNote_KeepsMainsWay); beside an
-    /// action shape main takes (`Change::main_takes`) main serves it, and so does the gate.
-    OtherEditableVariable,
-    /// Actions main takes that no cell measures and that leave LT NT8 no landing page (`main_takes_actions`): such as a
-    /// fourth action (LT YG0) or MarkLine without its OnAction (LT YH0). BC shows and saves the row, 3 runs of 3 on BC
-    /// 29.1 (tests/neighbors/10024-sorted-literal/src/ActionNeighbors.al).
-    OtherActions,
-    /// Two actions that fill LT NT8's two action slots, each with ApplicationArea and OnAction only, but not as 1901's
-    /// MarkLine then ClearNote with All: under other names, in the other order or with another ApplicationArea. Main
-    /// compares only the property keys and trigger names of each slot
-    /// (crates/al-vm/src/pages/code_inserted_coded.rs:713 and `fills_measured_shape` :1223 at main d73417e6fe), so the
-    /// landing page stays and the facts of 1909 beside them are served. BC shows and saves the row, 3 runs of 3 on BC
-    /// 29.1 (the neighbors of LT YJ0 and LT YK0, tests/neighbors/10024-sorted-literal/src/ActionNeighbors.al).
-    RenamedActions,
-}
-
-/// Whether main's gate keeps LT NT8's landing page beside a change it takes without comparing it with 1901's pages.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Landing {
-    Keeps,
-    Drops,
-}
-
-impl Change {
-    /// Whether a cell measures the change alone on its base page. The others are served only where main serves them
-    /// (`served_as_main`).
-    fn measured(self) -> bool {
-        match self {
-            Change::Caption(_)
-            | Change::ToolTip(_)
-            | Change::NoArea(_)
-            | Change::OnValidate(_)
-            | Change::NoteReadOnly
-            | Change::KindEditable
-            | Change::KindBounded
-            | Change::StyleExpr
-            | Change::ValueEditable
-            | Change::ValueBare
-            | Change::Layout(_)
-            | Change::SortBare
-            | Change::CodeField(_)
-            | Change::FieldValidate(_)
-            | Change::ThirdAction
-            | Change::ActionCaption
-            | Change::ActionNoArea
-            | Change::ActionNoTrigger
-            | Change::ActionGroup
-            | Change::ActionRef
-            | Change::PartCaption(_) => true,
-            Change::PartNoArea(_)
-            | Change::TextLength(_)
-            | Change::FieldProperty(_)
-            | Change::PartControls(_)
-            | Change::OtherEditableVariable
-            | Change::OtherActions
-            | Change::RenamedActions => false,
-        }
-    }
-
-    /// Whether main's gate of the sorted literal relation pages takes the change on every base page without comparing it
-    /// with 1901's pages, and whether LT NT8 keeps its landing page then; `None` for a change main compares and refuses.
-    /// Main takes a Text field of any length, any property of a table field, any control of a part page, any page
-    /// variable as the Editable of LT NH8's Value control, and any actions with ApplicationArea and OnAction only. It
-    /// serves a page with one of them where it serves the page without it, except that a part without ApplicationArea
-    /// and an action that changes the action slots (the third action, ClearNote without ApplicationArea or OnAction, and
-    /// `Change::OtherActions`) take the landing page from LT NT8, and with it every fact of 1909
-    /// (NewLine_SortedLiteralRelationPartWithoutApplicationAreaBesideACaptionOnMark_KeepsMainsWay,
-    /// NewLine_SortedLiteralRelationThirdActionBesideACaptionOnMark_KeepsMainsWay). Beside each other they are served
-    /// (NewLine_SortedLiteralRelationWideLaterVariableSetOnAfterGetRecordBesideAThirdAction_ShowsAndSavesTheRow).
-    fn main_takes(self) -> Option<Landing> {
-        match self {
-            Change::TextLength(_)
-            | Change::FieldProperty(_)
-            | Change::PartControls(_)
-            | Change::OtherEditableVariable
-            | Change::RenamedActions => Some(Landing::Keeps),
-            Change::PartNoArea(_)
-            | Change::ThirdAction
-            | Change::ActionNoArea
-            | Change::ActionNoTrigger
-            | Change::OtherActions => Some(Landing::Drops),
-            Change::Caption(_)
-            | Change::ToolTip(_)
-            | Change::NoArea(_)
-            | Change::OnValidate(_)
-            | Change::NoteReadOnly
-            | Change::KindEditable
-            | Change::KindBounded
-            | Change::StyleExpr
-            | Change::ValueEditable
-            | Change::ValueBare
-            | Change::Layout(_)
-            | Change::SortBare
-            | Change::CodeField(_)
-            | Change::FieldValidate(_)
-            | Change::ActionCaption
-            | Change::ActionGroup
-            | Change::ActionRef
-            | Change::PartCaption(_) => None,
-        }
-    }
 }
 
 /// The facts of 1909 and 1915, measured in every set on LT NT8: a Caption on Note, Mark, Shown or Status, the ToolTip on
@@ -495,35 +376,74 @@ struct Base {
 }
 
 impl Session {
-    /// Whether host `st` (object `object`, page `page`, over `table`), a `literal_page` of `coded_extra_shape_as`, is one of
-    /// the four base pages of 1901 or one of them with changes `measured_together` takes; `wide` when it carries the page
-    /// properties. The relation of the related control, its table field and the triggers' code are the gate's
-    /// (`coded_landing_related_field`, `later_relation_exact`); a page the cells do not measure keeps main's way.
-    pub(super) fn sorted_literal_relation_served(
-        &self,
-        st: &St,
-        engine: &crate::Engine,
-        object: usize,
-        page: &ir::Page,
-        table: &al_data::TableDef,
-        wide: bool,
-    ) -> Result<bool, Signal> {
+    /// Whether host `st` is a `literal_relation_page` the cells measure: one of the four base pages of 1901, or one of them
+    /// with changes `measured_together` takes. Asked only when main's gate does not serve the page. The frame is the one
+    /// main's gate gives these pages under `PropertyKinds::Wide`: a list page without an extension or a bound subscriber, a
+    /// table without OnModify and OnRename (`no_save_trigger`), AutoSplitKey = true, page properties of `pinned_property`,
+    /// `coded_wide_page_property` and the sort on one field, exactly the triggers OnOpenPage, OnAfterGetRecord and
+    /// OnDeleteRecord, no control from another object or with a RunObject, and none of `coded_beside_unmeasured`, a FactBox
+    /// with an OnPageBackgroundTaskError (`coded_task_error_part`) or a joined Visible (`coded_joined_visible_page`). The
+    /// related control takes only the exact relation 1901 measures (LT NT8, LT NT9; `coded_landing_related_field_as`,
+    /// `later_relation_exact_as` as `KeyLinks`). The literal pair on Remark and its table field without a relation of its
+    /// own are `control_changes`' and `table_changes`'.
+    pub(super) fn sorted_literal_relation_page_served(&self, st: &St) -> Result<bool, Signal> {
+        let object = st.borrow().object as usize;
+        if self.has_bound_subscriber(object) || !(self.is_list_page(st) && self.no_save_trigger(st)) {
+            return Ok(false);
+        }
+        let table = self.table(&self.page_rec(st))?;
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        if !(Self::literal_relation_page(&engine, st, &table) && page.extensions.is_empty()) {
+            return Ok(false);
+        }
+        let declared = Self::declared_table(&engine, &table);
+        let properties = &engine.program.objects[object].properties;
+        let pinned = properties.iter().all(|p| {
+            super::code_inserted_new_line::pinned_property(p)
+                || Self::coded_wide_page_property(p)
+                || Self::coded_sorting_view_fields(p, declared) == Some(1)
+        });
+        let split = properties
+            .iter()
+            .any(|(n, v)| n.eq_ignore_ascii_case("AutoSplitKey") && v.trim().eq_ignore_ascii_case("true"));
+        let mut triggers: Vec<&str> = page.triggers.iter().map(|(n, _)| n.as_str()).collect();
+        triggers.sort_unstable();
+        let own = page.controls.iter().all(|c| {
+            c.owner.is_none()
+                && c.ext_triggers.is_empty()
+                && c.run_object.is_none()
+                && (c.kind != ir::ControlKind::Part || c.triggers.is_empty())
+        });
         let related: Vec<&ir::Control> = page
             .controls
             .iter()
             .filter(|c| c.prop("tablerelation").is_some())
             .collect();
         let landing = match related.as_slice() {
-            [c] if name_is(&c.name, "Name") => true,
-            [c] if name_is(&c.name, "Value") => false,
+            [c] if name_is(&c.name, "Name") && Self::coded_landing_related_field_as(&engine, c, &table, true) => true,
+            [c] if name_is(&c.name, "Value")
+                && Self::later_relation_exact_as(&engine, c, &table, true) == Some(LaterRelation::KeyLinks) =>
+            {
+                false
+            }
             _ => return Ok(false),
         };
-        let base = Base { landing, wide };
+        let beside = Self::coded_beside_unmeasured(&engine, st)
+            || Self::coded_task_error_part(&engine, st)
+            || Self::coded_joined_visible_page(&engine, st);
+        if !(pinned && split && triggers == ["onaftergetrecord", "ondeleterecord", "onopenpage"] && own) || beside {
+            return Ok(false);
+        }
+        let base = Base {
+            landing,
+            wide: Self::coded_sorted_wide_page(properties, declared),
+        };
         let mut changes = Vec::new();
-        let shaped = table_changes(engine, table, landing, &mut changes)
-            && field_changes(engine, object, page, table, base, &mut changes)
+        let shaped = table_changes(&engine, &table, declared, landing, &mut changes)
+            && field_changes(&engine, object, page, &table, base, &mut changes)
             && action_changes(page, &mut changes)
-            && controls_in_main_order(page);
+            && controls_in_base_order(page);
         if !(shaped && self.coded_extra_parts(st, PropertyKinds::Plain, PartsFit::PageCaption)?) {
             return Ok(false);
         }
@@ -534,29 +454,23 @@ impl Session {
             if properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("Caption")) {
                 changes.push(Change::PartCaption(i));
             }
-            if page.controls[*idx].prop("applicationarea").is_none() {
-                changes.push(Change::PartNoArea(i));
-            }
             let part_table = self.table(&self.page_rec(part))?;
-            if !part_controls_as_base(engine, part_object, &part_table, i) {
-                changes.push(Change::PartControls(i));
+            if page.controls[*idx].prop("applicationarea").is_none()
+                || !part_controls_as_base(&engine, part_object, &part_table, i)
+            {
+                return Ok(false);
             }
         }
         Ok(measured_together(changes, base))
     }
 }
 
-/// Whether the controls of `page` stand in an order main's gate takes on every base page: the repeater first
-/// (`sorted_literal_slot_measured`, crates/al-vm/src/pages/code_inserted_coded.rs:1192 at main d73417e6fe), without
-/// properties, then the field controls, then only parts and actions (:1192-1206; 1901's four pages,
-/// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, LT NT8 Lines :1676-1775). Main's repeater rule is :251,
-/// checked again by `slot_or_literal_prop` at :722 and :786; a page outside this order is not taken here (the gate's
-/// `coded_page` is false), so main's refusal at CurrPage.Update stands. An action group stands with the actions here
-/// though main refuses it (:1204-1206): `measured_action_changes` takes it only as the measured `Change::ActionGroup`.
-/// A FactBoxes area before the Content area keeps main's way, alone or beside any change; BC shows and saves the row, 3
-/// runs of 3 on BC 29.1 (tests/neighbors/10024-sorted-literal/src/AreaOrderNeighbors.al:166 and :426). An actions
+/// Whether the controls of `page` stand as on 1901's four pages (ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, LT
+/// NT8 Lines :1676-1775): the repeater first, without properties or triggers, then the field controls, then only parts,
+/// actions and an action group (`action_changes` takes the group only as `Change::ActionGroup`). A FactBoxes
+/// area before the Content area is no cell's (AreaOrderNeighbors.al:166 and :426, which main's gate serves). An actions
 /// section before the layout does not compile (AL0926).
-fn controls_in_main_order(page: &ir::Page) -> bool {
+fn controls_in_base_order(page: &ir::Page) -> bool {
     let rank = |c: &ir::Control| match c.kind {
         ir::ControlKind::Field => Some(1),
         ir::ControlKind::Part | ir::ControlKind::Action | ir::ControlKind::ActionGroup => Some(2),
@@ -568,6 +482,7 @@ fn controls_in_main_order(page: &ir::Page) -> bool {
     let ranks: Option<Vec<u8>> = rest.iter().map(rank).collect();
     repeater.kind == ir::ControlKind::Repeater
         && repeater.props.is_empty()
+        && repeater.triggers.is_empty()
         && ranks.is_some_and(|r| r.windows(2).all(|w| w[0] <= w[1]))
 }
 
@@ -617,35 +532,20 @@ fn part_controls_as_base(engine: &crate::Engine, part_object: usize, table: &al_
 
 /// Whether `changes` are measured on one page of `base`: none, one alone, or a set of `SETS_1909`, a pair of
 /// `BESIDE_NOTE_CAPTION` with the Caption on Note, or the Sort No. control without a Caption beside the Info Caption, all on
-/// LT NT8. Note without ApplicationArea and the Sort No. control without a Caption are measured only in their pairs. A page
-/// with a change no cell measures, or with a measured change main takes beside others, is also served where main serves it
-/// (`served_as_main`).
+/// LT NT8. Note without ApplicationArea and the Sort No. control without a Caption are measured only in their pairs.
 fn measured_together(mut changes: Vec<Change>, base: Base) -> bool {
     changes.sort_unstable();
     let nt8 = base.landing && !base.wide;
-    let in_1909 = |set: &[Change]| nt8 && set.iter().all(|c| SETS_1909.contains(c));
-    let measured = changes.iter().all(|c| c.measured())
-        && match changes.as_slice() {
-            [] => true,
-            [Change::NoArea("Note") | Change::SortBare] => false,
-            [_] => true,
-            [Change::Caption("Note"), other] | [other, Change::Caption("Note")]
-                if BESIDE_NOTE_CAPTION.contains(other) =>
-            {
-                nt8
-            }
-            [Change::SortBare, Change::PartCaption(0)] => nt8,
-            set => in_1909(set),
-        };
-    measured || served_as_main(&changes, in_1909)
-}
-
-/// Whether main serves a page with `changes`: when main takes every change (`Change::main_takes`), or the others are a set
-/// of `SETS_1909` (`in_1909`) beside changes that all keep LT NT8's landing page.
-fn served_as_main(changes: &[Change], in_1909: impl Fn(&[Change]) -> bool) -> bool {
-    let keeps_landing = changes.iter().all(|c| c.main_takes() != Some(Landing::Drops));
-    let rest: Vec<Change> = changes.iter().copied().filter(|c| c.main_takes().is_none()).collect();
-    rest.is_empty() || (keeps_landing && in_1909(&rest))
+    match changes.as_slice() {
+        [] => true,
+        [Change::NoArea("Note") | Change::SortBare] => false,
+        [_] => true,
+        [Change::Caption("Note"), other] | [other, Change::Caption("Note")] if BESIDE_NOTE_CAPTION.contains(other) => {
+            nt8
+        }
+        [Change::SortBare, Change::PartCaption(0)] => nt8,
+        set => nt8 && set.iter().all(|c| SETS_1909.contains(c)),
+    }
 }
 
 /// Whether the name of a control or a field, quotes trimmed, is `want` in any case.
@@ -660,14 +560,19 @@ fn column(name: &str) -> Option<&'static str> {
 
 /// Whether `table` has the fields of the line table of 1901 (LT NT8 Line; the later pages' tables have Checked after Status,
 /// LT NT9 Line), in their order, with their types and the OnValidate of its own on Name, and on Value on the later pages:
-/// "Group Code" Code[10], "Entry No." Integer, Name, Note, Mark, Value, Shown, Status, Checked and Remark a Text (1901 has
-/// Text[30], Status and Checked Text[10]: LT NT8 Line :1422-:1439, LT NH8 Line :819; another length adds
-/// `Change::TextLength`), "Sort No." Integer; no TableRelation and no extension trigger on any field.
-/// Another type is refused: Remark a Code[20] or a Decimal (NewLine_SortedLiteralRelationRemarkACode20_KeepsMainsWay,
-/// NewLine_SortedLiteralRelationRemarkADecimal_KeepsMainsWay). Adds the measured changes of
-/// Name, Value or Remark a Code[30] and of an OnValidate of its own on Remark, or on Value on the landing pages.
-fn table_changes(engine: &crate::Engine, table: &al_data::TableDef, landing: bool, changes: &mut Vec<Change>) -> bool {
-    let Some(declared) = engine.program.objects[table.object as usize].table.as_ref() else {
+/// "Group Code" Code[10], "Entry No." Integer with AutoIncrement, Name, Note, Mark, Value, Shown, Status, Checked and
+/// Remark Text[30] (Status and Checked Text[10]: LT NT8 Line :1422-:1439, LT NH8 Line :819), "Sort No." Integer; no other
+/// field property, no TableRelation and no extension trigger on any field; and as declared (`declared`) the keys of 1901,
+/// ("Group Code", "Entry No.") and ("Group Code", "Sort No.") (:1444-:1445). Adds the measured changes of Name, Value or
+/// Remark a Code[30] and of an OnValidate of its own on Remark, or on Value on the landing pages.
+fn table_changes(
+    engine: &crate::Engine,
+    table: &al_data::TableDef,
+    declared: &al_data::TableDef,
+    landing: bool,
+    changes: &mut Vec<Change>,
+) -> bool {
+    let Some(table_ir) = engine.program.objects[table.object as usize].table.as_ref() else {
         return false;
     };
     let expected: Vec<&str> = [
@@ -694,46 +599,37 @@ fn table_changes(engine: &crate::Engine, table: &al_data::TableDef, landing: boo
     if fields.len() != expected.len() {
         return false;
     }
-    fields.into_iter().zip(expected).all(|((f, d), name)| {
-        let Some(field) = declared.fields.get(f) else {
-            return false;
-        };
-        let typed = match (name, &d.ty) {
-            ("Group Code", RtType::Code(Some(10))) => true,
-            ("Entry No." | "Sort No.", RtType::Integer) => true,
-            // A Text of another length is a change of its own (`Change::TextLength`).
-            ("Name" | "Note" | "Mark" | "Value" | "Shown" | "Status" | "Checked" | "Remark", RtType::Text(len)) => {
-                let measured_len = if matches!(name, "Status" | "Checked") { 10 } else { 30 };
-                if *len != Some(measured_len) {
-                    changes.push(Change::TextLength(name));
-                }
-                true
-            }
-            ("Name" | "Value" | "Remark", RtType::Code(Some(30))) => {
-                changes.push(Change::CodeField(name));
-                true
-            }
-            _ => false,
-        };
-        let validate = match (name, field.on_validate.is_some()) {
-            ("Name", own) => own,
-            ("Value", own) if !landing => own,
-            ("Value" | "Remark", true) => {
-                changes.push(Change::FieldValidate(name));
-                true
-            }
-            (_, own) => !own,
-        };
-        if !field_properties_as_base(field, name) {
-            changes.push(Change::FieldProperty(name));
-        }
-        name_is(&d.name, name)
-            && typed
-            && validate
-            && !field.relation
-            && field.ext_before_validate.is_empty()
-            && field.ext_after_validate.is_empty()
-    })
+    let at = |i: usize| fields[i].0;
+    let keyed = declared.keys.len() == 2
+        && declared.keys[0] == [at(0), at(1)]
+        && declared.keys[1] == [at(0), at(expected.len() - 2)];
+    keyed
+        && fields.into_iter().zip(expected).all(|((f, d), name)| {
+            let Some(field) = table_ir.fields.get(f) else {
+                return false;
+            };
+            let typed = match (name, &d.ty) {
+                ("Group Code", RtType::Code(Some(10))) => true,
+                ("Entry No." | "Sort No.", RtType::Integer) => true,
+                ("Status" | "Checked", RtType::Text(Some(10))) => true,
+                ("Name" | "Note" | "Mark" | "Value" | "Shown" | "Remark", RtType::Text(Some(30))) => true,
+                ("Name" | "Value" | "Remark", RtType::Code(Some(30))) => push(changes, Change::CodeField(name)),
+                _ => false,
+            };
+            let validate = match (name, field.on_validate.is_some()) {
+                ("Name", own) => own,
+                ("Value", own) if !landing => own,
+                ("Value" | "Remark", true) => push(changes, Change::FieldValidate(name)),
+                (_, own) => !own,
+            };
+            name_is(&d.name, name)
+                && typed
+                && validate
+                && field_properties_as_base(field, name)
+                && !field.relation
+                && field.ext_before_validate.is_empty()
+                && field.ext_after_validate.is_empty()
+        })
 }
 
 /// Whether table field `field`, named `name`, declares the properties of its field in 1901: AutoIncrement = true on
@@ -850,12 +746,9 @@ fn control_changes(
             "Remark" => lit(v, "true"),
             "Kind" | "KindAgain" => lit(v, "false"),
             "Note" => lit(v, "false") && push(changes, Change::NoteReadOnly),
-            // On LT NH8 1901's variable, set true once in OnOpenPage, is the base; any other page variable is served
-            // where main serves it (`Change::OtherEditableVariable`).
+            // On LT NH8 1901's variable, set true once in OnOpenPage, is the base; any other page variable is main's gate's.
             "Value" if later_wide => {
                 variable_set_true_on_open(engine, object, v)
-                    || (Session::page_variable_of(engine, object, v).is_some()
-                        && push(changes, Change::OtherEditableVariable))
                     || (mark_compared(engine, object, v) && push(changes, Change::ValueEditable))
             }
             "Value" => {
@@ -1006,54 +899,6 @@ fn style(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> Option<bool>
     .then_some(false)
 }
 
-/// Whether the actions of `page` are those of the base pages, MarkLine and ClearNote with ApplicationArea = All and an
-/// OnAction (1901 :1676), but for the measured changes they add to `changes`, or otherwise actions main takes, which add
-/// `Change::RenamedActions` when they fill LT NT8's two action slots and `Change::OtherActions` when not.
-fn action_changes(page: &ir::Page, changes: &mut Vec<Change>) -> bool {
-    let mut measured = Vec::new();
-    if measured_action_changes(page, &mut measured) {
-        changes.extend(measured);
-        return true;
-    }
-    if !main_takes_actions(page) {
-        return false;
-    }
-    let actions: Vec<&ir::Control> = own_actions(page).map(|(_, c)| c).collect();
-    let fills_slot = |c: &&ir::Control| {
-        c.prop("applicationarea").is_some() && matches!(c.triggers.as_slice(), [(n, _)] if n == "onaction")
-    };
-    let slots = actions.len() == 2 && actions.iter().all(fills_slot);
-    push(
-        changes,
-        if slots {
-            Change::RenamedActions
-        } else {
-            Change::OtherActions
-        },
-    )
-}
-
-/// Whether the actions of `page` take a form main's gate takes on the sorted literal relation pages: no action group
-/// and no actionref, and every action with no property but a literal ApplicationArea and no trigger but OnAction, of
-/// any name and number. Main's action rule is crates/al-vm/src/pages/code_inserted_coded.rs:331 at main d73417e6fe,
-/// checked again on these pages by `slot_or_literal_prop` (`sorted_bare_extras_measured` :722 and
-/// `sorted_wide_literal_extras_measured` :786); main refuses an action group (:718, and `sorted_literal_slot_measured`
-/// :1204-1206, after the Kind control) and an actionref (:718 and :782). A page outside this form is not taken here
-/// (the gate's `coded_page` is false), so main's refusal at CurrPage.Update stands.
-fn main_takes_actions(page: &ir::Page) -> bool {
-    page.controls.iter().all(|c| match c.kind {
-        ir::ControlKind::ActionGroup => false,
-        ir::ControlKind::Action => {
-            c.action_ref.is_none()
-                && c.props
-                    .iter()
-                    .all(|(k, v)| k == "applicationarea" && matches!(v, ir::PropVal::Lit(_)))
-                && c.triggers.iter().all(|(n, _)| n == "onaction")
-        }
-        _ => true,
-    })
-}
-
 /// The actions of `page` that are no promoted actionref, with their positions among its controls.
 fn own_actions(page: &ir::Page) -> impl Iterator<Item = (usize, &ir::Control)> {
     page.controls
@@ -1062,8 +907,9 @@ fn own_actions(page: &ir::Page) -> impl Iterator<Item = (usize, &ir::Control)> {
         .filter(|(_, c)| c.kind == ir::ControlKind::Action && c.action_ref.is_none())
 }
 
-/// Whether the actions of `page` are those of the base pages but for the measured changes they add to `changes`.
-fn measured_action_changes(page: &ir::Page, changes: &mut Vec<Change>) -> bool {
+/// Whether the actions of `page` are those of the base pages, MarkLine and ClearNote with ApplicationArea = All and an
+/// OnAction (1901 :1676), but for the measured changes they add to `changes`.
+fn action_changes(page: &ir::Page, changes: &mut Vec<Change>) -> bool {
     let groups: Vec<(usize, &ir::Control)> = page
         .controls
         .iter()
