@@ -67,6 +67,7 @@
 //! A page of that shape may also carry the properties a real page has (issue 9602, corpus pull request 1682,
 //! `PropertyKinds::Wide`, the section at the end of this file).
 
+use super::code_inserted_joined_beside::JoinedBeside;
 use super::pinned_shape::TestCall;
 use super::state::{CodedLine, FactboxStep};
 use super::*;
@@ -167,12 +168,7 @@ impl Session {
         triggers.sort_unstable();
         let host_triggers = triggers == ["onaftergetrecord", "ondeleterecord", "onopenpage"];
         let table = self.table(&self.page_rec(st))?;
-        // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
-        let base = engine
-            .tables
-            .get(table.object as usize)
-            .and_then(Option::as_ref)
-            .unwrap_or(&table);
+        let base = Self::declared_table(&engine, &table);
         // Under `PropertyKinds::Wide` the sorted view only as the cells of corpus pull request 1761 (merged at 7242f67a, not
         // pinned yet, issue 9835) and 1782 (merged at 1d66db52, not pinned yet) measure it, on one field (the shape of
         // ListNewLineExtraCodeCodedSortedView.al :976):
@@ -194,15 +190,7 @@ impl Session {
         // fields keeps main's way (NewLine_SortedViewOnTwoFieldsWithEveryPropertyKind).
         let wide_sorting = |p: &(String, String)| Self::coded_sorting_view_fields(p, base) == Some(1);
         let sorted_wide = wide && properties.iter().any(&wide_sorting);
-        let page_set: Vec<String> = {
-            let mut set: Vec<String> = properties
-                .iter()
-                .filter(|p| Self::coded_wide_page_property(p))
-                .map(|(n, _)| n.to_ascii_lowercase())
-                .collect();
-            set.sort_unstable();
-            set
-        };
+        let page_set = Self::coded_wide_page_set(properties);
         let related_page = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
         // The sorted page without the page properties, with a control with a TableRelation and the literal pair beside it:
         // ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not
@@ -218,9 +206,10 @@ impl Session {
             && related_page
             && page.controls.iter().any(Self::carries_literal)
             && self.sorted_bare_extras_measured(st, &engine, object, page, &table)?;
+        let joined_beside = if wide { self.coded_joined_beside(st)? } else { None };
         let has_view = engine.object_facts[object].has_source_table_view;
         // The sorted page with the page properties, whose later relation takes every measured count.
-        let sorted_with_page_props = sorted_wide && page_set == SORTED_WIDE_PAGE;
+        let sorted_with_page_props = wide && Self::coded_sorted_wide_page(properties, base);
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
                 wide && Self::coded_wide_control_prop(&engine, object, place, k, v)
@@ -449,8 +438,13 @@ impl Session {
         // neighbors NewLine_ActionVisibleJoinedBesideAnArrayElementControl, NewLine_ActionVisibleJoinedBesideACueGroupPart
         // NewLine_ActionVisibleJoinedBesideAFactBoxEnqueuingThroughAProcedure and
         // NewLine_ActionVisibleJoinedBesideALandingControlWithATableRelation, which BC 29.1 shows and saves, 3 runs of 3;
-        // the check takes any control with a TableRelation, the landing one of the last neighbor among them).
-        let joined_alone = !(joined_page && (related_page || beside_unmeasured));
+        // the check takes any control with a TableRelation, the landing one of the last neighbor among them). The pages of
+        // ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBeside.al (corpus pull request 1908, merged at
+        // 497b2294a, not pinned yet) are the exception, each by equality with one shape of each fact (`coded_joined_beside`,
+        // :602-:2275 and :3090-:3245), and the pages of its corpus follow-up (corpus pull request 1935, merged at e577c0578, not pinned yet), one fact moved on an `and` page and on an `or` page each
+        // (ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al :38-:2711); another shape of
+        // those facts keeps this refusal (the neighbors of tests/neighbors/10169-joined-beside).
+        let joined_alone = !(joined_page && (related_page || beside_unmeasured)) || joined_beside.is_some();
         drop(engine);
         Ok(split
             && pinned
@@ -524,7 +518,7 @@ impl Session {
 
     /// Whether `value` of property `name` of a control is as the cells write it: ApplicationArea and a SubPageLink as written,
     /// Editable only as the literal false (the Kind column, ListNewLineExtraCodeCodedPage.al:329).
-    fn plain_prop(name: &str, value: &ir::PropVal) -> bool {
+    pub(super) fn plain_prop(name: &str, value: &ir::PropVal) -> bool {
         match name {
             "editable" => matches!(value, ir::PropVal::Lit(v) if v.trim().eq_ignore_ascii_case("false")),
             _ => matches!(value, ir::PropVal::Lit(_)),
@@ -546,6 +540,11 @@ impl Session {
         let host_object = st.borrow().object as usize;
         let key = self.table(&self.page_rec(st))?.keys[0].clone();
         let parts = st.borrow().parts.clone();
+        // The cue parts of corpus pull request 1908 and its follow-ups only on their pages (`joined_cue_measured`).
+        let joined_cue = match wide {
+            true => self.coded_joined_beside(st)?.and_then(JoinedBeside::cue),
+            false => None,
+        };
         let engine = self.engine();
         let page = page_of(&engine, st);
         let wanted: [&[&str]; 3] = [
@@ -624,7 +623,10 @@ impl Session {
             let cue_ok = !Self::coded_cue_group_part(part_page)
                 || (third
                     && !Self::binds_flow_field(&engine, part_object, part_page)
-                    && Self::cue_marks_measured(&engine, part_object, part_page));
+                    && match joined_cue {
+                        Some(cue) => Self::joined_cue_measured(&engine, part_object, part_page, cue),
+                        None => Self::cue_marks_measured(&engine, part_object, part_page),
+                    });
             if !(control_ok
                 && Self::is_card_part(&engine, part_object)
                 && properties
@@ -891,6 +893,9 @@ impl Session {
         if extra && joined {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedJoinedVisible);
         }
+        if extra && self.coded_joined_beside(st)?.is_some() {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedJoinedVisibleBeside);
+        }
         let indirect_enqueue = Self::coded_indirect_enqueue_page(&self.engine(), st);
         if extra && indirect_enqueue {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedIndirectEnqueue);
@@ -927,6 +932,7 @@ impl Session {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLaterRelationConditions);
         }
         st.borrow_mut().coded_line = CodedLine::EmptyOpen;
+        st.borrow_mut().coded_joined_visible = None;
         let before = self.store.change_counter();
         self.with_blank_landing(st, |s| s.sync_parts_at_open(st))?;
         if extra && self.store.change_counter() != before {
@@ -1321,6 +1327,7 @@ impl Session {
         let measured = match relation {
             None => true,
             Some(ir::PropVal::Lit(_)) if with_code => {
+                self.refuse_captioned_relation_row(&root, idx)?;
                 assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLaterRelationCode);
                 true
             }
@@ -1339,6 +1346,18 @@ impl Session {
             "a SetValue, after the landing on a List page with code and FactBoxes, into a control with a TableRelation of a value \
              no row of the related table holds as its key in the same case, or into a Code field or of a Code key (not measured)",
         )
+    }
+
+    /// Table `table` as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
+    pub(super) fn declared_table<'a>(
+        engine: &'a crate::Engine,
+        table: &'a Arc<al_data::TableDef>,
+    ) -> &'a Arc<al_data::TableDef> {
+        engine
+            .tables
+            .get(table.object as usize)
+            .and_then(Option::as_ref)
+            .unwrap_or(table)
     }
 
     /// Whether control `idx` of host `st` shows a Text field of Rec: the cell's Value control does (:859).
@@ -1594,7 +1613,7 @@ impl Session {
     /// different types, a further `field` condition from a field that is not Integer, a `const` on a Boolean or Option field
     /// of the related key, and a further `field` condition into either key.
     /// `None` for another shape.
-    fn later_relation_exact(
+    pub(super) fn later_relation_exact(
         engine: &crate::Engine,
         control: &ir::Control,
         table: &al_data::TableDef,
@@ -1891,12 +1910,12 @@ fn plain_text_field(program: &ir::Program, table: &al_data::TableDef, f: usize) 
 }
 
 /// Whether field `f` of table `table` is a Text field.
-fn text_field(table: &al_data::TableDef, f: usize) -> bool {
+pub(super) fn text_field(table: &al_data::TableDef, f: usize) -> bool {
     matches!(table.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_)))
 }
 
 /// Whether field `f` of table `table` declares an OnValidate of its own.
-fn field_validates(program: &ir::Program, table: &al_data::TableDef, f: usize) -> bool {
+pub(super) fn field_validates(program: &ir::Program, table: &al_data::TableDef, f: usize) -> bool {
     program.objects[table.object as usize]
         .table
         .as_ref()
@@ -1906,7 +1925,7 @@ fn field_validates(program: &ir::Program, table: &al_data::TableDef, f: usize) -
 
 /// Whether global `g` of object `object` is an unbounded Text variable, as Kind (:433) and the parts' Info (:199) and Usage
 /// (:273) of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al are.
-fn text_global(program: &ir::Program, object: usize, g: usize) -> bool {
+pub(super) fn text_global(program: &ir::Program, object: usize, g: usize) -> bool {
     program
         .objects
         .get(object)
@@ -1950,7 +1969,7 @@ pub(super) enum PropertyKinds {
 /// The relation of a later related control that `later_relation_exact` takes: the exact one of the cells of corpus pull
 /// request 1681, two key links and one `const`, or another measured count of conditions.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum LaterRelation {
+pub(super) enum LaterRelation {
     KeyLinks,
     OtherCount,
 }
@@ -1980,9 +1999,9 @@ const RELATED_WIDE: (&[&str], &[&str]) = (&["styleexpr", "tooltip"], &["editable
 /// the index and the array's size.
 #[derive(Clone, Copy)]
 pub(super) struct ArrayElement {
-    array: usize,
-    index: i32,
-    size: i32,
+    pub(super) array: usize,
+    pub(super) index: i32,
+    pub(super) size: i32,
 }
 
 /// The size of the array of ListNewLineExtraCodeCodedArrayElementControl.al :859, and the elements its controls show, each once.
@@ -2031,7 +2050,7 @@ enum LiteralSet {
 }
 
 /// `e` without the conversions around it.
-fn unconverted(e: &ir::Expr) -> &ir::Expr {
+pub(super) fn unconverted(e: &ir::Expr) -> &ir::Expr {
     match e {
         ir::Expr::Convert(_, x) => unconverted(x),
         e => e,
@@ -2039,7 +2058,7 @@ fn unconverted(e: &ir::Expr) -> &ir::Expr {
 }
 
 /// Whether `value` is the literal `want`, in any case.
-fn lit(value: &ir::PropVal, want: &str) -> bool {
+pub(super) fn lit(value: &ir::PropVal, want: &str) -> bool {
     matches!(value, ir::PropVal::Lit(v) if v.trim().trim_matches('\'').eq_ignore_ascii_case(want))
 }
 
@@ -2066,6 +2085,27 @@ impl Session {
             "extensible" => value.trim().eq_ignore_ascii_case("false"),
             _ => false,
         }
+    }
+
+    /// The names of the host page properties of `properties` that `coded_wide_page_property` takes, lowercased and sorted,
+    /// to compare with `SORTED_WIDE_PAGE`.
+    fn coded_wide_page_set(properties: &[(String, String)]) -> Vec<String> {
+        let mut set: Vec<String> = properties
+            .iter()
+            .filter(|p| Self::coded_wide_page_property(p))
+            .map(|(n, _)| n.to_ascii_lowercase())
+            .collect();
+        set.sort_unstable();
+        set
+    }
+
+    /// Whether host page `properties` make 1853's sorted page with every property kind: a SourceTableView sorting on one
+    /// field of `table` and `SORTED_WIDE_PAGE` whole.
+    pub(super) fn coded_sorted_wide_page(properties: &[(String, String)], table: &al_data::TableDef) -> bool {
+        properties
+            .iter()
+            .any(|p| Self::coded_sorting_view_fields(p, table) == Some(1))
+            && Self::coded_wide_page_set(properties) == SORTED_WIDE_PAGE
     }
 
     /// Whether part page property `(name, value)` is one the parts of the repro of 9602 declare (:1360): PageType and
@@ -2149,7 +2189,7 @@ impl Session {
     }
 
     /// Whether the third part of host `st` is a cue-group part (`coded_cue_group_part`; the cells put it only there).
-    fn coded_cue_part(engine: &crate::Engine, st: &St) -> bool {
+    pub(super) fn coded_cue_part(engine: &crate::Engine, st: &St) -> bool {
         st.borrow()
             .parts
             .last()
@@ -2157,7 +2197,7 @@ impl Session {
     }
 
     /// Whether a part of host `st` has an OnPageBackgroundTaskError trigger (ListNewLineExtraCodeCodedTaskError.al:135-192).
-    fn coded_task_error_part(engine: &crate::Engine, st: &St) -> bool {
+    pub(super) fn coded_task_error_part(engine: &crate::Engine, st: &St) -> bool {
         st.borrow().parts.iter().any(|(_, part)| {
             page_of(engine, part)
                 .triggers
@@ -2167,7 +2207,7 @@ impl Session {
     }
 
     /// Whether host `st` has a control bound to an element of an array of the page (`coded_array_element_binding`).
-    fn coded_array_element_page(engine: &crate::Engine, st: &St) -> bool {
+    pub(super) fn coded_array_element_page(engine: &crate::Engine, st: &St) -> bool {
         let object = st.borrow().object as usize;
         page_of(engine, st)
             .controls
@@ -2175,37 +2215,24 @@ impl Session {
             .any(|c| Self::coded_array_element_binding(engine, object, c))
     }
 
-    /// Whether a part of host `st` enqueues its task through a procedure (`coded_enqueue_through_procedure`).
-    fn coded_indirect_enqueue_page(engine: &crate::Engine, st: &St) -> bool {
-        st.borrow().parts.iter().any(|(_, part)| {
-            let object = part.borrow().object as usize;
-            page_of(engine, part).triggers.iter().any(|(n, r)| {
-                n == "onaftergetcurrrecord"
-                    && !Self::routine_calls(engine, object, *r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
-                    && Self::coded_enqueue_through_procedure(engine, object, *r)
-            })
-        })
-    }
-
-    /// Whether host `st` has an action whose Visible joins two comparisons (`joined_visible`).
-    fn coded_joined_visible_page(engine: &crate::Engine, st: &St) -> bool {
-        !Self::coded_joined_actions(engine, st).is_empty()
-    }
-
-    /// The actions of host `st` whose Visible joins two comparisons (`joined_visible`).
-    fn coded_joined_actions(engine: &crate::Engine, st: &St) -> Vec<usize> {
-        let object = st.borrow().object as usize;
-        page_of(engine, st)
-            .controls
+    /// Whether a part of host `st` enqueues its task through a procedure (`coded_indirect_enqueue_procedure`).
+    pub(super) fn coded_indirect_enqueue_page(engine: &crate::Engine, st: &St) -> bool {
+        st.borrow()
+            .parts
             .iter()
-            .enumerate()
-            .filter(|(_, c)| {
-                c.kind == ir::ControlKind::Action
-                    && c.prop("visible")
-                        .is_some_and(|v| Self::joined_visible(engine, object, v))
-            })
-            .map(|(i, _)| i)
-            .collect()
+            .any(|(_, part)| Self::coded_indirect_enqueue_procedure(engine, part).is_some())
+    }
+
+    /// The procedure of part `part` through which its OnAfterGetCurrRecord, enqueuing no task itself, enqueues the task
+    /// (`coded_enqueue_procedure`).
+    pub(super) fn coded_indirect_enqueue_procedure(engine: &crate::Engine, part: &St) -> Option<usize> {
+        let object = part.borrow().object as usize;
+        page_of(engine, part).triggers.iter().find_map(|(n, r)| {
+            (n == "onaftergetcurrrecord"
+                && !Self::routine_calls(engine, object, *r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1]))
+            .then(|| Self::coded_enqueue_procedure(engine, object, *r))
+            .flatten()
+        })
     }
 
     /// Whether field control `control` of page `object` is bound, read-only, to an element of an array variable of the
@@ -2224,7 +2251,11 @@ impl Session {
     }
 
     /// The array element field control `control` of page `object` shows under `coded_array_element_binding`.
-    fn coded_array_element(engine: &crate::Engine, object: usize, control: &ir::Control) -> Option<ArrayElement> {
+    pub(super) fn coded_array_element(
+        engine: &crate::Engine,
+        object: usize,
+        control: &ir::Control,
+    ) -> Option<ArrayElement> {
         let ir::Binding::Expr(r) = control.binding else {
             return None;
         };
@@ -2308,108 +2339,42 @@ impl Session {
     /// alone, a field of Rec, two fields or an action in a cuegroup are the neighbors (CueNeighbors.al); a StyleExpr on a
     /// field of Rec or a Text variable, a Decimal cue, two marked fields outside a cuegroup, one next to either cuegroup
     /// layout, and a StyleExpr on the part's other field keep main's way (CueReviewNeighbors.al; review of al-runner PR 9708
-    /// in merge train 9851, 2026-12-01 06:21Z).
-    fn cue_marks_measured(engine: &crate::Engine, object: usize, page: &ir::Page) -> bool {
-        let o = &engine.program.objects[object];
-        fn names(c: &ir::Control) -> Vec<&str> {
-            let mut n: Vec<&str> = c.props.iter().map(|(k, _)| k.as_str()).collect();
-            n.sort_unstable();
-            n
-        }
-        let marks = |c: &ir::Control| {
-            c.props.iter().all(|(k, v)| match k.as_str() {
-                "drilldown" => lit(v, "true"),
-                "style" => lit(v, "unfavorable"),
-                "styleexpr" => matches!(v, ir::PropVal::Lit(t) if global_type(&o.globals, t) == Some(&RtType::Boolean)),
-                _ => matches!(v, ir::PropVal::Lit(_)),
-            })
-        };
-        let drills = |c: &ir::Control| {
-            c.triggers.iter().any(|(n, _)| n == "ondrilldown")
-                && c.triggers.iter().all(|(n, _)| n == "ondrilldown" || n == "__sourceset")
-        };
-        let var = |c: &ir::Control| matches!(c.binding, ir::Binding::Var(g) if o.globals.get(g).is_some_and(|s| s.ty == RtType::Integer));
-        let plain = |c: &ir::Control| var(c) && names(c) == ["applicationarea"] && c.triggers.is_empty();
-        let drill =
-            |c: &ir::Control| var(c) && names(c) == ["applicationarea", "drilldown", "style"] && marks(c) && drills(c);
-        let temp_integer = |c: &ir::Control| {
-            let ir::Binding::Expr(r) = c.binding else {
-                return false;
-            };
-            let Some(routine) = o.routines.get(r) else {
-                return false;
-            };
-            let stmts = routine.body.stmts();
-            let [ir::Stmt::Exit(Some(e))] = stmts.as_slice() else {
-                return false;
-            };
-            let field = match e {
-                ir::Expr::Load(ir::Place::Field(base, f)) => match **base {
-                    ir::Place::Global(g) => Some((g, *f)),
-                    _ => None,
-                },
-                ir::Expr::FieldOf(x, f) => match **x {
-                    ir::Expr::Load(ir::Place::Global(g)) => Some((g, *f)),
-                    _ => None,
-                },
-                _ => None,
-            };
-            field.is_some_and(|(g, f)| match o.globals.get(g).map(|s| &s.ty) {
-                Some(RtType::Record(t, true)) => engine
-                    .tables
-                    .get(*t as usize)
-                    .and_then(Option::as_ref)
-                    .and_then(|t| t.fields.get(f))
-                    .is_some_and(|d| d.ty == RtType::Integer),
-                _ => false,
-            })
-        };
-        let counted = |c: &ir::Control| {
-            temp_integer(c) && names(c) == ["caption", "drilldown", "style", "styleexpr"] && marks(c) && drills(c)
-        };
-        let cues: Vec<usize> = (0..page.controls.len())
-            .filter(|&i| page.controls[i].kind == ir::ControlKind::CueGroup)
-            .collect();
-        let in_cue = |c: &ir::Control| c.parent.is_some_and(|p| cues.contains(&p));
-        let children = |i: usize| {
-            page.controls
-                .iter()
-                .filter(move |c| c.parent == Some(i))
-                .collect::<Vec<_>>()
-        };
-        let captioned = |i: usize| names(&page.controls[i]) == ["caption"];
+    /// in merge train 9851, 2026-12-01 06:21Z). The pages of corpus pull request 1908 and its follow-ups take only their
+    /// own cue part instead (`joined_cue_measured`).
+    pub(super) fn cue_marks_measured(engine: &crate::Engine, object: usize, page: &ir::Page) -> bool {
+        let part = CuePart::new(engine, object, page);
         let outside: Vec<&ir::Control> = page
             .controls
             .iter()
-            .filter(|c| c.kind == ir::ControlKind::Field && !in_cue(c))
+            .filter(|c| c.kind == ir::ControlKind::Field && !part.in_cue(c))
             .filter(|c| c.props.iter().any(|(k, _)| k == "drilldown" || k == "style"))
             .collect();
         let styled_in_cue = page
             .controls
             .iter()
             .filter(|c| c.kind == ir::ControlKind::Field && c.prop("styleexpr").is_some())
-            .all(in_cue);
+            .all(|c| part.in_cue(c));
         let bare = match outside.as_slice() {
-            [] => !cues.is_empty(),
-            [c] => cues.is_empty() && drill(c),
+            [] => !part.cues.is_empty(),
+            [c] => part.cues.is_empty() && part.drill(c),
             _ => false,
         };
-        let grouped = match cues.as_slice() {
+        let grouped = match part.cues.as_slice() {
             [] => true,
             [i] => {
-                (names(&page.controls[*i]).is_empty() || captioned(*i))
-                    && matches!(children(*i).as_slice(), [c] if c.kind == ir::ControlKind::Field && (plain(c) || drill(c)))
+                (cue_prop_names(&page.controls[*i]).is_empty() || part.captioned(*i))
+                    && matches!(part.children(*i).as_slice(), [c] if c.kind == ir::ControlKind::Field && (part.plain(c) || part.drill(c)))
             }
             [a, b] => {
-                let (ka, kb) = (children(*a), children(*b));
-                captioned(*a)
-                    && captioned(*b)
+                let (ka, kb) = (part.children(*a), part.children(*b));
+                part.captioned(*a)
+                    && part.captioned(*b)
                     && ka.len() == 9
                     && kb.len() == 2
                     && ka
                         .iter()
                         .chain(&kb)
-                        .all(|c| c.kind == ir::ControlKind::Field && counted(c))
+                        .all(|c| c.kind == ir::ControlKind::Field && part.counted(c))
             }
             _ => false,
         };
@@ -2459,12 +2424,14 @@ impl Session {
     /// neighbors NewLine_FactBoxEnqueuesItsTaskTwoProcedureCallsDeep, ReviewNeighbors.al). A host with such a part runs under
     /// `list-new-line-extra-code-coded-indirect-enqueue` from its open on.
     pub(super) fn coded_enqueue_through_procedure(engine: &crate::Engine, object: usize, routine: usize) -> bool {
-        let Some(o) = engine.program.objects.get(object) else {
-            return false;
-        };
-        let Some(r) = o.routines.get(routine) else {
-            return false;
-        };
+        Self::coded_enqueue_procedure(engine, object, routine).is_some()
+    }
+
+    /// The procedure through which routine `routine` of part `object` enqueues its task under
+    /// `coded_enqueue_through_procedure`.
+    pub(super) fn coded_enqueue_procedure(engine: &crate::Engine, object: usize, routine: usize) -> Option<usize> {
+        let o = engine.program.objects.get(object)?;
+        let r = o.routines.get(routine)?;
         let enqueuer = |e: &ir::Expr| match e {
             ir::Expr::Call {
                 object: c,
@@ -2483,10 +2450,11 @@ impl Session {
             ir::Stmt::Expr(e) => enqueuer(e),
             _ => None,
         });
-        calls == 1
-            && statement
-                .and_then(|p| o.routines.get(p))
+        (calls == 1).then_some(statement).flatten().filter(|&p| {
+            o.routines
+                .get(p)
                 .is_some_and(|callee| callee.attributes.is_empty() && callee.ret.is_none())
+        })
     }
 
     /// Whether control property `name` = `value` of object `object`, at `place`, is one the cells of 9602 carry there, in the
@@ -2615,77 +2583,8 @@ impl Session {
         Self::measured_comparison(e) || Self::measured_value(e)
     }
 
-    /// Whether host action property Visible `value` of object `object` is one of the two forms of
-    /// ListNewLineExtraCodeCodedActionVisibleJoined.al (corpus pull request 1720, merged at cc583dc5, not pinned yet,
-    /// al-runner issues 9731 and 9732; no cell touches the action), over fields of Rec with any constants: `(Rec.<enum
-    /// field> = <value>) and (Rec.<Integer field> <> <number>)`, false on the new line :553 and true :581; `(Rec.<enum
-    /// field> = <value>) or (Rec.<the same field> = <value>)`, false :567 and true :595. The expression may change
-    /// while the page is open, through Rec or through another record, at the landing or at the later SetValue
-    /// (ListNewLineExtraCodeCodedActionVisibleJoinedChanged.al, corpus pull request 1809, open, the cells :564-800,
-    /// both forms both ways at each of the four; reviews of al-runner PR 9735, 2026-12-01 16:28Z, and of corpus pull
-    /// request 1809, 2026-12-02 00:37Z). With every property kind of ListNewLineExtraCodeCodedPageProperties.al, and
-    /// with the sorted view with or without them: ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al (corpus
-    /// pull request 1853, merged at 8e111d5a, not pinned yet), :570, :584, :1721, :1735 and :2864-:2906; beside an
-    /// array-element control, a cue-group part, a FactBox enqueuing its task through a procedure or a control with a
-    /// TableRelation it keeps main's way (`coded_extra_shape_as`). Off 1720's page without a view it runs only false at
-    /// every call (`refuse_joined_visible_true`). Three comparisons, an `or` of an enum and an Integer comparison, an
-    /// `and` of two enum comparisons, an Integer field compared with an enum value and a variable operand keep main's
-    /// way (the neighbors, reviews of al-runner PR 9735, 2026-11-30 and 2026-12-01 16:28Z). A page with such an action
-    /// runs under `list-new-line-extra-code-coded-joined-visible` from its open on.
-    pub(super) fn joined_visible(engine: &crate::Engine, object: usize, value: &ir::PropVal) -> bool {
-        let ir::PropVal::Routine(r) = value else {
-            return false;
-        };
-        let Some(o) = engine.program.objects.get(object) else {
-            return false;
-        };
-        let Some(rec) = o.rec_slot else {
-            return false;
-        };
-        let table = match o.globals.get(rec).map(|g| &g.ty) {
-            Some(RtType::Record(t, _)) => engine.tables.get(*t as usize).and_then(Option::as_ref),
-            _ => None,
-        };
-        // `Rec.<field> <op> <constant>`: the field's position and the constant.
-        let compare = |e: &ir::Expr, op: ir::BinOp| -> Option<(usize, ir::Const)> {
-            let ir::Expr::Binary(found, a, b) = e else {
-                return None;
-            };
-            let field = match unconverted(a) {
-                ir::Expr::Load(ir::Place::Field(base, f)) if **base == ir::Place::Global(rec) => *f,
-                ir::Expr::FieldOf(x, f) if **x == ir::Expr::Load(ir::Place::Global(rec)) => *f,
-                _ => return None,
-            };
-            match unconverted(b) {
-                ir::Expr::Const(c) if *found == op => Some((field, c.clone())),
-                _ => None,
-            }
-        };
-        // The declared type of field `f` of Rec.
-        let field_ty = |f: usize| table.and_then(|t| t.fields.get(f)).map(|x| &x.ty);
-        // The field is of the constant's enum, as `integer_ne` checks the Integer side (review of al-runner PR 9735, 2026-12-01
-        // 16:28Z): an Integer field compared with an enum value, which BC compiles with warning AL0603, is the neighbor
-        // NewLine_ActionVisibleOrOfAnIntegerFieldComparedWithEnumValues.
-        let enum_eq = |e: &ir::Expr| {
-            compare(e, ir::BinOp::Eq).filter(|(f, c)| {
-                matches!((c, field_ty(*f)), (ir::Const::Enum(value_enum, _), Some(RtType::Enum(field_enum))) if field_enum == value_enum)
-            })
-        };
-        let integer_ne = |e: &ir::Expr| {
-            compare(e, ir::BinOp::Ne)
-                .filter(|(f, c)| matches!((c, field_ty(*f)), (ir::Const::Integer(_), Some(RtType::Integer))))
-        };
-        match Self::exit_expression(engine, object, *r) {
-            Some(ir::Expr::Binary(ir::BinOp::And, a, b)) => enum_eq(a).is_some() && integer_ne(b).is_some(),
-            Some(ir::Expr::Binary(ir::BinOp::Or, a, b)) => {
-                matches!((enum_eq(a), enum_eq(b)), (Some((x, _)), Some((y, _))) if x == y)
-            }
-            _ => false,
-        }
-    }
-
     /// The expression of routine `routine` of object `object` when its body is one `exit` of it.
-    fn exit_expression(engine: &crate::Engine, object: usize, routine: usize) -> Option<&ir::Expr> {
+    pub(super) fn exit_expression(engine: &crate::Engine, object: usize, routine: usize) -> Option<&ir::Expr> {
         let r = engine.program.objects.get(object)?.routines.get(routine)?;
         match r.body.stmts().as_slice() {
             [ir::Stmt::Exit(Some(e))] => Some(e),
@@ -2753,7 +2652,9 @@ impl Session {
     /// NewLine_SetValueIntoTheLaterControlWithLiteralStyleNone, which BC 29.1 takes, 3 runs of 3, reach it). Before it,
     /// right after the open, main's answer holds: a read there,
     /// and a first SetValue on another control, which ends the steps (review of 16:28Z; the neighbors
-    /// NewLine_VisibleExpressionFalseReadRightAfterTheOpen and NewLine_EditableExpressionFalseFirstSetValueOnValue).
+    /// NewLine_VisibleExpressionFalseReadRightAfterTheOpen and NewLine_EditableExpressionFalseFirstSetValueOnValue). The
+    /// joined action's Visible() read on a page of corpus pull request 1908 or of its follow-ups is let through where
+    /// `joined_beside_visible_read` takes it: 1908 and 1935 measure it false, 1936 true.
     pub(super) fn coded_expressions_true(
         &mut self,
         st: &St,
@@ -2797,7 +2698,9 @@ impl Session {
                  Visible = false or Style = None (not measured)",
             );
         }
-        let refused = (expression(self, "visible") && !self.control_visible(st, idx)?)
+        let refused = (expression(self, "visible")
+            && !self.control_visible(st, idx)?
+            && !self.joined_beside_visible_read(st, call, control)?)
             || (acts && expression(self, "editable") && !self.control_editable(st, idx)?)
             || (acts && expression(self, "enabled") && !self.control_enabled(st, idx)?);
         if refused {
@@ -2808,48 +2711,138 @@ impl Session {
         }
         Ok(())
     }
+}
 
-    /// At a TestPage call `call` of the test on page `st` or on a part of it, while the page-with-code steps of its host run
-    /// (`CodedLine::EmptyOpen`, `LineRead` or `Landed`): the cells measure an action Visible that joins two comparisons
-    /// (`joined_visible`) true on the new line (ListNewLineExtraCodeCodedActionVisibleJoined.al:581, :595) and changing while the
-    /// page is open (ListNewLineExtraCodeCodedActionVisibleJoinedChanged.al:564-800) only on 1720's page
-    /// (`PropertyKinds::PlainJoined`). On any other page it runs only false at every call of the test, a page call (`New`, `OK`)
-    /// or a field or action call (review of al-runner PR 9735, 2026-12-03 00:2x): true there is refused, even on 1720's page with
-    /// the sorted view, whose cells ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al:2892 and :2906 measure it true
-    /// on the new line but none changing (the neighbors NewLine_EveryPropertyKindActionVisibleAndTrueOnTheNewLine,
-    /// NewLine_SortedEveryPropertyKindActionVisibleOrTrueOnTheNewLine, NewLine_EveryPropertyKindActionVisibleAndTurnsTrueAtTheLanding
-    /// and NewLine_EveryPropertyKindActionVisibleAndTurnsTrueAtTheLaterSetValue, which BC shows and saves, 3 runs of 3). No cell
-    /// calls the action; a call on it ends the steps before the landing and is refused after it (`refuse_off_factbox_row`; the
-    /// neighbor NewLine_ActionVisibleJoinedTrueReadAfterTheLanding, which BC reads as Yes, 3 runs of 3). Page code's own calls
-    /// (`call` None) are no step of the test.
-    pub(super) fn refuse_joined_visible_true(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
-        if call.is_none() {
-            return Ok(());
+/// The sorted property names of control `c` (`CuePart`).
+pub(super) fn cue_prop_names(c: &ir::Control) -> Vec<&str> {
+    let mut n: Vec<&str> = c.props.iter().map(|(k, _)| k.as_str()).collect();
+    n.sort_unstable();
+    n
+}
+
+/// A cue part page (object `object`) and the shapes of its controls that the cue cells build
+/// (`Session::cue_marks_measured`, `Session::joined_cue_measured`). The bare line citations of its methods are in corpus
+/// `ListNewLineExtraCodeCodedCueGroupPart.al`, whose shapes 1908's joined cue cells reuse.
+pub(super) struct CuePart<'a> {
+    engine: &'a crate::Engine,
+    object: usize,
+    page: &'a ir::Page,
+    /// The indexes of the page's cuegroups.
+    cues: Vec<usize>,
+}
+
+impl<'a> CuePart<'a> {
+    pub(super) fn new(engine: &'a crate::Engine, object: usize, page: &'a ir::Page) -> Self {
+        let cues = (0..page.controls.len())
+            .filter(|&i| page.controls[i].kind == ir::ControlKind::CueGroup)
+            .collect();
+        CuePart {
+            engine,
+            object,
+            page,
+            cues,
         }
-        let (root, _) = Self::tree_root(st);
-        let steps = {
-            let r = root.borrow();
-            r.coded_objects == super::state::CodedObjects::Extra
-                && matches!(
-                    r.coded_line,
-                    CodedLine::EmptyOpen | CodedLine::LineRead | CodedLine::Landed
-                )
+    }
+
+    fn globals(&self) -> &'a [ir::Slot] {
+        &self.engine.program.objects[self.object].globals
+    }
+
+    /// Every property of control `c` a literal, a StyleExpr naming a variable of the page of type `style`.
+    pub(super) fn literal_props(&self, c: &ir::Control, style: &RtType) -> bool {
+        c.props.iter().all(|(k, v)| match (k.as_str(), v) {
+            ("styleexpr", ir::PropVal::Lit(t)) => global_type(self.globals(), t) == Some(style),
+            (_, v) => matches!(v, ir::PropVal::Lit(_)),
+        })
+    }
+
+    /// DrillDown = true, Style = Unfavorable, a StyleExpr naming a Boolean variable, and any other property a literal.
+    fn marks(&self, c: &ir::Control) -> bool {
+        self.literal_props(c, &RtType::Boolean)
+            && c.props.iter().all(|(k, v)| match k.as_str() {
+                "drilldown" => lit(v, "true"),
+                "style" => lit(v, "unfavorable"),
+                _ => true,
+            })
+    }
+
+    /// An OnDrillDown trigger and no other.
+    pub(super) fn drills(c: &ir::Control) -> bool {
+        c.triggers.iter().any(|(n, _)| n == "ondrilldown")
+            && c.triggers.iter().all(|(n, _)| n == "ondrilldown" || n == "__sourceset")
+    }
+
+    fn integer_var(&self, c: &ir::Control) -> bool {
+        matches!(c.binding, ir::Binding::Var(g) if self.globals().get(g).is_some_and(|s| s.ty == RtType::Integer))
+    }
+
+    /// An Integer variable with ApplicationArea only (:1010).
+    fn plain(&self, c: &ir::Control) -> bool {
+        self.integer_var(c) && cue_prop_names(c) == ["applicationarea"] && c.triggers.is_empty()
+    }
+
+    /// An Integer variable with ApplicationArea, DrillDown, Style and an OnDrillDown (:996, :1038).
+    pub(super) fn drill(&self, c: &ir::Control) -> bool {
+        self.integer_var(c)
+            && cue_prop_names(c) == ["applicationarea", "drilldown", "style"]
+            && self.marks(c)
+            && Self::drills(c)
+    }
+
+    /// A field bound to the Integer field of a temporary record variable of the page.
+    pub(super) fn temp_integer(&self, c: &ir::Control) -> bool {
+        let o = &self.engine.program.objects[self.object];
+        let ir::Binding::Expr(r) = c.binding else {
+            return false;
         };
-        if !steps {
-            return Ok(());
-        }
-        let joined = Self::coded_joined_actions(&self.engine(), &root);
-        if joined.is_empty() || self.coded_extra_shape_as(&root, PropertyKinds::PlainJoined)? {
-            return Ok(());
-        }
-        for idx in joined {
-            if self.prop_bool_now(&root, idx, "visible", true)? {
-                return unsupported(
-                    "an action Visible that joins two comparisons true at a call on a List page of the shape of the page with \
-                     code other than the page of ListNewLineExtraCodeCodedActionVisibleJoined.al without a view (not measured)",
-                );
-            }
-        }
-        Ok(())
+        let Some(routine) = o.routines.get(r) else {
+            return false;
+        };
+        let stmts = routine.body.stmts();
+        let [ir::Stmt::Exit(Some(e))] = stmts.as_slice() else {
+            return false;
+        };
+        let field = match e {
+            ir::Expr::Load(ir::Place::Field(base, f)) => match **base {
+                ir::Place::Global(g) => Some((g, *f)),
+                _ => None,
+            },
+            ir::Expr::FieldOf(x, f) => match **x {
+                ir::Expr::Load(ir::Place::Global(g)) => Some((g, *f)),
+                _ => None,
+            },
+            _ => None,
+        };
+        field.is_some_and(|(g, f)| match o.globals.get(g).map(|s| &s.ty) {
+            Some(RtType::Record(t, true)) => self
+                .engine
+                .tables
+                .get(*t as usize)
+                .and_then(Option::as_ref)
+                .and_then(|t| t.fields.get(f))
+                .is_some_and(|d| d.ty == RtType::Integer),
+            _ => false,
+        })
+    }
+
+    /// The reporter's counted field (:1052).
+    fn counted(&self, c: &ir::Control) -> bool {
+        self.temp_integer(c)
+            && cue_prop_names(c) == ["caption", "drilldown", "style", "styleexpr"]
+            && self.marks(c)
+            && Self::drills(c)
+    }
+
+    pub(super) fn in_cue(&self, c: &ir::Control) -> bool {
+        c.parent.is_some_and(|p| self.cues.contains(&p))
+    }
+
+    fn children(&self, i: usize) -> Vec<&'a ir::Control> {
+        self.page.controls.iter().filter(|c| c.parent == Some(i)).collect()
+    }
+
+    /// Whether control `i` has a Caption and no other property.
+    pub(super) fn captioned(&self, i: usize) -> bool {
+        cue_prop_names(&self.page.controls[i]) == ["caption"]
     }
 }

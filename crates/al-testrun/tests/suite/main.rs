@@ -57,6 +57,7 @@ mod login_work_date_lean;
 mod media_export_file_lazy;
 mod memory_threads;
 mod modify_without_change;
+mod moved_stub_runtime;
 mod no_client_geturl;
 mod no_client_session;
 mod observer_cells;

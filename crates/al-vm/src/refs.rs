@@ -1038,10 +1038,7 @@ impl Session {
     /// (recordref-fieldref/recordref/RfTMeta.al:114-123 names the table by its caption; P107RecRefNames.al:52-60 by a name given as text).
     pub(crate) fn field_not_found(&self, t: &TableDef, supplied: &str) -> Signal {
         crate::transactions::al_error_code(
-            &format!(
-                "The supplied field number '{supplied}' cannot be found in the '{}' table.",
-                self.caption(t)
-            ),
+            &al_builtins::refs::field_not_found_text(supplied, &self.caption(t)),
             "FieldNotFound",
         )
     }

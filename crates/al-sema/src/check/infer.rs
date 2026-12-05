@@ -1721,7 +1721,7 @@ impl<'a> Checker<'a> {
                                     let id = f.id;
                                     // `--tdd`: `CalcFields` of a stub field is refused (ADR-051 decision 10).
                                     if !self.tdd_calcfields_stub(sc, a, &kids[0], ti, id) {
-                                        self.record(sc, a, Res::Field { table: ti, id });
+                                        self.record(sc, a, self.table_field(ti, id));
                                     }
                                 }
                             }
@@ -1847,7 +1847,7 @@ impl<'a> Checker<'a> {
                             E::TypeName(Ty::Enum(qualified.into()))
                         }
                         Resolution::Found(i) => {
-                            self.reach_named_object(sc, node, k, i);
+                            self.use_named_object(sc, node, k, parts.last().map_or("", String::as_str), i);
                             let id = self.ws.objects[i].id.unwrap_or(0) as i32;
                             self.record(sc, node, Res::ObjectId(id));
                             E::Val(Ty::Integer)
@@ -1948,7 +1948,7 @@ impl<'a> Checker<'a> {
                     E::ObjKeyword(k) => match self.resolve_quiet(sc.file, k, &rhs) {
                         Some(i) => {
                             // `Database::"X"`, `Page::"X"`: the object's id. A codeunit named so can run.
-                            self.reach_named_object(sc, node, k, i);
+                            self.use_named_object(sc, node, k, &rhs, i);
                             let id = self.ws.objects[i].id.unwrap_or(0) as i32;
                             self.record(sc, node, Res::ObjectId(id));
                             E::Val(Ty::Integer)
@@ -2185,6 +2185,21 @@ impl<'a> Checker<'a> {
                 self.al_unresolved_name(sc, node);
                 E::Val(Ty::Unknown)
             }
+        }
+    }
+
+    /// `Database::"X"`, `Database::Ns."X"`, `Page::"X"`: [`Self::reach_named_object`], and for a table named by name that
+    /// is a Moved stub named from an app that does not see the live table's app, AL0797 (must-not-compile 4121, 4130 and
+    /// 4131 of corpus PR 1939, `Workspace::moved_stub_named_alone`). `Database::<id>` is a syntax error on
+    /// BC (must-not-compile 4146 and 4147 of corpus PR 1939), which the runner does not report (al-runner issue
+    /// 10318): no AL0797.
+    fn use_named_object(&mut self, sc: &Scope, node: &SyntaxNode, k: ObjKind, name: &str, i: usize) {
+        self.reach_named_object(sc, node, k, i);
+        if k == ObjKind::Table
+            && name.parse::<u32>().is_err()
+            && let Some(message) = self.ws.moved_stub_named_alone(sc.file, i)
+        {
+            self.diag(sc, node, "AL0797", message);
         }
     }
 

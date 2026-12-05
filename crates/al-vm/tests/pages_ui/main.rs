@@ -126,6 +126,7 @@ mod part_next_read_only;
 mod part_refresh_find_forward;
 mod part_temp_rec_left_by_host;
 mod part_update_propagation;
+mod part_view_open_link;
 mod part_visible_new_host;
 mod part_visible_new_host_insert_fails;
 mod parts;
