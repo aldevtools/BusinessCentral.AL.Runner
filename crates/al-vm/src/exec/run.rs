@@ -1,6 +1,7 @@
 //! The bytecode loop. Every instruction calls the helpers of its operation (`ops`, `Session::read`, `write`, ...).
 
 use super::*;
+use crate::interp::int;
 use crate::interp::literal_beside_literal as beside;
 use crate::temp_blob_share::SiteCheck;
 use crate::{Frame, Session};
@@ -781,7 +782,7 @@ impl Session {
                     f.locals[a as usize].describe()
                 )));
             };
-            let i = crate::int(&f.locals[b as usize])?;
+            let i = int(&f.locals[b as usize])?;
             Self::char_at(&t, i)?
         };
         release(f, a, nl);
@@ -883,7 +884,7 @@ impl Session {
         }
         let start = match from {
             Value::Date(..) => crate::interp::date_key(&from),
-            v => crate::int(&Self::for_bound(v))?,
+            v => int(&Self::for_bound(v))?,
         };
         f.locals[site.i as usize] = Value::BigInteger(start);
         self.for_set(site, f)
@@ -905,7 +906,7 @@ impl Session {
         };
         let end = match to {
             Value::Date(..) => crate::interp::date_key(&to),
-            v => crate::int(&Self::for_bound(v))?,
+            v => int(&Self::for_bound(v))?,
         };
         f.locals[site.end as usize] = Value::BigInteger(end);
         // The end bound takes the type of the counter once the counter holds the start value: a BigInteger end beyond
@@ -981,7 +982,7 @@ impl Session {
         if let Value::Date(_, closing) = back {
             return self.for_next_date(site, f, back, closing);
         }
-        let i = crate::int(&back)?;
+        let i = int(&back)?;
         f.locals[site.i as usize] = Value::BigInteger(i + if site.down { -1 } else { 1 });
         Ok(())
     }

@@ -6,6 +6,7 @@ use super::arena::{Frozen, NodeId};
 use super::freeze::{Holder, Walker};
 use super::plain::PlainFilter;
 use super::thaw::Maker;
+use al_builtins::load_list::LoadList;
 use al_builtins::value::{
     Buffer, DirtyBase, FetchedRow, FieldSet, HeldVersion, LoadState, OwnRead, OwnReadAt, ProbedSource, RecordState,
     RowOrigin, TableGlobals, Value, VersionEntry, VersionSource,
@@ -58,6 +59,7 @@ pub(crate) struct RecordNode {
     globals: Option<NodeId>,
     unpinned_buffer: Option<&'static str>,
     view_assumption: Option<al_builtins::assumptions::Assumption>,
+    buffer_assumption: Option<al_builtins::assumptions::Assumption>,
     auto_calc_dropped: bool,
     methods: al_builtins::record_op::MethodTrail,
 }
@@ -73,7 +75,7 @@ impl RecordNode {
             DirtyNode::Row { base, alt, .. } => all(base) + opt(alt),
             DirtyNode::Unknown(_) | DirtyNode::Fresh | DirtyNode::Synced => 0,
         };
-        let load = self.load.request.as_ref().map_or(0, |r| r.len() * size_of::<usize>())
+        let load = self.load.list.heap_bytes()
             + self.load.buffer.as_ref().map_or(0, |b| {
                 b.row.as_ref().map_or(0, String::len) + b.assigned.len() * size_of::<usize>()
             });
@@ -112,7 +114,7 @@ enum DirtyNode {
 /// `LoadState` with its `Buffer`, field by field; the fetched row is a node (its `Rc` may be shared).
 #[derive(Debug)]
 struct LoadNode {
-    request: Option<Vec<usize>>,
+    list: LoadList,
     buffer: Option<BufferNode>,
     partial: bool,
 }
@@ -221,6 +223,8 @@ impl Walker<'_> {
             globals,
             unpinned_buffer,
             view_assumption,
+            buffer_assumption,
+            failed_insert_id,
             run_page_link,
             page_view,
             rolled_read,
@@ -235,6 +239,9 @@ impl Walker<'_> {
         };
         if *crm {
             return Err(refuse("Record of a CRM table"));
+        }
+        if *failed_insert_id {
+            return Err(refuse("Record whose SystemId a failed Insert nulled on an assumption"));
         }
         if run_page_link.is_some() {
             return Err(refuse("Record with a page link"));
@@ -331,6 +338,7 @@ impl Walker<'_> {
             globals,
             unpinned_buffer: *unpinned_buffer,
             view_assumption: *view_assumption,
+            buffer_assumption: *buffer_assumption,
             auto_calc_dropped: *auto_calc_dropped,
             methods: *methods,
         })
@@ -358,11 +366,13 @@ impl Walker<'_> {
     }
 
     fn load(&mut self, l: &LoadState, path: &str) -> Result<LoadNode, NotImaged> {
-        let LoadState {
-            request,
-            buffer,
-            partial,
-        } = l;
+        let LoadState { list, buffer, partial } = l;
+        if buffer.as_ref().is_some_and(|b| b.row_cache.0.is_some()) {
+            return Err(NotImaged::Value {
+                path: path.to_string(),
+                what: "Record holding a row a full Get read (partial.rs `row_cache_get`)".to_string(),
+            });
+        }
         let buffer = buffer.as_ref().map(|b| {
             let Buffer {
                 have,
@@ -373,6 +383,7 @@ impl Walker<'_> {
                 missing_loaded,
                 fetched,
                 init,
+                row_cache: _,
             } = b;
             BufferNode {
                 have: have.clone(),
@@ -387,7 +398,7 @@ impl Walker<'_> {
             }
         });
         Ok(LoadNode {
-            request: request.clone(),
+            list: list.clone(),
             buffer,
             partial: *partial,
         })
@@ -509,6 +520,7 @@ impl Maker<'_> {
             globals,
             unpinned_buffer,
             view_assumption,
+            buffer_assumption,
             auto_calc_dropped,
             methods,
         } = n;
@@ -571,10 +583,12 @@ impl Maker<'_> {
             globals: globals.map_or_else(TableGlobals::default, |g| self.globals(g).share()),
             unpinned_buffer: *unpinned_buffer,
             view_assumption: *view_assumption,
+            buffer_assumption: *buffer_assumption,
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
             rolled_read: Default::default(),
+            failed_insert_id: false,
             auto_calc_dropped: *auto_calc_dropped,
             methods: *methods,
             temp_id,
@@ -583,7 +597,7 @@ impl Maker<'_> {
 
     fn load(&self, l: &LoadNode) -> LoadState {
         LoadState {
-            request: l.request.clone(),
+            list: l.list.clone(),
             buffer: l.buffer.as_ref().map(|b| Buffer {
                 have: b.have.clone(),
                 unsure: b.unsure.clone(),
@@ -593,6 +607,7 @@ impl Maker<'_> {
                 missing_loaded: b.missing_loaded,
                 fetched: FetchedRow(b.fetched.map(|r| self.row(r))),
                 init: b.init,
+                row_cache: Default::default(),
             }),
             partial: l.partial,
         }

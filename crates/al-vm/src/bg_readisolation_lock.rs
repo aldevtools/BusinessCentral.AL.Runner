@@ -404,7 +404,7 @@ impl Session {
             "a table with a Caption other than its name"
         } else if s.company.is_some() || s.change_company_called {
             "a record of ChangeCompany"
-        } else if s.load.request.is_some() || !s.auto_calc.is_empty() || s.marked_only || s.key != 0 {
+        } else if s.load.list.request().is_some() || !s.auto_calc.is_empty() || s.marked_only || s.key != 0 {
             "SetLoadFields, SetAutoCalcFields, MarkedOnly or a current key other than the primary key"
         } else if method == RecordOp::Get && !s.filters.is_empty() {
             "a Get of a record with filters"
