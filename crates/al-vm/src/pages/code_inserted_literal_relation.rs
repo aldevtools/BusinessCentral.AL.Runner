@@ -712,18 +712,9 @@ fn boolean_variable(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> b
         } else {
             crate::effects::stmts_keep_local(body, &is_g)
         };
-        kept && !crate::effects::passes_by_var(body, &is_g) && !clears_all(body)
+        kept && !crate::effects::passes_by_var(body, &is_g) && !crate::effects::calls_clear_all(body)
     });
     matches!(o.globals.get(g).map(|s| &s.ty), Some(RtType::Boolean)) && open_ok && others_ok
-}
-
-/// Whether `body` calls ClearAll, which resets every global of the object (as `action_enabled_row` reads it).
-fn clears_all(body: &[ir::Stmt]) -> bool {
-    let mut found = false;
-    al_ir::types::for_each_expr_post(body, &mut |e| {
-        found |= matches!(e, ir::Expr::Builtin { id, .. } if *id == al_builtins::builtin_id::ids::SYSTEM_CLEARALL_1);
-    });
-    found
 }
 
 /// Whether property value `v` of a control of object `object` is `exit` of `Rec.Mark <> 'Never'`, the Value control's

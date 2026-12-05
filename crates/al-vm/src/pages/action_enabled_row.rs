@@ -177,9 +177,6 @@ fn row_function_slots(program: &ir::Program, object: usize) -> Option<(usize, Ve
             _ => None,
         }
     }
-    fn by_ref(a: &ir::Arg, assigned: &[usize]) -> bool {
-        matches!(a, ir::Arg::Ref(p) if root_global(p).is_some_and(|g| assigned.contains(&g)))
-    }
     let o = &program.objects[object];
     let rec = o.rec_slot?;
     let page = o.page.as_ref()?;
@@ -198,23 +195,11 @@ fn row_function_slots(program: &ir::Program, object: usize) -> Option<(usize, Ve
     }
     for r in (0..o.routines.len()).filter(|r| r != agr) {
         let written = super::written_by_routine(&o.routines, object, r)?;
-        let mut clears = false;
-        // Every expression of every statement (`for_each_expr_post`, `exit(...)` and case scrutinees too): a call of any kind
-        // that hands an assigned variable to a `var` parameter writes it.
-        ir::types::for_each_expr_post(o.routines[r].body.stmts(), &mut |e| {
-            let args: &[ir::Arg] = match e {
-                ir::Expr::Builtin { id, receiver, args, .. } => {
-                    clears |= *id == al_builtins::builtin_id::ids::SYSTEM_CLEARALL_1
-                        || receiver.as_deref().is_some_and(|a| by_ref(a, &assigned));
-                    args
-                }
-                ir::Expr::Call { args, .. } | ir::Expr::InterfaceCall { args, .. } | ir::Expr::DotNet { args, .. } => {
-                    args
-                }
-                _ => &[],
-            };
-            clears |= args.iter().any(|a| by_ref(a, &assigned));
-        });
+        let body = o.routines[r].body.stmts();
+        // A call of any kind that hands an assigned variable (or a part of it) to a `var` parameter writes it, in every
+        // expression of every statement; ClearAll writes them all.
+        let is_assigned = |p: &ir::Place| root_global(p).is_some_and(|g| assigned.contains(&g));
+        let clears = crate::effects::calls_clear_all(body) || crate::effects::passes_by_var(body, &is_assigned);
         if clears || assigned.iter().any(|g| written.contains(g)) {
             return None;
         }

@@ -745,7 +745,7 @@ impl Walk<'_> {
     }
 }
 
-/// No statement of `body` assigns the local `is_slot` names or loops over it.
+/// No statement of `body` assigns the place `is_slot` names or loops over it.
 pub(crate) fn stmts_keep_local(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> bool {
     body.iter().all(|s| match s {
         Stmt::Assign(p, _) => !is_slot(p),
@@ -773,6 +773,15 @@ pub(crate) fn passes_by_var(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> 
             found |= receiver.as_deref().is_some_and(by_var) || args.iter().any(by_var);
         }
         _ => {}
+    });
+    found
+}
+
+/// Whether `body` calls ClearAll, which resets every global of the object.
+pub(crate) fn calls_clear_all(body: &[Stmt]) -> bool {
+    let mut found = false;
+    al_ir::types::for_each_expr_post(body, &mut |e| {
+        found |= matches!(e, Expr::Builtin { id, .. } if *id == al_builtins::builtin_id::ids::SYSTEM_CLEARALL_1);
     });
     found
 }
