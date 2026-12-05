@@ -72,6 +72,35 @@ impl Session {
         Some(self.rendering_layout_into(object, kind, stream, app, path))
     }
 
+    /// `Report.RdlcLayout` as a statement on a report whose DefaultRenderingLayout is an RDLC layout with a file gives the file
+    /// (reports/runtime/Y6TenantReportLayoutRows.al:35-89, corpus master: Layout.ImportStream of it has a value, and Tenant Report
+    /// Layout takes it as the report's layout). `None`: another shape, the caller decides.
+    pub(crate) fn default_rdlc_layout_stream(
+        &self,
+        object: usize,
+        kind: &str,
+        stream: Option<&Value>,
+    ) -> Option<Result<Value, Signal>> {
+        let r = self.engine.program.objects[object].report.as_ref()?;
+        if kind != "RDLC" || self.ret_used || !r.extensions.is_empty() {
+            return None;
+        }
+        let bytes = self.default_rdlc_layout_file(object)?;
+        let Some(stream) = stream else {
+            return Some(unsupported("Report.RdlcLayout without a stream"));
+        };
+        let layout = match self.rdlc_layout_stream(object, bytes) {
+            Ok(layout) => layout,
+            Err(e) => return Some(Err(e)),
+        };
+        if !al_builtins::stream::create_in_of(stream, layout, al_builtins::stream::Made::ReportLayout) {
+            return Some(unsupported(
+                "Report.RdlcLayout into a stream that was created (what it does to the stream is not pinned)",
+            ));
+        }
+        Some(Ok(Value::Boolean(true)))
+    }
+
     /// `Report.RdlcLayout` and `Report.WordLayout` as a statement on a report that names an RDLC and a Word layout file with the
     /// legacy properties and `DefaultLayout = Word`, and has no rendering section, no `ExcelLayout` and no reportextension: the
     /// stream reads the file the app holds (corpus PR 1978 ImageHandlerResourceStreams.al GetImageSize_RdlcLayoutStream, :181,
