@@ -391,13 +391,15 @@ const FALSE_AT_THE_CALL: &str = "a call on a control of a List page of the shape
 /// 29.1, 3 runs of 3: the row shown and saved, LT XR0 with Kind blank): the variable set false in OnOpenPage (LT XQ0)
 /// and cleared by a ClearAll in OnAfterGetRecord (LT XR0). Main runs the page and refuses the steps, which are not
 /// measured without the Value SetValue; the head keeps main's way. The variable set true in OnAfterGetRecord only, with
-/// the full cell (LT XS0), passes as on main.
+/// the full cell (LT XS0), passes as on main; beside a Caption on Note (LT YD0), which 1966 measures beside 1901's
+/// variable only, main refuses the landing's refresh and the head keeps main's way (BC 29.1, 3 runs of 3: as LT XS0).
 #[test]
 fn issue_10040_editable_variable_without_a_value_call_keeps_main() {
     let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{EDITABLE_NEIGHBORS}");
     refused(&source, "LT XQ0 Tests", 1, CARD_PART_STEPS);
     refused(&source, "LT XR0 Tests", 1, CARD_PART_STEPS);
     passes_flagged(&source, "LT XS0 Tests", 1);
+    refused(&source, "LT YD0 Tests", 1, MAIN_REFUSAL);
 }
 
 /// Main's refusal of the steps on a List page with a CardPart FactBox other than the measured ones.

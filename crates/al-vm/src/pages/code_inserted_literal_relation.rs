@@ -350,10 +350,19 @@ enum Change {
     /// The page of the part at this position with other controls than 1901's (`part_controls_as_base`), such as a fourth
     /// field or a field bound to another field of Rec. No cell measures it. One of `served_unmeasured`.
     PartControls(usize),
+    /// On LT NH8 the Value control's Editable a page variable other than 1901's, which is set true once at the top of
+    /// OnOpenPage (`variable_set_true_on_open`): set false, set only in OnAfterGetRecord, cleared or passed by `var`. Main
+    /// takes any page variable there, and the runtime refuses a call on the Value control while it is false (review of
+    /// al-runner PR 10341, 2026-12-05 07:48Z; the neighbors of LT XE0 to LT XN0 and LT XQ0 to LT XS0). 1966 measures every
+    /// change beside 1901's variable only, so beside one of them it keeps main's refusal (LT XS0 with a Caption on Note,
+    /// NewLine_SortedLiteralRelationWideLaterVariableSetOnAfterGetRecordBesideACaptionOnNote_KeepsMainsWay). One of
+    /// `served_unmeasured`.
+    EditableVariable,
 }
 
 /// Whether `change` is a difference main's gate of the sorted literal relation pages does not compare
-/// with 1901's pages: a Text field of any length, any property of a table field and any control of a part page. Main
+/// with 1901's pages: a Text field of any length, any property of a table field, any control of a part page and any page
+/// variable as the Editable of LT NH8's Value control. Main
 /// serves a page with one of them where it serves the page without it, except that a part without ApplicationArea takes
 /// the landing page from LT NT8 and with it the facts of 1909. A page with one is served exactly where main serves it
 /// (`measured_together`), never beside a change main refuses
@@ -362,7 +371,11 @@ enum Change {
 fn served_unmeasured(change: &Change) -> bool {
     matches!(
         change,
-        Change::PartNoArea(_) | Change::TextLength(_) | Change::FieldProperty(_) | Change::PartControls(_)
+        Change::PartNoArea(_)
+            | Change::TextLength(_)
+            | Change::FieldProperty(_)
+            | Change::PartControls(_)
+            | Change::EditableVariable
     )
 }
 
@@ -729,10 +742,12 @@ fn control_changes(
             "Remark" => lit(v, "true"),
             "Kind" | "KindAgain" => lit(v, "false"),
             "Note" => lit(v, "false") && push(changes, Change::NoteReadOnly),
-            // On LT NH8 any page variable, as main takes it: the runtime refuses a call on the Value control while the
-            // variable is false (review of al-runner PR 10341, 2026-12-05 07:48Z; the neighbors of LT XE0 to LT XN0 and
-            // LT XQ0 to LT XS0).
-            "Value" if later_wide && Session::page_variable_of(engine, object, v).is_some() => true,
+            // On LT NH8 1901's variable, set true once in OnOpenPage, is the base; any other page variable is served as
+            // main serves it, alone (`Change::EditableVariable`).
+            "Value" if later_wide && variable_set_true_on_open(engine, object, v) => true,
+            "Value" if later_wide && Session::page_variable_of(engine, object, v).is_some() => {
+                push(changes, Change::EditableVariable)
+            }
             "Value" => {
                 (variable_set_true_on_open(engine, object, v) || mark_compared(engine, object, v))
                     && push(changes, Change::ValueEditable)

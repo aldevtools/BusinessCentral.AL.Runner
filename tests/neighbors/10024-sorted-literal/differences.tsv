@@ -130,7 +130,9 @@ LT RL0 Tests::NewLine_SortedLiteralRelationLaterLandingControlOnACodeFieldWithRe
 # (LT XM0 with Kind blank; 3 runs of 3); main and the head both run the page and refuse the call on the Value control
 # whose Editable is false. LT XQ0 and LT XR0 (EditableNeighbors.al: the pages of LT XE0 and LT XM0 without a call on
 # Value): BC shows and saves the row, main and the head both refuse the steps, which are not measured without the Value
-# SetValue. Main and the head both serve LT XS0 (the variable true at the call), and refuse LT XT0 and LT XU0
+# SetValue. Main and the head both serve LT XS0 (the variable true at the call), and both refuse LT YD0
+# (EditableNeighbors.al: the page of LT XS0 with a Caption on Note, which 1966 measures beside 1901's variable only);
+# BC 29.1 shows and saves the row on LT YD0 (3 runs of 3). Main and the head both refuse LT XT0 and LT XU0
 # (PairNeighbors.al: an InitValue on the table field Note, or a Status control on the Info part, each beside a Caption on
 # Mark); BC 29.1 shows and saves the row on each.
 # LT XV0 (PairNeighbors.al: on LT NT8 the Info part without ApplicationArea beside a Caption on Mark): BC 29.1 shows and
