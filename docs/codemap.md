@@ -134,7 +134,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `platform.rs`: Native platform tables. Entry: `Provider`.
 - `query_reopen_step.rs`: A query's reopen state. Entry: `ReopenStep`.
 - `querybuiltins.rs`: `Query` variable methods.
-- `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` methods.
+- `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` methods, and the FieldNotFound text. Entry: `field_not_found_text`.
 - `recordref_closed.rs`: A RecordRef that is not open, never opened or closed. Entry: `not_open`.
 - `sessionfns.rs`: Builtins that act on session state.
 - `sessiontypes.rs`: `SessionSettings` and `Notification`. Entry: `native_for`.

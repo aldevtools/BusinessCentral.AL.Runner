@@ -187,6 +187,14 @@ pub enum Res {
         table: usize,
         id: u32,
     },
+    /// Field `id` of the Moved stub `stub` on a Record that binds the stub (`Workspace::binds_moved_stub`), when the live
+    /// table has no field of that id or the stub's field is not one the run time serves as the live one
+    /// (`Checker::moved_stub_field`). Lowering raises BC's error for a plain assignment of a field the live table lacks
+    /// and refuses every other use.
+    MovedStubField {
+        stub: usize,
+        id: u32,
+    },
     /// A procedure: declaring object and the offset of its routine node.
     Proc {
         object: usize,

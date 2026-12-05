@@ -19,6 +19,7 @@ impl Lowerer<'_> {
         if let Some(Res::Builtin(id)) = &resolution {
             self.system_function_named_like_a_rec_field(node, receiver)?;
             self.coverage_test_id_call(id, receiver, args)?;
+            self.moved_stub_method(id, receiver, args.len())?;
             let currpage = receiver.is_some_and(is_currpage_name);
             crate::own_named_page_methods::save_record_refusal(self.ws, self.oi, id, currpage, args.len())?;
         }
