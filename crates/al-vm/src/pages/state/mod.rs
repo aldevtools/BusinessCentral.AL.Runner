@@ -23,6 +23,7 @@ mod lookup_left;
 mod mode_actions;
 mod part_kept_view;
 mod refresh;
+mod row_keyed;
 mod stages;
 pub use after_go_to_key::AfterGoToKey;
 pub use close::CloseOutcome;
@@ -32,6 +33,7 @@ pub use lookup_left::LookupLeft;
 pub use mode_actions::{EarlierOpen, ModeActions};
 pub use part_kept_view::{KeptPartView, PartKeptView};
 pub use refresh::{RefreshRequest, TakenRefresh};
+pub use row_keyed::{RowKeyed, same_key};
 pub use stages::{ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, ReadUpFromLast, UnreadEdges};
 
 use al_builtins::page_handle::{ControlHandle, PageHandle};
@@ -309,12 +311,12 @@ pub enum ReadBackwards {
     AfterMove,
 }
 
-/// A row key and what the repeater's page-variable controls show for it: (control index, value) (`PageState::row_vars`).
-pub type RowVars = (Vec<Value>, Vec<(usize, Value)>);
+/// What the repeater's page-variable controls show for a row: (control index, value) (`PageState::row_vars`).
+pub type RowVars = Vec<(usize, Value)>;
 
-/// A row key and what the repeater's expression controls showed when the list read the row: (control index, value; `None`
-/// when the expression raised an error then) (`PageState::row_exprs`).
-pub type RowExprs = (Vec<Value>, Vec<(usize, Option<Value>)>);
+/// What the repeater's expression controls showed when the list read a row: (control index, value; `None` when the expression
+/// raised an error then) (`PageState::row_exprs`).
+pub type RowExprs = Vec<(usize, Option<Value>)>;
 
 /// The view of a page's record an action started from: filters, key, the fields of an ad-hoc key, Ascending
 /// (`PageState::view_before_action`).
@@ -957,16 +959,16 @@ pub struct PageState {
     /// row (see `Session::control_value`).
     pub agr_row: Option<Vec<Value>>,
     /// The keys of every row OnAfterGetRecord ran with since the page opened.
-    pub agr_rows: Vec<Vec<Value>>,
+    pub agr_rows: RowKeyed<()>,
     /// Per row of a repeater (its key): what the page variables its controls show held after the row's OnAfterGetRecord, and
     /// for the current row after OnAfterGetCurrRecord: (control index, value) (pages/row-page-variable/QiRowPageVar.al).
-    pub row_vars: Vec<RowVars>,
+    pub row_vars: RowKeyed<RowVars>,
     /// Code of another page called a procedure of this page through a `Page` value since the page last noted `row_vars`
     /// (`row_var_outside_call.rs`).
     pub row_vars_behind_outside_call: bool,
     /// Per row of a repeater (its key): the page variables the Editable and Enabled expressions of its controls read, as the
     /// row's OnAfterGetRecord left them: (global slot, value) (writer RT's testpage/RtRowEditable.al).
-    pub row_prop_vars: Vec<RowVars>,
+    pub row_prop_vars: RowKeyed<RowVars>,
     /// The row OnAfterGetRecord ran with last (its fields after the trigger): the next OnAfterGetRecord sees it as xRec;
     /// `None` before the first fetch, when xRec is a blank row (testpage/parts/QiHostSaveParts.al:361 `L.AGR(D1/10000|d1 l1 x=/0)`).
     pub agr_xrec: Option<Vec<Value>>,
@@ -1164,10 +1166,10 @@ pub struct PageState {
     /// Per row of a list's repeater (its key): what each control of a function or an expression showed when the list read the
     /// row, after its OnAfterGetRecord: (control index, value; `None` when the expression raised an error then) (al-vm
     /// `pages/shown.rs` `note_row_exprs`).
-    pub row_exprs: Vec<RowExprs>,
+    pub row_exprs: RowKeyed<RowExprs>,
     /// The same for the function controls of a page in a tree with parts: what each showed when its page last ran them for the
     /// row (al-vm `pages/fn_controls.rs`).
-    pub fn_rows: Vec<RowExprs>,
+    pub fn_rows: RowKeyed<RowExprs>,
     /// The first repeated OnAfterGetRecord of the open read ran no function control (`fn_controls.rs`).
     pub fn_open_skipped: bool,
     /// The next OnAfterGetRecord runs no function control: the first of the two reads a list makes of the row it moves onto.
