@@ -258,11 +258,13 @@ impl Session {
             // `#1` is SelectLatestVersion(), `#2` SelectLatestVersion(Table).
             ids::DATABASE_SELECTLATESTVERSION_1 => {
                 self.caption_translations.clear();
+                self.full_get_rows.clear();
                 self.note_select_latest_version(None);
                 Ok(Value::Null)
             }
             ids::DATABASE_SELECTLATESTVERSION_2 => {
                 self.caption_translations.clear();
+                self.full_get_rows.clear();
                 self.note_select_latest_version_of(args.first()).map(|()| Value::Null)
             }
             // corpus types/PSCaptionClass.al:5-8, :58-81 (CaptionClassTranslate_Expressions).

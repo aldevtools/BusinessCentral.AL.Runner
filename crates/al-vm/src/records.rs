@@ -1901,10 +1901,17 @@ impl Session {
         let via_get = std::mem::take(&mut self.get_load);
         let via_sysid = std::mem::take(&mut self.sysid_load);
         let via_find = std::mem::take(&mut self.find_load);
+        // The row replaces the SystemId a failed Insert nulled (`failed_insert_id_read`).
+        rec.borrow_mut().failed_insert_id = false;
+        let fresh = rec.borrow().load.buffer.is_none();
+        let cached = self.row_cache_get(rec, &t, &row, via_get && !via_sysid && !via_find, fresh);
         // A temporary record loads every field whatever SetLoadFields asked for (record/load-fields/
         // AreFieldsLoadedUnfetched.al:174-221, partial_name and partial_qty after FindFirst and Get).
-        if rec.borrow().load.request.is_some() && !rec.borrow().temporary {
+        if rec.borrow().load.list.request().is_some() && !rec.borrow().temporary {
             self.note_partial_fetch(rec, &row, via_get)?;
+            if let Some(b) = &mut rec.borrow_mut().load.buffer {
+                b.row_cache.0 = cached.map(|request| (Rc::downgrade(rec), request));
+            }
         } else {
             let mut r = rec.borrow_mut();
             r.load.buffer = Some(al_builtins::value::Buffer {
@@ -1916,6 +1923,7 @@ impl Session {
                 missing_loaded: false,
                 fetched: Default::default(),
                 init: false,
+                row_cache: Default::default(),
             });
             r.load.partial = false;
         }
@@ -2707,7 +2715,7 @@ impl Session {
                 && s.adhoc.is_none()
                 && s.ascending
                 && s.field_descending == 0
-                && s.load.request.is_none()
+                && s.load.list.request().is_none()
                 && s.auto_calc.is_empty()
                 && s.run_page_link.is_none()
                 && s.unpinned_buffer.is_none();
@@ -2751,7 +2759,7 @@ impl Session {
                 && s.adhoc.is_none()
                 && s.ascending
                 && s.field_descending == 0
-                && s.load.request.is_none()
+                && s.load.list.request().is_none()
                 && s.auto_calc.is_empty()
                 && s.run_page_link.is_none()
                 && s.unpinned_buffer.is_none();
@@ -2802,7 +2810,7 @@ impl Session {
                 && s.adhoc.is_none()
                 && s.ascending
                 && s.field_descending == 0
-                && s.load.request.is_none()
+                && s.load.list.request().is_none()
                 && s.auto_calc.is_empty()
                 && s.run_page_link.is_none()
                 && s.unpinned_buffer.is_none();
