@@ -69,6 +69,7 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
         platform_internals_visible_to,
         web_services,
         implied_dependencies,
+        propagate_dependencies,
         listed_dependencies,
     } = m;
     let mut h = Sha256::new();
@@ -81,6 +82,12 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
     put("include_source", &[u8::from(*include_source)]);
     put("target", target.as_bytes());
     put("implied_dependencies", implied_dependencies.join(",").as_bytes());
+    put(
+        "propagate_dependencies",
+        propagate_dependencies
+            .map_or("unknown", |p| if p { "true" } else { "false" })
+            .as_bytes(),
+    );
     if let Some(l) = listed_dependencies {
         put("listed_dependencies", l.declared.join(",").as_bytes());
         put("listed_floors", &[u8::from(l.platform), u8::from(l.application)]);

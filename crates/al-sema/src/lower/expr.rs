@@ -477,12 +477,7 @@ impl Lowerer<'_> {
         let Some(page) = page else {
             return refused("a control add-in call outside a page (not pinned)");
         };
-        let captioned = self
-            .ws
-            .object_ast(page)
-            .properties()
-            .any(|p| p.name().eq_ignore_ascii_case("Caption") || p.name().eq_ignore_ascii_case("CaptionML"));
-        if captioned {
+        if self.ws.sets_caption(page) {
             return refused(
                 "a control add-in call on a page with a caption (which name its error shows is not pinned)",
             );
