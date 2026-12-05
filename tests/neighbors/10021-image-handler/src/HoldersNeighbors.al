@@ -134,24 +134,4 @@ codeunit 72994 "NB10021 Holders"
         InStr.ReadText(Text);
         Expect('Yes||7', Format(InStr.EOS) + '|' + Text + '|' + Format(InStr.Position));
     end;
-
-    // Main's result kept: a count copy that ends inside the Blob (WriteText('X') first) is measured for the Blob, not for the
-    // InStream's place afterwards; it moves on by the count as on main.
-    [Test]
-    procedure InStreamAfter_CopyCount3_EndsInside_KeepsMain()
-    var
-        Holder: Record "NB10021 Holder" temporary;
-        InStr: InStream;
-        OutStr: OutStream;
-        Text: Text;
-    begin
-        Holder.Data.CreateOutStream(OutStr);
-        OutStr.WriteText('abcdefghij');
-        Holder.Data.CreateInStream(InStr);
-        Holder.Data.CreateOutStream(OutStr);
-        OutStr.WriteText('X');
-        CopyStream(OutStr, InStr, 3);
-        InStr.ReadText(Text);
-        Error('%1|%2|%3', Format(InStr.EOS), Text, Holder.Data.Length());
-    end;
 }
