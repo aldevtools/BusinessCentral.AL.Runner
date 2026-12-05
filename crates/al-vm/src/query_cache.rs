@@ -794,7 +794,7 @@ impl Session {
                 && r.read_isolation == 0
                 && r.security_filtering == r.declared_security_filtering
                 && r.auto_calc.is_empty()
-                && (!all_fields || r.load.request.is_none())
+                && (!all_fields || r.load.list.request().is_none())
         };
         // A lock the test session holds on another table (`TxState::lock_tx`) is not the read's: a worker reads outside the
         // test session's transaction (testpage/TestPageBgTaskTx_Tests.al).
@@ -856,7 +856,7 @@ impl Session {
         let mut values = vec![Value::Text(form.kind().into()), direction];
         let mut flow_fields = Vec::new();
         for f in &filters {
-            if !cached_filter_group(f.group, self.global_group1.worker_owns_group1()) {
+            if !cached_filter_group(f.group, self.global_group1.worker_owns_group1(t.object)) {
                 return None;
             }
             if !t.fields.get(f.field)?.stored && !schema.fields.get(f.field)?.flow_filter {
@@ -969,7 +969,7 @@ impl Session {
         };
         if !self.cached_form(rec, t, true)? {
             // A worker's Count or IsEmpty after SetLoadFields reads the table (:2722), a cell of the entry's open probe.
-            if self.in_worker() && rec.borrow().load.request.is_some() && self.cached_form(rec, t, false)? {
+            if self.in_worker() && rec.borrow().load.list.request().is_some() && self.cached_form(rec, t, false)? {
                 assume(Assumption::BackgroundTaskQueryCache);
             }
             return Ok(fresh);

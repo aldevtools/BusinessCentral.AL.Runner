@@ -18,7 +18,7 @@ impl Session {
         if result_used {
             return Ok(Value::Boolean(false));
         }
-        Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"))
+        Err(row_not_found())
     }
 
     /// A page that is neither a list nor a part (a Card, a Document) is pinned for a miss whose result is used only
@@ -102,7 +102,7 @@ impl Session {
                 self.torn_down_on_error(st, r)?;
             }
             if !result_used {
-                return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+                return Err(row_not_found());
             }
             return Ok(Some(false));
         }
@@ -242,7 +242,7 @@ impl Session {
             let r = self.arrive_held(st, origin);
             self.torn_down_on_error(st, r)?;
             if !result_used {
-                return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+                return Err(row_not_found());
             }
         }
         Ok(Some(found))

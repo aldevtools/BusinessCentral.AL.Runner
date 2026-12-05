@@ -59,7 +59,7 @@ impl Workspace {
             .copied()
             .filter(|&i| self.sees(app, self.objects[i].app))
             .collect();
-        self.without_moved_stubs(visible)
+        self.without_moved_stubs(None, visible)
     }
 
     /// The one of `twins` that the publisher name `parts`, written in `file`, names; `None` outside the measured shapes. The

@@ -68,6 +68,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 fn manifest(p: &str) -> Manifest {
     Manifest {
         implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
         listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),

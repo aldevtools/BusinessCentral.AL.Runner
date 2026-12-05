@@ -923,12 +923,12 @@ impl Session {
         self.record_id_omitted_fields(t, key.len())?;
         self.tenant_media_recordref_get_check(t, rec)?;
         let mut a = key;
-        let request = rec.borrow_mut().load.request.take();
+        let aside = rec.borrow_mut().load.list.set_aside();
         // RecordRef.Get(RecordId) of an existing row is a denied read like Record.Get (AEDependencyTableReads.al
         // `Customer_recref_get_recordid`).
         self.recordref_permission_call();
         let got = self.record_op(RecordOp::Get, rec, &mut a);
-        rec.borrow_mut().load.request = request;
+        rec.borrow_mut().load.list.restore(aside);
         if matches!(got, Ok(Value::Boolean(true))) {
             self.recordref_get_of_field_row(t, rec);
         }
@@ -1038,10 +1038,7 @@ impl Session {
     /// (recordref-fieldref/recordref/RfTMeta.al:114-123 names the table by its caption; P107RecRefNames.al:52-60 by a name given as text).
     pub(crate) fn field_not_found(&self, t: &TableDef, supplied: &str) -> Signal {
         crate::transactions::al_error_code(
-            &format!(
-                "The supplied field number '{supplied}' cannot be found in the '{}' table.",
-                self.caption(t)
-            ),
+            &al_builtins::refs::field_not_found_text(supplied, &self.caption(t)),
             "FieldNotFound",
         )
     }
@@ -1542,6 +1539,18 @@ impl Session {
         done
     }
 
+    /// RecordRef.SetTable(Rec) of database records hands the RecordRef's SetLoadFields list to the record, no list included
+    /// (assumption `load-fields-set-table-list`: corpus PR 1951 SetTable_NoFullGet_* :548-710); an empty list it hands on is
+    /// one a Get after a full Get of the row serves (SetTable_AfterFullGet_*_RecRefClear :430-447, :489-506). A temporary
+    /// record and SetTable(Rec, true) keep the record's own list (not measured). Where the list changes it is marked
+    /// handed on; every later read of it takes the mark (`al_builtins::load_list::LoadList::request`).
+    fn set_table_load_list(s: &al_builtins::value::RecordState, d: &mut al_builtins::value::RecordState, share: bool) {
+        if share || s.temporary || d.temporary {
+            return;
+        }
+        d.load.list.hand_on(&s.load.list);
+    }
+
     fn rr_set_table_into(&mut self, rec: &Rec, lib: &Lib, args: &[Value]) -> Result<Value, Signal> {
         // A Variant argument (types/WcSetTableVariant.al): an empty Variant and a RecordRef in it.
         if args.len() == 1 {
@@ -1620,6 +1629,7 @@ impl Session {
             d.position = s.position.clone();
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
+            Self::set_table_load_list(&s, &mut d, share);
             // Record.IsDirty of the record compares with what the RecordRef last read or wrote
             // (record/Y8RecordIsDirtyShapes.al:325-331 `settable_read_row` No, `settable_changed_row` Yes).
             d.is_dirty_base = match &s.dirty_base {
@@ -1687,6 +1697,56 @@ impl Session {
         r
     }
 
+    /// `FieldRef.Value` read of field `pos` of `rec` (the `None` arm of `fieldref_op`'s Value).
+    fn fieldref_value_get(&mut self, rec: &Rec, t: &al_data::TableDef, pos: usize) -> Result<Value, Signal> {
+        let field = &t.fields[pos];
+        let v = rec.borrow().fields[pos].clone();
+        // A column the platform row leaves unknown (its value nothing pins) is refused, naming the table and the field.
+        if let Value::Unknown(why) = &v {
+            return unsupported(why.to_string());
+        }
+        self.relation_field_no_fieldref_value(rec, pos)?;
+        // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
+        if !rec.borrow().temporary && self.is_coverage_test_id(t, field.id) {
+            return unsupported(al_builtins::platform::coverage_test_id_refusal(
+                "FieldRef.Value of the Test ID",
+            ));
+        }
+        let order = {
+            let r = rec.borrow();
+            self.failed_insert_id_read(&r, pos);
+            self.install_row_order(r.table, r.temporary, pos, &r.fields)
+                .or_else(|| self.restamped_read(&r, pos))
+        };
+        if let Some(why) = order {
+            return unsupported(why);
+        }
+        // A Blob of a stored row read without CalcFields: a record's own field answers HasValue true and its stream reads
+        // nothing (streams/TestInOutStream.al InOutStream_WriteText_BlobHasValue, streams/TestBlob.al
+        // Blob_Get_WithoutCalcFields_InStreamReadsEmpty), and the value FieldRef.Value hands out is an empty Blob:
+        // HasValue No, Length 0, an empty text (Format `*`), after Get + RecordRef.GetTable and after RecordRef.Open + FindFirst
+        // (recordref-fieldref/recordref/RfTValues.al:QP_Blob_GetTable_ValueWithoutCalcFields, QP_Blob_OpenFind_ValueWithoutCalcFields).
+        // Microsoft's Temp Blob Impl.FromFieldRef relies on it (it asks HasValue, then CalcField).
+        if let Value::Blob(b) = &v {
+            let unloaded = {
+                let buf = b.borrow();
+                !buf.loaded && !buf.bytes.is_empty() && !buf.temp_row
+            };
+            if unloaded {
+                return Ok(Value::Blob(al_builtins::stream::unread_content_blob()));
+            }
+        }
+        // A read loads a field the partial buffer left out (RecordRefIsDirtyEdges.al:IsDirty_SetLoadFields_ReadUnloadedThenCompare).
+        if rec.borrow().load.partial {
+            rec.borrow_mut().load.touch(pos);
+        }
+        if let (Value::Option(o, _), Ok(Some((false, members)))) = (&v, self.members_of_field(t, pos)) {
+            let captions: std::sync::Arc<[String]> = members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
+            return Ok(Value::Option(*o, captions));
+        }
+        Ok(v)
+    }
+
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
@@ -1716,53 +1776,7 @@ impl Session {
             "Value" => match args.first() {
                 // An Option field reads with its OptionCaption, which Format shows (recordref-fieldref/recordref/RfTWrite.al:Init_ClearsFields
                 // `after_opt` = Erste, recordref/lt-refs/RfTValue*.al:Value_Get_Defaults).
-                None => {
-                    let v = rec.borrow().fields[pos].clone();
-                    // A column the platform row leaves unknown (its value nothing pins) is refused, naming the table and the field.
-                    if let Value::Unknown(why) = &v {
-                        return unsupported(why.to_string());
-                    }
-                    self.relation_field_no_fieldref_value(&rec, pos)?;
-                    // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
-                    if !rec.borrow().temporary && self.is_coverage_test_id(&t, field.id) {
-                        return unsupported(al_builtins::platform::coverage_test_id_refusal(
-                            "FieldRef.Value of the Test ID",
-                        ));
-                    }
-                    let order = {
-                        let r = rec.borrow();
-                        self.install_row_order(r.table, r.temporary, pos, &r.fields)
-                            .or_else(|| self.restamped_read(&r, pos))
-                    };
-                    if let Some(why) = order {
-                        return unsupported(why);
-                    }
-                    // A Blob of a stored row read without CalcFields: a record's own field answers HasValue true and its stream reads
-                    // nothing (streams/TestInOutStream.al InOutStream_WriteText_BlobHasValue, streams/TestBlob.al
-                    // Blob_Get_WithoutCalcFields_InStreamReadsEmpty), and the value FieldRef.Value hands out is an empty Blob:
-                    // HasValue No, Length 0, an empty text (Format `*`), after Get + RecordRef.GetTable and after RecordRef.Open + FindFirst
-                    // (recordref-fieldref/recordref/RfTValues.al:QP_Blob_GetTable_ValueWithoutCalcFields, QP_Blob_OpenFind_ValueWithoutCalcFields).
-                    // Microsoft's Temp Blob Impl.FromFieldRef relies on it (it asks HasValue, then CalcField).
-                    if let Value::Blob(b) = &v {
-                        let unloaded = {
-                            let buf = b.borrow();
-                            !buf.loaded && !buf.bytes.is_empty() && !buf.temp_row
-                        };
-                        if unloaded {
-                            return Ok(Value::Blob(al_builtins::stream::unread_content_blob()));
-                        }
-                    }
-                    // A read loads a field the partial buffer left out (RecordRefIsDirtyEdges.al:IsDirty_SetLoadFields_ReadUnloadedThenCompare).
-                    if rec.borrow().load.partial {
-                        rec.borrow_mut().load.touch(pos);
-                    }
-                    if let (Value::Option(o, _), Ok(Some((false, members)))) = (&v, self.members_of_field(&t, pos)) {
-                        let captions: std::sync::Arc<[String]> =
-                            members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
-                        return Ok(Value::Option(*o, captions));
-                    }
-                    Ok(v)
-                }
+                None => self.fieldref_value_get(&rec, &t, pos),
                 Some(v) => {
                     // Assigning Value does not run OnValidate (that is `Validate`). An Enum value goes into a Text or Code field as its caption
                     // (Code in upper case): types/enum-option/EnumToTextFieldRef.al:FieldRefValue_EnumToTextField_PerMember,
