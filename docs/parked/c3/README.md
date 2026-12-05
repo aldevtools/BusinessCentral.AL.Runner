@@ -5,7 +5,7 @@ local commit f42c964f55 in .worktrees/adr-value-marks (branch not pushed).
 
 ## Why row marks failed
 - Flag diff head vs main 9b89116af4: clean->flagged BC27 24713, BC28 24727, BC29 24744 (plan predicted 49).
-  0 pass->not-pass. Under the flag ratchet all ~24.7k are lost passes. Lists: c3-flagdiff/diff-{27,28,29}.txt.
+  0 pass->not-pass. Under the flag ratchet all ~24.7k are lost passes. Lists (out of git, ~/.cache/al-runtime/c3-parked/docs/parked/c3/): c3-flagdiff/diff-{27,28,29}.txt.
 - Ids gained: allobjwithcaption-tabledata-columns + install-platform-tables-as-session (almost all).
 
 ## Login proof (step 1, proved)
@@ -15,7 +15,7 @@ local commit f42c964f55 in .worktrees/adr-value-marks (branch not pushed).
 - Paths into each test: company_open_marks -> mark_test_start_assumptions (run.rs:1121); global setup replay
   (single_unmeasured.rs:82 held_reads_in / reads_again).
 - Neighbor app ran no Base App login, so it looked clean.
-- Traces: c3trace/ (cu50893.err, nb.err, ana.py).
+- Traces (out of git, same folder): c3trace/ (cu50893.err, nb.err, ana.py).
 - A separate login scope alone does not help: WorkDate, SingleInstance LogInManagement globals and the global-setup
   cache carry values derived from the marked row -> needs per-value marks (ADR-086).
 
