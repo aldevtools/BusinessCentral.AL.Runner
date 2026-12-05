@@ -5,7 +5,7 @@ SourcelessPartOwnUpdate => {
     probe: "testpage/parts/NoSrcPartOwnUpdate.al (codeunit 62470 TP NSU Own Update Tests): Update(false), Update(true) and Update() from a host action or a host control's OnValidate, after OpenView on a List, Card, Document, ListPlus, Worksheet and a page without a PageType over a table and a List, Card and a page without a PageType over no table; after OpenEdit, OpenNew, a trapped Page.Run with and without a record, a trapped Page variable's Run() and a modal Page.RunModal in a ModalPageHandler on a List over a table; in the FactBoxes and Content areas, hidden (a hidden part never reaches this path: its Update keeps the path it had before), editable, with UpdatePropagation Both, as a CardPart, and as a ListPart on a List host after OpenView (a part with PageType = Card, whose field a TestPage does not find, is refused), with the part's and the host's OnAfterGetCurrRecord and OnAfterGetRecord (own and from a page extension) and subscribers to their events, the host row edited, an error after the Update, and the triggers logged.",
     awaiting: Awaiting {
         issues: &[10340],
-        cases: &["no-open-probe:NoSrcPartOwnUpdate"],
+        cases: &[r#"corpus-pr1980:"TP NSU Own Update Tests""#],
         since: "2026-12-05",
     },
 }

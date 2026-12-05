@@ -7,7 +7,7 @@
 //! only on the routes and asks measured on those pages; every other shape is refused. The probe's hidden part (cell 13,
 //! NoSrcPartOwnUpdate.al:479) never reaches this gate: `keep_part_view` returns before it, so that cell passes unflagged.
 //!
-//! The cells: the probe of corpus PR CORPUS_PR_10340, testpage/parts/NoSrcPartOwnUpdate.al (codeunit 62470 "TP NSU Own Update
+//! The cells: the probe of corpus PR 1980, testpage/parts/NoSrcPartOwnUpdate.al (codeunit 62470 "TP NSU Own Update
 //! Tests") with its pages in NoSrcPartOwnUpdatePages.al, and the reporter's repro of issue 10340, whose evidence is the
 //! reporter's run on a Business Central container (the issue's bc-container.txt: the part shows the row's message). Name
 //! slots of the reporter's cell: `«T»` the host's table, `«P»` the part page. Entry point:
