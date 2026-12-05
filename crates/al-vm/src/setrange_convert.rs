@@ -102,8 +102,8 @@ enum Pair {
     NumberLongerThanCode(Number),
     /// An Integer, BigInteger or Decimal of this kind into a Text field (`NUMBER_INTO_TEXT`).
     NumberIntoText(Number),
-    /// A typed Text or Code into a Guid field by `Record.SetFilter` or `FieldRef.SetFilter` with another filter text than
-    /// `%1` (corpus PR 1977, `PR1977_CALLS`).
+    /// A typed Text or Code into a Guid field by `Record.SetFilter`, or by `FieldRef.SetFilter` with another filter text than
+    /// `%1` (corpus PRs 1977 and 1985, `PR1977_CALLS`).
     GuidSetFilter,
 }
 
@@ -178,7 +178,7 @@ enum Filter {
     /// `%1|%2`
     Or,
     Other,
-    /// Not read: no row of a number into a Code or Text field applies to the call.
+    /// Not read: no row of a number into a Code or Text field applies to the call, and the field is no Guid field.
     NotRead,
 }
 
@@ -386,12 +386,14 @@ const REC_SETFILTER_NE_X: CallKey = key(Call::RecordSetFilter, Written::Typed, 1
 /// `Record.SetFilter(Field, '%1|%2', X1, X2)`, typed.
 const REC_SETFILTER_OR_XX: CallKey = key(Call::RecordSetFilter, Written::Typed, 2, Filter::Or);
 
-/// The calls of corpus PR 1977 (SrcFilterConvertKinds.al, codeunit 57409, Gsf_*): a typed Text or Code into a Guid field.
+/// The calls of corpus PRs 1977 and 1985 (GuidSetFilterTextCells.al, codeunits 94002 and 94003): a typed Text or Code into a
+/// Guid field.
 const PR1977_CALLS: &[CallKey] = &[
     REC_SETFILTER_PCT1_X,
     REC_SETFILTER_NE_X,
     REC_SETFILTER_OR_XX,
     FR_SETFILTER_NE_X,
+    FR_SETFILTER_OR_XX,
 ];
 
 /// Whether the call `at` on a record in `state` is a shape the cells of `pair` measure, on a field of type `field`.
@@ -529,6 +531,8 @@ impl Session {
             written,
             values: values.len(),
             filter,
+            code_and_text: values.iter().any(|v| matches!(v, Value::Code(_)))
+                && values.iter().any(|v| matches!(v, Value::Text(_))),
         };
         // The probes' facts: an en-US session, a stored field of the table's own (no FlowField, FlowFilter or system field),
         // and the call and record state `measured_call` names for the pair.
@@ -637,7 +641,7 @@ impl Session {
                 (Value::Integer(_), _) | (_, Some(_)) => Some(Cell::Unmeasured),
                 _ => None,
             },
-            RtType::Guid => text.map(|s| guid_cell(s, matches!(v, Value::Code(_)), at, from28)),
+            RtType::Guid => text.map(|s| guid_cell(s, at, from28)),
             RtType::Date | RtType::Time | RtType::DateTime => self.temporal_cell(v, ty, from28),
             _ => None,
         }
@@ -720,6 +724,8 @@ struct CellAt {
     written: Option<Written>,
     values: usize,
     filter: Filter,
+    /// The values hold a Code and a Text.
+    code_and_text: bool,
 }
 
 /// `FieldRef.SetRange(V)`: one value, written as a Variant.
@@ -735,16 +741,18 @@ fn variant_setrange(at: CellAt) -> bool {
 /// holds a Guid filters on that Guid (main's answer) in every shape: a text literal in
 /// tests/al-language/permissions/permission-sets/TenantSetDeleteCascade.al:221, a Label in
 /// tests/al-language-onprem/metadata/platform-tables/Y35StoredTables.al:569. `Record.SetFilter` and `FieldRef.SetFilter`
-/// with another filter text than `%1`, typed: `guid_setfilter_cell`.
-fn guid_cell(s: &str, code: bool, at: CellAt, from28: bool) -> Cell {
+/// typed: `guid_setfilter_cell`; an empty text in `FieldRef.SetFilter('%1', X)` raises the same error.
+fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
     let guid = || al_builtins::ops::parse_guid(s).is_some();
     let hex32 = || al_builtins::ops::parse_guid_without_hyphens(s).is_some();
     match (at.call, at.written) {
         (_, Some(Written::Variant)) if !s.is_empty() => Cell::Convert(Err(variant_guid_error(s, from28))),
-        (Call::RecordSetFilter | Call::FieldRefSetFilterOther, Some(Written::Typed)) => {
-            guid_setfilter_cell(s, code, at)
-        }
+        (Call::RecordSetFilter | Call::FieldRefSetFilterOther, Some(Written::Typed)) => guid_setfilter_cell(s, at),
         (Call::FieldRefSetRange, Some(Written::Typed)) if !s.is_empty() => Cell::Main(ENTRY),
+        (Call::FieldRefSetFilter, Some(Written::Typed)) if s.is_empty() => Cell::Raise(
+            Assumption::SetRangeGuidTextSetFilter,
+            al_builtins::native::invalid_guid_format::<()>().unwrap_err(),
+        ),
         (Call::FieldRefSetFilter, Some(Written::Typed)) if guid() => Cell::Main(ENTRY),
         (Call::FieldRefSetFilter, Some(Written::Typed)) if hex32() => Cell::Unmeasured,
         (Call::FieldRefSetFilter, Some(Written::Typed)) if letters(s) || digits(s) => {
@@ -756,29 +764,34 @@ fn guid_cell(s: &str, code: bool, at: CellAt, from28: bool) -> Cell {
     }
 }
 
-/// A typed Text (`code` false) or Code `s` into a Guid field by `Record.SetFilter` or by `FieldRef.SetFilter` with another
-/// filter text than `%1`, in the calls `PR1977_CALLS` names (corpus PR 1977, SrcFilterConvertKinds.al codeunit 57409, not yet
-/// pinned: assumption setrange-guid-text-setfilter). A Text that holds a Guid, with or without braces, filters on that Guid
-/// (main's answer) in each call: Gsf_RecTxt_NullGuid, Gsf_RecTxt_Guid, Gsf_RecTxt_GuidNoBraces, Gsf_FrTxt_NullGuid,
-/// Gsf_FrTxt_Guid, Gsf_FrTxt_GuidNoBraces, Gsf_RecTxt_TwoValuesOr; a Code that holds a Guid only in `Record.SetFilter` with
-/// `%1` or `<>%1` (Gsf_RecCode_NullGuid, Gsf_RecCode_Guid). A Text of letters raises the Guid format error without the filter
-/// error around it in the calls of one value (Gsf_RecTxt_Letters, Gsf_FrTxt_Letters). Every other value refuses: an empty
-/// Text raises the Guid format error in the `%1` form on BC (Gsf_RecTxt_Empty, Gsf_FrTxt_Empty failed their prediction), its
-/// `<>%1` form was not reached.
-fn guid_setfilter_cell(s: &str, code: bool, at: CellAt) -> Cell {
+/// A typed Text or Code `s` (a variable or a text literal) into a Guid field by `Record.SetFilter` or by `FieldRef.SetFilter` with
+/// another filter text than `%1`, in the calls `PR1977_CALLS` names (corpus PR 1985 GuidSetFilterTextCells.al, Rec_* from
+/// codeunit 94002 line 298, Fr_* from codeunit 94003 line 632, Txt, Code and Lit sources alike: assumption
+/// setrange-guid-text-setfilter). A text that holds a Guid (with or without braces, in any case, with blanks at its ends:
+/// Rec_*_Null, _Guid, _NoBraces, _Lower, _Padded) filters on that Guid (main's answer) in `%1` and `<>%1`; two such values in
+/// `%1|%2` (Rec_*_TwoValuesOr, Fr_*_TwoValuesOr) too, not a Code and a Text together. Letters (two or more) and the empty
+/// text raise the Guid format error in `%1` and `<>%1` (Rec_*_Letters, Rec_*_Empty, Fr_*_Letters, Fr_*_Empty). Every other
+/// value refuses.
+fn guid_setfilter_cell(s: &str, at: CellAt) -> Cell {
     const ENTRY_1977: Assumption = Assumption::SetRangeGuidTextSetFilter;
     let one_value = at.values == 1 && matches!(at.filter, Filter::Pct1 | Filter::NotEqual);
-    let record_one_value = at.call == Call::RecordSetFilter && one_value;
-    let guid = al_builtins::ops::parse_guid(s).is_some();
-    match (code, guid) {
-        (false, true) => Cell::Main(ENTRY_1977),
-        (true, true) if record_one_value => Cell::Main(ENTRY_1977),
-        (false, false) if one_value && letters(s) => Cell::Raise(
+    let two_values = at.values == 2 && at.filter == Filter::Or && !at.code_and_text;
+    if (one_value || two_values) && measured_guid_text(s) {
+        Cell::Main(ENTRY_1977)
+    } else if one_value && (letters(s) || s.is_empty()) {
+        Cell::Raise(
             ENTRY_1977,
             al_builtins::native::invalid_guid_format::<()>().unwrap_err(),
-        ),
-        _ => Cell::Refused(ENTRY_1977),
+        )
+    } else {
+        Cell::Refused(ENTRY_1977)
     }
+}
+
+/// A Guid text the cells measure: blanks (spaces) only at the ends, then the Guid with or without braces.
+fn measured_guid_text(s: &str) -> bool {
+    let t = s.trim_matches(' ');
+    t == t.trim() && al_builtins::ops::parse_guid(t).is_some()
 }
 
 /// An Integer, BigInteger or Decimal into a Code or Text field: its Format text, of the sizes `number_kind` names; which kind
