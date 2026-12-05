@@ -20,9 +20,9 @@
 //   controls, between the Note and Mark controls, and after the Status control (between Status and EntryNo and between
 //   EntryNo and Kind on the eight pages with the EntryNo control, between Status and Kind on the eight without), on each
 //   of the ten pages with two or three kinds (LT SB0 PC to CAF Tests), on each one-kind page (LT SB0 One Kind Tests) and
-//   on the pages with no kind and with every kind (LT SB0 No Or Every Tests). The expected values are BC's answers,
-//   observed on a local BC 29.1 OnPrem w1 container (29.1.57326.57497, 3 runs of 3). BC shows and saves the row in every
-//   test, with the readings of 1923's cell between the Shown and Status controls.
+//   on the pages with no kind and with every kind (LT SB0 No Or Every Tests). The expected values are BC's answers on a
+//   local BC 29.1 OnPrem w1 container (29.1.57326.57497, 3 runs of 3), the same as in CI on BC 27.5, 28.5 and 29.0. BC
+//   shows and saves the row in every test, with the readings of 1923's cell between the Shown and Status controls.
 // Not measured: two or more of these slots together, or a slot beside a fact of 1909 or 1915 or beside a single change of
 //   1923's LT RF0 section; these slots with a TableRelation; these slots beside the other literal shapes of 1872; the pair
 //   and the Hint control split over two slots other than before Name and after the last control; a view on two fields or

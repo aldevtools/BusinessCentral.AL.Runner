@@ -24,21 +24,21 @@
 //   the fixtures once more with a change to a table field (Remark a Code[30], an OnValidate of its own on Remark, Value a
 //   Code[30], Name a Code[30]), each with its own test codeunit. Each change runs on all six cells of 1901's section (the
 //   first cell, the related row of the line, inactive, of another line, in other case, starts with typed). The expected
-//   values are BC's answers, observed on a local BC 29.1 OnPrem w1 container (29.1.57326.57497, 3 runs of 3). BC shows and
-//   saves the row in every test; the shown readings follow the controls a change rebinds (LT VF0 Lines DB, IB, LN, RS, SW,
-//   VB and VM), and every other test reads as its cell of 1901. The saved row differs only where the Value control is
-//   bound to Mark (LT VF0 Lines VM).
+//   values are BC's answers on a local BC 29.1 OnPrem w1 container (29.1.57326.57497, 3 runs of 3), the same as in CI
+//   on BC 27.5, 28.5 and 29.0. BC shows and saves the row in every test; the shown readings follow the controls a
+//   change rebinds (LT VF0 Lines DB, IB, LN, RS, SW, VB and VM), and every other test reads as its cell of 1901. The
+//   saved row differs only where the Value control is bound to Mark (LT VF0 Lines VM).
 // Not measured: two or more of these changes together, or one beside a fact of 1909 or 1915; the changes 1923 runs on all
-//   six cells of this section (the Value control's Editable a page variable alone, set to true in OnOpenPage; the Value
-//   control's Editable a comparison of a field of Rec with <>); a ToolTip on the Value control: the Value control of
-//   1901's LT NH8 Lines page carries ToolTip = 'Specifies the value.' (and Lookup = false) itself, so every cell of 1901's
-//   section measures it; an OnValidate of its own on Value (1923's LT RK0): the Value field of this section's table has an
-//   OnValidate of its own already, so every cell of 1901's section measures it; the landing control's StyleExpr on a page
-//   variable of type Integer, Option, Enum or Decimal, which does not compile (AL0298: the valid data types are Boolean,
-//   Text or Code), on a field of Rec other than the Text field Status, or a StyleExpr on another control; the Value
-//   control's Editable a comparison with = or any other operator than <>, or a page variable together with a comparison; a
-//   literal ApplicationArea other than All on any control; the changes on pages without a TableRelation (see
-//   ListNewLineExtraCodeCodedSortedViewLiteralKindSets.al); a view on two fields or descending.
+//   six cells of this section (the Value control's Editable a page variable alone, set to true in OnOpenPage, or a
+//   comparison of a field of Rec with <>); a ToolTip on the Value control: 1901's LT NH8 Value control carries ToolTip
+//   = 'Specifies the value.' (and Lookup = false) itself, so every cell of 1901's section measures it; an OnValidate of
+//   its own on Value (1923's LT RK0): the Value field of this section's table has one already, so every cell of 1901's
+//   section measures it; the landing control's StyleExpr on an Integer, Option, Enum or Decimal page variable, which
+//   does not compile (AL0298), on a field of Rec other than the Text field Status, or a StyleExpr on another control,
+//   or one that holds true or a style name; the Value control's Editable a comparison with another operator than <>, or
+//   a page variable together with a comparison; a literal ApplicationArea other than All on any control; typing into
+//   Shown, Remark or Kind, or invoking ClearMark or ClearNote (no cell runs them); the changes on pages without a
+//   TableRelation (see ListNewLineExtraCodeCodedSortedViewLiteralKindSets.al); a view on two fields or descending.
 // BC versions: 27, 28, 29
 // The fixtures of the LT NH8 section of 1901, once more under a prefix of their own.
 table 55470 "LT VA0 Line"
@@ -9808,7 +9808,7 @@ codeunit 55587 "LT VF0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandlerVV')]
-    procedure NewLine_SortedLiteralRelationWideLaterVariableControlValidated_ShowsAndSavesTheRow()
+    procedure NewLine_SortedLiteralRelationWideLaterVariableControlHasOnValidate_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT VF0 Opener VV";
     begin
@@ -9822,7 +9822,7 @@ codeunit 55587 "LT VF0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandlerVV')]
-    procedure NewLine_SortedLiteralRelationWideLaterVariableControlValidatedWithRelatedRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_SortedLiteralRelationWideLaterVariableControlHasOnValidateWithRelatedRowOfTheLine_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT VF0 Opener VV";
     begin
@@ -9838,7 +9838,7 @@ codeunit 55587 "LT VF0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandlerVV')]
-    procedure NewLine_SortedLiteralRelationWideLaterVariableControlValidatedWithRelatedRowInactive_ShowsAndSavesTheRow()
+    procedure NewLine_SortedLiteralRelationWideLaterVariableControlHasOnValidateWithRelatedRowInactive_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT VF0 Opener VV";
     begin
@@ -9853,7 +9853,7 @@ codeunit 55587 "LT VF0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandlerVV')]
-    procedure NewLine_SortedLiteralRelationWideLaterVariableControlValidatedWithRelatedRowOfOtherLine_ShowsAndSavesTheRow()
+    procedure NewLine_SortedLiteralRelationWideLaterVariableControlHasOnValidateWithRelatedRowOfOtherLine_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT VF0 Opener VV";
     begin
@@ -9869,7 +9869,7 @@ codeunit 55587 "LT VF0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandlerVV')]
-    procedure NewLine_SortedLiteralRelationWideLaterVariableControlValidatedWithRelatedRowOfTheLineInOtherCase_KeepsTypedValue()
+    procedure NewLine_SortedLiteralRelationWideLaterVariableControlHasOnValidateWithRelatedRowOfTheLineInOtherCase_KeepsTypedValue()
     var
         Opener: Codeunit "LT VF0 Opener VV";
     begin
@@ -9885,7 +9885,7 @@ codeunit 55587 "LT VF0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandlerVV')]
-    procedure NewLine_SortedLiteralRelationWideLaterVariableControlValidatedWithRelatedRowOfTheLineStartsWithTyped_KeepsTypedValue()
+    procedure NewLine_SortedLiteralRelationWideLaterVariableControlHasOnValidateWithRelatedRowOfTheLineStartsWithTyped_KeepsTypedValue()
     var
         Opener: Codeunit "LT VF0 Opener VV";
     begin
@@ -12321,7 +12321,7 @@ codeunit 55613 "LT VI0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandler')]
-    procedure NewLine_SortedLiteralRelationWideLaterRemarkValidated_ShowsAndSavesTheRow()
+    procedure NewLine_SortedLiteralRelationWideLaterRemarkHasOnValidate_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT VI0 Opener";
     begin
@@ -12335,7 +12335,7 @@ codeunit 55613 "LT VI0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandler')]
-    procedure NewLine_SortedLiteralRelationWideLaterRemarkValidatedWithRelatedRowOfTheLine_ShowsAndSavesTheRow()
+    procedure NewLine_SortedLiteralRelationWideLaterRemarkHasOnValidateWithRelatedRowOfTheLine_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT VI0 Opener";
     begin
@@ -12351,7 +12351,7 @@ codeunit 55613 "LT VI0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandler')]
-    procedure NewLine_SortedLiteralRelationWideLaterRemarkValidatedWithRelatedRowInactive_ShowsAndSavesTheRow()
+    procedure NewLine_SortedLiteralRelationWideLaterRemarkHasOnValidateWithRelatedRowInactive_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT VI0 Opener";
     begin
@@ -12366,7 +12366,7 @@ codeunit 55613 "LT VI0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandler')]
-    procedure NewLine_SortedLiteralRelationWideLaterRemarkValidatedWithRelatedRowOfOtherLine_ShowsAndSavesTheRow()
+    procedure NewLine_SortedLiteralRelationWideLaterRemarkHasOnValidateWithRelatedRowOfOtherLine_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT VI0 Opener";
     begin
@@ -12382,7 +12382,7 @@ codeunit 55613 "LT VI0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandler')]
-    procedure NewLine_SortedLiteralRelationWideLaterRemarkValidatedWithRelatedRowOfTheLineInOtherCase_KeepsTypedValue()
+    procedure NewLine_SortedLiteralRelationWideLaterRemarkHasOnValidateWithRelatedRowOfTheLineInOtherCase_KeepsTypedValue()
     var
         Opener: Codeunit "LT VI0 Opener";
     begin
@@ -12398,7 +12398,7 @@ codeunit 55613 "LT VI0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandler')]
-    procedure NewLine_SortedLiteralRelationWideLaterRemarkValidatedWithRelatedRowOfTheLineStartsWithTyped_KeepsTypedValue()
+    procedure NewLine_SortedLiteralRelationWideLaterRemarkHasOnValidateWithRelatedRowOfTheLineStartsWithTyped_KeepsTypedValue()
     var
         Opener: Codeunit "LT VI0 Opener";
     begin

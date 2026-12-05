@@ -28,10 +28,10 @@
 //   control's StyleExpr on the Text field Status of Rec, the landing control's StyleExpr on a page variable of type
 //   Boolean and the landing control's StyleExpr on a page variable of type Code, which 1923 does not run: these run on all
 //   six. Each landing page has a Plain Lines page with no where clause on the TableRelation, as 1901 has, for the
-//   unfiltered cell. The expected values are BC's answers, observed on a local BC 29.1 OnPrem w1 container
-//   (29.1.57326.57497, 3 runs of 3). BC shows and saves the row in every test; the shown readings follow the controls a
-//   change rebinds (LT WF0 Lines DB, IB, LN, RS, SW, VB and VM), and every other test reads as its cell of 1901. The saved
-//   row differs only where the Value control is bound to Mark (LT WF0 Lines VM).
+//   unfiltered cell. The expected values are BC's answers on a local BC 29.1 OnPrem w1 container (29.1.57326.57497, 3
+//   runs of 3), the same as in CI on BC 27.5, 28.5 and 29.0. BC shows and saves the row in every test; the shown
+//   readings follow the controls a change rebinds (LT WF0 Lines DB, IB, LN, RS, SW, VB and VM), and every other test
+//   reads as its cell of 1901. The saved row differs only where the Value control is bound to Mark (LT WF0 Lines VM).
 // Not measured: two or more of these changes together, or one beside a fact of 1909 or 1915; the changes 1923 runs on all
 //   six cells of this section (a Caption on the Name control; the Name control without ApplicationArea; an OnValidate of
 //   its own on Value); a Caption on the Note control: 1901's LT NM9 section runs it on all six cells of this page; a
@@ -15048,7 +15048,7 @@ codeunit 58184 "LT WF0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandlerVV')]
-    procedure NewLine_SortedLiteralRelationVariableControlValidatedWithNoRelatedRow_ShowsAndSavesTheRow()
+    procedure NewLine_SortedLiteralRelationVariableControlHasOnValidateWithNoRelatedRow_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT WF0 Opener VV";
     begin
@@ -15062,7 +15062,7 @@ codeunit 58184 "LT WF0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandlerVV')]
-    procedure NewLine_SortedLiteralRelationVariableControlValidatedWithRelatedRowFilteredOut_ShowsAndSavesTheRow()
+    procedure NewLine_SortedLiteralRelationVariableControlHasOnValidateWithRelatedRowFilteredOut_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT WF0 Opener VV";
     begin
@@ -15077,7 +15077,7 @@ codeunit 58184 "LT WF0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandlerVV')]
-    procedure NewLine_SortedLiteralRelationVariableControlValidatedWithRelatedRowInOtherCase_KeepsTypedCase()
+    procedure NewLine_SortedLiteralRelationVariableControlHasOnValidateWithRelatedRowInOtherCase_KeepsTypedCase()
     var
         Opener: Codeunit "LT WF0 Opener VV";
     begin
@@ -15092,7 +15092,7 @@ codeunit 58184 "LT WF0 Tests"
 
     [Test]
     [HandlerFunctions('PlainHandlerVV')]
-    procedure NewLine_SortedLiteralRelationVariableControlValidatedWithUnfilteredRelation_ShowsAndSavesTheRow()
+    procedure NewLine_SortedLiteralRelationVariableControlHasOnValidateWithUnfilteredRelation_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT WF0 Plain Opener VV";
     begin
@@ -15107,7 +15107,7 @@ codeunit 58184 "LT WF0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandlerVV')]
-    procedure NewLine_SortedLiteralRelationVariableControlValidatedWithRelatedRowStartsWithTyped_KeepsTypedValue()
+    procedure NewLine_SortedLiteralRelationVariableControlHasOnValidateWithRelatedRowStartsWithTyped_KeepsTypedValue()
     var
         Opener: Codeunit "LT WF0 Opener VV";
     begin
@@ -17890,7 +17890,7 @@ codeunit 58214 "LT WI0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandler')]
-    procedure NewLine_SortedLiteralRelationRemarkValidatedWithNoRelatedRow_ShowsAndSavesTheRow()
+    procedure NewLine_SortedLiteralRelationRemarkHasOnValidateWithNoRelatedRow_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT WI0 Opener";
     begin
@@ -17904,7 +17904,7 @@ codeunit 58214 "LT WI0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandler')]
-    procedure NewLine_SortedLiteralRelationRemarkValidatedWithRelatedRowFilteredOut_ShowsAndSavesTheRow()
+    procedure NewLine_SortedLiteralRelationRemarkHasOnValidateWithRelatedRowFilteredOut_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT WI0 Opener";
     begin
@@ -17919,7 +17919,7 @@ codeunit 58214 "LT WI0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandler')]
-    procedure NewLine_SortedLiteralRelationRemarkValidatedWithRelatedRowInOtherCase_KeepsTypedCase()
+    procedure NewLine_SortedLiteralRelationRemarkHasOnValidateWithRelatedRowInOtherCase_KeepsTypedCase()
     var
         Opener: Codeunit "LT WI0 Opener";
     begin
@@ -17934,7 +17934,7 @@ codeunit 58214 "LT WI0 Tests"
 
     [Test]
     [HandlerFunctions('PlainHandler')]
-    procedure NewLine_SortedLiteralRelationRemarkValidatedWithUnfilteredRelation_ShowsAndSavesTheRow()
+    procedure NewLine_SortedLiteralRelationRemarkHasOnValidateWithUnfilteredRelation_ShowsAndSavesTheRow()
     var
         Opener: Codeunit "LT WI0 Plain Opener";
     begin
@@ -17949,7 +17949,7 @@ codeunit 58214 "LT WI0 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandler')]
-    procedure NewLine_SortedLiteralRelationRemarkValidatedWithRelatedRowStartsWithTyped_KeepsTypedValue()
+    procedure NewLine_SortedLiteralRelationRemarkHasOnValidateWithRelatedRowStartsWithTyped_KeepsTypedValue()
     var
         Opener: Codeunit "LT WI0 Opener";
     begin
