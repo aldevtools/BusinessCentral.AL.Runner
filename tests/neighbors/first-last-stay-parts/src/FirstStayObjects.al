@@ -835,8 +835,8 @@ page 62570 "NB FS Plain Lines List"
     }
 }
 
-// ListParts without code of their own that run code through a page extension and a subscriber, and a List host that shows
-// them beside a part with code that a literal Visible = false leaves out.
+// ListParts without code of their own that run code through a page extension and a subscriber, each on a List host of its
+// own, and a List host that shows a part without code beside a part with code that a literal Visible = false leaves out.
 page 62571 "NB FS Ext Lines"
 {
     PageType = ListPart;
@@ -915,7 +915,52 @@ page 62575 "NB FS Code Lines List"
                 ApplicationArea = All;
                 SubPageLink = "Parent Entry No." = field("Entry No.");
             }
+        }
+    }
+}
+
+page 62582 "NB FS Sub Lines List"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
             part(SubLines; "NB FS Sub Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+}
+
+page 62583 "NB FS Left Out List"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NB FS Plain Lines")
             {
                 ApplicationArea = All;
                 SubPageLink = "Parent Entry No." = field("Entry No.");
@@ -930,7 +975,7 @@ page 62575 "NB FS Code Lines List"
     }
 }
 
-// A Document host, and a host without a PageType, a Card page.
+// A Document host.
 page 62576 "NB FS Document"
 {
     PageType = Document;
@@ -964,6 +1009,107 @@ page 62576 "NB FS Document"
     end;
 }
 
+// A Card host whose part runs no code.
+page 62578 "NB FS Plain Card"
+{
+    PageType = Card;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            part(Lines; "NB FS Plain Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+}
+
+// A Worksheet that denies both Editable and InsertAllowed, over a part that runs code.
+page 62579 "NB FS Shut Worksheet"
+{
+    PageType = Worksheet;
+    SourceTable = "NB FS Parent";
+    Editable = false;
+    InsertAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+}
+
+// A Card host that CurrPage.Editable(false) makes read-only when it opens, over a part that runs code.
+page 62580 "NB FS Locked Card"
+{
+    PageType = Card;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Editable(false);
+    end;
+}
+
+// A Worksheet that denies Editable only, over a part that runs code.
+page 62581 "NB FS ReadOnly Worksheet"
+{
+    PageType = Worksheet;
+    SourceTable = "NB FS Parent";
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+}
+
+// A host without a PageType, a Card page.
 page 62577 "NB FS Default Card"
 {
     SourceTable = "NB FS Parent";

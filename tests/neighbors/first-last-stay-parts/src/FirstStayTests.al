@@ -113,7 +113,7 @@ codeunit 62553 "NB FS Tests"
     end;
 
     [Test]
-    procedure ExtensionAndSubscriberParts_FirstStays()
+    procedure ExtensionPart_FirstStays()
     var
         Host: TestPage "NB FS Code Lines List";
     begin
@@ -122,6 +122,46 @@ codeunit 62553 "NB FS Tests"
         Log.Take();
         Host.First();
         ExpectRan(Log.Take(), '');
+    end;
+
+    [Test]
+    procedure SubscriberPart_FirstStays()
+    var
+        Host: TestPage "NB FS Sub Lines List";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Log.Take();
+        Host.First();
+        ExpectRan(Log.Take(), '');
+    end;
+
+    [Test]
+    procedure LeftOutPart_FirstStays()
+    var
+        Host: TestPage "NB FS Left Out List";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Log.Take();
+        Host.First();
+        ExpectRan(Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Document_EditPartBackFirstStays()
+    var
+        Host: TestPage "NB FS Document";
+    begin
+        // Not measured (a part moved with Next and Previous on a Document opened with OpenEdit), but the part is back on its
+        // first row, so main's re-read moves no part.
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Lines.Next();
+        Host.Lines.Previous();
+        Host.First();
+        if Host.Lines.ChildNo.Value <> '11' then
+            Error('the part left its row: %1', Host.Lines.ChildNo.Value);
     end;
 
     [Test]
@@ -210,6 +250,40 @@ codeunit 62553 "NB FS Tests"
         Host.Last();
         Log.Take();
         Host.Last();
+    end;
+
+    [Test]
+    procedure ShutWorksheet_LastStays()
+    var
+        Host: TestPage "NB FS Shut Worksheet";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Host.Last();
+        Log.Take();
+        Host.Last();
+    end;
+
+    [Test]
+    procedure ReadOnlyWorksheet_FirstStays()
+    var
+        Host: TestPage "NB FS ReadOnly Worksheet";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Log.Take();
+        Host.First();
+    end;
+
+    [Test]
+    procedure LockedCard_FirstStays()
+    var
+        Host: TestPage "NB FS Locked Card";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Log.Take();
+        Host.First();
     end;
 
     [Test]
@@ -376,11 +450,15 @@ codeunit 62553 "NB FS Tests"
     var
         Host: TestPage "NB FS List";
     begin
+        // FirstStayParts.al FSP_List_PartNewFirst `first log` empty, `first linked` 0: the part stays on its new line.
         Data.Seed();
         Host.OpenEdit();
         Host.Lines.New();
         Log.Take();
-        Host.First();
+        Host.First();
+        NoPartRan(Log.Take());
+        if Host.Lines.ChildNo.Value <> '0' then
+            Error('the part left its new line: %1', Host.Lines.ChildNo.Value);
     end;
 
     [Test]
@@ -406,9 +484,9 @@ codeunit 62553 "NB FS Tests"
     end;
 
     // Refused: a stay the probe measures with a result not built here (a Last on a Card or Worksheet host, a First after a
-    // SetValue on a List or Worksheet host; al-runner issue 10395), and a stay it does not measure after the test moved a
-    // part, which main's re-read would take back to its first row. Each asserts BC's result, which main does not give
-    // either. They come last, so no other test runs after a refusal.
+    // SetValue on a List or Worksheet host; al-runner issue 10395), each asserting BC's result, which main does not give
+    // either; and a stay it does not measure after the test moved a part off its first row, which main's re-read would take
+    // back, each asserting the part keeps its row. They come last, so no other test runs after a refusal.
 
     [Test]
     procedure Card_LastStays()
@@ -487,6 +565,32 @@ codeunit 62553 "NB FS Tests"
     end;
 
     [Test]
+    procedure CodelessCard_LastStays()
+    var
+        Host: TestPage "NB FS Plain Card";
+    begin
+        // FirstStayParts.al FSP_Card_LastStays `last2 ok` No: the host's answer, whatever its parts run.
+        Data.Seed();
+        Host.OpenView();
+        Host.Last();
+        if Host.Last() then
+            Error('a second Last answered Yes');
+    end;
+
+    [Test]
+    procedure NoPageType_LastStays()
+    var
+        Host: TestPage "NB FS Default Card";
+    begin
+        // FirstStayParts.al FSP_NoType_LastStays `last2 ok` No.
+        Data.Seed();
+        Host.OpenView();
+        Host.Last();
+        if Host.Last() then
+            Error('a second Last answered Yes');
+    end;
+
+    [Test]
     procedure CodelessPartLast_FirstStays()
     var
         Host: TestPage "NB FS Plain Lines List";
@@ -525,6 +629,21 @@ codeunit 62553 "NB FS Tests"
         Host.First();
         if Host.Lines.ChildNo.Value <> '12' then
             Error('the part left its row: %1', Host.Lines.ChildNo.Value);
+    end;
+
+    [Test]
+    procedure Document_PartNewLineFirst()
+    var
+        Host: TestPage "NB FS Document";
+    begin
+        // Not measured on a Document host (FirstStayParts.al measures a part's New on the List and the Card host): the part
+        // stands on its new line, which main's re-read would leave.
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Lines.New();
+        Host.First();
+        if Host.Lines.ChildNo.Value <> '0' then
+            Error('the part left its new line: %1', Host.Lines.ChildNo.Value);
     end;
 
     [ModalPageHandler]
