@@ -4733,9 +4733,8 @@ fn hits_as(src: &str, dep: Option<&str>, bc: &str) -> Vec<(String, Outcome, Vec<
         .collect()
 }
 
-/// The Microsoft Tests-Misc cells (`extension_event_subscription_row_of_a_page_in_another_app` and `..._of_a_list_page_of_the_
-/// same_app`): the reads codeunit 134299 makes, a filter on Active = No and on a non-blank Error Information that rules the
-/// row out, pass through assumption `extension-event-subscriber-active`; a read that counts the row stays refused.
+/// The Microsoft Tests-Misc cell `extension_event_subscription_row_of_a_page_in_another_app`: the reads codeunit 134299 makes,
+/// a filter on Active = No and on a non-blank Error Information that rules the row out, pass through assumption `extension-event-subscriber-active`; a read that counts the row stays refused.
 fn assert_tests_misc_cell(out: &[(String, Outcome, Vec<&'static str>)]) {
     let get = |n: &str| out.iter().find(|(x, _, _)| x == n).cloned().expect(n);
     for n in ["Inactive", "NoErrors"] {
@@ -5004,10 +5003,10 @@ codeunit 50000 "T" {{ Subtype = Test;
     assert_refused(&ext_event_outcomes(&src, None));
 }
 
-/// al-runner #8060, the second cell only Microsoft's Tests-Misc measures and no probe holds: a page extension of a List page of
-/// the same app declares the event, a subscriber of that app with both Skip flags false (Base Application's "Check
-/// Dimensions".OnOpenRelatedRecord on "Error Messages", pageextension 705). The reads codeunit 134299 makes are flagged passes
-/// ([`assert_tests_misc_cell`]); a read that counts the row stays refused.
+/// al-runner #8060 and #9625: a page extension of a List page of the same app declares the event, a subscriber of that app with
+/// both Skip flags false (Base Application's "Check Dimensions".OnOpenRelatedRecord on "Error Messages", pageextension 705, a
+/// Tests-Misc cell). Corpus PR 1947 measures the whole row (events/extension-events/ExtensionEventSubscriptionList.al:115), so
+/// every read, the count too, is a pass flagged by assumption `extension-event-subscriber-active`.
 #[test]
 fn extension_event_subscription_row_of_a_list_page_of_the_same_app() {
     let src = r#"table 50100 "EE Row" { fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { Clustered = true; } } }
@@ -5020,7 +5019,10 @@ codeunit 50000 "T" { Subtype = Test;
   [Test] procedure Inactive() var E: Record "Event Subscription"; begin E.SetRange("Subscriber Codeunit ID", 50151); E.SetRange(Active, false); if not E.IsEmpty() then Error('inactive'); end;
   [Test] procedure NoErrors() var E: Record "Event Subscription"; begin E.SetRange("Subscriber Codeunit ID", 50151); E.SetFilter("Error Information", '<>%1', ''); if E.Count() <> 0 then Error('errors'); end;
   [Test] procedure Counted() var E: Record "Event Subscription"; begin E.SetRange("Subscriber Codeunit ID", 50151); if E.Count() <> 1 then Error('count'); end; }"#;
-    assert_tests_misc_cell(&ext_event_hits(src, None));
+    for (n, o, ids) in ext_event_hits(src, None) {
+        assert_eq!(o, Outcome::Pass, "{n}");
+        assert_eq!(ids, ["extension-event-subscriber-active"], "{n} must be a flagged pass");
+    }
 }
 
 // reports/runtime/Y6TenantReportLayoutRows.al:16-89 (corpus master): Tenant Report Layout holds no row of a

@@ -74,6 +74,8 @@ fn run_full(
 ) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -388,6 +390,8 @@ codeunit 60103 ResourceTests
         .to_string();
         let manifest = |p: &str, resources: Vec<(String, Vec<u8>)>| Manifest {
             implied_dependencies: Vec::new(),
+            propagate_dependencies: None,
+            listed_dependencies: None,
             publisher: p.into(),
             version: "1.0.0.0".into(),
             resources,
@@ -476,6 +480,8 @@ codeunit 60111 LoginTests
 fn login_run(cache: &Path) -> Outcome {
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -579,6 +585,8 @@ fn run_apps(
 ) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -966,6 +974,8 @@ codeunit 60101 DataTests { Subtype = Test;
 "#;
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],

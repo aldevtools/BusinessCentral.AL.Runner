@@ -227,6 +227,12 @@ impl<'a> Lowerer<'a> {
             },
             Ty::Record { table, temporary } => {
                 let t = self.resolve_obj(ObjKind::Table, table)?;
+                // A name that binds a Moved stub (`Workspace::binds_moved_stub`) is a Record of the live table at run
+                // time: BC reads and writes the live table's rows with it (corpus PR 1939, MvMovedStubShapes.al
+                // StubOnlyAppNsRecord_InsertThenCount_LiveTableHoldsRows, _GetRowOfLiveTable_Found; assumption
+                // `moved-table-stub-of-dependency`). Its fields are mapped by `Checker::moved_stub_field`, its methods
+                // gated by `Lowerer::moved_stub_method`.
+                let t = self.ws.moved_table_of_dependency(t).unwrap_or(t);
                 // A table of another type (CRM, ExternalSQL, ...) is served by a table connection.
                 let kind = self.table_types(t).first().cloned();
                 // A CRM table is lowered: the VM refuses its first use (`Session::connection_check`).

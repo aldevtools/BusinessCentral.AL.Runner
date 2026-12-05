@@ -856,7 +856,7 @@ impl Session {
         let mut values = vec![Value::Text(form.kind().into()), direction];
         let mut flow_fields = Vec::new();
         for f in &filters {
-            if !cached_filter_group(f.group, self.global_group1.worker_owns_group1()) {
+            if !cached_filter_group(f.group, self.global_group1.worker_owns_group1(t.object)) {
                 return None;
             }
             if !t.fields.get(f.field)?.stored && !schema.fields.get(f.field)?.flow_filter {
