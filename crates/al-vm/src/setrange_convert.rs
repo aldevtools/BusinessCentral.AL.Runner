@@ -787,17 +787,14 @@ fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
 fn guid_setfilter_cell(s: &str, at: CellAt) -> Cell {
     const ENTRY_1977: Assumption = Assumption::SetRangeGuidTextSetFilter;
     let one_value = at.values == 1 && matches!(at.filter, Filter::Pct1 | Filter::NotEqual);
-    let two_values = at.guid_pair && at.filter == Filter::Or;
-    let raise = || {
+    let one_or_two = one_value || (at.guid_pair && at.filter == Filter::Or);
+    if (one_or_two && measured_guid_text(s)) || (one_value && hex32_exact(s)) {
+        Cell::Main(ENTRY_1977)
+    } else if (one_or_two && letters(s)) || (one_value && s.is_empty()) {
         Cell::Raise(
             ENTRY_1977,
             al_builtins::native::invalid_guid_format::<()>().unwrap_err(),
         )
-    };
-    if (one_value || two_values) && measured_guid_text(s) || one_value && hex32_exact(s) {
-        Cell::Main(ENTRY_1977)
-    } else if (one_value || two_values) && letters(s) || one_value && s.is_empty() {
-        raise()
     } else {
         Cell::Refused(ENTRY_1977)
     }
