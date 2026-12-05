@@ -321,6 +321,18 @@ impl PartialEq for LayoutSourceRef {
     }
 }
 
+/// An app's manifest as `ModuleInfo.Dependencies` reads it: the dependencies it declares and its floors, before a runner
+/// adds the dependencies a floor implies.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ListedDependencies {
+    /// The ids of the declared dependencies, in manifest order.
+    pub declared: Vec<String>,
+    /// The manifest sets `platform`.
+    pub platform: bool,
+    /// The manifest sets `application`.
+    pub application: bool,
+}
+
 /// What `NavApp.GetCurrentModuleInfo` reports about an app.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AppInfo {
@@ -336,6 +348,10 @@ pub struct AppInfo {
     /// on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
     pub implied_dependencies: Vec<String>,
+    /// What the app's manifest says that `ModuleInfo.Dependencies` lists (al-vm `module_dependencies.rs`); `None` when no
+    /// manifest was read. Set by the front end on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub listed_dependencies: Option<ListedDependencies>,
     /// The packaged resources (`resourceFolders` of the manifest): name relative to its folder, content.
     #[serde(default)]
     pub resources: Vec<(String, Vec<u8>)>,
