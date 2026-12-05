@@ -133,6 +133,12 @@ LT RL0 Tests::NewLine_SortedLiteralRelationLaterLandingControlOnACodeFieldWithRe
 # SetValue. Main and the head both serve LT XS0 (the variable true at the call), and refuse LT XT0 and LT XU0
 # (PairNeighbors.al: an InitValue on the table field Note, or a Status control on the Info part, each beside a Caption on
 # Mark); BC 29.1 shows and saves the row on each.
+# LT XV0 (PairNeighbors.al: on LT NT8 the Info part without ApplicationArea beside a Caption on Mark): BC 29.1 shows and
+# saves the row (3 runs of 3); main and the head both refuse the landing's refresh. Main and the head both serve LT XW0
+# and LT XX0 (PairNeighbors.al: an InitValue on the table field Note, or a Status control on the Info part, alone), and
+# BC shows and saves the row on each. LT XY0 to LT YC0 (EditableNeighbors.al: the forms of LT XE0 to LT XN0 on LT NT9):
+# BC 29.1 shows and saves the row as LT NT9's first cell (LT YB0 with Kind blank; 3 runs of 3); main and the head both
+# refuse the landing's refresh.
 # The single changes of 1923 on each of 1901's four pages and the pair in the other slots of 1923's kind-set pages
 # (corpus pull requests 1964 to 1968, open): main refuses the landing's refresh; the head runs the page-with-code steps.
 LT TF0 Tests B::NewLine_SortedLiteralRelationLaterCaptionOnActionWithRelatedRowInactive_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-later-relation-code,list-new-line-extra-code-coded-literal-properties,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded-sorted-view-page-properties,list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table,ran-after-refused-step (corpus PR 1964, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationLaterShapes.al:13848)
