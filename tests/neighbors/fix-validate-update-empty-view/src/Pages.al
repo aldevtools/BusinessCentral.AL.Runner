@@ -107,6 +107,22 @@ page 50101 "NB EV Curr"
                         ApplyQty(QtyFilterMark, 4);
                     end;
                 }
+                field(QtyFilterModified; QtyFilterModified)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        ApplyQty(QtyFilterModified, 0);
+                    end;
+                }
+                field(QtyFilterGroups0And2; QtyFilterGroups0And2)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        ApplyQty(QtyFilterGroups0And2, 5);
+                    end;
+                }
             }
             repeater(Rows)
             {
@@ -129,6 +145,8 @@ page 50101 "NB EV Curr"
         QtyFilterGroup4: Integer;
         QtyFilterFind: Integer;
         QtyFilterMark: Integer;
+        QtyFilterGroups0And2: Integer;
+        QtyFilterModified: Integer;
         CurrentQty: Integer;
         FilterGrp: Integer;
 
@@ -150,10 +168,15 @@ page 50101 "NB EV Curr"
     begin
         Log.Add('A:filter');
         CurrentQty := NewQty;
-        if How = 2 then
-            Rec.FilterGroup(4)
-        else
-            Rec.FilterGroup(FilterGrp);
+        if How = 5 then begin
+            Rec.SetRange(Qty);
+            Rec.SetFilter("No.", '<>%1', '');
+            Rec.FilterGroup(2);
+        end else
+            if How = 2 then
+                Rec.FilterGroup(4)
+            else
+                Rec.FilterGroup(FilterGrp);
         Rec.SetRange(Qty, NewQty);
         Rec.FilterGroup(0);
         if How = 3 then
@@ -1044,4 +1067,20 @@ pageextension 50110 "NB EV Curr Ext Var" extends "NB EV Curr"
 
     var
         ExtQty: Integer;
+}
+
+pageextension 50111 "NB EV Curr Modify" extends "NB EV Curr"
+{
+    layout
+    {
+        modify(QtyFilterModified)
+        {
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB EV Log";
+            begin
+                Log.Add('M:after');
+            end;
+        }
+    }
 }

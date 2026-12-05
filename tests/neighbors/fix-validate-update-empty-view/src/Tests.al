@@ -22,6 +22,111 @@ codeunit 50120 "NB EV Tests"
     end;
 
     [Test]
+    procedure Main_ViewStaysEmpty()
+    var
+        Log: Codeunit "NB EV Log";
+        P: TestPage "NB EV Curr";
+        Trace: Text;
+    begin
+        Seed();
+        Log.Clear();
+
+        P.OpenView();
+        Log.ClearEntries();
+        P.QtyFilter.SetValue(9);
+        Trace := Log.Dump() + '|' + P.NoCtl.Value();
+        Log.ClearEntries();
+        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
+        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
+        P.Close();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Main_FilterGroup4()
+    var
+        Log: Codeunit "NB EV Log";
+        P: TestPage "NB EV Curr";
+        Trace: Text;
+    begin
+        Seed();
+        Log.Clear();
+
+        P.OpenView();
+        Log.ClearEntries();
+        P.QtyFilterGroup4.SetValue(2);
+        Trace := Log.Dump() + '|' + P.NoCtl.Value();
+        Log.ClearEntries();
+        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
+        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
+        P.Close();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Main_Both()
+    var
+        Log: Codeunit "NB EV Log";
+        P: TestPage "NB EV Both";
+        Trace: Text;
+    begin
+        Seed();
+        Log.Clear();
+
+        P.OpenView();
+        Log.ClearEntries();
+        P.QtyFilter.SetValue(2);
+        Trace := Log.Dump() + '|' + P.NoCtl.Value();
+        Log.ClearEntries();
+        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
+        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
+        P.Close();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Main_Both_UpdateTrue()
+    var
+        Log: Codeunit "NB EV Log";
+        P: TestPage "NB EV Both";
+        Trace: Text;
+    begin
+        Seed();
+        Log.Clear();
+
+        P.OpenView();
+        Log.ClearEntries();
+        P.QtyFilterTrue.SetValue(2);
+        Trace := Log.Dump() + '|' + P.NoCtl.Value();
+        Log.ClearEntries();
+        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
+        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
+        P.Close();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Main_TemporarySource()
+    var
+        Log: Codeunit "NB EV Log";
+        P: TestPage "NB EV Curr Temp";
+        Trace: Text;
+    begin
+        Seed();
+        Log.Clear();
+
+        P.OpenView();
+        Log.ClearEntries();
+        P.QtyFilter.SetValue(2);
+        Trace := Log.Dump() + '|' + P.NoCtl.Value();
+        Log.ClearEntries();
+        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
+        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
+        P.Close();
+        Error('%1', Trace);
+    end;
+
+    [Test]
     procedure Served_Curr_Two()
     var
         Log: Codeunit "NB EV Log";
@@ -175,27 +280,6 @@ codeunit 50120 "NB EV Tests"
     end;
 
     [Test]
-    procedure Main_ViewStaysEmpty()
-    var
-        Log: Codeunit "NB EV Log";
-        P: TestPage "NB EV Curr";
-        Trace: Text;
-    begin
-        Seed();
-        Log.Clear();
-
-        P.OpenView();
-        Log.ClearEntries();
-        P.QtyFilter.SetValue(9);
-        Trace := Log.Dump() + '|' + P.NoCtl.Value();
-        Log.ClearEntries();
-        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
-        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
-        P.Close();
-        Error('%1', Trace);
-    end;
-
-    [Test]
     procedure Main_UpdateTrue_Curr()
     var
         Log: Codeunit "NB EV Log";
@@ -217,7 +301,7 @@ codeunit 50120 "NB EV Tests"
     end;
 
     [Test]
-    procedure Main_FilterGroup4()
+    procedure Main_FilterGroups0And2()
     var
         Log: Codeunit "NB EV Log";
         P: TestPage "NB EV Curr";
@@ -228,7 +312,7 @@ codeunit 50120 "NB EV Tests"
 
         P.OpenView();
         Log.ClearEntries();
-        P.QtyFilterGroup4.SetValue(2);
+        P.QtyFilterGroups0And2.SetValue(2);
         Trace := Log.Dump() + '|' + P.NoCtl.Value();
         Log.ClearEntries();
         Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
@@ -322,48 +406,6 @@ codeunit 50120 "NB EV Tests"
     end;
 
     [Test]
-    procedure Main_Both()
-    var
-        Log: Codeunit "NB EV Log";
-        P: TestPage "NB EV Both";
-        Trace: Text;
-    begin
-        Seed();
-        Log.Clear();
-
-        P.OpenView();
-        Log.ClearEntries();
-        P.QtyFilter.SetValue(2);
-        Trace := Log.Dump() + '|' + P.NoCtl.Value();
-        Log.ClearEntries();
-        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
-        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
-        P.Close();
-        Error('%1', Trace);
-    end;
-
-    [Test]
-    procedure Main_Both_UpdateTrue()
-    var
-        Log: Codeunit "NB EV Log";
-        P: TestPage "NB EV Both";
-        Trace: Text;
-    begin
-        Seed();
-        Log.Clear();
-
-        P.OpenView();
-        Log.ClearEntries();
-        P.QtyFilterTrue.SetValue(2);
-        Trace := Log.Dump() + '|' + P.NoCtl.Value();
-        Log.ClearEntries();
-        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
-        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
-        P.Close();
-        Error('%1', Trace);
-    end;
-
-    [Test]
     procedure Main_CurrWithNewRecord()
     var
         Log: Codeunit "NB EV Log";
@@ -389,27 +431,6 @@ codeunit 50120 "NB EV Tests"
     var
         Log: Codeunit "NB EV Log";
         P: TestPage "NB EV Curr Sheet";
-        Trace: Text;
-    begin
-        Seed();
-        Log.Clear();
-
-        P.OpenView();
-        Log.ClearEntries();
-        P.QtyFilter.SetValue(2);
-        Trace := Log.Dump() + '|' + P.NoCtl.Value();
-        Log.ClearEntries();
-        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
-        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
-        P.Close();
-        Error('%1', Trace);
-    end;
-
-    [Test]
-    procedure Main_TemporarySource()
-    var
-        Log: Codeunit "NB EV Log";
-        P: TestPage "NB EV Curr Temp";
         Trace: Text;
     begin
         Seed();
@@ -460,6 +481,27 @@ codeunit 50120 "NB EV Tests"
         P.OpenView();
         Log.ClearEntries();
         P.ExtQty.SetValue(2);
+        Trace := Log.Dump() + '|' + P.NoCtl.Value();
+        Log.ClearEntries();
+        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
+        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
+        P.Close();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Main_ExtensionModifiesControl()
+    var
+        Log: Codeunit "NB EV Log";
+        P: TestPage "NB EV Curr";
+        Trace: Text;
+    begin
+        Seed();
+        Log.Clear();
+
+        P.OpenView();
+        Log.ClearEntries();
+        P.QtyFilterModified.SetValue(2);
         Trace := Log.Dump() + '|' + P.NoCtl.Value();
         Log.ClearEntries();
         Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();

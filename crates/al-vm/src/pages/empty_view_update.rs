@@ -136,9 +136,10 @@ impl Session {
     /// QV_View_G2_Curr_Two; page 76873 in QvUpdateEmptyValidate.al), assumption `empty-view-header-validate-update`:
     /// - a page of PageType List over a database table, opened for view (`empty_list_view` holds before the SetValue: no part,
     ///   no host, no row shown);
-    /// - the control is bound to a page variable (`Binding::Var`), and its OnValidate called `CurrPage.Update(false)`;
+    /// - the control is the page's own (no page extension declares it or adds a trigger to it), bound to a page variable
+    ///   (`Binding::Var`), and its OnValidate called `CurrPage.Update(false)`;
     /// - of the row triggers the page and its extensions declare exactly OnAfterGetCurrRecord (`ROW_TRIGGERS`);
-    /// - Rec holds no marks, is not MarkedOnly, and each of its filters is in filter group 0 or 2;
+    /// - Rec holds no marks, is not MarkedOnly, and its filters are all in filter group 0, or all in filter group 2;
     /// - the new view has 1, 2 or 4 rows measured, served for 1 to 6 (the window the action move is pinned for).
     ///
     /// OpenEdit (the new line), OnAfterGetRecord alone and the other trigger sets fail the first Verify of their cells in the
@@ -162,18 +163,22 @@ impl Session {
         let (list, var_control) = {
             let engine = self.engine();
             let object = st.borrow().object as usize;
-            (
-                engine.object_facts[object].page_type == Some(ir::PageType::List),
-                matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Var(_)),
-            )
+            (engine.object_facts[object].page_type == Some(ir::PageType::List), {
+                let c = &page_of(&engine, st).controls[idx];
+                matches!(c.binding, ir::Binding::Var(_)) && c.owner.is_none() && c.ext_triggers.is_empty()
+            })
         };
         let rec = self.page_rec(st);
         let r = rec.borrow();
-        let rec_ok = !r.temporary
-            && r.marks.is_empty()
-            && !r.marked_only
-            && r.filters.iter().all(|f| matches!(f.group, 0 | 2));
-        view && update_false && list && var_control && declared == ["onaftergetcurrrecord"] && rec_ok && (1..=6).contains(&n)
+        let one_group =
+            matches!(r.filters.first().map(|f| f.group), Some(g @ (0 | 2)) if r.filters.iter().all(|f| f.group == g));
+        let rec_ok = !r.temporary && r.marks.is_empty() && !r.marked_only && one_group;
+        view && update_false
+            && list
+            && var_control
+            && declared == ["onaftergetcurrrecord"]
+            && rec_ok
+            && (1..=6).contains(&n)
     }
 
     /// The Worksheet of SelectionFilterNoRow.al:372 (page 67996) opened for edit by the test page and showing no row, every
