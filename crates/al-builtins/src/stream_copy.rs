@@ -155,11 +155,10 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
             Some(p) => {
                 let mut buf = out.borrow_mut();
                 buf.write_pos = p + n;
-                // The copy-from InStream stands at the end of the Blob afterwards when the copy wrote up to it (DC and DM
-                // holders, 'abcdef' and a count of 3: Position 7, EOS Yes, no text; InStreamAfter_CopyCount3_*). Where it
-                // stands after a copy that ends inside the Blob is not measured: it moves on by the count as on main.
-                let len = buf.visible().len();
-                s.pos = if p + 2 * n == len { len } else { s.pos + n };
+                // The copy-from InStream stands at p + 2n afterwards, Position 2n + 1 from 0 (corpus PR 1978
+                // ImageHandlerSelfCopyAfterCount.al, Counts 3 to 5 on Blobs of 6 and 10 bytes, after a read of 2 and after
+                // WriteText('X'): AfterCount_*; the copy writes at p + n, so p + 2n is where it stopped writing).
+                s.pos = p + 2 * n;
                 buf.visible()[p..p + n].to_vec()
             }
             None => {
