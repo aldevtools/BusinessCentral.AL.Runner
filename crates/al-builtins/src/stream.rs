@@ -882,6 +882,21 @@ impl Encoding {
     }
 }
 
+/// What made a snapshot stream. The ImageHandler constructor reads only the kinds corpus PR 1978 measured
+/// (ImageHandlerResourceStreams.al, ImageHandlerStreamStates.al GetImageSize_HttpContentReadAs); a snapshot of another maker is
+/// refused there ([`peek_whole`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Made {
+    /// Any other maker: a report dataset, a .NET stream argument, a platform call, a rendered state.
+    Other,
+    /// `NavApp.GetResource(Name, InStream [, TextEncoding::UTF8])`.
+    Resource,
+    /// `Report.RdlcLayout` and `Report.WordLayout` of a report with a layout file.
+    ReportLayout,
+    /// `HttpContent.ReadAs(InStream)`.
+    HttpContent,
+}
+
 /// Where an `InStream` reads from.
 #[derive(Debug)]
 enum Source {
@@ -930,6 +945,8 @@ pub struct InState {
     pub uses: u32,
     /// A `:=` gave the stream to another variable, which shares it (al-vm `exec/run.rs` `mark_assigned_stream`).
     pub shared_by_assign: bool,
+    /// What made a snapshot stream ([`Made`]); a stream on a Blob keeps `Other`.
+    pub made: Made,
 }
 
 impl InState {
@@ -951,7 +968,14 @@ impl InState {
             text_len_reads: 0,
             uses: 0,
             shared_by_assign: false,
+            made: Made::Other,
         }
+    }
+
+    /// The same stream, made by `made`.
+    pub fn made_by(mut self, made: Made) -> InState {
+        self.made = made;
+        self
     }
 
     /// The stream `Blob.CreateInStream` makes on a record's Blob field.
@@ -982,6 +1006,7 @@ impl InState {
             text_len_reads: 0,
             uses: 0,
             shared_by_assign: false,
+            made: Made::Other,
         }
     }
 
@@ -1468,7 +1493,7 @@ pub fn refuse_pending_in(v: &mut Value) -> Result<(), Signal> {
 /// `ToBase64(InStream, true)` (ImageHandlerStreamStates.al GetImageSize_AfterHttpContentWriteFrom, GetImageSize_AfterToBase64: 8x4),
 /// and a stream a Report layout call left uncreated raises NotInitialized like a never created one (GetImageSize_AfterRdlcLayout...,
 /// GetImageSize_AfterWordLayout...). A stream whose owner went out of scope, and a Blob a stored row did not load, stay refused.
-pub fn peek_whole(v: &mut Value) -> Result<Vec<u8>, Signal> {
+pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
     let g = in_state(Some(v))?;
     match &*g {
         LibraryValue::Empty => Err(crate::xml::uninitialized("InStream")),
@@ -1490,7 +1515,12 @@ pub fn peek_whole(v: &mut Value) -> Result<Vec<u8>, Signal> {
             if s.owner_gone {
                 return unsupported("DotNet ImageHandler of an InStream whose owner went out of scope (not measured)");
             }
-            Ok(s.with_data(<[u8]>::to_vec))
+            if matches!(&s.source, Source::Snapshot(_)) && s.made == Made::Other {
+                return unsupported(
+                    "DotNet ImageHandler of a snapshot stream other than a resource, a report layout or HttpContent.ReadAs (not measured)",
+                );
+            }
+            Ok((s.with_data(<[u8]>::to_vec), s.made))
         }
         _ => unsupported("DotNet ImageHandler of a stream that is not open (not measured)"),
     }
@@ -1553,9 +1583,9 @@ pub fn mark_not_initialized(v: &Value) -> bool {
     true
 }
 
-/// A stream that was never created becomes one that reads `bytes` (`Report.RdlcLayout` of a report with an RDLC layout file).
-/// Answers false, and changes nothing, for a stream that was created.
-pub fn create_in_of(v: &Value, bytes: Vec<u8>) -> bool {
+/// A stream that was never created becomes one that reads `bytes` (`Report.RdlcLayout` of a report with an RDLC layout file), made
+/// by `made`. Answers false, and changes nothing, for a stream that was created.
+pub fn create_in_of(v: &Value, bytes: Vec<u8>, made: Made) -> bool {
     let Value::Library(_, h) = v else {
         return false;
     };
@@ -1563,7 +1593,7 @@ pub fn create_in_of(v: &Value, bytes: Vec<u8>) -> bool {
     if !crate::stream_cleared::holds_no_stream(&g) {
         return false;
     }
-    *g = LibraryValue::InStream(InState::snapshot(bytes, Encoding::default()));
+    *g = LibraryValue::InStream(InState::snapshot(bytes, Encoding::default()).made_by(made));
     true
 }
 

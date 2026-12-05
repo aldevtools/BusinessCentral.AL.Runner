@@ -32,6 +32,7 @@ use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::dotnet_sigs::IMAGE_HANDLER;
 use al_builtins::native::{Signal, raise, unsupported};
+use al_builtins::stream::Made;
 use al_builtins::value::{DotNetKind, DotNetObject, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -65,6 +66,22 @@ pub(crate) fn measured_size(b: &[u8]) -> Option<(i32, i32)> {
     }
     let one = b.iter().all(|&c| c == 0) || b.iter().all(|&c| (0x20..=0x7E).contains(&c) || c == b'\n');
     one.then_some((1, 1))
+}
+
+/// The size of a resource or report layout stream (a text, a binary file, a Word document, an RDLC layout): 1 x 1 for a stream that
+/// holds no image, `None` for one that starts as an image file. ImageHandlerResourceStreams.al measured a text, a binary file, a
+/// Word document and the two layouts of a report on each major; a PNG resource is measured only standalone (8 x 4), not by the
+/// corpus, so a resource that is an image refuses.
+fn not_an_image(b: &[u8]) -> Option<(i32, i32)> {
+    let image = b.starts_with(b"\x89PNG")
+        || b.starts_with(&[0xFF, 0xD8])
+        || b.starts_with(b"GIF8")
+        || b.starts_with(b"BM")
+        || b.starts_with(b"II*\0")
+        || b.starts_with(b"MM\0*")
+        || b.starts_with(&[0, 0, 1, 0])
+        || (b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP"));
+    (!image).then_some((1, 1))
 }
 
 /// The signatures that gave 1 x 1 or a misread size on the Linux host that measured them (ImageHandlerInputs.al: TIFF, ICO and
@@ -152,8 +169,8 @@ fn construct(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: &[Value]) -> R
         ));
     };
     // The reader answers for every state of the stream (a stream the probe did not measure refuses there).
-    let bytes = match al_builtins::stream::peek_whole(&mut stream.clone()) {
-        Ok(bytes) => bytes,
+    let (bytes, made) = match al_builtins::stream::peek_whole(&mut stream.clone()) {
+        Ok(peeked) => peeked,
         Err(signal) => {
             if matches!(&signal, Signal::Error(e) if e.code == "NotInitialized") {
                 assume(Assumption::ImageHandlerMeasuredImages);
@@ -161,7 +178,11 @@ fn construct(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: &[Value]) -> R
             return Err(signal);
         }
     };
-    let Some((width, height)) = measured_size(&bytes) else {
+    let size = match made {
+        Made::Resource | Made::ReportLayout => not_an_image(&bytes),
+        _ => measured_size(&bytes),
+    };
+    let Some((width, height)) = size else {
         let why = if windows_check_open(&bytes) {
             "a TIFF, ICO, WebP or OS/2 BMP header: the Linux BC that measured it may differ from Windows (Windows nightly check open)"
         } else {

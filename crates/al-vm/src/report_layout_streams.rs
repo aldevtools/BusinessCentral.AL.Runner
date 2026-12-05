@@ -137,7 +137,13 @@ impl Session {
         } else {
             file
         };
-        if al_builtins::stream::create_in_of(stream, bytes) {
+        // The ImageHandler constructor reads the two measured layout kinds (ImageHandlerResourceStreams.al).
+        let made = if kind == "Excel" {
+            al_builtins::stream::Made::Other
+        } else {
+            al_builtins::stream::Made::ReportLayout
+        };
+        if al_builtins::stream::create_in_of(stream, bytes, made) {
             Ok(Value::Boolean(true))
         } else {
             created()

@@ -791,7 +791,11 @@ impl Session {
                 let Some(stream) = stream else {
                     return unsupported("Report.RdlcLayout without a stream");
                 };
-                if !al_builtins::stream::create_in_of(stream, self.rdlc_layout_stream(object, bytes)?) {
+                if !al_builtins::stream::create_in_of(
+                    stream,
+                    self.rdlc_layout_stream(object, bytes)?,
+                    al_builtins::stream::Made::ReportLayout,
+                ) {
                     return unsupported(
                         "Report.RdlcLayout into a stream that was created (what it does to the stream is not pinned)",
                     );
