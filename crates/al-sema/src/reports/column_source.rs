@@ -152,8 +152,8 @@ fn amount_places_field(f: &FieldInfo, t: usize, captioned: bool) -> bool {
 }
 
 /// The pinned bare column over an AutoFormatType 1 field with DecimalPlaces 0:3 (reports/dataset/
-/// ReportColumnFormatsHeaderRest.al: field :25 without Caption, column :46 without property; `#,##0.00` from BC 28 at :123,
-/// `#,##0.###` on BC 27 at :125).
+/// corpus:"LT RCF Tests": field corpus:table:"LT RCF Row" without Caption, column corpus:report:"LT RCF Rpt" without property; `#,##0.00` from BC 28 at corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions,
+/// `#,##0.###` on BC 27 at corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions).
 fn amount_places_pinned(f: &FieldInfo, t: usize, column: &ast::Section) -> bool {
     amount_places_field(f, t, false) && column_shape(column) == Some(ColumnShape::NoProperty)
 }

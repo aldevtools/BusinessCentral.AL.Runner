@@ -81,12 +81,12 @@ fn of_table(layout: &Layout, f: usize, t: usize) -> bool {
         .is_some_and(|(table, _)| crate::scan::unquote_xmlport(table).eq_ignore_ascii_case(&layout.nodes[t].name))
 }
 
-/// The facts of the import layout of xmlports/import/XpAfterAssignTableRelation.al (ports 77702-77740,
+/// The facts of the import layout of corpus:"XP AAR Tests" (ports 77702-77740,
 /// :138-1324) that field node `i` shares with every port there, each by equality:
-/// - the port declares `Direction = Import`, `Encoding = UTF8`, `FormatEvaluate = Xml` (:141-145);
-/// - its table element is right below the root text element and declares nothing or only `UseTemporary = true` (:151-153,
-///   :345); its triggers are OnBeforeInsertRecord, OnAfterInsertRecord or neither (:169-177);
-/// - every node of the table element is a field attribute or field element of it without nodes below it (:154-155).
+/// - the port declares `Direction = Import`, `Encoding = UTF8`, `FormatEvaluate = Xml` (corpus:xmlport:"XP AAR Attr");
+/// - its table element is right below the root text element and declares nothing or only `UseTemporary = true` (corpus:xmlport:"XP AAR Attr",
+///   corpus:xmlport:"XP AAR Elem Db"/OnBeforeInsertRecord); its triggers are OnBeforeInsertRecord, OnAfterInsertRecord or neither (corpus:xmlport:"XP AAR Attr"/OnBeforeInsertRecord, corpus:xmlport:"XP AAR Elem"/OnAfterInsertRecord);
+/// - every node of the table element is a field attribute or field element of it without nodes below it (corpus:xmlport:"XP AAR Attr").
 ///
 /// The result is the number of those nodes that have a trigger.
 fn import_layout_triggered(layout: &Layout, i: usize) -> Option<usize> {
@@ -125,14 +125,14 @@ pub(super) fn after_assign_layout(layout: &Layout, i: usize) -> bool {
 }
 
 /// Field node `i` in the import layout without triggers of the four temporary ports that change main's result
-/// (XpAfterAssignTableRelation.al ports 77714 :576, 77717 :694, 77719 :765 and 77732 :935). Each fact by equality, as all
+/// (corpus:"XP AAR Tests" ports 77714 corpus:xmlport:"XP AAR NT Attr Plain", 77717 corpus:xmlport:"XP AAR Attr Plain", 77719 corpus:xmlport:"XP AAR Elem Plain" and 77732 corpus:xmlport:"XP AAR Attr FVYes Plain"). Each fact by equality, as all
 /// four have it:
 /// - the facts of `import_layout_triggered`, and no node of the table element has a trigger;
 /// - the port declares no trigger;
 /// - the root text element declares nothing, has no trigger and holds only the table element;
-/// - the table element holds two nodes: first a field attribute that declares nothing, then `i` (:592-593, :710-711,
-///   :781-782, :951-952);
-/// - node `i` declares nothing (:711, :782) or only `FieldValidate = Yes` (:954).
+/// - the table element holds two nodes: first a field attribute that declares nothing, then `i` (corpus:xmlport:"XP AAR NT Attr Plain", corpus:xmlport:"XP AAR Attr Plain",
+///   corpus:xmlport:"XP AAR Elem Plain", corpus:xmlport:"XP AAR Attr FVYes Plain");
+/// - node `i` declares nothing (corpus:xmlport:"XP AAR Attr Plain", corpus:xmlport:"XP AAR Elem Plain") or only `FieldValidate = Yes` (corpus:xmlport:"XP AAR Attr FVYes Plain").
 ///
 /// What al-vm `xmlports/after_assign.rs` checks on top: the field of the first node (the table's Integer key field), the
 /// field of `i`, its relation and validate code, and the record; only a temporary table element changes main's result there.
@@ -154,15 +154,15 @@ pub(super) fn plain_import_layout(layout: &Layout, i: usize) -> bool {
         && (node_properties(layout, i, &[]) || node_properties(layout, i, &[("FieldValidate", "Yes")]))
 }
 
-/// Text element `i` in the export shape of xmlports/shapes-properties/XpTextElemFieldAttrExport.al (ports
+/// Text element `i` in the export shape of corpus:"XP TEA Tests" (ports
 /// 77721-77727, :43-361). Each fact by equality, as every port there with a field attribute has it:
-/// - the port declares `Direction = Export` and `FormatEvaluate = Xml` (:46-49), no Encoding and no namespace;
+/// - the port declares `Direction = Export` and `FormatEvaluate = Xml` (corpus:xmlport:"XP TEA Attr Trigger"), no Encoding and no namespace;
 /// - its table element is right below the root text element and declares exactly `MinOccurs = Zero`, `UseTemporary = true`
-///   (:57-60);
-/// - `i` declares `MaxOccurs = Once`, with or without `MinOccurs = Zero` (:64-65, :204), and has no trigger (:109) or only
-///   OnBeforePassVariable (:68); it is the only text element of the table element with a field attribute;
-/// - its one node is a field attribute of a Normal Boolean field (:33), or with the trigger a Text field (:34, :300), of that
-///   table element, without properties or triggers (:66).
+///   (corpus:xmlport:"XP TEA Attr Trigger");
+/// - `i` declares `MaxOccurs = Once`, with or without `MinOccurs = Zero` (corpus:xmlport:"XP TEA Attr Trigger", corpus:xmlport:"XP TEA Attr Trigger Once"), and has no trigger (corpus:xmlport:"XP TEA Attr Only") or only
+///   (corpus:xmlport:"XP TEA Attr Trigger"/OnBeforePassVariable); it is the only text element of the table element with a field attribute;
+/// - its one node is a field attribute of a Normal Boolean field (corpus:table:"XP TEA Line"), or with the trigger a Text field (corpus:table:"XP TEA Line", corpus:xmlport:"XP TEA Text Attr Trigger"), of that
+///   table element, without properties or triggers (corpus:xmlport:"XP TEA Attr Trigger").
 pub(super) fn text_attr_export(cx: &Context, layout: &Layout, i: usize) -> bool {
     let n = &layout.nodes[i];
     let Some(t) = n.parent else {

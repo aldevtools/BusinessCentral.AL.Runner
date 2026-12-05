@@ -82,7 +82,7 @@ enum Caller {
 const REFUSED: &str = "an Option variable handed to a `var` Option parameter with another member list, from a caller the probe does not measure (not pinned)";
 
 /// Whether the corpus pins `caller`, with members, handed by `call` to a `var` Option parameter declared without
-/// members (OptionVarMemberLists.al (OVML), OptionVarMemberlessCallers.al (OVMC), OptionVarMemberlessWrites.al (OVMW)). An event's cells reach the publisher through a procedure (`RaiseMemberless`), so
+/// members (corpus:"OVM Member Lists Tests" (OVML), corpus:"OVN Memberless Callers Tests" (OVMC), corpus:"OVN Memberless Writes Tests" (OVMW)). An event's cells reach the publisher through a procedure (`RaiseMemberless`), so
 /// they measure the procedure call.
 fn measured_memberless(call: Call, caller: Caller) -> bool {
     use Call::{Interface, Procedure};
@@ -132,7 +132,7 @@ impl Lowerer<'_> {
     /// - a parameter with members: a record field or an array element (the usual conversion, as on main); from a procedure
     ///   call, a variable of the `var` section with other members or without members (OVML:398, :432), a parameter passed by
     ///   value (OVMC:131, :215) and a global with members of the running object
-    ///   (OptionVarMemberlessUnheard.al:415, :423); from a procedure call or an interface method, a memberless `var`
+    ///   (corpus:"OVU Unheard Callers Tests"/OtherMembersParameter_HandsOnToUnheard); from a procedure call or an interface method, a memberless `var`
     ///   parameter of the routine, which the run lets through or refuses by the list its value carries (al-vm
     ///   `var_option::carried_args`, assumption var-option-carried-members, corpus PR 1569).
     /// - a procedure's `var` array parameter of memberless Options, the caller an array with members of the `var` section
