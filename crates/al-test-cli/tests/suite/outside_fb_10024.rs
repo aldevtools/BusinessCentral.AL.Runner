@@ -320,7 +320,9 @@ const KIND_SET_UNITS: [(&str, usize); 12] = [
 /// control without a Caption alone (LT QY0), a ToolTip on Mark (LT QZ0) and on the later page's Name (LT XA0), StyleExpr
 /// = Rec.Note (LT XB0), the Kind variable a Code (LT XD0), Rec.Mark compared with another constant (LT XF0), Remark a
 /// Code[20] (LT XG0) or a Decimal (LT XJ0), and the two shapes main serves alone, each beside a Caption on Mark
-/// (PairNeighbors.al): the Info part without ApplicationArea (LT XO0) and Remark a Text[50] (LT XP0).
+/// (PairNeighbors.al): the Info part without ApplicationArea (LT XO0) and Remark a Text[50] (LT XP0); and the changes
+/// main checks nowhere, beside a Caption on Mark: Remark a Text[30] with an InitValue on the table field Note (LT XT0),
+/// and a second part control on the Info part (LT XU0).
 #[test]
 fn issue_10040_shape_neighbors_keep_main() {
     let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{TYPE_NEIGHBORS}\n{PAIR_NEIGHBORS}");
@@ -342,6 +344,8 @@ fn issue_10040_shape_neighbors_keep_main() {
         "LT XJ0 Tests",
         "LT XO0 Tests",
         "LT XP0 Tests",
+        "LT XT0 Tests",
+        "LT XU0 Tests",
     ];
     for (codeunit, o) in codeunits
         .iter()
@@ -360,11 +364,11 @@ fn issue_10040_shape_neighbors_keep_main() {
 /// OnOpenPage, or an exit before it, on LT NH8: set false there (LT XE0), set true there and then false again inside an if
 /// (LT XK0), set true after an exit (LT XL0), cleared by a ClearAll in OnAfterGetRecord (LT XM0), passed by var to a
 /// procedure that sets it false (LT XN0), with BC's answer (BC 29.1, 3 runs of 3: the first cell of LT NH8, the SetValue
-/// accepted; LT XM0 with Kind blank). Main runs the page and refuses the call on the Value control whose Editable is false;
-/// the head refuses the page before it runs (`variable_set_true_on_open`), with main's text for the landing's refresh
-/// (differences.tsv).
+/// accepted; LT XM0 with Kind blank). Main takes any page variable as the Editable of Value on its later wide page,
+/// runs the page and refuses the call on the Value control whose Editable is false; the head keeps main's way (review
+/// of al-runner PR 10341, 2026-12-05 07:48Z).
 #[test]
-fn issue_10040_editable_variable_set_false_is_refused_at_the_landing() {
+fn issue_10040_editable_variable_false_at_the_call_is_refused_at_the_call() {
     let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}");
     for codeunit in [
         "LT XE0 Tests",
@@ -373,9 +377,34 @@ fn issue_10040_editable_variable_set_false_is_refused_at_the_landing() {
         "LT XM0 Tests",
         "LT XN0 Tests",
     ] {
-        refused(&source, codeunit, 1, MAIN_REFUSAL);
+        refused(&source, codeunit, 1, FALSE_AT_THE_CALL);
     }
 }
+
+/// The runtime's refusal of a call on a control whose Editable is false at the call, as on main.
+const FALSE_AT_THE_CALL: &str = "a call on a control of a List page of the shape of the page with code whose Visible, \
+                                 Editable or Enabled expression is false at the call";
+
+/// The Value control's Editable variable on LT NH8 without a call on Value (EditableNeighbors.al), with BC's answer (BC
+/// 29.1, 3 runs of 3: the row shown and saved, LT XR0 with Kind blank): the variable set false in OnOpenPage (LT XQ0)
+/// and cleared by a ClearAll in OnAfterGetRecord (LT XR0). Main runs the page and refuses the steps, which are not
+/// measured without the Value SetValue; the head keeps main's way. The variable set true in OnAfterGetRecord only, with
+/// the full cell (LT XS0), passes as on main.
+#[test]
+fn issue_10040_editable_variable_without_a_value_call_keeps_main() {
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{EDITABLE_NEIGHBORS}");
+    refused(&source, "LT XQ0 Tests", 1, CARD_PART_STEPS);
+    refused(&source, "LT XR0 Tests", 1, CARD_PART_STEPS);
+    passes_flagged(&source, "LT XS0 Tests", 1);
+}
+
+/// Main's refusal of the steps on a List page with a CardPart FactBox other than the measured ones.
+const CARD_PART_STEPS: &str = "a call on a List page with a CardPart FactBox, on the row its new line became";
+
+/// The Value control's Editable variable on LT NH8, with and without the Value call; they use 1901's and LT XE0's
+/// fixtures.
+const EDITABLE_NEIGHBORS: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/EditableNeighbors.al");
 
 /// The neighbors of the single changes, with BC's answer (BC 29.1); they use the fixtures of 1901 (LT NT9, LT NH8).
 const SHAPE_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ShapeNeighbors.al");

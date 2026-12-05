@@ -123,15 +123,16 @@ LT RL0 Tests::NewLine_SortedLiteralRelationLaterLandingControlOnACodeFieldWithRe
 # LT QR0 to LT QV0 (ShapeNeighbors.al) have no row: BC 29.1 shows and saves the row on each, as in LT NT9's first cell
 # (3 runs of 3), and the head keeps main's refusal of the landing's refresh, as main does. So do LT QW0 to LT XB0, LT XD0
 # and LT XF0 (ShapeNeighbors.al) and LT XG0 and LT XJ0 (TypeNeighbors.al). Main and the head both serve LT XC0
-# (ShapeNeighbors.al) and LT XH0 (TypeNeighbors.al), and BC shows and saves the row on each.
-# LT XE0, LT XK0, LT XL0, LT XM0 and LT XN0: BC 29.1 shows and saves the row as the base cell (LT XM0 with Kind
-# blank; 3 runs of 3); main runs the page and refuses the call on the Value control whose Editable is false, the head
-# refuses the page earlier with main's refusal of the landing's refresh.
-LT XE0 Tests::NewLine_SortedLiteralRelationValueEditableBooleanSetFalse_KeepsMainsWay	REFUSED CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows
-LT XK0 Tests::NewLine_SortedLiteralRelationValueEditableBooleanSetTrueThenFalse_Refused	REFUSED CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows
-LT XL0 Tests::NewLine_SortedLiteralRelationValueEditableBooleanAfterExit_Refused	REFUSED CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows
-LT XM0 Tests::NewLine_SortedLiteralRelationValueEditableBooleanClearAll_Refused	REFUSED CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows
-LT XN0 Tests::NewLine_SortedLiteralRelationValueEditableBooleanSetByVar_Refused	REFUSED CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows
+# (ShapeNeighbors.al) and LT XH0 (TypeNeighbors.al), and BC shows and saves the row on each. LT XO0 and LT XP0
+# (PairNeighbors.al) have no row either: BC 29.1 shows and saves the row on each (3 runs of 3), and main and the head
+# both refuse them.
+# LT XE0, LT XK0, LT XL0, LT XM0 and LT XN0 (ShapeNeighbors.al): BC 29.1 shows and saves the row as the base cell
+# (LT XM0 with Kind blank; 3 runs of 3); main and the head both run the page and refuse the call on the Value control
+# whose Editable is false. LT XQ0 and LT XR0 (EditableNeighbors.al: the pages of LT XE0 and LT XM0 without a call on
+# Value): BC shows and saves the row, main and the head both refuse the steps, which are not measured without the Value
+# SetValue. Main and the head both serve LT XS0 (the variable true at the call), and refuse LT XT0 and LT XU0
+# (PairNeighbors.al: an InitValue on the table field Note, or a Status control on the Info part, each beside a Caption on
+# Mark); BC 29.1 shows and saves the row on each.
 # The single changes of 1923 on each of 1901's four pages and the pair in the other slots of 1923's kind-set pages
 # (corpus pull requests 1964 to 1968, open): main refuses the landing's refresh; the head runs the page-with-code steps.
 LT TF0 Tests B::NewLine_SortedLiteralRelationLaterCaptionOnActionWithRelatedRowInactive_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-later-relation-code,list-new-line-extra-code-coded-literal-properties,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded-sorted-view-page-properties,list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table,ran-after-refused-step (corpus PR 1964, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationLaterShapes.al:13848)

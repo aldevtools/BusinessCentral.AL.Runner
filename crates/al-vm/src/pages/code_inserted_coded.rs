@@ -397,9 +397,9 @@ impl Session {
         // ListNewLineExtraCodeCodedSortedViewLiteralKindSetsSlots.al (corpus pull request 1968, open; green on a local
         // Business Central 29.1 container, 3 runs of 3) the slots those leave, between the Name and Note controls, between
         // the Note and Mark controls and after the Status control, on the same pages (LT SB0, :11342-:13640). On 1871's pages
-        // without the sorted view only 1871's five slots are measured: the single slots between the Name and Note
-        // controls, between the Note and Mark controls and after the Status control are not, and stay served as main
-        // serves them (no slot is checked). Two or more slots together, and the pair split over two slots other
+        // without the sorted view only 1871's five slots are measured; the other single slots there (between the Name
+        // and Note controls, between the Note and Mark controls and after the Status control) are not, and stay served
+        // as main serves them (no slot is checked). Two or more slots together, and the pair split over two slots other
         // than the first and the last, are not measured (1968 :26-:28); they stay served as main serves them, a gap a
         // follow-up corpus pull request measures (two slots together and the split pair on the 16 pages, all six
         // cells). The cells with a TableRelation (`sorted_literal_relation_served`) measure their own layouts. Other

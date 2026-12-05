@@ -278,7 +278,7 @@ const LAYOUTS: [(&str, &[&str]); 19] = [
 ];
 
 /// One change from a base page of 1901, measured alone on each of the four (the lines of its pages in 1923 LT RF0, 1967,
-/// 1964, 1965 and 1966, in `LAYOUTS` and the constants above, or on the variant).
+/// 1964, 1965 and 1966, in `LAYOUTS` and the constants above, or on the variant), or one of `main_ignores`.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Change {
     /// A literal Caption on a control of `CAPTIONED`.
@@ -336,17 +336,32 @@ enum Change {
     /// :12989, 1966 :6716), Picture (1923 :1997 and :12600, 1967 :1542, 1964 :1138, 1965 :1907, 1966 :1180) or Usage (1923
     /// :8552 and :12749, 1967 :11390, 1964 :5804, 1965 :12391, 1966 :6409).
     PartCaption(usize),
-    /// No ApplicationArea on the part control at this position. Served alone as main serves it; no cell measures it
-    /// yet, and BC shows the base cell's readings on the Info part, 3 runs of 3 on BC 29.1 (the neighbor app
-    /// tests/neighbors/10024-sorted-literal, NewLine_SortedLiteralRelationPartWithoutApplicationArea_ShowsAndSavesTheRow).
-    /// Beside another change it keeps main's way
-    /// (NewLine_SortedLiteralRelationPartWithoutApplicationAreaBesideACaptionOnMark_KeepsMainsWay).
+    /// No ApplicationArea on the part control at this position. No cell measures it yet; BC shows the base cell's readings
+    /// on the Info part, 3 runs of 3 on BC 29.1 (the neighbor app tests/neighbors/10024-sorted-literal,
+    /// NewLine_SortedLiteralRelationPartWithoutApplicationArea_ShowsAndSavesTheRow). One of `main_ignores`.
     PartNoArea(usize),
-    /// A Text table field of another length than 1901's (Text[30], Status and Checked Text[10]). Served alone as main
-    /// serves it; no cell measures it yet, and BC shows the base cell's readings with Remark a Text[50]
-    /// (NewLine_SortedLiteralRelationRemarkAText50_ShowsAndSavesTheRow). Beside another change it keeps main's way
-    /// (NewLine_SortedLiteralRelationRemarkAText50BesideACaptionOnMark_KeepsMainsWay).
+    /// A Text table field of another length than 1901's (Text[30], Status and Checked Text[10]). No cell measures it yet;
+    /// BC shows the base cell's readings with Remark a Text[50], 3 runs of 3 on BC 29.1 (tests/neighbors/10024-sorted-literal,
+    /// NewLine_SortedLiteralRelationRemarkAText50_ShowsAndSavesTheRow). One of `main_ignores`.
     TextLength(&'static str),
+    /// A table field with a property its field in 1901 does not declare (`field_properties_as_base`), such as an InitValue.
+    /// No cell measures it. One of `main_ignores`.
+    FieldProperty(&'static str),
+    /// The page of the part at this position with other controls than 1901's (`part_controls_as_base`), such as a fourth
+    /// field or a field bound to another field of Rec. No cell measures it. One of `main_ignores`.
+    PartControls(usize),
+}
+
+/// Whether `change` is a difference main's gate of the sorted literal relation pages does not look at
+/// (`sorted_bare_extras_measured` and `sorted_wide_literal_extras_measured` on main): main serves a page with it wherever
+/// it serves the page without it, so a page with it is served exactly there (`measured_together`), never beside a change
+/// main refuses (NewLine_SortedLiteralRelationPartWithoutApplicationAreaBesideACaptionOnMark_KeepsMainsWay,
+/// NewLine_SortedLiteralRelationRemarkAText50BesideACaptionOnMark_KeepsMainsWay and the pair neighbors after them).
+fn main_ignores(change: &Change) -> bool {
+    matches!(
+        change,
+        Change::PartNoArea(_) | Change::TextLength(_) | Change::FieldProperty(_) | Change::PartControls(_)
+    )
 }
 
 /// The facts of 1909 and 1915, measured in every set on LT NT8: a Caption on Note, Mark, Shown or Status, the ToolTip on
@@ -419,28 +434,80 @@ impl Session {
         if !(shaped && self.coded_extra_parts(st, PropertyKinds::Plain, PartsFit::PageCaption)?) {
             return Ok(false);
         }
-        for (i, (idx, part)) in st.borrow().parts.iter().enumerate() {
-            let properties = &engine.program.objects[part.borrow().object as usize].properties;
+        let parts = st.borrow().parts.clone();
+        for (i, (idx, part)) in parts.iter().enumerate() {
+            let part_object = part.borrow().object as usize;
+            let properties = &engine.program.objects[part_object].properties;
             if properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("Caption")) {
                 changes.push(Change::PartCaption(i));
             }
             if page.controls[*idx].prop("applicationarea").is_none() {
                 changes.push(Change::PartNoArea(i));
             }
+            let part_table = self.table(&self.page_rec(part))?;
+            if !part_controls_as_base(engine, part_object, &part_table, i) {
+                changes.push(Change::PartControls(i));
+            }
         }
         Ok(measured_together(&mut changes, base))
     }
 }
 
+/// The field controls of the three part pages of 1901, by position, each with the name of the field of Rec or the
+/// unbounded Text variable of its page it shows, and the actions (LT NT8 Info :1558, Picture :1583, Usage :1615; the
+/// same on the other three base pages, :180, :941, :2309).
+const PART_CONTROLS: [&[(ir::ControlKind, &str)]; 3] = [
+    &[
+        (ir::ControlKind::Field, "Note"),
+        (ir::ControlKind::Field, "Mark"),
+        (ir::ControlKind::Field, "Info"),
+    ],
+    &[
+        (ir::ControlKind::Field, "Value"),
+        (ir::ControlKind::Action, "ClearValue"),
+    ],
+    &[(ir::ControlKind::Field, "Usage")],
+];
+
+/// Whether the page of part `i` (object `part_object`, over `table`) has the controls of `PART_CONTROLS`, in their order,
+/// each field control bound to the field of Rec or the unbounded Text variable of its name. Their properties and
+/// triggers are `coded_extra_parts`'.
+fn part_controls_as_base(engine: &crate::Engine, part_object: usize, table: &al_data::TableDef, i: usize) -> bool {
+    let object = &engine.program.objects[part_object];
+    let Some(page) = object.page.as_ref() else {
+        return false;
+    };
+    let want = PART_CONTROLS.get(i).copied().unwrap_or_default();
+    page.controls.len() == want.len()
+        && page.controls.iter().zip(want).all(|(c, (kind, name))| {
+            let bound = match (kind, &c.binding) {
+                (ir::ControlKind::Field, ir::Binding::Field(f)) => {
+                    table.fields.get(*f).is_some_and(|d| name_is(&d.name, name))
+                }
+                (ir::ControlKind::Field, ir::Binding::Var(g)) => object
+                    .globals
+                    .get(*g)
+                    .is_some_and(|g| name_is(&g.name, name) && matches!(g.ty, RtType::Text(None))),
+                (ir::ControlKind::Action, _) => true,
+                _ => false,
+            };
+            c.kind == *kind && name_is(&c.name, name) && bound
+        })
+}
+
 /// Whether `changes` are measured on one page of `base`: none, one alone, or a set of `SETS_1909`, a pair of
 /// `BESIDE_NOTE_CAPTION` with the Caption on Note, or the Sort No. control without a Caption beside the Info Caption, all on
-/// LT NT8. Note without ApplicationArea and the Sort No. control without a Caption are measured only in their pairs. A
-/// part without ApplicationArea and a Text of another length are served alone, as main serves them, and refused beside
-/// any other change, as main refuses them beside a fact (`Change::PartNoArea`, `Change::TextLength`).
-fn measured_together(changes: &mut [Change], base: Base) -> bool {
+/// LT NT8. Note without ApplicationArea and the Sort No. control without a Caption are measured only in their pairs. With
+/// a change of `main_ignores` the page is served where main serves it: when the other changes are none, or a set of
+/// `SETS_1909` on LT NT8 (main's `sorted_bare_extras_measured`).
+fn measured_together(changes: &mut Vec<Change>, base: Base) -> bool {
     changes.sort_unstable();
     let nt8 = base.landing && !base.wide;
-    match changes {
+    if changes.iter().any(main_ignores) {
+        changes.retain(|c| !main_ignores(c));
+        return changes.is_empty() || (nt8 && changes.iter().all(|c| SETS_1909.contains(c)));
+    }
+    match changes.as_slice() {
         [] => true,
         [Change::NoArea("Note") | Change::SortBare] => false,
         [_] => true,
@@ -507,8 +574,8 @@ fn table_changes(engine: &crate::Engine, table: &al_data::TableDef, landing: boo
             ("Entry No." | "Sort No.", RtType::Integer) => true,
             // A Text of another length is a change of its own (`Change::TextLength`).
             ("Name" | "Note" | "Mark" | "Value" | "Shown" | "Status" | "Checked" | "Remark", RtType::Text(len)) => {
-                let base = if matches!(name, "Status" | "Checked") { 10 } else { 30 };
-                if *len != Some(base) {
+                let measured_len = if matches!(name, "Status" | "Checked") { 10 } else { 30 };
+                if *len != Some(measured_len) {
                     changes.push(Change::TextLength(name));
                 }
                 true
@@ -528,6 +595,9 @@ fn table_changes(engine: &crate::Engine, table: &al_data::TableDef, landing: boo
             }
             (_, own) => !own,
         };
+        if !field_properties_as_base(field, name) {
+            changes.push(Change::FieldProperty(name));
+        }
         name_is(&d.name, name)
             && typed
             && validate
@@ -535,6 +605,18 @@ fn table_changes(engine: &crate::Engine, table: &al_data::TableDef, landing: boo
             && field.ext_before_validate.is_empty()
             && field.ext_after_validate.is_empty()
     })
+}
+
+/// Whether table field `field`, named `name`, declares the properties of its field in 1901: AutoIncrement = true on
+/// "Entry No.", none on the others (1901 :1423, LT NT8 Line).
+fn field_properties_as_base(field: &ir::Field, name: &str) -> bool {
+    match field.properties.as_slice() {
+        [] => name != "Entry No.",
+        [(k, v)] => {
+            name == "Entry No." && k.eq_ignore_ascii_case("AutoIncrement") && v.trim().eq_ignore_ascii_case("true")
+        }
+        _ => false,
+    }
 }
 
 /// Whether the field controls of `page` (object `object`, over `table`) stand in an order of `LAYOUTS` and carry the
@@ -639,7 +721,10 @@ fn control_changes(
             "Remark" => lit(v, "true"),
             "Kind" | "KindAgain" => lit(v, "false"),
             "Note" => lit(v, "false") && push(changes, Change::NoteReadOnly),
-            "Value" if later_wide && variable_set_true_on_open(engine, object, v) => true,
+            // On LT NH8 any page variable, as main takes it (`sorted_wide_literal_extras_measured` on main): the runtime
+            // refuses a call on the Value control while the variable is false (review of al-runner PR 10341,
+            // 2026-12-05 07:48Z; the neighbors of LT XE0 to LT XN0 and LT XQ0 to LT XS0).
+            "Value" if later_wide && Session::page_variable_of(engine, object, v).is_some() => true,
             "Value" => {
                 (variable_set_true_on_open(engine, object, v) || mark_compared(engine, object, v))
                     && push(changes, Change::ValueEditable)
