@@ -2655,7 +2655,7 @@ impl Session {
             frame
                 .locals
                 .resize_with(r.locals.len() + usize::from(chunk.temps), || Value::Null);
-            exec::reach::enter(chunk, object, r);
+            exec::reach::enter(chunk, &frame.instance, r);
             let ran = self.run_chunk(chunk, &mut frame);
             exec::reach::leave(matches!(ran, Err(Signal::Error(_))));
             ran

@@ -224,10 +224,13 @@ pub fn set_write_marks(m: HitSet) {
     WRITE.with(|w| w.set(m));
 }
 
-/// A value that carries `bits` reached a sink (al-vm `exec/reach.rs`): this thread's marks (the test's) get them, also
-/// inside a [`value_scope`] (any marked jump flags the test).
+/// A value that carries `bits` reached a sink (al-vm `exec/reach.rs`): inside a [`value_scope`] the innermost scope gets
+/// them (its results carry them, as they carry the marked values it used); outside every scope this thread's marks (the
+/// test's).
 pub fn flag(bits: HitBits) {
-    set_hits(bits);
+    if !add_to_scope(bits) {
+        set_hits(bits);
+    }
 }
 
 /// Adds `bits` to the innermost open [`value_scope`]; false when none is open.

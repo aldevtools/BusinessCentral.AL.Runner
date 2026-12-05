@@ -17,6 +17,21 @@ const SRC: &str = "codeunit 50100 C {
     procedure RowOnly(): Integer var R: Record T; R2: Record T; begin
         R.K := 1; R.D := WorkDate(); R.Insert(); R2.Get(1); exit(1); end;
 }
+codeunit 50101 G {
+    var D: Date;
+    procedure SetFromWorkDate(): Integer begin D := WorkDate(); exit(1); end;
+    procedure JumpOnGlobal(): Integer begin if D = 0D then exit(2); exit(1); end;
+}
+codeunit 50103 UsesS {
+    procedure SetS(): Integer var Sv: Codeunit S; begin exit(Sv.SetFromWorkDate()); end;
+    procedure JumpS(): Integer var Sv: Codeunit S; begin exit(Sv.JumpOnGlobal()); end;
+}
+codeunit 50102 S {
+    SingleInstance = true;
+    var D: Date;
+    procedure SetFromWorkDate(): Integer begin D := WorkDate(); exit(1); end;
+    procedure JumpOnGlobal(): Integer begin if D = 0D then exit(2); exit(1); end;
+}
 table 50100 T { fields { field(1; K; Integer) { } field(2; D; Date) { } } keys { key(PK; K) { } } }";
 
 /// Runs `routine` with a work date that carries the mark of `a`; the marks the run flagged.
@@ -52,4 +67,48 @@ fn a_login_value_that_decides_a_jump_flags_its_mark() {
 #[test]
 fn a_marked_row_read_back_but_not_tested_flags_nothing() {
     assert_eq!(marks_of("RowOnly", Assumption::ALL[0]).1, Vec::<Assumption>::new());
+}
+
+#[test]
+fn a_marked_global_of_another_instance_flags_nothing() {
+    let a = Assumption::ALL[0];
+    let mut b = al_testkit::Built::from_source(SRC);
+    b.session.set_work_date(739_000);
+    b.session.mark_login_values(HitBits::EMPTY.with(a));
+    clear_hits();
+    // The first instance's global holds the marked work date; the second instance's global is its own, still 0D.
+    assert!(matches!(
+        b.run_in("G", "SetFromWorkDate"),
+        Ok(al_builtins::value::Value::Integer(1))
+    ));
+    assert!(matches!(
+        b.run_in("G", "JumpOnGlobal"),
+        Ok(al_builtins::value::Value::Integer(2))
+    ));
+    assert_eq!(take_hits(), Vec::<Assumption>::new());
+    // A later session's instance does not see the marks either.
+    let mut later = al_testkit::Built::from_source(SRC);
+    assert!(matches!(
+        later.run_in("G", "JumpOnGlobal"),
+        Ok(al_builtins::value::Value::Integer(2))
+    ));
+    assert_eq!(take_hits(), Vec::<Assumption>::new());
+}
+
+#[test]
+fn a_jump_inside_a_value_scope_marks_the_scope_not_the_test() {
+    let a = Assumption::ALL[0];
+    let mut b = al_testkit::Built::from_source(SRC);
+    b.session.set_work_date(739_000);
+    b.session.mark_login_values(HitBits::EMPTY.with(a));
+    clear_hits();
+    // The single instance's global carries the marked work date into the scope.
+    assert!(matches!(
+        b.run_in("UsesS", "SetS"),
+        Ok(al_builtins::value::Value::Integer(1))
+    ));
+    let (r, scope) = al_builtins::assumptions::value_scope(|| b.run_in("UsesS", "JumpS"));
+    assert!(matches!(r, Ok(al_builtins::value::Value::Integer(1))));
+    assert_eq!(take_hits(), Vec::<Assumption>::new());
+    assert!(scope.has(a));
 }

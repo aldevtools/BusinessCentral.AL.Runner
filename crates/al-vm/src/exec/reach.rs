@@ -24,14 +24,16 @@
 //! its position, gives back the marks of the returned value, and writes each `var` argument's place with the marks its
 //! parameter held at the return. A builtin or .NET call gives the union of its receiver and arguments to its result, its
 //! receiver's place and every `var` argument's place. A place's marks are its root's: a record field is its record
-//! variable's, a global is per object and slot (every instance shares it). The globals' marks are dropped at each test's
-//! start ([`start_test`]), as the thread's marks are.
+//! variable's, a global is per instance and slot (a new instance, also one of a later session, starts with none). The
+//! globals' marks are dropped at each test's start ([`start_test`]), as the thread's marks are.
 
 use super::{Chunk, Op};
 use al_builtins::assumptions::{self, HitSet};
+use al_builtins::value::Instance;
 use al_ir as ir;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::{Rc, Weak};
 
 /// Where an instruction writes.
 #[derive(Clone, Copy)]
@@ -45,7 +47,8 @@ enum Root {
 /// The marks of one running routine.
 struct FrameMarks {
     regs: Vec<HitSet>,
-    object: usize,
+    /// The instance whose globals the routine reads and writes (its address keys [`Reach::globals`]).
+    instance: Weak<RefCell<Instance>>,
     params: usize,
     ret_local: Option<usize>,
     /// The marks every value of the routine carries: it started inside a marked instruction (see the module comment).
@@ -69,20 +72,58 @@ struct FrameMarks {
 #[derive(Default)]
 struct Reach {
     frames: Vec<FrameMarks>,
-    globals: HashMap<(usize, usize), HitSet>,
+    /// The marks of the globals per instance (its address) and slot: each instance's globals are its own.
+    globals: Globals,
     /// The argument marks of the user call about to start its routine.
     call_in: Option<Vec<HitSet>>,
     /// What the routine that returned last gave back: its value's marks and its parameters' marks.
     returned: Option<(HitSet, Vec<HitSet>)>,
 }
 
+/// The marks of the globals by instance address and slot, and a weak handle per instance that keeps its address from
+/// being reused while the marks are kept.
+#[derive(Default)]
+struct Globals {
+    marks: HashMap<(usize, usize), HitSet>,
+    pins: HashMap<usize, Weak<RefCell<Instance>>>,
+}
+
+impl Globals {
+    fn get(&self, instance: &Weak<RefCell<Instance>>, slot: usize) -> HitSet {
+        self.marks
+            .get(&(instance.as_ptr() as usize, slot))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    fn slot(&mut self, instance: &Weak<RefCell<Instance>>, slot: usize) -> &mut HitSet {
+        let at = instance.as_ptr() as usize;
+        self.pins.entry(at).or_insert_with(|| instance.clone());
+        self.marks.entry((at, slot)).or_default()
+    }
+
+    /// The marks of every global of `instance`.
+    fn of(&self, instance: &Weak<RefCell<Instance>>) -> impl Iterator<Item = HitSet> + '_ {
+        let at = instance.as_ptr() as usize;
+        self.marks.iter().filter(move |((i, _), _)| *i == at).map(|(_, &m)| m)
+    }
+
+    fn clear(&mut self) {
+        self.marks.clear();
+        self.pins.clear();
+    }
+}
+
 thread_local! {
     static STATE: RefCell<Reach> = RefCell::new(Reach::default());
 }
 
-/// Routine `r` of object `object` starts on `chunk`.
-pub(crate) fn enter(chunk: &Chunk, object: usize, r: &ir::Routine) {
-    STATE.with(|s| s.borrow_mut().enter(chunk, object, r.params, r.ret_local));
+/// Routine `r` starts on `chunk`, on the globals of `instance`.
+pub(crate) fn enter(chunk: &Chunk, instance: &Rc<RefCell<Instance>>, r: &ir::Routine) {
+    STATE.with(|s| {
+        s.borrow_mut()
+            .enter(chunk, Rc::downgrade(instance), r.params, r.ret_local)
+    });
 }
 
 /// The routine that [`enter`] started ended; `raised`: with an error.
@@ -132,10 +173,10 @@ impl FrameMarks {
     }
 
     /// The marks of what `root` holds.
-    fn root(&self, globals: &HashMap<(usize, usize), HitSet>, root: Option<Root>) -> HitSet {
+    fn root(&self, globals: &Globals, root: Option<Root>) -> HitSet {
         match root {
             Some(Root::Reg(r)) => self.reg(r),
-            Some(Root::Global(i)) => globals.get(&(self.object, i)).copied().unwrap_or_default() | self.ctx,
+            Some(Root::Global(i)) => globals.get(&self.instance, i) | self.ctx,
             Some(Root::Untracked) | None => self.ctx,
         }
     }
@@ -151,7 +192,7 @@ impl FrameMarks {
 }
 
 impl Reach {
-    fn enter(&mut self, chunk: &Chunk, object: usize, params: usize, ret_local: Option<usize>) {
+    fn enter(&mut self, chunk: &Chunk, instance: Weak<RefCell<Instance>>, params: usize, ret_local: Option<usize>) {
         if self.frames.is_empty() {
             assumptions::reach_collect(true);
         }
@@ -175,7 +216,7 @@ impl Reach {
         };
         self.frames.push(FrameMarks {
             regs,
-            object,
+            instance,
             params,
             ret_local,
             ctx,
@@ -203,11 +244,7 @@ impl Reach {
             let params: Vec<HitSet> = (0..f.params.min(f.regs.len())).map(|p| f.reg(p as u16)).collect();
             if f.ambient {
                 // A trigger, subscriber or handler: what it gives back joins the instruction that started it.
-                let own = self
-                    .globals
-                    .iter()
-                    .filter(|((o, _), _)| *o == f.object)
-                    .map(|(_, &m)| m);
+                let own = self.globals.of(&f.instance);
                 let back = params.iter().copied().chain(own).fold(ret, |m, p| m | p);
                 if let Some(c) = self.frames.last_mut() {
                     c.inner = c.inner | back;
@@ -472,7 +509,7 @@ fn user_call(f: &mut FrameMarks, args: &[ir::Arg], nl: u16, d: u16) {
     }
 }
 
-fn set(f: &mut FrameMarks, globals: &mut HashMap<(usize, usize), HitSet>, root: Root, m: HitSet, replace: bool) {
+fn set(f: &mut FrameMarks, globals: &mut Globals, root: Root, m: HitSet, replace: bool) {
     match root {
         Root::Reg(r) => {
             if let Some(slot) = f.regs.get_mut(usize::from(r)) {
@@ -480,7 +517,7 @@ fn set(f: &mut FrameMarks, globals: &mut HashMap<(usize, usize), HitSet>, root: 
             }
         }
         Root::Global(i) => {
-            let slot = globals.entry((f.object, i)).or_default();
+            let slot = globals.slot(&f.instance, i);
             *slot = if replace { m } else { *slot | m };
         }
         Root::Untracked => flag(m),
