@@ -5421,9 +5421,9 @@ fn a_null_value_type_argument_outside_the_measured_calls_is_refused() {
 
 /// The answer of `F` after the handler was made from a stream holding `put` (statements that write the Blob).
 fn image_handler(put: &str, after: &str) -> Ran {
-    let vars = "Holder: Record \"ALT Blob\" temporary; In: InStream; Out: OutStream; H: DotNet ImageHandler; B: Byte; Skip: Text[2];";
+    let vars = "Holder: Record \"ALT Blob\" temporary; Ins: InStream; Out: OutStream; H: DotNet ImageHandler; B: Byte; Skip: Text[2];";
     let body = format!(
-        "Holder.Data.CreateOutStream(Out); {put} Holder.Data.CreateInStream(In); {after} H := H.ImageHandler(In); H.ResizeImage(0, 0, 200);"
+        "Holder.Data.CreateOutStream(Out); {put} Holder.Data.CreateInStream(Ins); {after} H := H.ImageHandler(Ins); H.ResizeImage(0, 0, 200);"
     );
     run_extra(cfg(&no_host()), vars, &body, "", "", |_| {})
 }
@@ -5452,24 +5452,24 @@ fn image_handler_refuses_a_successful_resize_and_a_side_with_the_quality_out_of_
     // Plain text is 1 x 1 for the handler (measured), so the constructor passes and ResizeImage answers.
     let why = unsupported(&image_handler("Out.WriteText('abc');", ""));
     assert!(why.contains("both out of range"), "{why}");
-    let vars = "Holder: Record \"ALT Blob\" temporary; In: InStream; Out: OutStream; H: DotNet ImageHandler;";
-    let body = "Holder.Data.CreateOutStream(Out); Out.WriteText('abc'); Holder.Data.CreateInStream(In); H := H.ImageHandler(In); H.ResizeImage(1, 1, 90);";
+    let vars = "Holder: Record \"ALT Blob\" temporary; Ins: InStream; Out: OutStream; H: DotNet ImageHandler;";
+    let body = "Holder.Data.CreateOutStream(Out); Out.WriteText('abc'); Holder.Data.CreateInStream(Ins); H := H.ImageHandler(Ins); H.ResizeImage(1, 1, 90);";
     let why = unsupported(&run_extra(cfg(&no_host()), vars, body, "", "", |_| {}));
     assert!(why.contains("the bytes of a resized image are not measured"), "{why}");
 }
 
 #[test]
 fn image_handler_reads_the_whole_stream_from_any_position_and_leaves_it_there() {
-    let vars = "Holder: Record \"ALT Blob\" temporary; In: InStream; Out: OutStream; H: DotNet ImageHandler; Skip: Text[2];";
-    let body = "Holder.Data.CreateOutStream(Out); Out.WriteText('abc'); Holder.Data.CreateInStream(In); In.Read(Skip, 2); H := H.ImageHandler(In); exit(Format(H.Width) + 'x' + Format(H.Height) + ' ' + Format(In.Position));";
+    let vars = "Holder: Record \"ALT Blob\" temporary; Ins: InStream; Out: OutStream; H: DotNet ImageHandler; Skip: Text[2];";
+    let body = "Holder.Data.CreateOutStream(Out); Out.WriteText('abc'); Holder.Data.CreateInStream(Ins); Ins.Read(Skip, 2); H := H.ImageHandler(Ins); exit(Format(H.Width) + 'x' + Format(H.Height) + ' ' + Format(Ins.Position));";
     let r = run_extra(cfg(&no_host()), vars, body, ": Text", "", |_| {});
     assert_eq!(text(r), "1x1 3");
 }
 
 #[test]
 fn image_handler_of_a_stream_never_created_raises_not_initialized() {
-    let vars = "In: InStream; H: DotNet ImageHandler;";
-    let r = run_extra(cfg(&no_host()), vars, "H := H.ImageHandler(In);", "", "", |_| {});
+    let vars = "Ins: InStream; H: DotNet ImageHandler;";
+    let r = run_extra(cfg(&no_host()), vars, "H := H.ImageHandler(Ins);", "", "", |_| {});
     match r.result {
         Err(Signal::Error(e)) => assert_eq!(e.code, "NotInitialized"),
         other => panic!("{other:?}"),

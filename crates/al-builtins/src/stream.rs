@@ -2914,8 +2914,9 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
                 buf.visible()[p..p + n].to_vec()
             }
             None => {
-                s.pos = from + n;
-                s.rest()[..n].to_vec()
+                let taken = s.rest()[..n].to_vec();
+                s.pos += n;
+                taken
             }
         };
         Ok(Some(taken))
