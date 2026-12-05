@@ -18,8 +18,8 @@ fn measured_on(spans: &[(Span, ())], target: Option<&Target>) -> Option<Resolved
 
 /// Whether a temporary part that a Visible expression hid, on the Worksheet or List host of the journal shape, reads its rows
 /// once more after the host's refresh that follows an action, and runs OnAfterGetCurrRecord on its blank row when a host move
-/// emptied it and left it hidden (testpage/parts/HiddenPartJournalShape.al, the `#if BC29PLUS` guards of :540, :574, :608,
-/// :642 and :677): `false` on 27 and 28, `true` on 29.
+/// emptied it and left it hidden (corpus:"PG6 HJ Journal Shape", the `#if BC29PLUS` guards of corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose, corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByVarThenNextClose, corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByValueThenNextClose,
+/// corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByVarThenNextClose, corpus:"PG6 HJ Journal Shape"/Worksheet_RequestBeforeOpen_OpenViewGoToRecordNextClose): `false` on 27 and 28, `true` on 29.
 pub fn journal_temp_part_reads_after_refresh(target: Option<&Target>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
@@ -87,7 +87,7 @@ pub fn web_service_client_type_measured(target: Option<&Target>) -> Resolved<()>
 
 /// Whether `Base64Convert.ToBase64(InStream, true)` of a temporary table's own Blob field is measured on the target's major:
 /// the reporter of al-runner issue 9322 ran the repro on BC 28.4 (a CR LF at position 77, 138 characters, as the Temp Blob
-/// stream of tests/al-language/streams/Base64LineBreaks.al:120-134 gives). Measured on 28; another major inherits it
+/// stream of corpus:"B64 LineBreaks InStream"/ToBase64_InStream100Bytes_TwoLines gives). Measured on 28; another major inherits it
 /// ([`measured_on`]); no target is `None`. The probe that measures 27, 28 and 29 is still to come (assumption
 /// `base-convert-line-breaks-temporary-table-blob`, al-builtins `stream_line_breaks`).
 pub fn temporary_table_blob_line_breaks_measured(target: Option<&Target>) -> Option<Resolved<()>> {
