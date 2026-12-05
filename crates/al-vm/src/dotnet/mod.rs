@@ -31,6 +31,7 @@ mod query_metadata;
 pub mod registry;
 mod rendered;
 pub mod server_classes;
+mod image_handler;
 mod server_helpers;
 mod staged_dir;
 mod system_environment;
