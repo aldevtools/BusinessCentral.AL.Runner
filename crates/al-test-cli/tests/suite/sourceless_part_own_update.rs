@@ -1,8 +1,8 @@
 //! A part without a source table whose procedure, called from its host, runs `CurrPage.Update` (al-runner issue 10340,
 //! `pages::part_kept_view` → `pages::no_source_events::no_source_part_own_update`). The runner panicked reading the part's
-//! Rec, and the panic stopped every later test in its codeunit. The reporter's shape (a List's action, OpenView, a FactBox
-//! CardPart, `Update(false)`) runs under assumption `sourceless-part-own-update`; every other shape is refused, and the
-//! tests after it still run. The objects are the neighbor app's (tests/neighbors/10340-sourceless-part-kept-view).
+//! Rec, and the panic stopped every later test in its codeunit. The shapes the corpus probe measures run under assumption
+//! `sourceless-part-own-update`; a shape it does not measure is refused, and the tests after it still run. The objects are
+//! the neighbor app's (tests/neighbors/10340-sourceless-part-kept-view).
 
 use al_builtins::assumptions::Assumption::SourcelessPartOwnUpdate as A;
 use al_testrun::Outcome;
@@ -18,27 +18,31 @@ fn only_test(codeunit: &str) -> (Outcome, Vec<al_builtins::assumptions::Assumpti
     (outcome, marks)
 }
 
+/// The reporter's shape, the part's Update(true), a host control's OnValidate, and a Card host with OnAfterGetCurrRecord
+/// that moves after the Update.
 #[test]
-fn the_reporters_shape_shows_the_text_under_the_assumption() {
-    let (outcome, marks) = only_test("NSP Action Update");
-    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
-    assert_eq!(marks, vec![A]);
-}
-
-#[test]
-fn every_unmeasured_shape_is_refused() {
+fn measured_shapes_show_the_text_under_the_assumption() {
     for codeunit in [
+        "NSP Action Update",
         "NSP Action Update Saved",
         "NSP Validate Update",
         "NSP Move After Update",
     ] {
         let (outcome, marks) = only_test(codeunit);
-        assert!(
-            matches!(&outcome, Outcome::NotRun(why) if why.contains("al-runner issue 10340")),
-            "{codeunit}: {outcome:?}"
-        );
-        assert!(!marks.contains(&A), "{codeunit}: {marks:?}");
+        assert!(matches!(outcome, Outcome::Pass), "{codeunit}: {outcome:?}");
+        assert_eq!(marks, vec![A], "{codeunit}");
     }
+}
+
+/// A host a Page variable's Run() opened, trapped: a route the probe does not measure.
+#[test]
+fn a_host_on_an_unmeasured_route_is_refused() {
+    let (outcome, marks) = only_test("NSP Trapped Variable Run");
+    assert!(
+        matches!(&outcome, Outcome::NotRun(why) if why.contains("al-runner issue 10340")),
+        "{outcome:?}"
+    );
+    assert!(!marks.contains(&A), "{marks:?}");
 }
 
 /// A refused Update stops only its own test: the next test of the codeunit runs.
@@ -54,12 +58,14 @@ codeunit 79916 "NSP Refused Then Later"
     procedure A_Refused()
     var
         Check: Codeunit "NSP Check";
+        RowListPage: Page "NSP Row List";
         RowList: TestPage "NSP Row List";
     begin
         Check.SeedRows();
-        RowList.OpenView();
+        RowList.Trap();
+        RowListPage.Run();
         RowList.First();
-        RowList.ShowMessageSaved.Invoke();
+        RowList.ShowMessage.Invoke();
     end;
 
     [Test]

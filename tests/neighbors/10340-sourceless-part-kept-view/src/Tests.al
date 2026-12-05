@@ -27,7 +27,7 @@ codeunit 79911 "NSP Action Update Saved"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // The part's Update(true): not measured, refused.
+    // The part's Update(true): measured, served.
     [Test]
     procedure ListHost_Action_UpdateTrue()
     var
@@ -48,8 +48,7 @@ codeunit 79912 "NSP Validate Update"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // The other route that asks a part to keep its view, a host control's OnValidate (over a page variable): not measured,
-    // refused.
+    // The other route that asks a part to keep its view, a host control's OnValidate (over a page variable): measured.
     [Test]
     procedure ListHost_FieldValidate_UpdateFalse()
     var
@@ -70,7 +69,7 @@ codeunit 79913 "NSP Move After Update"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // A Card host that declares OnAfterGetCurrRecord, then a host move: not measured, refused.
+    // A Card host that declares OnAfterGetCurrRecord, then a host move: measured, served; the part keeps its text.
     [Test]
     procedure CardHostWithCurrRec_Action_ThenNext()
     var
@@ -85,6 +84,29 @@ codeunit 79913 "NSP Move After Update"
         Check.Expect(RowCard."No.".Value(), 'R2');
         Check.Expect(RowCard.MessagePart.MessageText.Value(), 'Hello from R1');
         RowCard.Close();
+    end;
+}
+
+codeunit 79917 "NSP Trapped Variable Run"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The host run by a Page variable's Run() and trapped: a route the probe does not measure, refused.
+    [Test]
+    procedure TrappedVariableRun_Action_UpdateFalse()
+    var
+        Check: Codeunit "NSP Check";
+        RowListPage: Page "NSP Row List";
+        RowList: TestPage "NSP Row List";
+    begin
+        Check.SeedRows();
+        RowList.Trap();
+        RowListPage.Run();
+        RowList.First();
+        RowList.ShowMessage.Invoke();
+        Check.Expect(RowList.MessagePart.MessageText.Value(), 'Hello from R1');
+        RowList.Close();
     end;
 }
 
